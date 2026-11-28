@@ -210,6 +210,12 @@ try {
   ok('sitemap contains the public documents and excludes 404 and private routes',
     [...routes, ...comparisons].every((route) => sitemap.includes(`<loc>https://wafra-seo-fixture.dev/${route}/</loc>`)) &&
     !/404|settings/.test(sitemap));
+  ok('only public pages advertise the same-origin agent search endpoint once',
+    ['index.html', ...[...routes, ...comparisons].map((route) => `${route}/index.html`)].every((file) => {
+      const html = read(file);
+      return html.split('name="agent:endpoint"').length === 2 &&
+        html.includes('content="https://wafra-seo-fixture.dev/.well-known/search?q={query}"');
+    }) && !notFound.includes('name="agent:endpoint"'));
   ok('repeated finalization keeps exactly one sitemap declaration',
     finalize().status === 0 && (read('robots.txt').match(/^Sitemap:/gm) || []).length === 1);
   ok('repeated finalization preserves the existing analytics loader once per public page',
