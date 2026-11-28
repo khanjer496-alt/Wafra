@@ -5,6 +5,7 @@ import { activeCountryDateOrder, dateOrderForCountry, getActiveCountry } from '@
 import {
   bestEffortAutoPostEnabled, decideBestEffortAutoPost, hasLinkFromUnregisteredSender, hasNonCompletedWording,
   isNotAutoPostableMoney, isSafeCardRepaymentReviewSource, isRegisteredAlertSender, isUnverifiedAlertSender, namesOwnInstrumentTail,
+  eventCorroboratesDebit, isAbsentAlertSender, isUnaccountedDebit, namesOwnDebitInstrument, namesReaderInstrument, recordCorroboratesDebit,
   refusedOnlyByShopOrPromoWording,
   sharedSymbolCurrencyForCountry,
 } from '@/lib/best-effort-autopost';
@@ -173,6 +174,18 @@ const GENERIC_BANK_CONTEXT = /\b(?:(?:credit|debit|covered|prepaid|charge)\s+car
 const MONEY_ARRIVED_CLAIM =
   /(?<!\p{L})(?:you\s+have\s+received|you\s+received|received\s+(?:from|for)|(?:is|has\s+been|was)\s+credited|credited\s+(?:to|in|into|with)|deposited|refund(?:ed)?|recebeu|recebid[oa]|creditad[oa]|estorno|recibiste|recibid[oa]|te\s+(?:envi[óo]|ha\s+enviado)|yape[óo]|abonad[oa]|acreditad[oa]|reembolso|devoluci[óo]n|re[çc]u|cr[ée]dit[ée]e?|gutgeschrieben|diterima|dikreditkan)(?!\p{L})/iu;
 /**
+ * Wording that says money LEFT the reader: "You paid", "spent", "sent to",
+ * "was debited", "withdrawal", "Cash Out"; Spanish/Portuguese "Pagaste",
+ * "Enviaste", "Pix enviado", "compra", "saque", "retiro", "cargado"; French "débité";
+ * German "abgebucht", "belastet"; Italian "addebitato"; Dutch "afgeschreven";
+ * Arabic "تم الخصم", "تم الدفع", "تم السحب".
+ * From no sender or an unverified one, a debit that names none of the
+ * reader's own cards or accounts is not auto-added (unverified-sender); this
+ * lets it wait in Review on the same evidence terms as a credit claim.
+ */
+const MONEY_LEFT_CLAIM =
+  /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
+/**
  * Something only a bank or wallet writes beside such a claim: a bank name
  * ("Swedbank", "Citibank"), a wallet,
  * account or rail word ("M-PESA", "Pix", "SPEI", "UPI", "Zelle", "Interac"),
@@ -282,9 +295,19 @@ export const inspectGenericBankEventForReview = (
   // ("Congrats, INR 30,000 Can Be Credited ... Check Now") or that carries a
   // link ("... is credited to 98XXXXXXXX Register now d5m.example/x") is not
   // admitted this way.
-  const claimAdmitted = noContext && (!sender.trim() || isUnverifiedAlertSender(sender)) &&
-    MONEY_ARRIVED_CLAIM.test(source) && (MONEY_CLAIM_EVIDENCE.test(source) || TRANSACTION_CODE.test(source)) && !PERSONAL_CHAT.test(source) &&
+  // A debit from the same senders that names no own card or account is held
+  // by the same policy (isUnaccountedDebit) and waits in Review; the reader
+  // below must still find one completed outgoing movement.
+  const unaccountable = noContext && (!sender.trim() || isUnverifiedAlertSender(sender)) && !PERSONAL_CHAT.test(source) &&
     !hasNonCompletedWording(source, null, sender) && !hasLinkFromUnregisteredSender(source, sender);
+  const claimAdmitted = unaccountable && MONEY_ARRIVED_CLAIM.test(source) &&
+    (MONEY_CLAIM_EVIDENCE.test(source) || TRANSACTION_CODE.test(source));
+  // Only a debit that names no own card or account is admitted here, on a
+  // stated amount; whatever refused it, the reader below must still find one
+  // completed outgoing movement. One that names a tail and was refused
+  // ("Compra aprovada no cartão final 7302 … Compra estornada") stays refused.
+  const debitClaimAdmitted = unaccountable && MONEY_LEFT_CLAIM.test(source) && hasBankAlertMoneyHint(source) &&
+    !namesOwnDebitInstrument(source);
   // A completed movement from a registered header that only advert, shop
   // notice or order-callback wording refused ("Rs.200 paid to Swiggy from
   // Paytm wallet. Order ID: 9988. Need help? Contact 24x7 Helpline") also
@@ -308,11 +331,11 @@ export const inspectGenericBankEventForReview = (
     isUnqualifiedCardCredit(creditSource, { start: 0, end: creditSource.length }))) {
     const active = getActiveMarket().id;
     const launch = detectLaunchMarketFromSender(sender) ??
-      (isAbsentLaunchSender(sender) && (active === 'AE' || active === 'SA')
+      (isAbsentAlertSender(sender) && (active === 'AE' || active === 'SA')
         ? detectLaunchMarketFromAlert(source) : null);
     if (launch) cardCreditAliases = unqualifiedCardCreditCurrencyAliases(source, launch, sourceContext?.currencyAliases);
   }
-  if (noContext && !informationalRefundClaim && !claimAdmitted && !footerAdmitted && !cardAdmitted && !cardCreditAliases) return null;
+  if (noContext && !informationalRefundClaim && !claimAdmitted && !debitClaimAdmitted && !footerAdmitted && !cardAdmitted && !cardCreditAliases) return null;
   const context: UniversalParseContext = isGulfNeighbourMarket(market)
     ? { sender, market, dateOrder: dateOrderForCountry(market) ?? undefined }
     : sourceContext ? { ...sourceContext, sender }
@@ -399,7 +422,7 @@ export const inspectGenericBankEventForReview = (
     event.instrument.value?.kind !== 'card' || event.instrument.value.last4 !== senderlessCard?.[1])) return null;
   if (hasNativeCurrencyAccountContext(source) && !hasBankAlertMoneyHint(source) &&
     (event.amount.evidence !== 'explicit' || event.amount.value?.currency !== 'ZAR')) return null;
-  if (noContext && !informationalRefundClaim && !cardCreditAliases && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted) && event.direction === 'debit')) &&
+  if (noContext && !informationalRefundClaim && !cardCreditAliases && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted || debitClaimAdmitted) && event.direction === 'debit')) &&
     event.status === 'posted' && event.amount.evidence !== 'missing')) return null;
   const hasGroundedMoney =
     event.amount.evidence !== 'missing' ||
@@ -962,24 +985,29 @@ const sharedSenderOutsideGulf = (
  *    (namesOwnInstrumentTail: never a payer's "from account XXXX9876"; a
  *    field-labelled "To: **1234" counts), or it is not auto-posted: it waits
  *    in Review with its amount (heldLaunchCreditForReview, auto-import.ts).
- * The parser's own card identity is NOT evidence: it reads a payer's
- * "from card 1234" as readily as the reader's.
+ * The parser's own card identity is NOT evidence on a credit: it reads a
+ * payer's "from card 1234" as readily as the reader's. A debit without an own
+ * tail must not be an unaccounted debit (isUnaccountedDebit); a blank sender
+ * includes Wafra's own transport labels (isAbsentAlertSender).
  * Other named headers keep the grammar's decision after the wording guard.
  */
-// These queue labels carry no issuer identity. Swift's notification adapter
-// makes the same normalization before invoking the shared parser bundle.
-const isAbsentLaunchSender = (sender: string): boolean =>
-  !sender.trim() || /^Wafra (?:Automation|Notification)$/.test(sender.trim());
+// A credit must name the reader's own tail; a debit leaves the reader's own
+// card, so the grammar's card tail counts, and without any tail it must still
+// not be an unaccounted debit (isUnaccountedDebit, best-effort-autopost.ts).
+const launchMovementAccounted = (source: string, sender: string, parsed: ParsedSms): boolean =>
+  parsed.type === 'income' ? namesReaderInstrument(source, 'credit')
+    : !isUnaccountedDebit(source, sender, parsed.card?.last4, () => recordCorroboratesDebit(parsed) ||
+      eventCorroboratesDebit(source, inspectUniversalBankEvent(source, { sender })));
 /** No attested sender, or a phone number, e-mail or generic word. */
 export const isUnaccountableLaunchSender = (sender: string): boolean =>
-  isAbsentLaunchSender(sender) || isUnverifiedAlertSender(sender);
+  isAbsentAlertSender(sender) || isUnverifiedAlertSender(sender);
 /**
  * Credits held for an unverified sender, or an absent sender without an own
  * tail, wait in Review with their amount. Scam wording remains refused.
  */
-export const isHeldLaunchCredit = (source: string, sender: string, parsed: ParsedSms | null): boolean =>
-  !!parsed && isUnaccountableLaunchSender(sender) && parsed.kind === 'transaction' && parsed.type === 'income' &&
-  !isNotAutoPostableMoney(source) && (isUnverifiedAlertSender(sender) || !namesOwnInstrumentTail(source, 'credit'));
+export const isHeldLaunchMovement = (source: string, sender: string, parsed: ParsedSms | null): boolean =>
+  !!parsed && isUnaccountableLaunchSender(sender) && parsed.kind === 'transaction' &&
+  !isNotAutoPostableMoney(source) && (isUnverifiedAlertSender(sender) || !launchMovementAccounted(source, sender, parsed));
 const launchSenderAnswersFor = (source: string, sender: string, parsed: ParsedSms): boolean => {
   // A familiar sender label cannot make a smishing call-to-action settled
   // money. Apply the same wording guard as the worldwide posting policy.
@@ -988,9 +1016,9 @@ const launchSenderAnswersFor = (source: string, sender: string, parsed: ParsedSm
     parsed.currency === pinnedLedgerCurrencyCode() && parsed.fxSource !== 'fallback' &&
     isSafeCardRepaymentReviewSource(source) && !hasNonCompletedWording(source, null, sender);
   if (isNotAutoPostableMoney(withoutUncompletedRequestNotes(source)) && !provedSettlement) return false;
-  if (!isAbsentLaunchSender(sender)) return !isUnverifiedAlertSender(sender);
+  if (!isAbsentAlertSender(sender)) return !isUnverifiedAlertSender(sender);
   if (parsed.kind !== 'transaction') return true;
-  return parsed.type !== 'income' || namesOwnInstrumentTail(source, 'credit');
+  return launchMovementAccounted(source, sender, parsed);
 };
 
 export interface LaunchAlertSession {

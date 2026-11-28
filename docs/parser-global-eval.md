@@ -213,7 +213,8 @@ coverage by about 20 points.
    £1566.04 has been made from your account. If this wasn't you please call
    the fraud team on …", has no sender, no tail and no link. It is
    auto-added on both paths. The best-effort policy accepts senderless debits
-   without a tail. Only credits must name the reader's tail.
+   without a tail. Only credits must name the reader's tail. (Fixed in phase
+   1, below.)
 9. **Sender changes outcomes.** KW NBK purchase and WAMD alerts auto-add on
    iPhone History (no sender) but only reach Review on Android with sender
    `NBK`. That is worth a look, but out of scope for this research PR.
@@ -343,6 +344,62 @@ Why this order:
 | **4. On-device AI prefill** | Turn on the existing Apple/Gemini Review prefill for non-AE/SA misses on eligible phones, with the verbatim-amount, closed-currency and family-direction validation used here. Add an opt-in model download (≤1 GB) for other phones. Every confirmation feeds phase 2 learning. Measure on real devices with this set | S to enable, M to qualify | On this set: ≥95% of transactions surfaced, prefill money ≥90% right, and no posting from the model |
 | **5. Distilled extractor** | Train a 20–60 MB multilingual span tagger and classifier on this set, synthetic variants and consented redacted alerts (from the existing parser-sample export). Use it for Review prefill first, and for auto-add only per market after it passes that market's gate | L (4–8 weeks plus data collection) | Per-market held-out gates below |
 | **6. Opt-in BYO cloud** (optional) | Per-sender opt-in, the user's own key, digits masked except the principal, validated output, Review only | M | Store review passes; privacy copy approved |
+
+### Phase 0 and 1 as shipped (`fix/1.0.2-parser-safety`)
+
+**Phase 0.** `scripts/test/parser-global-eval.test.js` runs this set in
+`scripts/test/run.sh` and CI against `floors.json`, both ways: a market below
+its floor fails, and a market above it fails until `--write-floors` records
+the gain.
+
+**Phase 1.** The literal rule ("a debit with no sender or a phone-number
+sender and no tail goes to Review") was measured first. With the existing
+credit-side tail detector it changed 195 outcomes across the repository's
+corpora, because that detector misses most debit tails ("Card Ending with
+6737", "carte se terminant par", "tarjeta ****1182", "بطاقتك المنتهية",
+"尾号"). Even with debit tails read in every pack language, iPhone History
+auto-add on the 504-row worldwide corpus fell from 61.2% to 48.1%, and 82
+previously auto-added debits were dropped outright instead of reaching
+Review. Nearly all of them were wallet and bank pushes that state a merchant,
+payee, balance or reference.
+
+What shipped is one shared policy, `isUnaccountedDebit` in
+`best-effort-autopost.ts`. The generic best-effort policy, the AE/SA launch
+grammar and the Gulf-neighbour policy all call it. A debit that names no tail
+of the reader's own card or account is held in Review when:
+
+- the sender is a phone number, e-mail or generic header. Such a debit needs
+  the tail outright, like a credit; or
+- there is no sender at all (iPhone History, pasted text, Wafra's own
+  transport labels), and the text has a callback hook ("If this wasn't you
+  please call …", either apostrophe; English only), **or** gives no fact a
+  bank records. Those facts are a merchant, a payee or the payee's own masked
+  account, a transaction date, a balance, limit or second figure left, or an
+  issuer reference that carries a digit.
+
+Debit tails are read in every pack language. A tail after a payee word ("to
+account XXXX1234", "to JOHN SMITH account ending 1234") is the payee's, even
+when a reader took it as the instrument.
+
+On the AE/SA launch path, a debit from a phone or e-mail sender was refused
+outright before. It now waits in Review with its amount, the same as a
+credit from such a sender.
+
+A debit held this way, with a money-left wording and a stated amount, is
+admitted to Review rather than dropped.
+
+Measured on this set: junk auto-added is now **0/60 on both paths** (GB
+1 → 0), with no Android recall change. iPhone History loses 3 rows, and all
+three are app pushes that iOS Messages History never receives: Monzo
+"£50.00 cash withdrawal ATM LINK SAINSBURYS" (now Review), Venmo "You paid
+Alex Kim $24.00" (dropped) and Bradesco "Pix enviado … para MARIA SOUZA"
+(now Review). The worldwide corpus floor for iPhone History moves from 0.611
+to 0.608 (211 → 210 of 345): Alipay and Mercado Pago push formats are lost
+and ICICI's "Acct XX123" is gained. No UAE, Saudi or Gulf-neighbour row in
+`uae-bank-formats`, `saudi-bank-formats`, `gulf-neighbour-alert-fixtures` or
+the two real UAE accuracy reports changes outcome. Synthetic
+`global-alert-formats` rows of the form "Bank: fee X was debited" (no tail,
+no fact) move from auto-added to Review on iPhone History only.
 
 ## What "perfected" honestly means
 

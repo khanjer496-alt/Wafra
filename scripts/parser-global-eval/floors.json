@@ -42,7 +42,7 @@
     },
     "GB": {
       "auto": 4,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "GR": {
@@ -148,7 +148,7 @@
       "wrongMoney": 0
     },
     "BR": {
-      "auto": 4,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -178,8 +178,8 @@
       "wrongMoney": 0
     },
     "GB": {
-      "auto": 3,
-      "falseAuto": 1,
+      "auto": 2,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "GR": {
@@ -268,7 +268,7 @@
       "wrongMoney": 0
     },
     "US": {
-      "auto": 6,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     }

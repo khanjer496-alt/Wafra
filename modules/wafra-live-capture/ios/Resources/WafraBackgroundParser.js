@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 2611d18af45d9374f1f4496e6c30a492f2aca2f0df67f6c42a6cb4073141c5d8
+// Generated from normal shipping TypeScript. Source SHA-256: 4d197871f7ae7c0ebc42a7dfd8d688b7fb20acce52c3f3eb76aaa465a8663481
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -2363,7 +2363,7 @@ function malformedLocalMoneyTokens(text, currencyAliases) {
 "best-effort-autopost":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.appendBestEffortUndo = exports.tombstonesForRemoved = exports.bestEffortUndoKeys = exports.bestEffortCardPaymentObservationKey = exports.bestEffortObservationKey = exports.BEST_EFFORT_UNDO_CAP = exports.refusedOnlyByShopOrPromoWording = exports.hasNonCompletedWording = exports.namesOwnInstrumentTail = exports.isRegisteredAlertSender = exports.isUnverifiedAlertSender = exports.hasLinkFromUnregisteredSender = exports.isSafeCardRepaymentReviewSource = exports.isNotAutoPostableMoney = exports.sharedSymbolCurrencyForCountry = void 0;
+exports.appendBestEffortUndo = exports.tombstonesForRemoved = exports.bestEffortUndoKeys = exports.bestEffortCardPaymentObservationKey = exports.bestEffortObservationKey = exports.BEST_EFFORT_UNDO_CAP = exports.refusedOnlyByShopOrPromoWording = exports.hasNonCompletedWording = exports.recordCorroboratesDebit = exports.eventCorroboratesDebit = exports.isUnaccountedDebit = exports.namesReaderInstrument = exports.namesOwnDebitInstrument = exports.namesOwnInstrumentTail = exports.isRegisteredAlertSender = exports.isAbsentAlertSender = exports.isUnverifiedAlertSender = exports.hasLinkFromUnregisteredSender = exports.isSafeCardRepaymentReviewSource = exports.isNotAutoPostableMoney = exports.sharedSymbolCurrencyForCountry = void 0;
 exports.decideBestEffortAutoPost = decideBestEffortAutoPost;
 exports.setBestEffortAutoPostEnabled = setBestEffortAutoPostEnabled;
 exports.bestEffortAutoPostEnabled = bestEffortAutoPostEnabled;
@@ -2512,6 +2512,8 @@ const isUnverifiedAlertSender = (sender) => {
     return GENERIC_SENDER.test(raw.replace(/^[A-Z]{2}-/, '').replace(/-[A-Z]$/, ''));
 };
 exports.isUnverifiedAlertSender = isUnverifiedAlertSender;
+const isAbsentAlertSender = (sender) => !sender.trim() || /^Wafra (?:Automation|Notification)$/.test(sender.trim());
+exports.isAbsentAlertSender = isAbsentAlertSender;
 const isRegisteredAlertSender = (sender) => registeredAlphaSender(sender);
 exports.isRegisteredAlertSender = isRegisteredAlertSender;
 const OWN_INSTRUMENT_TAIL = /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?)\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
@@ -2543,18 +2545,75 @@ const ownInstrumentTailIn = (text, direction) => {
 };
 const namesOwnInstrumentTail = (text, direction) => ownInstrumentTailIn(text, direction);
 exports.namesOwnInstrumentTail = namesOwnInstrumentTail;
-const namesOwnInstrument = (source, event) => (event.direction !== 'credit' && event.instrument?.evidence === 'explicit' && !!event.instrument.value?.last4 &&
-    /\d{2,}/.test(event.instrument.value.last4)) || ownInstrumentTailIn(source, event.direction === 'credit' || event.direction === 'debit' ? event.direction : undefined);
-const CALLBACK_HOOK = /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|wasn'?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help)\b/iu;
+const TAIL_MASK = String.raw `[*xX•·…#.]`;
+const DEBIT_TAIL_FIGURE = String.raw `(?:[\d*xX•·…#.-]{0,24}?${TAIL_MASK}{2}[ \t-]?\d{2,6}|${TAIL_MASK}\d{3,6}|\d{2,4}${TAIL_MASK}{2,}|\d{2,6}-[\dxX]|\d{3,6})(?![\d.,٫/-]?\d|\p{L})`;
+const DEBIT_INSTRUMENT_TAIL = new RegExp(String.raw `(?<![\p{L}\p{N}])(card|cards|carte|karte|tarjeta|carta|cart[ãa]o|kaart|pas|account|acc|acct|a\/c|compte|konto|cuenta|conto|conta|rekening|rek|akaun|akaunti|kad|kartu|kart|wallet|visa|mastercard|bancomat|บัตร[\p{L}\p{M}]*|(?:ال)?بطاق\p{L}*|(?:ال)?حساب\p{L}*|(?:ال)?محفظ\p{L}*)` +
+    String.raw `((?:[ \t]{1,3}[\p{L}.ºª°]{1,14}){0,3})[ \t]{0,3}[:#]?(?:[ \t]{0,3}\n)?[ \t]{0,3}(${DEBIT_TAIL_FIGURE})` +
+    String.raw `|(?:账户|帳戶|账号|帳號|卡|尾号|尾號|尾数|尾數|末四碼|末尾(?:4桁)?|口座(?:番号)?)[ \t]*[:：]?[ \t]*(?:[xX*]{0,4})\d{3,4}(?!\d)` +
+    String.raw `|(?<![\p{L}\p{N}])\d{4}[ \t]+ile[ \t]+biten(?!\p{L})` +
+    String.raw `|(?<![\p{L}\p{N}-])\d{2,6}-[*xX•]{3,12}-\d{2,6}(?![\p{L}\p{N}-])`, 'giu');
+const NOT_A_TAIL_LINK = /^(?:of|for|at|on|amount|sum|total|value|date|el|le|am|du|del)$/iu;
+const PAYEE_BEFORE = /(?:\b(?:to|into|beneficiary|payee|recipient)|(?<!\p{L})(?:إلى|الى|الي|لـ))[ \t]*:?(?:[ \t]{1,3}[^\s.,;:!?]{1,24}){0,5}[ \t]{0,3}$/iu;
+const READER_WORD = /(?<!\p{L})(?:your|using|with|from|by|via|on|you|votre|ihre|tu|su|sua|seu)(?!\p{L})/iu;
+const payeeOwns = (before) => {
+    const match = PAYEE_BEFORE.exec(before);
+    return !!match && !READER_WORD.test(match[0]);
+};
+const PRICE_AFTER = /^[ \t]*(?:[A-Z]{3}(?![A-Za-z])|[$€£¥₹])/u;
+const debitTails = (text) => {
+    const tails = [];
+    for (const match of [...text.matchAll(DEBIT_INSTRUMENT_TAIL), ...text.matchAll(OWN_AC_ABBREVIATION_TAIL)]) {
+        const at = match.index ?? 0;
+        const links = (match[2] ?? '').trim().split(/[ \t]+/u).filter(Boolean);
+        if (links.some((word) => NOT_A_TAIL_LINK.test(word) || (/^[A-Z]{3}$/u.test(word) && (0, currency_metadata_1.currencyMinorUnits)(word) !== null)) ||
+            PRICE_AFTER.test(text.slice(at + match[0].length)))
+            continue;
+        tails.push({ payee: payeeOwns(text.slice(Math.max(0, at - 96), at)) });
+    }
+    return tails;
+};
+const namesOwnDebitInstrument = (text, readLast4) => {
+    const digits = typeof readLast4 === 'string' ? readLast4.match(/\d{2,}/)?.[0] : undefined;
+    if (digits) {
+        for (let at = text.indexOf(digits); at >= 0; at = text.indexOf(digits, at + 1)) {
+            if (!payeeOwns(text.slice(Math.max(0, at - 96), at).replace(/[^\s]*$/u, '')))
+                return true;
+        }
+    }
+    return debitTails(text).some((tail) => !tail.payee);
+};
+exports.namesOwnDebitInstrument = namesOwnDebitInstrument;
+const namesReaderInstrument = (text, direction, readLast4) => direction === 'credit' ? ownInstrumentTailIn(text, 'credit') : (0, exports.namesOwnDebitInstrument)(text, readLast4);
+exports.namesReaderInstrument = namesReaderInstrument;
+const CALLBACK_HOOK = /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|(?:wasn|weren)['’]?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help|fraud\s+(?:team|department|line))\b/iu;
+const ISSUER_REFERENCE_LABEL = /\b(?:ref(?:erence)?|txn|trx|tid|trxid|txnid|utr|rrn|upi|receipt|invoice|transaction|payment\s+id|clave(?:\s+de\s+rastreo)?|referencia|r[ée]f[ée]rence|referenz|riferimento|referans)\b/giu;
+const ISSUER_REFERENCE_ID = /^\.?[ \t]{0,3}(?:(?:no|No|NO|number|id|ID|Id)\.?[ \t]{0,3})?[:#]?[ \t]{0,3}(?=[A-Z0-9-]{0,40}\d)[A-Z0-9][A-Z0-9-]{3,40}(?![A-Za-z0-9])/u;
+const hasIssuerReference = (source) => [...source.matchAll(ISSUER_REFERENCE_LABEL)].some((match) => ISSUER_REFERENCE_ID.test(source.slice((match.index ?? 0) + match[0].length)));
+const isUnaccountedDebit = (source, sender, readLast4, corroborated) => {
+    if ((0, exports.namesOwnDebitInstrument)(source, readLast4))
+        return false;
+    if ((0, exports.isUnverifiedAlertSender)(sender) || CALLBACK_HOOK.test(source))
+        return true;
+    return !(debitTails(source).some((tail) => tail.payee) || corroborated());
+};
+exports.isUnaccountedDebit = isUnaccountedDebit;
+const eventCorroboratesDebit = (source, event) => event.merchant.evidence !== 'missing' || event.transactionDate.evidence === 'explicit' ||
+    event.balance.evidence === 'explicit' || event.creditLimit.evidence === 'explicit' ||
+    event.observations.length > 1 || hasIssuerReference(source);
+exports.eventCorroboratesDebit = eventCorroboratesDebit;
+const recordCorroboratesDebit = (parsed) => !!parsed.date || parsed.snapshotFils !== null || !!parsed.reference ||
+    (!!parsed.merchant.trim() && !sms_parser_1.STRUCTURAL_TITLES.has(parsed.merchant.trim()) && parsed.merchant.trim() !== 'Card purchase' &&
+        !/^Card •/u.test(parsed.merchant.trim()));
+exports.recordCorroboratesDebit = recordCorroboratesDebit;
 const unverifiedMoneyClaim = (source, event, sender, exactTemplate) => {
-    const blank = typeof sender === 'string' && sender.trim() === '';
+    const blank = typeof sender === 'string' && (0, exports.isAbsentAlertSender)(sender);
     if (!(0, exports.isUnverifiedAlertSender)(sender) && !(blank && !exactTemplate))
         return false;
-    if (namesOwnInstrument(source, event))
-        return false;
-    if (event.direction === 'credit')
-        return true;
-    return event.direction === 'debit' && CALLBACK_HOOK.test(source);
+    if (event.direction === 'debit') {
+        const tail = event.instrument.evidence === 'explicit' ? event.instrument.value?.last4 : null;
+        return (0, exports.isUnaccountedDebit)(source, sender, tail, () => (0, exports.eventCorroboratesDebit)(source, event));
+    }
+    return event.direction === 'credit' && !(0, exports.namesReaderInstrument)(source, 'credit');
 };
 const COMPLETED_MOVEMENT = /\b(?:spent|debited|credited|paid|posted|withdrawn|transferred|received|charged|deposited|purchased|refunded)\b|\bmade\s+an?\s+\S+\s+(?:purchase|transaction|payment)\b|\b(?:purchase|payment|transaction)\s+of\s+(?:[A-Z]{3}|Rs\.?|[$£€₹])\s?\d|\bsent\s+(?:[A-Z]{3}|Rs\.?|[$£€₹])\s?\d|\bused\s+(?:for|at)\b|\bavailable\s+in\s+(?:your\s+)?(?:account|a\/c|acct|card)\b/iu;
 const PROMO_FOOTER_SENTENCE = /(?:^|(?<=[.!;\n]))(?:[^.!;\n]|\.(?=\d))*?\b(?:apply\s+(?:now|here|today)|earn\s+(?:over|up\s*to|upto|extra)|get\s+paid|track\s+your\s+(?:order|parcel|package|shipment|spending)|to\s+deposit\b(?:[^.!;\n]|\.(?=\d))*?\buse|reward\s+points?\s+will\s+be\s+added)\b(?:[^.!;\n]|\.(?=\d))*[.!]?/giu;
@@ -4961,6 +5020,9 @@ function decideGulfNeighbourPosting(input) {
         return review('readers-disagree');
     if (template && (event.family !== 'purchase' || event.direction !== 'debit'))
         return review('readers-disagree');
+    if (direction === 'debit' && ((0, best_effort_autopost_1.isAbsentAlertSender)(input.sender) || (0, best_effort_autopost_1.isUnverifiedAlertSender)(input.sender)) &&
+        (0, best_effort_autopost_1.isUnaccountedDebit)(input.source, input.sender, reading.row.card?.last4, () => (0, best_effort_autopost_1.recordCorroboratesDebit)(reading.row) || (0, best_effort_autopost_1.eventCorroboratesDebit)(input.source, event)))
+        return review('unverified-sender');
     const stated = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
     if (stated && reading.date && stated !== reading.date)
         return review('readers-disagree');
@@ -8746,7 +8808,7 @@ exports.latamTemplateIds = latamTemplateIds;
 "launch-alert-parser":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.parsePastedBankAlerts = exports.createLaunchAlertSession = exports.isHeldLaunchCredit = exports.isUnaccountableLaunchSender = exports.universalSourceParseContext = exports.inspectGenericBankEventForReview = exports.hasGenericBankAlertContext = exports.hasPersonalMessagePrefix = exports.shouldTryUniversalPosting = exports.hasBankAlertMoneyHint = exports.REVIEW_MONEY_HINT = void 0;
+exports.parsePastedBankAlerts = exports.createLaunchAlertSession = exports.isHeldLaunchMovement = exports.isUnaccountableLaunchSender = exports.universalSourceParseContext = exports.inspectGenericBankEventForReview = exports.hasGenericBankAlertContext = exports.hasPersonalMessagePrefix = exports.shouldTryUniversalPosting = exports.hasBankAlertMoneyHint = exports.REVIEW_MONEY_HINT = void 0;
 exports.inspectSupplementaryReversal = inspectSupplementaryReversal;
 const credit_settlement_guards_1 = require("@/lib/credit-settlement-guards");
 const alert_market_detection_1 = require("@/lib/alert-market-detection");
@@ -8829,6 +8891,7 @@ const shouldTryUniversalPosting = (source, sender) => (0, alert_institution_gram
 exports.shouldTryUniversalPosting = shouldTryUniversalPosting;
 const GENERIC_BANK_CONTEXT = /\b(?:(?:credit|debit|covered|prepaid|charge)\s+card|card\s+(?:purchase|payment|ending|number|no\b)|(?:your|available|current)\s+(?:account|balance|credit)|bank\s+(?:alert|account|fee|transfer|statement|notification)|(?:minimum|total)\s+(?:amount\s+)?due|(?:account|a\/?c)\s+(?:ending|number|no\b)|(?:a\/c|acc(?:oun)?t)\.?\s*(?:no\.?\s*)?[*xX•·]{2,}\d{2,6}\s+(?:is\s+|has\s+been\s+|was\s+)?(?:credited|debited)|sent\s+to\s+(?:your\s+)?(?:[A-Za-z][A-Za-z&]{1,2}\s+){0,3}(?:a\/c|acc(?:oun)?t)\.?\s*(?:no\.?\s*)?[*xX•·]+\d{2,6}|iban|swift|sepa|upi|neft|imps|statement|paiement\s+par\s+carte|kartenzahlung|kontoauszug|compra\s+con\s+tarjeta|pagamento\s+con\s+carta|rekeningoverzicht)\b|بطاق[هة]|حساب|رصيد|كشف\s+حساب|فاتور[هة]/iu;
 const MONEY_ARRIVED_CLAIM = /(?<!\p{L})(?:you\s+have\s+received|you\s+received|received\s+(?:from|for)|(?:is|has\s+been|was)\s+credited|credited\s+(?:to|in|into|with)|deposited|refund(?:ed)?|recebeu|recebid[oa]|creditad[oa]|estorno|recibiste|recibid[oa]|te\s+(?:envi[óo]|ha\s+enviado)|yape[óo]|abonad[oa]|acreditad[oa]|reembolso|devoluci[óo]n|re[çc]u|cr[ée]dit[ée]e?|gutgeschrieben|diterima|dikreditkan)(?!\p{L})/iu;
+const MONEY_LEFT_CLAIM = /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
 const MONEY_CLAIM_EVIDENCE = /(?<!\p{L})(?:\p{L}*bank|banco|banque|wallet|carteira|billetera|account|acct|a\/c|conta|cuenta|compte|konto|rekening|balance|bal|avl|saldo|solde|ref(?:erence)?|txn|trx|tid|transaction|transfer|transferencia|transfer[êe]ncia|virement|[ée]-?transfer|pix|spei|aani|sarie|yape|plin|nequi|daviplata|m-?pesa|mpesa|upi|imps|neft|rtgs|zelle|interac|gcash|maya|paytm|jazzcash|easypaisa|momo|airtel\s+money)(?!\p{L})/iu;
 const TRANSACTION_CODE = /\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,12}\b/u;
 const hasPersonalMessagePrefix = (source, sender = '') => {
@@ -8884,9 +8947,12 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
     const noContext = !(0, exports.hasGenericBankAlertContext)(source, sender) && !(0, latam_alert_templates_1.matchLatamTemplate)(source, { sender });
     const informationalRefundClaim = noContext && (0, credit_settlement_guards_1.mentionsRefund)(source) &&
         (0, credit_settlement_guards_1.creditSourceDisposition)(source) === 'review' && (0, exports.hasBankAlertMoneyHint)(source);
-    const claimAdmitted = noContext && (!sender.trim() || (0, best_effort_autopost_1.isUnverifiedAlertSender)(sender)) &&
-        MONEY_ARRIVED_CLAIM.test(source) && (MONEY_CLAIM_EVIDENCE.test(source) || TRANSACTION_CODE.test(source)) && !PERSONAL_CHAT.test(source) &&
+    const unaccountable = noContext && (!sender.trim() || (0, best_effort_autopost_1.isUnverifiedAlertSender)(sender)) && !PERSONAL_CHAT.test(source) &&
         !(0, best_effort_autopost_1.hasNonCompletedWording)(source, null, sender) && !(0, best_effort_autopost_1.hasLinkFromUnregisteredSender)(source, sender);
+    const claimAdmitted = unaccountable && MONEY_ARRIVED_CLAIM.test(source) &&
+        (MONEY_CLAIM_EVIDENCE.test(source) || TRANSACTION_CODE.test(source));
+    const debitClaimAdmitted = unaccountable && MONEY_LEFT_CLAIM.test(source) && (0, exports.hasBankAlertMoneyHint)(source) &&
+        !(0, best_effort_autopost_1.namesOwnDebitInstrument)(source);
     const footerAdmitted = noContext && !claimAdmitted && (0, best_effort_autopost_1.isRegisteredAlertSender)(sender) &&
         (0, best_effort_autopost_1.refusedOnlyByShopOrPromoWording)(source, sender);
     const senderlessCard = noContext && !sender.trim() ? SENDERLESS_USED_CARD_HINT.exec(source) : null;
@@ -8904,12 +8970,12 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
         (0, principal_posting_guards_1.isUnqualifiedCardCredit)(creditSource, { start: 0, end: creditSource.length }))) {
         const active = (0, markets_1.getActiveMarket)().id;
         const launch = (0, markets_1.detectLaunchMarketFromSender)(sender) ??
-            (isAbsentLaunchSender(sender) && (active === 'AE' || active === 'SA')
+            ((0, best_effort_autopost_1.isAbsentAlertSender)(sender) && (active === 'AE' || active === 'SA')
                 ? (0, markets_1.detectLaunchMarketFromAlert)(source) : null);
         if (launch)
             cardCreditAliases = (0, universal_money_1.unqualifiedCardCreditCurrencyAliases)(source, launch, sourceContext?.currencyAliases);
     }
-    if (noContext && !informationalRefundClaim && !claimAdmitted && !footerAdmitted && !cardAdmitted && !cardCreditAliases)
+    if (noContext && !informationalRefundClaim && !claimAdmitted && !debitClaimAdmitted && !footerAdmitted && !cardAdmitted && !cardCreditAliases)
         return null;
     const context = (0, gulf_neighbour_alerts_1.isGulfNeighbourMarket)(market)
         ? { sender, market, dateOrder: (0, country_1.dateOrderForCountry)(market) ?? undefined }
@@ -8986,7 +9052,7 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
     if (hasNativeCurrencyAccountContext(source) && !(0, exports.hasBankAlertMoneyHint)(source) &&
         (event.amount.evidence !== 'explicit' || event.amount.value?.currency !== 'ZAR'))
         return null;
-    if (noContext && !informationalRefundClaim && !cardCreditAliases && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted) && event.direction === 'debit')) &&
+    if (noContext && !informationalRefundClaim && !cardCreditAliases && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted || debitClaimAdmitted) && event.direction === 'debit')) &&
         event.status === 'posted' && event.amount.evidence !== 'missing'))
         return null;
     const hasGroundedMoney = event.amount.evidence !== 'missing' ||
@@ -9353,12 +9419,14 @@ const sharedSenderOutsideGulf = (source, inspection, pinnedCurrency, sender = ''
         .map((match) => match[1]).filter((code) => (0, currency_metadata_1.currencyMinorUnits)(code) !== null));
     return codes.size === 1 && codes.has(pinnedCurrency);
 };
-const isAbsentLaunchSender = (sender) => !sender.trim() || /^Wafra (?:Automation|Notification)$/.test(sender.trim());
-const isUnaccountableLaunchSender = (sender) => isAbsentLaunchSender(sender) || (0, best_effort_autopost_1.isUnverifiedAlertSender)(sender);
+const launchMovementAccounted = (source, sender, parsed) => parsed.type === 'income' ? (0, best_effort_autopost_1.namesReaderInstrument)(source, 'credit')
+    : !(0, best_effort_autopost_1.isUnaccountedDebit)(source, sender, parsed.card?.last4, () => (0, best_effort_autopost_1.recordCorroboratesDebit)(parsed) ||
+        (0, best_effort_autopost_1.eventCorroboratesDebit)(source, (0, universal_parser_1.inspectUniversalBankEvent)(source, { sender })));
+const isUnaccountableLaunchSender = (sender) => (0, best_effort_autopost_1.isAbsentAlertSender)(sender) || (0, best_effort_autopost_1.isUnverifiedAlertSender)(sender);
 exports.isUnaccountableLaunchSender = isUnaccountableLaunchSender;
-const isHeldLaunchCredit = (source, sender, parsed) => !!parsed && (0, exports.isUnaccountableLaunchSender)(sender) && parsed.kind === 'transaction' && parsed.type === 'income' &&
-    !(0, best_effort_autopost_1.isNotAutoPostableMoney)(source) && ((0, best_effort_autopost_1.isUnverifiedAlertSender)(sender) || !(0, best_effort_autopost_1.namesOwnInstrumentTail)(source, 'credit'));
-exports.isHeldLaunchCredit = isHeldLaunchCredit;
+const isHeldLaunchMovement = (source, sender, parsed) => !!parsed && (0, exports.isUnaccountableLaunchSender)(sender) && parsed.kind === 'transaction' &&
+    !(0, best_effort_autopost_1.isNotAutoPostableMoney)(source) && ((0, best_effort_autopost_1.isUnverifiedAlertSender)(sender) || !launchMovementAccounted(source, sender, parsed));
+exports.isHeldLaunchMovement = isHeldLaunchMovement;
 const launchSenderAnswersFor = (source, sender, parsed) => {
     const provedSettlement = parsed.kind === 'cardPayment' && parsed.transferHint === true &&
         parsed.card?.kind === 'credit' && /^\d{4}$/u.test(parsed.card.last4) &&
@@ -9366,11 +9434,11 @@ const launchSenderAnswersFor = (source, sender, parsed) => {
         (0, best_effort_autopost_1.isSafeCardRepaymentReviewSource)(source) && !(0, best_effort_autopost_1.hasNonCompletedWording)(source, null, sender);
     if ((0, best_effort_autopost_1.isNotAutoPostableMoney)((0, sms_parser_1.withoutUncompletedRequestNotes)(source)) && !provedSettlement)
         return false;
-    if (!isAbsentLaunchSender(sender))
+    if (!(0, best_effort_autopost_1.isAbsentAlertSender)(sender))
         return !(0, best_effort_autopost_1.isUnverifiedAlertSender)(sender);
     if (parsed.kind !== 'transaction')
         return true;
-    return parsed.type !== 'income' || (0, best_effort_autopost_1.namesOwnInstrumentTail)(source, 'credit');
+    return launchMovementAccounted(source, sender, parsed);
 };
 const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency = (0, markets_1.pinnedLedgerCurrencyCode)(), activeMarket = (0, markets_1.getActiveMarket)().id, fxLookup = (base, quote, date) => (0, fx_rates_1.cachedReferenceQuote)(base, quote, date), bestEffort = { enabled: (0, best_effort_autopost_1.bestEffortAutoPostEnabled)(), country: (0, country_1.getActiveCountry)() }, }) => {
     const actualPinned = (0, markets_1.pinnedLedgerCurrencyCode)();
