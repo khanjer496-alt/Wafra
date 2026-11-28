@@ -440,6 +440,10 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     '@/lib/custom-categories': require('./build/custom-categories'),
     '@/lib/private-alert-formats': require('./build/private-alert-formats'),
     '@/lib/private-alert-format-runtime': require('./build/private-alert-format-runtime'),
+    // "Teach once" (Possible transactions): the real teaching input builder
+    // and category suggestion, both pure.
+    '@/lib/private-alert-teaching': require('./build/private-alert-teaching'),
+    '@/lib/universal-categorization': require('./build/universal-categorization'),
     'react/jsx-runtime': {
       // StoreContext.Provider is the innermost element; the wrappers around it
       // (money locale, private mode, the selector handle) pass through the
@@ -3738,6 +3742,76 @@ asyncSuites.push((async () => {
     JSON.stringify({ events: failing.events, failure: failure && failure.name }));
 
 })().catch((error) => ok('erase widget integration completes', false, String(error && error.stack || error))));
+
+// "Teach once": a taught format survives hydration (upgrade-safe beside a
+// legacy validated one), and an undo, a delete or a money correction of a
+// row it added un-learns exactly that format. Backups never carry the link.
+asyncSuites.push((async () => {
+  const formats = require('./build/private-alert-formats');
+  const key = new Uint8Array(32).map((_, i) => (i * 29 + 3) & 255);
+  const now = Date.now() - 60_000;
+  const teach = (sender) => {
+    const draft = formats.createPrivateAlertFormat({ source: 'Du hast 12,49 € bei REWE bezahlt.', sender, now,
+      confirmed: { amountMinor: '1249', currency: 'EUR', exponent: 2, direction: 'debit' }, context: { country: 'DE' } }, key);
+    return draft.ok ? formats.teachPrivateAlertFormat(draft.template, key, now) : draft;
+  };
+  const taughtA = teach('N26');
+  const taughtB = teach('DKB');
+  const taughtC = teach('BUNQ');
+  const legacyDraft = formats.createPrivateAlertFormat({ source: 'Du hast 12,49 € bei REWE bezahlt.', sender: 'ING', now,
+    confirmed: { amountMinor: '1249', currency: 'EUR', exponent: 2, direction: 'debit' }, context: { country: 'DE' } }, key);
+  const legacy = legacyDraft.ok ? formats.validatePrivateAlertFormat(legacyDraft.template, 'Du hast 22,49 € bei REWE bezahlt.', 'ING', key,
+    { now: now + 1, country: 'DE' }) : legacyDraft;
+  ok('teach once: one confirmation seals a taught format; the legacy two-sample format stays validated',
+    taughtA.ok && taughtA.template.status === 'taught' && taughtA.template.validatedSampleDigest === null &&
+      formats.authenticatePrivateAlertFormat(taughtA.template, key) && legacy.ok && legacy.template.status === 'validated',
+    JSON.stringify([taughtA, legacy].map((row) => row.ok ? row.template.status : row.reason)));
+  if (!taughtA.ok || !taughtB.ok || !taughtC.ok || !legacy.ok) return;
+  const account = { id: 'acc-n26', name: 'N26', kind: 'bank', openingFils: 0, color: '#2DD4A8' };
+  const row = (id, amount, format) => ({ id, type: 'expense', amountFils: amount, category: 'other', accountId: account.id,
+    title: 'REWE', date: '2026-08-01', ts: now + amount, source: 'sms', smsKey: `s${now + amount}-${amount}`,
+    bestEffort: { v: 1, format: 'universal:unknown:debit', market: 'DE' }, ...(format ? { learnedFormatId: format } : {}) });
+  const stored = {
+    onboarded: true, country: 'DE', ledgerMoney: { schemaVersion: 2, currency: 'EUR', exponent: 2 }, accounts: [account],
+    transactions: [row('t-undo', 1249, taughtA.template.id), row('t-edit', 2249, taughtB.template.id), row('t-plain', 3249, null),
+      row('t-delete', 4249, taughtC.template.id)],
+    privateAlertFormats: { version: 1, templates: [taughtA.template, taughtB.template, taughtC.template, legacy.template] },
+  };
+  const saved = [];
+  const runtime = loadHydrationExports({
+    '@/lib/ledger-persistence': {
+      createLedgerPersistence: () => ({ load: async () => JSON.parse(JSON.stringify(stored)),
+        save: async (snapshot) => { saved.push(snapshot); return true; }, block() {}, reset: async () => {}, destroy: async () => {} }),
+      LedgerResetError: class LedgerResetError extends Error {},
+    },
+  }, true);
+  const ledger = runtime.StoreProvider({ children: null });
+  const hydrated = await ledger.retryHydration();
+  ok('the stored ledger hydrates', hydrated === true);
+  const ids = () => (ledger.getStateSnapshot().privateAlertFormats?.templates ?? []).map((format) => format.id).sort();
+  ok('upgrade: hydration keeps taught formats beside the existing validated one, and every learned row',
+    JSON.stringify(ids()) === JSON.stringify([taughtA.template.id, taughtB.template.id, taughtC.template.id, legacy.template.id].sort()) &&
+      ledger.getStateSnapshot().transactions.filter((tx) => tx.learnedFormatId).length === 3, JSON.stringify(ids()));
+  const backup = JSON.parse(ledger.exportBackup());
+  ok('a backup carries no taught-format link and no format', !JSON.stringify(backup).includes('learnedFormatId') &&
+    !JSON.stringify(backup).includes(taughtA.template.id) && backup.data.privateAlertFormats === undefined);
+  ledger.resolveBestEffort('t-plain', 'confirm');
+  ok('confirming a row no format added changes no format', ids().length === 4);
+  ledger.deleteTransaction('t-delete');
+  ok('deleting a learned auto-added row un-learns its format (delete is an undo)',
+    !ids().includes(taughtC.template.id) && ids().length === 3, JSON.stringify(ids()));
+  ledger.resolveBestEffort('t-undo', 'undo');
+  ok('undo of a learned auto-added row un-learns exactly its format',
+    !ids().includes(taughtA.template.id) && ids().includes(taughtB.template.id) && ids().includes(legacy.template.id) &&
+      !ledger.getStateSnapshot().transactions.some((tx) => tx.id === 't-undo'), JSON.stringify(ids()));
+  ledger.editTransaction('t-edit', { title: 'REWE Markt' });
+  ok('renaming a learned row is not a correction of its money', ids().includes(taughtB.template.id));
+  ledger.editTransaction('t-edit', { amountFils: 2349 });
+  const edited = ledger.getStateSnapshot().transactions.find((tx) => tx.id === 't-edit');
+  ok('correcting the amount of a learned row un-learns its format and drops the link',
+    !ids().includes(taughtB.template.id) && ids().includes(legacy.template.id) && edited && !edited.learnedFormatId,
+    JSON.stringify({ ids: ids(), edited }));
+})().catch((error) => ok('teach-once store integration completes', false, String(error && error.stack || error))));
 
 Promise.all(asyncSuites).then(() => {
   console.log(`\n${pass} passed, ${fail} failed`);

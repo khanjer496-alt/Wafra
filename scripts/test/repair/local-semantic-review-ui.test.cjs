@@ -49,6 +49,7 @@ function harness() {
     '@/lib/alert-review-tray': { isUniversalReviewAlert: item => item.kind === 'universal',
       isIosNotificationReview: require('../build/alert-review-tray.js').isIosNotificationReview,
       isIosApplePayReview: require('../build/alert-review-tray.js').isIosApplePayReview,
+      isPossibleTransactionReview: require('../build/alert-review-tray.js').isPossibleTransactionReview,
       recentlyExpiredReviewCount: require('../build/alert-review-tray.js').recentlyExpiredReviewCount,
       recentlyLostReviewCount: require('../build/alert-review-tray.js').recentlyLostReviewCount,
       reviewCaptureBacklog: require('../build/alert-review-tray.js').reviewCaptureBacklog,

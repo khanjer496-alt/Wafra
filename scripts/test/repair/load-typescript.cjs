@@ -440,6 +440,15 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // adapter; explicit teaching-runtime harness overrides above still win.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization') {
+        // "Never miss, teach once": the pure catch-all gate and the category
+        // suggestion the store's one-tap confirm uses.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/components/possible-transaction-card') {
+        // The real Possible-transaction card, resolved through this same harness.
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/components/possible-transaction-card.tsx'), dependencies, globals);
+      }
       if (name === '@/lib/private-alert-format-copy') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/private-alert-format-copy.ts'));
       }

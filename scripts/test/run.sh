@@ -112,7 +112,7 @@ done
 #   1. every name below must have a file  — catches a deleted suite
 #   2. the count of *.test.js on disk must match  — catches an unwired suite
 #   3. the count must equal EXPECTED_SUITES  — catches a suite dropped from both
-EXPECTED_SUITES=93
+EXPECTED_SUITES=94
 SUITES=(parser bank-corpus invariants unit worker relay import-plan arabic instant-alert \
         charge-alert kotlin-regex routes perf-config contracts onboarding report \
         trusted-devices cloud-import fx db uncategorised bills categories feedback alert-draft)
@@ -184,6 +184,7 @@ SUITES+=(verification-challenge)
 SUITES+=(gulf-neighbour-alerts)
 SUITES+=(latam-alert-packs)
 SUITES+=(universal-launch-coverage)
+SUITES+=(teach-once)
 
 missing=""
 for t in "${SUITES[@]}"; do
@@ -217,6 +218,10 @@ done
 node --test --test-concurrency=2 repair/*.test.cjs workflows/*.test.cjs ios-journey/*.test.cjs ios-paging-shortcut.test.mjs ios-paging-loader.test.cjs ios-history-input-probe.test.mjs ios-notification-shortcut.test.mjs learned-alert-formats.test.cjs shared-alert-formats.test.cjs shared-alert-format-sync.test.cjs shared-alert-format-store.test.cjs shared-alert-format-share.test.cjs shared-alert-format-identity.test.cjs brand-categories.test.cjs
 node --test ../shortcut-videos/recorded/validation.test.mjs
 node numeric-input-regression.cjs
+# "Never miss, teach once" on the held-out global set: no wrong money and no
+# junk auto-added by a taught format, at most one non-transaction shown as a
+# Possible transaction, and Android reach at or above 98%.
+node ../parser-global-eval/teach-once-eval.cjs --gate --dev-corpus > /dev/null
 
 echo "run.sh: ${#SUITES[@]} app suites + ${#SERVER_SUITES[@]} server suites + $NATIVE_SUITES native Swift suites ran."
 
