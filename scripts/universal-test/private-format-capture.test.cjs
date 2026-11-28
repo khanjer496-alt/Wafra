@@ -1,8 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// "Teach once": only a Possible transaction keeps its message, in item.possible; nothing else may.
+const outsidePossible = value => JSON.stringify(value, (key, item) => key === 'possible' ? undefined : item);
 const fs = require('node:fs');
 const path = require('node:path');
 const { createLoader } = require('./load-ts.cjs');
+
 const source = 'Bank alert: account ending 1357. GBP 46.80 at CEDAR BAKERY. Date: 2026-10-10.';
 const observedAt = Date.parse('2026-10-10T12:00:00Z');
 const now = new Date('2026-10-12T12:00:00Z');
@@ -120,7 +123,7 @@ test('actual local record enrichment prefills changed source money without chang
   assert.equal(result.item.event.status, 'unknown'); assert.equal(result.item.event.amount.value.minorUnits, '7325');
   assert.equal(result.item.id, prior.item.id); assert.equal(result.item.sourceKey, prior.item.sourceKey);
   assert.equal(result.item.channel, 'inbox'); assert.equal(result.item.expiresAt, prior.item.expiresAt);
-  assert.equal(calls.length, 1); assert.ok(!JSON.stringify(result).includes(text));
+  assert.equal(calls.length, 1); assert.ok(!outsidePossible(result).includes(text));
 });
 test('a copied or source-swapped private match cannot provide a trusted Review direction', async () => {
   const load = createLoader(); common(load); const f = await teach(load); const convert = converter(load);
@@ -158,7 +161,7 @@ test('actual Android inbox uses keyed learned prefill ahead of AI and retains pr
   const item = result.reviewCandidates[0]; assert.equal(item.event.direction, 'debit'); assert.equal(item.event.status, 'unknown');
   assert.equal(item.event.amount.value.minorUnits, '7325'); assert.ok(item.event.issues.includes('learned-format'));
   assert.equal(item.sourceKey, 'android_message_review_source_a100'); assert.equal(item.observedAt, observedAt); assert.equal(item.channel, 'inbox');
-  assert.deepEqual(h.aiCalls, []); assert.ok(!JSON.stringify(result.reviewCandidates).includes(source));
+  assert.deepEqual(h.aiCalls, []); assert.ok(!outsidePossible(result.reviewCandidates).includes(source));
 });
 function iosHarness(load, records, onStage, extra = {}) {
   const tray = load('@/lib/alert-review-tray');
@@ -182,7 +185,7 @@ function iosHarness(load, records, onStage, extra = {}) {
 test('actual iOS live drain clears source before durability and acknowledges only learned Review', async () => {
   const load = createLoader(); common(load); await teach(load);
   const text = source.replace('46.80', '73.25');
-  const h = iosHarness(load, [record(text)], (items, copies) => { assert.deepEqual(copies, ['']); assert.ok(!JSON.stringify(items).includes(text)); });
+  const h = iosHarness(load, [record(text)], (items, copies) => { assert.deepEqual(copies, ['']); assert.ok(!outsidePossible(items).includes(text)); });
   const result = await h.coordinator.drain(); assert.equal(result.reviews, 1); assert.equal(result.imported, 0); assert.equal(h.writes(), 0);
   assert.equal(h.state.reviewTray.pending[0].event.direction, 'debit'); assert.ok(h.state.reviewTray.pending[0].event.issues.includes('learned-format'));
   assert.equal(h.state.reviewTray.pending[0].sourceKey, `apple_message_review_source_${'a'.repeat(64)}`);

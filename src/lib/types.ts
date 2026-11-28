@@ -297,6 +297,13 @@ export interface Transaction {
   /** Auto-added from an unproven alert format; shown as "Auto-added — check". */
   bestEffort?: BestEffortMarker;
   /**
+   * Added by a bank format the person taught in Review (device-keyed id, see
+   * private-alert-formats.ts). Device-only: backups drop it. While the row is
+   * still marked "Auto-added — check", undoing, deleting or correcting its
+   * amount or direction un-learns the format; "Looks right" drops the link.
+   */
+  learnedFormatId?: string;
+  /**
    * A card settlement can generate two bank alerts: money leaving the current
    * account and the card acknowledging receipt. Keeping the side lets import
    * collapse that pair without collapsing two genuine equal payments.

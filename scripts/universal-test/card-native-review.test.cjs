@@ -77,7 +77,10 @@ function undoReducer() {
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
   assert.ok(declaration, 'the production reducer owns best-effort Undo');
-  const output = ts.transpileModule(declaration.getText(source), {
+  // The reducer's un-learn helper for rows a taught format added ("teach once").
+  const unlearn = source.statements.find(node => ts.isVariableStatement(node) &&
+    node.declarationList.declarations.some(d => d.name.getText(source) === 'unlearnFormatsOf'));
+  const output = ts.transpileModule(`${unlearn ? unlearn.getText(source) : ''}\n${declaration.getText(source)}`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
   return Function('tombstonesForRemoved', `${output}\nreturn reduceState;`)(undoPolicy.tombstonesForRemoved);

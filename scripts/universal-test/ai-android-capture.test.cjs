@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// "Teach once": only a Possible transaction keeps its message, in item.possible; nothing else may.
+const outsidePossible = value => JSON.stringify(value, (key, item) => key === 'possible' ? undefined : item);
 const { createHash } = require('node:crypto');
 const source = 'Bank alert: account ****1357. GBP 46.80 at CEDAR BAKERY. Date: 2026-10-10.';
 const observedAt = Date.parse('2026-10-10T12:00:00Z');
@@ -8,6 +10,7 @@ const notification = (text = source, extra = {}) => ({ id: 'synthetic-notificati
   ts: observedAt, sourceClass: 'financial-candidate', ...extra });
 function harness({ rows = [row()], notifications = [], enabled = true, availability, respond } = {}) {
   const load = require('./load-ts.cjs').createLoader();
+
   const requests = [], acknowledgements = [], pageReads = [];
   let sessions = 0;
   load('react-native').Platform.OS = 'android';
@@ -42,7 +45,7 @@ test('actual Android inbox AI enriches Review without a parsed ledger row or pro
   for (const field of ['amount', 'balance', 'instrument', 'transactionDate']) assert.deepEqual(item.event[field], original.event[field]);
   assert.equal(item.event.status, original.event.status); assert.equal(item.event.direction, original.event.direction);
   assert.equal(enhanced.requests.length, 1); assert.equal(enhanced.sessions(), 1); assert.ok(item.event.issues.includes('ai-proposed'));
-  assert.ok(!JSON.stringify(item).includes(source)); assert.ok(!('sender' in item)); assert.ok(!('raw' in item));
+  assert.ok(!outsidePossible(item).includes(source)); assert.ok(!('sender' in item)); assert.ok(!('raw' in item));
 });
 test('one Android inference budget covers the entire multi-page inbox scan', async () => {
   const h = harness({ rows: [row(source + ' Notice A.', { id: 100 }), row(source + ' Notice B.', { id: 90, date: observedAt - 86400000 }), row(source + ' Notice C.', { id: 80, date: observedAt - 172800000 })] });

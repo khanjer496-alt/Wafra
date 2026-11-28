@@ -1,14 +1,15 @@
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import type { CategoryId } from '@/lib/types';
-import { REVIEW_ALERT_CAP, REVIEW_ALERT_TTL_MS, appleMessageReviewIdentity, isUniversalReviewAlert,
+import { REVIEW_ALERT_CAP, REVIEW_ALERT_TTL_MS, appleMessageReviewIdentity, isUniversalReviewAlert, prepareUniversalReviewAlert,
   requiresReviewRetention, reviewReceiptReleasesPage, settleReviewStage, type ReviewStageReceipt, type ReviewEntry } from '@/lib/alert-review-tray';
 import { createLaunchAlertSession } from '@/lib/launch-alert-parser';
 import { MAX_HISTORICAL_RECORDS, parseHistoricalMessageRecords, type HistoricalMessageRecord } from '@/lib/historical-import';
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
-import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
-import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
+import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender, pinnedLedgerCurrencyCode } from '@/lib/markets';
 import { inspectSourceFreeRefusedAlert } from '@/lib/auto-import';
 import { prepareAiEnrichedLocalReview } from '@/lib/local-message-record';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
@@ -226,6 +227,8 @@ export async function loadIosHistorySession(input: {
   now?: Date;
   aiReview?: AiAlertReviewOptions & { maxInferences?: number };
   privateFormatReview?: PrivateAlertFormatSessionOptions;
+  /** Review sources already pending or answered: a taught format never auto-adds them. */
+  knownReviewSourceKeys?: readonly string[];
   cancelled?: () => boolean;
   /** Stage at most one native chunk at a time; a hold leaves the original session intact. */
   stageReviews?: (items: ReviewEntry[], qualifications?: undefined, bindings?: undefined,
@@ -283,6 +286,9 @@ export async function loadIosHistorySession(input: {
         ...part.declined.flatMap(row => row.sourceEventId ?? []),
       ]);
       const reviewsBySource = new Map(part.reviewCandidates.map((item, index) => [item.sourceKey, index]));
+      // Review questions a taught format answered: they become ledger rows.
+      const postedReviews = new Set<number>();
+      const knownReviewSources = new Set((input.knownReviewSourceKeys ?? []).map((key) => canonicalCaptureSourceKey(key)));
       for (let index = 0; index < records.length; index += 1) {
         let record: HistoricalMessageRecord | null = null;
         try {
@@ -292,29 +298,60 @@ export async function loadIosHistorySession(input: {
           if (!identity) continue;
           const reviewIndex = reviewsBySource.get(identity.sourceKey);
           const existing = reviewIndex === undefined ? undefined : part.reviewCandidates[reviewIndex];
-          if (existing && (!isUniversalReviewAlert(existing) || !canEnrichPrivateFormatReview(existing.event))) continue;
+          const incomplete = !!existing && isUniversalReviewAlert(existing) &&
+            (canEnrichPrivateFormatReview(existing.event) || isIncompleteReviewEvent(existing.event));
+          if (existing && !incomplete) continue;
           // Match the decoder's fail-open omission of unsafe optional sender
           // metadata; such a sender never becomes a model routing hint.
           const sender = typeof record.sender === 'string' && record.sender.length > 0 && record.sender.length <= 80 &&
             !/[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u.test(record.sender)
             ? record.sender.trim() : '';
           const observedAt = Date.parse(record.receivedAt);
+          // Only an unrecognized message earns the (expensive) model; a
+          // non-financial one may still be a Possible transaction below.
+          let unrecognized = true;
           if (!existing) {
             const refusal = inspectSourceFreeRefusedAlert({ source: record.text, sender,
               observedAt, channel: 'inbox', session: launchSession });
-            if (refusal.kind !== 'ignored' || refusal.reason !== 'unrecognized') continue;
+            if (refusal.kind !== 'ignored' || refusal.reason === 'promotion') continue;
+            unrecognized = refusal.reason === 'unrecognized';
           }
           requireActive();
           const formatContext = { country: getActiveCountry(), dateOrder: activeCountryDateOrder(),
             routedMarket: detectLaunchMarketFromAlert(record.text, sender) ?? detectLaunchMarketFromSender(sender) };
           const match = await privateFormats.read(record.text, sender, observedAt, formatContext);
           requireActive();
-          const learned = match ? privateAlertFormatReviewEvent(record.text, sender, observedAt, match, formatContext) : null;
-          const aiStillEligible = !existing || (isUniversalReviewAlert(existing) && existing.event.family === 'unknown');
+          // "Teach once": an exact match of a format the person taught is added,
+          // marked "Auto-added — check". Never a model reading.
+          const posting = match?.autoAdd
+            ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
+            : null;
+          if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
+            const { raw: _raw, ...structured } = posting;
+            const day = new Date(observedAt);
+            part.parsed.push({ ...structured, date: structured.date ?? [day.getFullYear(),
+              String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-'),
+              smsTs: observedAt, channel: 'inbox', sourceEventId: record.id });
+            if (reviewIndex !== undefined) postedReviews.add(reviewIndex);
+            else part.ignoredCount -= 1;
+            continue;
+          }
+          // As before this change, a learned pre-fill only answers a message the rules could not read.
+          const learned = match && (existing || unrecognized)
+            ? privateAlertFormatReviewEvent(record.text, sender, observedAt, match, formatContext) : null;
+          const aiStillEligible = existing ? isUniversalReviewAlert(existing) && existing.event.family === 'unknown' : unrecognized;
           const event = learned ?? (aiStillEligible ? await aiReview.read(record.text, sender, observedAt) : null);
           requireActive();
-          if (!event) continue;
-          const item = prepareAiEnrichedLocalReview({ ...identity, observedAt, channel: 'shortcut', event }, existing);
+          // "Never miss": shown as a Possible transaction with its message; a
+          // learned or model reading only pre-fills it.
+          const reading = admitPossibleTransaction(record.text, sender || null,
+            { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact' });
+          const priorEvent = event ?? (existing && isUniversalReviewAlert(existing) ? existing.event : null);
+          const possible = reading ? prepareUniversalReviewAlert({ ...identity, observedAt, channel: 'shortcut',
+            event: possibleTransactionEvent(reading, priorEvent), possible: { v: 1, text: record.text, sender: sender || null } }) : null;
+          const item = possible
+            ? existing ? { ...existing, event: possible.event, possible: possible.possible } as ReviewEntry : possible
+            : event ? prepareAiEnrichedLocalReview({ ...identity, observedAt, channel: 'shortcut', event }, existing) : null;
           if (!item) continue;
           if (reviewIndex !== undefined) part.reviewCandidates[reviewIndex] = item;
           else {
@@ -327,6 +364,7 @@ export async function loadIosHistorySession(input: {
           records[index] = '';
         }
       }
+      for (const index of [...postedReviews].sort((a, b) => b - a)) part.reviewCandidates.splice(index, 1);
       readRecords += records.length;
       if (!input.reviewValidationOnly) parsed.push(...part.parsed);
       if (input.stageReviews) {

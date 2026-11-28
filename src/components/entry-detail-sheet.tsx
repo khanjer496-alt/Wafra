@@ -795,7 +795,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           visible
           onClose={() => setConfirmingUndo(false)}
           question={t('autoAddedUndoConfirm')}
-          body={`${presentation.title} · ${formatAmount(transaction.amountFils)}. ${t('autoAddedUndoHint')}`}
+          body={`${presentation.title} · ${formatAmount(transaction.amountFils)}. ${t('autoAddedUndoHint')}${
+            transaction.learnedFormatId ? ` ${t('possibleTxUnlearned')}` : ''}`}
           confirmLabel={t('autoAddedUndo')}
           destructive
           onConfirm={() => { resolveBestEffort(transaction.id, 'undo'); onClose(); }}

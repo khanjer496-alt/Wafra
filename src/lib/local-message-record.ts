@@ -30,6 +30,7 @@ import {
   bankIdentityForName,
   detectLaunchMarketFromAlert,
   detectLaunchMarketFromSender,
+  pinnedLedgerCurrencyCode,
 } from '@/lib/markets';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
 import type { ParsedSms } from '@/lib/sms-parser';
@@ -41,7 +42,8 @@ import { convertWithReferenceQuote, quoteFitsDay } from '@/lib/fx-rates';
 import type { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { mergeAiReviewEvent } from '@/lib/generic-review-entry';
 import type { createPrivateAlertFormatSession } from '@/lib/private-alert-format-runtime';
-import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
 
 const LOCAL_MESSAGE_RECORD_VERSION = 1 as const;
@@ -432,6 +434,79 @@ export async function parseLocalMessageRecordWithPrivateFormat(
       return !match || cancelled?.() ? null : privateAlertFormatReviewEvent(source, sender, observedAt, match, context);
     },
   }, cancelled, original, true);
+}
+
+/**
+ * "Teach once" and "never miss" for an iPhone Message or notification that
+ * the rules dropped or left incomplete (after the learned and model prefill
+ * above): an exact match of a format the person taught is added, marked
+ * "Auto-added — check"; otherwise a bank-looking message with a money-like
+ * figure becomes a Possible transaction that keeps its text on this device.
+ * Model readings only pre-fill; they never reach the posting branch.
+ */
+export async function parseLocalMessageRecordPossible(
+  serialized: string,
+  now: Date,
+  expectedMarket: 'AE' | 'SA' | null,
+  session: LaunchAlertSession,
+  formats: Pick<ReturnType<typeof createPrivateAlertFormatSession>, 'read'>,
+  cancelled?: () => boolean,
+  original?: LocalMessageParseOutcome,
+): Promise<LocalMessageParseOutcome> {
+  const baseline = original ?? parseLocalMessageRecord(serialized, now, expectedMarket, session);
+  if (expectedMarket !== null || cancelled?.()) return baseline;
+  const prior = baseline.kind === 'review' && isUniversalReviewAlert(baseline.item) ? baseline.item : null;
+  if (baseline.kind !== 'ignored' && !(prior && !prior.possible && (isIncompleteReviewEvent(prior.event) ||
+    prior.event.issues.includes('ai-proposed') || prior.event.issues.includes('learned-format')))) return baseline;
+  const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
+  if (!decoded || decoded.envelope.source === 'apple-pay') return baseline;
+  const { envelope, observedAt } = decoded;
+  const notification = envelope.source === 'notification';
+  const trimmed = envelope.sender.trim();
+  const sender = trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? '' : trimmed;
+  try {
+    if (baseline.kind === 'ignored') {
+      const refusal = inspectSourceFreeRefusedAlert({ source: envelope.text, sender,
+        observedAt, channel: notification ? 'push' : 'inbox', session });
+      if (refusal.kind !== 'ignored' || refusal.reason === 'promotion') return baseline;
+    }
+    const context = { country: getActiveCountry(), dateOrder: activeCountryDateOrder(), routedMarket: expectedMarket };
+    const match = await formats.read(envelope.text, sender, observedAt, context);
+    if (cancelled?.()) return baseline;
+    const posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
+    if (posting) {
+      const { raw: _raw, learnedFormatId, ...structured } = posting;
+      return {
+        kind: 'parsed',
+        market: null,
+        row: {
+          ...structured,
+          learnedFormatId,
+          date: structured.date ?? toISODate(new Date(observedAt)),
+          smsTs: observedAt,
+          channel: notification ? 'push' : 'inbox',
+          ...(!notification && SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
+          ...(!notification && UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
+          ...(notification ? { notificationObservationId: envelope.id } : {}),
+        },
+        milestone: 'financial',
+      };
+    }
+    const reading = admitPossibleTransaction(envelope.text, sender || null,
+      { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact' });
+    if (!reading) return baseline;
+    const item = prepareUniversalReviewAlert({
+      ...localReviewIdentity(envelope.id), observedAt, channel: notification ? 'push' : 'inbox',
+      event: possibleTransactionEvent(reading, prior?.event ?? null),
+      possible: { v: 1, text: envelope.text, sender: sender || null },
+    });
+    if (!item) return baseline;
+    // An existing row owns its identity, delivery channel and expiry window.
+    return { kind: 'review', market: null, milestone: baseline.kind === 'review' ? baseline.milestone : 'none',
+      item: prior ? { ...prior, event: item.event, possible: item.possible } : item };
+  } catch {
+    return baseline;
+  }
 }
 
 /** The pair and day a currency-conflict purchase needs converted, or null. */

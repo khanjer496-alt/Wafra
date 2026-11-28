@@ -1,8 +1,17 @@
-/** Convert a private format match into source-owned Review facts. No inference or posting. */
+/**
+ * Convert a private format match into source-owned Review facts, and, for a
+ * format the person taught from a received message, into one auto-added row
+ * marked "Auto-added — check". Model output never reaches this module.
+ */
 import { applyAiSourceReview, preparePrivateFormatSourceReview } from '@/lib/ai-alert-source-contract';
+import { bestEffortAutoPostEnabled, namesOwnInstrumentTail } from '@/lib/best-effort-autopost';
+import type { CategoryId } from '@/lib/types';
+import { namesMaskedTail, possibleTransactionRefusal } from '@/lib/possible-transaction';
+import type { ParsedSms } from '@/lib/sms-parser';
+import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { normalizeAlertText } from '@/lib/alert-draft';
 import { getActiveCountry } from '@/lib/country';
-import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
+import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender, ledgerCurrencyExponent, pinnedLedgerCurrencyCode } from '@/lib/markets';
 import type { LearnedFields } from '@/lib/learned-alert-formats';
 import type { UniversalBankEvent, UniversalParseContext } from '@/lib/universal-types';
 import { extractUniversalDates } from '@/lib/universal-dates';
@@ -20,6 +29,8 @@ interface PrivateAlertReviewMatch {
   fields: LearnedFields;
   /** Opaque matching metadata remains ephemeral; never put it in a Review event. */
   templateId: string;
+  /** Only a 'taught' format; see private-alert-formats.ts. */
+  autoAdd?: boolean;
 }
 interface PrivateAlertReviewContext {
   country?: string | null;
@@ -61,11 +72,15 @@ export function privateAlertFormatReviewEvent(
       event.amount.value.minorUnits !== String(fields.amountMinor)) return null;
     // The learned role does not overrule an explicit source direction.
     if (event.direction !== 'unknown' && event.direction !== fields.direction) return null;
+    // The person's own payee words win over the parser's reading of them
+    // ("MERCADONA", not "MERCADONA aceptada"); the matcher already proved
+    // they appear in this message at the learned slot.
+    let learnedMerchant: string | null = null;
     if (fields.merchant !== undefined) {
-      if (typeof fields.merchant !== 'string' || !fields.merchant) return null;
-      if (event.merchant.evidence !== 'missing') {
-        if (event.merchant.evidence !== 'explicit' || event.merchant.value !== fields.merchant) return null;
-      } else proposal.merchantQuote = fields.merchant;
+      if (typeof fields.merchant !== 'string' || !fields.merchant || source.indexOf(fields.merchant) < 0 ||
+        source.indexOf(fields.merchant) !== source.lastIndexOf(fields.merchant)) return null;
+      if (event.merchant.evidence === 'missing') proposal.merchantQuote = fields.merchant;
+      else if (event.merchant.evidence !== 'explicit' || event.merchant.value !== fields.merchant) learnedMerchant = fields.merchant;
     }
     if (fields.date !== undefined) {
       if (typeof fields.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(fields.date)) return null;
@@ -82,6 +97,11 @@ export function privateAlertFormatReviewEvent(
     }
     event = applyAiSourceReview(prepared, proposal);
     if (!event) return null;
+    if (learnedMerchant) {
+      const at = source.indexOf(learnedMerchant);
+      event.merchant = { value: learnedMerchant, evidence: 'explicit', spans: [{ start: at, end: at + learnedMerchant.length }],
+        alternatives: [], issues: [] };
+    }
     const fixedProvenance = (issues: string[]) => [...new Set(issues.filter(issue => issue !== 'ai-proposed'))];
     for (const field of [event.amount, event.merchant, event.transactionDate]) field.issues = fixedProvenance(field.issues);
     event.issues = [...fixedProvenance(event.issues), 'learned-format'];
@@ -92,6 +112,89 @@ export function privateAlertFormatReviewEvent(
     }
     event.decision = 'review';
     return event;
+  } catch {
+    return null;
+  }
+}
+
+const localDay = (time: number): string | null => {
+  const date = new Date(time);
+  if (!Number.isFinite(date.getTime())) return null;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * "Teach once": an exact match of a format the person taught from a received
+ * message is added to the ledger with the "Auto-added — check" marker.
+ *
+ * Exact means the matcher's own contract (same sender, the same fixed words,
+ * the amount found verbatim at its learned slot, a currency from the closed
+ * list) plus the shared non-transaction wording filters, the auto-add
+ * setting, the pinned ledger currency and a date that is not in the future.
+ * Anything short of that returns null and the message waits in Review with
+ * the learned reading pre-filled. A validated (Teach screen) or community
+ * shape never posts, and nothing here reads model output.
+ */
+export function privateAlertFormatPosting(
+  source: string,
+  sender: string,
+  observedAt: number,
+  match: PrivateAlertReviewMatch,
+  context: PrivateAlertReviewContext & { overrides?: Record<string, CategoryId> } = {},
+): (ParsedSms & { learnedFormatId: string }) | null {
+  try {
+    if (match?.kind !== 'prefill' || match.autoAdd !== true || !/^pf_[a-f0-9]{64}$/u.test(match.templateId) ||
+      !bestEffortAutoPostEnabled()) return null;
+    const ledgerCurrency = pinnedLedgerCurrencyCode();
+    const fields = match.fields;
+    if (!ledgerCurrency || fields.currency !== ledgerCurrency || fields.exponent !== ledgerCurrencyExponent()) return null;
+    if (possibleTransactionRefusal(source, sender, { country: context.country ?? null })) return null;
+    // A message with no sender (iPhone History) can copy any layout; it is
+    // added only when it names the reader's own masked card or account. A
+    // credit's tail may be the payer's, so only the own-tail rule counts there.
+    if (!sender.trim() && !namesOwnInstrumentTail(source, fields.direction) &&
+      !(fields.direction === 'debit' && namesMaskedTail(source))) return null;
+    const event = privateAlertFormatReviewEvent(source, sender, observedAt, match, context);
+    if (!event || event.amount.evidence !== 'explicit' || !event.amount.value ||
+      event.amount.value.minorUnits !== String(fields.amountMinor) || event.amount.value.currency !== fields.currency ||
+      (event.direction !== 'debit' && event.direction !== 'credit') || event.direction !== fields.direction ||
+      ['failed', 'future', 'informational'].includes(event.status) || event.issues.includes('unsettled-credit-not-posting')) return null;
+    const amountFils = Number(fields.amountMinor);
+    if (!Number.isSafeInteger(amountFils) || amountFils <= 0) return null;
+    const date = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
+    const today = localDay(observedAt);
+    if (date && (!today || date > today)) return null;
+    const type = fields.direction === 'credit' ? 'income' as const : 'expense' as const;
+    const transfer = event.family === 'transfer';
+    const suggestion = suggestUniversalCategory(event, { type, overrides: context.overrides ?? {} });
+    const merchant = (event.merchant.evidence === 'explicit' ? event.merchant.value?.trim() : '') ||
+      (transfer || event.family === 'unknown'
+        ? type === 'income' ? 'Incoming transfer' : 'Account debit'
+        : event.family === 'cash-withdrawal' ? 'ATM withdrawal'
+          : event.family === 'refund' ? 'Refund' : 'Card purchase');
+    const instrument = event.instrument.evidence === 'explicit' ? event.instrument.value : null;
+    const market = context.country && /^[A-Z]{2}$/u.test(context.country) ? context.country : 'ZZ';
+    return {
+      kind: 'transaction',
+      type,
+      amountFils,
+      currency: ledgerCurrency,
+      merchant: transfer ? (type === 'income' ? 'Incoming transfer' : 'Outgoing transfer') : suggestion.merchant || merchant,
+      date,
+      dueDay: null,
+      minDueFils: null,
+      card: instrument?.last4 ? { last4: instrument.last4, kind: instrument.kind === 'account' ? 'account' : 'unknown' } : null,
+      reference: null,
+      transferHint: transfer,
+      snapshotFils: null,
+      snapshotKind: null,
+      categoryGuess: transfer ? 'other' : suggestion.category,
+      categoryDeliberate: !transfer && !suggestion.needsReview,
+      bestEffort: { v: 1, format: `universal:${event.family}:${fields.direction}`, market },
+      learnedFormatId: match.templateId,
+      // A best-effort row never keeps message text.
+      raw: '',
+    };
   } catch {
     return null;
   }

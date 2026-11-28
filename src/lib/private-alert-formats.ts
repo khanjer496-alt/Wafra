@@ -32,7 +32,14 @@ export interface PrivateAlertFormat {
   dateOrder: LearnedDateOrder | null;
   tokens: PrivateAlertToken[];
   advisory: boolean;
-  status: 'draft' | 'validated';
+  /**
+   * draft: built from one example, not stored. validated: confirmed on a
+   * second distinct message from the Teach screen; pre-fills Review only.
+   * taught: the person confirmed a received message in Review; an exact match
+   * may be auto-added, marked "Auto-added — check", until a correction or an
+   * undo removes it.
+   */
+  status: 'draft' | 'validated' | 'taught';
   createdAt: number;
   updatedAt: number;
   /** Authenticates every preceding field, including confirmation status. */
@@ -43,10 +50,11 @@ export interface PrivateAlertMatchOptions extends MatchOptions {
   country?: string | null;
   dateOrder?: LearnedDateOrder | null;
 }
-type PrivateAlertFormatMatch = { kind: 'none' } | { kind: 'prefill'; fields: LearnedFields; templateId: string };
+type PrivateAlertFormatMatch = { kind: 'none' } |
+  { kind: 'prefill'; fields: LearnedFields; templateId: string; autoAdd: boolean };
 type PrivateAlertLearnResult = { ok: true; template: PrivateAlertFormat } | { ok: false; reason: string };
 type PrivateAlertValidationResult = { ok: true; template: PrivateAlertFormat; fields: LearnedFields } | { ok: false; reason: string };
-const PRIVATE_ALERT_FORMAT_MAX_TEMPLATES = 50;
+export const PRIVATE_ALERT_FORMAT_MAX_TEMPLATES = 50;
 const MAX_TOKENS = 160;
 const DIGEST = /^[a-f0-9]{64}$/;
 const MAX_EPOCH = 8_640_000_000_000_000;
@@ -142,9 +150,9 @@ function readTemplate(value: unknown): PrivateAlertFormat | null {
   if (row.direction !== 'debit' && row.direction !== 'credit') return null;
   if (!iso(row.currency) || row.exponent !== currencyMinorUnits(row.currency)) return null;
   if (row.dateOrder !== null && row.dateOrder !== 'DMY' && row.dateOrder !== 'MDY' && row.dateOrder !== 'YMD') return null;
-  if (typeof row.advisory !== 'boolean' || (row.status !== 'draft' && row.status !== 'validated')) return null;
+  if (typeof row.advisory !== 'boolean' || (row.status !== 'draft' && row.status !== 'validated' && row.status !== 'taught')) return null;
   if (!epoch(row.createdAt) || !epoch(row.updatedAt) || row.updatedAt < row.createdAt) return null;
-  if (row.status === 'draft' ? row.validatedSampleDigest !== null :
+  if (row.status === 'draft' || row.status === 'taught' ? row.validatedSampleDigest !== null :
     typeof row.validatedSampleDigest !== 'string' || !DIGEST.test(row.validatedSampleDigest) || row.validatedSampleDigest === row.sampleDigest) return null;
   const aliases = readAliases(row.aliases);
   const rawTokens = ownArray(row.tokens, MAX_TOKENS);
@@ -274,15 +282,35 @@ export function matchPrivateAlertFormat(source: string, sender: string | null | 
     if (!validKey(key) || typeof source !== 'string' || !source.trim() || source.length > 1000 || (sender != null && (typeof sender !== 'string' || sender.length > 128))) return none();
     const safeOptions = readOptions(options);
     if (!safeOptions) return none();
-    const hits: { templateId: string; fields: LearnedFields }[] = [];
+    const hits: { templateId: string; fields: LearnedFields; autoAdd: boolean }[] = [];
     for (const template of normalizePrivateAlertFormatStore(store).templates) {
-      if (template.status !== 'validated' && template.id !== includeDraftId) continue;
+      if (template.status === 'draft' && template.id !== includeDraftId) continue;
       const fields = matchOne(source, sender, template, key, safeOptions);
-      if (fields) hits.push({ templateId: template.id, fields });
+      if (fields) hits.push({ templateId: template.id, fields, autoAdd: template.status === 'taught' });
     }
     // Multiple independently taught layouts are not an authority to choose.
     return hits.length === 1 ? { kind: 'prefill', ...hits[0] } : none();
   } catch { return none(); }
+}
+
+/**
+ * Every stored format that reads this message, whatever it reads. A new
+ * confirmation of the same message supersedes them all: either it agrees
+ * (the reading is re-taught) or it corrects them (they are un-learned).
+ */
+export function matchingPrivateAlertFormatIds(source: string, sender: string | null | undefined, store: PrivateAlertFormatStore, key: Uint8Array, options: PrivateAlertMatchOptions = {}): { id: string; fields: LearnedFields }[] {
+  try {
+    if (!validKey(key) || typeof source !== 'string' || !source.trim() || source.length > 1000 || (sender != null && (typeof sender !== 'string' || sender.length > 128))) return [];
+    const safeOptions = readOptions(options);
+    if (!safeOptions) return [];
+    const out: { id: string; fields: LearnedFields }[] = [];
+    for (const template of normalizePrivateAlertFormatStore(store).templates) {
+      if (template.status === 'draft') continue;
+      const fields = matchOne(source, sender, template, key, safeOptions);
+      if (fields) out.push({ id: template.id, fields });
+    }
+    return out;
+  } catch { return []; }
 }
 
 /** Sanitize the human confirmation before invoking the legacy pure inducer. */
@@ -404,6 +432,20 @@ export function createPrivateAlertFormat(value: LearnInput, key: Uint8Array): Pr
     const sealed = signed(template, key);
     if (!readTemplate(sealed) || !matchOne(input.source, input.sender, sealed, key, { now: input.now })) return refuse('source-self-check-failed');
     return { ok: true, template: sealed };
+  } catch { return refuse('invalid-input'); }
+}
+
+/**
+ * Call only after the person confirmed a RECEIVED message in Review (never a
+ * pasted one): one confirmation of a real bank message is the authority to
+ * add the next exact match automatically, with the check marker.
+ */
+export function teachPrivateAlertFormat(value: PrivateAlertFormat, key: Uint8Array, now: number): PrivateAlertLearnResult {
+  try {
+    const template = readTemplate(value);
+    if (!template || template.status !== 'draft' || !validKey(key) || !authenticatePrivateAlertFormat(template, key)) return refuse('invalid-template');
+    if (!epoch(now) || now < template.createdAt) return refuse('invalid-observed-time');
+    return { ok: true, template: signed({ ...template, status: 'taught', updatedAt: now }, key) };
   } catch { return refuse('invalid-input'); }
 }
 
