@@ -95,13 +95,20 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
     const logoUrl = m.identities.identityLogoUrl(identity);
     assert.ok(logoUrl, `${identity.canonicalName}: artwork URL validates`);
     const host = new URL(logoUrl).hostname;
-    assert.ok(['cdn.brandfetch.io', 'is1-ssl.mzstatic.com'].includes(host), `${identity.canonicalName}: allowed host ${host}`);
-    if (identity.logoUrl) {
+    assert.ok(['cdn.brandfetch.io', 'is1-ssl.mzstatic.com', 't3.gstatic.com'].includes(host), `${identity.canonicalName}: allowed host ${host}`);
+    const brandfetch = `https://cdn.brandfetch.io/domain/${identity.domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`;
+    const site = `https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2F${identity.domain}&size=128`;
+    if (identity.icon === 'site') {
+      assert.equal(identity.logoUrl, undefined, `${identity.canonicalName}: a site icon or a fixed icon, not both`);
+      assert.equal(logoUrl, site, `${identity.canonicalName}: the brand site's own icon, by its validated domain only`);
+      assert.equal(m.identities.fallbackLogoUrl(identity), brandfetch, `${identity.canonicalName}: Brandfetch's if the site icon fails`);
+    } else if (identity.logoUrl) {
       assert.equal(logoUrl, identity.logoUrl, `${identity.canonicalName}: the fixed icon is used as written`);
       assert.match(identity.logoUrl, /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\/.+\/256x256bb\.jpg$/,
         `${identity.canonicalName}: a fixed icon is an App Store artwork URL`);
     } else {
-      assert.equal(logoUrl, `https://cdn.brandfetch.io/domain/${identity.domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`);
+      assert.equal(logoUrl, brandfetch);
+      assert.equal(m.identities.fallbackLogoUrl(identity), site, `${identity.canonicalName}: the site icon if Brandfetch has none`);
     }
     assert.ok(identity.aliases.length > 0, identity.canonicalName);
     for (const alias of identity.aliases) {
@@ -251,8 +258,31 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   assert.deepEqual([...data.keys()], [], 'no Brand Search result is written to device storage');
 
   const payout = await m.resolveRemoteMerchantLogo('Talabat sales');
-  assert.equal(payout?.domain, 'talabat.com', 'claimed brand may match a harmless transaction descriptor suffix');
-  assert.equal(payout?.source, 'search');
+  assert.equal(payout?.domain, 'talabat.com', 'a reviewed brand followed by a harmless descriptor is that brand');
+  assert.equal(payout?.source, 'verified');
+
+  // A reviewed brand followed by its branch, area or mall is that brand, without a search;
+  // a business-type word after it, a one-short-word alias or a bank name is not.
+  const searchesBefore = calls.length;
+  for (const [title, domain] of [
+    ['ADNOC Khalidiya 579', 'adnoc.ae'], ['LULU HYPERMARKET AL WAHDA', 'luluhypermarket.com'],
+    ['CARREFOUR CITY CENTRE MIRDIF', 'carrefour.com'], ['Talabat Mart JLT Cluster D', 'talabat.com'],
+  ]) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(value?.domain, domain, title);
+    assert.equal(value?.source, 'verified', title);
+  }
+  assert.equal(calls.length, searchesBefore, 'a reviewed brand with its branch name spends no search');
+  assert.equal((await m.resolveRemoteMerchantLogo('APPLE PAY NOON'))?.domain, 'noon.com', 'a phone wallet before the merchant names the payment method');
+  // Only brands marked `branches` match as a prefix: a name that is also a word,
+  // a person or a place never does, whatever follows it.
+  for (const title of ['Apple Cafe', 'Starbucks Secret Donation', 'Panda Express', 'Emirates Post', 'Noon Bakery', 'Careem Plumbing', 'Du Bai Gifts',
+    'EMIRATES DRIVING COMPANY', 'EMIRATES RED CRESCENT', 'EMIRATES DRAW', 'EMIRATES HOSPITALS GROUP', 'EMIRATES PALACE',
+    'PANDA WOK', 'PANDA GARDEN', 'COSTA CRUISES', 'THREE TUNS', 'THREE HORSESHOES PUB', 'STEAM CAR WASH',
+    'SPLASH CAR WASH', 'CLAUDE MARTIN', 'APPLE TAXIS', 'INDIGO PAINTS', 'TESCO BANK', 'STARBUCKS RESERVE ROASTERY']) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.ok(value?.source !== 'verified', `${title}: not the reviewed brand its first word names`);
+  }
 
   assert.equal((await m.resolveRemoteMerchantLogo('Qorvala'))?.domain, 'qorvala.io',
     'an unclaimed exact name is accepted when its own domain spells it');
@@ -373,9 +403,9 @@ async function countryAndAppStore() {
         if (term === 'sara khan') return response({ results: [{ trackName: 'Sara Khan', sellerUrl: 'https://portfolio-builder.app' }] });
         return response({ resultCount: 0, results: [] });
       }
-      if (url.includes('/search/TESCO?')) return response([
-        { name: 'Tesco', domain: 'tesco.com', claimed: true },
-        { name: 'Tesco Jordan', domain: 'tesco.com.jo', claimed: false, qualityScore: 0.7 },
+      if (url.includes('/search/BRISKO?')) return response([
+        { name: 'Brisko', domain: 'brisko.com', claimed: true },
+        { name: 'Brisko Jordan', domain: 'brisko.com.jo', claimed: false, qualityScore: 0.7 },
       ]);
       if (url.includes('/search/VELTRANO?')) return response([{ name: 'Veltrano', domain: 'veltrano.es', claimed: false, qualityScore: 0.7 }]);
       if (url.includes('/search/BREVONI?')) return response([
@@ -386,10 +416,10 @@ async function countryAndAppStore() {
     },
   });
   m.country.setActiveCountry('JO');
-  assert.equal((await m.resolveRemoteMerchantLogo('TESCO 1234 AMMAN'))?.domain, 'tesco.com.jo',
-    "the user's own country's site wins: \"Tesco Jordan\" on tesco.com.jo for a user in Jordan");
+  assert.equal((await m.resolveRemoteMerchantLogo('BRISKO 1234 AMMAN'))?.domain, 'brisko.com.jo',
+    "the user's own country's site wins: \"Brisko Jordan\" on brisko.com.jo for a user in Jordan");
   m.country.setActiveCountry('GB');
-  assert.equal((await m.resolveRemoteMerchantLogo('TESCO STORES 3021'))?.domain, 'tesco.com',
+  assert.equal((await m.resolveRemoteMerchantLogo('BRISKO STORES 3021'))?.domain, 'brisko.com',
     'for a user elsewhere the global brand wins');
   m.country.setActiveCountry('DE');
   assert.equal(await m.resolveRemoteMerchantLogo('VELTRANO'), null,

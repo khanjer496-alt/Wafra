@@ -3,7 +3,8 @@ import { COUNTRY_UNKNOWN, getActiveCountry } from '@/lib/country';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 import { bankBrandForName, countryForDomain, merchantCountryNames, merchantPlaceWords } from '@/lib/markets';
 import {
-  appStoreSearchUrl, brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, hasNoReliableLogo, identityLogoUrl,
+  appStoreSearchUrl, brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, hasNoReliableLogo,
+  identityLogoUrl, siteIconUrl, verifiedBranchIdentity,
   isReviewedAlias, verifiedLogoUrl, verifiedMerchantIdentity,
 } from '@/lib/verified-logo-identities';
 
@@ -12,6 +13,8 @@ export interface RemoteMerchantLogo {
   readonly domain: string;
   readonly canonicalName: string;
   readonly logoUrl: string;
+  /** Drawn when logoUrl cannot load: the site's own icon for a Brandfetch logo, or the reverse. */
+  readonly fallbackLogoUrl?: string;
   readonly confidence: number;
   readonly source: 'verified' | 'search' | 'app-store';
 }
@@ -113,7 +116,8 @@ const PAYMENT_TAIL = /\s+(?:autopay|auto\s*pay|e-?payment|online\s+payment|bill\
 // is the acquirer's address ("STARBUCKS STORE 12345 SEATTLE WA", "VERIZON WRLS P1234-01").
 const STORE_CODE_TOKEN = /^(?:#?\d{3,}[-\d]*|#\S+|[a-z]{1,2}\d{4,}(?:-\d+)?)$/iu;
 const PHONE_NUMBER = /\s*(?:\+?\d{1,3}[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b|\s*\b\d{3}-\d{7}\b/gu;
-const PAYMENT_PREFIX = /^(?:(?:pos|purchase|card purchase|debit card purchase|credit card purchase|payment|paid to|spent at|transaction at|visa|mastercard|mada)\s*[:*\-]?\s*)+/iu;
+// A phone wallet before the merchant ("APPLE PAY NOON") names the payment method, not the shop.
+const PAYMENT_PREFIX = /^(?:(?:pos|purchase|card purchase|debit card purchase|credit card purchase|payment|paid to|spent at|transaction at|visa|mastercard|mada|apple pay|google pay|samsung pay|gpay)\s*[:*\-]?\s*)+/iu;
 // Payment facilitators that print their own name before the merchant's.
 const PROCESSOR_PREFIX = /^(?:paypal|pp|stripe|square|sq|sumup|zettle|iz|izettle|adyen|opn|2c2p|tst|sp|pag|pagseguro|mp|dlo|cko|paddle\.net|fs|2co\.com)\s*[*:/-]\s*/iu;
 const BANK_ROW = /\b(?:card|account|acct|bank|loan|savings|current|credit|debit|covered)\b/iu;
@@ -132,6 +136,27 @@ const NON_LOCATION_SUFFIX_WORDS = new Set([
   'shop', 'society', 'spa', 'store', 'supermarket', 'tailoring', 'trading', 'transfer', 'university',
   'unknown',
 ]);
+
+// A word after a reviewed brand that names another kind of business: "Apple Cafe",
+// "Panda Express", "Emirates Post" are not Apple, Panda or Emirates.
+const BRANCH_TAIL_STOP_WORDS = new Set([
+  ...NON_LOCATION_SUFFIX_WORDS,
+  'academy', 'airways', 'auto', 'autos', 'bistro', 'burger', 'burgers', 'butchery', 'cafeteria', 'capital', 'cargo',
+  'cars', 'coffee', 'computers', 'consultancy', 'consulting', 'contractors', 'dental', 'diner',
+  'electronics', 'engineering', 'events', 'express', 'fashion', 'florist', 'flowers', 'foods', 'furniture', 'gold',
+  'grill', 'holding', 'holdings', 'institute', 'investment', 'investments', 'islamic', 'jewellers', 'jewellery',
+  'jewelry', 'juice', 'kitchen', 'logistics', 'media', 'mobile', 'mobiles', 'motors', 'national', 'nursery',
+  'optical', 'optics', 'perfumes', 'phones', 'pizza', 'post', 'printing', 'properties', 'realty', 'rent', 'rental',
+  'roastery', 'shipping', 'solutions', 'studio', 'sweets', 'systems', 'tailors', 'tech', 'technical', 'technologies',
+  'textiles', 'tourism', 'tours', 'transport', 'travel', 'watches',
+  'auction', 'bank', 'bar', 'crescent', 'cruise', 'deli', 'draw', 'driving', 'gas', 'hospitality', 'motor', 'paint',
+  'perfume', 'petroleum', 'pub', 'steel', 'taxi', 'wash',
+]);
+/** A word for another kind of business, singular or plural ("taxis", "hospitals"). */
+function namesAnotherBusiness(word: string): boolean {
+  return BRANCH_TAIL_STOP_WORDS.has(word) || BRANCH_TAIL_STOP_WORDS.has(word.replace(/(?:e?s)$/u, ''));
+}
+
 
 function normalized(value: string): string {
   return value.normalize('NFKD').toLowerCase()
@@ -251,7 +276,7 @@ function likelyLocationSuffix(query: string, brandName: string): boolean {
   const suffix = queryTokens.slice(brandTokens.length);
   if (suffix.length === 0 || suffix.length > 3) return false;
   return suffix.every(token =>
-    /^[\p{L}][\p{L}'’-]*$/u.test(token) && !NON_LOCATION_SUFFIX_WORDS.has(token));
+    /^[\p{L}][\p{L}'’-]*$/u.test(token) && !namesAnotherBusiness(token));
 }
 
 /**
@@ -374,6 +399,7 @@ function scoredSearchResult(
       domain: result.domain,
       canonicalName: result.name.trim(),
       logoUrl,
+      ...withFallback(result.domain),
       confidence,
       source: 'search',
     }),
@@ -382,6 +408,12 @@ function scoredSearchResult(
 
 function isDomainLike(value: string): boolean {
   return /^(?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z]{2,6}){1,2}$/i.test(value.trim());
+}
+
+/** A searched brand's Brandfetch logo falls back to its own site's icon. */
+function withFallback(domain: string): { fallbackLogoUrl?: string } {
+  const fallback = siteIconUrl(domain);
+  return fallback ? { fallbackLogoUrl: fallback } : {};
 }
 
 function countryNameStripped(name: string, country: string | null): string {
@@ -523,6 +555,7 @@ function scoredAppStoreResult(candidate: string, app: AppStoreResult, country: s
     domain,
     canonicalName: appTitleHead(app.trackName).trim(),
     logoUrl,
+    ...withFallback(domain),
     confidence: 0.9,
     source: 'app-store',
   });
@@ -554,6 +587,25 @@ async function searchAppStore(
   return null;
 }
 
+/**
+ * A reviewed brand followed by its branch, area or mall, as bank messages print
+ * them ("ADNOC Khalidiya 579" is cleaned to "ADNOC Khalidiya"; "Lulu Hypermarket
+ * Al Wahda"): the longest leading run of whole words that is an alias of a brand
+ * marked `branches` in the reviewed table, unless what follows names another
+ * kind of business ("Tesco Bank", "Starbucks Reserve Roastery").
+ */
+function reviewedBrandPrefix(candidate: string, country: string | null) {
+  const words = candidate.normalize('NFKC').trim().split(/\s+/);
+  for (let n = words.length - 1; n >= 1; n--) {
+    const prefix = words.slice(0, n).join(' ');
+    const identity = verifiedBranchIdentity(prefix, country);
+    if (!identity) continue;
+    const tail = normalized(words.slice(n).join(' ')).split(' ');
+    return tail.some(namesAnotherBusiness) ? null : identity;
+  }
+  return null;
+}
+
 /** The user's country for regional ranking, or null when nobody has said. */
 function lookupCountry(): string | null {
   const country = getActiveCountry();
@@ -577,13 +629,18 @@ export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSig
     ? bankBrandForName(title) : null;
   const country = lookupCountry();
   const identity = verifiedMerchantIdentity(candidate, country)
-    ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null);
+    ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
+    ?? (bankBrandForName(candidate) ? null : reviewedBrandPrefix(candidate, country));
   if (!identity && hasNoReliableLogo(candidate)) return null;
   if (identity) {
     const logoUrl = identityLogoUrl(identity);
+    const fallback = fallbackLogoUrl(identity);
+    const artwork = identity.logoUrl ? 'official' : 'icon' in identity && identity.icon === 'site' ? 'site' : 'brandfetch';
     return logoUrl ? Object.freeze({
-      id: `${identity.logoUrl ? 'official' : 'brandfetch'}:${identity.domain}`,
-      domain: identity.domain, canonicalName: identity.canonicalName, logoUrl, confidence: 1, source: 'verified',
+      id: `${artwork}:${identity.domain}`,
+      domain: identity.domain, canonicalName: identity.canonicalName, logoUrl,
+      ...(fallback ? { fallbackLogoUrl: fallback } : {}),
+      confidence: 1, source: 'verified',
     }) : null;
   }
   const key = cacheKey(candidate, country);

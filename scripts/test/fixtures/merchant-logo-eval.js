@@ -19,7 +19,7 @@
  * Royal Jordanian's RJ crown; edeka.es is somebody else).
  *
  * kind: brand (a national or global brand), local (a local chain), app (an
- * app-first service), bank, collision (the name also belongs to someone
+ * app-first service), branch (a reviewed brand with its branch or area), bank, collision (the name also belongs to someone
  * else), generic, person, place.
  */
 const ROWS = [
@@ -475,6 +475,73 @@ const ROWS = [
   ['AU', 'CHEMIST WAREHOUSE', 'chemistwarehouse.com.au', 'brand'],
   ['AU', 'MYER', 'myer.com.au', 'brand'],
   ['AU', 'BOTTLE SHOP', null, 'generic'],
+
+  // A reviewed brand followed by its branch, area, mall or store number, as SMS
+  // print them, and look-alikes that only start with a reviewed brand's name.
+  ['AE', 'ADNOC KHALIDIYA 579', 'adnoc.ae', 'branch'],
+  ['AE', 'ENOC AL QUOZ 1029', 'enoc.com', 'branch'],
+  ['AE', 'CARREFOUR CITY CENTRE MIRDIF', 'carrefour.com|carrefouruae.com', 'branch'],
+  ['AE', 'LULU HYPERMARKET MUSHRIF MALL', 'luluhypermarket.com', 'branch'],
+  ['AE', 'SPINNEYS UMM SUQEIM', 'spinneys.com', 'branch'],
+  ['AE', 'UNION COOP AL TWAR', 'unioncoop.ae', 'branch'],
+  ['AE', 'TALABAT MART JLT', 'talabat.com', 'branch'],
+  ['AE', 'NOON MINUTES BUSINESS BAY', 'noon.com', 'branch'],
+  ['AE', 'CHOITHRAMS AL WASL 07', 'choithrams.com', 'branch'],
+  ['AE', 'KFC MARINA MALL', 'kfc.com|kfc.ae', 'branch'],
+  ['AE', 'MCDONALDS DEIRA CITY CENTRE', 'mcdonalds.com', 'branch'],
+  ['AE', 'EMIRATES NBD', 'emiratesnbd.com', 'bank'],
+  ['AE', 'EMIRATES POST', 'emiratespost.ae', 'collision'],
+  ['AE', 'APPLE CAFE', null, 'collision'],
+  ['AE', 'NOON BAKERY', null, 'collision'],
+  ['AE', 'CAREEM PLUMBING', null, 'collision'],
+  ['AE', 'JUMBO ELECTRONICS', 'jumbo.ae', 'collision'],
+  ['SA', 'PANDA AL OLAYA', 'panda.sa', 'branch'],
+  ['SA', 'JARIR BOOKSTORE AL KHOBAR', 'jarir.com', 'branch'],
+  ['SA', 'ALDREES TABUK 113', 'aldrees.com', 'branch'],
+  ['SA', 'NAHDI OLAYA 22', 'nahdi.sa|nahdionline.com', 'branch'],
+  ['SA', 'HUNGERSTATION JEDDAH NORTH', 'hungerstation.com', 'branch'],
+  ['QA', 'WOQOD AL SADD 12', 'woqod.com', 'branch'],
+  ['OM', 'OMANTEL QURUM', 'omantel.om', 'branch'],
+  ['BH', 'BATELCO SEEF MALL', 'batelco.com|beyon.com', 'branch'],
+  ['EG', 'HYPERONE SHEIKH ZAYED', 'hyperone.com.eg', 'branch'],
+  ['GB', 'LIDL GB HACKNEY', 'lidl.com|lidl.co.uk', 'branch'],
+  ['GB', 'M&S SIMPLY FOOD KINGS CROSS', 'marksandspencer.com', 'branch'],
+  ['GB', 'WETHERSPOON MOON UNDER WATER', 'jdwetherspoon.com', 'branch'],
+  ['GB', 'THREE BEARS CAFE', null, 'collision'],
+  ['US', 'WALMART SUPERCENTER ROGERS AR', 'walmart.com', 'branch'],
+  ['US', 'COSTCO WHSE SAN JOSE', 'costco.com', 'branch'],
+  ['US', 'PANDA EXPRESS', 'pandaexpress.com', 'collision'],
+  ['DE', 'REWE MARKT BERLIN MITTE', 'rewe.de', 'branch'],
+  ['DE', 'EDEKA NEUKAUF', 'edeka.de', 'branch'],
+  ['DE', 'DM DROGERIE MARKT ALTONA', 'dm.de', 'branch'],
+  ['NL', 'KRUIDVAT ROTTERDAM ZUID', 'kruidvat.nl', 'branch'],
+  ['ES', 'DIA CALLE MAYOR', 'dia.es', 'branch'],
+  ['IN', 'JIO PREPAID ANDHERI', 'jio.com', 'branch'],
+  ['IN', 'INDIAN OIL KORAMANGALA', 'iocl.com', 'branch'],
+  ['PK', 'IMTIAZ SUPER MARKET GULSHAN', 'imtiaz.com.pk', 'branch'],
+  ['TR', 'SOK MARKET KADIKOY', 'sokmarket.com.tr', 'branch'],
+  ['MX', 'OXXO REFORMA 2345', 'oxxo.com', 'branch'],
+  ['MX', 'PEMEX POLANCO', 'pemex.com', 'branch'],
+  ['PE', 'PLAZA VEA MIRAFLORES', 'plazavea.com.pe', 'branch'],
+  ['CO', 'TIENDAS D1 CHAPINERO', 'tiendasd1.com|d1.com.co', 'branch'],
+  ['SG', 'NTUC FAIRPRICE TAMPINES', 'fairprice.com.sg', 'branch'],
+  // Reviewed names that are also words, people or places, followed by another business (review, 28 Nov).
+  ['AE', 'EMIRATES DRIVING COMPANY', 'edcad.ae', 'collision'],
+  ['AE', 'EMIRATES RED CRESCENT', 'emiratesrc.ae', 'collision'],
+  ['AE', 'EMIRATES DRAW', 'emiratesdraw.com', 'collision'],
+  ['AE', 'EMIRATES HOSPITALS GROUP', 'emirateshospitals.ae', 'collision'],
+  ['AE', 'APPLE PAY NOON', 'noon.com', 'collision'],
+  ['US', 'PANDA WOK', null, 'collision'],
+  ['GB', 'PANDA GARDEN', null, 'collision'],
+  ['GB', 'COSTA CRUISES', 'costacruises.com|costacruise.com', 'collision'],
+  ['GB', 'THREE TUNS', null, 'collision'],
+  ['GB', 'THREE HORSESHOES PUB', null, 'collision'],
+  ['AE', 'STEAM CAR WASH', null, 'collision'],
+  ['AE', 'SPLASH CAR WASH', null, 'collision'],
+  ['FR', 'CLAUDE MARTIN', null, 'person'],
+  ['GB', 'APPLE TAXIS', null, 'collision'],
+  ['IN', 'INDIGO PAINTS', 'indigopaints.com', 'collision'],
+  ['GB', 'TESCO BANK', 'tescobank.com', 'bank'],
 ];
 
 /**

@@ -12,6 +12,13 @@ interface VerifiedMerchantIdentity {
    * in LOGO_IMAGE_HOSTS are ever drawn.
    */
   readonly logoUrl?: string;
+  /**
+   * 'site': draw the brand's own website icon (siteIconUrl) instead of
+   * Brandfetch's, where Brandfetch's is a wordmark people do not recognise
+   * as the app (noon's black "noon" text; the site icon is its yellow ring).
+   * Checked by eye per brand (docs/1.0.2-logo-icons.md).
+   */
+  readonly icon?: 'site';
 }
 
 // The brands people in the UAE and Saudi Arabia pay most, each checked by eye
@@ -24,11 +31,19 @@ type ReviewedMerchant = VerifiedMerchantIdentity & {
   readonly aliases: readonly string[];
   /** Only for users in these countries: the name is another business elsewhere. */
   readonly countries?: readonly string[];
+  /**
+   * The brand's bank messages put a branch, area or mall after its name
+   * ("ADNOC Khalidiya 579"), and the name is distinctive enough that a prefix
+   * proves it: true, or the countries where that holds ("Panda" is the Saudi
+   * grocer only in Saudi Arabia; "Panda Wok" elsewhere is not). Names that are
+   * also words, people or places (Emirates, Apple, Costa, Three) never set it.
+   */
+  readonly branches?: true | readonly string[];
 };
 
 const MERCHANTS: readonly ReviewedMerchant[] = [
   // Delivery, rides and payments
-  { canonicalName: 'Talabat', domain: 'talabat.com', aliases: ['talabat', 'talabat.com', 'talabat mart', 'talabat food', 'talabat pro'] },
+  { canonicalName: 'Talabat', domain: 'talabat.com', branches: true, aliases: ['talabat', 'talabat.com', 'talabat mart', 'talabat food', 'talabat pro'] },
   // keeta.com on Brandfetch is another company; this is Keeta's own app (App Store 1662451643).
   { canonicalName: 'Keeta', domain: 'keeta-global.com',
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3b/09/3c3b09d2-674a-7e37-1814-e9a145fe8231/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
@@ -36,14 +51,14 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Deliveroo', domain: 'deliveroo.co.uk', aliases: ['deliveroo', 'deliveroo.ae', 'roofoods'] },
   { canonicalName: 'Careem', domain: 'careem.com', aliases: ['careem', 'careem ride', 'careem rides', 'careem food', 'careem now', 'careem quik', 'careem plus', 'careem pay', 'careem hala', 'careem bike', 'careem networks'] },
   { canonicalName: 'Uber', domain: 'uber.com', aliases: ['uber', 'uber trip', 'uber *trip', 'uber eats', 'uber *eats', 'ubereats', 'uber bv', 'uber b.v.'] },
-  { canonicalName: 'noon', domain: 'noon.com', aliases: ['noon', 'noon.com', 'noon minutes', 'noon food', 'noon daily', 'noon e commerce', 'noon ecommerce', 'noon payments', 'noon one'] },
+  { canonicalName: 'noon', domain: 'noon.com', branches: true, icon: 'site', aliases: ['noon', 'noon.com', 'noon minutes', 'noon food', 'noon daily', 'noon e commerce', 'noon ecommerce', 'noon payments', 'noon one'] },
   { canonicalName: 'Amazon', domain: 'amazon.com', aliases: ['amazon', 'amazon.ae', 'amazon.com', 'amazon.sa', 'amazon prime', 'amzn mktp', 'amazon marketplace', 'amazon mktplace',
     'amazon.co.uk', 'amazon.de', 'amazon.fr', 'amazon.es', 'amazon.it', 'amazon.nl', 'amazon.in', 'amazon.eg', 'amazon.com.tr', 'amazon.com.br',
     'amazon.com.mx', 'amazon.ca', 'amazon.sg', 'amazon.com.au', 'amzn', 'amzn mktplace', 'amazon.co.uk marketplace'] },
   { canonicalName: 'Prime Video', domain: 'primevideo.com', aliases: ['prime video', 'primevideo.com', 'amazon prime video'] },
-  { canonicalName: 'InstaShop', domain: 'instashop.com', aliases: ['instashop', 'instashop.com', 'instashop dmcc'] },
+  { canonicalName: 'InstaShop', domain: 'instashop.com', branches: true, icon: 'site', aliases: ['instashop', 'instashop.com', 'instashop dmcc'] },
   { canonicalName: 'Smiles', domain: 'smiles.ae', aliases: ['smiles', 'smiles by etisalat', 'smiles by e&'] },
-  { canonicalName: 'HungerStation', domain: 'hungerstation.com', aliases: ['hungerstation', 'hunger station'] },
+  { canonicalName: 'HungerStation', domain: 'hungerstation.com', branches: true, aliases: ['hungerstation', 'hunger station'] },
   // jahez.com on Brandfetch is a review-site badge; this is Jahez's own app (App Store 1137352156).
   { canonicalName: 'Jahez', domain: 'jahez.net',
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ec/39/61/ec396136-f4bb-da9d-8453-1fe6e45f57c4/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/256x256bb.jpg',
@@ -54,48 +69,54 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'PayPal', domain: 'paypal.com', aliases: ['paypal', 'paypal.com'] },
 
   // Groceries and hypermarkets
-  { canonicalName: 'Carrefour', domain: 'carrefour.com', aliases: ['carrefour', 'carrefour hypermarket', 'carrefour market', 'carrefour city', 'carrefour express', 'maf carrefour', 'carrefouruae', 'carrefour.com'] },
+  { canonicalName: 'Carrefour', domain: 'carrefour.com', branches: true, aliases: ['carrefour', 'carrefour hypermarket', 'carrefour market', 'carrefour city', 'carrefour express', 'maf carrefour', 'carrefouruae', 'carrefour.com'] },
   // Brandfetch has no logo for luluhypermarket.com (App Store 6739010114).
-  { canonicalName: 'LuLu', domain: 'luluhypermarket.com',
+  { canonicalName: 'LuLu', domain: 'luluhypermarket.com', branches: true,
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/48/13/e6/4813e696-ff10-4dbd-baf5-89174f2cfb02/AppIcon-0-1x_U007epad-0-1-85-220-0.png/256x256bb.jpg',
     aliases: ['lulu', 'lulu hypermarket', 'lulu supermarket', 'lulu express', 'lulu center', 'lulu centre', 'lulu hyper market', 'lulu fresh market'] },
-  { canonicalName: 'Spinneys', domain: 'spinneys.com', aliases: ['spinneys', 'spinneys food'] },
-  { canonicalName: 'Waitrose', domain: 'waitrose.com', aliases: ['waitrose', 'waitrose & partners', 'waitrose and partners'] },
-  { canonicalName: 'Union Coop', domain: 'unioncoop.ae', aliases: ['union coop', 'union co-op', 'union co op', 'union cooperative society', 'union co-operative society', 'union co operative society'] },
-  { canonicalName: 'Choithrams', domain: 'choithrams.com', aliases: ['choithrams', 'choithrams supermarket'] },
-  { canonicalName: 'Nesto', domain: 'nestogroup.com', aliases: ['nesto', 'nesto hypermarket', 'nesto supermarket'] },
-  { canonicalName: 'Grandiose', domain: 'grandiose.ae', aliases: ['grandiose', 'grandiose supermarket'] },
-  { canonicalName: 'Al Maya', domain: 'almaya.ae', aliases: ['al maya', 'almaya', 'al maya supermarket', 'al maya group'] },
-  { canonicalName: 'Viva', domain: 'vivasupermarket.com', aliases: ['viva supermarket'] },
+  // Brandfetch has only the Spinneys wordmark; its own App Store app's icon (App Store 1518538261).
+  { canonicalName: 'Spinneys', domain: 'spinneys.com', branches: true,
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/12/92/48/12924822-5449-6589-7707-1dcb1098969f/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/256x256bb.jpg',
+    aliases: ['spinneys', 'spinneys food'] },
+  { canonicalName: 'Waitrose', domain: 'waitrose.com', branches: true, icon: 'site', aliases: ['waitrose', 'waitrose & partners', 'waitrose and partners'] },
+  { canonicalName: 'Union Coop', domain: 'unioncoop.ae', branches: true, aliases: ['union coop', 'union co-op', 'union co op', 'union cooperative society', 'union co-operative society', 'union co operative society'] },
+  { canonicalName: 'Choithrams', domain: 'choithrams.com', branches: true, icon: 'site', aliases: ['choithrams', 'choithrams supermarket'] },
+  { canonicalName: 'Nesto', domain: 'nestogroup.com', branches: true, aliases: ['nesto', 'nesto hypermarket', 'nesto supermarket'] },
+  { canonicalName: 'Grandiose', domain: 'grandiose.ae', branches: true, aliases: ['grandiose', 'grandiose supermarket'] },
+  // Brandfetch has only the Al Maya Group wordmark; its own App Store app's icon (App Store 6479360158).
+  { canonicalName: 'Al Maya', domain: 'almaya.ae', branches: true,
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/39/da/4d/39da4d0c-91f7-2b3f-71d6-5bded2add031/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+    aliases: ['al maya', 'almaya', 'al maya supermarket', 'al maya group'] },
+  { canonicalName: 'Viva', domain: 'vivasupermarket.com', branches: true, aliases: ['viva supermarket'] },
   { canonicalName: 'Kibsons', domain: 'kibsons.com', aliases: ['kibsons', 'kibsons international'] },
   // Brandfetch has no logo for adcoop.com (App Store 6737814499).
-  { canonicalName: 'Abu Dhabi Coop', domain: 'adcoop.com',
+  { canonicalName: 'Abu Dhabi Coop', domain: 'adcoop.com', branches: true,
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1f/a9/09/1fa909b0-8670-c6c1-b4e0-24743f784196/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
     aliases: ['adcoop', 'abu dhabi coop', 'abu dhabi co-op', 'abu dhabi cooperative society', 'abu dhabi co-operative society'] },
   // Brandfetch has no logo for sharjahcoop.ae (App Store 6479323100).
-  { canonicalName: 'Sharjah Coop', domain: 'sharjahcoop.ae',
+  { canonicalName: 'Sharjah Coop', domain: 'sharjahcoop.ae', branches: true,
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/bc/77/ff/bc77ff25-3fee-da82-1534-daef24012bd6/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
     aliases: ['sharjah coop', 'sharjah co-op', 'sharjah cooperative society', 'sharjah co-operative society'] },
   // Brandfetch has no logo for westzonegroup.com (App Store 1286286151).
-  { canonicalName: 'West Zone', domain: 'westzonegroup.com',
+  { canonicalName: 'West Zone', domain: 'westzonegroup.com', branches: true,
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/71/b7/ab/71b7ab69-f77a-f375-a5b0-eaec1f3c2d49/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
     aliases: ['west zone', 'west zone supermarket', 'west zone fresh'] },
-  { canonicalName: 'Panda', domain: 'panda.sa', aliases: ['panda', 'panda retail', 'hyperpanda', 'panda hypermarket'] },
-  { canonicalName: 'Tamimi Markets', domain: 'tamimimarkets.com', aliases: ['tamimi markets'] },
-  { canonicalName: 'Danube', domain: 'danube.sa', aliases: ['danube hypermarket', 'danube supermarket'] },
-  { canonicalName: 'Othaim', domain: 'othaimmarkets.com', aliases: ['othaim', 'othaim markets', 'al othaim', 'abdullah al othaim markets'] },
-  { canonicalName: 'BinDawood', domain: 'bindawood.com', aliases: ['bindawood', 'bin dawood'] },
+  { canonicalName: 'Panda', domain: 'panda.sa', branches: ['SA'], icon: 'site', aliases: ['panda', 'panda retail', 'hyperpanda', 'panda hypermarket'] },
+  { canonicalName: 'Tamimi Markets', domain: 'tamimimarkets.com', branches: true, aliases: ['tamimi markets'] },
+  { canonicalName: 'Danube', domain: 'danube.sa', branches: ['SA'], aliases: ['danube hypermarket', 'danube supermarket'] },
+  { canonicalName: 'Othaim', domain: 'othaimmarkets.com', branches: true, aliases: ['othaim', 'othaim markets', 'al othaim', 'abdullah al othaim markets'] },
+  { canonicalName: 'BinDawood', domain: 'bindawood.com', branches: true, aliases: ['bindawood', 'bin dawood'] },
 
   // Fuel
-  { canonicalName: 'ADNOC', domain: 'adnoc.ae', aliases: ['adnoc', 'adnoc distribution', 'adnoc station', 'adnoc oasis', 'adnoc fuel', 'adnoc dist', 'adnoc service station'] },
-  { canonicalName: 'ENOC', domain: 'enoc.com', aliases: ['enoc', 'enoc fuel', 'enoc pay', 'eppco', 'emirates petroleum', 'emirates petroleum com', 'emirates petroleum company', 'emirates petroleum products company'] },
+  { canonicalName: 'ADNOC', domain: 'adnoc.ae', branches: true, aliases: ['adnoc', 'adnoc distribution', 'adnoc station', 'adnoc oasis', 'adnoc fuel', 'adnoc dist', 'adnoc service station'] },
+  { canonicalName: 'ENOC', domain: 'enoc.com', branches: true, aliases: ['enoc', 'enoc fuel', 'enoc pay', 'eppco', 'emirates petroleum', 'emirates petroleum com', 'emirates petroleum company', 'emirates petroleum products company'] },
   // Brandfetch has no logo for emarat.ae; Emarat's own app (App Store 1617993582).
-  { canonicalName: 'Emarat', domain: 'emarat.ae',
+  { canonicalName: 'Emarat', domain: 'emarat.ae', branches: true,
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/18/b6/9f/18b69fcf-ad81-6ef1-11c3-f82b5d8b3d78/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/256x256bb.jpg',
     aliases: ['emarat', 'emarat station', 'emarat petrol', 'emarat fuel', 'emirates general petroleum', 'emirates general petroleum corporation'] },
-  { canonicalName: 'Aramco', domain: 'aramco.com', aliases: ['aramco', 'saudi aramco'] },
-  { canonicalName: 'Petromin', domain: 'petromin.com', aliases: ['petromin'] },
-  { canonicalName: 'Aldrees', domain: 'aldrees.com', aliases: ['aldrees', 'aldrees petroleum'] },
+  { canonicalName: 'Aramco', domain: 'aramco.com', branches: true, aliases: ['aramco', 'saudi aramco'] },
+  { canonicalName: 'Petromin', domain: 'petromin.com', branches: true, aliases: ['petromin'] },
+  { canonicalName: 'Aldrees', domain: 'aldrees.com', branches: true, aliases: ['aldrees', 'aldrees petroleum'] },
 
   // Telecoms, utilities, tolls and transit
   { canonicalName: 'Etisalat', domain: 'eand.com', aliases: ['etisalat', 'e&', 'e and', 'etisalat.ae', 'etisalat mobile app'] },
@@ -104,11 +125,17 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Virgin Mobile', domain: 'virginmobile.ae',
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c1/d5/75/c1d575d5-9c9d-465c-0702-3bd5c89513aa/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/256x256bb.jpg',
     aliases: ['virgin mobile'] },
-  { canonicalName: 'DEWA', domain: 'dewa.gov.ae', aliases: ['dewa', 'dewa bill', 'dewa.gov.ae', 'dubai electricity', 'dubai electricity and water', 'dubai electricity and water authority', 'dubai electricity & water authority'] },
+  // Brandfetch's DEWA mark is a small lockup with text; its own App Store app's icon (App Store 364928325).
+  { canonicalName: 'DEWA', domain: 'dewa.gov.ae',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/0e/ac/cb/0eaccb16-684e-4663-3ed8-85de4794843b/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/256x256bb.jpg',
+    aliases: ['dewa', 'dewa bill', 'dewa.gov.ae', 'dubai electricity', 'dubai electricity and water', 'dubai electricity and water authority', 'dubai electricity & water authority'] },
   { canonicalName: 'SEWA', domain: 'sewa.gov.ae', aliases: ['sewa', 'sewa bill', 'sewa.gov.ae', 'sharjah electricity', 'sharjah electricity and water authority', 'sharjah electricity water and gas authority', 'sharjah electricity & water authority'] },
   // ADDC and AADC now bill as TAQA Distribution; Brandfetch has no logo for addc.ae or aadc.ae.
   { canonicalName: 'TAQA Distribution', domain: 'taqa.com', aliases: ['taqa', 'taqa distribution', 'addc', 'addc bill', 'abu dhabi distribution', 'abu dhabi distribution company', 'aadc', 'aadc bill', 'al ain distribution', 'al ain distribution company'] },
-  { canonicalName: 'Etihad Water & Electricity', domain: 'etihadwe.ae', aliases: ['etihad we', 'etihad water and electricity', 'etihad water & electricity', 'fewa'] },
+  // Brandfetch's Etihad WE mark is a small lockup with text; its own App Store app's icon (App Store 880606146).
+  { canonicalName: 'Etihad Water & Electricity', domain: 'etihadwe.ae',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/bf/86/4d/bf864d38-7832-a28a-ad65-b9abcf434ffc/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+    aliases: ['etihad we', 'etihad water and electricity', 'etihad water & electricity', 'fewa'] },
   { canonicalName: 'Empower', domain: 'empower.ae', aliases: ['empower', 'empower energy', 'empower energy solutions', 'emirates central cooling'] },
   // Brandfetch has no logo for salik.ae; Salik's own app (App Store 912158362).
   { canonicalName: 'Salik', domain: 'salik.ae',
@@ -125,12 +152,15 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Saudi Electricity', domain: 'se.com.sa', aliases: ['saudi electricity', 'saudi electricity company'] },
 
   // Cafes and quick-service restaurants
-  { canonicalName: 'Starbucks', domain: 'starbucks.com', aliases: ['starbucks', 'starbucks coffee'] },
-  { canonicalName: 'Costa Coffee', domain: 'costa.co.uk', aliases: ['costa', 'costa coffee'] },
-  { canonicalName: 'Tim Hortons', domain: 'timhortons.com', aliases: ['tim hortons', 'timhortons'] },
-  { canonicalName: "McDonald's", domain: 'mcdonalds.com', aliases: ["mcdonald's", 'mcdonald’s', 'mcdonalds', 'mc donalds'] },
-  { canonicalName: 'KFC', domain: 'kfc.com', aliases: ['kfc'] },
-  { canonicalName: 'Burger King', domain: 'bk.com', aliases: ['burger king'] },
+  { canonicalName: 'Starbucks', domain: 'starbucks.com', branches: true, aliases: ['starbucks', 'starbucks coffee'] },
+  // Brandfetch has only the COSTA wordmark; its own App Store app's icon (App Store 578627826).
+  { canonicalName: 'Costa Coffee', domain: 'costa.co.uk',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dd/b4/9d/ddb49df5-0015-e16c-84eb-a37099542082/AppIcon-0-0-1x_U007epad-0-11-0-0-85-220.png/256x256bb.jpg',
+    aliases: ['costa', 'costa coffee'] },
+  { canonicalName: 'Tim Hortons', domain: 'timhortons.com', branches: true, aliases: ['tim hortons', 'timhortons'] },
+  { canonicalName: "McDonald's", domain: 'mcdonalds.com', branches: true, aliases: ["mcdonald's", 'mcdonald’s', 'mcdonalds', 'mc donalds'] },
+  { canonicalName: 'KFC', domain: 'kfc.com', branches: true, aliases: ['kfc'] },
+  { canonicalName: 'Burger King', domain: 'bk.com', branches: true, aliases: ['burger king'] },
   { canonicalName: 'Shake Shack', domain: 'shakeshack.com', aliases: ['shake shack'] },
   { canonicalName: 'Five Guys', domain: 'fiveguys.com', aliases: ['five guys'] },
   { canonicalName: 'Pizza Hut', domain: 'pizzahut.com', aliases: ['pizza hut'] },
@@ -139,7 +169,7 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: "Hardee's", domain: 'hardees.com', aliases: ["hardee's", 'hardees'] },
   { canonicalName: "Papa John's", domain: 'papajohns.com', aliases: ["papa john's", 'papa johns'] },
   { canonicalName: "Dunkin'", domain: 'dunkindonuts.com', aliases: ['dunkin', "dunkin'", 'dunkin donuts', "dunkin' donuts"] },
-  { canonicalName: 'Krispy Kreme', domain: 'krispykreme.com', aliases: ['krispy kreme'] },
+  { canonicalName: 'Krispy Kreme', domain: 'krispykreme.com', icon: 'site', aliases: ['krispy kreme'] },
   { canonicalName: 'Caribou Coffee', domain: 'cariboucoffee.com', aliases: ['caribou coffee', 'caribou'] },
   { canonicalName: 'Al Baik', domain: 'albaik.com', aliases: ['albaik', 'al baik'] },
   { canonicalName: "Nando's", domain: 'nandos.com', aliases: ["nando's", 'nandos'] },
@@ -153,13 +183,12 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
     aliases: ['joe & the juice', 'joe and the juice'] },
 
   // Retail
-  { canonicalName: 'IKEA', domain: 'ikea.com', aliases: ['ikea'] },
+  { canonicalName: 'IKEA', domain: 'ikea.com', branches: true, aliases: ['ikea'] },
   { canonicalName: 'ACE', domain: 'aceuae.com', aliases: ['ace', 'ace hardware'] },
-  { canonicalName: 'Sharaf DG', domain: 'sharafdg.com', aliases: ['sharaf dg', 'sharafdg', 'sharaf dg llc'] },
+  { canonicalName: 'Sharaf DG', domain: 'sharafdg.com', branches: true, aliases: ['sharaf dg', 'sharafdg', 'sharaf dg llc'] },
   { canonicalName: 'Jumbo', domain: 'jumbo.ae', aliases: ['jumbo electronics'] },
-  // Brandfetch has no logo for emaxme.com (App Store 1295681641).
-  { canonicalName: 'Emax', domain: 'emaxme.com',
-    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/40/e7/96/40e7961e-8033-1ea6-95ca-09b600024348/AppIcon-0-1x_U007epad-0-11-0-85-220-0.png/256x256bb.jpg',
+  // Brandfetch has no logo for emaxme.com, and Emax's App Store icon carries anniversary art: its site icon.
+  { canonicalName: 'Emax', domain: 'emaxme.com', icon: 'site',
     aliases: ['emax', 'emax electronics'] },
   { canonicalName: 'Virgin Megastore', domain: 'virginmegastore.ae', aliases: ['virgin megastore'] },
   // Brandfetch has no logo for centrepointstores.com; centrepoint.com is another company (App Store 1161310479).
@@ -182,17 +211,17 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Apple', domain: 'apple.com', aliases: ['apple', 'apple.com', 'apple.com/bill', 'apple services', 'itunes', 'itunes.com', 'itunes.com/bill', 'icloud', 'apple music', 'apple tv', 'apple one'] },
   { canonicalName: 'Dubai Duty Free', domain: 'dubaidutyfree.com', aliases: ['dubai duty free'] },
   { canonicalName: 'Decathlon', domain: 'decathlon.com', aliases: ['decathlon'] },
-  { canonicalName: 'SHEIN', domain: 'shein.com', aliases: ['shein', 'shein.com'] },
+  { canonicalName: 'SHEIN', domain: 'shein.com', icon: 'site', aliases: ['shein', 'shein.com'] },
   { canonicalName: 'Temu', domain: 'temu.com', aliases: ['temu', 'temu.com'] },
-  { canonicalName: 'AliExpress', domain: 'aliexpress.com', aliases: ['aliexpress', 'aliexpress.com'] },
-  { canonicalName: 'Jarir', domain: 'jarir.com', aliases: ['jarir', 'jarir bookstore'] },
+  { canonicalName: 'AliExpress', domain: 'aliexpress.com', icon: 'site', aliases: ['aliexpress', 'aliexpress.com'] },
+  { canonicalName: 'Jarir', domain: 'jarir.com', branches: true, aliases: ['jarir', 'jarir bookstore'] },
   { canonicalName: 'eXtra', domain: 'extra.com', aliases: ['extra stores', 'extra.com', 'united electronics'] },
   { canonicalName: 'Sephora', domain: 'sephora.com', aliases: ['sephora'] },
   { canonicalName: 'Bath & Body Works', domain: 'bathandbodyworks.com', aliases: ['bath & body works', 'bath and body works'] },
   { canonicalName: 'Nike', domain: 'nike.com', aliases: ['nike'] },
   { canonicalName: 'adidas', domain: 'adidas.com', aliases: ['adidas'] },
   { canonicalName: 'Uniqlo', domain: 'uniqlo.com', aliases: ['uniqlo'] },
-  { canonicalName: 'Marks & Spencer', domain: 'marksandspencer.com', aliases: ['marks & spencer', 'marks and spencer', 'm&s', 'm and s', 'm&s simply food', 'm and s simply food'] },
+  { canonicalName: 'Marks & Spencer', domain: 'marksandspencer.com', branches: true, aliases: ['marks & spencer', 'marks and spencer', 'm&s', 'm and s', 'm&s simply food', 'm and s simply food'] },
 
   // Pharmacies
   { canonicalName: 'Aster Pharmacy', domain: 'asterpharmacy.ae', aliases: ['aster pharmacy'] },
@@ -202,8 +231,8 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'BinSina', domain: 'binsina.ae',
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5e/1c/c4/5e1cc4a7-b57e-4d0f-e616-0fce5901816f/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/256x256bb.jpg',
     aliases: ['binsina', 'bin sina', 'binsina pharmacy'] },
-  { canonicalName: 'Nahdi', domain: 'nahdi.sa', aliases: ['nahdi', 'nahdi pharmacy', 'al nahdi', 'nahdi medical'] },
-  { canonicalName: 'Al-Dawaa', domain: 'al-dawaa.com', aliases: ['al dawaa', 'al-dawaa', 'aldawaa', 'al dawaa pharmacy', 'al-dawaa pharmacy'] },
+  { canonicalName: 'Nahdi', domain: 'nahdi.sa', branches: true, aliases: ['nahdi', 'nahdi pharmacy', 'al nahdi', 'nahdi medical'] },
+  { canonicalName: 'Al-Dawaa', domain: 'al-dawaa.com', branches: true, aliases: ['al dawaa', 'al-dawaa', 'aldawaa', 'al dawaa pharmacy', 'al-dawaa pharmacy'] },
 
   // Streaming, software and subscriptions
   { canonicalName: 'Netflix', domain: 'netflix.com', aliases: ['netflix', 'netflix.com'] },
@@ -226,15 +255,21 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Disney+', domain: 'disneyplus.com', aliases: ['disney+', 'disney plus', 'disneyplus'] },
   { canonicalName: 'STARZPLAY', domain: 'starzplay.com', aliases: ['starzplay', 'starz play'] },
   { canonicalName: 'Adobe', domain: 'adobe.com', aliases: ['adobe', 'adobe systems', 'adobe inc'] },
-  { canonicalName: 'Canva', domain: 'canva.com', aliases: ['canva'] },
+  { canonicalName: 'Canva', domain: 'canva.com', icon: 'site', aliases: ['canva'] },
   { canonicalName: 'LinkedIn', domain: 'linkedin.com', aliases: ['linkedin', 'linkedin premium'] },
   { canonicalName: 'TOD', domain: 'tod.tv', aliases: ['tod tv', 'tod.tv'] },
 
   // Travel
   { canonicalName: 'Emirates', domain: 'emirates.com', aliases: ['emirates', 'emirates airline', 'emirates airlines', 'emirates.com', 'emirates skywards'] },
   { canonicalName: 'flydubai', domain: 'flydubai.com', aliases: ['flydubai'] },
-  { canonicalName: 'Etihad', domain: 'etihad.com', aliases: ['etihad airways', 'etihad.com'] },
-  { canonicalName: 'Air Arabia', domain: 'airarabia.com', aliases: ['air arabia', 'airarabia'] },
+  // Brandfetch has only the ETIHAD wordmark; its own App Store app's icon (App Store 988860942).
+  { canonicalName: 'Etihad', domain: 'etihad.com',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/36/4f/67/364f67c2-d440-abc7-c210-597d8c9609e1/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/256x256bb.jpg',
+    aliases: ['etihad airways', 'etihad.com'] },
+  // Brandfetch has only the AirArabia wordmark; its own App Store app's icon (App Store 668515002).
+  { canonicalName: 'Air Arabia', domain: 'airarabia.com',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/be/f9/79/bef979e3-f5da-b97c-137b-fc029215e95f/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/256x256bb.jpg',
+    aliases: ['air arabia', 'airarabia'] },
   { canonicalName: 'Booking.com', domain: 'booking.com', aliases: ['booking.com', 'booking com'] },
   { canonicalName: 'Airbnb', domain: 'airbnb.com', aliases: ['airbnb'] },
   { canonicalName: 'Saudia', domain: 'saudia.com', aliases: ['saudia', 'saudia airlines'] },
@@ -260,7 +295,7 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: "Gold's Gym", domain: 'goldsgym.com', aliases: ["gold's gym", 'golds gym'] },
 
   // Services, exchange houses and property
-  { canonicalName: 'dubizzle', domain: 'dubizzle.com', aliases: ['dubizzle'] },
+  { canonicalName: 'dubizzle', domain: 'dubizzle.com', icon: 'site', aliases: ['dubizzle'] },
   { canonicalName: 'Aramex', domain: 'aramex.com', aliases: ['aramex'] },
   { canonicalName: 'Al Ansari Exchange', domain: 'alansariexchange.com', aliases: ['al ansari exchange', 'alansari exchange'] },
   { canonicalName: 'Lulu Exchange', domain: 'luluexchange.com', aliases: ['lulu exchange', 'lulu money', 'lulu international exchange'] },
@@ -271,34 +306,37 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   // (docs/1.0.2-logo-global-eval.md) and checked by eye. `countries` limits a
   // name that is another business elsewhere.
   { canonicalName: 'Forever 21', domain: 'forever21.com', aliases: ['forever 21', 'forever21', 'forever xxi'] },
-  { canonicalName: 'Walmart', domain: 'walmart.com', aliases: ['walmart', 'wal-mart', 'wal mart', 'walmart.com', 'wm supercenter', 'walmart supercenter', 'wal-mart supercenter'] },
-  { canonicalName: 'Costco', domain: 'costco.com', aliases: ['costco', 'costco whse', 'costco wholesale', 'costco.com'] },
+  { canonicalName: 'Walmart', domain: 'walmart.com', branches: true, aliases: ['walmart', 'wal-mart', 'wal mart', 'walmart.com', 'wm supercenter', 'walmart supercenter', 'wal-mart supercenter'] },
+  { canonicalName: 'Costco', domain: 'costco.com', branches: true, aliases: ['costco', 'costco whse', 'costco wholesale', 'costco.com'] },
   { canonicalName: 'Whole Foods Market', domain: 'wholefoodsmarket.com', aliases: ['whole foods', 'whole foods market', 'wholefds mkt', 'wholefds', 'wholefoods'] },
   { canonicalName: 'Glovo', domain: 'glovoapp.com', aliases: ['glovo', 'glovoapp', 'glovo app'] },
   { canonicalName: 'IndiGo', domain: 'goindigo.in', aliases: ['indigo', 'indigo airlines', 'interglobe aviation'], countries: ['IN'] },
   { canonicalName: 'Vivo', domain: 'vivo.com.br', aliases: ['vivo', 'telefonica vivo'], countries: ['BR'] },
   { canonicalName: 'Kmart', domain: 'kmart.com.au', aliases: ['kmart', 'kmart australia'], countries: ['AU'] },
-  { canonicalName: 'WOQOD', domain: 'woqod.com', aliases: ['woqod', 'qatar fuel'] },
+  { canonicalName: 'WOQOD', domain: 'woqod.com', branches: true, aliases: ['woqod', 'qatar fuel'] },
   { canonicalName: 'SASCO', domain: 'sasco.com.sa', aliases: ['sasco'], countries: ['SA'] },
   // almeera.com.qa has no Brandfetch logo, so this keeps the letter instead of almeera.me's.
   { canonicalName: 'Al Meera', domain: 'almeera.com.qa', aliases: ['al meera', 'almeera'], countries: ['QA'] },
-  { canonicalName: 'HyperOne', domain: 'hyperone.com.eg', aliases: ['hyperone', 'hyper one'], countries: ['EG'] },
+  { canonicalName: 'HyperOne', domain: 'hyperone.com.eg', branches: true, aliases: ['hyperone', 'hyper one'], countries: ['EG'] },
   // Gulf and Levant utilities, telecoms and chains
   { canonicalName: 'Kudu', domain: 'kudu.com.sa', aliases: ['kudu'], countries: ['SA'] },
   { canonicalName: 'SACO', domain: 'saco.sa', aliases: ['saco'], countries: ['SA'] },
-  { canonicalName: 'Kahramaa', domain: 'km.qa', aliases: ['kahramaa'] },
+  // Brandfetch's Kahramaa mark is a small lockup with text; its own App Store app's icon (App Store 595448187).
+  { canonicalName: 'Kahramaa', domain: 'km.qa',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ba/04/b4/ba04b46d-981a-79a8-7a94-00dacfb3d39d/AppIcon-0-0-1x_U007emarketing-0-11-0-sRGB-85-220.png/256x256bb.jpg',
+    aliases: ['kahramaa'] },
   { canonicalName: 'The Sultan Center', domain: 'sultan-center.com', aliases: ['the sultan center', 'sultan center', 'the sultan centre', 'sultan centre'] },
-  { canonicalName: 'Batelco', domain: 'batelco.com', aliases: ['batelco', 'beyon'] },
+  { canonicalName: 'Batelco', domain: 'batelco.com', branches: true, aliases: ['batelco', 'beyon'] },
   { canonicalName: 'EWA', domain: 'ewa.bh', aliases: ['ewa', 'electricity and water authority'], countries: ['BH'] },
-  { canonicalName: 'Omantel', domain: 'omantel.om', aliases: ['omantel', 'oman telecommunications'] },
+  { canonicalName: 'Omantel', domain: 'omantel.om', branches: true, aliases: ['omantel', 'oman telecommunications'] },
   { canonicalName: 'El Ezaby Pharmacy', domain: 'elezabypharmacy.com', aliases: ['el ezaby', 'el ezaby pharmacy', 'elezaby'] },
   { canonicalName: 'JEPCO', domain: 'jepco.com.jo', aliases: ['jepco', 'jordanian electric power'], countries: ['JO'] },
   // United Kingdom
-  { canonicalName: 'Lidl', domain: 'lidl.com', aliases: ['lidl', 'lidl gb', 'lidl uk', 'lidl dienstl', 'lidl stiftung'] },
-  { canonicalName: 'ALDI', domain: 'aldi-sued.de', aliases: ['aldi', 'aldi sued', 'aldi sud', 'aldi süd', 'aldi stores'], countries: ['GB', 'IE', 'US', 'AU', 'DE', 'AT', 'CH', 'IT', 'SI', 'HU'] },
+  { canonicalName: 'Lidl', domain: 'lidl.com', branches: true, aliases: ['lidl', 'lidl gb', 'lidl uk', 'lidl dienstl', 'lidl stiftung'] },
+  { canonicalName: 'ALDI', domain: 'aldi-sued.de', branches: true, aliases: ['aldi', 'aldi sued', 'aldi sud', 'aldi süd', 'aldi stores'], countries: ['GB', 'IE', 'US', 'AU', 'DE', 'AT', 'CH', 'IT', 'SI', 'HU'] },
   { canonicalName: 'TfL', domain: 'tfl.gov.uk', aliases: ['tfl', 'tfl travel ch', 'tfl travel charge', 'transport for london'] },
   { canonicalName: 'Three', domain: 'three.co.uk', aliases: ['three', 'three uk', 'three.co.uk', 'hutchison 3g'], countries: ['GB'] },
-  { canonicalName: 'Wetherspoon', domain: 'jdwetherspoon.com', aliases: ['wetherspoon', 'wetherspoons', 'jd wetherspoon', 'j d wetherspoon'] },
+  { canonicalName: 'Wetherspoon', domain: 'jdwetherspoon.com', branches: true, icon: 'site', aliases: ['wetherspoon', 'wetherspoons', 'jd wetherspoon', 'j d wetherspoon'] },
   // United States and Canada
   { canonicalName: "Lowe's", domain: 'lowes.com', aliases: ['lowes', "lowe's", 'lowes home improvement'] },
   { canonicalName: 'AT&T', domain: 'att.com', aliases: ['at&t', 'att', 'at&t wireless'] },
@@ -309,46 +347,56 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'SAQ', domain: 'saq.com', aliases: ['saq', 'societe des alcools du quebec'], countries: ['CA'] },
   // Europe
   { canonicalName: 'Free', domain: 'free.fr', aliases: ['free mobile', 'free telecom', 'freebox'] },
-  { canonicalName: 'REWE', domain: 'rewe.de', aliases: ['rewe', 'rewe markt', 'rewe city'] },
-  { canonicalName: 'EDEKA', domain: 'edeka.de', aliases: ['edeka', 'edeka center'] },
-  { canonicalName: 'dm', domain: 'dm.de', aliases: ['dm drogerie markt', 'dm-drogerie markt', 'dm drogeriemarkt', 'dm fil'] },
+  { canonicalName: 'REWE', domain: 'rewe.de', branches: true, aliases: ['rewe', 'rewe markt', 'rewe city'] },
+  { canonicalName: 'EDEKA', domain: 'edeka.de', branches: true, aliases: ['edeka', 'edeka center'] },
+  { canonicalName: 'dm', domain: 'dm.de', branches: true, icon: 'site', aliases: ['dm drogerie markt', 'dm-drogerie markt', 'dm drogeriemarkt', 'dm fil'] },
   { canonicalName: 'Deutsche Bahn', domain: 'bahn.de', aliases: ['db vertrieb', 'deutsche bahn', 'db fernverkehr', 'db bahn', 'db regio'] },
   { canonicalName: 'MediaMarkt', domain: 'mediamarkt.de', aliases: ['media markt', 'mediamarkt', 'media-markt'] },
   { canonicalName: 'Aral', domain: 'aral.de', aliases: ['aral'], countries: ['DE'] },
   { canonicalName: 'Netto', domain: 'netto-online.de', aliases: ['netto marken-discount', 'netto marken discount', 'netto filiale'] },
-  { canonicalName: 'Lieferando', domain: 'lieferando.de', aliases: ['lieferando', 'lieferando.de'] },
-  { canonicalName: 'Dia', domain: 'dia.es', aliases: ['dia', 'dia supermercados'], countries: ['ES'] },
+  { canonicalName: 'Lieferando', domain: 'lieferando.de', icon: 'site', aliases: ['lieferando', 'lieferando.de'] },
+  { canonicalName: 'Dia', domain: 'dia.es', branches: ['ES'], aliases: ['dia', 'dia supermercados'], countries: ['ES'] },
   { canonicalName: 'Movistar', domain: 'movistar.es', aliases: ['movistar', 'telefonica movistar'], countries: ['ES'] },
   { canonicalName: 'Moeve', domain: 'cepsa.com', aliases: ['cepsa', 'moeve'] },
   { canonicalName: 'Eni', domain: 'eni.com', aliases: ['eni', 'enilive', 'eni live', 'agip eni'], countries: ['IT'] },
-  { canonicalName: 'Kruidvat', domain: 'kruidvat.nl', aliases: ['kruidvat'] },
+  { canonicalName: 'Kruidvat', domain: 'kruidvat.nl', branches: true, icon: 'site', aliases: ['kruidvat'] },
   { canonicalName: 'NS', domain: 'ns.nl', aliases: ['ns groep', 'ns reizigers', 'ns'], countries: ['NL'] },
-  { canonicalName: 'Thuisbezorgd', domain: 'thuisbezorgd.nl', aliases: ['thuisbezorgd', 'thuisbezorgd.nl'] },
-  { canonicalName: 'Jumbo', domain: 'jumbo.com', aliases: ['jumbo', 'jumbo supermarkten'], countries: ['NL', 'BE'] },
+  { canonicalName: 'Thuisbezorgd', domain: 'thuisbezorgd.nl', icon: 'site', aliases: ['thuisbezorgd', 'thuisbezorgd.nl'] },
+  { canonicalName: 'Jumbo', domain: 'jumbo.com', icon: 'site', aliases: ['jumbo', 'jumbo supermarkten'], countries: ['NL', 'BE'] },
   { canonicalName: 'PLUS', domain: 'plus.nl', aliases: ['plus', 'plus supermarkt'], countries: ['NL'] },
   // India and Pakistan
-  { canonicalName: 'Jio', domain: 'jio.com', aliases: ['jio', 'reliance jio', 'jio prepaid', 'jiomart'] },
+  { canonicalName: 'Jio', domain: 'jio.com', branches: true, aliases: ['jio', 'reliance jio', 'jio prepaid', 'jiomart'] },
   { canonicalName: 'IRCTC', domain: 'irctc.co.in', aliases: ['irctc', 'irctc ticketing'] },
   { canonicalName: 'Ola', domain: 'olacabs.com', aliases: ['ola', 'ola cabs', 'olacabs'], countries: ['IN'] },
-  { canonicalName: 'IndianOil', domain: 'iocl.com', aliases: ['indian oil', 'indianoil', 'iocl'] },
+  { canonicalName: 'IndianOil', domain: 'iocl.com', branches: true, aliases: ['indian oil', 'indianoil', 'iocl'] },
   { canonicalName: 'Bharat Petroleum', domain: 'bharatpetroleum.in', aliases: ['bpcl', 'bharat petroleum'] },
   { canonicalName: 'Tata CLiQ', domain: 'tatacliq.com', aliases: ['tata cliq', 'tatacliq'] },
   { canonicalName: 'K-Electric', domain: 'ke.com.pk', aliases: ['k-electric', 'k electric', 'kelectric'] },
-  { canonicalName: 'Imtiaz', domain: 'imtiaz.com.pk', aliases: ['imtiaz', 'imtiaz super market', 'imtiaz supermarket'], countries: ['PK'] },
+  { canonicalName: 'Imtiaz', domain: 'imtiaz.com.pk', branches: true, icon: 'site', aliases: ['imtiaz', 'imtiaz super market', 'imtiaz supermarket'], countries: ['PK'] },
   // Turkey and Latin America
-  { canonicalName: 'ŞOK', domain: 'sokmarket.com.tr', aliases: ['sok market', 'şok market', 'sok marketler', 'şok marketler'] },
+  { canonicalName: 'ŞOK', domain: 'sokmarket.com.tr', branches: true, aliases: ['sok market', 'şok market', 'sok marketler', 'şok marketler'] },
   { canonicalName: '99', domain: '99app.com', aliases: ['99app', '99 app', '99 taxis', '99taxis'] },
-  { canonicalName: 'OXXO', domain: 'oxxo.com', aliases: ['oxxo', 'tiendas oxxo'], countries: ['MX', 'CO', 'PE', 'CL', 'BR'] },
+  { canonicalName: 'OXXO', domain: 'oxxo.com', branches: ['MX', 'CO', 'PE', 'CL', 'BR'], aliases: ['oxxo', 'tiendas oxxo'], countries: ['MX', 'CO', 'PE', 'CL', 'BR'] },
   { canonicalName: 'CFE', domain: 'cfe.mx', aliases: ['cfe', 'comision federal de electricidad'], countries: ['MX'] },
-  { canonicalName: 'Pemex', domain: 'pemex.com', aliases: ['pemex'] },
-  { canonicalName: 'Tiendas D1', domain: 'tiendasd1.com', aliases: ['tiendas d1', 'd1'], countries: ['CO'] },
-  { canonicalName: 'Plaza Vea', domain: 'plazavea.com.pe', aliases: ['plaza vea', 'plazavea'] },
+  { canonicalName: 'Pemex', domain: 'pemex.com', branches: true, aliases: ['pemex'] },
+  { canonicalName: 'Tiendas D1', domain: 'tiendasd1.com', branches: true, aliases: ['tiendas d1', 'd1'], countries: ['CO'] },
+  { canonicalName: 'Plaza Vea', domain: 'plazavea.com.pe', branches: true, aliases: ['plaza vea', 'plazavea'] },
   { canonicalName: 'Wong', domain: 'wong.pe', aliases: ['wong', 'supermercados wong'], countries: ['PE'] },
   // Singapore
-  { canonicalName: 'FairPrice', domain: 'fairprice.com.sg', aliases: ['ntuc fairprice', 'fairprice', 'fairprice finest', 'fairprice xtra'] },
+  { canonicalName: 'FairPrice', domain: 'fairprice.com.sg', branches: true, aliases: ['ntuc fairprice', 'fairprice', 'fairprice finest', 'fairprice xtra'] },
   { canonicalName: 'Shopee', domain: 'shopee.com', aliases: ['shopee', 'shopeepay', 'shopee pay'] },
-  { canonicalName: 'Lazada', domain: 'lazada.com', aliases: ['lazada'] },
-  { canonicalName: 'Guardian', domain: 'guardian.com.sg', aliases: ['guardian health', 'guardian pharmacy', 'guardian health & beauty'], countries: ['SG'] },
+  { canonicalName: 'Lazada', domain: 'lazada.com', icon: 'site', aliases: ['lazada'] },
+  // Wordmarks on Brandfetch whose own site icon is the app icon people know (checked by eye).
+  { canonicalName: 'Tesco', domain: 'tesco.com', branches: true, icon: 'site', aliases: ['tesco', 'tesco stores', 'tesco express', 'tesco extra', 'tesco metro', 'tesco.com'] },
+  { canonicalName: 'Migros', domain: 'migros.com.tr', icon: 'site', aliases: ['migros', 'migros jet', 'migros sanal market'], countries: ['TR'] },
+  { canonicalName: 'Yemeksepeti', domain: 'yemeksepeti.com', icon: 'site', aliases: ['yemeksepeti', 'yemek sepeti'] },
+  { canonicalName: 'Zepto', domain: 'zepto.com', icon: 'site', aliases: ['zepto', 'zeptonow', 'zepto marketplace'] },
+  { canonicalName: 'Nykaa', domain: 'nykaa.com', icon: 'site', aliases: ['nykaa', 'nykaa fashion', 'fsn e-commerce'] },
+  { canonicalName: 'iFood', domain: 'ifood.com.br', icon: 'site', aliases: ['ifood', 'ifood.com.br'] },
+  { canonicalName: 'Liverpool', domain: 'liverpool.com.mx', icon: 'site', aliases: ['liverpool', 'el puerto de liverpool'], countries: ['MX'] },
+  { canonicalName: 'Myntra', domain: 'myntra.com', icon: 'site', aliases: ['myntra', 'myntra designs'] },
+  { canonicalName: 'Cold Storage', domain: 'coldstorage.com.sg', icon: 'site', aliases: ['cold storage', 'cold storage singapore'], countries: ['SG'] },
+  { canonicalName: 'Guardian', domain: 'guardian.com.sg', icon: 'site', aliases: ['guardian health', 'guardian pharmacy', 'guardian health & beauty'], countries: ['SG'] },
 ];
 
 // Exact single words that are also common given or family names ("Tamara",
@@ -378,6 +426,15 @@ export function isReviewedAlias(candidate: string): boolean {
   return MERCHANTS.some(value => value.aliases.includes(key));
 }
 
+/** The reviewed brand whose alias this name starts with, for brands whose messages add a branch. */
+export function verifiedBranchIdentity(prefix: string, country: string | null): VerifiedMerchantIdentity | null {
+  const key = identityKey(prefix);
+  const identity = MERCHANTS.find(value => value.aliases.includes(key)
+    && (!value.countries || (!!country && value.countries.includes(country)))
+    && (value.branches === true || (!!value.branches && !!country && value.branches.includes(country))));
+  return identity ? verifiedMerchantIdentity(key, country) : null;
+}
+
 /**
  * The reviewed brand for a cleaned name. An entry limited to some countries
  * ("Vivo" is Brazil's phone company, but a phone maker elsewhere) applies only
@@ -388,8 +445,8 @@ export function verifiedMerchantIdentity(candidate: string, country?: string | n
   const identity = MERCHANTS.find(value => value.aliases.includes(key)
     && (!value.countries || country === undefined || (!!country && value.countries.includes(country))));
   if (!identity) return null;
-  const { canonicalName, domain, logoUrl } = identity;
-  return logoUrl ? { canonicalName, domain, logoUrl } : { canonicalName, domain };
+  const { canonicalName, domain, logoUrl, icon } = identity;
+  return logoUrl ? { canonicalName, domain, logoUrl } : icon ? { canonicalName, domain, icon } : { canonicalName, domain };
 }
 
 /** Every reviewed identity with its aliases, for the identity-table tests. */
@@ -402,9 +459,11 @@ function brandfetchClientId(): string {
 }
 
 const BRANDFETCH_CDN_HOST = 'cdn.brandfetch.io';
-// The only hosts logo artwork is drawn from: Brandfetch's Logo API CDN, and
-// Apple's App Store artwork CDN for the fixed icons above.
-const LOGO_IMAGE_HOSTS: readonly string[] = [BRANDFETCH_CDN_HOST, 'is1-ssl.mzstatic.com'];
+// The only hosts logo artwork is drawn from: Brandfetch's Logo API CDN,
+// Apple's App Store artwork CDN for the fixed icons above, and Google's
+// site-icon service for a brand site's own icon (siteIconUrl).
+const SITE_ICON_HOST = 't3.gstatic.com';
+const LOGO_IMAGE_HOSTS: readonly string[] = [BRANDFETCH_CDN_HOST, 'is1-ssl.mzstatic.com', SITE_ICON_HOST];
 
 let requestHeaders: Readonly<Record<string, string>> | null = null;
 
@@ -455,9 +514,40 @@ export function officialLogoUrl(url: string): string | null {
   return LOGO_IMAGE_HOSTS.includes(parsed.hostname) ? parsed.href : null;
 }
 
-/** A reviewed identity's artwork: its fixed official image, else Brandfetch's logo for its domain. */
-export function identityLogoUrl(identity: { readonly domain: string; readonly logoUrl?: string }): string | null {
-  return identity.logoUrl !== undefined ? officialLogoUrl(identity.logoUrl) : verifiedLogoUrl(identity.domain);
+/**
+ * A website's own icon (its apple-touch-icon or favicon), from Google's
+ * site-icon service: the icon a browser shows for the site. Only a validated
+ * domain is sent, never a merchant name. The service is undocumented and has
+ * no published terms or limits; when it has no icon it answers 404 and the
+ * tile falls back. It may answer with a small favicon, so the tile refuses one
+ * under MIN_SITE_ICON_PIXELS rather than draw it blurred.
+ */
+export function siteIconUrl(domain: string): string | null {
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,62})\.)+[a-z]{2,24}$/i.test(domain)) return null;
+  return `https://${SITE_ICON_HOST}/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(`https://${domain.toLowerCase()}`)}&size=128`;
+}
+
+/** The smallest site icon worth drawing in a 34-48pt tile. */
+export const MIN_SITE_ICON_PIXELS = 48;
+
+export function isSiteIconUrl(uri: string): boolean {
+  return uri.startsWith(`https://${SITE_ICON_HOST}/`);
+}
+
+/** A reviewed identity's artwork: its fixed official image, its site icon, else Brandfetch's logo for its domain. */
+export function identityLogoUrl(identity: { readonly domain: string; readonly logoUrl?: string; readonly icon?: 'site' }): string | null {
+  if (identity.logoUrl !== undefined) return officialLogoUrl(identity.logoUrl);
+  return identity.icon === 'site' ? siteIconUrl(identity.domain) : verifiedLogoUrl(identity.domain);
+}
+
+/**
+ * What to draw when the first artwork cannot load: a Brandfetch logo falls back
+ * to the site's own icon (Brandfetch has nothing for dm.de or lieferando.de),
+ * and a site icon to Brandfetch's. A fixed App Store icon has none.
+ */
+export function fallbackLogoUrl(identity: { readonly domain: string; readonly logoUrl?: string; readonly icon?: 'site' }): string | null {
+  if (identity.logoUrl !== undefined) return null;
+  return identity.icon === 'site' ? verifiedLogoUrl(identity.domain) : siteIconUrl(identity.domain);
 }
 
 /**
