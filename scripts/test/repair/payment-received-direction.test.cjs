@@ -1,0 +1,141 @@
+'use strict';
+// "Payment received" is the receipt voice: on a card it is a repayment INTO the
+// card (a transfer, never spending), on an account it is money arriving. The
+// noun "payment" (Arabic "دفعة بمبلغ") is a debit word, and with no stated
+// destination the AE/SA grammar booked the whole receipt as an expense titled
+// "Account debit" (auto-posted from a bank sender; held in Review as a debit
+// once the safety rule held senderless debits).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const load = require('../../universal-test/load-ts.cjs').createLoader();
+const markets = load('@/lib/markets');
+const country = load('@/lib/country');
+const { parseSms } = load('@/lib/sms-parser');
+const { createLaunchAlertSession } = load('@/lib/launch-alert-parser');
+const { inspectSourceFreeRefusedAlert } = load('@/lib/auto-import');
+const at = Date.parse('2026-11-05T10:00:00Z');
+
+function session(market = 'AE') {
+  const currency = market === 'SA' ? 'SAR' : 'AED';
+  country.setActiveCountry(market);
+  markets.setActiveMarket(market);
+  markets.setLedgerCurrency(currency, 2);
+  return createLaunchAlertSession({ overrides: {}, activeMarket: market, pinnedCurrency: currency,
+    bestEffort: { enabled: true, country: market } });
+}
+
+function read(market, sender, body) {
+  const reader = session(market);
+  const inspection = reader.inspect(body, sender);
+  const parsed = reader.parse(body, sender, inspection, undefined, at);
+  const refused = parsed ? null : inspectSourceFreeRefusedAlert({ source: body, sender, observedAt: at,
+    channel: 'inbox', session: reader, existingInspection: inspection });
+  return { parsed, refused };
+}
+
+const direction = (candidate) => candidate.event ? candidate.event.direction : candidate.direction;
+
+// No destination: neither side is named, so the receipt is never an expense.
+for (const [market, sender, body] of [
+  ['AE', 'ADIB', 'Payment received AED 80.00.'],
+  ['AE', 'ADCB', 'ADCB: Payment received AED 80.00. Thank you'],
+  ['AE', 'ENBD', 'Your payment has been received. AED 80.00'],
+  ['AE', '', 'Payment received AED 80.00.'],
+  ['SA', 'AlRajhiBank', 'Payment received SAR 80.00.'],
+  ['AE', 'ADIB', 'تم استلام دفعة بمبلغ 80.00 درهم'],
+  ['SA', 'AlRajhiBank', 'تم استلام دفعة بمبلغ 80.00 ريال'],
+  ['AE', '', 'تم استلام دفعة بمبلغ 80.00 درهم'],
+]) {
+  test(`a destination-free payment receipt is never booked as spending (${market}, ${sender || 'no sender'}): ${body}`, () => {
+    assert.equal(session(market) && parseSms(body, {}, { sender, observedAt: at }), null);
+    const { parsed, refused } = read(market, sender, body);
+    assert.equal(parsed, null, 'never auto-posted');
+    if (refused.kind === 'review') assert.notEqual(direction(refused.candidate), 'debit');
+    else assert.equal(refused.kind, 'ignored');
+  });
+}
+
+test('a registered issuer\'s bare English receipt waits in Review as incoming money', () => {
+  for (const [market, sender, body, currency] of [['AE', 'ADIB', 'Payment received AED 80.00.', 'AED'],
+    ['SA', 'AlRajhiBank', 'Payment received SAR 80.00.', 'SAR']]) {
+    const { refused } = read(market, sender, body);
+    assert.equal(refused.kind, 'review');
+    assert.equal(direction(refused.candidate), 'credit');
+    assert.deepEqual(JSON.parse(JSON.stringify(refused.candidate.event.amount.value)),
+      { currency, minorUnits: '8000', exponent: 2 });
+  }
+});
+
+// On a card: a repayment into the card, kept on the existing settlement path.
+for (const sender of ['ADCB', '']) {
+  test(`a qualified card receipt stays a card repayment, never spending (${sender || 'no sender'})`, () => {
+    session();
+    const body = 'Payment received AED 500.00 on your card ending 2517. Thank you';
+    const parsed = parseSms(body, {}, { sender, observedAt: at });
+    assert.equal(parsed.kind, 'cardPayment');
+    assert.equal(parsed.cardPaymentSide, 'receipt');
+    assert.equal(parsed.transferHint, true);
+    assert.equal(parsed.card.last4, '2517');
+  });
+}
+
+for (const [market, sender, body] of [
+  ['AE', 'ADCB', 'Payment received AED 500.00 towards your card ending 2517.'],
+  ['AE', '', 'Payment received AED 500.00 towards your credit card ending 2517.'],
+  ['AE', 'ADIB', 'تم استلام دفعة بمبلغ 80.00 درهم لبطاقتك المنتهية 4417'],
+  ['SA', 'AlRajhiBank', 'تم استلام سداد بمبلغ 80.00 ريال على بطاقتك الائتمانية'],
+]) {
+  test(`a card receipt outside the qualified grammar is never a purchase (${market}, ${sender || 'no sender'}): ${body}`, () => {
+    session(market);
+    assert.equal(parseSms(body, {}, { sender, observedAt: at }), null);
+    const { parsed, refused } = read(market, sender, body);
+    if (parsed) {
+      assert.equal(parsed.kind, 'cardPayment');
+      assert.equal(parsed.transferHint, true);
+    } else if (refused.kind === 'review') {
+      assert.notEqual(direction(refused.candidate), 'debit');
+    } else {
+      assert.equal(refused.kind, 'ignored');
+    }
+  });
+}
+
+test('an explicit debit card is still not a credit repayment', () => {
+  session();
+  const parsed = parseSms('Payment received AED 300.00 on your debit card ending 4455. Thank you', {},
+    { sender: 'ENBD', observedAt: at });
+  assert.notEqual(parsed?.kind, 'cardPayment');
+  assert.notEqual(parsed?.type, 'expense');
+});
+
+// On an account: money arriving.
+for (const [market, sender, body, currency] of [
+  ['AE', 'ENBD', 'Payment received AED 500.00 in your account XXXX1234. Avl bal AED 2,000.00', 'AED'],
+  ['AE', 'ENBD', 'Payment received AED 500.00 to your account ending 1234.', 'AED'],
+  ['AE', '', 'Payment received AED 500.00 in your account XXXX1234.', 'AED'],
+  ['AE', 'ADIB', 'تم استلام دفعة بمبلغ 500.00 درهم في حسابك 1234', 'AED'],
+  ['SA', 'AlRajhiBank', 'تم استلام دفعة بمبلغ 500.00 ريال في حسابك 1234', 'SAR'],
+]) {
+  test(`a payment received into an account is income (${market}, ${sender || 'no sender'}): ${body}`, () => {
+    session(market);
+    const parsed = parseSms(body, {}, { sender, observedAt: at });
+    assert.equal(parsed.kind, 'transaction');
+    assert.equal(parsed.type, 'income');
+    assert.equal(parsed.amountFils, 50000);
+    assert.equal(parsed.currency, currency);
+    assert.equal(parsed.card.last4, '1234');
+  });
+}
+
+// A biller's receipt is the reader paying a bill: still an expense.
+for (const [sender, body] of [
+  ['DEWA', 'Payment received for your DEWA bill AED 300.00'],
+  ['ENBD', 'Payment of AED 200.00 has been received for your electricity bill using card 1234'],
+]) {
+  test(`a biller's payment receipt stays the reader's expense: ${body}`, () => {
+    session();
+    const parsed = parseSms(body, {}, { sender, observedAt: at });
+    assert.equal(parsed.kind, 'transaction');
+    assert.equal(parsed.type, 'expense');
+  });
+}
