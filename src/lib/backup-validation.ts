@@ -105,6 +105,7 @@ const transaction: Check = (value) => {
     statementBank: (v) => typeof v === 'string' && v.length <= 240 && /^[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*$/u.test(v),
     bestEffort: bestEffortMarker,
     transferEvidence: isTransferEvidence, transferDecision: isTransferDecision, transferMatch: isTransferMatch,
+    transferAnswerLapsed: oneOf(true),
     paymentFlowSide: oneOf('funding', 'receipt'), billIdentity: text, billPayment,
     billerAccountTail: (v) => typeof v === 'string' && /^\d{4}$/.test(v),
     paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate,

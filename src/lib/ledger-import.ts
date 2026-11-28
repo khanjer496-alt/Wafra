@@ -28,6 +28,7 @@ import {
   normalizeTransferLinks,
   reconcileTransfers,
   reconciliationInternalIds,
+  transferAnswersLapseWith,
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
 import { PARSER_BACKFILL_VERSION } from '@/lib/sms-parser';
@@ -194,7 +195,10 @@ const canUseIncrementalCaptureFastPath = (
   // A captured instrument is an ownership observation (a card purchase can
   // prove the endpoint of an existing transfer), so such rows take the
   // canonical path; see isTransferInertTransaction.
-  batch.transactions.every(isTransferInertTransaction);
+  batch.transactions.every(isTransferInertTransaction) &&
+  // A newer alert can also close a month-old transfer question, which only
+  // the canonical normalization marks (transferAnswerLapsed).
+  !transferAnswersLapseWith(state.transactions, batch.transactions);
 
 type MoneyBearingImport = Pick<ImportBatchInput,
   'importMoney' | 'transactions' | 'newAccounts' | 'newDues' | 'newBills' | 'snapshots' | 'updates'> &

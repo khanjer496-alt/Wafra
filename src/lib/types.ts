@@ -154,6 +154,13 @@ export interface Transaction {
   transferEvidence?: TransferEvidence;
   transferDecision?: TransferDecision;
   transferMatch?: TransferMatch;
+  /**
+   * Wafra stopped waiting for an answer about this transfer: it went
+   * unanswered for 30 days of bank activity (normalizeTransferLinks writes
+   * it), so it counts as the alert recorded it until the person answers.
+   * Not an answer: any transferDecision outranks it.
+   */
+  transferAnswerLapsed?: true;
   id: string;
   type: TransactionType;
   /** Amount in fils, always positive. */

@@ -6,10 +6,11 @@ import { waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority'
 import {
   beginTransferReconciliation,
   isTransferEvidence,
-  isTransferCandidate,
   isUnassignedTransferAccount,
   reconcileTransfers,
   reconciliationInternalIds,
+  transferAnswerLapsed,
+  transferAwaitsAnswer,
   transferDeclined,
   transferOwnership,
   TRANSFER_NORMALIZATION_VERSION,
@@ -53,7 +54,8 @@ export function liveAccountIds(accounts: Account[]): Set<string> {
 export function isTransfer(transaction: Transaction): boolean {
   if (transferDeclined(transaction)) return false;
   const ownership = transferOwnership(transaction);
-  return ownership === 'own' || (ownership === null && transaction.isTransfer === true);
+  // A lapsed question (transferAnswerLapsed) counts as the alert recorded it, like a row that was never a candidate.
+  return ownership === 'own' || ((ownership === null || transferAnswerLapsed(transaction)) && transaction.isTransfer === true);
 }
 
 /**
@@ -73,8 +75,9 @@ export function countsInTotals(
 ): boolean {
   if (transaction.accountId === UNASSIGNED_INCOME_ACCOUNT_ID && transaction.type !== 'income') return false;
   if (isTransfer(transaction)) return false;
-  // Uncertain ownership is displayed separately from confirmed totals.
-  if (isTransferCandidate(transaction) && transferOwnership(transaction) === 'unknown') return false;
+  // Uncertain ownership is displayed separately from confirmed totals while it
+  // waits for an answer; a lapsed question counts as recorded (isTransfer above).
+  if (transferAwaitsAnswer(transaction)) return false;
   if (isMoneyMovementOnly(transaction)) return false;
   if (live && !live.has(transaction.accountId) && !isUnassignedIncome(transaction) && !isUnassignedTransferAccount(transaction.accountId)) return false;
   if (internal?.has(transaction.id)) return false;
@@ -125,8 +128,7 @@ export function isUnresolvedTransferMovement(
   internal?: Set<string>,
 ): boolean {
   if (internal?.has(transaction.id) || isUnassignedIncome(transaction)) return false;
-  return isTransferCandidate(transaction) && transferOwnership(transaction) === 'unknown' &&
-    countsInCashflowTotals(transaction, live, internal);
+  return transferAwaitsAnswer(transaction) && countsInCashflowTotals(transaction, live, internal);
 }
 
 export function isSpending(

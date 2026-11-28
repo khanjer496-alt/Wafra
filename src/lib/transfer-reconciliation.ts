@@ -22,6 +22,8 @@ type Instrument = NonNullable<TransferEvidence['counterparty']>;
 type Ownership = 'own' | 'external' | 'unknown' | null;
 type Basis = TransferMatch['basis'];
 const WINDOW_MS = 3 * 86_400_000;
+// How long an unanswered transfer waits: 30 days of bank activity after it (transferAnswerLapsed).
+const TRANSFER_ANSWER_WINDOW_MS = 30 * 86_400_000;
 // Evidence collisions must fail closed, without scanning a repeated-amount
 // bucket quadratically. This bounds *work*, not an arbitrary winning subset.
 const MAX_EVIDENCE_SCAN = 64;
@@ -234,6 +236,27 @@ export function isTransferInertTransaction(tx: Transaction): boolean {
 /** The person said this row is not a transfer. It stays a candidate only so Undo is reachable. */
 export function transferDeclined(tx: Transaction): boolean {
   return decisionOf(tx as TransferRow)?.ownership === 'none';
+}
+
+/**
+ * An unanswered transfer Wafra stopped asking about: ownership still unknown,
+ * and `normalizeTransferLinks` found it more than 30 days older than the
+ * ledger's newest bank activity. Spending, Income and Net count it as the
+ * alert recorded it (the parser's own `isTransfer` verdict, as for a row that
+ * was never a candidate) instead of holding it out; cash-flow views count it
+ * as before. It stays answerable from its entry; an answer outranks it.
+ */
+export function transferAnswerLapsed(tx: Transaction): boolean {
+  return tx.transferAnswerLapsed === true && isTransferCandidate(tx) && transferOwnership(tx) === 'unknown';
+}
+
+/**
+ * A transfer kept out of Spending, Income and Net until the person answers:
+ * a candidate whose ownership is unknown and whose question has not lapsed.
+ * The one row-local rule for the totals, the row tag and the entry sheet.
+ */
+export function transferAwaitsAnswer(tx: Transaction): boolean {
+  return isTransferCandidate(tx) && transferOwnership(tx) === 'unknown' && tx.transferAnswerLapsed !== true;
 }
 
 /** Row-local ownership only. Persisted links require the ledger-aware reconciler. */
@@ -1439,6 +1462,13 @@ function* reconcileSteps(ctx: Context): Generator<void, TransferReconciliationRe
     const status = byId.get(txId)?.status;
     if (status === 'likely-own' || status === 'likely-card-repayment') pendingIds.add(txId);
   }
+  // A lapsed question is not asked again: its assessment stays (pairing and
+  // the entry sheet still read it), but it leaves the review queue.
+  for (const txId of pendingIds) {
+    if (++steps % YIELD_EVERY === 0) yield;
+    const tx = ctx.rows.get(txId);
+    if (tx && transferAnswerLapsed(tx)) pendingIds.delete(txId);
+  }
   const groups = new Map<string, TransferReviewGroup>();
   for (const txId of pendingIds) {
     if (++steps % YIELD_EVERY === 0) yield;
@@ -1572,10 +1602,70 @@ export function reconciliationInternalIds(result: TransferReconciliationResult):
  * Durable receipt for persisted ledgers already normalized by the current
  * transfer-link semantics. Increment when matching/link semantics or the
  * persisted derived receipt changes and existing saved ledgers need one pass.
+ * 3: unanswered transfers older than the answer window lapse
+ * (`transferAnswerLapsed`), so a saved ledger gets that pass once on upgrade.
  */
-export const TRANSFER_NORMALIZATION_VERSION = 2;
+export const TRANSFER_NORMALIZATION_VERSION = 3;
 
-/** Never changes amounts, routing, type, IDs or legacy transfer flags. */
+/**
+ * Statuses whose ownership nothing has settled, so the row can lapse. Unlike
+ * transfer-activity's UNCONFIRMED_STATUSES it includes a likely card
+ * repayment (queued, though Transfers does not list it) and leaves out
+ * counterpart-missing (an explicit own transfer, already settled).
+ */
+const UNSETTLED_STATUSES: ReadonlySet<TransferAssessment['status']> =
+  new Set(['ownership-unknown', 'ambiguous', 'likely-own', 'likely-card-repayment']);
+
+/**
+ * The day before which an unanswered transfer lapses: 30 days before the
+ * newest bank activity in the ledger. The clock is when the newest bank or
+ * statement row was received (its source time), never a row's editable date
+ * or the device clock now, so an edited or misread date cannot close every
+ * question and the same ledger always gives the same answer. A receipt clock
+ * more than two days after the row's own date (a phone set to a wrong year,
+ * a restored backup from one) is held to that date plus two days, so one bad
+ * clock cannot close every question either.
+ */
+function transferAnswerCutoff(transactions: readonly Transaction[]): string | undefined {
+  let newest: number | undefined;
+  for (const tx of transactions) {
+    if (manual(tx)) continue;
+    const received = sourceTime(tx);
+    const day = typeof tx.date === 'string' ? Date.parse(`${tx.date}T00:00:00Z`) : NaN;
+    const at = received === undefined || !Number.isFinite(day) ? received : Math.min(received, day + 2 * 86_400_000);
+    if (at !== undefined && (newest === undefined || at > newest)) newest = at;
+  }
+  return newest === undefined ? undefined : new Date(newest - TRANSFER_ANSWER_WINDOW_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Whether adding `added` to `transactions` moves the answer window past a
+ * transfer that still waits, so the import must take the canonical path that
+ * marks it (the incremental capture fast path skips normalizeTransferLinks).
+ * The cutoff moves a day at a time, and every row before the old cutoff was
+ * already settled by an earlier pass, so only the rows of the days it moved
+ * over are read.
+ */
+export function transferAnswersLapseWith(transactions: readonly Transaction[], added: readonly Transaction[]): boolean {
+  const before = transferAnswerCutoff(transactions);
+  const moved = transferAnswerCutoff(added);
+  if (moved === undefined || (before !== undefined && moved <= before)) return false;
+  return transactions.some(tx => typeof tx.date === 'string' && tx.date < moved &&
+    (before === undefined || tx.date >= before) && transferAwaitsAnswer(tx));
+}
+
+/**
+ * Never changes amounts, routing, type, IDs or legacy transfer flags.
+ *
+ * Also closes stale questions: an unanswered transfer (ownership unknown, no
+ * decision, nothing settling it, a unique id) dated before
+ * `transferAnswerCutoff` gets `transferAnswerLapsed`. A history import of
+ * years of alerts therefore asks only about its last month, and a live
+ * transfer is asked about for a month. A row the person answered is never
+ * marked; an answer outranks a mark, and Undo returns the row to it. The mark
+ * is removed once evidence settles the row (its other leg arrives, say) or
+ * its id stops being unique, so it never outlives the question it closed.
+ */
 export function normalizeTransferLinks(transactions: Transaction[], accounts: Account[]): Transaction[] {
   return withPassCache(() => normalizeTransferLinksInPass(transactions, accounts));
 }
@@ -1583,10 +1673,15 @@ export function normalizeTransferLinks(transactions: Transaction[], accounts: Ac
 function normalizeTransferLinksInPass(transactions: Transaction[], accounts: Account[]): Transaction[] {
   const ctx = context(transactions, accounts);
   const result = memoizedReconcile(transactions, accounts, ctx);
+  const answerCutoff = transferAnswerCutoff(transactions);
   let changed = false;
   const next = transactions.map((transaction): Transaction => {
     const tx = transaction as TransferRow;
     const assessment = result.byId.get(tx.id);
+    const unsettled = !!assessment && UNSETTLED_STATUSES.has(assessment.status) && !ctx.duplicateIds.has(tx.id);
+    const lapses = answerCutoff !== undefined && unsettled && typeof tx.date === 'string' && tx.date < answerCutoff &&
+      transferAwaitsAnswer(tx);
+    const unlapses = tx.transferAnswerLapsed === true && !decisionOf(tx) && !unsettled;
     const counterpart = assessment?.counterpartId ? ctx.rows.get(assessment.counterpartId) : undefined;
     const decision = decisionOf(tx);
     let nextDecision = decision;
@@ -1606,10 +1701,13 @@ function normalizeTransferLinksInPass(transactions: Transaction[], accounts: Acc
     const sameMatch = match === tx.transferMatch || (isTransferMatch(tx.transferMatch) && !!match &&
       match.counterpartId === tx.transferMatch.counterpartId && match.basis === tx.transferMatch.basis &&
       match.signature === tx.transferMatch.signature && match.counterpartSignature === tx.transferMatch.counterpartSignature);
-    if (sameDecision && sameMatch) return transaction;
+    if (sameDecision && sameMatch && !lapses && !unlapses) return transaction;
     changed = true;
-    const { transferMatch: _oldMatch, transferDecision: _oldDecision, ...kept } = tx;
-    return { ...kept, ...(nextDecision ? { transferDecision: nextDecision } : {}), ...(match ? { transferMatch: match } : {}) };
+    const { transferMatch: _oldMatch, transferDecision: _oldDecision, ...rest } = tx;
+    const { transferAnswerLapsed: _oldMark, ...unmarked } = rest;
+    const kept = unlapses ? unmarked : rest;
+    return { ...kept, ...(nextDecision ? { transferDecision: nextDecision } : {}), ...(match ? { transferMatch: match } : {}),
+      ...(lapses ? { transferAnswerLapsed: true as const } : {}) };
   });
   return changed ? next : transactions;
 }
