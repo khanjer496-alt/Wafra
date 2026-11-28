@@ -42,6 +42,12 @@ import { isProActive } from '@/lib/purchases';
 import { syncDailySummary, syncPaymentReminders } from '@/lib/notifications';
 import { reminderScheduleInputsChanged } from '@/lib/reminders';
 import { activatePrivateAlertFormats, invalidatePrivateAlertFormats } from '@/lib/private-alert-format-runtime';
+import {
+  activateTemplateInduction,
+  applyTemplateInductionUpdate,
+  invalidateTemplateInduction,
+  setTemplateInductionPersister,
+} from '@/lib/template-induction-runtime';
 import { migrateLegacyState, stateStorage } from '@/lib/state-storage';
 import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 
@@ -198,6 +204,7 @@ async function boundedCollector(
     {
       notificationOnly: source === 'push',
       learnedNotificationPackages: state.trustedNotificationPackages,
+      headless: !liveLedgerAdapter,
       ...(source === 'sms' ? {
         maxInboxPages: 1,
         pageSize: SMS_EVENT_PAGE_SIZE,
@@ -285,6 +292,7 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
   }
   let adapter = liveLedgerAdapter;
   let ownsPrivateFormats = false;
+  let releaseInduction: (() => void) | null = null;
   if (!adapter) {
     const loaded = usablePersistedState(await diskPersistence.load());
     // A mounted owner may appear while encrypted IO is pending. It owns its
@@ -299,6 +307,14 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     ownsPrivateFormats = true;
     const holder: MutableLedger = { current: loaded };
     adapter = diskLedgerAdapter(holder);
+    // Balance-proven evidence from this wake joins the same encrypted write.
+    activateTemplateInduction(loaded.templateInduction);
+    releaseInduction = setTemplateInductionPersister(async (update) => {
+      const next = { ...holder.current, ...applyTemplateInductionUpdate(holder.current, update) };
+      holder.current = next;
+      if (next.privateAlertFormats !== loaded.privateAlertFormats) activatePrivateAlertFormats(next.privateAlertFormats);
+      await diskPersistence.save(next);
+    });
   } else {
     const state = adapter.getState();
     if (!state.hydrated || !state.onboarded || state.captureOptOut || !isProActive(state) ||
@@ -341,7 +357,8 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
   } finally {
     // Normal foreground hydration waits for backgroundTail. The extra mounted
     // owner check also protects an adapter installed during a native await.
-    if (ownsPrivateFormats && !liveLedgerAdapter) invalidatePrivateAlertFormats();
+    if (ownsPrivateFormats && !liveLedgerAdapter) { invalidatePrivateAlertFormats(); invalidateTemplateInduction(); }
+    releaseInduction?.();
   }
 }
 

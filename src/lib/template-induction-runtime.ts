@@ -1,0 +1,345 @@
+/**
+ * Runtime for balance-chain template induction (template-induction.ts).
+ *
+ * The store hydrates the device's induction evidence here, like the private
+ * formats. A capture pass opens a session: it notes the messages it read
+ * (rule-booked ones with their reading), and when the pass ends the session
+ * replays them in time order, solves every template, makes an 'induced'
+ * private format for each template that became trusted, retires the format
+ * of each template a balance now contradicts, and hands the result to the
+ * store's persister. Nothing here posts a row: an induced format auto-adds
+ * only through the private-format path (privateAlertFormatPosting), and only
+ * for messages received after it was made. Message text stays in memory for
+ * the pass and is never stored.
+ */
+import {
+  INDUCTION_PROOFS_REQUIRED,
+  blockInducedTemplates,
+
+  labelInductionMessage,
+  rejectInductionMessage,
+  linkInducedFormat,
+  normalizeTemplateInductionStore,
+  observeInductionMessages,
+  readInductionMessage,
+  solveTemplateInduction,
+  type InductionDigest,
+  type InductionMessage,
+  type InductionReading,
+  type InductionVerdict,
+  type TemplateInductionStore,
+} from '@/lib/template-induction';
+import { prepareInducedPrivateAlertFormat, templateInductionDigest } from '@/lib/private-alert-format-runtime';
+import {
+  emptyPrivateAlertFormatStore,
+  isValidPrivateAlertFormatStore,
+  PRIVATE_ALERT_FORMAT_MAX_TEMPLATES,
+  type PrivateAlertFormat,
+  type PrivateAlertFormatStore,
+} from '@/lib/private-alert-formats';
+import { dateOrderForCountry } from '@/lib/country';
+import { extractUniversalDates } from '@/lib/universal-dates';
+import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
+
+/** What one capture pass changed. The store persists it; backups never carry it. */
+export interface TemplateInductionUpdate {
+  store: TemplateInductionStore;
+  /** New 'induced' formats, already linked to their templates in `store`. */
+  induced: PrivateAlertFormat[];
+  /** Induced formats a later balance contradicted: remove them. */
+  retired: string[];
+}
+type Persister = (update: TemplateInductionUpdate) => Promise<void> | void;
+
+let generation = 0;
+let active: TemplateInductionStore | null = null;
+let persister: Persister | null = null;
+
+/** Hydrate (or replace) the device's evidence; retires every open session. */
+export function activateTemplateInduction(value: unknown): void {
+  generation += 1;
+  active = normalizeTemplateInductionStore(value);
+}
+/** Forget the in-memory view (erase, sign-out, private mode); open sessions stop. */
+export function invalidateTemplateInduction(): void {
+  generation += 1;
+  active = null;
+}
+/** The store registers how an update becomes durable; null in a pass with no owner. */
+export function setTemplateInductionPersister(next: Persister | null): () => void {
+  persister = next;
+  // Releases only this registration, never a newer owner's.
+  return () => { if (persister === next) persister = null; };
+}
+/** The current in-memory evidence (for the store's own reducers). */
+export const activeTemplateInduction = (): TemplateInductionStore | null => active;
+
+export interface TemplateInductionSessionOptions {
+  enabled?: boolean;
+  /** Ledger currency: resolves a shared symbol ($, Rs) and is the only currency an induced format may add. */
+  currency?: string | null;
+  country?: string | null;
+  /** A headless wake reads an existing device key and never creates one. */
+  createKey?: boolean;
+  cancelled?: () => boolean;
+  /** Proofs before a template is trusted; only evaluations change it. */
+  proofsRequired?: number;
+  /** The device-keyed private-format runtime; injected by tests and evaluations. */
+  privateFormats?: PrivateFormatRuntime;
+}
+interface PrivateFormatRuntime {
+  inductionDigest: typeof templateInductionDigest;
+  prepareInduced: typeof prepareInducedPrivateAlertFormat;
+}
+const deviceFormats: PrivateFormatRuntime = { inductionDigest: templateInductionDigest, prepareInduced: prepareInducedPrivateAlertFormat };
+
+const localDay = (time: number): string => {
+  const day = new Date(time);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+};
+/** The message's date, when exactly one reading order puts it within a day of arrival. */
+function arrivalDate(source: string, observedAt: number): { date: string; order: 'DMY' | 'MDY' } | null {
+  const near = (iso: string) => Math.abs(Date.parse(`${iso}T12:00:00`) - Date.parse(`${localDay(observedAt)}T12:00:00`)) <= 86_400_000;
+  const quotes = [...source.matchAll(/(?<![\p{N}/.-])\p{N}{1,4}[/.-]\p{N}{1,2}[/.-]\p{N}{2,4}(?![\p{N}/.-])/gu)].map((m) => m[0]);
+  if (quotes.length !== 1) return null;
+  const hits = (['DMY', 'MDY'] as const).flatMap((order) => {
+    const field = extractUniversalDates(`Transaction date: ${quotes[0]}`, { dateOrder: order }, []).transactionDate;
+    return field.evidence === 'explicit' && field.value && near(field.value) ? [{ date: field.value, order }] : [];
+  });
+  return hits.length === 1 || (hits.length === 2 && hits[0].date === hits[1].date) ? hits[0] : null;
+}
+/**
+ * The payee from a template's gap: leading all-lower-case words stay fixed
+ * words of the format ("imelipwa kwa" in "imelipwa kwa NAIVAS"), so a
+ * different verb beside the payee is never read as the same layout.
+ * Scripts without case keep the whole gap.
+ */
+function payeeName(gap: string | null): string | null {
+  if (!gap) return null;
+  const words = gap.split(/\s+/u);
+  let start = 0;
+  while (start < words.length - 1 && /\p{Ll}/u.test(words[start]) && !/\p{Lu}|\p{Lt}/u.test(words[start])) start++;
+  const name = words.slice(start).join(' ').trim();
+  return name && /[\p{L}\p{N}]/u.test(name) ? name : null;
+}
+
+const isLaunchMessage = (source: string, sender: string | null): boolean =>
+  !!(detectLaunchMarketFromAlert(source, sender ?? '') || detectLaunchMarketFromSender(sender ?? ''));
+
+export function createTemplateInductionSession(options: TemplateInductionSessionOptions = {}) {
+  const run = generation;
+  const notes: InductionMessage[] = [];
+  let digestPromise: Promise<InductionDigest | null> | null = null;
+  let verdicts: Map<string, InductionVerdict> | null = null;
+  let finished = false;
+  const live = () => options.enabled !== false && run === generation && active !== null && !(options.cancelled?.() ?? false);
+  const formats = options.privateFormats ?? deviceFormats;
+  const digest = () => (digestPromise ??= formats.inductionDigest(options.createKey !== false));
+  const currency = options.currency ?? null;
+  const required = Number.isSafeInteger(options.proofsRequired) && options.proofsRequired! >= 1 ? options.proofsRequired! : INDUCTION_PROOFS_REQUIRED;
+
+  /** The template and its proven reading for a message, from evidence before this pass. */
+  const read = async (source: string, sender: string | null): Promise<InductionReading | null> => {
+    if (!live() || isLaunchMessage(source, sender)) return null;
+    const keyed = await digest();
+    if (!keyed || !live()) return null;
+    try {
+      verdicts ??= solveTemplateInduction(active!, required);
+      return readInductionMessage(active!, verdicts, { source, sender }, keyed, { currency });
+    } catch { return null; }
+  };
+  /**
+   * Whether the evidence says this message's template must not auto-add from
+   * any learned format: it reads both ways, names a second amount, or its
+   * balance did not move. A taught format is then a Review pre-fill only.
+   */
+  const vetoes = async (source: string, sender: string | null, observedAt: number): Promise<boolean> => {
+    const reading = await read(source, sender);
+    if (!reading) return false;
+    if (['conflict', 'non-posting', 'blocked'].includes(reading.verdict.state)) return true;
+    // This message against its account's last one, without keeping it: a
+    // balance that did not move, or one that moved the other way (or by
+    // another figure) than this template always has, is not posted.
+    const keyed = await digest();
+    if (!keyed || !live() || !Number.isFinite(observedAt)) return false;
+    try {
+      const { results } = observeInductionMessages(active!, [{ source, sender, observedAt }], keyed, { currency });
+      const link = results[0]?.link;
+      if (!link || link.kind === 'none' || link.kind === 'gap') return false;
+      if (link.kind === 'flat') return true;
+      const cluster = active!.clusters.find((c) => c.id === reading.clusterId);
+      const slot = reading.verdict.slot;
+      const rows = (cluster?.ev ?? []).filter((e) => e.s === slot && e.neg + e.pos > 0);
+      const signs = new Set(rows.flatMap((e) => [...(e.neg ? [-1] : []), ...(e.pos ? [1] : [])]));
+      if (signs.size !== 1) return false;
+      const [sign] = [...signs];
+      return !link.candidates.some((c) => c.slot === slot && c.sign === sign);
+    } catch { return false; }
+  };
+  /** Remember a message for the end of the pass (in memory only). */
+  const note = (message: InductionMessage): void => {
+    if (finished || !live() || notes.length >= 5000 || typeof message?.source !== 'string' ||
+      isLaunchMessage(message.source, message.sender)) return;
+    notes.push({ source: message.source, sender: message.sender ?? null, observedAt: message.observedAt,
+      ...(message.label ? { label: { ...message.label } } : {}) });
+  };
+  /**
+   * Replay the pass in time order, solve, make and retire induced formats,
+   * and persist. Returns each noted message's reading after the pass (the
+   * Review pre-fill and the "add past transactions" offer), by note order.
+   */
+  const finish = async (): Promise<{ readings: (InductionReading | null)[]; update: TemplateInductionUpdate | null }> => {
+    finished = true;
+    const empty = { readings: notes.map(() => null), update: null };
+    if (!live() || notes.length === 0) { notes.length = 0; return empty; }
+    const keyed = await digest();
+    if (!keyed || !live()) { notes.length = 0; return empty; }
+    try {
+      let store = observeInductionMessages(active!, notes, keyed, { currency }).store;
+      let solved = solveTemplateInduction(store, required);
+      // A template a balance now contradicts loses its induced format for good.
+      const retired = new Set(store.clusters.filter((c) => c.fmt && solved.get(c.id)?.state !== 'trusted').map((c) => c.fmt!));
+      if (retired.size) { store = blockInducedTemplates(store, retired); solved = solveTemplateInduction(store, required); }
+      const readings = notes.map((message) => readInductionMessage(store, solved, message, keyed, { currency }));
+      // The format is made "as of" the newest message this pass read: only a
+      // message received after that auto-adds; this pass's own are offered.
+      const passClock = notes.reduce((max, note) => Math.max(max, note.observedAt), 0);
+      const induced: PrivateAlertFormat[] = [];
+      const made = new Set<string>();
+      const country = options.country ?? null;
+      for (let index = notes.length - 1; index >= 0; index--) {
+        const reading = readings[index];
+        const message = notes[index];
+        if (!live()) return empty;
+        if (!reading || reading.verdict.state !== 'trusted' || made.has(reading.clusterId) || !reading.amountMinor ||
+          !reading.currency || reading.exponent === null || !reading.verdict.direction || (currency && reading.currency !== currency)) continue;
+        const cluster = store.clusters.find((c) => c.id === reading.clusterId);
+        if (!cluster || cluster.fmt || cluster.blocked) continue;
+        // A date the message prints is read in the one order that puts it
+        // on the day it arrived (no words needed); otherwise the country's.
+        const dated = arrivalDate(message.source, message.observedAt);
+        const context = { country, dateOrder: dated?.order ?? dateOrderForCountry(country) ?? undefined };
+        const attempt = (merchant: string | null, date: string | null) => formats.prepareInduced({ source: message.source, sender: message.sender,
+          now: passClock, context,
+          confirmed: { amountMinor: reading.amountMinor!, currency: reading.currency!, exponent: reading.exponent!,
+            direction: reading.verdict.direction!, ...(merchant ? { merchant } : {}), ...(date ? { date } : {}) } }, options.createKey !== false);
+        const payee = payeeName(reading.merchant);
+        // Most specific first: payee and date, then without the date, then
+        // without the payee (its words then stay fixed, so it matches less).
+        let made1: Awaited<ReturnType<typeof attempt>> = { ok: false, reason: 'not-tried' };
+        const tried = new Set<string>();
+        for (const [name, date] of [[payee, dated?.date ?? null], [payee, null], [null, dated?.date ?? null], [null, null]] as const) {
+          if (tried.has(`${name}\u0000${date}`)) continue;
+          tried.add(`${name}\u0000${date}`);
+          made1 = await attempt(name, date);
+          if (made1.ok) break;
+        }
+        if (!made1.ok || !live()) continue;
+        made.add(reading.clusterId);
+        induced.push(made1.template);
+        store = linkInducedFormat(store, reading.clusterId, made1.template.id);
+      }
+      notes.length = 0;
+      const changed = JSON.stringify(store) !== JSON.stringify(active);
+      const update: TemplateInductionUpdate | null = changed || induced.length || retired.size
+        ? { store, induced, retired: [...retired] } : null;
+      if (update && live()) {
+        active = store;
+        verdicts = null;
+        await persister?.(update);
+      }
+      return { readings, update };
+    } catch {
+      notes.length = 0;
+      return empty;
+    }
+  };
+  return { read, vetoes, note, finish };
+}
+
+/**
+ * The person answered "Not a transaction": block this message's template.
+ * Its induced format, if any, is retired with it.
+ */
+export async function rejectTemplateInduction(message: Pick<InductionMessage, 'source' | 'sender'>,
+  options: { currency?: string | null; privateFormats?: PrivateFormatRuntime } = {}): Promise<void> {
+  const run = generation;
+  if (!active) return;
+  const keyed = await (options.privateFormats ?? deviceFormats).inductionDigest(false);
+  if (!keyed || run !== generation || !active) return;
+  const before = active;
+  const next = rejectInductionMessage(active, message, keyed, options);
+  if (next === before) return;
+  const retired = before.clusters.filter((c) => c.fmt && next.clusters.some((n) => n.id === c.id && n.blocked)).map((c) => c.fmt!);
+  active = next;
+  await persister?.({ store: next, induced: [], retired });
+}
+
+/**
+ * Review's reading of one waiting message (a Possible transaction card): the
+ * amount and direction its template's balances proved, if any. Reads only;
+ * never creates the device key.
+ */
+export async function readTemplateInductionForReview(source: string, sender: string | null, currency: string | null,
+  privateFormats: PrivateFormatRuntime = deviceFormats): Promise<InductionReading | null> {
+  const run = generation;
+  if (!active || typeof source !== 'string' || isLaunchMessage(source, sender)) return null;
+  const keyed = await privateFormats.inductionDigest(false);
+  if (!keyed || run !== generation || !active) return null;
+  try {
+    const reading = readInductionMessage(active, solveTemplateInduction(active), { source, sender }, keyed, { currency });
+    return reading && (reading.verdict.state === 'trusted' || reading.verdict.state === 'prefill') && reading.amountMinor ? reading : null;
+  } catch { return null; }
+}
+
+/**
+ * The person confirmed a message (a Possible transaction, or a correction):
+ * label its template so the balance proofs gain an anchor, or a contradiction.
+ */
+export async function labelTemplateInduction(message: InductionMessage,
+  options: { currency?: string | null; privateFormats?: PrivateFormatRuntime } = {}): Promise<TemplateInductionStore | null> {
+  const run = generation;
+  if (!active || !message.label) return null;
+  const keyed = await (options.privateFormats ?? deviceFormats).inductionDigest(false);
+  if (!keyed || run !== generation || !active) return null;
+  const next = labelInductionMessage(active, message, keyed, options);
+  if (next === active) return null;
+  active = next;
+  await persister?.({ store: next, induced: [], retired: [] });
+  return next;
+}
+
+const unlink = (store: TemplateInductionStore, formatId: string): TemplateInductionStore =>
+  ({ ...store, clusters: store.clusters.map((c) => (c.fmt === formatId ? { ...c, fmt: null } : c)) });
+
+/**
+ * Apply one pass to the device state (the store's reducer and a headless
+ * wake share it): its evidence, its new induced formats, and the removal of
+ * induced formats a later balance contradicted. Only an 'induced' format is
+ * ever removed or replaced here; a taught or Teach-screen format never is.
+ * A full store forgets its oldest induced format to make room, or skips.
+ */
+export function applyTemplateInductionUpdate<T extends { privateAlertFormats?: PrivateAlertFormatStore; templateInduction?: TemplateInductionStore }>(
+  state: T, update: TemplateInductionUpdate): Pick<T, 'privateAlertFormats' | 'templateInduction'> {
+  const current = state.privateAlertFormats ?? emptyPrivateAlertFormatStore();
+  const retired = new Set(update.retired.filter((id) => current.templates.some((row) => row.id === id && row.status === 'induced')));
+  let templates = current.templates.filter((row) => !retired.has(row.id));
+  let induction = normalizeTemplateInductionStore(update.store);
+  for (const format of update.induced) {
+    if (format.status !== 'induced') continue;
+    if (templates.some((row) => row.id === format.id)) { if (!templates.some((row) => row.id === format.id && row.status === 'induced')) induction = unlink(induction, format.id); continue; }
+    if (templates.length >= PRIVATE_ALERT_FORMAT_MAX_TEMPLATES) {
+      const oldest = templates.filter((row) => row.status === 'induced').sort((a, b) => a.updatedAt - b.updatedAt)[0];
+      if (!oldest) { induction = unlink(induction, format.id); continue; }
+      templates = templates.filter((row) => row !== oldest);
+      induction = unlink(induction, oldest.id);
+    }
+    templates = [...templates, format];
+  }
+  const formats: PrivateAlertFormatStore = { version: 1, templates };
+  const changed = retired.size > 0 || templates.length !== current.templates.length || templates.some((row, i) => row !== current.templates[i]);
+  if (!changed || !isValidPrivateAlertFormatStore(formats)) {
+    return { privateAlertFormats: state.privateAlertFormats, templateInduction: induction } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
+  }
+  return { privateAlertFormats: formats, templateInduction: induction } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
+}

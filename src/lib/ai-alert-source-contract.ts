@@ -13,7 +13,7 @@ import { extractUniversalDates } from '@/lib/universal-dates';
 import { inspectUniversalMoneyDraft } from '@/lib/universal-money';
 import { inspectUniversalBankEvent } from '@/lib/universal-parser';
 import { missingUniversalField, type UniversalBankEvent, type UniversalField, type UniversalMoney,
-  type UniversalParseContext } from '@/lib/universal-types';
+  type UniversalMoneyObservation, type UniversalParseContext } from '@/lib/universal-types';
 
 interface AiSourceReviewContext extends UniversalParseContext {
   /** Capture time constrains future dates; it never supplies an absent year. */
@@ -114,7 +114,10 @@ function excludedSourceSpans(source: string, base: UniversalBankEvent, profileSp
 }
 
 /** Prepare an on-device request; overlong input is refused, never truncated. */
-function prepareSourceReview(source: string, context: AiSourceReviewContext, confirmedFormatContext = false): PreparedAiSourceReview | null {
+/** A figure an induced format proved is the amount (template-induction.ts): the others are its balance. */
+interface ProvenAmount { currency: string; exponent: number; minorUnits: string }
+function prepareSourceReview(source: string, context: AiSourceReviewContext, confirmedFormatContext = false,
+  proven: ProvenAmount | null = null): PreparedAiSourceReview | null {
   if (typeof source !== 'string' || !source.trim() || source.length > 4096 ||
     (!confirmedFormatContext && !hasGenericBankAlertContext(source, context.sender)) || !hasBankAlertMoneyHint(source)) return null;
   const observedAt = context.observedAt ?? Date.now();
@@ -124,6 +127,30 @@ function prepareSourceReview(source: string, context: AiSourceReviewContext, con
   const observedDay = observedDate.toISOString().slice(0, 10);
   const draft = inspectUniversalMoneyDraft(source, context);
   const base = inspectUniversalBankEvent(source, context);
+  if (proven) {
+    // Running balances proved which figure moved. Only this capability path
+    // (an issued induced-format match) can say so; the figure must be one
+    // explicit reading of this text, and every other figure becomes balance.
+    const equal = (value: UniversalMoney | null | undefined) => !!value && value.currency === proven.currency &&
+      value.exponent === proven.exponent && value.minorUnits === proven.minorUnits;
+    // A shared symbol ($, Rs) reads as the currency the format learned it as.
+    const same = (row: UniversalMoneyObservation) => (row.field.evidence === 'explicit' && equal(row.field.value)) ||
+      (row.field.evidence === 'ambiguous' && row.field.issues.includes('currency-symbol') && row.field.alternatives.some(equal));
+    const hits = base.observations.filter(same);
+    if (hits.length !== 1 || hits[0].field.issues.includes('aggregate-money-field') ||
+      (base.amount.evidence === 'explicit' && base.amount.value && !equal(base.amount.value))) return null;
+    const resolved = (field: UniversalField<UniversalMoney>): UniversalField<UniversalMoney> => field.evidence === 'explicit' ? clone(field)
+      : { ...clone(field), value: { currency: proven.currency, exponent: proven.exponent, minorUnits: proven.minorUnits } as UniversalMoney,
+        evidence: 'explicit', alternatives: [], issues: field.issues.filter((issue) => issue !== 'currency-symbol') };
+    base.observations = base.observations.map((row) => row === hits[0]
+      ? { ...row, role: row.role === 'fee' ? 'fee' : 'transaction', field: resolved(row.field) }
+      : ['transaction', 'unknown'].includes(row.role) ? { ...row, role: 'balance' } : row);
+    base.amount = resolved(hits[0].field);
+    base.amount.issues = base.amount.issues.filter((issue) => issue !== 'amount-role-unresolved');
+    // The other figure moved with the amount (a running "available limit"),
+    // so a limit is not a credit limit here; statements still refuse.
+    if (base.creditLimit.evidence !== 'missing') base.creditLimit = missingUniversalField();
+  }
   // The full-source draft intentionally catches controls outside a selected
   // principal's clause, including authentication/promotional footer sentences.
   if (!draft.candidates.length || draft.candidates.length > 63 ||
@@ -208,7 +235,10 @@ export function preparePrivateFormatSourceReview(
   if (context.observedAt === undefined || !isTrustedPrivateAlertFormatMatch(
     match, source, context.sender, context.observedAt,
   )) return null;
-  return prepareSourceReview(source, context, true);
+  const proven = (match as { induced?: unknown; fields?: { currency?: unknown; exponent?: unknown; amountMinor?: unknown } }).induced === true
+    ? match as { fields: { currency: string; exponent: number; amountMinor: number } } : null;
+  return prepareSourceReview(source, context, true, proven ? { currency: proven.fields.currency, exponent: proven.fields.exponent,
+    minorUnits: String(proven.fields.amountMinor) } : null);
 }
 
 function uniqueQuote(source: string, quote: string): SourceSpan | null {

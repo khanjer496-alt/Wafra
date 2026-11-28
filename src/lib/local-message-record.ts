@@ -21,7 +21,8 @@ import {
   iosBankSenderIdentity,
   type IosBankSenderRegistry,
 } from '@/lib/ios-bank-senders';
-import { hasPersonalMessagePrefix, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { hasBankAlertMoneyHint, hasPersonalMessagePrefix, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
 import {
   MARKETS,
   bankFromSender,
@@ -455,6 +456,35 @@ export async function parseLocalMessageRecordPossible(
 ): Promise<LocalMessageParseOutcome> {
   const baseline = original ?? parseLocalMessageRecord(serialized, now, expectedMarket, session);
   if (expectedMarket !== null || cancelled?.()) return baseline;
+  // Balance-chain template induction sees each live message once, in order:
+  // the rules' booking labels its template; the pass ends with this message.
+  const induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
+  const outcome = await possibleOutcome(serialized, now, expectedMarket, session, formats, induction, baseline, cancelled);
+  try {
+    const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
+    if (decoded && decoded.envelope.source !== 'apple-pay' && hasBankAlertMoneyHint(decoded.envelope.text) && !cancelled?.()) {
+      const trimmed = decoded.envelope.sender.trim();
+      const row = outcome.kind === 'parsed' && !outcome.row.learnedFormatId && outcome.row.kind === 'transaction' ? outcome.row : null;
+      induction.note({ source: decoded.envelope.text, observedAt: decoded.observedAt,
+        sender: trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? null : trimmed,
+        label: row && Number.isSafeInteger(row.amountFils) && row.amountFils > 0
+          ? { amountMinor: String(row.amountFils), currency: row.currency, direction: row.type === 'income' ? 'credit' : 'debit' } : null });
+      await induction.finish();
+    }
+  } catch { /* evidence is advisory */ }
+  return outcome;
+}
+
+async function possibleOutcome(
+  serialized: string,
+  now: Date,
+  expectedMarket: 'AE' | 'SA' | null,
+  session: LaunchAlertSession,
+  formats: Pick<ReturnType<typeof createPrivateAlertFormatSession>, 'read'>,
+  induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'vetoes' | 'read'>,
+  baseline: LocalMessageParseOutcome,
+  cancelled?: () => boolean,
+): Promise<LocalMessageParseOutcome> {
   const prior = baseline.kind === 'review' && isUniversalReviewAlert(baseline.item) ? baseline.item : null;
   if (baseline.kind !== 'ignored' && !(prior && !prior.possible && (isIncompleteReviewEvent(prior.event) ||
     prior.event.issues.includes('ai-proposed') || prior.event.issues.includes('learned-format')))) return baseline;
@@ -473,7 +503,10 @@ export async function parseLocalMessageRecordPossible(
     const context = { country: getActiveCountry(), dateOrder: activeCountryDateOrder(), routedMarket: expectedMarket };
     const match = await formats.read(envelope.text, sender, observedAt, context);
     if (cancelled?.()) return baseline;
-    const posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
+    let posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
+    // Balances that contradict this template keep it in Review.
+    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt)) posting = null;
+    if (cancelled?.()) return baseline;
     if (posting) {
       const { raw: _raw, learnedFormatId, ...structured } = posting;
       return {
@@ -492,8 +525,11 @@ export async function parseLocalMessageRecordPossible(
         milestone: 'financial',
       };
     }
+    const proven = await induction.read(envelope.text, sender || null);
+    if (cancelled?.()) return baseline;
     const reading = admitPossibleTransaction(envelope.text, sender || null,
-      { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact' });
+      { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact',
+        balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
     if (!reading) return baseline;
     const item = prepareUniversalReviewAlert({
       ...localReviewIdentity(envelope.id), observedAt, channel: notification ? 'push' : 'inbox',

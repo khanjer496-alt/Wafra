@@ -2,6 +2,7 @@ import {
   authenticatePrivateAlertFormat,
   createPrivateAlertFormat,
   emptyPrivateAlertFormatStore,
+  inducePrivateAlertFormat,
   matchPrivateAlertFormat,
   matchingPrivateAlertFormatIds,
   normalizePrivateAlertFormatStore,
@@ -58,8 +59,10 @@ interface PrivateFormatMatch {
    * device, so an undo or correction can un-learn the format. Backups drop it.
    */
   templateId: string;
-  /** The person taught this format from a received message (status 'taught'). Never true for shared shapes. */
+  /** The person taught this format from a received message (status 'taught'), or balances proved it ('induced'). Never true for shared shapes. */
   autoAdd: boolean;
+  /** Balances, not the person, proved its amount (status 'induced'); see template-induction.ts. */
+  induced: boolean;
 }
 export interface PrivateAlertFormatSessionOptions extends PrivateAlertMatchOptions {
   enabled?: boolean;
@@ -177,6 +180,46 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
       return teachPrivateAlertFormat(draft.template, key, input.now);
     } catch { return { ok: false as const, reason: 'device-key-unavailable' }; }
   };
+  /**
+   * A template whose running balances proved its amount and direction
+   * (template-induction.ts): create the format from that RECEIVED message,
+   * grounded by arithmetic, and seal it as 'induced'. Never model output.
+   */
+  const prepareInduced = async (input: LearnInput, create = true) => {
+    const run = generation;
+    try {
+      const key = await keyFor(create, run);
+      if (!key || run !== generation) return { ok: false as const, reason: 'device-key-unavailable' };
+      const scoped = privateAlertSourceDateContext(input.source, input.sender, input.context);
+      const draft = createPrivateAlertFormat({ ...input, context: { ...input.context, country: scoped.country, dateOrder: scoped.dateOrder } },
+        key, 'arithmetic');
+      if (!draft.ok || run !== generation) return draft.ok ? { ok: false as const, reason: 'device-key-unavailable' } : draft;
+      return inducePrivateAlertFormat(draft.template, key, input.now);
+    } catch { return { ok: false as const, reason: 'device-key-unavailable' }; }
+  };
+  /**
+   * The device-keyed digest template induction stores instead of words.
+   * It stops working (throws) once this store view is retired, so a session
+   * can never mix digests from two keys. `create` false in a headless wake.
+   */
+  const inductionDigest = async (create: boolean): Promise<((domain: string, value: string) => string) | null> => {
+    const run = generation;
+    try {
+      const key = await keyFor(create, run);
+      if (!key || run !== generation) return null;
+      const cache = new Map<string, string>();
+      return (domain: string, value: string) => {
+        if (run !== generation || !ready) throw new Error('Template induction key retired');
+        const name = `${domain}\u0000${value}`;
+        let hex = cache.get(name);
+        if (hex === undefined) {
+          hex = bytesToHex(hmac(sha256, key, utf8ToBytes(`wafra-template-induction-v1\u0000${name}`)));
+          if (cache.size < 4096) cache.set(name, hex);
+        }
+        return hex;
+      };
+    } catch { return null; }
+  };
   /** The stored formats that read this message, with their readings (to supersede on a new confirmation). */
   const matchingIds = async (source: string, sender: string | null | undefined, observedAt: number,
     context: PrivateAlertMatchOptions = {}): Promise<{ id: string; fields: LearnedFields }[]> => {
@@ -215,13 +258,13 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
     try {
       const key = await keyFor(false, run);
       return !!key && run === generation && authenticatePrivateAlertFormat(template, key) &&
-        (template.status === 'validated' || template.status === 'taught');
+        (template.status === 'validated' || template.status === 'taught' || template.status === 'induced');
     } catch { return false; }
   };
-  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean }, key: Uint8Array, run: number,
+  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean; induced?: boolean }, key: Uint8Array, run: number,
     source: string, sender: string | null | undefined, observedAt: number): PrivateFormatMatch => {
     const issued: PrivateFormatMatch = Object.freeze({ kind: 'prefill' as const, fields: Object.freeze({ ...match.fields }),
-      templateId: match.templateId, autoAdd: match.autoAdd === true });
+      templateId: match.templateId, autoAdd: match.autoAdd === true, induced: match.induced === true });
     const signature = matchSignature(key, source, sender, observedAt);
     issuedMatches.set(issued, (candidateSource, candidateSender, candidateTime) =>
       ready && run === generation && signature === matchSignature(key, candidateSource, candidateSender, candidateTime));
@@ -282,7 +325,7 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
       if (await secrets.isNative()) await secrets.removeSecret();
     });
   };
-  return { activate, setSharedMatcher, invalidate, prepare, prepareTaught, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
+  return { activate, setSharedMatcher, invalidate, prepare, prepareTaught, prepareInduced, inductionDigest, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
 }
 
 const runtime = createPrivateAlertFormatRuntime();
@@ -292,6 +335,8 @@ export const invalidatePrivateAlertFormats = runtime.invalidate;
 export const preparePrivateAlertFormat = runtime.prepare;
 export const prepareTaughtPrivateAlertFormat = runtime.prepareTaught;
 export const matchingPrivateAlertFormats = runtime.matchingIds;
+export const prepareInducedPrivateAlertFormat = runtime.prepareInduced;
+export const templateInductionDigest = runtime.inductionDigest;
 export const validatePrivateAlertFormatSample = runtime.validate;
 export const preparePrivateAlertFormatFromInput = runtime.prepareFromInput;
 export const validatePrivateAlertFormatFromSample = runtime.validateFromSample;
