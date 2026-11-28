@@ -1,0 +1,465 @@
+# Parser outside the UAE: measured performance, AI options, plan
+
+28 November 2026, on the 1.0.2 tip (`feat/1.0.2-logos-default`, 8c89a064).
+Research only: no app behaviour changes.
+
+## Short answers
+
+1. **How well does it work for people outside the UAE?** Unevenly. On a new,
+   held-out set of 116 transaction alerts from 27 markets, the Android parser
+   auto-adds 53% and iPhone History 47%. Every one of those records had the
+   correct amount, currency and direction (62/62 and 55/55). English-language
+   Gulf, North American, ANZ, Singapore, Indian, Pakistani and Brazilian
+   alerts mostly work (67–100%). Continental Europe (DE, FR, ES, IT, NL) gets
+   0–25%. Turkey, Polish, Greek and Russian alerts get 0%, as do the single
+   Hindi and Roman-Urdu samples. Only 1 of 60 non-transactions was auto-added:
+   a real UK scam text published by a bank, booked as a £1,566.04 withdrawal.
+2. **What does an unsupported market get?** Nothing, rather than junk. Its
+   alerts are silently dropped (PL, GR, KZ: 0 of 5 transactions imported, 0
+   junk). An English-language alert from a country with no pack can still
+   work through the worldwide parser, but local-language alerts do not.
+3. **Can AI help, and can it be automatic for anyone anywhere?** Yes, but as
+   a helper, not as the parser. A small local model (Qwen3.5-2B, run here)
+   finds 96% of transactions in every language tested. As a fallback behind
+   the rules it would raise automatic coverage from 53% to 82–86%, but about
+   1 in 5 of its own records has the wrong money (mostly direction). So it is
+   safe for **pre-filling Review**, not for posting. The no-model piece
+   already exists: Wafra's "teach a bank format" engine. In simulation it
+   learned 30 of the 54 misses from one correction, read the next alert
+   correctly 30 of 30 times, and never matched a non-transaction. Today it
+   only pre-fills Review. The path is: rules → AI-prefilled Review → the
+   person confirms once → a learned format makes that bank automatic.
+   "Perfected" means measured per-market targets enforced by a CI gate, not
+   100% everywhere.
+
+## What already existed (and was reused, not duplicated)
+
+- `scripts/universal-launch-eval/` is a 504-row worldwide corpus with a
+  ratchet gate (`universal-launch-coverage.test.js`, floors 73.3% Android /
+  61.1% iOS). It runs the real Android `LaunchAlertSession` seam and the real
+  iOS `parseHistoricalMessageRecords` seam. **This evaluation calls those same
+  seams through its `runCapturePath`.** Re-run today, it gives 251/345 (72.8%)
+  Android and 209/345 (60.6%) iOS, with 0 false posts out of 159. That corpus
+  was written alongside the parser, so it measures training fit. Its
+  `holdout/` folder is empty.
+- Market packs (`alert-market-packs*.ts`, Gulf neighbours, LatAm templates),
+  the universal parser, the best-effort auto-post policy
+  (`best-effort-autopost.ts`), the review tray and personal bank formats
+  (`private-alert-formats.ts`, `private-alert-teaching.ts`). The rollout
+  contract is in `docs/universal-parser-rollout.md`.
+- Prior AI work: E5/ONNX tagger (removed), the Apple Foundation Models /
+  Gemini Nano Review prefill (off by default), and Qwen 0.6B/1.5B/4B local
+  runs that failed usefulness qualification
+  (`docs/test-evidence/2026-10-12-ondevice-alert-ai.md`,
+  `docs/local-ai-qualification-v2.md`). `scripts/parser-ai/llm/run-llm.py`
+  was reused for the model run below.
+- `scripts/test/fixtures/public-real-samples.js` holds 23 verbatim public
+  alerts, mostly scams quoted by banks and regulators. They are included here
+  as the `public-real` group.
+
+## The evaluation set
+
+`scripts/parser-global-eval/samples/*.json`: 153 new labelled rows (98
+transactions, 55 non-transactions), plus the 23 public-real rows, for 176 in
+total.
+
+- **Markets:** SA, QA, KW, BH, OM, EG, JO, GB, US, CA, AU, SG, DE, FR, ES, IT,
+  NL, IN, PK, TR, BR, MX. The unsupported slice is PL, GR and KZ. The
+  public-real rows add PH and KE.
+- **Languages:** English, Arabic, German, French (France and Quebec), Spanish
+  (Spain and Mexico), Italian, Dutch, Portuguese, Turkish (ASCII and
+  diacritics), Hindi, Roman Urdu, Polish, Greek and Russian.
+- **Channels:** SMS with realistic sender IDs (`VM-HDFCBK`, `24273`,
+  `AlRajhiBank`), and bank or wallet app pushes (Monzo, N26, Nubank, Bizum,
+  Interac, Zelle, Venmo, PayNow, Osko, Pix, SPEI, CliQ, Fawran, WAMD,
+  BenefitPay, InstaPay, JazzCash, Easypaisa, Kaspi).
+- **Labels:** is-transaction, kind (purchase, refund, transfer-in/out, salary,
+  ATM, bill, card payment; OTP, promo, balance, declined, pending, request,
+  future, scam), direction, exact minor-unit amount, ISO currency, merchant or
+  payee, card/account tail, date and balance.
+- **Sources:** every row is labelled. `public-format` means a bank's
+  published or widely posted layout, rebuilt with fictional values.
+  `scam-public` means a regulator-documented smishing pattern. `public-real`
+  means verbatim text with its URL. No personal data and nothing from
+  `~/Downloads` is used.
+- **Held-out check:** rows were written without looking at the parser's
+  corpora. Afterwards, the runner compares word shapes against the dev corpus.
+  21 rows share a bank template with it (same bank, same layout), which is
+  expected because banks reuse templates. Results are reported separately for
+  those rows and for novel templates.
+
+These are reconstructions, not consented customer alerts. Per the rollout
+contract they never count toward automatic-import gates. Each sample comes
+from one author's reading of public formats, so real-world variety is higher
+than shown here.
+
+## Results
+
+Run: `bash scripts/test/build.sh && node scripts/parser-global-eval/run.cjs`
+
+**Outcomes.** *Auto-added* means a ledger record was created (outside AE/SA
+usually marked "Auto-added — check"). *Review* means the seam returned a
+Review candidate. *Dropped* means nothing happened at all.
+
+| Market | Tx | Android auto-added | iPhone History auto-added | Android: Review / dropped | Non-tx | Junk auto-added (Android/iOS) | Non-tx in Review |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SA | 7 | 6 (86%) | 6 (86%) | 1 / 0 | 3 | 0 / 0 | 1 |
+| QA | 5 | 5 (100%) | 5 (100%) | 0 / 0 | 2 | 0 / 0 | 0 |
+| KW | 4 | 2 (50%) | 4 (100%) | 2 / 0 | 2 | 0 / 0 | 1 |
+| BH | 3 | 1 (33%) | 1 (33%) | 1 / 1 | 1 | 0 / 0 | 0 |
+| OM | 3 | 3 (100%) | 2 (67%) | 0 / 0 | 1 | 0 / 0 | 0 |
+| EG | 5 | 2 (40%) | 2 (40%) | 2 / 1 | 2 | 0 / 0 | 1 |
+| JO | 3 | 2 (67%) | 2 (67%) | 0 / 1 | 1 | 0 / 0 | 0 |
+| GB | 7 | 4 (57%) | 3 (43%) | 1 / 2 | 7 | 1 / 1 | 3 |
+| US | 9 | 7 (78%) | 6 (67%) | 1 / 1 | 6 | 0 / 0 | 1 |
+| CA | 4 | 4 (100%) | 3 (75%) | 0 / 0 | 2 | 0 / 0 | 0 |
+| AU | 3 | 3 (100%) | 2 (67%) | 0 / 0 | 2 | 0 / 0 | 1 |
+| SG | 3 | 3 (100%) | 3 (100%) | 0 / 0 | 2 | 0 / 0 | 0 |
+| DE | 6 | 0 (0%) | 0 (0%) | 3 / 3 | 2 | 0 / 0 | 0 |
+| FR | 5 | 1 (20%) | 0 (0%) | 2 / 2 | 8 | 0 / 0 | 0 |
+| ES | 4 | 1 (25%) | 0 (0%) | 2 / 1 | 3 | 0 / 0 | 0 |
+| IT | 4 | 0 (0%) | 0 (0%) | 2 / 2 | 1 | 0 / 0 | 1 |
+| NL | 4 | 0 (0%) | 0 (0%) | 1 / 3 | 1 | 0 / 0 | 0 |
+| IN | 8 | 7 (88%) | 7 (88%) | 0 / 1 | 4 | 0 / 0 | 2 |
+| PK | 5 | 4 (80%) | 3 (60%) | 0 / 1 | 1 | 0 / 0 | 0 |
+| TR | 4 | 0 (0%) | 0 (0%) | 0 / 4 | 2 | 0 / 0 | 0 |
+| BR | 5 | 4 (80%) | 4 (80%) | 1 / 0 | 1 | 0 / 0 | 0 |
+| MX | 3 | 1 (33%) | 0 (0%) | 2 / 0 | 2 | 0 / 0 | 0 |
+| PH (real) | 6 | 2 (33%) | 2 (33%) | 4 / 0 | 0 | 0 / 0 | 0 |
+| KE (real) | 1 | 0 (0%) | 0 (0%) | 0 / 1 | 1 | 0 / 0 | 0 |
+| PL | 2 | 0 (0%) | 0 (0%) | 0 / 2 | 1 | 0 / 0 | 0 |
+| GR | 1 | 0 (0%) | 0 (0%) | 0 / 1 | 1 | 0 / 0 | 0 |
+| KZ | 2 | 0 (0%) | 0 (0%) | 0 / 2 | 1 | 0 / 0 | 0 |
+| **All** | **116** | **62 (53%)** | **55 (47%)** | **25 / 29** | **60** | **1 / 1** | **11** |
+
+Most rows above are single bank samples. Treat a market's percentage as a
+direction, not a precise rate. The overall rates and the patterns below are
+the robust results.
+
+**Review is not a safety net today.** Of the 25 Android Review candidates for
+real transactions, only 6 are complete enough for the private tray's
+admission rule (posted, exact money, resolved direction). The rest, which
+includes nearly all of Europe, are most likely never shown. So roughly
+**59% of transactions reach the person on Android, and 41% vanish
+silently**. On the other side, none of the 11 non-transactions in Review are
+tray-complete, so Review noise is not a real problem.
+
+**By language (Android):** English 46/60 auto (77%), Portuguese 4/5, Arabic
+8/13 (62%), French 2/6, Spanish 2/7, German 0/6, Italian 0/4, Dutch 0/4,
+Turkish 0/4, Polish 0/2, Russian 0/2, Greek 0/1, Hindi 0/1, Roman Urdu 0/1.
+
+**By kind (Android):** purchase 22/41, transfer-in 15/23, transfer-out 5/10,
+transfer 3/8, salary 8/14, ATM 9/15, refund 0/2, bill or direct debit 0/2,
+card payment 0/1. Non-transactions auto-added: OTP 0/23, promo 0/8, pending
+0/5, declined 0/3, balance 0/3, request 0/3, future 0/1, scam 1/13.
+
+**Field accuracy on auto-added records (Android):**
+
+| Field | Correct | Notes |
+|---|---:|---|
+| Amount | 62/62 | Exact minor units, including 3-decimal KWD/BHD/OMR/JOD and lakh grouping |
+| Currency | 62/62 | |
+| Direction | 62/62 | |
+| Merchant / payee | 22/24 | Lenient "contains" check; see the merchant patterns below |
+| Card/account tail | 41/47 | |
+| Date stated in text | 26/37 | 11 records had no date and fall back to the receive time; 0 wrong dates |
+| Balance | 2/11 | Records do not keep a balance by design; not a defect |
+
+iPhone History is similar: 55/55 money, merchant 22/25, tail 41/47 and date
+27/38 (History uses the message time when the text has no date).
+
+**Generalisation:** Android auto-adds 13/19 (68%) of rows whose template is
+already in the dev corpus, but only 49/97 (51%) of novel templates. iOS:
+58% versus 45%. The 504-row dev-corpus score (73%) overstates real-world
+coverage by about 20 points.
+
+## Main failure patterns
+
+1. **European languages get no direction, so nothing posts.** N26 "Du hast
+   12,49 € bei REWE bezahlt", SG "Paiement CB de 23,40 EUR … chez", BBVA
+   "Compra … aceptada", Intesa "Pagamento di … presso" and ING "Betaling van
+   € … is gelukt" all return direction `unknown` and status `unknown`. That
+   puts them in an incomplete Review candidate the tray will not admit. DKB
+   "Zahlungseingang", "Lastschrift", PayPal "Zahlung … gesendet", Boursorama
+   "-8,90 €", Lydia, Satispay, Poste "Prelievo", bunq and Tikkie are dropped
+   outright. The packs hold the vocabulary but do not turn it into a direction
+   the best-effort policy accepts.
+2. **No Turkish grammar.** Garanti "… isyerinden 245,50 TL tutarinda islem
+   yapilmistir", İş Bankası FAST, Akbank "Maaşınız … yatırıldı" and Ziraat
+   "para cekilmistir" are all dropped. The dev corpus scores TR 6/7 on its
+   own templates, which shows the overfitting directly.
+3. **Arabic money words outside AE/SA.** NBE "تم إضافة مبلغ 18,500.00 جنيه"
+   and Vodafone Cash "… 250 جنيه" yield no amount. "100.000 دينار" (JKB),
+   InstaPay Arabic and BenefitPay "BD 15.000" are dropped. QAR, KWD and OMR
+   with ISO codes or ر.ق / د.ك work well.
+4. **Minimal wallet pushes.** Monzo "£4.35 at Pret A Manger", Revolut
+   "Refund from Amazon +£19.99" and Monzo cash withdrawal are dropped. These
+   are among the most common UK alerts. Chase "… exceeded your $0.00 set
+   alert" is dropped because two amounts compete.
+5. **Non-Latin scripts and transliteration.** Hindi "रु.750.00 डेबिट", Roman
+   Urdu JazzCash "Aap ne Rs. 1,200 … bhej diye", Polish, Greek and Russian are
+   all dropped.
+6. **Merchant quality.** Payees are replaced by placeholders such as
+   "Outgoing transfer" (HDFC "To ZOMATO LTD"), "Card purchase" (stc pay
+   "التاجر: HUNGERSTATION") and "Salary". Trailing words leak in: "METRO PLUS
+   effectué", "MERCADONA aceptada", "a TD ATM", "CARREFOUR MARKET avec la
+   carte ****4821".
+7. **Tail and date phrasing.** Tails are missed for "ending in" (RBC), "se
+   terminant par", "terminacion" and "إلى: 4821". Dates with 2-digit years
+   ("10/10/26", "09Oct26", "10-Oct-26") or no year ("10 OCT") are left
+   unresolved by design, so the record falls back to receive time. That is
+   fine for live SMS but wrong for delayed History imports.
+8. **One unsafe acceptance.** A real UK smishing text, "A withdrawal of
+   £1566.04 has been made from your account. If this wasn't you please call
+   the fraud team on …", has no sender, no tail and no link. It is
+   auto-added on both paths. The best-effort policy accepts senderless debits
+   without a tail. Only credits must name the reader's tail. (Fixed in phase
+   1, below.)
+9. **Sender changes outcomes.** KW NBK purchase and WAMD alerts auto-add on
+   iPhone History (no sender) but only reach Review on Android with sender
+   `NBK`. That is worth a look, but out of scope for this research PR.
+
+## AI options against Wafra's constraints
+
+Constraints: money app; message text stays on the phone; AI is
+bring-your-own; iOS and Android; offline; low-end phones; $0 per user to the
+company.
+
+### Measured: a small local LLM as fallback
+
+Qwen3.5-2B Q4_K_M (1.28 GB, SHA-256 verified against the manifest in
+`scripts/local-ai/candidates-v2.json`) ran zero-shot with a JSON schema
+through llama.cpp on the Mac. It used the existing
+`scripts/parser-ai/llm/run-llm.py` on all 176 rows. Scoring script:
+`scripts/parser-global-eval/llm-hybrid.cjs`.
+
+Host: Apple-silicon Mac. Peak server memory was 1.42 GB, with 0 JSON
+failures. Latency was **p50 2.7 s and p95 5.4 s per alert**. A phone will be
+slower.
+
+| Measure (176 rows) | Model alone | Hybrid: rules first, validated model for rule misses |
+|---|---:|---:|
+| Transactions found | 111/116 (95.7%) | **auto 95/116 (81.9%)** vs rules 62/116 (53.4%) |
+| Non-transactions called transactions | 2/60 (both real published scams: gb-02, fr-04) | 1 new junk auto-add (fr-04) |
+| Amount exact (of detected) | 108/111 | n/a |
+| Currency (of detected) | 105/111 | n/a |
+| Direction (of detected) | **90/111** (purchases often called "credit") | n/a |
+| Merchant (of labelled) | 46/46 | n/a |
+| Model-added records with wrong money | n/a | **15 of 48** |
+
+The model's direction is its weakest field. With `--family-direction`
+(direction taken from the proposed family where the family fixes it:
+purchase, withdrawal, fee and bill are debits; salary and refund are
+credits), direction rises to 98/111. The hybrid then reaches **100/116
+(86.2%)**, but **10 of the 48 model-added records still have wrong money**,
+mostly the direction of P2P/transfer pushes. The model gains most in DE
+(0→5/6), ES (1→4/4), FR (1→4/5), GB (4→7/7), TR (0→3/4), KZ (0→2/2) and PH
+(2→5/6).
+
+Reading: finding transactions (96%) and money spans (97%) is strong. That is
+better than the prior qualification screens suggested, which measured a
+narrower money-ID selection task on 27 rows. But roughly 1 in 5 model-only
+records would be booked wrong. **That rules the model out for automatic
+posting, but it is a good Review prefill.** Used as a prefill the person
+confirms, 38 of 48 suggestions would be right on the first tap. Confirming
+also feeds the personal-format learner below, so the next alert from that
+bank becomes deterministic. A 2B model at 1.3 GB and about 3 s per alert is
+too heavy to be the default on low-end phones or for batch History imports.
+The same task on the free platform models (Apple Foundation Models, Gemini
+Nano) is the realistic way to ship it.
+
+### Measured: template learning without a model
+
+`scripts/parser-global-eval/teach-eval.cjs` runs the shipping
+personal-format code. For each labelled transaction the rules do not
+auto-add, it simulates the person teaching it once (pick the amount and
+direction), confirms with a second alert, then checks the third alert.
+
+- 54 rule misses had a labelled amount and direction. **30 could be taught**
+  from the first alert. All 30 were confirmed by the second, and **30/30
+  third alerts were read with exact amount and direction**. 0 wrong reads.
+- **0 of the 60 non-transaction samples matched any learned format**.
+- It learned most of Europe (DE 4/6, ES 3/3, FR 3/4, IT 3/4, NL 4/4), GB 3/3,
+  PL 2/2, TR 2/4, GR 1/1 and KZ 1/2.
+- It failed where the money reader cannot offer the amount (17 cases: Arabic
+  جنيه/دينار, Hindi, BenefitPay "BD") or where the source date is yearless
+  (5 cases).
+- The variants only change the amount's leading digit, so this proves layout
+  learning, not new wording.
+- **Today a learned format only pre-fills Review.** It never auto-adds.
+
+### Assessment
+
+| Option | (a) Is it a transaction? | (b) Fields as JSON | (c) Learn a new bank | Expected accuracy | Latency / battery | Size | Device coverage | Privacy | Store policy | Effort |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Rules + packs (today)** | Very precise (1/60 junk) | Exact when it fires | Needs a code change per format | Measured 53% recall, 100% money accuracy | <5 ms, negligible | 0 | All | On-device | None | Ongoing per market |
+| **Personal template learning (exists, no LLM)** | Inherits rule guards; 0/60 false matches | Exact, grounded slots | **Yes, from 1 to 2 confirmations** | Measured 30/54 of misses learnable, 30/30 correct reads | <5 ms | KBs | All | On-device, keyed digests | None | **S–M**: let a confirmed format auto-add with the marker, add an "Is this a transaction?" one-tap from a dropped alert, and fix the money reader gaps |
+| **Apple Foundation Models (iOS 26+)** | Plausible, unmeasured on phone | Guided generation; must be validated | Few-shot in prompt | Unknown; prior host test could not run; Arabic absent from host language list | ~0.5–2 s per alert on device; fine for occasional fallback | 0 (OS model) | Apple Intelligence iPhones only (15 Pro and later) | On-device | Fine | Bridge exists, off by default |
+| **Gemini Nano (ML Kit GenAI / AICore)** | Same | Same | Same | Unknown on phone | Similar | 0 (OS model) | Flagship Androids only (Pixel 9+, recent Galaxy S); a small share of low-end markets | On-device | Fine | Bridge exists, off by default |
+| **Portable small LLM (llama.cpp/MLC, 0.6–2B)** | Measured 96% recall, 3% false positives | Amount 97%, direction 81–88%; must be validated | Few-shot | As a fallback: +29 to +33 points of coverage, but 21–31% of its own records have wrong money, so Review only | 1–3 s per alert on mid phones, heavy for batch History imports; 1–2 GB RAM | 0.6–1.3 GB download | Any phone with 4 GB+ RAM; poor on low-end | On-device | OK if weights download as data; large-download UX | M–L, and it still needs validation |
+| **Distilled small extractor (token tagger, ~20–60 M params, int8 ONNX/CoreML/TFLite)** | Good with a classifier head | Emits **spans**, so the "amount must be verbatim" check is free | Generalises across banks; per-user learning still by templates | Literature and the prior E5 attempt suggest 90–95% family/span F1 with enough multilingual data; unproven here | 10–50 ms, negligible battery | 20–60 MB | All, including low-end | On-device | None | **L**: needs a labelled multilingual corpus of 5–10k (this set plus synthetic plus consented), training and per-market held-out gates |
+| **Opt-in BYO cloud (user's own OpenAI/Anthropic/Gemini key)** | Excellent (frontier models are close to the label ceiling on this task) | Excellent, still validated | Excellent | Likely ≥97% field accuracy on hard cases; untested here | 1–3 s, network | 0 | All, when online | **Breaks the "text stays on the phone" promise** for those messages. Needs explicit per-sender or per-message opt-in, digit masking beyond the principal, and a visible log | Apple 5.1.2(i) requires disclosure and consent for sending personal data to third-party AI. Play SMS/Call-log policy: transmitting SMS off-device must be core functionality and disclosed in Data safety. Arguable for "money management", but review risk | M |
+
+Every model output must pass the same contract: the amount appears verbatim,
+the currency comes from a closed list, the direction is consistent, and the
+deterministic non-completion guard finds no OTP, pending or promo wording.
+The model may never introduce money the text does not contain. Confidence
+comes from validation plus measured held-out accuracy, never from the
+model's own score.
+
+## Recommendation
+
+**Do not make an LLM the parser.** Keep the rules as the authority, close the
+gaps the data shows, and make *learning from the person* automatic. Use AI as
+a validated helper that turns silent drops into a one-tap Review. Platform
+models are free where available. A downloadable small model can be an
+opt-in for phones that have neither.
+
+Why this order:
+
+- The rules never got money wrong (117/117 auto records across both paths).
+  The only unsafe acceptance was a policy gap with a cheap fix.
+- Personal learning already works across languages the rules cannot read
+  (DE, NL, PL, TR, GR, RU), at zero cost and zero privacy exposure. It is
+  limited only by the fact that it never auto-adds.
+- The small model measured here finds almost every transaction in any
+  language. That is exactly what Review needs. But 10–15 of its 48 own
+  records had wrong money, so it must never post. At 1.3 GB and about 3 s per
+  alert it is also too heavy to be the default on low-end phones or for batch
+  History. Platform models cover only flagship phones, which is the opposite
+  of where coverage is weakest, so the opt-in download matters there. A small distilled extractor is the right long-term AI, but it
+  needs a corpus that does not exist yet. This eval set is the seed.
+- BYO cloud is a legitimate escape hatch for power users. It contradicts the
+  privacy promise, so it must be opt-in per sender, off by default, and
+  clearly labelled.
+
+## Phased plan
+
+| Phase | What ships | Effort | Exit criteria (measured by this eval) |
+|---|---|---|---|
+| **0. Gate** (this PR plus wiring) | `run.cjs --gate` with `floors.json` per market and path, added to `scripts/test/run.sh` next to `universal-launch-coverage`. Any new junk auto-add or wrong money fails CI, and recall cannot drop below the floor | XS (half a day) | Gate green on main |
+| **1. Safety fix** | Senderless or phone-number-sender debits without the reader's tail go to Review (mirror of the existing credit rule) | XS | Junk auto-added 0/60 on both paths; no recall loss outside the scam row |
+| **2. Learn once, then automatic** | (a) After 2 confirmations with no edits, a personal format may auto-add with the "Auto-added — check" marker and Undo. (b) A dropped alert that has bank context and exact money can offer "Is this a transaction?" once, which starts teaching. (c) The money reader learns جنيه, دينار, BD, रु., TL and ₸ spellings so the amount can be offered | S–M (1–2 weeks) | Taught alerts: 30/54 → ≥45/54; 0 false matches on all non-transactions |
+| **3. Grammar for the big gaps** | Direction and posting verbs for DE/FR/ES/IT/NL pushes (bezahlt, Zahlungseingang, Lastschrift, paiement, virement reçu, compra, recibido, pagamento, bonifico, betaling, bijschrijving); a Turkish pack; minimal wallet pushes (Monzo/Revolut style); trimming merchant tails; tails for "ending in", "se terminant par" and "terminación"; 2-digit-year dates when the sender is qualified | M (2–3 weeks) | Android auto-add ≥75% overall and ≥60% in every listed market; novel-template recall within 10 points of seen-template recall |
+| **4. On-device AI prefill** | Turn on the existing Apple/Gemini Review prefill for non-AE/SA misses on eligible phones, with the verbatim-amount, closed-currency and family-direction validation used here. Add an opt-in model download (≤1 GB) for other phones. Every confirmation feeds phase 2 learning. Measure on real devices with this set | S to enable, M to qualify | On this set: ≥95% of transactions surfaced, prefill money ≥90% right, and no posting from the model |
+| **5. Distilled extractor** | Train a 20–60 MB multilingual span tagger and classifier on this set, synthetic variants and consented redacted alerts (from the existing parser-sample export). Use it for Review prefill first, and for auto-add only per market after it passes that market's gate | L (4–8 weeks plus data collection) | Per-market held-out gates below |
+| **6. Opt-in BYO cloud** (optional) | Per-sender opt-in, the user's own key, digits masked except the principal, validated output, Review only | M | Store review passes; privacy copy approved |
+
+### Phase 0 and 1 as shipped (`fix/1.0.2-parser-safety`)
+
+**Phase 0.** `scripts/test/parser-global-eval.test.js` runs this set in
+`scripts/test/run.sh` and CI against `floors.json`, both ways: a market below
+its floor fails, and a market above it fails until `--write-floors` records
+the gain.
+
+**Phase 1.** The literal rule ("a debit with no sender or a phone-number
+sender and no tail goes to Review") was measured first. With the existing
+credit-side tail detector it changed 195 outcomes across the repository's
+corpora, because that detector misses most debit tails ("Card Ending with
+6737", "carte se terminant par", "tarjeta ****1182", "بطاقتك المنتهية",
+"尾号"). Even with debit tails read in every pack language, iPhone History
+auto-add on the 504-row worldwide corpus fell from 61.2% to 48.1%, and 82
+previously auto-added debits were dropped outright instead of reaching
+Review. Nearly all of them were wallet and bank pushes that state a merchant,
+payee, balance or reference.
+
+What shipped is one shared policy, `isUnaccountedDebit` in
+`best-effort-autopost.ts`. The generic best-effort policy, the AE/SA launch
+grammar and the Gulf-neighbour policy all call it. A debit that names no tail
+of the reader's own card or account is held in Review when:
+
+- the sender is a phone number, e-mail or generic header. Such a debit needs
+  the tail outright, like a credit; or
+- there is no sender at all (iPhone History, pasted text, Wafra's own
+  transport labels), and the text has a callback hook ("If this wasn't you
+  please call …", either apostrophe; English only), **or** gives no fact a
+  bank records. Those facts are a merchant, a payee or the payee's own masked
+  account, a transaction date, a balance, limit or second figure left, or an
+  issuer reference that carries a digit.
+
+Debit tails are read in every pack language. A tail after a payee word ("to
+account XXXX1234", "to JOHN SMITH account ending 1234") is the payee's, even
+when a reader took it as the instrument.
+
+On the AE/SA launch path, a debit from a phone or e-mail sender was refused
+outright before. It now waits in Review with its amount, the same as a
+credit from such a sender.
+
+A debit held this way, with a money-left wording and a stated amount, is
+admitted to Review rather than dropped.
+
+Measured on this set: junk auto-added is now **0/60 on both paths** (GB
+1 → 0), with no Android recall change. iPhone History loses 3 rows, and all
+three are app pushes that iOS Messages History never receives: Monzo
+"£50.00 cash withdrawal ATM LINK SAINSBURYS" (now Review), Venmo "You paid
+Alex Kim $24.00" (dropped) and Bradesco "Pix enviado … para MARIA SOUZA"
+(now Review). The worldwide corpus floor for iPhone History moves from 0.611
+to 0.608 (211 → 210 of 345): Alipay and Mercado Pago push formats are lost
+and ICICI's "Acct XX123" is gained. No UAE, Saudi or Gulf-neighbour row in
+`uae-bank-formats`, `saudi-bank-formats`, `gulf-neighbour-alert-fixtures` or
+the two real UAE accuracy reports changes outcome. Synthetic
+`global-alert-formats` rows of the form "Bank: fee X was debited" (no tail,
+no fact) move from auto-added to Review on iPhone History only.
+
+## What "perfected" honestly means
+
+There will never be one parser that is correct for every bank in every
+country without seeing that bank. Banks change templates, and new banks
+appear. "Perfected" means these targets per market, with a held-out gate:
+
+- **Zero wrong money on auto-added records** (amount, currency, direction).
+  Today: 117/117.
+- **Junk auto-adds ≤0.3% of non-transactions** (the existing rollout
+  contract asks for 99.7% posted precision). Today: 1/60.
+- **Auto-add recall ≥90% for markets with a pack, and ≥95% of taught
+  formats**, on held-out templates.
+- **≥98% of all transactions reach the person** (auto-added, or a complete
+  Review item), so nothing vanishes silently. Today about 59% on Android.
+- Merchant ≥90% clean and date ≥95% exact when stated in the text.
+
+Reaching these needs more data than one author's reconstructions. The rollout
+contract already sets the right bar: 300 consented, redacted, held-out alerts
+across 5 or more institutions per market. This set is the scaffold that the
+consented samples should be added to, with `source.kind` recorded per row.
+
+## Limits and what was not done
+
+- The samples are public-format reconstructions, not real received alerts.
+  Single-sample markets are directional only. Real banks vary more.
+- The Android number measures the `LaunchAlertSession` seam, not the full
+  collector, tray UI or device. Tray admission is inferred from the
+  documented rule, not executed.
+- One small model, zero-shot, one prompt. A tuned prompt, few-shot
+  examples or Qwen3-4B might do better. These were not tried, to stay within
+  disk and time limits. The weights were deleted after the run.
+- The model was run on a Mac host. Phone latency, memory and battery were not
+  measured. Apple Foundation Models and Gemini Nano could not be run (no
+  eligible device). No device builds were made.
+- The BYO-cloud accuracy is an expectation, not a measurement: sending these
+  rows to a third-party API was outside the brief's privacy stance.
+- The gate is wired into `scripts/test/run.sh` (and so CI) as the
+  `parser-global-eval` suite (`scripts/test/parser-global-eval.test.js`). It
+  is a two-way ratchet: a market below its floor fails, and so does a market
+  above it until `--write-floors` records the gain.
+
+## How to run
+
+```sh
+bash scripts/test/build.sh
+node scripts/parser-global-eval/run.cjs              # tables
+node scripts/parser-global-eval/run.cjs --markdown   # tables as Markdown
+node scripts/parser-global-eval/run.cjs --failures   # every non-pass, with what was read
+node scripts/parser-global-eval/run.cjs --gate       # exit 1 on a per-market regression or an unrecorded gain
+node scripts/parser-global-eval/teach-eval.cjs       # learn-once simulation
+node scripts/parser-global-eval/run.cjs --export-llm /tmp/sets
+python3 -I scripts/parser-ai/llm/run-llm.py --model <file.gguf> --sets /tmp/sets --names global --out /tmp/out --tag <tag>
+node scripts/parser-global-eval/llm-hybrid.cjs /tmp/out/<tag>.global.jsonl
+```
+
+Adding a sample: add a row to the right `samples/*.json` with `source.kind`
+and the label, run `--failures`, then `--write-floors` only when the change is
+an intended improvement.
+
+Recorded outputs from this run are in `scripts/parser-global-eval/results/`:
+the rules tables, the teach simulation and the raw Qwen3.5-2B predictions and
+stats, so `llm-hybrid.cjs` can be re-scored without the model.

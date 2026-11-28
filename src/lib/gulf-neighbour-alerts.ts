@@ -1,4 +1,4 @@
-import { hasNonCompletedWording, isNotAutoPostableMoney } from '@/lib/best-effort-autopost';
+import { eventCorroboratesDebit, hasNonCompletedWording, isAbsentAlertSender, isNotAutoPostableMoney, isUnaccountedDebit, isUnverifiedAlertSender, recordCorroboratesDebit } from '@/lib/best-effort-autopost';
 import { dateOrderForCountry } from '@/lib/country';
 import { currencyMinorUnits } from '@/lib/currency-metadata';
 import type { FxQuote } from '@/lib/fx';
@@ -147,6 +147,7 @@ export type GulfNeighbourRefusal =
   | 'currency-mismatch'
   | 'readers-disagree'
   | 'future-dated'
+  | 'unverified-sender'
   | 'fx-rate-unavailable'
   | 'invalid-money';
 
@@ -296,6 +297,13 @@ export function decideGulfNeighbourPosting(input: GulfNeighbourInput): GulfNeigh
   const direction = directionOf(reading.type);
   if (event.direction !== direction && event.direction !== 'unknown') return review('readers-disagree');
   if (template && (event.family !== 'purchase' || event.direction !== 'debit')) return review('readers-disagree');
+  // A bank named only in the text is not a sender anyone stands behind. From
+  // no sender (iPhone History, pasted text) or a phone number, e-mail or
+  // generic header, a debit must not be unaccounted, exactly as the generic
+  // best-effort policy requires (unverified-sender).
+  if (direction === 'debit' && (isAbsentAlertSender(input.sender) || isUnverifiedAlertSender(input.sender)) &&
+    isUnaccountedDebit(input.source, input.sender, reading.row.card?.last4,
+      () => recordCorroboratesDebit(reading.row) || eventCorroboratesDebit(input.source, event))) return review('unverified-sender');
 
   const stated = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
   if (stated && reading.date && stated !== reading.date) return review('readers-disagree');

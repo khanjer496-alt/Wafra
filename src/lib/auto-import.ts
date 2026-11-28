@@ -46,7 +46,7 @@ import {
   hasGenericBankAlertContext,
   inspectGenericBankEventForReview,
   inspectSupplementaryReversal,
-  isHeldLaunchCredit,
+  isHeldLaunchMovement,
   isUnaccountableLaunchSender,
   type LaunchAlertSession,
 } from '@/lib/launch-alert-parser';
@@ -1118,7 +1118,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
     const credit = withMarketPackForParsing(launchMarket, () => parseSms(source, undefined, {
       sender: input.sender, observedAt: input.observedAt,
     }));
-    if (credit && isHeldLaunchCredit(source, input.sender, credit)) {
+    if (credit && isHeldLaunchMovement(source, input.sender, credit)) {
       const { raw: _raw, ...facts } = credit;
       const candidate = parsedFinancialCandidateReview(facts, input.observedAt);
       if (candidate) return { kind: 'review', candidate: { ...candidate, channel: input.channel } };

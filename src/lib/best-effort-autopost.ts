@@ -2,7 +2,7 @@ import { currencyMinorUnits } from '@/lib/currency-metadata';
 import { isUnboundAndroidSourceKey, isUsableCaptureSourceIdentity } from '@/lib/capture-source-identity';
 import type { FxQuote } from '@/lib/fx';
 import { convertForeignConfirmation, quoteFitsDay, type ReferenceConversion } from '@/lib/fx-rates';
-import { nonPostingReason } from '@/lib/sms-parser';
+import { nonPostingReason, STRUCTURAL_TITLES, type ParsedSms } from '@/lib/sms-parser';
 import { hasLinkCallToAction, hasClickLinkPrompt, hasMobileMoneyCallback, isLeadingNumericDiscountOffer, isUnqualifiedPeerTransferClaim, isUnqualifiedCardRepayment, isQualifiedCardRepaymentReceipt, isUnpostedCardBalanceClaim } from '@/lib/principal-posting-guards';
 import type { BestEffortMarker, CaptureInstrument } from '@/lib/types';
 import type { UniversalBankEvent, UniversalMoney } from '@/lib/universal-types';
@@ -476,6 +476,13 @@ export const isUnverifiedAlertSender = (sender: string | undefined): boolean => 
   if (raw.includes('@') || /^\+?[\d\s().-]{7,}$/.test(raw)) return true;
   return GENERIC_SENDER.test(raw.replace(/^[A-Z]{2}-/, '').replace(/-[A-Z]$/, ''));
 };
+/**
+ * No sender anyone could be accountable for at all: blank (iPhone History,
+ * pasted text) or one of Wafra's own transport labels, which carry no issuer
+ * identity. Swift's notification adapter normalizes the same labels.
+ */
+export const isAbsentAlertSender = (sender: string): boolean =>
+  !sender.trim() || /^Wafra (?:Automation|Notification)$/.test(sender.trim());
 /** Exposed for the Review admission in launch-alert-parser.ts. */
 export const isRegisteredAlertSender = (sender: string | undefined): boolean => registeredAlphaSender(sender);
 
@@ -549,19 +556,150 @@ const ownInstrumentTailIn = (text: string, direction?: 'credit' | 'debit' | 'unk
  */
 export const namesOwnInstrumentTail = (text: string, direction?: 'credit' | 'debit'): boolean =>
   ownInstrumentTailIn(text, direction);
-// On a credit the reader's instrument must be named by the text's own-tail
-// rule: the universal reader's instrument is whatever account the alert
-// names, and "from account XXXX9876 of JOHN" is the payer's.
-const namesOwnInstrument = (source: string, event: UniversalBankEvent): boolean =>
-  (event.direction !== 'credit' && event.instrument?.evidence === 'explicit' && !!event.instrument.value?.last4 &&
-    /\d{2,}/.test(event.instrument.value.last4)) || ownInstrumentTailIn(source, event.direction === 'credit' || event.direction === 'debit' ? event.direction : undefined);
+/**
+ * A DEBIT's tail is the reader's own: money leaves from the reader's own card
+ * or account, so no payer can be named the way "from account XXXX9876 of
+ * JOHN" names one on a credit. Any visible tail directly beside an
+ * instrument word counts, in the languages the packs read ("card ending with
+ * 6737", "Carte terminant par 7316", "Karte endet auf 8624", "tarjeta
+ * terminada en 6712", "cartão final 5438", "Kaart eindigend op 9361",
+ * "بطاقتك المنتهية 1234", "カード末尾：7146", "尾号4826", "4827 ile biten
+ * kartınızla", "card 68XX", "123-******-12345"), as does a tail the grammar itself read off the
+ * reader's card. A tail after a payee word ("to account XXXX1234", "إلى")
+ * is the payee's and does not.
+ */
+const TAIL_MASK = String.raw`[*xX•·…#.]`;
+// Bounded on every side: a masked figure ("****1182", "4xxx-xxxx-xxxx-1234",
+// "0123xxx789", "..4410", "###1234"), a mask after the visible digits
+// ("68XX"), a bare three-to-six digit tail, or one with a check digit ("45-X").
+const DEBIT_TAIL_FIGURE = String.raw`(?:[\d*xX•·…#.-]{0,24}?${TAIL_MASK}{2}[ \t-]?\d{2,6}|${TAIL_MASK}\d{3,6}|\d{2,4}${TAIL_MASK}{2,}|\d{2,6}-[\dxX]|\d{3,6})(?![\d.,٫/-]?\d|\p{L})`;
+const DEBIT_INSTRUMENT_TAIL = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(card|cards|carte|karte|tarjeta|carta|cart[ãa]o|kaart|pas|account|acc|acct|a\/c|compte|konto|cuenta|conto|conta|rekening|rek|akaun|akaunti|kad|kartu|kart|wallet|visa|mastercard|bancomat|บัตร[\p{L}\p{M}]*|(?:ال)?بطاق\p{L}*|(?:ال)?حساب\p{L}*|(?:ال)?محفظ\p{L}*)` +
+  String.raw`((?:[ \t]{1,3}[\p{L}.ºª°]{1,14}){0,3})[ \t]{0,3}[:#]?(?:[ \t]{0,3}\n)?[ \t]{0,3}(${DEBIT_TAIL_FIGURE})` +
+  String.raw`|(?:账户|帳戶|账号|帳號|卡|尾号|尾號|尾数|尾數|末四碼|末尾(?:4桁)?|口座(?:番号)?)[ \t]*[:：]?[ \t]*(?:[xX*]{0,4})\d{3,4}(?!\d)` +
+  String.raw`|(?<![\p{L}\p{N}])\d{4}[ \t]+ile[ \t]+biten(?!\p{L})` +
+  // A dash-grouped account number masked in the middle ("123-******-12345")
+  // is an account in its own right, with or without an instrument word.
+  String.raw`|(?<![\p{L}\p{N}-])\d{2,6}-[*xX•]{3,12}-\d{2,6}(?![\p{L}\p{N}-])`,
+  'giu',
+);
+/** Words that put a figure in a price or a date, not on the card: "card payment of 1234 at". */
+const NOT_A_TAIL_LINK = /^(?:of|for|at|on|amount|sum|total|value|date|el|le|am|du|del)$/iu;
+// The payee word may be followed by the payee's name ("to JOHN SMITH account
+// ending 1234", "to beneficiary JOHN SMITH acc 1234"), but never by the
+// reader's own wording ("paid to AMAZON using your card ending 1234").
+const PAYEE_BEFORE = /(?:\b(?:to|into|beneficiary|payee|recipient)|(?<!\p{L})(?:إلى|الى|الي|لـ))[ \t]*:?(?:[ \t]{1,3}[^\s.,;:!?]{1,24}){0,5}[ \t]{0,3}$/iu;
+const READER_WORD = /(?<!\p{L})(?:your|using|with|from|by|via|on|you|votre|ihre|tu|su|sua|seu)(?!\p{L})/iu;
+const payeeOwns = (before: string): boolean => {
+  const match = PAYEE_BEFORE.exec(before);
+  return !!match && !READER_WORD.test(match[0]);
+};
+const PRICE_AFTER = /^[ \t]*(?:[A-Z]{3}(?![A-Za-z])|[$€£¥₹])/u;
+/** Every instrument tail a debit's text shows, with whether a payee word owns it. */
+const debitTails = (text: string): { payee: boolean }[] => {
+  const tails: { payee: boolean }[] = [];
+  for (const match of [...text.matchAll(DEBIT_INSTRUMENT_TAIL), ...text.matchAll(OWN_AC_ABBREVIATION_TAIL)]) {
+    const at = match.index ?? 0;
+    const links = (match[2] ?? '').trim().split(/[ \t]+/u).filter(Boolean);
+    // "Card XXX 250 AED": a figure the currency follows is the price, not a
+    // tail; so is one after a currency code or a price/date word.
+    if (links.some((word) => NOT_A_TAIL_LINK.test(word) || (/^[A-Z]{3}$/u.test(word) && currencyMinorUnits(word) !== null)) ||
+      PRICE_AFTER.test(text.slice(at + match[0].length))) continue;
+    tails.push({ payee: payeeOwns(text.slice(Math.max(0, at - 96), at)) });
+  }
+  return tails;
+};
+/**
+ * `readLast4` is a tail a reader took off the text (the grammar's card, the
+ * universal instrument). It counts only where the text shows it and no payee
+ * word owns it: "You sent £500.00 to account XXXX1234" names the payee's.
+ */
+export const namesOwnDebitInstrument = (text: string, readLast4?: string | null): boolean => {
+  const digits = typeof readLast4 === 'string' ? readLast4.match(/\d{2,}/)?.[0] : undefined;
+  if (digits) {
+    for (let at = text.indexOf(digits); at >= 0; at = text.indexOf(digits, at + 1)) {
+      if (!payeeOwns(text.slice(Math.max(0, at - 96), at).replace(/[^\s]*$/u, ''))) return true;
+    }
+  }
+  return debitTails(text).some((tail) => !tail.payee);
+};
+/**
+ * Whether the text names the reader's own card or account for a movement in
+ * this direction: on a credit by the own-tail rule (never a payer's), on a
+ * debit by any tail beside an instrument word (namesOwnDebitInstrument).
+ * Shared by every posting policy that holds a claim nobody stands behind:
+ * this one, the launch-market grammar and the Gulf-neighbour policy.
+ */
+export const namesReaderInstrument = (text: string, direction: 'credit' | 'debit', readLast4?: string | null): boolean =>
+  direction === 'credit' ? ownInstrumentTailIn(text, 'credit') : namesOwnDebitInstrument(text, readLast4);
 /**
  * The callback hook of a fake purchase alert: it exists to make the reader
- * phone or visit someone ("Not you? Ring us", "If any dispute, call our
- * helpline"). On a genuine alert it sits next to a card or account tail.
+ * phone or visit someone ("Not you? Ring us", "If this wasn’t you please
+ * call the fraud team", "If any dispute, call our helpline"). On a genuine
+ * alert it sits next to a card or account tail.
  */
 const CALLBACK_HOOK =
-  /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|wasn'?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help)\b/iu;
+  /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|(?:wasn|weren)['’]?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help|fraud\s+(?:team|department|line))\b/iu;
+/**
+ * A transaction reference only the issuer's system writes: a reference label
+ * followed by an identifier that carries a digit ("Ref 7XK2P9QJ", "TrxID
+ * ABC1D2EF3G", "UPI:625412345678", "invoice # 123456"). The label alone ("Your
+ * receipt will follow", "quote reference when you call") is not one.
+ */
+const ISSUER_REFERENCE_LABEL =
+  /\b(?:ref(?:erence)?|txn|trx|tid|trxid|txnid|utr|rrn|upi|receipt|invoice|transaction|payment\s+id|clave(?:\s+de\s+rastreo)?|referencia|r[ée]f[ée]rence|referenz|riferimento|referans)\b/giu;
+const ISSUER_REFERENCE_ID = /^\.?[ \t]{0,3}(?:(?:no|No|NO|number|id|ID|Id)\.?[ \t]{0,3})?[:#]?[ \t]{0,3}(?=[A-Z0-9-]{0,40}\d)[A-Z0-9][A-Z0-9-]{3,40}(?![A-Za-z0-9])/u;
+const hasIssuerReference = (source: string): boolean =>
+  [...source.matchAll(ISSUER_REFERENCE_LABEL)].some((match) =>
+    ISSUER_REFERENCE_ID.test(source.slice((match.index ?? 0) + match[0].length)));
+/**
+ * AN UNACCOUNTED DEBIT: money said to have LEFT the reader with nothing that
+ * ties it to the reader or to the issuer. From no sender (iPhone History,
+ * pasted text) or a phone number, e-mail or generic header, a debit that
+ * names none of the reader's own cards or accounts by its tail must give at
+ * least one fact a bank or wallet records with a real movement (a present
+ * phone, e-mail or generic sender gets no such allowance): the merchant
+ * or payee (or the payee's own masked account), the transaction date, the resulting balance, limit or other
+ * figure left, or an issuer reference. "A withdrawal of £1566.04 has been made from your
+ * account." (a published UK smishing text) gives none of them, and a
+ * callback hook ("If this wasn’t you please call …") with no tail is the
+ * fake-purchase vishing shape whatever else it states. Either waits in
+ * Review. This mirrors the credit rule, which needs the tail outright: a
+ * fake "money arrived" text is worth more to a scammer than a fake debit.
+ * Shared by every posting policy (this one, the launch-market grammar and
+ * the Gulf-neighbour policy) so no route accepts what another holds.
+ */
+export const isUnaccountedDebit = (
+  source: string,
+  sender: string | undefined,
+  readLast4: string | null | undefined,
+  corroborated: () => boolean,
+): boolean => {
+  if (namesOwnDebitInstrument(source, readLast4)) return false;
+  // A phone number, e-mail or generic header is a sender someone chose to
+  // hide behind; its debit needs the tail outright, like a credit.
+  if (isUnverifiedAlertSender(sender) || CALLBACK_HOOK.test(source)) return true;
+  // A payee named with its own masked account ("sent to WANJIRU MAINA A/C
+  // ****5520") is a recorded counterparty, like a merchant.
+  return !(debitTails(source).some((tail) => tail.payee) || corroborated());
+};
+/** The universal reading's corroborating facts (isUnaccountedDebit). */
+export const eventCorroboratesDebit = (source: string, event: UniversalBankEvent): boolean =>
+  event.merchant.evidence !== 'missing' || event.transactionDate.evidence === 'explicit' ||
+  event.balance.evidence === 'explicit' || event.creditLimit.evidence === 'explicit' ||
+  // A second figure beside the principal ("Available to withdraw today AED
+  // 4,500.00", "المتاحة للشراء: 9950 SAR"): a posting that still resolved one
+  // principal has set it aside as what is left, which only the issuer knows.
+  event.observations.length > 1 || hasIssuerReference(source);
+/**
+ * A grammar's own reading corroborates the same way: a merchant it named (not
+ * a title it minted for itself, "ATM withdrawal", "Account debit", "Card
+ * purchase"), a stated date, a balance or a reference.
+ */
+export const recordCorroboratesDebit = (parsed: Pick<ParsedSms, 'merchant' | 'date' | 'reference' | 'snapshotFils'>): boolean =>
+  !!parsed.date || parsed.snapshotFils !== null || !!parsed.reference ||
+  (!!parsed.merchant.trim() && !STRUCTURAL_TITLES.has(parsed.merchant.trim()) && parsed.merchant.trim() !== 'Card purchase' &&
+    !/^Card •/u.test(parsed.merchant.trim()));
 
 /**
  * A MONEY CLAIM FROM A SENDER NOBODY IS ACCOUNTABLE FOR. Banks and wallets
@@ -590,11 +728,13 @@ const unverifiedMoneyClaim = (
   sender: string | undefined,
   exactTemplate: boolean,
 ): boolean => {
-  const blank = typeof sender === 'string' && sender.trim() === '';
+  const blank = typeof sender === 'string' && isAbsentAlertSender(sender);
   if (!isUnverifiedAlertSender(sender) && !(blank && !exactTemplate)) return false;
-  if (namesOwnInstrument(source, event)) return false;
-  if (event.direction === 'credit') return true;
-  return event.direction === 'debit' && CALLBACK_HOOK.test(source);
+  if (event.direction === 'debit') {
+    const tail = event.instrument.evidence === 'explicit' ? event.instrument.value?.last4 : null;
+    return isUnaccountedDebit(source, sender, tail, () => eventCorroboratesDebit(source, event));
+  }
+  return event.direction === 'credit' && !namesReaderInstrument(source, 'credit');
 };
 
 /**

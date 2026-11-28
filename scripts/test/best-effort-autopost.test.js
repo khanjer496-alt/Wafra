@@ -1596,5 +1596,93 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   ok('HK: an HKD alert from HSBC on an HKD ledger posts through the worldwide path', hk?.amountFils === 125000 && hk.currency === 'HKD', hk);
 }
 
+/* ── An unaccounted debit waits in Review ──────────────────────────────
+ * From no sender (iPhone History, pasted text) or a phone number, a debit
+ * that names no own card or account tail and states nothing else a bank
+ * records (merchant or payee, date, balance or other figure left, issuer
+ * reference) is not auto-added. The published UK smishing text is the shape. */
+{
+  const scam = 'A withdrawal of £1566.04 has been made from your account. If this wasn’t you please call the fraud team on XXXX XXX XXXX immediately.';
+  const decide = (body, sender) => {
+    const event = inspectUniversalBankEvent(body, { sender });
+    return policy.decideBestEffortAutoPost({ source: body, sender, event, enabled: true, country: 'GB', routedMarket: null,
+      launchSenderMarket: null, ledgerCurrency: 'GBP', ledgerExponent: 2, observedAt: NOW, fxLookup: () => null });
+  };
+  for (const [label, body] of [
+    ['the published UK scam text', scam],
+    ['the same text without its callback hook', 'A withdrawal of £1566.04 has been made from your account.'],
+    ['a bare "has been debited from your account"', '£1,566.04 has been debited from your account.'],
+    ['a callback hook with a merchant but no tail', 'Your card was charged £499.00 at APPLE STORE. If this wasn’t you call us on 0800 000 0000.'],
+  ]) {
+    for (const sender of ['', '+447700900123']) {
+      const decision = decide(body, sender);
+      ok(`unaccounted debit (${label}, sender ${JSON.stringify(sender)}) waits in Review`,
+        decision.outcome === 'review' && decision.reason === 'unverified-sender', decision);
+      ok(`unaccounted debit (${label}, sender ${JSON.stringify(sender)}) is not auto-added by the session`,
+        unproven('GBP', 'GB', sender, body) === null);
+    }
+  }
+  for (const sender of ['', '+447700900123']) {
+    const iphone = parseHistoricalMessageRecords([JSON.stringify({ v: 1, id: 'a'.repeat(64), text: scam,
+      receivedAt: new Date(NOW).toISOString() })], {}, new Date(NOW), new Set(), session('GBP', 'GB'));
+    ok('iPhone History: the UK scam text is not auto-added and waits in Review',
+      iphone.parsed.length === 0 && iphone.reviewCandidates.length === 1, { parsed: iphone.parsed.length, review: iphone.reviewCandidates.length });
+    const held = inspectSourceFreeRefusedAlert({ source: scam, sender, observedAt: NOW, channel: 'inbox', session: session('GBP', 'GB') });
+    ok(`Android (sender ${JSON.stringify(sender)}): the UK scam text reaches Review, not the ledger`, held.kind === 'review', held.kind);
+  }
+  // A registered sender keeps the text's own decision: the rule is about
+  // senders nobody is accountable for, not about the wording.
+  ok('a registered sender keeps a tail-less debit (the rule is sender + tail, not wording)',
+    decide('Barclays: Cash withdrawal GBP 80.00 was debited at an ATM.', 'BARCLAYS').outcome === 'post');
+  // The same senderless debit still auto-adds when it names the reader's tail
+  // in any pack language, or states a fact only the issuer records.
+  for (const [label, body] of [
+    ['English "card ending with"', 'Purchase of £42.50 by Card Ending with 6737.'],
+    ['French "carte se terminant par"', 'Achat de 23,75 € effectué avec votre carte se terminant par 4821.'],
+    ['German "Karte endet auf"', 'Kartenzahlung erfolgreich: EUR 53,18. Karte endet auf 8624.'],
+    ['Arabic "بطاقتك المنتهية"', 'تم خصم 85.00 GBP من بطاقتك المنتهية 1234.'],
+    ['a masked figure with a check digit', 'Saque de £200,00 realizado na conta final 1234-5.'],
+    ['a merchant', 'You spent £12.40 at COSTA COFFEE.'],
+    ['a resulting balance', 'You spent £12.40. Your balance is now £1,045.18.'],
+    ['an issuer reference', 'You sent £45.00 with Faster Payments. Ref# 7XK2P9QJ.'],
+  ]) {
+    const decision = decide(body, '');
+    ok(`senderless debit with ${label} is not an unverified-sender refusal`,
+      !(decision.outcome === 'review' && decision.reason === 'unverified-sender'), decision);
+  }
+  // Hostile variants found in review: a payee's tail, a reference label with
+  // no identifier, a phone sender with a merchant. None may auto-add.
+  for (const [label, body, sender] of [
+    ['a payee tail the reader also read', 'You sent £500.00 to account XXXX1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['a payee tail with "ending"', '£500.00 sent to account ending 1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['a named payee before the tail', 'You paid £1566.04 to JOHN SMITH account ending 1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['a beneficiary before the tail', 'You sent £1566.04 to beneficiary JOHN SMITH acc 1234. If this wasn\'t you call 0800 000 0000.', ''],
+    ['"Your receipt will follow by post."', 'A withdrawal of £1566.04 has been made from your account. Your receipt will follow by post.', ''],
+    ['"Invoice will follow."', 'A withdrawal of £1566.04 has been made from your account. Invoice will follow.', ''],
+    ['"Transaction ID will be sent shortly."', 'A withdrawal of £1566.04 has been made from your account. Transaction ID will be sent shortly.', ''],
+    ['"Please quote reference when you call us."', 'A withdrawal of £1566.04 has been made from your account. Please quote reference when you call us.', ''],
+    ['"Case ABCD1234EF opened."', 'A withdrawal of £1566.04 has been made from your account. Case ABCD1234EF opened.', ''],
+    ['"Call us today quoting SECURE2024."', 'A withdrawal of £1566.04 has been made from your account. Call us today quoting SECURE2024.', ''],
+    ['a phone sender with a merchant', 'Your card was charged £499.00 at APPLE STORE.', '+447700900123'],
+    ['a Wafra transport label as sender', 'A withdrawal of £1566.04 has been made from your account.', 'Wafra Automation'],
+  ]) {
+    ok(`hostile unaccounted debit (${label}) is not auto-added`, unproven('GBP', 'GB', sender, body) === null &&
+      decide(body, sender).outcome === 'review', decide(body, sender));
+  }
+  ok('the reader\'s own tail after "using your" still counts', policy.namesOwnDebitInstrument('Paid £20.00 to AMAZON using your card ending 1234.'));
+  // Bounded: whitespace runs after instrument words cost linear time.
+  {
+    const long = 'A withdrawal of £1566.04 has been made from your account ' + 'card '.repeat(20) + ' '.repeat(1900) + '\n'.repeat(1900) + '.';
+    const started = process.hrtime.bigint();
+    for (let i = 0; i < 5; i += 1) policy.namesOwnDebitInstrument(long);
+    const ms = Number(process.hrtime.bigint() - started) / 1e6 / 5;
+    ok(`debit tail scan stays fast on 4 KB of whitespace after instrument words (${ms.toFixed(1)} ms)`, ms < 20, ms);
+  }
+  // A tail after a payee word is the payee's, not the reader's.
+  ok('"to account XXXX1234" on a debit is the payee\'s tail', !policy.namesOwnDebitInstrument('£500.00 transferred to account XXXX1234 of JOHN.'));
+  ok('a price after a mask is not a tail ("Card XXX 250 AED")', !policy.namesOwnDebitInstrument('Payment with Card XX 250 AED done.'));
+  ok('a currency code before a figure is not a tail ("card payment of AED 1234")', !policy.namesOwnDebitInstrument('card payment of AED 1234'));
+}
+
 console.log(`\nbest-effort-autopost: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
