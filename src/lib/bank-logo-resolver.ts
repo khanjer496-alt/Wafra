@@ -1,6 +1,6 @@
 import { bankBrandForName } from '@/lib/markets';
 import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
-import { brandfetchRequestHeaders, brandfetchSearchUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
+import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
 
 export interface ResolvedBankLogo {
   readonly id: string;
@@ -101,7 +101,10 @@ function scoredSearchResult(candidate: string, result: BrandfetchSearchResult): 
   const core = bankNameCore(candidate);
   const resultCore = bankNameCore(result.name);
   const claimed = result.claimed === true;
-  let score = exact ? 100 : compact && claimed ? 94 : core && core === resultCore && claimed ? 90 : 0;
+  // An unclaimed exact match counts only when the bank's own domain spells the
+  // name, as the merchant resolver requires.
+  const exactBrand = exact && (claimed || domainSpellsName(query.replace(/\s/g, ''), result.domain));
+  let score = exactBrand ? 100 : compact && claimed ? 94 : core && core === resultCore && claimed ? 90 : 0;
   if (!score) return null;
   if (claimed) score += 4;
   return {
@@ -149,7 +152,7 @@ export async function resolveBankLogo(bankName: string | undefined): Promise<Res
   // Bank names learned by the launch parser are canonical. Keep those on the
   // no-search fast path; a loose substring match still does not authorize it.
   if (known?.domain && normalized(known.name) === normalized(candidate)) {
-    const logoUrl = verifiedLogoUrl(known.domain);
+    const logoUrl = identityLogoUrl({ domain: known.domain, logoUrl: known.logoUrl });
     return logoUrl ? Object.freeze({
       id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
     }) : null;

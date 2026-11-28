@@ -1,6 +1,9 @@
 import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
 import { bankBrandForName } from '@/lib/markets';
-import { brandfetchRequestHeaders, brandfetchSearchUrl, hasNoReliableLogo, verifiedLogoUrl, verifiedMerchantIdentity } from '@/lib/verified-logo-identities';
+import {
+  brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, hasNoReliableLogo, identityLogoUrl, verifiedLogoUrl,
+  verifiedMerchantIdentity,
+} from '@/lib/verified-logo-identities';
 
 export interface RemoteMerchantLogo {
   readonly id: string;
@@ -196,8 +199,13 @@ function scoredSearchResult(
   const core = brandCore(candidate);
   const resultCore = brandCore(result.name);
   const claimed = result.claimed === true;
+  // Anyone can sit unclaimed in Brandfetch under a name ("Keeta" is another
+  // company there). An unclaimed exact match counts only when the brand's own
+  // domain spells the name too, as "Spotify" on spotify.com; otherwise the
+  // letter is the honest answer.
+  const exactBrand = exact && (claimed || domainSpellsName(query.replace(/\s/g, ''), result.domain));
   const locationSuffix = claimed && rank === 0 && likelyLocationSuffix(candidate, result.name);
-  let score = exact ? 100
+  let score = exactBrand ? 100
     : compact && claimed ? 94
       : core && core === resultCore && claimed ? 90
         : locationSuffix ? 88
@@ -271,12 +279,13 @@ export async function resolveRemoteMerchantLogo(title: string): Promise<RemoteMe
   const bank = BANK_ROW.test(title) || normalized(candidate) === normalized(bankBrandForName(candidate)?.name ?? '')
     ? bankBrandForName(title) : null;
   const identity = verifiedMerchantIdentity(candidate)
-    ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain } : null);
+    ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null);
   if (!identity && hasNoReliableLogo(candidate)) return null;
   if (identity) {
-    const logoUrl = verifiedLogoUrl(identity.domain);
+    const logoUrl = identityLogoUrl(identity);
     return logoUrl ? Object.freeze({
-      id: `brandfetch:${identity.domain}`, ...identity, logoUrl, confidence: 1, source: 'verified',
+      id: `${identity.logoUrl ? 'official' : 'brandfetch'}:${identity.domain}`,
+      domain: identity.domain, canonicalName: identity.canonicalName, logoUrl, confidence: 1, source: 'verified',
     }) : null;
   }
   const key = cacheKey(candidate);

@@ -35,7 +35,7 @@ function loadMerchantAvatar(os) {
     '@/hooks/use-color-scheme': { useColorScheme: () => 'dark' },
     '@/lib/store': { useOnlineLogosAllowed: () => true },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: async () => remote },
-    '@/lib/verified-logo-identities': { brandfetchImageSource: uri => ({ uri, headers: { Referer: 'https://wafra-app-azg.pages.dev/' } }) },
+    '@/lib/verified-logo-identities': { logoImageSource: uri => ({ uri, headers: { Referer: 'https://wafra-app-azg.pages.dev/' } }) },
   }, { requestIdleCallback: () => 1, cancelIdleCallback: () => {} }).MerchantAvatar;
 }
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
@@ -83,7 +83,7 @@ for (const os of ['ios', 'android', 'web']) {
     '@/lib/public-links': publicLinks,
   }, { URL });
   const logo = identities.verifiedLogoUrl('lulugroupinternational.com');
-  const source = identities.brandfetchImageSource(logo);
+  const source = identities.logoImageSource(logo);
   assert.equal(source.uri, logo);
   if (os === 'web') {
     assert.equal(source.headers, undefined, 'web keeps a plain <img> hotlink');
@@ -91,7 +91,7 @@ for (const os of ['ios', 'android', 'web']) {
   } else {
     assert.equal(source.headers.Referer, 'https://wafra-app-azg.pages.dev/', `${os}: image request names Wafra's site`);
     assert.equal(identities.brandfetchRequestHeaders().Referer, 'https://wafra-app-azg.pages.dev/', `${os}: search request names Wafra's site`);
-    assert.equal(identities.brandfetchImageSource(logo).headers, source.headers, 'stable headers keep image sources stable');
+    assert.equal(identities.logoImageSource(logo).headers, source.headers, 'stable headers keep image sources stable');
   }
 }
 

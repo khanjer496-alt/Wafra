@@ -34,10 +34,49 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
     return exports;
   }
   requireModule('@/lib/logo-cache-lifecycle').setLogoLookupsAllowed(true);
-  return requireModule('@/lib/merchant-logo-resolver');
+  return { ...requireModule('@/lib/merchant-logo-resolver'), identities: requireModule('@/lib/verified-logo-identities') };
 }
 
 const response = rows => ({ ok: true, json: async () => rows });
+
+// The reviewed identity table (docs/1.0.2-logo-review.md): every alias is written
+// the way merchantBrandCandidate leaves a title, belongs to exactly one brand, and
+// every brand's artwork is a validated URL on an allowed logo host.
+{
+  const m = load();
+  const table = m.identities.verifiedMerchantIdentities();
+  assert.ok(table.length >= 150, `the reviewed table covers the common GCC merchants (${table.length})`);
+  const seen = new Map();
+  for (const identity of table) {
+    const logoUrl = m.identities.identityLogoUrl(identity);
+    assert.ok(logoUrl, `${identity.canonicalName}: artwork URL validates`);
+    const host = new URL(logoUrl).hostname;
+    assert.ok(['cdn.brandfetch.io', 'is1-ssl.mzstatic.com'].includes(host), `${identity.canonicalName}: allowed host ${host}`);
+    if (identity.logoUrl) {
+      assert.equal(logoUrl, identity.logoUrl, `${identity.canonicalName}: the fixed icon is used as written`);
+      assert.match(identity.logoUrl, /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\/.+\/256x256bb\.jpg$/,
+        `${identity.canonicalName}: a fixed icon is an App Store artwork URL`);
+    } else {
+      assert.equal(logoUrl, `https://cdn.brandfetch.io/domain/${identity.domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`);
+    }
+    assert.ok(identity.aliases.length > 0, identity.canonicalName);
+    for (const alias of identity.aliases) {
+      assert.ok(!seen.has(alias), `alias "${alias}" belongs to ${seen.get(alias)} and ${identity.canonicalName}`);
+      seen.set(alias, identity.canonicalName);
+      assert.equal(alias, alias.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim(), `alias "${alias}" is normalized`);
+      assert.equal(m.merchantBrandCandidate(alias)?.toLowerCase(), alias, `alias "${alias}" survives title cleanup, so it can match`);
+      assert.equal(m.identities.verifiedMerchantIdentity(alias)?.domain, identity.domain, alias);
+    }
+  }
+  for (const bad of ['http://is1-ssl.mzstatic.com/a.jpg', 'https://is1-ssl.mzstatic.com.evil.example/a.jpg',
+    'https://user@is1-ssl.mzstatic.com/a.jpg', 'https://is1-ssl.mzstatic.com:8443/a.jpg', 'https://example.com/logo.png', 'not a url']) {
+    assert.equal(m.identities.officialLogoUrl(bad), null, `rejects ${bad}`);
+  }
+  // Only Brandfetch's CDN gets Wafra's Referer; Apple's icon CDN gets no extra header.
+  assert.equal(m.identities.logoImageSource('https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=x').headers?.Referer,
+    'https://wafra-app-azg.pages.dev/');
+  assert.equal(m.identities.logoImageSource(m.identities.verifiedMerchantIdentity('keeta').logoUrl).headers, undefined);
+}
 
 (async () => {
   let calls = [];
@@ -78,6 +117,17 @@ const response = rows => ({ ok: true, json: async () => rows });
         { name: 'Talabat', domain: 'talabat.com', claimed: true, brandId: 'talabat' },
         { name: 'Salesforce', domain: 'salesforce.com', claimed: true, brandId: 'salesforce' },
       ]);
+      // Made-up unclaimed exact names: only a domain that spells the name is
+      // evidence of the merchant; claimed brands keep their own domains.
+      if (url.includes('Qorvala')) return response([
+        { name: 'Qorvala', domain: 'qorvala.io', claimed: false, brandId: 'qorvala' },
+      ]);
+      if (url.includes('Mirnaz')) return response([
+        { name: 'Mirnaz', domain: 'mirnaz-trading-group.com', claimed: false, brandId: 'unrelated' },
+      ]);
+      if (url.includes('Velmora')) return response([
+        { name: 'Velmora', domain: 'velmoragroup.com', claimed: true, brandId: 'velmora' },
+      ]);
       if (url.includes('Sesame%20Al%20Ja%20Qlub')) return response([
         { name: 'Sesame', domain: 'sesamecare.com', claimed: false, brandId: 'wrong' },
         { name: 'Credit Sesame', domain: 'creditsesame.com', claimed: false, brandId: 'also-wrong' },
@@ -90,6 +140,9 @@ const response = rows => ({ ok: true, json: async () => rows });
     ['Choithrams Dubai', 'choithrams.com'], ['Nesto Hypermarket Sharjah', 'nestogroup.com'],
     ['Sharaf DG Dubai', 'sharafdg.com'], ['Starbucks Riyadh', 'starbucks.com'],
     ['ENOC', 'enoc.com'], ['Emirates Petroleum Com', 'enoc.com'], ['e& UAE', 'eand.com'],
+    ['TALABAT', 'talabat.com'], ['CAREEM FOOD', 'careem.com'], ['NOON MINUTES', 'noon.com'],
+    ['Carrefour Dubai', 'carrefour.com'], ['DEWA Bill', 'dewa.gov.ae'], ['ADDC', 'taqa.com'],
+    ['OPENAI *CHATGPT SUBSCR', 'openai.com'], ['Google *YouTube', 'youtube.com'], ["McDonald's", 'mcdonalds.com'],
   ]) {
     const value = await m.resolveRemoteMerchantLogo(title);
     assert.equal(value?.domain, domain, title);
@@ -108,14 +161,30 @@ const response = rows => ({ ok: true, json: async () => rows });
     assert.equal(value?.domain, domain, `${title} uses its bank's reviewed domain`);
     assert.equal(value?.source, 'verified');
   }
-  assert.equal(await m.resolveRemoteMerchantLogo('Keeta'), null, 'Keeta keeps its letter: Brandfetch has another company under that name');
-  assert.equal(calls.length, callsBefore, 'bank rows and blocked names never spend a search');
+  const livCard = await m.resolveRemoteMerchantLogo('Liv Credit Card');
+  assert.match(livCard?.logoUrl ?? '', /^https:\/\/is1-ssl\.mzstatic\.com\//, "a Liv card row draws the bank's App Store icon");
+  assert.equal(livCard?.id, 'official:liv.me');
+  // Brandfetch's only "Keeta" (keeta.com) is another company and it has nothing for
+  // Keeta's own domains, so Keeta draws its official App Store icon instead.
+  for (const title of ['Keeta', 'KEETA', 'Keeta Food', 'Keeta Dubai']) {
+    const keeta = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(keeta?.source, 'verified', title);
+    assert.equal(keeta?.id, 'official:keeta-global.com', title);
+    assert.equal(keeta?.logoUrl,
+      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3b/09/3c3b09d2-674a-7e37-1814-e9a145fe8231/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+      `${title}: Keeta's own App Store icon`);
+  }
+  for (const [title, host] of [['Salik Recharge', 'is1-ssl.mzstatic.com'], ['Lulu Hypermarket', 'is1-ssl.mzstatic.com'], ['Spotify', 'cdn.brandfetch.io']]) {
+    assert.equal(new URL((await m.resolveRemoteMerchantLogo(title)).logoUrl).hostname, host, title);
+  }
+  assert.equal(await m.resolveRemoteMerchantLogo('Babyshop'), null, 'Babyshop keeps its letter: Brandfetch has another company under that name');
+  assert.equal(calls.length, callsBefore, 'bank rows, reviewed brands and blocked names never spend a search');
 
   const aseer = await m.resolveRemoteMerchantLogo('Payment: Aseer Time Dubai AED 55.00 card ****1234');
   assert.equal(aseer?.domain, 'aseertime.com');
   assert.equal(aseer?.canonicalName, 'Aseer Time');
   assert.equal(aseer?.source, 'search');
-  assert.equal(aseer?.logoUrl, 'https://cdn.brandfetch.io/domain/aseertime.com?c=1idPBg9EKr252UlBUPZ');
+  assert.equal(aseer?.logoUrl, 'https://cdn.brandfetch.io/domain/aseertime.com/fallback/404?c=1idPBg9EKr252UlBUPZ');
   assert.match(calls[0], /\/v2\/search\/Aseer%20Time\?c=1idPBg9EKr252UlBUPZ$/,
     'only the cleaned merchant name reaches Brand Search');
   assert.doesNotMatch(calls[0], /55|1234|Dubai/i, 'amount, account tail and location are removed before lookup');
@@ -130,6 +199,13 @@ const response = rows => ({ ok: true, json: async () => rows });
   const payout = await m.resolveRemoteMerchantLogo('Talabat sales');
   assert.equal(payout?.domain, 'talabat.com', 'claimed brand may match a harmless transaction descriptor suffix');
   assert.equal(payout?.source, 'search');
+
+  assert.equal((await m.resolveRemoteMerchantLogo('Qorvala'))?.domain, 'qorvala.io',
+    'an unclaimed exact name is accepted when its own domain spells it');
+  assert.equal(await m.resolveRemoteMerchantLogo('Mirnaz'), null,
+    'an unclaimed exact name on an unrelated domain is a guess, so the letter stays');
+  assert.equal((await m.resolveRemoteMerchantLogo('Velmora'))?.domain, 'velmoragroup.com',
+    'a claimed exact brand is accepted on its own domain');
 
   const ambiguous = await m.resolveRemoteMerchantLogo('Sesame Al Ja Qlub');
   assert.equal(ambiguous, null, 'a loose first search result must not become the merchant logo');
@@ -178,7 +254,7 @@ const response = rows => ({ ok: true, json: async () => rows });
     fetchImpl: async () => { cachedSearches++; return response([{ name: 'Aseer Time', domain: 'aseertime.com', claimed: true }]); },
   });
   assert.equal((await cachedResolver.resolveRemoteMerchantLogo('Aseer Time')).logoUrl,
-    'https://cdn.brandfetch.io/domain/aseertime.com?c=1idPBg9EKr252UlBUPZ');
+    'https://cdn.brandfetch.io/domain/aseertime.com/fallback/404?c=1idPBg9EKr252UlBUPZ');
   assert.equal(cachedSearches, 1, 'a stored record from an older build is not used');
 
   let failures = 0;
@@ -214,5 +290,5 @@ const response = rows => ({ ok: true, json: async () => rows });
   releaseSaturated();
   await Promise.all(saturatedJobs);
 
-  console.log('✓ merchant logos search globally from cleaned names, reject ambiguous/non-merchant matches, keep results for the session only, and keep artwork on the Brandfetch CDN');
+  console.log('✓ merchant logos search globally from cleaned names, reject ambiguous/non-merchant matches, keep results for the session only, and draw only reviewed artwork hosts');
 })().catch(error => { console.error(error); process.exitCode = 1; });

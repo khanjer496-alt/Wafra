@@ -17,6 +17,11 @@ export interface BankDef {
   /** Bank website, used to fetch its logo (favicon) at runtime. */
   domain?: string;
   /**
+   * The bank's own App Store icon, for a bank whose domain has no correct
+   * logo on Brandfetch. Validated against the allowed logo hosts before use.
+   */
+  logoUrl?: string;
+  /**
    * The bank that actually issues this brand's cards, when the brand is a
    * digital sub-brand rather than a licence of its own. Liv is Emirates NBD's
    * app; a Liv card and an ENBD card with the same last four digits are one
@@ -215,9 +220,11 @@ const AE: MarketPack = {
     { re: /\bsib\b|sharjah\s*islamic/i, name: 'Sharjah Islamic', color: '#006B54', domain: 'sib.ae' },
     { re: /\bnbf\b/i, name: 'NBF', color: '#5C6670', domain: 'nbf.ae' },
     { re: /\bwio\b/i, name: 'Wio', color: '#C4F04A', domain: 'wio.io' },
-    { re: /\bliv\b/i, name: 'Liv', color: '#00D3B9', domain: 'liv.me', issuer: 'Emirates NBD' },
+    // Brandfetch has no logo for liv.me, and liv.ae is another company (App Store 6473088676).
+    { re: /\bliv\b/i, name: 'Liv', color: '#00D3B9', domain: 'liv.me', issuer: 'Emirates NBD',
+      logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/2c/4e/83/2c4e837d-0217-bffe-72c0-3bc30b11833c/UAEFlagAppIconLivX-0-0-1x_U007ephone-0-0-0-1-0-0-sRGB-0-85-220.jpeg/256x256bb.jpg' },
     { re: /\bajman\s*bank/i, name: 'Ajman Bank', color: '#00747A', domain: 'ajmanbank.ae' },
-    { re: /\bcbi\b/i, name: 'CBI', color: '#7A2048', domain: 'cbi.ae' },
+    { re: /\bcbi\b/i, name: 'CBI', color: '#7A2048', domain: 'cbiuae.com' },
   ],
   // The UAE vocabulary is the current global baseline. Arabic runs first
   // because it is the older, better-tested list; the cross-border chains run
@@ -239,8 +246,8 @@ const SA: MarketPack = {
     { re: /\bsab\b|saudi\s*awwal|sabb/i, name: 'SAB', color: '#5C2D91', domain: 'sab.com' },
     { re: /\banb\b|arab\s*national/i, name: 'ANB', color: '#0072BC', domain: 'anb.com.sa' },
     { re: /saudi\s*fransi|\bbsf\b|fransi/i, name: 'Banque Saudi Fransi', color: '#00693E', domain: 'alfransi.com.sa' },
-    { re: /aljazira|al\s*jazira/i, name: 'Bank AlJazira', color: '#F58220', domain: 'baj.com.sa' },
-    { re: /\bstc\s*pay|stcpay/i, name: 'stc pay', color: '#4F008C', domain: 'stcpay.com.sa' },
+    { re: /aljazira|al\s*jazira/i, name: 'Bank AlJazira', color: '#F58220', domain: 'bankaljazira.com' },
+    { re: /\bstc\s*pay|stcpay/i, name: 'stc pay', color: '#4F008C', domain: 'stcbank.com.sa' },
     { re: /\burpay\b/i, name: 'urpay', color: '#00C4B3', domain: 'urpay.com.sa' },
     { re: /\bd360\b/i, name: 'D360', color: '#111827', domain: 'd360.com' },
   ],
@@ -638,12 +645,12 @@ export function issuerIdentityForName(name: string | undefined): string | undefi
 /** Brand identity for a bank NAME shown in the UI (any market's pack). */
 export function bankBrandForName(
   name: string,
-): { name: string; color: string; domain?: string } | null {
+): { name: string; color: string; domain?: string; logoUrl?: string } | null {
   const n = name.toLowerCase();
   for (const m of MARKETS) {
     for (const b of m.banks) {
       if (n.includes(b.name.toLowerCase()) || b.re.test(name)) {
-        return { name: b.name, color: b.color, domain: b.domain };
+        return { name: b.name, color: b.color, domain: b.domain, logoUrl: b.logoUrl };
       }
     }
   }

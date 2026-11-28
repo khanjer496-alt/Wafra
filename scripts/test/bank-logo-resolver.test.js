@@ -64,6 +64,13 @@ const response = rows => ({ ok: true, json: async () => rows });
       if (url.includes('Societe%20Generale')) return response([
         { name: 'Société Générale', domain: 'societegenerale.com', claimed: true },
       ]);
+      // Unclaimed exact names: only a domain that spells the name is evidence of the bank.
+      if (url.includes('Qorvane%20Bank')) return response([
+        { name: 'Qorvane Bank', domain: 'qorvanebank.com', claimed: false },
+      ]);
+      if (url.includes('Halvent%20Bank')) return response([
+        { name: 'Halvent Bank', domain: 'halvent-holdings.net', claimed: false },
+      ]);
       if (url.includes('Chase%20Savings')) return response([
         { name: 'Chase', domain: 'chase.com', claimed: true },
       ]);
@@ -75,7 +82,16 @@ const response = rows => ({ ok: true, json: async () => rows });
     const logo = await m.resolveBankLogo(name);
     assert.equal(logo.domain, domain);
     assert.equal(logo.source, 'market');
-    assert.equal(logo.logoUrl, `https://cdn.brandfetch.io/domain/${domain}?c=1idPBg9EKr252UlBUPZ`);
+    assert.equal(logo.logoUrl, `https://cdn.brandfetch.io/domain/${domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`);
+  }
+  // Market banks whose own domain has no correct logo on Brandfetch carry the bank's
+  // App Store icon; the corrected domains resolve to their real Brandfetch logos.
+  const liv = await m.resolveBankLogo('Liv');
+  assert.equal(liv?.source, 'market');
+  assert.match(liv?.logoUrl ?? '', /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\/.+\/256x256bb\.jpg$/,
+    'Liv draws its own App Store icon, not liv.ae (another company on Brandfetch)');
+  for (const [name, domain] of [['CBI', 'cbiuae.com'], ['Bank AlJazira', 'bankaljazira.com'], ['stc pay', 'stcbank.com.sa']]) {
+    assert.equal((await m.resolveBankLogo(name))?.logoUrl, `https://cdn.brandfetch.io/domain/${domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`, name);
   }
   for (const bank of m.marketBanks.filter(bank => bank.domain)) {
     assert.equal((await m.resolveBankLogo(bank.name))?.domain, bank.domain, `preserve market bank ${bank.name}`);
@@ -130,6 +146,10 @@ const response = rows => ({ ok: true, json: async () => rows });
     'accent differences do not block a confident global bank match');
   assert.equal(await m.resolveBankLogo('Chase Savings'), null,
     'a claimed bank result still cannot replace a more specific unmatched account label');
+  assert.equal((await m.resolveBankLogo('Qorvane Bank'))?.domain, 'qorvanebank.com',
+    'an unclaimed exact name is accepted when its own domain spells it');
+  assert.equal(await m.resolveBankLogo('Halvent Bank'), null,
+    'an unclaimed exact name on an unrelated domain keeps the letter');
 
   const afterFirstPass = calls.length;
   assert.equal((await m.resolveBankLogo('Bank of America'))?.domain, 'bankofamerica.com');
@@ -153,7 +173,7 @@ const response = rows => ({ ok: true, json: async () => rows });
     fetchImpl: async () => { cachedSearches++; return response([{ name: 'Bank of America', domain: 'bankofamerica.com', claimed: true }]); },
   });
   assert.equal((await cachedResolver.resolveBankLogo('Bank of America')).logoUrl,
-    'https://cdn.brandfetch.io/domain/bankofamerica.com?c=1idPBg9EKr252UlBUPZ',
+    'https://cdn.brandfetch.io/domain/bankofamerica.com/fallback/404?c=1idPBg9EKr252UlBUPZ',
     'a stored record from an older build cannot choose the image host');
   assert.equal(cachedSearches, 1, 'a stored record from an older build is not used');
 

@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: d25a7d7acdf374e9c6e91dd1d942e7bee4a709584218d02ff73647341443f526
+// Generated from normal shipping TypeScript. Source SHA-256: 6d8312660ee13eb9d138c0422f4d83a5a45381b74b3a8f5b0b1d2e46d0b96c72
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -6072,8 +6072,8 @@ const S = {
     hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
     hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
     privacyLogosBody: {
-        en: 'Merchant and bank logos load online. To find a logo, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service, then loads the matching logo. Brandfetch can see that name, the brand’s web address and your network address. Logos are kept on this phone after the first load. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
-        ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. وللعثور على الشعار ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات، ثم تحمّل الشعار المطابق. ويمكن لـ Brandfetch رؤية هذا الاسم وعنوان موقع العلامة وعنوان اتصالك بالشبكة. وتُحفظ الشعارات على هذا الهاتف بعد تحميلها أول مرة. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وإذا كان تفضيل المعالجة المحلية محفوظاً، تتوقف الشعارات المتصلة.',
+        en: 'Merchant and bank logos load online. To find a logo, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service, then loads the matching logo. Brandfetch can see that name, the brand’s web address and your network address. For a few brands the logo is the brand’s own App Store icon, loaded from Apple’s image servers, which can see your network address; no name is sent to Apple. Logos are kept on this phone after the first load. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
+        ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. وللعثور على الشعار ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات، ثم تحمّل الشعار المطابق. ويمكن لـ Brandfetch رؤية هذا الاسم وعنوان موقع العلامة وعنوان اتصالك بالشبكة. ولبعض العلامات يكون الشعار أيقونة تطبيقها الرسمية في App Store، وتُحمَّل من خوادم صور Apple التي يمكنها رؤية عنوان اتصالك بالشبكة، ولا يُرسل أي اسم إلى Apple. وتُحفظ الشعارات على هذا الهاتف بعد تحميلها أول مرة. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وإذا كان تفضيل المعالجة المحلية محفوظاً، تتوقف الشعارات المتصلة.',
     },
     privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
     privacyLegacyBody: {
@@ -10008,9 +10008,10 @@ const AE = {
         { re: /\bsib\b|sharjah\s*islamic/i, name: 'Sharjah Islamic', color: '#006B54', domain: 'sib.ae' },
         { re: /\bnbf\b/i, name: 'NBF', color: '#5C6670', domain: 'nbf.ae' },
         { re: /\bwio\b/i, name: 'Wio', color: '#C4F04A', domain: 'wio.io' },
-        { re: /\bliv\b/i, name: 'Liv', color: '#00D3B9', domain: 'liv.me', issuer: 'Emirates NBD' },
+        { re: /\bliv\b/i, name: 'Liv', color: '#00D3B9', domain: 'liv.me', issuer: 'Emirates NBD',
+            logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/2c/4e/83/2c4e837d-0217-bffe-72c0-3bc30b11833c/UAEFlagAppIconLivX-0-0-1x_U007ephone-0-0-0-1-0-0-sRGB-0-85-220.jpeg/256x256bb.jpg' },
         { re: /\bajman\s*bank/i, name: 'Ajman Bank', color: '#00747A', domain: 'ajmanbank.ae' },
-        { re: /\bcbi\b/i, name: 'CBI', color: '#7A2048', domain: 'cbi.ae' },
+        { re: /\bcbi\b/i, name: 'CBI', color: '#7A2048', domain: 'cbiuae.com' },
     ],
     keywords: [...ARABIC_KEYWORDS, ...CROSS_BORDER_KEYWORDS],
 };
@@ -10028,8 +10029,8 @@ const SA = {
         { re: /\bsab\b|saudi\s*awwal|sabb/i, name: 'SAB', color: '#5C2D91', domain: 'sab.com' },
         { re: /\banb\b|arab\s*national/i, name: 'ANB', color: '#0072BC', domain: 'anb.com.sa' },
         { re: /saudi\s*fransi|\bbsf\b|fransi/i, name: 'Banque Saudi Fransi', color: '#00693E', domain: 'alfransi.com.sa' },
-        { re: /aljazira|al\s*jazira/i, name: 'Bank AlJazira', color: '#F58220', domain: 'baj.com.sa' },
-        { re: /\bstc\s*pay|stcpay/i, name: 'stc pay', color: '#4F008C', domain: 'stcpay.com.sa' },
+        { re: /aljazira|al\s*jazira/i, name: 'Bank AlJazira', color: '#F58220', domain: 'bankaljazira.com' },
+        { re: /\bstc\s*pay|stcpay/i, name: 'stc pay', color: '#4F008C', domain: 'stcbank.com.sa' },
         { re: /\burpay\b/i, name: 'urpay', color: '#00C4B3', domain: 'urpay.com.sa' },
         { re: /\bd360\b/i, name: 'D360', color: '#111827', domain: 'd360.com' },
     ],
@@ -10234,7 +10235,7 @@ function bankBrandForName(name) {
     for (const m of exports.MARKETS) {
         for (const b of m.banks) {
             if (n.includes(b.name.toLowerCase()) || b.re.test(name)) {
-                return { name: b.name, color: b.color, domain: b.domain };
+                return { name: b.name, color: b.color, domain: b.domain, logoUrl: b.logoUrl };
             }
         }
     }

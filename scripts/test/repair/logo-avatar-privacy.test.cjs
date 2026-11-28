@@ -62,7 +62,7 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     '@/components/ui/monogram-avatar': { MonogramAvatar: 'Monogram' },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: resolve },
     '@/lib/bank-logo-resolver': { resolveBankLogo: resolve },
-    '@/lib/verified-logo-identities': { brandfetchImageSource: uri => ({ uri, headers: REFERER }) },
+    '@/lib/verified-logo-identities': { logoImageSource: uri => ({ uri, headers: REFERER }) },
   };
   // Lookups are deferred to an idle turn on the phone; the harness runs the
   // callback immediately so `flush` still observes every effect.
@@ -218,4 +218,7 @@ test('Settings has no online-logo switch or consent step, and explains the looku
   assert.match(body, /ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت\./);
   assert.match(body, /دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك/);
   assert.doesNotMatch(body, /off by default|متوقفة افتراضياً/);
+  // A few reviewed brands draw their own App Store icon from Apple's image servers.
+  assert.match(body, /own App Store icon, loaded from Apple’s image servers.*no name is sent to Apple/);
+  assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*ولا يُرسل أي اسم إلى Apple/);
 });
