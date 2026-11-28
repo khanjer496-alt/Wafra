@@ -70,8 +70,9 @@ export function confirmedTransferIds(
  * are still listed, labelled "Account not identified"; Transactions keeps such
  * a row in its own list and hidden count too unless it counts in totals.
  * Duplicate-id observations are left to the review queue. An unanswered
- * transfer whose question lapsed (`transferAnswerLapsed`) counts as recorded
- * and stays in Transactions like any other row, answerable from its entry.
+ * transfer whose question lapsed (`transferAnswerLapsed`) is no longer asked
+ * about: it stays in Transactions, still out of the totals, and answerable
+ * from its entry.
  */
 export function getTransferActivity(
   transactions: Transaction[], accounts: Account[],

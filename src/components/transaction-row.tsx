@@ -17,7 +17,7 @@ import { isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome
 import { transactionSource } from '@/lib/transaction-source';
 import { transactionPresentation } from '@/lib/transaction-presentation';
 import { transactionsWords } from '@/lib/transactions-copy';
-import { transferAwaitsAnswer, transferOwnership } from '@/lib/transfer-reconciliation';
+import { isTransferCandidate, transferOwnership } from '@/lib/transfer-reconciliation';
 import { transferReviewCopy } from '@/lib/transfer-review-copy';
 
 interface RowAccessibilityAction { name: string; label: string }
@@ -57,7 +57,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   const ownTransfer = internal === true || ownership === 'own';
   const presentation = transactionPresentation(transaction, language, ownTransfer);
   const isTransfer = isLedgerTransfer(transaction) || internal === true;
-  const pending = !internal && transferAwaitsAnswer(transaction);
+  const pending = !internal && isTransferCandidate(transaction) && ownership === 'unknown';
   const isIncome = transaction.type === 'income' && !isTransfer && !pending;
   // Direction and classification differ: an inbound transfer is positive,
   // but never painted as income. Preserve the shipping accounting distinction.

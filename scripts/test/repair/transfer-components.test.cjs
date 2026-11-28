@@ -562,7 +562,7 @@ test('detail sheet: a waiting transfer says its status once, as the question\'s 
   assert.ok(text(lead).includes(review.pendingBody));
 });
 
-test('detail sheet: a lapsed transfer no longer waits, says it counts as recorded, and can still be answered', () => {
+test('detail sheet: a lapsed transfer is no longer asked, says it is still not counted, and can still be answered', () => {
   for (const language of ['en', 'ar']) {
     const { h, subject, assessment } = detail({ language });
     const review = require('./load-typescript.cjs')(require('node:path').join(__dirname, '../../../src/lib/transfer-review-copy.ts'),
@@ -572,7 +572,7 @@ test('detail sheet: a lapsed transfer no longer waits, says it counts as recorde
     assert.equal(all.includes(review.ownershipUnknown), false, `${language}: not "Needs an answer"`);
     assert.equal(byId(tree, 'pending-transfer-explainer'), undefined);
     const lapsed = byId(byId(tree, 'entry-transfer-question'), 'lapsed-transfer-explainer');
-    assert.ok(lapsed && text(lapsed).includes(review.lapsedBody), `${language}: why it counts now`);
+    assert.ok(lapsed && text(lapsed).includes(review.lapsedBody), `${language}: why Wafra stopped asking`);
     assert.ok(byId(tree, 'transfer-answer-own') && byId(tree, 'transfer-answer-external'), `${language}: the answers stay`);
   }
 });

@@ -55,7 +55,7 @@ import { transactionsWords } from '@/lib/transactions-copy';
 import { getTransferActivity, transferPartnerIds } from '@/lib/transfer-activity';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { keepEqualSeparation, type TransferSeparation } from '@/lib/transfer-separation';
-import { isTransferCandidate, transferAnswerLapsed, transferDeclined, transferOwnership, withTransferRowCache } from '@/lib/transfer-reconciliation';
+import { isTransferCandidate, transferDeclined, transferOwnership, withTransferRowCache } from '@/lib/transfer-reconciliation';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { historyStatusOnly } from '@/lib/store-selection';
 import type { Account, CategoryId, Transaction } from '@/lib/types';
@@ -431,8 +431,7 @@ export default function TransactionsScreen() {
    * otherwise), Delete asks first.
    */
   const rowActions = useCallback((tx: Transaction) => {
-    // A lapsed transfer keeps its Transfer action: it is counted as recorded, not answered.
-    const confirmedTransfer = (isLedgerTransfer(tx) && !transferAnswerLapsed(tx)) || internal.has(tx.id) || transferOwnership(tx) === 'own';
+    const confirmedTransfer = isLedgerTransfer(tx) || internal.has(tx.id) || transferOwnership(tx) === 'own';
     // A declined candidate ("not a transfer") swipes like an ordinary row.
     const candidate = isTransferCandidate(tx) && !transferDeclined(tx);
     const actions: SwipeAction[] = [];

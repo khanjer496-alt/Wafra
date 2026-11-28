@@ -241,19 +241,19 @@ export function transferDeclined(tx: Transaction): boolean {
 /**
  * An unanswered transfer Wafra stopped asking about: ownership still unknown,
  * and `normalizeTransferLinks` found it more than 30 days older than the
- * ledger's newest bank activity. Spending, Income and Net count it as the
- * alert recorded it (the parser's own `isTransfer` verdict, as for a row that
- * was never a candidate) instead of holding it out; cash-flow views count it
- * as before. It stays answerable from its entry; an answer outranks it.
+ * ledger's newest bank activity. Wafra stops asking about it: it leaves the
+ * review queue and the waiting count. Totals do not change: like any transfer
+ * of unknown ownership it stays out of Spending, Income and Net until the
+ * person answers it from its entry, and an answer counts as always.
  */
 export function transferAnswerLapsed(tx: Transaction): boolean {
   return tx.transferAnswerLapsed === true && isTransferCandidate(tx) && transferOwnership(tx) === 'unknown';
 }
 
 /**
- * A transfer kept out of Spending, Income and Net until the person answers:
- * a candidate whose ownership is unknown and whose question has not lapsed.
- * The one row-local rule for the totals, the row tag and the entry sheet.
+ * A transfer Wafra is still asking about: a candidate whose ownership is
+ * unknown and whose question has not lapsed. Totals do not read this (every
+ * unknown transfer stays out of them until answered); only the question does.
  */
 export function transferAwaitsAnswer(tx: Transaction): boolean {
   return isTransferCandidate(tx) && transferOwnership(tx) === 'unknown' && tx.transferAnswerLapsed !== true;

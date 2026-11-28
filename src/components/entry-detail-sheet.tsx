@@ -219,7 +219,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const presentation = transactionPresentation(transaction, language, confirmedOwnTransfer);
   const presentationWords = transactionPresentationWords(language);
   const pendingTransfer = !confirmedTransfer && ownership === 'unknown' && transferAwaitsAnswer(transaction);
-  // Unanswered for 30 days: counted as recorded, and the question below still changes it. `ownership`
+  // Unanswered for 30 days: no longer asked about, still not counted; the question below still answers it. `ownership`
   // here comes from the assessment too, so a row the reconciler settled is not called lapsed.
   const lapsedTransfer = ownership === 'unknown' && transferAnswerLapsed(transaction);
   // A confirmed transfer has no spending category to edit.

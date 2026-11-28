@@ -155,10 +155,10 @@ export interface Transaction {
   transferDecision?: TransferDecision;
   transferMatch?: TransferMatch;
   /**
-   * Wafra stopped waiting for an answer about this transfer: it went
-   * unanswered for 30 days of bank activity (normalizeTransferLinks writes
-   * it), so it counts as the alert recorded it until the person answers.
-   * Not an answer: any transferDecision outranks it.
+   * Wafra stopped asking about this transfer: it went unanswered for 30
+   * days of bank activity (normalizeTransferLinks writes it). It still stays
+   * out of the totals until the person answers. Not an answer: any
+   * transferDecision outranks it.
    */
   transferAnswerLapsed?: true;
   id: string;

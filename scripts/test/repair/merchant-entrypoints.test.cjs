@@ -109,15 +109,11 @@ test('an unresolved transfer is visibly excluded while it waits for review', () 
   assert.match(String(meaning.props.children), /Needs an answer · not counted yet/);
   assert.match(tree.props.accessibilityLabel, /Needs an answer · not counted yet/);
 });
-test('a lapsed transfer no longer reads as waiting: it is shown as the alert recorded it', () => {
+test('a lapsed transfer still reads as not counted: lapsing only stops the question', () => {
   const h = rowFixture();
-  const evidence = { version: 1, currency: 'AED', attribution: 'fallback' };
-  const out = h.render({ title: 'Bank transfer', source: 'sms', isTransfer: true, transferEvidence: evidence, transferAnswerLapsed: true });
-  assert.equal(byId(out, 'pending-transfer-meaning'), undefined);
-  assert.doesNotMatch(JSON.stringify(out), /Needs an answer/);
-  const arrived = h.render({ type: 'income', title: 'Incoming transfer', source: 'sms', transferEvidence: evidence, transferAnswerLapsed: true });
-  assert.equal(byId(arrived, 'pending-transfer-meaning'), undefined);
-  assert.doesNotMatch(JSON.stringify(arrived), /Needs an answer/, 'money in counts as income again');
+  const tree = h.render({ title: 'Bank transfer', source: 'sms', transferAnswerLapsed: true,
+    transferEvidence: { version: 1, currency: 'AED', attribution: 'fallback' } });
+  assert.match(String(byId(tree, 'pending-transfer-meaning').props.children), /not counted yet/);
 });
 test('merchant previews can disable their own merchant link without losing transaction details', () => {
   const h = rowFixture(); const tree = h.render({}, { merchantLinks: false });

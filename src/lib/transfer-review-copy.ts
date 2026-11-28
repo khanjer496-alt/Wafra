@@ -15,8 +15,8 @@ const en = {
   // The lead of a waiting transfer's question, after its status ("Needs an answer · not counted yet."): kept to two lines.
   pendingBody: 'Wafra keeps it out of Spending, Income and Net until you answer.',
   // An unanswered transfer whose 30 days passed (transferAnswerLapsed; TRANSFER_ANSWER_WINDOW_MS in
-  // transfer-reconciliation.ts): no longer waiting, still answerable here.
-  lapsedBody: 'Not answered within 30 days, so Wafra counts it as the bank alert recorded it. Answer to change how it counts.',
+  // transfer-reconciliation.ts): no longer asked about, still not counted, still answerable here.
+  lapsedBody: 'Not answered within 30 days, so Wafra stopped asking. It isn’t counted in spending or income until you answer.',
   knownAccountEvidence: 'Recognised automatically: other bank SMS identify this account as yours. No matching receipt is required for ownership.',
   knownCardEvidence: 'Recognised automatically: other bank SMS identify the receiving credit card as yours. The bank payment is recorded; a card receipt has not been linked.',
 };
@@ -27,7 +27,7 @@ const ar: typeof en = {
   confirmedOwn: 'بين حساباتك · ليس مصروفاً',
   ownBody: 'ليست مصروفاً ولا دخلاً. تستبعد وفرة هذه المبالغ من المصروفات والدخل والصافي، مع إبقائها مسجلة كحركة بين حساباتك.',
   pendingBody: 'تستبعده وفرة من المصروفات والدخل والصافي حتى تجيب.',
-  lapsedBody: 'لم تتم الإجابة خلال ٣٠ يوماً، لذا تحتسبه وفرة كما سجّله إشعار البنك. أجب لتغيير طريقة احتسابه.',
+  lapsedBody: 'لم تتم الإجابة خلال ٣٠ يوماً، لذا توقفت وفرة عن السؤال. لا يُحتسب ضمن المصروفات أو الدخل حتى تجيب.',
   knownAccountEvidence: 'تم التعرّف عليه تلقائياً: رسائل بنكية أخرى تثبت أن هذا الحساب لك. لا يلزم إشعار استلام مطابق لإثبات الملكية.',
   knownCardEvidence: 'تم التعرّف عليه تلقائياً: رسائل بنكية أخرى تثبت أن بطاقة الائتمان المستلمة لك. الدفعة البنكية مسجلة، ولم يُربط بها إشعار استلام من البطاقة.',
 };

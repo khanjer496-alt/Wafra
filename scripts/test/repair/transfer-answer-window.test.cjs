@@ -1,10 +1,10 @@
 'use strict';
-// A transfer waits for an answer for 30 days of bank activity, then counts as
-// the alert recorded it. Before 1.0.2 every unproven transfer of an imported
-// history waited forever: a phone with years of UAE alerts read "2821
-// transfers need an answer", and every one of them was held out of Spending,
-// Income and Net. Real parser, real importer, real reconciler and store
-// reducer; synthetic alerts only (fixtures/uae-transfer-history.cjs).
+// Wafra asks about a transfer for 30 days of bank activity, then stops asking;
+// the transfer still stays out of the totals until it is answered. Before
+// 1.0.2 every unproven transfer of an imported history was asked about
+// forever, so a phone with years of UAE alerts read "2821 transfers need an
+// answer". Real parser, real importer, real reconciler and store reducer;
+// synthetic alerts only (fixtures/uae-transfer-history.cjs).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -98,26 +98,22 @@ test('what waited was only unnamed transfers: salary, ATM, card repayment and ow
   assert.ok(waiting.every(record => !own.some(assessment => assessment.id === record.transaction.id)));
 });
 
-test('a lapsed transfer counts as recorded: the parser’s own transfer flag, as for any other row', () => {
+test('lapsing changes no total: every row counts exactly as in 1.0.1 until it is answered', () => {
   const rows101 = as101(history.transactions);
-  const before = totals(rows101, history.accounts);
-  const after = totals(history.transactions, history.accounts);
   const live = ledger.liveAccountIds(history.accounts);
+  const internal101 = core.reconciliationInternalIds(core.reconcileTransfers(rows101, history.accounts));
+  const internal = core.reconciliationInternalIds(core.reconcileTransfers(history.transactions, history.accounts));
+  assert.deepEqual([...internal].sort(), [...internal101].sort(), 'the same own moves and repayments');
+  for (const [index, row] of history.transactions.entries()) {
+    const before = rows101[index];
+    for (const predicate of [ledger.countsInTotals, ledger.isSpending, ledger.isIncome, ledger.countsInCashflowTotals, ledger.isTransfer]) {
+      assert.equal(predicate(row, live, internal), predicate(before, live, internal101), `${predicate.name} ${row.id}`);
+    }
+  }
+  assert.deepEqual(totals(history.transactions, history.accounts), totals(rows101, history.accounts));
   const lapsed = history.transactions.filter(row => row.transferAnswerLapsed === true);
-  const flagged = lapsed.filter(row => row.isTransfer === true);
-  const unflagged = lapsed.filter(row => row.isTransfer !== true);
-  assert.ok(flagged.length > 1000 && unflagged.length > 1000);
-  // Unnamed money out is a move between the person's places (the parser's
-  // transferHint); unnamed money in is money arriving.
-  assert.ok(flagged.every(row => row.type === 'expense' && !ledger.countsInTotals(row, live) && ledger.isTransfer(row)));
-  assert.ok(unflagged.every(row => row.type === 'income' && ledger.isIncome(row, live)));
-  const sum = rows => rows.reduce((total, row) => total + row.amountFils, 0);
-  assert.equal(after.spent, before.spent, 'no lapsed debit became spending');
-  assert.equal(after.income - before.income, sum(unflagged), 'each lapsed credit is income, exactly once');
-  assert.equal(after.cash, before.cash, 'cash-flow views already counted every movement');
-  const recent = waitingOf(history.transactions, history.accounts).waiting.map(record => record.transaction);
-  assert.ok(recent.every(row => !ledger.countsInTotals(row, live) && core.transferAwaitsAnswer(row)),
-    'a transfer of the last month is still kept out until answered');
+  assert.ok(lapsed.length > 2000 && lapsed.every(row => !ledger.countsInTotals(row, live, internal)),
+    'a lapsed transfer is still out of Spending, Income and Net');
 });
 
 test('upgrade: a saved 1.0.1 ledger gets one pass; answered rows are untouched and outrank the mark', () => {
@@ -165,7 +161,7 @@ test('upgrade: a saved 1.0.1 ledger gets one pass; answered rows are untouched a
     'only the literal mark restores');
 });
 
-test('answering a lapsed transfer still works, and Undo returns it to counting as recorded', () => {
+test('answering a lapsed transfer still works, and Undo returns it to lapsed and uncounted', () => {
   const live = ledger.liveAccountIds(history.accounts);
   const row = history.transactions.find(candidate => candidate.transferAnswerLapsed === true && candidate.isTransfer === true);
   assert.equal(ledger.isSpending(row, live), false);
@@ -182,7 +178,8 @@ test('answering a lapsed transfer still works, and Undo returns it to counting a
   const undone = core.applyTransferDecision(external, history.accounts, { ids: [row.id], ownership: null, now: NOW + 1,
     expectedFingerprints: { [row.id]: core.transferFingerprint(answered) } }).find(candidate => candidate.id === row.id);
   assert.equal(core.transferAnswerLapsed(undone), true);
-  assert.equal(ledger.isSpending(undone, live), false, 'back to the parser’s verdict, not back to waiting');
+  assert.equal(ledger.countsInTotals(undone, live), false, 'not counted again, and not asked again');
+  assert.equal(core.transferAwaitsAnswer(undone), false);
 });
 
 test('the window runs on bank activity: a live transfer lapses once a month of newer alerts arrived, never on an edited date', () => {
