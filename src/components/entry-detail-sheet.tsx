@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { MerchantSpendingLink } from '@/components/merchant-spending-link';
 import { accountDisplayName, isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome, cachedTransferReconciliationForState } from '@/lib/ledger';
-import { canMarkOwnTransfer, isTransferCandidate, transferOwnership, type TransferAssessment } from '@/lib/transfer-reconciliation';
+import { canMarkOwnTransfer, isTransferCandidate, transferAnswerLapsed, transferAwaitsAnswer, transferOwnership, type TransferAssessment } from '@/lib/transfer-reconciliation';
 import { currentAnswer, ownCandidates, transferFingerprintsOf, type TransferAnswer } from '@/lib/transfer-answer';
 import { rowsByIdFor } from '@/lib/rows-by-id';
 import { transferActivityCopy, transferMetaLine, unbroken } from '@/lib/transfer-activity-copy';
@@ -218,7 +218,10 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const confirmedOwnTransfer = ownership === 'own';
   const presentation = transactionPresentation(transaction, language, confirmedOwnTransfer);
   const presentationWords = transactionPresentationWords(language);
-  const pendingTransfer = !confirmedTransfer && isTransferCandidate(transaction) && ownership === 'unknown';
+  const pendingTransfer = !confirmedTransfer && ownership === 'unknown' && transferAwaitsAnswer(transaction);
+  // Unanswered for 30 days: no longer asked about, still not counted; the question below still answers it. `ownership`
+  // here comes from the assessment too, so a row the reconciler settled is not called lapsed.
+  const lapsedTransfer = ownership === 'unknown' && transferAnswerLapsed(transaction);
   // A confirmed transfer has no spending category to edit.
   const isTransfer = isLedgerTransfer(transaction);
   const transferCandidate = isTransferCandidate(transaction);
@@ -569,6 +572,9 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           {pendingTransfer ? <ThemedText testID="pending-transfer-explainer" type="meta" themeColor="textSecondary">
             <ThemedText type="meta" style={{ color: band.text, fontFamily: Fonts.sansSemi }}>{`${transferWords.ownershipUnknown}. `}</ThemedText>
             {transferWords.pendingBody}
+          </ThemedText> : null}
+          {lapsedTransfer ? <ThemedText testID="lapsed-transfer-explainer" type="meta" themeColor="textSecondary">
+            {transferWords.lapsedBody}
           </ThemedText> : null}
         </View>
         {/* Why Wafra already treats it as the person's own money, when other bank alerts say so.

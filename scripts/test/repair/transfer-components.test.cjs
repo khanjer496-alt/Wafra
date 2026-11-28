@@ -562,6 +562,21 @@ test('detail sheet: a waiting transfer says its status once, as the question\'s 
   assert.ok(text(lead).includes(review.pendingBody));
 });
 
+test('detail sheet: a lapsed transfer is no longer asked, says it is still not counted, and can still be answered', () => {
+  for (const language of ['en', 'ar']) {
+    const { h, subject, assessment } = detail({ language });
+    const review = require('./load-typescript.cjs')(require('node:path').join(__dirname, '../../../src/lib/transfer-review-copy.ts'),
+      { '@/lib/i18n': h.deps['@/lib/i18n'] }).transferReviewCopy(language);
+    const tree = h.renderDetail({ ...subject, transferAnswerLapsed: true }, { transferAssessment: assessment });
+    const all = text(tree);
+    assert.equal(all.includes(review.ownershipUnknown), false, `${language}: not "Needs an answer"`);
+    assert.equal(byId(tree, 'pending-transfer-explainer'), undefined);
+    const lapsed = byId(byId(tree, 'entry-transfer-question'), 'lapsed-transfer-explainer');
+    assert.ok(lapsed && text(lapsed).includes(review.lapsedBody), `${language}: why Wafra stopped asking`);
+    assert.ok(byId(tree, 'transfer-answer-own') && byId(tree, 'transfer-answer-external'), `${language}: the answers stay`);
+  }
+});
+
 test('detail sheet: the one-tap own-account answer is drawn as an action, not a status', () => {
   const { h, words } = detail();
   const tree = h.renderDetail({ ...h.state.transactions[1], id: 'carrefour', title: 'Carrefour', source: 'manual' });
