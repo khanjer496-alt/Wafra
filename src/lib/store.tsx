@@ -175,13 +175,15 @@ import {
   prepareTaughtPrivateAlertFormat,
 } from '@/lib/private-alert-format-runtime';
 import { buildPrivateTeachingInput, privateTeachingChoices } from '@/lib/private-alert-teaching';
-import { blockInducedTemplates, emptyTemplateInductionStore, normalizeTemplateInductionStore } from '@/lib/template-induction';
+import { emptyTemplateInductionStore, normalizeTemplateInductionStore } from '@/lib/template-induction';
 import {
   activateTemplateInduction,
   activeTemplateInduction,
   applyTemplateInductionUpdate,
+  forgetLearnedFormats,
   invalidateTemplateInduction,
   labelTemplateInduction,
+  linkTaughtTemplateInduction,
   rejectTemplateInduction,
   setTemplateInductionPersister,
   type TemplateInductionUpdate,
@@ -526,10 +528,14 @@ const unlearnFormatsOf = (state: AppState, rows: readonly Transaction[]): Privat
   if (ids.size === 0 || !current?.templates.some((format) => ids.has(format.id))) return current;
   return { version: 1, templates: current.templates.filter((format) => !ids.has(format.id)) };
 };
-/** The same un-learning for balance-proven templates: they never auto-add again. */
-const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]) => {
+/**
+ * The same un-learning for balance-proven templates: every template linked
+ * to those formats (taught or induced) never auto-adds again, and an induced
+ * format of the same layout goes with the taught one.
+ */
+const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]): Pick<AppState, 'privateAlertFormats' | 'templateInduction'> => {
   const ids = new Set(rows.flatMap((row) => row.learnedFormatId ? [row.learnedFormatId] : []));
-  return ids.size && state.templateInduction ? blockInducedTemplates(state.templateInduction, ids) : state.templateInduction;
+  return forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids);
 };
 
 export function migratePersistedState(
@@ -1914,7 +1920,7 @@ function reduceState(state: AppState, action: Action): AppState {
       // category, amount, account or transfer edit.
       return {
         ...state,
-        ...(corrected ? { privateAlertFormats: unlearnFormatsOf(state, [previous]), templateInduction: unlearnInductionOf(state, [previous]) } : {}),
+        ...(corrected ? unlearnInductionOf(state, [previous]) : {}),
         transactions: edited.date !== previous.date ? sortTxs(transactions) : transactions,
       };
     }
@@ -1929,8 +1935,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
-        ...(unlearned !== state.privateAlertFormats ? { privateAlertFormats: unlearned,
-          templateInduction: unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) } : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
       };
     }
     case 'resolveBestEffort': {
@@ -1945,8 +1950,7 @@ function reduceState(state: AppState, action: Action): AppState {
           bestEffortUndone: tombstonesForRemoved(state.bestEffortUndone, [row], state.ledgerMoney?.currency) ??
             state.bestEffortUndone,
           // An undo of a row a taught format added un-learns that format.
-          privateAlertFormats: unlearnFormatsOf(state, [row]),
-          templateInduction: unlearnInductionOf(state, [row]),
+          ...unlearnInductionOf(state, [row]),
         };
       }
       // "Looks right" settles the row: its format stays learned and the row
@@ -1991,8 +1995,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
-        ...(unlearned !== state.privateAlertFormats ? { privateAlertFormats: unlearned,
-          templateInduction: unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) } : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
       };
     }
     case 'upsertBudget': {
@@ -3453,6 +3456,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats &&
         authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
+    // Link the taught format to its layout's template, so an undo of a row
+    // it adds blocks that template too.
+    if (template && formats.templates.some((row) => row.id === template!.id)) {
+      try { await linkTaughtTemplateInduction({ source: text, sender: sender ?? null }, template.id, { currency: pinnedLedgerCurrencyCode() }); }
+      catch { /* evidence is advisory */ }
+    }
     return !!template && formats.templates.some((row) => row.id === template!.id);
   }, [dispatch, persist]);
 
@@ -3460,7 +3469,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const generation = stateGeneration.current;
     if (!authoritativeState.current.hydrated) throw new Error('Private bank format could not be removed');
     const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
-    const formats = removePrivateAlertFormat(current, id);
+    // Forgetting a format also forgets its layout's balance proofs: the
+    // same layout is never induced again, and an induced twin goes too.
+    const forgotten = forgetLearnedFormats(authoritativeState.current, new Set([id]));
+    dispatch({ type: 'applyTemplateInduction', update: { store: forgotten.templateInduction ?? emptyTemplateInductionStore(), induced: [],
+      retired: (current.templates.filter((row) => row.status === 'induced' && !forgotten.privateAlertFormats?.templates.includes(row))).map((row) => row.id) } });
+    const formats = removePrivateAlertFormat(authoritativeState.current.privateAlertFormats ?? current, id);
     if (!isValidPrivateAlertFormatStore(formats)) throw new Error('Private bank format could not be removed');
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     const next = dispatch({ type: 'setPrivateAlertFormats', formats });

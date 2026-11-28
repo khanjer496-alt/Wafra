@@ -17,6 +17,7 @@ import {
   blockInducedTemplates,
 
   labelInductionMessage,
+  linkTaughtFormat,
   rejectInductionMessage,
   linkInducedFormat,
   normalizeTemplateInductionStore,
@@ -53,7 +54,8 @@ type Persister = (update: TemplateInductionUpdate) => Promise<void> | void;
 
 let generation = 0;
 let active: TemplateInductionStore | null = null;
-let persister: Persister | null = null;
+let persisters: Persister[] = [];
+const persister = (): Persister | null => persisters.at(-1) ?? null;
 
 /** Hydrate (or replace) the device's evidence; retires every open session. */
 export function activateTemplateInduction(value: unknown): void {
@@ -67,9 +69,10 @@ export function invalidateTemplateInduction(): void {
 }
 /** The store registers how an update becomes durable; null in a pass with no owner. */
 export function setTemplateInductionPersister(next: Persister | null): () => void {
-  persister = next;
-  // Releases only this registration, never a newer owner's.
-  return () => { if (persister === next) persister = null; };
+  if (!next) { persisters = []; return () => {}; }
+  persisters = [...persisters.filter((row) => row !== next), next];
+  // Releases only this registration; an earlier owner (the mounted store) takes over again.
+  return () => { persisters = persisters.filter((row) => row !== next); };
 }
 /** The current in-memory evidence (for the store's own reducers). */
 export const activeTemplateInduction = (): TemplateInductionStore | null => active;
@@ -134,7 +137,16 @@ export function createTemplateInductionSession(options: TemplateInductionSession
   let finished = false;
   const live = () => options.enabled !== false && run === generation && active !== null && !(options.cancelled?.() ?? false);
   const formats = options.privateFormats ?? deviceFormats;
-  const digest = () => (digestPromise ??= formats.inductionDigest(options.createKey !== false));
+  // The private-format view may be replaced during a pass (a format taught
+  // in Review): a retired digest is fetched again from the same device key.
+  const digest = async (): Promise<InductionDigest | null> => {
+    let keyed = await (digestPromise ??= formats.inductionDigest(options.createKey !== false));
+    try { keyed?.('probe', ''); } catch {
+      digestPromise = formats.inductionDigest(options.createKey !== false);
+      keyed = await digestPromise;
+    }
+    return keyed;
+  };
   const currency = options.currency ?? null;
   const required = Number.isSafeInteger(options.proofsRequired) && options.proofsRequired! >= 1 ? options.proofsRequired! : INDUCTION_PROOFS_REQUIRED;
 
@@ -153,28 +165,37 @@ export function createTemplateInductionSession(options: TemplateInductionSession
    * any learned format: it reads both ways, names a second amount, or its
    * balance did not move. A taught format is then a Review pre-fill only.
    */
-  const vetoes = async (source: string, sender: string | null, observedAt: number): Promise<boolean> => {
+  const vetoes = async (source: string, sender: string | null, observedAt: number, induced = false): Promise<boolean> => {
+    // An induced format posts only when the evidence can be read: it fails closed.
+    const unknown = induced;
+    if (!live()) return unknown;
     const reading = await read(source, sender);
-    if (!reading) return false;
+    if (!live()) return unknown;
+    if (!reading) return unknown;
     if (['conflict', 'non-posting', 'blocked'].includes(reading.verdict.state)) return true;
-    // This message against its account's last one, without keeping it: a
-    // balance that did not move, or one that moved the other way (or by
-    // another figure) than this template always has, is not posted.
+    const cluster = active!.clusters.find((c) => c.id === reading.clusterId);
+    const slot = reading.verdict.slot;
+    const rows = (cluster?.ev ?? []).filter((e) => e.s === slot && e.neg + e.pos > 0);
+    // A layout with no balance proofs is teach once's alone; nothing to check.
+    if (!rows.length) return unknown;
+    const signs = new Set(rows.flatMap((e) => [...(e.neg ? [-1] : []), ...(e.pos ? [1] : [])]));
+    if (signs.size !== 1) return true;
+    const [sign] = [...signs];
+    // This message against its account's last one, without keeping it. An
+    // induced format posts only when THIS balance closes with the sign the
+    // template always has: no link (a gap, a first or older message, or a
+    // pass that read several messages of the account, whose stored head is
+    // then stale) is Review. A taught format, as before induction, is
+    // stopped only by a balance that did not move or moved the other way.
     const keyed = await digest();
-    if (!keyed || !live() || !Number.isFinite(observedAt)) return false;
+    if (!keyed || !live() || !Number.isFinite(observedAt)) return induced;
     try {
       const { results } = observeInductionMessages(active!, [{ source, sender, observedAt }], keyed, { currency });
       const link = results[0]?.link;
-      if (!link || link.kind === 'none' || link.kind === 'gap') return false;
-      if (link.kind === 'flat') return true;
-      const cluster = active!.clusters.find((c) => c.id === reading.clusterId);
-      const slot = reading.verdict.slot;
-      const rows = (cluster?.ev ?? []).filter((e) => e.s === slot && e.neg + e.pos > 0);
-      const signs = new Set(rows.flatMap((e) => [...(e.neg ? [-1] : []), ...(e.pos ? [1] : [])]));
-      if (signs.size !== 1) return false;
-      const [sign] = [...signs];
+      if (link?.kind === 'flat') return true;
+      if (!link || link.kind !== 'closes') return induced;
       return !link.candidates.some((c) => c.slot === slot && c.sign === sign);
-    } catch { return false; }
+    } catch { return induced; }
   };
   /** Remember a message for the end of the pass (in memory only). */
   const note = (message: InductionMessage): void => {
@@ -235,6 +256,8 @@ export function createTemplateInductionSession(options: TemplateInductionSession
           if (made1.ok) break;
         }
         if (!made1.ok || !live()) continue;
+        // The person un-learned this exact layout: it is never induced again.
+        if (store.no.includes(made1.template.id)) { store = blockInducedTemplates(store, new Set([made1.template.id])); continue; }
         made.add(reading.clusterId);
         induced.push(made1.template);
         store = linkInducedFormat(store, reading.clusterId, made1.template.id);
@@ -246,7 +269,7 @@ export function createTemplateInductionSession(options: TemplateInductionSession
       if (update && live()) {
         active = store;
         verdicts = null;
-        await persister?.(update);
+        await persister()?.(update);
       }
       return { readings, update };
     } catch {
@@ -272,7 +295,7 @@ export async function rejectTemplateInduction(message: Pick<InductionMessage, 's
   if (next === before) return;
   const retired = before.clusters.filter((c) => c.fmt && next.clusters.some((n) => n.id === c.id && n.blocked)).map((c) => c.fmt!);
   active = next;
-  await persister?.({ store: next, induced: [], retired });
+  await persister()?.({ store: next, induced: [], retired });
 }
 
 /**
@@ -305,7 +328,7 @@ export async function labelTemplateInduction(message: InductionMessage,
   const next = labelInductionMessage(active, message, keyed, options);
   if (next === active) return null;
   active = next;
-  await persister?.({ store: next, induced: [], retired: [] });
+  await persister()?.({ store: next, induced: [], retired: [] });
   return next;
 }
 
@@ -324,9 +347,12 @@ export function applyTemplateInductionUpdate<T extends { privateAlertFormats?: P
   const current = state.privateAlertFormats ?? emptyPrivateAlertFormatStore();
   const retired = new Set(update.retired.filter((id) => current.templates.some((row) => row.id === id && row.status === 'induced')));
   let templates = current.templates.filter((row) => !retired.has(row.id));
-  let induction = normalizeTemplateInductionStore(update.store);
+  // Keep the pass's own object when it is already clean, so the store can
+  // tell it is the runtime's current view and need not re-activate it.
+  const clean = normalizeTemplateInductionStore(update.store);
+  let induction = JSON.stringify(clean) === JSON.stringify(update.store) ? update.store : clean;
   for (const format of update.induced) {
-    if (format.status !== 'induced') continue;
+    if (format.status !== 'induced' || induction.no.includes(format.id)) continue;
     if (templates.some((row) => row.id === format.id)) { if (!templates.some((row) => row.id === format.id && row.status === 'induced')) induction = unlink(induction, format.id); continue; }
     if (templates.length >= PRIVATE_ALERT_FORMAT_MAX_TEMPLATES) {
       const oldest = templates.filter((row) => row.status === 'induced').sort((a, b) => a.updatedAt - b.updatedAt)[0];
@@ -342,4 +368,37 @@ export function applyTemplateInductionUpdate<T extends { privateAlertFormats?: P
     return { privateAlertFormats: state.privateAlertFormats, templateInduction: induction } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
   }
   return { privateAlertFormats: formats, templateInduction: induction } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
+}
+
+/**
+ * The person un-learned these formats (undo, deletion or correction of a row
+ * they added, or "Forget"): block every template linked to them, remember
+ * the ids, and remove the induced formats of those templates too (a taught
+ * and an induced format of one layout may both read it).
+ */
+export function forgetLearnedFormats<T extends { privateAlertFormats?: PrivateAlertFormatStore; templateInduction?: TemplateInductionStore }>(
+  state: T, ids: ReadonlySet<string>): Pick<T, 'privateAlertFormats' | 'templateInduction'> {
+  const before = normalizeTemplateInductionStore(state.templateInduction);
+  if (!ids.size) return { privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
+  const after = blockInducedTemplates(before, ids);
+  const linked = new Set(before.clusters.filter((c) => (c.fmt && ids.has(c.fmt)) || (c.tf && ids.has(c.tf))).flatMap((c) => (c.fmt ? [c.fmt] : [])));
+  const current = state.privateAlertFormats;
+  const removed = current?.templates.filter((row) => ids.has(row.id) || (linked.has(row.id) && row.status === 'induced')) ?? [];
+  return {
+    privateAlertFormats: current && removed.length ? { version: 1, templates: current.templates.filter((row) => !removed.includes(row)) } : current,
+    templateInduction: after,
+  } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
+}
+
+/** The person taught a format from this message: link it to the message's template. */
+export async function linkTaughtTemplateInduction(message: Pick<InductionMessage, 'source' | 'sender'>, formatId: string,
+  options: { currency?: string | null; privateFormats?: PrivateFormatRuntime } = {}): Promise<void> {
+  const run = generation;
+  if (!active) return;
+  const keyed = await (options.privateFormats ?? deviceFormats).inductionDigest(false);
+  if (!keyed || run !== generation || !active) return;
+  const next = linkTaughtFormat(active, message, formatId, keyed, options);
+  if (next === active) return;
+  active = next;
+  await persister()?.({ store: next, induced: [], retired: [] });
 }

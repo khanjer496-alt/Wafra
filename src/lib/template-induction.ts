@@ -40,7 +40,7 @@ import { currencyMinorUnits } from '@/lib/currency-metadata';
  */
 
 /** Chain proofs (plus rule/person labels) before a template auto-adds; see docs/design/template-induction.md. */
-export const INDUCTION_PROOFS_REQUIRED = 3;
+export const INDUCTION_PROOFS_REQUIRED = 2;
 const MAX_CLUSTERS = 96;
 const MAX_CHAINS = 64;
 const MAX_SENDERS = 64;
@@ -70,6 +70,8 @@ export interface InductionCluster {
   blocked: boolean;
   /** The induced private format made from this template, if any. */
   fmt: string | null;
+  /** The format the person taught from a message of this template, if any. */
+  tf: string | null;
   at: number;
 }
 /** A chain hypothesis: amount slot i, sign g, balance slot j, previous message's balance slot k. */
@@ -87,6 +89,8 @@ export interface TemplateInductionStore {
   clusters: InductionCluster[];
   chains: InductionChain[];
   senders: InductionSender[];
+  /** Format ids the person un-learned (undo, correction, forget): never induced again. */
+  no: string[];
 }
 
 export interface InductionMessage {
@@ -118,7 +122,8 @@ export interface InductionReading {
 /** Result of linking one message to its account's previous message. */
 export type InductionLink = { kind: 'closes'; candidates: { slot: number; sign: -1 | 1 }[] } | { kind: 'flat' } | { kind: 'gap' } | { kind: 'none' };
 
-export const emptyTemplateInductionStore = (): TemplateInductionStore => ({ version: 1, clusters: [], chains: [], senders: [] });
+export const emptyTemplateInductionStore = (): TemplateInductionStore => ({ version: 1, clusters: [], chains: [], senders: [], no: [] });
+const MAX_FORGOTTEN = 128;
 
 /* ── tokens ──────────────────────────────────────────────────────────── */
 
@@ -198,6 +203,7 @@ const clone = (store: TemplateInductionStore): TemplateInductionStore => ({
   clusters: store.clusters.map((c) => ({ ...c, tok: [...c.tok], ev: c.ev.map((e) => ({ ...e })), lab: c.lab.map((l) => ({ ...l })) })),
   chains: store.chains.map((c) => ({ ...c, last: c.last ? { ...c.last, v: [...c.last.v], hyp: c.last.hyp.map((h) => ({ ...h })) } : null })),
   senders: store.senders.map((s) => ({ ...s })),
+  no: [...store.no],
 });
 
 const senderKey = (sender: string | null): string => {
@@ -294,7 +300,7 @@ function observeInto(next: TemplateInductionStore, message: InductionMessage, di
     const id = digest('cluster', `${snd}\u0001${parsed.skeleton.join('.')}`).slice(0, 24);
     if (next.clusters.some((c) => c.id === id)) return { clusterId: null, link: { kind: 'none' } };
     const cluster: InductionCluster = { id, snd, tok: parsed.skeleton, slots: parsed.values.length, ev: [], lab: [],
-      flat: 0, blocked: false, fmt: null, at };
+      flat: 0, blocked: false, fmt: null, tf: null, at };
     next.clusters.push(cluster);
     hit = { cluster, gap: [0, 0] };
   }
@@ -517,7 +523,9 @@ export function solveTemplateInduction(store: TemplateInductionStore, required =
     const isAnchored = anchored.has(comp);
     const raw = value.get(node)! * (isAnchored ? 1 : flip.get(comp)!);
     const direction = raw < 0 ? 'debit' : 'credit';
-    out.set(cluster.id, verdict(isAnchored && proofs >= required ? 'trusted' : 'prefill', direction, !isAnchored));
+    // Only balance proofs make a template trusted: rule or person labels
+    // anchor its direction but never stand in for the arithmetic.
+    out.set(cluster.id, verdict(isAnchored && chainProofs >= required ? 'trusted' : 'prefill', direction, !isAnchored));
   }
   return out;
 }
@@ -604,13 +612,32 @@ export function linkInducedFormat(store: TemplateInductionStore, clusterId: stri
 }
 
 /**
- * An undo, a deletion or a correction of a row an induced format added, or a
- * contradiction found later: that template never auto-adds again.
+ * An undo, a deletion or a correction of a row a learned format added (taught
+ * or induced), the person forgetting a format, or a contradiction found later:
+ * every template linked to those formats is blocked for good, and the ids
+ * are remembered so the same layout is never induced again.
  */
 export function blockInducedTemplates(store: TemplateInductionStore, formatIds: ReadonlySet<string>): TemplateInductionStore {
   const safe = normalizeTemplateInductionStore(store);
-  if (!safe.clusters.some((c) => c.fmt && formatIds.has(c.fmt))) return store;
-  return { ...safe, clusters: safe.clusters.map((c) => (c.fmt && formatIds.has(c.fmt) ? { ...c, blocked: true, fmt: null } : c)) };
+  const ids = [...formatIds].filter((id) => FORMAT_ID.test(id));
+  if (!ids.length) return store;
+  const hit = (c: InductionCluster) => (!!c.fmt && formatIds.has(c.fmt)) || (!!c.tf && formatIds.has(c.tf));
+  return { ...safe, clusters: safe.clusters.map((c) => (hit(c) ? { ...c, blocked: true, fmt: null } : c)),
+    no: [...new Set([...safe.no, ...ids])].slice(-MAX_FORGOTTEN) };
+}
+
+/** The person taught a format from this message: remember it on the message's template. */
+export function linkTaughtFormat(store: TemplateInductionStore, message: Pick<InductionMessage, 'source' | 'sender'>,
+  formatId: string, digest: InductionDigest, options: { currency?: string | null } = {}): TemplateInductionStore {
+  try {
+    if (!FORMAT_ID.test(formatId)) return store;
+    const parsed = parse(message.source, options.currency ?? null, digest);
+    if (!parsed) return store;
+    const safe = normalizeTemplateInductionStore(store);
+    const hit = findCluster(safe, digest('sender', senderKey(message.sender)).slice(0, 24), parsed.skeleton);
+    if (!hit || hit.cluster.tf === formatId) return store;
+    return { ...safe, clusters: safe.clusters.map((c) => (c.id === hit.cluster.id ? { ...c, tf: formatId } : c)) };
+  } catch { return store; }
 }
 
 /* ── validation ──────────────────────────────────────────────────────── */
@@ -625,10 +652,11 @@ const epoch = (value: unknown): value is number => typeof value === 'number' && 
 const has = (row: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(row).length === keys.length && keys.every((key) => Object.hasOwn(row, key));
 const MONEY_VALUE = /^[A-Z]{3}:[1-9]\d{0,15}$/u;
+const FORMAT_ID = /^pf_[a-f0-9]{64}$/u;
 
 function readCluster(value: unknown): InductionCluster | null {
-  if (!plain(value) || !has(value, ['id', 'snd', 'tok', 'slots', 'ev', 'lab', 'flat', 'blocked', 'fmt', 'at'])) return null;
-  const { id, snd, tok, slots, ev, lab, flat, blocked, fmt, at } = value;
+  if (!plain(value) || !has(value, ['id', 'snd', 'tok', 'slots', 'ev', 'lab', 'flat', 'blocked', 'fmt', 'tf', 'at'])) return null;
+  const { id, snd, tok, slots, ev, lab, flat, blocked, fmt, tf, at } = value;
   if (typeof id !== 'string' || !DIGEST.test(id) || typeof snd !== 'string' || !DIGEST.test(snd)) return null;
   if (!Array.isArray(tok) || tok.length < 2 || tok.length > MAX_TEMPLATE_TOKENS + 1 || !tok.every((t) => typeof t === 'string' && SLOT_TOKEN.test(t))) return null;
   if (tok.filter((t) => t === 'G').length > 1 || !count(slots) || slots < 1 || slots !== tok.filter((t) => t === '$').length) return null;
@@ -645,8 +673,9 @@ function readCluster(value: unknown): InductionCluster | null {
     if (![row.d, row.c, row.sd, row.sc].every(count)) return null;
     labels.push({ s: row.s, d: row.d as number, c: row.c as number, sd: row.sd as number, sc: row.sc as number });
   }
-  if (!count(flat) || typeof blocked !== 'boolean' || (fmt !== null && (typeof fmt !== 'string' || !/^pf_[a-f0-9]{64}$/u.test(fmt))) || !epoch(at)) return null;
-  return { id, snd, tok: [...tok] as string[], slots, ev: evidence, lab: labels, flat, blocked, fmt: fmt as string | null, at };
+  if (!count(flat) || typeof blocked !== 'boolean' || (fmt !== null && (typeof fmt !== 'string' || !FORMAT_ID.test(fmt))) || !epoch(at)) return null;
+  if (tf !== null && (typeof tf !== 'string' || !FORMAT_ID.test(tf))) return null;
+  return { id, snd, tok: [...tok] as string[], slots, ev: evidence, lab: labels, flat, blocked, fmt: fmt as string | null, tf: tf as string | null, at };
 }
 
 function readChain(value: unknown): InductionChain | null {
@@ -688,6 +717,7 @@ export function normalizeTemplateInductionStore(value: unknown): TemplateInducti
       if (plain(raw) && has(raw, ['id', 'seen']) && typeof raw.id === 'string' && DIGEST.test(raw.id) && epoch(raw.seen) &&
         !senders.some((s) => s.id === raw.id)) senders.push({ id: raw.id, seen: raw.seen });
     }
-    return { version: 1, clusters, chains, senders };
+    const no = Array.isArray(value.no) ? [...new Set(value.no.filter((id): id is string => typeof id === 'string' && FORMAT_ID.test(id)))].slice(-MAX_FORGOTTEN) : [];
+    return { version: 1, clusters, chains, senders, no };
   } catch { return emptyTemplateInductionStore(); }
 }

@@ -122,6 +122,9 @@ const label = (m) => ({ ...m, label: { amountMinor: String(m.truth.amt), currenc
   const sal = verdictOf(anchored, { source: salary(450000, 1), sender: 'PKOBP' });
   ok('the anchor reaches the salary template through the shared account (credit, not guessed)',
     sal && sal.verdict.direction === 'credit' && !sal.verdict.guessed, JSON.stringify(sal && sal.verdict));
+  const labelsOnly = observeAll([0, 1, 2, 3].map((n) => ({ source: `PKO: Płatność ${pln(1000 + n)} PLN w ${shops[n]}.`, sender: 'PKOBP',
+    observedAt: T0 + n * hour, label: { amountMinor: String(1000 + n), currency: 'PLN', direction: 'debit' } })));
+  ok('rule or person labels alone (no balance) are never trusted', labelsOnly.clusters.every((c) => ti.solveTemplateInduction(labelsOnly).get(c.id).state !== 'trusted'));
   ok(`K is ${ti.INDUCTION_PROOFS_REQUIRED}: fewer proofs are only a pre-fill`,
     ti.solveTemplateInduction(anchored, 99).get(trusted.clusterId).state === 'prefill');
   // A card that prints its running total: purchases make it rise.
@@ -276,6 +279,7 @@ suites.push((async () => {
     label: i === 1 ? { amountMinor: String(m.truth.amt), currency: 'PLN', direction: 'debit' } : null }));
   const { readings } = await pass1.finish();
   const induced = updates.flatMap((u) => u.induced);
+  const pass1Store = updates.at(-1).store;
   ok('a pass that proves a template makes one induced format, linked to it', induced.length === 1 && induced[0].status === 'induced' &&
     updates.at(-1).store.clusters.some((c) => c.fmt === induced[0].id), JSON.stringify(updates.map((u) => u.induced.length)));
   ok('the pass\'s own messages are offered (trusted readings), never added', readings[8] && readings[8].verdict.state === 'trusted' &&
@@ -329,6 +333,45 @@ suites.push((async () => {
     { store: ti.emptyTemplateInductionStore(), induced: [], retired: [taught.id] });
   ok('a retirement names only induced formats; a taught one with the same id stays',
     kept.privateAlertFormats.templates.length === 1 && kept.privateAlertFormats.templates[0].status === 'taught');
+  // The format's own sample, and anything older, is never automatic.
+  const sample = await device.read(messages[8].source, 'PKOBP', messages[8].observedAt, context);
+  ok('the message a format was learned from is offered, not auto-added', !!sample && sample.autoAdd === false);
+  // Several messages of one account in one pass: the chain head is stale for all but the first.
+  runtimeModule.activateTemplateInduction(pass1Store);
+  const multi = runtimeModule.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
+  const lastBal2 = 500000 - messages.slice(0, 9).reduce((s, x) => s + x.truth.amt, 0);
+  const firstNew = { source: purchase(1111, lastBal2 - 1111, 1), observedAt: messages[8].observedAt + hour };
+  const secondNew = { source: purchase(7777, lastBal2 - 1111 + 7777, 2), observedAt: messages[8].observedAt + 2 * hour };
+  ok('in a pass that reads two new messages, the one whose balance cannot close against its true predecessor is not posted',
+    !(await multi.vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, true)) && await multi.vetoes(secondNew.source, 'PKOBP', secondNew.observedAt, true));
+  ok('an induced match fails closed when the evidence cannot be read',
+    await runtimeModule.createTemplateInductionSession({ enabled: false, privateFormats }).vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, true) &&
+      !(await runtimeModule.createTemplateInductionSession({ enabled: false, privateFormats }).vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, false)));
+  // Undo of a row the person's taught format added: an induced format of the same layout never returns.
+  const id = induced[0].id;
+  const forgot = runtimeModule.forgetLearnedFormats({ privateAlertFormats: stored, templateInduction: pass1Store }, new Set([id]));
+  ok('un-learning a format removes it, blocks its template and remembers its id',
+    !forgot.privateAlertFormats.templates.some((row) => row.id === id) && forgot.templateInduction.no.includes(id) &&
+      forgot.templateInduction.clusters.some((c) => c.blocked));
+  const again = runtimeModule.applyTemplateInductionUpdate({ privateAlertFormats: forgot.privateAlertFormats, templateInduction: forgot.templateInduction },
+    { store: forgot.templateInduction, induced: [induced[0]], retired: [] });
+  ok('a forgotten layout is never induced again, even with the same id', !again.privateAlertFormats.templates.some((row) => row.id === id));
+  const twin = { ...induced[0], id: `pf_${'b'.repeat(64)}` };
+  const linkedStore = { ...pass1Store, clusters: pass1Store.clusters.map((c) => (c.fmt ? { ...c, fmt: twin.id, tf: id } : c)) };
+  const twinForgot = runtimeModule.forgetLearnedFormats({ privateAlertFormats: { version: 1, templates: [{ ...induced[0], status: 'taught' }, twin] },
+    templateInduction: linkedStore }, new Set([id]));
+  ok('undoing a taught row also removes the induced format of the same template', twinForgot.privateAlertFormats.templates.length === 0);
+  // Persister ownership: a closed-app wake hands back to the mounted store.
+  const calls = [];
+  const storeRelease = runtimeModule.setTemplateInductionPersister(() => { calls.push('store'); });
+  const wakeRelease = runtimeModule.setTemplateInductionPersister(() => { calls.push('wake'); });
+  wakeRelease();
+  runtimeModule.activateTemplateInduction(ti.emptyTemplateInductionStore());
+  const s9 = runtimeModule.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
+  s9.note({ source: messages[0].source, sender: 'PKOBP', observedAt: messages[0].observedAt });
+  await s9.finish();
+  ok('releasing a wake\'s persister restores the store\'s', calls.join(',') === 'store', calls.join(','));
+  storeRelease();
   release();
   runtimeModule.setTemplateInductionPersister(null);
   // Private format agreement and the empty-hit regression.
@@ -349,9 +392,13 @@ suites.push((async () => {
     (capture.match(/noteInduction\(/g) ?? []).length >= 3 && /await inductionSession\.finish\(\)/.test(capture) &&
       capture.indexOf('inductionSession.finish()') > capture.lastIndexOf('noteInduction(source, sender, n.ts'));
   ok('every learned auto-add on every path passes the balance veto',
-    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts\)\) return null;/.test(capture) &&
-      /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt\)/.test(history) &&
-      /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt\)/.test(local));
+    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced\)\) return null;/.test(capture) &&
+      /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true\)/.test(history) &&
+      /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true\)/.test(local));
+  ok('"Add all" keeps what the person chose on the card on screen',
+    /item\.id === possibleItem\.id && possibleAnswer \? possibleAnswer : provenBatch\.confirmations\.get\(item\.id\)/.test(read('src/app/review-alerts.tsx')));
+  ok('forgetting a format on the Teach screen forgets its layout too, and teaching links it',
+    /forgetLearnedFormats\(authoritativeState\.current, new Set\(\[id\]\)\)/.test(store) && /await linkTaughtTemplateInduction\(/.test(store));
   ok('induction never posts by itself: no ledger row is built in the induction modules',
     !/\bprivateAlertFormatPosting\(|importBatch\(|amountFils/.test(runtimeSource) && !/amountFils/.test(read('src/lib/template-induction.ts')));
   ok('parser-version repair passes never learn', /enabled: !options\.historyRepair/.test(capture));

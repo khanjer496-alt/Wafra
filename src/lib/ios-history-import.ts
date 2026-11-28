@@ -341,7 +341,7 @@ export async function loadIosHistorySession(input: {
             ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
             : null;
           // Balances that contradict this template keep it in Review.
-          if (posting && await induction.vetoes(record.text, sender || null, observedAt)) posting = null;
+          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true)) posting = null;
           requireActive();
           if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
             const { raw: _raw, ...structured } = posting;

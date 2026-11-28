@@ -505,7 +505,7 @@ async function possibleOutcome(
     if (cancelled?.()) return baseline;
     let posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
     // Balances that contradict this template keep it in Review.
-    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt)) posting = null;
+    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true)) posting = null;
     if (cancelled?.()) return baseline;
     if (posting) {
       const { raw: _raw, learnedFormatId, ...structured } = posting;

@@ -506,7 +506,8 @@ export default function ReviewAlertsScreen() {
     let added = 0;
     try {
       for (const item of batchItems) {
-        const confirmation = provenBatch.confirmations.get(item.id);
+        // The card on screen keeps whatever the person chose on it.
+        const confirmation = item.id === possibleItem.id && possibleAnswer ? possibleAnswer : provenBatch.confirmations.get(item.id);
         if (!confirmation) continue;
         const outcome = await confirmPossibleReview(item.id, confirmation);
         if (outcome === 'added' || outcome === 'learned') added += 1;

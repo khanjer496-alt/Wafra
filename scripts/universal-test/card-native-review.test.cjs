@@ -78,12 +78,15 @@ function undoReducer() {
   const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
   assert.ok(declaration, 'the production reducer owns best-effort Undo');
   // The reducer's un-learn helper for rows a taught format added ("teach once").
-  const unlearn = source.statements.find(node => ts.isVariableStatement(node) &&
-    node.declarationList.declarations.some(d => d.name.getText(source) === 'unlearnFormatsOf'));
-  const output = ts.transpileModule(`${unlearn ? unlearn.getText(source) : ''}\n${declaration.getText(source)}`, {
+  // ...and its balance-proven twin (template induction), whose evidence this
+  // card-payment contract does not exercise: the identity stand-in keeps both stores.
+  const helpers = ['unlearnFormatsOf', 'unlearnInductionOf'].map((name) => source.statements.find(node => ts.isVariableStatement(node) &&
+    node.declarationList.declarations.some(d => d.name.getText(source) === name))).filter(Boolean);
+  const output = ts.transpileModule(`${helpers.map((node) => node.getText(source)).join('\n')}\n${declaration.getText(source)}`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
-  return Function('tombstonesForRemoved', `${output}\nreturn reduceState;`)(undoPolicy.tombstonesForRemoved);
+  const forgetLearnedFormats = (state) => ({ privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction });
+  return Function('tombstonesForRemoved', 'forgetLearnedFormats', `${output}\nreturn reduceState;`)(undoPolicy.tombstonesForRemoved, forgetLearnedFormats);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {

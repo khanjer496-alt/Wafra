@@ -66,8 +66,11 @@ type PrivateAlertFormatMatch = { kind: 'none' } |
 type PrivateAlertGrounding = 'principal' | 'arithmetic';
 const groundingOf = (template: Pick<PrivateAlertFormat, 'status'>): PrivateAlertGrounding =>
   template.status === 'induced' ? 'arithmetic' : 'principal';
-/** An induced format never reads a message older than itself as automatic: past messages are offered in Review. */
-const INDUCED_CLOCK_SKEW_MS = 60_000;
+/*
+ * An induced format is made "as of" the newest message that proved it (a
+ * message clock, not the phone's): only a strictly later message is
+ * automatic. Past messages, that one included, are offered in Review.
+ */
 type PrivateAlertLearnResult = { ok: true; template: PrivateAlertFormat } | { ok: false; reason: string };
 type PrivateAlertValidationResult = { ok: true; template: PrivateAlertFormat; fields: LearnedFields } | { ok: false; reason: string };
 export const PRIVATE_ALERT_FORMAT_MAX_TEMPLATES = 50;
@@ -305,7 +308,7 @@ export function matchPrivateAlertFormat(source: string, sender: string | null | 
       if (template.status === 'draft' && template.id !== includeDraftId) continue;
       const fields = matchOne(source, sender, template, key, safeOptions);
       if (fields) hits.push({ templateId: template.id, fields, autoAdd: template.status === 'taught' ||
-        (template.status === 'induced' && safeOptions.now! >= template.createdAt - INDUCED_CLOCK_SKEW_MS), induced: template.status === 'induced' });
+        (template.status === 'induced' && safeOptions.now! > template.createdAt), induced: template.status === 'induced' });
     }
     // Multiple independently taught layouts are not an authority to choose,
     // unless they all read the same money the same way (a taught format and
@@ -317,7 +320,9 @@ export function matchPrivateAlertFormat(source: string, sender: string | null | 
       hit.fields.exponent === first.fields.exponent && hit.fields.direction === first.fields.direction);
     if (!agree || hits.length > 3) return none();
     const chosen = hits.find((hit) => hit.autoAdd && !hit.induced) ?? hits.find((hit) => hit.autoAdd) ?? hits.find((hit) => !hit.induced) ?? first;
-    return { kind: 'prefill', ...chosen };
+    // An agreeing induced format's balance proofs still say which figure
+    // is the amount (and make the posting fail closed like an induced one).
+    return { kind: 'prefill', ...chosen, induced: hits.some((hit) => hit.induced) };
   } catch { return none(); }
 }
 
