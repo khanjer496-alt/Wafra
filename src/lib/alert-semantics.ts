@@ -91,6 +91,8 @@ const PURCHASE = /(?:^|[:.]\s*)payment\s+(?:of\s+)?(?:[a-z]{3}|[$€£₹])\s*[\
  */
 const PAID_YOU = /\bpaid\s+you\b/giu;
 const NOT_A_PAYER = /\b(?:someone|somebody|anyone|anybody|a\s+friend|if|whether|when|whenever|once|unless|after|every\s+time|earn|get|has|have|had|did|does|do|not|never|hasn['’]t|haven['’]t|didn['’]t|who|that)\b/iu;
+const PEER_PAID_YOU_WORLD = /(?<![\p{L}\p{N}])(?:heeft|hebben)\s+(?:je|jou|u)\s+(?:[^.;\n]{0,40}?\s)?(?:betaald|overgemaakt)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:hat|haben)\s+(?:dir|ihnen)\s+(?:[^.;\n]{0,40}?\s)?(?:gesendet|überwiesen|bezahlt)(?![\p{L}\p{N}])/iu;
+const CONDITIONAL_SUBJECT = /(?<![\p{L}\p{N}])(?:als|indien|wenn|falls|ob|iemand|jemand)(?![\p{L}\p{N}])|\?/iu;
 const peerPaidYou = (text: string): boolean => [...text.matchAll(PAID_YOU)].some((match) => {
   const before = text.slice(0, match.index!);
   const start = Math.max(before.search(/[^.!?:\n]*$/u), 0);
@@ -120,6 +122,8 @@ const wordsOf = (...alternatives: string[]): RegExp =>
 const NUM = String.raw`(?:[^\s\d]{1,6}\s?)?\d[\d.,]*`;
 /** Clause characters: stops at sentence ends but not at a decimal point. */
 const GAP = String.raw`(?:[^.;\n]|\.\d)`;
+/** A figure printed straight after a heading: a sign, a symbol or ISO code, never a word ("bis 200"). */
+const HEAD_NUM = String.raw`[+-]?\s?(?:(?:[^\s\d\p{L}]{1,3}|eur|usd|gbp|chf|pln|try|kzt|rub)\s?)?[+-]?\d[\d.,]*`;
 const NOT_A_REQUEST = String.raw`(?!\s+(?:request|reminder|link|instructions?|plan|method|details?|limit|alert)\b)`;
 
 interface Tester { test(text: string): boolean }
@@ -168,9 +172,12 @@ interface AlertVocabulary {
 const P2P_RAIL = String.raw`(?=[^\n]{0,160}?(?<![\p{L}\p{N}])(?:spei|pix|nequi|daviplata|transfiya|bre-?b|bizum|yape|plin|sinpe|ted|transfer[eê]ncia|transferencia)(?![\p{L}\p{N}]))`;
 // A booked noun heading is only a completed charge when the same sentence also
 // names the reader's own card tail and carries no approval or hold wording.
-const CARD_TAIL = String.raw`(?:carte|tarjeta|cart[aã]o|card|t\.\s?(?:deb|cre)\p{L}*)\s*(?:[\p{L}]+\s+){0,3}?(?:(?:se\s+terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|ending(?:\s+in)?|no\.?)\s*)?[*xX•]*\s*\d{4}(?!\d)`;
-const NOT_HELD = String.raw`(?![^;\n]*(?:aprob|autoriz|aprov|approuv|approv|pre-?auto|r[ée]serv|hold|solicit))`;
-const BOOKED_CARD_NOUN = String.raw`paiement\s+par\s+carte\s*[*xX•]*\d{3,4}\s+d['’]un\s+montant\s+de\s+${NUM}${NOT_HELD}|(?:achat|paiement|retrait|cargo|consumo|retiro)\s+(?:de|por|d['’]un\s+montant\s+de)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`;
+const CARD_TAIL = String.raw`(?:carte|tarjeta|cart[aã]o|carta|card|karte|kart[aąęy]|κ[άα]ρτα|t\.\s?(?:deb|cre)\p{L}*)\s*(?:[\p{L}]+\s+){0,3}?(?:(?:se\s+terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|ending(?:\s+in)?|no\.?)\s*)?[*xX•]*\s*\d{4}(?!\d)`;
+const NOT_HELD = String.raw`(?![^;\n]*(?:aprob|autoriz|autoris|aprov|approuv|approv|pre-?auto|r[ée]serv|hold|solicit|vorgemerkt|in\s+attesa))`;
+const BOOKED_CARD_NOUN = String.raw`paiement\s+par\s+carte\s*[*xX•]*\d{3,4}\s+d['’]un\s+montant\s+de\s+${NUM}${NOT_HELD}|(?:achat|paiement|retrait|cargo|consumo|retiro|pagamento|prelievo|addebito)(?:\s+(?:cb|dab|gab|atm|bancomat|con\s+carta))?\s+(?:de|por|di|d['’]un\s+montant\s+de)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}|(?:αγορ[άα]|αν[άα]ληψη)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`;
+// The same booked headings without the card tail, but closed by the
+// completion verb or the merchant preposition the bank prints after them.
+const BOOKED_PAYEE_NOUN = String.raw`(?:paiement|achat)\s+(?:cb|par\s+carte|carte)\s+de\s+${NUM}${NOT_HELD}${GAP}{0,80}?\bchez\b|retrait\s+(?:dab|gab|cb|esp[eè]ces|au\s+distributeur)\s+de\s+${NUM}${NOT_HELD}|prelievo(?:\s+(?:atm|bancomat|contanti))?\s+(?:di|da)\s+${NUM}${GAP}{0,80}?\b(?:effettuat[oa]|eseguit[oa])|(?:betaling|overboeking|pinbetaling|pasbetaling)\s+van\s+${NUM}${GAP}{0,80}?\b(?:is\s+gelukt|is\s+geslaagd|is\s+voltooid|is\s+uitgevoerd)|(?:p[łl]atno[śs][ćc]|transakcja|wyp[łl]ata)${GAP}{0,140}?zosta[łl]a\s+(?:zrealizowana|wykonana)`;
 const WORLD_DEBIT = wordsOf(
   BOOKED_CARD_NOUN,
   // English: contractions, a booked noun before the amount, "A $X transaction
@@ -211,7 +218,7 @@ const WORLD_DEBIT = wordsOf(
   String.raw`(?:pago|transferencia|retiro|compra)\s+(?:de\s+\p{L}+\s+)?(?:por|de)\s+${NUM}${GAP}{0,60}?\b(?:realizad[oa]|exitos[oa]|aplicad[oa])`,
   String.raw`voc[eê]\s+(?:fez|realizou|efetuou)\s+(?:um|uma)\s+(?:compra|pagamento|transfer[eê]ncia|saque|pix)`,
   String.raw`(?:pagamento|transfer[eê]ncia)\s+(?:de\s+)?${NUM}${GAP}{0,60}?\b(?:realizad[oa]|efetuad[oa])`,
-  String.raw`giro\s+en\s+cajero(?:\s+autom[aá]tico)?\s+por\s+${NUM}`,
+  String.raw`(?:giro|retiro)\s+en\s+cajero(?:\s+autom[aá]tico)?\s+por\s+${NUM}`,
   String.raw`(?:retiro|saque)\s+(?:de\s+efectivo\s+)?(?:de|por)\s+${NUM}${GAP}{0,100}?(?:cajero|atm|caixa\s+eletr)`,
   String.raw`(?:compra|pagamento|saque|transfer[eê]ncia)\s+(?:de\s+|no\s+valor\s+de\s+)?${NUM}${GAP}{0,80}?(?:realizad[oa]|efetuad[oa]|conclu[ií]d[oa])`,
   String.raw`d[eé]bito\s+de\s+(?:tarifa|taxa|anuidade|mensalidade|pacote)`,
@@ -244,6 +251,36 @@ const WORLD_DEBIT = wordsOf(
   String.raw`تم\s+(?:تحويل|إرسال|ارسال)\s+مبلغ${GAP}{0,60}?(?:إلى|الى)\s+(?:الرقم|رقم)\s*\d${GAP}{0,60}?بنجاح`,
   // Card ledger line: "Debit Card 5678 txn RM128.40 at AEON ...".
   String.raw`card\s+(?:no\.?\s*)?[xX*•]*\d{3,}\s+(?:txn|transaction)\s+${NUM}${GAP}{0,50}?\bat\b`,
+  BOOKED_PAYEE_NOUN,
+  // A card alert reports the transaction that crossed the person's alert
+  // threshold: "A $54.12 debit card transaction to SHOP … exceeded your $0.00 set alert".
+  String.raw`an?\s+${NUM}\s+(?:(?:debit|credit)\s+card\s+|card\s+|online\s+)?(?:transaction|purchase|charge)\s+(?:to|at|with)\b${GAP}{0,100}?\bexceeded\s+(?:your|the)\b`,
+  // German with the reader as subject: "Du hast 12,49 € bei REWE bezahlt",
+  // "Sie haben eine Zahlung über 34,90 € an Zalando SE gesendet". A booked
+  // heading directly followed by its money ("Lastschrift: -59,99 €",
+  // "Kartenzahlung 23,45 EUR", "Bargeldauszahlung 200,00 EUR").
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?(?:bezahlt|gezahlt|gesendet|überwiesen|abgehoben)`,
+  String.raw`(?:kartenzahlung|bargeld(?:auszahlung|abhebung)|lastschrift)\s*(?::|über|von)?\s*${HEAD_NUM}`,
+  // Spanish card purchase accepted on the reader's own card tail.
+  String.raw`compra\s+con\s+tarjeta\s+[*xX•]*\d{4}\s+(?:de|por)\s+${NUM}${GAP}{0,80}?\baceptada`,
+  String.raw`compra\s+(?:de|por)\s+${NUM}${GAP}{0,80}?${CARD_TAIL}${GAP}{0,40}?\baceptada`,
+  // Dutch "Je hebt € 9,99 betaald aan Spotify".
+  String.raw`(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\b(?:betaald|overgemaakt|gepind)`,
+  // A signed ledger line: "Nouvelle opération : -8,90 € NETFLIX.COM".
+  String.raw`(?:nouvelle\s+)?op[ée]ration\s*:?\s*-\s?${NUM}`,
+  // Turkish card receipt: "… MIGROS isyerinden 245,50 TL tutarinda islem yapilmistir".
+  String.raw`(?:tutar[ıi]nda\s+)?i[sş]lem\s+yap[ıi]lm[ıi][sş]t[ıi]r`,
+  // Russian and Kazakh pushes open with the booked noun and its money: "Покупка 4 590 ₸ в MAGNUM".
+  String.raw`(?<=(?:^|[\n:]\s*))(?:покупка|оплата|списание|снятие(?:\s+наличных)?)\s+${HEAD_NUM}`,
+  // Roman Urdu: "Aap ne Rs. 1,200 Ahmed Khan ko JazzCash se bhej diye hain".
+  String.raw`(?:aap|ap)\s+ne(?:[^.;\n]|\.(?=\s?\d)){0,100}?\bbhej\s+di(?:ye|e|a)`,
+  // Arabic wallets and InstaPay name the payee and close with بنجاح: "تم تحويل
+  // مبلغ 250 جنيه لرقم 010… بنجاح", "تم تحويل 600 جنيه إلى name@instapay بنجاح".
+  String.raw`تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?${NUM}(?:[^.;\n]|\.(?=\S)){0,40}?(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ)|ل(?:ل)?رقم)(?:[^.;\n]|\.(?=\S)){0,80}?بنجاح`,
+  // A minimal wallet push is the whole line "£4.35 at Pret A Manger": a
+  // two-decimal figure opening the line, then "at" and the name (the
+  // universal reader may already have blanked the name).
+  String.raw`(?<![^\n])\s*[£$€]\s?\d[\d,]*\.\d{2}\s+at(?:\s+[^\n]{0,60})?\s*(?=\n|$)`,
 );
 
 // ── Completed credits (money arrived in the account) ─────────────────────────
@@ -286,6 +323,24 @@ const WORLD_CREDIT = wordsOf(
   String.raw`(?:wusool|wasool|mausool)\s+hu(?:ay|e|a)`,
   // Arabic wallet: "تم استلام مبلغ 500.00 جنيه من رقم ... بنجاح" (received from a number, successfully).
   String.raw`تم\s+(?:استلام|استقبال)\s+مبلغ${GAP}{0,60}?بنجاح`,
+  // German: "Du hast 450,00 € von Max Mustermann erhalten", "Zahlungseingang:
+  // 3.215,40 EUR", "Gutschrift: …", "Eingehende Überweisung … +75,00 €".
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\berhalten`,
+  String.raw`(?:zahlungseingang|gutschrift|eingehende\s+(?:überweisung|zahlung))\s*(?::|über|von)?\s*${HEAD_NUM}`,
+  String.raw`(?:eingehende\s+(?:überweisung|zahlung)|gutschrift)\s+(?:von|auf)${GAP}{0,60}?:\s*${HEAD_NUM}`,
+  // Spanish salary/pension credit, Italian and Dutch credit headings.
+  String.raw`abono\s+de\s+(?:n[óo]mina|pensi[óo]n|transferencia)\s+(?:de|por)\s+${NUM}`,
+  String.raw`accredito\s+(?:di\s+)?${HEAD_NUM}`,
+  String.raw`bijschrijving\s+(?:van\s+)?${HEAD_NUM}`,
+  String.raw`(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\bontvangen`,
+  // Polish: "Otrzymałeś przelew BLIK …", "Wpłynął przelew …".
+  String.raw`otrzyma[łl](?:e[śs]|a[śs])?\s+(?:przelew\p{L}*|wp[łl]at\p{L}*|p[łl]atno[śs][ćc]|pieni[ąa]dze)`,
+  String.raw`wp[łl]yn[ąę][łl]\p{L}*\s+(?:przelew\p{L}*|wp[łl]at\p{L}*)`,
+  // Russian/Kazakh: "Перевод 15 000 ₸ от Айгерим С. зачислен", "Зачисление 5 000 ₸".
+  String.raw`(?<=(?:^|[\n:]\s*))(?:зачисление|поступление|пополнение)\s+${HEAD_NUM}`,
+  String.raw`перевод[^;\n]{0,80}?(?<!\p{L})зачислен[оа]?`,
+  // Arabic: "تم إضافة مبلغ 18,500.00 جنيه إلى حسابكم".
+  String.raw`تم\s+(?:إضافة|اضافة)\s+(?:مبلغ\s+)?${NUM}${GAP}{0,60}?(?:إلى|الى|في)\s+حساب`,
 );
 
 // Scripts written without word spaces cannot use word boundaries. Each shape
@@ -358,6 +413,16 @@ const WORLD_PURCHASE = wordsOf(
   String.raw`al[ıi][sş]veri[sş]|harcama|[oö]deme\s+yapt[ıi]n`,
   String.raw`kamu\s+udah\s+bayar|(?:kamu|anda)\s+(?:udah|sudah|telah)\s+(?:bayar|membayar|membeli)|telah\s+dibayarkan`,
   String.raw`umelipa|umenunua`,
+  BOOKED_PAYEE_NOUN,
+  // A card alert reports the transaction that crossed the person's alert
+  // threshold: "A $54.12 debit card transaction to SHOP … exceeded your $0.00 set alert".
+  String.raw`an?\s+${NUM}\s+(?:(?:debit|credit)\s+card\s+|card\s+|online\s+)?(?:transaction|purchase|charge)\s+(?:to|at|with)\b${GAP}{0,100}?\bexceeded\s+(?:your|the)\b`,
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\bbei\b${GAP}{0,60}?(?:bezahlt|gezahlt)|kartenzahlung\s*(?::|über|von)?\s*${HEAD_NUM}`,
+  String.raw`compra\s+con\s+tarjeta\s+[*xX•]*\d{4}\s+(?:de|por)\s+${NUM}|hai\s+pagato|(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\b(?:betaald|gepind)`,
+  String.raw`i[sş]yerinden|i[sş]yerinde|(?<=(?:^|[\n:]\s*))(?:покупка|оплата)\s+${HEAD_NUM}`,
+  String.raw`(?<![^\n])\s*[£$€]\s?\d[\d,]*\.\d{2}\s+at(?:\s+[^\n]{0,60})?\s*(?=\n|$)`,
+  String.raw`(?:pagamento|addebito)\s+(?:di|da)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}|αγορ[άα]\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`,
+  String.raw`(?:nouvelle\s+)?op[ée]ration\s*:?\s*-\s?${NUM}`,
 );
 const WORLD_CASH = wordsOf(
   String.raw`(?:retrait|retiro)\s+(?:de|por)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`,
@@ -370,6 +435,7 @@ const WORLD_CASH = wordsOf(
   String.raw`giro\s+en\s+cajero|cajero\s+autom[aá]tico|caixa\s+eletr[oô]nico`,
   String.raw`tarik\s+tunai|penarikan\s+tunai`,
   String.raw`para\s+[cç]ekme|[cç]ekilmi[sş]tir`,
+  String.raw`bargeld(?:auszahlung|abhebung)|retrait\s+(?:dab|gab|esp[eè]ces|au\s+distributeur)|prelievo|wyp[łl]ata\s+z\s+bankomatu|bankomat\p{L}*|αν[άα]ληψη|снятие(?:\s+наличных)?|الصراف\s+(?:الآلي|الالي)`,
 );
 const WORLD_FEE = wordsOf(
   String.raw`d[eé]bito\s+de\s+(?:tarifa|taxa|anuidade|mensalidade|pacote)`,
@@ -402,7 +468,13 @@ const WORLD_TRANSFER = wordsOf(
   String.raw`vous\s+avez\s+(?:envoyé|reçu)|virement\s+(?:reçu|émis|effectué)`,
   String.raw`hai\s+(?:inviato|ricevuto)|u\s+heeft\s+(?:overgemaakt|ontvangen)`,
   String.raw`(?:umetuma|umepokea)`,
-  String.raw`(?:havale|eft|fast)\s+(?:gelmi[sş]tir|g[oö]nderilmi[sş]tir|g[oö]nderildi|geldi)|eft\s+g[oö]nderilmi[sş]tir`,
+  String.raw`(?:havale|eft|fast)\s+(?:ile${GAP}{0,40}?\s)?(?:gelmi[sş]tir|g[oö]nderilmi[sş]tir|g[oö]nderildi|geldi)|eft\s+g[oö]nderilmi[sş]tir`,
+  String.raw`taraf[ıi]ndan${GAP}{0,60}?(?:g[oö]nderilmi[sş]tir|g[oö]nderildi|gelmi[sş]tir)`,
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\b(?:an|von)\b${GAP}{0,60}?(?:gesendet|überwiesen|erhalten)|zahlungseingang|eingehende\s+überweisung`,
+  String.raw`abono\s+de\s+(?:n[óo]mina|transferencia)|bijschrijving\s+(?:van\s+)?${HEAD_NUM}|(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\bontvangen`,
+  String.raw`otrzyma[łl](?:e[śs]|a[śs])?\s+przelew\p{L}*|wys[łl]a[łl](?:e[śs]|a[śs])?\s+przelew\p{L}*|wp[łl]yn[ąę][łl]\p{L}*\s+przelew\p{L}*`,
+  String.raw`перевод[^;\n]{0,80}?(?<!\p{L})зачислен[оа]?|(?<=(?:^|[\n:]\s*))(?:зачисление|поступление|пополнение)\s+${HEAD_NUM}`,
+  String.raw`(?:aap|ap)\s+ne(?:[^.;\n]|\.(?=\s?\d)){0,100}?\bbhej\s+di(?:ye|e|a)|تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?${NUM}(?:[^.;\n]|\.(?=\S)){0,40}?(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ)|ل(?:ل)?رقم)`,
   String.raw`(?:berhasil|telah)\s+(?:ditransfer|dikirim)|transfer\s+masuk|(?:kamu|anda)\s+(?:menerima|telah\s+menerima)`,
 );
 
@@ -421,7 +493,12 @@ const WORLD_FAILED = wordsOf(
   String.raw`rifiutat[oa]|annullat[oa]|stornat[oa]|non\s+riuscit[oa]`,
   String.raw`geweigerd|mislukt|geannuleerd|niet\s+gelukt`,
   String.raw`imeshindwa|haikufanikiwa|imekataliwa|haijakamilika`,
-  String.raw`yap[ıi]lamad[ıi]|ger[cç]ekle[sş]medi|reddedildi|iptal\s+(?:edildi|edilmi[sş])|ba[sş]ar[ıi]s[ıi]z`,
+  String.raw`yap[ıi]lamad[ıi]|ger[cç]ekle[sş]medi|reddedildi|iptal\s+(?:edildi|edilmi[sş])|ba[sş]ar[ıi]s[ıi]z|yetersiz\s+bakiye`,
+  String.raw`zur[uü]ckgegeben|zur[uü]ckgewiesen|r[uü]ckgabe|nicht\s+(?:ausgef[uü]hrt|erfolgreich|m[öo]glich)`,
+  String.raw`odrzucon\p{L}*|nieudan\p{L}*|anulowan\p{L}*|niezrealizowan\p{L}*|brak\s+(?:wystarczaj[ąa]cych\s+)?[śs]rodk[óo]w`,
+  String.raw`απορρ[ίι]φθηκε|ακυρ[ώω]θηκε|ανεπαρκ[έε]ς\s+υπ[όο]λοιπο|δεν\s+ολοκληρ[ώω]θηκε|απ[όο]ρριψη`,
+  String.raw`отклонен\p{L}*|отказ\p{L}*|недостаточно\s+средств|не\s+выполнен\p{L}*|отменен\p{L}*`,
+  String.raw`denegad[oa]|no\s+realizad[oa]|negat[oa]|non\s+(?:eseguit|autorizzat)\p{L}*|niet\s+(?:geslaagd|uitgevoerd)`,
   String.raw`gagal|tidak\s+berhasil|tidak\s+berjaya|ditolak|dibatalkan|belum\s+berhasil`,
   String.raw`kh[oô]ng\s+th[aà]nh\s+c[oô]ng|th[aấ]t\s+b[aạ]i|b[ịi]\s+t[ừu]\s+ch[ốo]i|[dđ][aãạ]\s+h[uủ]y`,
 );
@@ -433,12 +510,18 @@ const WORLD_FUTURE = wordsOf(
   String.raw`wordt\s+(?:afgeschreven|bijgeschreven)|gepland`,
   String.raw`itakatwa|itatolewa|itakuwa`,
   String.raw`[oö]denecek|yap[ıi]lacak|vadesi|son\s+[oö]deme`,
+  String.raw`werden${GAP}{0,60}?(?:abgebucht|belastet|eingezogen|gutgeschrieben)|(?:lastschrift|vorab)ank[uü]ndigung|erwartet|voraussichtlich`,
+  String.raw`previst[oa]|in\s+arrivo|pr[ée]vue?|attendue?|verwacht|esperad[oa]|ожида\p{L}*`,
+  String.raw`zostanie\s+(?:pobran|obci[ąa][żz]on|zaksi[ęe]gowan|zrealizowan)\p{L}*|zaplanowan\p{L}*`,
+  String.raw`θα\s+χρεωθε[ίι]|θα\s+πιστωθε[ίι]|προγραμματισμ[έε]ν\p{L}*`,
+  String.raw`будет\s+(?:списан|зачислен)\p{L}*|запланирован\p{L}*`,
   String.raw`akan\s+(?:didebet|dikenakan|dibayar|dikredit)|jatuh\s+tempo|jadwal`,
   String.raw`s[eẽ]\s+(?:được\s+)?(?:tr[uừ]|thanh\s+to[aá]n)|d[ựu]\s+ki[eế]n|l[eê]n\s+l[iị]ch`,
 );
 const WORLD_PENDING = wordsOf(
   String.raw`en\s+proceso|procesando|processando|por\s+confirmar|a\s+confirmar|aguardando|esperando`,
   String.raw`en\s+attente|en\s+cours|vorgemerkt|in\s+sospeso|gereserveerd|inasubiri|beklemede|menunggu|belum\s+diproses`,
+  String.raw`in\s+attesa|oczekuj[ąa]c\p{L}*|w\s+trakcie\s+realizacji|zablokowan\p{L}*|σε\s+εκκρεμ[όο]τητα|εκκρεμε[ίι]\p{L}*|в\s+обработке|ожида\p{L}*|заблокирован\p{L}*`,
 );
 const WORLD_REQUEST = wordsOf(
   // A request is not a transfer, and a "claim it" prompt is a lure, not a receipt.
@@ -447,16 +530,21 @@ const WORLD_REQUEST = wordsOf(
   String.raw`claim\s+(?:it|your|now|here)|click\s+(?:here|the\s+link|to)|tap\s+(?:here|the\s+link)`,
   String.raw`solicitud|solicitaste|solicit[oó]|te\s+pidi[oó]|solicita[cç][aã]o|solicitou|pediu`,
   String.raw`demande|anfrage|zahlungsaufforderung|richiesta|verzoek|ombi|talep|permintaan|meminta`,
+  String.raw`stuurt\s+je\s+een\s+tikkie|betaal\s+via\s+de\s+link|pro[śs]b[ayę]\s+o|запрос\p{L}*|α[ίι]τημα`,
 );
 const WORLD_AUTHENTICATION = wordsOf(
   String.raw`c[oó]digo\s+(?:de\s+)?(?:verificaci[oó]n|seguridad|acceso|autorizaci[oó]n|confirmaci[oó]n|seguran[cç]a|verifica[cç][aã]o)`,
   String.raw`clave\s+(?:din[aá]mica|temporal)`,
   String.raw`(?:c[oó]digo|clave|senha|nip)\s+(?:para|de)\s+(?:retiro|saque|compra|pago|confirmar|autorizar|validar|confirmaci[oó]n|autoriza[cç][aã]o)`,
   String.raw`(?:o\s+)?c[oó]digo\s+\d{4,8}\s+confirma`,
-  String.raw`kode\s+(?:otp|verifikasi|keamanan)|onay\s+kodu|do[gğ]rulama\s+kodu|[sş]ifre`,
+  String.raw`kode\s+(?:otp|verifikasi|keamanan)|onay\s+kod\p{L}*|do[gğ]rulama\s+kod\p{L}*|[sş]ifre`,
+  String.raw`kod\s+(?:sms|do\s+(?:potwierdzenia|autoryzacji)|autoryzacyjny|weryfikacyjny|jednorazowy)|has[łl]o\s+(?:sms|jednorazowe)`,
+  String.raw`κωδικ[όο]ς?|κωδικ[όο]\p{L}*`,
+  String.raw`код\s+(?:подтверждения|для|из\s+смс)|никому\s+не\s+(?:сообщайте|говорите|передавайте)|одноразов\p{L}*\s+парол\p{L}*`,
+  String.raw`sicherheitscode|tan\s*:|pushtan|code\s+(?:de\s+)?(?:confirmation|validation)|codice\s+(?:otp|di\s+conferma|per\s+autorizzare)|il\s+codice\s+per|verificatiecode`,
 );
 const WORLD_CONDITIONAL = new RegExp(
-  String.raw`^(?:[^.;\n]{0,60}?[:,]\s*)?(?:if|unless|whether|in\s+case|suppose|imagine|si|wenn|falls|indien|caso|jika|kalau|apabila|eğer)(?![\p{L}\p{N}])`, 'iu');
+  String.raw`^(?:[^.;\n]{0,60}?[:,]\s*)?(?:if|unless|whether|in\s+case|suppose|imagine|si|wenn|falls|indien|caso|jika|kalau|apabila|eğer|agar)(?![\p{L}\p{N}])`, 'iu');
 
 // A bare completion word with no direction (like English "successful").
 const WORLD_POSTED_ONLY = wordsOf(
@@ -590,7 +678,10 @@ const isClauseBoundary = (text: string, index: number): boolean => {
   const character = text[index];
   if (character === '\n' || character === '\r' || character === ';') return true;
   if (character !== '.' && character !== '!' && character !== '?') return false;
-  // A decimal/grouping point inside a money candidate is not a sentence end.
+  // A decimal/grouping point inside a money candidate is not a sentence end,
+  // nor is the full stop of a name's initial ("от Айгерим С. зачислен").
+  if (character === '.' && /(?:^|[\s(])\p{L}$/u.test(text.slice(Math.max(0, index - 2), index)) &&
+    /^\s\p{Ll}/u.test(text.slice(index + 1, index + 3))) return false;
   return !/\d/u.test(text[index - 1] ?? '') || !/\d/u.test(text[index + 1] ?? '');
 };
 
@@ -682,6 +773,9 @@ const moneyDirection = (
   if (accountCredit !== accountDebit) return accountCredit ? 'credit' : 'debit';
   // Who did the paying decides, not the bare verb: "NAME paid you" is money in.
   if (peerPaidYou(text)) return 'credit';
+  // The same in Dutch and German, where the paying verb trails the reader
+  // ("Sanne heeft je Tikkie van € 12,50 betaald", "Max hat dir 20 € gesendet").
+  if (vocab === WORLD_VOCAB && PEER_PAID_YOU_WORLD.test(text) && !CONDITIONAL_SUBJECT.test(text)) return 'credit';
   const credit = vocab.credit.test(text) || Boolean(findTerm(text, creditTerms));
   const debit = vocab.debit.test(text) || Boolean(findTerm(text, debitTerms));
   if (credit === debit) return 'unknown';
@@ -759,7 +853,8 @@ export const inspectMarketAlert = (
   else if (status === 'posted' && (transfer || vocab.transfer.test(classificationText))) family = 'transfer';
   else if (status === 'posted' && accountMovementDirection(classificationText) !== null) family = 'transfer';
   // "NAME paid you $X" is a person-to-person transfer in, not a purchase.
-  else if (status === 'posted' && peerPaidYou(classificationText)) family = 'transfer';
+  else if (status === 'posted' && (peerPaidYou(classificationText) ||
+    (vocab === WORLD_VOCAB && PEER_PAID_YOU_WORLD.test(classificationText)))) family = 'transfer';
   else if (vocab.purchase.test(classificationText) || findTerm(classificationText, pack.purchaseTerms ?? [])) family = 'purchase';
 
   const reasons = [

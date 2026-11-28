@@ -46,8 +46,8 @@ const PATHS = ['android-sms', 'ios-history'];
 // Ledger currency for public-real rows that carry no amount label.
 const COUNTRY_CURRENCY = { GB: 'GBP', US: 'USD', FR: 'EUR', ES: 'EUR', IN: 'INR', KE: 'KES', PH: 'PHP' };
 
-function loadSamples() {
-  const dir = path.join(ROOT, 'samples');
+function loadSamples(folder = 'samples') {
+  const dir = path.join(ROOT, folder);
   const rows = [];
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
     const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
@@ -243,8 +243,8 @@ function languageTable(results, { markdown }) {
   return lines.join('\n');
 }
 
-function gate(results) {
-  const floors = JSON.parse(fs.readFileSync(path.join(ROOT, 'floors.json'), 'utf8'));
+function gate(results, file = 'floors.json') {
+  const floors = JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
   const problems = [];
   for (const name of PATHS) {
     const byMarket = groupBy(results.filter((r) => r.path === name), 'market');
@@ -263,7 +263,11 @@ function gate(results) {
 if (require.main === module) {
   const args = process.argv.slice(2);
   const flag = (f) => args.includes(f);
-  const rows = [...loadSamples(), ...(flag('--no-public-real') ? [] : loadPublicReal())];
+  // --holdout reads holdout/: rows written before the grammar was tuned and
+  // never tuned on since, so they measure generalisation, not fit.
+  const holdout = flag('--holdout');
+  const rows = holdout ? loadSamples('holdout')
+    : [...loadSamples(), ...(flag('--no-public-real') ? [] : loadPublicReal())];
   const ids = rows.map((r) => r.id);
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
   if (dup.length) throw new Error(`duplicate ids: ${dup.join(', ')}`);
@@ -296,8 +300,9 @@ if (require.main === module) {
         floors[name][market] = { auto: t.auto, falseAuto: t.falseAuto, wrongMoney: t.wrongMoney };
       }
     }
-    fs.writeFileSync(path.join(ROOT, 'floors.json'), JSON.stringify(floors, null, 2) + '\n');
-    console.log('floors.json written');
+    const file = holdout ? 'holdout-floors.json' : 'floors.json';
+    fs.writeFileSync(path.join(ROOT, file), JSON.stringify(floors, null, 2) + '\n');
+    console.log(`${file} written`);
   } else {
     const markdown = flag('--markdown');
     console.log(`${rows.length} labelled rows (${rows.filter((r) => r.expect.tx).length} transactions, ${rows.filter((r) => !r.expect.tx).length} non-transactions)`);
@@ -323,7 +328,7 @@ if (require.main === module) {
     }).join(', '));
   }
   if (flag('--gate')) {
-    const problems = gate(results);
+    const problems = gate(results, holdout ? 'holdout-floors.json' : 'floors.json');
     for (const p of problems) console.error(`✗ ${p}`);
     if (!problems.length) console.error('✓ no market regressed below floors.json');
     process.exitCode = problems.length ? 1 : 0;
