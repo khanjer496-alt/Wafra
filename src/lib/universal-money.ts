@@ -335,8 +335,10 @@ function ownCandidates(
     // it and only "at" and a name follow. Any longer text is a different shape.
     const [ownLine, ...otherLines] = text.slice(candidate.span.end).split('\n');
     if (!label && index === 0 && /^\s*$/u.test(text.slice(0, candidate.span.start)) &&
-        /^[ \t]+at[ \t]+\p{L}[^\n]{0,60}$/u.test(ownLine) && otherLines.filter((line) => line.trim()).length <= 1 &&
-        otherLines.every((line) => /^[\s\p{Extended_Pictographic}\p{S}\uFE0F\u200D]*[\p{L}&' -]{0,24}$/u.test(line))) {
+        // A name is capitalised ("at Pret", never "at risk"); a category line opens with its emoji.
+        /^[ \t]+at[ \t]+\p{Lu}[^\n]{0,60}$/u.test(ownLine) && otherLines.filter((line) => line.trim()).length <= 1 &&
+        otherLines.every((line) => !line.trim() ||
+          /^\s*[\p{Extended_Pictographic}\p{S}][\s\uFE0F\u200D]*[\p{L}&' -]{0,24}$/u.test(line))) {
       role = 'transaction';
     }
     let labelStart = preceding ? prefixStart + preceding.start : null;

@@ -767,7 +767,6 @@ for (const [label, market, text, family] of [
     ['GR', 'EUR', 'NBG', 'Αγορά 32,50 EUR με κάρτα ****4821 στο AB VASILOPOULOS στις 10/10/2026.', 'expense', 3250],
     ['EG', 'EGP', 'InstaPay', 'تم تحويل 600 جنيه إلى ahmed.samir@instapay بنجاح. رقم المرجع 2026101012345', 'expense', 60000],
     ['IN', 'INR', 'AD-SBIINB', 'आपके खाते XX4821 से रु.750.00 डेबिट किए गए हैं दिनांक 10-10-26 को।', 'expense', 75000],
-    ['BH', 'BHD', 'BenefitPay', 'You have received BD 15.000 from ALI HASAN via BenefitPay.', 'income', 15000],
     ['GB', 'GBP', 'Monzo', '£4.35 at Pret A Manger\n☕ Coffee', 'expense', 435],
     ['GB', 'GBP', 'Revolut', 'Refund from Amazon\n+£19.99', 'income', 1999],
     ['US', 'USD', '24273', 'Chase: A $54.12 debit card transaction to WHOLE FOODS MARKET on 10/09/2026 exceeded your $0.00 set alert. Card ending 4821.', 'expense', 5412],
@@ -807,7 +806,34 @@ for (const [label, market, text, family] of [
     ['GB', 'GBP', 'Revolut', 'Refund from Amazon\n+£19.99 pending'],
     ['US', 'USD', '24273', 'Chase: A $54.12 debit card transaction to WHOLE FOODS was declined. It exceeded your $50.00 set alert.'],
     ['PK', 'PKR', '8558', 'Agar aap ne Rs. 1,200 Ahmed Khan ko bhej diye hain to TID check karein.'],
+    ['PK', 'PKR', '8558', 'Aap ne Rs. 1,200 Ahmed Khan ko bhej diye. Transaction nakam rahi.'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei ZALANDO wurde erstattet'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei EDEKA. Bitte in der App freigeben.'],
+    ['DE', 'EUR', 'N26', 'Du hast eine Rechnung über 49,99 € von Telekom erhalten.'],
+    ['NL', 'EUR', 'ING', 'Je hebt een factuur van € 49,99 ontvangen van KPN.'],
+    ['NL', 'EUR', 'Tikkie', 'Je hebt een Tikkie van € 12,50 ontvangen van Sanne.'],
+    ['IT', 'EUR', 'Intesa', 'Il prelievo di 250,00 € non è stato effettuato.'],
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *1234 de 50,00 € no aceptada en AMAZON.'],
+    ['FR', 'EUR', 'SG', 'Paiement CB de 49,00 € chez FNAC non abouti.'],
+    ['GR', 'EUR', 'NBG', 'Αγορά 25,00 € με κάρτα ****1234 στο ΣΚΛΑΒΕΝΙΤΗΣ δεν πραγματοποιήθηκε.'],
+    ['PL', 'PLN', 'mBank', 'Jeśli otrzymałeś przelew 500,00 PLN od nieznajomego, zgłoś to bankowi.'],
+    ['KZ', 'KZT', 'Kaspi', 'Перевод 15 000 ₸ от Айгерим С. не зачислен'],
+    ['KZ', 'KZT', 'Kaspi', 'Напоминание: оплата 500 ₸ за интернет завтра'],
+    ['KZ', 'KZT', 'Kaspi', 'Счёт выставлен:\nОплата 1 200 ₸ до 15.11'],
+    ['GB', 'GBP', 'Monzo', '£300.00 at risk\nBudget alert'],
+    ['GB', 'GBP', 'Monzo', '$5.00 at Starbucks\nHold'],
   ];
+  // The reader's own payment stated with an inverted subject, or money sent to
+  // the reader's own number, is never read in the opposite direction.
+  for (const [cc, ledger, sender, body, wrong] of [
+    ['NL', 'EUR', 'ING', 'Vandaag heeft u € 50,00 betaald bij Albert Heijn.', 'income'],
+    ['DE', 'EUR', 'N26', 'Lisa und Tom: Sie haben 20 € an dich gesendet.', 'expense'],
+    ['EG', 'EGP', 'VF-Cash', 'تم تحويل مبلغ 500 جنيه من 01012345678 إلى رقمك بنجاح', 'expense'],
+    ['EG', 'EGP', 'VF-Cash', 'تم تحويل مبلغ 500 جنيه لرقمك من 01012345678 بنجاح', 'expense'],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} direction is never inverted: ${body.slice(0, 48)}`, parsed?.type !== wrong, JSON.stringify(parsed?.type));
+  }
   for (const [cc, ledger, sender, body] of never) {
     ok(`${cc} non-completed alert never posts: ${body.slice(0, 48)}`, capture(body, sender, cc, ledger) === null);
   }

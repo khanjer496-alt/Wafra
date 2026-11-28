@@ -468,10 +468,6 @@ const COUNTRY_CURRENCY_ALIASES: Readonly<Record<string, CurrencyAliasMap>> = {
   ZA: { R: ['ZAR'] },
   // Philippine banks print the peso as a bare "P" ("used for P3,200.00").
   PH: { P: ['PHP'] },
-  // Bahraini and Kuwaiti wallets print the dinar as "BD"/"KD" ("You have
-  // received BD 15.000"); elsewhere those letters are a name ("BDO").
-  BH: { BD: ['BHD'] },
-  KW: { KD: ['KWD'] },
 };
 const ZA_RAND_HINT = /(?<![\p{L}\p{N}])R\s?\d/u;
 // A lone "P" is a letter ("P2 promo", "Pier 39", "Level P3"): it is a peso only

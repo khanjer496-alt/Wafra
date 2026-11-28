@@ -280,6 +280,8 @@ const NON_COMPLETED_WORDING: readonly RegExp[] = [
   // now posts (German, Dutch, Italian, Spanish, French, Polish, Greek,
   // Russian): a completed alert never asks the reader to invite or redeem.
   /(?<![\p{L}\p{N}])(?:gutschein\p{L}*|startguthaben|pr[äa]mie|willkommensbonus|sicherheitscode|einl[öo]sen|freunde\s+ein|nodig\s+(?:een\s+)?vriend|vriend\s+uit|parrain\p{L}*|invita\s+un\s+amico|codice\s+(?:otp|di\s+conferma|per)|non\s+comunicarlo|no\s+lo\s+compartas|kod\s+(?:do\s+potwierdzenia|sms|autoryzac\p{L}*)|nie\s+podawaj|κωδικ\p{L}*|μην\s+τον\s+γνωστοποι\p{L}*|код\s+(?:подтверждения|для|из\s+смс)|никому\s+не\s+(?:сообщайте|говорите|передавайте)|бонус\p{L}*|кешб[эе]к\p{L}*|акци[яи])(?![\p{L}\p{N}])/iu,
+  // Approval prompts, reminders, autopay and invoices: money still to move.
+  /(?<![\p{L}\p{N}])(?:freigeben|freigabe|best[äa]tige(?:n)?\s+(?:die|deine|ihre)\s+zahlung|напоминани\p{L}*|автопл[ао]т[её]ж\p{L}*|сч[её]т\s+выставлен|оплатите|к\s+оплате|ingepland|alınacak\p{L}*|alinacak\p{L}*)(?![\p{L}\p{N}])/iu,
   // Scripts without word spaces (Thai, Japanese, Chinese, Korean, Hindi): no
   // boundary is possible, so these are whole holds/codes/adverts.
   /ไม่สำเร็จ|ถูกปฏิเสธ|รอดำเนินการ|รหัส\s*OTP|ยกเลิก|ระงับ|โปรโมชั่น|ส่วนลด|ครบกำหนด|ค้างชำระ|拒否|失敗|失败|拒绝|拒絕|保留|仮売上|認証コード|ワンタイム|キャンペーン|キャンセル|取り消し|引き落とし予定|請求予定|お支払い期限|验证码|驗證碼|校验码|动态密码|動態密碼|处理中|處理中|冻结|凍結|预约|預約|优惠|優惠|账单|帳單|还款日|還款日|逾期|인증\s*번호|인증\s*코드|결제\s*예정|출금\s*예정|청구\s*예정|연체|\(광고\)|ओटीपी|विफल|असफल|लंबित|अनुरोध|ऑफर|कैशबैक/u,

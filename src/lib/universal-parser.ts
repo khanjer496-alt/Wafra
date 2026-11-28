@@ -56,7 +56,7 @@ const phrase = (pattern: string): RegExp => {
   return compiled;
 };
 
-const MERCHANT_STATE_TAIL = /\s+(?:σε\s+εκκρεμ[όο]τητα|в\s+обработке|w\s+trakcie\s+realizacji|oczekuj\p{L}*|απορρ[ίι]φθηκε|ακυρ[ώω]θηκε|отклонен[аоы]?|отменен[аоы]?|odrzucon[aey]|anulowan[aey]|mislukt|denegad[oa]|niet\s+gelukt|successful(?:ly)?|completed|processed|declined|failed|rejected|cancell?ed|pending|refus[ée]e?|rejet[ée]e?|annul[ée]e?|en\s+attente|rechazad[oa]|pendiente|recusad[oa]|pendente|abgelehnt|ausstehend|storniert|geweigerd|rifiutat[oa]|berhasil|gagal|ditolak|exitos[oa]|sucesso|r[eé]ussi[e]?|erfolgreich|reddedildi)[.!\s]*$/iu;
+const MERCHANT_STATE_TAIL = /\s+(?:неуспешн\p{L}*|невозможн\p{L}*|δεν\s+\p{L}+|не\s+\p{L}+|non\s+\p{L}+|nie\s+\p{L}+|σε\s+αναμον[ήη]|σε\s+εκκρεμ[όο]τητα|в\s+обработке|w\s+trakcie\s+realizacji|oczekuj\p{L}*|απορρ[ίι]φθηκε|ακυρ[ώω]θηκε|отклонен[аоы]?|отменен[аоы]?|odrzucon[aey]|anulowan[aey]|mislukt|denegad[oa]|niet\s+gelukt|successful(?:ly)?|completed|processed|declined|failed|rejected|cancell?ed|pending|refus[ée]e?|rejet[ée]e?|annul[ée]e?|en\s+attente|rechazad[oa]|pendiente|recusad[oa]|pendente|abgelehnt|ausstehend|storniert|geweigerd|rifiutat[oa]|berhasil|gagal|ditolak|exitos[oa]|sucesso|r[eé]ussi[e]?|erfolgreich|reddedildi)[.!\s]*$/iu;
 const CASH_MACHINE_WORD = /(?<![\p{L}\p{N}])(?:atm|cash\s?machine|cashpoint|geldautomaat|geldautomat|bancomat|cajero(?:\s+autom[aá]tico)?|caixa\s+eletr[oô]nico)(?![\p{L}\p{N}])/iu;
 
 const REVIEW_ONLY_ISSUER_HINT = /plin|interbank|bbva|scotiabank|santander|banamex/iu;
@@ -136,7 +136,7 @@ const completedMovement = (source: string): { status: PostingStatus; direction: 
   // A wallet or InstaPay transfer names the payee (a number, handle or name,
   // never an own account) and closes with بنجاح: "تم تحويل 600 جنيه إلى
   // name@instapay بنجاح", "تم تحويل مبلغ 250 جنيه لرقم 010… بنجاح".
-  const arabicTransferOut = /(?<!\p{L})تم\s+تحويل[\s\S]{0,80}?من\s+حسابك|(?<!\p{L})تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?\d[\d.,]*\s*[^\s\d]{0,12}\s+(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ)|ل(?:ل)?رقم)[^\n]{1,80}?بنجاح/u;
+  const arabicTransferOut = /(?<!\p{L})تم\s+تحويل[\s\S]{0,80}?من\s+حسابك|(?<!\p{L})تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?\d[\d.,]*\s*[^\s\d]{0,12}\s+(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ|رقمك)|ل(?:ل)?رقم(?!ك))[^\n]{1,80}?بنجاح/u;
   const arabicTransferIn = /(?<!\p{L})تم\s+(?:تحويل|إيداع|ايداع|إضافة|اضافة)[\s\S]{0,80}?(?:إلى|الى|في)\s+حسابك/u;
   // Completed person-to-person transfers in other languages and wallets. Each
   // is a finished verb, never a heading: "Pix enviado", "Você recebeu um Pix",
@@ -456,7 +456,11 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   }
   // A money clause that ends in a question ("Hai pagato 3,20 € a Bar
   // Centrale?") asks; it does not report. Kept reviewable, never postable.
-  if (questionTail && status === 'posted') status = 'unknown';
+  // Only a short question that ends on the money itself counts; a footer such
+  // as "… 19:20:15 Not You?" or "Ref 6279.Small txns?" closes a longer clause.
+  const askedAbout = maskedSource.slice(money.amount.spans[0]?.end ?? span.end, span.end);
+  if (questionTail && status === 'posted' && !/\d/u.test(askedAbout) &&
+    askedAbout.trim().split(/\s+/u).filter(Boolean).length <= 6) status = 'unknown';
   if (sourceControl) {
     status = sourceControl.status;
     if (sourceControl.family) family = sourceControl.family;

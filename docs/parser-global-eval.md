@@ -383,6 +383,99 @@ consented samples should be added to, with `source.kind` recorded per row.
 - The CI gate is provided but not yet wired into `scripts/test/run.sh`. This
   PR changes no app or test-gate behaviour.
 
+## 1.0.2 grammar pass (feat/1.0.2-parser-languages)
+
+29 November 2026. The rule grammar now reads the failure patterns above
+generically: German, French, Spanish, Italian, Dutch, Polish, Greek and
+Russian completed debit/credit shapes (each with its decline, pending,
+question, request, code and future counterparts), Turkish card, transfer,
+salary and ATM receipts, Arabic wallet transfers, qualified Arabic currency
+names and रु., minimal wallet pushes ("£4.35 at Pret A Manger", "Refund from
+Amazon / +£19.99"), Chase's exceeded alert threshold (the transaction is the
+amount, the threshold never is), signed ledger lines, merchant status tails,
+card/account tails in these languages, and two-digit or missing years
+completed from the message day (transaction dates only; up to six months
+ahead stays a future date that the policy refuses).
+
+Deliberately unchanged: a bare "دينار" still needs its bank's sender; "BD"/"KD"
+stay pack aliases that apply only after routing; Gulf-neighbour, UAE and Saudi
+paths; the iPhone rule that a senderless credit must name the reader's own
+tail (the own-tail reader in best-effort-autopost.ts is English/Arabic only,
+which is the main reason iPhone trails Android for European credits); the
+senderless-debit scam row (fix/1.0.2-parser-safety owns it).
+
+### Tuned set (the rows above, which this pass was tuned on)
+
+| Market | Tx | Android before → after | iPhone before → after | Non-tx | Junk before → after (both paths) |
+|---|---:|---:|---:|---:|---:|
+| AU | 3 | 3 → 3 | 2 → 2 | 2 | 0 → 0 |
+| BH | 3 | 1 → 1 | 1 → 1 | 1 | 0 → 0 |
+| BR | 5 | 4 → 5 | 4 → 5 | 1 | 0 → 0 |
+| CA | 4 | 4 → 4 | 3 → 3 | 2 | 0 → 0 |
+| DE | 6 | 0 → 6 | 0 → 4 | 2 | 0 → 0 |
+| EG | 5 | 2 → 4 | 2 → 3 | 2 | 0 → 0 |
+| ES | 4 | 1 → 4 | 0 → 2 | 3 | 0 → 0 |
+| FR | 5 | 1 → 5 | 0 → 3 | 8 | 0 → 0 |
+| GB | 7 | 4 → 6 | 3 → 4 | 7 | 2 → 2 |
+| GR | 1 | 0 → 1 | 0 → 1 | 1 | 0 → 0 |
+| IN | 8 | 7 → 8 | 7 → 8 | 4 | 0 → 0 |
+| IT | 4 | 0 → 4 | 0 → 3 | 1 | 0 → 0 |
+| JO | 3 | 2 → 2 | 2 → 2 | 1 | 0 → 0 |
+| KE | 1 | 0 → 0 | 0 → 0 | 1 | 0 → 0 |
+| KW | 4 | 2 → 2 | 4 → 4 | 2 | 0 → 0 |
+| KZ | 2 | 0 → 2 | 0 → 1 | 1 | 0 → 0 |
+| MX | 3 | 1 → 1 | 0 → 0 | 2 | 0 → 0 |
+| NL | 4 | 0 → 4 | 0 → 2 | 1 | 0 → 0 |
+| OM | 3 | 3 → 3 | 2 → 3 | 1 | 0 → 0 |
+| PH | 6 | 2 → 2 | 2 → 2 | 0 | 0 → 0 |
+| PK | 5 | 4 → 5 | 3 → 4 | 1 | 0 → 0 |
+| PL | 2 | 0 → 2 | 0 → 1 | 1 | 0 → 0 |
+| QA | 5 | 5 → 5 | 5 → 5 | 2 | 0 → 0 |
+| SA | 7 | 6 → 6 | 6 → 6 | 3 | 0 → 0 |
+| SG | 3 | 3 → 3 | 3 → 3 | 2 | 0 → 0 |
+| TR | 4 | 0 → 4 | 0 → 2 | 2 | 0 → 0 |
+| US | 9 | 7 → 8 | 6 → 7 | 6 | 0 → 0 |
+| **All** | **116** | **62 (53%) → 100 (86%)** | **55 (47%) → 81 (70%)** | **60** | **2 → 2** |
+
+Wrong money on auto-added records: 0 (Android 100/100, iPhone 81/81). The
+2 junk rows are the same published UK scam on both paths.
+
+### Held-out set (`holdout/`, written before tuning, never tuned on)
+
+103 rows (67 transactions, 36 non-transactions) in 20 markets, run with
+`node scripts/parser-global-eval/run.cjs --holdout`. The same author wrote
+them, so they are not independent of that author's reading of each language.
+Constructions that appear only in this set were not added to the grammar.
+
+| Market | Tx | Android before → after | iPhone before → after | Non-tx | Junk before → after (both paths) |
+|---|---:|---:|---:|---:|---:|
+| BH | 1 | 1 → 1 | 0 → 0 | 0 | 0 → 0 |
+| DE | 6 | 0 → 2 | 0 → 1 | 4 | 0 → 0 |
+| EG | 3 | 1 → 2 | 1 → 2 | 1 | 0 → 0 |
+| ES | 6 | 1 → 2 | 1 → 1 | 4 | 0 → 0 |
+| FR | 6 | 3 → 5 | 1 → 3 | 4 | 0 → 0 |
+| GB | 5 | 3 → 5 | 1 → 2 | 5 | 0 → 0 |
+| GR | 3 | 0 → 1 | 0 → 1 | 1 | 0 → 0 |
+| IN | 3 | 1 → 2 | 1 → 1 | 1 | 0 → 0 |
+| IT | 6 | 0 → 3 | 0 → 1 | 3 | 0 → 0 |
+| JO | 2 | 0 → 1 | 0 → 0 | 1 | 0 → 0 |
+| KW | 1 | 1 → 1 | 0 → 0 | 1 | 0 → 0 |
+| KZ | 2 | 0 → 1 | 0 → 0 | 1 | 0 → 0 |
+| NL | 5 | 0 → 1 | 0 → 0 | 3 | 0 → 0 |
+| OM | 1 | 1 → 1 | 0 → 1 | 0 | 0 → 0 |
+| PK | 2 | 0 → 0 | 0 → 0 | 0 | 0 → 0 |
+| PL | 4 | 0 → 1 | 0 → 0 | 2 | 0 → 0 |
+| PT | 3 | 0 → 0 | 0 → 0 | 1 | 0 → 0 |
+| QA | 1 | 1 → 1 | 0 → 1 | 0 | 0 → 0 |
+| TR | 6 | 3 → 5 | 1 → 3 | 4 | 0 → 0 |
+| US | 1 | 0 → 0 | 0 → 0 | 0 | 0 → 0 |
+| **All** | **67** | **16 (24%) → 35 (52%)** | **6 (9%) → 17 (25%)** | **36** | **0 → 0** |
+
+Wrong money on auto-added records: 0 (Android 35/35, iPhone 17/17). Junk: 0.
+The gap between tuned (86%) and held-out (52%) Android coverage is the honest
+generalisation measure: new wordings still need either grammar or the
+teach-once path.
+
 ## How to run
 
 ```sh
@@ -391,6 +484,7 @@ node scripts/parser-global-eval/run.cjs              # tables
 node scripts/parser-global-eval/run.cjs --markdown   # tables as Markdown
 node scripts/parser-global-eval/run.cjs --failures   # every non-pass, with what was read
 node scripts/parser-global-eval/run.cjs --gate       # exit 1 on a per-market regression
+node scripts/parser-global-eval/run.cjs --holdout    # the held-out set (add --gate for holdout-floors.json)
 node scripts/parser-global-eval/teach-eval.cjs       # learn-once simulation
 node scripts/parser-global-eval/run.cjs --export-llm /tmp/sets
 python3 -I scripts/parser-ai/llm/run-llm.py --model <file.gguf> --sets /tmp/sets --names global --out /tmp/out --tag <tag>
