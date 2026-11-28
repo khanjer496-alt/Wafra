@@ -195,15 +195,17 @@ function scoredSearchResult(
   const name = normalized(result.name);
   if (!query || !name) return null;
   const exact = query === name;
-  const compact = query.replace(/\s/g, '') === name.replace(/\s/g, '');
+  const compactQuery = query.replace(/\s/g, '');
+  const compact = compactQuery === name.replace(/\s/g, '');
   const core = brandCore(candidate);
   const resultCore = brandCore(result.name);
   const claimed = result.claimed === true;
-  // Anyone can sit unclaimed in Brandfetch under a name ("Keeta" is another
-  // company there). An unclaimed exact match counts only when the brand's own
-  // domain spells the name too, as "Spotify" on spotify.com; otherwise the
-  // letter is the honest answer.
-  const exactBrand = exact && (claimed || domainSpellsName(query.replace(/\s/g, ''), result.domain));
+  // Anyone can sit unclaimed in Brandfetch under a common name. An unclaimed
+  // exact match counts only when its own domain spells the name too, as
+  // "Spotify" on spotify.com; otherwise the letter is the honest answer. This
+  // cannot tell when another company owns name.com (Brandfetch's "Keeta" on
+  // keeta.com): those brands live in the reviewed table or NO_RELIABLE_LOGO.
+  const exactBrand = exact && (claimed || domainSpellsName(compactQuery, result.domain));
   const locationSuffix = claimed && rank === 0 && likelyLocationSuffix(candidate, result.name);
   let score = exactBrand ? 100
     : compact && claimed ? 94

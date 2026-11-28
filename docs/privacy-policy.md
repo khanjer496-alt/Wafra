@@ -295,9 +295,10 @@ refreshes.
   no correct logo for, Wafra shows the brand's own App Store app icon instead,
   loaded directly from Apple's image servers (is1-ssl.mzstatic.com). Those
   icons are fixed in the app: no merchant name or other data is sent to Apple,
-  which can see only the image requested and your network address. If no logo is found or you are offline, Wafra
-  shows the name's first letter. Widgets show letters only. Restoring a backup
-  keeps this device's widget-amount privacy choice; the file cannot change it.
+  which can see which brand's icon is loaded and your network address. If no
+  logo is found or you are offline, Wafra shows the name's first letter.
+  Widgets show letters only. Restoring a backup keeps this device's
+  widget-amount privacy choice; the file cannot change it.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert

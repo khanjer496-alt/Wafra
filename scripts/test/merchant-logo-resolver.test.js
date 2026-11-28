@@ -65,7 +65,7 @@ const response = rows => ({ ok: true, json: async () => rows });
       seen.set(alias, identity.canonicalName);
       assert.equal(alias, alias.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim(), `alias "${alias}" is normalized`);
       assert.equal(m.merchantBrandCandidate(alias)?.toLowerCase(), alias, `alias "${alias}" survives title cleanup, so it can match`);
-      assert.equal(m.identities.verifiedMerchantIdentity(alias)?.domain, identity.domain, alias);
+      assert.equal(m.identities.verifiedMerchantIdentity(alias)?.canonicalName, identity.canonicalName, alias);
     }
   }
   for (const bad of ['http://is1-ssl.mzstatic.com/a.jpg', 'https://is1-ssl.mzstatic.com.evil.example/a.jpg',
@@ -206,6 +206,10 @@ const response = rows => ({ ok: true, json: async () => rows });
     'an unclaimed exact name on an unrelated domain is a guess, so the letter stays');
   assert.equal((await m.resolveRemoteMerchantLogo('Velmora'))?.domain, 'velmoragroup.com',
     'a claimed exact brand is accepted on its own domain');
+  // The rule cannot know another company owns name.com: an unreviewed name whose
+  // unclaimed Brandfetch hit sits on name.com is accepted. Brands where that is
+  // wrong (Keeta on keeta.com) are fixed in the reviewed table, which runs first.
+  assert.equal((await m.resolveRemoteMerchantLogo('Qorvala'))?.source, 'search');
 
   const ambiguous = await m.resolveRemoteMerchantLogo('Sesame Al Ja Qlub');
   assert.equal(ambiguous, null, 'a loose first search result must not become the merchant logo');

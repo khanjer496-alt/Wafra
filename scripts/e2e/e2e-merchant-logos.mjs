@@ -15,10 +15,12 @@ const results = [];
 const errors = [];
 const searches = [];
 const cdnRequests = [];
+// Fixed App Store icons for reviewed brands (Apple's artwork CDN).
+const iconRequests = [];
 const otherLogoHosts = [];
 // A 1x1 transparent PNG stands in for CDN artwork.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
-const logoTiles = '[data-testid^="merchant-logo-brandfetch"], [data-testid^="bank-logo-"]';
+const logoTiles = '[data-testid^="merchant-logo-"], [data-testid^="bank-logo-"]';
 
 async function open(mode, patch, { searchFails = false, imageFails = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: mode, reducedMotion: 'reduce' });
@@ -35,6 +37,10 @@ async function open(mode, patch, { searchFails = false, imageFails = false } = {
     }
     if (url.hostname === 'cdn.brandfetch.io') {
       cdnRequests.push(request.url());
+      return imageFails ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+    }
+    if (url.hostname === 'is1-ssl.mzstatic.com') {
+      iconRequests.push(request.url());
       return imageFails ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
     }
     if (/(?:logo\.clearbit\.com|logo\.dev|logos\.world|google\.com\/s2)/i.test(url.hostname)) otherLogoHosts.push(request.url());
@@ -78,7 +84,7 @@ try {
       await context.close();
     }
     const privateRun = await open(mode, { privateMode: true });
-    const before = searches.length + cdnRequests.length;
+    const before = searches.length + cdnRequests.length + iconRequests.length;
     await check(`${mode}: saved local-only preference keeps letters and sends nothing`, async () => {
       for (const tab of ['Spending', 'Accounts', 'Bills', 'Home']) {
         await privateRun.page.getByRole('tab', { name: tab, exact: true }).click();
@@ -86,7 +92,7 @@ try {
         assert.equal(await privateRun.page.locator(logoTiles).count(), 0, `${tab}: no remote logo tiles`);
       }
       assert.ok(await privateRun.page.getByTestId('monogram-avatar').count() > 0, 'letters render');
-      assert.equal(searches.length + cdnRequests.length, before, 'no Brandfetch search or CDN request in local-only mode');
+      assert.equal(searches.length + cdnRequests.length + iconRequests.length, before, 'no Brandfetch search, CDN or App Store icon request in local-only mode');
     });
     await privateRun.context.close();
 
@@ -97,7 +103,7 @@ try {
       for (let i = 0; i < 50 && searches.length === searchesBefore; i++) await failing.page.waitForTimeout(100);
       assert.ok(searches.length > searchesBefore, 'the failing context did attempt searches');
       await failing.page.waitForLoadState('networkidle');
-      assert.equal(await failing.page.locator('[data-testid^="merchant-logo-brandfetch"]').count(), 0);
+      assert.equal(await failing.page.locator('[data-testid^="merchant-logo-"]').count(), 0);
       assert.ok(await failing.page.getByTestId('monogram-avatar').count() > 0);
       await failing.page.getByRole('button', { name: 'Settings', exact: true }).click();
       await failing.page.getByTestId('settings-privacy').waitFor();
@@ -111,7 +117,7 @@ try {
       for (let i = 0; i < 50 && cdnRequests.length === cdnBefore; i++) await broken.page.waitForTimeout(100);
       assert.ok(cdnRequests.length > cdnBefore, 'logo images were requested');
       await broken.page.waitForLoadState('networkidle');
-      assert.equal(await broken.page.locator('[data-testid^="merchant-logo-brandfetch"] img:visible').count(), 0, 'no broken image tiles');
+      assert.equal(await broken.page.locator('[data-testid^="merchant-logo-"] img:visible').count(), 0, 'no broken image tiles');
       assert.ok(await broken.page.getByTestId('monogram-avatar').count() > 0);
     });
     await broken.context.close();

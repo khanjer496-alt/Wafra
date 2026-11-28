@@ -97,13 +97,16 @@ function scoredSearchResult(candidate: string, result: BrandfetchSearchResult): 
   const name = normalized(result.name);
   if (!query || !name) return null;
   const exact = query === name;
-  const compact = query.replace(/\s/g, '') === name.replace(/\s/g, '');
+  const compactQuery = query.replace(/\s/g, '');
+  const compact = compactQuery === name.replace(/\s/g, '');
   const core = bankNameCore(candidate);
   const resultCore = bankNameCore(result.name);
   const claimed = result.claimed === true;
   // An unclaimed exact match counts only when the bank's own domain spells the
-  // name, as the merchant resolver requires.
-  const exactBrand = exact && (claimed || domainSpellsName(query.replace(/\s/g, ''), result.domain));
+  // name, with or without "Bank" (arabbank.com, qnb.com), as the merchant
+  // resolver requires.
+  const exactBrand = exact && (claimed || domainSpellsName(compactQuery, result.domain)
+    || (!!core && domainSpellsName(core.replace(/\s/g, ''), result.domain)));
   let score = exactBrand ? 100 : compact && claimed ? 94 : core && core === resultCore && claimed ? 90 : 0;
   if (!score) return null;
   if (claimed) score += 4;

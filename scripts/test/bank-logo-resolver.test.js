@@ -68,6 +68,9 @@ const response = rows => ({ ok: true, json: async () => rows });
       if (url.includes('Qorvane%20Bank')) return response([
         { name: 'Qorvane Bank', domain: 'qorvanebank.com', claimed: false },
       ]);
+      if (url.includes('Tervani%20Bank')) return response([
+        { name: 'Tervani Bank', domain: 'tervani.com', claimed: false },
+      ]);
       if (url.includes('Halvent%20Bank')) return response([
         { name: 'Halvent Bank', domain: 'halvent-holdings.net', claimed: false },
       ]);
@@ -148,6 +151,8 @@ const response = rows => ({ ok: true, json: async () => rows });
     'a claimed bank result still cannot replace a more specific unmatched account label');
   assert.equal((await m.resolveBankLogo('Qorvane Bank'))?.domain, 'qorvanebank.com',
     'an unclaimed exact name is accepted when its own domain spells it');
+  assert.equal((await m.resolveBankLogo('Tervani Bank'))?.domain, 'tervani.com',
+    'the domain may spell the name without "Bank"');
   assert.equal(await m.resolveBankLogo('Halvent Bank'), null,
     'an unclaimed exact name on an unrelated domain keeps the letter');
 

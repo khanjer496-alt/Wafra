@@ -219,6 +219,6 @@ test('Settings has no online-logo switch or consent step, and explains the looku
   assert.match(body, /دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك/);
   assert.doesNotMatch(body, /off by default|متوقفة افتراضياً/);
   // A few reviewed brands draw their own App Store icon from Apple's image servers.
-  assert.match(body, /own App Store icon, loaded from Apple’s image servers.*no name is sent to Apple/);
-  assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*ولا يُرسل أي اسم إلى Apple/);
+  assert.match(body, /own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded.*no name is sent to Apple/);
+  assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*أيقونة العلامة التي تُحمَّل.*ولا يُرسل أي اسم إلى Apple/);
 });
