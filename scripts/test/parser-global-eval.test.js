@@ -12,10 +12,14 @@
 //    later change cannot silently give it back. Every evaluated market needs
 //    a floor and every floor needs rows.
 //
+// The held-out set (holdout/, written before the grammar was tuned and never
+// tuned on since) is held to holdout-floors.json the same two ways, so a
+// grammar change cannot buy tuned-set coverage with held-out junk.
+//
 // The rows are public-format reconstructions with fictional values, not
 // consented real alerts. They never count toward the automatic-import gates
 // in docs/universal-parser-rollout.md.
-const { loadSamples, loadPublicReal, evaluate, gate, PATHS } = require('../parser-global-eval/run.cjs');
+const { loadSamples, loadPublicReal, evaluate, gate, readFloors, PATHS } = require('../parser-global-eval/run.cjs');
 
 let pass = 0;
 let fail = 0;
@@ -37,6 +41,18 @@ const problems = gate(results);
 for (const name of PATHS) {
   const mine = problems.filter((problem) => problem.startsWith(`${name} `));
   ok(`${name}: every market at its floors.json floor (auto-added, junk, wrong money, errors)`, mine.length === 0, mine);
+}
+
+const holdout = loadSamples('holdout');
+const holdoutIds = holdout.map((row) => row.id);
+ok('held-out row ids are unique and disjoint from the tuned set',
+  new Set(holdoutIds).size === holdoutIds.length && holdoutIds.every((id) => !ids.includes(id)),
+  holdoutIds.filter((id, i) => holdoutIds.indexOf(id) !== i || ids.includes(id)));
+const holdoutResults = evaluate(holdout);
+const holdoutProblems = gate(holdoutResults, readFloors('holdout-floors.json'));
+for (const name of PATHS) {
+  const mine = holdoutProblems.filter((problem) => problem.startsWith(`${name} `));
+  ok(`${name}: every held-out market at its holdout-floors.json floor`, mine.length === 0, mine);
 }
 
 console.log(`\nparser-global-eval: ${pass} passed, ${fail} failed`);

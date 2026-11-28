@@ -105,6 +105,17 @@ export const CURRENCY_SYMBOL_CANDIDATES: Readonly<Record<string, readonly Curren
   'جنيه': ['EGP', 'SDG', 'SSP'],
   // The abbreviation Egyptian bank SMS print after the figure ("3,000.00 جم").
   'جم': ['EGP'],
+  'جنيه مصري': ['EGP'],
+  // A bare "دينار" names its dinar only through its own bank's sender (see
+  // the market packs); a qualified name ("دينار أردني", "ريال عماني") names one.
+  'دينار أردني': ['JOD'],
+  'دينار اردني': ['JOD'],
+  'دينار كويتي': ['KWD'],
+  'دينار بحريني': ['BHD'],
+  'ريال عماني': ['OMR'],
+  'ريال قطري': ['QAR'],
+  // The Devanagari rupee abbreviation with its full stop ("रु.750.00").
+  'रु.': ['INR', 'NPR'],
   // Spellings a local bank prints instead of the ISO code. Each names the
   // currency of the country that writes it that way; "kr" is the one shared
   // by four krone/krona currencies, so it stays ambiguous until a country or
