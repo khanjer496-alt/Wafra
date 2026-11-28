@@ -514,8 +514,9 @@ ahead stays a future date that the policy refuses).
 Deliberately unchanged: a bare "دينار" still needs its bank's sender; "BD"/"KD"
 stay pack aliases that apply only after routing; Gulf-neighbour, UAE and Saudi
 paths; the iPhone rule that a senderless credit must name the reader's own
-tail (the own-tail reader in best-effort-autopost.ts is English/Arabic only,
-which is the main reason iPhone trails Android for European credits); the
+tail (the own-tail reader in best-effort-autopost.ts was English/Arabic only
+here, the main reason iPhone trailed Android for European credits; see the
+combined section below); the
 senderless-debit scam row (fix/1.0.2-parser-safety owns it).
 
 ### Tuned set (the rows above, which this pass was tuned on)
@@ -589,6 +590,63 @@ Wrong money on auto-added records: 0 (Android 35/35, iPhone 17/17). Junk: 0.
 The gap between tuned (86%) and held-out (52%) Android coverage is the honest
 generalisation measure: new wordings still need either grammar or the
 teach-once path.
+
+## 1.0.2 combined: safety + languages + teach once
+
+29 November 2026, on `feat/1.0.2-logos-default` after merging
+`fix/1.0.2-parser-safety`, `feat/1.0.2-parser-languages` and
+`feat/1.0.2-teach-once`. The three branches were cut independently, so the
+safety rule (`isUnaccountedDebit`) at first did not see what the language
+packs read. Composed so that:
+
+- **Debit tails in every pack language feed the safety rule.** The debit tail
+  reader also knows Polish `karta`/`rachunek`, Greek `κάρτα`/`λογαριασμός`,
+  Russian `карта`/`счёт`, Turkish `hesap`, Hindi `खाता`/`कार्ड`, and a local
+  currency word after the figure ("kartı 1500 TL") makes it a price, not a tail.
+- **Credit own tails too.** The own-tail rule for credits reads `cuenta`,
+  `compte`, `Konto`, `conta`, `rekening`, `карта`, … after a possessive ("en tu
+  cuenta ***4821", "auf Ihr Konto"), and a payer word in those languages ("de
+  la cuenta", "von Konto", "van rekening", "с карты") still makes it the
+  payer's.
+- **An Arabic issuer reference** ("رقم المرجع 2026101012345") corroborates a
+  senderless debit like "Ref 7XK2P9QJ" does.
+- **A held senderless debit in a pack language reaches Review** instead of
+  being dropped ("Hai pagato", "Vous avez envoyé", "gönderilmiştir",
+  "डेबिट"…), the same admission English and Arabic already had.
+- **A taught format respects the safety rule.** From no sender (or Wafra's own
+  transport labels), a phone number, e-mail or generic header, a taught credit
+  must name the reader's own tail and a taught debit must not be an
+  unaccounted debit, so a payee's tail beside a "wasn't you? call" hook is
+  never auto-added.
+
+| Tuned set (116 tx, 60 non-tx) | Android | iPhone History |
+|---|---:|---:|
+| Auto-added | 100 (86%) | 77 (66%) |
+| Review | 13 | 19 |
+| Dropped | 3 | 20 |
+| Wrong money on auto-added | 0 | 0 |
+| Junk auto-added | 0/60 | 0/60 |
+| Reach the person (teach-once-eval: auto, tray Review, Possible) | 115/116 | 115/116 |
+
+| Held-out set (67 tx, 36 non-tx) | Android | iPhone History |
+|---|---:|---:|
+| Auto-added | 35 (52%) | 14 (21%) |
+| Review | 10 | 11 |
+| Dropped | 22 | 42 |
+| Wrong money on auto-added | 0 | 0 |
+| Junk auto-added | 0/36 | 0/36 |
+
+Against the languages branch alone, Android is unchanged and the published UK
+scam (`REAL-gb-02`) is now in Review on both paths instead of auto-added.
+iPhone History gives up 6 tuned (net 4) and 3 held-out auto-adds that state no tail,
+merchant, date, balance or reference the readers can see (Monzo ATM, Venmo,
+Boursorama, ING recibo, Satispay, Bradesco Pix; Lydia, Bizum, Ziraat): all but
+Venmo and Boursorama now wait in Review; it gains Santander and Banorte
+credits that name the reader's own tail in Spanish. No taught format
+auto-adds on iPhone History in this set: the 11 taught there are credits with
+no own tail, which stay pre-filled in Review. The worldwide corpus floors in
+`scripts/universal-launch-eval/floors.json` rise to 0.768 (Android) and 0.649
+(iPhone History).
 
 ## How to run
 

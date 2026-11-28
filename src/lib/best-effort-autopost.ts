@@ -506,7 +506,7 @@ export const isRegisteredAlertSender = (sender: string | undefined): boolean => 
  * Islamic's official sample).
  */
 const OWN_INSTRUMENT_TAIL =
-  /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?)\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
+  /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
 // Kotak writes "AC X1234". The abbreviation is upper-case only: as a
 // case-insensitive word "ac" is an air conditioner, a "Ref AC 1234" label...
 // so it gets its own case-sensitive pattern with the same masked-figure tail.
@@ -521,9 +521,11 @@ const OWN_INSTRUMENT_TAIL_ALL = new RegExp(OWN_INSTRUMENT_TAIL.source, 'giu');
  * XX1234", "الى", "في") or opens a clause ("A/c XX8360 Credited …", "Dear
  * Customer, Acct XX552 is credited").
  */
-const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من)[ \t]*:?[ \t]*(?:(?:the|a|an)[ \t]+)?$/iu;
+// In the pack languages too: "de la cuenta ***1234", "von Konto ***1234", "van rekening", "od", "от", "από".
+const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من|(?<![\p{L}\p{N}])(?:von|vom|de|du|des|da|dal|dalla|del|desde|van|od|ze|от|со|с|από|απο)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:(?:the|a|an|la|el|le|les|l['’]|der|die|dem|das|het|il|lo|o|ihrem|ihres|einem|einer)[ \t]*)?$/iu;
+// The pack languages' possessives name the reader's own: "en tu cuenta", "sur votre compte", "auf Ihr Konto", "na sua conta".
 const OWNER_BEFORE =
-  /(?:\b(?:your|to|in|into|on|with|using)|(?<!\p{L})(?:الى|إلى|الي|في|على))[ \t]*:?[ \t]*(?:[^\s.,;:!?'’]+[ \t]+){0,2}$/iu;
+  /(?:\b(?:your|to|in|into|on|with|using)|(?<!\p{L})(?:الى|إلى|الي|في|على)|(?<![\p{L}\p{N}])(?:tu|tua|tuo|votre|ton|ta|ihr\p{L}*|dein\p{L}*|uw|jouw|seu|sua|su|twoj\p{L}*|twoi\p{L}*|ваш\p{L}*|тво\p{L}*|σας|σου)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:[^\s.,;:!?'’]+[ \t]+){0,2}$/iu;
 // A product name may sit between "your" and the tail ("credited to your Flexi
 // Debit Visa ending 4321"). Three words, none possessive: "your friend's Visa"
 // names someone else's card.
@@ -570,7 +572,8 @@ export const namesOwnInstrumentTail = (text: string, direction?: 'credit' | 'deb
  * 6737", "Carte terminant par 7316", "Karte endet auf 8624", "tarjeta
  * terminada en 6712", "cartão final 5438", "Kaart eindigend op 9361",
  * "بطاقتك المنتهية 1234", "カード末尾：7146", "尾号4826", "4827 ile biten
- * kartınızla", "card 68XX", "123-******-12345"), as does a tail the grammar itself read off the
+ * kartınızla", "karta *4821", "κάρτα *4821", "картой *4821", "आपके खाते
+ * XX4821", "card 68XX", "123-******-12345"), as does a tail the grammar itself read off the
  * reader's card. A tail after a payee word ("to account XXXX1234", "إلى")
  * is the payee's and does not.
  */
@@ -580,7 +583,7 @@ const TAIL_MASK = String.raw`[*xX•·…#.]`;
 // ("68XX"), a bare three-to-six digit tail, or one with a check digit ("45-X").
 const DEBIT_TAIL_FIGURE = String.raw`(?:[\d*xX•·…#.-]{0,24}?${TAIL_MASK}{2}[ \t-]?\d{2,6}|${TAIL_MASK}\d{3,6}|\d{2,4}${TAIL_MASK}{2,}|\d{2,6}-[\dxX]|\d{3,6})(?![\d.,٫/-]?\d|\p{L})`;
 const DEBIT_INSTRUMENT_TAIL = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(card|cards|carte|karte|tarjeta|carta|cart[ãa]o|kaart|pas|account|acc|acct|a\/c|compte|konto|cuenta|conto|conta|rekening|rek|akaun|akaunti|kad|kartu|kart|wallet|visa|mastercard|bancomat|บัตร[\p{L}\p{M}]*|(?:ال)?بطاق\p{L}*|(?:ال)?حساب\p{L}*|(?:ال)?محفظ\p{L}*)` +
+  String.raw`(?<![\p{L}\p{N}])(card|cards|carte|karte|tarjeta|carta|cart[ãa]o|kaart|pas|account|acc|acct|a\/c|compte|konto|cuenta|conto|conta|rekening|rek|akaun|akaunti|kad|kart\p{L}*|rachun\p{L}*|hesab\p{L}*|hesap|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*|खात[\p{L}\p{M}]*|कार्ड|wallet|visa|mastercard|bancomat|บัตร[\p{L}\p{M}]*|(?:ال)?بطاق\p{L}*|(?:ال)?حساب\p{L}*|(?:ال)?محفظ\p{L}*)` +
   String.raw`((?:[ \t]{1,3}[\p{L}.ºª°]{1,14}){0,3})[ \t]{0,3}[:#]?(?:[ \t]{0,3}\n)?[ \t]{0,3}(${DEBIT_TAIL_FIGURE})` +
   String.raw`|(?:账户|帳戶|账号|帳號|卡|尾号|尾號|尾数|尾數|末四碼|末尾(?:4桁)?|口座(?:番号)?)[ \t]*[:：]?[ \t]*(?:[xX*]{0,4})\d{3,4}(?!\d)` +
   String.raw`|(?<![\p{L}\p{N}])\d{4}[ \t]+ile[ \t]+biten(?!\p{L})` +
@@ -600,7 +603,8 @@ const payeeOwns = (before: string): boolean => {
   const match = PAYEE_BEFORE.exec(before);
   return !!match && !READER_WORD.test(match[0]);
 };
-const PRICE_AFTER = /^[ \t]*(?:[A-Z]{3}(?![A-Za-z])|[$€£¥₹])/u;
+// Local currency words too ("kartı 1500 TL", "картой 1500 руб"): the figure is a price.
+const PRICE_AFTER = /^[ \t]*(?:[A-Z]{3}(?![A-Za-z])|[$€£¥₹₺₽₸]|(?:TL|zł|руб|грн|тг|रु)(?![\p{L}]))/u;
 /** Every instrument tail a debit's text shows, with whether a payee word owns it. */
 const debitTails = (text: string): { payee: boolean }[] => {
   const tails: { payee: boolean }[] = [];
@@ -653,7 +657,7 @@ const CALLBACK_HOOK =
  * receipt will follow", "quote reference when you call") is not one.
  */
 const ISSUER_REFERENCE_LABEL =
-  /\b(?:ref(?:erence)?|txn|trx|tid|trxid|txnid|utr|rrn|upi|receipt|invoice|transaction|payment\s+id|clave(?:\s+de\s+rastreo)?|referencia|r[ée]f[ée]rence|referenz|riferimento|referans)\b/giu;
+  /\b(?:ref(?:erence)?|txn|trx|tid|trxid|txnid|utr|rrn|upi|receipt|invoice|transaction|payment\s+id|clave(?:\s+de\s+rastreo)?|referencia|r[ée]f[ée]rence|referenz|riferimento|referans)\b|(?<!\p{L})(?:رقم\s+)?(?:المرجع|مرجع|العملية)(?!\p{L})/giu;
 const ISSUER_REFERENCE_ID = /^\.?[ \t]{0,3}(?:(?:no|No|NO|number|id|ID|Id)\.?[ \t]{0,3})?[:#]?[ \t]{0,3}(?=[A-Z0-9-]{0,40}\d)[A-Z0-9][A-Z0-9-]{3,40}(?![A-Za-z0-9])/u;
 const hasIssuerReference = (source: string): boolean =>
   [...source.matchAll(ISSUER_REFERENCE_LABEL)].some((match) =>

@@ -1684,5 +1684,55 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   ok('a currency code before a figure is not a tail ("card payment of AED 1234")', !policy.namesOwnDebitInstrument('card payment of AED 1234'));
 }
 
+/* ── The safety rule reads tails and references in every pack language ──
+ * The language packs post German, French, Spanish, Italian, Dutch, Polish,
+ * Greek, Russian, Turkish, Hindi and Arabic-wallet alerts. A senderless
+ * alert in those languages must be able to name the reader's own tail (or an
+ * issuer reference) the same way an English one does, and a payer's or a
+ * figure's tail must still never count. */
+{
+  for (const [label, body] of [
+    ['Polish "karta"', 'Płatność kartą *4821 na kwotę 45,00 PLN.'],
+    ['Greek "κάρτα"', 'Αγορά 23,40 € με την κάρτα *4821.'],
+    ['Russian "картой"', 'Покупка 1 250 ₽ картой *4821.'],
+    ['Russian "счёт"', 'Списание 1 250 ₽ со счёта *4821.'],
+    ['Turkish "hesabınız"', 'Hesabınız ****4821 üzerinden 250,00 TL harcama yapılmıştır.'],
+    ['Hindi "खाते"', 'आपके खाते XX4821 से रु.750.00 डेबिट किए गए हैं।'],
+  ]) ok(`a debit tail in ${label} is the reader's`, policy.namesOwnDebitInstrument(body), body);
+  for (const [label, body] of [
+    ['a Turkish lira price', 'Kartı 1500 TL ödendi.'],
+    ['a rouble price', 'Оплата картой 1500 руб.'],
+  ]) ok(`a price after an instrument word is not a tail (${label})`, !policy.namesOwnDebitInstrument(body), body);
+  {
+    const instapay = 'تم تحويل 600 جنيه إلى ahmed.samir@instapay بنجاح. رقم المرجع 2026101012345';
+    ok('an Arabic issuer reference ("رقم المرجع") corroborates a senderless debit',
+      !policy.isUnaccountedDebit(instapay, '', null, () => policy.eventCorroboratesDebit(instapay, inspectUniversalBankEvent(instapay, { sender: '' }))));
+    ok('an Arabic reference label with no identifier does not',
+      !policy.eventCorroboratesDebit('تم تحويل 600 جنيه. احتفظ برقم المرجع', inspectUniversalBankEvent('تم تحويل 600 جنيه. احتفظ برقم المرجع', { sender: '' })));
+  }
+  for (const [label, body] of [
+    ['Spanish "en tu cuenta"', 'Abono de nómina de 1.985,30 EUR en tu cuenta ***4821.'],
+    ['French "sur votre compte"', 'Virement reçu de 250,00 EUR sur votre compte ***4821.'],
+    ['German "auf Ihr Konto"', 'Gutschrift von 250,00 EUR auf Ihr Konto ***4821.'],
+    ['Portuguese "na sua conta"', 'Você recebeu R$ 250,00 na sua conta ***4821.'],
+  ]) ok(`a credit naming the reader's own tail in ${label} counts`, policy.namesOwnInstrumentTail(body, 'credit'), body);
+  for (const [label, body] of [
+    ['Spanish "de la cuenta"', 'Has recibido 250,00 EUR de la cuenta ***4821 de LAURA GARCIA.'],
+    ['German "von Konto"', 'Gutschrift: 250,00 EUR von Konto ***4821 MAX MUSTERMANN.'],
+    ['Dutch "van rekening"', 'Bijschrijving van € 250,00 van rekening ***4821 J. DE VRIES.'],
+    ['Russian "с карты"', 'Зачисление 1 250 ₽ с карты *4821.'],
+  ]) ok(`a payer's tail on a credit in ${label} is not the reader's`, !policy.namesOwnInstrumentTail(body, 'credit'), body);
+  // A held senderless debit in a pack language waits in Review instead of vanishing.
+  for (const [label, body, currency, country] of [
+    ['Italian "Hai pagato"', 'Hai pagato 3,20 € a Bar Centrale', 'EUR', 'IT'],
+    ['French "Vous avez envoyé"', 'Vous avez envoyé 12,00 € à Camille.', 'EUR', 'FR'],
+  ]) {
+    const iphone = parseHistoricalMessageRecords([JSON.stringify({ v: 1, id: 'b'.repeat(64), text: body,
+      receivedAt: new Date(NOW).toISOString() })], {}, new Date(NOW), new Set(), session(currency, country));
+    ok(`iPhone History: an unaccounted ${label} debit waits in Review, not the ledger`,
+      iphone.parsed.length === 0 && iphone.reviewCandidates.length === 1, { parsed: iphone.parsed.length, review: iphone.reviewCandidates.length });
+  }
+}
+
 console.log(`\nbest-effort-autopost: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

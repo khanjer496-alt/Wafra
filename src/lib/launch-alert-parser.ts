@@ -178,13 +178,16 @@ const MONEY_ARRIVED_CLAIM =
  * "was debited", "withdrawal", "Cash Out"; Spanish/Portuguese "Pagaste",
  * "Enviaste", "Pix enviado", "compra", "saque", "retiro", "cargado"; French "débité";
  * German "abgebucht", "belastet"; Italian "addebitato"; Dutch "afgeschreven";
- * Arabic "تم الخصم", "تم الدفع", "تم السحب".
+ * Arabic "تم الخصم", "تم الدفع", "تم السحب"; and the completed debits the
+ * language packs post ("Vous avez envoyé", "Hai pagato", "gesendet",
+ * "overgemaakt", "zapłaciłeś", "gönderilmiştir", "списание", "χρεώθηκε",
+ * "डेबिट"), so a held one reaches Review instead of being dropped.
  * From no sender or an unverified one, a debit that names none of the
  * reader's own cards or accounts is not auto-added (unverified-sender); this
  * lets it wait in Review on the same evidence terms as a credit claim.
  */
 const MONEY_LEFT_CLAIM =
-  /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
+  /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|envoy[ée]e?s?|gesendet|abgehoben|bezahlt|überwiesen|pagat[oa]|inviat[oa]|betaald|overgemaakt|zap[łl]aci[łl]\p{L}*|wys[łl]a[łl]\p{L}*|g[öo]nderil\p{L}*|[çc]ekil\p{L}*|списан\p{L}*|оплачен\p{L}*|переведен\p{L}*|χρε[ώω]θηκ\p{L}*|πληρ[ώω]θηκ\p{L}*|डेबिट|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
 /**
  * Something only a bank or wallet writes beside such a claim: a bank name
  * ("Swedbank", "Citibank"), a wallet,

@@ -2473,6 +2473,8 @@ ok('the spoken label matches the visible repayment exception and direction',
     // Shared shapes only check a downloaded currency code has a known exponent;
     // they carry no amount and never write the ledger.
     'shared-alert-formats.ts',
+    // Logo lookup strips "AED 55.00"-style amount text from a merchant name; it reads codes only, never money.
+    'merchant-logo-resolver.ts',
   ]);
   ok('ISO metadata is confined to currency routing, exact money and transfer evidence validation',
     metadataConsumers.length === extraMetadataConsumers.size && metadataConsumers.every((file) => extraMetadataConsumers.has(path.basename(file))),

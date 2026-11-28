@@ -4,7 +4,10 @@
  * marked "Auto-added — check". Model output never reaches this module.
  */
 import { applyAiSourceReview, preparePrivateFormatSourceReview } from '@/lib/ai-alert-source-contract';
-import { bestEffortAutoPostEnabled, namesOwnInstrumentTail } from '@/lib/best-effort-autopost';
+import {
+  bestEffortAutoPostEnabled, eventCorroboratesDebit, isAbsentAlertSender, isUnaccountedDebit, isUnverifiedAlertSender,
+  namesOwnInstrumentTail, namesReaderInstrument,
+} from '@/lib/best-effort-autopost';
 import type { CategoryId } from '@/lib/types';
 import { namesMaskedTail, possibleTransactionRefusal } from '@/lib/possible-transaction';
 import type { ParsedSms } from '@/lib/sms-parser';
@@ -152,10 +155,20 @@ export function privateAlertFormatPosting(
     // A message with no sender (iPhone History) can copy any layout; it is
     // added only when it names the reader's own masked card or account. A
     // credit's tail may be the payer's, so only the own-tail rule counts there.
-    if (!sender.trim() && !namesOwnInstrumentTail(source, fields.direction) &&
+    // Wafra's own transport labels carry no issuer either (isAbsentAlertSender).
+    if (isAbsentAlertSender(sender) && !namesOwnInstrumentTail(source, fields.direction) &&
       !(fields.direction === 'debit' && namesMaskedTail(source))) return null;
     const event = privateAlertFormatReviewEvent(source, sender, observedAt, match, context);
-    if (!event || event.amount.evidence !== 'explicit' || !event.amount.value ||
+    if (!event) return null;
+    // A taught format never outranks the posting safety rule every other
+    // route shares: from no sender, or a phone number, e-mail or generic
+    // header, a credit names the reader's own tail and a debit is not an
+    // unaccounted debit (a payee's tail or a "wasn't you? call" hook alone).
+    if ((isAbsentAlertSender(sender) || isUnverifiedAlertSender(sender)) && (fields.direction === 'credit'
+      ? !namesReaderInstrument(source, 'credit')
+      : isUnaccountedDebit(source, sender, event.instrument.evidence === 'explicit' ? event.instrument.value?.last4 : null,
+        () => eventCorroboratesDebit(source, event)))) return null;
+    if (event.amount.evidence !== 'explicit' || !event.amount.value ||
       event.amount.value.minorUnits !== String(fields.amountMinor) || event.amount.value.currency !== fields.currency ||
       (event.direction !== 'debit' && event.direction !== 'credit') || event.direction !== fields.direction ||
       ['failed', 'future', 'informational'].includes(event.status) || event.issues.includes('unsettled-credit-not-posting')) return null;

@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: c169779cd3ee838de1fb806384215b70d181638cbc6c0bbdf4d6accdcf418b53
+// Generated from normal shipping TypeScript. Source SHA-256: c891f3bb1b3b9181239ab7000f4e3432785773204d1e5b9b45e1db54dbc1056c
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -2529,11 +2529,11 @@ const isAbsentAlertSender = (sender) => !sender.trim() || /^Wafra (?:Automation|
 exports.isAbsentAlertSender = isAbsentAlertSender;
 const isRegisteredAlertSender = (sender) => registeredAlphaSender(sender);
 exports.isRegisteredAlertSender = isRegisteredAlertSender;
-const OWN_INSTRUMENT_TAIL = /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?)\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
+const OWN_INSTRUMENT_TAIL = /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
 const OWN_AC_ABBREVIATION_TAIL = /(?<![\p{L}\p{N}])AC\b\.?\s?:?\s?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|\d{0,6}[*xX•·…]+\s?-?\d{2,6})(?![\d#])/gu;
 const OWN_INSTRUMENT_TAIL_ALL = new RegExp(OWN_INSTRUMENT_TAIL.source, 'giu');
-const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من)[ \t]*:?[ \t]*(?:(?:the|a|an)[ \t]+)?$/iu;
-const OWNER_BEFORE = /(?:\b(?:your|to|in|into|on|with|using)|(?<!\p{L})(?:الى|إلى|الي|في|على))[ \t]*:?[ \t]*(?:[^\s.,;:!?'’]+[ \t]+){0,2}$/iu;
+const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من|(?<![\p{L}\p{N}])(?:von|vom|de|du|des|da|dal|dalla|del|desde|van|od|ze|от|со|с|από|απο)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:(?:the|a|an|la|el|le|les|l['’]|der|die|dem|das|het|il|lo|o|ihrem|ihres|einem|einer)[ \t]*)?$/iu;
+const OWNER_BEFORE = /(?:\b(?:your|to|in|into|on|with|using)|(?<!\p{L})(?:الى|إلى|الي|في|على)|(?<![\p{L}\p{N}])(?:tu|tua|tuo|votre|ton|ta|ihr\p{L}*|dein\p{L}*|uw|jouw|seu|sua|su|twoj\p{L}*|twoi\p{L}*|ваш\p{L}*|тво\p{L}*|σας|σου)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:[^\s.,;:!?'’]+[ \t]+){0,2}$/iu;
 const OWNER_YOUR_BEFORE = /\byour[ \t]+(?:[^\s.,;:!?'’]+[ \t]+){0,3}$/iu;
 const CLAUSE_START_BEFORE = /(?:^|[\n.,;:!?(])[ \t]*(?:dear[ \t]+(?:customer|client|member)[ \t]*,?[ \t]*)?$/iu;
 const OWN_FIELD_TAIL = /(?:^|\n)[ \t]*(?:to|الى|إلى|الي|حساب)[ \t]*:[ \t]*[*xX•·]*\d{3,4}(?![\d#])/iu;
@@ -2560,7 +2560,7 @@ const namesOwnInstrumentTail = (text, direction) => ownInstrumentTailIn(text, di
 exports.namesOwnInstrumentTail = namesOwnInstrumentTail;
 const TAIL_MASK = String.raw `[*xX•·…#.]`;
 const DEBIT_TAIL_FIGURE = String.raw `(?:[\d*xX•·…#.-]{0,24}?${TAIL_MASK}{2}[ \t-]?\d{2,6}|${TAIL_MASK}\d{3,6}|\d{2,4}${TAIL_MASK}{2,}|\d{2,6}-[\dxX]|\d{3,6})(?![\d.,٫/-]?\d|\p{L})`;
-const DEBIT_INSTRUMENT_TAIL = new RegExp(String.raw `(?<![\p{L}\p{N}])(card|cards|carte|karte|tarjeta|carta|cart[ãa]o|kaart|pas|account|acc|acct|a\/c|compte|konto|cuenta|conto|conta|rekening|rek|akaun|akaunti|kad|kartu|kart|wallet|visa|mastercard|bancomat|บัตร[\p{L}\p{M}]*|(?:ال)?بطاق\p{L}*|(?:ال)?حساب\p{L}*|(?:ال)?محفظ\p{L}*)` +
+const DEBIT_INSTRUMENT_TAIL = new RegExp(String.raw `(?<![\p{L}\p{N}])(card|cards|carte|karte|tarjeta|carta|cart[ãa]o|kaart|pas|account|acc|acct|a\/c|compte|konto|cuenta|conto|conta|rekening|rek|akaun|akaunti|kad|kart\p{L}*|rachun\p{L}*|hesab\p{L}*|hesap|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*|खात[\p{L}\p{M}]*|कार्ड|wallet|visa|mastercard|bancomat|บัตร[\p{L}\p{M}]*|(?:ال)?بطاق\p{L}*|(?:ال)?حساب\p{L}*|(?:ال)?محفظ\p{L}*)` +
     String.raw `((?:[ \t]{1,3}[\p{L}.ºª°]{1,14}){0,3})[ \t]{0,3}[:#]?(?:[ \t]{0,3}\n)?[ \t]{0,3}(${DEBIT_TAIL_FIGURE})` +
     String.raw `|(?:账户|帳戶|账号|帳號|卡|尾号|尾號|尾数|尾數|末四碼|末尾(?:4桁)?|口座(?:番号)?)[ \t]*[:：]?[ \t]*(?:[xX*]{0,4})\d{3,4}(?!\d)` +
     String.raw `|(?<![\p{L}\p{N}])\d{4}[ \t]+ile[ \t]+biten(?!\p{L})` +
@@ -2572,7 +2572,7 @@ const payeeOwns = (before) => {
     const match = PAYEE_BEFORE.exec(before);
     return !!match && !READER_WORD.test(match[0]);
 };
-const PRICE_AFTER = /^[ \t]*(?:[A-Z]{3}(?![A-Za-z])|[$€£¥₹])/u;
+const PRICE_AFTER = /^[ \t]*(?:[A-Z]{3}(?![A-Za-z])|[$€£¥₹₺₽₸]|(?:TL|zł|руб|грн|тг|रु)(?![\p{L}]))/u;
 const debitTails = (text) => {
     const tails = [];
     for (const match of [...text.matchAll(DEBIT_INSTRUMENT_TAIL), ...text.matchAll(OWN_AC_ABBREVIATION_TAIL)]) {
@@ -2599,7 +2599,7 @@ exports.namesOwnDebitInstrument = namesOwnDebitInstrument;
 const namesReaderInstrument = (text, direction, readLast4) => direction === 'credit' ? ownInstrumentTailIn(text, 'credit') : (0, exports.namesOwnDebitInstrument)(text, readLast4);
 exports.namesReaderInstrument = namesReaderInstrument;
 const CALLBACK_HOOK = /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|(?:wasn|weren)['’]?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help|fraud\s+(?:team|department|line))\b/iu;
-const ISSUER_REFERENCE_LABEL = /\b(?:ref(?:erence)?|txn|trx|tid|trxid|txnid|utr|rrn|upi|receipt|invoice|transaction|payment\s+id|clave(?:\s+de\s+rastreo)?|referencia|r[ée]f[ée]rence|referenz|riferimento|referans)\b/giu;
+const ISSUER_REFERENCE_LABEL = /\b(?:ref(?:erence)?|txn|trx|tid|trxid|txnid|utr|rrn|upi|receipt|invoice|transaction|payment\s+id|clave(?:\s+de\s+rastreo)?|referencia|r[ée]f[ée]rence|referenz|riferimento|referans)\b|(?<!\p{L})(?:رقم\s+)?(?:المرجع|مرجع|العملية)(?!\p{L})/giu;
 const ISSUER_REFERENCE_ID = /^\.?[ \t]{0,3}(?:(?:no|No|NO|number|id|ID|Id)\.?[ \t]{0,3})?[:#]?[ \t]{0,3}(?=[A-Z0-9-]{0,40}\d)[A-Z0-9][A-Z0-9-]{3,40}(?![A-Za-z0-9])/u;
 const hasIssuerReference = (source) => [...source.matchAll(ISSUER_REFERENCE_LABEL)].some((match) => ISSUER_REFERENCE_ID.test(source.slice((match.index ?? 0) + match[0].length)));
 const isUnaccountedDebit = (source, sender, readLast4, corroborated) => {
@@ -8955,7 +8955,7 @@ const shouldTryUniversalPosting = (source, sender) => (0, alert_institution_gram
 exports.shouldTryUniversalPosting = shouldTryUniversalPosting;
 const GENERIC_BANK_CONTEXT = /\b(?:(?:credit|debit|covered|prepaid|charge)\s+card|card\s+(?:purchase|payment|ending|number|no\b)|(?:your|available|current)\s+(?:account|balance|credit)|bank\s+(?:alert|account|fee|transfer|statement|notification)|(?:minimum|total)\s+(?:amount\s+)?due|(?:account|a\/?c)\s+(?:ending|number|no\b)|(?:a\/c|acc(?:oun)?t)\.?\s*(?:no\.?\s*)?[*xX•·]{2,}\d{2,6}\s+(?:is\s+|has\s+been\s+|was\s+)?(?:credited|debited)|sent\s+to\s+(?:your\s+)?(?:[A-Za-z][A-Za-z&]{1,2}\s+){0,3}(?:a\/c|acc(?:oun)?t)\.?\s*(?:no\.?\s*)?[*xX•·]+\d{2,6}|iban|swift|sepa|upi|neft|imps|statement|paiement\s+par\s+carte|kartenzahlung|kontoauszug|compra\s+con\s+tarjeta|pagamento\s+con\s+carta|rekeningoverzicht)\b|بطاق[هة]|حساب|رصيد|كشف\s+حساب|فاتور[هة]/iu;
 const MONEY_ARRIVED_CLAIM = /(?<!\p{L})(?:you\s+have\s+received|you\s+received|received\s+(?:from|for)|(?:is|has\s+been|was)\s+credited|credited\s+(?:to|in|into|with)|deposited|refund(?:ed)?|recebeu|recebid[oa]|creditad[oa]|estorno|recibiste|recibid[oa]|te\s+(?:envi[óo]|ha\s+enviado)|yape[óo]|abonad[oa]|acreditad[oa]|reembolso|devoluci[óo]n|re[çc]u|cr[ée]dit[ée]e?|gutgeschrieben|diterima|dikreditkan)(?!\p{L})/iu;
-const MONEY_LEFT_CLAIM = /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
+const MONEY_LEFT_CLAIM = /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|envoy[ée]e?s?|gesendet|abgehoben|bezahlt|überwiesen|pagat[oa]|inviat[oa]|betaald|overgemaakt|zap[łl]aci[łl]\p{L}*|wys[łl]a[łl]\p{L}*|g[öo]nderil\p{L}*|[çc]ekil\p{L}*|списан\p{L}*|оплачен\p{L}*|переведен\p{L}*|χρε[ώω]θηκ\p{L}*|πληρ[ώω]θηκ\p{L}*|डेबिट|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
 const MONEY_CLAIM_EVIDENCE = /(?<!\p{L})(?:\p{L}*bank|banco|banque|wallet|carteira|billetera|account|acct|a\/c|conta|cuenta|compte|konto|rekening|balance|bal|avl|saldo|solde|ref(?:erence)?|txn|trx|tid|transaction|transfer|transferencia|transfer[êe]ncia|virement|[ée]-?transfer|pix|spei|aani|sarie|yape|plin|nequi|daviplata|m-?pesa|mpesa|upi|imps|neft|rtgs|zelle|interac|gcash|maya|paytm|jazzcash|easypaisa|momo|airtel\s+money)(?!\p{L})/iu;
 const TRANSACTION_CODE = /\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,12}\b/u;
 const hasPersonalMessagePrefix = (source, sender = '') => {

@@ -246,6 +246,32 @@ suites.push((async () => {
     return { taught: t, m, row: m && review.privateAlertFormatPosting(body, '', NOW, m, context('US')) };
   })();
   ok('a senderless credit naming someone else\'s card tail is never auto-added', !payer.row, JSON.stringify(payer.taught && payer.taught.reason));
+  // The posting safety rule every route shares (isUnaccountedDebit, best-effort-autopost.ts) binds a
+  // taught format too: a payee's masked tail beside a "wasn't you? call" hook is not the reader's.
+  const unaccounted = await (async () => {
+    const r = deviceRuntime();
+    configure('GB', 'GBP');
+    const t = await r.prepareTaught(teachInput('You sent £500.00 to account XXXX1234. If this wasn\'t you call 0800 000 0000.', '', 'GB', '50000', 'debit').input);
+    if (!t.ok) return { taught: t };
+    r.activate({ version: 1, templates: [t.template] });
+    const body = 'You sent £900.00 to account XXXX1234. If this wasn\'t you call 0800 000 0000.';
+    const m = await r.read(body, '', NOW, context('GB'));
+    return { taught: t, m, row: m && review.privateAlertFormatPosting(body, '', NOW, m, context('GB')) };
+  })();
+  ok('a senderless taught debit whose only tail is the payee\'s, beside a callback hook, waits in Review',
+    unaccounted.taught.ok && !!unaccounted.m && unaccounted.row === null, JSON.stringify(unaccounted.taught.reason ?? unaccounted.row));
+  const phone = await (async () => {
+    const r = deviceRuntime();
+    configure('GB', 'GBP');
+    const t = await r.prepareTaught(teachInput('You\'ve received £350.00 from J SMITH. Reference: RENT SHARE', '+447700900123', 'GB', '35000', 'credit').input);
+    if (!t.ok) return { taught: t };
+    r.activate({ version: 1, templates: [t.template] });
+    const body = 'You\'ve received £950.00 from J SMITH. Reference: RENT SHARE';
+    const m = await r.read(body, '+447700900123', NOW, context('GB'));
+    return { taught: t, m, row: m && review.privateAlertFormatPosting(body, '+447700900123', NOW, m, context('GB')) };
+  })();
+  ok('a credit taught from a phone-number sender is never auto-added without the reader\'s own tail',
+    phone.taught.ok && !!phone.m && phone.row === null, JSON.stringify(phone.taught.reason ?? phone.row));
   ok('a wording guard (security code, request, failure) refuses learned auto-add',
     possible.possibleTransactionRefusal('Du hast 37,10 € bei REWE bezahlt. Code: 448812', 'N26', { country: 'DE' }) &&
       possible.possibleTransactionRefusal('Zahlung über 34,90 € an Zalando SE fehlgeschlagen.', 'PayPal', { country: 'DE' }));

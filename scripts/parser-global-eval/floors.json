@@ -163,12 +163,12 @@
       "wrongMoney": 0
     },
     "EG": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "ES": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -188,7 +188,7 @@
       "wrongMoney": 0
     },
     "IN": {
-      "auto": 7,
+      "auto": 8,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -218,7 +218,7 @@
       "wrongMoney": 0
     },
     "MX": {
-      "auto": 0,
+      "auto": 1,
       "falseAuto": 0,
       "wrongMoney": 0
     },
