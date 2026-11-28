@@ -112,7 +112,7 @@ done
 #   1. every name below must have a file  — catches a deleted suite
 #   2. the count of *.test.js on disk must match  — catches an unwired suite
 #   3. the count must equal EXPECTED_SUITES  — catches a suite dropped from both
-EXPECTED_SUITES=94
+EXPECTED_SUITES=95
 SUITES=(parser bank-corpus invariants unit worker relay import-plan arabic instant-alert \
         charge-alert kotlin-regex routes perf-config contracts onboarding report \
         trusted-devices cloud-import fx db uncategorised bills categories feedback alert-draft)
@@ -185,6 +185,7 @@ SUITES+=(gulf-neighbour-alerts)
 SUITES+=(latam-alert-packs)
 SUITES+=(universal-launch-coverage)
 SUITES+=(teach-once)
+SUITES+=(template-induction)
 
 missing=""
 for t in "${SUITES[@]}"; do
@@ -222,6 +223,11 @@ node numeric-input-regression.cjs
 # junk auto-added by a taught format, at most one non-transaction shown as a
 # Possible transaction, and Android reach at or above 98%.
 node ../parser-global-eval/teach-once-eval.cjs --gate --dev-corpus > /dev/null
+# Balance-chain template induction on synthetic per-bank histories (16
+# languages, adversarial senders) and PR #304's held-out layouts: no wrong
+# money, no new junk and no new double booking added automatically, and no
+# wrong batch offer, on both capture paths.
+node ../parser-global-eval/induction-eval.cjs --gate > /dev/null
 
 echo "run.sh: ${#SUITES[@]} app suites + ${#SERVER_SUITES[@]} server suites + $NATIVE_SUITES native Swift suites ran."
 
