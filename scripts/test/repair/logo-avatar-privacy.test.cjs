@@ -62,7 +62,10 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     '@/components/ui/monogram-avatar': { MonogramAvatar: 'Monogram' },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: resolve },
     '@/lib/bank-logo-resolver': { resolveBankLogo: resolve },
-    '@/lib/verified-logo-identities': { logoImageSource: uri => ({ uri, headers: REFERER }) },
+    '@/lib/verified-logo-identities': {
+      logoImageSource: uri => ({ uri, headers: REFERER }),
+      isSiteIconUrl: uri => uri.startsWith('https://t3.gstatic.com/'), MIN_SITE_ICON_PIXELS: 48,
+    },
   };
   // Lookups are deferred to an idle turn on the phone; the harness runs the
   // callback immediately so `flush` still observes every effect.
@@ -149,6 +152,27 @@ for (const kind of ['merchant', 'bank']) {
     assert.deepEqual(remoteSources(node), []);
     assert.equal(letters(node).length, 1);
   });
+  if (kind === 'merchant') {
+    test('merchant: a failed logo tries its fallback (the site icon) before the letter, and refuses a blurry favicon', async () => {
+      const site = 'https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fchoithrams.com&size=128';
+      const h = harness(kind);
+      h.setResolve(async () => ({ ...h.identity, fallbackLogoUrl: site }));
+      h.render(); h.flush(); await turn();
+      images(h.render())[0].props.onError();
+      const fallback = images(h.render());
+      assert.equal(fallback[0].props.source.uri, site, 'Brandfetch has nothing: the site\'s own icon is tried');
+      assert.equal(letters(h.render()).length, 1, 'the letter holds the tile while the fallback loads');
+      fallback[0].props.onLoad({ source: { width: 16, height: 16 } });
+      assert.deepEqual(remoteSources(h.render()), [], 'a 16px favicon is not drawn blown up; the letter stays');
+      assert.equal(letters(h.render()).length, 1);
+
+      const sharp = harness(kind);
+      sharp.setResolve(async () => ({ ...sharp.identity, logoUrl: site, fallbackLogoUrl: sharp.identity.logoUrl }));
+      sharp.render(); sharp.flush(); await turn();
+      images(sharp.render())[0].props.onLoad({ source: { width: 128, height: 128 } });
+      assert.equal(letters(sharp.render()).length, 0, 'a sharp site icon is drawn');
+    });
+  }
   test(`${kind}: nothing is looked up before the store hydrates`, async () => {
     const h = harness(kind, { hydrated: false });
     h.render(); h.flush(); await turn();
@@ -225,6 +249,9 @@ test('Settings has no online-logo switch or consent step, and explains the looku
   assert.match(body, /ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple/);
   assert.match(body, /ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة/);
   assert.doesNotMatch(body, /no name is sent to Apple|ولا يُرسل أي اسم إلى Apple/);
+  // A brand site's own icon comes from Google's site-icon service, by web address only.
+  assert.match(body, /brand website’s own icon, loaded from Google’s site-icon service using only the brand’s web address/);
+  assert.match(body, /أيقونة موقع العلامة نفسه، وتُحمَّل من خدمة أيقونات المواقع لدى Google باستخدام عنوان موقع العلامة فقط/);
   // A few reviewed brands draw their own App Store icon from Apple's image servers.
   assert.match(body, /own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded/);
   assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*أيقونة العلامة التي تُحمَّل/);

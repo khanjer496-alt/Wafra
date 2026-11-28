@@ -480,6 +480,70 @@
     "qualityScore": 0.728
    }
   ],
+  "APPLE CAFE": [
+   {
+    "name": "Apple",
+    "domain": "apple.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Apple Music",
+    "domain": "applemusic.com",
+    "claimed": false,
+    "qualityScore": 0.941
+   },
+   {
+    "name": "Apple",
+    "domain": "apple-imac.com",
+    "claimed": false,
+    "qualityScore": 0.443
+   },
+   {
+    "name": "Apple",
+    "domain": "applecard.apple",
+    "claimed": false,
+    "qualityScore": 0.602
+   },
+   {
+    "name": "Apple",
+    "domain": "apple-inc.net",
+    "claimed": false,
+    "qualityScore": 0.404
+   }
+  ],
+  "APPLE TAXIS": [
+   {
+    "name": "Apple",
+    "domain": "apple.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Apple Music",
+    "domain": "applemusic.com",
+    "claimed": false,
+    "qualityScore": 0.941
+   },
+   {
+    "name": "Apple Taxis Gatwick",
+    "domain": "appletaxisgatwick.co.uk",
+    "claimed": false,
+    "qualityScore": 0.462
+   },
+   {
+    "name": "Apple Taxis Exeter",
+    "domain": "appletaxisexeter.co.uk",
+    "claimed": false,
+    "qualityScore": 0.462
+   },
+   {
+    "name": "Apple",
+    "domain": "apple-imac.com",
+    "claimed": false,
+    "qualityScore": 0.443
+   }
+  ],
   "ARGOS": [
    {
     "name": "Argos",
@@ -1238,6 +1302,38 @@
     "qualityScore": 0.474
    }
   ],
+  "CAREEM PLUMBING": [
+   {
+    "name": "Careem",
+    "domain": "careem.com",
+    "claimed": false,
+    "qualityScore": 0.96
+   },
+   {
+    "name": "Careem",
+    "domain": "careemnow.com",
+    "claimed": false,
+    "qualityScore": 0.757
+   },
+   {
+    "name": "Careem",
+    "domain": "cedarmundi.com",
+    "claimed": false,
+    "qualityScore": 0.487
+   },
+   {
+    "name": "Careem Holidays",
+    "domain": "careemholidays.com",
+    "claimed": false,
+    "qualityScore": 0.5
+   },
+   {
+    "name": "Best Careem",
+    "domain": "bestcareem.com",
+    "claimed": false,
+    "qualityScore": 0.321
+   }
+  ],
   "CARLOS GOMEZ": [
    {
     "name": "Carlos Gomez",
@@ -1462,6 +1558,38 @@
     "qualityScore": 0.568
    }
   ],
+  "CLAUDE MARTIN": [
+   {
+    "name": "Claude",
+    "domain": "claude.com",
+    "claimed": false,
+    "qualityScore": 0.961
+   },
+   {
+    "name": "Claude Martin",
+    "domain": "claude-martin.ch",
+    "claimed": false,
+    "qualityScore": 0.179
+   },
+   {
+    "name": "Claude Lakey",
+    "domain": "claude-lakey.myshopify.com",
+    "claimed": false,
+    "qualityScore": 0.526
+   },
+   {
+    "name": "Claude",
+    "domain": "pez.family",
+    "claimed": false,
+    "qualityScore": 0.529
+   },
+   {
+    "name": "Claude",
+    "domain": "claude-resets.net",
+    "claimed": false,
+    "qualityScore": 0.359
+   }
+  ],
   "CO-OP GROUP": [
    {
     "name": "Co-op Bank Kenya",
@@ -1492,38 +1620,6 @@
     "domain": "grangecoop.com",
     "claimed": false,
     "qualityScore": 0.722
-   }
-  ],
-  "COLD STORAGE": [
-   {
-    "name": "Cold Storage Singapore",
-    "domain": "coldstorage.com.sg",
-    "claimed": false,
-    "qualityScore": 0.707
-   },
-   {
-    "name": "Vertical Cold Storage",
-    "domain": "verticalcold.com",
-    "claimed": false,
-    "qualityScore": 0.589
-   },
-   {
-    "name": "Trenton Cold Storage",
-    "domain": "trentoncoldstorage.com",
-    "claimed": false,
-    "qualityScore": 0.538
-   },
-   {
-    "name": "Vertical Cold Storage",
-    "domain": "verticalcoldstorage.com",
-    "claimed": false,
-    "qualityScore": 0.526
-   },
-   {
-    "name": "SnoTemp Cold Storage",
-    "domain": "snotemp.com",
-    "claimed": false,
-    "qualityScore": 0.526
    }
   ],
   "COLES": [
@@ -1588,6 +1684,38 @@
     "domain": "conad2024.org",
     "claimed": false,
     "qualityScore": 0.372
+   }
+  ],
+  "COSTA CRUISES": [
+   {
+    "name": "Costa Cruises",
+    "domain": "costacruises.com",
+    "claimed": false,
+    "qualityScore": 0.756
+   },
+   {
+    "name": "Costa Cruises",
+    "domain": "costakreuzfahrten.de",
+    "claimed": false,
+    "qualityScore": 0.596
+   },
+   {
+    "name": "Costa Cruises",
+    "domain": "costakreuzfahrten.at",
+    "claimed": false,
+    "qualityScore": 0.577
+   },
+   {
+    "name": "Costa Cruises Türkiye",
+    "domain": "costaturkiye.com",
+    "claimed": false,
+    "qualityScore": 0.63
+   },
+   {
+    "name": "Costa",
+    "domain": "costagroup.com.au",
+    "claimed": false,
+    "qualityScore": 0.805
    }
   ],
   "CURRYS": [
@@ -1922,6 +2050,166 @@
     "domain": "viagenselcorteingles.pt",
     "claimed": false,
     "qualityScore": 0.462
+   }
+  ],
+  "EMIRATES DRAW": [
+   {
+    "name": "Emirates",
+    "domain": "emirates.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Emirates Draw",
+    "domain": "emiratesdraw.com",
+    "claimed": false,
+    "qualityScore": 0.464
+   },
+   {
+    "name": "Emirates NBD",
+    "domain": "emiratesnbd.com",
+    "claimed": false,
+    "qualityScore": 0.896
+   },
+   {
+    "name": "Emirates",
+    "domain": "emiratesgroupcareers.com",
+    "claimed": false,
+    "qualityScore": 0.766
+   },
+   {
+    "name": "Emirates Development",
+    "domain": "emirates-development.com",
+    "claimed": false,
+    "qualityScore": 0.536
+   }
+  ],
+  "EMIRATES DRIVING COMPANY": [
+   {
+    "name": "Emirates",
+    "domain": "emirates.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Emirates Driving",
+    "domain": "edcad.ae",
+    "claimed": false,
+    "qualityScore": 0.465
+   },
+   {
+    "name": "Emirates Driving Institute",
+    "domain": "edi-uae.com",
+    "claimed": false,
+    "qualityScore": 0.51
+   },
+   {
+    "name": "Emirates NBD",
+    "domain": "emiratesnbd.com",
+    "claimed": false,
+    "qualityScore": 0.896
+   },
+   {
+    "name": "Emirates",
+    "domain": "emiratesgroupcareers.com",
+    "claimed": false,
+    "qualityScore": 0.766
+   }
+  ],
+  "EMIRATES HOSPITALS GROUP": [
+   {
+    "name": "Emirates Hospitals Group",
+    "domain": "emirateshospitals.ae",
+    "claimed": false,
+    "qualityScore": 0.675
+   },
+   {
+    "name": "Emirates Hospitals Group",
+    "domain": "emirateshospital.ae",
+    "claimed": false,
+    "qualityScore": 0.5
+   },
+   {
+    "name": "Emirates",
+    "domain": "emirates.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Emirates NBD",
+    "domain": "emiratesnbd.com",
+    "claimed": false,
+    "qualityScore": 0.896
+   },
+   {
+    "name": "CARE Hospitals",
+    "domain": "carehospitals.com",
+    "claimed": false,
+    "qualityScore": 0.958
+   }
+  ],
+  "EMIRATES POST": [
+   {
+    "name": "Emirates",
+    "domain": "emirates.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Emirates NBD",
+    "domain": "emiratesnbd.com",
+    "claimed": false,
+    "qualityScore": 0.896
+   },
+   {
+    "name": "بريد الإمارات Emirates Post",
+    "domain": "emiratespost.ae",
+    "claimed": false,
+    "qualityScore": 0.696
+   },
+   {
+    "name": "Emirates",
+    "domain": "emiratesgroupcareers.com",
+    "claimed": false,
+    "qualityScore": 0.766
+   },
+   {
+    "name": "Emirates Development",
+    "domain": "emirates-development.com",
+    "claimed": false,
+    "qualityScore": 0.536
+   }
+  ],
+  "EMIRATES RED CRESCENT": [
+   {
+    "name": "Emirates",
+    "domain": "emirates.com",
+    "claimed": true,
+    "qualityScore": 1
+   },
+   {
+    "name": "Emirates NBD",
+    "domain": "emiratesnbd.com",
+    "claimed": false,
+    "qualityScore": 0.896
+   },
+   {
+    "name": "Emirates",
+    "domain": "emiratesgroupcareers.com",
+    "claimed": false,
+    "qualityScore": 0.766
+   },
+   {
+    "name": "Red Hat",
+    "domain": "redhat.com",
+    "claimed": false,
+    "qualityScore": 0.961
+   },
+   {
+    "name": "Red Bull",
+    "domain": "redbull.com",
+    "claimed": true,
+    "qualityScore": 1
    }
   ],
   "ESSELUNGA": [
@@ -2590,36 +2878,36 @@
     "qualityScore": 0.538
    }
   ],
-  "IFOOD": [
+  "INDIGO PAINTS": [
    {
-    "name": "iFood",
-    "domain": "ifood.com.br",
+    "name": "INDIGO Paints",
+    "domain": "indigopaints.com",
     "claimed": false,
-    "qualityScore": 0.577
+    "qualityScore": 0.763
    },
    {
-    "name": "iFood",
-    "domain": "ifoodmove.com.br",
+    "name": "IndiGo",
+    "domain": "goindigo.in",
     "claimed": false,
-    "qualityScore": 0.38
+    "qualityScore": 0.884
    },
    {
-    "name": "iFood Pago",
-    "domain": "ifoodpago.com.br",
+    "name": "Indigo",
+    "domain": "indigoag.com",
     "claimed": false,
-    "qualityScore": 0.513
+    "qualityScore": 0.918
    },
    {
-    "name": "iFood",
-    "domain": "i-food.ua",
+    "name": "Indigo",
+    "domain": "indigoprotocol.io",
     "claimed": false,
-    "qualityScore": 0.41
+    "qualityScore": 0.763
    },
    {
-    "name": "iFood",
-    "domain": "poupae.com.br",
+    "name": "Indigo Lune",
+    "domain": "indigolune.com",
     "claimed": false,
-    "qualityScore": 0.315
+    "qualityScore": 0.927
    }
   ],
   "JAN DE VRIES": [
@@ -3060,38 +3348,6 @@
     "qualityScore": 0.761
    }
   ],
-  "LIVERPOOL": [
-   {
-    "name": "Liverpool",
-    "domain": "liverpool.com.mx",
-    "claimed": false,
-    "qualityScore": 0.923
-   },
-   {
-    "name": "Liverpool",
-    "domain": "liverpool.ac.uk",
-    "claimed": true,
-    "qualityScore": 0.576
-   },
-   {
-    "name": "Liverpool FC",
-    "domain": "liverpoolfc.com",
-    "claimed": false,
-    "qualityScore": 0.961
-   },
-   {
-    "name": "Liverpool Echo",
-    "domain": "liverpoolecho.co.uk",
-    "claimed": false,
-    "qualityScore": 0.73
-   },
-   {
-    "name": "Liverpool ONE",
-    "domain": "liverpool-one.com",
-    "claimed": false,
-    "qualityScore": 0.736
-   }
-  ],
   "LOBLAWS": [
    {
     "name": "Loblaws",
@@ -3414,38 +3670,6 @@
     "qualityScore": 0.915
    }
   ],
-  "MIGROS": [
-   {
-    "name": "Migros",
-    "domain": "migros.ch",
-    "claimed": false,
-    "qualityScore": 0.922
-   },
-   {
-    "name": "Migros Türkiye",
-    "domain": "migros.com.tr",
-    "claimed": false,
-    "qualityScore": 0.728
-   },
-   {
-    "name": "Migros Bank",
-    "domain": "migrosbank.ch",
-    "claimed": false,
-    "qualityScore": 0.896
-   },
-   {
-    "name": "Migros",
-    "domain": "migusto.ch",
-    "claimed": false,
-    "qualityScore": 0.663
-   },
-   {
-    "name": "Migros Ticaret",
-    "domain": "migroskurumsal.com",
-    "claimed": false,
-    "qualityScore": 0.736
-   }
-  ],
   "MOHAMED HASSAN": [
    {
     "name": "Mohamed Hassan Ouazzani",
@@ -3702,38 +3926,6 @@
     "qualityScore": 0.55
    }
   ],
-  "MYNTRA": [
-   {
-    "name": "MYNTRA",
-    "domain": "myntra.com",
-    "claimed": false,
-    "qualityScore": 0.615
-   },
-   {
-    "name": "Myntra Global",
-    "domain": "myntraglobal.com",
-    "claimed": false,
-    "qualityScore": 0.942
-   },
-   {
-    "name": "Myntra Holidays",
-    "domain": "myntraholidays.com",
-    "claimed": false,
-    "qualityScore": 0.462
-   },
-   {
-    "name": "Lead Myntra",
-    "domain": "leadmyntra.com",
-    "claimed": false,
-    "qualityScore": 0.5
-   },
-   {
-    "name": "SMS Myntra",
-    "domain": "smsmyntra.com",
-    "claimed": false,
-    "qualityScore": 0.5
-   }
-  ],
   "NEW STAR SALON": [
    {
     "name": "New Star Activewear",
@@ -3798,36 +3990,36 @@
     "qualityScore": 0.728
    }
   ],
-  "NYKAA": [
+  "NOON BAKERY": [
    {
-    "name": "Nykaa",
-    "domain": "nykaa.com",
-    "claimed": false,
-    "qualityScore": 0.615
-   },
-   {
-    "name": "Nykaa Fashion",
-    "domain": "nykaafashion.com",
-    "claimed": false,
+    "name": "Noon",
+    "domain": "noon.com",
+    "claimed": true,
     "qualityScore": 0.679
    },
    {
-    "name": "Nykd By Nykaa",
-    "domain": "nykdbynykaa.com",
+    "name": "Noon",
+    "domain": "non.sa",
     "claimed": false,
-    "qualityScore": 0.633
+    "qualityScore": 0.59
    },
    {
-    "name": "Nykaa PRO",
-    "domain": "nykaapro.com",
+    "name": "Noon",
+    "domain": "noonclo.com",
     "claimed": false,
-    "qualityScore": 0.385
+    "qualityScore": 0.597
    },
    {
-    "name": "– Nykaa Wanderlust",
-    "domain": "nykaawanderlust.com",
+    "name": "NOON FILMS",
+    "domain": "noon-films.com",
     "claimed": false,
-    "qualityScore": 0.307
+    "qualityScore": 0.513
+   },
+   {
+    "name": "Noon",
+    "domain": "learnatnoon.com",
+    "claimed": false,
+    "qualityScore": 0.546
    }
   ],
   "O2": [
@@ -4116,6 +4308,102 @@
     "domain": "sao-swim.com",
     "claimed": false,
     "qualityScore": 0.5
+   }
+  ],
+  "PANDA EXPRESS": [
+   {
+    "name": "Panda Express",
+    "domain": "pandaexpress.com",
+    "claimed": false,
+    "qualityScore": 0.96
+   },
+   {
+    "name": "Panda Express",
+    "domain": "allpandaexpressmenu.com",
+    "claimed": false,
+    "qualityScore": 0.749
+   },
+   {
+    "name": "Panda Express",
+    "domain": "pandarg.com",
+    "claimed": false,
+    "qualityScore": 0.754
+   },
+   {
+    "name": "Panda Express",
+    "domain": "pandacareers.com",
+    "claimed": false,
+    "qualityScore": 0.744
+   },
+   {
+    "name": "Panda Express",
+    "domain": "orange-chicken-swag-shop.myshopify.com",
+    "claimed": false,
+    "qualityScore": 0.538
+   }
+  ],
+  "PANDA GARDEN": [
+   {
+    "name": "Panda Security",
+    "domain": "pandasecurity.com",
+    "claimed": false,
+    "qualityScore": 0.961
+   },
+   {
+    "name": "Panda Garden",
+    "domain": "pandagarden.com",
+    "claimed": false,
+    "qualityScore": 0.295
+   },
+   {
+    "name": "Panda Express",
+    "domain": "pandaexpress.com",
+    "claimed": false,
+    "qualityScore": 0.96
+   },
+   {
+    "name": "Lee's panda garden",
+    "domain": "leespandagardenqq.com",
+    "claimed": false,
+    "qualityScore": 0.474
+   },
+   {
+    "name": "Cheeky Panda",
+    "domain": "cheekypanda.com",
+    "claimed": false,
+    "qualityScore": 0.849
+   }
+  ],
+  "PANDA WOK": [
+   {
+    "name": "Panda Security",
+    "domain": "pandasecurity.com",
+    "claimed": false,
+    "qualityScore": 0.961
+   },
+   {
+    "name": "Panda Express",
+    "domain": "pandaexpress.com",
+    "claimed": false,
+    "qualityScore": 0.96
+   },
+   {
+    "name": "Panda wok",
+    "domain": "pandawok.fr",
+    "claimed": false,
+    "qualityScore": 0.359
+   },
+   {
+    "name": "Cheeky Panda",
+    "domain": "cheekypanda.com",
+    "claimed": false,
+    "qualityScore": 0.849
+   },
+   {
+    "name": "Panda Wok",
+    "domain": "pandawok.at",
+    "claimed": false,
+    "qualityScore": 0.269
    }
   ],
   "PANERA BREAD": [
@@ -5156,6 +5444,70 @@
     "qualityScore": 0.487
    }
   ],
+  "SPLASH CAR WASH": [
+   {
+    "name": "Splash Car Wash",
+    "domain": "splashcarwashes.com",
+    "claimed": false,
+    "qualityScore": 0.558
+   },
+   {
+    "name": "Splash Car Wash",
+    "domain": "mysplashcarwash.com",
+    "claimed": false,
+    "qualityScore": 0.506
+   },
+   {
+    "name": "splash car wash",
+    "domain": "classychassycarwash.com",
+    "claimed": false,
+    "qualityScore": 0.462
+   },
+   {
+    "name": "splash car wash",
+    "domain": "splash1.org",
+    "claimed": false,
+    "qualityScore": 0.41
+   },
+   {
+    "name": "Mr Splash Car Wash",
+    "domain": "mrsplashcarwash.com",
+    "claimed": false,
+    "qualityScore": 0.462
+   }
+  ],
+  "STEAM CAR WASH": [
+   {
+    "name": "Steam",
+    "domain": "steampowered.com",
+    "claimed": false,
+    "qualityScore": 0.962
+   },
+   {
+    "name": "STEAM CAR WASH",
+    "domain": "steamcarwash.com",
+    "claimed": false,
+    "qualityScore": 0.321
+   },
+   {
+    "name": "Magic Steam Car Wash",
+    "domain": "magicsteamwash.co.nz",
+    "claimed": false,
+    "qualityScore": 0.321
+   },
+   {
+    "name": "Prestige Steam Car Wash",
+    "domain": "prestigesteamcarwashtx.com",
+    "claimed": false,
+    "qualityScore": 0.269
+   },
+   {
+    "name": "Professional Steam Car",
+    "domain": "professionalsteamcar.com",
+    "claimed": false,
+    "qualityScore": 0.474
+   }
+  ],
   "SUPERDRUG": [
    {
     "name": "Superdrug",
@@ -5566,19 +5918,7 @@
     "qualityScore": 0.729
    }
   ],
-  "TESCO": [
-   {
-    "name": "Tesco",
-    "domain": "tesco.com",
-    "claimed": true,
-    "qualityScore": 1
-   },
-   {
-    "name": "Tesco Jordan",
-    "domain": "tesco.com.jo",
-    "claimed": false,
-    "qualityScore": 0.702
-   },
+  "TESCO BANK": [
    {
     "name": "Tesco Bank",
     "domain": "tescobank.com",
@@ -5586,16 +5926,28 @@
     "qualityScore": 0.955
    },
    {
-    "name": "Tesco Mobile",
-    "domain": "tescomobile.com",
-    "claimed": false,
-    "qualityScore": 0.767
+    "name": "Tesco",
+    "domain": "tesco.com",
+    "claimed": true,
+    "qualityScore": 1
    },
    {
-    "name": "Tesco",
-    "domain": "paperchase.com",
+    "name": "Tesco Bank Help",
+    "domain": "tesco-banking.com",
     "claimed": false,
-    "qualityScore": 0.675
+    "qualityScore": 0.571
+   },
+   {
+    "name": "Tesco Bank Help",
+    "domain": "tesco-bankaccount.com",
+    "claimed": false,
+    "qualityScore": 0.538
+   },
+   {
+    "name": "Tesco Bank Help",
+    "domain": "tesco-compare.co.uk",
+    "claimed": false,
+    "qualityScore": 0.462
    }
   ],
   "THAMES WATER": [
@@ -5724,6 +6076,102 @@
     "domain": "thomas-schuhe.de",
     "claimed": false,
     "qualityScore": 0.545
+   }
+  ],
+  "THREE BEARS CAFE": [
+   {
+    "name": "Three Bears",
+    "domain": "threebears.com",
+    "claimed": false,
+    "qualityScore": 0.568
+   },
+   {
+    "name": "Three Bears",
+    "domain": "three-bears.com.au",
+    "claimed": false,
+    "qualityScore": 0.436
+   },
+   {
+    "name": "Three Bears",
+    "domain": "threebearssports.com",
+    "claimed": false,
+    "qualityScore": 0.487
+   },
+   {
+    "name": "Three Bears Gift Shop",
+    "domain": "three-bears-gift-shop.myshopify.com",
+    "claimed": false,
+    "qualityScore": 0.487
+   },
+   {
+    "name": "Three Bears",
+    "domain": "threebearsjewelry.com",
+    "claimed": false,
+    "qualityScore": 0.41
+   }
+  ],
+  "THREE HORSESHOES PUB": [
+   {
+    "name": "Three Horseshoes",
+    "domain": "three-horseshoes-inn.co.uk",
+    "claimed": false,
+    "qualityScore": 0.417
+   },
+   {
+    "name": "Three Horseshoes",
+    "domain": "three-horse-shoes.co.uk",
+    "claimed": false,
+    "qualityScore": 0.385
+   },
+   {
+    "name": "Three Horseshoes",
+    "domain": "the3horseshoes.com",
+    "claimed": false,
+    "qualityScore": 0.462
+   },
+   {
+    "name": "Three Horseshoes",
+    "domain": "threehorseshoes.pub",
+    "claimed": false,
+    "qualityScore": 0.449
+   },
+   {
+    "name": "Three Horseshoes Inn",
+    "domain": "3shoesinn.co.uk",
+    "claimed": false,
+    "qualityScore": 0.462
+   }
+  ],
+  "THREE TUNS": [
+   {
+    "name": "Three Tuns",
+    "domain": "thethreetuns-greatabington.co.uk",
+    "claimed": false,
+    "qualityScore": 0.449
+   },
+   {
+    "name": "Three Tuns Inn",
+    "domain": "threetunsinn.com",
+    "claimed": false,
+    "qualityScore": 0.478
+   },
+   {
+    "name": "Three Ireland",
+    "domain": "three.ie",
+    "claimed": false,
+    "qualityScore": 0.918
+   },
+   {
+    "name": "The Three Tuns",
+    "domain": "threetunsfendrayton.co.uk",
+    "claimed": false,
+    "qualityScore": 0.423
+   },
+   {
+    "name": "Three Tuns Gateshead23",
+    "domain": "threetunsgateshead.co.uk",
+    "claimed": false,
+    "qualityScore": 0.436
    }
   ],
   "TIM": [
@@ -6304,32 +6752,6 @@
     "qualityScore": 0.269
    }
   ],
-  "YEMEKSEPETI": [
-   {
-    "name": "Yemeksepeti",
-    "domain": "yemeksepeti.com",
-    "claimed": false,
-    "qualityScore": 0.613
-   },
-   {
-    "name": "Yemeksepeti Express",
-    "domain": "yemeksepetiexpress.com",
-    "claimed": false,
-    "qualityScore": 0.682
-   },
-   {
-    "name": "Yemeksepeti Market",
-    "domain": "yemeksepetimarket.com",
-    "claimed": false,
-    "qualityScore": 0.5
-   },
-   {
-    "name": null,
-    "domain": "yemeksepetivale.com",
-    "claimed": false,
-    "qualityScore": 0.352
-   }
-  ],
   "ZAIN": [
    {
     "name": "Zain",
@@ -6392,38 +6814,6 @@
     "domain": "zalando-lounge.de",
     "claimed": false,
     "qualityScore": 0.678
-   }
-  ],
-  "ZEPTO": [
-   {
-    "name": "Zepto",
-    "domain": "zeptonow.com",
-    "claimed": false,
-    "qualityScore": 0.96
-   },
-   {
-    "name": "Zepto",
-    "domain": "zepto.com",
-    "claimed": false,
-    "qualityScore": 0.615
-   },
-   {
-    "name": "Zepto",
-    "domain": "zeptopayments.com",
-    "claimed": false,
-    "qualityScore": 0.606
-   },
-   {
-    "name": "ZEPTO",
-    "domain": "zepto-cataract.com",
-    "claimed": false,
-    "qualityScore": 0.506
-   },
-   {
-    "name": "ZEPTO",
-    "domain": "centricityvision.com",
-    "claimed": false,
-    "qualityScore": 0.5
    }
   ],
   "ZOMATO": [
@@ -6500,6 +6890,223 @@
    "resultCount": 0,
    "results": []
   },
+  "ae|APPLE CAFE": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Glitch cafe",
+     "sellerName": "Salem Alkhyeli",
+     "artistName": "Salem Alkhyeli",
+     "sellerUrl": "https://glitchcafe.net",
+     "bundleId": "com.glitchcafe.app",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ef/ca/34/efca3448-3789-02db-9ca8-ca14c49a3c18/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Drivu - Drive Thru & Pickup",
+     "sellerName": "4M TECHNOLOGIES LLC",
+     "artistName": "4M TECHNOLOGIES LLC",
+     "bundleId": "com.4m.drivu",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2b/f9/c9/2bf9c9e0-7239-634c-931a-93184be6339b/AppIcon-0-0-1x_U007epad-0-11-0-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "JOE & THE JUICE",
+     "sellerName": "JOE & THE JUICE A/S",
+     "artistName": "Joe & The Juice",
+     "sellerUrl": "http://www.joejuice.com/joeapp",
+     "bundleId": "com.joejuice.joeloyalty",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/66/82/c6/6682c696-851d-83c7-31b1-eac26527b780/ios-icon-composer-0-0-1x_U007ephone-0-1-sRGB-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "dr.CAFE Coffee",
+     "sellerName": "Creative Solutions Company",
+     "artistName": "Creative Solutions Company",
+     "sellerUrl": "https://www.creative-sols.com/",
+     "bundleId": "com.drCafe",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/84/ed/7b/84ed7b63-61f9-b0f5-e541-479dee58e4d8/AppIcon-0-0-1x_U007ephone-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Tim Hortons Middle East",
+     "sellerName": "THI International Cafe One Person company LLC",
+     "artistName": "THI International Cafe One Person company LLC",
+     "bundleId": "com.fnb.ca.ths",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/0a/52/40/0a524017-6fc7-f680-9951-755841aa7646/DefaultIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|CAREEM PLUMBING": {
+   "resultCount": 0,
+   "results": []
+  },
+  "ae|EMIRATES DRAW": {
+   "resultCount": 4,
+   "results": [
+    {
+     "trackName": "Mahzooz",
+     "sellerName": "EWINGS LLC",
+     "artistName": "EWings LLC",
+     "sellerUrl": "https://www.mahzooz.ae/",
+     "bundleId": "ae.ewings.mahzooz",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/f6/b4/60/f6b46018-9fc8-d85f-e8cc-36f0ae779532/AppIcon-0-0-1x_U007emarketing-0-7-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Dubai Lottery Results - UAE",
+     "sellerName": "Umut Can Cimen",
+     "artistName": "Umut Can Cimen",
+     "sellerUrl": "https://dubailotteryresults.com",
+     "bundleId": "com.dubailotteryresults.app",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/06/f2/f0/06f2f086-4a3a-6bbb-9fc6-91625ef5a8c5/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Dream Dubai",
+     "sellerName": "DXBeyond LLC",
+     "artistName": "DXBeyond LLC",
+     "sellerUrl": "https://www.dreamdubai.com/",
+     "bundleId": "com.ddubai.dreamdubai",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6c/38/3e/6c383eb5-48fa-cd4b-e238-7f64bfab98eb/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Emirates Dubai 7s",
+     "sellerName": "Back 9 Digital Limited",
+     "artistName": "Back 9 Digital",
+     "sellerUrl": "https://dubairugby7s.com",
+     "bundleId": "com.back9solutions.eventapp.dubai7s",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ae/e1/88/aee1886d-b72f-18fd-a12b-c64a4a567f86/AppIcon-0-0-1x_U007ephone-0-1-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|EMIRATES DRIVING COMPANY": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Emirates Driving Student App",
+     "sellerName": "EMIRATES DRIVING COMPANY - P S C",
+     "artistName": "Emirate Driving Company",
+     "sellerUrl": "https://www.edcad.ae",
+     "bundleId": "com.emirates.student",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5d/6c/9c/5d6c9ce0-d97e-acee-c6b5-195c0166f813/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "EDI-Emirates Driving Institute",
+     "sellerName": "Emirates Driving Institute LLC",
+     "artistName": "Emirates Driving Institute LLC",
+     "sellerUrl": "https://www.edi-uae.com",
+     "bundleId": "com.edi.icademyapp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ac/65/0a/ac650a85-3b06-2671-995f-683b79a63123/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "MOI UAE",
+     "sellerName": "Ministry of Interior UAE",
+     "artistName": "Ministry of Interior UAE",
+     "sellerUrl": "https://www.moi.gov.ae",
+     "bundleId": "com.uaemoi.smartservices",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/5c/09/6e/5c096ecd-8ac6-39b8-a3fc-2f18a01fd702/AppIcon-pride-0-0-1x_U007emarketing-0-9-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "RTA Theory Test UAE",
+     "sellerName": "Bayan Hidir",
+     "artistName": "Bayan Hidir",
+     "bundleId": "net.drivly.rta.test",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/02/47/bb/0247bbfd-cfb0-272d-9c29-13b50e3cf01f/AppIcon-0-0-1x_U007emarketing-0-10-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Emirates Mobility Company IR",
+     "sellerName": "Eurolandcom AB",
+     "artistName": "Euroland",
+     "sellerUrl": "http://www.myirapp.com",
+     "bundleId": "com.euroland.irapp.ae-drive",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/80/6c/31/806c31df-0ffa-0fc7-34eb-4667551fbe8a/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|EMIRATES POST": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Emirates Post",
+     "sellerName": "Emirates Post Group Holding",
+     "artistName": "Emirates Post Group",
+     "sellerUrl": "https://epst.ae/app",
+     "bundleId": "ae.emiratespost.retailapp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/bd/43/5f/bd435f7e-b797-2ac8-9df9-7f67f6a0afb2/AppIcon-0-1x_U007emarketing-0-6-0-85-220-0.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "EMX Express",
+     "sellerName": "Emirates Post Group Holding",
+     "artistName": "Emirates Post Group",
+     "sellerUrl": "https://epst.ae/app",
+     "bundleId": "ae.emiratespost.app",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/34/11/51/341151bc-7c9c-9363-51ee-1774882fb101/AppIcon-0-1x_U007emarketing-0-6-0-85-220-0.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Emirates",
+     "sellerName": "Emirates",
+     "artistName": "Emirates",
+     "sellerUrl": "http://www.emirates.com/",
+     "bundleId": "com.emirates.EKiPhone",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9d/34/41/9d3441f8-88a5-4176-f096-148ddcdd96f4/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Emirates Auction",
+     "sellerName": "Inkog Ltd",
+     "artistName": "Inkog Ltd",
+     "sellerUrl": "http://www.emiratesauction.com",
+     "bundleId": "com.emiratesauction.ios",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/71/41/89/71418955-e25b-ba5d-8082-fefc6f4ae5a1/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-0-85-220-0.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "etisalat UAE",
+     "sellerName": "Emirates Telecommunications Corp - Etisalat",
+     "artistName": "Emirates Telecommunications Corporation",
+     "sellerUrl": "http://www.etisalat.ae",
+     "bundleId": "com.etisalat.etisalatmobileapp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/39/39/70/39397092-b50e-18a7-8eb5-4d4f1df8cb90/AppIcon-0-0-1x_U007emarketing-0-7-0-sRGB-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|EMIRATES RED CRESCENT": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Emirates RC",
+     "sellerName": "Emirates Red Crescent",
+     "artistName": "Emirates Red Crescent",
+     "bundleId": "ae.rcuae.rcapp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/14/05/02/14050233-bfd2-4ebb-19bd-b2b57dcade9b/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "جمعية دار البر",
+     "sellerName": "Daralber it",
+     "artistName": "Daralber it",
+     "sellerUrl": "https://daralber.ae",
+     "bundleId": "ae.daralber.ios",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple114/v4/c7/b5/29/c7b5298e-1256-d7db-6642-3e74196c2e50/AppIcon-1x_U007emarketing-0-7-0-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Sharjah Charity International",
+     "sellerName": "INNOVATION BOX LLC.",
+     "artistName": "INNOVATION BOX LLC.",
+     "sellerUrl": "https://shjc.sharjah.ae/",
+     "bundleId": "com.sharjah.charity",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6d/e1/88/6de18862-7842-77a0-4ecf-fbaddaf69723/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Volunteers.ae",
+     "sellerName": "Emirates Foundation",
+     "artistName": "Emirates Foundation",
+     "sellerUrl": "https://www.volunteers.ae/",
+     "bundleId": "ae.emiratesfoundation.volunteer",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8a/50/9c/8a509c15-df0f-1340-68c2-1f53130742ab/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "بيت الخير",
+     "sellerName": "beit al khair",
+     "artistName": "beit al khair",
+     "sellerUrl": "http://beitalkhair.org/en/",
+     "bundleId": "appgain.beitalkhair",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/41/23/f5/4123f595-0f03-3a14-52b5-a5eec3f0ebd3/AppIcon-0-0-1x_U007emarketing-0-7-0-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
   "ae|MOHAMMED AHMED": {
    "resultCount": 3,
    "results": [
@@ -6569,6 +7176,80 @@
      "sellerUrl": "http://www.tiktok.com",
      "bundleId": "com.zhiliaoapp.musically",
      "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/7b/a9/be/7ba9be57-1bd4-5534-bb8d-50f707ca521e/TikTok_AppIcon26-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|NOON BAKERY": {
+   "resultCount": 2,
+   "results": [
+    {
+     "trackName": "Breadfast: Groceries And More",
+     "sellerName": "Breadfast, Inc",
+     "artistName": "Breadfast",
+     "sellerUrl": "https://www.breadfast.com",
+     "bundleId": "com.breadfast.breadfast",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/60/b7/a5/60b7a5b4-3c99-b9a6-3b22-9dac94bdfd85/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Deliveroo: Food & Shopping",
+     "sellerName": "ROOFOODS LTD",
+     "artistName": "Deliveroo",
+     "sellerUrl": "https://deliveroo.co.uk",
+     "bundleId": "com.deliveroo.orderapp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6b/62/2f/6b622f96-42c5-232b-d742-105c6fd702a1/DeliverooDefault-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|SPLASH CAR WASH": {
+   "resultCount": 2,
+   "results": [
+    {
+     "trackName": "Splash Car Wash KY",
+     "sellerName": "Hamilton Manufacturing Corp.",
+     "artistName": "Hamilton Manufacturing Corp",
+     "bundleId": "com.splash.carwash",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/60/3e/8a/603e8acd-50e9-2daa-1a28-c1f57762f321/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Splish Splash Car Wash",
+     "sellerName": "DRB Systems, LLC",
+     "artistName": "DRB Systems, LLC",
+     "bundleId": "com.Almotech.SplishSplashApp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/7a/d2/dd/7ad2ddb8-8f73-126c-78d9-ce0e4f82db2a/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "ae|STEAM CAR WASH": {
+   "resultCount": 4,
+   "results": [
+    {
+     "trackName": "Vortex Steam Wash",
+     "sellerName": "ODYSSEY TECHNOLOGIES - SOLE PROPRIETORSHIP L.L.C.",
+     "artistName": "ODYSSEY TECHNOLOGIES - SOLE PROPRIETORSHIP L.L.C.",
+     "bundleId": "com.vortex.ios",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple126/v4/6e/f9/3a/6ef93aeb-4a06-af3c-08d6-7a19725d922e/AppIcon-1x_U007ephone-0-10-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "WhatsApp Messenger",
+     "sellerName": "WhatsApp Inc.",
+     "artistName": "WhatsApp Inc.",
+     "sellerUrl": "http://www.whatsapp.com/",
+     "bundleId": "net.whatsapp.WhatsApp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/31/26/2f/31262f80-b90e-c333-685c-75ef95db0ab7/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-sRGB-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Car Spa VIP",
+     "sellerName": "Rida Kaher",
+     "artistName": "Rida Kaher",
+     "bundleId": "com.carspavip.carspa",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c5/18/f5/c518f577-587a-839e-34d2-a3bdd4c53fd7/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Ghassl | Car Wash",
+     "sellerName": "GHASSL LIMITED COMPANY",
+     "artistName": "Ghassl",
+     "bundleId": "com.ghassl.client",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ac/fd/04/acfd04d5-f5a4-e137-ee11-2214e3f7bd23/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
     }
    ]
   },
@@ -7056,9 +7737,86 @@
     }
    ]
   },
+  "fr|CLAUDE MARTIN": {
+   "resultCount": 4,
+   "results": [
+    {
+     "trackName": "Ground & Pound",
+     "sellerName": "ELIAS JEAN - CLAUDE ANDRE MARTIN",
+     "artistName": "ELIAS JEAN - CLAUDE ANDRE MARTIN",
+     "bundleId": "com.groundandpound.app",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/65/0a/5e/650a5e8e-0ab3-aa9e-dd78-9e30b993a0ed/AppIcon-0-0-1x_U007ephone-0-1-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Couleurs caraïbes 972 Radio",
+     "sellerName": "CARROUGET SEBASTIEN CLAUDE EMILE",
+     "artistName": "Location Webradio Streaming",
+     "bundleId": "center.streaming.couleurs.caraibes.972.radio",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6f/2a/29/6f2a29dc-44c3-20d2-ede8-310b08d02861/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "The Swindle Trivia",
+     "sellerName": "Martin Tseng",
+     "artistName": "Martin Tseng",
+     "bundleId": "com.TsengCreations.TheSwindleTrivia",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fe/e6/cb/fee6cb97-c840-0749-ae31-57c038d8a1cd/AppIcon-0-0-1x_U007epad-0-85-220.jpeg/512x512bb.jpg"
+    },
+    {
+     "trackName": "Giant Trivia",
+     "sellerName": "Martin Tseng",
+     "artistName": "Martin Tseng",
+     "bundleId": "com.TsengCreations.GiantTrivia",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5a/e8/68/5ae868fe-d689-7577-3b50-de0a14567776/AppIcon-0-0-1x_U007epad-0-85-220.jpeg/512x512bb.jpg"
+    }
+   ]
+  },
   "fr|PIERRE DUBOIS": {
    "resultCount": 0,
    "results": []
+  },
+  "gb|APPLE TAXIS": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Apple Central Taxis Exeter",
+     "sellerName": "WOODSPRING TAXIS LIMITED",
+     "artistName": "Apple Central Taxis Weston",
+     "sellerUrl": "http://www.appletaxisweston.com/",
+     "bundleId": "com.autocab.taxibooker.applecentral.exeter",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/83/30/fe/8330fe91-6e18-daed-cdc7-902a4265b522/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Apple Central Taxis Weston",
+     "sellerName": "WOODSPRING TAXIS LIMITED",
+     "artistName": "Apple Central Taxis Weston",
+     "sellerUrl": "http://www.appletaxisweston.com/",
+     "bundleId": "com.autocab.taxibooker.apple.westonsupermere",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/e1/6a/63/e16a637a-ee45-564f-1cb0-cd80afe14594/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Uber: Rides, eats, and more",
+     "sellerName": "Uber Technologies, Inc.",
+     "artistName": "Uber Technologies, Inc.",
+     "sellerUrl": "https://www.uber.com",
+     "bundleId": "com.ubercab.UberClient",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/e6/7a/fd/e67afd4d-c5be-bf2c-b34f-af6ea4d46b82/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Boro Taxis",
+     "sellerName": "MBCSI LTD",
+     "artistName": "Mbcsi Ltd",
+     "bundleId": "com.mobitexi.BoroCars",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/55/73/94/557394b9-76a1-d691-c00c-c08f5e0182f3/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "RIDE TAXIS",
+     "sellerName": "TAXIS LTD",
+     "artistName": "TAXIS LTD",
+     "sellerUrl": "https://ride-taxis.co.uk",
+     "bundleId": "com.icabbi.DeltaTaxis",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b4/61/2d/b4612dbd-1e6f-7575-49c9-37e753a93c6b/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
+    }
+   ]
   },
   "gb|JOHN SMITH": {
    "resultCount": 5,
@@ -7100,6 +7858,34 @@
      "sellerUrl": "https://digectsoft.com",
      "bundleId": "com.droidcorp.Mermaid-Puzzles",
      "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/0f/49/8b/0f498b42-d2e7-00fd-52be-d9e22731070a/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "gb|PANDA GARDEN": {
+   "resultCount": 3,
+   "results": [
+    {
+     "trackName": "Panda Garden Twickenham",
+     "sellerName": "Meals 4U Limited",
+     "artistName": "Meals 4U Limited",
+     "sellerUrl": "https://www.pandagardenonline.co.uk",
+     "bundleId": "org.reactjs.native.example.restaurant-app-pandagardenonline",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/65/6c/b3/656cb3b9-0493-1be1-4746-125676a961a5/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Panda Garden Southport",
+     "sellerName": "Meals 4U Limited",
+     "artistName": "Meals 4U Limited",
+     "sellerUrl": "https://www.pandagardensouthport.co.uk",
+     "bundleId": "org.reactjs.native.example.restaurant-app-pandagardensouthport",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/fc/d6/0e/fcd60e3c-8a26-94ed-498a-a241abe0ebea/AppIcon-0-0-1x_U007emarketing-0-6-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Panda Garden - Boise",
+     "sellerName": "eHungry",
+     "artistName": "Online Ordering",
+     "bundleId": "com.chinesemenuonline.pandagardenboiseid",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/12/71/ae/1271aeac-aadf-332b-9521-cbfa4ba97908/AppIcon-0-0-1x_U007epad-0-9-0-85-220.png/512x512bb.jpg"
     }
    ]
   },
@@ -7172,6 +7958,120 @@
      "sellerUrl": "https://www.icrtouch.com/products/touchtakeaway",
      "bundleId": "com.icrtouch.tta.redlionparkgate",
      "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/83/a6/91/83a69135-dab6-9482-9d03-177311b6820b/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "gb|THREE BEARS CAFE": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Merge Cat Cafe : Coffee cat",
+     "sellerName": "ACTIONFIT Ltd.",
+     "artistName": "ACTIONFIT",
+     "sellerUrl": "http://www.actionfit.co.kr",
+     "bundleId": "com.actionfit.catmerge.ios",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/c1/bb/67/c1bb6735-b9aa-46bb-a44d-0bd147f1ef48/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "My Cafe — Restaurant Game",
+     "sellerName": "Melsoft",
+     "artistName": "Melsoft",
+     "sellerUrl": "https://melsoft-games.com/",
+     "bundleId": "com.Melesta.MyCafe",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/3d/d0/6e/3dd06e04-3b0d-fdb5-aa28-79182342d3db/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Idle Cafe: Restaurant game",
+     "sellerName": "Playstack Ltd",
+     "artistName": "Playstack Ltd",
+     "sellerUrl": "http://www.playstack.com",
+     "bundleId": "com.roguegames.oipidc",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple125/v4/1f/27/8c/1f278c94-3d13-cb6c-dcc3-ab8b95ce57ed/AppIcon-0-0-1x_U007emarketing-0-0-0-7-0-0-sRGB-0-0-0-GLES2_U002c0-512MB-85-220-0-0.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Cafe Life: Coffee Mania",
+     "sellerName": "Supercent Inc.",
+     "artistName": "Supercent, Inc.",
+     "sellerUrl": "https://supercent.io/",
+     "bundleId": "com.fireshrike.h2",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8e/fb/ed/8efbed6d-8137-490e-07c0-d818142941d1/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "BEAR Everywhere",
+     "sellerName": "BEAR Coffee Company Limited",
+     "artistName": "Be More Bear",
+     "sellerUrl": "https://bemorebear.co/pages/visit-us",
+     "bundleId": "com.bemorebear.app",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/c4/31/1f/c4311f75-d492-f565-2266-0dd364dfbbdc/AppIcon-0-0-1x_U007emarketing-0-4-0-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "gb|THREE HORSESHOES PUB": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Greene King: Eat, Drink & Save",
+     "sellerName": "Greene King Brewing and Retailing Limited",
+     "artistName": "Greene King Brewing and Retailing Limited",
+     "sellerUrl": "https://www.greeneking-pubs.co.uk/order-and-pay-app/",
+     "bundleId": "com.greeneking.orderandpay",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/26/2f/05/262f0526-e61e-e4f0-5447-9b9c2c90a535/AppIcon-1x_U007epad-0-1-0-85-220-0.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Vintage Inns",
+     "sellerName": "Mitchells and Butlers Leisure Retail Limited",
+     "artistName": "Mitchells & Butlers Leisure Retail Ltd",
+     "bundleId": "com.mbplc.vintageinns",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/be/75/e7/be75e722-93e2-a04d-ed8e-75fa2119bb76/AppIcon-1x_U007ephone-0-1-0-sRGB-85-220-0.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Premium Country Pub Collection",
+     "sellerName": "Mitchells and Butlers Leisure Retail Limited",
+     "artistName": "Mitchells & Butlers Leisure Retail Ltd",
+     "bundleId": "com.mbplc.pcp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/56/3a/74/563a740c-1115-4996-f0d4-9362df93a2a5/AppIcon-0-0-1x_U007ephone-0-1-0-sRGB-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Butcombe",
+     "sellerName": "BUTCOMBE BREWERY LIMITED",
+     "artistName": "Butcombe Brewery Limited",
+     "bundleId": "com.butcombe.iorder",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/9f/d9/41/9fd94121-5aed-f8ae-3b95-e2519462918c/wlasalsiccia-AppIcon-0-0-1x_U007emarketing-0-0-0-8-0-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Sizzling Pubs.",
+     "sellerName": "Mitchells and Butlers Leisure Retail Limited",
+     "artistName": "Mitchells & Butlers Leisure Retail Ltd",
+     "bundleId": "com.mbplc.sizzlingpubs",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8b/a7/1c/8ba71c91-487c-eed3-acfb-9c4039e9a101/AppIcon-0-0-1x_U007ephone-0-1-0-sRGB-85-220.png/512x512bb.jpg"
+    }
+   ]
+  },
+  "gb|THREE TUNS": {
+   "resultCount": 3,
+   "results": [
+    {
+     "trackName": "ChilledPubs",
+     "sellerName": "Chilled Pubs Holdco Ltd",
+     "artistName": "Chilled Pubs",
+     "bundleId": "uk.co.chilledpubs.app",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/15/96/f8/1596f827-4c5b-2539-7a0a-fe02012067ae/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Car Master 3D",
+     "sellerName": "SayGames LTD",
+     "artistName": "SayGames LTD",
+     "sellerUrl": "https://say.games/",
+     "bundleId": "com.supergame.ohmycar",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9a/a0/a8/9aa0a879-e6d3-1afb-2c6b-007eaa66e4dc/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Chrome Valley Customs",
+     "sellerName": "Offroad Games Limited",
+     "artistName": "Offroad Games",
+     "sellerUrl": "https://www.offroadgames.co",
+     "bundleId": "com.spaceapegames.carsuperstar",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9a/9e/1f/9a9e1f84-3210-de49-6b3c-8a6b140aa7ad/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
     }
    ]
   },
@@ -7852,6 +8752,48 @@
     }
    ]
   },
+  "us|PANDA WOK": {
+   "resultCount": 5,
+   "results": [
+    {
+     "trackName": "Panda Wok Chinese Cuisine",
+     "sellerName": "AABC Panda Invest Inc.",
+     "artistName": "AABC Panda Invest Inc.",
+     "bundleId": "doordash.DoorDashStorefrontPandaWok",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/61/4a/3f/614a3f6a-8c4e-0f14-efad-3eeb4552896e/AppIcon-0-0-1x_U007ephone-0-1-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Panda Express",
+     "sellerName": "Panda Restaurant Group, Inc.",
+     "artistName": "Panda Express",
+     "sellerUrl": "https://www.pandaexpress.com",
+     "bundleId": "com.pandarg.pxmobileapp",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ca/4e/a0/ca4ea04f-2060-1db0-61a7-2358ed158238/AppIcon-0-0-1x_U007emarketing-0-11-0-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Red Panda Wok",
+     "sellerName": "BSBR INC",
+     "artistName": "BSBR INC",
+     "bundleId": "com.owner.bfhOyE27HF9B.redpandawok",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/e1/8b/c7/e18bc7e3-9a3b-1141-5dda-95107513f889/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Panda - Sushi & Wok",
+     "sellerName": "Caisse Manager",
+     "artistName": "Caisse Manager",
+     "bundleId": "com.caissemanager.panda",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/21/fe/d3/21fed345-85af-8b64-d3d1-51b804eb2329/AppIcon-Panda-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+    },
+    {
+     "trackName": "Dr. Panda Restaurant: Asia",
+     "sellerName": "Dr. Panda Ltd",
+     "artistName": "Dr. Panda Ltd",
+     "sellerUrl": "https://drpanda.com/games/dr-panda-restaurant-asia",
+     "bundleId": "com.tribeplay.pandaasiankitchen",
+     "artworkUrl512": "https://is1-ssl.mzstatic.com/image/thumb/Purple112/v4/79/f8/94/79f89455-7cd8-6068-8d24-32e490f7e3f1/AppIcon-0-0-1x_U007emarketing-0-0-0-7-0-0-sRGB-0-0-0-GLES2_U002c0-512MB-85-220-0-0.png/512x512bb.jpg"
+    }
+   ]
+  },
   "us|SARAH JONES": {
    "resultCount": 2,
    "results": [
@@ -7923,7 +8865,6 @@
   "a101.com.tr": true,
   "action.com": true,
   "adnoc.ae": true,
-  "airarabia.com": true,
   "airtel.com": true,
   "al-dawaa.com": true,
   "alansariexchange.com": true,
@@ -7976,13 +8917,11 @@
   "chemistwarehouse.com.au": true,
   "chevron.com": true,
   "chipotle.com": true,
-  "choithrams.com": true,
   "claro.com.br": true,
-  "coldstorage.com.sg": true,
   "coles.com.au": true,
   "conad.it": true,
   "coop.co.uk": true,
-  "costa.co.uk": true,
+  "costacruises.com": true,
   "costco.com": true,
   "currys.co.uk": true,
   "cvs.com": true,
@@ -7991,9 +8930,7 @@
   "decathlon.com": true,
   "deliveroo.co.uk": true,
   "delta.com": true,
-  "dewa.gov.ae": true,
   "dia.es": true,
-  "dm.de": false,
   "dmart.in": true,
   "dominos.com": true,
   "doordash.com": true,
@@ -8009,6 +8946,8 @@
   "elcorteingles.es": true,
   "elezabypharmacy.com": true,
   "emirates.com": true,
+  "emirateshospitals.ae": true,
+  "emiratesnbd.com": true,
   "eni.com": true,
   "enoc.com": true,
   "esselunga.it": true,
@@ -8032,7 +8971,6 @@
   "google.com": true,
   "grab.com": true,
   "greggs.com": true,
-  "guardian.com.sg": true,
   "gulfair.com": true,
   "hdfcbank.com": true,
   "hema.nl": true,
@@ -8043,36 +8981,28 @@
   "hulu.com": true,
   "hungerstation.com": true,
   "hyperone.com.eg": false,
-  "ifood.com.br": true,
   "ikea.com": true,
-  "imtiaz.com.pk": true,
-  "instashop.com": true,
+  "indigopaints.com": true,
   "iocl.com": true,
   "irctc.co.in": true,
   "jarir.com": true,
   "jazz.com.pk": true,
   "jazzcash.com.pk": true,
   "jbhifi.com.au": true,
-  "jdwetherspoon.com": true,
   "jepco.com.jo": true,
   "jio.com": true,
   "johnlewis.com": true,
-  "jumbo.com": true,
+  "jumbo.ae": true,
   "just-eat.co.uk": true,
   "kaufland.de": true,
   "ke.com.pk": true,
   "kfc.com": true,
-  "km.qa": true,
   "kmart.com.au": true,
   "kroger.com": true,
-  "kruidvat.nl": true,
   "kudu.com.sa": false,
   "kuwaitairways.com": true,
-  "lazada.com": true,
   "lidl.com": true,
-  "lieferando.de": false,
   "lifepharmacy.com": true,
-  "liverpool.com.mx": true,
   "loblaws.ca": true,
   "lowes.com": true,
   "lyft.com": true,
@@ -8085,7 +9015,6 @@
   "mercadona.com": true,
   "mercadopago.com": true,
   "metro.ca": true,
-  "migros.com.tr": true,
   "mobily.com.sa": true,
   "monoprix.fr": true,
   "monzo.com": true,
@@ -8094,15 +9023,12 @@
   "movistar.es": true,
   "mrsool.co": true,
   "myer.com.au": true,
-  "myntra.com": true,
   "nahdi.sa": true,
   "nandos.com": true,
   "netflix.com": true,
   "netto-online.de": true,
   "next.co.uk": true,
-  "noon.com": true,
   "ns.nl": true,
-  "nykaa.com": true,
   "o2.co.uk": true,
   "octopus.energy": true,
   "olacabs.com": true,
@@ -8115,7 +9041,7 @@
   "orange.fr": true,
   "othaimmarkets.com": true,
   "oxxo.com": true,
-  "panda.sa": true,
+  "pandaexpress.com": true,
   "panerabread.com": true,
   "paodeacucar.com": true,
   "paytm.com": true,
@@ -8158,7 +9084,6 @@
   "snoonu.com": true,
   "sokmarket.com.tr": true,
   "soriana.com": true,
-  "spinneys.com": true,
   "spotify.com": true,
   "starbucks.com": true,
   "stc.com.sa": true,
@@ -8177,11 +9102,10 @@
   "telekom.de": true,
   "telenor.com": true,
   "telstra.com.au": true,
-  "tesco.com": true,
+  "tescobank.com": true,
   "tfl.gov.uk": true,
   "thameswater.co.uk": true,
   "three.co.uk": true,
-  "thuisbezorgd.nl": true,
   "tiendasd1.com": false,
   "tim.it": true,
   "timhortons.com": true,
@@ -8202,7 +9126,6 @@
   "verizon.com": true,
   "vivo.com.br": true,
   "vodafone.com": true,
-  "waitrose.com": true,
   "walgreens.com": true,
   "walmart.com": true,
   "wholefoodsmarket.com": true,
@@ -8212,12 +9135,41 @@
   "xcite.com": true,
   "xfinity.com": true,
   "yape.com.pe": true,
-  "yemeksepeti.com": true,
   "zain.com": true,
   "zalando.com": true,
   "zara.com": true,
-  "zepto.com": true,
   "zomato.com": true,
   "zong.com.pk": true
+ },
+ "siteIcon": {
+  "almeera.com.qa": 0,
+  "choithrams.com": 128,
+  "coldstorage.com.sg": 128,
+  "dm.de": 128,
+  "ee.co.uk": 128,
+  "emaxme.com": 48,
+  "guardian.com.sg": 128,
+  "hyperone.com.eg": 0,
+  "ifood.com.br": 128,
+  "imtiaz.com.pk": 128,
+  "instashop.com": 128,
+  "jdwetherspoon.com": 128,
+  "jumbo.com": 128,
+  "kruidvat.nl": 128,
+  "kudu.com.sa": 0,
+  "lazada.com": 64,
+  "lieferando.de": 128,
+  "liverpool.com.mx": 128,
+  "migros.com.tr": 128,
+  "myntra.com": 128,
+  "noon.com": 128,
+  "nykaa.com": 128,
+  "panda.sa": 64,
+  "tesco.com": 128,
+  "thuisbezorgd.nl": 128,
+  "tiendasd1.com": 0,
+  "waitrose.com": 128,
+  "yemeksepeti.com": 120,
+  "zepto.com": 128
  }
 }

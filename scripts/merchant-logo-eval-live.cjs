@@ -10,8 +10,8 @@
  *   node scripts/merchant-logo-eval-live.cjs --replay   # score the recording, no network
  *
  * Only the eval set's cleaned merchant names are sent: to Brandfetch Brand
- * Search, to Apple's App Store search (kept under Apple's ~20 calls/minute)
- * and Brandfetch's logo CDN. A full run without a recording takes about 25
+ * Search, to Apple's App Store search (kept under Apple's ~20 calls/minute),
+ * and the found domains to Brandfetch's logo CDN and Google's site-icon service. A full run without a recording takes about 25
  * minutes because of Apple's limit. `--record` rewrites
  * scripts/test/fixtures/merchant-logo-eval-{responses,expected}.json, which
  * the offline suite (scripts/test/merchant-logo-eval.test.js) replays.
@@ -30,7 +30,7 @@ const srcDir = srcIndex >= 0 ? args[srcIndex + 1] : undefined;
 (async () => {
   // A plain live run starts empty so every answer is fetched now and only
   // reports; --record and --replay start from the recording.
-  const store = record || replay ? readResponses() : { brandfetch: {}, appStore: {}, cdn: {} };
+  const store = record || replay ? readResponses() : { brandfetch: {}, appStore: {}, cdn: {}, siteIcon: {} };
   const { results, missing, used } = await evaluate(ROWS, { live: !replay, store, srcDir });
   console.log(formatMetrics(metrics(results)));
   for (const result of results.filter(r => r.outcome === 'wrong')) {

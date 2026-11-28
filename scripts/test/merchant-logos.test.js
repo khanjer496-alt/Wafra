@@ -35,7 +35,10 @@ function loadMerchantAvatar(os) {
     '@/hooks/use-color-scheme': { useColorScheme: () => 'dark' },
     '@/lib/store': { useOnlineLogosAllowed: () => true },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: async () => remote },
-    '@/lib/verified-logo-identities': { logoImageSource: uri => ({ uri, headers: { Referer: 'https://wafra-app-azg.pages.dev/' } }) },
+    '@/lib/verified-logo-identities': {
+      logoImageSource: uri => ({ uri, headers: { Referer: 'https://wafra-app-azg.pages.dev/' } }),
+      isSiteIconUrl: uri => uri.startsWith('https://t3.gstatic.com/'), MIN_SITE_ICON_PIXELS: 48,
+    },
   }, { requestIdleCallback: () => 1, cancelIdleCallback: () => {}, AbortController }).MerchantAvatar;
 }
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
@@ -53,7 +56,7 @@ for (const os of ['ios', 'android']) {
   assert.equal(image.props.source.uri, remote.logoUrl, 'a CDN URL rebuilt from a validated domain');
   assert.equal(image.props.source.headers.Referer, 'https://wafra-app-azg.pages.dev/', 'hotlinked with the Referer Brandfetch requires');
   assert.equal(image.props.contentFit, 'contain', 'preserve artwork proportions');
-  assert.equal(image.props.recyclingKey, remote.id);
+  assert.equal(image.props.recyclingKey, `${remote.id}:0`, 'each artwork attempt recycles on its own key');
   assert.equal(image.props.transition, 0, 'no row animations or logo cross-fades while scrolling');
   assert.equal(image.props.accessible, false);
   // Android keeps the on-device disk cache without growing the decoded-image memory cache.

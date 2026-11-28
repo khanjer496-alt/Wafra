@@ -31,7 +31,7 @@ test('Brandfetch and the reviewed App Store icons are the only logo hosts, reach
   for (const file of files(path.join(root, 'src'))) {
     if (!/\.tsx?$/.test(file)) continue;
     const source = fs.readFileSync(file, 'utf8');
-    for (const [host] of source.matchAll(/(?:api|cdn)\.brandfetch\.io|is\d-ssl\.mzstatic\.com|itunes\.apple\.com|logo\.dev|logo\.clearbit\.com|google\.com\/s2\/favicons/g)) {
+    for (const [host] of source.matchAll(/(?:api|cdn)\.brandfetch\.io|is\d-ssl\.mzstatic\.com|itunes\.apple\.com|t3\.gstatic\.com|gstatic\.com\/favicon|logo\.dev|logo\.clearbit\.com|google\.com\/s2\/favicons/g)) {
       hosts.add(`${path.relative(root, file)} ${host}`);
     }
   }
@@ -44,6 +44,7 @@ test('Brandfetch and the reviewed App Store icons are the only logo hosts, reach
     'src/lib/verified-logo-identities.ts cdn.brandfetch.io',
     'src/lib/verified-logo-identities.ts is1-ssl.mzstatic.com',
     'src/lib/verified-logo-identities.ts itunes.apple.com',
+    'src/lib/verified-logo-identities.ts t3.gstatic.com',
   ]);
   const resolver = fs.readFileSync(path.join(root, 'src/lib/merchant-logo-resolver.ts'), 'utf8');
   assert.doesNotMatch(resolver, /artworkUrl/, 'App Store artwork is never read from a search answer');

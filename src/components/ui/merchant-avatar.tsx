@@ -9,7 +9,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { resolveRemoteMerchantLogo, type RemoteMerchantLogo } from '@/lib/merchant-logo-resolver';
 import type { CategoryId } from '@/lib/types';
-import { logoImageSource } from '@/lib/verified-logo-identities';
+import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/verified-logo-identities';
 import { useOnlineLogosAllowed } from '@/lib/store';
 
 interface MerchantAvatarProps {
@@ -61,7 +61,8 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
   }, [title, allowRemote]);
 
   if (allowRemote && remote?.title === title) {
-    return <LogoTile key={remote.logo.id} id={remote.logo.id} uri={remote.logo.logoUrl} title={title} size={size} plate={plate} />;
+    return <LogoTile key={remote.logo.id} id={remote.logo.id} uri={remote.logo.logoUrl} fallbackUri={remote.logo.fallbackLogoUrl}
+      title={title} size={size} plate={plate} />;
   }
   return <MerchantMonogram title={title} size={size} />;
 }
@@ -73,19 +74,26 @@ function MerchantMonogram({ title, size }: { title: string; size: number }) {
   return <MonogramAvatar name={title} size={size} ground={ground} />;
 }
 
-function LogoTile({ id, uri, title, size, plate = false }: {
+function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
   plate?: boolean;
   id: string;
   uri: string;
+  fallbackUri?: string;
   title: string;
   size: number;
 }) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
-  const [failed, setFailed] = useState(false);
+  // The first artwork, then its fallback (Brandfetch's logo or the site's own icon), then the letter.
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const current = attempt === 0 ? uri : attempt === 1 ? fallbackUri : undefined;
   // A logo that cannot load (offline, CDN miss) shows the same letter as an unknown merchant.
-  if (failed) return <MerchantMonogram title={title} size={size} />;
+  if (!current) return <MerchantMonogram title={title} size={size} />;
+  const next = () => {
+    setLoaded(false);
+    setAttempt(attempt + 1);
+  };
 
   return (
     <View
@@ -104,19 +112,24 @@ function LogoTile({ id, uri, title, size, plate = false }: {
           visible while the image loads instead of showing an empty tile. */}
       {!loaded && <View style={StyleSheet.absoluteFill}><MerchantMonogram title={title} size={size} /></View>}
       <Image
-        // Hotlinked from Brandfetch's CDN (with the Referer its terms require) or a reviewed brand's fixed App Store icon.
-        source={logoImageSource(uri)}
+        // Hotlinked from Brandfetch's CDN (with the Referer its terms require), a
+        // reviewed brand's fixed App Store icon, or the brand site's own icon.
+        source={logoImageSource(current)}
         contentFit="contain"
         // Remote logos are decorative and can have very high cardinality on a
         // long ledger. On Android keep the durable disk cache but do not grow
         // Expo Image's process-wide decoded-image memory cache as the user
         // scrolls through new merchants.
         cachePolicy={Platform.OS === 'android' ? 'disk' : 'memory-disk'}
-        recyclingKey={id}
+        // Android otherwise reports the downsampled bitmap's width, and the
+        // size check below must see the site icon's own pixels.
+        allowDownscaling={!isSiteIconUrl(current)}
+        recyclingKey={`${id}:${attempt}`}
         transition={0}
         accessible={false}
-        onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        // A site may only have a 16px favicon: drawn at tile size it would be a blur.
+        onLoad={event => (isSiteIconUrl(current) && event.source.width < MIN_SITE_ICON_PIXELS ? next() : setLoaded(true))}
+        onError={next}
         style={[
           plate ? { width: Math.round(size * 0.78), height: Math.round(size * 0.78) } : { width: size, height: size },
           { opacity: loaded ? 1 : 0 },

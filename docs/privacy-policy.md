@@ -294,13 +294,17 @@ refreshes.
   account, device or user identifier is sent to either. This is on by default
   on iPhone and Android. A saved local-only preference from an earlier version
   turns it off. Wafra does not store the lookup results: they are kept only
-  while the app is open. Logo images load directly from Brandfetch, and your
+  while the app is open. Logo images load directly from these services, and your
   phone's image cache may keep a copy for a while. For a few well-known brands
   that Brandfetch has no correct logo for, Wafra shows the brand's own App
   Store app icon instead, loaded directly from Apple's image servers
   (is1-ssl.mzstatic.com). Those icons are fixed in the app, and Apple can see
-  which brand's icon is loaded and your network address. If no logo is found
-  or you are offline, Wafra shows the name's first letter.
+  which brand's icon is loaded and your network address. For some brands, and
+  when Brandfetch has no logo, Wafra shows the brand website's own icon,
+  loaded from Google's site-icon service (t3.gstatic.com) by the brand's web
+  address only, never the merchant name from your transaction; Google can see
+  that web address and your network address. If no logo is found or you are
+  offline, Wafra shows the name's first letter.
   Widgets show letters only. Restoring a backup keeps this device's
   widget-amount privacy choice; the file cannot change it.
 

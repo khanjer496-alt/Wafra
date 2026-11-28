@@ -67,15 +67,16 @@ function readResponses() {
   try {
     return JSON.parse(fs.readFileSync(RESPONSES, 'utf8'));
   } catch {
-    return { brandfetch: {}, appStore: {}, cdn: {} };
+    return { brandfetch: {}, appStore: {}, cdn: {}, siteIcon: {} };
   }
 }
 
 /** With `used`, only the answers this run asked for are kept, so the recording holds no stale requests. */
 function writeResponses(store, used) {
-  const sorted = (value, keep) => Object.fromEntries(Object.keys(value).filter(key => !keep || keep.has(key)).sort().map(key => [key, value[key]]));
+  const sorted = (value = {}, keep) => Object.fromEntries(Object.keys(value).filter(key => !keep || keep.has(key)).sort().map(key => [key, value[key]]));
   fs.writeFileSync(RESPONSES, JSON.stringify({
     brandfetch: sorted(store.brandfetch, used?.brandfetch), appStore: sorted(store.appStore, used?.appStore), cdn: sorted(store.cdn, used?.cdn),
+    siteIcon: sorted(store.siteIcon, used?.siteIcon),
   }, null, 1) + '\n');
 }
 
@@ -182,6 +183,39 @@ async function cdnHasLogo(store, domain, { live, missing, used }) {
   return store.cdn[domain];
 }
 
+/**
+ * The pixel width of a site's own icon from Google's site-icon service, or 0
+ * when it has none (404). The app refuses one under MIN_SITE_ICON_PIXELS.
+ */
+async function siteIconWidth(store, domain, { live, missing, used }) {
+  store.siteIcon ??= {};
+  used?.siteIcon.add(domain);
+  if (domain in store.siteIcon) return store.siteIcon[domain];
+  if (!live) {
+    missing.push(`siteIcon:${domain}`);
+    return 0;
+  }
+  await sleep(150);
+  const response = await fetch(`https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent(`https://${domain}`)}&size=128`);
+  if (response.status !== 200 && response.status !== 404) throw new Error(`site icon ${response.status} for ${domain}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const png = bytes.subarray(1, 4).toString('latin1') === 'PNG';
+  store.siteIcon[domain] = response.status === 200 && png ? bytes.readUInt32BE(16) : 0;
+  return store.siteIcon[domain];
+}
+
+const MIN_SITE_ICON_PIXELS = 48;
+
+/** Whether the app would draw this artwork URL, as the tile decides it. */
+async function drawable(uri, store, options) {
+  const url = new URL(uri);
+  if (url.hostname === 'cdn.brandfetch.io') return cdnHasLogo(store, decodeURIComponent(url.pathname.split('/')[2]), options);
+  if (url.hostname === 't3.gstatic.com') {
+    return (await siteIconWidth(store, new URL(url.searchParams.get('url')).hostname, options)) >= MIN_SITE_ICON_PIXELS;
+  }
+  return true;
+}
+
 function domainAccepted(domain, accepted) {
   const host = domain.toLowerCase().replace(/^www\./, '');
   return accepted.some(want => host === want || host.endsWith(`.${want}`));
@@ -193,25 +227,28 @@ async function evaluateRow(row, store, options) {
   const { resolver, country } = loadResolver({ fetchImpl, srcDir: options.srcDir });
   country.setActiveCountry(row.country);
   const value = await resolver.resolveRemoteMerchantLogo(row.title);
-  let drawn = false;
-  if (value) {
-    const url = new URL(value.logoUrl);
-    drawn = url.hostname === 'cdn.brandfetch.io'
-      ? await cdnHasLogo(store, decodeURIComponent(url.pathname.split('/')[2]), options)
-      : true;
+  // The tile draws the first artwork that loads: the logo, then its fallback.
+  let shown = null;
+  for (const uri of value ? [value.logoUrl, value.fallbackLogoUrl].filter(Boolean) : []) {
+    if (await drawable(uri, store, options)) {
+      shown = uri;
+      break;
+    }
   }
+  const drawn = shown !== null;
+  const badArtwork = drawn && shown.startsWith('https://cdn.brandfetch.io/') && BAD_ARTWORK.includes(value.domain);
   const outcome = !drawn ? 'letter'
-    : row.accepted && domainAccepted(value.domain, row.accepted) && !BAD_ARTWORK.includes(value.domain) ? 'correct' : 'wrong';
+    : row.accepted && domainAccepted(value.domain, row.accepted) && !badArtwork ? 'correct' : 'wrong';
   return {
     title: row.title, country: row.country, outcome,
-    domain: drawn ? value.domain : null, source: drawn ? value.source : null, logoUrl: drawn ? value.logoUrl : null,
+    domain: drawn ? value.domain : null, source: drawn ? value.source : null, logoUrl: shown,
   };
 }
 
 async function evaluate(rows, options = {}) {
   const store = options.store ?? readResponses();
   const missing = [];
-  const used = { brandfetch: new Set(), appStore: new Set(), cdn: new Set() };
+  const used = { brandfetch: new Set(), appStore: new Set(), cdn: new Set(), siteIcon: new Set() };
   const results = [];
   for (const row of rows) {
     results.push({ row, ...(await evaluateRow(row, store, { ...options, missing, used })) });
