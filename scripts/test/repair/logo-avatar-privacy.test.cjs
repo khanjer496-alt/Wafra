@@ -69,6 +69,7 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   const module = load(path.join(root, `src/components/ui/${kind}-avatar.tsx`), deps, {
     requestIdleCallback: callback => { idle.scheduled++; callback(); return idle.scheduled; },
     cancelIdleCallback: () => { idle.cancelled++; },
+    AbortController,
   });
   const Component = kind === 'merchant' ? module.MerchantAvatar : module.BankAvatar;
   const props = kind === 'merchant' ? { title: 'Choithrams', category: 'groceries' } : { account: { bankName: 'FAB', kind: 'bank' } };
@@ -218,7 +219,13 @@ test('Settings has no online-logo switch or consent step, and explains the looku
   assert.match(body, /ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت\./);
   assert.match(body, /دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك/);
   assert.doesNotMatch(body, /off by default|متوقفة افتراضياً/);
+  // Apple's App Store search is the second logo source: the cleaned name and the country's region go to Apple.
+  assert.match(body, /sends the same cleaned name and your country’s App Store region to Apple’s App Store search/);
+  assert.match(body, /Brandfetch and Apple can see that name and your network address/);
+  assert.match(body, /ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple/);
+  assert.match(body, /ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة/);
+  assert.doesNotMatch(body, /no name is sent to Apple|ولا يُرسل أي اسم إلى Apple/);
   // A few reviewed brands draw their own App Store icon from Apple's image servers.
-  assert.match(body, /own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded.*no name is sent to Apple/);
-  assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*أيقونة العلامة التي تُحمَّل.*ولا يُرسل أي اسم إلى Apple/);
+  assert.match(body, /own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded/);
+  assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*أيقونة العلامة التي تُحمَّل/);
 });

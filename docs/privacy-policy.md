@@ -285,18 +285,22 @@ refreshes.
 - **Merchant and bank logos:** from version 1.0.2, to show a merchant's or
   bank's logo, Wafra sends only a cleaned merchant or bank name, never the
   amount, account or card number, or bank message, to Brandfetch, a logo
-  service, and then loads that brand's logo from Brandfetch. Brandfetch can see
-  the name, the brand's web address and your network address; no account,
-  device or user identifier is sent. This is on by default on iPhone and
-  Android. A saved local-only preference from an earlier version turns it off.
-  Wafra does not store the lookup results: they are kept only while the app is
-  open. Logo images load directly from Brandfetch, and your phone's image cache
-  may keep a copy for a while. For a few well-known brands that Brandfetch has
-  no correct logo for, Wafra shows the brand's own App Store app icon instead,
-  loaded directly from Apple's image servers (is1-ssl.mzstatic.com). Those
-  icons are fixed in the app: no merchant name or other data is sent to Apple,
-  which can see which brand's icon is loaded and your network address. If no
-  logo is found or you are offline, Wafra shows the name's first letter.
+  service, and then loads that brand's logo from Brandfetch. From version
+  1.0.2, when Brandfetch has no confident match for a merchant, Wafra sends the
+  same cleaned name, with the App Store region of the country you chose in
+  Wafra, to Apple's App Store search to find the brand's app and its website,
+  then loads that website's logo from Brandfetch. Brandfetch and Apple can see
+  the name and your network address, and Brandfetch the brand's web address; no
+  account, device or user identifier is sent to either. This is on by default
+  on iPhone and Android. A saved local-only preference from an earlier version
+  turns it off. Wafra does not store the lookup results: they are kept only
+  while the app is open. Logo images load directly from Brandfetch, and your
+  phone's image cache may keep a copy for a while. For a few well-known brands
+  that Brandfetch has no correct logo for, Wafra shows the brand's own App
+  Store app icon instead, loaded directly from Apple's image servers
+  (is1-ssl.mzstatic.com). Those icons are fixed in the app, and Apple can see
+  which brand's icon is loaded and your network address. If no logo is found
+  or you are offline, Wafra shows the name's first letter.
   Widgets show letters only. Restoring a backup keeps this device's
   widget-amount privacy choice; the file cannot change it.
 

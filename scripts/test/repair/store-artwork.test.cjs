@@ -35,12 +35,16 @@ test('Brandfetch and the reviewed App Store icons are the only logo hosts, reach
       hosts.add(`${path.relative(root, file)} ${host}`);
     }
   }
-  // Fixed App Store icon URLs live only in the reviewed identity tables; nothing
-  // calls Apple's search or lookup API at runtime.
+  // Fixed App Store icon URLs live only in the reviewed identity tables. Apple's
+  // App Store search is reached only through appStoreSearchUrl, and its answers
+  // name a website, never artwork to draw (merchant-logo-resolver).
   assert.deepEqual([...hosts].sort(), [
     'src/lib/markets.ts is1-ssl.mzstatic.com',
     'src/lib/verified-logo-identities.ts api.brandfetch.io',
     'src/lib/verified-logo-identities.ts cdn.brandfetch.io',
     'src/lib/verified-logo-identities.ts is1-ssl.mzstatic.com',
+    'src/lib/verified-logo-identities.ts itunes.apple.com',
   ]);
+  const resolver = fs.readFileSync(path.join(root, 'src/lib/merchant-logo-resolver.ts'), 'utf8');
+  assert.doesNotMatch(resolver, /artworkUrl/, 'App Store artwork is never read from a search answer');
 });

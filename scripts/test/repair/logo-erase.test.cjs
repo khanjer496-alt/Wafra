@@ -55,7 +55,10 @@ function harness(platform) {
   const dependencies = {
     'react-native': { Platform: { OS: platform === 'native' ? 'ios' : platform } },
     '@react-native-async-storage/async-storage': { __esModule: true, default: storage },
-    '@/lib/markets': { bankBrandForName() { return null; } },
+    '@/lib/markets': {
+      bankBrandForName() { return null; }, countryForDomain() { return null; }, merchantCountryNames() { return []; },
+      merchantPlaceWords() { return { names: ['uae'], places: ['dubai'] }; },
+    },
     '@/lib/storage-diagnostics': { recordStorageFailure() {} },
     'expo-crypto': {},
     'expo-secure-store': { async deleteItemAsync() {} },
@@ -79,11 +82,12 @@ function harness(platform) {
         fetchCalls++;
         if (searches.gate) await searches.gate;
         if (String(url).includes('Aseer%20Time')) return {
-          ok: true, json: async () => [{ name: 'Aseer Time', domain: 'aseertime.com', claimed: false }],
+          ok: true, json: async () => [{ name: 'Aseer Time', domain: 'aseertime.com', claimed: false, qualityScore: 0.7 }],
         };
         if (String(url).includes('Bank%20of%20America')) return {
           ok: true, json: async () => [{ name: 'Bank of America', domain: 'bankofamerica.com', claimed: true }],
         };
+        if (String(url).startsWith('https://itunes.apple.com/')) return { ok: true, json: async () => ({ resultCount: 0, results: [] }) };
         return { ok: true, json: async () => [] };
       }, AbortController, setTimeout, clearTimeout, console,
     }, { filename: file });

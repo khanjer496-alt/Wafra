@@ -29,7 +29,8 @@ const LOGO_PLATE = '#F7F4EE';
 
 /**
  * Online logos on every platform, on by default: only a cleaned merchant name
- * goes to Brandfetch. Local-only mode turns lookups off. A miss, an error or
+ * goes to Brandfetch, and to Apple's App Store search when Brandfetch has no
+ * confident match. Local-only mode turns lookups off. A miss, an error or
  * no network leaves the letter in place.
  */
 function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatarProps) {
@@ -44,14 +45,17 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
     if (!allowRemote) return () => { alive = false; };
     // Remote logo enrichment is presentation-only. Defer cache/network work
     // until the JS thread is idle so virtualized rows never compete with
-    // scrolling, navigation, or opening a transaction.
+    // scrolling, navigation, or opening a transaction. A row that unmounts
+    // aborts, so a lookup still queued for its App Store turn is dropped.
+    const controller = new AbortController();
     const idle = requestIdleCallback(() => {
-      void resolveRemoteMerchantLogo(title).then(value => {
+      void resolveRemoteMerchantLogo(title, controller.signal).then(value => {
         if (alive) setRemote(value ? { title, logo: value } : null);
       });
     });
     return () => {
       alive = false;
+      controller.abort();
       cancelIdleCallback(idle);
     };
   }, [title, allowRemote]);
@@ -100,7 +104,7 @@ function LogoTile({ id, uri, title, size, plate = false }: {
           visible while the image loads instead of showing an empty tile. */}
       {!loaded && <View style={StyleSheet.absoluteFill}><MerchantMonogram title={title} size={size} /></View>}
       <Image
-        // Hotlinked from Brandfetch's CDN (with the Referer its terms require) or a brand's fixed App Store icon.
+        // Hotlinked from Brandfetch's CDN (with the Referer its terms require) or a reviewed brand's fixed App Store icon.
         source={logoImageSource(uri)}
         contentFit="contain"
         // Remote logos are decorative and can have very high cardinality on a

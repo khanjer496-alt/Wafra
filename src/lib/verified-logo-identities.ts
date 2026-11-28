@@ -18,9 +18,15 @@ interface VerifiedMerchantIdentity {
 // (docs/1.0.2-logo-review.md). Domains are the brands' primary sites. Keep
 // aliases exact, lowercase and single-spaced, as merchantBrandCandidate leaves
 // them: a substring such as "Nesto Plumbing" is not evidence of the retail chain.
-// An App Store icon is the artwork URL of the brand's own app, fixed here: no
-// app or merchant name is ever sent to Apple.
-const MERCHANTS: readonly (VerifiedMerchantIdentity & { aliases: readonly string[] })[] = [
+// An App Store icon is the artwork URL of the brand's own app, fixed here and
+// checked by eye; the App Store search (appStoreSearchUrl) never supplies artwork.
+type ReviewedMerchant = VerifiedMerchantIdentity & {
+  readonly aliases: readonly string[];
+  /** Only for users in these countries: the name is another business elsewhere. */
+  readonly countries?: readonly string[];
+};
+
+const MERCHANTS: readonly ReviewedMerchant[] = [
   // Delivery, rides and payments
   { canonicalName: 'Talabat', domain: 'talabat.com', aliases: ['talabat', 'talabat.com', 'talabat mart', 'talabat food', 'talabat pro'] },
   // keeta.com on Brandfetch is another company; this is Keeta's own app (App Store 1662451643).
@@ -31,7 +37,9 @@ const MERCHANTS: readonly (VerifiedMerchantIdentity & { aliases: readonly string
   { canonicalName: 'Careem', domain: 'careem.com', aliases: ['careem', 'careem ride', 'careem rides', 'careem food', 'careem now', 'careem quik', 'careem plus', 'careem pay', 'careem hala', 'careem bike', 'careem networks'] },
   { canonicalName: 'Uber', domain: 'uber.com', aliases: ['uber', 'uber trip', 'uber *trip', 'uber eats', 'uber *eats', 'ubereats', 'uber bv', 'uber b.v.'] },
   { canonicalName: 'noon', domain: 'noon.com', aliases: ['noon', 'noon.com', 'noon minutes', 'noon food', 'noon daily', 'noon e commerce', 'noon ecommerce', 'noon payments', 'noon one'] },
-  { canonicalName: 'Amazon', domain: 'amazon.com', aliases: ['amazon', 'amazon.ae', 'amazon.com', 'amazon.sa', 'amazon prime', 'amzn mktp', 'amazon marketplace', 'amazon mktplace'] },
+  { canonicalName: 'Amazon', domain: 'amazon.com', aliases: ['amazon', 'amazon.ae', 'amazon.com', 'amazon.sa', 'amazon prime', 'amzn mktp', 'amazon marketplace', 'amazon mktplace',
+    'amazon.co.uk', 'amazon.de', 'amazon.fr', 'amazon.es', 'amazon.it', 'amazon.nl', 'amazon.in', 'amazon.eg', 'amazon.com.tr', 'amazon.com.br',
+    'amazon.com.mx', 'amazon.ca', 'amazon.sg', 'amazon.com.au', 'amzn', 'amzn mktplace', 'amazon.co.uk marketplace'] },
   { canonicalName: 'Prime Video', domain: 'primevideo.com', aliases: ['prime video', 'primevideo.com', 'amazon prime video'] },
   { canonicalName: 'InstaShop', domain: 'instashop.com', aliases: ['instashop', 'instashop.com', 'instashop dmcc'] },
   { canonicalName: 'Smiles', domain: 'smiles.ae', aliases: ['smiles', 'smiles by etisalat', 'smiles by e&'] },
@@ -184,7 +192,7 @@ const MERCHANTS: readonly (VerifiedMerchantIdentity & { aliases: readonly string
   { canonicalName: 'Nike', domain: 'nike.com', aliases: ['nike'] },
   { canonicalName: 'adidas', domain: 'adidas.com', aliases: ['adidas'] },
   { canonicalName: 'Uniqlo', domain: 'uniqlo.com', aliases: ['uniqlo'] },
-  { canonicalName: 'Marks & Spencer', domain: 'marksandspencer.com', aliases: ['marks & spencer', 'marks and spencer', 'm&s'] },
+  { canonicalName: 'Marks & Spencer', domain: 'marksandspencer.com', aliases: ['marks & spencer', 'marks and spencer', 'm&s', 'm and s', 'm&s simply food', 'm and s simply food'] },
 
   // Pharmacies
   { canonicalName: 'Aster Pharmacy', domain: 'asterpharmacy.ae', aliases: ['aster pharmacy'] },
@@ -195,7 +203,7 @@ const MERCHANTS: readonly (VerifiedMerchantIdentity & { aliases: readonly string
     logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/5e/1c/c4/5e1cc4a7-b57e-4d0f-e616-0fce5901816f/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/256x256bb.jpg',
     aliases: ['binsina', 'bin sina', 'binsina pharmacy'] },
   { canonicalName: 'Nahdi', domain: 'nahdi.sa', aliases: ['nahdi', 'nahdi pharmacy', 'al nahdi', 'nahdi medical'] },
-  { canonicalName: 'Al-Dawaa', domain: 'al-dawaa.com', aliases: ['al dawaa', 'al-dawaa', 'aldawaa'] },
+  { canonicalName: 'Al-Dawaa', domain: 'al-dawaa.com', aliases: ['al dawaa', 'al-dawaa', 'aldawaa', 'al dawaa pharmacy', 'al-dawaa pharmacy'] },
 
   // Streaming, software and subscriptions
   { canonicalName: 'Netflix', domain: 'netflix.com', aliases: ['netflix', 'netflix.com'] },
@@ -257,6 +265,90 @@ const MERCHANTS: readonly (VerifiedMerchantIdentity & { aliases: readonly string
   { canonicalName: 'Al Ansari Exchange', domain: 'alansariexchange.com', aliases: ['al ansari exchange', 'alansari exchange'] },
   { canonicalName: 'Lulu Exchange', domain: 'luluexchange.com', aliases: ['lulu exchange', 'lulu money', 'lulu international exchange'] },
   { canonicalName: 'Emaar', domain: 'emaar.com', aliases: ['emaar', 'emaar properties', 'emaar malls'] },
+
+  // Outside the UAE and Saudi Arabia: brands whose card descriptor or
+  // Brandfetch profile leads the search astray, found by the worldwide eval
+  // (docs/1.0.2-logo-global-eval.md) and checked by eye. `countries` limits a
+  // name that is another business elsewhere.
+  { canonicalName: 'Forever 21', domain: 'forever21.com', aliases: ['forever 21', 'forever21', 'forever xxi'] },
+  { canonicalName: 'Walmart', domain: 'walmart.com', aliases: ['walmart', 'wal-mart', 'wal mart', 'walmart.com', 'wm supercenter', 'walmart supercenter', 'wal-mart supercenter'] },
+  { canonicalName: 'Costco', domain: 'costco.com', aliases: ['costco', 'costco whse', 'costco wholesale', 'costco.com'] },
+  { canonicalName: 'Whole Foods Market', domain: 'wholefoodsmarket.com', aliases: ['whole foods', 'whole foods market', 'wholefds mkt', 'wholefds', 'wholefoods'] },
+  { canonicalName: 'Glovo', domain: 'glovoapp.com', aliases: ['glovo', 'glovoapp', 'glovo app'] },
+  { canonicalName: 'IndiGo', domain: 'goindigo.in', aliases: ['indigo', 'indigo airlines', 'interglobe aviation'], countries: ['IN'] },
+  { canonicalName: 'Vivo', domain: 'vivo.com.br', aliases: ['vivo', 'telefonica vivo'], countries: ['BR'] },
+  { canonicalName: 'Kmart', domain: 'kmart.com.au', aliases: ['kmart', 'kmart australia'], countries: ['AU'] },
+  { canonicalName: 'WOQOD', domain: 'woqod.com', aliases: ['woqod', 'qatar fuel'] },
+  { canonicalName: 'SASCO', domain: 'sasco.com.sa', aliases: ['sasco'], countries: ['SA'] },
+  // almeera.com.qa has no Brandfetch logo, so this keeps the letter instead of almeera.me's.
+  { canonicalName: 'Al Meera', domain: 'almeera.com.qa', aliases: ['al meera', 'almeera'], countries: ['QA'] },
+  { canonicalName: 'HyperOne', domain: 'hyperone.com.eg', aliases: ['hyperone', 'hyper one'], countries: ['EG'] },
+  // Gulf and Levant utilities, telecoms and chains
+  { canonicalName: 'Kudu', domain: 'kudu.com.sa', aliases: ['kudu'], countries: ['SA'] },
+  { canonicalName: 'SACO', domain: 'saco.sa', aliases: ['saco'], countries: ['SA'] },
+  { canonicalName: 'Kahramaa', domain: 'km.qa', aliases: ['kahramaa'] },
+  { canonicalName: 'The Sultan Center', domain: 'sultan-center.com', aliases: ['the sultan center', 'sultan center', 'the sultan centre', 'sultan centre'] },
+  { canonicalName: 'Batelco', domain: 'batelco.com', aliases: ['batelco', 'beyon'] },
+  { canonicalName: 'EWA', domain: 'ewa.bh', aliases: ['ewa', 'electricity and water authority'], countries: ['BH'] },
+  { canonicalName: 'Omantel', domain: 'omantel.om', aliases: ['omantel', 'oman telecommunications'] },
+  { canonicalName: 'El Ezaby Pharmacy', domain: 'elezabypharmacy.com', aliases: ['el ezaby', 'el ezaby pharmacy', 'elezaby'] },
+  { canonicalName: 'JEPCO', domain: 'jepco.com.jo', aliases: ['jepco', 'jordanian electric power'], countries: ['JO'] },
+  // United Kingdom
+  { canonicalName: 'Lidl', domain: 'lidl.com', aliases: ['lidl', 'lidl gb', 'lidl uk', 'lidl dienstl', 'lidl stiftung'] },
+  { canonicalName: 'ALDI', domain: 'aldi-sued.de', aliases: ['aldi', 'aldi sued', 'aldi sud', 'aldi süd', 'aldi stores'], countries: ['GB', 'IE', 'US', 'AU', 'DE', 'AT', 'CH', 'IT', 'SI', 'HU'] },
+  { canonicalName: 'TfL', domain: 'tfl.gov.uk', aliases: ['tfl', 'tfl travel ch', 'tfl travel charge', 'transport for london'] },
+  { canonicalName: 'Three', domain: 'three.co.uk', aliases: ['three', 'three uk', 'three.co.uk', 'hutchison 3g'], countries: ['GB'] },
+  { canonicalName: 'Wetherspoon', domain: 'jdwetherspoon.com', aliases: ['wetherspoon', 'wetherspoons', 'jd wetherspoon', 'j d wetherspoon'] },
+  // United States and Canada
+  { canonicalName: "Lowe's", domain: 'lowes.com', aliases: ['lowes', "lowe's", 'lowes home improvement'] },
+  { canonicalName: 'AT&T', domain: 'att.com', aliases: ['at&t', 'att', 'at&t wireless'] },
+  { canonicalName: 'Xfinity', domain: 'xfinity.com', aliases: ['xfinity', 'comcast', 'comcast xfinity', 'comcast cable'] },
+  { canonicalName: 'Delta', domain: 'delta.com', aliases: ['delta air lines', 'delta airlines', 'delta air'] },
+  { canonicalName: 'American Express', domain: 'americanexpress.com', aliases: ['amex', 'american express', 'amex epayment', 'american express ach'] },
+  { canonicalName: 'Petro-Canada', domain: 'petro-canada.ca', aliases: ['petro-canada', 'petro canada', 'petrocanada'] },
+  { canonicalName: 'SAQ', domain: 'saq.com', aliases: ['saq', 'societe des alcools du quebec'], countries: ['CA'] },
+  // Europe
+  { canonicalName: 'Free', domain: 'free.fr', aliases: ['free mobile', 'free telecom', 'freebox'] },
+  { canonicalName: 'REWE', domain: 'rewe.de', aliases: ['rewe', 'rewe markt', 'rewe city'] },
+  { canonicalName: 'EDEKA', domain: 'edeka.de', aliases: ['edeka', 'edeka center'] },
+  { canonicalName: 'dm', domain: 'dm.de', aliases: ['dm drogerie markt', 'dm-drogerie markt', 'dm drogeriemarkt', 'dm fil'] },
+  { canonicalName: 'Deutsche Bahn', domain: 'bahn.de', aliases: ['db vertrieb', 'deutsche bahn', 'db fernverkehr', 'db bahn', 'db regio'] },
+  { canonicalName: 'MediaMarkt', domain: 'mediamarkt.de', aliases: ['media markt', 'mediamarkt', 'media-markt'] },
+  { canonicalName: 'Aral', domain: 'aral.de', aliases: ['aral'], countries: ['DE'] },
+  { canonicalName: 'Netto', domain: 'netto-online.de', aliases: ['netto marken-discount', 'netto marken discount', 'netto filiale'] },
+  { canonicalName: 'Lieferando', domain: 'lieferando.de', aliases: ['lieferando', 'lieferando.de'] },
+  { canonicalName: 'Dia', domain: 'dia.es', aliases: ['dia', 'dia supermercados'], countries: ['ES'] },
+  { canonicalName: 'Movistar', domain: 'movistar.es', aliases: ['movistar', 'telefonica movistar'], countries: ['ES'] },
+  { canonicalName: 'Moeve', domain: 'cepsa.com', aliases: ['cepsa', 'moeve'] },
+  { canonicalName: 'Eni', domain: 'eni.com', aliases: ['eni', 'enilive', 'eni live', 'agip eni'], countries: ['IT'] },
+  { canonicalName: 'Kruidvat', domain: 'kruidvat.nl', aliases: ['kruidvat'] },
+  { canonicalName: 'NS', domain: 'ns.nl', aliases: ['ns groep', 'ns reizigers', 'ns'], countries: ['NL'] },
+  { canonicalName: 'Thuisbezorgd', domain: 'thuisbezorgd.nl', aliases: ['thuisbezorgd', 'thuisbezorgd.nl'] },
+  { canonicalName: 'Jumbo', domain: 'jumbo.com', aliases: ['jumbo', 'jumbo supermarkten'], countries: ['NL', 'BE'] },
+  { canonicalName: 'PLUS', domain: 'plus.nl', aliases: ['plus', 'plus supermarkt'], countries: ['NL'] },
+  // India and Pakistan
+  { canonicalName: 'Jio', domain: 'jio.com', aliases: ['jio', 'reliance jio', 'jio prepaid', 'jiomart'] },
+  { canonicalName: 'IRCTC', domain: 'irctc.co.in', aliases: ['irctc', 'irctc ticketing'] },
+  { canonicalName: 'Ola', domain: 'olacabs.com', aliases: ['ola', 'ola cabs', 'olacabs'], countries: ['IN'] },
+  { canonicalName: 'IndianOil', domain: 'iocl.com', aliases: ['indian oil', 'indianoil', 'iocl'] },
+  { canonicalName: 'Bharat Petroleum', domain: 'bharatpetroleum.in', aliases: ['bpcl', 'bharat petroleum'] },
+  { canonicalName: 'Tata CLiQ', domain: 'tatacliq.com', aliases: ['tata cliq', 'tatacliq'] },
+  { canonicalName: 'K-Electric', domain: 'ke.com.pk', aliases: ['k-electric', 'k electric', 'kelectric'] },
+  { canonicalName: 'Imtiaz', domain: 'imtiaz.com.pk', aliases: ['imtiaz', 'imtiaz super market', 'imtiaz supermarket'], countries: ['PK'] },
+  // Turkey and Latin America
+  { canonicalName: 'ŞOK', domain: 'sokmarket.com.tr', aliases: ['sok market', 'şok market', 'sok marketler', 'şok marketler'] },
+  { canonicalName: '99', domain: '99app.com', aliases: ['99app', '99 app', '99 taxis', '99taxis'] },
+  { canonicalName: 'OXXO', domain: 'oxxo.com', aliases: ['oxxo', 'tiendas oxxo'], countries: ['MX', 'CO', 'PE', 'CL', 'BR'] },
+  { canonicalName: 'CFE', domain: 'cfe.mx', aliases: ['cfe', 'comision federal de electricidad'], countries: ['MX'] },
+  { canonicalName: 'Pemex', domain: 'pemex.com', aliases: ['pemex'] },
+  { canonicalName: 'Tiendas D1', domain: 'tiendasd1.com', aliases: ['tiendas d1', 'd1'], countries: ['CO'] },
+  { canonicalName: 'Plaza Vea', domain: 'plazavea.com.pe', aliases: ['plaza vea', 'plazavea'] },
+  { canonicalName: 'Wong', domain: 'wong.pe', aliases: ['wong', 'supermercados wong'], countries: ['PE'] },
+  // Singapore
+  { canonicalName: 'FairPrice', domain: 'fairprice.com.sg', aliases: ['ntuc fairprice', 'fairprice', 'fairprice finest', 'fairprice xtra'] },
+  { canonicalName: 'Shopee', domain: 'shopee.com', aliases: ['shopee', 'shopeepay', 'shopee pay'] },
+  { canonicalName: 'Lazada', domain: 'lazada.com', aliases: ['lazada'] },
+  { canonicalName: 'Guardian', domain: 'guardian.com.sg', aliases: ['guardian health', 'guardian pharmacy', 'guardian health & beauty'], countries: ['SG'] },
 ];
 
 // Exact single words that are also common given or family names ("Tamara",
@@ -267,6 +359,8 @@ const MERCHANTS: readonly (VerifiedMerchantIdentity & { aliases: readonly string
 // fit to pin. They keep their letter.
 const NO_RELIABLE_LOGO: readonly string[] = [
   'babyshop', // babyshop.com on Brandfetch is another retailer; the Landmark app icon carries a sale banner
+  'drogasil', // Brandfetch's drogasil.com.br artwork is Akamai's logo (worldwide eval, checked by eye)
+  'picard', // Brandfetch's picard.fr artwork is a generic refresh icon; picard.com.sg is another company
 ];
 
 /** The key MERCHANTS aliases and NO_RELIABLE_LOGO are written in. */
@@ -278,16 +372,28 @@ export function hasNoReliableLogo(candidate: string): boolean {
   return NO_RELIABLE_LOGO.includes(identityKey(candidate));
 }
 
-export function verifiedMerchantIdentity(candidate: string): VerifiedMerchantIdentity | null {
+/** Whether a cleaned name is a reviewed alias in any country: cleanup stops there. */
+export function isReviewedAlias(candidate: string): boolean {
   const key = identityKey(candidate);
-  const identity = MERCHANTS.find(value => value.aliases.includes(key));
+  return MERCHANTS.some(value => value.aliases.includes(key));
+}
+
+/**
+ * The reviewed brand for a cleaned name. An entry limited to some countries
+ * ("Vivo" is Brazil's phone company, but a phone maker elsewhere) applies only
+ * for a user in one of them; omit `country` only in tests of the table itself.
+ */
+export function verifiedMerchantIdentity(candidate: string, country?: string | null): VerifiedMerchantIdentity | null {
+  const key = identityKey(candidate);
+  const identity = MERCHANTS.find(value => value.aliases.includes(key)
+    && (!value.countries || country === undefined || (!!country && value.countries.includes(country))));
   if (!identity) return null;
   const { canonicalName, domain, logoUrl } = identity;
   return logoUrl ? { canonicalName, domain, logoUrl } : { canonicalName, domain };
 }
 
 /** Every reviewed identity with its aliases, for the identity-table tests. */
-export function verifiedMerchantIdentities(): readonly (VerifiedMerchantIdentity & { aliases: readonly string[] })[] {
+export function verifiedMerchantIdentities(): readonly ReviewedMerchant[] {
   return MERCHANTS;
 }
 
@@ -369,4 +475,17 @@ export function brandfetchSearchUrl(name: string): string | null {
   const clean = name.normalize('NFKC').trim().replace(/\s+/g, ' ');
   if (!clean || clean.length > 80 || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(clean)) return null;
   return `https://api.brandfetch.io/v2/search/${encodeURIComponent(clean)}?c=${encodeURIComponent(brandfetchClientId())}`;
+}
+
+/**
+ * Apple's App Store search, also name-only: the cleaned merchant name and the
+ * storefront of the user's country (the US store when nobody has said). Five
+ * results are enough; the resolver accepts one only when its name and its
+ * developer's website both name the merchant.
+ */
+export function appStoreSearchUrl(name: string, country: string | null): string | null {
+  const clean = name.normalize('NFKC').trim().replace(/\s+/g, ' ');
+  if (!clean || clean.length > 80 || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(clean)) return null;
+  const storefront = country && /^[A-Z]{2}$/.test(country) ? country.toLowerCase() : 'us';
+  return `https://itunes.apple.com/search?term=${encodeURIComponent(clean)}&entity=software&country=${storefront}&limit=5`;
 }

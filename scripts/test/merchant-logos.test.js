@@ -36,7 +36,7 @@ function loadMerchantAvatar(os) {
     '@/lib/store': { useOnlineLogosAllowed: () => true },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: async () => remote },
     '@/lib/verified-logo-identities': { logoImageSource: uri => ({ uri, headers: { Referer: 'https://wafra-app-azg.pages.dev/' } }) },
-  }, { requestIdleCallback: () => 1, cancelIdleCallback: () => {} }).MerchantAvatar;
+  }, { requestIdleCallback: () => 1, cancelIdleCallback: () => {}, AbortController }).MerchantAvatar;
 }
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 for (const os of ['ios', 'android']) {

@@ -709,3 +709,127 @@ export function bankMonogram(name: string): string {
     .slice(0, 4)
     .toUpperCase();
 }
+
+/**
+ * Where a merchant logo is looked up from, per country: the facts the merchant
+ * logo resolver needs and must not hard-code.
+ *
+ *   names  — how a card descriptor names the country ("OOREDOO QATAR",
+ *            "VODAFONE EGYPT"), English and local spellings
+ *   places — cities, airport codes and malls acquirers append to the
+ *            merchant name ("CARREFOUR MOE", "SWIGGY BANGALORE"), plus the
+ *            ISO codes and US/Canadian region codes descriptors end with,
+ *            except codes that are everyday English words (on, it, ok, hi,
+ *            la, ma, pa, can, per, are, sin), which "CARRY ON" ends with too
+ *
+ * The resolver strips every country's places, not only the user's: a card is
+ * used abroad and the acquirer prints its own city. Every entry is written
+ * lowercase, single-spaced, as the resolver's cleanup leaves a title. A word
+ * here can never be a brand on its own; the resolver keeps a name that is
+ * nothing but a place ("DUBAI MALL") as a letter.
+ */
+const MERCHANT_COUNTRY_PLACES: Readonly<Record<string, { names: readonly string[]; places: readonly string[] }>> = {
+  AE: {
+    names: ['uae', 'u.a.e', 'united arab emirates', 'الامارات'],
+    places: ['ae', 'dubai', 'dxb', 'abu dhabi', 'auh', 'sharjah', 'shj', 'ajman', 'al ain', 'fujairah',
+      'ras al khaimah', 'rak', 'umm al quwain', 'deira', 'bur dubai', 'jumeirah', 'jbr', 'marina', 'dubai marina',
+      'al barsha', 'barsha', 'karama', 'al karama', 'al quoz', 'al warqa', 'al nahda', 'mirdif', 'jlt',
+      'business bay', 'downtown', 'difc', 'moe', 'mall of emirates', 'dubai mall', 'the dubai mall', 'dm',
+      'festival city', 'dubai festival city', 'dfc', 'ibn battuta', 'city centre', 'yas mall', 'al wahda',
+      'dubai hills', 'silicon oasis', 'dso', 'motor city', 'discovery gardens', 'international city',
+      'دبي', 'أبوظبي', 'ابوظبي', 'أبو ظبي', 'ابو ظبي', 'الشارقة', 'عجمان', 'العين'],
+  },
+  SA: {
+    names: ['ksa', 'saudi', 'saudi arabia', 'السعودية'],
+    places: ['sa', 'sau', 'riyadh', 'ruh', 'jeddah', 'jed', 'dammam', 'dmm', 'mecca', 'makkah', 'medina',
+      'madinah', 'khobar', 'al khobar', 'dhahran', 'taif', 'tabuk', 'abha', 'buraidah', 'jubail', 'yanbu',
+      'الرياض', 'جدة', 'الدمام', 'مكة', 'المدينة', 'الخبر'],
+  },
+  QA: { names: ['qatar', 'قطر'], places: ['qa', 'qat', 'doha', 'doh', 'lusail', 'al wakrah', 'الدوحة'] },
+  KW: { names: ['kuwait', 'الكويت'], places: ['kw', 'kwt', 'kuwait city', 'salmiya', 'hawally', 'farwaniya', 'jahra'] },
+  BH: { names: ['bahrain', 'البحرين'], places: ['bh', 'bhr', 'manama', 'muharraq', 'seef', 'riffa', 'المنامة'] },
+  OM: { names: ['oman', 'عمان'], places: ['om', 'omn', 'muscat', 'mct', 'salalah', 'sohar', 'nizwa', 'مسقط'] },
+  EG: {
+    names: ['egypt', 'misr', 'masr', 'مصر'],
+    places: ['eg', 'egy', 'cairo', 'cai', 'giza', 'alexandria', 'new cairo', 'nasr city', 'maadi',
+      'heliopolis', 'sheikh zayed', '6th of october', 'القاهرة', 'الجيزة', 'الاسكندرية'],
+  },
+  JO: { names: ['jordan', 'الاردن'], places: ['jo', 'jor', 'amman', 'amm', 'irbid', 'zarqa', 'aqaba', 'عمان'] },
+  GB: {
+    names: ['uk', 'gb', 'gbr', 'united kingdom', 'great britain', 'england'],
+    places: ['london', 'manchester', 'birmingham', 'leeds', 'glasgow', 'edinburgh', 'liverpool', 'bristol',
+      'sheffield', 'cardiff', 'belfast', 'nottingham', 'leicester', 'newcastle', 'brighton', 'cambridge', 'oxford',
+      'heathrow', 'gatwick', 'lhr', 'lgw', 'luton', 'stansted'],
+  },
+  US: {
+    names: ['us', 'usa', 'united states'],
+    places: ['new york', 'nyc', 'ny', 'brooklyn', 'los angeles', 'san francisco', 'chicago', 'houston', 'seattle',
+      'boston', 'miami', 'atlanta', 'dallas', 'austin', 'denver', 'phoenix', 'las vegas', 'philadelphia',
+      'washington', 'san diego', 'san jose', 'portland', 'orlando', 'jfk', 'lax', 'sfo',
+      'al', 'ak', 'az', 'ar', 'ca', 'co', 'ct', 'dc', 'fl', 'ga', 'ia', 'id', 'il', 'ks', 'ky', 'md', 'mi', 'mn',
+      'mo', 'ms', 'mt', 'nc', 'nd', 'ne', 'nh', 'nj', 'nm', 'nv', 'oh', 'ri', 'sc',
+      'sd', 'tn', 'tx', 'ut', 'va', 'vt', 'wa', 'wi', 'wv', 'wy'],
+  },
+  CA: {
+    names: ['canada'],
+    places: ['toronto', 'montreal', 'vancouver', 'calgary', 'ottawa', 'edmonton', 'winnipeg', 'quebec',
+      'qc', 'bc', 'ab', 'mb', 'sk', 'ns', 'nb', 'nl', 'pe'],
+  },
+  FR: { names: ['france'], places: ['fr', 'fra', 'paris', 'lyon', 'marseille', 'toulouse', 'nice', 'nantes', 'bordeaux', 'lille', 'cdg'] },
+  DE: {
+    names: ['germany', 'deutschland'],
+    places: ['de', 'deu', 'berlin', 'muenchen', 'munchen', 'munich', 'hamburg', 'koeln', 'koln', 'cologne',
+      'frankfurt', 'stuttgart', 'duesseldorf', 'dusseldorf', 'leipzig', 'dortmund', 'essen', 'bremen', 'dresden'],
+  },
+  ES: { names: ['spain', 'espana', 'españa'], places: ['es', 'esp', 'madrid', 'barcelona', 'valencia', 'sevilla', 'malaga', 'bilbao', 'zaragoza'] },
+  IT: { names: ['italy', 'italia'], places: ['ita', 'roma', 'rome', 'milano', 'milan', 'napoli', 'torino', 'firenze', 'bologna', 'venezia'] },
+  NL: { names: ['netherlands', 'nederland', 'holland'], places: ['nl', 'nld', 'amsterdam', 'rotterdam', 'den haag', 'utrecht', 'eindhoven', 'schiphol'] },
+  IN: {
+    names: ['india', 'bharat'],
+    places: ['ind', 'mumbai', 'bombay', 'delhi', 'new delhi', 'bangalore', 'bengaluru', 'hyderabad', 'chennai',
+      'kolkata', 'pune', 'ahmedabad', 'gurgaon', 'gurugram', 'noida', 'jaipur', 'kochi', 'lucknow', 'chandigarh'],
+  },
+  PK: { names: ['pakistan'], places: ['pk', 'pak', 'karachi', 'lahore', 'islamabad', 'rawalpindi', 'faisalabad', 'peshawar', 'multan'] },
+  TR: { names: ['turkey', 'turkiye', 'türkiye'], places: ['tr', 'tur', 'istanbul', 'ankara', 'izmir', 'antalya', 'bursa'] },
+  BR: { names: ['brazil', 'brasil'], places: ['br', 'bra', 'sao paulo', 'rio de janeiro', 'brasilia', 'belo horizonte', 'curitiba', 'salvador'] },
+  MX: { names: ['mexico', 'méxico'], places: ['mx', 'mex', 'cdmx', 'ciudad de mexico', 'guadalajara', 'monterrey', 'cancun', 'puebla'] },
+  CO: { names: ['colombia'], places: ['col', 'bogota', 'bogotá', 'medellin', 'medellín', 'cali', 'barranquilla', 'cartagena'] },
+  PE: { names: ['peru', 'perú'], places: ['lima', 'arequipa', 'cusco', 'trujillo'] },
+  SG: { names: ['singapore'], places: ['sg', 'sgp'] },
+  AU: { names: ['australia'], places: ['au', 'aus', 'sydney', 'melbourne', 'brisbane', 'perth', 'adelaide', 'canberra', 'nsw', 'vic', 'qld'] },
+};
+
+/** Country names and places of every market, for stripping a card descriptor's location tail. */
+export function merchantPlaceWords(): { names: readonly string[]; places: readonly string[] } {
+  const all = Object.values(MERCHANT_COUNTRY_PLACES);
+  return { names: all.flatMap(c => c.names), places: all.flatMap(c => c.places) };
+}
+
+/** How card descriptors and brand names spell this country ("Jordan" in "Tesco Jordan"). */
+export function merchantCountryNames(country: string): readonly string[] {
+  return MERCHANT_COUNTRY_PLACES[country]?.names ?? [];
+}
+
+/**
+ * Two-letter top-level domains sold worldwide as generic names (an `.io`
+ * startup is not from the British Indian Ocean Territory). Under them only a
+ * country's own second level (`.com.co`) says where a site is.
+ */
+const GENERIC_USE_CCTLDS = new Set([
+  'ac', 'ai', 'cc', 'co', 'fm', 'gg', 'io', 'la', 'ly', 'me', 'ms', 'nu', 'sh', 'so', 'st', 'to', 'tv', 'vc', 'ws',
+]);
+const COUNTRY_SECOND_LEVELS = new Set(['co', 'com', 'org', 'net', 'gov', 'gob', 'edu', 'ac', 'or', 'ne']);
+const TLD_COUNTRY: Readonly<Record<string, string>> = { uk: 'GB' };
+
+/**
+ * The country a site's domain names ("tesco.com.jo" → JO, "deliveroo.co.uk"
+ * → GB), or null for a global domain (.com, .io). Used to prefer a brand's
+ * own-country site and to distrust a same-named business abroad.
+ */
+export function countryForDomain(domain: string): string | null {
+  const labels = domain.toLowerCase().split('.').filter(Boolean);
+  const tld = labels[labels.length - 1] ?? '';
+  if (!/^[a-z]{2}$/.test(tld) || tld === 'eu') return null;
+  if (GENERIC_USE_CCTLDS.has(tld) && !(labels.length >= 3 && COUNTRY_SECOND_LEVELS.has(labels[labels.length - 2]))) return null;
+  return TLD_COUNTRY[tld] ?? tld.toUpperCase();
+}

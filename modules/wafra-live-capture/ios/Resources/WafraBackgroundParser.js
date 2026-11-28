@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 6fd05cbf27e7608c28af2d60b73dc727b174b2cbdcd431243e07516507b01c29
+// Generated from normal shipping TypeScript. Source SHA-256: 2611d18af45d9374f1f4496e6c30a492f2aca2f0df67f6c42a6cb4073141c5d8
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -6072,8 +6072,8 @@ const S = {
     hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
     hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
     privacyLogosBody: {
-        en: 'Merchant and bank logos load online. To find a logo, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service, then loads the matching logo. Brandfetch can see that name, the brand’s web address and your network address. For a few brands the logo is the brand’s own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded and your network address; no name is sent to Apple. Logos are kept on this phone after the first load. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
-        ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. وللعثور على الشعار ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات، ثم تحمّل الشعار المطابق. ويمكن لـ Brandfetch رؤية هذا الاسم وعنوان موقع العلامة وعنوان اتصالك بالشبكة. ولبعض العلامات يكون الشعار أيقونة تطبيقها الرسمية في App Store، وتُحمَّل من خوادم صور Apple التي يمكنها رؤية أيقونة العلامة التي تُحمَّل وعنوان اتصالك بالشبكة، ولا يُرسل أي اسم إلى Apple. وتُحفظ الشعارات على هذا الهاتف بعد تحميلها أول مرة. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وإذا كان تفضيل المعالجة المحلية محفوظاً، تتوقف الشعارات المتصلة.',
+        en: 'Merchant and bank logos load online. To find a logo, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service, then loads the matching logo. When Brandfetch has no match, Wafra sends the same cleaned name and your country’s App Store region to Apple’s App Store search to find the brand’s website, then loads its logo from Brandfetch. Brandfetch and Apple can see that name and your network address. For a few brands the logo is the brand’s own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded. Logos are kept on this phone after the first load. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
+        ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. وللعثور على الشعار ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات، ثم تحمّل الشعار المطابق. وإذا لم تجد Brandfetch تطابقاً، ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple للعثور على موقع العلامة، ثم تحمّل شعاره من Brandfetch. ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة. ولبعض العلامات يكون الشعار أيقونة تطبيقها الرسمية في App Store، وتُحمَّل من خوادم صور Apple التي يمكنها رؤية أيقونة العلامة التي تُحمَّل. وتُحفظ الشعارات على هذا الهاتف بعد تحميلها أول مرة. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وإذا كان تفضيل المعالجة المحلية محفوظاً، تتوقف الشعارات المتصلة.',
     },
     privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
     privacyLegacyBody: {
@@ -9943,6 +9943,9 @@ exports.bankBrandForName = bankBrandForName;
 exports.bankIdentityForName = bankIdentityForName;
 exports.bankDomainForName = bankDomainForName;
 exports.bankMonogram = bankMonogram;
+exports.merchantPlaceWords = merchantPlaceWords;
+exports.merchantCountryNames = merchantCountryNames;
+exports.countryForDomain = countryForDomain;
 const country_1 = require("@/lib/country");
 const ARABIC_KEYWORDS = [
     [/مطعم|مطاعم|كافيه|مقهي|قهوه/, 'dining'],
@@ -10278,6 +10281,97 @@ function bankMonogram(name) {
         .join('')
         .slice(0, 4)
         .toUpperCase();
+}
+const MERCHANT_COUNTRY_PLACES = {
+    AE: {
+        names: ['uae', 'u.a.e', 'united arab emirates', 'الامارات'],
+        places: ['ae', 'dubai', 'dxb', 'abu dhabi', 'auh', 'sharjah', 'shj', 'ajman', 'al ain', 'fujairah',
+            'ras al khaimah', 'rak', 'umm al quwain', 'deira', 'bur dubai', 'jumeirah', 'jbr', 'marina', 'dubai marina',
+            'al barsha', 'barsha', 'karama', 'al karama', 'al quoz', 'al warqa', 'al nahda', 'mirdif', 'jlt',
+            'business bay', 'downtown', 'difc', 'moe', 'mall of emirates', 'dubai mall', 'the dubai mall', 'dm',
+            'festival city', 'dubai festival city', 'dfc', 'ibn battuta', 'city centre', 'yas mall', 'al wahda',
+            'dubai hills', 'silicon oasis', 'dso', 'motor city', 'discovery gardens', 'international city',
+            'دبي', 'أبوظبي', 'ابوظبي', 'أبو ظبي', 'ابو ظبي', 'الشارقة', 'عجمان', 'العين'],
+    },
+    SA: {
+        names: ['ksa', 'saudi', 'saudi arabia', 'السعودية'],
+        places: ['sa', 'sau', 'riyadh', 'ruh', 'jeddah', 'jed', 'dammam', 'dmm', 'mecca', 'makkah', 'medina',
+            'madinah', 'khobar', 'al khobar', 'dhahran', 'taif', 'tabuk', 'abha', 'buraidah', 'jubail', 'yanbu',
+            'الرياض', 'جدة', 'الدمام', 'مكة', 'المدينة', 'الخبر'],
+    },
+    QA: { names: ['qatar', 'قطر'], places: ['qa', 'qat', 'doha', 'doh', 'lusail', 'al wakrah', 'الدوحة'] },
+    KW: { names: ['kuwait', 'الكويت'], places: ['kw', 'kwt', 'kuwait city', 'salmiya', 'hawally', 'farwaniya', 'jahra'] },
+    BH: { names: ['bahrain', 'البحرين'], places: ['bh', 'bhr', 'manama', 'muharraq', 'seef', 'riffa', 'المنامة'] },
+    OM: { names: ['oman', 'عمان'], places: ['om', 'omn', 'muscat', 'mct', 'salalah', 'sohar', 'nizwa', 'مسقط'] },
+    EG: {
+        names: ['egypt', 'misr', 'masr', 'مصر'],
+        places: ['eg', 'egy', 'cairo', 'cai', 'giza', 'alexandria', 'new cairo', 'nasr city', 'maadi',
+            'heliopolis', 'sheikh zayed', '6th of october', 'القاهرة', 'الجيزة', 'الاسكندرية'],
+    },
+    JO: { names: ['jordan', 'الاردن'], places: ['jo', 'jor', 'amman', 'amm', 'irbid', 'zarqa', 'aqaba', 'عمان'] },
+    GB: {
+        names: ['uk', 'gb', 'gbr', 'united kingdom', 'great britain', 'england'],
+        places: ['london', 'manchester', 'birmingham', 'leeds', 'glasgow', 'edinburgh', 'liverpool', 'bristol',
+            'sheffield', 'cardiff', 'belfast', 'nottingham', 'leicester', 'newcastle', 'brighton', 'cambridge', 'oxford',
+            'heathrow', 'gatwick', 'lhr', 'lgw', 'luton', 'stansted'],
+    },
+    US: {
+        names: ['us', 'usa', 'united states'],
+        places: ['new york', 'nyc', 'ny', 'brooklyn', 'los angeles', 'san francisco', 'chicago', 'houston', 'seattle',
+            'boston', 'miami', 'atlanta', 'dallas', 'austin', 'denver', 'phoenix', 'las vegas', 'philadelphia',
+            'washington', 'san diego', 'san jose', 'portland', 'orlando', 'jfk', 'lax', 'sfo',
+            'al', 'ak', 'az', 'ar', 'ca', 'co', 'ct', 'dc', 'fl', 'ga', 'ia', 'id', 'il', 'ks', 'ky', 'md', 'mi', 'mn',
+            'mo', 'ms', 'mt', 'nc', 'nd', 'ne', 'nh', 'nj', 'nm', 'nv', 'oh', 'ri', 'sc',
+            'sd', 'tn', 'tx', 'ut', 'va', 'vt', 'wa', 'wi', 'wv', 'wy'],
+    },
+    CA: {
+        names: ['canada'],
+        places: ['toronto', 'montreal', 'vancouver', 'calgary', 'ottawa', 'edmonton', 'winnipeg', 'quebec',
+            'qc', 'bc', 'ab', 'mb', 'sk', 'ns', 'nb', 'nl', 'pe'],
+    },
+    FR: { names: ['france'], places: ['fr', 'fra', 'paris', 'lyon', 'marseille', 'toulouse', 'nice', 'nantes', 'bordeaux', 'lille', 'cdg'] },
+    DE: {
+        names: ['germany', 'deutschland'],
+        places: ['de', 'deu', 'berlin', 'muenchen', 'munchen', 'munich', 'hamburg', 'koeln', 'koln', 'cologne',
+            'frankfurt', 'stuttgart', 'duesseldorf', 'dusseldorf', 'leipzig', 'dortmund', 'essen', 'bremen', 'dresden'],
+    },
+    ES: { names: ['spain', 'espana', 'españa'], places: ['es', 'esp', 'madrid', 'barcelona', 'valencia', 'sevilla', 'malaga', 'bilbao', 'zaragoza'] },
+    IT: { names: ['italy', 'italia'], places: ['ita', 'roma', 'rome', 'milano', 'milan', 'napoli', 'torino', 'firenze', 'bologna', 'venezia'] },
+    NL: { names: ['netherlands', 'nederland', 'holland'], places: ['nl', 'nld', 'amsterdam', 'rotterdam', 'den haag', 'utrecht', 'eindhoven', 'schiphol'] },
+    IN: {
+        names: ['india', 'bharat'],
+        places: ['ind', 'mumbai', 'bombay', 'delhi', 'new delhi', 'bangalore', 'bengaluru', 'hyderabad', 'chennai',
+            'kolkata', 'pune', 'ahmedabad', 'gurgaon', 'gurugram', 'noida', 'jaipur', 'kochi', 'lucknow', 'chandigarh'],
+    },
+    PK: { names: ['pakistan'], places: ['pk', 'pak', 'karachi', 'lahore', 'islamabad', 'rawalpindi', 'faisalabad', 'peshawar', 'multan'] },
+    TR: { names: ['turkey', 'turkiye', 'türkiye'], places: ['tr', 'tur', 'istanbul', 'ankara', 'izmir', 'antalya', 'bursa'] },
+    BR: { names: ['brazil', 'brasil'], places: ['br', 'bra', 'sao paulo', 'rio de janeiro', 'brasilia', 'belo horizonte', 'curitiba', 'salvador'] },
+    MX: { names: ['mexico', 'méxico'], places: ['mx', 'mex', 'cdmx', 'ciudad de mexico', 'guadalajara', 'monterrey', 'cancun', 'puebla'] },
+    CO: { names: ['colombia'], places: ['col', 'bogota', 'bogotá', 'medellin', 'medellín', 'cali', 'barranquilla', 'cartagena'] },
+    PE: { names: ['peru', 'perú'], places: ['lima', 'arequipa', 'cusco', 'trujillo'] },
+    SG: { names: ['singapore'], places: ['sg', 'sgp'] },
+    AU: { names: ['australia'], places: ['au', 'aus', 'sydney', 'melbourne', 'brisbane', 'perth', 'adelaide', 'canberra', 'nsw', 'vic', 'qld'] },
+};
+function merchantPlaceWords() {
+    const all = Object.values(MERCHANT_COUNTRY_PLACES);
+    return { names: all.flatMap(c => c.names), places: all.flatMap(c => c.places) };
+}
+function merchantCountryNames(country) {
+    return MERCHANT_COUNTRY_PLACES[country]?.names ?? [];
+}
+const GENERIC_USE_CCTLDS = new Set([
+    'ac', 'ai', 'cc', 'co', 'fm', 'gg', 'io', 'la', 'ly', 'me', 'ms', 'nu', 'sh', 'so', 'st', 'to', 'tv', 'vc', 'ws',
+]);
+const COUNTRY_SECOND_LEVELS = new Set(['co', 'com', 'org', 'net', 'gov', 'gob', 'edu', 'ac', 'or', 'ne']);
+const TLD_COUNTRY = { uk: 'GB' };
+function countryForDomain(domain) {
+    const labels = domain.toLowerCase().split('.').filter(Boolean);
+    const tld = labels[labels.length - 1] ?? '';
+    if (!/^[a-z]{2}$/.test(tld) || tld === 'eu')
+        return null;
+    if (GENERIC_USE_CCTLDS.has(tld) && !(labels.length >= 3 && COUNTRY_SECOND_LEVELS.has(labels[labels.length - 2])))
+        return null;
+    return TLD_COUNTRY[tld] ?? tld.toUpperCase();
 }
 },
 "principal-posting-guards":function(module,exports,require){
