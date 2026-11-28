@@ -173,6 +173,61 @@ already in the dev corpus, but only 49/97 (51%) of novel templates. iOS:
 58% versus 45%. The 504-row dev-corpus score (73%) overstates real-world
 coverage by about 20 points.
 
+## 1.0.2: never miss, teach once (implemented)
+
+Branch `feat/1.0.2-teach-once`. Run:
+`bash scripts/test/build.sh && node scripts/parser-global-eval/teach-once-eval.cjs --dev-corpus`
+(`--gate` is wired into `scripts/test/run.sh`).
+
+**Flow.** Rules first, unchanged. A message the rules drop, or leave as a
+Review question without amount, direction or status, goes through
+`admitPossibleTransaction` (`src/lib/possible-transaction.ts`): a bank- or
+wallet-looking sender (known institution, finance app, or a business header
+whose text has bank words or says money moved) or bank words in the text,
+a money-like figure, and none of the existing non-transaction filters
+(`nonPostingReason`, the best-effort wording guard, link and personal-chat
+guards) plus a few multilingual refusals for codes, requests, loans/offers,
+failures and future debits. UAE/Saudi alerts are excluded. It becomes a
+**Possible transaction** in Review that keeps its message on the device. The
+card highlights the figures, the payee and the direction; one tap adds it
+(`confirmPossibleReview`) and teaches the format (`teachPossibleTransaction`,
+status `taught`). The next message from that sender that matches the format
+exactly is auto-added with the existing "Auto-added — check" marker
+(`privateAlertFormatPosting`). Undo, delete or an amount/direction correction
+while the row is still marked un-learns the format. A Teach-screen
+(`validated`) format, a community shape and any on-device-model reading only
+pre-fill; they never auto-add. A senderless format auto-adds only a message
+that names the reader's own tail (debits: any masked tail).
+
+| Measure (116 transactions, 60 non-transactions) | Android before | Android now | iPhone History before | iPhone History now |
+|---|---:|---:|---:|---:|
+| Reach the person (auto, tray Review, or Possible) | 72 (62.1%) | **115 (99.1%)** | 65 (56.0%) | **109 (94.0%)**; SMS-channel rows 65/66 (98.5%) |
+| Possible transactions shown | – | 43 | – | 44 |
+| Labelled amount on the Possible card | – | 43/43 | – | 44/44 |
+| Automatic after one taught example per format | 62 (53%) | **87 (75.0%)** | 55 (47%) | 60 (51.7%) |
+| Wrong money on any auto-added row | 0 | **0** | 0 | **0** |
+| Non-transactions shown as Possible | – | **0/60** | – | **0/60** |
+| Non-transactions auto-added (rules / taught format) | 1 / – | 1 / **0** | 1 / – | 1 / **0** |
+
+- "Before" counts an auto-added row, a tray-complete Review item, or a held
+  credit kept as information, the same way as "now".
+- Teaching: 26 of 43 Android Possible items could be taught (11 amounts the
+  money reader cannot ground, e.g. `جنيه`, `دينار`, `रु.`, `BD`; 5 yearless or
+  two-digit-year dates; 1 other). 25 of those 26 auto-added the next two
+  messages with exact money.
+- iPhone History is senderless by construction, so only formats naming the
+  reader's tail auto-add (5 of 24); the rest are pre-filled in Review. The 7
+  History rows still dropped are app pushes (Monzo, PayPal, Satispay, Bunq,
+  Kaspi, Bourso, Rabo) that iPhone Messages never sees, plus `Ksh5, 000`.
+- Dev corpus (`universal-launch-eval`, 340 non-posting rows, not used to tune
+  the gate): 7 shown as Possible: 5 genuine transactions its posting policy
+  holds back (a friend's card, wrong-exponent figures) and 2 fee debits.
+- The gate's refusal words were tuned while reading this set's
+  non-transactions, so the 0/60 junk is in-sample; the dev-corpus figure is
+  the out-of-sample check. The later-message variants change only the
+  principal's leading digit (as `teach-eval.cjs`), so they prove layout
+  matching, not new wording.
+
 ## Main failure patterns
 
 1. **European languages get no direction, so nothing posts.** N26 "Du hast

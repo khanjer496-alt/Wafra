@@ -1408,6 +1408,7 @@ export default function ImportSmsScreen() {
           native,
           overrides: state.merchantOverrides,
           stageReviews: stageReviewAlerts,
+          knownReviewSourceKeys: reviewClaimSourceKeys(getStateSnapshot().reviewTray, Date.now()),
           cancelled: () => !active || getStateGeneration() !== historyGeneration,
           onProgress: ({ scanned, matched }) => {
             if (active) setProgress({ scanned, found: matched });

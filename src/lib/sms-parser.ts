@@ -705,6 +705,12 @@ export interface ParsedSms {
   /** Set only by the unproven-format policy (best-effort-autopost.ts). */
   bestEffort?: BestEffortMarker;
   /**
+   * The device-keyed id of the format the person taught that added this row
+   * (private-alert-format-review.ts privateAlertFormatPosting). On this device
+   * only: an undo or a correction of the row un-learns that format.
+   */
+  learnedFormatId?: string;
+  /**
    * Original foreign amount as legacy two-decimal minor units (major × 100),
    * present only when that representation is exact. See fx.ts originalMoneyOf.
    */

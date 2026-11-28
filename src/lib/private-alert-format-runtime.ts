@@ -3,7 +3,9 @@ import {
   createPrivateAlertFormat,
   emptyPrivateAlertFormatStore,
   matchPrivateAlertFormat,
+  matchingPrivateAlertFormatIds,
   normalizePrivateAlertFormatStore,
+  teachPrivateAlertFormat,
   validatePrivateAlertFormat,
   type PrivateAlertFormat,
   type PrivateAlertFormatStore,
@@ -51,8 +53,13 @@ const nativeSecrets: DeviceSecretAdapter = {
 interface PrivateFormatMatch {
   kind: 'prefill';
   fields: LearnedFields;
-  /** Ephemeral only: capture must not persist this device-keyed identifier. */
+  /**
+   * Ephemeral in capture: only a learned auto-added row keeps it, on this
+   * device, so an undo or correction can un-learn the format. Backups drop it.
+   */
   templateId: string;
+  /** The person taught this format from a received message (status 'taught'). Never true for shared shapes. */
+  autoAdd: boolean;
 }
 export interface PrivateAlertFormatSessionOptions extends PrivateAlertMatchOptions {
   enabled?: boolean;
@@ -159,6 +166,29 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
     } catch { return { ok: false as const, reason: 'device-key-unavailable' }; }
   };
   const prepare = (input: LearnInput) => prepareFromInput(() => input);
+  /** One confirmation of a received message in Review: create and seal it as 'taught'. */
+  const prepareTaught = async (input: LearnInput) => {
+    const run = generation;
+    const draft = await prepareFromInput(() => input);
+    if (!draft.ok) return draft;
+    try {
+      const key = await keyFor(false, run);
+      if (!key || run !== generation) return { ok: false as const, reason: 'device-key-unavailable' };
+      return teachPrivateAlertFormat(draft.template, key, input.now);
+    } catch { return { ok: false as const, reason: 'device-key-unavailable' }; }
+  };
+  /** The stored formats that read this message, with their readings (to supersede on a new confirmation). */
+  const matchingIds = async (source: string, sender: string | null | undefined, observedAt: number,
+    context: PrivateAlertMatchOptions = {}): Promise<{ id: string; fields: LearnedFields }[]> => {
+    const run = generation;
+    if (!ready || formats.templates.length === 0) return [];
+    try {
+      const key = await keyFor(false, run);
+      if (!key || run !== generation) return [];
+      const scoped = privateAlertSourceDateContext(source, sender, context);
+      return matchingPrivateAlertFormatIds(source, sender, formats, key, coreMatchOptions({ ...context, ...scoped }, observedAt));
+    } catch { return []; }
+  };
   const validateFromSample = async (template: PrivateAlertFormat,
     readSample: () => { source: string; sender: string | null } | null,
     options: PrivateAlertMatchOptions = {}, cancelled: () => boolean = () => false) => {
@@ -184,13 +214,14 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
     const run = generation;
     try {
       const key = await keyFor(false, run);
-      return !!key && run === generation && authenticatePrivateAlertFormat(template, key) && template.status === 'validated';
+      return !!key && run === generation && authenticatePrivateAlertFormat(template, key) &&
+        (template.status === 'validated' || template.status === 'taught');
     } catch { return false; }
   };
-  const issue = (match: { fields: LearnedFields; templateId: string }, key: Uint8Array, run: number,
+  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean }, key: Uint8Array, run: number,
     source: string, sender: string | null | undefined, observedAt: number): PrivateFormatMatch => {
     const issued: PrivateFormatMatch = Object.freeze({ kind: 'prefill' as const, fields: Object.freeze({ ...match.fields }),
-      templateId: match.templateId });
+      templateId: match.templateId, autoAdd: match.autoAdd === true });
     const signature = matchSignature(key, source, sender, observedAt);
     issuedMatches.set(issued, (candidateSource, candidateSender, candidateTime) =>
       ready && run === generation && signature === matchSignature(key, candidateSource, candidateSender, candidateTime));
@@ -228,7 +259,7 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
       });
       if (shared.kind === 'none') return null;
       if (scoped.issuerConflict && !unambiguousSourceDate(source, sender, shared.fields.date)) return null;
-      return issue({ fields: shared.fields, templateId: `sf_${shared.hash}` }, SHARED_MATCH_KEY, run, source, sender, observedAt);
+      return issue({ fields: shared.fields, templateId: `sf_${shared.hash}`, autoAdd: false }, SHARED_MATCH_KEY, run, source, sender, observedAt);
     } catch { return null; }
   };
   const read = (source: string, sender: string | null | undefined, observedAt: number, context: PrivateAlertMatchOptions = {}) =>
@@ -251,7 +282,7 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
       if (await secrets.isNative()) await secrets.removeSecret();
     });
   };
-  return { activate, setSharedMatcher, invalidate, prepare, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
+  return { activate, setSharedMatcher, invalidate, prepare, prepareTaught, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
 }
 
 const runtime = createPrivateAlertFormatRuntime();
@@ -259,6 +290,8 @@ export const activatePrivateAlertFormats = runtime.activate;
 export const setSharedAlertFormatMatcher = runtime.setSharedMatcher;
 export const invalidatePrivateAlertFormats = runtime.invalidate;
 export const preparePrivateAlertFormat = runtime.prepare;
+export const prepareTaughtPrivateAlertFormat = runtime.prepareTaught;
+export const matchingPrivateAlertFormats = runtime.matchingIds;
 export const validatePrivateAlertFormatSample = runtime.validate;
 export const preparePrivateAlertFormatFromInput = runtime.prepareFromInput;
 export const validatePrivateAlertFormatFromSample = runtime.validateFromSample;

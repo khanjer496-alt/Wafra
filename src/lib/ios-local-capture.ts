@@ -36,6 +36,7 @@ import {
   parseLocalMessageRecord,
   parseLocalMessageRecordWithAi,
   parseLocalMessageRecordWithPrivateFormat,
+  parseLocalMessageRecordPossible,
   parseLocalApplePayRecord,
   preflightLocalMessageRecord,
   walletRepeatReview,
@@ -685,6 +686,9 @@ export function createIosLocalCaptureCoordinator(
               );
               outcome = await parseLocalMessageRecordWithAi(
                 serialized, now, null, session, aiReview, aiCancelled, outcome,
+              );
+              outcome = await parseLocalMessageRecordPossible(
+                serialized, now, null, session, privateFormats, aiCancelled, outcome,
               );
             }
           }

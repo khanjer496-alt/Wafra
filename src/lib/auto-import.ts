@@ -1,7 +1,8 @@
 import { canReviewCreditRefusal, completedDebitBesideCredit as splitDebitBesideCredit, hasUnsettledCreditToken, mentionsCredit, informationalCreditReview } from '@/lib/credit-settlement-guards';
 import { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
-import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { requestConsent } from '@/lib/consent-prompt';
 import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
 import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -18,6 +19,7 @@ import {
   prepareUniversalReviewAlert,
   isUniversalReviewAlert,
   REVIEW_ALERT_TTL_MS,
+  type PossibleTransactionSource,
   type ReviewEntry,
   type ReviewAlert,
   type UniversalReviewAlert,
@@ -1392,6 +1394,15 @@ export async function scanInbox(
     if (decision.kind === 'ignored' && decision.reason === 'unrecognized' && parsedFallback) {
       decision = { kind: 'review', candidate: parsedFallback };
     }
+    // "Never miss": a message no parser read (`aiEligible`) that the rules
+    // dropped, or left as a Review question without its amount, direction or
+    // status, may still be a Possible transaction. Decided before the AI and
+    // learned-format prefill below, which may then only fill it in.
+    const possibleEligible = aiEligible && !skipUniversalFallback && (!parsedFallback ||
+      ('kind' in parsedFallback && parsedFallback.kind === 'universal' && isIncompleteReviewEvent(parsedFallback.event))) &&
+      ((decision.kind === 'ignored' && decision.reason !== 'promotion') ||
+        (decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal' &&
+          isIncompleteReviewEvent(decision.candidate.event)));
     // Enrich unfamiliar generic Review while source is still available. The
     // shared session bounds actual inference to one attempt per whole scan.
     const eligibleUniversalFallback = parsedFallback && 'kind' in parsedFallback &&
@@ -1418,7 +1429,27 @@ export async function scanInbox(
         } else decision = { kind: 'review', candidate: aiCandidate };
       }
     }
+    let possibleSource: PossibleTransactionSource | null = null;
+    if (possibleEligible && !(decision.kind === 'review' && 'kind' in decision.candidate &&
+        decision.candidate.kind === 'universal' && !isIncompleteReviewEvent(decision.candidate.event) &&
+        !decision.candidate.event.issues.includes('ai-proposed') && !decision.candidate.event.issues.includes('learned-format'))) {
+      const country = getActiveCountry();
+      const reading = admitPossibleTransaction(body, sender || null, { ledgerCurrency: pinnedLedgerCurrencyCode(), country,
+        channel, financeApp: pushSource?.sourceClass === 'trusted-bank' || pushSource?.sourceClass === 'play-finance' });
+      const prior = decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal'
+        ? decision.candidate.event : null;
+      let possible: SourceFreeReviewCandidate | null = null;
+      try { possible = reading ? universalEventReviewCandidate(possibleTransactionEvent(reading, prior), ts, channel) : null; }
+      catch { possible = null; }
+      if (possible) {
+        decision = { kind: 'review', candidate: possible };
+        possibleSource = { v: 1, text: body, sender: sender || null };
+      }
+    }
     decision = guardIncomingReview(body, decision, holdIncomingOriginal);
+    // A held credit is information, never a question the person can add.
+    if (possibleSource && !(decision.kind === 'review' && 'kind' in decision.candidate &&
+      decision.candidate.kind === 'universal' && decision.candidate.event.status === 'unknown')) possibleSource = null;
     // Counted, not classified: a text already set aside that reads as an
     // offer (the same wording test the bank-app path uses to skip them) and
     // came from a business sender ID. Letters in the sender mark an
@@ -1460,6 +1491,8 @@ export async function scanInbox(
       // Discovery is now even when this full scan finds an old Message.
       // Keep event time and its stable identity; only review retention moves.
       expiresAt: Math.max(identified.expiresAt, reviewDiscoveredAt + REVIEW_ALERT_TTL_MS),
+      // Encrypted in the tray, on this device only; see UniversalReviewAlert.possible.
+      ...(universal && possibleSource ? { possible: possibleSource } : {}),
     };
     if (notificationId) notificationReviewSources.set(notificationId, sourceIdentity.sourceKey);
     if (knownReviewSourceKeys.has(canonicalCaptureSourceKey(sourceIdentity.sourceKey, ts))) {
@@ -1492,6 +1525,31 @@ export async function scanInbox(
       if (omitted.some(item => item.channel !== 'push')) deferredInboxReviews = true;
     }
     return decision;
+  };
+  /**
+   * "Teach once": a message no parser read that exactly matches a format the
+   * person taught in Review is added, marked "Auto-added — check". Validated
+   * (Teach screen) and community shapes, and every model reading, stay in
+   * Review; see privateAlertFormatPosting.
+   */
+  const readLearnedPosting = async (body: string, ts: number, sender: string, channel: CaptureChannel,
+    sourceEventId?: string): Promise<ParsedSms | null> => {
+    if (options.historyRepair) return null;
+    const country = getActiveCountry();
+    const formatContext = { country, dateOrder: dateOrderForCountry(country) ?? undefined,
+      routedMarket: detectLaunchMarketFromAlert(body, sender) ?? detectLaunchMarketFromSender(sender) };
+    const match = await privateFormatSession.read(body, sender, ts, formatContext);
+    if (!match?.autoAdd) return null;
+    const posting = privateAlertFormatPosting(body, sender, ts, match, { ...formatContext, overrides });
+    if (!posting) return null;
+    // A message the person already answered in Review ("Not a transaction"),
+    // or one still waiting there, keeps that answer: it is never auto-added.
+    const legacy = await identifyCapture(body, sender, ts, channel);
+    if (!legacy) return null;
+    const identity = await bindProviderReviewIdentity(legacy, sourceEventId);
+    if (knownReviewSourceKeys.has(canonicalCaptureSourceKey(identity.sourceKey, ts)) ||
+      knownReviewSourceKeys.has(canonicalCaptureSourceKey(legacy.sourceKey, ts))) return null;
+    return posting;
   };
   /** Bodies already taken from the inbox, so the delivery buffer cannot re-add them. */
   const inboxBodies = new Set<string>();
@@ -1668,18 +1726,24 @@ export async function scanInbox(
           sourceEventId,
         });
       } else if (!p) {
-        await inspectRefused(
-          sms.body,
-          sms.date,
-          sms.address,
-          'inbox',
-          worldwide,
-          sourceEventId,
-          undefined,
-          undefined,
-          false,
-          true,
-        );
+        const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'inbox', sourceEventId);
+        if (learned) {
+          parsed.push({ ...learned, date: learned.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
+            sender: sms.address, channel: 'inbox', sourceEventId });
+        } else {
+          await inspectRefused(
+            sms.body,
+            sms.date,
+            sms.address,
+            'inbox',
+            worldwide,
+            sourceEventId,
+            undefined,
+            undefined,
+            false,
+            true,
+          );
+        }
       }
       // The native inbox query is already asynchronous; the expensive part is
       // the regex grammar above after the 1,000 bodies cross the bridge. A
@@ -1774,7 +1838,13 @@ export async function scanInbox(
               channel: 'delivery',
             });
           } else if (!p) {
-            await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide, undefined, undefined, undefined, false, true);
+            const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'delivery');
+            if (learned) {
+              parsed.push({ ...learned, date: learned.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
+                sender: sms.address, channel: 'delivery' });
+            } else {
+              await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide, undefined, undefined, undefined, false, true);
+            }
           }
         }
         if (parseYieldDue(deliveryYield, i + 1 < received.length)) {
@@ -2046,6 +2116,7 @@ export async function scanInbox(
           : null;
         const reviewed = !supplementary && refusal?.kind === 'review';
         let handled = false;
+        let learnedPush: ParsedSms | null = null;
         if (p && autoAuthorized && !reviewed) {
           parsed.push({
             ...p,
@@ -2054,6 +2125,10 @@ export async function scanInbox(
             sender,
             channel: 'push',
           });
+          if (notificationImportStats) notificationImportStats.autoParsed += 1;
+          handled = true;
+        } else if (!p && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
+          parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
         } else if (!p) {

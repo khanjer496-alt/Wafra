@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 2611d18af45d9374f1f4496e6c30a492f2aca2f0df67f6c42a6cb4073141c5d8
+// Generated from normal shipping TypeScript. Source SHA-256: b9450b8f0ffb44202972863849d70a0dbac81843a82a753ae5ebe9ad34c91d85
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -5462,8 +5462,46 @@ const S = {
         ar: 'تعذّرت إضافة {count} تلقائياً',
     },
     reviewAlertsPrivacy: {
-        en: 'Only a structured summary is kept here. Message text is not stored.',
-        ar: 'يُحفظ هنا ملخص منظّم فقط. لا يُحفظ نص الرسالة.',
+        en: 'Only a structured summary is kept here. A possible transaction keeps its message on this phone until you answer it.',
+        ar: 'يُحفظ هنا ملخص منظّم فقط. تحتفظ العملية المحتملة برسالتها على هذا الهاتف حتى تجيب عنها.',
+    },
+    possibleTxTitle: { en: 'Possible transaction', ar: 'عملية محتملة' },
+    possibleTxBody: {
+        en: 'Wafra could not read this message for sure. Check the highlighted amount, then add it.',
+        ar: 'لم يتمكن وفرة من قراءة هذه الرسالة بثقة. تحقّق من المبلغ المظلّل ثم أضفه.',
+    },
+    possibleTxMessageLabel: { en: 'Bank message', ar: 'رسالة البنك' },
+    possibleTxMessageHint: {
+        en: 'Choose the amount and direction below. To set the payee, use Edit details.',
+        ar: 'اختر المبلغ والاتجاه أدناه. لتحديد الجهة استخدم «تعديل التفاصيل».',
+    },
+    possibleTxAmount: { en: 'Amount', ar: 'المبلغ' },
+    possibleTxAmountHint: { en: 'Tap the number that is the payment.', ar: 'اضغط الرقم الذي يمثّل الدفعة.' },
+    possibleTxDirection: { en: 'Which way did the money go?', ar: 'في أي اتجاه ذهب المال؟' },
+    possibleTxPayee: { en: 'Payee: {name}', ar: 'الجهة: {name}' },
+    possibleTxPayeeHint: {
+        en: 'Tap words in the message to set the payee.',
+        ar: 'اضغط كلمات في الرسالة لتحديد الجهة.',
+    },
+    possibleTxPayeeClear: { en: 'Clear payee', ar: 'مسح الجهة' },
+    possibleTxCurrencyAssumed: {
+        en: 'The message does not name a currency Wafra knows. {currency} is your ledger’s.',
+        ar: 'لا تذكر الرسالة عملة يعرفها وفرة. {currency} هي عملة دفترك.',
+    },
+    possibleTxAdd: { en: 'Add {amount}', ar: 'أضف {amount}' },
+    possibleTxChooseAmount: { en: 'Choose the amount', ar: 'اختر المبلغ' },
+    possibleTxChooseDirection: { en: 'Choose money out or in', ar: 'اختر خروج المال أو دخوله' },
+    possibleTxNotTransaction: { en: 'Not a transaction', ar: 'ليست عملية' },
+    possibleTxEdit: { en: 'Edit details', ar: 'تعديل التفاصيل' },
+    possibleTxTeachHint: {
+        en: 'When you add it, Wafra learns this sender’s format on this phone. A later message in exactly this format can then be added for you, marked “Auto-added — check”.',
+        ar: 'عند إضافتها يتعلّم وفرة صيغة هذا المُرسل على هذا الهاتف. يمكن بعدها إضافة أي رسالة لاحقة بالصيغة نفسها تماماً تلقائياً بعلامة «أُضيفت تلقائيًا — راجِعها».',
+    },
+    possibleTxLearned: { en: 'Added. Wafra will add the next one like it.', ar: 'تمت الإضافة. سيضيف وفرة الرسالة المماثلة التالية.' },
+    possibleTxAddFailed: { en: 'This could not be added. Try Edit details.', ar: 'تعذّرت الإضافة. جرّب تعديل التفاصيل.' },
+    possibleTxUnlearned: {
+        en: 'Wafra will stop adding messages in this format.',
+        ar: 'سيتوقف وفرة عن إضافة الرسائل بهذه الصيغة.',
     },
     reviewAlertsEmptyBody: {
         en: 'Captured alerts that need your review will appear here.',
