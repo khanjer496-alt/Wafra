@@ -380,8 +380,10 @@ consented samples should be added to, with `source.kind` recorded per row.
   eligible device). No device builds were made.
 - The BYO-cloud accuracy is an expectation, not a measurement: sending these
   rows to a third-party API was outside the brief's privacy stance.
-- The CI gate is provided but not yet wired into `scripts/test/run.sh`. This
-  PR changes no app or test-gate behaviour.
+- The gate is wired into `scripts/test/run.sh` (and so CI) as the
+  `parser-global-eval` suite (`scripts/test/parser-global-eval.test.js`). It
+  is a two-way ratchet: a market below its floor fails, and so does a market
+  above it until `--write-floors` records the gain.
 
 ## How to run
 
@@ -390,7 +392,7 @@ bash scripts/test/build.sh
 node scripts/parser-global-eval/run.cjs              # tables
 node scripts/parser-global-eval/run.cjs --markdown   # tables as Markdown
 node scripts/parser-global-eval/run.cjs --failures   # every non-pass, with what was read
-node scripts/parser-global-eval/run.cjs --gate       # exit 1 on a per-market regression
+node scripts/parser-global-eval/run.cjs --gate       # exit 1 on a per-market regression or an unrecorded gain
 node scripts/parser-global-eval/teach-eval.cjs       # learn-once simulation
 node scripts/parser-global-eval/run.cjs --export-llm /tmp/sets
 python3 -I scripts/parser-ai/llm/run-llm.py --model <file.gguf> --sets /tmp/sets --names global --out /tmp/out --tag <tag>

@@ -31,7 +31,7 @@
  *   node scripts/parser-global-eval/run.cjs --markdown   # tables as Markdown
  *   node scripts/parser-global-eval/run.cjs --failures   # one line per non-pass
  *   node scripts/parser-global-eval/run.cjs --json > out.json
- *   node scripts/parser-global-eval/run.cjs --gate  # exit 1 if floors.json regresses
+ *   node scripts/parser-global-eval/run.cjs --gate  # exit 1 if floors.json regresses or is stale
  *   node scripts/parser-global-eval/run.cjs --export-llm <dir>  # {id, body} JSONL for run-llm.py
  */
 'use strict';
@@ -243,18 +243,33 @@ function languageTable(results, { markdown }) {
   return lines.join('\n');
 }
 
-function gate(results) {
-  const floors = JSON.parse(fs.readFileSync(path.join(ROOT, 'floors.json'), 'utf8'));
+/**
+ * The per-market ratchet. A market may not regress below floors.json (fewer
+ * auto-added transactions, more junk auto-added, more wrong money, a runtime
+ * error), and an improvement must be recorded: a market that now does better
+ * than its floor fails until `--write-floors` raises it, so a later change can
+ * never silently give the gain back. Every evaluated market must have a floor
+ * and every floor must still have rows.
+ */
+function gate(results, floors = JSON.parse(fs.readFileSync(path.join(ROOT, 'floors.json'), 'utf8'))) {
   const problems = [];
   for (const name of PATHS) {
     const byMarket = groupBy(results.filter((r) => r.path === name), 'market');
     for (const [market, list] of Object.entries(byMarket)) {
       const t = tally(list);
       const floor = floors[name]?.[market];
-      if (t.falseAuto > (floor?.falseAuto ?? 0)) problems.push(`${name} ${market}: ${t.falseAuto} non-transactions auto-added`);
-      if (t.wrongMoney > (floor?.wrongMoney ?? 0)) problems.push(`${name} ${market}: ${t.wrongMoney} auto records with wrong money`);
-      if (floor && t.auto < floor.auto) problems.push(`${name} ${market}: auto-added ${t.auto} < floor ${floor.auto}`);
+      if (!floor) { problems.push(`${name} ${market}: no floor recorded (run --write-floors)`); continue; }
+      if (t.falseAuto > floor.falseAuto) problems.push(`${name} ${market}: ${t.falseAuto} non-transactions auto-added > floor ${floor.falseAuto}`);
+      if (t.wrongMoney > floor.wrongMoney) problems.push(`${name} ${market}: ${t.wrongMoney} auto records with wrong money > floor ${floor.wrongMoney}`);
+      if (t.auto < floor.auto) problems.push(`${name} ${market}: auto-added ${t.auto} < floor ${floor.auto}`);
       if (t.errors) problems.push(`${name} ${market}: ${t.errors} runtime errors`);
+      if (t.auto > floor.auto || t.falseAuto < floor.falseAuto || t.wrongMoney < floor.wrongMoney) {
+        problems.push(`${name} ${market}: improved (auto ${t.auto}, junk ${t.falseAuto}, wrong money ${t.wrongMoney}) beyond floor ` +
+          `(${floor.auto}, ${floor.falseAuto}, ${floor.wrongMoney}); record it with --write-floors`);
+      }
+    }
+    for (const market of Object.keys(floors[name] ?? {})) {
+      if (!byMarket[market]) problems.push(`${name} ${market}: floor recorded but no rows evaluated`);
     }
   }
   return problems;
@@ -330,4 +345,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { loadSamples, loadPublicReal, evaluate, tally };
+module.exports = { loadSamples, loadPublicReal, evaluate, tally, gate, PATHS };
