@@ -1,0 +1,12 @@
+{
+  "name": "wafra-app",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-08-21",
+  "services": [{ "binding": "SITE_SEARCH", "service": "wafra-site-search" }],
+  "env": {
+    "production": {
+      "services": [{ "binding": "SITE_SEARCH", "service": "wafra-site-search" }],
+      "analytics_engine_datasets": [{ "binding": "SITE_EVENTS", "dataset": "wafra_site_events" }]
+    }
+  }
+}

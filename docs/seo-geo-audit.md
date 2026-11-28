@@ -131,6 +131,15 @@ impressions, search clicks and queries as the pages are indexed. Run
 `node scripts/site-funnel.mjs` with the existing Analytics Engine credentials
 to see Google Play clicks by comparison page. Use Play Console for real installs.
 
+**Agent search.** The Cloudflare AI Search instance `default/wafra-public-site`
+indexes the public sitemap in static HTML mode. The Wafra Pages project forwards
+`/.well-known/search` to the `wafra-site-search` Worker through `SITE_SEARCH`,
+configured for both environments in the root `wrangler.jsonc`. The Worker
+returns retrieved Markdown with sources on the Wafra origin. Deploy Worker
+changes with `server/node_modules/.bin/wrangler deploy --config server/site-search/wrangler.jsonc`.
+Then verify the live route using a question such as
+`/.well-known/search?q=How%20does%20Wafra%20import%20bank%20alerts%3F`.
+
 **Deploying.** Run the **Deploy website** GitHub Actions workflow
 (`.github/workflows/deploy-site.yml`, manual only) against the branch with the approved website source. It uses the
 repository's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets, which

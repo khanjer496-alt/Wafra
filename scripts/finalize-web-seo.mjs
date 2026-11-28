@@ -3,6 +3,7 @@ import path from 'node:path';
 import { writePublicPages } from './public-web-pages.mjs';
 import { comparisonRoutes } from './web-comparisons.mjs';
 import { DOWNLOAD_DESTINATIONS } from '../src/marketing/site-events.mjs';
+import { agentSearchMetadata } from '../src/marketing/agent-search.mjs';
 
 const outputDir = path.resolve(process.argv[2] ?? 'dist');
 const rawSiteUrl = process.env.EXPO_PUBLIC_WAFRA_SITE_URL;
@@ -81,13 +82,15 @@ const publicPageFiles = publicRoutes.map((route) => path.join(route, 'index.html
 // The checked-in loader is byte-identical to the public 2026-11-07 version;
 // its existing host allowlist, website IDs and provider remain unchanged.
 const analyticsTag = '<script defer src="/minilytics-init.js"></script>';
+const searchMetadata = agentSearchMetadata(siteUrl);
 fs.copyFileSync(new URL('../public/minilytics-init.js', import.meta.url), path.join(outputDir, 'minilytics-init.js'));
 for (const file of ['index.html', ...publicPageFiles]) {
   const filePath = path.join(outputDir, file);
   const html = fs.readFileSync(filePath, 'utf8')
-    .replace(/<script\b[^>]*\bsrc="\/minilytics-init\.js"[^>]*><\/script>/g, '');
+    .replace(/<script\b[^>]*\bsrc="\/minilytics-init\.js"[^>]*><\/script>/g, '')
+    .replace(/<meta name="agent:(?:instructions|endpoint|method|documentation)"[^>]*>/g, '');
   if (!html.includes('</head>')) throw new Error(`Missing head in public page: ${file}`);
-  fs.writeFileSync(filePath, html.replace('</head>', `${analyticsTag}</head>`));
+  fs.writeFileSync(filePath, html.replace('</head>', `${searchMetadata}${analyticsTag}</head>`));
 }
 
 // The website is not a web version of Wafra. Expo still exports every app

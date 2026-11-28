@@ -1,0 +1,10 @@
+{
+  "name": "wafra-site-search",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-11",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "WAFRA_SITE_ORIGIN": "https://wafra-app-azg.pages.dev" },
+  "ai_search": [{ "binding": "WAFRA_AI_SEARCH", "instance_name": "wafra-public-site" }],
+  "ratelimits": [{ "name": "SEARCH_LIMIT", "namespace_id": "118472305", "simple": { "limit": 12, "period": 60 } }]
+}

@@ -63,6 +63,7 @@ jobs:
         run: |
           npm run web:export
           npm run check:web-seo
+          node --test scripts/test/site-search.test.mjs
 
       - name: Bind SITE_EVENTS and set fail open
         id: pages
@@ -102,6 +103,18 @@ jobs:
           expect /compare/ 200
           expect /compare/wafra-vs-wallet-by-budgetbakers/ 200
           expect /compare/wafra-vs-money-manager-realbyte/ 200
+          search_returns_wafra_page() {
+            local response
+            response=$(curl -fsSi --max-time 20 "$@" "$site/.well-known/search") &&
+              grep -qi '^content-type: text/markdown' <<< "$response" &&
+              grep -Fq "## $site/" <<< "$response"
+          }
+          if search_returns_wafra_page --get --data-urlencode 'q=Android budget tracker' &&
+            search_returns_wafra_page -X QUERY -H 'Content-Type: text/plain' --data-binary 'How does Wafra import bank alerts?'; then
+            echo "GET and QUERY returned Markdown with a Wafra source"
+          else
+            echo "Agent search did not return a Wafra source"; fail=1
+          fi
           # Only the Function sends this header; _redirects does not.
           if curl -sI "$site/get/iphone" | grep -qi '^referrer-policy: no-referrer'; then
             echo "/get/iphone is served by the counting Function"
