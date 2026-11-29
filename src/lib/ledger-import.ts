@@ -17,6 +17,7 @@ import { mergeImportedCardDues } from '@/lib/cards';
 import { reconcileCaptureDuplicates } from '@/lib/dedupe';
 import { applyHealUpdates } from '@/lib/heal';
 import { tombstonesForRemoved } from '@/lib/best-effort-autopost';
+import { applyUsageDelta, usageCountsAllowed } from '@/lib/usage-counts';
 import { ImportMoneyError } from '@/lib/import-plan';
 import {
   isLedgerMoneySpec,
@@ -63,6 +64,7 @@ export interface MaterializedImportBatch {
   lastScanTs: number;
   updates: TxHealUpdate[];
   possibleDuplicatesPosted?: string[];
+  usage?: ImportBatchInput['usage'];
 }
 
 const recentReread = (value: unknown): value is number =>
@@ -125,11 +127,25 @@ export const materializeImportBatch = (
     historyImport: input.historyImport,
     ...(input.possibleDuplicatesPosted?.length ? { possibleDuplicatesPosted: [...input.possibleDuplicatesPosted] } : {}),
     lastScanTs: input.lastScanTs,
+    ...(input.usage ? { usage: input.usage } : {}),
     updates: (input.updates ?? []).map((update) => ({
       ...update,
       accountId: update.accountId ? resolve(update.accountId) : undefined,
     })),
   };
+};
+
+/**
+ * The batch's anonymous usage counts (usage-counts.ts), still gated by the
+ * switch and Private Mode at the moment of the write. Counting never fails an import.
+ */
+const batchUsage = (state: AppState, batch: MaterializedImportBatch): Pick<AppState, 'usageCounts'> | Record<string, never> => {
+  if (!batch.usage || !usageCountsAllowed(state)) return {};
+  try {
+    return { usageCounts: applyUsageDelta(state.usageCounts, batch.usage, batch.transactions.map((row) => row.id)) };
+  } catch {
+    return {};
+  }
 };
 
 const sortTransactions = (transactions: Transaction[]): Transaction[] =>
@@ -269,6 +285,7 @@ export const applyMaterializedImportBatch = (
       historyImport: batch.historyImport ?? state.historyImport,
       parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
       recentRereadParserVersion: nextRecentReread(state, batch),
+      ...batchUsage(state, batch),
     };
   }
   const accounts = reuseUnchangedRows(state.accounts, [...state.accounts, ...batch.newAccounts].map((account) => {
@@ -353,6 +370,8 @@ export const applyMaterializedImportBatch = (
     recentRereadParserVersion: nextRecentReread(state, batch),
     ...(corrections ? { checkingCorrections: corrections } : {}),
     ...(bestEffortUndone ? { bestEffortUndone } : {}),
+    // Counts only (usage-counts.ts), in the same write as the rows they count.
+    ...batchUsage(state, batch),
   };
 
   // First-history import can contain tens of thousands of messages. Running

@@ -193,6 +193,10 @@ import { activateSharedAlertFormats } from '@/lib/shared-alert-format-active';
 import { setAlertFormatSharingActive, mayPrepareSharedFormat, whileSavingFormatChoice } from '@/lib/shared-alert-format-share';
 import { eraseSharingCredential } from '@/lib/shared-alert-format-submit';
 import {
+  applyUsageDelta, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage, stampUsageAttempt,
+  usageCountsAllowed, type UsageDelta,
+} from '@/lib/usage-counts';
+import {
   emptySharedAlertFormatState,
   normalizeSharedAlertFormatState,
 } from '@/lib/shared-alert-format-sync';
@@ -310,6 +314,7 @@ export const HYDRATION_FINALIZE_VERSION = 2;
 const EMPTY_STATE: AppState = {
   privateAlertFormats: emptyPrivateAlertFormatStore(),
   templateInduction: emptyTemplateInductionStore(),
+  usageCounts: emptyUsageCountsStore(),
   // Undefined means the user has never consented to contributing bank wording.
   sharedAlertFormats: emptySharedAlertFormatState(),
   customCategories: [],
@@ -550,6 +555,8 @@ export function migratePersistedState(
   const privateFormats = normalizePrivateAlertFormatStore(parsed.privateAlertFormats);
   parsed.privateAlertFormats = { ...privateFormats, templates: privateFormats.templates.filter(storedPrivateFormat) };
   parsed.templateInduction = normalizeTemplateInductionStore(parsed.templateInduction);
+  parsed.usageCounts = normalizeUsageCountsStore(parsed.usageCounts);
+  if (typeof parsed.shareUsageCounts !== 'boolean') delete parsed.shareUsageCounts;
   if (typeof parsed.shareAlertFormatsV1 !== 'boolean') {
     delete parsed.shareAlertFormatsV1;
     if (parsed.shareAlertFormats === false) parsed.shareAlertFormatsV1 = false;
@@ -1077,7 +1084,8 @@ export function parseBackupForRestore(
     // Device keys are deliberately absent from portable backups. Even this
     // phone's own old export cannot resurrect an erased local teaching rule.
     return migratePersistedState(
-      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore() },
+      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore(),
+        usageCounts: emptyUsageCountsStore() },
       { restoreRowsExactly: backupRowsAreFinal(incoming) },
     );
   } catch {
@@ -1101,6 +1109,10 @@ type Action =
   | { type: 'dismissCheckingCorrections' }
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
+  | { type: 'setShareUsageCounts'; enabled: boolean }
+  | { type: 'recordUsageCounts'; delta: UsageDelta }
+  | { type: 'usageCountsAttempted'; at: number; batches: Record<string, string> }
+  | { type: 'usageCountsSent'; days: string[] }
   | { type: 'setSharedAlertFormats'; etag: string | null; fetchedAt: number; formats: SharedAlertFormat[] }
   | { type: 'touchSharedAlertFormats'; fetchedAt: number }
   | { type: 'clearSharedAlertFormats' }
@@ -1550,6 +1562,10 @@ function actionMayChangeTransferLinks(state: AppState, reduced: AppState, action
       return action.outcome === 'undo';
     case 'setBestEffortAutoPost':
     case 'setShareAlertFormats':
+    case 'setShareUsageCounts':
+    case 'recordUsageCounts':
+    case 'usageCountsAttempted':
+    case 'usageCountsSent':
     case 'setSharedAlertFormats':
     case 'touchSharedAlertFormats':
     case 'clearSharedAlertFormats':
@@ -1636,6 +1652,9 @@ function reduceState(state: AppState, action: Action): AppState {
       // Device-keyed evidence never travels in a file.
       next.templateInduction = action.type === 'hydrate'
         ? normalizeTemplateInductionStore(next.templateInduction) : emptyTemplateInductionStore();
+      // Usage counts describe this phone's own capture; a restore keeps this phone's (restoreBackup passes them in).
+      next.usageCounts = action.type === 'loadDemo' ? emptyUsageCountsStore() : normalizeUsageCountsStore(next.usageCounts);
+      if (typeof next.shareUsageCounts !== 'boolean') delete next.shareUsageCounts;
       if (typeof next.shareAlertFormatsV1 !== 'boolean') delete next.shareAlertFormatsV1;
       next.sharedAlertFormats = normalizeSharedAlertFormatState(next.sharedAlertFormats);
       next.customCategories = sanitizeCustomCategoryCatalog(next.customCategories);
@@ -1932,9 +1951,13 @@ function reduceState(state: AppState, action: Action): AppState {
       // that order unless its posting date actually changed, so do not walk the
       // complete 10k-20k array merely to prove it is still sorted after a title,
       // category, amount, account or transfer edit.
+      // A changed amount or direction on an auto-added row is the wrong-money signal (usage-counts.ts).
+      const moneyCorrected = edited.amountFils !== previous.amountFils || edited.type !== previous.type;
       return {
         ...state,
         ...(corrected ? unlearnInductionOf(state, [previous]) : {}),
+        ...(moneyCorrected && usageCountsAllowed(state)
+          ? { usageCounts: personUsage(state.usageCounts, [previous], 'correctedOrDeleted', Date.now()) } : {}),
         transactions: edited.date !== previous.date ? sortTxs(transactions) : transactions,
       };
     }
@@ -1950,6 +1973,7 @@ function reduceState(state: AppState, action: Action): AppState {
         transactions: state.transactions.filter((t) => t.id !== action.id),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
+        ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, removed, 'correctedOrDeleted', Date.now()) } : {}),
       };
     }
     case 'resolveBestEffort': {
@@ -1965,6 +1989,7 @@ function reduceState(state: AppState, action: Action): AppState {
             state.bestEffortUndone,
           // An undo of a row a taught format added un-learns that format.
           ...unlearnInductionOf(state, [row]),
+          ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, [row], 'correctedOrDeleted', Date.now()) } : {}),
         };
       }
       // "Looks right" settles the row: its format stays learned and the row
@@ -1973,6 +1998,7 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...state,
         transactions: state.transactions.map((t) => (t.id === action.id ? confirmed : t)),
+        ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, [row], 'confirmedLater', Date.now()) } : {}),
       };
     }
     case 'dismissCheckingCorrections':
@@ -1984,6 +2010,17 @@ function reduceState(state: AppState, action: Action): AppState {
       // undefined restores "never chose" (default on); only booleans are choices.
       return { ...state, shareAlertFormatsV1: typeof action.enabled === 'boolean' ? action.enabled : undefined,
         ...(action.enabled === false ? { reviewTray: stripReviewShareCandidates(state.reviewTray) } : {}) };
+    case 'setShareUsageCounts':
+      // Turning it off also drops what was waiting to be sent.
+      return { ...state, shareUsageCounts: action.enabled,
+        ...(action.enabled ? {} : { usageCounts: emptyUsageCountsStore() }) };
+    case 'recordUsageCounts':
+      return usageCountsAllowed(state)
+        ? { ...state, usageCounts: applyUsageDelta(state.usageCounts, action.delta) } : state;
+    case 'usageCountsAttempted':
+      return state.hydrated ? { ...state, usageCounts: stampUsageAttempt(state.usageCounts, action.at, action.batches) } : state;
+    case 'usageCountsSent':
+      return state.hydrated ? { ...state, usageCounts: dropUsageDays(state.usageCounts, action.days) } : state;
     case 'setSharedAlertFormats':
       return { ...state, sharedAlertFormats: normalizeSharedAlertFormatState(
         { etag: action.etag, fetchedAt: action.fetchedAt, formats: action.formats }) };
@@ -2012,6 +2049,7 @@ function reduceState(state: AppState, action: Action): AppState {
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
+        ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, undone, 'correctedOrDeleted', Date.now()) } : {}),
       };
     }
     case 'upsertBudget': {
@@ -2308,6 +2346,8 @@ function reduceState(state: AppState, action: Action): AppState {
         // A capture preference, like the opt-out above; not ledger data.
         bestEffortAutoPost: state.bestEffortAutoPost,
         shareAlertFormatsV1: state.shareAlertFormatsV1,
+        // An opt-out of anonymous usage counts survives an erase, like the other capture choices.
+        ...(state.shareUsageCounts === false ? { shareUsageCounts: false } : {}),
         accounts: [SEED_ACCOUNTS[2]],
       };
     case 'blockPersistence':
@@ -2394,6 +2434,14 @@ interface StoreValue {
   setBestEffortAutoPost: (enabled: boolean) => Promise<void>;
   /** Opt in or out of sharing the shape of formats this person teaches. */
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
+  /** "Share anonymous usage counts" (default on). Off also drops unsent counts. */
+  setShareUsageCounts: (enabled: boolean) => Promise<void>;
+  /** Add anonymous usage counts (usage-counts.ts); ignored while sharing is off or in Private Mode. */
+  recordUsageCounts: (delta: UsageDelta) => void;
+  /** An upload attempt started: its time and the random batch id of each day sent. */
+  markUsageCountsAttempted: (batches: Record<string, string>) => void;
+  /** Days the server took (or refused as malformed) are dropped. */
+  dropSentUsageCounts: (days: string[]) => void;
   /** Replace the downloaded shared-shape list (re-validated). Persisted best-effort. */
   replaceSharedAlertFormats: (etag: string | null, formats: SharedAlertFormat[]) => void;
   /** A fetch found nothing new: only restart the 24h clock. */
@@ -3297,6 +3345,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Format sharing preference could not be saved');
     }
   }), [dispatch, persist]);
+
+  const usageChoiceRevision = useRef(0);
+  const setShareUsageCounts = useCallback(async (enabled: boolean) => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const revision = ++usageChoiceRevision.current;
+    const generation = stateGeneration.current;
+    const next = dispatch({ type: 'setShareUsageCounts', enabled });
+    if (!(await persist(next).catch(() => false))) {
+      // Fail closed: an opt-out that did not save still stops counting in this session. A failed
+      // opt-in turns it off again, without undoing a later choice or crossing an erase.
+      if (enabled && revision === usageChoiceRevision.current && generation === stateGeneration.current) {
+        dispatch({ type: 'setShareUsageCounts', enabled: false });
+      }
+      throw new Error('Usage counts preference could not be saved');
+    }
+  }, [dispatch, persist]);
+
+  const recordUsageCounts = useCallback((delta: UsageDelta) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'recordUsageCounts', delta });
+  }, [dispatch]);
+
+  const markUsageCountsAttempted = useCallback((batches: Record<string, string>) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'usageCountsAttempted', at: Date.now(), batches });
+  }, [dispatch]);
+
+  const dropSentUsageCounts = useCallback((days: string[]) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'usageCountsSent', days });
+  }, [dispatch]);
 
   const replaceSharedAlertFormats = useCallback((etag: string | null, formats: SharedAlertFormat[]) => {
     if (!authoritativeState.current.hydrated) return;
@@ -4210,6 +4292,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       privateAlertFormats: _privateAlertFormats,
       // Balance-proven evidence is device-keyed and stays on this phone.
       templateInduction: _templateInduction,
+      // Counts of this phone's own capture, and its row ids, stay on this phone.
+      usageCounts: _usageCounts,
       // A notice about this phone's own capture, not ledger data.
       checkingCorrections: _checkingCorrections,
       // Re-downloadable public data; the consent boolean travels like the other parser prefs.
@@ -4248,6 +4332,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Consent belongs to this phone's owner, like the other capture prefs.
       shareAlertFormatsV1: current.shareAlertFormatsV1,
       sharedAlertFormats: current.sharedAlertFormats,
+      shareUsageCounts: current.shareUsageCounts,
+      usageCounts: current.usageCounts,
       // A backup written before goals existed keeps this phone's answers.
       wafraGoals: restored.wafraGoals ?? current.wafraGoals,
       localCaptureQualifications: current.localCaptureQualifications,
@@ -4272,6 +4358,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         founderPro: authoritativeState.current.founderPro,
         complimentaryIssuedAt: authoritativeState.current.complimentaryIssuedAt,
         trialStartTs: authoritativeState.current.trialStartTs,
+        ...(authoritativeState.current.shareUsageCounts === false ? { shareUsageCounts: false } : {}),
       },
     });
   }, [dispatch]);
@@ -4408,6 +4495,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       dismissCheckingCorrections,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareUsageCounts,
+      recordUsageCounts,
+      markUsageCountsAttempted,
+      dropSentUsageCounts,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,
@@ -4498,6 +4589,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       dismissCheckingCorrections,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareUsageCounts,
+      recordUsageCounts,
+      markUsageCountsAttempted,
+      dropSentUsageCounts,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,

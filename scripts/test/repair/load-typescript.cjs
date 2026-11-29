@@ -445,6 +445,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // hydrated evidence a session is inert, so journeys need no device key.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/lib/usage-counts') {
+        // Anonymous usage counts: the real compiled module. Its ledger wrapper
+        // forwards every call; journeys see their own adapter's behaviour.
+        return require('../build/usage-counts.js');
+      }
       if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization') {
         // "Never miss, teach once": the pure catch-all gate and the category
         // suggestion the store's one-tap confirm uses.

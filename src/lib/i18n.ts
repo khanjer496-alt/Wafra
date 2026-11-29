@@ -67,6 +67,18 @@ const S = {
     en: 'When you teach a bank format, or confirm a Review item for an alert Wafra did not recognise, only the bank\'s wording is shared, never the message itself: amounts, card numbers and dates are removed and names are screened out. A format is used only after 3 different people send identical wording, and unpublished wording is deleted from the relay within 30 days.',
     ar: 'عند تعليم صيغة بنك أو تأكيد عنصر مراجعة لتنبيه لم تتعرف عليه وفرة، تُشارك صياغة البنك فقط ولا تُشارك الرسالة نفسها أبداً: تُحذف المبالغ وأرقام البطاقات والتواريخ ويتم استبعاد الأسماء. لا تُستخدم الصيغة إلا بعد أن يرسل ثلاثة أشخاص مختلفين الصياغة نفسها تماماً، وتُحذف الصياغة غير المنشورة من الخادم خلال 30 يوماً.',
   },
+  usageCountsSettingTitle: {
+    en: 'Share anonymous usage counts',
+    ar: 'مشاركة أعداد استخدام مجهولة الهوية',
+  },
+  usageCountsSettingBody: {
+    en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
+    ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+  },
+  usageCountsSaveFailed: {
+    en: 'The usage counts choice could not be saved. Try again.',
+    ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
+  },
   shareFormatsSaveFailed: {
     en: 'The sharing choice could not be saved. Try again.',
     ar: 'تعذّر حفظ خيار المشاركة. حاول مرة أخرى.',

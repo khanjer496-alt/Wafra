@@ -23,6 +23,7 @@ import {
 } from '@/lib/android-capture-sources';
 import { hasSmsPermission, scanInbox } from '@/lib/auto-import';
 import { createCaptureExecutor, type CaptureLedgerAdapter } from '@/lib/capture-executor';
+import { androidUsagePath, applyUsageDelta, countingCaptureLedger, normalizeUsageCountsStore } from '@/lib/usage-counts';
 import type { CaptureResult } from '@/lib/capture';
 import { setLanguage, t, tf } from '@/lib/i18n';
 import {
@@ -306,7 +307,13 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     activateSharedAlertFormats(loaded.sharedAlertFormats?.formats);
     ownsPrivateFormats = true;
     const holder: MutableLedger = { current: loaded };
-    adapter = diskLedgerAdapter(holder);
+    // Anonymous usage counts of this wake. Posted rows travel in the batch write; the
+    // ignored alerts are noted after it, so they are written on their own (best effort).
+    adapter = countingCaptureLedger(diskLedgerAdapter(holder), androidUsagePath, (delta) => {
+      holder.current = { ...holder.current,
+        usageCounts: applyUsageDelta(normalizeUsageCountsStore(holder.current.usageCounts), delta) };
+      void diskPersistence.save(holder.current).catch(() => false);
+    });
     // Balance-proven evidence from this wake joins the same encrypted write.
     activateTemplateInduction(loaded.templateInduction);
     releaseInduction = setTemplateInductionPersister(async (update) => {

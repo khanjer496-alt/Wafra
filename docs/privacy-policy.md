@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 26 November 2026_
+_Last updated: 29 November 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -353,6 +353,26 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
+- **Anonymous usage counts (on by default, from version 1.0.2):** once a day
+  Wafra can send a few numbers about the bank alerts on your phone on the
+  previous days: how many were added automatically (and how many of those were
+  marked "Checking"), later confirmed, sent to Review, ignored as not a
+  transaction, or later undone, deleted or corrected by you. The numbers are
+  grouped only by platform, app version, the country the parser assigned and
+  the capture type (Android SMS, Android notification, iPhone live capture,
+  iPhone History). They never include amounts, merchants, banks or senders,
+  message text, or any account, card, device or user identifier. Each day's
+  report carries a random code made for that day only, so a repeated upload is
+  not counted twice; it is not tied to your phone, and the server keeps it for
+  two weeks only. The counts go to Pulse, the
+  publisher's own cookie-free analytics service on Cloudflare
+  (pulse.nasidaapps.com), which keeps only totals and shows a group only when
+  at least three reports make it up. Cloudflare handles the connection,
+  including your network address; Pulse does not store it. Turn this off in
+  Settings → "Share anonymous usage counts", which also deletes counts not yet
+  sent; Private Mode stops it too. Counts that could not be sent within a week
+  are deleted from the phone, and they are never part of a backup.
+
 - **On-device AI (platform models):** on iPhones with Apple Intelligence
   (iOS 26 or later) Wafra can use Apple's Foundation Models, and on supported
   Android phones it can use Google's Gemini Nano through ML Kit GenAI and
@@ -525,6 +545,7 @@ The user can:
 - decline or revoke bank-email forwarding and trusted-device sharing;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
+- turn off anonymous usage counts in Settings → "Share anonymous usage counts";
 - edit, export or delete local financial records; and
 - erase the iPhone relay device and queue through **Erase all data** while
   online.

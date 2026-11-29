@@ -47,6 +47,7 @@ import {
   subscribeIosCaptureStatusRefresh,
 } from '@/lib/capture';
 import { createCaptureExecutor, type CaptureLedgerAdapter } from '@/lib/capture-executor';
+import { androidUsagePath, countingCaptureLedger, iosLiveUsagePath } from '@/lib/usage-counts';
 import { installAndroidLiveCaptureLedger } from '@/lib/android-live-background-api';
 import { syncIosNativeParserContext } from '@/lib/ios-native-parser-context';
 import {
@@ -618,6 +619,7 @@ export function useAutoImport(
     recordIosCaptureWarning,
     clearIosCaptureWarning,
     postLinkedApplePay,
+    recordUsageCounts,
   } = useStoreActions();
   // Linked Wallet cards post on their own; the title matches Review's default.
   const postLinkedApplePayForCapture = useCallback(
@@ -626,18 +628,20 @@ export function useAutoImport(
     [postLinkedApplePay],
   );
   const reminderInputsObserved = useRef(false);
-  const captureLedger = useMemo<CaptureLedgerAdapter>(() => ({
+  // Anonymous usage counts ride on the capture ledger (usage-counts.ts).
+  const captureLedger = useMemo<CaptureLedgerAdapter>(() => countingCaptureLedger({
     getState: getStateSnapshot,
     getStateGeneration,
     importBatch,
     stageReviewAlerts,
     ensureDurable,
     setMarket,
-  }), [
+  }, Platform.OS === 'android' ? androidUsagePath : iosLiveUsagePath, recordUsageCounts), [
     ensureDurable,
     getStateGeneration,
     getStateSnapshot,
     importBatch,
+    recordUsageCounts,
     setMarket,
     stageReviewAlerts,
   ]);

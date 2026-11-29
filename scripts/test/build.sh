@@ -86,7 +86,7 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          home-hero home-needs-you home-tilt home-copy \
          local-semantic-model local-semantic-runtime local-semantic-scheduler local-semantic-background-policy local-semantic-shadow local-semantic-inbox-shadow \
          local-semantic-review local-semantic-review-runtime local-assistant-grounding \
-         local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost; do
+         local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost usage-counts; do
   [ -f "../../src/lib/$f.ts" ] || continue
   rewrite ../../src/lib/$f.ts build/$f.ts
 done

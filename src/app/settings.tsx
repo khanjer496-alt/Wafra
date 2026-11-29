@@ -160,6 +160,7 @@ export default function SettingsScreen() {
     setCaptureOptOut,
     setBestEffortAutoPost,
     setShareAlertFormats,
+    setShareUsageCounts,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
     beginHistoryImport,
@@ -1092,6 +1093,16 @@ export default function SettingsScreen() {
             },
             false,
             'bank',
+          )}
+          {switchRow(
+            t('usageCountsSettingTitle'),
+            t('usageCountsSettingBody'),
+            state.shareUsageCounts !== false,
+            (next) => {
+              setShareUsageCounts(next).catch(() => Alert.alert(t('usageCountsSettingTitle'), t('usageCountsSaveFailed')));
+            },
+            false,
+            'chart',
           )}
           {(state.sharedAlertFormats?.formats.length ?? 0) > 0 && linkRow(
             tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),

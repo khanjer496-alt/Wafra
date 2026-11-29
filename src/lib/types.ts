@@ -856,6 +856,13 @@ export interface AppState {
   shareAlertFormatsV1?: boolean;
   /** Public bank-format shapes downloaded from the relay (re-validated on load; not backed up). */
   sharedAlertFormats?: import('@/lib/shared-alert-format-sync').SharedAlertFormatState;
+  /**
+   * Anonymous usage counts (usage-counts.ts): per-day counts waiting to be
+   * sent, and the ids of recently auto-added rows. Device only; never in a backup.
+   */
+  usageCounts?: import('@/lib/usage-counts').UsageCountsStore;
+  /** "Share anonymous usage counts". Undefined means on (the default). */
+  shareUsageCounts?: boolean;
   /** Private, ledger-local names; IDs contain no user text. */
   customCategories?: CustomCategory[];
   hydrated: boolean;
@@ -1196,4 +1203,9 @@ export interface ImportBatchInput {
    * because their Review lane was full; recorded as counted tray records.
    */
   possibleDuplicatesPosted?: string[];
+  /**
+   * Anonymous usage counts of this capture (usage-counts.ts countingCaptureLedger),
+   * applied in the same write as the rows. Counts only; never message content.
+   */
+  usage?: import('@/lib/usage-counts').UsageDelta;
 }
