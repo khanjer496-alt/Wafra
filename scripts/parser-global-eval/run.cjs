@@ -32,7 +32,8 @@
  *   node scripts/parser-global-eval/run.cjs --failures   # one line per non-pass
  *   node scripts/parser-global-eval/run.cjs --json > out.json
  *   node scripts/parser-global-eval/run.cjs --gate  # exit 1 if floors.json regresses or is stale
- *   node scripts/parser-global-eval/run.cjs --holdout-fresh --gate  # the second, never-tuned held-out set
+ *   node scripts/parser-global-eval/run.cjs --holdout-fresh --gate  # the second held-out set (partly tuned on, see docs)
+ *   node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate  # the sealed third held-out set
  *   node scripts/parser-global-eval/run.cjs --export-llm <dir>  # {id, body} JSONL for run-llm.py
  */
 'use strict';
@@ -287,10 +288,14 @@ if (require.main === module) {
   // never tuned on since, so they measure generalisation, not fit.
   // --holdout-fresh reads holdout-fresh/: written 29 Nov 2026 by an author who
   // never saw the parser, and never looked at while tuning since.
+  // --holdout-fresh-2 reads holdout-fresh-2/: written 29 Nov 2026 by an author
+  // who read no parser code or tuning data, and committed before the parser
+  // changes it measures. Nobody tuning the parser reads its rows.
+  const fresh2 = flag('--holdout-fresh-2');
   const fresh = flag('--holdout-fresh');
-  const holdout = flag('--holdout') || fresh;
-  const holdoutDir = fresh ? 'holdout-fresh' : 'holdout';
-  const floorsFile = fresh ? 'holdout-fresh-floors.json' : holdout ? 'holdout-floors.json' : 'floors.json';
+  const holdout = flag('--holdout') || fresh || fresh2;
+  const holdoutDir = fresh2 ? 'holdout-fresh-2' : fresh ? 'holdout-fresh' : 'holdout';
+  const floorsFile = fresh2 ? 'holdout-fresh-2-floors.json' : fresh ? 'holdout-fresh-floors.json' : holdout ? 'holdout-floors.json' : 'floors.json';
   const rows = holdout ? loadSamples(holdoutDir)
     : [...loadSamples(), ...(flag('--no-public-real') ? [] : loadPublicReal())];
   const ids = rows.map((r) => r.id);
