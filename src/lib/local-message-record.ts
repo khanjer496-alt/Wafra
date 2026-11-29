@@ -461,7 +461,7 @@ export async function parseLocalMessageRecordPossible(
   // the rules' booking labels its template; the pass ends with this message.
   let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
   try { induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled }); }
-  catch { induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null }) }; }
+  catch { induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null, settlements: [], resolved: [], contradicted: [] }) }; }
   const outcome = await possibleOutcome(serialized, now, expectedMarket, session, formats, induction, baseline, cancelled);
   try {
     const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
@@ -512,6 +512,9 @@ async function possibleOutcome(
       posting = null;
       noteFormatLibraryContradiction(match?.templateId);
     }
+    // iPhone capture does not yet carry "Checking" outcomes back to the ledger: a
+    // little-proven library pattern waits in Review here instead.
+    if (posting && match?.checking === true) posting = null;
     if (cancelled?.()) return baseline;
     if (posting) {
       const { raw: _raw, learnedFormatId, ...structured } = posting;

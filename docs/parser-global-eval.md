@@ -648,11 +648,189 @@ no own tail, which stay pre-filled in Review. The worldwide corpus floors in
 `scripts/universal-launch-eval/floors.json` rise to 0.768 (Android) and 0.649
 (iPhone History).
 
+## 1.0.2 auto-add: booked headings as Review evidence, direction fixes, sealed held-out sets
+
+29 November 2026, branch `feat/1.0.2-autoadd` (from `feat/1.0.2-logos-default`
+at dfc9b8b8). The first version (151a5729) let pack-language booked headings
+auto-add; an independent review found they auto-added wrong money (salary
+credits read from a "Pago"/"Pagamento"/"Betaling" heading as spending,
+returned, scheduled and code-challenge bookings as posted). This version
+makes them Review evidence only.
+
+### Why messages were held back (old held-out set, before this branch)
+
+Every held-out transaction that was not auto-added, by the first gate that
+held it (`scripts/parser-global-eval/run.cjs --holdout`, read with the same
+parse context the session uses):
+
+| Reason | Android (32 of 67) | iPhone History (53 of 67) |
+|---|---:|---:|
+| Grammar: no posting status or direction (a booked heading such as "Compra de", "Prélèvement", "Betaling van", "Uznanie rachunku" was not known) | 25 | 25 |
+| Grammar: amount unresolved (BD/KD/دينار/جنيه/Rs with no routing sender, three-decimal figures) | 3 | 7 |
+| Family unknown on a posted credit or debit ("Gutschrift … Lohn", "Accredito … stipendio", "bijgeschreven", the Hindi "का भुगतान … किया गया") | 4 | 1 |
+| No sender: a credit names no own account tail, or a debit no merchant/date/balance/reference (`unverified-sender`) | 0 | 19 |
+| Personal-message guard on a senderless "Paid £3.20 at …" | 0 | 1 |
+
+Why iPhone is lower: its History import has no sender at all (Find Messages
+exposes Body, GUID and date only), so (a) every credit must name the reader's
+own account or card by its tail and every debit must carry a corroborating
+fact, and (b) Gulf-neighbour alerts (KD, BD) cannot be routed to their bank.
+Of the 21 rows Android auto-added and iPhone did not, 18 were held by the
+no-sender rule, 2 by the missing route and 1 by the personal-message guard.
+Also: 35 of the 67 held-out rows are app pushes (Monzo, Revolut, Bizum, MB
+WAY, Satispay …), which an iPhone never receives as SMS. On SMS rows alone
+the gap is much smaller (fresh held-out after this branch: Android 62/99,
+iPhone 56/99). Live
+iPhone capture (the Shortcuts automation) does carry the sender.
+
+### Design now
+
+- **Booked headings are Review evidence, never posting proof**
+  (`alert-semantics.ts` `HEADING_DEBIT`/`HEADING_CREDIT`). The ledger noun a
+  bank prints first in Spanish, Portuguese, Italian, French, German, Dutch,
+  Polish, Greek and Russian ("Compra de", "Prélèvement", "Kartenumsatz",
+  "Betaling van", "Uznanie rachunku", "Πίστωση λογαριασμού", "Recebeu"), at
+  the start of a clause and closed by the reader's own masked card, pass or
+  account. A reading posted only because of one carries `headingOnly`; the
+  universal event is marked `booked-heading-only` and
+  `decideBestEffortAutoPost` refuses it (`heading-only`). The message reaches
+  Review or the Possible card with the exact amount, the merchant and a side
+  hint. The side hint is withheld (`HEADING_FLIP`) when the clause also reads
+  as money in: a payer delivering into the reader's account ("de JUAN PEREZ
+  en tu cuenta", "van J. Jansen op je rekening"), or an income noun ("nómina",
+  "salário", "оплата труда", "μισθοδοσία").
+- **Automatic only through proof**: the person teaching the format once
+  (teach once), the balance-chain induction, or a known sender's grammar.
+  On the tuned set teach once turns these into automatic adds: 169/190
+  Android and 137/190 iPhone after one taught example per format.
+- **"Not completed" veto** (`PACK_UNSETTLED_WORDING`, whole message, whenever a
+  booked heading with a figure is present): returned, refused, unpaid,
+  disputed, scheduled or future ("domani", "demain", "morgen", "nastąpi",
+  "θα …", "будет …", "se efectuará"), in process, limits with a change verb,
+  instalment offers, codes. Such a heading is not even a confident Review
+  side. And globally (`best-effort-autopost.ts`): refund-scam wording ("por
+  error … devuélvelo", "irrtümlich … zurück", "confirm receipt by … admin
+  fee"; a pack-language "by mistake" counts only beside a send-it-back verb),
+  a verification code with its figure ("Ihre mobileTAN lautet 482913", "Tu
+  clave de confirmación es 482913"; a transaction reference such as "Código
+  de operación 12345678" or "Код авторизации" is not one), instalment offers
+  and limit notices with a change verb. The English payroll/salary-deposit
+  family line of 151a5729 is removed: it booked an employer's "Payroll deposit
+  … sent to 12 employees" as income.
+- **Payees after short pack prepositions** ("à Camille", "door ZIGGO", "do JAN
+  KOWALSKI"; English "a" dropped) are read only as a last resort and never
+  count as the corroboration a senderless debit needs.
+- **Direction fixes kept**: "Jordan L. paid you $35.00" (the initial hid the
+  payer) and "Salary R18,450.00 paid into acc ...2291" (an income noun opening
+  the clause, nothing after the tail but a balance; never with a payee in
+  brackets, a reference, "for" a name, "from" an account, or a business or
+  payroll account) are credits; "R500.00 paid into acc …4410 by J
+  SMITH" and the employer forms have no side and wait in Review; "R500.00 has
+  been paid into your acc …" is income. "acc" is not an own-account word for
+  a senderless credit ("R500.00 credited to acc ...1234" waits).
+- **Every string from the review** is a row in
+  `samples/review-traps.json` on both paths: non-transactions and
+  debit-worded credits must never auto-add (`expect.reviewOk` marks real
+  money that may be shown for the person to confirm).
+
+### Not built, and why
+
+- **An on-device model as a witness.** iPhone's limit is provenance (no
+  sender), not reading; a model cannot tell a bank's text from a copy, the
+  capture parse is synchronous, the existing seam (`ai-alert-reader.ts`) is an
+  English/Arabic Review prefill behind `AI_ALERT_PREFILL_ENABLED`, and no CI
+  run can measure it.
+
+### Held-out sets, honestly labelled
+
+- `holdout/` (28 Nov): read message by message for the loss breakdown above.
+- `holdout-fresh/` (29 Nov, 219 rows): written by a separate author who read
+  no parser code, but its two wrong-money rows were read and fixed, and it was
+  committed together with the 151a5729 parser change. **Partly tuned on.**
+- `holdout-fresh-2/` (29 Nov, 323 rows: 188 tx, 135 non-tx, 42 markets, 21
+  languages, many trap shapes): written by another independent author,
+  committed on its own (7d3db265) before this parser change, and never read by
+  the person tuning. Only aggregate numbers are reported. **Sealed.**
+
+### Numbers
+
+| Set | Path | Base dfc9b8b8 | 151a5729 | This version |
+|---|---|---:|---:|---:|
+| Fresh-2 (sealed, 188 tx / 135 non-tx) | Android | 96 (51%), wrong 0, junk 5 | 107 (57%), wrong 1, junk 6 | 97 (52%), wrong 0, junk 5 |
+| | iPhone History | 75 (40%), wrong 0, junk 5 | 85 (45%), wrong 1, junk 6 | 76 (40%), wrong 0, junk 5 |
+| Fresh (partly tuned, 155 tx) | Android | 85, wrong 2 | 92 | 86, wrong 0 |
+| | iPhone History | 62, wrong 1 | 68 | 62, wrong 0 |
+| Old held-out (67 tx) | Android | 35 | 52 | 35 |
+| | iPhone History | 14 | 27 | 14 |
+| Tuned, original 116 | Android / iPhone | 100 / 77 | 100 / 78 | 100 / 77 |
+| Teach once, automatic after one example (tuned 190; rules alone 137 / 106) | Android / iPhone | | 169 / 141 (on 187) | 168 / 136 |
+| Induction, synthetic languages | Android / iPhone | 76.5% / 63.5% | 78.0% / 64.0% | 76.5% / 64.0% |
+
+The 5 junk rows on fresh-2 are the same at base: by category, a UAE English
+card repayment and a UAE English card statement (the app's card-obligation
+records), a Saudi Arabic limit notice and a Bahraini Arabic card payment (the
+launch-tested Gulf grammar; card-payment receipts are being changed on
+`fix/1.0.2-parser-gaps`), and an Irish English instalment offer. They were not
+opened, to keep the set sealed; `holdout-fresh-2-floors.json` ratchets them so
+none may be added.
+
+## 1.0.2 auto-add: re-review fixes (after 3fbad7d9)
+
+Merged `feat/1.0.2-logos-default` (3d68ae2c) first. Then:
+
+- **Vetoes read the main event only.** An instalment offer or a limit change
+  vetoes when it is the message's first sentence with a figure ("Spread the
+  cost of your €1,450.00 purchase …", "تم تعديل الحد اليومي … إلى 20,000.00
+  ريال", "plafond 500,00 EUR atteint"). After a completed purchase it is a
+  footer and the purchase posts, as the launch grammar does ("… الحد المتاح
+  487.500 د.ك", "… Split it into monthly instalments with Plan It", "Your
+  daily spending limit has been updated"). A limit change never posts on the
+  launch grammar either (`isLimitChangeNotice` in LaunchAlertSession.parse).
+- **TAN needs its label** (mobileTAN, "Ihre TAN", "TAN:", "TAN lautet"):
+  "PayNow to TAN 91234567" is a payee. "Your code is 482913" is a code.
+- **Payments still to be accepted** ("Accept it in the app") never post.
+- **A payer paying into the reader's account** ("Оплата 500 ₽ от Иван И. на
+  счёт ***1234") is never a debit, unless a biller's own debit verb says so
+  ("Se ha cargado un recibo de … de IBERDROLA en tu Cuenta").
+- **Card repayments held** (`principal-posting-guards.ts` WIDER_REPAYMENT):
+  "Payment of AED 2,500.00 towards your Credit Card ending 6603 received from
+  your account XXX2291" (ADCB) and "تم سداد مبلغ 200.000 د.ب لبطاقتك
+  الائتمانية … من حسابك" (NBB) are repayments, not income or spending.
+- **Taught and induced formats** call the same global vetoes
+  (`isGloballyVetoedMoneyWording` in privateAlertFormatPosting).
+- `samples/review-traps-2.json`: the re-review's must-post and must-not-post
+  strings on both paths.
+
+Final review of 455b2dcd: the main event is the first sentence with a
+**money** figure (a currency beside the digits), so a card tail or reference
+line ahead of "تم تعديل الحد اليومي …" or "Spread the cost …" does not hide
+it; the reader's own masked card or account after "da"/"от" ("da carta
+***1234", "от карты ***1234") is the origin of a payment, not a payer; and
+"Payment of AED … towards your loan account … received from your account" is
+a held repayment, like the credit-card form. Each is a row in
+`samples/review-traps-2.json`.
+
+**Fresh-2 is now partly seen.** The re-review read some of its rows (the
+ADCB, SNB, AIB and NBB shapes above come from it), so it no longer measures
+unseen generalisation. Its last junk row, a UAE English card statement read
+as a card-obligation record, was not opened (the tooling refused to read the
+set); `holdout-fresh-2-floors.json` holds AE at 1 junk on each path rather
+than certifying 0.
+
+| Set | Path | Base dfc9b8b8 | 3fbad7d9 | This version |
+|---|---|---:|---:|---:|
+| Fresh-2 (188 tx / 135 non-tx) | Android | 96, wrong 0, junk 5 | 97, wrong 0, junk 5 | 97, wrong 0, junk 1 |
+| | iPhone History | 75, wrong 0, junk 5 | 76, wrong 0, junk 5 | 76, wrong 0, junk 1 |
+| Re-review traps (9 must-post / 7 must-not) | Android | 9 posted, 7 junk | 0 posted, 7 junk | 9 posted, 0 junk |
+| | iPhone History | 8 posted, 5 junk | 0 posted, 5 junk | 8 posted, 0 junk |
+| Teach once, automatic after one example (tuned 199) | Android / iPhone | | | 177 / 144 |
+
 ## 1.0.2 shared format library
 
 Simulated across people in `scripts/parser-global-eval/library-eval.cjs`;
 results and limits in `docs/design/shared-format-library.md` section 8
-(Android first-message auto-add on the sealed held-out set 48.5% → 79.9%,
+(Android first-message auto-add on the sealed held-out set 50.7% → 55.2% with
+6 contributors, where every row is "Checking" and only balance layouts add;
 0 wrong money and 0 junk from the library, poisoning gate holds).
 
 ## How to run
@@ -664,6 +842,8 @@ node scripts/parser-global-eval/run.cjs --markdown   # tables as Markdown
 node scripts/parser-global-eval/run.cjs --failures   # every non-pass, with what was read
 node scripts/parser-global-eval/run.cjs --gate       # exit 1 on a per-market regression or an unrecorded gain
 node scripts/parser-global-eval/run.cjs --holdout    # the held-out set (add --gate for holdout-floors.json)
+node scripts/parser-global-eval/run.cjs --holdout-fresh --gate     # second held-out set (partly tuned on)
+node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate   # sealed third held-out set
 node scripts/parser-global-eval/teach-eval.cjs       # learn-once simulation
 node scripts/parser-global-eval/run.cjs --export-llm /tmp/sets
 python3 -I scripts/parser-ai/llm/run-llm.py --model <file.gguf> --sets /tmp/sets --names global --out /tmp/out --tag <tag>

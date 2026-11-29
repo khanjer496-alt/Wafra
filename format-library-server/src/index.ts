@@ -11,7 +11,7 @@
  * Never stored: the IP address, the install id (`cid`), the attestation
  * field. Never logged: anything. There is no console call in this file.
  */
-import { openPattern, threshold, validMarket } from './open';
+import { openPattern, shareAt, sharePolynomial, threshold, validMarket } from './open';
 import type { PatternRow } from './open';
 
 interface RateLimitBinding {
@@ -28,6 +28,9 @@ export interface Env {
   MIN_NETWORKS?: string;
   REVOKE_DEMOTERS?: string;
   DAILY_LIMIT?: string;
+  YOUNG_CONTRIBUTOR_DAYS?: string;
+  DIVERSE_NETWORKS?: string;
+  LOW_TRUST_EXTRA?: string;
 }
 
 type Status = 'pending' | 'published' | 'revoked' | 'conflict';
@@ -65,6 +68,9 @@ interface Config {
   minNetworks: number;
   revokeDemoters: number;
   dailyLimit: number;
+  youngSeconds: number;
+  diverseNetworks: number;
+  lowTrustExtra: number;
 }
 
 function config(env: Env): Config {
@@ -73,6 +79,9 @@ function config(env: Env): Config {
     minNetworks: intVar(env.MIN_NETWORKS, 2, 1, 100),
     revokeDemoters: intVar(env.REVOKE_DEMOTERS, 2, 1, 100),
     dailyLimit: intVar(env.DAILY_LIMIT, 20, 1, 10_000),
+    youngSeconds: intVar(env.YOUNG_CONTRIBUTOR_DAYS, 7, 0, 365) * DAY,
+    diverseNetworks: intVar(env.DIVERSE_NETWORKS, 3, 1, 100),
+    lowTrustExtra: intVar(env.LOW_TRUST_EXTRA, 2, 0, 100),
   };
 }
 
@@ -226,14 +235,14 @@ async function spendDaily(env: Env, ch: string, kind: 'contribute' | 'demote', n
   const column = kind === 'contribute' ? 'day_count' : 'day_demotes';
   const other = kind === 'contribute' ? 'day_demotes' : 'day_count';
   const row = await env.DB.prepare(
-    `INSERT INTO contributors (ch, first_seen, last_seen, day, day_count, day_demotes)
+    `INSERT INTO fl_contributors (ch, first_seen, last_seen, day, day_count, day_demotes)
      VALUES (?1, ?2, ?2, ?3, ${kind === 'contribute' ? 1 : 0}, ${kind === 'demote' ? 1 : 0})
      ON CONFLICT (ch) DO UPDATE SET
        last_seen = ?2,
        ${column} = CASE WHEN day = ?3 THEN ${column} + 1 ELSE 1 END,
        ${other} = CASE WHEN day = ?3 THEN ${other} ELSE 0 END,
        day = ?3
-     WHERE contributors.day <> ?3 OR contributors.${column} < ?4
+     WHERE fl_contributors.day <> ?3 OR fl_contributors.${column} < ?4
      RETURNING ch`,
   ).bind(ch, now, day, limit).first<{ ch: string }>();
   return row !== null;
@@ -255,7 +264,7 @@ interface Claim {
 }
 
 const getPattern = (env: Env, tag: string): Promise<PatternRecord | null> =>
-  env.DB.prepare('SELECT tag, stag, s, m, d, box, status FROM patterns WHERE tag = ?1').bind(tag).first<PatternRecord>();
+  env.DB.prepare('SELECT tag, stag, s, m, d, box, status FROM fl_patterns WHERE tag = ?1').bind(tag).first<PatternRecord>();
 
 /**
  * Reading conflict: the same skeleton (same stag, sender key and market)
@@ -274,20 +283,20 @@ async function checkConflict(env: Env, tag: string, now: number, cfg: Config): P
   const cutoff = now - cfg.minAgeSeconds;
   const { results: claims } = await env.DB.prepare(
     `SELECT DISTINCT v.stag AS stag, v.s AS s, v.m AS m, v.d AS d
-       FROM votes v JOIN contributors c ON c.ch = v.ch
+       FROM fl_votes v JOIN fl_contributors c ON c.ch = v.ch
       WHERE v.tag = ?1 AND c.first_seen <= ?2
      UNION
-     SELECT stag, s, m, d FROM patterns WHERE tag = ?1 AND status = 'published'
+     SELECT stag, s, m, d FROM fl_patterns WHERE tag = ?1 AND status = 'published'
      LIMIT ${MAX_CLAIMS}`,
   ).bind(tag, cutoff).all<Claim>();
   const others = new Set<string>();
   for (const claim of claims ?? []) {
     const { results } = await env.DB.prepare(
       `SELECT DISTINCT v.tag AS tag
-         FROM votes v JOIN contributors c ON c.ch = v.ch
+         FROM fl_votes v JOIN fl_contributors c ON c.ch = v.ch
         WHERE v.stag = ?1 AND v.s = ?2 AND v.m = ?3 AND v.tag <> ?4 AND c.first_seen <= ?5
        UNION
-       SELECT tag FROM patterns
+       SELECT tag FROM fl_patterns
         WHERE stag = ?1 AND s = ?2 AND m = ?3 AND tag <> ?4 AND status = 'published'
        LIMIT ${MAX_CLAIMS}`,
     ).bind(claim.stag, claim.s, claim.m, tag, cutoff).all<{ tag: string }>();
@@ -296,41 +305,107 @@ async function checkConflict(env: Env, tag: string, now: number, cfg: Config): P
   if (!others.size) return false;
   const tags = [tag, ...others];
   await env.DB.prepare(
-    `UPDATE patterns SET status = 'conflict', updated_at = ?1
+    `UPDATE fl_patterns SET status = 'conflict', updated_at = ?1
       WHERE status <> 'conflict' AND tag IN (${tags.map((_, i) => `?${i + 2}`).join(', ')})`,
   ).bind(now, ...tags).run();
   return true;
 }
 
 interface EligibleVote extends Claim {
+  ch: string;
   x: number;
   y: string;
   net: string;
   box: string;
+  first_seen: number;
 }
 
 /**
- * Settle a pattern: first the direction conflict check, then, if it is still
- * pending, publication. Votes are grouped by what they claim (box, stag, s,
- * m, d), because the first contribution does not get to fix the box: a junk
- * box sent first is just another group. A group qualifies with N distinct
- * share points (N from its own d) from contributors past the age gate, on at
- * least MIN_NETWORKS networks; with fewer than REVOKE_DEMOTERS demoters, the
- * qualifying groups are tried, most distinct points first, until one opens
- * to text that passes validation. A group whose box opens to anything else
- * is provably bogus and its votes are deleted. The row takes the fields of
- * the group that published.
+ * The trust threshold, separate from the cryptographic one: the open always
+ * needs N distinct share points, but publication needs N + LOW_TRUST_EXTRA
+ * distinct contributors when every one of them is younger than
+ * YOUNG_CONTRIBUTOR_DAYS or they span fewer than DIVERSE_NETWORKS networks.
+ */
+function trusted(votes: readonly EligibleVote[], d: Direction, now: number, cfg: Config): boolean {
+  const contributors = new Set(votes.map((v) => v.ch)).size;
+  const networks = new Set(votes.map((v) => v.net)).size;
+  if (networks < cfg.minNetworks) return false;
+  const allYoung = votes.every((v) => v.first_seen > now - cfg.youngSeconds);
+  const needed = threshold(d) + (allYoung || networks < cfg.diverseNetworks ? cfg.lowTrustExtra : 0);
+  return contributors >= needed;
+}
+
+/**
+ * Keep a published pattern's `contributors` (served as `n`) current: check
+ * every unchecked vote against the opened polynomial and the published claim
+ * (ok = 1 or 0), then count distinct contributors with a checked share who are
+ * past the age gate. A vote whose contributor row is gone (90 days silent)
+ * was necessarily past it, so it still counts.
+ */
+async function refreshCount(env: Env, tag: string, now: number, cfg: Config): Promise<void> {
+  const row = await env.DB.prepare(
+    "SELECT stag, s, m, d, box, body FROM fl_patterns WHERE tag = ?1 AND status = 'published'",
+  ).bind(tag).first<Claim & { box: string; body: string }>();
+  if (!row) return;
+  const { results } = await env.DB.prepare(
+    'SELECT ch, x, y, stag, s, m, d, box FROM fl_votes WHERE tag = ?1 AND ok IS NULL',
+  ).bind(tag).all<{ ch: string; x: number; y: string; stag: string; s: string; m: string; d: string; box: string }>();
+  if (results?.length) {
+    const poly = await sharePolynomial(row.body, threshold(row.d));
+    const good: string[] = [];
+    const bad: string[] = [];
+    for (const v of results) {
+      const honest = v.stag === row.stag && v.s === row.s && v.m === row.m && v.d === row.d && v.box === row.box &&
+        v.y === shareAt(poly, v.x);
+      (honest ? good : bad).push(v.ch);
+    }
+    for (const [ok, chs] of [[1, good], [0, bad]] as const) {
+      for (let i = 0; i < chs.length; i += 90) {
+        const part = chs.slice(i, i + 90);
+        await env.DB.prepare(
+          `UPDATE fl_votes SET ok = ?2 WHERE tag = ?1 AND ch IN (${part.map((_, k) => `?${k + 3}`).join(', ')})`,
+        ).bind(tag, ok, ...part).run();
+      }
+    }
+  }
+  await env.DB.prepare(
+    `UPDATE fl_patterns SET contributors = (
+        SELECT COUNT(DISTINCT v.ch) FROM fl_votes v LEFT JOIN fl_contributors c ON c.ch = v.ch
+         WHERE v.tag = ?1 AND v.ok = 1 AND (c.ch IS NULL OR c.first_seen <= ?2)),
+        counted_at = ?3
+      WHERE tag = ?1`,
+  ).bind(tag, now - cfg.minAgeSeconds, now).run();
+}
+
+/**
+ * Settle a pattern: first the conflict check, then, if it is still pending,
+ * publication; a published one has its contributor count refreshed. Votes
+ * are grouped by what they claim (box, stag, s, m, d), because the first
+ * contribution does not get to fix the box: a junk box sent first is just
+ * another group. A group qualifies with N distinct share points (N from its
+ * own d) from contributors past the age gate, on at least MIN_NETWORKS
+ * networks, and enough distinct contributors for the trust threshold; with
+ * fewer than REVOKE_DEMOTERS demoters, the qualifying groups are tried, most
+ * distinct points first, until one opens to text that passes validation and
+ * whose verified shares (y = f(x)) still meet the trust threshold. A group
+ * whose box opens to anything else is provably bogus and its votes are
+ * deleted. The row takes the fields of the group that published.
  */
 async function evaluate(env: Env, tag: string, now: number, cfg: Config): Promise<Status | null> {
   let row = await getPattern(env, tag);
   if (!row) return null;
   if (row.status !== 'conflict' && (await checkConflict(env, tag, now, cfg))) return 'conflict';
+  if (row.status === 'published') {
+    await refreshCount(env, tag, now, cfg);
+    return 'published';
+  }
   if (row.status !== 'pending') return row.status;
-  const demoters = await env.DB.prepare('SELECT COUNT(*) AS n FROM demotions WHERE tag = ?1').bind(tag).first<{ n: number }>();
+  const demoters = await env.DB.prepare('SELECT COUNT(*) AS n FROM fl_demotions WHERE tag = ?1').bind(tag).first<{ n: number }>();
   if ((demoters?.n ?? 0) >= cfg.revokeDemoters) return 'pending';
   const { results } = await env.DB.prepare(
-    `SELECT v.x AS x, v.y AS y, v.net AS net, v.box AS box, v.stag AS stag, v.s AS s, v.m AS m, v.d AS d
-       FROM votes v JOIN contributors c ON c.ch = v.ch
+    `SELECT v.ch AS ch, v.x AS x, v.y AS y, v.net AS net, v.box AS box, v.stag AS stag, v.s AS s, v.m AS m, v.d AS d,
+            c.first_seen AS first_seen
+       FROM fl_votes v JOIN fl_contributors c ON c.ch = v.ch
       WHERE v.tag = ?1 AND c.first_seen <= ?2
       ORDER BY v.created_at, v.ch`,
   ).bind(tag, now - cfg.minAgeSeconds).all<EligibleVote>();
@@ -339,33 +414,38 @@ async function evaluate(env: Env, tag: string, now: number, cfg: Config): Promis
     const key = [vote.box, vote.stag, vote.s, vote.m, vote.d].join('|');
     groups.set(key, [...(groups.get(key) ?? []), vote]);
   }
-  const distinct = (votes: EligibleVote[], pick: (v: EligibleVote) => unknown) => new Set(votes.map(pick)).size;
+  const points = (votes: EligibleVote[]) => new Set(votes.map((v) => v.x)).size;
   const qualifying = [...groups.values()]
-    .filter((g) => distinct(g, (v) => v.x) >= threshold(g[0].d) && distinct(g, (v) => v.net) >= cfg.minNetworks)
-    .sort((a, b) => distinct(b, (v) => v.x) - distinct(a, (v) => v.x));
+    .filter((g) => points(g) >= threshold(g[0].d) && trusted(g, g[0].d, now, cfg))
+    .sort((a, b) => points(b) - points(a));
   for (const group of qualifying.slice(0, MAX_OPEN_GROUPS)) {
     const { box, stag, s, m, d } = group[0];
     const opened = await openPattern(group, box, { tag, stag, s, m, d });
     if (opened.kind === 'invalid') {
-      await env.DB.prepare('DELETE FROM votes WHERE tag = ?1 AND box = ?2 AND stag = ?3 AND s = ?4 AND m = ?5 AND d = ?6')
+      await env.DB.prepare('DELETE FROM fl_votes WHERE tag = ?1 AND box = ?2 AND stag = ?3 AND s = ?4 AND m = ?5 AND d = ?6')
         .bind(tag, box, stag, s, m, d).run();
       continue;
     }
     if (opened.kind === 'locked') continue;
+    // Bogus shares can ride along in an honest group; only the ones on the
+    // opened polynomial count toward the trust threshold.
+    const poly = await sharePolynomial(opened.text, threshold(d));
+    if (!trusted(group.filter((v) => v.y === shareAt(poly, v.x)), d, now, cfg)) continue;
     // The demoter count is re-checked in the write so a demotion racing this
     // evaluation cannot be overtaken by it.
     await env.DB.prepare(
-      `UPDATE patterns SET status = 'published', body = ?2, box = ?3, stag = ?4, s = ?5, m = ?6, d = ?7,
+      `UPDATE fl_patterns SET status = 'published', body = ?2, box = ?3, stag = ?4, s = ?5, m = ?6, d = ?7,
               published_at = ?8, updated_at = ?8
         WHERE tag = ?1 AND status = 'pending'
-          AND (SELECT COUNT(*) FROM demotions WHERE demotions.tag = ?1) < ?9`,
+          AND (SELECT COUNT(*) FROM fl_demotions WHERE fl_demotions.tag = ?1) < ?9`,
     ).bind(tag, opened.text, box, stag, s, m, d, now, cfg.revokeDemoters).run();
+    await refreshCount(env, tag, now, cfg);
     break;
   }
   row = await getPattern(env, tag);
-  if (row?.status === 'pending' && qualifying.length) {
+  if (row?.status === 'pending' && groups.size) {
     // Tried and still shut: go to the back of the cron's queue.
-    await env.DB.prepare("UPDATE patterns SET updated_at = ?2 WHERE tag = ?1 AND status = 'pending'").bind(tag, now).run();
+    await env.DB.prepare("UPDATE fl_patterns SET updated_at = ?2 WHERE tag = ?1 AND status = 'pending'").bind(tag, now).run();
   }
   return row?.status ?? null;
 }
@@ -415,16 +495,17 @@ async function contribute(req: Request, env: Env, salt: string): Promise<Respons
   // The row's stag/s/m/d/box are only the first claim until publication
   // overwrites them with the group that opened; nothing reads them before.
   await env.DB.prepare(
-    `INSERT OR IGNORE INTO patterns (tag, stag, s, m, d, box, status, body, created_at, updated_at, published_at)
+    `INSERT OR IGNORE INTO fl_patterns (tag, stag, s, m, d, box, status, body, created_at, updated_at, published_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', NULL, ?7, ?7, NULL)`,
   ).bind(c.tag, c.stag, c.s, c.m, c.d, c.box, now).run();
   const row = await getPattern(env, c.tag);
   if (!row) return fail('internal', 500);
 
-  // A contributor's first share stands; shares are kept only while they can still matter.
-  if (row.status === 'pending') {
+  // A contributor's first share stands. Shares are kept while they can still
+  // matter: toward publication, and toward a published pattern's count.
+  if (row.status === 'pending' || row.status === 'published') {
     await env.DB.prepare(
-      `INSERT OR IGNORE INTO votes (tag, ch, x, y, k, net, asn, stag, s, m, d, box, created_at)
+      `INSERT OR IGNORE INTO fl_votes (tag, ch, x, y, k, net, asn, stag, s, m, d, box, created_at)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)`,
     ).bind(c.tag, ch, c.x, c.y, c.k, net, asn, c.stag, c.s, c.m, c.d, c.box, now).run();
   }
@@ -446,12 +527,12 @@ async function demote(req: Request, env: Env, salt: string): Promise<Response> {
   const ch = await hmacHex(salt, `cid\u0000${cid}`);
   if (!(await spendDaily(env, ch, 'demote', now, cfg.dailyLimit))) return fail('rate_limited', 429);
   if (!(await getPattern(env, tag))) return json({ status: 'pending' });
-  await env.DB.prepare('INSERT OR IGNORE INTO demotions (tag, ch, reason, created_at) VALUES (?1, ?2, ?3, ?4)')
+  await env.DB.prepare('INSERT OR IGNORE INTO fl_demotions (tag, ch, reason, created_at) VALUES (?1, ?2, ?3, ?4)')
     .bind(tag, ch, reason, now).run();
   await env.DB.prepare(
-    `UPDATE patterns SET status = 'revoked', updated_at = ?2
+    `UPDATE fl_patterns SET status = 'revoked', updated_at = ?2
       WHERE tag = ?1 AND status IN ('pending', 'published')
-        AND (SELECT COUNT(*) FROM demotions WHERE demotions.tag = ?1) >= ?3`,
+        AND (SELECT COUNT(*) FROM fl_demotions WHERE fl_demotions.tag = ?1) >= ?3`,
   ).bind(tag, now, cfg.revokeDemoters).run();
   return json({ status: (await getPattern(env, tag))?.status ?? 'pending' });
 }
@@ -475,19 +556,20 @@ async function patterns(url: URL, env: Env): Promise<Response> {
     binds.push(...prefixes);
   }
   const { results: published } = await env.DB.prepare(
-    `SELECT tag, body FROM patterns WHERE m = ?1 AND status = 'published'${filter}
+    `SELECT tag, body, contributors FROM fl_patterns WHERE m = ?1 AND status = 'published'${filter}
       ORDER BY published_at DESC, tag LIMIT ${MAX_PATTERNS}`,
-  ).bind(...binds).all<{ tag: string; body: string }>();
+  ).bind(...binds).all<{ tag: string; body: string; contributors: number }>();
   const since = nowSeconds() - REVOKED_WINDOW;
   const { results: revoked } = await env.DB.prepare(
-    `SELECT tag FROM patterns WHERE m = ?1 AND status IN ('revoked', 'conflict')${filter}
+    `SELECT tag FROM fl_patterns WHERE m = ?1 AND status IN ('revoked', 'conflict')${filter}
         AND updated_at >= ?${binds.length + 1}
       ORDER BY updated_at DESC, tag LIMIT ${MAX_PATTERNS}`,
   ).bind(...binds, since).all<{ tag: string }>();
   // Each body was stored only after it re-serialised canonically as
-  // {"v":1,...}, so splicing the id in front is exact and costs no parse of
-  // up to 2000 bodies inside the Worker's CPU budget.
-  const items = (published ?? []).map((r) => `{"id":${JSON.stringify(r.tag)},${r.body.slice(1)}`);
+  // {"v":1,...,"d":"..."}, so splicing the id in front and n at the end is
+  // exact and costs no parse of up to 2000 bodies inside the CPU budget.
+  const items = (published ?? []).map((r) =>
+    `{"id":${JSON.stringify(r.tag)},${r.body.slice(1, -1)},"n":${Number(r.contributors) || 0}}`);
   const text = `{"patterns":[${items.join(',')}],"revoked":${JSON.stringify((revoked ?? []).map((r) => r.tag))}}`;
   return new Response(text, { status: 200, headers: headers('public, max-age=3600') });
 }
@@ -510,15 +592,15 @@ async function sweep(env: Env, now: number): Promise<void> {
   // or published row.
   const { results: conflicted } = await env.DB.prepare(
     `SELECT DISTINCT a.tag AS tag
-       FROM votes a
-       JOIN contributors ca ON ca.ch = a.ch
-       JOIN patterns p ON p.tag = a.tag
+       FROM fl_votes a
+       JOIN fl_contributors ca ON ca.ch = a.ch
+       JOIN fl_patterns p ON p.tag = a.tag
       WHERE ca.first_seen <= ?1 AND p.status <> 'conflict'
-        AND (EXISTS (SELECT 1 FROM votes b JOIN contributors cb ON cb.ch = b.ch
-                      WHERE b.stag = a.stag AND b.s = a.s AND b.m = a.m AND b.d <> a.d AND b.tag <> a.tag
+        AND (EXISTS (SELECT 1 FROM fl_votes b JOIN fl_contributors cb ON cb.ch = b.ch
+                      WHERE b.stag = a.stag AND b.s = a.s AND b.m = a.m AND b.tag <> a.tag
                         AND cb.first_seen <= ?1)
-          OR EXISTS (SELECT 1 FROM patterns b
-                      WHERE b.stag = a.stag AND b.s = a.s AND b.m = a.m AND b.d <> a.d AND b.tag <> a.tag
+          OR EXISTS (SELECT 1 FROM fl_patterns b
+                      WHERE b.stag = a.stag AND b.s = a.s AND b.m = a.m AND b.tag <> a.tag
                         AND b.status = 'published'))
       LIMIT ${MAX_CRON_EVALUATIONS}`,
   ).bind(cutoff).all<{ tag: string }>();
@@ -529,9 +611,9 @@ async function sweep(env: Env, now: number): Promise<void> {
   const { results } = await env.DB.prepare(
     `SELECT tag FROM (
        SELECT p.tag AS tag, p.updated_at AS tried
-         FROM patterns p
-         JOIN votes v ON v.tag = p.tag
-         JOIN contributors c ON c.ch = v.ch
+         FROM fl_patterns p
+         JOIN fl_votes v ON v.tag = p.tag
+         JOIN fl_contributors c ON c.ch = v.ch
         WHERE p.status = 'pending' AND c.first_seen <= ?1
         GROUP BY p.tag, v.box, v.stag, v.s, v.m, v.d
        HAVING COUNT(DISTINCT v.x) >= (CASE v.d WHEN 'credit' THEN ${threshold('credit')} ELSE ${threshold('debit')} END)
@@ -542,13 +624,26 @@ async function sweep(env: Env, now: number): Promise<void> {
   ).bind(cutoff, cfg.minNetworks).all<{ tag: string }>();
   for (const row of results ?? []) await evaluate(env, row.tag, now, cfg);
 
-  const expired = `SELECT tag FROM patterns
+  // Published patterns whose count is stale: a vote not yet checked, or a
+  // checked one whose contributor aged in after the last count.
+  const { results: stale } = await env.DB.prepare(
+    `SELECT p.tag AS tag FROM fl_patterns p
+      WHERE p.status = 'published'
+        AND EXISTS (SELECT 1 FROM fl_votes v JOIN fl_contributors c ON c.ch = v.ch
+                     WHERE v.tag = p.tag AND c.first_seen <= ?1
+                       AND (v.ok IS NULL OR (v.ok = 1 AND MAX(v.created_at, c.first_seen + ?2) > COALESCE(p.counted_at, 0))))
+      ORDER BY p.counted_at, p.tag
+      LIMIT ${MAX_CRON_EVALUATIONS}`,
+  ).bind(cutoff, cfg.minAgeSeconds).all<{ tag: string }>();
+  for (const row of stale ?? []) await refreshCount(env, row.tag, now, cfg);
+
+  const expired = `SELECT tag FROM fl_patterns
      WHERE (status = 'pending' AND created_at < ?1) OR (status = 'conflict' AND updated_at < ?1)`;
   await env.DB.batch([
-    env.DB.prepare(`DELETE FROM votes WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
-    env.DB.prepare(`DELETE FROM demotions WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
-    env.DB.prepare(`DELETE FROM patterns WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
-    env.DB.prepare('DELETE FROM contributors WHERE last_seen < ?1').bind(now - CONTRIBUTOR_TTL),
+    env.DB.prepare(`DELETE FROM fl_votes WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
+    env.DB.prepare(`DELETE FROM fl_demotions WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
+    env.DB.prepare(`DELETE FROM fl_patterns WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
+    env.DB.prepare('DELETE FROM fl_contributors WHERE last_seen < ?1').bind(now - CONTRIBUTOR_TTL),
   ]);
 }
 

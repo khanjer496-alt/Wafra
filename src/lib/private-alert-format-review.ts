@@ -5,7 +5,7 @@
  */
 import { applyAiSourceReview, preparePrivateFormatSourceReview } from '@/lib/ai-alert-source-contract';
 import {
-  bestEffortAutoPostEnabled, eventCorroboratesDebit, isAbsentAlertSender, isUnaccountedDebit, isUnverifiedAlertSender,
+  bestEffortAutoPostEnabled, eventCorroboratesDebit, isAbsentAlertSender, isGloballyVetoedMoneyWording, isUnaccountedDebit, isUnverifiedAlertSender,
   namesOwnInstrumentTail, namesReaderInstrument,
 } from '@/lib/best-effort-autopost';
 import type { CategoryId } from '@/lib/types';
@@ -34,6 +34,8 @@ interface PrivateAlertReviewMatch {
   templateId: string;
   /** Only a 'taught' format; see private-alert-formats.ts. */
   autoAdd?: boolean;
+  /** A little-proven shared-library pattern: added marked "Checking" until this phone's evidence settles it. */
+  checking?: boolean;
 }
 interface PrivateAlertReviewContext {
   country?: string | null;
@@ -152,6 +154,8 @@ export function privateAlertFormatPosting(
     const fields = match.fields;
     if (!ledgerCurrency || fields.currency !== ledgerCurrency || fields.exponent !== ledgerCurrencyExponent()) return null;
     if (possibleTransactionRefusal(source, sender, { country: context.country ?? null })) return null;
+    // Taught and induced formats never outrank the global money vetoes either.
+    if (isGloballyVetoedMoneyWording(source)) return null;
     // A message with no sender (iPhone History) can copy any layout; it is
     // added only when it names the reader's own masked card or account. A
     // credit's tail may be the payer's, so only the own-tail rule counts there.
@@ -203,7 +207,7 @@ export function privateAlertFormatPosting(
       snapshotKind: null,
       categoryGuess: transfer ? 'other' : suggestion.category,
       categoryDeliberate: !transfer && !suggestion.needsReview,
-      bestEffort: { v: 1, format: `universal:${event.family}:${fields.direction}`, market },
+      bestEffort: { v: 1, format: `${match.checking === true && /^lb_/u.test(match.templateId) ? 'checking' : 'universal'}:${event.family}:${fields.direction}`, market },
       learnedFormatId: match.templateId,
       // A best-effort row never keeps message text.
       raw: '',

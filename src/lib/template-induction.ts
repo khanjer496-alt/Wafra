@@ -33,10 +33,19 @@ import { currencyMinorUnits } from '@/lib/currency-metadata';
  *     `prefill`. A contradiction later demotes it; an undo or a correction
  *     blocks it for good.
  *
+ *  5. Settlement proof (one message). Once an account's last balance is
+ *     known, a message whose own balance is that balance ± exactly its
+ *     amount proves, on its own, that the money moved and which way: the
+ *     arithmetic stands in for the status and direction words the parser
+ *     could not read (a declined, future or code message prints the balance
+ *     unchanged and closes nothing). See `InductionSettlement`.
+ *
  * Stored: digests, slot counts, proof counters, and for each account the
  * last message's figures (minor units) so the next message can close the
- * chain. Never message text, words, payees or dates. Device only; backups
- * carry none of it (store.tsx).
+ * chain, which of them was the balance, whether that balance was proven,
+ * and the account's polarity once a rule or the person anchored it. Never
+ * message text, words, payees or dates. Device only; backups carry none of
+ * it (store.tsx).
  */
 
 /** Chain proofs (plus rule/person labels) before a template auto-adds; see docs/design/template-induction.md. */
@@ -76,14 +85,69 @@ export interface InductionCluster {
 }
 /** A chain hypothesis: amount slot i, sign g, balance slot j, previous message's balance slot k. */
 interface Hypothesis { i: number; g: -1 | 1; j: number; k: number }
+/** A settlement the head message closed but could not prove alone: amount slot i, sign g, balance slot j, direction d (−1 out, +1 in). */
+interface PendingSettlement { i: number; g: -1 | 1; j: number; d: -1 | 1 }
+interface ChainHead {
+  at: number;
+  cl: string;
+  v: (string | null)[];
+  hyp: Hypothesis[];
+  /** Which figure is this message's balance (−1 not known). */
+  bs: number;
+  /** 1 when that balance is authentic: a rule or the person booked the message, its source cannot be forged, or a proof closed on it. */
+  ok: 0 | 1;
+  /**
+   * 1 when this balance continued the chain: the message closed against the
+   * one before it. A balance that jumped (a missed alert, or a late notice
+   * printing an old balance) is not one a later message may be proven on
+   * alone.
+   */
+  cn: 0 | 1;
+  /** Its own settlement, waiting for the next message to close on its balance. */
+  pd: PendingSettlement[];
+  /**
+   * When this message closed: the balance it moved from (b) and its amount
+   * (a), 'ISO:minor'. A later message that continues from b instead of from
+   * this balance says this movement never happened: a contradiction.
+   */
+  px?: { b: string; a: string } | null;
+}
 interface InductionChain {
   id: string;
   snd: string;
   /** The account's last message: its template, figures (ISO:minor) and unconfirmed roles. */
-  last: { at: number; cl: string; v: (string | null)[]; hyp: Hypothesis[] } | null;
+  last: ChainHead | null;
   at: number;
+  /**
+   * The account's polarity, only from a rule- or person-booked message that
+   * closed the chain: 1 an asset (the balance falls when money goes out), −1
+   * a card's running total (it rises), 0 not known, 2 contradicted.
+   */
+  pol: -1 | 0 | 1 | 2;
+  /**
+   * How often the parser's side for a closing message agreed (ha) or
+   * disagreed (hd) with the bank-account reading of its sign. Two or more
+   * one way and none the other fixes the polarity when no rule has.
+   */
+  ha: number;
+  hd: number;
 }
-interface InductionSender { id: string; seen: number }
+
+/** The account's polarity: a rule's or the person's anchor, else a unanimous run of the parser's sides. */
+const polarityOf = (chain: InductionChain): -1 | 0 | 1 | 2 => {
+  if (chain.pol !== 0) return chain.pol;
+  if (chain.ha >= 2 && chain.hd === 0) return 1;
+  if (chain.hd >= 2 && chain.ha === 0) return -1;
+  return 0;
+};
+/** An entry added from this sender as "Checking" (add first, check after): when, and its money ('ISO:minor'). */
+interface OpenCheck { at: number; m: string }
+interface InductionSender {
+  id: string;
+  seen: number;
+  /** Open checks a later decline from the same sender may contradict (bounded, two days). */
+  ck?: OpenCheck[];
+}
 export interface TemplateInductionStore {
   version: 1;
   clusters: InductionCluster[];
@@ -99,7 +163,97 @@ export interface InductionMessage {
   observedAt: number;
   /** What a rule booked, or what the person confirmed, for this exact message. */
   label?: { amountMinor: string; currency: string; direction: 'debit' | 'credit' } | null;
+  /**
+   * The parser's own reading, never a label: the figure it takes for the
+   * amount and for the balance, and the side its words suggest. A settlement
+   * proof uses it only to pick figures and to agree with the arithmetic.
+   */
+  reading?: InductionParserReading | null;
+  /**
+   * The source cannot be forged: an Android bank-app notification whose
+   * package the OS verified, or a sender ID only a registered business can
+   * send in its market (isRegisteredSenderIdMarket). Its balance needs no
+   * earlier proof.
+   */
+  strong?: boolean;
+  /**
+   * False when the posting policy would refuse this message even with its
+   * settlement proven (a wording, sender, family or currency veto): its
+   * pending settlement is then never kept for a later message to prove.
+   */
+  settleable?: boolean;
+  /** This message was added at once, marked "Checking": a later decline of the same money from this sender contradicts it. */
+  checking?: boolean;
+  /**
+   * The parser read this message as declined or failed (money that never
+   * moved), with this amount: it contradicts an open check of the same money
+   * from the same sender in the day before.
+   */
+  declines?: { amountMinor: string; currency: string } | null;
 }
+
+export interface InductionParserReading {
+  amountMinor: string | null;
+  balanceMinor: string | null;
+  currency: string;
+  direction: 'debit' | 'credit' | null;
+}
+
+/**
+ * SETTLEMENT FROM STRUCTURE. The account's last balance P is known (the
+ * figure the previous message of the same sender and tail printed as its
+ * balance), and this message prints an amount a and a balance b with
+ * b = P − a or b = P + a, to the minor unit. Then the money moved, by a,
+ * whatever language the words are in. The side is the sign times the
+ * account's polarity: a known polarity (anchored by a rule- or
+ * person-booked message), or, when none is known, the bank-account reading
+ * only when the parser's words say the same side (so a salary read as
+ * spending, whose balance rose, is never proven a debit).
+ *
+ *  proven   the arithmetic closed on one amount figure and one balance
+ *           figure, the side is known, and the previous balance is one the
+ *           chain can stand on: for a debit, booked, unforgeable or itself
+ *           continuous with the balance before it; for a credit (the scam
+ *           payoff), booked or proven, or this source unforgeable, and
+ *           never from a sender-less record
+ *  pending  it closed, but on a balance that could be stale or typed by
+ *           whoever sent this one ('unanchored'), or a debit closes with
+ *           either figure as the amount ('balance-slot'). The next message
+ *           that closes on this one's balance proves it (`resolved` on that
+ *           message's result): nobody can make a later real alert continue
+ *           from a balance that was never real.
+ */
+export interface InductionSettlement {
+  /** 'unmoved': the balance printed is the account's authentic last balance: the money did not move (a decline, a code, a notice). */
+  state: 'proven' | 'pending' | 'unmoved';
+  /** The proven amount; null while two figures could each be it. */
+  amountMinor: string | null;
+  /** Every amount the settlement could have (one, or the two figures of a 'balance-slot' wait). */
+  candidates: string[];
+  currency: string;
+  direction: 'debit' | 'credit';
+  waiting: 'unanchored' | 'balance-slot' | null;
+}
+/** An earlier message's pending settlement, proven by this one. */
+export interface InductionResolved {
+  /** The earlier message's observation time (its Review item's). */
+  at: number;
+  amountMinor: string;
+  currency: string;
+  direction: 'debit' | 'credit';
+}
+export interface InductionObservation {
+  clusterId: string | null;
+  link: InductionLink;
+  settlement?: InductionSettlement | null;
+  resolved?: InductionResolved | null;
+  /** An earlier "Checking" entry from this sender this message contradicts (a decline of the same money). */
+  contradicted?: InductionResolved | null;
+}
+const CHECK_WINDOW_MS = 24 * 3600e3;
+/** A decline contradicts a "Checking" entry of the same money only this soon after it: a later retry may be another purchase. */
+const DECLINE_WINDOW_MS = 2 * 3600e3;
+const MAX_OPEN_CHECKS = 8;
 
 export type InductionState = 'trusted' | 'prefill' | 'none' | 'conflict' | 'non-posting' | 'blocked';
 export interface InductionVerdict {
@@ -208,8 +362,9 @@ function generalise(tok: readonly string[], skeleton: readonly string[]): string
 const clone = (store: TemplateInductionStore): TemplateInductionStore => ({
   version: 1,
   clusters: store.clusters.map((c) => ({ ...c, tok: [...c.tok], ev: c.ev.map((e) => ({ ...e })), lab: c.lab.map((l) => ({ ...l })) })),
-  chains: store.chains.map((c) => ({ ...c, last: c.last ? { ...c.last, v: [...c.last.v], hyp: c.last.hyp.map((h) => ({ ...h })) } : null })),
-  senders: store.senders.map((s) => ({ ...s })),
+  chains: store.chains.map((c) => ({ ...c, last: c.last ? { ...c.last, v: [...c.last.v], hyp: c.last.hyp.map((h) => ({ ...h })),
+    pd: c.last.pd.map((p) => ({ ...p })), px: c.last.px ? { ...c.last.px } : null } : null })),
+  senders: store.senders.map((s) => ({ ...s, ...(s.ck ? { ck: s.ck.map((c) => ({ ...c })) } : {}) })),
   no: [...store.no],
 });
 
@@ -277,9 +432,124 @@ function evict<T extends { at: number }>(rows: T[], max: number, keep: (row: T) 
   return [...rows].sort((a, b) => Number(keep(b)) - Number(keep(a)) || b.at - a.at).slice(0, max);
 }
 
+const sideOf = (direction: 'debit' | 'credit' | null | undefined): -1 | 0 | 1 => (direction === 'debit' ? -1 : direction === 'credit' ? 1 : 0);
+const slotsOf = (values: readonly (string | null)[], currency: string, minor: string | null | undefined): number[] => {
+  if (!minor || !/^[1-9]\d{0,15}$/u.test(minor)) return [];
+  const want = `${currency}:${minor}`;
+  return values.flatMap((value, index) => (value === want ? [index] : []));
+};
+
+/**
+ * The settlement this message proves against its account's head (see
+ * InductionSettlement). Pure: `previous` is the head before this message.
+ */
+function settle(previous: ChainHead, pol: InductionChain['pol'], parsed: Parsed, message: InductionMessage,
+  cluster: InductionCluster | undefined, prior: InductionCluster | undefined): { settlement: InductionSettlement | null; pending: PendingSettlement[]; bs: number;
+  /** The sign the arithmetic gave and the side the parser read, when both are single: for the account's polarity counters. */
+  vote: { g: -1 | 1; hint: -1 | 1 } | null;
+  /** The previous balance and the amount of a single closure (ChainHead.px). */
+  from?: { b: string; a: string } | null } {
+  const reading = message.reading ?? null;
+  const currency = reading?.currency ?? null;
+  const all = parsed.values.map((_, index) => index);
+  const amountSlots = currency && reading?.amountMinor ? slotsOf(parsed.values, currency, reading.amountMinor) : all;
+  const readBalance = currency && reading?.balanceMinor ? slotsOf(parsed.values, currency, reading.balanceMinor) : [];
+  const established = [...establishedBalances(cluster)];
+  const balanceSlots = readBalance.length === 1 ? readBalance : established.length === 1 ? established : all;
+  const bs = readBalance.length === 1 ? readBalance[0] : established.length === 1 ? established[0] : -1;
+  const none = { settlement: null, pending: [], bs, vote: null };
+  if (pol === 2 || !reading || !currency || amountSlots.length !== 1 && reading.amountMinor) return none;
+  // The previous balance: the figure the head printed as its balance, its
+  // template's proven balance, or (unknown) any of its figures.
+  // Never any figure of it: its amount could close by coincidence, and the
+  // side would come out swapped.
+  // In the same layout the balance sits in the same place: slot for slot.
+  const priorEstablished = [...establishedBalances(prior)];
+  const priorSlots = new Set(previous.bs >= 0 ? [previous.bs] : priorEstablished);
+  const sameLayout = !priorSlots.size && !!cluster && previous.cl === cluster.id;
+  if (!priorSlots.size && !sameLayout) return none;
+  // The side the parser's words read, or an explicit sign printed on the amount ("-1.234,00").
+  const hintOf = (slot: number): -1 | 0 | 1 => sideOf(reading.direction) || parsed.signs[slot] || 0;
+  const anchor = pol === 1 || pol === -1 ? pol : 0;
+  const found = closures(previous.v, parsed.values)
+    .filter((h) => amountSlots.includes(h.i) && balanceSlots.includes(h.j) && (sameLayout ? h.k === h.j : priorSlots.has(h.k)) &&
+      parsed.values[h.i]?.startsWith(`${currency}:`));
+  const signs = new Set(found.map((h) => h.g));
+  const hints = new Set(found.map((h) => hintOf(h.i)));
+  const vote = signs.size === 1 && hints.size === 1 && [...hints][0] !== 0
+    ? { g: [...signs][0], hint: [...hints][0] as -1 | 1 } : null;
+  const options = new Map<string, PendingSettlement>();
+  for (const h of found) {
+    // Side = sign × polarity. Without a known polarity only the bank-account
+    // reading is taken, and only when the words say the same side.
+    const hint = hintOf(h.i);
+    const d = anchor ? (h.g * anchor) as -1 | 1 : hint === h.g ? h.g : 0;
+    if (!d || (hint && hint !== d)) continue;
+    options.set(`${h.i}:${h.g}:${h.j}`, { i: h.i, g: h.g, j: h.j, d });
+  }
+  const list = [...options.values()];
+  // Nothing closed, and the balance this message prints is the authentic
+  // last balance: whatever its words say, the money did not move.
+  if (!found.length && readBalance.length === 1 && previous.bs >= 0 && (previous.ok === 1 || previous.cn === 1) &&
+    previous.v[previous.bs] === parsed.values[readBalance[0]] && reading.amountMinor) {
+    return { settlement: { state: 'unmoved', amountMinor: reading.amountMinor, candidates: [], currency,
+      direction: reading.direction ?? 'debit', waiting: null }, pending: [], bs, vote: null };
+  }
+  if (!list.length || list.length > 2 || new Set(list.map((p) => p.d)).size !== 1) return { ...none, vote };
+  const direction = list[0].d < 0 ? 'debit' : 'credit';
+  if (list.length === 2) {
+    const candidates = list.map((p) => parsed.values[p.i]!.split(':')[1]);
+    return { settlement: { state: 'pending', amountMinor: null, candidates, currency, direction, waiting: 'balance-slot' }, pending: list, bs: -1, vote };
+  }
+  const [only] = list;
+  const amountMinor = parsed.values[only.i]!.split(':')[1];
+  const k = found.find((h) => h.i === only.i && h.j === only.j && h.g === only.g)?.k ?? -1;
+  const from = k >= 0 && previous.v[k] ? { b: previous.v[k]!, a: parsed.values[only.i]! } : null;
+  // A forged credit is the scam; a forged debit takes nothing. A credit's
+  // previous balance must be authentic (or this source unforgeable), and a
+  // record with no sender proves a credit only through the next message.
+  // A debit needs a previous balance that was itself continuous or authentic.
+  const strong = message.strong === true;
+  const senderless = typeof message.sender !== 'string' || !message.sender.trim();
+  const anchored = only.d > 0 ? !senderless && (previous.ok === 1 || strong) : previous.ok === 1 || previous.cn === 1 || strong;
+  if (!anchored) {
+    return { settlement: { state: 'pending', amountMinor, candidates: [amountMinor], currency, direction, waiting: 'unanchored' }, pending: list, bs: only.j, vote, from };
+  }
+  return { settlement: { state: 'proven', amountMinor, candidates: [amountMinor], currency, direction, waiting: null }, pending: [], bs: only.j, vote, from };
+}
+
+/**
+ * Add first, check after: remember an entry added as "Checking"; a decline of
+ * the same money from the same sender within a day contradicts it, and a
+ * later proof of it closes it. Mutates the sender's open checks.
+ */
+function settleChecks(sender: InductionSender, message: InductionMessage, at: number, resolved: InductionResolved | null,
+  byBalance: InductionResolved | null, record: boolean): InductionResolved | null {
+  let contradicted: InductionResolved | null = byBalance;
+  let open = (sender.ck ?? []).filter((c) => at - c.at <= 2 * CHECK_WINDOW_MS);
+  if (contradicted) open = open.filter((c) => c.at !== contradicted!.at);
+  if (resolved) open = open.filter((c) => !(c.at === resolved.at && c.m === `${resolved.currency}:${resolved.amountMinor}`));
+  const declined = message.declines;
+  if (!contradicted && declined && /^[1-9]\d{0,15}$/u.test(declined.amountMinor)) {
+    const m = `${declined.currency}:${declined.amountMinor}`;
+    const hits = open.filter((c) => c.m === m && c.at < at && at - c.at <= DECLINE_WINDOW_MS);
+    if (hits.length) {
+      const hit = hits[hits.length - 1];
+      contradicted = { at: hit.at, amountMinor: declined.amountMinor, currency: declined.currency, direction: 'debit' };
+      open = open.filter((c) => c !== hit);
+    }
+  }
+  if (record && message.checking === true) {
+    const money = message.reading?.amountMinor && message.reading.currency ? `${message.reading.currency}:${message.reading.amountMinor}` : null;
+    if (money) open = [...open, { at, m: money }].slice(-MAX_OPEN_CHECKS);
+  }
+  if (open.length) sender.ck = open; else delete sender.ck;
+  return contradicted;
+}
+
 /** Mutates `next`. See observeInductionMessages. */
 function observeInto(next: TemplateInductionStore, message: InductionMessage, digest: InductionDigest,
-  currency: string | null, senderless: string): { clusterId: string | null; link: InductionLink } {
+  currency: string | null, senderless: string): InductionObservation {
   if (typeof message?.source !== 'string' || !Number.isFinite(message.observedAt) || message.observedAt < 0) {
     return { clusterId: null, link: { kind: 'none' } };
   }
@@ -333,22 +603,74 @@ function observeInto(next: TemplateInductionStore, message: InductionMessage, di
     if (sign < 0) row.sd = bump(row.sd); else row.sc = bump(row.sc);
   });
   // Senderless (iPhone History) chains need a masked tail: without one,
-  // every bank's messages would be one account.
+  // every bank's messages would be one account. A senderless record with no
+  // tail (a wallet: "New M-PESA balance is ...") keeps a settlement-only chain
+  // per currency: it never adds template evidence (proofs, flats, roles), and
+  // since only exact arithmetic links two of its messages, another bank's
+  // message in between merely breaks the chain.
   let result: InductionLink = { kind: 'none' };
-  if (snd !== senderless || parsed.account) {
-    const ch = digest('chain', `${snd}\u0001${parsed.account}`).slice(0, 24);
+  let settled: ReturnType<typeof settle> | null = null;
+  let resolved: InductionResolved | null = null;
+  let contradictedByBalance: InductionResolved | null = null;
+  const currencies = new Set(parsed.values.flatMap((value) => (value ? [value.split(':')[0]] : [])));
+  const wallet = snd === senderless && !parsed.account && currencies.size === 1 ? [...currencies][0] : null;
+  if (snd !== senderless || parsed.account || wallet) {
+    const ch = digest('chain', wallet ? `${snd}\u0001wallet:${wallet}` : `${snd}\u0001${parsed.account}`).slice(0, 24);
     let chain = next.chains.find((row) => row.id === ch);
-    if (!chain) { chain = { id: ch, snd, last: null, at }; next.chains.push(chain); }
+    if (!chain) { chain = { id: ch, snd, last: null, at, pol: 0, ha: 0, hd: 0 }; next.chains.push(chain); }
     const previous = chain.last;
     let hypotheses: Hypothesis[] = [];
     if (previous && previous.at < at) {
       const duplicate = previous.cl === cluster.id && previous.v.length === parsed.values.length &&
         previous.v.every((value, index) => value === parsed.values[index]);
-      if (duplicate) return { clusterId: cluster.id, link: { kind: 'none' } };
+      // The same figures in the same layout: a re-delivery, or a decline of
+      // the very message before it ("... odrzucona" fits the payee gap).
+      if (duplicate) {
+        const contradicted = sender ? settleChecks(sender, message, at, null, null, false) : null;
+        return { clusterId: cluster.id, link: { kind: 'none' }, ...(contradicted ? { contradicted } : {}) };
+      }
       const found = closures(previous.v, parsed.values);
+      // The head's own settlement was waiting for this: a message that closes
+      // on the head's balance proves that balance was real, so the head moved.
+      const confirming = previous.pd.filter((p) => found.some((f) => f.k === p.j));
+      let head: ChainHead = previous;
+      // Nothing closes against the head's balance, but this message continues
+      // from the balance the head moved FROM: the head's movement never
+      // happened (a forged or declined alert the chain once believed).
+      // A second message about the head's own movement repeats its figures
+      // (the same amount, the same balance after): never a contradiction.
+      // This message is never proven from it either.
+      const repeats = parsed.values.some((value) => !!value && previous.v.includes(value));
+      if (!found.length && previous.px && !repeats && closures([previous.px.b], parsed.values).length) {
+        const [code, minor] = previous.px.a.split(':');
+        contradictedByBalance = { at: previous.at, amountMinor: minor, currency: code, direction: 'debit' };
+      }
+      if (confirming.length === 1) {
+        const p = confirming[0];
+        const value = previous.v[p.i];
+        if (value) {
+          const [code, minor] = value.split(':');
+          resolved = { at: previous.at, amountMinor: minor, currency: code, direction: p.d < 0 ? 'debit' : 'credit' };
+          head = { ...previous, bs: p.j, ok: 1, cn: 1 };
+        }
+      }
+      settled = settle(head, polarityOf(chain), parsed, message, cluster, next.clusters.find((c) => c.id === previous.cl));
+      if (settled.vote) {
+        if (settled.vote.hint === settled.vote.g) chain.ha = bump(chain.ha); else chain.hd = bump(chain.hd);
+      }
+      // A rule or the person booked this message, and it closed: that fixes
+      // the account's polarity (sign × side). Never from a proof's own side.
+      const side = message.label ? sideOf(message.label.direction) : 0;
+      if (side && labelled >= 0 && chain.pol !== 2) {
+        const signs = new Set(found.filter((f) => f.i === labelled).map((f) => f.g));
+        if (signs.size === 1) {
+          const polarity = ([...signs][0] * side) as -1 | 1;
+          chain.pol = chain.pol === 0 || chain.pol === polarity ? polarity : 2;
+        }
+      }
       // Confirm the previous message's pending roles: this one closed its
       // chain on that message's balance slot, so that slot is a balance.
-      const confirmed = previous.hyp.filter((h) => found.some((f) => f.k === h.j));
+      const confirmed = wallet ? [] : previous.hyp.filter((h) => found.some((f) => f.k === h.j));
       const roles = new Set(confirmed.map((h) => `${h.i}:${h.g}`));
       let base: number | null = null;
       if (roles.size === 1) {
@@ -366,9 +688,10 @@ function observeInto(next: TemplateInductionStore, message: InductionMessage, di
         base = new Set(confirmed.map((c) => c.j)).size === 1 ? h.j : null;
       }
       const based = base === null ? found : found.filter((f) => f.k === base);
-      hypotheses = labelled >= 0 ? based.filter((f) => f.i === labelled) : based;
+      hypotheses = wallet ? [] : labelled >= 0 ? based.filter((f) => f.i === labelled) : based;
       const distinct = new Set(hypotheses.map((h) => `${h.i}:${h.g}:${h.j}`));
-      if (hypotheses.length) {
+      if (wallet) result = { kind: 'none' };
+      else if (hypotheses.length) {
         const candidates = [...new Set(hypotheses.map((h) => `${h.i}:${h.g}:${h.j}:${h.k}`))].map((key) => {
           const [slot, sign, balance, prior] = key.split(':').map(Number);
           return { slot, sign: sign as -1 | 1, balance, prior };
@@ -388,13 +711,24 @@ function observeInto(next: TemplateInductionStore, message: InductionMessage, di
     }
     if (!previous || previous.at < at) {
       const unique = new Map(hypotheses.map((h) => [`${h.i}:${h.g}:${h.j}`, { i: h.i, g: h.g, j: h.j, k: -1 }]));
-      chain.last = { at, cl: cluster.id, v: [...parsed.values], hyp: [...unique.values()] };
+      const own = settled ?? settle({ at: -1, cl: cluster.id, v: [], hyp: [], bs: -1, ok: 0, cn: 0, pd: [] }, polarityOf(chain), parsed, message, cluster, undefined);
+      const booked = labelled >= 0 && !!message.label;
+      // A booked message of two figures: the one that is not the amount is its balance.
+      const figures = parsed.values.flatMap((value, index) => (value ? [index] : []));
+      const bookedBalance = booked && figures.length === 2 ? figures.find((index) => index !== labelled) ?? -1 : -1;
+      chain.last = { at, cl: cluster.id, v: [...parsed.values], hyp: [...unique.values()],
+        bs: own.bs >= 0 ? own.bs : bookedBalance,
+        ok: booked || message.strong === true || own.settlement?.state === 'proven' ? 1 : 0,
+        cn: booked || own.settlement ? 1 : 0,
+        pd: message.settleable === false ? [] : own.pending.slice(0, 2),
+        px: own.from ?? null };
     }
     chain.at = Math.max(chain.at, at);
   }
   if (!sender) { sender = { id: snd, seen: at }; next.senders.push(sender); }
   sender.seen = Math.max(sender.seen, at);
-  return { clusterId: cluster.id, link: result };
+  const contradicted = settleChecks(sender, message, at, resolved, contradictedByBalance, true);
+  return { clusterId: cluster.id, link: result, settlement: settled?.settlement ?? null, resolved, contradicted };
 }
 
 /**
@@ -408,8 +742,8 @@ export function observeInductionMessages(
   messages: readonly InductionMessage[],
   digest: InductionDigest,
   options: { currency?: string | null } = {},
-): { store: TemplateInductionStore; results: { clusterId: string | null; link: InductionLink }[] } {
-  const results: { clusterId: string | null; link: InductionLink }[] = messages.map(() => ({ clusterId: null, link: { kind: 'none' } }));
+): { store: TemplateInductionStore; results: InductionObservation[] } {
+  const results: InductionObservation[] = messages.map(() => ({ clusterId: null, link: { kind: 'none' } }));
   try {
     const next = clone(normalizeTemplateInductionStore(store));
     const senderless = digest('sender', '<senderless>').slice(0, 24);
@@ -421,7 +755,8 @@ export function observeInductionMessages(
     }
     next.clusters = evict(next.clusters, MAX_CLUSTERS, (c) => !!c.fmt || c.blocked);
     next.chains = evict(next.chains, MAX_CHAINS);
-    next.senders = evict(next.senders.map((s) => ({ ...s, at: s.seen })), MAX_SENDERS).map(({ id, seen }) => ({ id, seen }));
+    next.senders = evict(next.senders.map((s) => ({ ...s, at: s.seen })), MAX_SENDERS)
+      .map(({ id, seen, ck }) => ({ id, seen, ...(ck?.length ? { ck } : {}) }));
     return { store: next, results };
   } catch {
     return { store, results };
@@ -710,11 +1045,18 @@ function readCluster(value: unknown): InductionCluster | null {
 }
 
 function readChain(value: unknown): InductionChain | null {
-  if (!plain(value) || !has(value, ['id', 'snd', 'last', 'at'])) return null;
+  // Stores written before settlement proofs have no polarity or head proof fields.
+  if (!plain(value) || !(has(value, ['id', 'snd', 'last', 'at']) || has(value, ['id', 'snd', 'last', 'at', 'pol', 'ha', 'hd']))) return null;
   const { id, snd, last, at } = value;
+  const pol = value.pol ?? 0;
+  const ha = value.ha ?? 0;
+  const hd = value.hd ?? 0;
   if (typeof id !== 'string' || !DIGEST.test(id) || typeof snd !== 'string' || !DIGEST.test(snd) || !epoch(at)) return null;
-  if (last === null) return { id, snd, last: null, at };
-  if (!plain(last) || !has(last, ['at', 'cl', 'v', 'hyp']) || !epoch(last.at) || typeof last.cl !== 'string' || !DIGEST.test(last.cl)) return null;
+  if ((pol !== -1 && pol !== 0 && pol !== 1 && pol !== 2) || !count(ha) || !count(hd)) return null;
+  if (last === null) return { id, snd, last: null, at, pol, ha, hd };
+  const legacy = plain(last) && has(last, ['at', 'cl', 'v', 'hyp']);
+  if (!plain(last) || !(legacy || has(last, ['at', 'cl', 'v', 'hyp', 'bs', 'ok', 'cn', 'pd', 'px'])) || !epoch(last.at) ||
+    typeof last.cl !== 'string' || !DIGEST.test(last.cl)) return null;
   if (!Array.isArray(last.v) || last.v.length < 1 || last.v.length > 32 || !last.v.every((v) => v === null || (typeof v === 'string' && MONEY_VALUE.test(v)))) return null;
   if (!Array.isArray(last.hyp) || last.hyp.length > 4) return null;
   const slots = last.v.length;
@@ -724,7 +1066,22 @@ function readChain(value: unknown): InductionChain | null {
       row.i === row.j || (row.g !== -1 && row.g !== 1) || row.k !== -1) return null;
     hyp.push({ i: row.i, g: row.g, j: row.j, k: -1 });
   }
-  return { id, snd, last: { at: last.at, cl: last.cl, v: [...last.v] as (string | null)[], hyp }, at };
+  if (legacy) return { id, snd, last: { at: last.at, cl: last.cl, v: [...last.v] as (string | null)[], hyp, bs: -1, ok: 0, cn: 0, pd: [], px: null }, at, pol, ha, hd };
+  const bs = last.bs;
+  if (!Number.isSafeInteger(bs) || (bs as number) < -1 || (bs as number) >= slots || (last.ok !== 0 && last.ok !== 1) ||
+    (last.cn !== 0 && last.cn !== 1)) return null;
+  if (!Array.isArray(last.pd) || last.pd.length > 2) return null;
+  const pd: PendingSettlement[] = [];
+  for (const row of last.pd) {
+    if (!plain(row) || !has(row, ['i', 'g', 'j', 'd']) || !count(row.i) || !count(row.j) || row.i >= slots || row.j >= slots ||
+      row.i === row.j || (row.g !== -1 && row.g !== 1) || (row.d !== -1 && row.d !== 1)) return null;
+    pd.push({ i: row.i, g: row.g, j: row.j, d: row.d });
+  }
+  const px = last.px;
+  if (px !== null && !(plain(px) && has(px, ['b', 'a']) && typeof px.b === 'string' && MONEY_VALUE.test(px.b) &&
+    typeof px.a === 'string' && MONEY_VALUE.test(px.a))) return null;
+  return { id, snd, last: { at: last.at, cl: last.cl, v: [...last.v] as (string | null)[], hyp, bs: bs as number, ok: last.ok, cn: last.cn, pd,
+    px: px ? { b: (px as { b: string }).b, a: (px as { a: string }).a } : null }, at, pol, ha, hd };
 }
 
 /** Schema filtering of a stored value; anything malformed is dropped, never repaired into trust. */
@@ -745,8 +1102,12 @@ export function normalizeTemplateInductionStore(value: unknown): TemplateInducti
     }
     const senders: InductionSender[] = [];
     for (const raw of value.senders.slice(0, MAX_SENDERS)) {
-      if (plain(raw) && has(raw, ['id', 'seen']) && typeof raw.id === 'string' && DIGEST.test(raw.id) && epoch(raw.seen) &&
-        !senders.some((s) => s.id === raw.id)) senders.push({ id: raw.id, seen: raw.seen });
+      if (!plain(raw) || !(has(raw, ['id', 'seen']) || has(raw, ['id', 'seen', 'ck'])) || typeof raw.id !== 'string' ||
+        !DIGEST.test(raw.id) || !epoch(raw.seen) || senders.some((s) => s.id === raw.id)) continue;
+      const ck = Array.isArray(raw.ck) && raw.ck.length <= MAX_OPEN_CHECKS &&
+        raw.ck.every((c) => plain(c) && has(c, ['at', 'm']) && epoch(c.at) && typeof c.m === 'string' && MONEY_VALUE.test(c.m))
+        ? (raw.ck as OpenCheck[]).map((c) => ({ at: c.at, m: c.m })) : [];
+      senders.push({ id: raw.id, seen: raw.seen, ...(ck.length ? { ck } : {}) });
     }
     const no = Array.isArray(value.no) ? [...new Set(value.no.filter((id): id is string => typeof id === 'string' && FORMAT_ID.test(id)))].slice(-MAX_FORGOTTEN) : [];
     return { version: 1, clusters, chains, senders, no };

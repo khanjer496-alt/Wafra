@@ -1,7 +1,8 @@
 import { creditSourceDisposition, informationalCreditReview } from '@/lib/credit-settlement-guards';
 import { missingUniversalField, type UniversalBankEvent, type UniversalParseContext } from '@/lib/universal-types';
 import {
-  accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, inspectMarketAlert, nonPostingTailVerdict, runWithClauseMemo,
+  accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, hasPackUnsettledWording, inspectMarketAlert, nonPostingTailVerdict,
+  runWithClauseMemo,
 } from '@/lib/alert-semantics';
 import type { MoneyDirection, PostingStatus, UniversalMarket } from '@/lib/alert-market-pack-types';
 import { extractUniversalFields } from '@/lib/universal-fields';
@@ -650,7 +651,19 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   const reviewOnlyIssuer = status === 'posted' && REVIEW_ONLY_ISSUER_HINT.test(`${source} ${context.sender ?? ''}`) &&
     isReviewOnlyLatamInstitution(source, context.sender, context.market);
   if (reviewOnlyIssuer) status = 'unknown';
+  // Posted only on a pack-language booked heading (alert-semantics.ts
+  // HEADING_DEBIT): Review evidence, never posting proof. Beside wording that
+  // it did not complete, or a code, limit or instalment offer, it is not even
+  // a confident Review reading.
+  const postedReadings = readings.filter((reading) => reading.status === 'posted');
+  const headingOnly = status === 'posted' && completion?.status !== 'posted' && postedReadings.length > 0 &&
+    postedReadings.every((reading) => reading.headingOnly === true);
+  if (headingOnly && hasPackUnsettledWording(source)) {
+    status = 'unknown';
+    direction = 'unknown';
+  }
   const issues = [
+    ...(headingOnly ? ['booked-heading-only'] : []),
     ...money.amount.issues,
     ...money.observations.flatMap((observation) => observation.field.issues),
     ...Object.values(fields).flatMap((field) => field.issues),

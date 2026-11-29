@@ -191,6 +191,7 @@ test('Android freezes inactive tab rendering while capture remains outside the n
     '@/hooks/use-auto-import': { useAutoImport: (...args) => calls.push(['auto', ...args]) },
     '@/hooks/use-history-import': { useHistoryImport: () => calls.push(['history']) },
     '@/hooks/use-shared-alert-formats': { useSharedAlertFormats: () => calls.push(['shared-formats']) },
+    '@/hooks/use-format-library': { useFormatLibrary: () => {} },
     '@/hooks/use-widget-snapshot-sync': { useWidgetSnapshotSync: () => calls.push(['widgets']) },
   }).default;
   const tree = Component();

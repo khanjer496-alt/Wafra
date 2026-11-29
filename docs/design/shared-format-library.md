@@ -141,24 +141,40 @@ spoofed SMS adds money that never arrived. Layers, in order:
    layout; one patient install can, which fails closed (Review). A junk box
    under a real tag forms its own vote group and cannot block the honest
    one (`format-library-server/README.md`).
-4. **Demotion votes.** A phone that sees a downloaded pattern contradicted
+4. **Trust threshold and "Checking".** The seal opens at N, but the server
+   publishes only at N + 2 (debit 5, credit 7) when every contributor is
+   under 7 days old or they span fewer than 3 networks, and it reports `n`,
+   the distinct trusted contributors. On the phone a pattern with n < 10 adds
+   its row with the proof engine's "Checking" mark (`checking:` format,
+   `ADD_FIRST_CHECK_AFTER`), and only if the layout prints a balance; one
+   without a balance waits in Review. The phone keeps each open check
+   (pattern id, time, money, its own template id; no text) and settles it
+   from its own evidence at the end of every capture pass: confirmed when its
+   template is trusted here (balance proofs with an anchor) in the same
+   direction; removed, tombstoned and reported (the proof engine's planner
+   path) when the template here reads the other way, even by the majority
+   guess, contradicts itself, or the pattern was demoted or revoked. Every
+   library row, Checking or not, is watched: a contradiction demotes its
+   pattern. iPhone capture does not yet carry these outcomes, so there a
+   little-proven pattern waits in Review.
+5. **Demotion votes.** A phone that sees a downloaded pattern contradicted
    (its balance did not move or moved the other way, or the person undid or
    corrected a row it added) demotes it locally at once and sends a demotion.
    Two distinct demoters revoke a pattern on the server; the next fetch drops
    it everywhere. A malicious demoter can only send a bank's messages back to
    Review (fails closed).
-5. **Same sender only.** A downloaded pattern applies only to a message from
+6. **Same sender only.** A downloaded pattern applies only to a message from
    the same normalised sender ID in the same market. It never applies to a
    senderless message (most iPhone History), Wafra's own transport labels
    (the iPhone notification and automation lanes), a sender with a space (a
    contact name), a phone-number or e-mail sender, or the UAE and Saudi
    launch markets. A payee gap may absorb at most 6 tokens on the receiving
    phone, so a status word cannot hide in it.
-7. **Fail closed on the phone.** If the person's own formats exist but the
+8. **Fail closed on the phone.** If the person's own formats exist but the
    device key cannot be read, no library pattern stands in for them. With
    "Share anonymous message patterns" off or in Private Mode, downloaded
    patterns stop matching too, because revocations no longer arrive.
-6. **Every existing veto first.** Library matches enter through the private
+7. **Every existing veto first.** Library matches enter through the private
    format path *after* the shipping rules and the person's own formats, and
    post only through `privateAlertFormatPosting`: codes, future dates,
    declines, refund scams, instalments, card repayments, the pinned ledger
@@ -181,8 +197,9 @@ step (`format-library-server/README.md`).
 | State | Source | Effect |
 |---|---|---|
 | new | a layout no proof or library pattern covers | Review, as today |
-| proved | proved locally (induction, teach once) **or** published by the library | auto-adds, "Auto-added — check" |
-| demoted | any local contradiction: a balance veto, an undo, a deletion or a correction of a row it added | back to Review at once and for good on this phone; a demotion vote is sent |
+| proved | proved locally (induction, teach once) **or** published by the library from 10+ phones | auto-adds, "Auto-added — check" |
+| checking | published from fewer than 10 phones, and the layout prints a balance | added at once marked "Checking"; this phone's own evidence confirms or removes it |
+| demoted | any local contradiction: a balance veto, an undo, a deletion or a correction of a row it added, or its template read the other way here | back to Review at once and for good on this phone; a demotion vote is sent |
 
 A library match is issued like a taught format's (`lb_` + pattern id): the
 balance veto checks it from the second message of the account on, exactly as
@@ -246,24 +263,46 @@ pattern fits. The sealed set `holdout-fresh-2` (323 rows, from the
 `feat/1.0.2-autoadd` commit 7d3db265) was run with aggregates only; its rows
 were never read.
 
-### Results (29 Nov 2026, seed 7, 6 contributors)
+### Results (29 Nov 2026, seed 7, 6 contributors, after the proof-engine merge)
+
+Six contributors means every published pattern has n < 10, so every library
+row is a "Checking" row and only layouts that print a balance add at all.
 
 | Android SMS | first message alone → library | first 5 | all messages | pattern known: auto-added | wrong money / junk (library) |
 |---|---:|---:|---:|---:|---:|
-| languages (16 banks) | 31.3% → **75.0%** | 38.8% → 75.0% | 70.2% → 78.2% | 87.0% of 1,143 | 0 / 0 |
-| adversarial (7 senders) | 0.0% → **66.7%** | 33.3% → 66.7% | 43.4% → 55.2% | 79.5% of 297 | 0 / 0 |
-| dev rows | 92.6% → 92.6% | 92.6% → 92.6% | 92.8% → 92.8% | 100% of 40 (rules already) | 0 / 0 |
-| holdout rows | 50.9% → **76.4%** | 77.1% → 82.2% | 80.4% → 82.9% | 100% of 140 | 0 / 0 |
-| **sealed holdout-fresh-2** | 48.5% → **79.9%** | 75.3% → 83.1% | 79.2% → 83.5% | 100% of 530 | 0 / 0 |
+| languages (16 banks) | 31.3% → **68.8%** | 38.8% → 73.8% | 70.2% → 78.2% | 86.9% of 1,143 | 0 / 0 |
+| adversarial (7 senders) | 0.0% → **33.3%** | 33.3% → 40.0% | 45.6% → 51.5% | 69.4% of 297 | 0 / 0 |
+| dev rows | 71.1% → 71.1% | 89.8% → 89.8% | 92.2% → 92.2% | 91.4% of 290 (rules already) | 0 / 0 |
+| holdout rows | 50.9% → 50.9% | 74.2% → 74.2% | 77.1% → 77.1% | 90.0% of 130 | 0 / 0 |
+| **sealed holdout-fresh-2** | 50.7% → **55.2%** | 79.0% → 80.5% | 83.2% → 84.3% | 92.2% of 580 | 0 / 0 |
 
-iPhone History is unchanged on every set (languages 31.3% first message,
-holdout 20.0%, sealed 37.3%): it is senderless, so by design no library
-pattern applies and none is contributed. iPhone local capture with a real
-sender follows the Android rows.
+What moved the sealed first-message figure (same merged tree, one rule
+switched off at a time):
 
-The sealed set's "alone" configuration has 9 wrong rows from the shipping
-rules and teach once on this branch's parser; the library adds none, and
-the parser fixes on `feat/1.0.2-autoadd` are measured there.
+| Variant | first message with library | library rows | standing wrong rows, 5 aged sybils |
+|---|---:|---:|---:|
+| before the merge (no Checking, no N + 2) | 79.9% | 420 | – |
+| merged, no Checking, no N + 2 | 82.1% | 426 | 69 |
+| merged, N + 2 off | 53.7% | 60 | 0 |
+| merged, Checking also without a balance | 80.6% | 420 | 47 of 69 |
+| **merged, as shipped** | 53.7% | 60 | 0 |
+
+(The variant rows predate the whole-unit fix below, which adds 1.5 points
+to every figure.) The N + 2 threshold costs honest people nothing, because
+they are aged and on their own networks. Almost all of the drop comes from
+"Checking only with a balance": without a balance this phone has no evidence
+that could ever remove a wrong row.
+
+iPhone History is unchanged on every set (sealed 39.6% first message): it is
+senderless, so by design no library pattern applies and none is contributed.
+iPhone local capture with a real sender follows the Android rows.
+
+The sealed set's "alone" configuration used to show 9 wrong rows. All of them
+were simulation artefacts. A layout printing whole units only ("Rs 500", "12 €")
+was given simulated amounts with a fraction the text cannot show, and the
+reader booked exactly the figure printed. The proof engine's universal path
+produced them in IN, and teach once in FR. `rowHistories` now keeps such
+layouts at whole units, and WRONG is 0.
 
 Poisoning (Android, the 16 non-adversarial banks as victims):
 

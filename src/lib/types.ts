@@ -1016,6 +1016,8 @@ export interface AppState {
    * Bounded; rescans and history re-reads never re-add these alerts.
    */
   bestEffortUndone?: string[];
+  /** Rows removed because the bank contradicted them, until the person reads the notice. Device only, at most 20. */
+  checkingCorrections?: CheckingCorrection[];
   /**
    * Android source selection. Optional for legacy ledgers: absence means the
    * historical behavior (both sources allowed whenever captureOptOut=false).
@@ -1127,6 +1129,23 @@ export interface TxHealUpdate {
   raw?: string | null;
   /** The message no longer parses as a transaction (e.g. it's a statement reminder) — drop the row. */
   remove?: boolean;
+  /**
+   * With `remove`: a row Wafra added ("Checking", or balance-proven) that a
+   * decline of the same money or a later balance contradicted. It is
+   * tombstoned so no rescan adds it again, and the person is told
+   * (AppState.checkingCorrections).
+   */
+  contradicted?: true;
+}
+
+/** A row Wafra removed by itself because the bank contradicted it, shown once in plain words. */
+export interface CheckingCorrection {
+  /** When it was removed. */
+  at: number;
+  title: string;
+  amountFils: number;
+  type: TransactionType;
+  date: string;
 }
 
 /**

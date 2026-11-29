@@ -32,6 +32,8 @@
  *   node scripts/parser-global-eval/run.cjs --failures   # one line per non-pass
  *   node scripts/parser-global-eval/run.cjs --json > out.json
  *   node scripts/parser-global-eval/run.cjs --gate  # exit 1 if floors.json regresses or is stale
+ *   node scripts/parser-global-eval/run.cjs --holdout-fresh --gate  # the second held-out set (partly tuned on, see docs)
+ *   node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate  # the sealed third held-out set
  *   node scripts/parser-global-eval/run.cjs --export-llm <dir>  # {id, body} JSONL for run-llm.py
  */
 'use strict';
@@ -284,8 +286,17 @@ if (require.main === module) {
   const flag = (f) => args.includes(f);
   // --holdout reads holdout/: rows written before the grammar was tuned and
   // never tuned on since, so they measure generalisation, not fit.
-  const holdout = flag('--holdout');
-  const rows = holdout ? loadSamples('holdout')
+  // --holdout-fresh reads holdout-fresh/: written 29 Nov 2026 by an author who
+  // never saw the parser, and never looked at while tuning since.
+  // --holdout-fresh-2 reads holdout-fresh-2/: written 29 Nov 2026 by an author
+  // who read no parser code or tuning data, and committed before the parser
+  // changes it measures. Nobody tuning the parser reads its rows.
+  const fresh2 = flag('--holdout-fresh-2');
+  const fresh = flag('--holdout-fresh');
+  const holdout = flag('--holdout') || fresh || fresh2;
+  const holdoutDir = fresh2 ? 'holdout-fresh-2' : fresh ? 'holdout-fresh' : 'holdout';
+  const floorsFile = fresh2 ? 'holdout-fresh-2-floors.json' : fresh ? 'holdout-fresh-floors.json' : holdout ? 'holdout-floors.json' : 'floors.json';
+  const rows = holdout ? loadSamples(holdoutDir)
     : [...loadSamples(), ...(flag('--no-public-real') ? [] : loadPublicReal())];
   const ids = rows.map((r) => r.id);
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
@@ -319,7 +330,7 @@ if (require.main === module) {
         floors[name][market] = { auto: t.auto, falseAuto: t.falseAuto, wrongMoney: t.wrongMoney };
       }
     }
-    const file = holdout ? 'holdout-floors.json' : 'floors.json';
+    const file = floorsFile;
     fs.writeFileSync(path.join(ROOT, file), JSON.stringify(floors, null, 2) + '\n');
     console.log(`${file} written`);
   } else {
@@ -347,9 +358,9 @@ if (require.main === module) {
     }).join(', '));
   }
   if (flag('--gate')) {
-    const problems = gate(results, readFloors(holdout ? 'holdout-floors.json' : 'floors.json'));
+    const problems = gate(results, readFloors(floorsFile));
     for (const p of problems) console.error(`✗ ${p}`);
-    if (!problems.length) console.error(`✓ no market regressed below ${holdout ? 'holdout-floors.json' : 'floors.json'}`);
+    if (!problems.length) console.error(`✓ no market regressed below ${floorsFile}`);
     process.exitCode = problems.length ? 1 : 0;
   }
 }

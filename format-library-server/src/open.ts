@@ -101,6 +101,32 @@ async function decrypt(key: Uint8Array<ArrayBuffer>, iv: Uint8Array<ArrayBuffer>
   }
 }
 
+/* ── share verification (once the text is known) ──────────────────────── */
+
+/**
+ * The seal's polynomial is derived from the pattern text itself (key and
+ * coefficients, exactly as sealLibraryContribution), so once a pattern is
+ * open every honest share is predictable: y = f(x). A vote whose y differs
+ * is not from a phone holding this pattern.
+ */
+export async function sharePolynomial(text: string, n: number): Promise<Uint8Array[]> {
+  const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
+  const out = [await digest(`wafra-fl-key\u0000${text}`)];
+  for (let j = 1; j < n; j++) out.push(await digest(`wafra-fl-coef\u0000${j}\u0000${text}`));
+  return out;
+}
+
+/** f(x) for a polynomial from sharePolynomial, hex: Horner exactly as the client. */
+export function shareAt(poly: readonly Uint8Array[], x: number): string {
+  const y = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    let acc = 0;
+    for (let j = poly.length - 1; j >= 1; j--) acc = mul(acc ^ poly[j][i], x);
+    y[i] = acc ^ poly[0][i];
+  }
+  return bytesToHex(y);
+}
+
 /* ── the pattern ──────────────────────────────────────────────────────── */
 
 export interface PatternRow {

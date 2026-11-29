@@ -12,8 +12,8 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build:check": "wrangler deploy --dry-run",
-    "test": "rm -rf .test-build && esbuild src/open.ts --bundle --platform=node --format=cjs --outfile=.test-build/open.cjs --tsconfig=tsconfig.json --log-level=warning && esbuild src/index.ts --bundle --platform=node --format=cjs --outfile=.test-build/worker.cjs --tsconfig=tsconfig.json --log-level=warning && node test/open.test.cjs && node test/routes.test.cjs",
-    "migrate": "node scripts/d1.mjs check && wrangler d1 execute wafra-format-library --remote --file=./schema.sql --yes"
+    "test": "rm -rf .test-build && esbuild src/open.ts --bundle --platform=node --format=cjs --outfile=.test-build/open.cjs --tsconfig=tsconfig.json --log-level=warning && esbuild src/index.ts --bundle --platform=node --format=cjs --outfile=.test-build/worker.cjs --tsconfig=tsconfig.json --log-level=warning && node test/open.test.cjs && node test/routes.test.cjs && node test/schema.test.cjs",
+    "migrate": "node scripts/d1.mjs migrate"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260730.1",

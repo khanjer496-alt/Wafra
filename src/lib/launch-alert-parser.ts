@@ -4,10 +4,11 @@ import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars'
 import { activeCountryDateOrder, dateOrderForCountry, getActiveCountry } from '@/lib/country';
 import {
   bestEffortAutoPostEnabled, decideBestEffortAutoPost, hasLinkFromUnregisteredSender, hasNonCompletedWording,
-  isNotAutoPostableMoney, isSafeCardRepaymentReviewSource, isRegisteredAlertSender, isUnverifiedAlertSender, namesOwnInstrumentTail,
+  isLimitChangeNotice, isNotAutoPostableMoney, isSafeCardRepaymentReviewSource, isRegisteredAlertSender, isUnverifiedAlertSender, namesOwnInstrumentTail,
   eventCorroboratesDebit, isAbsentAlertSender, isUnaccountedDebit, namesOwnDebitInstrument, namesReaderInstrument, recordCorroboratesDebit,
   refusedOnlyByShopOrPromoWording,
   sharedSymbolCurrencyForCountry,
+  type BestEffortInput,
 } from '@/lib/best-effort-autopost';
 import {
   interpretBankAlert,
@@ -144,8 +145,13 @@ const UNIVERSAL_POSTED_STEM_HINT =
 // so the title "Dr." or the word "cr" never earns the parser.
 const UNIVERSAL_FIELD_CODE_HINT = /(?<![A-Za-z])(?:DR|CR)(?![A-Za-z])/u;
 
+// The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*).
+const UNIVERSAL_BOOKED_HEADING_HINT =
+  /(?<![\p{L}\p{N}])(?:ingreso|abono|adeudo|retirada|levantamento|pr[ée]l[èe]vement|acquisto|addebito|kartenumsatz|zahlung|lastschrift|belastung|geldeingang|bargeldbehebung|pinbetaling|pasbetaling|afschrijving|incasso|geldopname|uznanie|obci[ąa][żz]enie|wp[łl]yw|κατ[άα]θεση|भुगतान)(?![\p{L}\p{N}])/iu;
+
 export const shouldTryUniversalPosting = (source: string, sender: string): boolean =>
   hasUniversalInstitutionSender(sender) ||
+  UNIVERSAL_BOOKED_HEADING_HINT.test(source) ||
   UNIVERSAL_POSTED_EVENT_HINT.test(source) ||
   UNIVERSAL_POSTED_STEM_HINT.test(source) ||
   UNIVERSAL_FIELD_CODE_HINT.test(source) ||
@@ -771,7 +777,12 @@ const parseUniversalLaunchStrict = (
   };
 };
 
+/** A balance-proven settlement (best-effort-autopost BestEffortInput.settlement). */
+export type BalanceSettlement = NonNullable<BestEffortInput['settlement']>;
+
 interface UnprovenPostingContext {
+  /** See LaunchAlertSession.parseUnproven. */
+  settlement?: BalanceSettlement | null;
   enabled: boolean;
   country: string | null;
   routedMarket: string | null;
@@ -921,8 +932,11 @@ const parseUniversalPostedEvent = (
     observedAt,
     fxLookup,
     exactTemplate: matchLatamTemplate(readSource, { sender }) !== null,
+    ...(context.settlement ? { settlement: context.settlement, formatPrefix: 'balance' as const } : {}),
   });
   if (decision.outcome !== 'post') return null;
+  // A balance proof decided the side the words left open.
+  const direction = context.settlement?.direction ?? event.direction;
 
   const instrument = event.instrument.evidence === 'explicit' ? event.instrument.value : null;
   const card = instrument ? {
@@ -937,21 +951,21 @@ const parseUniversalPostedEvent = (
   // for it ("Card payment", "Own account transfer"), never a payee's.
   const ownTitle = transfer ? latamOwnTransferTitle(policySource, { sender }) : null;
   const merchant = transfer
-    ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : event.direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
+    ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
     : classified.merchant
       ? classified.merchant
       : event.family === 'cash-withdrawal'
         ? 'ATM withdrawal'
         : event.family === 'refund'
           ? 'Refund'
-          : event.direction === 'credit'
+          : direction === 'credit'
             ? 'Incoming transfer'
             : 'Account debit';
   const categoryGuess: CategoryId = classified.category;
 
   return {
     kind: 'transaction',
-    type: event.direction === 'credit' ? 'income' : 'expense',
+    type: direction === 'credit' ? 'income' : 'expense',
     amountFils: decision.amountFils,
     currency: decision.currency,
     ...(decision.conversion ? decision.conversion.fields : {}),
@@ -1064,12 +1078,24 @@ export interface LaunchAlertSession {
    * channels that were review-only for non-launch senders: the result, when
    * any, carries the `bestEffort` marker; null means Review as before.
    */
+  /**
+   * `settlement`: the account's own balance proved this message settled
+   * (template-induction InductionSettlement, 'proven'). It stands in for the
+   * status and side only; every guard of the unproven path still runs.
+   */
   parseUnproven(
     source: string,
     sender: string,
     inspection?: UniversalAlertReview | null,
     observedAt?: number,
+    settlement?: BalanceSettlement | null,
   ): ParsedSms | null;
+  /**
+   * The universal reading the unproven path would judge, for a settlement
+   * proof to pick its figures from (amount, balance, the words' side). Never
+   * a posting: null where that path would not read the message at all.
+   */
+  readForSettlement(source: string, sender: string, inspection?: UniversalAlertReview | null, observedAt?: number): UniversalBankEvent | null;
   detectedMarket(): 'AE' | 'SA' | null;
 }
 
@@ -1189,6 +1215,8 @@ export const createLaunchAlertSession = ({
     observedAt?: number,
   ): ParsedSms | null => {
     if (moneyNoticeKind(source) || hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
+    // "تم تعديل الحد اليومي … إلى 20,000.00 ريال": the new limit is not money spent.
+    if (isLimitChangeNotice(source)) return null;
     // A BNPL provider's restatement of a bank card charge (see
     // bnpl-providers.ts). The regional path already refuses it; the
     // worldwide fallback below must not resurrect it on an unpinned ledger.
@@ -1267,6 +1295,7 @@ export const createLaunchAlertSession = ({
     sender: string,
     inspection: UniversalAlertReview | null = null,
     observedAt?: number,
+    settlement: BalanceSettlement | null = null,
   ): ParsedSms | null => {
     if (moneyNoticeKind(source) || hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
     if (!bestEffort.enabled) return null;
@@ -1278,7 +1307,9 @@ export const createLaunchAlertSession = ({
     // (with Nu Colombia identity) makes that money.
     if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country) &&
       !matchLatamTemplate(source, { sender })) return null;
-    if (!shouldTryUniversalPosting(source, sender)) return null;
+    // Posting words are what a settlement proof stands in for: the balance moved.
+    if (settlement?.basis === 'checking' ? !shouldTryUniversalPosting(source, sender)
+      : !settlement && !shouldTryUniversalPosting(source, sender)) return null;
     const routedMarket = inspection?.route.decision === 'single' ? inspection.route.market : null;
     // Same rule as parse(): see sharedSenderOutsideGulf.
     const namedLaunchMarket = detectLaunchMarketFromSender(sender);
@@ -1299,7 +1330,26 @@ export const createLaunchAlertSession = ({
       overrides,
       institution: routedInstitution(inspection),
       inspection,
+      settlement,
     });
+  };
+
+  // The event parseUniversalPostedEvent judges, read the same way, behind the
+  // same cheap gates; no posting decision is made here.
+  const readForSettlement = (
+    source: string,
+    sender: string,
+    inspection: UniversalAlertReview | null = null,
+    observedAt?: number,
+  ): UniversalBankEvent | null => {
+    if (moneyNoticeKind(source) || hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
+    if (!bestEffort.enabled || !pinnedCurrency || isBnplProviderSource(sender)) return null;
+    if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country)) return null;
+    try {
+      const readSource = countryReadSource(source, bestEffort.country);
+      return inspectUniversalBankEvent(readSource,
+        { ...universalSourceParseContext(inspection, sender, bestEffort.country), ...messageDayContext(observedAt) });
+    } catch { return null; }
   };
 
   // All exits, including semantic reconstruction and early request-note
@@ -1323,10 +1373,10 @@ export const createLaunchAlertSession = ({
     }
     return result?.kind === 'transaction' && result.type === 'income' && holdCredit ? null : result;
   };
-  const guardedUnproven = guard((source, sender, inspection, _forcedMarket, observedAt) =>
-    parseUnproven(source, sender, inspection, observedAt));
-  return { inspect, parse: guard(parse), parseUnproven: (source, sender, inspection, observedAt) =>
-    guardedUnproven(source, sender, inspection, undefined, observedAt), detectedMarket: () => detected };
+  const guardedUnproven = (settlement: BalanceSettlement | null) => guard((source, sender, inspection, _forcedMarket, observedAt) =>
+    parseUnproven(source, sender, inspection, observedAt, settlement));
+  return { inspect, parse: guard(parse), parseUnproven: (source, sender, inspection, observedAt, settlement = null) =>
+    guardedUnproven(settlement)(source, sender, inspection, undefined, observedAt), readForSettlement, detectedMarket: () => detected };
 };
 
 /**

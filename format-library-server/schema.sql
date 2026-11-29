@@ -7,7 +7,7 @@
 -- Times are unix seconds. Every statement is IF NOT EXISTS, so re-applying
 -- this file is safe; later changes go in migrations/.
 
-CREATE TABLE IF NOT EXISTS contributors (
+CREATE TABLE IF NOT EXISTS fl_contributors (
   -- HMAC-SHA256(FL_SALT, "cid\0" + install id). The install id is not stored.
   ch          TEXT PRIMARY KEY,
   -- A contributor counts toward publication only MIN_CONTRIBUTOR_AGE_HOURS
@@ -20,9 +20,9 @@ CREATE TABLE IF NOT EXISTS contributors (
   day_count   INTEGER NOT NULL DEFAULT 0,
   day_demotes INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS contributors_by_last_seen ON contributors (last_seen);
+CREATE INDEX IF NOT EXISTS fl_contributors_by_last_seen ON fl_contributors (last_seen);
 
-CREATE TABLE IF NOT EXISTS patterns (
+CREATE TABLE IF NOT EXISTS fl_patterns (
   -- SHA-256 of the canonical pattern. stag/s/m/d/box below are the first
   -- contribution's claim until publication replaces them with the claim
   -- group whose box opened (votes hold every claim).
@@ -39,15 +39,19 @@ CREATE TABLE IF NOT EXISTS patterns (
   status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'published', 'revoked', 'conflict')),
   -- The opened canonical pattern JSON, set only on publication.
   body         TEXT,
+  -- Published only: distinct contributors past the age gate whose share lies
+  -- on the opened polynomial (served as `n`), and when that was last counted.
+  contributors INTEGER NOT NULL DEFAULT 0,
+  counted_at   INTEGER,
   created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,
   published_at INTEGER
 );
-CREATE INDEX IF NOT EXISTS patterns_by_market ON patterns (m, status, s);
-CREATE INDEX IF NOT EXISTS patterns_by_stag ON patterns (stag);
-CREATE INDEX IF NOT EXISTS patterns_by_status ON patterns (status, created_at);
+CREATE INDEX IF NOT EXISTS fl_patterns_by_market ON fl_patterns (m, status, s);
+CREATE INDEX IF NOT EXISTS fl_patterns_by_stag ON fl_patterns (stag);
+CREATE INDEX IF NOT EXISTS fl_patterns_by_status ON fl_patterns (status, created_at);
 
-CREATE TABLE IF NOT EXISTS votes (
+CREATE TABLE IF NOT EXISTS fl_votes (
   tag        TEXT NOT NULL,
   ch         TEXT NOT NULL,
   -- One Shamir share of the pattern key: point x (1..255), 32-byte y (hex).
@@ -65,13 +69,16 @@ CREATE TABLE IF NOT EXISTS votes (
   m          TEXT NOT NULL,
   d          TEXT NOT NULL CHECK (d IN ('debit', 'credit')),
   box        TEXT NOT NULL,
+  -- Set once the pattern is published: 1 when this share lies on the opened
+  -- polynomial and the claim matches, 0 otherwise, NULL not yet checked.
+  ok         INTEGER CHECK (ok IN (0, 1)),
   created_at INTEGER NOT NULL,
   PRIMARY KEY (tag, ch)
 );
-CREATE INDEX IF NOT EXISTS votes_by_contributor ON votes (ch);
-CREATE INDEX IF NOT EXISTS votes_by_stag ON votes (stag);
+CREATE INDEX IF NOT EXISTS fl_votes_by_contributor ON fl_votes (ch);
+CREATE INDEX IF NOT EXISTS fl_votes_by_stag ON fl_votes (stag);
 
-CREATE TABLE IF NOT EXISTS demotions (
+CREATE TABLE IF NOT EXISTS fl_demotions (
   tag        TEXT NOT NULL,
   ch         TEXT NOT NULL,
   reason     TEXT NOT NULL CHECK (reason IN ('balance', 'correction')),

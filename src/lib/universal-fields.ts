@@ -17,9 +17,15 @@ const resolve = <T>(items: Observation<T>[]): UniversalField<T> => {
 
 const MERCHANT_LABEL = /(?:^|[^\p{L}\p{N}])(?:desc(?:ription)?|narration|merchant|payee|beneficiary|seller|commerçant|bénéficiaire|händler|empfänger|comercio|beneficiario|esercente|begunstigde|利用先|التاجر|المستفيد)\s*[:：=-]\s*/giu;
 const MERCHANT_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:at|to|trf\s+to|from|chez|bei|von|en|em|an|aan|presso|bij|στο|στη|στην|в|لدى|عند|لصالح)\s+/giu;
+// The pack languages' payee prepositions ("Vous avez envoyé 12,00 € à
+// Camille", "par FREE MOBILE", "door ZIGGO", "do JAN KOWALSKI"). Short and
+// common words, so case-sensitive (only a capitalised name after them is a
+// payee) and a last resort. Such a payee is never posting corroboration
+// (best-effort-autopost.ts corroboratingMerchant).
+const PAYEE_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:à|par|door|do)\s+(?=\p{Lu})/gu;
 // "at NOON.COM on your account ending 1234 has been refunded" ends the name at "on your account" as "on your card" does;
 // unmasked, the dot in NOON.COM ended the clause and the refund read as a purchase (CEO 1014684b, fix4b).
-const MERCHANT_TAIL = /\s+(?:um\s+\d|(?:avl|avail(?:able)?)\.?\s*(?:bal(?:ance)?|lmt|limit)\b|(?:on|le|am|el|il|op|em)\s+\d|on\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|from\s+(?:your\s+)?(?:account|acct?|a\/?c|card|checking|savings)\b|posted\b|(?:with|using|via|über)\b|to\s+(?:(?:your|the)\s+)?(?:card|account)\b|\d{1,2}:\d{2}\b|(?:ref(?:erence)?(?:\s*no)?|refno|txn|transaction\s+(?:id|date))\b|(?:was|has|have|is|were|will|wurde|wurden|ist|wird)\b|con\s+(?:tu|su)\s+tarjeta\b|com\s+o\s+cart[aã]o\b|بتاريخ|رقم\s+(?:المرجع|العملية)|con\s+(?:tu|su|la|el)\s+(?:\p{L}+\s+){0,2}(?:tarjeta|carta|visa|mastercard|d[eé]bito|cr[eé]dito)(?![\p{L}\p{N}])|con\s+carta(?![\p{L}\p{N}])|avec\s+(?:votre|ta|la)\s+carte(?![\p{L}\p{N}])|(?:effectu[ée]e?|r[ée]alis[ée]e?)\s+(?:avec|le|par)\b|aceptad[oa](?=\s*[.!]?\s*$)|mit\s+(?:ihrer\s+|deiner\s+)?(?:\p{L}*karte)(?![\p{L}\p{N}])|para\s+o\s+cart[aã]o(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,3}card(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,2}account(?![\p{L}\p{N}])|(?:del|alle)\s+\d|(?:current|available|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)(?![\p{L}\p{N}]))/iu;
+const MERCHANT_TAIL = /\s+(?:um\s+\d|(?:avl|avail(?:able)?)\.?\s*(?:bal(?:ance)?|lmt|limit)\b|(?:on|le|am|el|il|op|em)\s+\d|on\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|from\s+(?:your\s+)?(?:account|acct?|a\/?c|card|checking|savings)\b|posted\b|(?:with|using|via|über)\b|to\s+(?:(?:your|the)\s+)?(?:card|account)\b|\d{1,2}:\d{2}\b|(?:ref(?:erence)?(?:\s*no)?|refno|txn|transaction\s+(?:id|date))\b|(?:was|has|have|is|were|will|wurde|wurden|ist|wird|wordt|worden|werd)\b|con\s+(?:tu|su)\s+tarjeta\b|com\s+o\s+cart[aã]o\b|بتاريخ|رقم\s+(?:المرجع|العملية)|con\s+(?:tu|su|la|el)\s+(?:\p{L}+\s+){0,2}(?:tarjeta|carta|visa|mastercard|d[eé]bito|cr[eé]dito)(?![\p{L}\p{N}])|con\s+carta(?![\p{L}\p{N}])|met\s+(?:je\s+|uw\s+)?(?:bank)?(?:pas|kaart)(?![\p{L}\p{N}])|con\s+(?:la\s+)?tarjeta(?![\p{L}\p{N}])|com\s+cart[aã]o(?![\p{L}\p{N}])|avec\s+carte(?![\p{L}\p{N}])|kart[ąa](?![\p{L}\p{N}])|με\s+κ[άα]ρτα(?![\p{L}\p{N}])|по\s+карте(?![\p{L}\p{N}])|avec\s+(?:votre|ta|la)\s+carte(?![\p{L}\p{N}])|(?:effectu[ée]e?|r[ée]alis[ée]e?)\s+(?:avec|le|par)\b|aceptad[oa](?=\s*[.!]?\s*$)|mit\s+(?:ihrer\s+|deiner\s+)?(?:\p{L}*karte)(?![\p{L}\p{N}])|para\s+o\s+cart[aã]o(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,3}card(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,2}account(?![\p{L}\p{N}])|(?:del|alle)\s+\d|(?:current|available|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)(?![\p{L}\p{N}]))/iu;
 const MERCHANT_TRAILING_VERB = /\s+(?:made|bezahlt|erhalten|gesendet|überwiesen|abgebucht|eseguit[oa]|effettuat[oa]|effectu[ée]e?|r[ée]alis[ée]e?|aceptad[oa]|realizad[oa]|betaald|ontvangen|is\s+gelukt|zrealizowana|successful(?:ly)?|completed|erfolgreich)$/iu;
 const BALANCE_FIELD_TAIL = /\s+(?:(?:available|current|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)|(?:avl|avail)\.?\s*(?:bal(?:ance)?|limit)|balance|credit\s+limit|الرصيد(?:\s+(?:المتاح|الحالي))?)\s*[:=-]?\s*$/iu;
 const BALANCE_FIELD_BEFORE_MONEY = new RegExp(
@@ -70,12 +76,14 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
     /(?:^|\n)\s*مبلغ\s*:/u.test(text);
   const refundFor = /\brefund\s+(?:processed|credited|received|completed|posted)\s+for\s+/giu;
   for (const pattern of [MERCHANT_LABEL, MERCHANT_PREPOSITION, refundFrom, symbolicAt, billSupplier, transactionWith,
-    arabicStructuredLabel, refundFor]) {
+    arabicStructuredLabel, refundFor, PAYEE_PREPOSITION]) {
+    // The short payee words are a last resort: "à Paris chez CARREFOUR" names CARREFOUR.
+    if (pattern === PAYEE_PREPOSITION && observations.length) continue;
     for (const match of text.matchAll(pattern)) {
       if (pattern === arabicStructuredLabel && !arabicFinancialDocument) continue;
       // "From HSBC:" is an issuer header; "contact us at ..." is support.
       // A bare preposition requires movement evidence in its own clause.
-      if ((pattern === MERCHANT_PREPOSITION || pattern === symbolicAt || pattern === transactionWith) && !ownsMovement(text, match.index!, moneySpans)) continue;
+      if ((pattern === MERCHANT_PREPOSITION || pattern === PAYEE_PREPOSITION || pattern === symbolicAt || pattern === transactionWith) && !ownsMovement(text, match.index!, moneySpans)) continue;
       if (pattern === billSupplier && /\b(?:call|contact|visit|log\s*in|for\s+help)\b/iu.test(
         text.slice(Math.max(0, match.index! - 160), match.index!).split(/[.!?;。।\n]/u).at(-1) ?? '',
       )) continue;

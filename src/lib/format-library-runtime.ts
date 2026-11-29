@@ -21,6 +21,7 @@ import {
   emptyFormatLibraryStore,
   formatLibraryFetchDue,
   libraryFetchPrefixes,
+  libraryCheckKey,
   libraryOutbox,
   libraryPatternIdOf,
   librarySender,
@@ -33,13 +34,14 @@ import {
   replaceLibraryPatterns,
   sealLibraryContribution,
   type FormatLibraryStore,
+  type LibraryCheck,
   type LibraryDelta,
   type LibraryDirection,
   type LibraryProof,
 } from '@/lib/format-library';
 import { setFormatLibraryMatcher } from '@/lib/private-alert-format-runtime';
-import { inductionSkeleton, inductionTemplateGap } from '@/lib/template-induction';
-import { setTemplateInductionLibraryObserver, type TemplateInductionPass } from '@/lib/template-induction-runtime';
+import { inductionSkeleton, inductionTemplateGap, solveTemplateInduction } from '@/lib/template-induction';
+import { setTemplateInductionLibraryObserver, type ProofOutcome, type TemplateInductionPass } from '@/lib/template-induction-runtime';
 import { pinnedLedgerCurrencyCode } from '@/lib/markets';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -60,7 +62,7 @@ const currentPatterns = () => (active ? active.patterns.filter((p) => !active!.d
 const installMatcher = () => setFormatLibraryMatcher(sharing && currentPatterns().length ? (source, sender, opts) => {
   const match = matchLibraryPattern(source, sender, currentPatterns(), { market: opts.country ?? null, currency: pinnedLedgerCurrencyCode() });
   // matchLibraryPattern already refuses a senderless, transport-label or phone-number sender.
-  return match.kind === 'match' ? { ...match, autoAdd: true } : match;
+  return match.kind === 'match' ? { kind: 'match', id: match.id, fields: match.fields, autoAdd: match.autoAdd, checking: match.checking } : match;
 } : null);
 
 /**
@@ -99,7 +101,7 @@ const BLOCKING = new Set(['conflict', 'non-posting', 'blocked']);
 
 /** The proof one noted message gives, or null. */
 async function proofOf(pass: TemplateInductionPass, index: number):
-  Promise<{ kind: LibraryProof; slot: number; balance: number | null; direction: LibraryDirection } | null> {
+  Promise<{ kind: LibraryProof; slot: number; balance: number | null; direction: LibraryDirection; formats: string[] } | null> {
   const note = pass.notes[index];
   const reading = pass.readings[index];
   if (!reading || BLOCKING.has(reading.verdict.state)) return null;
@@ -110,7 +112,8 @@ async function proofOf(pass: TemplateInductionPass, index: number):
     const votes = new Map<number, number>();
     for (const e of rows) votes.set(e.b, (votes.get(e.b) ?? 0) + e.neg + e.pos);
     const balance = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-    return { kind: 'balance', slot: verdict.slot, balance, direction: verdict.direction };
+    return { kind: 'balance', slot: verdict.slot, balance, direction: verdict.direction,
+      formats: [cluster?.fmt, cluster?.tf].filter((id): id is string => typeof id === 'string') };
   }
   // Teach once: a booked message a format the person taught reads the same
   // way. Only a one-figure layout: one that prints a balance is shared only
@@ -120,9 +123,9 @@ async function proofOf(pass: TemplateInductionPass, index: number):
   const parsed = inductionSkeleton(note.source, pass.currency, pass.digest);
   if (!parsed || parsed.values.length !== 1 || parsed.values[0] !== `${label.currency}:${label.amountMinor}`) return null;
   const own = await pass.matchingIds(note.source, note.sender, note.observedAt, { country: pass.country }).catch(() => []);
-  const taught = own.some((row) => row.status === 'taught' && String(row.fields.amountMinor) === label.amountMinor &&
+  const taught = own.find((row) => row.status === 'taught' && String(row.fields.amountMinor) === label.amountMinor &&
     row.fields.currency === label.currency && row.fields.direction === label.direction);
-  return taught ? { kind: 'taught', slot: 0, balance: null, direction: label.direction } : null;
+  return taught ? { kind: 'taught', slot: 0, balance: null, direction: label.direction, formats: [taught.id] } : null;
 }
 
 /**
@@ -144,12 +147,68 @@ export async function observeFormatLibraryPass(pass: TemplateInductionPass): Pro
       const gap = inductionTemplateGap(pass.store, note, pass.digest, { currency: pass.currency })?.gap ?? null;
       const pattern = buildLibraryPattern({ source: note.source, sender: note.sender, market: pass.country, currency: pass.currency,
         gap, amountSlot: proof.slot, balanceSlot: proof.balance, direction: proof.direction });
-      if (pattern) delta.proofs.push({ p: pattern, k: proof.kind, at: note.observedAt });
+      if (pattern) delta.proofs.push({ p: pattern, k: proof.kind, at: note.observedAt, ...(proof.formats.length ? { f: proof.formats } : {}) });
     }
   }
-  if (!delta.proofs.length && !delta.demoted.length && (!active || delta.senders.every((key) => active!.senders.includes(key)))) return null;
+  const checks = active ? settleLibraryChecks(pass, active) : null;
+  if (checks && (checks.open.length || checks.closed.length)) delta.checks = { open: checks.open, closed: checks.closed };
+  if (checks?.demotions.length) delta.demoted = [...delta.demoted, ...checks.demotions];
+  if (!delta.proofs.length && !delta.demoted.length && !delta.checks &&
+    (!active || delta.senders.every((key) => active!.senders.includes(key)))) return null;
   if (active) active = applyLibraryDelta(active, delta);
   return delta;
+}
+
+/** Outcomes for "Checking" rows this phone's own evidence settled; the capture path hands them to the planner. */
+let outcomes: ProofOutcome[] = [];
+export function takeFormatLibraryOutcomes(): ProofOutcome[] {
+  const out = outcomes;
+  outcomes = [];
+  return out;
+}
+
+/**
+ * A row a little-proven library pattern added is "Checking" until this
+ * phone's own evidence about its template decides it: confirmed when the
+ * template is trusted here (balance proofs with an anchor) with the same
+ * direction; removed (and the person told) when the template here reads the
+ * other way, even by the majority guess, or contradicts itself, or when the
+ * pattern was demoted or revoked. Undecided rows stay marked.
+ */
+function settleLibraryChecks(pass: TemplateInductionPass, store: FormatLibraryStore):
+  { open: LibraryCheck[]; closed: string[]; demotions: LibraryDelta['demoted'] } {
+  const open: LibraryCheck[] = [];
+  const known = new Set(store.checks.map(libraryCheckKey));
+  for (const note of pass.notes) {
+    if (note.label || !pass.currency) continue;
+    const match = matchLibraryPattern(note.source, note.sender, store.patterns.filter((p) => !store.demoted.includes(p.id)),
+      { market: pass.country, currency: pass.currency });
+    // Every row a library pattern added is watched; only a "Checking" one can be removed by the outcome,
+    // but any contradiction demotes the pattern so it adds nothing more here.
+    if (match.kind !== 'match' || !match.autoAdd) continue;
+    const cl = inductionTemplateGap(pass.store, note, pass.digest, { currency: pass.currency })?.clusterId;
+    const check = { id: match.id, at: note.observedAt, m: `${match.fields.currency}:${match.fields.amountMinor}`, cl: cl ?? '' };
+    if (cl && !known.has(libraryCheckKey(check))) { open.push(check); known.add(libraryCheckKey(check)); }
+  }
+  const verdicts = solveTemplateInduction(pass.store);
+  const closed: string[] = [];
+  const demotions: LibraryDelta['demoted'] = [];
+  for (const check of [...store.checks, ...open]) {
+    const pattern = store.patterns.find((p) => p.id === check.id);
+    const verdict = verdicts.get(check.cl);
+    let outcome: ProofOutcome['outcome'] | null = null;
+    if (!pattern || store.demoted.includes(check.id)) outcome = 'contradict';
+    else if (verdict && BLOCKING.has(verdict.state)) outcome = 'contradict';
+    else if (verdict?.direction && (verdict.state === 'trusted' || verdict.state === 'prefill') && verdict.direction !== pattern.d) outcome = 'contradict';
+    else if (verdict?.state === 'trusted' && !verdict.guessed && verdict.direction === pattern.d) outcome = 'confirm';
+    if (!outcome) continue;
+    if (outcome === 'contradict' && pattern && !store.demoted.includes(check.id)) demotions.push({ id: check.id, r: 'balance' });
+    const [currency, amountMinor] = check.m.split(':');
+    outcomes = [...outcomes, { outcome, smsTs: check.at, amountMinor, currency }].slice(-256);
+    closed.push(libraryCheckKey(check));
+  }
+  return { open: open.filter((c) => !closed.includes(libraryCheckKey(c))), closed: closed.filter((key) => store.checks.some((c) => libraryCheckKey(c) === key)),
+    demotions };
 }
 setTemplateInductionLibraryObserver(observeFormatLibraryPass);
 

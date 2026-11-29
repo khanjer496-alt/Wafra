@@ -236,8 +236,9 @@ export default function TransactionsScreen() {
     transactions: s.transactions, accounts: s.accounts, monthStartDay: s.monthStartDay,
     transferInternalIds: s.transferInternalIds, transferNormalizationVersion: s.transferNormalizationVersion,
     historyImport: historyStatusOnly(s.historyImport), ledgerMoney: s.ledgerMoney, customCategories: s.customCategories,
+    checkingCorrections: s.checkingCorrections,
   }));
-  const { deleteTransaction } = useStoreActions();
+  const { deleteTransaction, dismissCheckingCorrections } = useStoreActions();
   const { period } = usePeriod();
   const {
     source,
@@ -640,6 +641,20 @@ export default function TransactionsScreen() {
           ListHeaderComponent={(
             <View style={styles.controls}>
               {scrollingSearchControls}
+              {/* Rows Wafra added as "Checking" and then removed itself because the bank said they did not go through. */}
+              {state.checkingCorrections?.length ? (
+                <View testID="checking-corrections" accessibilityRole="summary"
+                  style={[styles.correctionCard, { backgroundColor: band.card, borderColor: band.rule }]}>
+                  <ThemedText type="smallBold">{tr('checkingRemovedTitle')}</ThemedText>
+                  {state.checkingCorrections.map((row) => (
+                    <ThemedText key={`${row.at}:${row.date}:${row.amountFils}:${row.title}`} type="small" themeColor="textSecondary">
+                      {trf('checkingRemovedBody', { title: row.title,
+                        amount: `${row.type === 'income' ? '+' : '−'}${formatAmount(row.amountFils, { decimals: true })} ${state.ledgerMoney?.currency ?? ''}`.trim() })}
+                    </ThemedText>
+                  ))}
+                  <EButton palette={band} size="compact" label={tr('checkingRemovedDismiss')} onPress={dismissCheckingCorrections} />
+                </View>
+              ) : null}
               {filters.accountId ? <View style={styles.chipRow}>
                 <Pressable testID="transactions-account-filter" accessibilityRole="button"
                   accessibilityLabel={`${tr('clearFilter')}: ${words.accountFilter(accountLabelFor(filters.accountId))}`}
@@ -858,7 +873,8 @@ export default function TransactionsScreen() {
         </GestureHandlerRootView>
   ), [sections, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
     filters.datePreset, filters.accountId, period, activeFilterCount, totalShown, showResultTotal, excluded, clearFilters, renderRow,
-    separatedTransfers, stripDetail, transferWords, scrollingSearchControls, words, accountLabelFor, narrowing, ledgerEmpty]);
+    separatedTransfers, stripDetail, transferWords, scrollingSearchControls, words, accountLabelFor, narrowing, ledgerEmpty,
+    state.checkingCorrections, state.ledgerMoney?.currency, dismissCheckingCorrections]);
 
   // The open entry's transfer assessment, from the reconciliation the screen
   // already shares (cached per stored receipt; null while a history import
@@ -957,6 +973,13 @@ const styles = StyleSheet.create({
   stripOpen: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   summaryValue: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, minWidth: 0, flexShrink: 1 },
   summaryValueLarge: { flexDirection: 'column', alignItems: 'flex-start' },
+  correctionCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.tile,
+    padding: Spacing.three,
+    gap: Spacing.two,
+    marginHorizontal: BAND_GUTTER,
+  },
   merchantChip: {
     flexDirection: 'row',
     alignItems: 'center',

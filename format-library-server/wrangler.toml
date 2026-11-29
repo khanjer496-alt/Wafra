@@ -42,12 +42,24 @@ namespace_id = "26112902"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "wafra-format-library"
+# Two supported databases (DEPLOY.md has the steps for each):
+#
+#   option (a) share the relay's existing D1 database:
+#       database_name = "wafra"
+#       database_id   = "e0fcaf90-5eb3-4e5f-9b31-c4ed59803154"   (from server/wrangler.toml)
+#     Every table and index here is fl_-prefixed and schema.sql only creates
+#     them, so the relay's tables are never touched. The relay's schema.sql is
+#     never applied by this Worker, nor this one by the relay. Both Workers
+#     then share one database's size and request limits.
+#
+#   option (b) its own database, once a D1 slot is free or on Workers Paid:
+#       database_name = "wafra-format-library"
+#       database_id   = the uuid `npm run setup` writes
+#
 # A D1 binding is resolved at build time and there is no environment-variable
-# substitution for it, so the id has to live in this file. It is written by
-# `npm run setup` (scripts/d1.mjs), which creates or finds the database and
-# applies schema.sql. `npm run deploy` refuses to run while this is still the
-# placeholder, so the failure is a sentence rather than a Cloudflare API error.
+# substitution for it, so the id has to live in this file. `npm run deploy`
+# refuses to run while it is still the placeholder.
+database_name = "wafra-format-library"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
 # Hourly: publish pending patterns whose contributors aged into eligibility,
@@ -88,3 +100,9 @@ MIN_NETWORKS = "2"
 REVOKE_DEMOTERS = "2"
 # Per contributor per UTC day, counted separately for contributions and demotions.
 DAILY_LIMIT = "20"
+# Trust threshold, on top of the cryptographic N (3 debit, 5 credit): a group
+# needs N + LOW_TRUST_EXTRA distinct contributors when all of them are younger
+# than YOUNG_CONTRIBUTOR_DAYS or they span fewer than DIVERSE_NETWORKS networks.
+YOUNG_CONTRIBUTOR_DAYS = "7"
+DIVERSE_NETWORKS = "3"
+LOW_TRUST_EXTRA = "2"

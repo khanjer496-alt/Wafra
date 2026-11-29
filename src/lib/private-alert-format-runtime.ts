@@ -28,7 +28,7 @@ export type SharedMatcher = (source: string, sender: string | null | undefined, 
  * layout N phones proved. An auto-add verdict posts like a taught format.
  */
 export type LibraryMatcher = (source: string, sender: string | null | undefined, opts: { country?: string | null }) =>
-  { kind: 'none' } | { kind: 'match'; id: string; fields: LearnedFields; autoAdd: boolean };
+  { kind: 'none' } | { kind: 'match'; id: string; fields: LearnedFields; autoAdd: boolean; checking?: boolean };
 
 /** Shared-shape matches are bound to the process-local capability object, not to a secret. */
 const SHARED_MATCH_KEY = utf8ToBytes('wafra-shared-format-match-v1');
@@ -72,6 +72,8 @@ interface PrivateFormatMatch {
   induced: boolean;
   /** Another phone's balances or teach once proved this amount slot (a library pattern): arithmetic grounding, taught-format vetoes. */
   arithmetic?: boolean;
+  /** A little-proven library pattern: the row is added marked "Checking" (best-effort-autopost ADD_FIRST_CHECK_AFTER). */
+  checking?: boolean;
 }
 export interface PrivateAlertFormatSessionOptions extends PrivateAlertMatchOptions {
   enabled?: boolean;
@@ -273,11 +275,11 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
         (template.status === 'validated' || template.status === 'taught' || template.status === 'induced');
     } catch { return false; }
   };
-  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean; induced?: boolean; arithmetic?: boolean }, key: Uint8Array, run: number,
+  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean; induced?: boolean; arithmetic?: boolean; checking?: boolean }, key: Uint8Array, run: number,
     source: string, sender: string | null | undefined, observedAt: number): PrivateFormatMatch => {
     const issued: PrivateFormatMatch = Object.freeze({ kind: 'prefill' as const, fields: Object.freeze({ ...match.fields }),
       templateId: match.templateId, autoAdd: match.autoAdd === true, induced: match.induced === true,
-      ...(match.arithmetic === true ? { arithmetic: true } : {}) });
+      ...(match.arithmetic === true ? { arithmetic: true } : {}), ...(match.checking === true ? { checking: true } : {}) });
     const signature = matchSignature(key, source, sender, observedAt);
     issuedMatches.set(issued, (candidateSource, candidateSender, candidateTime) =>
       ready && run === generation && signature === matchSignature(key, candidateSource, candidateSender, candidateTime));
@@ -313,7 +315,7 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
         const proved = libraryMatcher(source, sender, { country: context.country });
         if (proved.kind === 'match') {
           if (scoped.issuerConflict && !unambiguousSourceDate(source, sender, proved.fields.date)) return null;
-          return issue({ fields: proved.fields, templateId: `lb_${proved.id}`, autoAdd: proved.autoAdd, arithmetic: true },
+          return issue({ fields: proved.fields, templateId: `lb_${proved.id}`, autoAdd: proved.autoAdd, arithmetic: true, checking: proved.checking === true },
             SHARED_MATCH_KEY, run, source, sender, observedAt);
         }
       }

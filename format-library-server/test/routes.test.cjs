@@ -79,6 +79,10 @@ function makeEnv(overrides = {}) {
     MIN_NETWORKS: '2',
     REVOKE_DEMOTERS: '2',
     DAILY_LIMIT: '20',
+    // Most cases test one gate at a time with exactly N contributors, so the
+    // trust margin is off by default here; the trust-threshold block below
+    // runs with the production values (7 days, 3 networks, +2).
+    LOW_TRUST_EXTRA: '0',
     ...overrides,
   };
 }
@@ -102,10 +106,10 @@ const newCid = () => (++cidCounter).toString(16).padStart(32, '0');
 const contribute = (env, c, cid, ip) => call(env, 'POST', '/v1/contribute', { body: { ...c, cid }, ip });
 const demote = (env, tag, cid, reason = 'balance') => call(env, 'POST', '/v1/demote', { body: { v: 1, tag, cid, reason } });
 const cron = (env) => worker.scheduled({ cron: '0 * * * *', scheduledTime: clock }, env, { waitUntil() {} });
-const statusOf = (env, tag) => env.DB.handle.prepare('SELECT status FROM patterns WHERE tag = ?').get(tag)?.status ?? null;
+const statusOf = (env, tag) => env.DB.handle.prepare('SELECT status FROM fl_patterns WHERE tag = ?').get(tag)?.status ?? null;
 const count = (env, table) => Number(env.DB.handle.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n);
 /** Back-date every contributor so they are past the 72-hour age gate. */
-const ageAll = (env) => env.DB.handle.prepare('UPDATE contributors SET first_seen = first_seen - 73 * 3600').run();
+const ageAll = (env) => env.DB.handle.prepare('UPDATE fl_contributors SET first_seen = first_seen - 73 * 3600').run();
 const ips = ['10.1.0.1', '10.2.0.1', '10.3.0.1', '10.4.0.1', '10.5.0.1', '10.6.0.1'];
 const bodyOf = (fixture) => { const { id, ...p } = fixture.pattern; return JSON.stringify(p); };
 const fetchPatterns = (env, query) => call(env, 'GET', `/v1/patterns?${query}`);
@@ -169,10 +173,10 @@ async function seasonedCids(env, n) {
     }
     const huge = await call(env, 'POST', '/v1/contribute', { raw: JSON.stringify({ ...good, att: 'a'.repeat(17000) }) });
     ok('a body over 16 KB is 413', huge.status === 413);
-    ok('nothing was written by any rejected request', count(env, 'patterns') === 0 && count(env, 'contributors') === 0);
+    ok('nothing was written by any rejected request', count(env, 'fl_patterns') === 0 && count(env, 'fl_contributors') === 0);
     const withAtt = await contribute(env, { ...fixtures.debit.contributions[0], att: 'opaque-attestation' }, newCid(), ips[0]);
     ok('att is accepted and ignored', withAtt.status === 200 && withAtt.data.status === 'pending');
-    ok('no column holds the attestation', !JSON.stringify(env.DB.handle.prepare('SELECT * FROM patterns').all()).includes('opaque'));
+    ok('no column holds the attestation', !JSON.stringify(env.DB.handle.prepare('SELECT * FROM fl_patterns').all()).includes('opaque'));
 
     for (const [name, body] of [
       ['unknown key', { v: 1, tag: good.tag, cid: good.cid, reason: 'balance', x: 1 }],
@@ -196,7 +200,7 @@ async function seasonedCids(env, n) {
     ok('contribute is 503 without FL_SALT', c.status === 503 && c.data.error === 'unavailable');
     ok('demote is 503 without FL_SALT', (await demote(env, fixtures.debit.contributions[0].tag, newCid())).status === 503);
     ok('patterns still work without FL_SALT', (await fetchPatterns(env, 'm=PL')).status === 200);
-    ok('nothing stored without FL_SALT', count(env, 'patterns') === 0 && count(env, 'contributors') === 0);
+    ok('nothing stored without FL_SALT', count(env, 'fl_patterns') === 0 && count(env, 'fl_contributors') === 0);
   }
   {
     const env = makeEnv();
@@ -205,7 +209,7 @@ async function seasonedCids(env, n) {
     ok('contribute is 429 when the limiter refuses', c.status === 429 && c.data.error === 'rate_limited');
     ok('demote shares the contribute limiter', (await demote(env, fixtures.debit.contributions[0].tag, newCid())).status === 429);
     ok('limiter key is scope and CF-Connecting-IP', env.CONTRIBUTE_RATE_LIMITER.state.keys[0] === 'contribute:203.0.113.9');
-    ok('a refused request touches no table', count(env, 'patterns') === 0 && count(env, 'contributors') === 0);
+    ok('a refused request touches no table', count(env, 'fl_patterns') === 0 && count(env, 'fl_contributors') === 0);
     env.FETCH_RATE_LIMITER.state.refuse = true;
     ok('patterns is 429 when its limiter refuses', (await fetchPatterns(env, 'm=PL')).status === 429);
     ok('fetch limiter key is per IP', env.FETCH_RATE_LIMITER.state.keys[0] === 'fetch:198.51.100.7');
@@ -253,7 +257,7 @@ async function seasonedCids(env, n) {
     ok('two honest shares behind a junk first box: pending', statusOf(env, debit.pattern.id) === 'pending');
     const res = await contribute(env, real[2], cids[6], ips[4]);
     ok('the third honest share publishes despite the junk box', res.data.status === 'published');
-    const row = env.DB.handle.prepare('SELECT box, body, stag, d FROM patterns WHERE tag = ?').get(debit.pattern.id);
+    const row = env.DB.handle.prepare('SELECT box, body, stag, d FROM fl_patterns WHERE tag = ?').get(debit.pattern.id);
     ok('the row keeps the group that published', row.box === real[0].box && row.body === bodyOf(debit) &&
       row.stag === real[0].stag && row.d === 'debit');
   }
@@ -285,14 +289,23 @@ async function seasonedCids(env, n) {
     ok('the cron after 72 h publishes it', statusOf(env, debit.contributions[0].tag) === 'published');
     const res = await fetchPatterns(env, 'm=PL');
     ok('GET serves it with Cache-Control public, max-age=3600', res.headers.get('cache-control') === 'public, max-age=3600');
-    ok('the served pattern equals the fixture pattern (id first)',
-      res.status === 200 && JSON.stringify(res.data.patterns) === JSON.stringify([{ id: debit.pattern.id, ...JSON.parse(bodyOf(debit)) }]),
+    ok('the served pattern is the fixture pattern: id first, n last',
+      res.status === 200 && JSON.stringify(res.data.patterns) === JSON.stringify([{ id: debit.pattern.id, ...JSON.parse(bodyOf(debit)), n: 3 }]),
       JSON.stringify(res.data).slice(0, 200));
-    ok('the stored body is the canonical text', env.DB.handle.prepare('SELECT body FROM patterns').get().body === bodyOf(debit));
+    ok('the stored body is the canonical text', env.DB.handle.prepare('SELECT body FROM fl_patterns').get().body === bodyOf(debit));
     ok('the revoked list is empty', Array.isArray(res.data.revoked) && res.data.revoked.length === 0);
     const late = await contribute(env, debit.contributions[3], newCid(), ips[2]);
     ok('a later contribution to a published pattern reports published', late.data.status === 'published');
-    ok('and stores no share for it', count(env, 'votes') === 3);
+    ok('and stores its share, checked against the opened polynomial', count(env, 'fl_votes') === 4 &&
+      env.DB.handle.prepare('SELECT ok FROM fl_votes ORDER BY created_at DESC, ch DESC').get().ok === 1);
+    ok('n does not count it while its contributor is young', (await fetchPatterns(env, 'm=PL')).data.patterns[0].n === 3);
+    // A forged share at a fresh x, same claim: on the polynomial or not counted.
+    await contribute(env, { ...debit.contributions[0], x: 77, y: 'ab'.repeat(32) }, newCid(), ips[3]);
+    advance(73 * HOUR);
+    await cron(env);
+    ok('n grows to 4 once the honest late contributor ages in', (await fetchPatterns(env, 'm=PL')).data.patterns[0].n === 4);
+    ok('the forged late share is marked bad and never counted',
+      Number(env.DB.handle.prepare('SELECT COUNT(*) AS n FROM fl_votes WHERE ok = 0').get().n) === 1);
   }
   {
     const env = makeEnv();
@@ -320,7 +333,7 @@ async function seasonedCids(env, n) {
     ageAll(env);
     await cron(env);
     ok('IPv6 addresses in one /32 are one network', statusOf(env, debit.contributions[0].tag) === 'pending');
-    ok('three IPv6 votes stored one network hash', Number(env.DB.handle.prepare('SELECT COUNT(DISTINCT net) AS n FROM votes').get().n) === 1);
+    ok('three IPv6 votes stored one network hash', Number(env.DB.handle.prepare('SELECT COUNT(DISTINCT net) AS n FROM fl_votes').get().n) === 1);
   }
   {
     const env = makeEnv();
@@ -328,7 +341,7 @@ async function seasonedCids(env, n) {
     await contribute(env, debit.contributions[0], newCid(), '::ffff:10.20.1.1');
     await contribute(env, debit.contributions[1], newCid(), '10.20.9.9');
     ok('an IPv4-mapped IPv6 address is its IPv4 /16',
-      Number(env.DB.handle.prepare('SELECT COUNT(DISTINCT net) AS n FROM votes').get().n) === 1);
+      Number(env.DB.handle.prepare('SELECT COUNT(DISTINCT net) AS n FROM fl_votes').get().n) === 1);
   }
   {
     const env = makeEnv();
@@ -350,7 +363,7 @@ async function seasonedCids(env, n) {
     ok('a third contributor at an already-used x does not publish', res.data.status === 'pending');
     const again = await contribute(env, debit.contributions[2], cids[2], ips[2]);
     ok("a contributor's first share stands (a second one is ignored)", again.data.status === 'pending' &&
-      Number(env.DB.handle.prepare('SELECT COUNT(*) AS n FROM votes WHERE tag = ?').get(debit.pattern.id).n) === 3);
+      Number(env.DB.handle.prepare('SELECT COUNT(*) AS n FROM fl_votes WHERE tag = ?').get(debit.pattern.id).n) === 3);
   }
   {
     const env = makeEnv();
@@ -363,7 +376,7 @@ async function seasonedCids(env, n) {
     ok('the fifth credit contributor publishes it',
       (await contribute(env, credit.contributions[4], cids[4], ips[4])).data.status === 'published');
     const res = await fetchPatterns(env, 'm=PL');
-    ok('the credit pattern is served as the fixture', JSON.stringify(res.data.patterns[0]) === JSON.stringify({ id: credit.pattern.id, ...JSON.parse(bodyOf(credit)) }));
+    ok('the credit pattern is served as the fixture', JSON.stringify(res.data.patterns[0]) === JSON.stringify({ id: credit.pattern.id, ...JSON.parse(bodyOf(credit)), n: 5 }));
   }
   {
     // A box that opens to something that is not this tag's pattern.
@@ -378,8 +391,8 @@ async function seasonedCids(env, n) {
         cids[i], ips[i]);
     }
     ok('a box that opens to invalid content never publishes', last.data.status === 'pending' && statusOf(env, tag) === 'pending');
-    ok('and nothing is stored as its body', env.DB.handle.prepare('SELECT body FROM patterns WHERE tag = ?').get(tag).body === null);
-    ok('its provably bogus votes are deleted', Number(env.DB.handle.prepare('SELECT COUNT(*) AS n FROM votes WHERE tag = ?').get(tag).n) === 0);
+    ok('and nothing is stored as its body', env.DB.handle.prepare('SELECT body FROM fl_patterns WHERE tag = ?').get(tag).body === null);
+    ok('its provably bogus votes are deleted', Number(env.DB.handle.prepare('SELECT COUNT(*) AS n FROM fl_votes WHERE tag = ?').get(tag).n) === 0);
   }
   {
     // The same bogus group under the real debit tag cannot block the honest one.
@@ -393,6 +406,74 @@ async function seasonedCids(env, n) {
     }
     for (let i = 0; i < 3; i++) await contribute(env, debit.contributions[i], cids[3 + i], ips[i]);
     ok('an honest group publishes after a bogus group under its tag', statusOf(env, debit.pattern.id) === 'published');
+  }
+
+  /* ── trust threshold (production values: 7 days, 3 networks, +2) ─── */
+  {
+    // Debit, all contributors 3 days old (young), 3 networks: needs 5.
+    const env = makeEnv({ LOW_TRUST_EXTRA: '2' });
+    const { id, ...base } = fixtures.debit.pattern;
+    const cids = await seasonedCids(env, 5);
+    const results = [];
+    for (let i = 0; i < 5; i++) results.push((await contribute(env, seal(base, i + 1), cids[i], ips[i % 3])).data.status);
+    ok('young-only debit: 3 and 4 contributors stay pending', results.slice(0, 4).every((r) => r === 'pending'));
+    ok('young-only debit publishes at N + 2 = 5', results[4] === 'published');
+    ok('and serves n = 5', (await fetchPatterns(env, 'm=PL')).data.patterns[0].n === 5);
+  }
+  {
+    // Debit, all old (8 days) but only 2 networks: needs 5.
+    const env = makeEnv({ LOW_TRUST_EXTRA: '2' });
+    const { id, ...base } = fixtures.debit.pattern;
+    const cids = await seasonedCids(env, 5);
+    env.DB.handle.prepare('UPDATE fl_contributors SET first_seen = first_seen - 8 * 86400').run();
+    const results = [];
+    for (let i = 0; i < 5; i++) results.push((await contribute(env, seal(base, i + 1), cids[i], ips[i % 2])).data.status);
+    ok('few-network debit (2 < 3): 4 contributors stay pending', results[3] === 'pending');
+    ok('few-network debit publishes at 5', results[4] === 'published');
+  }
+  {
+    // Debit, one contributor 8 days old and 3 networks: N = 3 is enough.
+    const env = makeEnv({ LOW_TRUST_EXTRA: '2' });
+    const debit = fixtures.debit;
+    const cids = await seasonedCids(env, 3);
+    env.DB.handle.prepare('UPDATE fl_contributors SET first_seen = first_seen - 8 * 86400 WHERE ch = (SELECT MIN(ch) FROM fl_contributors)').run();
+    let last;
+    for (let i = 0; i < 3; i++) last = await contribute(env, debit.contributions[i], cids[i], ips[i]);
+    ok('old enough and diverse: debit publishes at N = 3', last.data.status === 'published');
+  }
+  {
+    // Young-only debit with 3 contributors on 3 networks: pending until one
+    // contributor turns 7 days old, then the cron publishes it.
+    const env = makeEnv({ LOW_TRUST_EXTRA: '2' });
+    const debit = fixtures.debit;
+    const cids = await seasonedCids(env, 3);
+    for (let i = 0; i < 3; i++) await contribute(env, debit.contributions[i], cids[i], ips[i]);
+    ok('young-only with N contributors: pending', statusOf(env, debit.pattern.id) === 'pending');
+    advance(3 * DAY);
+    await cron(env);
+    ok('still pending at 6 days', statusOf(env, debit.pattern.id) === 'pending');
+    advance(1 * DAY + HOUR);
+    await cron(env);
+    ok('the cron publishes it once the contributors are past 7 days', statusOf(env, debit.pattern.id) === 'published');
+  }
+  {
+    // Credit, young-only: needs 7; the open itself still uses 5 shares.
+    const env = makeEnv({ LOW_TRUST_EXTRA: '2' });
+    const { id, ...base } = fixtures.credit.pattern;
+    const cids = await seasonedCids(env, 7);
+    const results = [];
+    for (let i = 0; i < 7; i++) results.push((await contribute(env, seal(base, i + 1), cids[i], ips[i % 3])).data.status);
+    ok('young-only credit: 5 and 6 contributors stay pending', results[4] === 'pending' && results[5] === 'pending');
+    ok('young-only credit publishes at N + 2 = 7', results[6] === 'published');
+  }
+  {
+    // Bogus shares cannot fill the trust margin: they are off the polynomial.
+    const env = makeEnv({ LOW_TRUST_EXTRA: '2' });
+    const debit = fixtures.debit;
+    const cids = await seasonedCids(env, 5);
+    for (let i = 0; i < 3; i++) await contribute(env, debit.contributions[i], cids[i], ips[i]);
+    for (let i = 3; i < 5; i++) await contribute(env, { ...debit.contributions[0], x: 200 + i, y: `${i}`.repeat(64) }, cids[i], ips[i % 3]);
+    ok('3 honest + 2 bogus young shares do not publish', statusOf(env, debit.pattern.id) === 'pending');
   }
 
   /* ── direction conflict ───────────────────────────────────────────── */
@@ -465,7 +546,7 @@ async function seasonedCids(env, n) {
     const tag = debit.pattern.id;
     const unknown = await demote(env, 'e'.repeat(64), newCid());
     ok('demote of an unknown tag answers like a pending one', unknown.status === 200 && JSON.stringify(unknown.data) === '{"status":"pending"}');
-    ok('and stores no demotion for it', count(env, 'demotions') === 0);
+    ok('and stores no demotion for it', count(env, 'fl_demotions') === 0);
     const a = newCid();
     ok('one demoter leaves it published', (await demote(env, tag, a)).data.status === 'published');
     ok('the same demoter twice is still one', (await demote(env, tag, a, 'correction')).data.status === 'published');
@@ -498,7 +579,7 @@ async function seasonedCids(env, n) {
     for (const p of [base, other, german]) {
       for (let i = 0; i < 3; i++) await contribute(env, seal(p, i + 10), cids[i], ips[i]);
     }
-    ok('three patterns published', Number(env.DB.handle.prepare("SELECT COUNT(*) AS n FROM patterns WHERE status = 'published'").get().n) === 3);
+    ok('three patterns published', Number(env.DB.handle.prepare("SELECT COUNT(*) AS n FROM fl_patterns WHERE status = 'published'").get().n) === 3);
     const ids = async (query) => (await fetchPatterns(env, query)).data.patterns.map((p) => p.s.slice(0, 2)).sort().join(',');
     ok('no p: every published pattern of the market', (await ids('m=PL')) === '3f,cb');
     ok('p=cb: only the cb bucket', (await ids('m=PL&p=cb')) === 'cb');
@@ -533,7 +614,7 @@ async function seasonedCids(env, n) {
     ok('setup: an unrelated pattern is published', statusOf(env, seal(kept, 1).tag) === 'published');
     advance(29 * DAY);
     await cron(env);
-    ok('nothing is deleted at 29 days', count(env, 'patterns') === 5);
+    ok('nothing is deleted at 29 days', count(env, 'fl_patterns') === 5);
     advance(2 * DAY);
     await cron(env);
     ok('a pending pattern older than 30 days is deleted', statusOf(env, credit.pattern.id) === null);
@@ -541,13 +622,13 @@ async function seasonedCids(env, n) {
       statusOf(env, fixtures.flippedDebit.pattern.id) === null);
     ok('the published pattern is kept', statusOf(env, seal(kept, 1).tag) === 'published');
     ok('with the deleted patterns go their votes', Number(env.DB.handle.prepare(
-      'SELECT COUNT(*) AS n FROM votes WHERE tag NOT IN (SELECT tag FROM patterns)').get().n) === 0);
-    const before = count(env, 'contributors');
+      'SELECT COUNT(*) AS n FROM fl_votes WHERE tag NOT IN (SELECT tag FROM fl_patterns)').get().n) === 0);
+    const before = count(env, 'fl_contributors');
     advance(60 * DAY);
     const fresh = newCid();
     await contribute(env, credit.contributions[1], fresh, ips[2]);
     await cron(env);
-    ok('contributors silent for 90 days are deleted, active ones kept', before > 1 && count(env, 'contributors') === 1);
+    ok('contributors silent for 90 days are deleted, active ones kept', before > 1 && count(env, 'fl_contributors') === 1);
   }
   {
     const env = makeEnv();
@@ -556,7 +637,7 @@ async function seasonedCids(env, n) {
     await demote(env, credit.pattern.id, newCid());
     advance(31 * DAY);
     await cron(env);
-    ok('demotions of a deleted pattern are deleted with it', count(env, 'demotions') === 0 && count(env, 'patterns') === 0);
+    ok('demotions of a deleted pattern are deleted with it', count(env, 'fl_demotions') === 0 && count(env, 'fl_patterns') === 0);
   }
 
   /* ── what is never stored ─────────────────────────────────────────── */
@@ -565,16 +646,16 @@ async function seasonedCids(env, n) {
     const cid = 'abcdef0123456789abcdef0123456789';
     await contribute(env, fixtures.debit.contributions[0], cid, '203.0.113.77');
     await demote(env, fixtures.debit.pattern.id, cid);
-    const dump = JSON.stringify(['contributors', 'patterns', 'votes', 'demotions']
+    const dump = JSON.stringify(['fl_contributors', 'fl_patterns', 'fl_votes', 'fl_demotions']
       .map((t) => env.DB.handle.prepare(`SELECT * FROM ${t}`).all()));
     ok('no table holds the IP address or its /16', !dump.includes('203.0.113') && !dump.includes('203.0'));
     ok('no table holds the install id', !dump.includes(cid));
     ok('the ASN is stored only as an HMAC', !dump.includes('64500'));
-    const vote = env.DB.handle.prepare('SELECT net, asn FROM votes').get();
+    const vote = env.DB.handle.prepare('SELECT net, asn FROM fl_votes').get();
     ok('network and ASN are 64-hex HMACs', /^[a-f0-9]{64}$/.test(vote.net) && /^[a-f0-9]{64}$/.test(vote.asn));
     const noAsn = makeEnv();
     await call(noAsn, 'POST', '/v1/contribute', { body: { ...fixtures.debit.contributions[0], cid }, asn: null });
-    ok('no cf.asn stores a NULL asn', noAsn.DB.handle.prepare('SELECT asn FROM votes').get().asn === null);
+    ok('no cf.asn stores a NULL asn', noAsn.DB.handle.prepare('SELECT asn FROM fl_votes').get().asn === null);
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -16,6 +16,7 @@ import { mergeImportedBills } from '@/lib/bills';
 import { mergeImportedCardDues } from '@/lib/cards';
 import { reconcileCaptureDuplicates } from '@/lib/dedupe';
 import { applyHealUpdates } from '@/lib/heal';
+import { tombstonesForRemoved } from '@/lib/best-effort-autopost';
 import { ImportMoneyError } from '@/lib/import-plan';
 import {
   isLedgerMoneySpec,
@@ -37,6 +38,7 @@ import type {
   AppState,
   Bill,
   CardDue,
+  CheckingCorrection,
   ImportBatchInput,
   Transaction,
   TxHealUpdate,
@@ -243,6 +245,9 @@ const isMetadataOnlyImportBatch = (batch: MaterializedImportBatch): boolean =>
 const reuseUnchangedRows = <T>(prior: T[], next: T[]): T[] =>
   prior.length === next.length && next.every((row, index) => row === prior[index]) ? prior : next;
 
+/** At most this many unread "removed by Wafra" notices are kept. */
+export const MAX_CHECKING_CORRECTIONS = 20;
+
 export const applyMaterializedImportBatch = (
   state: AppState,
   batch: MaterializedImportBatch,
@@ -305,6 +310,18 @@ export const applyMaterializedImportBatch = (
   const dues = reuseUnchangedRows(state.cardDues, mergeImportedCardDues(state.cardDues, batch.newDues, accounts));
   const bills = reuseUnchangedRows(state.bills, mergeImportedBills(state.bills, batch.newBills));
   const healed = applyHealUpdates(state.transactions, batch.updates);
+  // Rows the bank contradicted: tombstoned (no rescan re-adds them) and
+  // reported to the person once, in plain words (AppState.checkingCorrections).
+  const contradictedIds = new Set(batch.updates.filter((patch) => patch.contradicted && patch.remove).map((patch) => patch.id));
+  const contradicted = contradictedIds.size
+    ? state.transactions.filter((row) => contradictedIds.has(row.id) && !healed.some((kept) => kept.id === row.id)) : [];
+  const correctedAt = Date.now();
+  const corrections: CheckingCorrection[] | undefined = contradicted.length
+    ? [...(state.checkingCorrections ?? []), ...contradicted.map((row) => ({ at: correctedAt, title: row.title, amountFils: row.amountFils,
+      type: row.type, date: row.date }))].slice(-MAX_CHECKING_CORRECTIONS)
+    : undefined;
+  const bestEffortUndone = contradicted.length
+    ? tombstonesForRemoved(state.bestEffortUndone, contradicted, state.ledgerMoney?.currency) : undefined;
   // Only an admitted exact-source date repair can invalidate existing order.
   // Ordinary history pages retain the linear merge without a full sort.
   const hasDateCorrection = batch.updates.some((patch) => patch.sourceDateCorrection !== undefined);
@@ -334,6 +351,8 @@ export const applyMaterializedImportBatch = (
     // backup is restored while an incremental capture is already in flight.
     parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
     recentRereadParserVersion: nextRecentReread(state, batch),
+    ...(corrections ? { checkingCorrections: corrections } : {}),
+    ...(bestEffortUndone ? { bestEffortUndone } : {}),
   };
 
   // First-history import can contain tens of thousands of messages. Running

@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: d3d3552528a2fd1403d5a8b319443ba2d96482afd9ce8353a09b083a55ce5302
+// Generated from normal shipping TypeScript. Source SHA-256: efd105199f890816695cd4025abab6dd1edec0c57ed22a7f1d862fc094b35b2e
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -1303,7 +1303,7 @@ exports.WORLD_ALERT_MARKET_PACKS = {
 "alert-semantics":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.inspectMarketAlert = exports.accountMovementDirection = exports.cjkNonPostingVerdict = exports.nonPostingTailVerdict = exports.hasDeclinedWording = exports.runWithClauseMemo = void 0;
+exports.inspectMarketAlert = exports.paysIntoReaderAccount = exports.hasPackUnsettledWording = exports.PACK_BOOKED_HEADING = exports.PACK_UNSETTLED_WORDING = exports.accountMovementDirection = exports.cjkNonPostingVerdict = exports.nonPostingTailVerdict = exports.hasDeclinedWording = exports.runWithClauseMemo = void 0;
 const alert_draft_1 = require("@/lib/alert-draft");
 const alert_event_evidence_1 = require("@/lib/alert-event-evidence");
 const alert_institution_grammars_1 = require("@/lib/alert-institution-grammars");
@@ -1339,7 +1339,7 @@ const NOT_A_PAYER = /\b(?:someone|somebody|anyone|anybody|a\s+friend|if|whether|
 const PEER_PAID_YOU_WORLD = /(?<![\p{L}\p{N}])(?:heeft|hebben)\s+(?:je|jou)\s+(?:[^.;\n]{0,40}?\s)?(?:betaald|overgemaakt)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:hat|haben)\s+(?:dir|ihnen)\s+(?:[^.;\n]{0,40}?\s)?(?:gesendet|überwiesen|bezahlt)(?![\p{L}\p{N}])/iu;
 const CONDITIONAL_SUBJECT = /(?<![\p{L}\p{N}])(?:als|indien|wenn|falls|ob|iemand|jemand)(?![\p{L}\p{N}])|\?/iu;
 const peerPaidYou = (text) => [...text.matchAll(PAID_YOU)].some((match) => {
-    const before = text.slice(0, match.index);
+    const before = text.slice(0, match.index).replace(/(^|\s)(\p{L})\.(?=\s)/gu, '$1$2 ');
     const start = Math.max(before.search(/[^.!?:\n]*$/u), 0);
     const subject = before.slice(start).trim();
     const sentenceEnd = text.slice(match.index).search(/[.!\n](?!\d)|$/u);
@@ -1393,6 +1393,21 @@ const CARD_TAIL = String.raw `(?:carte|tarjeta|cart[aã]o|carta|card|karte|kart[
 const NOT_HELD = String.raw `(?![^;\n]*(?:aprob|autoriz|autoris|aprov|approuv|approv|pre-?auto|r[ée]serv|hold|solicit|vorgemerkt|in\s+attesa))`;
 const BOOKED_CARD_NOUN = String.raw `paiement\s+par\s+carte\s*[*xX•]*\d{3,4}\s+d['’]un\s+montant\s+de\s+${NUM}${NOT_HELD}|(?:achat|paiement|retrait|cargo|consumo|retiro|pagamento|prelievo|addebito)(?:\s+(?:cb|dab|gab|atm|bancomat|con\s+carta))?\s+(?:de|por|di|d['’]un\s+montant\s+de)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}|(?:αγορ[άα]|αν[άα]ληψη)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`;
 const BOOKED_PAYEE_NOUN = String.raw `(?:paiement|achat)\s+(?:cb|par\s+carte|carte)\s+de\s+${NUM}${NOT_HELD}${GAP}{0,80}?\bchez\b|retrait\s+(?:dab|gab|cb|esp[eè]ces|au\s+distributeur)\s+de\s+${NUM}${NOT_HELD}|prelievo(?:\s+(?:atm|bancomat|contanti))?\s+(?:di|da)\s+${NUM}${GAP}{0,80}?\b(?:effettuat[oa]|eseguit[oa])|(?:betaling|overboeking|pinbetaling|pasbetaling)\s+van\s+${NUM}${GAP}{0,80}?\b(?:is\s+gelukt|is\s+geslaagd|is\s+voltooid|is\s+uitgevoerd)|(?:p[łl]atno[śs][ćc]|transakcja|wyp[łl]ata)${GAP}{0,140}?zosta[łl]a\s+(?:zrealizowana|wykonana)`;
+const OWN_ACCOUNT_TAIL = String.raw `(?:cuenta|conta|conto|compte|konto|rekening|rachun\p{L}*|λογαριασμ\p{L}*|сч[её]т\p{L}*|account)\s*(?:n[º°o.]?\s*)?[*xX•]+\s?\d{3,6}(?!\d)`;
+const PAS_TAIL = String.raw `(?:bank)?(?:pas|kaart)\s*[*xX•]*\s*\d{4}(?!\d)`;
+const HEADING_START = String.raw `(?<=(?:^|:)\s*)`;
+const NOT_SETTLED = String.raw `(?![^;\n]*(?:zur[üu]ckgebucht|r[üu]cklastschrift|widersproch|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|erwartet|terminiert|f[äa]llig|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt|worden|klik|impay|rejet|rembours|contest|stornat|rimborsat|in\s+lavorazione|sospes|tr[áa]mite|c[óo]digo|codice|code|verifica|https?:|www\.|devuelt|plazos|cuotas|meses|zwr[óo]c|возвращ|отмен|pending|in\s+attesa|otp))`;
+const NOT_TO_READER = String.raw `(?![^;\n]*(?:\s(?:an|aan|à|a)\s+(?:dich|dir|sie|ihnen|ihr\p{L}*|dein\p{L}*|jou|u|je|vous|toi|ti|te)(?![\p{L}\p{N}])|(?<![\p{L}])(?:вам|тебе)(?![\p{L}])|eingegangen|gutgeschrieben|bijgeschreven|ontvangen|à\s+votre\s+profit))`;
+const NOT_RECEIVED = String.raw `(?![^;\n]*(?:angefragt|richiest|aangevraagd|solicitad|demand[ée]|requested|recib|receb|ricevut|re[çc]u|erhalten|ontvang|otrzyma|получен|возврат|erstatt|devoluc|devolu[çc]|reembols|rimbors|rembours|terugbetal|zwrot|επιστροφ))`;
+const PURCHASE_HEADING_NOUN = String.raw `(?:compra|pago|cargo|adeudo|retirada(?:\s+de\s+efectivo)?|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld(?:behebung|auszahlung|abhebung)|geldopname|p[łl]atno[śs][ćc](?:\s+kart[ąa])?|wyp[łl]ata\s+z\s+bankomatu|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие(?:\s+наличных)?)`;
+const LEDGER_HEADING_NOUN = String.raw `(?:addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie(?:\s+rachunku)?|χρ[έε]ωση|списание)`;
+const CREDIT_HEADING_NOUN = String.raw `(?:ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico\s+(?:ricevuto|in\s+entrata)|virement\s+re[çc]u|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie(?:\s+rachunku)?|wp[łl]yw|przelew\s+przychodz[ąa]cy|π[ίι]στωση(?:\s+λογαριασμο[ύυ])?|κατ[άα]θεση|зачисление|поступление)`;
+const BOOKED_HEADING_DEBIT = String.raw `${HEADING_START}(?:${LEDGER_HEADING_NOUN}|${PURCHASE_HEADING_NOUN})(?![\p{L}])${NOT_HELD}${NOT_SETTLED}${NOT_TO_READER}${NOT_RECEIVED}(?=[^;\n]{0,160}?(?:${CARD_TAIL}|${PAS_TAIL}|${OWN_ACCOUNT_TAIL}))${GAP}{0,60}?\d`;
+const OWN_ACCOUNT_PHRASE = String.raw `(?:auf|sul|sulla|nel|op|en|sur|na|no|em|in)\s+(?:ihr\p{L}*|dein\p{L}*|tu|tuo|tua|su|je|jouw|uw|votre|ton|sua|seu|twoje|twoim)\s+(?:konto|conto|rekening|cuenta|compte|conta|rachun\p{L}*)(?![\p{L}\p{N}])`;
+const BOOKED_HEADING_CREDIT = String.raw `${HEADING_START}${CREDIT_HEADING_NOUN}(?![\p{L}])${NOT_HELD}${NOT_SETTLED}(?=[^;\n]{0,160}?(?:${OWN_ACCOUNT_TAIL}|${OWN_ACCOUNT_PHRASE}))${GAP}{0,60}?\d`;
+const BOOKED_HEADING_CASH = String.raw `${HEADING_START}(?:retirada(?:\s+de\s+efectivo)?|levantamento|retrait|bargeld(?:behebung|auszahlung|abhebung)|geldopname|wyp[łl]ata\s+z\s+bankomatu|αν[άα]ληψη|снятие(?:\s+наличных)?)(?![\p{L}])`;
+const READER_DEBIT_WORLD = String.raw `wys[łl]a[łl](?:e[śs]|a[śs])\s+przelew\p{L}*|(?:al[ıi][şs]veri[şs]|harcama)\s+yapt[ıi]n[ıi]z|भुगतान[^।.;\n]{0,80}?किया\s+गया|(?![^;\n]*(?<!\p{L})(?:вам|тебе)(?!\p{L}))перевод[^;\n]{0,80}?(?<!\p{L})выполнен`;
+const READER_CREDIT_WORLD = String.raw `(?:er\s+is\s+${NUM}|${NUM}${GAP}{0,20}?\sis)\s+bijgeschreven\s+op\s+(?:je|jouw|uw)\s+rekening|${HEADING_START}(?:voc[eê]\s+)?recebeu\s+(?:uma\s+transfer[eê]ncia\s+de\s+|um\s+pix\s+de\s+)?${NUM}(?!${GAP}{0,40}?\bde\s+voc[eê]\b)`;
 const WORLD_DEBIT = wordsOf(BOOKED_CARD_NOUN, String.raw `(?:you|we)(?:['’]ve|\s+have)?\s+(?:made|taken|charged|deducted)\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,3}?(?:payment|purchase|transaction|txn|withdrawal|transfer|fee|charge)${NOT_A_REQUEST}`, String.raw `(?:debit\s+card|credit\s+card|card|contactless|pos|online|atm|cash)\s+(?:payment|purchase|transaction|txn|withdrawal)s?\s+(?:of\s+)?${NUM}`, String.raw `(?:charge|transaction|txn|withdrawal|payment|purchase|debit|deduction)s?\s+(?:of\s+|for\s+)?${NUM}${GAP}{0,80}?\b(?:was|has\s+been|were|have\s+been|has)\s+(?:made|posted|completed|processed|taken|deducted|debited)`, String.raw `an?\s+${NUM}\s*(?:\w+\s+)?(?:transaction|purchase|charge|payment|withdrawal|debit)\s+(?:was|has\s+been)\s+(?:made|posted|completed|processed)`, String.raw `(?<!(?:can|may|will|could|would|should|must|to|be|not|never)\s)(?:(?:has|have)\s+been\s+|was\s+)?used\s+for\s+${NUM}`, String.raw `(?:charge|purchase)\s+of\s+${NUM}${GAP}{0,60}?\bat`, String.raw `(?:txn|transaction)\s+(?:of\s+)?${NUM}${GAP}{0,40}?\b(?:made|done|successful|completed)\s+(?:on|at|using|with|via)\b`, String.raw `you(?:['’]ve|\s+have)\s+been\s+charged\s+${NUM}`, String.raw `received\s+${NUM}${GAP}{0,30}?\bfrom\s+you\b`, String.raw `(?:recibi[oó]|recebeu)\s+${NUM}${GAP}{0,30}?\bde\s+(?:ti|voc[eê]|usted)\b`, String.raw `${NUM}${GAP}{0,30}?\b(?:has|have|was|were)\s+(?:been\s+)?(?:successfully\s+)?(?:transferred|withdrawn)\s+from\s+your\b`, String.raw `${NUM}\s+(?:atm|cash)\s+withdrawal(?!\s+(?:request|limit|fee|available|up\s+to|allowed))`, String.raw `you(?:['’]ve|\s+have)?\s+(?:just\s+)?(?:successfully\s+)?(?:sent|transferred)\s+${NUM}`, String.raw `you\s+paid\s+(?!for\b)(?:[\p{L}'.-]+\s+){1,4}${NUM}`, String.raw `(?:has|have|was)\s+(?:been\s+)?charged\s+${NUM}`, String.raw `(?:bill\s+|bpay\s+)?payment\s+(?:of\s+)?(?:${NUM}\s*)?to\s+(?:\S${GAP}{0,80}?\s+)?(?:was|has\s+been|is)\s+(?:successful|successfully\s+\w+|completed|sent|made|processed)`, String.raw `your\s+${NUM}\s+payment\s+to\s+(?:\S${GAP}{0,80}?\s+)?(?:was|has\s+been)\s+(?:successful|completed|sent|made|processed)`, String.raw `realizaste\s+(?:un|una|el)\s+(?:compra|cargo|pago|consumo|retiro|transferencia)`, String.raw `(?:pagaste|retiraste|compraste|gastaste)`, String.raw `(?:enviaste|transferiste)${P2P_RAIL}`, String.raw `voc[eê]\s+(?:pagou|sacou|comprou)`, String.raw `voc[eê]\s+(?:enviou|transferiu)${P2P_RAIL}`, String.raw `(?<=(?:^|:)\s*)(?:pagou|sacou|comprou)\s+${NUM}`, String.raw `(?<=(?:^|:)\s*)(?:enviou|transferiu)\s+${NUM}${P2P_RAIL}`, String.raw `(?:usted|ud\.?)\s+(?:envi[oó]|pag[oó]|retir[oó]|transfiri[oó])`, String.raw `se\s+(?:ha\s+)?(?:realiz(?:o|ó|ado)\s+(?:un|una)\s+(?:cargo|compra|pago|retiro|consumo|transferencia)|cargado|debitado|descontado|retirado)`, String.raw `registr[oó]\s+un\s+(?:consumo|cargo|compra)`, String.raw `hiciste\s+(?:un|una)\s+(?:compra|retiro|pago|transferencia)`, String.raw `has\s+(?:pagado|retirado|enviado|comprado|transferido)`, String.raw `se\s+(?:debit[oó]|descont[oó]|carg[oó]|aplic[oó]\s+un\s+cargo)`, String.raw `(?:pago|transferencia|retiro|compra)\s+(?:de\s+\p{L}+\s+)?(?:por|de)\s+${NUM}${GAP}{0,60}?\b(?:realizad[oa]|exitos[oa]|aplicad[oa])`, String.raw `voc[eê]\s+(?:fez|realizou|efetuou)\s+(?:um|uma)\s+(?:compra|pagamento|transfer[eê]ncia|saque|pix)`, String.raw `(?:pagamento|transfer[eê]ncia)\s+(?:de\s+)?${NUM}${GAP}{0,60}?\b(?:realizad[oa]|efetuad[oa])`, String.raw `(?:giro|retiro)\s+en\s+cajero(?:\s+autom[aá]tico)?\s+por\s+${NUM}`, String.raw `(?:retiro|saque)\s+(?:de\s+efectivo\s+)?(?:de|por)\s+${NUM}${GAP}{0,100}?(?:cajero|atm|caixa\s+eletr)`, String.raw `(?:compra|pagamento|saque|transfer[eê]ncia)\s+(?:de\s+|no\s+valor\s+de\s+)?${NUM}${GAP}{0,80}?(?:realizad[oa]|efetuad[oa]|conclu[ií]d[oa])`, String.raw `d[eé]bito\s+de\s+(?:tarifa|taxa|anuidade|mensalidade|pacote)`, String.raw `vous\s+avez\s+(?:effectué|réalisé|payé|retiré|envoyé)`, String.raw `a\s+été\s+(?:débité|prélevé)`, String.raw `hai\s+(?:pagato|inviato|prelevato)`, String.raw `è\s+stat[oa]\s+addebitat[oa]`, String.raw `u\s+heeft\s+(?:betaald|overgemaakt)`, String.raw `is\s+afgeschreven`, String.raw `(?:umetuma|umelipa|umetoa|umenunua|umekatwa|kimetolewa|imetolewa|kimekatwa)`, String.raw `al[ıi][sş]veri[sş][^.;\n]{0,50}?(?:yap[ıi]lm[ıi][sş]t[ıi]r|yap[ıi]ld[ıi]|ger[cç]ekle[sş]mi[sş]tir|ger[cç]ekle[sş]ti)`, String.raw `harcama\s+yap[ıi](?:lm[ıi][sş]t[ıi]r|ld[ıi])`, String.raw `[oö]deme\s+(?:yapt[ıi]n(?:[ıi]z)?|yap[ıi]ld[ıi]|ger[cç]ekle[sş]tirildi)`, String.raw `hesab[ıi]n[ıi]zdan${GAP}{0,80}?(?:g[oö]nderilmi[sş]tir|g[oö]nderildi|[cç]ekilmi[sş]tir|[cç]ekildi|tahsil\s+edildi)`, String.raw `(?:[cç]ekilmi[sş]tir|[cç]ekildi|tahsil\s+edildi)`, String.raw `(?:telah\s+)?(?:didebet|didebit|ditarik)`, String.raw `(?:berhasil|telah)\s+(?:ditransfer|dibayarkan|dibayar)\s+ke\s+(?!rekening\s+(?:anda|kamu)|akun\s+(?:anda|kamu))\p{L}+`, String.raw `(?:kamu|anda|saya)\s+(?:udah|sudah|telah)\s+(?:bayar|membayar|membeli|menarik|transfer|mentransfer)`, String.raw `tarik\s+tunai`, String.raw `(?:anda|kamu)\s+(?:telah\s+)?melakukan\s+(?:transfer|pembayaran|penarikan|pembelian|transaksi)`, String.raw `[dđ][aãạ]\s+thanh\s+to[aá]n\s+${NUM}`, String.raw `thanh\s+to[aá]n\s+th[aà]nh\s+c[oô]ng`, String.raw `تم\s+(?:تحويل|إرسال|ارسال)\s+مبلغ${GAP}{0,60}?(?:إلى|الى)\s+(?:الرقم|رقم)\s*\d${GAP}{0,60}?بنجاح`, String.raw `card\s+(?:no\.?\s*)?[xX*•]*\d{3,}\s+(?:txn|transaction)\s+${NUM}${GAP}{0,50}?\bat\b`, BOOKED_PAYEE_NOUN, String.raw `an?\s+${NUM}\s+(?:(?:debit|credit)\s+card\s+|card\s+|online\s+)?(?:transaction|purchase|charge)\s+(?:to|at|with)\s+(?!your\b)${GAP}{0,100}?\bexceeded\s+(?:your|the)\b`, String.raw `(?:du\s+hast|sie\s+haben)(?!${GAP}{0,80}?\b(?:an|zu)\s+(?:dich|dir|uns)\b)${GAP}{0,80}?(?:bezahlt|gezahlt|gesendet|überwiesen|abgehoben)`, String.raw `(?:kartenzahlung|bargeld(?:auszahlung|abhebung)|lastschrift)\s*(?::|über|von)?\s*${HEAD_NUM}`, String.raw `compra\s+con\s+tarjeta\s+[*xX•]*\d{4}\s+(?:de|por)\s+${NUM}${GAP}{0,80}?\baceptada`, String.raw `compra\s+(?:de|por)\s+${NUM}${GAP}{0,80}?${CARD_TAIL}${GAP}{0,40}?\baceptada`, String.raw `(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\b(?:betaald|overgemaakt|gepind)`, String.raw `(?:nouvelle\s+)?op[ée]ration\s*:?\s*-\s?${NUM}`, String.raw `(?:tutar[ıi]nda\s+)?i[sş]lem\s+yap[ıi]lm[ıi][sş]t[ıi]r`, String.raw `(?<=(?:^|\n)\s*)(?:покупка|оплата|списание|снятие(?:\s+наличных)?)\s+${HEAD_NUM}`, String.raw `(?:aap|ap)\s+ne(?:[^.;\n]|\.(?=\s?\d)){0,100}?\bbhej\s+di(?:ye|e|a)`, String.raw `تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?${NUM}(?:[^.;\n]|\.(?=\S)){0,40}?(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ|رقمك)|ل(?:ل)?رقم(?!ك))(?:[^.;\n]|\.(?=\S)){0,80}?بنجاح`, String.raw `(?<![^\n])\s*[£$€]\s?\d[\d,]*\.\d{2}\s+at(?:\s+[^\n]{0,60})?\s*(?=\n|$)`);
 const REFUND_WORDS_WORLD = String.raw `(?:zur[üu]ck)?erstatt\p{L}*|r[üu]ckerstattung|возврат\p{L}*|zwrot\p{L}*|επιστροφ\p{L}*|terugbetal\p{L}*`;
 const WORLD_CREDIT = wordsOf(REFUND_WORDS_WORLD, String.raw `(?:deposit|credit)s?\s+(?:of\s+|for\s+)?${NUM}${GAP}{0,80}?\b(?:was|has\s+been|were|have\s+been|has)\s+(?:made|posted|completed|processed|credited)`, String.raw `you(?:['’]ve|\s+have)?\s+(?:just\s+)?(?:successfully\s+)?received\s+${NUM}`, String.raw `payment\s+received\s+(?:for|of)\s+${NUM}`, String.raw `${NUM}${GAP}{0,30}?\b(?:has|have|was|were)\s+(?:been\s+)?(?:successfully\s+)?transferred\s+to\s+your\b`, String.raw `received\s+${NUM}${GAP}{0,40}?\b(?:in|into)\s+your\s+(?:[\p{L}&.-]+\s+){0,3}?(?:a\/?c|ac|acct|account)`, String.raw `(?:recibiste|te\s+lleg[oó]|voc[eê]\s+recebeu)`, String.raw `te\s+(?:envi[oó]|transfiri[oó]|deposit[oó]|abon[oó])`, String.raw `se\s+abon(?:aron|[oó]|ado)${GAP}{0,60}?\b(?:tu|su)\b`, String.raw `(?:dep[oó]sito|abono)\s+(?:de|por)\s+${NUM}`, String.raw `has\s+recibido|se\s+(?:acredit(?:aron|[oó])|abon(?:aron|[oó])|deposit(?:aron|[oó]))${GAP}{0,60}?\b(?:tu|su)\b`, String.raw `te\s+(?:acreditaron|depositaron|abonaron|transfirieron|enviaron)`, String.raw `dep[oó]sito\s+recibido|transferencia\s+recibida`, String.raw `voc[eê]\s+recebeu\s+(?:um\s+)?pix|foi\s+(?:creditad|depositad)[oa]|cr[eé]dito\s+em\s+conta`, String.raw `dep[oó]sito\s+(?:em\s+conta\s+)?(?:de|no\s+valor\s+de)\s+${NUM}`, String.raw `cr[eé]dito\s+de\s+(?:sal[aá]rio|proventos|benef[ií]cio|aposentadoria|pens[aã]o)\s+de\s+${NUM}`, String.raw `vous\s+avez\s+reçu`, String.raw `a\s+été\s+crédité`, String.raw `d[eé]p[oô]t\s+(?:de\s+\p{L}+\s+)?de\s+${NUM}${GAP}{0,60}?a\s+été\s+effectué`, String.raw `hai\s+ricevuto`, String.raw `è\s+stat[oa]\s+accreditat[oa]`, String.raw `u\s+heeft\s+ontvangen`, String.raw `is\s+bijgeschreven`, String.raw `(?:umepokea|imeingia|imewekwa|kimewekwa|umewekewa)`, String.raw `(?:gelmi[sş]tir|geldi|yat[ıi]r[ıi]lm[ıi][sş]t[ıi]r|yat[ıi]r[ıi]ld[ıi])`, String.raw `hesab[ıi]n[ıi]za${GAP}{0,80}?(?:g[oö]nderilmi[sş]tir|g[oö]nderildi)`, String.raw `(?:telah\s+)?(?:dikredit|dikreditkan)`, String.raw `(?:kamu|anda)\s+(?:menerima|telah\s+menerima)`, String.raw `transfer\s+masuk|(?:berhasil|telah)\s+ditransfer\s+ke\s+(?:rekening|akun)\s+(?:anda|kamu)`, String.raw `[dđ][aãạ]\s+nh[aậ]n\s+${NUM}|nh[aậ]n\s+[dđ][uư][oơợ]\S*\s+${NUM}`, String.raw `(?:wusool|wasool|mausool)\s+hu(?:ay|e|a)`, String.raw `تم\s+(?:استلام|استقبال)\s+مبلغ${GAP}{0,60}?بنجاح`, String.raw `(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\berhalten`, String.raw `(?:zahlungseingang|gutschrift|eingehende\s+(?:überweisung|zahlung))\s*(?::|über|von)?\s*${HEAD_NUM}`, String.raw `(?:eingehende\s+(?:überweisung|zahlung)|gutschrift)\s+(?:von|auf)${GAP}{0,60}?:\s*${HEAD_NUM}`, String.raw `abono\s+de\s+(?:n[óo]mina|pensi[óo]n|transferencia)\s+(?:de|por)\s+${NUM}`, String.raw `accredito\s+(?:di\s+)?${HEAD_NUM}`, String.raw `bijschrijving\s+(?:van\s+)?${HEAD_NUM}`, String.raw `(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\bontvangen`, String.raw `otrzyma[łl](?:e[śs]|a[śs])?\s+(?:przelew\p{L}*|wp[łl]at\p{L}*|p[łl]atno[śs][ćc]|pieni[ąa]dze)`, String.raw `wp[łl]yn[ąę][łl]\p{L}*\s+(?:przelew\p{L}*|wp[łl]at\p{L}*)`, String.raw `(?<=(?:^|\n)\s*)(?:зачисление|поступление|пополнение)\s+${HEAD_NUM}`, String.raw `перевод[^;\n]{0,80}?(?<!\p{L})зачислен[оа]?`, String.raw `تم\s+(?:إضافة|اضافة)\s+(?:مبلغ\s+)?${NUM}${GAP}{0,60}?(?:إلى|الى|في)\s+حساب`);
@@ -1419,6 +1434,10 @@ const WORLD_REQUEST = wordsOf(String.raw `(?:sent|made|created|received)\s+an?\s
 const WORLD_AUTHENTICATION = wordsOf(String.raw `c[oó]digo\s+(?:de\s+)?(?:verificaci[oó]n|seguridad|acceso|autorizaci[oó]n|confirmaci[oó]n|seguran[cç]a|verifica[cç][aã]o)`, String.raw `clave\s+(?:din[aá]mica|temporal)`, String.raw `(?:c[oó]digo|clave|senha|nip)\s+(?:para|de)\s+(?:retiro|saque|compra|pago|confirmar|autorizar|validar|confirmaci[oó]n|autoriza[cç][aã]o)`, String.raw `(?:o\s+)?c[oó]digo\s+\d{4,8}\s+confirma`, String.raw `kode\s+(?:otp|verifikasi|keamanan)|onay\s+kod\p{L}*|do[gğ]rulama\s+kod\p{L}*|[sş]ifre`, String.raw `kod\s+(?:sms|do\s+(?:potwierdzenia|autoryzacji)|autoryzacyjny|weryfikacyjny|jednorazowy)|has[łl]o\s+(?:sms|jednorazowe)`, String.raw `κωδικ[όο]ς?(?!\s+συναλλαγ)|κωδικ[όο]\p{L}*(?!\s+συναλλαγ)`, String.raw `код\s+(?:подтверждения|для|из\s+смс)|никому\s+не\s+(?:сообщайте|говорите|передавайте)|одноразов\p{L}*\s+парол\p{L}*`, String.raw `sicherheitscode|tan\s*:|pushtan|code\s+(?:de\s+)?(?:confirmation|validation)|codice\s+(?:otp|di\s+conferma|per\s+autorizzare)|il\s+codice\s+per|verificatiecode`);
 const WORLD_CONDITIONAL = new RegExp(String.raw `^(?:[^.;\n]{0,60}?[:,]\s*)?(?:if|unless|whether|in\s+case|suppose|imagine|si|wenn|falls|indien|caso|jika|kalau|apabila|eğer|agar|kya|je[śs]li|je[żz]eli|если|εάν|αν)(?![\p{L}\p{N}])`, 'iu');
 const WORLD_POSTED_ONLY = wordsOf(String.raw `(?:telah\s+)?berhasil|sukses|berjaya|exitos[oa]|com\s+sucesso|ba[sş]ar[ıi]yla|ba[sş]ar[ıi]l[ıi]`);
+const HEADING_DEBIT = wordsOf(BOOKED_HEADING_DEBIT, READER_DEBIT_WORLD);
+const HEADING_CREDIT = wordsOf(BOOKED_HEADING_CREDIT, READER_CREDIT_WORLD);
+const HEADING_CASH = wordsOf(BOOKED_HEADING_CASH);
+const HEADING_FLIP = new RegExp(String.raw `(?<![\p{L}\p{N}])(?:n[óo]mina|sal[áa]ri[oa]|salaire|stipendio|lohn|gehalt|wynagrodzeni\p{L}*|μισθοδοσ\p{L}*|μισθ[όο]ς|оплата\s+труда|зарплат\p{L}*|труда|payroll|salary|wages?|входящ\p{L}*|eingang|eingehend\p{L}*|bij:|creditad[oa]|zachisl\p{L}*|зачислен\p{L}*|πιστ[ώω]θηκε)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:de|da|van|von|od|от|από|by|from)\s+(?:[^\s.,;:]+\s+){1,4}?(?:en|na|sul|sur|op|auf|на|στον|into|to)\s+(?:(?:tu|su|sua|seu|tuo|votre|je|uw|ihr\p{L}*|your)\s+)?(?:cuenta|conta|conto|compte|rekening|konto|rachun\p{L}*|карт\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*|account|acc)(?![\p{L}\p{N}])`, 'iu');
 const WORLD_VOCAB = {
     posted: anyOf(POSTED, WORLD_DEBIT, WORLD_CREDIT, CJK_DEBIT, CJK_CREDIT, WORLD_POSTED_ONLY),
     credit: anyOf(CREDIT, WORLD_CREDIT, CJK_CREDIT),
@@ -1456,7 +1475,12 @@ const BASE_VOCAB = {
     authentication: AUTHENTICATION, conditional: NEVER,
 };
 const accountMovementDirection = (text, qualificationPrefix = '') => {
-    const paidIntoOwnAccount = /\b(?:has\s+been|have\s+been|was|were)\s+paid\s+into\s+your\s+(?:[\p{L}-]+\s+){0,3}?(?:account|acct|a\/?c)\b/iu.exec(text);
+    if (/(?:^|[:.]\s*)(?:your\s+)?(?:salary|wages?|pension)\s+(?:[\p{L}]{1,3}\s?)?[$€£₹]?\s?\d[\d.,]*\s+(?:was\s+|has\s+been\s+)?paid\s+into\s+(?:your\s+)?(?:acc(?:oun)?t|acc|a\/?c)\.?\s*(?:no\.?\s*)?[*xX•.]{2,}\s?\d{2,6}\b(?=\s*\.?\s*(?:$|(?:avail(?:able)?|avl|bal(?:ance)?)\b))/iu.test(text) &&
+        !/\b(?:debited|charged|deducted|withdrawn|you\s+(?:have\s+)?(?:paid|sent)|from\s+(?:your\s+)?(?:\w+\s+)?(?:acc(?:oun)?t|acc|a\/?c)|for\s+(?:employee\s+)?[a-z]+(?:\s+[a-z]+)?\s*[.,]?\s*$|employees?|payroll|business)\b/iu.test(text))
+        return 'credit';
+    if (/\bpaid\s+into\s+(?:acc(?:oun)?t|acc|acct|a\/?c)\b/iu.test(text))
+        return 'unknown';
+    const paidIntoOwnAccount = /\b(?:has\s+been|have\s+been|was|were)\s+paid\s+into\s+your\s+(?:[\p{L}-]+\s+){0,3}?(?:account|acct|acc|a\/?c)\b/iu.exec(text);
     const ownTransferDeposited = /\byour\s+interac\s+e[ -]?transfer\s+of\b(?:[^;!?\n]|\.(?=\d)){0,120}?\bto\s+(?:[^;!?\n]|\.(?=\d)){1,80}?\b(?:was|has\s+been)\s+deposited\b(?=\s*(?:[.,;!?]|$)|\s+(?:on|into|in|at|by|and)\b)/iu.exec(text);
     const paidToUnownedAccount = /\bpaid\b(?:[^;!?\n]|\.(?=\d)){0,60}?\b(?:to|into)\s+(?!your\b)(?:[\p{L}-]+\s+){0,3}?(?:account|acct|a\/?c)\b/iu.exec(text);
     if (!paidIntoOwnAccount && !ownTransferDeposited && !paidToUnownedAccount)
@@ -1599,6 +1623,25 @@ const moneyDirection = (text, debitTerms = [], creditTerms = [], vocab = BASE_VO
         return 'unknown';
     return credit ? 'credit' : 'debit';
 };
+exports.PACK_UNSETTLED_WORDING = /(?<![\p{L}\p{N}])(?:zur[üu]ckgebucht|r[üu]cklastschrift\p{L}*|widerspro\p{L}*|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|terminiert|f[äa]llig\s+am|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|tan\s*:|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt\s+(?:afgeschreven|bijgeschreven|ge\p{L}*)|er\s+wordt|klik\s+hier|impay[ée]e?s?|rejet[ée]e?s?|rembours[ée]e?s?|contest[ée]e?s?|stornat[oa]|rimborsat[oa]|in\s+lavorazione|sospes[oa]|en\s+tr[áa]mite|devuelt[oa]s?|en\s+\d+\s+(?:plazos|cuotas|meses)|zwr[óo]con\p{L}*|возвращ\p{L}*|отмен\p{L}*|erwartet|geplatzt|mangels\s+deckung|eingeplant|bitte\s+best[äa]tigen|teruggedraaid|staat\s+klaar|in\s+afwachting|retourn[ée]e?s?|non\s+honor[ée]e?s?|[àa]\s+valider|respint[oa]|programmat[oa]|in\s+corso|da\s+confermare|retrocedid[oa]|cofni[ęe]t\p{L}*|wstrzyman\p{L}*|запланирован\p{L}*|επιστρ[άα]φηκε|fraccion\p{L}*|domani|demain|morgen|ma[ñn]ana|amanh[ãa]|jutro|αύριο|завтра|sar[àa]\s+\p{L}+|sera\s+\p{L}+|ser[áa]\s+\p{L}+|se\s+(?:efectuar|cargar|realizar|debitar|abonar)[áa]|nast[ąa]pi|zostanie|θα\s+\p{L}+|будет\s+\p{L}+|wird\s+\p{L}+|zal\s+\p{L}+|prossim\p{L}*|prochain\p{L}*|n[äa]chst\p{L}*|pr[óo]xim\p{L}*|plafond\p{L}*|(?:l[íi]mite|limit|limiet|όριο|лимит)\p{L}*[^.\n]{0,40}?(?:atteint|alcanzad\p{L}*|actualizad\p{L}*|modificad\p{L}*|alterad\p{L}*|atingid\p{L}*|erreicht|überschritten|geändert|bereikt|gewijzigd|osiągni\p{L}*|zmienion\p{L}*|раздел\p{L}*|превышен\p{L}*|изменен\p{L}*|ξεπεράστηκε|άλλαξε)|plazos?|cuotas|prestaç(?:ões|ão)|parcel\p{L}*|termijn\p{L}*|rat[ayę]|raten\p{L}*|en\s+\d+\s+fois|δόσ\p{L}*|рассрочк\p{L}*|rateizz\p{L}*|a\s+rate)(?![\p{L}\p{N}])/iu;
+exports.PACK_BOOKED_HEADING = /(?:^|[:.;\n])\s*(?:compra|pago|cargo|adeudo|retirada|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld\p{L}*|geldopname|p[łl]atno[śs][ćc]|wyp[łl]ata|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие|addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|r[üu]cklastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie|χρ[έε]ωση|списание|ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico|virement|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie|wp[łl]yw|przelew|π[ίι]στωση|κατ[άα]θεση|зачисление|поступление|перевод|er\s+(?:is|wordt))(?![\p{L}\p{N}])(?=[^.;\n]{0,60}\d)/iu;
+const hasPackUnsettledWording = (source) => exports.PACK_BOOKED_HEADING.test(source) && exports.PACK_UNSETTLED_WORDING.test(source);
+exports.hasPackUnsettledWording = hasPackUnsettledWording;
+const PAYER_INTO_READER_ACCOUNT = new RegExp(String.raw `(?<![\p{L}\p{N}])(?:de|da|van|von|od|от|από)\s+(?![\p{N}€$£₽₸₺]|(?:eur|usd|gbp|pln|try|kzt|rub|chf|brl|mxn)(?![\p{L}])|(?:carta|carte|tarjeta|cart[ãa]o|karte|kart\p{L}*|карт\p{L}*|κ[άα]ρτ\p{L}*|cuenta|conto|conta|compte|konto|rekening|rachun\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*)\s*[*xX•]+\s?\d)(?:[^\s.,;:]+\.?\s+){1,4}?(?:en|na|sul|sur|op|auf|на|στον)\s+(?:(?:tu|su|sua|seu|tuo|votre|je|uw|ihr\p{L}*)\s+)?(?:cuenta|conta|conto|compte|rekening|konto|rachun\p{L}*|карт\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*)(?![\p{L}\p{N}])`, 'iu');
+const EXPLICIT_PACK_DEBIT = /(?<![\p{L}\p{N}])(?:cargad[oa]|cargo|adeud\p{L}*|domicili\p{L}*|recibo|debitad[oa]|abgebucht|belastet|lastschrift|afgeschreven|incasso|addebit\p{L}*|списан\p{L}*|χρε[ώω]θ\p{L}*|pr[ée]lev\p{L}*|d[ée]bit[ée]e?|obci[ąa][żz]\p{L}*)(?![\p{L}\p{N}])/iu;
+const paysIntoReaderAccount = (source) => PAYER_INTO_READER_ACCOUNT.test(source) && !EXPLICIT_PACK_DEBIT.test(source);
+exports.paysIntoReaderAccount = paysIntoReaderAccount;
+const headingDirection = (text, source) => {
+    const debit = HEADING_DEBIT.test(text);
+    const credit = HEADING_CREDIT.test(text);
+    if (debit === credit)
+        return 'unknown';
+    if (debit && (HEADING_FLIP.test(source) || WORLD_VOCAB.credit.test(text)))
+        return 'unknown';
+    if (credit && WORLD_VOCAB.debit.test(text))
+        return 'unknown';
+    return debit ? 'debit' : 'credit';
+};
 const inspectMarketAlert = (source, market, context = {}) => {
     const pack = (0, alert_market_packs_1.alertMarketPack)(market);
     const vocab = context.world ? WORLD_VOCAB : BASE_VOCAB;
@@ -1613,7 +1656,10 @@ const inspectMarketAlert = (source, market, context = {}) => {
     const semanticText = semanticClause(text, primarySpan);
     const semanticDraft = (0, alert_draft_1.inspectAlertDraft)(semanticText, draftContext);
     const classificationText = semanticText.replace(/\s+/gu, ' ');
-    const initialStatus = postingStatus(classificationText, pack.postedTerms, pack.failedTerms, pack.futureTerms, vocab);
+    const ordinaryStatus = postingStatus(classificationText, pack.postedTerms, pack.failedTerms, pack.futureTerms, vocab);
+    const headingOnly = vocab === WORLD_VOCAB && ordinaryStatus === 'unknown' &&
+        (HEADING_DEBIT.test(classificationText) || HEADING_CREDIT.test(classificationText));
+    const initialStatus = headingOnly ? 'posted' : ordinaryStatus;
     const rail = findTerm(classificationText, pack.rails);
     const transfer = findTerm(classificationText, pack.transferTerms);
     const utility = findTerm(classificationText, pack.utilityTerms);
@@ -1634,6 +1680,9 @@ const inspectMarketAlert = (source, market, context = {}) => {
         : challenged ? 'unknown' : initialStatus;
     const institution = (0, alert_institution_grammars_1.inspectAlertInstitutionGrammar)(draft.normalizedText, market, context.sender);
     let family = 'unknown';
+    const headingFamily = !headingOnly ? null
+        : HEADING_CASH.test(classificationText) ? 'cash-withdrawal'
+            : HEADING_CREDIT.test(classificationText) ? 'transfer' : HEADING_DEBIT.test(classificationText) ? 'purchase' : null;
     if (vocab.authentication.test(classificationText))
         family = 'authentication';
     else if (status === 'informational' && STATEMENT.test(classificationText))
@@ -1660,6 +1709,8 @@ const inspectMarketAlert = (source, market, context = {}) => {
         family = 'transfer';
     else if (vocab.purchase.test(classificationText) || findTerm(classificationText, pack.purchaseTerms ?? []))
         family = 'purchase';
+    if (family === 'unknown' && headingFamily)
+        family = headingFamily;
     const reasons = [
         ...semanticDraft.reasons,
         ...draft.reasons.filter((reason) => reason === 'input-too-long' || reason === 'too-many-money-candidates'),
@@ -1683,9 +1734,10 @@ const inspectMarketAlert = (source, market, context = {}) => {
         decision,
         status,
         family,
-        direction: status === 'posted'
-            ? moneyDirection(classificationText, pack.debitTerms, pack.creditTerms, vocab)
-            : 'none',
+        direction: status !== 'posted' ? 'none'
+            : headingOnly ? headingDirection(classificationText, source)
+                : moneyDirection(classificationText, pack.debitTerms, pack.creditTerms, vocab),
+        headingOnly: headingOnly && status === 'posted',
         rail,
         moneyRoles,
         primaryCandidateIndex,
@@ -2374,7 +2426,7 @@ function malformedLocalMoneyTokens(text, currencyAliases) {
 "best-effort-autopost":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.appendBestEffortUndo = exports.tombstonesForRemoved = exports.bestEffortUndoKeys = exports.bestEffortCardPaymentObservationKey = exports.bestEffortObservationKey = exports.BEST_EFFORT_UNDO_CAP = exports.refusedOnlyByShopOrPromoWording = exports.hasNonCompletedWording = exports.recordCorroboratesDebit = exports.eventCorroboratesDebit = exports.isUnaccountedDebit = exports.namesReaderInstrument = exports.namesOwnDebitInstrument = exports.namesOwnInstrumentTail = exports.isRegisteredAlertSender = exports.isAbsentAlertSender = exports.isUnverifiedAlertSender = exports.hasLinkFromUnregisteredSender = exports.isSafeCardRepaymentReviewSource = exports.isNotAutoPostableMoney = exports.sharedSymbolCurrencyForCountry = void 0;
+exports.appendBestEffortUndo = exports.tombstonesForRemoved = exports.bestEffortUndoKeys = exports.bestEffortCardPaymentObservationKey = exports.bestEffortObservationKey = exports.BEST_EFFORT_UNDO_CAP = exports.refusedOnlyByShopOrPromoWording = exports.hasNonCompletedWording = exports.isGloballyVetoedMoneyWording = exports.isLimitChangeNotice = exports.recordCorroboratesDebit = exports.eventCorroboratesDebit = exports.isUnaccountedDebit = exports.namesReaderInstrument = exports.namesOwnDebitInstrument = exports.namesOwnInstrumentTail = exports.isRegisteredAlertSender = exports.isAbsentAlertSender = exports.isUnverifiedAlertSender = exports.hasLinkFromUnregisteredSender = exports.isSafeCardRepaymentReviewSource = exports.isNotAutoPostableMoney = exports.sharedSymbolCurrencyForCountry = exports.isUnforgeableSmsSender = exports.isCheckingMarker = exports.ADD_FIRST_CHECK_AFTER = void 0;
 exports.decideBestEffortAutoPost = decideBestEffortAutoPost;
 exports.setBestEffortAutoPostEnabled = setBestEffortAutoPostEnabled;
 exports.bestEffortAutoPostEnabled = bestEffortAutoPostEnabled;
@@ -2383,6 +2435,14 @@ const capture_source_identity_1 = require("@/lib/capture-source-identity");
 const fx_rates_1 = require("@/lib/fx-rates");
 const sms_parser_1 = require("@/lib/sms-parser");
 const principal_posting_guards_1 = require("@/lib/principal-posting-guards");
+const alert_semantics_1 = require("@/lib/alert-semantics");
+exports.ADD_FIRST_CHECK_AFTER = true;
+const isCheckingMarker = (marker) => typeof marker?.format === 'string' && marker.format.startsWith('checking:');
+exports.isCheckingMarker = isCheckingMarker;
+const REGISTERED_SENDER_ID_MARKETS = new Set(['AE', 'SA', 'IN', 'SG', 'QA', 'KW', 'BH', 'OM']);
+const isUnforgeableSmsSender = (sender, market) => typeof sender === 'string' && /[A-Za-z]/.test(sender) && registeredAlphaSender(sender) &&
+    !!market && REGISTERED_SENDER_ID_MARKETS.has(market.toUpperCase());
+exports.isUnforgeableSmsSender = isUnforgeableSmsSender;
 const SHARED_SYMBOL_COUNTRY_CURRENCY = {
     US: 'USD', PR: 'USD', GU: 'USD', VI: 'USD', AS: 'USD', MP: 'USD', EC: 'USD', SV: 'USD',
     CA: 'CAD', AU: 'AUD', NZ: 'NZD', SG: 'SGD', HK: 'HKD', MX: 'MXN', AR: 'ARS', CL: 'CLP', CO: 'COP',
@@ -2532,10 +2592,13 @@ exports.isRegisteredAlertSender = isRegisteredAlertSender;
 const OWN_INSTRUMENT_TAIL = /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
 const OWN_AC_ABBREVIATION_TAIL = /(?<![\p{L}\p{N}])AC\b\.?\s?:?\s?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|\d{0,6}[*xX•·…]+\s?-?\d{2,6})(?![\d#])/gu;
 const OWN_INSTRUMENT_TAIL_ALL = new RegExp(OWN_INSTRUMENT_TAIL.source, 'giu');
-const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من|(?<![\p{L}\p{N}])(?:von|vom|de|du|des|da|dal|dalla|del|desde|van|od|ze|от|со|с|από|απο)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:(?:the|a|an|la|el|le|les|l['’]|der|die|dem|das|het|il|lo|o|ihrem|ihres|einem|einer)[ \t]*)?$/iu;
+const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من|(?<![\p{L}\p{N}])(?:von|vom|de|du|des|da|dal|dalla|del|desde|van|od|z|ze|от|со|с|από|απο)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:(?:the|a|an|la|el|le|les|l['’]|der|die|dem|das|het|il|lo|o|ihrem|ihres|einem|einer)[ \t]*)?$/iu;
+const PAYER_CLAUSE_BEFORE = /(?:\bfrom|\bsender|(?<![\p{L}\p{N}])(?:von|vom|van|de|da|od|z|ze|от|από|auftraggeber|absender|ordenante|remitente|nadawca|ordinante|[ée]metteur|opdrachtgever)(?![\p{L}\p{N}]))[ \t:]+[^\n]{1,60}?[.;,(]\s*[(]?\s*$/iu;
+const PAYER_NAME_BEFORE = /(?:\bfrom|(?<![\p{L}\p{N}])(?:von|vom|van|de|da|od|z|ze|от|από))[ \t]+[^.;:\n]{1,40},[ \t]*$/iu;
 const OWNER_BEFORE = /(?:\b(?:your|to|in|into|on|with|using)|(?<!\p{L})(?:الى|إلى|الي|في|على)|(?<![\p{L}\p{N}])(?:tu|tua|tuo|votre|ton|ta|ihr\p{L}*|dein\p{L}*|uw|jouw|seu|sua|su|twoj\p{L}*|twoi\p{L}*|ваш\p{L}*|тво\p{L}*|σας|σου)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:[^\s.,;:!?'’]+[ \t]+){0,2}$/iu;
 const OWNER_YOUR_BEFORE = /\byour[ \t]+(?:[^\s.,;:!?'’]+[ \t]+){0,3}$/iu;
 const CLAUSE_START_BEFORE = /(?:^|[\n.,;:!?(])[ \t]*(?:dear[ \t]+(?:customer|client|member)[ \t]*,?[ \t]*)?$/iu;
+const CREDIT_DESTINATION_BEFORE = /(?<![\p{L}\p{N}])(?:sul|sulla|nel|sur|auf|aufs|op|naar|na|no|em|en|στον|στο|на|w|uznanie|π[ίι]στωση|accredito|gutschrift|bijschrijving|ingreso|abono|zachislenie|зачисление)[ \t]*:?[ \t]*$/iu;
 const OWN_FIELD_TAIL = /(?:^|\n)[ \t]*(?:to|الى|إلى|الي|حساب)[ \t]*:[ \t]*[*xX•·]*\d{3,4}(?![\d#])/iu;
 const YOUR_INSTRUMENT_EARLIER = /\byour[ \t]+(?:[\p{L}]+[ \t]+){0,2}(?:card|account|a\/c|acct)\b/iu;
 const DEBIT_ORIGIN_BEFORE = /\bfrom[ \t]+(?:[^\s.,;:!?]+[ \t]+){0,2}$/iu;
@@ -2550,7 +2613,13 @@ const ownInstrumentTailIn = (text, direction) => {
         const near = before.slice(-48);
         if (credit && PAYER_BEFORE.test(near))
             continue;
+        if (credit && PAYER_NAME_BEFORE.test(near))
+            continue;
+        const payerClause = credit && PAYER_CLAUSE_BEFORE.test(before.slice(-96)) && !OWNER_BEFORE.test(near) && !OWNER_YOUR_BEFORE.test(near);
+        if (payerClause)
+            continue;
         if (OWNER_BEFORE.test(near) || OWNER_YOUR_BEFORE.test(near) || CLAUSE_START_BEFORE.test(before) || (!credit && DEBIT_ORIGIN_BEFORE.test(near)) ||
+            (credit && CREDIT_DESTINATION_BEFORE.test(near) && /[*xX•·…]|\.{2}/u.test(match[0])) ||
             YOUR_INSTRUMENT_EARLIER.test(before))
             return true;
     }
@@ -2610,7 +2679,10 @@ const isUnaccountedDebit = (source, sender, readLast4, corroborated) => {
     return !(debitTails(source).some((tail) => tail.payee) || corroborated());
 };
 exports.isUnaccountedDebit = isUnaccountedDebit;
-const eventCorroboratesDebit = (source, event) => event.merchant.evidence !== 'missing' || event.transactionDate.evidence === 'explicit' ||
+const PAYEE_WORD_BEFORE = /(?:^|[^\p{L}\p{N}])(?:à|par|door|do)\s+$/u;
+const corroboratingMerchant = (source, event) => event.merchant.evidence !== 'missing' &&
+    !event.merchant.spans.some((span) => PAYEE_WORD_BEFORE.test(source.slice(Math.max(0, span.start - 8), span.start)));
+const eventCorroboratesDebit = (source, event) => corroboratingMerchant(source, event) || event.transactionDate.evidence === 'explicit' ||
     event.balance.evidence === 'explicit' || event.creditLimit.evidence === 'explicit' ||
     event.observations.length > 1 || hasIssuerReference(source);
 exports.eventCorroboratesDebit = eventCorroboratesDebit;
@@ -2637,9 +2709,30 @@ const PROMO_AND_SHOP_WORDING = [
     /\bwill\s+be\s+(?:added|delivered|shipped|dispatched)\b|\btrack\s+your\s+(?:order|parcel|package|shipment)\b|\border\s+(?:update|confirmed)\b/iu,
 ];
 const REFUND_AVAILABLE = /\brefund\b[^\n]{0,30}?\b(?:is|are)\s+(?:now\s+)?(?:available|ready)\b/iu;
+const MISTAKEN_CREDIT_LURE = {
+    test: (source) => CONFIRM_RECEIPT_FEE.test(source) ||
+        (SENT_BY_MISTAKE.test(source) && SEND_IT_BACK.test(source)),
+};
+const SENT_BY_MISTAKE = /(?<![\p{L}\p{N}])(?:por\s+error|por\s+equivocaci[óo]n|irrt[üu]mlich\p{L}*|versehentlich|per\s+errore|par\s+erreur|por\s+engano|per\s+ongeluk|omy[łl]k\p{L}*|κατ[άα]\s+λ[άα]θος|по\s+ошибке)(?![\p{L}\p{N}])/iu;
+const SEND_IT_BACK = /(?<![\p{L}\p{N}])(?:devu[ée]lv\p{L}*|devolv\p{L}*|devolva|restitu\p{L}*|zur[üu]ck\p{L}*|odes[łl]a\p{L}*|zwr[óo][ćc]\p{L}*|επιστρ[έε]ψ\p{L}*|верн\p{L}*|renvoy\p{L}*|terug\p{L}*)(?![\p{L}\p{N}])/iu;
+const CONFIRM_RECEIPT_FEE = /\bconfirm\s+(?:the\s+)?receipt\b[^.\n]{0,60}?\b(?:fee|send(?:ing)?|pay(?:ing)?)\b/iu;
+const ALERT_CODE_CHALLENGE = /(?<![\p{L}\p{N}])(?:(?:mobile|sms|push|photo|chip)tan|(?:ihre|deine|your)\s+tan|tan(?=\s*(?::|lautet))|(?:your|the)\s+(?:(?:verification|security|confirmation|one[-\s]?time|otp)\s+)?code(?=\s+is\b)|clave(?:\s+(?:de\s+)?(?:confirmaci[óo]n|seguridad|verificaci[óo]n|acceso|din[áa]mica|sms|otp))?|c[óo]digo\s+(?:de\s+)?(?:confirma[cç][ãa]o|confirmaci[óo]n|seguridad|seguran[çc]a|verificaci[óo]n|verifica[çc][ãa]o|autentica[çc][ãa]o|autenticaci[óo]n|acceso|acesso|sms|otp)|verificatiecode|bevestigingscode|has[łl]o(?:\s+(?:sms|jednorazowe))?|kod\s+(?:weryfikacyjny|potwierdzaj\p{L}*|sms|jednorazowy)|codice\s+(?:di\s+)?(?:conferma|sicurezza|verifica|otp)|κωδικ[όο]ς?\s+(?:επιβεβαίωσης|ασφαλείας|μιας\s+χρήσης)|код\s+(?:подтвержд\p{L}*|из\s+смс|для\s+(?:входа|оплаты|подтвержд\p{L}*)))\s*(?::|lautet|ist|es|is|é|est|è|wynosi|είναι|-)?\s*(?:is\s+)?\d{4,8}(?!\d|[.,]\d)/iu;
+const INSTALMENT_WORDING = /\bspread\s+the\s+cost\b|\b(?:pay|split|spread|convert|turn|break)\b[^.\n]{0,40}?\binstal(?:l)?ments?\b|\binstal(?:l)?ment\s+plan\b|(?<![\p{L}\p{N}])(?:a\s+plazos|en\s+\d+\s+(?:plazos|cuotas|meses)|meses\s+sin\s+intereses|presta[çc](?:ões|ão|oes)|parcel(?:as|ado|e)\s+(?:sem|em)|termijnen|na\s+raty|rozł[óo]ż|en\s+\d+\s+fois|δόσεις|δόσεων|рассрочк\p{L}*|in\s+\d+\s+rate|a\s+rate\s+(?:mensili|senza))(?![\p{L}\p{N}])/iu;
+const LIMIT_WORDING = /\b(?:daily|monthly|spending|withdrawal|purchase|card|credit)\s+limit\b[^.\n]{0,40}?\b(?:reached|exceeded|changed|updated|increased|decreased)\b|\blimit\s+(?:of\s+)?\S{0,4}\s?\d[\d.,]*\s+(?:reached|exceeded)\b|(?<![\p{L}\p{N}])(?:plafond\p{L}*|l[íi]mite\s+(?:de\s+)?\S{0,4}\s?\d[\d.,]*\s*\S{0,4}\s+(?:actualizad|alcanzad|superad|modificad)\p{L}*|limiet\p{L}*|limit\s+(?:erreicht|überschritten|geändert)|(?:تعديل|تغيير|رفع|تخفيض|تجاوز|زيادة)\s+(?:ال)?حد)(?![\p{L}\p{N}])/iu;
+const MONEY_FIGURE = /(?:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])|[$€£₹₽₸₺¥]|(?<![\p{L}])(?:Rs|SR|KD|BD|RO|QR|R|zł|TL|руб)\.?)\s?\d[\d.,]*|\d[\d.,]*\s?(?:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])|[$€£₹₽₸₺¥]|zł|TL|руб|ريال|درهم|دينار|جنيه|د\.[كبإا]|ر\.[قعس]|ج\.م)/u;
+const mainEventSentence = (source) => source.split(/(?<=[.!?؟。])\s+|\n+/u).find((sentence) => MONEY_FIGURE.test(sentence)) ?? source;
+const INSTALMENT_OFFER = { test: (source) => INSTALMENT_WORDING.test(mainEventSentence(source)) };
+const LIMIT_NOTICE = { test: (source) => LIMIT_WORDING.test(mainEventSentence(source)) };
+const isLimitChangeNotice = (source) => LIMIT_NOTICE.test(source);
+exports.isLimitChangeNotice = isLimitChangeNotice;
+const ACCEPT_TO_RECEIVE = /\b(?:accept|claim)\s+(?:it|this|the\s+(?:payment|money|transfer))\b|\btap\s+to\s+accept\b/iu;
+const isGloballyVetoedMoneyWording = (source) => MISTAKEN_CREDIT_LURE.test(source) || ALERT_CODE_CHALLENGE.test(source) || INSTALMENT_OFFER.test(source) ||
+    LIMIT_NOTICE.test(source) || ACCEPT_TO_RECEIVE.test(source);
+exports.isGloballyVetoedMoneyWording = isGloballyVetoedMoneyWording;
 const hardNonCompletedWording = (source, market) => (0, principal_posting_guards_1.isUnpostedCardBalanceClaim)(source) || (0, sms_parser_1.nonPostingReason)(source) !== null || NON_COMPLETED_WORDING.some((pattern) => pattern.test(source)) ||
     (!!market && LATAM_MARKETS.has(market) && LATAM_NON_COMPLETED_WORDING.some((pattern) => pattern.test(source))) ||
-    TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source));
+    TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source)) || (0, alert_semantics_1.hasPackUnsettledWording)(source) || MISTAKEN_CREDIT_LURE.test(source) || ALERT_CODE_CHALLENGE.test(source) || INSTALMENT_OFFER.test(source) || LIMIT_NOTICE.test(source) ||
+    ACCEPT_TO_RECEIVE.test(source);
 const softNonCompletedWording = (source, ownCompleted) => {
     const masked = maskMerchantDescriptors(source);
     if (PROMO_AND_SHOP_WORDING.some((pattern) => pattern.test(masked)))
@@ -2715,6 +2808,7 @@ const directionMatchesFamily = (event) => {
 const SENT_TO_ACCOUNT_REFERENCE = /\bsent\s+to\s+(?:your\s+)?(?:[A-Za-z][A-Za-z&]{1,2}\s+){0,3}(?:a\/c|acc(?:oun)?t)\.?\s*(?:no\.?\s*)?[*xX•·]+\d{2,6}\b/iu;
 const FROM_YOUR_ORIGIN = /\bfrom\s+your\b/iu;
 const PAYEE_RECEIVED_YOUR_TRANSFER = /\b(?:has|have)\s+(?:now\s+)?received\s+your\s+(?:\w+\s+){0,2}(?:transfer|payment|money|remittance)\b/iu;
+const READER_AS_DESTINATION = /(?<![\p{L}\p{N}])(?:an\s+(?:dich|dir|sie|ihnen|euch)|aan\s+(?:jou|je|u|jullie)|à\s+(?:vous|toi)|a\s+(?:ti|te|usted|ustedes|vos)|dla\s+ciebie|вам|тебе)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:an|auf)\s+(?:ihr\p{L}*|dein\p{L}*)\s+(?:konto|iban)|aan\s+(?:uw|je|jouw|jullie)\s+rekening|à\s+(?:votre|ton)\s+compte|a\s+(?:su|tu)\s+cuenta|na\s+(?:tw[óo]j|tw\p{L}*)\s+rachun\p{L}*)(?![\p{L}\p{N}])/iu;
 const inboundSentToOwnAccount = (source) => SENT_TO_ACCOUNT_REFERENCE.test(source) && !FROM_YOUR_ORIGIN.test(source);
 const validMoney = (money) => {
     if (!money || typeof money.currency !== 'string' || !/^[A-Z]{3}$/.test(money.currency))
@@ -2806,6 +2900,29 @@ const hasCompetingAmounts = (event, principal, ledgerCurrency) => {
     return principals !== 1;
 };
 const LAUNCH_ROUTE = (market) => !!market && LAUNCH_MARKETS.has(market);
+const PROVEN_BY_BALANCE = new Set(['posting-status-unresolved', 'direction-unresolved', 'amount-role-unresolved']);
+const provenPrincipal = (event, proof) => {
+    const exponent = (0, currency_metadata_1.currencyMinorUnits)(proof.currency);
+    if (exponent === null || !/^[1-9]\d{0,15}$/u.test(proof.amountMinor))
+        return 'currency-unclear';
+    const seen = event.observations.some((observation) => [observation.field.value, ...observation.field.alternatives]
+        .some((money) => !!money && money.currency === proof.currency && money.exponent === exponent &&
+        money.minorUnits.replace(/^-/u, '') === proof.amountMinor));
+    return seen ? { currency: proof.currency, minorUnits: proof.amountMinor, exponent } : 'amount-unclear';
+};
+const hasUnprovenFigures = (event, principal) => {
+    const figures = new Set();
+    for (const observation of event.observations) {
+        if (observation.field.issues.includes('aggregate-money-field'))
+            continue;
+        const value = observation.field.value ?? observation.field.alternatives[0] ?? null;
+        if (!value)
+            continue;
+        figures.add(`${value.currency}:${value.minorUnits.replace(/^-/u, '')}`);
+    }
+    figures.delete(`${principal.currency}:${principal.minorUnits}`);
+    return figures.size > 1;
+};
 const senderlessOwnAlertLink = (source, sender) => (sender === undefined || sender.trim() === '') && COMPLETED_MOVEMENT.test(source) &&
     ownInstrumentTailIn(source) && !(0, principal_posting_guards_1.hasLinkCallToAction)(source);
 function decideBestEffortAutoPost(input) {
@@ -2816,9 +2933,18 @@ function decideBestEffortAutoPost(input) {
     if (LAUNCH_ROUTE(input.routedMarket) || LAUNCH_ROUTE(input.launchSenderMarket ?? null)) {
         return review('launch-market');
     }
-    if (!event || event.version !== 1 || event.decision !== 'review' || event.status !== 'posted') {
+    const settlement = input.settlement ?? null;
+    const checking = settlement?.basis === 'checking' ? settlement : null;
+    if (checking && (!exports.ADD_FIRST_CHECK_AFTER || typeof input.sender !== 'string' || (0, exports.isAbsentAlertSender)(input.sender) ||
+        (0, exports.isUnverifiedAlertSender)(input.sender) || !/[A-Za-z]/.test(input.sender) || !registeredAlphaSender(input.sender)))
+        return review('unverified-sender');
+    const proof = checking ? null : settlement;
+    if (!event || event.version !== 1 || event.decision !== 'review' ||
+        (event.status !== 'posted' && !(settlement && event.status === 'unknown'))) {
         return review('not-posted');
     }
+    if (event.issues.includes('booked-heading-only') && !settlement)
+        return review('heading-only');
     if (typeof input.source !== 'string' || (0, exports.hasNonCompletedWording)(input.source, latamScope(input), input.sender) ||
         (0, exports.isNotAutoPostableMoney)(input.source)) {
         return review('non-posting-wording');
@@ -2826,26 +2952,40 @@ function decideBestEffortAutoPost(input) {
     if ((0, exports.hasLinkFromUnregisteredSender)(input.source, input.sender) && !senderlessOwnAlertLink(input.source, input.sender)) {
         return review('non-posting-wording');
     }
-    if (unverifiedMoneyClaim(input.source, event, input.sender, input.exactTemplate === true))
+    if (proof && event.direction !== 'unknown' && event.direction !== proof.direction)
+        return review('direction-unclear');
+    if (checking && event.direction !== checking.direction)
+        return review('direction-unclear');
+    const judged = proof ? { ...event, direction: proof.direction } : event;
+    const continued = proof?.twoSided === true && typeof input.sender === 'string' && (0, exports.isAbsentAlertSender)(input.sender);
+    if (!continued && unverifiedMoneyClaim(input.source, judged, input.sender, input.exactTemplate === true))
         return review('unverified-sender');
-    if (!POSTABLE_FAMILIES.has(event.family) || OWN_CARD_PAYMENT.test(input.source))
+    if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown' && proof.direction === 'debit')) ||
+        OWN_CARD_PAYMENT.test(input.source)) {
         return review('unsupported-family');
-    if (!directionMatchesFamily(event))
+    }
+    if (!(proof && event.family === 'unknown') && !directionMatchesFamily(judged))
         return review('direction-unclear');
-    if (event.direction === 'debit' && inboundSentToOwnAccount(input.source))
+    if (judged.direction === 'debit' && inboundSentToOwnAccount(input.source))
         return review('direction-unclear');
-    if (event.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source))
+    if (judged.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source))
         return review('direction-unclear');
-    if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue))) {
+    if (judged.direction === 'debit' && (READER_AS_DESTINATION.test(input.source) || (0, alert_semantics_1.paysIntoReaderAccount)(input.source))) {
+        return review('direction-unclear');
+    }
+    if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue) && !(proof && PROVEN_BY_BALANCE.has(issue)) &&
+        !(checking && issue === 'posting-status-unresolved'))) {
         return review(event.issues.some((issue) => issue.startsWith('direction')) ? 'direction-unclear' : 'not-posted');
     }
-    const principal = resolvePrincipalMoney(input.source, event, input.country, input.routedMarket);
+    const principal = proof ? provenPrincipal(event, proof) : resolvePrincipalMoney(input.source, event, input.country, input.routedMarket);
     if (typeof principal === 'string')
         return review(principal);
     if (amountShapeConflict(input.source, event, principal))
         return review('amount-unclear');
-    if (hasCompetingAmounts(event, principal, input.ledgerCurrency))
+    if (proof ? hasUnprovenFigures(event, principal) : hasCompetingAmounts(event, principal, input.ledgerCurrency))
         return review('competing-amounts');
+    if (checking && (principal.currency !== checking.currency || principal.minorUnits !== checking.amountMinor))
+        return review('amount-unclear');
     const observedDay = localIsoDay(input.observedAt);
     const date = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
     if (date !== null) {
@@ -2893,7 +3033,7 @@ function decideBestEffortAutoPost(input) {
         date,
         marker: {
             v: 1,
-            format: `${input.formatPrefix ?? 'universal'}:${event.family}:${event.direction}`,
+            format: `${checking ? 'checking' : input.formatPrefix ?? 'universal'}:${event.family}:${judged.direction}`,
             market,
         },
     };
@@ -5186,6 +5326,17 @@ const S = {
         ar: 'تعذر حفظ هذا الإعداد. حاول مجدداً.',
     },
     autoAddedLooksRight: { en: 'Looks right', ar: 'صحيحة' },
+    checkingMark: { en: 'Checking', ar: 'قيد التحقق' },
+    checkingExplain: {
+        en: 'Your bank sent this, but its message did not say the payment went through. Wafra counts it now and confirms it when the bank’s next message proves it. If the bank says it was declined, Wafra removes it and tells you.',
+        ar: 'أرسل بنكك هذه الرسالة، لكنها لم تذكر أن الدفع تم. يحتسبها وفرة الآن ويؤكدها عندما تثبتها رسالة البنك التالية. وإذا قال البنك إنها رُفضت، يحذفها وفرة ويخبرك.',
+    },
+    checkingRemovedTitle: { en: 'Removed by Wafra', ar: 'حذفها وفرة' },
+    checkingRemovedBody: {
+        en: '{title} ({amount}) was removed: your bank later said it did not go through.',
+        ar: 'حُذفت {title} ({amount}): قال بنكك لاحقًا إنها لم تتم.',
+    },
+    checkingRemovedDismiss: { en: 'OK', ar: 'حسنًا' },
     autoAddedUndo: { en: 'Undo — remove', ar: 'تراجع — احذفها' },
     autoAddedUndoConfirm: { en: 'Remove this auto-added entry?', ar: 'حذف هذه العملية المضافة تلقائيًا؟' },
     autoAddedUndoHint: {
@@ -8969,7 +9120,9 @@ const UNIVERSAL_POSTED_EVENT_HINT = /(?<![\p{L}\p{N}])(?:purchase|purchased|debi
 const UNIVERSAL_FIELD_LIST_HINT = /\bcards?\b[\s\S]{0,120}\bAED\b[^\d]{0,12}\d[\s\S]{0,120}\b(?:at|to)\b/iu;
 const UNIVERSAL_POSTED_STEM_HINT = /(?<![\p{L}\p{N}])(?:realiz(?:aste|ó|o|ado|ada)|pag(?:aste|ó|o|ou|amento|amentos)|compra(?:ste)?|recib(?:iste|ido|ida)|recebeu|envi(?:aste|ó|o|ou)|transfiri(?:ó|o|ste)|abon(?:aron|ó|o)|retir(?:o|aste|ada|ado)|saque|giro|cargo|d[ée]bito|cr[ée]dito|tarifa|usted\s+envi|pr[ée]lev\p{L}*|retrait|achat|d[ée]p[ôo]t|envoy[ée]e?|erhalten|gutschrift|zahlungseingang|kartenzahlung|umsatz|buchung|transaktion|abbuchung|überweisung|ueberweisung|operazione|eseguit[oa]|bonifico|prelievo|versamento|accredito|betaling|k[öo]p|betal(?:t|te)|f[åa]tt|sendt|skickat|ins[äa]ttning|uttag|p[łl]atno[śs][ćc]|przelew\p{L}*|platba|p[řr][íi]choz[íi]|yap[ıi]l\p{L}*|harcama\p{L}*|g[öo]nderil\p{L}*|[öo]deme\p{L}*|gelmi[sş]\p{L}*|aktar[ıi]m\p{L}*|didebe?t\p{L}*|dikredit\p{L}*|dibayar\p{L}*|ditransfer|menerima|bayar|tarik\s+tunai|transfer\s+masuk|umetuma|kimetolewa|txn|amt|(?:credit|debit)\s+alert|thanh\s+to[áa]n|chuy[ểe]n\s+(?:kho[ảa]n|ti[ềe]n)|wusool|gesendet|abgehoben|bargeld\p{L}*|op[ée]ration|aceptada|recibo|n[óo]mina|pagato|ricevuto|gelukt|ontvangen|bijschrijving|otrzyma[łl]\p{L}*|wys[łl]a[łl]\p{L}*|wp[łl]yn\p{L}*|wyp[łl]at\p{L}*|i[sş]lem\p{L}*|[cç]ekil\p{L}*|bhej|αγορ[άα]|αν[άα]ληψη|π[ίι]στωση|χρ[έε]ωση|πληρωμ[ήη]|покупк\p{L}*|оплат\p{L}*|перевод\p{L}*|списани\p{L}*|зачислен\p{L}*|пополнени\p{L}*|поступлени\p{L}*|сняти\p{L}*|yat[ıi]r[ıi]l\p{L}*|maa[sş]\p{L}*)(?![\p{L}\p{N}])|(?:입금|출금|송금|보냈|결제|お引出し|入金|支払|受け取|利用|支出|收入|转账|轉入|轉帳|消費|消费|付款|簽賬|刷卡|薪資|工资|ถอน|โอน|ใช้จ่าย|เงินเข้า|รับโอน|जमा|استلام|إضافة|اضافة)|(?<![^\n])[ \t]*[£$€][ \t]?\d[\d,]*\.\d{2}[ \t]+at[ \t]+\p{L}/iu;
 const UNIVERSAL_FIELD_CODE_HINT = /(?<![A-Za-z])(?:DR|CR)(?![A-Za-z])/u;
+const UNIVERSAL_BOOKED_HEADING_HINT = /(?<![\p{L}\p{N}])(?:ingreso|abono|adeudo|retirada|levantamento|pr[ée]l[èe]vement|acquisto|addebito|kartenumsatz|zahlung|lastschrift|belastung|geldeingang|bargeldbehebung|pinbetaling|pasbetaling|afschrijving|incasso|geldopname|uznanie|obci[ąa][żz]enie|wp[łl]yw|κατ[άα]θεση|भुगतान)(?![\p{L}\p{N}])/iu;
 const shouldTryUniversalPosting = (source, sender) => (0, alert_institution_grammars_1.hasUniversalInstitutionSender)(sender) ||
+    UNIVERSAL_BOOKED_HEADING_HINT.test(source) ||
     UNIVERSAL_POSTED_EVENT_HINT.test(source) ||
     UNIVERSAL_POSTED_STEM_HINT.test(source) ||
     UNIVERSAL_FIELD_CODE_HINT.test(source) ||
@@ -9462,9 +9615,11 @@ const parseUniversalPostedEvent = (source, sender, pinnedCurrency, pinnedExponen
         observedAt,
         fxLookup,
         exactTemplate: (0, latam_alert_templates_1.matchLatamTemplate)(readSource, { sender }) !== null,
+        ...(context.settlement ? { settlement: context.settlement, formatPrefix: 'balance' } : {}),
     });
     if (decision.outcome !== 'post')
         return null;
+    const direction = context.settlement?.direction ?? event.direction;
     const instrument = event.instrument.evidence === 'explicit' ? event.instrument.value : null;
     const card = instrument ? {
         last4: instrument.last4 ?? '',
@@ -9474,20 +9629,20 @@ const parseUniversalPostedEvent = (source, sender, pinnedCurrency, pinnedExponen
     const classified = universalRowCategory(source, event, context.overrides ?? {}, context.routedMarket ?? context.country);
     const ownTitle = transfer ? (0, latam_alert_templates_1.latamOwnTransferTitle)(policySource, { sender }) : null;
     const merchant = transfer
-        ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : event.direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
+        ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
         : classified.merchant
             ? classified.merchant
             : event.family === 'cash-withdrawal'
                 ? 'ATM withdrawal'
                 : event.family === 'refund'
                     ? 'Refund'
-                    : event.direction === 'credit'
+                    : direction === 'credit'
                         ? 'Incoming transfer'
                         : 'Account debit';
     const categoryGuess = classified.category;
     return {
         kind: 'transaction',
-        type: event.direction === 'credit' ? 'income' : 'expense',
+        type: direction === 'credit' ? 'income' : 'expense',
         amountFils: decision.amountFils,
         currency: decision.currency,
         ...(decision.conversion ? decision.conversion.fields : {}),
@@ -9603,6 +9758,8 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
     const parse = (source, sender, inspection = null, forcedMarket, observedAt) => {
         if ((0, sms_parser_1.moneyNoticeKind)(source) || (0, exports.hasPersonalMessagePrefix)(source, sender) || hasNegatedPrincipalMovement(source))
             return null;
+        if ((0, best_effort_autopost_1.isLimitChangeNotice)(source))
+            return null;
         if ((0, bnpl_providers_1.isBnplProviderSource)(sender))
             return null;
         const local = parseRegionalEvidence(source, sender, inspection, forcedMarket, observedAt)?.parsed ?? null;
@@ -9641,7 +9798,7 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
             inspection,
         });
     };
-    const parseUnproven = (source, sender, inspection = null, observedAt) => {
+    const parseUnproven = (source, sender, inspection = null, observedAt, settlement = null) => {
         if ((0, sms_parser_1.moneyNoticeKind)(source) || (0, exports.hasPersonalMessagePrefix)(source, sender) || hasNegatedPrincipalMovement(source))
             return null;
         if (!bestEffort.enabled)
@@ -9651,7 +9808,8 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
         if (!(0, exports.hasBankAlertMoneyHint)(source) && !countryMoneyHint(source, bestEffort.country) &&
             !(0, latam_alert_templates_1.matchLatamTemplate)(source, { sender }))
             return null;
-        if (!(0, exports.shouldTryUniversalPosting)(source, sender))
+        if (settlement?.basis === 'checking' ? !(0, exports.shouldTryUniversalPosting)(source, sender)
+            : !settlement && !(0, exports.shouldTryUniversalPosting)(source, sender))
             return null;
         const routedMarket = inspection?.route.decision === 'single' ? inspection.route.market : null;
         const namedLaunchMarket = (0, markets_1.detectLaunchMarketFromSender)(sender);
@@ -9672,7 +9830,23 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
             overrides,
             institution: routedInstitution(inspection),
             inspection,
+            settlement,
         });
+    };
+    const readForSettlement = (source, sender, inspection = null, observedAt) => {
+        if ((0, sms_parser_1.moneyNoticeKind)(source) || (0, exports.hasPersonalMessagePrefix)(source, sender) || hasNegatedPrincipalMovement(source))
+            return null;
+        if (!bestEffort.enabled || !pinnedCurrency || (0, bnpl_providers_1.isBnplProviderSource)(sender))
+            return null;
+        if (!(0, exports.hasBankAlertMoneyHint)(source) && !countryMoneyHint(source, bestEffort.country))
+            return null;
+        try {
+            const readSource = countryReadSource(source, bestEffort.country);
+            return (0, universal_parser_1.inspectUniversalBankEvent)(readSource, { ...(0, exports.universalSourceParseContext)(inspection, sender, bestEffort.country), ...messageDayContext(observedAt) });
+        }
+        catch {
+            return null;
+        }
     };
     const guard = (reader) => (source, sender, inspection, forcedMarket, observedAt) => {
         const holdCredit = (0, credit_settlement_guards_1.hasUnsettledCreditToken)(source);
@@ -9694,8 +9868,8 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
         }
         return result?.kind === 'transaction' && result.type === 'income' && holdCredit ? null : result;
     };
-    const guardedUnproven = guard((source, sender, inspection, _forcedMarket, observedAt) => parseUnproven(source, sender, inspection, observedAt));
-    return { inspect, parse: guard(parse), parseUnproven: (source, sender, inspection, observedAt) => guardedUnproven(source, sender, inspection, undefined, observedAt), detectedMarket: () => detected };
+    const guardedUnproven = (settlement) => guard((source, sender, inspection, _forcedMarket, observedAt) => parseUnproven(source, sender, inspection, observedAt, settlement));
+    return { inspect, parse: guard(parse), parseUnproven: (source, sender, inspection, observedAt, settlement = null) => guardedUnproven(settlement)(source, sender, inspection, undefined, observedAt), readForSettlement, detectedMarket: () => detected };
 };
 exports.createLaunchAlertSession = createLaunchAlertSession;
 const parsePastedBankAlerts = (text, overrides, onRefused) => {
@@ -11522,6 +11696,8 @@ const WIDER_REPAYMENT = new RegExp(String.raw `(?:^|[\n.!?]\s*)\s*(?:[A-Z][A-Z0-
     String.raw `we\s+(?:have\s+)?received\s+(?:your\s+|a\s+)?payment\s+(?:of\s+|amount\s+(?:of\s+)?)?${REPAYMENT_ANY_MONEY}\s+${WIDER_REPAYMENT_DESTINATION}` +
     String.raw `|(?<=(?:^|[\n.!?])\s*(?:\p{L}[\p{L}\p{N} .&'’-]{0,30}[:,]\s*)?)received\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${WIDER_REPAYMENT_DESTINATION}` +
     String.raw `|payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+(?:in|into)\s+(?:your\s+)?${REPAYMENT_CREDIT_CARD}` +
+    String.raw `|(?<=(?:^|[\n.!?])\s*(?:\p{L}[\p{L}\p{N} .&'’-]{0,30}[:,]\s*)?)payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+(?:towards?|to)\s+(?:your\s+)?(?:${REPAYMENT_CREDIT_CARD}|loan(?:\s+account)?)(?:[^.\n]|\.\d){0,30}?\s(?:has\s+been\s+|was\s+)?received\b` +
+    String.raw `|تم\s+سداد\s+(?:مبلغ\s+)?${REPAYMENT_NUMBER}\s*(?:د\.ب|د\.ك|ر\.ع|ر\.ق|دينار|ريال|درهم)\s+(?:ل|إلى|الى)?بطاق(?:تك|تكم)\s+(?:ال)?ا[يئ]تماني[هة](?=[^\n]{0,60}?من\s+حساب(?:ك|كم))` +
     String.raw `|${REPAYMENT_ANY_MONEY}\s+(?:(?:has\s+been|was|is)\s+)?credited\s+(?:to|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,40}?\btowards?\s+(?:the\s+)?(?:re)?payment\b` +
     String.raw `(?!\s+refund\b|\s+(?:of|for)\s+(?:(?:your|the|a|an)\s+)?(?:salary|salaries|wages?|payroll|refund|cashback|reward|claims?|reimbursements?)\b))`, 'giu');
 const QUALIFIED_REPAYMENT_RECEIPT = new RegExp(String.raw `^\s*(?:[A-Z][A-Z0-9 .&-]{1,32}:\s*)?(?:Dear\s+Customer[,!:]\s*)?(?:` +
@@ -16611,7 +16787,8 @@ const resolve = (items) => {
 };
 const MERCHANT_LABEL = /(?:^|[^\p{L}\p{N}])(?:desc(?:ription)?|narration|merchant|payee|beneficiary|seller|commerçant|bénéficiaire|händler|empfänger|comercio|beneficiario|esercente|begunstigde|利用先|التاجر|المستفيد)\s*[:：=-]\s*/giu;
 const MERCHANT_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:at|to|trf\s+to|from|chez|bei|von|en|em|an|aan|presso|bij|στο|στη|στην|в|لدى|عند|لصالح)\s+/giu;
-const MERCHANT_TAIL = /\s+(?:um\s+\d|(?:avl|avail(?:able)?)\.?\s*(?:bal(?:ance)?|lmt|limit)\b|(?:on|le|am|el|il|op|em)\s+\d|on\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|from\s+(?:your\s+)?(?:account|acct?|a\/?c|card|checking|savings)\b|posted\b|(?:with|using|via|über)\b|to\s+(?:(?:your|the)\s+)?(?:card|account)\b|\d{1,2}:\d{2}\b|(?:ref(?:erence)?(?:\s*no)?|refno|txn|transaction\s+(?:id|date))\b|(?:was|has|have|is|were|will|wurde|wurden|ist|wird)\b|con\s+(?:tu|su)\s+tarjeta\b|com\s+o\s+cart[aã]o\b|بتاريخ|رقم\s+(?:المرجع|العملية)|con\s+(?:tu|su|la|el)\s+(?:\p{L}+\s+){0,2}(?:tarjeta|carta|visa|mastercard|d[eé]bito|cr[eé]dito)(?![\p{L}\p{N}])|con\s+carta(?![\p{L}\p{N}])|avec\s+(?:votre|ta|la)\s+carte(?![\p{L}\p{N}])|(?:effectu[ée]e?|r[ée]alis[ée]e?)\s+(?:avec|le|par)\b|aceptad[oa](?=\s*[.!]?\s*$)|mit\s+(?:ihrer\s+|deiner\s+)?(?:\p{L}*karte)(?![\p{L}\p{N}])|para\s+o\s+cart[aã]o(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,3}card(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,2}account(?![\p{L}\p{N}])|(?:del|alle)\s+\d|(?:current|available|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)(?![\p{L}\p{N}]))/iu;
+const PAYEE_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:à|par|door|do)\s+(?=\p{Lu})/gu;
+const MERCHANT_TAIL = /\s+(?:um\s+\d|(?:avl|avail(?:able)?)\.?\s*(?:bal(?:ance)?|lmt|limit)\b|(?:on|le|am|el|il|op|em)\s+\d|on\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|from\s+(?:your\s+)?(?:account|acct?|a\/?c|card|checking|savings)\b|posted\b|(?:with|using|via|über)\b|to\s+(?:(?:your|the)\s+)?(?:card|account)\b|\d{1,2}:\d{2}\b|(?:ref(?:erence)?(?:\s*no)?|refno|txn|transaction\s+(?:id|date))\b|(?:was|has|have|is|were|will|wurde|wurden|ist|wird|wordt|worden|werd)\b|con\s+(?:tu|su)\s+tarjeta\b|com\s+o\s+cart[aã]o\b|بتاريخ|رقم\s+(?:المرجع|العملية)|con\s+(?:tu|su|la|el)\s+(?:\p{L}+\s+){0,2}(?:tarjeta|carta|visa|mastercard|d[eé]bito|cr[eé]dito)(?![\p{L}\p{N}])|con\s+carta(?![\p{L}\p{N}])|met\s+(?:je\s+|uw\s+)?(?:bank)?(?:pas|kaart)(?![\p{L}\p{N}])|con\s+(?:la\s+)?tarjeta(?![\p{L}\p{N}])|com\s+cart[aã]o(?![\p{L}\p{N}])|avec\s+carte(?![\p{L}\p{N}])|kart[ąa](?![\p{L}\p{N}])|με\s+κ[άα]ρτα(?![\p{L}\p{N}])|по\s+карте(?![\p{L}\p{N}])|avec\s+(?:votre|ta|la)\s+carte(?![\p{L}\p{N}])|(?:effectu[ée]e?|r[ée]alis[ée]e?)\s+(?:avec|le|par)\b|aceptad[oa](?=\s*[.!]?\s*$)|mit\s+(?:ihrer\s+|deiner\s+)?(?:\p{L}*karte)(?![\p{L}\p{N}])|para\s+o\s+cart[aã]o(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,3}card(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,2}account(?![\p{L}\p{N}])|(?:del|alle)\s+\d|(?:current|available|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)(?![\p{L}\p{N}]))/iu;
 const MERCHANT_TRAILING_VERB = /\s+(?:made|bezahlt|erhalten|gesendet|überwiesen|abgebucht|eseguit[oa]|effettuat[oa]|effectu[ée]e?|r[ée]alis[ée]e?|aceptad[oa]|realizad[oa]|betaald|ontvangen|is\s+gelukt|zrealizowana|successful(?:ly)?|completed|erfolgreich)$/iu;
 const BALANCE_FIELD_TAIL = /\s+(?:(?:available|current|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)|(?:avl|avail)\.?\s*(?:bal(?:ance)?|limit)|balance|credit\s+limit|الرصيد(?:\s+(?:المتاح|الحالي))?)\s*[:=-]?\s*$/iu;
 const BALANCE_FIELD_BEFORE_MONEY = new RegExp(BALANCE_FIELD_TAIL.source.replace(/\$$/u, '') + String.raw `(?=(?:[A-Z]{3}\s*[+-]?\d|[+-]?\d[\d.,]*\s*[A-Z]{3}\b))`, 'iu');
@@ -16645,11 +16822,13 @@ const merchantFields = (text, moneySpans) => {
         /(?:^|\n)\s*مبلغ\s*:/u.test(text);
     const refundFor = /\brefund\s+(?:processed|credited|received|completed|posted)\s+for\s+/giu;
     for (const pattern of [MERCHANT_LABEL, MERCHANT_PREPOSITION, refundFrom, symbolicAt, billSupplier, transactionWith,
-        arabicStructuredLabel, refundFor]) {
+        arabicStructuredLabel, refundFor, PAYEE_PREPOSITION]) {
+        if (pattern === PAYEE_PREPOSITION && observations.length)
+            continue;
         for (const match of text.matchAll(pattern)) {
             if (pattern === arabicStructuredLabel && !arabicFinancialDocument)
                 continue;
-            if ((pattern === MERCHANT_PREPOSITION || pattern === symbolicAt || pattern === transactionWith) && !ownsMovement(text, match.index, moneySpans))
+            if ((pattern === MERCHANT_PREPOSITION || pattern === PAYEE_PREPOSITION || pattern === symbolicAt || pattern === transactionWith) && !ownsMovement(text, match.index, moneySpans))
                 continue;
             if (pattern === billSupplier && /\b(?:call|contact|visit|log\s*in|for\s+help)\b/iu.test(text.slice(Math.max(0, match.index - 160), match.index).split(/[.!?;。।\n]/u).at(-1) ?? ''))
                 continue;
@@ -16824,7 +17003,7 @@ const LABEL = new RegExp([
     String.raw `(?<bill>\b(?:bill(?:\s+amount)?\s+(?:due|of)|amount\s+due|payment\s+due|bill\s+amount|bill\s+for|montant\s+à\s+payer|importo\s+da\s+pagare)\b|مبلغ\s+الفاتورة|المبلغ\s+المستحق|देय\s+राशि)`,
     String.raw `(?<fee>\b(?:transaction\s+(?:cost|fees?|charges?)|(?:service\s+)?(?:fees?|tax(?:es)?|vat|excise(?:\s+duty)?|levy)\s+(?:charged|was|applied)|total\s+charges|fee|fees|commission|service\s+charge)\b|(?<![\p{L}\p{M}\p{N}_])(?:ada\s+ya\s+muamala|frais|geb[üu]hr(?:en)?|entgelt|comisi[óo]n|comiss[ãa]o|commissione|tarifa)(?![\p{L}\p{M}\p{N}_])|رسوم|عمولة)`,
     String.raw `(?<feeweak>(?=(?:cost|tax|vat|levy|excise))(?<=(?:^|[.;,!?\n:])\s*)(?:cost|tax(?:es)?|vat|levy|excise\s+duty)(?![\p{L}\p{N}]))`,
-    String.raw `(?<transaction>(?=withdraw)(?<=\d\s*[AP]M)withdraw|${LB}(?:virement(?:\s+reçu)?|pix(?:\s+(?:enviado|recebido))?|transaksi|havale|bizum|cargo\s+de|consumo\s+de|na\s+kwot[eę]|lastschrift(?:\s+über)?|payment\s+made\s+for|you\s+have\s+(?:sent|received)|(?:you\s+)?made\s+an?|charge\s+(?:of|made)|transaction(?!\s+(?:id|no|number|ref|reference|date|time|alert)\b)|used\s+for|charged\s+for|withdrew|purchase|purchased|spend|spent|paid|charged|debited|credited|received|sent|withdrawn|withdrawal|cash\s+out|deposited|deposit|refund(?:ed(?=\s+(?:to|into)\s))?|reversal|transfer(?:red)?|payment|amount|amt|amnt|paiement|débité|crédité|remboursement|kartenzahlung|abonnementzahlung|belastet|gutgeschrieben|compra|reembolso|abonado|pagamento|pinbetaling|pasbetaling|kaartbetaling|betaling|txn|deduct(?:ed|ion)|credit\s+of|debit\s+of|withdraw(?:s|ing)?|utilizad[ao]\s+por|realizaste|pagaste|compraste|recibiste|enviaste|retiraste|depositaste|transferiste|pagou|recebeu|enviou|comprou|sacou|usted\s+envi[oó]|te\s+envi[oó]|te\s+transfiri[oó]|te\s+deposit[oó]|se\s+abon(?:aron|[oó])|abon[oó]|retiro|retirada|saque|giro|valor|importe|monto|cargos?|pagos?|devoluci[oó]n|devolu[cç][aã]o|d[eé]bito\s+de|cr[eé]dito\s+de|achat|retrait|d[eé]p[oô]t|pr[eé]l[eè]vement|pr[eé]lev[eé]s?|montant|vous\s+a\s+envoy[eé]|umetuma|umepokea|umelipa|umetoa|umeweka|kimetolewa|kimewekwa|imetumwa|kiasi|malipo|sebesar|jumlah|nominal|membayar|bayar|dibayar(?:kan)?|ditransfer|didebet|didebit|dikredit|dikirim|ditarik|diterima|menerima|mengirim(?:kan)?|tarik\s+tunai)${RB}|${LB}(?:al[ıi][sş]veri[sş]|harcama|g[öo]nderil|gelmi[sş]|yat[ıi]r[ıi]l|tahsil|[cç]ekil)${RS}|(?<![\p{L}\p{N}])(?:alışveriş(?:iniz)?|ödemeniz|tutarında|مبلغ)(?![\p{L}\p{N}])|شراء|خصم|(?<!\p{L})سحب|إيداع|ايداع|تحويل|استرداد|دفع|भुगतान|रिफंड\s+राशि|(?<![\p{L}\p{M}\p{N}_])(?:überweisung|overboeking|acquisto|rimborso|accreditato|cargados?|debitados?|रिफंड)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:bezahlt|erhalten|gesendet|zahlungseingang|gutschrift|bargeldauszahlung|abhebung|abgebucht|umsatz|zahlung|reçu|envoy[ée]e?|op[ée]ration|recibid[oa]|enviad[oa]|ingreso|recibo|transferencia|n[óo]mina|bonifico|ricevuto|pagato|prelievo|accredito|addebito|inviato|bijschrijving|betaald|ontvangen|geldopname|incasso|afgeschreven|bijgeschreven|overgemaakt|levantamento|recebid[oa]|p[łl]atno[śs][ćc]\p{L}*|przelew\p{L}*|wyp[łl]at\p{L}*|wp[łl]yn\p{L}*|otrzyma[łl]\p{L}*|wys[łl]a[łl]\p{L}*|αγορ[άα]|αν[άα]ληψη|π[ίι]στωση|χρ[έε]ωση|ποσο[ύυ]|πληρωμ[ήη]|покупк\p{L}*|перевод\p{L}*|пополнени\p{L}*|оплат\p{L}*|списани\p{L}*|зачислени\p{L}*|сняти\p{L}*|поступлени\p{L}*|tutar[ıi]nda|maa[sş]\p{L}*|bhej\p{L}*|wus[oo]ol|wasool|ada\s+kar)(?![\p{L}\p{M}\p{N}_])|(?:利用)?金額|金额|退回|退款|引き落とされました|扣款|승인|डेबिट|क्रेडिट|支出|收入|消费|消費|支付(?!宝)|付款|转账|轉帳|轉入|转入|薪資|薪资|入账|入帳|簽賬|签账|刷卡|入金|出金|お?引(?:き)?出し|입금|출금|금액|결제|ใช้จ่าย|ถอนเงิน|ฝากเงิน|โอนเงิน|(?<![\p{L}\p{M}\p{N}_])(?:thanh\s+toán|chuyển\s+khoản|rút\s+tiền|nạp\s+tiền)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:जमा|निकासी)(?![\p{L}\p{M}\p{N}_]))`,
+    String.raw `(?<transaction>(?=withdraw)(?<=\d\s*[AP]M)withdraw|${LB}(?:virement(?:\s+reçu)?|pix(?:\s+(?:enviado|recebido))?|transaksi|havale|bizum|cargo\s+de|consumo\s+de|na\s+kwot[eę]|lastschrift(?:\s+über)?|payment\s+made\s+for|you\s+have\s+(?:sent|received)|(?:you\s+)?made\s+an?|charge\s+(?:of|made)|transaction(?!\s+(?:id|no|number|ref|reference|date|time|alert)\b)|used\s+for|charged\s+for|withdrew|purchase|purchased|spend|spent|paid|charged|debited|credited|received|sent|withdrawn|withdrawal|cash\s+out|deposited|deposit|refund(?:ed(?=\s+(?:to|into)\s))?|reversal|transfer(?:red)?|payment|amount|amt|amnt|paiement|débité|crédité|remboursement|kartenzahlung|abonnementzahlung|belastet|gutgeschrieben|compra|reembolso|abonado|pagamento|pinbetaling|pasbetaling|kaartbetaling|betaling|txn|deduct(?:ed|ion)|credit\s+of|debit\s+of|withdraw(?:s|ing)?|utilizad[ao]\s+por|realizaste|pagaste|compraste|recibiste|enviaste|retiraste|depositaste|transferiste|pagou|recebeu|enviou|comprou|sacou|usted\s+envi[oó]|te\s+envi[oó]|te\s+transfiri[oó]|te\s+deposit[oó]|se\s+abon(?:aron|[oó])|abon[oó]|retiro|retirada|saque|giro|valor|importe|monto|cargos?|pagos?|devoluci[oó]n|devolu[cç][aã]o|d[eé]bito\s+de|cr[eé]dito\s+de|achat|retrait|d[eé]p[oô]t|pr[eé]l[eè]vement|pr[eé]lev[eé]s?|montant|vous\s+a\s+envoy[eé]|umetuma|umepokea|umelipa|umetoa|umeweka|kimetolewa|kimewekwa|imetumwa|kiasi|malipo|sebesar|jumlah|nominal|membayar|bayar|dibayar(?:kan)?|ditransfer|didebet|didebit|dikredit|dikirim|ditarik|diterima|menerima|mengirim(?:kan)?|tarik\s+tunai)${RB}|${LB}(?:al[ıi][sş]veri[sş]|harcama|g[öo]nderil|gelmi[sş]|yat[ıi]r[ıi]l|tahsil|[cç]ekil)${RS}|(?<![\p{L}\p{N}])(?:alışveriş(?:iniz)?|ödemeniz|tutarında|مبلغ)(?![\p{L}\p{N}])|شراء|خصم|(?<!\p{L})سحب|إيداع|ايداع|تحويل|استرداد|دفع|भुगतान|रिफंड\s+राशि|(?<![\p{L}\p{M}\p{N}_])(?:überweisung|overboeking|acquisto|rimborso|accreditato|cargados?|debitados?|रिफंड)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:bezahlt|erhalten|gesendet|zahlungseingang|gutschrift|bargeldauszahlung|abhebung|abgebucht|umsatz|zahlung|reçu|envoy[ée]e?|op[ée]ration|recibid[oa]|enviad[oa]|ingreso|recibo|transferencia|n[óo]mina|bonifico|ricevuto|pagato|prelievo|accredito|addebito|inviato|bijschrijving|betaald|ontvangen|geldopname|incasso|afgeschreven|bijgeschreven|overgemaakt|levantamento|recebid[oa]|p[łl]atno[śs][ćc]\p{L}*|przelew\p{L}*|wyp[łl]at\p{L}*|wp[łl]yn\p{L}*|otrzyma[łl]\p{L}*|wys[łl]a[łl]\p{L}*|αγορ[άα]|αν[άα]ληψη|π[ίι]στωση|χρ[έε]ωση|ποσο[ύυ]|πληρωμ[ήη]|покупк\p{L}*|перевод\p{L}*|пополнени\p{L}*|оплат\p{L}*|списани\p{L}*|зачислени\p{L}*|сняти\p{L}*|поступлени\p{L}*|tutar[ıi]nda|maa[sş]\p{L}*|bhej\p{L}*|wus[oo]ol|wasool|ada\s+kar|kartenumsatz|abbuchung|belastung|geldeingang|bargeldbehebung|afschrijving|uznanie|obci[ąa][żz]eni\p{L}*|kwot[aęy]|ποσ[όο]|κατ[άα]θεση)(?![\p{L}\p{M}\p{N}_])|(?:利用)?金額|金额|退回|退款|引き落とされました|扣款|승인|डेबिट|क्रेडिट|支出|收入|消费|消費|支付(?!宝)|付款|转账|轉帳|轉入|转入|薪資|薪资|入账|入帳|簽賬|签账|刷卡|入金|出金|お?引(?:き)?出し|입금|출금|금액|결제|ใช้จ่าย|ถอนเงิน|ฝากเงิน|โอนเงิน|(?<![\p{L}\p{M}\p{N}_])(?:thanh\s+toán|chuyển\s+khoản|rút\s+tiền|nạp\s+tiền)(?![\p{L}\p{M}\p{N}_])|(?<![\p{L}\p{M}\p{N}_])(?:जमा|निकासी)(?![\p{L}\p{M}\p{N}_]))`,
 ].join('|'), 'giu');
 const AGGREGATE_PREFIX = /(?:(?<![\p{L}\p{N}_])(?:누적|累计|累計|(?:world)?puan\s*:|포인트)|\b(?:(?:so far(?:\s+(?:this|the)\s+(?:day|week|month|year))?|(?:this|last)\s+(?:week|month|year)|(?:month|year|week)[ -]to[ -]date|(?:monthly|weekly|yearly|annual|cumulative|category)\s+(?:spend(?:ing)?|spends|expenditure)(?:\s+total)?)\b|spent\s+today\s*:))[^.!?;\n]*$/iu;
 const ALERT_THRESHOLD_PREFIX = /\b(?:is|was)\s+(?:greater|more|higher|larger)\s+than\s+(?:the|your)\s*$/iu;
@@ -17659,7 +17838,15 @@ function inspectUniversalBankEvent(source, context = {}) {
         (0, latam_alert_templates_1.isReviewOnlyLatamInstitution)(source, context.sender, context.market);
     if (reviewOnlyIssuer)
         status = 'unknown';
+    const postedReadings = readings.filter((reading) => reading.status === 'posted');
+    const headingOnly = status === 'posted' && completion?.status !== 'posted' && postedReadings.length > 0 &&
+        postedReadings.every((reading) => reading.headingOnly === true);
+    if (headingOnly && (0, alert_semantics_1.hasPackUnsettledWording)(source)) {
+        status = 'unknown';
+        direction = 'unknown';
+    }
     const issues = [
+        ...(headingOnly ? ['booked-heading-only'] : []),
         ...money.amount.issues,
         ...money.observations.flatMap((observation) => observation.field.issues),
         ...Object.values(fields).flatMap((field) => field.issues),
@@ -17911,7 +18098,7 @@ const inspectUnparsedLaunchAlert = (source, sender) => {
 exports.inspectUnparsedLaunchAlert = inspectUnparsedLaunchAlert;
 }
 };
-const mappings={"alert-draft":{"@/lib/currency-metadata":"currency-metadata"},"alert-event-evidence":{},"alert-institution-grammars":{},"alert-market-detection":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-semantics":"alert-semantics","@/lib/markets":"markets"},"alert-market-packs":{"@/lib/alert-market-packs.india-me":"alert-market-packs.india-me","@/lib/alert-market-packs.us-eu":"alert-market-packs.us-eu","@/lib/alert-market-packs.world":"alert-market-packs.world"},"alert-market-packs.india-me":{},"alert-market-packs.us-eu":{},"alert-market-packs.world":{},"alert-semantics":{"@/lib/alert-draft":"alert-draft","@/lib/alert-event-evidence":"alert-event-evidence","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-market-packs":"alert-market-packs","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"alert-source-ownership":{"@/lib/alert-draft":"alert-draft"},"bank-alert-interpreter":{"@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules","@/lib/categories":"categories","@/lib/bank-alert-semantic-output":"bank-alert-semantic-output","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/unparsed-launch-alert":"unparsed-launch-alert"},"bank-alert-semantic-output":{},"bank-alert-semantic-rules":{"@/lib/sms-parser":"sms-parser"},"bank-amount-tokens":{},"best-effort-autopost":{"@/lib/currency-metadata":"currency-metadata","@/lib/capture-source-identity":"capture-source-identity","@/lib/fx-rates":"fx-rates","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards"},"bnpl-providers":{},"brand-categories":{},"capture-source-identity":{},"categories":{"@/lib/i18n":"i18n"},"country":{"@/lib/country-names":"country-names"},"country-names":{},"credit-settlement-guards":{"@/lib/currency-metadata":"currency-metadata"},"currency-metadata":{},"fx":{"@/lib/currency-metadata":"currency-metadata","@/lib/ledger-money":"ledger-money"},"fx-rates":{"@/lib/fx":"fx"},"gulf-neighbour-alerts":{"@/lib/best-effort-autopost":"best-effort-autopost","@/lib/country":"country","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/gulf-neighbour-templates":"gulf-neighbour-templates","@/lib/sms-parser":"sms-parser","@/lib/universal-parser":"universal-parser"},"gulf-neighbour-templates":{"@/lib/best-effort-autopost":"best-effort-autopost"},"i18n":{"@/lib/import-processing-disclosure":"import-processing-disclosure"},"import-processing-disclosure":{},"ios-background-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/country":"country","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/launch-alert-parser":"launch-alert-parser","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/fx":"fx","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/sms-parser":"sms-parser"},"latam-alert-templates":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/sms-parser":"sms-parser","@/lib/universal-types":"universal-types"},"launch-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/alert-market-detection":"alert-market-detection","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/country":"country","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/bank-alert-interpreter":"bank-alert-interpreter","@/lib/markets":"markets","@/lib/bnpl-providers":"bnpl-providers","@/lib/sms-parser":"sms-parser","@/lib/currency-metadata":"currency-metadata","@/lib/gulf-neighbour-alerts":"gulf-neighbour-alerts","@/lib/universal-parser":"universal-parser","@/lib/alert-market-packs":"alert-market-packs","@/lib/alert-draft":"alert-draft","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/universal-categorization":"universal-categorization","@/lib/fx-rates":"fx-rates","@/lib/universal-types":"universal-types"},"ledger-money":{"@/lib/currency-metadata":"currency-metadata"},"markets":{"@/lib/country":"country"},"principal-posting-guards":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/brand-categories":"brand-categories"},"sms-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/categories":"categories","@/lib/markets":"markets","@/lib/bank-amount-tokens":"bank-amount-tokens","@/lib/fx":"fx","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/bnpl-providers":"bnpl-providers","@/lib/country":"country","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money"},"universal-categorization":{"@/lib/brand-categories":"brand-categories","@/lib/categories":"categories","@/lib/sms-parser":"sms-parser"},"universal-dates":{"@/lib/alert-source-ownership":"alert-source-ownership","@/lib/universal-types":"universal-types"},"universal-fields":{"@/lib/universal-types":"universal-types","@/lib/alert-draft":"alert-draft","@/lib/universal-dates":"universal-dates"},"universal-money":{"@/lib/alert-draft":"alert-draft","@/lib/alert-market-packs":"alert-market-packs","@/lib/currency-metadata":"currency-metadata","@/lib/universal-fields":"universal-fields","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-types":"universal-types"},"universal-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/universal-types":"universal-types","@/lib/alert-semantics":"alert-semantics","@/lib/universal-fields":"universal-fields","@/lib/universal-money":"universal-money","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"universal-types":{},"unparsed-launch-alert":{"@/lib/alert-draft":"alert-draft","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards"}};
+const mappings={"alert-draft":{"@/lib/currency-metadata":"currency-metadata"},"alert-event-evidence":{},"alert-institution-grammars":{},"alert-market-detection":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-semantics":"alert-semantics","@/lib/markets":"markets"},"alert-market-packs":{"@/lib/alert-market-packs.india-me":"alert-market-packs.india-me","@/lib/alert-market-packs.us-eu":"alert-market-packs.us-eu","@/lib/alert-market-packs.world":"alert-market-packs.world"},"alert-market-packs.india-me":{},"alert-market-packs.us-eu":{},"alert-market-packs.world":{},"alert-semantics":{"@/lib/alert-draft":"alert-draft","@/lib/alert-event-evidence":"alert-event-evidence","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-market-packs":"alert-market-packs","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"alert-source-ownership":{"@/lib/alert-draft":"alert-draft"},"bank-alert-interpreter":{"@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules","@/lib/categories":"categories","@/lib/bank-alert-semantic-output":"bank-alert-semantic-output","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/unparsed-launch-alert":"unparsed-launch-alert"},"bank-alert-semantic-output":{},"bank-alert-semantic-rules":{"@/lib/sms-parser":"sms-parser"},"bank-amount-tokens":{},"best-effort-autopost":{"@/lib/currency-metadata":"currency-metadata","@/lib/capture-source-identity":"capture-source-identity","@/lib/fx-rates":"fx-rates","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/alert-semantics":"alert-semantics"},"bnpl-providers":{},"brand-categories":{},"capture-source-identity":{},"categories":{"@/lib/i18n":"i18n"},"country":{"@/lib/country-names":"country-names"},"country-names":{},"credit-settlement-guards":{"@/lib/currency-metadata":"currency-metadata"},"currency-metadata":{},"fx":{"@/lib/currency-metadata":"currency-metadata","@/lib/ledger-money":"ledger-money"},"fx-rates":{"@/lib/fx":"fx"},"gulf-neighbour-alerts":{"@/lib/best-effort-autopost":"best-effort-autopost","@/lib/country":"country","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/gulf-neighbour-templates":"gulf-neighbour-templates","@/lib/sms-parser":"sms-parser","@/lib/universal-parser":"universal-parser"},"gulf-neighbour-templates":{"@/lib/best-effort-autopost":"best-effort-autopost"},"i18n":{"@/lib/import-processing-disclosure":"import-processing-disclosure"},"import-processing-disclosure":{},"ios-background-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/country":"country","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/launch-alert-parser":"launch-alert-parser","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/fx":"fx","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/sms-parser":"sms-parser"},"latam-alert-templates":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/sms-parser":"sms-parser","@/lib/universal-types":"universal-types"},"launch-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/alert-market-detection":"alert-market-detection","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/country":"country","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/bank-alert-interpreter":"bank-alert-interpreter","@/lib/markets":"markets","@/lib/bnpl-providers":"bnpl-providers","@/lib/sms-parser":"sms-parser","@/lib/currency-metadata":"currency-metadata","@/lib/gulf-neighbour-alerts":"gulf-neighbour-alerts","@/lib/universal-parser":"universal-parser","@/lib/alert-market-packs":"alert-market-packs","@/lib/alert-draft":"alert-draft","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/universal-categorization":"universal-categorization","@/lib/fx-rates":"fx-rates","@/lib/universal-types":"universal-types"},"ledger-money":{"@/lib/currency-metadata":"currency-metadata"},"markets":{"@/lib/country":"country"},"principal-posting-guards":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/brand-categories":"brand-categories"},"sms-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/categories":"categories","@/lib/markets":"markets","@/lib/bank-amount-tokens":"bank-amount-tokens","@/lib/fx":"fx","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/bnpl-providers":"bnpl-providers","@/lib/country":"country","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money"},"universal-categorization":{"@/lib/brand-categories":"brand-categories","@/lib/categories":"categories","@/lib/sms-parser":"sms-parser"},"universal-dates":{"@/lib/alert-source-ownership":"alert-source-ownership","@/lib/universal-types":"universal-types"},"universal-fields":{"@/lib/universal-types":"universal-types","@/lib/alert-draft":"alert-draft","@/lib/universal-dates":"universal-dates"},"universal-money":{"@/lib/alert-draft":"alert-draft","@/lib/alert-market-packs":"alert-market-packs","@/lib/currency-metadata":"currency-metadata","@/lib/universal-fields":"universal-fields","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-types":"universal-types"},"universal-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/universal-types":"universal-types","@/lib/alert-semantics":"alert-semantics","@/lib/universal-fields":"universal-fields","@/lib/universal-money":"universal-money","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"universal-types":{},"unparsed-launch-alert":{"@/lib/alert-draft":"alert-draft","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards"}};
 const cache=Object.create(null);
 function load(id){
 if(Object.prototype.hasOwnProperty.call(cache,id))return cache[id].exports;

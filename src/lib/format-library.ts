@@ -32,6 +32,21 @@ const MAX_PATTERNS = 512;
 const MAX_DEMOTED = 2048;
 const MAX_VOTES = 64;
 const MAX_SENDERS = 64;
+const MAX_CHECKS = 128;
+const FORMAT_ID = /^pf_[a-f0-9]{64}$/u;
+const CHECK_MONEY = /^[A-Z]{3}:[1-9]\d{0,15}$/u;
+function readChecks(value: unknown): LibraryCheck[] {
+  if (!Array.isArray(value)) return [];
+  const out: LibraryCheck[] = [];
+  for (const raw of value.slice(-MAX_CHECKS)) {
+    const r = raw as Record<string, unknown> | null;
+    if (r && typeof r.id === 'string' && HEX64.test(r.id) && typeof r.at === 'number' && Number.isFinite(r.at) && r.at >= 0 &&
+      typeof r.m === 'string' && CHECK_MONEY.test(r.m) && typeof r.cl === 'string' && /^[a-f0-9]{24}$/u.test(r.cl)) {
+      out.push({ id: r.id, at: r.at, m: r.m, cl: r.cl });
+    }
+  }
+  return out;
+}
 const MAX_EPOCH = 8_640_000_000_000_000;
 const HEX64 = /^[a-f0-9]{64}$/u;
 const TOKEN = /^(?:w[a-f0-9]{12}|[$DTA#MGN])$/u;
@@ -52,7 +67,13 @@ export interface LibraryPattern {
   b: number;
   d: LibraryDirection;
 }
-export interface PublishedLibraryPattern extends LibraryPattern { id: string }
+export interface PublishedLibraryPattern extends LibraryPattern {
+  id: string;
+  /** Distinct trusted phones behind it (the Worker's count); below LIBRARY_TRUSTED_CONTRIBUTORS a row it adds shows "Checking". */
+  n?: number;
+}
+/** Contributors at which a library pattern is trusted like a rule; fewer add rows as "Checking" until this phone confirms them. */
+export const LIBRARY_TRUSTED_CONTRIBUTORS = 10;
 export interface LibraryContribution {
   v: 1;
   tag: string;
@@ -190,7 +211,7 @@ export function validateLibraryPattern(value: unknown): LibraryPattern | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const row = value as Record<string, unknown>;
     const keys = Object.keys(row);
-    if (keys.some((key) => !['v', 's', 'm', 'c', 't', 'a', 'b', 'd', 'id'].includes(key))) return null;
+    if (keys.some((key) => !['v', 's', 'm', 'c', 't', 'a', 'b', 'd', 'id', 'n'].includes(key))) return null;
     const { s, m, c, t, a, b, d } = row;
     if (row.v !== 1 || typeof s !== 'string' || !HEX64.test(s) || typeof m !== 'string' || !MARKET.test(m) || LAUNCH_MARKETS.has(m) ||
       typeof c !== 'string' || !/^[A-Z]{3}$/u.test(c) || currencyMinorUnits(c) === null || (d !== 'debit' && d !== 'credit') ||
@@ -205,7 +226,10 @@ export function validateLibraryPattern(value: unknown): LibraryPattern | null {
 export function validatePublishedLibraryPattern(value: unknown): PublishedLibraryPattern | null {
   const pattern = validateLibraryPattern(value);
   const id = (value as { id?: unknown } | null)?.id;
-  return pattern && typeof id === 'string' && id === libraryPatternId(pattern) ? { ...pattern, id } : null;
+  const n = (value as { n?: unknown } | null)?.n;
+  if (!pattern || typeof id !== 'string' || id !== libraryPatternId(pattern)) return null;
+  // An absent or malformed count is the least trust: every row it adds is "Checking".
+  return { ...pattern, id, n: Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 1_000_000 ? n as number : 0 };
 }
 
 /* ── threshold sealing (STAR without a randomness server) ─────────────── */
@@ -285,7 +309,15 @@ export function openLibraryContribution(shares: readonly { x: number; y: string 
 
 /* ── matching on the receiving phone ──────────────────────────────────── */
 
-export type LibraryMatch = { kind: 'none' } | { kind: 'match'; id: string; fields: LearnedFields };
+export type LibraryMatch = { kind: 'none' } | {
+  kind: 'match'; id: string; fields: LearnedFields; checking: boolean;
+  /**
+   * Whether it may add at once. A little-proven pattern ("Checking") adds
+   * only when it prints a balance, the one thing this phone's own evidence
+   * can later confirm or contradict; without one it waits in Review.
+   */
+  autoAdd: boolean;
+};
 const NONE: LibraryMatch = { kind: 'none' };
 
 /**
@@ -306,7 +338,7 @@ export function matchLibraryPattern(source: string, sender: string | null | unde
     if (!candidates.length) return NONE;
     const skeleton = publicSkeleton(source, currency, null);
     if (!skeleton) return NONE;
-    const hits: { id: string; d: LibraryDirection; minor: string; gap: [number, number] }[] = [];
+    const hits: { id: string; d: LibraryDirection; minor: string; gap: [number, number]; n: number; b: number }[] = [];
     for (const pattern of candidates) {
       const gap = fitInductionTemplate(pattern.t, skeleton.tok);
       // A payee run longer than any bank's could be swallowing a status word.
@@ -317,7 +349,7 @@ export function matchLibraryPattern(source: string, sender: string | null | unde
       if (!value || !value.startsWith(`${currency}:`)) continue;
       const sign = skeleton.signs[pattern.a];
       if ((sign < 0 && pattern.d === 'credit') || (sign > 0 && pattern.d === 'debit')) continue;
-      hits.push({ id: pattern.id, d: pattern.d, minor: value.slice(currency.length + 1), gap });
+      hits.push({ id: pattern.id, d: pattern.d, minor: value.slice(currency.length + 1), gap, n: pattern.n ?? 0, b: pattern.b });
     }
     // Two layouts that read the message differently give nothing.
     if (!hits.length || hits.some((h) => h.d !== hits[0].d || h.minor !== hits[0].minor)) return NONE;
@@ -333,13 +365,20 @@ export function matchLibraryPattern(source: string, sender: string | null | unde
       // Only a payee the posting can find again, exactly once, in this text.
       if (payee && /\p{L}/u.test(payee) && source.indexOf(payee) >= 0 && source.indexOf(payee) === source.lastIndexOf(payee)) fields.merchant = payee;
     }
-    return { kind: 'match', id: hit.id, fields };
+    const checking = hits.some((h) => h.n < LIBRARY_TRUSTED_CONTRIBUTORS);
+    return { kind: 'match', id: hit.id, fields, checking, autoAdd: !checking || hits.every((h) => h.b >= 0) };
   } catch { return NONE; }
 }
 
 /* ── the phone's store (encrypted AppState.formatLibrary) ─────────────── */
 
-interface LibraryPending { id: string; p: LibraryPattern; k: LibraryProof; ts: number[] }
+interface LibraryPending {
+  id: string; p: LibraryPattern; k: LibraryProof; ts: number[];
+  /** The phone's own format(s) behind the proof (taught or induced): undoing a row they added withdraws it. */
+  f?: string[];
+}
+/** A row a little-proven pattern added as "Checking", waiting for this phone's own evidence. */
+export interface LibraryCheck { id: string; at: number; m: string; cl: string }
 export interface FormatLibraryStore {
   version: 1;
   /** This phone's own proved patterns and the distinct message times that proved them. */
@@ -354,11 +393,13 @@ export interface FormatLibraryStore {
   votes: { id: string; r: 'balance' | 'correction' }[];
   /** Sender keys (public hashes) this phone hears from: only their two-hex buckets are fetched. */
   senders: string[];
+  /** Open "Checking" rows (no text: pattern id, observation time, money, the device-keyed template id). */
+  checks: LibraryCheck[];
   fetchedAt: number | null;
   sentAt: number | null;
 }
 export const emptyFormatLibraryStore = (): FormatLibraryStore =>
-  ({ version: 1, pending: [], sent: [], patterns: [], demoted: [], votes: [], senders: [], fetchedAt: null, sentAt: null });
+  ({ version: 1, pending: [], sent: [], patterns: [], demoted: [], votes: [], senders: [], checks: [], fetchedAt: null, sentAt: null });
 const epoch = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_EPOCH;
 const ids = (value: unknown, max: number): string[] =>
   Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && HEX64.test(id)))].slice(-max) : [];
@@ -374,7 +415,8 @@ export function normalizeFormatLibraryStore(value: unknown): FormatLibraryStore 
       const p = validateLibraryPattern(r?.p);
       if (!p || r?.id !== libraryPatternId(p) || (r.k !== 'balance' && r.k !== 'taught') || !Array.isArray(r.ts) ||
         !r.ts.every(epoch) || pending.some((x) => x.id === r.id)) continue;
-      pending.push({ id: r.id as string, p, k: r.k, ts: [...new Set(r.ts as number[])].slice(-LIBRARY_STATIC_MIN) });
+      const f = Array.isArray(r.f) ? [...new Set(r.f.filter((x): x is string => typeof x === 'string' && FORMAT_ID.test(x)))].slice(-4) : [];
+      pending.push({ id: r.id as string, p, k: r.k, ts: [...new Set(r.ts as number[])].slice(-LIBRARY_STATIC_MIN), ...(f.length ? { f } : {}) });
     }
     const patterns: PublishedLibraryPattern[] = [];
     for (const raw of Array.isArray(row.patterns) ? row.patterns.slice(0, MAX_PATTERNS) : []) {
@@ -385,20 +427,22 @@ export function normalizeFormatLibraryStore(value: unknown): FormatLibraryStore 
       !!v && typeof v === 'object' && HEX64.test(String((v as { id?: unknown }).id)) &&
       ['balance', 'correction'].includes(String((v as { r?: unknown }).r))).slice(-MAX_VOTES).map((v) => ({ id: v.id, r: v.r }));
     return { version: 1, pending, sent: ids(row.sent, MAX_SENT), patterns, demoted: ids(row.demoted, MAX_DEMOTED), votes,
-      senders: ids(row.senders, MAX_SENDERS), fetchedAt: epoch(row.fetchedAt) ? row.fetchedAt : null, sentAt: epoch(row.sentAt) ? row.sentAt : null };
+      senders: ids(row.senders, MAX_SENDERS), checks: readChecks(row.checks), fetchedAt: epoch(row.fetchedAt) ? row.fetchedAt : null, sentAt: epoch(row.sentAt) ? row.sentAt : null };
   } catch { return emptyFormatLibraryStore(); }
 }
 
 /** One proved message of this phone. Its layout becomes contributable at LIBRARY_STATIC_MIN distinct messages. */
-export function recordLibraryProof(store: FormatLibraryStore, pattern: LibraryPattern, kind: LibraryProof, observedAt: number): FormatLibraryStore {
+export function recordLibraryProof(store: FormatLibraryStore, pattern: LibraryPattern, kind: LibraryProof, observedAt: number,
+  formats: readonly string[] = []): FormatLibraryStore {
   if (!epoch(observedAt)) return store;
   const id = libraryPatternId(pattern);
   if (store.demoted.includes(id) || store.sent.includes(id)) return store;
   const row = store.pending.find((p) => p.id === id);
-  if (row && (row.ts.includes(observedAt) || row.ts.length >= LIBRARY_STATIC_MIN)) return store;
-  const next: LibraryPending = row
-    ? { ...row, k: row.k === 'balance' || kind === 'balance' ? 'balance' : 'taught', ts: [...row.ts, observedAt] }
-    : { id, p: pattern, k: kind, ts: [observedAt] };
+  const f = [...new Set([...(row?.f ?? []), ...formats.filter((x) => FORMAT_ID.test(x))])].slice(-4);
+  if (row && (row.ts.includes(observedAt) || row.ts.length >= LIBRARY_STATIC_MIN) && f.length === (row.f?.length ?? 0)) return store;
+  const ts = row ? (row.ts.includes(observedAt) || row.ts.length >= LIBRARY_STATIC_MIN ? row.ts : [...row.ts, observedAt]) : [observedAt];
+  const next: LibraryPending = { ...(row ?? { id, p: pattern }), k: row && row.k === 'balance' ? 'balance' : kind === 'balance' ? 'balance' : row?.k ?? kind,
+    ts, ...(f.length ? { f } : {}) };
   const others = store.pending.filter((p) => p.id !== id);
   // Bounded: the least-proved layouts make room first.
   const pending = [...others, next].sort((a, b) => b.ts.length - a.ts.length || Math.max(...b.ts) - Math.max(...a.ts)).slice(0, MAX_PENDING);
@@ -411,10 +455,13 @@ export const recordLibrarySender = (store: FormatLibraryStore, key: string): For
 
 /** What one capture pass changes: applied by the store over its current state. */
 export interface LibraryDelta {
-  proofs: { p: LibraryPattern; k: LibraryProof; at: number }[];
+  proofs: { p: LibraryPattern; k: LibraryProof; at: number; f?: string[] }[];
   senders: string[];
   demoted: { id: string; r: 'balance' | 'correction' }[];
+  /** "Checking" rows opened by this pass, and the keys (`id|at|m`) of those it settled. */
+  checks?: { open: LibraryCheck[]; closed: string[] };
 }
+export const libraryCheckKey = (check: Pick<LibraryCheck, 'id' | 'at' | 'm'>): string => `${check.id}|${check.at}|${check.m}`;
 export function applyLibraryDelta(value: FormatLibraryStore | undefined, delta: LibraryDelta | null | undefined): FormatLibraryStore {
   let store = value ?? emptyFormatLibraryStore();
   if (!delta) return store;
@@ -422,7 +469,13 @@ export function applyLibraryDelta(value: FormatLibraryStore | undefined, delta: 
   for (const key of delta.senders ?? []) store = recordLibrarySender(store, key);
   for (const row of delta.proofs ?? []) {
     const pattern = validateLibraryPattern(row.p);
-    if (pattern && (row.k === 'balance' || row.k === 'taught')) store = recordLibraryProof(store, pattern, row.k, row.at);
+    if (pattern && (row.k === 'balance' || row.k === 'taught')) store = recordLibraryProof(store, pattern, row.k, row.at, row.f ?? []);
+  }
+  if (delta.checks) {
+    const closed = new Set(delta.checks.closed);
+    const known = new Set(store.checks.map(libraryCheckKey));
+    const open = readChecks(delta.checks.open).filter((c) => !known.has(libraryCheckKey(c)) && !closed.has(libraryCheckKey(c)));
+    store = { ...store, checks: [...store.checks.filter((c) => !closed.has(libraryCheckKey(c))), ...open].slice(-MAX_CHECKS) };
   }
   return store;
 }
@@ -470,10 +523,16 @@ export const libraryPatternIdOf = (formatId: unknown): string | null =>
 export function demoteLibraryRows(store: FormatLibraryStore | undefined, rows: readonly { learnedFormatId?: string }[]): FormatLibraryStore | undefined {
   if (!store) return store;
   let next = store;
+  const own = new Set<string>();
   for (const row of rows) {
     const id = libraryPatternIdOf(row.learnedFormatId);
     if (id) next = demoteLibraryPattern(next, id, 'correction');
+    else if (typeof row.learnedFormatId === 'string' && FORMAT_ID.test(row.learnedFormatId)) own.add(row.learnedFormatId);
   }
+  // A row this phone's own (taught or induced) format added was undone or
+  // corrected: every layout that format proved is withdrawn from the outbox,
+  // and one already sent gets a demotion vote.
+  for (const pending of next.pending.filter((p) => p.f?.some((f) => own.has(f)))) next = demoteLibraryPattern(next, pending.id, 'correction');
   return next;
 }
 

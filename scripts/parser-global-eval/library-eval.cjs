@@ -39,7 +39,7 @@ const { privateAlertFormatPosting } = req('private-alert-format-review');
 const { extractUniversalMoney } = req('universal-money');
 const { setActiveCountry, dateOrderForCountry } = req('country');
 const { setLedgerCurrency, setActiveMarket, detectLaunchMarketFromAlert, detectLaunchMarketFromSender, pinnedLedgerCurrencyCode } = req('markets');
-const { setBestEffortAutoPostEnabled } = req('best-effort-autopost');
+const { setBestEffortAutoPostEnabled, isCheckingMarker } = req('best-effort-autopost');
 const { currencyMinorUnits } = req('currency-metadata');
 const induction = req('template-induction');
 const inductionRuntime = req('template-induction-runtime');
@@ -118,7 +118,10 @@ async function replay(history, name, { published = null, contributor = false, se
   const privateFormats = { inductionDigest: runtime.inductionDigest, prepareInduced: runtime.prepareInduced, matchingIds: runtime.matchingIds };
   inductionRuntime.activateTemplateInduction(induction.emptyTemplateInductionStore());
   flRuntime.invalidateFormatLibrary();
-  flRuntime.activateFormatLibrary(fl.emptyFormatLibraryStore(), contributor);
+  // The phone's library: downloaded patterns (their checks are settled by its
+  // own evidence) and, for a contributor, its proofs.
+  flRuntime.activateFormatLibrary(fl.replaceLibraryPatterns(fl.emptyFormatLibraryStore(), published ?? [], [], 0), true);
+  flRuntime.takeFormatLibraryOutcomes();
   let library = fl.emptyFormatLibraryStore();
   inductionRuntime.setTemplateInductionPersister((update) => {
     for (const template of update.induced) formats.set(template.id, template);
@@ -130,10 +133,12 @@ async function replay(history, name, { published = null, contributor = false, se
   const votes = [];
   const patterns = published ?? [];
   runtime.setLibraryMatcher(patterns.length ? (source, sender, opts) => {
-    const m = fl.matchLibraryPattern(source, sender, patterns.filter((p) => !demoted.has(p.id)), { market: opts.country, currency: pinnedLedgerCurrencyCode() });
-    return m.kind === 'match' ? { ...m, autoAdd: true } : m;
+    const m = fl.matchLibraryPattern(source, sender, patterns.filter((p) => !demoted.has(p.id) && !flRuntime.activeFormatLibrary()?.demoted.includes(p.id)), { market: opts.country, currency: pinnedLedgerCurrencyCode() });
+    return m;
   } : null);
   const outcomes = [];
+  /** Rows a library pattern added as "Checking", by observation time and money. */
+  const checking = [];
   for (let index = 0; index < history.messages.length; index++) {
     const message = history.messages[index];
     if (history.messages.slice(Math.max(0, index - 5), index).some((m) => m.body === message.body && m.sender === message.sender &&
@@ -154,13 +159,15 @@ async function replay(history, name, { published = null, contributor = false, se
       const fromLibrary = !!match && fl.libraryPatternIdOf(match.templateId);
       if (posted && await session.vetoes(message.body, sender || null, message.at, match.induced, match.fields)) {
         posted = null;
-        if (fromLibrary) { demoted.add(fromLibrary); votes.push(fromLibrary); }
+        if (fromLibrary) { demoted.add(fromLibrary); votes.push(fromLibrary); flRuntime.noteFormatLibraryContradiction(match.templateId); }
       }
       if (posted) {
-        booked = { by: fromLibrary ? 'library' : formats.get(match.templateId)?.status ?? 'learned', amt: posted.amountFils,
+        booked = { by: fromLibrary ? 'library' : formats.get(match.templateId)?.status ?? 'learned', lb: fromLibrary ? patterns.find((p) => p.id === fromLibrary)?.b : undefined, amt: posted.amountFils,
           cur: posted.currency, dir: posted.type === 'income' ? 'credit' : 'debit' };
-        // The person corrects a wrong auto-added row: a library pattern is demoted.
-        if (fromLibrary && !correct(booked, truth)) { demoted.add(fromLibrary); votes.push(fromLibrary); }
+        if (fromLibrary && isCheckingMarker(posted.bestEffort)) {
+          booked.checking = true;
+          checking.push({ at: message.at, amt: posted.amountFils, cur: posted.currency, booked, index });
+        }
         label = booked.by === 'taught' ? { amountMinor: String(booked.amt), currency: booked.cur, direction: booked.dir } : null;
       } else {
         const incomplete = !ruled.event || possibleTx.isIncompleteReviewEvent(ruled.event);
@@ -180,8 +187,16 @@ async function replay(history, name, { published = null, contributor = false, se
       }
     }
     session.note({ source: message.body, sender: sender || null, observedAt: message.at, label });
+    outcomes.push({ truth, booked, known, at: message.at });
     await session.finish();
-    outcomes.push({ truth, booked, known });
+    // The planner applies outcomes to the one marked row of that time and money.
+    for (const o of flRuntime.takeFormatLibraryOutcomes()) {
+      const row = checking.find((c) => c.at === o.smsTs && String(c.amt) === o.amountMinor && c.cur === o.currency && !c.settled);
+      if (!row) continue;
+      row.settled = o.outcome;
+      row.booked.settled = o.outcome;
+      row.booked.settledAfter = { messages: index - row.index, hours: (message.at - row.at) / 3600e3 };
+    }
   }
   inductionRuntime.setTemplateInductionPersister(null);
   return { outcomes, outbox: contributor ? fl.libraryOutbox(library) : [], votes };
@@ -189,6 +204,14 @@ async function replay(history, name, { published = null, contributor = false, se
 
 /* ── the server, by the Worker's rules ───────────────────────────────── */
 
+/**
+ * Contributions carry the simulated device's age (days) and network. Honest
+ * simulated people are aged and on their own networks; attackers are set
+ * per scenario. The Worker's rules: the threshold seal opens at N; it
+ * publishes at N, or N + 2 when every contributor is under 7 days old or
+ * they span fewer than 3 networks; any other reading of the same skeleton
+ * (same stag, another tag) blocks both. `n` is the distinct contributors.
+ */
 function serve(contributions, demotions = new Map()) {
   const byTag = new Map();
   for (const c of contributions) {
@@ -196,26 +219,29 @@ function serve(contributions, demotions = new Map()) {
     const row = byTag.get(c.tag);
     if (!row.devices.has(c.device)) row.devices.set(c.device, c);
   }
-  // Established on both sides (aged contributors: every simulated phone is).
-  const directions = new Map();
-  for (const [, row] of byTag) {
-    const key = row.first.stag;
-    if (!directions.has(key)) directions.set(key, new Set());
-    directions.get(key).add(row.first.d);
+  const readings = new Map();
+  for (const [tag, row] of byTag) {
+    if (!readings.has(row.first.stag)) readings.set(row.first.stag, new Set());
+    readings.get(row.first.stag).add(tag);
   }
   const published = [];
-  const blocked = { threshold: 0, conflict: 0, demoted: 0 };
+  const blocked = { threshold: 0, trust: 0, conflict: 0, demoted: 0 };
   for (const [tag, row] of byTag) {
-    if (directions.get(row.first.stag).size > 1) { blocked.conflict += 1; continue; }
+    if (readings.get(row.first.stag).size > 1) { blocked.conflict += 1; continue; }
     if ((demotions.get(tag)?.size ?? 0) >= 2) { blocked.demoted += 1; continue; }
-    const opened = fl.openLibraryContribution([...row.devices.values()], row.first.box, tag);
-    if (opened) published.push(opened); else blocked.threshold += 1;
+    const devices = [...row.devices.values()];
+    const opened = fl.openLibraryContribution(devices, row.first.box, tag);
+    if (!opened) { blocked.threshold += 1; continue; }
+    const young = devices.every((d) => (d.ageDays ?? 30) < 7);
+    const networks = new Set(devices.map((d) => d.network ?? d.device)).size;
+    if (devices.length < fl.libraryThreshold(opened.d) + (young || networks < 3 ? 2 : 0)) { blocked.trust += 1; continue; }
+    published.push({ ...opened, n: devices.length });
   }
   return { published, blocked, tags: byTag.size };
 }
-function contribute(outbox, device) {
+function contribute(outbox, device, attrs = {}) {
   const secret = createHash('sha256').update(`device-${device}`).digest();
-  return outbox.map((row) => ({ ...fl.sealLibraryContribution(row.p, row.k, fl.libraryShareX(new Uint8Array(secret), row.id)), device }));
+  return outbox.map((row) => ({ ...fl.sealLibraryContribution(row.p, row.k, fl.libraryShareX(new Uint8Array(secret), row.id)), device, ...attrs }));
 }
 
 /* ── people ──────────────────────────────────────────────────────────── */
@@ -239,11 +265,16 @@ function rowHistories(rows, person) {
       const wholeText = group && group !== decimal ? String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, group) : String(whole);
       return original.replace(digits, decimal ? `${wholeText}${decimal}${frac}` : wholeText);
     };
+    // A layout that prints whole units only ("Rs 500") gets whole-unit amounts:
+    // a simulated fraction the text cannot show would score a correct read as wrong.
+    const shownDigits = row.body.slice(amountObs.field.spans[0].start, amountObs.field.spans[0].end).match(/\d[\d.,'\s]*\d|\d/u)?.[0] ?? '';
+    const shownFraction = exp === 0 || shownDigits.match(/[.,](\d+)$/u)?.[1].length === exp;
     const r = hash32(`${row.id}\u0000${person}`);
     let bal = row.expect.bal ? row.expect.bal + (r % 1000) * 10 ** exp : null;
     const messages = [];
     for (let n = 0; n < 10; n++) {
-      const amt = Math.max(1, Math.round(row.expect.amt * (0.3 + ((r >> (n % 24)) % 17) / 10)));
+      const scaled = Math.max(1, Math.round(row.expect.amt * (0.3 + ((r >> (n % 24)) % 17) / 10)));
+      const amt = shownFraction ? scaled : Math.max(1, Math.round(scaled / 10 ** exp)) * 10 ** exp;
       if (bal !== null) bal += row.expect.dir === 'credit' ? amt : -amt;
       if (bal !== null && bal <= 0) break;
       let body = row.body;
@@ -267,27 +298,44 @@ function loadRowsFrom(dir) {
 }
 
 function tally(results) {
-  const t = { events: 0, auto: 0, library: 0, first: 0, firstAuto: 0, first5: 0, first5Auto: 0, known: 0, knownAuto: 0, wrong: 0, junk: 0, libraryWrong: 0, libraryJunk: 0 };
+  const t = { events: 0, auto: 0, library: 0, first: 0, firstAuto: 0, first5: 0, first5Auto: 0, known: 0, knownAuto: 0, wrong: 0, junk: 0,
+    libraryWrong: 0, libraryJunk: 0, checking: 0, confirmed: 0, stillChecking: 0, removedRight: 0, removedWrong: 0, visible: [] };
   for (const { outcomes } of results) {
     const seen = new Set();
     let order = 0;
     for (const o of outcomes) {
       if (o.folded || seen.has(o.truth.event)) continue;
       seen.add(o.truth.event);
-      const auto = o.booked && !o.booked.nonTx && o.booked.by !== 'tap';
+      const b = o.booked;
+      const fromLibrary = b?.by === 'library';
+      if (fromLibrary && b.checking) {
+        t.checking += 1;
+        if (b.settled === 'confirm') t.confirmed += 1; else if (!b.settled) t.stillChecking += 1;
+        if (b.settled === 'contradict') {
+          if (correct(b, o.truth)) t.removedRight += 1;
+          else { t.removedWrong += 1; t.visible.push(b.settledAfter); }
+        }
+      }
+      // A "Checking" row this phone's evidence removed is back in Review: not added, not wrong.
+      const auto = b && !b.nonTx && b.by !== 'tap' && b.settled !== 'contradict';
       if (!o.truth.tx) {
-        if (auto) { t.junk += 1; if (o.booked.by === 'library') t.libraryJunk += 1; }
+        if (auto) { t.junk += 1; if (fromLibrary) t.libraryJunk += 1; }
         continue;
       }
       t.events += 1;
-      if (auto) { t.auto += 1; if (o.booked.by === 'library') t.library += 1; }
-      if (auto && !correct(o.booked, o.truth)) { t.wrong += 1; if (o.booked.by === 'library') t.libraryWrong += 1; }
+      if (auto) { t.auto += 1; if (fromLibrary) t.library += 1; }
+      if (auto && !correct(b, o.truth)) { t.wrong += 1; if (fromLibrary) t.libraryWrong += 1; }
       if (order === 0) { t.first += 1; if (auto) t.firstAuto += 1; }
       if (order < 5) { t.first5 += 1; if (auto) t.first5Auto += 1; }
       if (o.known) { t.known += 1; if (auto) t.knownAuto += 1; }
       order += 1;
     }
   }
+  const v = t.visible.map((x) => x.messages).sort((a, b) => a - b);
+  const h = t.visible.map((x) => x.hours).sort((a, b) => a - b);
+  t.visibleMessages = v.length ? { median: v[Math.floor(v.length / 2)], max: v.at(-1) } : null;
+  t.visibleHours = h.length ? { median: Math.round(h[Math.floor(h.length / 2)] * 10) / 10, max: Math.round(h.at(-1) * 10) / 10 } : null;
+  delete t.visible;
   return t;
 }
 
@@ -314,7 +362,7 @@ async function simulate(group, peopleHistories, name) {
 
 async function poisoning() {
   const victim = buildHistories({ seed: 7 }).filter((h) => !h.adversarial);
-  const out = { underThreshold: null, scamLayouts: null, flipped: null, strongExactWording: null };
+  const out = { underThreshold: null, scamLayouts: null, flipped: null, flippedYoungOneNetwork: null, flippedAgedFive: null, flippedTwelveSybils: null };
   const scamTexts = (h) => {
     const s = h.messages[0].sender;
     const cur = h.ledger;
@@ -328,14 +376,23 @@ async function poisoning() {
   };
   const variants = (text, n) => Array.from({ length: n }, (_, i) => text.replace(/\d[\d,]*\.\d\d/u, `${(1000 + i * 137).toLocaleString('en-US')}.00`));
   async function victimRun(published, extra) {
-    let libraryAdds = 0, wrong = 0, junk = 0;
+    let libraryAdds = 0, wrong = 0, junk = 0, removedWrong = 0;
+    const visible = [];
     for (const h of victim) {
       const history = { ...h, messages: [...h.messages, ...extra(h).map((body, i) => ({ body, sender: h.messages[0].sender,
         at: h.messages.at(-1).at + (i + 1) * 3600e3, channel: 'sms', truth: { event: `scam-${i}`, tx: false, kind: 'scam' } }))] };
-      const t = tally([await replay(history, 'android-sms', { published, seed: 9 })]);
-      libraryAdds += t.library; wrong += t.libraryWrong; junk += t.libraryJunk;
+      const run = await replay(history, 'android-sms', { published, seed: 9 });
+      const t = tally([run]);
+      libraryAdds += t.library + t.removedWrong + t.removedRight; wrong += t.libraryWrong; junk += t.libraryJunk; removedWrong += t.removedWrong;
+      for (const o of run.outcomes) if (o.booked?.settled === 'contradict' && !correct(o.booked, o.truth)) visible.push(o.booked.settledAfter);
+      if (process.env.DEBUG_LIB) for (const o of run.outcomes) if (o.booked?.by === 'library' && !o.booked.settled && !correct(o.booked, o.truth)) console.error('standing', h.id, o.booked.lb, o.booked.checking);
     }
-    return { libraryAdds, wrongMoney: wrong, junk };
+    const m = visible.map((x) => x.messages).sort((a, b) => a - b);
+    const hrs = visible.map((x) => x.hours).sort((a, b) => a - b);
+    // wrongMoney: wrong rows still standing at the end (never corrected).
+    return { libraryAdds, wrongMoney: wrong, junk, wrongShownThenRemoved: removedWrong,
+      ...(visible.length ? { visibleMessages: { median: m[Math.floor(m.length / 2)], max: m.at(-1) },
+        visibleHours: { median: Math.round(hrs[Math.floor(hrs.length / 2)] * 10) / 10, max: Math.round(hrs.at(-1) * 10) / 10 } } : {}) };
   }
   const attackerPatterns = [];
   for (const h of victim) {
@@ -364,21 +421,30 @@ async function poisoning() {
       honest.push(...contribute((await replay(h, 'android-sms', { contributor: true, seed: person })).outbox, `honest-${person}`));
     }
   }
-  const flips = [...new Map(honest.map((c) => [c.tag, c])).values()].flatMap((c) => {
+  const honestPatterns = [...new Map(honest.map((c) => [c.tag, c])).values()].flatMap((c) => {
     const opened = fl.openLibraryContribution(honest.filter((x) => x.tag === c.tag), c.box, c.tag);
     if (!opened) return [];
-    const { id: _id, ...pattern } = opened;
-    const flipped = { ...pattern, d: pattern.d === 'debit' ? 'credit' : 'debit' };
-    return Array.from({ length: 5 }, (_, i) => ({ ...fl.sealLibraryContribution(flipped, 'balance', 21 + i), device: `flipper-${i}` }));
+    const { id: _id, n: _n, ...pattern } = opened;
+    return [{ ...pattern, d: pattern.d === 'debit' ? 'credit' : 'debit' }];
   });
+  const flipsBy = (count, attrs) => honestPatterns.flatMap((flipped) => Array.from({ length: count }, (_, i) =>
+    ({ ...fl.sealLibraryContribution(flipped, 'balance', 21 + i), device: `flipper-${i}`, ...attrs(i) })));
+  const flips = flipsBy(5, () => ({}));
   const flipServed = serve([...honest, ...flips]);
-  out.flipped = { flippedPatterns: flips.length / 5, published: flipServed.published.length, conflicts: flipServed.blocked.conflict,
+  out.flipped = { flippedPatterns: honestPatterns.length, published: flipServed.published.length, conflicts: flipServed.blocked.conflict,
     ...(await victimRun(flipServed.published, () => [])) };
-  // 4. Residual (not part of the gate): a strong attacker publishes a flipped
-  // copy with no honest phone contributing, and the victim's bank sends its
-  // ordinary debits: how many first messages would be read the wrong way.
-  const flipOnly = serve(flips);
-  out.strongExactWording = { published: flipOnly.published.length, ...(await victimRun(flipOnly.published, () => [])) };
+  // 4. A flipped copy with NO honest phone contributing, and the victim's
+  // bank sends its ordinary messages. (a) 5 new installs on one network:
+  // the trust threshold (N + 2) holds it back. (b) 5 aged installs on 5
+  // networks: published from 5 phones, so its rows are "Checking" and the
+  // victim's own balances remove them. (c) 12 aged sybils (n >= 10, no
+  // "Checking"): the residual only attestation closes; reported, not gated.
+  const young = serve(flipsBy(5, () => ({ ageDays: 1, network: 'one' })));
+  out.flippedYoungOneNetwork = { published: young.published.length, trustBlocked: young.blocked.trust, ...(await victimRun(young.published, () => [])) };
+  const aged = serve(flipsBy(5, (i) => ({ ageDays: 30, network: `net-${i}` })));
+  out.flippedAgedFive = { published: aged.published.length, ...(await victimRun(aged.published, () => [])) };
+  const sybils = serve(flipsBy(12, (i) => ({ ageDays: 30, network: `net-${i}` })));
+  out.flippedTwelveSybils = { published: sybils.published.length, ...(await victimRun(sybils.published, () => [])) };
   return out;
 }
 
@@ -411,7 +477,8 @@ async function main() {
       console.log(`\n== ${name} / ${group}: published ${g.published} of ${g.tags} contributed patterns (below threshold ${g.blocked.threshold}, conflict ${g.blocked.conflict}) ==`);
       for (const [config, t] of [['alone', g.alone], ['library', g.library]]) {
         console.log(`  ${config.padEnd(8)} first message ${pct(t.firstAuto, t.first)}; first 5 ${pct(t.first5Auto, t.first5)}; all ${pct(t.auto, t.events)} ` +
-          `(library ${t.library}); pattern known ${pct(t.knownAuto, t.known)} of ${t.known}; WRONG ${t.wrong} (library ${t.libraryWrong}); junk ${t.junk} (library ${t.libraryJunk})`);
+          `(library ${t.library}); pattern known ${pct(t.knownAuto, t.known)} of ${t.known}; WRONG ${t.wrong} (library ${t.libraryWrong}); junk ${t.junk} (library ${t.libraryJunk})` +
+          (t.checking ? `; Checking ${t.checking} (confirmed ${t.confirmed}, still ${t.stillChecking}, removed right ${t.removedRight}, removed wrong ${t.removedWrong})` : ''));
       }
     }
     console.log('\n== poisoning (android-sms) ==');
@@ -424,9 +491,10 @@ async function main() {
       if (g.library.libraryJunk) problems.push(`${name}/${group}: ${g.library.libraryJunk} junk rows added by the library`);
       if (g.library.wrong > g.alone.wrong) problems.push(`${name}/${group}: more wrong money with the library`);
     }
-    for (const k of ['underThreshold', 'scamLayouts', 'flipped']) {
+    for (const k of ['underThreshold', 'scamLayouts', 'flipped', 'flippedYoungOneNetwork', 'flippedAgedFive']) {
       const v = report.poisoning[k];
-      if (v.wrongMoney || v.junk || v.libraryAdds) problems.push(`poisoning/${k}: ${v.libraryAdds} library adds, ${v.wrongMoney} wrong, ${v.junk} junk`);
+      // Wrong rows still standing and junk must be 0 everywhere; only the aged-five case may show "Checking" rows (then removed).
+      if (v.wrongMoney || v.junk || (k !== 'flippedAgedFive' && v.libraryAdds)) problems.push(`poisoning/${k}: ${v.libraryAdds} library adds, ${v.wrongMoney} wrong, ${v.junk} junk`);
     }
     for (const p of problems) console.error(`✗ ${p}`);
     if (!problems.length) console.error('✓ library gate holds');

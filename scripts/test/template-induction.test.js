@@ -206,9 +206,11 @@ const label = (m) => ({ ...m, label: { amountMinor: String(m.truth.amt), currenc
   const fxr = ti.readInductionMessage(fxs, ti.solveTemplateInduction(fxs), fx[5], digest, { currency: 'TRY' });
   ok('a foreign-currency purchase: the ledger-currency figure is the proven amount', fxr.currency === 'TRY' && fxr.amountMinor === String(5000 + 5 * 1111),
     JSON.stringify(fxr));
-  // Senderless History without a tail: no chain at all.
+  // Senderless History without a tail: no template evidence; only a
+  // settlement-only chain per currency (a wallet), which adds no proofs.
   const senderless = observeAll(chain({ count: 6, tail: '' }).map((x) => ({ ...x, sender: null, source: x.source.replace(' *', ' ') })));
-  ok('senderless messages without a masked tail never form a chain', senderless.chains.length === 0 && senderless.clusters.every((cl) => cl.ev.length === 0));
+  ok('senderless messages without a masked tail never form an evidence chain', senderless.chains.length <= 1 &&
+    senderless.clusters.every((cl) => cl.ev.length === 0 && cl.flat === 0));
   const tailed = observeAll(chain({ count: 6 }).map((x) => ({ ...x, sender: null })));
   ok('senderless messages with a masked tail do', tailed.chains.length === 1);
   // A monthly summary after per-transaction messages prints an unchanged balance.
@@ -518,6 +520,126 @@ suites.push((async () => {
     /await labelTemplateInduction\(/.test(store) && /await rejectTemplateInduction\(/.test(store));
   ok('an induced format is stored like the other private formats (encrypted state, validated)',
     /format\.status === 'validated' \|\| format\.status === 'taught' \|\| format\.status === 'induced'/.test(store));
+}
+
+/* ── 8. settlement from structure; add first, check after ─────────────── */
+{
+  configure('PL', 'PLN');
+  const reading = (amt, bal, direction = 'debit') => ({ amountMinor: String(amt), balanceMinor: String(bal), currency: 'PLN', direction });
+  const at = (n) => T0 + n * hour;
+  const msg = (source, n, extra = {}) => ({ source, sender: 'PKOBP', observedAt: at(n), ...extra });
+  // A history: 500,00 → −12,34 → −22,11 → −31,88 (balances 487,66 · 465,55 · 433,67).
+  const b1 = 500000 - 1234; const b2 = b1 - 2211; const b3 = b2 - 3188;
+  const run = (messages, store = ti.emptyTemplateInductionStore()) => ti.observeInductionMessages(store, messages, digest, { currency: 'PLN' });
+  const history = [
+    msg(purchase(1234, b1, 0), 0, { reading: reading(1234, b1) }),
+    msg(purchase(2211, b2, 1), 1, { reading: reading(2211, b2) }),
+    msg(purchase(3188, b3, 2), 2, { reading: reading(3188, b3) }),
+  ];
+  const { results, store } = run(history);
+  ok('the first message of an account proves nothing (no earlier balance)', !results[0].settlement);
+  ok('the second closes on a balance nothing anchored yet: pending', results[1].settlement?.state === 'pending' && results[1].settlement.waiting === 'unanchored');
+  ok('the third closes on a continuous balance: proven debit of exactly its amount',
+    results[2].settlement?.state === 'proven' && results[2].settlement.amountMinor === '3188' && results[2].settlement.direction === 'debit');
+  ok('and the third proves the second after the fact (auto-confirm later)',
+    results[2].resolved?.at === at(1) && results[2].resolved.amountMinor === '2211' && results[2].resolved.direction === 'debit');
+
+  // A salary after a proven balance (same registered-format sender): proven credit.
+  const b4 = b3 + 450000;
+  const credit = run([msg(salary(450000, b4), 3, { reading: reading(450000, b4, 'credit') })], store).results[0];
+  ok('a credit on an authentic balance is proven', credit.settlement?.state === 'proven' && credit.settlement.direction === 'credit');
+  // The words read the salary as spending: the balance rose, so nothing is proven.
+  const misread = run([msg(salary(450000, b4), 3, { reading: reading(450000, b4, 'debit') })], store).results[0];
+  ok('words that name the other side than the balance moved prove nothing (salary read as spending)', !misread.settlement);
+  // A decline prints the balance unchanged.
+  const declined = run([msg(purchase(9900, b3, 3), 3, { reading: reading(9900, b3) })], store).results[0];
+  ok('a balance equal to the authentic last one: the money did not move', declined.settlement?.state === 'unmoved');
+
+  // Sender-less (iPhone History): a credit is proven only by the next message.
+  const senderless = history.map((m) => ({ ...m, sender: null }));
+  const s1 = run(senderless).store;
+  const ios = run([{ ...msg(salary(450000, b4), 3, { reading: reading(450000, b4, 'credit') }), sender: null }], s1).results[0];
+  ok('a sender-less credit waits for the next message even on an authentic balance', ios.settlement?.state === 'pending');
+
+  // A forged debit that knew the balance, then the real next alert continues from before it.
+  const forged = run([msg(purchase(77700, b3 - 77700, 3), 3, { reading: reading(77700, b3 - 77700) })], store);
+  ok('a forged debit closing on the real balance is proven at first', forged.results[0].settlement?.state === 'proven');
+  const realNext = run([msg(purchase(1500, b3 - 1500, 4), 4, { reading: reading(1500, b3 - 1500) })], forged.store).results[0];
+  ok('a later balance continuing from before it contradicts it', realNext.contradicted?.at === at(3) && realNext.contradicted.amountMinor === '77700');
+
+  // A second message about the same purchase (another layout, the same figures) is no contradiction.
+  const proofHead = run([msg(purchase(4400, b3 - 4400, 3), 3, { reading: reading(4400, b3 - 4400) })], store);
+  const repeat = run([msg(`PKO: Karta *4821: 44,00 PLN, saldo ${pln(b3 - 4400)} PLN`, 3.1,
+    { reading: reading(4400, b3 - 4400) })], proofHead.store).results[0];
+  ok('a repeat of the head\'s own figures contradicts nothing and proves nothing', !repeat.contradicted && repeat.settlement?.state !== 'proven');
+
+  // Add first, check after: a decline of the same money from the same sender contradicts the "Checking" entry.
+  const checked = run([msg('PKO: Płatność kartą *4821 na kwotę 77,00 PLN w LIDL', 5,
+    { reading: { amountMinor: '7700', balanceMinor: null, currency: 'PLN', direction: 'debit' }, checking: true })], store);
+  const decline = run([msg('PKO: Płatność kartą *4821 na kwotę 77,00 PLN w LIDL odrzucona', 5.5,
+    { declines: { amountMinor: '7700', currency: 'PLN' } })], checked.store).results[0];
+  ok('a decline of the same money contradicts the "Checking" entry, even in the same layout', decline.contradicted?.at === at(5));
+  const otherMoney = run([msg('PKO: Płatność kartą *4821 na kwotę 78,00 PLN w LIDL odrzucona', 6,
+    { declines: { amountMinor: '7800', currency: 'PLN' } })], checked.store).results[0];
+  ok('a decline of other money contradicts nothing', !otherMoney.contradicted);
+  const late = run([msg('PKO: Płatność kartą *4821 na kwotę 77,00 PLN w LIDL odrzucona', 5 + 3,
+    { declines: { amountMinor: '7700', currency: 'PLN' } })], checked.store).results[0];
+  ok('a decline more than two hours later (maybe another purchase) contradicts nothing', !late.contradicted);
+
+  // Stores written before this change still load, and keep their chains.
+  const legacy = JSON.parse(JSON.stringify(store));
+  for (const chain of legacy.chains) {
+    delete chain.pol; delete chain.ha; delete chain.hd;
+    if (chain.last) { delete chain.last.bs; delete chain.last.ok; delete chain.last.cn; delete chain.last.pd; delete chain.last.px; }
+  }
+  ok('a store without settlement fields normalizes, chains kept', ti.normalizeTemplateInductionStore(legacy).chains.length === store.chains.length);
+  const bad = JSON.parse(JSON.stringify(store));
+  if (bad.chains[0]?.last) bad.chains[0].last.ok = 7;
+  ok('a malformed settlement field drops that chain, never repairs it into trust',
+    ti.normalizeTemplateInductionStore(bad).chains.length === store.chains.length - 1);
+
+  // Provenance.
+  ok('a registered header in a market that enforces registration is unforgeable', policy.isUnforgeableSmsSender('AD-HDFCBK', 'IN') && policy.isUnforgeableSmsSender('EmiratesNBD', 'AE'));
+  ok('the same header where any aggregator can set it is not', !policy.isUnforgeableSmsSender('HDFCBK', 'GB') && !policy.isUnforgeableSmsSender('PKOBP', 'PL'));
+  ok('a short code or a phone number is never that proof', !policy.isUnforgeableSmsSender('56161', 'IN') && !policy.isUnforgeableSmsSender('+919812345678', 'IN'));
+
+  // The posting policy with a proof and with "Checking".
+  const universal = req('universal-parser');
+  const heading = 'PKO: Płatność kartą *4821 na kwotę 23,40 PLN w BIEDRONKA';
+  const event = universal.inspectUniversalBankEvent(heading, { sender: 'PKOBP' });
+  const decide = (extra) => policy.decideBestEffortAutoPost({ source: heading, sender: 'PKOBP', event, enabled: true, country: 'PL', routedMarket: null,
+    ledgerCurrency: 'PLN', ledgerExponent: 2, observedAt: T0, ...extra });
+  ok('a pack heading alone is still never added without proof', decide({}).outcome === 'review');
+  const check = { amountMinor: '2340', currency: 'PLN', direction: 'debit', basis: 'checking' };
+  ok('"add first, check after" is on, behind one constant', policy.ADD_FIRST_CHECK_AFTER === true);
+  const added = decide({ settlement: check });
+  ok('a proven bank sender\'s heading with a literal amount and a read side is added as "Checking"',
+    added.outcome === 'post' && policy.isCheckingMarker(added.marker));
+  ok('never from a phone number or with no sender', decide({ sender: '+48500100200', settlement: check }).outcome === 'review' &&
+    decide({ sender: '', settlement: check }).outcome === 'review' && decide({ sender: '56161', settlement: check }).outcome === 'review');
+  ok('never for another side or another amount than the words print',
+    decide({ settlement: { ...check, direction: 'credit' } }).outcome === 'review' && decide({ settlement: { ...check, amountMinor: '2341' } }).outcome === 'review');
+  const coded = 'PKO: Kod 482913 do płatności 23,40 PLN w BIEDRONKA. Nie podawaj go nikomu.';
+  ok('never past a veto (a code)', policy.decideBestEffortAutoPost({ source: coded, sender: 'PKOBP',
+    event: universal.inspectUniversalBankEvent(coded, { sender: 'PKOBP' }), enabled: true, country: 'PL', routedMarket: null,
+    ledgerCurrency: 'PLN', ledgerExponent: 2, observedAt: T0, settlement: check }).outcome === 'review');
+
+  // Wiring (source contracts).
+  const capture = read('src/lib/auto-import.ts');
+  const plan = read('src/lib/import-plan.ts');
+  const ledger = read('src/lib/ledger-import.ts');
+  const storeSource = read('src/lib/store.tsx');
+  // One pass settles both the proof engine's "Checking" rows and the format library's.
+  ok('Android SMS, delivery and bank-app capture all try the settlement proof after learned formats',
+    (capture.match(/await readProvenPosting\(/g) ?? []).length === 3 && /for \(const outcome of \[\.\.\.proofOutcomesOf\(resolved, contradicted\), \.\.\.takeFormatLibraryOutcomes\(\)\]\)/.test(capture) &&
+      /if \(outcome\.outcome === 'contradict'\) parsed\.splice\(index, 1\);/.test(capture));
+  ok('a bank app is a proven sender only when the OS verified its package and its identity is a known institution',
+    /readProvenPosting\(source, n\.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized\)/.test(capture));
+  ok('the planner confirms or removes only a row Wafra marked itself, untouched by the person',
+    /!t\.userEdited && !t\.transferDecision && !t\.splits && !!t\.bestEffort/.test(plan) && /remove: true, contradicted: true/.test(plan));
+  ok('a contradicted row is tombstoned and reported', /tombstonesForRemoved\(state\.bestEffortUndone, contradicted/.test(ledger) &&
+    /checkingCorrections: corrections/.test(ledger));
+  ok('backups never carry the notice', /checkingCorrections: _checkingCorrections,/.test(storeSource));
 }
 
 Promise.all(suites).then(() => {

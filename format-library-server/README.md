@@ -19,7 +19,11 @@ the client's own fixtures to keep the two halves interoperable.
 | `GET /v1/health` | | `{ok: true}` |
 | `POST /v1/contribute` | `{v:1, tag, stag, s, m, d, k, x, y, box, cid, att?}` | `{status: pending\|published\|revoked\|conflict}` |
 | `POST /v1/demote` | `{v:1, tag, cid, reason: balance\|correction}` | `{status}` (`pending` for a tag it has never seen, too) |
-| `GET /v1/patterns?m=PL[&p=ab,3f]` | market, up to 64 two-hex prefixes of `s` | `{patterns: [{id, ...}], revoked: [tag]}`, cacheable for an hour |
+| `GET /v1/patterns?m=PL[&p=ab,3f]` | market, up to 64 two-hex prefixes of `s` | `{patterns: [{id, ...pattern, n}], revoked: [tag]}`, cacheable for an hour |
+
+`n` is how many distinct contributors past the age gate sent a share that
+lies on the opened polynomial; it grows as more phones send the same pattern
+after publication (the phone treats `n < 10` as "Checking").
 
 Bodies are capped at 16 KB. An unknown key is a 400. Error bodies are one
 generic word. Nothing is ever logged: the Worker has no `console` call, and
@@ -27,21 +31,27 @@ invocation logs are off in `wrangler.toml`.
 
 ## What it stores
 
-`schema.sql` is the whole list:
+`schema.sql` is the whole list. Every table and index is `fl_`-prefixed and
+the file only creates (`IF NOT EXISTS`), so it can share the relay's D1
+database without touching its tables (DEPLOY.md, option a).
 
-- **contributors**: `HMAC(FL_SALT, install id)`, first and last seen, and
+- **fl_contributors**: `HMAC(FL_SALT, install id)`, first and last seen, and
   today's contribution and demotion counts. Deleted after 90 days without a
   request.
-- **patterns**: the tag (SHA-256 of the pattern), the tag without direction,
+- **fl_patterns**: the tag (SHA-256 of the pattern), the stag (SHA-256 of the skeleton alone),
   the sender key (SHA-256 of market and sender ID, never the sender itself),
   market, direction, the ciphertext, a status, and the opened pattern **only
   once published**. Before publication those fields are only the first
-  contribution's claim; publication replaces them with the group that opened. Pending and conflicting patterns are deleted after 30 days.
-- **votes**: one Shamir share of the pattern key per contributor, what that
+  contribution's claim; publication replaces them with the group that opened.
+  Published rows also keep `n` and when it was last counted. Pending and
+  conflicting patterns are deleted after 30 days.
+- **fl_votes**: one Shamir share of the pattern key per contributor, what that
   contributor claims about the tag (stag, sender key, market, direction,
   ciphertext), the proof kind, and HMACs of the network prefix (IPv4 /16, IPv6 /32) and the
-  Cloudflare ASN. Deleted with their pattern.
-- **demotions**: who (as the HMAC) demoted which tag, and why.
+  Cloudflare ASN. Once a pattern is published each share is checked against
+  the opened polynomial (`ok`). Votes are kept while their pattern is pending
+  or published (so `n` can grow) and deleted with it.
+- **fl_demotions**: who (as the HMAC) demoted which tag, and why.
 
 Never stored: the IP address, the install id, the attestation field, any
 message, amount, merchant or name.
@@ -77,15 +87,23 @@ Nothing about a tag is fixed by whoever sends it first. Each vote carries its
 own claim (box, stag, sender key, market, direction), and votes are grouped
 by that claim. A group qualifies when, counting only contributors at least
 `MIN_CONTRIBUTOR_AGE_HOURS` (72) old, it has N distinct share points (N from
-its own direction) from at least `MIN_NETWORKS` (2) networks. With fewer
+its own direction) from at least `MIN_NETWORKS` (2) networks, and enough
+distinct contributors for the trust threshold below. With fewer
 than `REVOKE_DEMOTERS` (2) demoters, qualifying groups are tried, most
 points first (at most 3, each at most 33 opens), and the first whose text
 passes the phone's own validation, is the canonical serialisation byte for
-byte, hashes to the tag and to its stag, and agrees with its claim is
-published. The row then takes that group's fields. This runs after every
+byte, hashes to the tag and to its stag, and agrees with its claim, and
+whose shares that lie on the opened polynomial still meet the trust
+threshold, is published. The row then takes that group's fields. This runs after every
 contribution and hourly in the cron, so contributors age into eligibility
 without sending again.
 
+- **Trust threshold**, separate from the cryptographic N: the open always
+  needs N shares, but publication needs N + `LOW_TRUST_EXTRA` (2) distinct
+  contributors (5 debit, 7 credit) when every one of them is younger than
+  `YOUNG_CONTRIBUTOR_DAYS` (7) or they span fewer than `DIVERSE_NETWORKS` (3)
+  networks. The cron re-checks as contributors age past 7 days. Bogus shares
+  cannot fill the margin: only shares on the opened polynomial count.
 - A junk box, a wrong stag or a wrong direction sent under a real tag is just
   another group: it cannot 409 or block the honest one.
 - A group whose box opens to anything other than the tag's pattern is
@@ -98,8 +116,8 @@ without sending again.
   vote from a contributor past the age gate, or a published row. So a single
   unaged request cannot conflict a real layout; one patient install (72 h)
   still can, which fails closed (that bank's messages go back to Review).
-  Opposite directions under the same tag never conflict: the tag commits to
-  the direction, so that is a forgery and only forms a group that cannot open.
+  Other readings under the same tag never conflict: the tag commits to the
+  whole pattern, so that is a forgery and only forms a group that cannot open.
 - Two distinct demoters revoke a pending or published pattern. Revoked
   patterns are kept so the same layout cannot publish again from scratch;
   they are listed under `revoked` for 90 days.

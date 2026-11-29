@@ -2488,8 +2488,10 @@ ok('the spoken label matches the visible repayment exception and direction',
   // The universal extractor reads market packs to inspect alerts; template
   // certification reads them only to refuse a market-inconsistent currency;
   // the money extractor reads only a routed pack's own transaction labels.
+  // Best-effort posting reads a pack's unsettled wording and its pays-into-reader
+  // labels only to refuse or hold a row; posting stays the caller's.
   // None may write the ledger or reach the network.
-  const marketReviewModules = new Set(['universal-parser.ts', 'universal-template-certification.ts', 'universal-money.ts', 'launch-alert-parser.ts']);
+  const marketReviewModules = new Set(['universal-parser.ts', 'universal-template-certification.ts', 'universal-money.ts', 'launch-alert-parser.ts', 'best-effort-autopost.ts']);
   const directWriterOrTransport = /(?:fetch\s*\(|XMLHttpRequest|WebSocket|(?:from\s+|require\(\s*|import\(\s*)['"][^'"]*(?:store|import-plan|ledger-import))/;
   ok('global review semantics have no direct ledger writer or network transport',
     marketReviewConsumers.length === marketReviewModules.size &&

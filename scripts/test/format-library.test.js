@@ -230,7 +230,7 @@ suites.push((async () => {
   installed = (source, sender, opts) => {
     const m = fl.matchLibraryPattern(source, sender, flRuntime.activeFormatLibrary().patterns.filter((p) => !flRuntime.activeFormatLibrary().demoted.includes(p.id)),
       { market: opts.country, currency: markets.pinnedLedgerCurrencyCode() });
-    return m.kind === 'match' ? { ...m, autoAdd: true } : m;
+    return m;
   };
   device.setLibraryMatcher(installed);
   const context = { country: 'PL' };
@@ -330,6 +330,67 @@ suites.push((async () => {
     market: 'PL', installSecret: new Uint8Array(32), now: T0, share: false, fetch: async (u) => { none.push(u); } })) === null && none.length === 0);
   void setFormatLibraryMatcher;
 })());
+
+/* ── 5b. Little-proven patterns add as "Checking"; own evidence settles them ── */
+suites.push(Promise.all(suites).then(async () => {
+  configure('PL', 'PLN');
+  const fresh = 'PKO: Płatność kartą *4821 na kwotę 57,30 PLN w ROSSMANN. Dostępne środki: 2 000,00 PLN';
+  const few = fl.matchLibraryPattern(fresh, 'PKOBP', [{ ...published, n: 4 }], { market: 'PL', currency: 'PLN' });
+  const many = fl.matchLibraryPattern(fresh, 'PKOBP', [{ ...published, n: 12 }], { market: 'PL', currency: 'PLN' });
+  ok('a pattern from fewer than 10 phones adds "Checking"; from 10 or more it does not', few.checking === true && few.autoAdd && many.checking === false);
+  const noBalance = { ...published, b: -1, n: 4 };
+  const nb = { ...noBalance, id: fl.libraryPatternId(noBalance) };
+  const nbMatch = fl.matchLibraryPattern(fresh, 'PKOBP', [nb], { market: 'PL', currency: 'PLN' });
+  ok('a little-proven pattern with no balance waits in Review: nothing here could confirm it', nbMatch.kind === 'match' && !nbMatch.autoAdd &&
+    fl.matchLibraryPattern(fresh, 'PKOBP', [{ ...nb, n: 12 }], { market: 'PL', currency: 'PLN' }).autoAdd);
+  const device = createPrivateAlertFormatRuntime({ isNative: () => true, readSecret: async () => 'ab'.repeat(32), writeSecret: async () => {},
+    removeSecret: async () => {}, randomBytes: async () => new Uint8Array(32) });
+  device.activate({ version: 1, templates: [] });
+  device.setLibraryMatcher((source, sender, opts) => {
+    return fl.matchLibraryPattern(source, sender, [{ ...published, n: 4 }], { market: opts.country, currency: 'PLN' });
+  });
+  const at = T0 + 40 * 24 * hour;
+  const match = await device.read(fresh, 'PKOBP', at, { country: 'PL' });
+  const posted = match && review.privateAlertFormatPosting(fresh, 'PKOBP', at, match, { country: 'PL' });
+  ok('its row carries the proof engine\'s "Checking" marker', !!posted && policy.isCheckingMarker(posted.bestEffort), posted?.bestEffort?.format);
+
+  // A flipped copy (credit) of the PKO purchase layout, from few phones: this
+  // phone's own balances read the layout as money out, so the rows go.
+  const { id: _id, n: _n, ...plain } = published;
+  const flipped = { ...plain, d: 'credit' };
+  const flippedPub = { ...flipped, id: fl.libraryPatternId(flipped), n: 5 };
+  flRuntime.invalidateFormatLibrary();
+  flRuntime.activateFormatLibrary(fl.replaceLibraryPatterns(fl.emptyFormatLibraryStore(), [flippedPub], [], T0), true);
+  tiRuntime.activateTemplateInduction(ti.emptyTemplateInductionStore());
+  const privateFormats = { inductionDigest: device.inductionDigest, prepareInduced: device.prepareInduced, matchingIds: device.matchingIds };
+  const release = tiRuntime.setTemplateInductionPersister(() => {});
+  let bal = 700000;
+  const seen = [];
+  let contradictedAfter = null;
+  for (let i = 0; i < 8 && contradictedAfter === null; i++) {
+    const amt = 1100 + i * 271; bal -= amt;
+    const shop = ['BIEDRONKA', 'ZABKA', 'LIDL', 'ROSSMANN'][i % 4];
+    const m = { source: `PKO: Płatność kartą *4821 na kwotę ${pln(amt)} PLN w ${shop}. Dostępne środki: ${pln(bal)} PLN`, sender: 'PKOBP', observedAt: T0 + i * hour };
+    seen.push(m);
+    const session = tiRuntime.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
+    session.note({ ...m, label: null });
+    await session.finish();
+    if (flRuntime.takeFormatLibraryOutcomes().some((o) => o.outcome === 'contradict')) contradictedAfter = i + 1;
+  }
+  release();
+  ok('a flipped "Checking" pattern is contradicted by this phone\'s own balances within a few messages', contradictedAfter !== null && contradictedAfter <= 5,
+    String(contradictedAfter));
+
+  // Undo of a row the person's own taught format added withdraws that layout.
+  const p = build('PKO: Płatność 12,00 PLN w SKLEP. Koniec', {});
+  let st = fl.emptyFormatLibraryStore();
+  for (const t of [1, 2, 3]) st = fl.recordLibraryProof(st, p, 'taught', T0 + t, ['pf_' + 'c'.repeat(64)]);
+  ok('three taught proofs queue the layout, linked to the taught format', fl.libraryOutbox(st).length === 1 && st.pending[0].f[0] === 'pf_' + 'c'.repeat(64));
+  const undone = fl.demoteLibraryRows(st, [{ learnedFormatId: 'pf_' + 'c'.repeat(64) }]);
+  ok('undoing a row that taught format added removes the layout from the outbox', fl.libraryOutbox(undone).length === 0 && undone.demoted.length === 1);
+  const sentThenUndone = fl.demoteLibraryRows({ ...fl.markLibrarySent(st, [st.pending[0].id], T0), pending: st.pending }, [{ learnedFormatId: 'pf_' + 'c'.repeat(64) }]);
+  ok('one already sent gets a demotion vote', sentThenUndone.votes.some((v) => v.id === st.pending[0].id));
+}));
 
 /* ── 7. Wiring ──────────────────────────────────────────────────────── */
 {

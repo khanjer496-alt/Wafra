@@ -38,7 +38,17 @@ import { fileURLToPath } from 'node:url';
 const SERVER_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TOML = join(SERVER_DIR, 'wrangler.toml');
 const SCHEMA = join(SERVER_DIR, 'schema.sql');
-const DB_NAME = 'wafra-format-library';
+/**
+ * The database this Worker binds, read from wrangler.toml. Two supported
+ * shapes (DEPLOY.md):
+ *   (a) the relay's existing `wafra` database, shared: this script never
+ *       creates anything then, it only finds the id and applies schema.sql,
+ *       whose tables are all `fl_`-prefixed;
+ *   (b) its own `wafra-format-library` database.
+ */
+const DB_NAME = readFileSync(TOML, 'utf8').match(/^\s*database_name\s*=\s*"([^"]+)"/m)?.[1] ?? 'wafra-format-library';
+/** The relay's database. Shared (option a), never created by this script. */
+const RELAY_DB = 'wafra';
 /** The literal that means "nobody has run setup yet". */
 const PLACEHOLDER = 'REPLACE_WITH_D1_DATABASE_ID';
 /**
@@ -124,8 +134,8 @@ function check() {
     `wrangler.toml still has no D1 database_id (looking for a uuid, found "${PLACEHOLDER}"-shaped text).`,
     '',
     'Run one of:',
-    '  npm run setup                 # creates or finds the "wafra-format-library" database and writes the id',
-    '  wrangler d1 create wafra-format-library  # then paste the printed uuid into wrangler.toml',
+    `  npm run setup                 # finds (or, for its own database only, creates) "${DB_NAME}" and writes the id`,
+    '  or paste the id by hand: option (a) the relay database id from server/wrangler.toml, option (b) the uuid `wrangler d1 create` printed',
     '',
     'format-library-server/DEPLOY.md has the whole ordered sequence.',
   ]);
@@ -183,12 +193,12 @@ function requireLogin() {
   }
 }
 
-/** The uuid of an existing "wafra-format-library" database, or null. */
+/** The uuid of an existing database named DB_NAME, or null. */
 function findExisting() {
   const res = tryWrangler(['d1', 'list', '--json']);
   if (!res.ok) {
     fail([
-      'could not list D1 databases, so setup cannot tell whether "wafra-format-library" already exists.',
+      `could not list D1 databases, so setup cannot tell whether "${DB_NAME}" already exists.`,
       'Refusing to create one blindly — a second database with the same name is worse than stopping here.',
       '',
       'wrangler said:',
@@ -260,22 +270,69 @@ function applySchema() {
   console.log('d1: schema applied');
 }
 
+/**
+ * schema.sql is applied to a database that may also hold the relay's tables
+ * (option a). Refuse anything but `CREATE TABLE IF NOT EXISTS fl_...` and
+ * `CREATE INDEX IF NOT EXISTS fl_... ON fl_...`: nothing here may drop,
+ * alter, write or touch a table it does not own.
+ */
+function schemaProblems(sql) {
+  const statements = sql.replace(/--[^\n]*/g, '').split(';').map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  const problems = [];
+  for (const statement of statements) {
+    const ok = /^CREATE TABLE IF NOT EXISTS fl_\w+ \(/.test(statement) ||
+      /^CREATE INDEX IF NOT EXISTS fl_\w+ ON fl_\w+ \([^;]*\)$/.test(statement);
+    if (!ok) problems.push(statement.slice(0, 80));
+  }
+  if (!statements.length) problems.push('(empty)');
+  return problems;
+}
+
+function requireSafeSchema() {
+  const problems = schemaProblems(readFileSync(SCHEMA, 'utf8'));
+  if (problems.length) {
+    fail(['schema.sql has statements this Worker must not run on a shared database:', ...problems.map((p) => `  ${p}`)]);
+  }
+}
+
 function setup() {
+  requireSafeSchema();
   requireWrangler();
   requireLogin();
   const existing = currentId();
   if (existing) {
     console.log(`d1: database_id already set (${existing}) — leaving it alone`);
+  } else if (DB_NAME === RELAY_DB) {
+    // Option (a): bind the relay's database. Find it; never create one.
+    const found = findExisting();
+    if (!found) {
+      fail([
+        `wrangler.toml binds the relay's "${RELAY_DB}" database (option a), but this login cannot see it.`,
+        'Refusing to create a database with that name. Paste its id from server/wrangler.toml instead.',
+      ]);
+    }
+    writeId(found);
   } else {
     writeId(findExisting() ?? createDatabase());
   }
   applySchema();
 }
 
+function migrate() {
+  check();
+  requireSafeSchema();
+  requireWrangler();
+  applySchema();
+}
+
 const mode = process.argv[2];
 if (mode === 'check') check();
 else if (mode === 'setup') setup();
-else {
-  console.error('usage: node scripts/d1.mjs <setup|check>');
+else if (mode === 'migrate') migrate();
+else if (mode === 'schema-check') {
+  requireSafeSchema();
+  console.log('d1: schema.sql only creates fl_ tables and indexes');
+} else {
+  console.error('usage: node scripts/d1.mjs <setup|check|migrate|schema-check>');
   process.exit(1);
 }
