@@ -133,7 +133,10 @@ for (const [market, sender, body, currency] of [
   ['AE', '', 'We have received a payment of AED 500.00 towards your credit card ending 2517', 'AED'],
   ['SA', 'AlRajhiBank', 'We have received a payment of SAR 500.00 towards your credit card ending 2517', 'SAR'],
   ['AE', 'ADCB', 'Payment received AED 500.00 into your credit card account ending 2517', 'AED'],
-  ['AE', 'ADCB', 'Payment received AED 500.00 in your card ending 2517', 'AED'],
+  ['AE', 'ADCB', 'Received payment of AED 500.00 into your credit card ending 2517', 'AED'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 towards payment', 'AED'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 towards payment. Avl limit AED 9,500.00', 'AED'],
+  ['AE', '', 'AED 500.00 has been credited to your card ending 2517 towards payment', 'AED'],
 ]) {
   test(`a payment received towards your card is never income (${market}, ${sender || 'no sender'}): ${body}`, () => {
     session(market);
@@ -147,10 +150,62 @@ for (const [market, sender, body, currency] of [
     }
     assert.equal(refused.kind, 'review');
     assert.equal(refused.candidate.event.family, 'card-payment', 'information, not a draft to confirm as income');
+    assert.equal(refused.candidate.event.direction, 'credit', 'the same direction as every held card receipt');
     assert.deepEqual(JSON.parse(JSON.stringify(refused.candidate.event.amount.value)),
       { currency, minorUnits: '50000', exponent: 2 });
   });
 }
+
+// Money paid INTO a card is the reader's income unless the card is a credit
+// card being repaid: salary, payroll and prepaid cards, a debit card, a
+// refund, a named payer and the person's own "you have received" all stay
+// what they were before the wider repayment grammar (income, or an income
+// draft in Review), never card-payment information.
+for (const [market, sender, body] of [
+  ['AE', 'ENBD', 'Salary payment received AED 3,000.00 into your Ratibi card ending 1234'],
+  ['AE', 'ENBD', 'Your salary payment received AED 3,000.00 into your card ending 1234'],
+  ['AE', 'ADCB', 'You have received a payment of AED 750.00 to your debit card ending 4455'],
+  ['AE', 'ADCB', 'You have received a payment of AED 750.00 to your prepaid card ending 4455'],
+  ['AE', 'ADCB', 'Ahmed Ali sent you money. You have received a payment of AED 750.00 to your card ending 4455'],
+  ['AE', 'ADCB', 'Received payment of AED 120.00 into your Visa card ending 4455 via Visa Direct'],
+  ['AE', 'ADCB', 'Refund: payment received AED 120.00 into your card ending 4455'],
+  ['GB', 'MONZO', 'You have received a payment of GBP 50.00 into your card ending 4455'],
+  ['AE', 'ENBD', 'Payment received AED 3,000.00 into your payroll card ending 1234'],
+  ['AE', 'ADCB', 'Payment received AED 300.00 in your prepaid card ending 4455'],
+  ['US', 'CHASE', 'You received a payment of $50.00 to your debit card ending 4455'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your debit card ending 4455 towards payment'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 4455 towards refund'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your account ending 1234 towards payment of salary'],
+]) {
+  test(`money paid into a non-credit card stays income (${market}, ${sender}): ${body}`, () => {
+    const currency = { AE: 'AED', GB: 'GBP', US: 'USD' }[market];
+    country.setActiveCountry(market);
+    markets.setActiveMarket(market);
+    markets.setLedgerCurrency(currency, 2);
+    const reader = createLaunchAlertSession({ overrides: {}, activeMarket: market, pinnedCurrency: currency,
+      bestEffort: { enabled: true, country: market } });
+    const inspection = reader.inspect(body, sender);
+    const parsed = reader.parse(body, sender, inspection, undefined, at);
+    if (parsed) {
+      assert.equal(parsed.kind, 'transaction');
+      assert.equal(parsed.type, 'income');
+      return;
+    }
+    const refused = inspectSourceFreeRefusedAlert({ source: body, sender, observedAt: at, channel: 'inbox',
+      session: reader, existingInspection: inspection });
+    assert.equal(refused.kind, 'review');
+    assert.notEqual(refused.candidate.event.family, 'card-payment');
+    assert.equal(direction(refused.candidate), 'credit');
+  });
+}
+
+// A named payer is the credit hint on a bare Arabic receipt.
+test('a bare Arabic receipt naming its payer waits in Review as incoming money', () => {
+  const { parsed, refused } = read('AE', 'ADIB', 'تم استلام دفعة بمبلغ 80.00 درهم من أحمد علي');
+  assert.equal(parsed, null);
+  assert.equal(refused.kind, 'review');
+  assert.equal(direction(refused.candidate), 'credit');
+});
 
 // Held receipts stay card settlements in Review: information, never a draft
 // that could be confirmed as income.

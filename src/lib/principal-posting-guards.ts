@@ -982,9 +982,12 @@ const REPAYMENT_DESTINATION_CARD = String.raw`(?:(?!(?:bill|invoice|loan|finance
 const REPAYMENT_NUMBER = String.raw`\p{Nd}+(?:[.,٫٬]\p{Nd}+)*`;
 const REPAYMENT_UNIT = String.raw`(?:[A-Z]{3}|Dhs?\.?|SR|[$€£])`;
 const REPAYMENT_ANY_MONEY = String.raw`(?:${REPAYMENT_UNIT}\s*${REPAYMENT_NUMBER}|${REPAYMENT_NUMBER}\s*${REPAYMENT_UNIT})`;
-// "in/into your credit card account" is the same destination card; without it
-// the receipt waited in Review as money in that the person could confirm.
-const REPAYMENT_DESTINATION = String.raw`(?:on|to|towards?|in|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}`;
+const REPAYMENT_DESTINATION = String.raw`(?:on|to|towards?)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}`;
+// A named credit-type card: "credit card", "Visa Platinum covered card".
+const REPAYMENT_CREDIT_CARD = String.raw`(?:(?!(?:bill|invoice|loan|finance|mortgage|account|utility|electricity|water|using|via|with|through|from|to|for|by|on|at|and)\b)[\p{L}\p{N}.'’-]+\s+){0,4}?(?:credit|covered|charge)\s+card\b`;
+// "in/into" names a destination only on a credit-type card ("into your credit
+// card account"): money paid INTO a salary, prepaid or plain card is income.
+const WIDER_REPAYMENT_DESTINATION = String.raw`(?:${REPAYMENT_DESTINATION}|(?:in|into)\s+(?:your\s+)?${REPAYMENT_CREDIT_CARD})`;
 const REPAYMENT_GREETING = String.raw`(?:(?:Dear\s+[^\n.!?\p{N},:!]{1,40}|Hi|Hello)[,!:]\s*)?`;
 const AR_REPAYMENT_MONEY = String.raw`(?:${REPAYMENT_ANY_MONEY}|${REPAYMENT_NUMBER}\s*(?:درهم|دراهم|ريال)|(?:درهم|دراهم|ريال)\s*${REPAYMENT_NUMBER})`;
 const COMPLETED_CARD_BALANCE_RECEIPT = new RegExp(
@@ -995,16 +998,32 @@ const UNQUALIFIED_REPAYMENT = new RegExp(
   // prefix only holds a repayment; it never qualifies a title as an issuer.
   String.raw`(?:^|[\n.!?]\s*)\s*(?:[A-Z][A-Z0-9 .&-]{1,32}(?::\s*|\s+))?${REPAYMENT_GREETING}(?:` +
   String.raw`payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
-  // "We have received a payment of AED X towards your card", "Received payment
-  // of AED X towards your card", "we have received payment amount AED X ...":
-  // the article, the dropped subject and the "amount" label are the same
-  // receipt. Unheld, "received a payment" read as money in and booked income.
-  String.raw`|(?:we\s+(?:have\s+)?)?received\s+(?:your\s+|a\s+)?payment\s+(?:of\s+|amount\s+(?:of\s+)?)?${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
+  String.raw`|we\s+(?:have\s+)?received\s+(?:your\s+)?payment\s+(?:of\s+)?${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
   String.raw`|payment\s+(?:of\s+)?${REPAYMENT_ANY_MONEY}\s+(?:was\s+)?received\s+${REPAYMENT_DESTINATION}` +
   String.raw`|(?:thank\s+you|thanks)\s+for\s+(?:your\s+)?payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
   String.raw`|your\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+to\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,80}\bsuccessful\b` +
   String.raw`|your\s+(?:(?:[\p{L}.'’-]+)\s+){0,4}?(?:credit|charge|covered)\s+card\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}(?:[^.\n]|\.\d){0,60}\bsuccessful\b` +
   String.raw`|تم\s+استلام\s+سداد\s+(?:بمبلغ|مبلغ)\s+${AR_REPAYMENT_MONEY}\s+(?:على|علي|إلى|الى|الي|في)\s+بطاق(?:تك|تكم|ه|ة)\s+(?:ال)?ا[يئ]تماني[هة])`,
+  'giu',
+);
+// Wider receipt wordings of the same repayment, held only when no veto below
+// says the money is the reader's income (isUnqualifiedCardRepayment).
+const WIDER_REPAYMENT = new RegExp(
+  String.raw`(?:^|[\n.!?]\s*)\s*(?:[A-Z][A-Z0-9 .&-]{1,32}(?::\s*|\s+))?${REPAYMENT_GREETING}(?:` +
+  // "We have received a payment of AED X towards your card", "we have received
+  // payment amount AED X ...": the article and the "amount" label are the
+  // same bank-voice receipt; unheld, "received a payment" read as money in and
+  // booked income. The bank's "we" is required: "You have received a payment
+  // of AED 750 to your card" is money arriving.
+  String.raw`we\s+(?:have\s+)?received\s+(?:your\s+|a\s+)?payment\s+(?:of\s+|amount\s+(?:of\s+)?)?${REPAYMENT_ANY_MONEY}\s+${WIDER_REPAYMENT_DESTINATION}` +
+  // Without a subject only at the very start of a sentence, untitled:
+  // "Received payment of AED X towards your card ending 2517".
+  String.raw`|(?<=(?:^|[\n.!?])\s*)received\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${WIDER_REPAYMENT_DESTINATION}` +
+  String.raw`|payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+(?:in|into)\s+(?:your\s+)?${REPAYMENT_CREDIT_CARD}` +
+  // The amount first: "AED 500.00 has been credited to your card ending 2517
+  // towards payment" settles the card ("towards payment of salary" and
+  // "towards refund" do not match: they are income).
+  String.raw`|${REPAYMENT_ANY_MONEY}\s+(?:has\s+been|was|is)\s+credited\s+(?:to|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,40}?\btowards\s+(?:the\s+)?(?:re)?payment\b(?!\s+of\b))`,
   'giu',
 );
 const QUALIFIED_REPAYMENT_RECEIPT = new RegExp(
@@ -1033,19 +1052,28 @@ export function isQualifiedCardRepaymentReceipt(source: string, expectedCurrency
   return code === expectedCurrency;
 }
 
+const NOT_REPAYMENT_CARD = /\b(?:debit|prepaid|salary|payroll|wps|ratibi)\s+(?:[\p{L}]+\s+){0,2}?card\b/iu;
+const NOT_REPAYMENT_MONEY = /\b(?:salary|salaries|wages?|payroll|wps|ratibi|refund(?:ed)?|sent\s+you)\b/iu;
 /** Weaker receipt claims cannot prove new spending/income. Keep them in Review. */
 export function isUnqualifiedCardRepayment(source: string): boolean {
   if (!/\bpayment\b|سداد|[\u0640\u064B-\u065F\u0670\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFB50-\uFEFF\uFF01-\uFFEF]/iu.test(source)) return false;
   const text = repaymentReadingText(source);
   if (!/\bpayment\b|سداد/iu.test(text) || isQualifiedCardRepaymentReceipt(text)) return false;
-  for (const match of text.matchAll(UNQUALIFIED_REPAYMENT)) {
-    const after = text.slice(match.index! + match[0].length).split(/[\n!?;]|\.(?=\s|$)/u)[0];
-    const clause = match[0] + after;
-    // A shop receipt names the merchant; a bank/ATM/branch is a payment rail.
-    const merchantAt = /\bat\s+\p{L}/iu.test(clause) &&
-      !/\bat\s+(?:the\s+)?(?:atm\b|[\p{L}]*bank\b|(?:[\p{L}]+\s+){0,3}branch\b)/iu.test(clause);
-    if (merchantAt || /\b(?:from|using)\s+(?!your\b|the\s+(?:bank|account)\b)\p{L}/iu.test(clause)) continue;
-    return true;
+  for (const [grammar, wider] of [[UNQUALIFIED_REPAYMENT, false], [WIDER_REPAYMENT, true]] as const) {
+    for (const match of text.matchAll(grammar)) {
+      const after = text.slice(match.index! + match[0].length).split(/[\n!?;]|\.(?=\s|$)/u)[0];
+      const clause = match[0] + after;
+      // A shop receipt names the merchant; a bank/ATM/branch is a payment rail.
+      const merchantAt = /\bat\s+\p{L}/iu.test(clause) &&
+        !/\bat\s+(?:the\s+)?(?:atm\b|[\p{L}]*bank\b|(?:[\p{L}]+\s+){0,3}branch\b)/iu.test(clause);
+      if (merchantAt || (wider ? /\b(?:from|using|via)\s+(?!your\b|the\s+(?:bank|account)\b)\p{L}/iu
+        : /\b(?:from|using)\s+(?!your\b|the\s+(?:bank|account)\b)\p{L}/iu).test(clause)) continue;
+      // Money paid onto a debit, prepaid or payroll card, and salary, wages, a
+      // refund or a person's transfer, is money arriving, never a repayment
+      // (the same veto isQualifiedCardRepaymentReceipt applies).
+      if (wider && (NOT_REPAYMENT_CARD.test(clause) || NOT_REPAYMENT_MONEY.test(text))) continue;
+      return true;
+    }
   }
   return false;
 }
