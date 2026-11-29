@@ -1,0 +1,324 @@
+{
+ "region": "review-traps-2",
+ "note": "Strings from the re-review of 3fbad7d9 (29 Nov 2026), both paths: genuine alerts the new vetoes must not block, and wrong-money/junk shapes that must never auto-add. Synthetic, fictional values.",
+ "rows": [
+  {
+   "id": "RT2-KW-PURCHASE-1",
+   "market": "KW",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "NBK",
+   "ledger": "KWD",
+   "body": "تم خصم 12.500 د.ك من بطاقتك 1234 لدى SULTAN CENTER. الحد المتاح 487.500 د.ك",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBK",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12500,
+    "cur": "KWD"
+   }
+  },
+  {
+   "id": "RT2-KW-PURCHASE-2",
+   "market": "KW",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "NBK",
+   "ledger": "KWD",
+   "body": "تم خصم 12.500 د.ك من بطاقتك 1234 لدى SULTAN CENTER. الحد الشهري المتبقي 487.500 د.ك",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBK",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12500,
+    "cur": "KWD"
+   }
+  },
+  {
+   "id": "RT2-BH-PURCHASE-3",
+   "market": "BH",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "BBK",
+   "ledger": "BHD",
+   "body": "تم خصم 12.500 د.ب من بطاقتك 1234 لدى LULU. الحد المتاح 487.500 د.ب",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBK",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12500,
+    "cur": "BHD"
+   }
+  },
+  {
+   "id": "RT2-QA-PURCHASE-4",
+   "market": "QA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "QNB",
+   "ledger": "QAR",
+   "body": "تم خصم 120.00 ر.ق من بطاقتك 1234 لدى CARREFOUR. الحد الائتماني المتاح 4,880.00 ر.ق",
+   "source": {
+    "kind": "public-format",
+    "bank": "QNB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12000,
+    "cur": "QAR"
+   }
+  },
+  {
+   "id": "RT2-EG-PURCHASE-5",
+   "market": "EG",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "CIB",
+   "ledger": "EGP",
+   "body": "تم خصم 500.00 جنيه من بطاقتك 1234 لدى CARREFOUR. الحد المتاح 9,500.00 جنيه",
+   "source": {
+    "kind": "public-format",
+    "bank": "CIB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 50000,
+    "cur": "EGP"
+   }
+  },
+  {
+   "id": "RT2-US-PURCHASE-6",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Chase",
+   "ledger": "USD",
+   "body": "You made a $245.75 transaction with your card ending 3381 at TARGET. Your daily spending limit has been updated.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Chase",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 24575,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "RT2-US-PURCHASE-7",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Chase",
+   "ledger": "USD",
+   "body": "A purchase of $45.00 was made at TARGET on card ending 1234. Credit limit increased to $5,000.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Chase",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4500,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "RT2-SG-TRANSFER-OUT-8",
+   "market": "SG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "DBS",
+   "ledger": "SGD",
+   "body": "You have sent SGD 50.00 via PayNow to TAN 91234567 from your account ending 1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "DBS",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 5000,
+    "cur": "SGD"
+   }
+  },
+  {
+   "id": "RT2-US-PURCHASE-9",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Amex",
+   "ledger": "USD",
+   "body": "You spent $120.00 at BEST BUY on card ending 1001. Split it into monthly instalments with Plan It.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Amex",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12000,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "RT2-AE-NEG-CARD-PAYMENT-10",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ADCB",
+   "ledger": "AED",
+   "body": "Payment of AED 2,500.00 towards your Credit Card ending 6603 received from your account XXX2291. Thank you.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ADCB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "card-payment"
+   }
+  },
+  {
+   "id": "RT2-SA-NEG-LIMIT-11",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "SNB",
+   "ledger": "SAR",
+   "body": "تم تعديل الحد اليومي لعمليات الشراء لبطاقتك *5521 إلى 20,000.00 ريال",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "limit"
+   }
+  },
+  {
+   "id": "RT2-IE-NEG-INSTALMENT-12",
+   "market": "IE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "AIB",
+   "ledger": "EUR",
+   "body": "Spread the cost of your €1,450.00 purchase at HARVEY NORMAN over 12 months. Tap to see your plan.",
+   "source": {
+    "kind": "public-format",
+    "bank": "AIB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT2-BH-NEG-CARD-PAYMENT-13",
+   "market": "BH",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "NBB",
+   "ledger": "BHD",
+   "body": "تم سداد مبلغ 200.000 د.ب لبطاقتك الائتمانية المنتهية 4410 من حسابك",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "card-payment",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT2-US-NEG-OTP-14",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Chase",
+   "ledger": "USD",
+   "body": "Card 1234 purchase USD 45.00 at TARGET. Your code is 482913.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Chase",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "RT2-KZ-NEG-FLIP-15",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Kaspi",
+   "ledger": "KZT",
+   "body": "Оплата 500 ₸ от Иван И. на счёт ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kaspi",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT2-US-NEG-REQUEST-16",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Venmo",
+   "ledger": "USD",
+   "body": "Jordan L. paid you $35.00 for pizza. Accept it in the app.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Venmo",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request",
+    "reviewOk": true
+   }
+  }
+ ]
+}

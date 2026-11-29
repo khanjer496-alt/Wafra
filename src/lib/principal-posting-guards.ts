@@ -1022,6 +1022,13 @@ const WIDER_REPAYMENT = new RegExp(
   // the title onto the body.
   String.raw`|(?<=(?:^|[\n.!?])\s*(?:\p{L}[\p{L}\p{N} .&'’-]{0,30}[:,]\s*)?)received\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${WIDER_REPAYMENT_DESTINATION}` +
   String.raw`|payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+(?:in|into)\s+(?:your\s+)?${REPAYMENT_CREDIT_CARD}` +
+  // The amount and the paid card first, the receipt last: "Payment of AED
+  // 2,500.00 towards your Credit Card ending 6603 received from your account
+  // XXX2291" (ADCB). Only a credit-type card, at the start of a sentence.
+  String.raw`|(?<=(?:^|[\n.!?])\s*(?:\p{L}[\p{L}\p{N} .&'’-]{0,30}[:,]\s*)?)payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+(?:towards?|to)\s+(?:your\s+)?${REPAYMENT_CREDIT_CARD}(?:[^.\n]|\.\d){0,30}?\s(?:has\s+been\s+|was\s+)?received\b` +
+  // The Gulf neighbours' own-card repayment from the reader's account: "تم
+  // سداد مبلغ 200.000 د.ب لبطاقتك الائتمانية … من حسابك" (NBB).
+  String.raw`|تم\s+سداد\s+(?:مبلغ\s+)?${REPAYMENT_NUMBER}\s*(?:د\.ب|د\.ك|ر\.ع|ر\.ق|دينار|ريال|درهم)\s+(?:ل|إلى|الى)?بطاق(?:تك|تكم)\s+(?:ال)?ا[يئ]تماني[هة](?=[^\n]{0,60}?من\s+حساب(?:ك|كم))` +
   // The amount first: "AED 500.00 (has been) credited to your card ending
   // 2517 toward(s) (re)payment (of your outstanding dues)" settles the card.
   // "towards payment of salary" and "towards refund" do not match: they are

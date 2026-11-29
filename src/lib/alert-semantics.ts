@@ -899,6 +899,19 @@ export const PACK_BOOKED_HEADING =
 export const hasPackUnsettledWording = (source: string): boolean =>
   PACK_BOOKED_HEADING.test(source) && PACK_UNSETTLED_WORDING.test(source);
 
+/**
+ * A payer delivering into the reader's own account, in the pack languages:
+ * "Оплата 500 ₽ от Иван И. на счёт ***1234", "Pago de 50,00 EUR de JUAN PEREZ
+ * en tu cuenta ***1234", "Betaling … van J. Jansen op je rekening". Money in,
+ * whatever noun opens it: a debit reading of it is the wrong way round.
+ */
+const PAYER_INTO_READER_ACCOUNT = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:de|da|van|von|od|от|από)\s+(?![\p{N}€$£₽₸₺]|(?:eur|usd|gbp|pln|try|kzt|rub|chf|brl|mxn)(?![\p{L}]))(?:[^\s.,;:]+\.?\s+){1,4}?(?:en|na|sul|sur|op|auf|на|στον)\s+(?:(?:tu|su|sua|seu|tuo|votre|je|uw|ihr\p{L}*)\s+)?(?:cuenta|conta|conto|compte|rekening|konto|rachun\p{L}*|карт\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*)(?![\p{L}\p{N}])`, 'iu');
+// A biller charging the account says so with its own verb ("Se ha cargado un
+// recibo de 45,60 € de IBERDROLA en tu Cuenta"): then "de X en tu cuenta" is the biller.
+const EXPLICIT_PACK_DEBIT = /(?<![\p{L}\p{N}])(?:cargad[oa]|cargo|adeud\p{L}*|domicili\p{L}*|recibo|debitad[oa]|abgebucht|belastet|lastschrift|afgeschreven|incasso|addebit\p{L}*|списан\p{L}*|χρε[ώω]θ\p{L}*|pr[ée]lev\p{L}*|d[ée]bit[ée]e?|obci[ąa][żz]\p{L}*)(?![\p{L}\p{N}])/iu;
+export const paysIntoReaderAccount = (source: string): boolean =>
+  PAYER_INTO_READER_ACCOUNT.test(source) && !EXPLICIT_PACK_DEBIT.test(source);
+
 /** A heading's side, withheld when the clause also reads as money in (HEADING_FLIP) or both sides match. */
 const headingDirection = (text: string, source: string): MoneyDirection => {
   const debit = HEADING_DEBIT.test(text);
