@@ -460,7 +460,7 @@ export async function parseLocalMessageRecordPossible(
   // the rules' booking labels its template; the pass ends with this message.
   let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
   try { induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled }); }
-  catch { induction = { read: async () => null, vetoes: async () => false, note: () => {}, finish: async () => ({ readings: [], update: null }) }; }
+  catch { induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null }) }; }
   const outcome = await possibleOutcome(serialized, now, expectedMarket, session, formats, induction, baseline, cancelled);
   try {
     const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
@@ -507,7 +507,7 @@ async function possibleOutcome(
     if (cancelled?.()) return baseline;
     let posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
     // Balances that contradict this template keep it in Review.
-    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true).catch(() => true)) posting = null;
+    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) posting = null;
     if (cancelled?.()) return baseline;
     if (posting) {
       const { raw: _raw, learnedFormatId, ...structured } = posting;

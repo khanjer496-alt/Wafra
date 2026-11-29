@@ -260,7 +260,7 @@ export async function loadIosHistorySession(input: {
       induction = createTemplateInductionSession({ enabled: !input.reviewValidationOnly,
         currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
     } catch {
-      induction = { read: async () => null, vetoes: async () => false, note: () => {}, finish: async () => ({ readings: [], update: null }) };
+      induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null }) };
     }
     const parsed: ScannedSms[] = [];
     const reviewCandidates: ReviewEntry[] = [];
@@ -349,7 +349,7 @@ export async function loadIosHistorySession(input: {
             ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
             : null;
           // Balances that contradict this template keep it in Review.
-          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true).catch(() => true)) posting = null;
+          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) posting = null;
           requireActive();
           if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
             const { raw: _raw, ...structured } = posting;

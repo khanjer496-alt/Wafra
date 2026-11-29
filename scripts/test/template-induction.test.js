@@ -343,7 +343,8 @@ suites.push((async () => {
   const firstNew = { source: purchase(1111, lastBal2 - 1111, 1), observedAt: messages[8].observedAt + hour };
   const secondNew = { source: purchase(7777, lastBal2 - 1111 + 7777, 2), observedAt: messages[8].observedAt + 2 * hour };
   ok('in a pass that reads two new messages, the one whose balance cannot close against its true predecessor is not posted',
-    !(await multi.vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, true)) && await multi.vetoes(secondNew.source, 'PKOBP', secondNew.observedAt, true));
+    !(await multi.vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, true, { amountMinor: '1111', currency: 'PLN', direction: 'debit' })) &&
+      await multi.vetoes(secondNew.source, 'PKOBP', secondNew.observedAt, true, { amountMinor: '7777', currency: 'PLN', direction: 'debit' }));
   ok('an induced match fails closed when the evidence cannot be read',
     await runtimeModule.createTemplateInductionSession({ enabled: false, privateFormats }).vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, true) &&
       !(await runtimeModule.createTemplateInductionSession({ enabled: false, privateFormats }).vetoes(firstNew.source, 'PKOBP', firstNew.observedAt, false)));
@@ -413,6 +414,39 @@ suites.push((async () => {
       forgotten.templateInduction.clusters.some((c) => c.blocked && c.tf === taughtFormat.template.id) &&
         !(forgotten.privateAlertFormats.templates.some((row) => row.status === 'induced')));
   }
+  // One layout, two accounts ("card *" makes the tail a varying slot): the
+  // balances proved it on *4821 only. A second card whose balance falls is
+  // not known to be a bank account (a card total rises on purchases).
+  configure('PL', 'PLN');
+  runtimeModule.activateTemplateInduction(ti.emptyTemplateInductionStore());
+  stored = { version: 1, templates: [] };
+  device.activate(stored);
+  const mb2 = (tail, amt, bal) => `MBANK: Operacja card *${tail}. Kwota ${pln(amt)} PLN. Saldo ${pln(bal)} PLN`;
+  let mbal = 500000;
+  const mAcc = [];
+  for (let n = 0; n < 9; n++) { const amt = 1234 + n * 977; mbal -= amt; mAcc.push({ source: mb2('4821', amt, mbal), sender: 'MBANK', observedAt: T0 + n * hour, amt }); }
+  const mPass = runtimeModule.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
+  mAcc.forEach((m, i) => mPass.note({ source: m.source, sender: m.sender, observedAt: m.observedAt,
+    label: i === 1 ? { amountMinor: String(m.amt), currency: 'PLN', direction: 'debit' } : null }));
+  await mPass.finish();
+  ok('(setup) a two-account layout is induced from one account', stored.templates.some((row) => row.status === 'induced'));
+  const card1 = { source: mb2('7777', 5000, 100000), sender: 'MBANK', observedAt: T0 + 20 * hour };
+  const cardPass = runtimeModule.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
+  cardPass.note(card1);
+  await cardPass.finish();
+  const card2 = { source: mb2('7777', 30000, 70000), sender: 'MBANK', observedAt: T0 + 21 * hour };
+  const cardMatch = await device.read(card2.source, 'MBANK', card2.observedAt, { country: 'PL' });
+  const cardCheck = runtimeModule.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
+  ok('an induced format never posts on an account its template was not proven on (its direction there is unknown)',
+    !!cardMatch && cardMatch.induced && cardMatch.autoAdd && await cardCheck.vetoes(card2.source, 'MBANK', card2.observedAt, true, cardMatch.fields));
+  const own = { source: mb2('4821', 2222, mbal - 2222), sender: 'MBANK', observedAt: T0 + 22 * hour };
+  const ownMatch = await device.read(own.source, 'MBANK', own.observedAt, { country: 'PL' });
+  ok('on the account it was proven on, the same induced format still posts',
+    !!ownMatch && ownMatch.induced && !(await cardCheck.vetoes(own.source, 'MBANK', own.observedAt, true, ownMatch.fields)));
+  ok('an induced post whose reading is not the template\'s own proven reading (amount or direction) stays in Review',
+    await cardCheck.vetoes(own.source, 'MBANK', own.observedAt, true, { ...ownMatch.fields, direction: 'credit' }) &&
+      await cardCheck.vetoes(own.source, 'MBANK', own.observedAt, true, { ...ownMatch.fields, amountMinor: String(mbal - 2222) }) &&
+      await cardCheck.vetoes(own.source, 'MBANK', own.observedAt, true, null));
   configure('PL', 'PLN');
   release();
   runtimeModule.setTemplateInductionPersister(null);
@@ -434,15 +468,18 @@ suites.push((async () => {
     (capture.match(/noteInduction\(/g) ?? []).length >= 3 && /await inductionSession\.finish\(\)/.test(capture) &&
       capture.indexOf('inductionSession.finish()') > capture.lastIndexOf('noteInduction(source, sender, n.ts'));
   ok('every learned auto-add on every path passes the balance veto',
-    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced\)\) return null;/.test(capture) &&
-      /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true\)\.catch\(\(\) => true\)/.test(history) &&
-      /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true\)\.catch\(\(\) => true\)/.test(local));
+    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced, match\.fields\)\) return null;/.test(capture) &&
+      /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true, match\?\.fields \?\? null\)\.catch\(\(\) => true\)/.test(history) &&
+      /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true, match\?\.fields \?\? null\)\.catch\(\(\) => true\)/.test(local));
   ok('"Add all" keeps what the person chose on the card on screen',
     /item\.id === possibleItem\.id && possibleAnswer \? possibleAnswer : provenBatch\.confirmations\.get\(item\.id\)/.test(read('src/app/review-alerts.tsx')));
   ok('forgetting a format on the Teach screen forgets its layout too, and teaching links it',
     /dispatch\(\{ type: 'setPrivateAlertFormats', formats, forgotten: true \}\)/.test(store) && /if \(action\.forgotten\)/.test(store) && /await linkTaughtTemplateInduction\(/.test(store));
   ok('induction never posts by itself: no ledger row is built in the induction modules',
     !/\bprivateAlertFormatPosting\(|importBatch\(|amountFils/.test(runtimeSource) && !/amountFils/.test(read('src/lib/template-induction.ts')));
+  ok('when induction cannot start, its stand-in still keeps an induced match in Review (fails closed)',
+    [history, local].every((file) => /vetoes: async \(_source, _sender, _observedAt, induced = false\) => induced,/.test(file) &&
+      !/vetoes: async \(\) => false/.test(file)));
   ok('parser-version repair passes never learn', /enabled: !options\.historyRepair/.test(capture));
   ok('a closed-app wake never creates the device key', /createKey: !options\.headless/.test(capture) && /headless: !liveLedgerAdapter/.test(background));
   ok('backups never carry the evidence, and a restore starts empty',

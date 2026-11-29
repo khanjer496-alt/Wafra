@@ -1563,7 +1563,7 @@ export async function scanInbox(
     if (!posting) return null;
     // Balances that contradict this template (it reads both ways, or this
     // balance did not move) keep the message in Review, taught or induced.
-    if (await inductionSession.vetoes(body, sender || null, ts, match.induced)) return null;
+    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) return null;
     // A message the person already answered in Review ("Not a transaction"),
     // or one still waiting there, keeps that answer: it is never auto-added.
     const legacy = await identifyCapture(body, sender, ts, channel);

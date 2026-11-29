@@ -167,8 +167,12 @@ export function createTemplateInductionSession(options: TemplateInductionSession
    * Whether the evidence says this message's template must not auto-add from
    * any learned format: it reads both ways, names a second amount, or its
    * balance did not move. A taught format is then a Review pre-fill only.
+   * `expected` is the learned format's reading of this message (amount and
+   * direction): an induced format posts only when it is exactly what this
+   * template's balance proofs read here.
    */
-  const vetoes = async (source: string, sender: string | null, observedAt: number, induced = false): Promise<boolean> => {
+  const vetoes = async (source: string, sender: string | null, observedAt: number, induced = false,
+    expected: { amountMinor: string | number; currency: string; direction: string } | null = null): Promise<boolean> => {
     // An induced format posts only when the evidence can be read: it fails closed.
     const unknown = induced;
     if (!live()) return unknown;
@@ -176,23 +180,26 @@ export function createTemplateInductionSession(options: TemplateInductionSession
     if (!live()) return unknown;
     if (!reading) return unknown;
     if (['conflict', 'non-posting', 'blocked'].includes(reading.verdict.state)) return true;
+    // An induced post needs the template trusted now, and the format's money
+    // and direction must be the template's own proven reading of this
+    // message (a format of another layout, or one made before a later
+    // contradiction, never posts on someone else's proof).
+    if (induced && (reading.verdict.state !== 'trusted' || !expected || reading.amountMinor !== String(expected.amountMinor) ||
+      reading.currency !== expected.currency || reading.verdict.direction !== expected.direction)) return true;
     const cluster = active!.clusters.find((c) => c.id === reading.clusterId);
     const slot = reading.verdict.slot;
     const rows = (cluster?.ev ?? []).filter((e) => e.s === slot && e.neg + e.pos > 0);
     // A layout with no balance proofs is teach once's alone; nothing to check.
     if (!rows.length) return unknown;
-    const signs = new Set(rows.flatMap((e) => [...(e.neg ? [-1] : []), ...(e.pos ? [1] : [])]));
-    // Signs differ between accounts (a bank account and a card total can
-    // share a layout): only an induced format, which needs this account's
-    // proof, fails closed; a taught format keeps teach once's behaviour.
-    if (signs.size !== 1) return induced;
-    const [sign] = [...signs];
+    const signsOf = (list: typeof rows) => new Set(list.flatMap((e) => [...(e.neg ? [-1] : []), ...(e.pos ? [1] : [])]));
     // This message against its account's last one, without keeping it. An
     // induced format posts only when THIS balance closes with the sign the
-    // template always has: no link (a gap, a first or older message, or a
-    // pass that read several messages of the account, whose stored head is
-    // then stale) is Review. A taught format, as before induction, is
-    // stopped only by a balance that did not move or moved the other way.
+    // template always has on THIS account: no link (a gap, a first or older
+    // message, or a pass that read several messages of the account, whose
+    // stored head is then stale), or an account this template was never
+    // proven on (a card whose balance rises shares the layout), is Review.
+    // A taught format, as before induction, is stopped only by a balance
+    // that did not move or moved the other way.
     const keyed = await digest().catch(() => null);
     if (!keyed || !live() || !Number.isFinite(observedAt)) return induced;
     try {
@@ -200,7 +207,19 @@ export function createTemplateInductionSession(options: TemplateInductionSession
       const link = results[0]?.link;
       if (link?.kind === 'flat') return true;
       if (!link || link.kind !== 'closes') return induced;
-      return !link.candidates.some((c) => c.slot === slot && c.sign === sign);
+      const here = rows.filter((e) => e.ch === link.chain);
+      // Signs differ between accounts (a bank account and a card total can
+      // share a layout): this account's own proofs decide when it has any.
+      const signs = signsOf(here.length ? here : rows);
+      if (signs.size !== 1) return induced;
+      if (induced && !here.length) return true;
+      const [sign] = [...signs];
+      // The figure that closed is the balance the proofs established, against
+      // the previous template's established balance when it has one.
+      const balances = new Set(rows.map((e) => e.b));
+      const prior = new Set((active!.clusters.find((c) => c.id === link.previous)?.ev ?? []).filter((e) => e.neg + e.pos > 0).map((e) => e.b));
+      return !link.candidates.some((c) => c.slot === slot && c.sign === sign &&
+        (!induced || (balances.has(c.balance) && (!prior.size || prior.has(c.prior)))));
     } catch { return induced; }
   };
   /** Remember a message for the end of the pass (in memory only). */

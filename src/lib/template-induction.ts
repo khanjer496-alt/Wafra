@@ -119,8 +119,15 @@ export interface InductionReading {
   /** The payee words in the gap, verbatim from this message. */
   merchant: string | null;
 }
-/** Result of linking one message to its account's previous message. */
-export type InductionLink = { kind: 'closes'; candidates: { slot: number; sign: -1 | 1 }[] } | { kind: 'flat' } | { kind: 'gap' } | { kind: 'none' };
+/**
+ * Result of linking one message to its account's previous message. A closure
+ * names its account (`chain`), the previous message's template (`previous`)
+ * and, per candidate, the balance slot of this message and of the previous one.
+ */
+export type InductionLink = {
+  kind: 'closes'; chain: string; previous: string;
+  candidates: { slot: number; sign: -1 | 1; balance: number; prior: number }[];
+} | { kind: 'flat' } | { kind: 'gap' } | { kind: 'none' };
 
 export const emptyTemplateInductionStore = (): TemplateInductionStore => ({ version: 1, clusters: [], chains: [], senders: [], no: [] });
 const MAX_FORGOTTEN = 128;
@@ -362,11 +369,11 @@ function observeInto(next: TemplateInductionStore, message: InductionMessage, di
       hypotheses = labelled >= 0 ? based.filter((f) => f.i === labelled) : based;
       const distinct = new Set(hypotheses.map((h) => `${h.i}:${h.g}:${h.j}`));
       if (hypotheses.length) {
-        const candidates = [...new Set(hypotheses.map((h) => `${h.i}:${h.g}`))].map((key) => {
-          const [slot, sign] = key.split(':').map(Number);
-          return { slot, sign: sign as -1 | 1 };
+        const candidates = [...new Set(hypotheses.map((h) => `${h.i}:${h.g}:${h.j}:${h.k}`))].map((key) => {
+          const [slot, sign, balance, prior] = key.split(':').map(Number);
+          return { slot, sign: sign as -1 | 1, balance, prior };
         });
-        result = { kind: 'closes', candidates };
+        result = { kind: 'closes', chain: ch, previous: previous.cl, candidates };
       } else {
         // The balance this template prints did not move from the balance the
         // previous message printed, although it names an amount: a decline,
