@@ -146,7 +146,7 @@ export function privateAlertFormatPosting(
   context: PrivateAlertReviewContext & { overrides?: Record<string, CategoryId> } = {},
 ): (ParsedSms & { learnedFormatId: string }) | null {
   try {
-    if (match?.kind !== 'prefill' || match.autoAdd !== true || !/^pf_[a-f0-9]{64}$/u.test(match.templateId) ||
+    if (match?.kind !== 'prefill' || match.autoAdd !== true || !/^(?:pf|lb)_[a-f0-9]{64}$/u.test(match.templateId) ||
       !bestEffortAutoPostEnabled()) return null;
     const ledgerCurrency = pinnedLedgerCurrencyCode();
     const fields = match.fields;

@@ -493,7 +493,7 @@ suites.push((async () => {
     (capture.match(/noteInduction\(/g) ?? []).length >= 3 && /await inductionSession\.finish\(\)/.test(capture) &&
       capture.indexOf('inductionSession.finish()') > capture.lastIndexOf('noteInduction(source, sender, n.ts'));
   ok('every learned auto-add on every path passes the balance veto',
-    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced, match\.fields\)\) return null;/.test(capture) &&
+    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced, match\.fields\)\) (?:return null;|\{\s*\n\s*\/\/[^\n]*\n\s*noteFormatLibraryContradiction\(match\.templateId\);\s*\n\s*return null;)/.test(capture) &&
       /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true, match\?\.fields \?\? null\)\.catch\(\(\) => true\)/.test(history) &&
       /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true, match\?\.fields \?\? null\)\.catch\(\(\) => true\)/.test(local));
   ok('"Add all" keeps what the person chose on the card on screen',

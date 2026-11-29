@@ -23,6 +23,7 @@ import {
 } from '@/lib/ios-bank-senders';
 import { hasBankAlertMoneyHint, hasPersonalMessagePrefix, type LaunchAlertSession } from '@/lib/launch-alert-parser';
 import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
+import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
 import {
   MARKETS,
   bankFromSender,
@@ -507,7 +508,10 @@ async function possibleOutcome(
     if (cancelled?.()) return baseline;
     let posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
     // Balances that contradict this template keep it in Review.
-    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) posting = null;
+    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) {
+      posting = null;
+      noteFormatLibraryContradiction(match?.templateId);
+    }
     if (cancelled?.()) return baseline;
     if (posting) {
       const { raw: _raw, learnedFormatId, ...structured } = posting;

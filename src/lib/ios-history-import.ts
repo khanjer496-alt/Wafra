@@ -7,6 +7,7 @@ import { MAX_HISTORICAL_RECORDS, parseHistoricalMessageRecords, type HistoricalM
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
 import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
+import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
 import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
 import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
@@ -349,7 +350,10 @@ export async function loadIosHistorySession(input: {
             ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
             : null;
           // Balances that contradict this template keep it in Review.
-          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) posting = null;
+          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) {
+            posting = null;
+            noteFormatLibraryContradiction(match?.templateId);
+          }
           requireActive();
           if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
             const { raw: _raw, ...structured } = posting;

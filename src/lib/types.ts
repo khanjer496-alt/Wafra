@@ -856,6 +856,14 @@ export interface AppState {
   shareAlertFormatsV1?: boolean;
   /** Public bank-format shapes downloaded from the relay (re-validated on load; not backed up). */
   sharedAlertFormats?: import('@/lib/shared-alert-format-sync').SharedAlertFormatState;
+  /**
+   * Shared format library (docs/design/shared-format-library.md): this phone's
+   * proved public skeletons, downloaded patterns, demotions. No message text;
+   * never in a backup.
+   */
+  formatLibrary?: import('@/lib/format-library').FormatLibraryStore;
+  /** "Share anonymous message patterns". Undefined means on (the default). */
+  shareMessagePatterns?: boolean;
   /** Private, ledger-local names; IDs contain no user text. */
   customCategories?: CustomCategory[];
   hydrated: boolean;

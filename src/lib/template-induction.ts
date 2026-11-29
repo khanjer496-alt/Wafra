@@ -537,6 +537,30 @@ export function solveTemplateInduction(store: TemplateInductionStore, required =
   return out;
 }
 
+/**
+ * For the shared format library (format-library.ts): a message's tokens and
+ * skeleton under any digest (the library passes a public one), the payee-gap
+ * fit of a skeleton against a template, and the gap of a message's own
+ * template in this store. Pure reads; nothing here changes the store.
+ */
+export function inductionSkeleton(source: string, currency: string | null, digest: InductionDigest):
+  { tokens: InductionToken[]; skeleton: string[]; values: (string | null)[]; signs: (-1 | 0 | 1)[] } | null {
+  try {
+    const parsed = parse(source, currency, digest);
+    return parsed ? { tokens: parsed.tokens, skeleton: parsed.skeleton, values: parsed.values, signs: parsed.signs } : null;
+  } catch { return null; }
+}
+export const fitInductionTemplate = (tok: readonly string[], skeleton: readonly string[]): [number, number] | null => fit(tok, skeleton);
+export function inductionTemplateGap(store: TemplateInductionStore, message: Pick<InductionMessage, 'source' | 'sender'>,
+  digest: InductionDigest, options: { currency?: string | null } = {}): { clusterId: string; gap: [number, number] } | null {
+  try {
+    const parsed = parse(message.source, options.currency ?? null, digest);
+    if (!parsed) return null;
+    const hit = findCluster(normalizeTemplateInductionStore(store), digest('sender', senderKey(message.sender)).slice(0, 24), parsed.skeleton);
+    return hit ? { clusterId: hit.cluster.id, gap: hit.gap } : null;
+  } catch { return null; }
+}
+
 /** The template and its reading for one message, without changing the store. */
 export function readInductionMessage(
   store: TemplateInductionStore,

@@ -2476,6 +2476,9 @@ ok('the spoken label matches the visible repayment exception and direction',
     // Shared shapes only check a downloaded currency code has a known exponent;
     // they carry no amount and never write the ledger.
     'shared-alert-formats.ts',
+    // Library patterns check a currency code has a known exponent and read the
+    // amount figure at it; matching only proposes, posting is privateAlertFormatPosting's.
+    'format-library.ts',
     // Logo lookup strips "AED 55.00"-style amount text from a merchant name; it reads codes only, never money.
     'merchant-logo-resolver.ts',
   ]);

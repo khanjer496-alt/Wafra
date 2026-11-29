@@ -1,0 +1,90 @@
+name = "wafra-format-library"
+main = "src/index.ts"
+compatibility_date = "2026-07-01"
+# Pin the bundler to this directory's tsconfig; otherwise esbuild also walks up to
+# the app's Expo tsconfig and warns that it cannot resolve its base.
+tsconfig = "tsconfig.json"
+
+# The shared format library (docs/design/shared-format-library.md, section 6).
+# A separate Worker from wafra-relay on purpose: its own database, its own
+# secret, nothing shared. It needs no Node APIs (WebCrypto only), so there is
+# no nodejs_compat flag.
+
+# Free Workers already has a hard 10 ms CPU ceiling and Cloudflare rejects a
+# custom [limits] block on that plan (API error 100328). BEFORE changing this
+# account to Workers Paid, add the following active block here so the paid
+# plan's larger default CPU allowance cannot become an accidental cost surface:
+#
+# [limits]
+# cpu_ms = 10_000
+
+# Cloudflare-native limits execute before any D1 work, keyed by
+# CF-Connecting-IP (never stored). They are not accounting (the API is
+# eventually consistent); the per-contributor daily budget in D1 is the exact
+# backstop. namespace_id values only need to be unique inside this Cloudflare
+# account; wafra-relay uses 26091701..26091703.
+[[ratelimits]]
+name = "FETCH_RATE_LIMITER"
+namespace_id = "26112901"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# Shared by POST /v1/contribute and POST /v1/demote.
+[[ratelimits]]
+name = "CONTRIBUTE_RATE_LIMITER"
+namespace_id = "26112902"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wafra-format-library"
+# A D1 binding is resolved at build time and there is no environment-variable
+# substitution for it, so the id has to live in this file. It is written by
+# `npm run setup` (scripts/d1.mjs), which creates or finds the database and
+# applies schema.sql. `npm run deploy` refuses to run while this is still the
+# placeholder, so the failure is a sentence rather than a Cloudflare API error.
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# Hourly: publish pending patterns whose contributors aged into eligibility,
+# then delete what the retention promise says is gone.
+[triggers]
+crons = ["0 * * * *"]
+
+[observability]
+enabled = true
+# Do not retain URL-bearing invocation logs. The Worker itself logs nothing.
+head_sampling_rate = 0.1
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+persist = false
+
+[observability.traces]
+enabled = false
+
+# Required production secret (never commit the value). DEPLOY.md is the
+# ordered sequence:
+#
+#   openssl rand -base64 32 | npx wrangler secret put FL_SALT
+#     Keys the HMACs that turn an install id, a network prefix and an ASN into
+#     pseudonyms. Without it POST /v1/contribute and POST /v1/demote answer
+#     503 and GET /v1/patterns still works. Rotating it resets every
+#     contributor's age and splits pending votes from new ones (the same
+#     phone looks new), so set it once.
+
+[vars]
+# A contributor counts toward publication only this long after its first request.
+MIN_CONTRIBUTOR_AGE_HOURS = "72"
+# Distinct network prefixes (IPv4 /16, IPv6 /32) among the eligible contributors.
+MIN_NETWORKS = "2"
+# Distinct demoters that revoke a pattern.
+REVOKE_DEMOTERS = "2"
+# Per contributor per UTC day, counted separately for contributions and demotions.
+DAILY_LIMIT = "20"

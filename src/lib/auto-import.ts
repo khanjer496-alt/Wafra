@@ -4,6 +4,8 @@ import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions 
 import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
 import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
+import { libraryPatternIdOf } from '@/lib/format-library';
+import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
 import { requestConsent } from '@/lib/consent-prompt';
 import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
 import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -1296,7 +1298,10 @@ export async function scanInbox(
     currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), createKey: !options.headless });
   const noteInduction = (body: string, sender: string, observedAt: number, booked: ParsedSms | null) => {
     if (options.historyRepair || !hasBankAlertMoneyHint(body)) return;
-    const label = booked?.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
+    // A row a shared-library pattern added never anchors this phone's own
+    // proofs: another phone's claim must not become this phone's evidence.
+    const label = booked?.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0 &&
+      !libraryPatternIdOf(booked.learnedFormatId)
       ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' as const : 'debit' as const }
       : null;
     inductionSession.note({ source: body, sender: sender || null, observedAt, label });
@@ -1563,7 +1568,11 @@ export async function scanInbox(
     if (!posting) return null;
     // Balances that contradict this template (it reads both ways, or this
     // balance did not move) keep the message in Review, taught or induced.
-    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) return null;
+    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) {
+      // A shared-library pattern this phone's own balances contradict is demoted here at once.
+      noteFormatLibraryContradiction(match.templateId);
+      return null;
+    }
     // A message the person already answered in Review ("Not a transaction"),
     // or one still waiting there, keeps that answer: it is never auto-added.
     const legacy = await identifyCapture(body, sender, ts, channel);

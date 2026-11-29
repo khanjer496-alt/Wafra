@@ -42,6 +42,7 @@ import { isProActive } from '@/lib/purchases';
 import { syncDailySummary, syncPaymentReminders } from '@/lib/notifications';
 import { reminderScheduleInputsChanged } from '@/lib/reminders';
 import { activatePrivateAlertFormats, invalidatePrivateAlertFormats } from '@/lib/private-alert-format-runtime';
+import { activateFormatLibrary } from '@/lib/format-library-runtime';
 import {
   activateTemplateInduction,
   applyTemplateInductionUpdate,
@@ -304,6 +305,7 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     // reads an existing device key and can never create one from this wake.
     activatePrivateAlertFormats(loaded.privateAlertFormats);
     activateSharedAlertFormats(loaded.sharedAlertFormats?.formats);
+    activateFormatLibrary(loaded.formatLibrary, loaded.shareMessagePatterns !== false && loaded.privateMode !== true);
     ownsPrivateFormats = true;
     const holder: MutableLedger = { current: loaded };
     adapter = diskLedgerAdapter(holder);

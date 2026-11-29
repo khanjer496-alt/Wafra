@@ -192,6 +192,11 @@ import type { UniversalMoney } from '@/lib/universal-types';
 import { activateSharedAlertFormats } from '@/lib/shared-alert-format-active';
 import { setAlertFormatSharingActive, mayPrepareSharedFormat, whileSavingFormatChoice } from '@/lib/shared-alert-format-share';
 import { eraseSharingCredential } from '@/lib/shared-alert-format-submit';
+import { demoteLibraryRows, emptyFormatLibraryStore, normalizeFormatLibraryStore } from '@/lib/format-library';
+import {
+  activateFormatLibrary, applyFormatLibrarySync, eraseFormatLibraryInstallSecret, invalidateFormatLibrary,
+  type FormatLibrarySyncResult,
+} from '@/lib/format-library-runtime';
 import {
   emptySharedAlertFormatState,
   normalizeSharedAlertFormatState,
@@ -310,6 +315,7 @@ export const HYDRATION_FINALIZE_VERSION = 2;
 const EMPTY_STATE: AppState = {
   privateAlertFormats: emptyPrivateAlertFormatStore(),
   templateInduction: emptyTemplateInductionStore(),
+  formatLibrary: emptyFormatLibraryStore(),
   // Undefined means the user has never consented to contributing bank wording.
   sharedAlertFormats: emptySharedAlertFormatState(),
   customCategories: [],
@@ -533,10 +539,12 @@ const unlearnFormatsOf = (state: AppState, rows: readonly Transaction[]): Privat
  * to those formats (taught or induced) never auto-adds again, and an induced
  * format of the same layout goes with the taught one.
  */
-const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]): Pick<AppState, 'privateAlertFormats' | 'templateInduction'> => {
+const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]): Pick<AppState, 'privateAlertFormats' | 'templateInduction' | 'formatLibrary'> => {
   const ids = new Set(rows.flatMap((row) => row.learnedFormatId ? [row.learnedFormatId] : []));
-  return forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids,
-    state.privateAlertFormats);
+  return { ...forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids,
+    state.privateAlertFormats),
+    // A shared-library pattern whose row was undone or corrected is demoted, and a vote is queued.
+    formatLibrary: demoteLibraryRows(state.formatLibrary, rows) };
 };
 
 export function migratePersistedState(
@@ -550,6 +558,8 @@ export function migratePersistedState(
   const privateFormats = normalizePrivateAlertFormatStore(parsed.privateAlertFormats);
   parsed.privateAlertFormats = { ...privateFormats, templates: privateFormats.templates.filter(storedPrivateFormat) };
   parsed.templateInduction = normalizeTemplateInductionStore(parsed.templateInduction);
+  parsed.formatLibrary = normalizeFormatLibraryStore(parsed.formatLibrary);
+  if (typeof parsed.shareMessagePatterns !== 'boolean') delete parsed.shareMessagePatterns;
   if (typeof parsed.shareAlertFormatsV1 !== 'boolean') {
     delete parsed.shareAlertFormatsV1;
     if (parsed.shareAlertFormats === false) parsed.shareAlertFormatsV1 = false;
@@ -1077,7 +1087,8 @@ export function parseBackupForRestore(
     // Device keys are deliberately absent from portable backups. Even this
     // phone's own old export cannot resurrect an erased local teaching rule.
     return migratePersistedState(
-      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore() },
+      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore(),
+        formatLibrary: emptyFormatLibraryStore() },
       { restoreRowsExactly: backupRowsAreFinal(incoming) },
     );
   } catch {
@@ -1100,6 +1111,8 @@ type Action =
   | { type: 'resolveBestEffort'; id: string; outcome: 'confirm' | 'undo' }
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
+  | { type: 'setShareMessagePatterns'; enabled: boolean }
+  | { type: 'formatLibrarySynced'; result: FormatLibrarySyncResult; now: number }
   | { type: 'setSharedAlertFormats'; etag: string | null; fetchedAt: number; formats: SharedAlertFormat[] }
   | { type: 'touchSharedAlertFormats'; fetchedAt: number }
   | { type: 'clearSharedAlertFormats' }
@@ -1549,6 +1562,8 @@ function actionMayChangeTransferLinks(state: AppState, reduced: AppState, action
       return action.outcome === 'undo';
     case 'setBestEffortAutoPost':
     case 'setShareAlertFormats':
+    case 'setShareMessagePatterns':
+    case 'formatLibrarySynced':
     case 'setSharedAlertFormats':
     case 'touchSharedAlertFormats':
     case 'clearSharedAlertFormats':
@@ -1635,6 +1650,8 @@ function reduceState(state: AppState, action: Action): AppState {
       // Device-keyed evidence never travels in a file.
       next.templateInduction = action.type === 'hydrate'
         ? normalizeTemplateInductionStore(next.templateInduction) : emptyTemplateInductionStore();
+      // A restore keeps this phone's own (restoreBackup passes it in): its demotions must survive.
+      next.formatLibrary = action.type === 'loadDemo' ? emptyFormatLibraryStore() : normalizeFormatLibraryStore(next.formatLibrary);
       if (typeof next.shareAlertFormatsV1 !== 'boolean') delete next.shareAlertFormatsV1;
       next.sharedAlertFormats = normalizeSharedAlertFormatState(next.sharedAlertFormats);
       next.customCategories = sanitizeCustomCategoryCatalog(next.customCategories);
@@ -1949,6 +1966,8 @@ function reduceState(state: AppState, action: Action): AppState {
         transactions: state.transactions.filter((t) => t.id !== action.id),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
+        // A deleted row a shared-library pattern added demotes that pattern.
+        ...(removed.some((t) => t.bestEffort) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, removed) } : {}),
       };
     }
     case 'resolveBestEffort': {
@@ -1981,6 +2000,10 @@ function reduceState(state: AppState, action: Action): AppState {
       // undefined restores "never chose" (default on); only booleans are choices.
       return { ...state, shareAlertFormatsV1: typeof action.enabled === 'boolean' ? action.enabled : undefined,
         ...(action.enabled === false ? { reviewTray: stripReviewShareCandidates(state.reviewTray) } : {}) };
+    case 'setShareMessagePatterns':
+      return { ...state, shareMessagePatterns: action.enabled };
+    case 'formatLibrarySynced':
+      return state.hydrated ? { ...state, formatLibrary: applyFormatLibrarySync(state.formatLibrary, action.result, action.now) } : state;
     case 'setSharedAlertFormats':
       return { ...state, sharedAlertFormats: normalizeSharedAlertFormatState(
         { etag: action.etag, fetchedAt: action.fetchedAt, formats: action.formats }) };
@@ -2009,6 +2032,7 @@ function reduceState(state: AppState, action: Action): AppState {
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
+        ...(undone.some((t) => t.bestEffort) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, undone) } : {}),
       };
     }
     case 'upsertBudget': {
@@ -2389,6 +2413,10 @@ interface StoreValue {
   setBestEffortAutoPost: (enabled: boolean) => Promise<void>;
   /** Opt in or out of sharing the shape of formats this person teaches. */
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
+  /** "Share anonymous message patterns" (default on). */
+  setShareMessagePatterns: (enabled: boolean) => Promise<void>;
+  /** Apply a background library sync (format-library-runtime.ts) to the current state. */
+  recordFormatLibrarySync: (result: FormatLibrarySyncResult) => void;
   /** Replace the downloaded shared-shape list (re-validated). Persisted best-effort. */
   replaceSharedAlertFormats: (etag: string | null, formats: SharedAlertFormat[]) => void;
   /** A fetch found nothing new: only restart the 24h clock. */
@@ -3034,6 +3062,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     activateSharedAlertFormats(state.hydrated ? downloadedShapes : undefined);
   }, [state.hydrated, downloadedShapes]);
 
+  // Shared-library patterns match on this phone; proofs are recorded only
+  // while "Share anonymous message patterns" is on outside Private Mode.
+  const formatLibrary = state.formatLibrary;
+  const shareMessagePatterns = state.hydrated && state.shareMessagePatterns !== false && state.privateMode !== true;
+  useEffect(() => {
+    // A pass's own result is already the runtime's view; activation keeps it.
+    if (!state.hydrated) invalidateFormatLibrary();
+    else activateFormatLibrary(formatLibrary, shareMessagePatterns);
+  }, [state.hydrated, formatLibrary, shareMessagePatterns]);
+
   // Capture code reads the effective consent (never before hydration, never in Private Mode).
   useEffect(() => {
     setAlertFormatSharingActive(state.hydrated && mayPrepareSharedFormat(state));
@@ -3291,6 +3329,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Format sharing preference could not be saved');
     }
   }), [dispatch, persist]);
+
+  const setShareMessagePatterns = useCallback(async (enabled: boolean) => {
+    const previous = authoritativeState.current.shareMessagePatterns;
+    const next = dispatch({ type: 'setShareMessagePatterns', enabled });
+    if (!(await persist(next).catch(() => false))) {
+      // Fail closed: an opt-out that did not save still stops sending in this session.
+      if (enabled) dispatch({ type: 'setShareMessagePatterns', enabled: previous === true });
+      throw new Error('Message pattern sharing preference could not be saved');
+    }
+  }, [dispatch, persist]);
+
+  const recordFormatLibrarySync = useCallback((result: FormatLibrarySyncResult) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'formatLibrarySynced', result, now: Date.now() });
+  }, [dispatch]);
 
   const replaceSharedAlertFormats = useCallback((etag: string | null, formats: SharedAlertFormat[]) => {
     if (!authoritativeState.current.hydrated) return;
@@ -4204,6 +4257,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       privateAlertFormats: _privateAlertFormats,
       // Balance-proven evidence is device-keyed and stays on this phone.
       templateInduction: _templateInduction,
+      // This phone's proofs and downloads stay on this phone.
+      formatLibrary: _formatLibrary,
       // Re-downloadable public data; the consent boolean travels like the other parser prefs.
       sharedAlertFormats: _sharedAlertFormats,
       hydrationReparseKey: _hydrationReparseKey,
@@ -4240,6 +4295,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Consent belongs to this phone's owner, like the other capture prefs.
       shareAlertFormatsV1: current.shareAlertFormatsV1,
       sharedAlertFormats: current.sharedAlertFormats,
+      shareMessagePatterns: current.shareMessagePatterns,
+      formatLibrary: current.formatLibrary,
       // A backup written before goals existed keeps this phone's answers.
       wafraGoals: restored.wafraGoals ?? current.wafraGoals,
       localCaptureQualifications: current.localCaptureQualifications,
@@ -4295,6 +4352,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       await step('destroy:private-format-key', () => erasePrivateAlertFormatKey());
       await step('destroy:sharing-credential', () => eraseSharingCredential());
+      await step('destroy:format-library-secret', () => eraseFormatLibraryInstallSecret());
       await step('destroy:capture-queue', () => captureCleanup?.());
       await step('destroy:exports', () => cleanupGeneratedExports({ eraseAll: true }));
       // Widgets hold a copy of a few figures; erasing the ledger erases those too.
@@ -4399,6 +4457,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveBestEffort,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareMessagePatterns,
+      recordFormatLibrarySync,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,
@@ -4488,6 +4548,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveBestEffort,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareMessagePatterns,
+      recordFormatLibrarySync,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,

@@ -2307,7 +2307,7 @@ function buildImportPlanInMarket(
       captureInstrument: captureInstrumentOf(p),
       ...(p.bestEffort ? { bestEffort: p.bestEffort } : {}),
       // Only a row a taught format added keeps that format's device-keyed id.
-      ...(p.bestEffort && typeof p.learnedFormatId === 'string' && /^pf_[a-f0-9]{64}$/.test(p.learnedFormatId)
+      ...(p.bestEffort && typeof p.learnedFormatId === 'string' && /^(?:pf|lb)_[a-f0-9]{64}$/.test(p.learnedFormatId)
         ? { learnedFormatId: p.learnedFormatId } : {}),
       smsKey,
       viaPush: p.channel === 'push' || undefined,

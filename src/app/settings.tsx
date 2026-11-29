@@ -160,6 +160,7 @@ export default function SettingsScreen() {
     setCaptureOptOut,
     setBestEffortAutoPost,
     setShareAlertFormats,
+    setShareMessagePatterns,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
     beginHistoryImport,
@@ -1089,6 +1090,16 @@ export default function SettingsScreen() {
             state.shareAlertFormatsV1 === true,
             (next) => {
               setShareAlertFormats(next).catch(() => Alert.alert(t('shareFormatsSettingTitle'), t('shareFormatsSaveFailed')));
+            },
+            false,
+            'bank',
+          )}
+          {switchRow(
+            t('messagePatternsSettingTitle'),
+            t('messagePatternsSettingBody'),
+            state.shareMessagePatterns !== false,
+            (next) => {
+              setShareMessagePatterns(next).catch(() => Alert.alert(t('messagePatternsSettingTitle'), t('messagePatternsSaveFailed')));
             },
             false,
             'bank',

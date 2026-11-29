@@ -23,6 +23,13 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 /** Matches downloaded community shapes; installed by shared-alert-format-active.ts. */
 export type SharedMatcher = (source: string, sender: string | null | undefined, opts: SharedMatchOptions) => SharedAlertMatch;
 
+/**
+ * Matches downloaded shared-library patterns (format-library-runtime.ts): a
+ * layout N phones proved. An auto-add verdict posts like a taught format.
+ */
+export type LibraryMatcher = (source: string, sender: string | null | undefined, opts: { country?: string | null }) =>
+  { kind: 'none' } | { kind: 'match'; id: string; fields: LearnedFields; autoAdd: boolean };
+
 /** Shared-shape matches are bound to the process-local capability object, not to a secret. */
 const SHARED_MATCH_KEY = utf8ToBytes('wafra-shared-format-match-v1');
 
@@ -63,6 +70,8 @@ interface PrivateFormatMatch {
   autoAdd: boolean;
   /** Balances, not the person, proved its amount (status 'induced'); see template-induction.ts. */
   induced: boolean;
+  /** Another phone's balances or teach once proved this amount slot (a library pattern): arithmetic grounding, taught-format vetoes. */
+  arithmetic?: boolean;
 }
 export interface PrivateAlertFormatSessionOptions extends PrivateAlertMatchOptions {
   enabled?: boolean;
@@ -107,6 +116,7 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
   let ready = false;
   let formats: PrivateAlertFormatStore = emptyPrivateAlertFormatStore();
   let sharedMatcher: SharedMatcher | null = null;
+  let libraryMatcher: LibraryMatcher | null = null;
   let cachedKey: Uint8Array | null = null;
   let keyQueue: Promise<unknown> = Promise.resolve();
   const serialized = <T,>(work: () => Promise<T>): Promise<T> => {
@@ -129,6 +139,8 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
   };
   /** Public data, not secret: replaced wholesale; survives private invalidation. Null disables it. */
   const setSharedMatcher = (matcher: SharedMatcher | null) => { sharedMatcher = matcher; };
+  /** Downloaded library patterns; replaced wholesale, null disables them. */
+  const setLibraryMatcher = (matcher: LibraryMatcher | null) => { libraryMatcher = matcher; };
   const keyFor = async (create: boolean, run: number): Promise<Uint8Array | null> => {
     if (!ready || run !== generation) return null;
     if (cachedKey) return cachedKey;
@@ -261,10 +273,11 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
         (template.status === 'validated' || template.status === 'taught' || template.status === 'induced');
     } catch { return false; }
   };
-  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean; induced?: boolean }, key: Uint8Array, run: number,
+  const issue = (match: { fields: LearnedFields; templateId: string; autoAdd: boolean; induced?: boolean; arithmetic?: boolean }, key: Uint8Array, run: number,
     source: string, sender: string | null | undefined, observedAt: number): PrivateFormatMatch => {
     const issued: PrivateFormatMatch = Object.freeze({ kind: 'prefill' as const, fields: Object.freeze({ ...match.fields }),
-      templateId: match.templateId, autoAdd: match.autoAdd === true, induced: match.induced === true });
+      templateId: match.templateId, autoAdd: match.autoAdd === true, induced: match.induced === true,
+      ...(match.arithmetic === true ? { arithmetic: true } : {}) });
     const signature = matchSignature(key, source, sender, observedAt);
     issuedMatches.set(issued, (candidateSource, candidateSender, candidateTime) =>
       ready && run === generation && signature === matchSignature(key, candidateSource, candidateSender, candidateTime));
@@ -274,12 +287,14 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
   const readFromSource = async (readSource: () => PrivateAlertFormatSource | null,
     context: PrivateAlertMatchOptions = {}, cancelled: () => boolean = () => false): Promise<PrivateFormatMatch | null> => {
     const run = generation;
-    if (cancelled() || !ready || (formats.templates.length === 0 && !sharedMatcher) ||
+    if (cancelled() || !ready || (formats.templates.length === 0 && !sharedMatcher && !libraryMatcher) ||
       context.launchRoute || context.routedMarket === 'AE' || context.routedMarket === 'SA') return null;
     try {
       // The device key only exists for private formats; shared shapes need none.
       const key = formats.templates.length ? await keyFor(false, run) : null;
       if (cancelled() || !ready || run !== generation) return null;
+      // The person's own formats could not be read: never let another phone's pattern stand in for them.
+      if (formats.templates.length && !key && libraryMatcher) return null;
       const input = readSource();
       if (!input || cancelled() || run !== generation) return null;
       const { source, sender, observedAt } = input;
@@ -290,6 +305,16 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
         if (match.kind === 'prefill') {
           if (scoped.issuerConflict && !unambiguousSourceDate(source, sender, match.fields.date)) return null;
           return issue(match, key, run, source, sender, observedAt);
+        }
+      }
+      // Private formats declined: a library pattern other phones proved (same
+      // sender only). It posts like a taught format, after every veto.
+      if (libraryMatcher) {
+        const proved = libraryMatcher(source, sender, { country: context.country });
+        if (proved.kind === 'match') {
+          if (scoped.issuerConflict && !unambiguousSourceDate(source, sender, proved.fields.date)) return null;
+          return issue({ fields: proved.fields, templateId: `lb_${proved.id}`, autoAdd: proved.autoAdd, arithmetic: true },
+            SHARED_MATCH_KEY, run, source, sender, observedAt);
         }
       }
       // Private formats declined: community shapes that three unrelated people
@@ -325,12 +350,13 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
       if (await secrets.isNative()) await secrets.removeSecret();
     });
   };
-  return { activate, setSharedMatcher, invalidate, prepare, prepareTaught, prepareInduced, inductionDigest, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
+  return { activate, setSharedMatcher, setLibraryMatcher, invalidate, prepare, prepareTaught, prepareInduced, inductionDigest, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
 }
 
 const runtime = createPrivateAlertFormatRuntime();
 export const activatePrivateAlertFormats = runtime.activate;
 export const setSharedAlertFormatMatcher = runtime.setSharedMatcher;
+export const setFormatLibraryMatcher = runtime.setLibraryMatcher;
 export const invalidatePrivateAlertFormats = runtime.invalidate;
 export const preparePrivateAlertFormat = runtime.prepare;
 export const prepareTaughtPrivateAlertFormat = runtime.prepareTaught;

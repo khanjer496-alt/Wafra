@@ -38,6 +38,7 @@ import {
   type PrivateAlertFormat,
   type PrivateAlertFormatStore,
 } from '@/lib/private-alert-formats';
+import { applyLibraryDelta, type FormatLibraryStore, type LibraryDelta } from '@/lib/format-library';
 import { dateOrderForCountry } from '@/lib/country';
 import { extractUniversalDates } from '@/lib/universal-dates';
 import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
@@ -49,8 +50,25 @@ export interface TemplateInductionUpdate {
   induced: PrivateAlertFormat[];
   /** Induced formats a later balance contradicted: remove them. */
   retired: string[];
+  /** What this pass adds to the shared format library's device store (format-library-runtime.ts). */
+  library?: LibraryDelta;
 }
 type Persister = (update: TemplateInductionUpdate) => Promise<void> | void;
+
+/** What the shared format library may read at the end of a pass: proofs, never new evidence. */
+export interface TemplateInductionPass {
+  notes: readonly InductionMessage[];
+  readings: readonly (InductionReading | null)[];
+  store: TemplateInductionStore;
+  digest: InductionDigest;
+  currency: string | null;
+  country: string | null;
+  matchingIds: typeof matchingPrivateAlertFormats;
+}
+type LibraryObserver = (pass: TemplateInductionPass) => Promise<LibraryDelta | null>;
+let libraryObserver: LibraryObserver | null = null;
+/** format-library-runtime.ts registers here; null turns it off. Its failure never affects the pass. */
+export function setTemplateInductionLibraryObserver(next: LibraryObserver | null): void { libraryObserver = next; }
 
 let generation = 0;
 let active: TemplateInductionStore | null = null;
@@ -296,10 +314,14 @@ export function createTemplateInductionSession(options: TemplateInductionSession
         induced.push(made1.template);
         store = linkInducedFormat(store, reading.clusterId, made1.template.id);
       }
+      // The library records proofs this pass made (format-library-runtime.ts).
+      const library = libraryObserver ? await libraryObserver({ notes: [...notes], readings, store, digest: keyed, currency, country,
+        matchingIds: formats.matchingIds }).catch(() => null) : null;
+      if (!live()) return empty;
       notes.length = 0;
       const changed = JSON.stringify(store) !== JSON.stringify(active);
-      const update: TemplateInductionUpdate | null = changed || induced.length || retired.size
-        ? { store, induced, retired: [...retired] } : null;
+      const update: TemplateInductionUpdate | null = changed || induced.length || retired.size || library
+        ? { store, induced, retired: [...retired], ...(library ? { library } : {}) } : null;
       if (update && live()) {
         active = store;
         verdicts = null;
@@ -376,7 +398,13 @@ const unlink = (store: TemplateInductionStore, formatId: string): TemplateInduct
  * ever removed or replaced here; a taught or Teach-screen format never is.
  * A full store forgets its oldest induced format to make room, or skips.
  */
-export function applyTemplateInductionUpdate<T extends { privateAlertFormats?: PrivateAlertFormatStore; templateInduction?: TemplateInductionStore }>(
+export function applyTemplateInductionUpdate<T extends { privateAlertFormats?: PrivateAlertFormatStore; templateInduction?: TemplateInductionStore;
+  formatLibrary?: FormatLibraryStore }>(
+  state: T, update: TemplateInductionUpdate): Pick<T, 'privateAlertFormats' | 'templateInduction'> & { formatLibrary?: FormatLibraryStore } {
+  const applied = applyInductionFormats(state, update);
+  return update.library ? { ...applied, formatLibrary: applyLibraryDelta(state.formatLibrary, update.library) } : applied;
+}
+function applyInductionFormats<T extends { privateAlertFormats?: PrivateAlertFormatStore; templateInduction?: TemplateInductionStore }>(
   state: T, update: TemplateInductionUpdate): Pick<T, 'privateAlertFormats' | 'templateInduction'> {
   const current = state.privateAlertFormats ?? emptyPrivateAlertFormatStore();
   const retired = new Set(update.retired.filter((id) => current.templates.some((row) => row.id === id && row.status === 'induced')));

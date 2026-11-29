@@ -648,6 +648,13 @@ no own tail, which stay pre-filled in Review. The worldwide corpus floors in
 `scripts/universal-launch-eval/floors.json` rise to 0.768 (Android) and 0.649
 (iPhone History).
 
+## 1.0.2 shared format library
+
+Simulated across people in `scripts/parser-global-eval/library-eval.cjs`;
+results and limits in `docs/design/shared-format-library.md` section 8
+(Android first-message auto-add on the sealed held-out set 48.5% → 79.9%,
+0 wrong money and 0 junk from the library, poisoning gate holds).
+
 ## How to run
 
 ```sh

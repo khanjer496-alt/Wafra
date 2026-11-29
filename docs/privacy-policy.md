@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 26 November 2026_
+_Last updated: 29 November 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -352,6 +352,29 @@ refreshes.
   and can be cleared in Settings. Matching runs on the phone and can suggest
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
+
+- **Anonymous message patterns (on by default, from version 1.0.2):** when
+  Wafra has proved a bank's message layout on your phone (its running balance
+  added up, or you confirmed a message in that layout), it can share the empty
+  layout: the bank's fixed wording as one-way codes, with every amount, date,
+  time, card or account digit, reference, name and merchant replaced by a
+  placeholder, plus a code for the bank's sender name, your country, the
+  currency and which way the money moves. It never contains the message,
+  amounts, merchant or person names, phone numbers or any device or account
+  identifier; layouts with an account number (IBAN), an e-mail address or a
+  link are never shared. Each layout's wording is sealed so that Wafra's server
+  can read it only after several different phones have sent the identical
+  layout; one that only you could have sent stays unreadable and is deleted
+  within 30 days. The bank's sender code, your country and the direction are
+  sent next to the sealed layout, not inside it, so the server can tell which
+  bank a layout is for. The server keeps a random install code in a one-way form, and network
+  and carrier codes, only to count different phones and to limit abuse; it does
+  not keep your network address. Published layouts are downloaded for the banks
+  your phone hears from (asked for in broad groups, not by bank name), so the
+  next message in a known layout can be added automatically, marked
+  "Auto-added — check". Turn this off in Settings → "Share anonymous message
+  patterns"; Private Mode also stops it. **Erase all data** deletes the install
+  code; layouts already published stay, because nothing in them is yours.
 
 - **On-device AI (platform models):** on iPhones with Apple Intelligence
   (iOS 26 or later) Wafra can use Apple's Foundation Models, and on supported

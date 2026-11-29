@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 1f54c928acfbc57261d4e29ff27a538e46d9be2faa2b6f919dbc8787244ac4ca
+// Generated from normal shipping TypeScript. Source SHA-256: d3d3552528a2fd1403d5a8b319443ba2d96482afd9ce8353a09b083a55ce5302
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -5212,6 +5212,18 @@ const S = {
     shareFormatsSettingBody: {
         en: 'When you teach a bank format, or confirm a Review item for an alert Wafra did not recognise, only the bank\'s wording is shared, never the message itself: amounts, card numbers and dates are removed and names are screened out. A format is used only after 3 different people send identical wording, and unpublished wording is deleted from the relay within 30 days.',
         ar: 'عند تعليم صيغة بنك أو تأكيد عنصر مراجعة لتنبيه لم تتعرف عليه وفرة، تُشارك صياغة البنك فقط ولا تُشارك الرسالة نفسها أبداً: تُحذف المبالغ وأرقام البطاقات والتواريخ ويتم استبعاد الأسماء. لا تُستخدم الصيغة إلا بعد أن يرسل ثلاثة أشخاص مختلفين الصياغة نفسها تماماً، وتُحذف الصياغة غير المنشورة من الخادم خلال 30 يوماً.',
+    },
+    messagePatternsSettingTitle: {
+        en: 'Share anonymous message patterns',
+        ar: 'مشاركة أنماط رسائل مجهولة الهوية',
+    },
+    messagePatternsSettingBody: {
+        en: 'When Wafra has proved a bank\'s message layout on this phone, it shares only the empty layout, sealed: no message text, amounts, names, merchants or card digits. A layout can be read only after several different phones share the identical one, and then helps the next person with that bank add their first messages automatically.',
+        ar: 'عندما تتحقق وفرة من صيغة رسائل بنك على هذا الهاتف، تشارك الصيغة الفارغة فقط مختومةً: بلا نص الرسالة أو المبالغ أو الأسماء أو التجار أو أرقام البطاقات. لا يمكن قراءة الصيغة إلا بعد أن تشارك عدة هواتف مختلفة الصيغة نفسها تماماً، وعندها تساعد الشخص التالي مع البنك نفسه على إضافة رسائله الأولى تلقائياً.',
+    },
+    messagePatternsSaveFailed: {
+        en: 'The pattern sharing choice could not be saved. Try again.',
+        ar: 'تعذّر حفظ خيار مشاركة الأنماط. حاول مرة أخرى.',
     },
     shareFormatsSaveFailed: {
         en: 'The sharing choice could not be saved. Try again.',
