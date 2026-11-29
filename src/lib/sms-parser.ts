@@ -1026,6 +1026,19 @@ const CREDIT_CLAUSE_RE =
 const DEBIT_CLAUSE_RE =
   /(?:debited|deducted|withdrawn|charged|paid|spent|transferred)\s+from\s+your|charged\s+to\s+your\s+(?:card|account)|من\s+حسابك|من\s+بطاقتك|من\s+رصيدك/i;
 /**
+ * The receipt voice that names neither side: no card, no account, no payer,
+ * no biller ("Payment received AED 80.00.", "تم استلام دفعة بمبلغ 80 درهم").
+ * parseSmsInner never books it; Review reads it with the direction open
+ * (inspectGenericBankEventForReview), since the noun "payment" (دفعة) is no
+ * debit and a bare receipt may be a card repayment as easily as money in.
+ */
+export function isDestinationFreePaymentReceipt(source: string): boolean {
+  const text = normalizeArabic(source);
+  return PAYMENT_RECEIVED_RE.test(text) && !DEBIT_WORDS.test(blank(text, PAYMENT_RECEIVED_ALL_RE)) &&
+    !CREDIT_CLAUSE_RE.test(text) && !DEBIT_CLAUSE_RE.test(text) && !SENT_MONEY_RE.test(text) &&
+    !billerSettlement(text) && !/\b(?:bills?|invoice|card|account|a\/c|acct|wallet)\b|فاتور|بطاق|حساب|محفظ/iu.test(text);
+}
+/**
  * The credit clause read backwards: when the account CREDITED belongs to a
  * BILLER, the money left the user.
  *

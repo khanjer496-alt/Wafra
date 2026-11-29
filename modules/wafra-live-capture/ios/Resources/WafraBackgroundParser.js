@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 6c0334d02c2669a5bda8229dd5c9a3a9c5d4155dcaec81a76e281bfc6ca6d27a
+// Generated from normal shipping TypeScript. Source SHA-256: e9c9e56b59d1e00beba98e9bd63b085b9dc6fb5d2939822efa53f2029c9c8901
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -9057,7 +9057,8 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
         : sourceContext ? { ...sourceContext, sender }
             : (0, exports.universalSourceParseContext)((0, alert_institution_grammars_1.hasUniversalInstitutionSender)(sender)
                 ? (0, alert_market_detection_1.inspectUniversalAlert)({ source, sender }) : null, sender, (0, country_1.getActiveCountry)());
-    const creditReviewMarket = creditReviewOnly || (0, credit_settlement_guards_1.creditSourceDisposition)(source) !== 'not-credit'
+    const bareReceipt = (0, sms_parser_1.isDestinationFreePaymentReceipt)(source);
+    const creditReviewMarket = creditReviewOnly || bareReceipt || (0, credit_settlement_guards_1.creditSourceDisposition)(source) !== 'not-credit'
         ? (0, markets_1.detectLaunchMarketFromSender)(sender) : null;
     const creditReviewAliases = creditReviewMarket === 'AE' ? { 'درهم': ['AED'], 'دراهم': ['AED'] }
         : creditReviewMarket === 'SA' ? { 'ريال': ['SAR'] } : {};
@@ -9076,6 +9077,9 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
             candidate.status === 'informational' && candidate.direction === 'credit' &&
             (0, principal_posting_guards_1.completedArabicPrincipalReturnTarget)(moneySource, candidate.amount.spans[0]) === 'account')
             event = candidate;
+    }
+    if (bareReceipt && event.direction === 'debit') {
+        event = { ...event, direction: 'unknown', issues: [...new Set([...event.issues, 'direction-unresolved'])] };
     }
     if (event.amount.spans.some(span => (0, principal_posting_guards_1.hasNegatedPrincipalAssertion)(moneySource, span)))
         return null;
@@ -11485,13 +11489,13 @@ const REPAYMENT_DESTINATION_CARD = String.raw `(?:(?!(?:bill|invoice|loan|financ
 const REPAYMENT_NUMBER = String.raw `\p{Nd}+(?:[.,٫٬]\p{Nd}+)*`;
 const REPAYMENT_UNIT = String.raw `(?:[A-Z]{3}|Dhs?\.?|SR|[$€£])`;
 const REPAYMENT_ANY_MONEY = String.raw `(?:${REPAYMENT_UNIT}\s*${REPAYMENT_NUMBER}|${REPAYMENT_NUMBER}\s*${REPAYMENT_UNIT})`;
-const REPAYMENT_DESTINATION = String.raw `(?:on|to|towards?)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}`;
+const REPAYMENT_DESTINATION = String.raw `(?:on|to|towards?|in|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}`;
 const REPAYMENT_GREETING = String.raw `(?:(?:Dear\s+[^\n.!?\p{N},:!]{1,40}|Hi|Hello)[,!:]\s*)?`;
 const AR_REPAYMENT_MONEY = String.raw `(?:${REPAYMENT_ANY_MONEY}|${REPAYMENT_NUMBER}\s*(?:درهم|دراهم|ريال)|(?:درهم|دراهم|ريال)\s*${REPAYMENT_NUMBER})`;
 const COMPLETED_CARD_BALANCE_RECEIPT = new RegExp(String.raw `^تم\s+(?:(?:[إا]يداع|[إا]ضاف[هة])\s+(?:مبلغ\s+)?|استلام\s+سداد\s+(?:بمبلغ|مبلغ)\s+)${AR_REPAYMENT_MONEY}`, 'iu');
 const UNQUALIFIED_REPAYMENT = new RegExp(String.raw `(?:^|[\n.!?]\s*)\s*(?:[A-Z][A-Z0-9 .&-]{1,32}(?::\s*|\s+))?${REPAYMENT_GREETING}(?:` +
     String.raw `payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
-    String.raw `|we\s+(?:have\s+)?received\s+(?:your\s+)?payment\s+(?:of\s+)?${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
+    String.raw `|(?:we\s+(?:have\s+)?)?received\s+(?:your\s+|a\s+)?payment\s+(?:of\s+|amount\s+(?:of\s+)?)?${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
     String.raw `|payment\s+(?:of\s+)?${REPAYMENT_ANY_MONEY}\s+(?:was\s+)?received\s+${REPAYMENT_DESTINATION}` +
     String.raw `|(?:thank\s+you|thanks)\s+for\s+(?:your\s+)?payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
     String.raw `|your\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+to\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,80}\bsuccessful\b` +
@@ -11659,6 +11663,7 @@ exports.stripInvisible = stripInvisible;
 exports.foldOrthography = foldOrthography;
 exports.normalizeArabic = normalizeArabic;
 exports.bankProfileForSender = bankProfileForSender;
+exports.isDestinationFreePaymentReceipt = isDestinationFreePaymentReceipt;
 exports.refundSideNoteVerdict = refundSideNoteVerdict;
 exports.creditSettlement = creditSettlement;
 exports.hasOnlyUnsettledCredit = hasOnlyUnsettledCredit;
@@ -11776,6 +11781,12 @@ const PAYMENT_RECEIVED_ALL_RE = new RegExp(PAYMENT_RECEIVED_RE.source, 'giu');
 const DEBITED_PASSIVE_RE = /\b(?:debited|deducted|charged|spent|withdrawn|paid\s+(?:to|at|for)|purchase[ds]?\b|used\s+(?:for|at))\b/i;
 const CREDIT_CLAUSE_RE = /(?:credited|deposited|paid|transferred|remitted|added)\s+(?:back\s+)?(?:in)?to\s+(?:your|the|a\/?c)|\b(?:transferred|remitted|sent)\s+from\s+(?!your\b|my\b|the\b)(?:(?!\b(?:account|a\/c|ac|acc|acct|card|ending|wallet)\b)[^\d.\n*•·]){2,60}?\s+(?:in)?to\s+your\s+(?:\w+\s+){0,2}(?:account|a\/?c)\b|credited\s+(?:with|back)\b|received\s+(?:from|(?:a\s+)?(?:payment|transfer|amount))|\bpayment\s+(?:(?:has\s+been|was|is)\s+)?received\b(?:[^.\n]|\.\d){0,40}?\s(?:in|into|to)\s+your\s+(?:\w+\s+)?(?:account|acct|a\/?c)\b|\bcash\s+deposit(?:ed)?\b|refunded\s+to\s+your|reversed\s+to\s+your|\binward\s+remittance\b|(?:الي|في)\s+حسابك|لحسابك/i;
 const DEBIT_CLAUSE_RE = /(?:debited|deducted|withdrawn|charged|paid|spent|transferred)\s+from\s+your|charged\s+to\s+your\s+(?:card|account)|من\s+حسابك|من\s+بطاقتك|من\s+رصيدك/i;
+function isDestinationFreePaymentReceipt(source) {
+    const text = normalizeArabic(source);
+    return PAYMENT_RECEIVED_RE.test(text) && !DEBIT_WORDS.test(blank(text, PAYMENT_RECEIVED_ALL_RE)) &&
+        !CREDIT_CLAUSE_RE.test(text) && !DEBIT_CLAUSE_RE.test(text) && !SENT_MONEY_RE.test(text) &&
+        !billerSettlement(text) && !/\b(?:bills?|invoice|card|account|a\/c|acct|wallet)\b|فاتور|بطاق|حساب|محفظ/iu.test(text);
+}
 const BILLER_SETTLED_RE = new RegExp(String.raw `\b(?:credited|received|posted|applied)(?:\s+[^\n]{0,24}?)?\s+(?:to|towards?|for|against)\s+(?:your|the)\s+([A-Za-z][A-Za-z0-9 &.'\-]{0,24}?)\s+(?:bill\s+|postpaid\s+|prepaid\s+)?(?:account|wallet|a\/c)\b` +
     String.raw `|\byour\s+([A-Za-z][A-Za-z0-9 &.'\-]{0,24}?)\s+(?:bill\s+|postpaid\s+|prepaid\s+)?(?:account|wallet|a\/c)\s+(?:has\s+been|have\s+been|was|is|been)\s+(?:credited|recharged|topped[\s-]?up|reloaded|replenished)\b`, 'i');
 const PAYMENT_SUBJECT_RE = /\b(?:your|the|a)\s+payment\b/i;

@@ -21,7 +21,7 @@ import {
   pinnedLedgerCurrencyCode,
 } from '@/lib/markets';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
-import { completedDebitBesideCredit, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
+import { completedDebitBesideCredit, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, isDestinationFreePaymentReceipt, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
 import type { CategoryId } from '@/lib/types';
 import { CURRENCY_SYMBOL_CANDIDATES, currencyMinorUnits } from '@/lib/currency-metadata';
 import { decideGulfNeighbourPosting, gulfNeighbourReadSource, isGulfNeighbourMarket } from '@/lib/gulf-neighbour-alerts';
@@ -344,7 +344,11 @@ export const inspectGenericBankEventForReview = (
     : sourceContext ? { ...sourceContext, sender }
       : universalSourceParseContext(hasUniversalInstitutionSender(sender)
         ? inspectUniversalAlert({ source, sender }) : null, sender, getActiveCountry());
-  const creditReviewMarket = creditReviewOnly || creditSourceDisposition(source) !== 'not-credit'
+  // A bare receipt ("تم استلام دفعة بمبلغ 80.00 درهم") names no side. Its
+  // regional unit is read like a held credit's, and its noun "payment"
+  // (دفعة) is no debit: it waits in Review with the direction left open.
+  const bareReceipt = isDestinationFreePaymentReceipt(source);
+  const creditReviewMarket = creditReviewOnly || bareReceipt || creditSourceDisposition(source) !== 'not-credit'
     ? detectLaunchMarketFromSender(sender) : null;
   const creditReviewAliases: CurrencyAliasMap = creditReviewMarket === 'AE' ? { 'درهم': ['AED'], 'دراهم': ['AED'] }
     : creditReviewMarket === 'SA' ? { 'ريال': ['SAR'] } : {};
@@ -367,6 +371,9 @@ export const inspectGenericBankEventForReview = (
       candidate.amount.value?.currency === (ownedReturnMarket === 'AE' ? 'AED' : 'SAR') &&
       candidate.status === 'informational' && candidate.direction === 'credit' &&
       completedArabicPrincipalReturnTarget(moneySource, candidate.amount.spans[0]) === 'account') event = candidate;
+  }
+  if (bareReceipt && event.direction === 'debit') {
+    event = { ...event, direction: 'unknown', issues: [...new Set([...event.issues, 'direction-unresolved'])] };
   }
   if (event.amount.spans.some(span => hasNegatedPrincipalAssertion(moneySource, span))) return null;
   const incompletePrincipal = event.amount.spans.some(span => {

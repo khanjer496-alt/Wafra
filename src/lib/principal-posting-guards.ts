@@ -982,7 +982,9 @@ const REPAYMENT_DESTINATION_CARD = String.raw`(?:(?!(?:bill|invoice|loan|finance
 const REPAYMENT_NUMBER = String.raw`\p{Nd}+(?:[.,٫٬]\p{Nd}+)*`;
 const REPAYMENT_UNIT = String.raw`(?:[A-Z]{3}|Dhs?\.?|SR|[$€£])`;
 const REPAYMENT_ANY_MONEY = String.raw`(?:${REPAYMENT_UNIT}\s*${REPAYMENT_NUMBER}|${REPAYMENT_NUMBER}\s*${REPAYMENT_UNIT})`;
-const REPAYMENT_DESTINATION = String.raw`(?:on|to|towards?)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}`;
+// "in/into your credit card account" is the same destination card; without it
+// the receipt waited in Review as money in that the person could confirm.
+const REPAYMENT_DESTINATION = String.raw`(?:on|to|towards?|in|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}`;
 const REPAYMENT_GREETING = String.raw`(?:(?:Dear\s+[^\n.!?\p{N},:!]{1,40}|Hi|Hello)[,!:]\s*)?`;
 const AR_REPAYMENT_MONEY = String.raw`(?:${REPAYMENT_ANY_MONEY}|${REPAYMENT_NUMBER}\s*(?:درهم|دراهم|ريال)|(?:درهم|دراهم|ريال)\s*${REPAYMENT_NUMBER})`;
 const COMPLETED_CARD_BALANCE_RECEIPT = new RegExp(
@@ -993,7 +995,11 @@ const UNQUALIFIED_REPAYMENT = new RegExp(
   // prefix only holds a repayment; it never qualifies a title as an issuer.
   String.raw`(?:^|[\n.!?]\s*)\s*(?:[A-Z][A-Z0-9 .&-]{1,32}(?::\s*|\s+))?${REPAYMENT_GREETING}(?:` +
   String.raw`payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
-  String.raw`|we\s+(?:have\s+)?received\s+(?:your\s+)?payment\s+(?:of\s+)?${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
+  // "We have received a payment of AED X towards your card", "Received payment
+  // of AED X towards your card", "we have received payment amount AED X ...":
+  // the article, the dropped subject and the "amount" label are the same
+  // receipt. Unheld, "received a payment" read as money in and booked income.
+  String.raw`|(?:we\s+(?:have\s+)?)?received\s+(?:your\s+|a\s+)?payment\s+(?:of\s+|amount\s+(?:of\s+)?)?${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
   String.raw`|payment\s+(?:of\s+)?${REPAYMENT_ANY_MONEY}\s+(?:was\s+)?received\s+${REPAYMENT_DESTINATION}` +
   String.raw`|(?:thank\s+you|thanks)\s+for\s+(?:your\s+)?payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${REPAYMENT_DESTINATION}` +
   String.raw`|your\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+to\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,80}\bsuccessful\b` +

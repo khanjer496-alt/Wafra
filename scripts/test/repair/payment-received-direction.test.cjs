@@ -45,6 +45,8 @@ for (const [market, sender, body] of [
   ['AE', 'ADIB', 'تم استلام دفعة بمبلغ 80.00 درهم'],
   ['SA', 'AlRajhiBank', 'تم استلام دفعة بمبلغ 80.00 ريال'],
   ['AE', '', 'تم استلام دفعة بمبلغ 80.00 درهم'],
+  ['AE', 'ADIB', 'تم استلام دفعة بمبلغ AED 80.00'],
+  ['AE', 'ADIB', 'تم استلام الدفعة بمبلغ 80.00 درهم'],
 ]) {
   test(`a destination-free payment receipt is never booked as spending (${market}, ${sender || 'no sender'}): ${body}`, () => {
     assert.equal(session(market) && parseSms(body, {}, { sender, observedAt: at }), null);
@@ -65,6 +67,26 @@ test('a registered issuer\'s bare English receipt waits in Review as incoming mo
       { currency, minorUnits: '8000', exponent: 2 });
   }
 });
+
+// The Arabic receipt names no side either. Its unit ("درهم", "ريال") and its
+// noun "دفعة" are read the way a held credit's are: it waits in Review with
+// the amount filled in and the direction left to the person, never dropped.
+for (const [market, sender, body, currency] of [
+  ['AE', 'ADIB', 'تم استلام دفعة بمبلغ 80.00 درهم', 'AED'],
+  ['SA', 'AlRajhiBank', 'تم استلام دفعة بمبلغ 80.00 ريال', 'SAR'],
+  ['AE', 'ADIB', 'تم استلام دفعة بمبلغ AED 80.00', 'AED'],
+  ['AE', 'ADIB', 'تم استلام الدفعة بمبلغ 80.00 درهم', 'AED'],
+]) {
+  test(`a registered issuer's bare Arabic receipt waits in Review, direction open (${market}): ${body}`, () => {
+    const { parsed, refused } = read(market, sender, body);
+    assert.equal(parsed, null, 'never auto-posted');
+    assert.equal(refused.kind, 'review');
+    assert.equal(refused.candidate.kind, 'universal');
+    assert.equal(direction(refused.candidate), 'unknown');
+    assert.deepEqual(JSON.parse(JSON.stringify(refused.candidate.event.amount.value)),
+      { currency, minorUnits: '8000', exponent: 2 });
+  });
+}
 
 // On a card: a repayment into the card, kept on the existing settlement path.
 for (const sender of ['ADCB', '']) {
@@ -97,6 +119,50 @@ for (const [market, sender, body] of [
     } else {
       assert.equal(refused.kind, 'ignored');
     }
+  });
+}
+
+// Paying your own card is a transfer, never income. "received a payment" and
+// "received payment amount" read as money in (CREDIT_CLAUSE_RE) and the
+// receipt was auto-added as income; it now waits in Review as a card
+// settlement, like the "we have received your payment of ..." form already did.
+for (const [market, sender, body, currency] of [
+  ['AE', 'ADCB', 'We have received a payment of AED 500.00 towards your credit card ending 2517', 'AED'],
+  ['AE', 'ADCB', 'Received payment of AED 500.00 towards your card ending 2517', 'AED'],
+  ['AE', 'ENBD', 'Dear Customer, we have received payment amount AED 500.00 towards your Credit Card XXXX2517', 'AED'],
+  ['AE', '', 'We have received a payment of AED 500.00 towards your credit card ending 2517', 'AED'],
+  ['SA', 'AlRajhiBank', 'We have received a payment of SAR 500.00 towards your credit card ending 2517', 'SAR'],
+  ['AE', 'ADCB', 'Payment received AED 500.00 into your credit card account ending 2517', 'AED'],
+  ['AE', 'ADCB', 'Payment received AED 500.00 in your card ending 2517', 'AED'],
+]) {
+  test(`a payment received towards your card is never income (${market}, ${sender || 'no sender'}): ${body}`, () => {
+    session(market);
+    const core = parseSms(body, {}, { sender, observedAt: at });
+    if (core) assert.equal(core.kind, 'cardPayment');
+    const { parsed, refused } = read(market, sender, body);
+    if (parsed) {
+      assert.equal(parsed.kind, 'cardPayment');
+      assert.equal(parsed.transferHint, true);
+      return;
+    }
+    assert.equal(refused.kind, 'review');
+    assert.equal(refused.candidate.event.family, 'card-payment', 'information, not a draft to confirm as income');
+    assert.deepEqual(JSON.parse(JSON.stringify(refused.candidate.event.amount.value)),
+      { currency, minorUnits: '50000', exponent: 2 });
+  });
+}
+
+// Held receipts stay card settlements in Review: information, never a draft
+// that could be confirmed as income.
+for (const [market, sender, body] of [
+  ['AE', 'ADCB', 'Payment received AED 500.00 towards your card ending 2517.'],
+  ['AE', '', 'Payment received AED 500.00 towards your credit card ending 2517.'],
+]) {
+  test(`a held card receipt waits as a card payment, not income (${market}, ${sender || 'no sender'}): ${body}`, () => {
+    const { parsed, refused } = read(market, sender, body);
+    assert.equal(parsed, null);
+    assert.equal(refused.kind, 'review');
+    assert.equal(refused.candidate.event.family, 'card-payment');
   });
 }
 
