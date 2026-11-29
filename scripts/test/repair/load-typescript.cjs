@@ -440,6 +440,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // adapter; explicit teaching-runtime harness overrides above still win.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/lib/template-induction' || name === '@/lib/template-induction-runtime') {
+        // Balance-chain template induction: the real compiled modules. With no
+        // hydrated evidence a session is inert, so journeys need no device key.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
       if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization') {
         // "Never miss, teach once": the pure catch-all gate and the category
         // suggestion the store's one-tap confirm uses.

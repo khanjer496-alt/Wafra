@@ -264,7 +264,7 @@ suites.push((async () => {
     removeSecret: async () => { secret = null; }, randomBytes: async () => new Uint8Array(32).map((_, i) => (i * 29 + 3) & 255),
   });
   device.activate({ version: 1, templates: [] });
-  const privateFormats = { inductionDigest: device.inductionDigest, prepareInduced: device.prepareInduced };
+  const privateFormats = { inductionDigest: device.inductionDigest, prepareInduced: device.prepareInduced, matchingIds: device.matchingIds };
   const updates = [];
   let stored = { version: 1, templates: [] };
   runtimeModule.activateTemplateInduction(ti.emptyTemplateInductionStore());
@@ -372,6 +372,41 @@ suites.push((async () => {
   await s9.finish();
   ok('releasing a wake\'s persister restores the store\'s', calls.join(',') === 'store', calls.join(','));
   storeRelease();
+  // A format taught before induction existed (no link): no induced twin is made, the template is linked instead.
+  configure('DE', 'EUR');
+  const teaching = req('private-alert-teaching');
+  let gb = 300000;
+  const de = [];
+  for (let n = 0; n < 8; n++) {
+    const amt = 1500 + n * 377; gb -= amt;
+    const eur = (m) => `${String(Math.floor(m / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${String(m % 100).padStart(2, '0')}`;
+    de.push({ source: `Sparkasse: Kartenzahlung ${eur(amt)} EUR bei ${shops[n % 4]} mit Karte *4821. Kontostand: ${eur(gb)} EUR`, sender: 'Sparkasse',
+      observedAt: T0 + n * hour, amt });
+  }
+  const choice = teaching.privateTeachingChoices(de[0].source, 'DE', 'Sparkasse').money.find((c) => c.selectable && c.money.minorUnits === String(de[0].amt));
+  const built = choice && teaching.buildPrivateTeachingInput({ source: de[0].source, sender: 'Sparkasse', choiceId: choice.id, direction: 'debit',
+    merchant: shops[0], date: '', country: 'DE', now: de[0].observedAt });
+  const taughtFormat = built && built.ok ? await device.prepareTaught(built.input) : null;
+  ok('(setup) a Sparkasse purchase can be taught', !!taughtFormat && taughtFormat.ok, JSON.stringify(built && !built.ok ? built : taughtFormat && taughtFormat.reason));
+  if (taughtFormat && taughtFormat.ok) {
+    stored = { version: 1, templates: [taughtFormat.template] };
+    device.activate(stored);
+    runtimeModule.activateTemplateInduction(ti.emptyTemplateInductionStore());
+    const before = updates.length;
+    const p2 = runtimeModule.createTemplateInductionSession({ currency: 'EUR', country: 'DE', privateFormats });
+    de.forEach((m, i) => p2.note({ source: m.source, sender: m.sender, observedAt: m.observedAt,
+      label: i === 1 ? { amountMinor: String(m.amt), currency: 'EUR', direction: 'debit' } : null }));
+    await p2.finish();
+    const after = updates.slice(before);
+    const last = after.at(-1).store;
+    ok('a layout the person already taught is linked to the taught format before any induced twin',
+      last.clusters.some((c) => c.tf === taughtFormat.template.id));
+    const forgotten = runtimeModule.forgetLearnedFormats({ privateAlertFormats: stored, templateInduction: last }, new Set([taughtFormat.template.id]));
+    ok('undoing a row of that taught format blocks the template and removes its induced twin',
+      forgotten.templateInduction.clusters.some((c) => c.blocked && c.tf === taughtFormat.template.id) &&
+        !(forgotten.privateAlertFormats.templates.some((row) => row.status === 'induced')));
+  }
+  configure('PL', 'PLN');
   release();
   runtimeModule.setTemplateInductionPersister(null);
   // Private format agreement and the empty-hit regression.
@@ -398,7 +433,7 @@ suites.push((async () => {
   ok('"Add all" keeps what the person chose on the card on screen',
     /item\.id === possibleItem\.id && possibleAnswer \? possibleAnswer : provenBatch\.confirmations\.get\(item\.id\)/.test(read('src/app/review-alerts.tsx')));
   ok('forgetting a format on the Teach screen forgets its layout too, and teaching links it',
-    /forgetLearnedFormats\(authoritativeState\.current, new Set\(\[id\]\)\)/.test(store) && /await linkTaughtTemplateInduction\(/.test(store));
+    /dispatch\(\{ type: 'setPrivateAlertFormats', formats, forgotten: true \}\)/.test(store) && /if \(action\.forgotten\)/.test(store) && /await linkTaughtTemplateInduction\(/.test(store));
   ok('induction never posts by itself: no ledger row is built in the induction modules',
     !/\bprivateAlertFormatPosting\(|importBatch\(|amountFils/.test(runtimeSource) && !/amountFils/.test(read('src/lib/template-induction.ts')));
   ok('parser-version repair passes never learn', /enabled: !options\.historyRepair/.test(capture));
@@ -408,7 +443,8 @@ suites.push((async () => {
       /next\.templateInduction = action\.type === 'hydrate'\s*\? normalizeTemplateInductionStore\(next\.templateInduction\) : emptyTemplateInductionStore\(\);/.test(store));
   ok('an undo, delete or correction of an induced row blocks its template', (store.match(/unlearnInductionOf\(state,/g) ?? []).length >= 4);
   ok('forgetting all formats (and the device key) forgets the evidence too',
-    /update: \{ store: emptyTemplateInductionStore\(\), induced: \[\], retired: \[\] \}[\s\S]{0,80}erasePrivateAlertFormatKey/.test(store));
+    /if \(action\.formats\.templates\.length === 0\) \{\s*return \{ \.\.\.state, privateAlertFormats: action\.formats, templateInduction: emptyTemplateInductionStore\(\) \};/.test(store) &&
+      (store.match(/dispatch\(\{ type: 'setPrivateAlertFormats', formats, forgotten: true \}\)/g) ?? []).length === 2);
   ok('the person\'s confirmation labels the template; "Not a transaction" blocks it',
     /await labelTemplateInduction\(/.test(store) && /await rejectTemplateInduction\(/.test(store));
   ok('an induced format is stored like the other private formats (encrypted state, validated)',

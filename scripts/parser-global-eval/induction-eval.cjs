@@ -134,7 +134,7 @@ async function replayLive(history, name, config) {
   const useInduction = config !== 'baseline';
   const taps = config !== 'label-free';
   inductionRuntime.activateTemplateInduction(induction.emptyTemplateInductionStore());
-  const privateFormats = { inductionDigest: runtime.inductionDigest, prepareInduced: runtime.prepareInduced };
+  const privateFormats = { inductionDigest: runtime.inductionDigest, prepareInduced: runtime.prepareInduced, matchingIds: runtime.matchingIds };
   const trustedAt = new Map();
   let seen = 0;
   inductionRuntime.setTemplateInductionPersister((update) => {
@@ -216,7 +216,7 @@ async function replayHistory(history, name) {
     for (const template of update.induced) { origins.formats.set(template.id, template); origins.kind.set(template.id, 'induced'); }
   });
   const session = inductionRuntime.createTemplateInductionSession({ currency: history.ledger, country: history.market, proofsRequired: K,
-    privateFormats: { inductionDigest: runtime.inductionDigest, prepareInduced: runtime.prepareInduced } });
+    privateFormats: { inductionDigest: runtime.inductionDigest, prepareInduced: runtime.prepareInduced, matchingIds: runtime.matchingIds } });
   const ruled = history.messages.map((message, index) => {
     const sender = name === 'ios-history' ? '' : message.sender;
     const r = rules(history, message, sender, name, index);

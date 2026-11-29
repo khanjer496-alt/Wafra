@@ -1087,7 +1087,7 @@ export function parseBackupForRestore(
 }
 
 type Action =
-  | { type: 'setPrivateAlertFormats'; formats: PrivateAlertFormatStore }
+  | { type: 'setPrivateAlertFormats'; formats: PrivateAlertFormatStore; forgotten?: true }
   | { type: 'applyTemplateInduction'; update: TemplateInductionUpdate }
   | { type: 'createCustomCategory'; category: CustomCategory }
   | { type: 'resolveTransfers'; request: TransferDecisionRequest }
@@ -1589,6 +1589,17 @@ function reduceState(state: AppState, action: Action): AppState {
       if (!state.hydrated || !isValidPrivateAlertFormatStore(action.formats) ||
           !action.formats.templates.every(storedPrivateFormat)) {
         throw new Error('Private bank format could not be saved');
+      }
+      if (action.forgotten) {
+        // The person forgot a format: its layout is never induced again, and
+        // an induced twin of it goes too.
+        // Forgetting all of them erases the device key the evidence is keyed with.
+        if (action.formats.templates.length === 0) {
+          return { ...state, privateAlertFormats: action.formats, templateInduction: emptyTemplateInductionStore() };
+        }
+        const kept = new Set(action.formats.templates.map((row) => row.id));
+        const removed = new Set((state.privateAlertFormats?.templates ?? []).flatMap((row) => kept.has(row.id) ? [] : [row.id]));
+        return { ...state, ...forgetLearnedFormats({ privateAlertFormats: action.formats, templateInduction: state.templateInduction }, removed) };
       }
       return { ...state, privateAlertFormats: action.formats };
     case 'applyTemplateInduction':
@@ -3469,15 +3480,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const generation = stateGeneration.current;
     if (!authoritativeState.current.hydrated) throw new Error('Private bank format could not be removed');
     const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
-    // Forgetting a format also forgets its layout's balance proofs: the
-    // same layout is never induced again, and an induced twin goes too.
-    const forgotten = forgetLearnedFormats(authoritativeState.current, new Set([id]));
-    dispatch({ type: 'applyTemplateInduction', update: { store: forgotten.templateInduction ?? emptyTemplateInductionStore(), induced: [],
-      retired: (current.templates.filter((row) => row.status === 'induced' && !forgotten.privateAlertFormats?.templates.includes(row))).map((row) => row.id) } });
-    const formats = removePrivateAlertFormat(authoritativeState.current.privateAlertFormats ?? current, id);
+    const formats = removePrivateAlertFormat(current, id);
     if (!isValidPrivateAlertFormatStore(formats)) throw new Error('Private bank format could not be removed');
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    // "Forget" also forgets the layout's balance proofs (see the reducer).
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats, forgotten: true });
     if (!(await persist(next))) {
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
         const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
@@ -3495,7 +3502,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
     const formats = emptyPrivateAlertFormatStore();
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    // Induction evidence is keyed with the same device key: it goes too (reducer).
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats, forgotten: true });
     if (!(await persist(next))) {
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
         const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
@@ -3504,8 +3512,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Private bank formats could not be cleared');
     }
     if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
-      // Induction digests use the same device key: forget them with it.
-      dispatch({ type: 'applyTemplateInduction', update: { store: emptyTemplateInductionStore(), induced: [], retired: [] } });
       await erasePrivateAlertFormatKey();
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats &&
           authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);

@@ -30,7 +30,7 @@ import {
   type InductionVerdict,
   type TemplateInductionStore,
 } from '@/lib/template-induction';
-import { prepareInducedPrivateAlertFormat, templateInductionDigest } from '@/lib/private-alert-format-runtime';
+import { matchingPrivateAlertFormats, prepareInducedPrivateAlertFormat, templateInductionDigest } from '@/lib/private-alert-format-runtime';
 import {
   emptyPrivateAlertFormatStore,
   isValidPrivateAlertFormatStore,
@@ -93,8 +93,10 @@ export interface TemplateInductionSessionOptions {
 interface PrivateFormatRuntime {
   inductionDigest: typeof templateInductionDigest;
   prepareInduced: typeof prepareInducedPrivateAlertFormat;
+  matchingIds: typeof matchingPrivateAlertFormats;
 }
-const deviceFormats: PrivateFormatRuntime = { inductionDigest: templateInductionDigest, prepareInduced: prepareInducedPrivateAlertFormat };
+const deviceFormats: PrivateFormatRuntime = { inductionDigest: templateInductionDigest, prepareInduced: prepareInducedPrivateAlertFormat,
+  matchingIds: matchingPrivateAlertFormats };
 
 const localDay = (time: number): string => {
   const day = new Date(time);
@@ -140,6 +142,7 @@ export function createTemplateInductionSession(options: TemplateInductionSession
   // The private-format view may be replaced during a pass (a format taught
   // in Review): a retired digest is fetched again from the same device key.
   const digest = async (): Promise<InductionDigest | null> => {
+    if (typeof formats.inductionDigest !== 'function') return null;
     let keyed = await (digestPromise ??= formats.inductionDigest(options.createKey !== false));
     try { keyed?.('probe', ''); } catch {
       digestPromise = formats.inductionDigest(options.createKey !== false);
@@ -153,7 +156,7 @@ export function createTemplateInductionSession(options: TemplateInductionSession
   /** The template and its proven reading for a message, from evidence before this pass. */
   const read = async (source: string, sender: string | null): Promise<InductionReading | null> => {
     if (!live() || isLaunchMessage(source, sender)) return null;
-    const keyed = await digest();
+    const keyed = await digest().catch(() => null);
     if (!keyed || !live()) return null;
     try {
       verdicts ??= solveTemplateInduction(active!, required);
@@ -179,7 +182,10 @@ export function createTemplateInductionSession(options: TemplateInductionSession
     // A layout with no balance proofs is teach once's alone; nothing to check.
     if (!rows.length) return unknown;
     const signs = new Set(rows.flatMap((e) => [...(e.neg ? [-1] : []), ...(e.pos ? [1] : [])]));
-    if (signs.size !== 1) return true;
+    // Signs differ between accounts (a bank account and a card total can
+    // share a layout): only an induced format, which needs this account's
+    // proof, fails closed; a taught format keeps teach once's behaviour.
+    if (signs.size !== 1) return induced;
     const [sign] = [...signs];
     // This message against its account's last one, without keeping it. An
     // induced format posts only when THIS balance closes with the sign the
@@ -187,7 +193,7 @@ export function createTemplateInductionSession(options: TemplateInductionSession
     // pass that read several messages of the account, whose stored head is
     // then stale) is Review. A taught format, as before induction, is
     // stopped only by a balance that did not move or moved the other way.
-    const keyed = await digest();
+    const keyed = await digest().catch(() => null);
     if (!keyed || !live() || !Number.isFinite(observedAt)) return induced;
     try {
       const { results } = observeInductionMessages(active!, [{ source, sender, observedAt }], keyed, { currency });
@@ -213,7 +219,7 @@ export function createTemplateInductionSession(options: TemplateInductionSession
     finished = true;
     const empty = { readings: notes.map(() => null), update: null };
     if (!live() || notes.length === 0) { notes.length = 0; return empty; }
-    const keyed = await digest();
+    const keyed = await digest().catch(() => null);
     if (!keyed || !live()) { notes.length = 0; return empty; }
     try {
       let store = observeInductionMessages(active!, notes, keyed, { currency }).store;
@@ -236,6 +242,15 @@ export function createTemplateInductionSession(options: TemplateInductionSession
           !reading.currency || reading.exponent === null || !reading.verdict.direction || (currency && reading.currency !== currency)) continue;
         const cluster = store.clusters.find((c) => c.id === reading.clusterId);
         if (!cluster || cluster.fmt || cluster.blocked) continue;
+        // A format the person already has (taught, or from the Teach screen)
+        // reads this layout: link it first, so undoing one of its rows blocks
+        // the template and removes the induced twin made below with it.
+        const own = (await formats.matchingIds(message.source, message.sender, message.observedAt,
+          { country, dateOrder: dateOrderForCountry(country) ?? undefined }).catch(() => null));
+        if (!live()) return empty;
+        if (own === null) continue;
+        const person = own.find((row) => row.status !== 'induced');
+        if (person && !cluster.tf) store = linkTaughtFormat(store, message, person.id, keyed, { currency });
         // A date the message prints is read in the one order that puts it
         // on the day it arrived (no words needed); otherwise the country's.
         const dated = arrivalDate(message.source, message.observedAt);

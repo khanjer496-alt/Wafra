@@ -331,16 +331,16 @@ export function matchPrivateAlertFormat(source: string, sender: string | null | 
  * confirmation of the same message supersedes them all: either it agrees
  * (the reading is re-taught) or it corrects them (they are un-learned).
  */
-export function matchingPrivateAlertFormatIds(source: string, sender: string | null | undefined, store: PrivateAlertFormatStore, key: Uint8Array, options: PrivateAlertMatchOptions = {}): { id: string; fields: LearnedFields }[] {
+export function matchingPrivateAlertFormatIds(source: string, sender: string | null | undefined, store: PrivateAlertFormatStore, key: Uint8Array, options: PrivateAlertMatchOptions = {}): { id: string; fields: LearnedFields; status: PrivateAlertFormat['status'] }[] {
   try {
     if (!validKey(key) || typeof source !== 'string' || !source.trim() || source.length > 1000 || (sender != null && (typeof sender !== 'string' || sender.length > 128))) return [];
     const safeOptions = readOptions(options);
     if (!safeOptions) return [];
-    const out: { id: string; fields: LearnedFields }[] = [];
+    const out: { id: string; fields: LearnedFields; status: PrivateAlertFormat['status'] }[] = [];
     for (const template of normalizePrivateAlertFormatStore(store).templates) {
       if (template.status === 'draft') continue;
       const fields = matchOne(source, sender, template, key, safeOptions);
-      if (fields) out.push({ id: template.id, fields });
+      if (fields) out.push({ id: template.id, fields, status: template.status });
     }
     return out;
   } catch { return []; }

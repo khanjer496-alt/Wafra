@@ -2470,6 +2470,9 @@ ok('the spoken label matches the visible repayment exception and direction',
     // at its own currency's exponent (KWD/BHD/OMR three, QAR two).
     'gulf-neighbour-alerts.ts',
     'private-alert-formats.ts',
+    // Balance-chain induction reads each figure at its currency's exponent
+    // to close b(n) = b(n-1) ± a(n) exactly; it never writes the ledger.
+    'template-induction.ts',
     // Shared shapes only check a downloaded currency code has a known exponent;
     // they carry no amount and never write the ledger.
     'shared-alert-formats.ts',

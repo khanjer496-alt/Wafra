@@ -585,6 +585,10 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     // The real one-time BNPL category repair (it reads the real parser).
     '@/lib/bnpl-category-repair': require('./build/bnpl-category-repair'),
     '@/lib/subscriptions': require('./build/subscriptions'),
+    // The real balance-chain induction modules: pure evidence, no native IO
+    // until a capture pass asks for the device key.
+    '@/lib/template-induction': require('./build/template-induction'),
+    '@/lib/template-induction-runtime': require('./build/template-induction-runtime'),
     './balances': {},
     ...realModules,
   };

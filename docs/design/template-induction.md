@@ -83,29 +83,42 @@ money out (true for bank accounts and cards alike). Guesses only pre-fill.
 
 | State | Meaning | Effect |
 |---|---|---|
-| `trusted` | one amount slot, ≥ K proofs (chain proofs + rule/person labels), direction anchored, no contradiction | an `'induced'` private format is made; a later exact match auto-adds |
+| `trusted` | one amount slot, ≥ K balance (chain) proofs, direction anchored, no contradiction; rule or person labels anchor direction but never count as proofs | an `'induced'` private format is made; a strictly later exact match whose own balance closes auto-adds |
 | `prefill` | proven amount, fewer proofs or a guessed direction | Possible card pre-filled; "This amount and direction match the change in this account's balance" when not guessed |
 | `conflict` | two slots, both signs in one account, or an inconsistent component | vetoes every learned auto-add of that layout (taught ones too) |
 | `non-posting` | the balance did not move | same veto |
-| `blocked` | undo, deletion or correction of an induced row, or "Not a transaction" | never auto-adds, never admits to Review again |
+| `blocked` | undo, deletion or correction of a row a learned format added (taught or induced), "Forget" on the Teach screen, or "Not a transaction" | never auto-adds, never admits to Review again; the format id is remembered so the layout is never induced again |
 
-**K = 3** (see Results). A trusted template that later conflicts loses its
-induced format (`retired`) and is blocked.
+**K = 2** (see Results). A trusted template that later conflicts loses its
+induced format (`retired`) and is blocked. When the person already has a
+taught or Teach-screen format for the layout, the template is first linked
+to it; undoing one of its rows then blocks the template and removes the
+induced twin with it.
 
 ### 5. Composition
 
 Rules first, unchanged. Then learned formats: a taught or induced format's
 exact match is added through the existing `privateAlertFormatPosting`, after
 a **balance veto** (`session.vetoes`): the message is linked to its account's
-last message without keeping it; a balance that did not move, or moved the
-other way or by another figure than this template always does, keeps it in
-Review. Then Possible: a template whose balances proved its amount counts as
+last stored message without keeping it.
+
+- An **induced** format posts only when *this* message's balance closes
+  against that message with the sign the template always has. A gap, a first
+  or older message, or a pass that read several messages of the account (whose
+  stored head is then stale) stays in Review. It fails closed: no evidence, a
+  retired session or no key is Review. When a taught and an induced format
+  agree on a message, the posting carries the person's format id and the
+  induced proof (so it fails closed too, and undoing it removes both).
+- A **taught** format keeps teach once's behaviour and is stopped only by a
+  conflicting layout, a balance that did not move, or one that moved the
+  other way. That closes the teach-once hole below; the automatic share rises
+  in every group, and the held-out set is unchanged. Then Possible: a template whose balances proved its amount counts as
 bank context for `admitPossibleTransaction` (`balanceProven`), so a bank in a
 language no grammar knows still reaches the person; every code, promotion,
 link and chat refusal still applies.
 
 An induced format is made "as of" the newest message of the pass that proved
-it. Only a message received after that auto-adds; the pass's own messages
+it. Only a strictly later message auto-adds; the pass's own messages
 stay as Possible items, pre-filled, and Review offers them together: **"Add
 all 37 from PKOBP"** (`useProvenPossibleBatch`), never silently.
 
@@ -143,9 +156,11 @@ encrypted disk write as its rows.
 ### Storage and privacy
 
 `AppState.templateInduction` lives in the encrypted state like the private
-formats. It holds keyed digests, slot counts, proof counters and, per
-account, the last message's figures in minor units (needed to close the next
-link). No message text, words, payees, tails or dates. It is excluded from
+formats. It holds keyed digests, slot counts, proof counters, the ids of
+linked and forgotten formats, message timestamps (each template's, account's
+and sender's latest) and, per account, the last message's figures in minor
+units (the amount and balance, needed to close the next link: the ledger
+holds the same figures). No message text, words, payees or tail digits. It is excluded from
 backups, emptied on restore, erased with "forget all formats" (the digests
 use the same device key), and bounded (96 templates, 64 accounts, 64
 senders). Message text is held in memory for the length of one pass only.
@@ -178,52 +193,69 @@ teaches and labels) and answers "Not a transaction" otherwise. Counts are per
 transaction event, so a double booking shows. *Live* = messages arrive one
 by one; *history* = a whole history imported at once.
 
-### Results (seed 7, K = 3)
+### Results (seed 7, K = 2)
 
 Automatic = added with no tap on that message (rules, induced or taught).
 
 | Android SMS | rules + teach once (baseline) | + induction | label-free (no person) |
 |---|---:|---:|---:|
-| languages: automatic | 45.2% | **78.8%** | 16.6% |
-| languages: taps | 677 | **292** | 0 |
+| languages: automatic | 45.2% | **78.0%** | 16.7% |
+| languages: taps | 677 | **305** | 0 |
 | languages: never shown | 126 | **18** | – |
-| adversarial: automatic | 35.5% | **70.6%** | 0% |
+| adversarial: automatic | 35.5% | **58.4%** | 0% |
 | adversarial: wrong money | **5** (teach once) | **0** | 0 |
-| held-out: automatic | 72.8% | 74.9% | 46.0% |
-| wrong money / junk added | 0 / 0 (5 adversarial) | **0 / 0** | 0 / 0 |
+| held-out: automatic | 72.8% | 72.8% | 46.0% |
+| wrong money / junk added, all groups | 5 / 0 | **0 / 0** | 0 / 0 |
 
 | iPhone History | baseline | + induction |
 |---|---:|---:|
-| languages | 35.8% | 53.4% |
-| adversarial | 20.3% (5 wrong) | 46.7% (0 wrong) |
-| held-out | 42.8% | 43.8% |
+| languages | 35.8% | 52.7% |
+| adversarial | 20.3% (5 wrong) | 34.5% (0 wrong) |
+| held-out | 42.8% | 42.8% |
 
-Messages from a sender until a template is trusted: median 12 on Android
-languages (min 3), 4 on held-out layouts (where the first tap anchors it).
-History import (no person): batch offers only where a rule anchors the bank
-(37 transactions from 2 senders, 0 wrong); otherwise everything waits for
-one tap, after which the bank's other layouts follow.
+A second seed (11; 1,848 + 596 messages) gives Android languages 26.8% →
+about 75%, adversarial 46.3% (7 wrong) → 56% (0 wrong), and 0 wrong money or
+junk on every path.
+
+Per bank (Android, languages): induction carries Polish, Greek, Vietnamese
+(worded), M-Pesa, Hebrew, the US card whose balance rises on purchases and
+Russian (which the Possible gate alone never showed: 113 missed → 5) after
+the first one-tap anchor; German and Turkish "available limit" alerts mix
+taught and induced posts (Turkish: 0 → 53 automatic, because the induced
+twin supplies the proven amount the taught format cannot ground). Spanish
+and Portuguese stay teach-once territory. Signed-only Vietnamese still needs
+a tap each (see limits).
+
+Messages from a sender until a template is trusted: median 11 (min 4).
+Held-out layouts (PR #304): no change; their 15 balance rows are already
+read by the rules, and the rest have no balance. History import with no
+person: batch offers only where a rule anchors the bank (37 transactions from
+2 senders, 0 wrong); otherwise the bank waits for one tap, after which its
+other layouts follow.
 
 The five baseline wrong rows are a real teach-once hole: a layout whose
 words are the same for money in and out ("Kwota 240,98 PLN. Saldo …"),
 taught once as a debit, then adds credits as debits. The balance veto now
-stops that on every path, for taught formats too.
+stops that on every path.
 
 ### K
 
-| K | Android languages automatic | adversarial automatic | wrong money (all groups, both paths) | median messages to trust |
-|---|---:|---:|---:|---:|
-| 1 | 61.6% | 51.3% | 0 | 5 |
-| 2 | 79.5% | 71.4% | 0 | 9 |
-| 3 | 78.8% | 70.6% | 0 | 12 |
-| 4 | 77.4% | 69.8% | 0 | 17 |
+K = number of confirmed balance proofs (each confirmed one message later).
+Android SMS, seed 7:
 
-No K produced wrong money on these sets: the safety comes from the structure
-(confirmation one message later, the conflict and flat rules, the veto), not
-from K. K = 1 is worse because it trusts layouts before a contradiction can
-show, and they are then retired. K = 2 and 3 are equal within noise. **K = 3
-is chosen**: one more independent confirmation for three more messages, as
-margin against arithmetic coincidences the synthetic set under-represents.
+| K | languages automatic | adversarial automatic | wrong money | median messages to trust |
+|---|---:|---:|---:|---:|
+| 1 | 79.4% | 59.8% | 0 | 9 |
+| **2** | **78.0%** | **58.4%** | **0** | **11** |
+| 3 | 76.7% | 57.0% | 0 | 21 |
+| 4 | 76.4% | 56.0% | 0 | 16 |
+
+No K produced wrong money on these sets: safety comes from the structure
+(confirmation one message later, the conflict and flat rules, the per-message
+closure for induced posts), not from K. **K = 2 is chosen**: one closure can
+be a coincidence (two untailed accounts, round figures); a second
+independent one costs a few points against K = 1 and a few messages, while
+K = 3 and 4 cost more messages for no measured safety gain.
 
 ### What label-free can and cannot do
 
@@ -233,7 +265,7 @@ these histories the majority guess was right for 837 of 842 pre-fills, but
 the misses are exactly the dangerous cases (a cashback wallet whose exact
 running total is not money, a savings account that mostly receives). So
 guesses pre-fill and never post. Measured: label-free adds only what rules
-anchor (16.6%); one tap per bank, not per layout, unlocks the rest.
+anchor (16.7%); one tap per bank, not per layout, unlocks the rest.
 
 ## Failure modes and limits
 
@@ -254,9 +286,16 @@ anchor (16.6%); one tap per bank, not per layout, unlocks the rest.
   never close a chain, so they are never proven, but they are not fixed.
 - **Shared symbols**: `$` in an induced format is read as the ledger's
   currency, as the existing country packs do.
-- **Unsupported Possible gate**: Russian alerts from a numeric sender never
-  reach Review until their balances prove a layout; the first messages of
-  such a bank are still missed (18 left).
+- **Unsupported Possible gate**: Russian alerts from a numeric sender reach
+  Review only once their balances prove a layout; the first messages of such
+  a bank are still missed (18 left overall).
+- **Older History after live capture**: a message at or before a sender's
+  newest observed time adds no proof, so an iPhone History import of older
+  messages after live capture of that sender learns nothing (safe, slower).
+- **Induced formats look like taught ones** on the Teach screen (listed as
+  saved formats); forgetting one there blocks its layout.
+- **Gaps cost induced posts**: a transaction with no message breaks the
+  chain, so the next message goes to Review once, then the chain resumes.
 - **Two accounts without tails** interleave and mostly gap; they learn
   slowly but never wrongly in the adversarial set.
 - **The Android inbox is read newest first**, so the in-pass veto links a

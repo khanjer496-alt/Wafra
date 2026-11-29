@@ -222,7 +222,7 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
   };
   /** The stored formats that read this message, with their readings (to supersede on a new confirmation). */
   const matchingIds = async (source: string, sender: string | null | undefined, observedAt: number,
-    context: PrivateAlertMatchOptions = {}): Promise<{ id: string; fields: LearnedFields }[]> => {
+    context: PrivateAlertMatchOptions = {}): Promise<{ id: string; fields: LearnedFields; status: PrivateAlertFormat['status'] }[]> => {
     const run = generation;
     if (!ready || formats.templates.length === 0) return [];
     try {
