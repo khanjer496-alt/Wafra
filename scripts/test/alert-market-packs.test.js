@@ -925,6 +925,9 @@ for (const [label, market, text, family] of [
     ['ZA', 'ZAR', 'Capitec', 'Capitec: Salary R9,100.00 paid into acc ...4410.', 'income', 910000],
     ['ZA', 'ZAR', 'Capitec', 'You paid R500.00 into acc ...1234 for JOHN', 'expense', 50000],
     ['ZA', 'ZAR', 'FNB', 'Wages R2,450.00 paid into acc ***2291', 'income', 245000],
+    // The reader's own masked card after "da"/"от" is where the payment came from, not a payer.
+    ['IT', 'EUR', 'Intesa', 'Pagamento di 45,60 EUR da carta ***1234 presso ENEL sul conto ENEL ***9912.', 'expense', 4560],
+    ['KZ', 'KZT', 'Kaspi', 'Оплата 4500 ₸ от карты ***1234 на счёт ЖКХ ***9912.', 'expense', 450000],
     // A transaction reference is not a code challenge.
     ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821 de 34,15 € en MERCADONA aceptada. Código de operación 12345678.', 'expense', 3415],
     ['IT', 'EUR', 'Intesa', 'Pagamento di 27,80 EUR con carta *4821 presso ESSELUNGA il 10/10/2026. Codice operazione 123456.', 'expense', 2780],
@@ -994,6 +997,8 @@ for (const [label, market, text, family] of [
     ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN od JAN KOWALSKI.'],
     ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN z rachunku ***1234.'],
     ['DE', 'EUR', '', 'Geldeingang 100,00 EUR von Max Mustermann, Konto ***1234.'],
+    // The main event is the first sentence with a money figure, not a reference or a card tail.
+    ['IE', 'EUR', 'AIB', 'AIB Ref 4821.\nSpread the cost of your €1,450.00 purchase at HARVEY NORMAN over 12 months.'],
     // The employer's side of payroll, and a verification code beside a booking.
     ['US', 'USD', 'Gusto', 'Payroll deposit of $1,875.00 sent to 12 employees.'],
     ['US', 'USD', 'Chase', 'Payroll deposit of $1,875.00 to JOHN SMITH completed.'],

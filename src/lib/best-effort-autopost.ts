@@ -6,7 +6,7 @@ import { nonPostingReason, STRUCTURAL_TITLES, type ParsedSms } from '@/lib/sms-p
 import { hasLinkCallToAction, hasClickLinkPrompt, hasMobileMoneyCallback, isLeadingNumericDiscountOffer, isUnqualifiedPeerTransferClaim, isUnqualifiedCardRepayment, isQualifiedCardRepaymentReceipt, isUnpostedCardBalanceClaim } from '@/lib/principal-posting-guards';
 import type { BestEffortMarker, CaptureInstrument } from '@/lib/types';
 import type { UniversalBankEvent, UniversalMoney } from '@/lib/universal-types';
-import { hasPackUnsettledWording } from '@/lib/alert-semantics';
+import { hasPackUnsettledWording, paysIntoReaderAccount } from '@/lib/alert-semantics';
 
 /**
  * BEST-EFFORT AUTOMATIC POSTING FOR UNPROVEN BANK-ALERT FORMATS.
@@ -921,7 +921,7 @@ const CONFIRM_RECEIPT_FEE = /\bconfirm\s+(?:the\s+)?receipt\b[^.\n]{0,60}?\b(?:f
  * what makes it a challenge, not the word alone.
  */
 const ALERT_CODE_CHALLENGE =
-  /(?<![\p{L}\p{N}])(?:(?:mobile|sms|push|photo|chip)?tan|clave(?:\s+(?:de\s+)?(?:confirmaci[óo]n|seguridad|verificaci[óo]n|acceso|din[áa]mica|sms|otp))?|c[óo]digo\s+(?:de\s+)?(?:confirma[cç][ãa]o|confirmaci[óo]n|seguridad|seguran[çc]a|verificaci[óo]n|verifica[çc][ãa]o|autentica[çc][ãa]o|autenticaci[óo]n|acceso|acesso|sms|otp)|verificatiecode|bevestigingscode|has[łl]o(?:\s+(?:sms|jednorazowe))?|kod\s+(?:weryfikacyjny|potwierdzaj\p{L}*|sms|jednorazowy)|codice\s+(?:di\s+)?(?:conferma|sicurezza|verifica|otp)|κωδικ[όο]ς?\s+(?:επιβεβαίωσης|ασφαλείας|μιας\s+χρήσης)|код\s+(?:подтвержд\p{L}*|из\s+смс|для\s+(?:входа|оплаты|подтвержд\p{L}*)))\s*(?::|lautet|ist|es|is|é|est|è|wynosi|είναι|-)?\s*\d{4,8}(?!\d|[.,]\d)/iu;
+  /(?<![\p{L}\p{N}])(?:(?:mobile|sms|push|photo|chip)tan|(?:ihre|deine|your)\s+tan|tan(?=\s*(?::|lautet))|(?:your|the)\s+(?:(?:verification|security|confirmation|one[-\s]?time|otp)\s+)?code(?=\s+is\b)|clave(?:\s+(?:de\s+)?(?:confirmaci[óo]n|seguridad|verificaci[óo]n|acceso|din[áa]mica|sms|otp))?|c[óo]digo\s+(?:de\s+)?(?:confirma[cç][ãa]o|confirmaci[óo]n|seguridad|seguran[çc]a|verificaci[óo]n|verifica[çc][ãa]o|autentica[çc][ãa]o|autenticaci[óo]n|acceso|acesso|sms|otp)|verificatiecode|bevestigingscode|has[łl]o(?:\s+(?:sms|jednorazowe))?|kod\s+(?:weryfikacyjny|potwierdzaj\p{L}*|sms|jednorazowy)|codice\s+(?:di\s+)?(?:conferma|sicurezza|verifica|otp)|κωδικ[όο]ς?\s+(?:επιβεβαίωσης|ασφαλείας|μιας\s+χρήσης)|код\s+(?:подтвержд\p{L}*|из\s+смс|для\s+(?:входа|оплаты|подтвержд\p{L}*)))\s*(?::|lautet|ist|es|is|é|est|è|wynosi|είναι|-)?\s*(?:is\s+)?\d{4,8}(?!\d|[.,]\d)/iu;
 
 /**
  * An instalment offer on a purchase ("Spread the cost: convert to 6 monthly
@@ -929,20 +929,51 @@ const ALERT_CODE_CHALLENGE =
  * termijnen", "Rozłóż na raty", "en 4 fois", "δόσεις", "рассрочка"): the
  * amount may still be split or re-booked, so it waits in Review.
  */
-const INSTALMENT_OFFER =
-  /\b(?:pay|split|spread|convert|turn|break)\b[^.\n]{0,40}?\binstal(?:l)?ments?\b|\binstal(?:l)?ment\s+plan\b|(?<![\p{L}\p{N}])(?:a\s+plazos|en\s+\d+\s+(?:plazos|cuotas|meses)|meses\s+sin\s+intereses|presta[çc](?:ões|ão|oes)|parcel(?:as|ado|e)\s+(?:sem|em)|termijnen|na\s+raty|rozł[óo]ż|en\s+\d+\s+fois|δόσεις|δόσεων|рассрочк\p{L}*|in\s+\d+\s+rate|a\s+rate\s+(?:mensili|senza))(?![\p{L}\p{N}])/iu;
+const INSTALMENT_WORDING =
+  /\bspread\s+the\s+cost\b|\b(?:pay|split|spread|convert|turn|break)\b[^.\n]{0,40}?\binstal(?:l)?ments?\b|\binstal(?:l)?ment\s+plan\b|(?<![\p{L}\p{N}])(?:a\s+plazos|en\s+\d+\s+(?:plazos|cuotas|meses)|meses\s+sin\s+intereses|presta[çc](?:ões|ão|oes)|parcel(?:as|ado|e)\s+(?:sem|em)|termijnen|na\s+raty|rozł[óo]ż|en\s+\d+\s+fois|δόσεις|δόσεων|рассрочк\p{L}*|in\s+\d+\s+rate|a\s+rate\s+(?:mensili|senza))(?![\p{L}\p{N}])/iu;
 /**
  * A limit notice with a figure: the limit reached, exceeded, changed or still
  * available ("plafond 500,00 EUR atteint", "límite de 3.000,00 EUR
  * actualizado", "daily limit of $5,000 reached", "تم تجاوز الحد اليومي").
  */
-const LIMIT_NOTICE =
-  /\b(?:daily|monthly|spending|withdrawal|purchase|card|credit)\s+limit\b[^.\n]{0,40}?\b(?:reached|exceeded|changed|updated|increased|decreased)\b|\blimit\s+(?:of\s+)?\S{0,4}\s?\d[\d.,]*\s+(?:reached|exceeded)\b|(?<![\p{L}\p{N}])(?:plafond\p{L}*|l[íi]mite\s+(?:de\s+)?\S{0,4}\s?\d[\d.,]*\s*\S{0,4}\s+(?:actualizad|alcanzad|superad|modificad)\p{L}*|limiet\p{L}*|limit\s+(?:erreicht|überschritten|geändert)|الحد\s+(?:اليومي|الائتماني|المتاح|الشهري)|حد\s+(?:الشراء|السحب|الائتمان))(?![\p{L}\p{N}])/iu;
+const LIMIT_WORDING =
+  /\b(?:daily|monthly|spending|withdrawal|purchase|card|credit)\s+limit\b[^.\n]{0,40}?\b(?:reached|exceeded|changed|updated|increased|decreased)\b|\blimit\s+(?:of\s+)?\S{0,4}\s?\d[\d.,]*\s+(?:reached|exceeded)\b|(?<![\p{L}\p{N}])(?:plafond\p{L}*|l[íi]mite\s+(?:de\s+)?\S{0,4}\s?\d[\d.,]*\s*\S{0,4}\s+(?:actualizad|alcanzad|superad|modificad)\p{L}*|limiet\p{L}*|limit\s+(?:erreicht|überschritten|geändert)|(?:تعديل|تغيير|رفع|تخفيض|تجاوز|زيادة)\s+(?:ال)?حد)(?![\p{L}\p{N}])/iu;
+
+/**
+ * The main event of a message is its first sentence that carries a money figure.
+ * An instalment offer or a limit change there IS the message ("Spread the
+ * cost of your €1,450.00 purchase over 12 months", "تم تعديل الحد اليومي …
+ * إلى 20,000.00 ريال", "plafond 500,00 EUR atteint"); after a completed
+ * purchase it is a footer ("… Split it into monthly instalments with Plan
+ * It", "… الحد المتاح 487.500 د.ك", "Your daily spending limit has been
+ * updated") and the purchase still posts, as the launch grammar does.
+ */
+// A money figure: a currency code, symbol or local unit beside the digits. A
+// card tail ("بطاقة *5521") or a reference ("Ref 4821.") is not one.
+const MONEY_FIGURE = /(?:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])|[$€£₹₽₸₺¥]|(?<![\p{L}])(?:Rs|SR|KD|BD|RO|QR|R|zł|TL|руб)\.?)\s?\d[\d.,]*|\d[\d.,]*\s?(?:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])|[$€£₹₽₸₺¥]|zł|TL|руб|ريال|درهم|دينار|جنيه|د\.[كبإا]|ر\.[قعس]|ج\.م)/u;
+const mainEventSentence = (source: string): string =>
+  source.split(/(?<=[.!?؟。])\s+|\n+/u).find((sentence) => MONEY_FIGURE.test(sentence)) ?? source;
+const INSTALMENT_OFFER = { test: (source: string): boolean => INSTALMENT_WORDING.test(mainEventSentence(source)) };
+const LIMIT_NOTICE = { test: (source: string): boolean => LIMIT_WORDING.test(mainEventSentence(source)) };
+/** A limit change is never a posting, on the launch grammar too (launch-alert-parser.ts parse). */
+export const isLimitChangeNotice = (source: string): boolean => LIMIT_NOTICE.test(source);
+/** "Jordan L. paid you $35.00 for pizza. Accept it in the app.": nothing arrives until it is accepted. */
+const ACCEPT_TO_RECEIVE = /\b(?:accept|claim)\s+(?:it|this|the\s+(?:payment|money|transfer))\b|\btap\s+to\s+accept\b/iu;
+
+/**
+ * The vetoes no format, however it was learned, may outrank: refund scams,
+ * verification codes, instalment offers, limit notices and payments still to
+ * be accepted. privateAlertFormatPosting (taught and induced formats) calls it.
+ */
+export const isGloballyVetoedMoneyWording = (source: string): boolean =>
+  MISTAKEN_CREDIT_LURE.test(source) || ALERT_CODE_CHALLENGE.test(source) || INSTALMENT_OFFER.test(source) ||
+  LIMIT_NOTICE.test(source) || ACCEPT_TO_RECEIVE.test(source);
 
 const hardNonCompletedWording = (source: string, market?: string | null): boolean =>
   isUnpostedCardBalanceClaim(source) || nonPostingReason(source) !== null || NON_COMPLETED_WORDING.some((pattern) => pattern.test(source)) ||
   (!!market && LATAM_MARKETS.has(market) && LATAM_NON_COMPLETED_WORDING.some((pattern) => pattern.test(source))) ||
-  TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source)) || hasPackUnsettledWording(source) || MISTAKEN_CREDIT_LURE.test(source) || ALERT_CODE_CHALLENGE.test(source) || INSTALMENT_OFFER.test(source) || LIMIT_NOTICE.test(source);
+  TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source)) || hasPackUnsettledWording(source) || MISTAKEN_CREDIT_LURE.test(source) || ALERT_CODE_CHALLENGE.test(source) || INSTALMENT_OFFER.test(source) || LIMIT_NOTICE.test(source) ||
+  ACCEPT_TO_RECEIVE.test(source);
 
 const softNonCompletedWording = (source: string, ownCompleted: boolean): boolean => {
   const masked = maskMerchantDescriptors(source);
@@ -1338,7 +1369,9 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (!(proof && event.family === 'unknown') && !directionMatchesFamily(judged)) return review('direction-unclear');
   if (judged.direction === 'debit' && inboundSentToOwnAccount(input.source)) return review('direction-unclear');
   if (judged.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source)) return review('direction-unclear');
-  if (judged.direction === 'debit' && READER_AS_DESTINATION.test(input.source)) return review('direction-unclear');
+  if (judged.direction === 'debit' && (READER_AS_DESTINATION.test(input.source) || paysIntoReaderAccount(input.source))) {
+    return review('direction-unclear');
+  }
   if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue) && !(proof && PROVEN_BY_BALANCE.has(issue)) &&
     !(checking && issue === 'posting-status-unresolved'))) {
     return review(event.issues.some((issue) => issue.startsWith('direction')) ? 'direction-unclear' : 'not-posted');

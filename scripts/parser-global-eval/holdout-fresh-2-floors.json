@@ -2,7 +2,7 @@
   "android-sms": {
     "AE": {
       "auto": 4,
-      "falseAuto": 2,
+      "falseAuto": 1,
       "wrongMoney": 0
     },
     "AR": {
@@ -22,7 +22,7 @@
     },
     "BH": {
       "auto": 2,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "BR": {
@@ -82,7 +82,7 @@
     },
     "IE": {
       "auto": 3,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "IN": {
@@ -182,7 +182,7 @@
     },
     "SA": {
       "auto": 5,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "SE": {
@@ -214,7 +214,7 @@
   "ios-history": {
     "AE": {
       "auto": 3,
-      "falseAuto": 2,
+      "falseAuto": 1,
       "wrongMoney": 0
     },
     "AR": {
@@ -234,7 +234,7 @@
     },
     "BH": {
       "auto": 2,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "BR": {
@@ -294,7 +294,7 @@
     },
     "IE": {
       "auto": 3,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "IN": {
@@ -394,7 +394,7 @@
     },
     "SA": {
       "auto": 4,
-      "falseAuto": 1,
+      "falseAuto": 0,
       "wrongMoney": 0
     },
     "SE": {

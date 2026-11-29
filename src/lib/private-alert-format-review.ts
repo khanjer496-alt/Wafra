@@ -5,7 +5,7 @@
  */
 import { applyAiSourceReview, preparePrivateFormatSourceReview } from '@/lib/ai-alert-source-contract';
 import {
-  bestEffortAutoPostEnabled, eventCorroboratesDebit, isAbsentAlertSender, isUnaccountedDebit, isUnverifiedAlertSender,
+  bestEffortAutoPostEnabled, eventCorroboratesDebit, isAbsentAlertSender, isGloballyVetoedMoneyWording, isUnaccountedDebit, isUnverifiedAlertSender,
   namesOwnInstrumentTail, namesReaderInstrument,
 } from '@/lib/best-effort-autopost';
 import type { CategoryId } from '@/lib/types';
@@ -152,6 +152,8 @@ export function privateAlertFormatPosting(
     const fields = match.fields;
     if (!ledgerCurrency || fields.currency !== ledgerCurrency || fields.exponent !== ledgerCurrencyExponent()) return null;
     if (possibleTransactionRefusal(source, sender, { country: context.country ?? null })) return null;
+    // Taught and induced formats never outrank the global money vetoes either.
+    if (isGloballyVetoedMoneyWording(source)) return null;
     // A message with no sender (iPhone History) can copy any layout; it is
     // added only when it names the reader's own masked card or account. A
     // credit's tail may be the payer's, so only the own-tail rule counts there.

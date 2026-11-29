@@ -1,7 +1,7 @@
 {
   "android-sms": {
     "AE": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -21,7 +21,7 @@
       "wrongMoney": 0
     },
     "BH": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -41,7 +41,7 @@
       "wrongMoney": 0
     },
     "EG": {
-      "auto": 5,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -70,13 +70,18 @@
       "falseAuto": 0,
       "wrongMoney": 0
     },
+    "IE": {
+      "auto": 0,
+      "falseAuto": 0,
+      "wrongMoney": 0
+    },
     "IN": {
       "auto": 10,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "IT": {
-      "auto": 6,
+      "auto": 7,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -101,12 +106,12 @@
       "wrongMoney": 0
     },
     "KW": {
-      "auto": 3,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "KZ": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -156,7 +161,7 @@
       "wrongMoney": 0
     },
     "QA": {
-      "auto": 5,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -166,7 +171,7 @@
       "wrongMoney": 0
     },
     "SG": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -176,7 +181,7 @@
       "wrongMoney": 0
     },
     "US": {
-      "auto": 13,
+      "auto": 16,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -188,7 +193,7 @@
   },
   "ios-history": {
     "AE": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -208,7 +213,7 @@
       "wrongMoney": 0
     },
     "BH": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -228,7 +233,7 @@
       "wrongMoney": 0
     },
     "EG": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -257,13 +262,18 @@
       "falseAuto": 0,
       "wrongMoney": 0
     },
+    "IE": {
+      "auto": 0,
+      "falseAuto": 0,
+      "wrongMoney": 0
+    },
     "IN": {
       "auto": 9,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "IT": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -288,12 +298,12 @@
       "wrongMoney": 0
     },
     "KW": {
-      "auto": 5,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "KZ": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -343,7 +353,7 @@
       "wrongMoney": 0
     },
     "QA": {
-      "auto": 5,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -353,7 +363,7 @@
       "wrongMoney": 0
     },
     "SG": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -363,7 +373,7 @@
       "wrongMoney": 0
     },
     "US": {
-      "auto": 8,
+      "auto": 11,
       "falseAuto": 0,
       "wrongMoney": 0
     },
