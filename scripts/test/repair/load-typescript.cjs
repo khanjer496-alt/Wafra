@@ -440,6 +440,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // adapter; explicit teaching-runtime harness overrides above still win.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/lib/format-library' || name === '@/lib/format-library-runtime') {
+        // The shared format library: the real compiled modules. With no
+        // downloaded patterns nothing matches, and no library URL is configured.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
       if (name === '@/lib/template-induction' || name === '@/lib/template-induction-runtime') {
         // Balance-chain template induction: the real compiled modules. With no
         // hydrated evidence a session is inert, so journeys need no device key.

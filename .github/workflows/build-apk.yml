@@ -16,6 +16,10 @@ on:
         description: 'Also build the Play Store bundle (.aab) — adds ~5 min'
         type: boolean
         default: false
+      format_library:
+        description: 'Enable the Android shared format library for this internal Play bundle'
+        type: boolean
+        default: false
       corpus:
         description: 'Internal ARM64 APK with the temporary full-inbox parser corpus exporter'
         type: boolean
@@ -70,6 +74,7 @@ jobs:
       # fork or a renamed Worker overrides it without editing this file. Not a
       # secret: it is a public URL that ships inside the APK by definition.
       EXPO_PUBLIC_WAFRA_RELAY_URL: ${{ vars.WAFRA_RELAY_URL || 'https://wafra-relay.khanjer496.workers.dev' }}
+      EXPO_PUBLIC_FORMAT_LIBRARY_URL: ${{ inputs.bundle && inputs.format_library && 'https://wafra-format-library.khanjer496.workers.dev' || '' }}
       EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY: ${{ vars.EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY || 'pk_h206sECq-roxM9QdMvVBJ' }}
       # Both halves are required: Gradle compiles the raw native method closed,
       # while Expo inlines the public flag into the JavaScript bundle. A normal
@@ -418,6 +423,23 @@ jobs:
           if [ -f android/app/build/outputs/bundle/release/app-release.aab ]; then
             cp android/app/build/outputs/bundle/release/app-release.aab wafra.aab
           fi
+
+      - name: Verify the format library in the internal Play bundle
+        if: inputs.bundle && inputs.format_library && !inputs.corpus
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from zipfile import ZipFile
+
+          with ZipFile("wafra.aab") as bundle:
+              endpoint = os.environ["EXPO_PUBLIC_FORMAT_LIBRARY_URL"].encode()
+              if not endpoint or endpoint not in bundle.read("base/assets/index.android.bundle"):
+                  raise SystemExit("Format library endpoint is missing from the bundled Android JavaScript")
+              dex_files = [entry for entry in bundle.namelist() if re.fullmatch(r"base/dex/classes\d*\.dex", entry)]
+              if not any(b"WafraFormatIntegrity" in bundle.read(entry) for entry in dex_files):
+                  raise SystemExit("Play Integrity module is missing from the Android bundle")
+          PY
 
       # The environment above already forces these off for a Play bundle. This
       # reads what was actually COMPILED: the Founder Pro unlock, automatic

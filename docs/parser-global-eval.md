@@ -825,6 +825,14 @@ than certifying 0.
 | | iPhone History | 8 posted, 5 junk | 0 posted, 5 junk | 8 posted, 0 junk |
 | Teach once, automatic after one example (tuned 199) | Android / iPhone | | | 177 / 144 |
 
+## 1.0.2 shared format library
+
+Simulated across people in `scripts/parser-global-eval/library-eval.cjs`;
+results and limits in `docs/design/shared-format-library.md` section 8
+(Android first-message auto-add on the sealed held-out set 50.7% → 55.2% with
+6 contributors, where every row is "Checking" and only balance layouts add;
+0 wrong money and 0 junk from the library, poisoning gate holds).
+
 ## How to run
 
 ```sh

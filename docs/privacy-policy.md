@@ -373,6 +373,22 @@ refreshes.
   sent; Private Mode stops it too. Counts that could not be sent within a week
   are deleted from the phone, and they are never part of a backup.
 
+- **Optional Android message patterns (internal testing):** when you turn
+  this on in Settings, Wafra can share a sealed, empty bank-message layout
+  learned on your phone. It sends no raw message, amounts, names, merchants,
+  or card or account numbers. Shared layouts carry a bank sender code,
+  country, currency, and transaction direction. Pending layouts are deleted
+  after 30 days. Play Integrity checks the app and device, and Android
+  Keystore signs each contribution with a hardware-backed key.
+  The server keeps the public key, certificate serials for checking
+  revocation, expiry and last-use dates, and keyed hashes of the contributor
+  and coarse network. It discards unused key records after 90 days. The
+  service does not retain the IP address, Integrity token, or certificate
+  chain. A layout can suggest fields in Review and can auto-add after 10
+  physically verified test phones contribute matching proofs. Private Mode
+  pauses exchange. Erase all data deletes the key on the phone. Published
+  empty layouts can remain after a device is erased.
+
 - **On-device AI (platform models):** on iPhones with Apple Intelligence
   (iOS 26 or later) Wafra can use Apple's Foundation Models, and on supported
   Android phones it can use Google's Gemini Nano through ML Kit GenAI and

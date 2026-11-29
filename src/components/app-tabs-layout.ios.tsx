@@ -7,6 +7,7 @@ import { useBandScheme } from '@/hooks/use-band';
 import { useAutoImport } from '@/hooks/use-auto-import';
 import { useSharedAlertFormats } from '@/hooks/use-shared-alert-formats';
 import { useUsageCounts } from '@/hooks/use-usage-counts';
+import { useFormatLibrary } from '@/hooks/use-format-library';
 import { useHistoryImport } from '@/hooks/use-history-import';
 import { useWidgetSnapshotSync } from '@/hooks/use-widget-snapshot-sync';
 import { useLanguage } from '@/hooks/use-language';
@@ -41,6 +42,7 @@ function CaptureOwner() {
   useAutoImport(true, false);
   useSharedAlertFormats();
   useUsageCounts();
+  useFormatLibrary();
   // Home-screen widgets follow the ledger here, not in Home, which can be
   // paused while covered (use-widget-snapshot-sync.ts).
   useWidgetSnapshotSync();

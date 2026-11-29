@@ -495,7 +495,7 @@ suites.push((async () => {
     (capture.match(/noteInduction\(/g) ?? []).length >= 3 && /await inductionSession\.finish\(\)/.test(capture) &&
       capture.indexOf('inductionSession.finish()') > capture.lastIndexOf('noteInduction(source, sender, n.ts'));
   ok('every learned auto-add on every path passes the balance veto',
-    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced, match\.fields\)\) return null;/.test(capture) &&
+    /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced, match\.fields\)\) (?:return null;|\{\s*\n\s*\/\/[^\n]*\n\s*noteFormatLibraryContradiction\(match\.templateId\);\s*\n\s*return null;)/.test(capture) &&
       /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true, match\?\.fields \?\? null\)\.catch\(\(\) => true\)/.test(history) &&
       /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true, match\?\.fields \?\? null\)\.catch\(\(\) => true\)/.test(local));
   ok('"Add all" keeps what the person chose on the card on screen',
@@ -629,8 +629,9 @@ suites.push((async () => {
   const plan = read('src/lib/import-plan.ts');
   const ledger = read('src/lib/ledger-import.ts');
   const storeSource = read('src/lib/store.tsx');
+  // One pass settles both the proof engine's "Checking" rows and the format library's.
   ok('Android SMS, delivery and bank-app capture all try the settlement proof after learned formats',
-    (capture.match(/await readProvenPosting\(/g) ?? []).length === 3 && /for \(const outcome of proofOutcomesOf\(resolved, contradicted\)\)/.test(capture) &&
+    (capture.match(/await readProvenPosting\(/g) ?? []).length === 3 && /for \(const outcome of \[\.\.\.proofOutcomesOf\(resolved, contradicted\), \.\.\.takeFormatLibraryOutcomes\(\)\]\)/.test(capture) &&
       /if \(outcome\.outcome === 'contradict'\) parsed\.splice\(index, 1\);/.test(capture));
   ok('a bank app is a proven sender only when the OS verified its package and its identity is a known institution',
     /readProvenPosting\(source, n\.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized\)/.test(capture));

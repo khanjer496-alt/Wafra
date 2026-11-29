@@ -5,6 +5,8 @@ import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFo
 import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { balanceProvenPosting, createTemplateInductionSession, proofOutcomesOf, type ProofOutcome } from '@/lib/template-induction-runtime';
 import type { InductionMessage } from '@/lib/template-induction';
+import { libraryPatternIdOf } from '@/lib/format-library';
+import { noteFormatLibraryContradiction, takeFormatLibraryOutcomes } from '@/lib/format-library-runtime';
 import { requestConsent } from '@/lib/consent-prompt';
 import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
 import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -1312,7 +1314,8 @@ export async function scanInbox(
     proven: ProvenNote | null = null) => {
     if (options.historyRepair || !hasBankAlertMoneyHint(body)) return;
     // A balance-proven or "Checking" row is not a rule's label: it never anchors induction.
-    const ruled = booked && !proven?.posted ? booked : null;
+    // Nor is a row a shared-library pattern added: another phone's claim must not become this phone's evidence.
+    const ruled = booked && !proven?.posted && !libraryPatternIdOf(booked.learnedFormatId) ? booked : null;
     const label = ruled?.kind === 'transaction' && Number.isSafeInteger(ruled.amountFils) && ruled.amountFils > 0
       ? { amountMinor: String(ruled.amountFils), currency: ruled.currency, direction: ruled.type === 'income' ? 'credit' as const : 'debit' as const }
       : null;
@@ -1609,7 +1612,11 @@ export async function scanInbox(
     if (!posting) return null;
     // Balances that contradict this template (it reads both ways, or this
     // balance did not move) keep the message in Review, taught or induced.
-    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) return null;
+    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) {
+      // A shared-library pattern this phone's own balances contradict is demoted here at once.
+      noteFormatLibraryContradiction(match.templateId);
+      return null;
+    }
     // A message the person already answered in Review ("Not a transaction"),
     // or one still waiting there, keeps that answer: it is never auto-added.
     const legacy = await identifyCapture(body, sender, ts, channel);
@@ -2291,7 +2298,8 @@ export async function scanInbox(
     const { resolved, contradicted } = await inductionSession.finish();
     // A "Checking" row of this very pass is still in `parsed`: settle it here.
     // The rest is the planner's, against the ledger.
-    for (const outcome of proofOutcomesOf(resolved, contradicted)) {
+    // Rows little-proven library patterns added as "Checking", settled by this phone's own evidence.
+    for (const outcome of [...proofOutcomesOf(resolved, contradicted), ...takeFormatLibraryOutcomes()]) {
       const index = parsed.findIndex((row) => row.smsTs === outcome.smsTs && row.kind === 'transaction' &&
         String(row.amountFils) === outcome.amountMinor && row.currency === outcome.currency && isCheckingMarker(row.bestEffort));
       if (index < 0) { proofOutcomes.push(outcome); continue; }

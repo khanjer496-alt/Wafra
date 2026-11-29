@@ -19,6 +19,7 @@
   ],
   "exclude": [
     "server",
+    "format-library-server",
     "builds",
     "artifacts",
     "node_modules",

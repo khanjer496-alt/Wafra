@@ -235,7 +235,7 @@ export function preparePrivateFormatSourceReview(
   if (context.observedAt === undefined || !isTrustedPrivateAlertFormatMatch(
     match, source, context.sender, context.observedAt,
   )) return null;
-  const proven = (match as { induced?: unknown; fields?: { currency?: unknown; exponent?: unknown; amountMinor?: unknown } }).induced === true
+  const proven = ((match as { induced?: unknown }).induced === true || (match as { arithmetic?: unknown }).arithmetic === true)
     ? match as { fields: { currency: string; exponent: number; amountMinor: number } } : null;
   return prepareSourceReview(source, context, true, proven ? { currency: proven.fields.currency, exponent: proven.fields.exponent,
     minorUnits: String(proven.fields.amountMinor) } : null);

@@ -86,7 +86,10 @@ function undoReducer() {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
   const forgetLearnedFormats = (state) => ({ privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction });
-  return Function('tombstonesForRemoved', 'forgetLearnedFormats', `${output}\nreturn reduceState;`)(undoPolicy.tombstonesForRemoved, forgetLearnedFormats);
+  // The shared-library demotion (format-library.ts) is not exercised here either.
+  const demoteLibraryRows = (store) => store;
+  return Function('tombstonesForRemoved', 'forgetLearnedFormats', 'demoteLibraryRows', `${output}\nreturn reduceState;`)(
+    undoPolicy.tombstonesForRemoved, forgetLearnedFormats, demoteLibraryRows);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {

@@ -34,6 +34,8 @@ interface PrivateAlertReviewMatch {
   templateId: string;
   /** Only a 'taught' format; see private-alert-formats.ts. */
   autoAdd?: boolean;
+  /** A little-proven shared-library pattern: added marked "Checking" until this phone's evidence settles it. */
+  checking?: boolean;
 }
 interface PrivateAlertReviewContext {
   country?: string | null;
@@ -146,7 +148,7 @@ export function privateAlertFormatPosting(
   context: PrivateAlertReviewContext & { overrides?: Record<string, CategoryId> } = {},
 ): (ParsedSms & { learnedFormatId: string }) | null {
   try {
-    if (match?.kind !== 'prefill' || match.autoAdd !== true || !/^pf_[a-f0-9]{64}$/u.test(match.templateId) ||
+    if (match?.kind !== 'prefill' || match.autoAdd !== true || !/^(?:pf|lb)_[a-f0-9]{64}$/u.test(match.templateId) ||
       !bestEffortAutoPostEnabled()) return null;
     const ledgerCurrency = pinnedLedgerCurrencyCode();
     const fields = match.fields;
@@ -205,7 +207,7 @@ export function privateAlertFormatPosting(
       snapshotKind: null,
       categoryGuess: transfer ? 'other' : suggestion.category,
       categoryDeliberate: !transfer && !suggestion.needsReview,
-      bestEffort: { v: 1, format: `universal:${event.family}:${fields.direction}`, market },
+      bestEffort: { v: 1, format: `${match.checking === true && /^lb_/u.test(match.templateId) ? 'checking' : 'universal'}:${event.family}:${fields.direction}`, market },
       learnedFormatId: match.templateId,
       // A best-effort row never keeps message text.
       raw: '',

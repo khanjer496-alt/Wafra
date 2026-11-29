@@ -161,6 +161,7 @@ export default function SettingsScreen() {
     setBestEffortAutoPost,
     setShareAlertFormats,
     setShareUsageCounts,
+    setShareMessagePatterns,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
     beginHistoryImport,
@@ -1103,6 +1104,16 @@ export default function SettingsScreen() {
             },
             false,
             'chart',
+          )}
+          {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL && switchRow(
+            t('messagePatternsSettingTitle'),
+            t('messagePatternsSettingBody'),
+            state.shareMessagePatterns === true,
+            (next) => {
+              setShareMessagePatterns(next).catch(() => Alert.alert(t('messagePatternsSettingTitle'), t('messagePatternsSaveFailed')));
+            },
+            false,
+            'bank',
           )}
           {(state.sharedAlertFormats?.formats.length ?? 0) > 0 && linkRow(
             tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),

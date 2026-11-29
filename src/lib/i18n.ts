@@ -79,6 +79,18 @@ const S = {
     en: 'The usage counts choice could not be saved. Try again.',
     ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
   },
+  messagePatternsSettingTitle: {
+    en: 'Share anonymous message patterns',
+    ar: 'مشاركة أنماط رسائل مجهولة الهوية',
+  },
+  messagePatternsSettingBody: {
+    en: 'On Android, Wafra can share sealed bank-message layouts without message text or transaction details. Google Play and a hardware-backed key verify this installation. Shared layouts can help your Review, and layouts confirmed by 10 verified test phones can add transactions.',
+    ar: 'على Android، يمكن لوفرة مشاركة قوالب رسائل البنوك مشفّرة دون نص الرسائل أو تفاصيل المعاملات. يتحقق Google Play ومفتاح محمي بالأجهزة من هذا التثبيت. تساعد القوالب المشتركة في المراجعة، ويمكن للقوالب التي تؤكدها ١٠ هواتف اختبار متحقَّق منها إضافة المعاملات.',
+  },
+  messagePatternsSaveFailed: {
+    en: 'The pattern sharing choice could not be saved. Try again.',
+    ar: 'تعذّر حفظ خيار مشاركة الأنماط. حاول مرة أخرى.',
+  },
   shareFormatsSaveFailed: {
     en: 'The sharing choice could not be saved. Try again.',
     ar: 'تعذّر حفظ خيار المشاركة. حاول مرة أخرى.',
