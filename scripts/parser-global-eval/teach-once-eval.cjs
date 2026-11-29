@@ -297,7 +297,7 @@ async function main() {
     if (report['android-sms'].reach / report['android-sms'].tx < 0.98) problems.push('android-sms: reach below 98%');
     // Ratchet (feat/1.0.2-autoadd, 29 Nov 2026): automatic after one taught
     // example per format, on the tuned set, may not fall below these counts.
-    const AUTOMATIC_FLOOR = { 'android-sms': 177, 'ios-history': 144 };
+    const AUTOMATIC_FLOOR = { 'android-sms': 180, 'ios-history': 147 };
     for (const name of PATHS) {
       const automatic = report[name].auto + report[name].autoAfterTeach;
       if (automatic < AUTOMATIC_FLOOR[name]) problems.push(`${name}: automatic after teaching ${automatic} < floor ${AUTOMATIC_FLOOR[name]}`);

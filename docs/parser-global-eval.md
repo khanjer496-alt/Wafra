@@ -801,6 +801,15 @@ Merged `feat/1.0.2-logos-default` (3d68ae2c) first. Then:
 - `samples/review-traps-2.json`: the re-review's must-post and must-not-post
   strings on both paths.
 
+Final review of 455b2dcd: the main event is the first sentence with a
+**money** figure (a currency beside the digits), so a card tail or reference
+line ahead of "تم تعديل الحد اليومي …" or "Spread the cost …" does not hide
+it; the reader's own masked card or account after "da"/"от" ("da carta
+***1234", "от карты ***1234") is the origin of a payment, not a payer; and
+"Payment of AED … towards your loan account … received from your account" is
+a held repayment, like the credit-card form. Each is a row in
+`samples/review-traps-2.json`.
+
 **Fresh-2 is now partly seen.** The re-review read some of its rows (the
 ADCB, SNB, AIB and NBB shapes above come from it), so it no longer measures
 unseen generalisation. Its last junk row, a UAE English card statement read

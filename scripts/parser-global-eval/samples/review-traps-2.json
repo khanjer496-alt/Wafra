@@ -1,6 +1,6 @@
 {
  "region": "review-traps-2",
- "note": "Strings from the re-review of 3fbad7d9 (29 Nov 2026), both paths: genuine alerts the new vetoes must not block, and wrong-money/junk shapes that must never auto-add. Synthetic, fictional values.",
+ "note": "Strings from the re-review of 3fbad7d9 and the final review of 455b2dcd (29 Nov 2026), both paths: genuine alerts the new vetoes must not block, and wrong-money/junk shapes that must never auto-add. Synthetic, fictional values.",
  "rows": [
   {
    "id": "RT2-KW-PURCHASE-1",
@@ -318,6 +318,124 @@
     "tx": false,
     "kind": "request",
     "reviewOk": true
+   }
+  },
+  {
+   "id": "RT2-SA-NEG-LIMIT-17",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "SNB",
+   "ledger": "SAR",
+   "body": "بطاقة *5521\nتم تعديل الحد اليومي لعمليات الشراء إلى 20,000.00 ريال",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "limit"
+   }
+  },
+  {
+   "id": "RT2-IE-NEG-INSTALMENT-18",
+   "market": "IE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "AIB",
+   "ledger": "EUR",
+   "body": "AIB Ref 4821.\nSpread the cost of your €1,450.00 purchase at HARVEY NORMAN over 12 months.",
+   "source": {
+    "kind": "public-format",
+    "bank": "AIB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT2-IT-BILL-19",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Intesa",
+   "ledger": "EUR",
+   "body": "Pagamento di 45,60 EUR da carta ***1234 presso ENEL sul conto ENEL ***9912.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Intesa",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 4560,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "RT2-KZ-BILL-20",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Kaspi",
+   "ledger": "KZT",
+   "body": "Оплата 4500 ₸ от карты ***1234 на счёт ЖКХ ***9912.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kaspi",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 450000,
+    "cur": "KZT"
+   }
+  },
+  {
+   "id": "RT2-AE-NEG-CARD-PAYMENT-21",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ADCB",
+   "ledger": "AED",
+   "body": "Payment of AED 2,500.00 towards your loan account XXX6603 received from your account XXX2291.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ADCB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "card-payment",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT2-AE-TRANSFER-IN-22",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ADCB",
+   "ledger": "AED",
+   "body": "You have received AED 500.00 from JOHN SMITH into your account XXX2291.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ADCB",
+    "ref": "re-review trap of 3fbad7d9; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 50000,
+    "cur": "AED"
    }
   }
  ]

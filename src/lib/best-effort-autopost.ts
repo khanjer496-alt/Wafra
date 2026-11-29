@@ -871,7 +871,7 @@ const LIMIT_WORDING =
   /\b(?:daily|monthly|spending|withdrawal|purchase|card|credit)\s+limit\b[^.\n]{0,40}?\b(?:reached|exceeded|changed|updated|increased|decreased)\b|\blimit\s+(?:of\s+)?\S{0,4}\s?\d[\d.,]*\s+(?:reached|exceeded)\b|(?<![\p{L}\p{N}])(?:plafond\p{L}*|l[íi]mite\s+(?:de\s+)?\S{0,4}\s?\d[\d.,]*\s*\S{0,4}\s+(?:actualizad|alcanzad|superad|modificad)\p{L}*|limiet\p{L}*|limit\s+(?:erreicht|überschritten|geändert)|(?:تعديل|تغيير|رفع|تخفيض|تجاوز|زيادة)\s+(?:ال)?حد)(?![\p{L}\p{N}])/iu;
 
 /**
- * The main event of a message is its first sentence that carries a figure.
+ * The main event of a message is its first sentence that carries a money figure.
  * An instalment offer or a limit change there IS the message ("Spread the
  * cost of your €1,450.00 purchase over 12 months", "تم تعديل الحد اليومي …
  * إلى 20,000.00 ريال", "plafond 500,00 EUR atteint"); after a completed
@@ -879,8 +879,11 @@ const LIMIT_WORDING =
  * It", "… الحد المتاح 487.500 د.ك", "Your daily spending limit has been
  * updated") and the purchase still posts, as the launch grammar does.
  */
+// A money figure: a currency code, symbol or local unit beside the digits. A
+// card tail ("بطاقة *5521") or a reference ("Ref 4821.") is not one.
+const MONEY_FIGURE = /(?:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])|[$€£₹₽₸₺¥]|(?<![\p{L}])(?:Rs|SR|KD|BD|RO|QR|R|zł|TL|руб)\.?)\s?\d[\d.,]*|\d[\d.,]*\s?(?:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])|[$€£₹₽₸₺¥]|zł|TL|руб|ريال|درهم|دينار|جنيه|د\.[كبإا]|ر\.[قعس]|ج\.م)/u;
 const mainEventSentence = (source: string): string =>
-  source.split(/(?<=[.!?؟。])\s+|\n+/u).find((sentence) => /\d/u.test(sentence)) ?? source;
+  source.split(/(?<=[.!?؟。])\s+|\n+/u).find((sentence) => MONEY_FIGURE.test(sentence)) ?? source;
 const INSTALMENT_OFFER = { test: (source: string): boolean => INSTALMENT_WORDING.test(mainEventSentence(source)) };
 const LIMIT_NOTICE = { test: (source: string): boolean => LIMIT_WORDING.test(mainEventSentence(source)) };
 /** A limit change is never a posting, on the launch grammar too (launch-alert-parser.ts parse). */
