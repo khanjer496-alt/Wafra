@@ -21,7 +21,7 @@ import {
   pinnedLedgerCurrencyCode,
 } from '@/lib/markets';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
-import { completedDebitBesideCredit, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
+import { completedDebitBesideCredit, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, isDestinationFreePaymentReceipt, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
 import type { CategoryId } from '@/lib/types';
 import { CURRENCY_SYMBOL_CANDIDATES, currencyMinorUnits } from '@/lib/currency-metadata';
 import { decideGulfNeighbourPosting, gulfNeighbourReadSource, isGulfNeighbourMarket } from '@/lib/gulf-neighbour-alerts';
@@ -273,6 +273,8 @@ export const hasGenericBankAlertContext = (source: string, sender = ''): boolean
 // A visible last-four may be masked or bare; a full/grouped card number fails.
 const SENDERLESS_USED_CARD_HINT = /^\s*your\s+(?:cr\.\s*)?card\s+(?:[*xX•·]{1,24}\s*)?(\d{4})(?![\p{L}\p{N}]|[ \t-]+\d)[ \t]+(?:was|has[ \t]+been)[ \t]+used[ \t]+for\b/iu;
 
+/** The payer of a bare receipt, never the reader's own account or card. */
+const NAMED_RECEIPT_PAYER = /(?<![\p{L}])من\s+(?!(?:ال)?(?:حساب|بطاق|رصيد|محفظ))\p{L}|\bfrom\s+(?!(?:your|my|the|a|an)\b)\p{L}/iu;
 /**
  * Generic evidence augments misses in every country; it is always review-only.
  * `market` is passed only for an alert routed to a Gulf neighbour, so its own
@@ -349,7 +351,11 @@ export const inspectGenericBankEventForReview = (
     : sourceContext ? { ...sourceContext, sender }
       : universalSourceParseContext(hasUniversalInstitutionSender(sender)
         ? inspectUniversalAlert({ source, sender }) : null, sender, getActiveCountry());
-  const creditReviewMarket = creditReviewOnly || creditSourceDisposition(source) !== 'not-credit'
+  // A bare receipt ("تم استلام دفعة بمبلغ 80.00 درهم") names no side. Its
+  // regional unit is read like a held credit's, and its noun "payment"
+  // (دفعة) is no debit: it waits in Review with the direction left open.
+  const bareReceipt = isDestinationFreePaymentReceipt(source);
+  const creditReviewMarket = creditReviewOnly || bareReceipt || creditSourceDisposition(source) !== 'not-credit'
     ? detectLaunchMarketFromSender(sender) : null;
   const creditReviewAliases: CurrencyAliasMap = creditReviewMarket === 'AE' ? { 'درهم': ['AED'], 'دراهم': ['AED'] }
     : creditReviewMarket === 'SA' ? { 'ريال': ['SAR'] } : {};
@@ -373,6 +379,12 @@ export const inspectGenericBankEventForReview = (
       candidate.status === 'informational' && candidate.direction === 'credit' &&
       completedArabicPrincipalReturnTarget(moneySource, candidate.amount.spans[0]) === 'account') event = candidate;
   }
+  if (bareReceipt && event.direction === 'debit') {
+    // A named payer ("... من أحمد علي", "... from AHMED ALI") is the credit
+    // hint; with no one named the person picks the direction.
+    event = NAMED_RECEIPT_PAYER.test(source) ? { ...event, direction: 'credit' }
+      : { ...event, direction: 'unknown', issues: [...new Set([...event.issues, 'direction-unresolved'])] };
+  }
   if (event.amount.spans.some(span => hasNegatedPrincipalAssertion(moneySource, span))) return null;
   const incompletePrincipal = event.amount.spans.some(span => {
     const leads = moneySource.slice(0, span.start).split(/(?<=[.!?])\s+|[;؛\n]/u);
@@ -389,7 +401,11 @@ export const inspectGenericBankEventForReview = (
   // This amount belongs to an unfinished debit, not the later refund note.
   // Safe refusal also protects native's informational-credit preview from
   // displaying the purchase amount as an unstated/different refund amount.
-  const incompleteExpense = incompletePrincipal && !event.amount.spans.every(span => hasSelectedCreditPredicate(moneySource, span));
+  // A held card repayment ("we have received payment amount AED X towards
+  // your Credit Card") is no unfinished expense: its label reads as a debit
+  // lead, but the hold below already keeps it to typed, informational Review.
+  const incompleteExpense = incompletePrincipal && !(heldRepayment && safeCardBalanceReview) &&
+    !event.amount.spans.every(span => hasSelectedCreditPredicate(moneySource, span));
   if (incompleteExpense) {
     if (mentionsCredit(source)) return null;
     // A structurally uncertain expense still belongs in informational Review.
