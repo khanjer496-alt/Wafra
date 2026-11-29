@@ -43,19 +43,21 @@ ok('the relay schema was read', relay.size > 5);
 ok('no table or index name collides with the relay', [...ours].every((name) => !relay.has(name)));
 ok('the relay has no fl_ names of its own', [...relay].every((name) => !name.startsWith('fl_')));
 
-const src = read('src/index.ts');
+const src = [read('src/index.ts'), read('src/integrity-routes.ts')].join('\n');
 const referenced = [...src.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+(?!SET\b)(\w+)/g)].map((m) => m[1]);
 ok('every table the Worker queries is fl_-prefixed', referenced.length > 10 && referenced.every((t) => t.startsWith('fl_')),
   referenced.filter((t) => !t.startsWith('fl_')).join(','));
 
 const toml = read('wrangler.toml');
-ok('database_id stays a placeholder in the committed config', /^database_id = "REPLACE_WITH_D1_DATABASE_ID"$/m.test(toml));
+const relayToml = fs.readFileSync(path.join(relayDir, 'wrangler.toml'), 'utf8');
+const relayDatabaseId = /^database_id = "([^"]+)"$/m.exec(relayToml)?.[1];
+ok('the library binds the existing wafra D1 database', /^database_name = "wafra"$/m.test(toml) &&
+  /^database_id = "([^"]+)"$/m.exec(toml)?.[1] === relayDatabaseId && Boolean(relayDatabaseId));
 ok('the config comment names both database options', /option \(a\)/i.test(toml) && /option \(b\)/i.test(toml) &&
   toml.includes('e0fcaf90-5eb3-4e5f-9b31-c4ed59803154'));
 for (const name of ['YOUNG_CONTRIBUTOR_DAYS = "7"', 'DIVERSE_NETWORKS = "3"', 'LOW_TRUST_EXTRA = "2"', 'MIN_CONTRIBUTOR_AGE_HOURS = "72"']) {
   ok(`wrangler.toml sets ${name}`, toml.includes(name));
 }
-const relayToml = fs.readFileSync(path.join(relayDir, 'wrangler.toml'), 'utf8');
 const ids = [...toml.matchAll(/namespace_id = "(\d+)"/g)].map((m) => m[1]);
 ok('rate limiter namespaces do not collide with the relay', ids.length === 2 && ids.every((id) => !relayToml.includes(`"${id}"`)));
 

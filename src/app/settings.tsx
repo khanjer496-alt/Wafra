@@ -1094,10 +1094,10 @@ export default function SettingsScreen() {
             false,
             'bank',
           )}
-          {switchRow(
+          {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL && switchRow(
             t('messagePatternsSettingTitle'),
             t('messagePatternsSettingBody'),
-            state.shareMessagePatterns !== false,
+            state.shareMessagePatterns === true,
             (next) => {
               setShareMessagePatterns(next).catch(() => Alert.alert(t('messagePatternsSettingTitle'), t('messagePatternsSaveFailed')));
             },

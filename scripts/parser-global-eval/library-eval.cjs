@@ -12,7 +12,7 @@
  * the real library observer; their sealed contributions go to a simulated
  * server that applies the Worker's rules (N = 3 debit / 5 credit distinct
  * phones, opened only by the threshold seal, a direction conflict blocks
- * both). The NEW person is measured twice: alone (rules + induction + teach
+ * both). Simulated physical verification is opt-in with --verified. The NEW person is measured twice: alone (rules + induction + teach
  * once) and with the library seeded ONLY from the other people.
  *
  *   bash scripts/test/build.sh && node scripts/parser-global-eval/library-eval.cjs [--json] [--gate]
@@ -50,6 +50,7 @@ const args = process.argv.slice(2);
 const argValue = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const CONTRIBUTORS = Number(argValue('--contributors', 6));
 const SEALED = args.includes('--sealed');
+const VERIFIED = args.includes('--verified');
 const PATHS = ['android-sms', 'ios-history'];
 const hash32 = (text) => Number.parseInt(createHash('sha256').update(text).digest('hex').slice(0, 8), 16);
 
@@ -235,7 +236,7 @@ function serve(contributions, demotions = new Map()) {
     const young = devices.every((d) => (d.ageDays ?? 30) < 7);
     const networks = new Set(devices.map((d) => d.network ?? d.device)).size;
     if (devices.length < fl.libraryThreshold(opened.d) + (young || networks < 3 ? 2 : 0)) { blocked.trust += 1; continue; }
-    published.push({ ...opened, n: devices.length });
+    published.push({ ...opened, n: devices.length, hv: devices.filter((d) => d.verified === true).length });
   }
   return { published, blocked, tags: byTag.size };
 }
@@ -345,7 +346,7 @@ async function simulate(group, peopleHistories, name) {
   for (let person = 1; person <= CONTRIBUTORS; person++) {
     for (const history of peopleHistories(person)) {
       const { outbox } = await replay(history, name, { contributor: true, seed: person });
-      contributions.push(...contribute(outbox, `${group}:${person}:${history.id}`.replace(/:[^:]*$/u, '')));
+      contributions.push(...contribute(outbox, `${group}:${person}`, { verified: VERIFIED }));
     }
   }
   const server = serve(contributions);
@@ -355,7 +356,9 @@ async function simulate(group, peopleHistories, name) {
     alone.push(await replay(history, name, { seed: 0 }));
     withLibrary.push(await replay(history, name, { published: server.published, seed: 0 }));
   }
-  return { alone: tally(alone), library: tally(withLibrary), published: server.published.length, tags: server.tags, blocked: server.blocked };
+  return { alone: tally(alone), library: tally(withLibrary), published: server.published.length,
+    autoAddPatterns: server.published.filter((p) => p.hv >= fl.LIBRARY_TRUSTED_CONTRIBUTORS).length,
+    tags: server.tags, blocked: server.blocked };
 }
 
 /* ── poisoning ───────────────────────────────────────────────────────── */
@@ -433,12 +436,8 @@ async function poisoning() {
   const flipServed = serve([...honest, ...flips]);
   out.flipped = { flippedPatterns: honestPatterns.length, published: flipServed.published.length, conflicts: flipServed.blocked.conflict,
     ...(await victimRun(flipServed.published, () => [])) };
-  // 4. A flipped copy with NO honest phone contributing, and the victim's
-  // bank sends its ordinary messages. (a) 5 new installs on one network:
-  // the trust threshold (N + 2) holds it back. (b) 5 aged installs on 5
-  // networks: published from 5 phones, so its rows are "Checking" and the
-  // victim's own balances remove them. (c) 12 aged sybils (n >= 10, no
-  // "Checking"): the residual only attestation closes; reported, not gated.
+  // 4. Conflicting copies from unreviewed installs may reach the review-only
+  // library. Neither contributor age nor a large key count can auto-add.
   const young = serve(flipsBy(5, () => ({ ageDays: 1, network: 'one' })));
   out.flippedYoungOneNetwork = { published: young.published.length, trustBlocked: young.blocked.trust, ...(await victimRun(young.published, () => [])) };
   const aged = serve(flipsBy(5, (i) => ({ ageDays: 30, network: `net-${i}` })));
@@ -461,7 +460,7 @@ async function main() {
   const extra = argValue('--corpus', null);
   if (extra) { const rows = loadRowsFrom(path.resolve(extra)); groups[SEALED ? 'sealed' : 'extra'] = (person) => rowHistories(rows, person); }
   const only = argValue('--groups', null)?.split(',');
-  const report = { contributors: CONTRIBUTORS, paths: {} };
+  const report = { contributors: CONTRIBUTORS, verified: VERIFIED, paths: {} };
   for (const name of PATHS) {
     report.paths[name] = {};
     for (const [group, people] of Object.entries(groups)) {
@@ -475,7 +474,7 @@ async function main() {
     console.log(`shared format library, ${CONTRIBUTORS} other people per history`);
     for (const name of PATHS) for (const [group, g] of Object.entries(report.paths[name])) {
       console.log(`\n== ${name} / ${group}: published ${g.published} of ${g.tags} contributed patterns (below threshold ${g.blocked.threshold}, conflict ${g.blocked.conflict}) ==`);
-      for (const [config, t] of [['alone', g.alone], ['library', g.library]]) {
+    for (const [config, t] of [['alone', g.alone], ['library', g.library]]) {
         console.log(`  ${config.padEnd(8)} first message ${pct(t.firstAuto, t.first)}; first 5 ${pct(t.first5Auto, t.first5)}; all ${pct(t.auto, t.events)} ` +
           `(library ${t.library}); pattern known ${pct(t.knownAuto, t.known)} of ${t.known}; WRONG ${t.wrong} (library ${t.libraryWrong}); junk ${t.junk} (library ${t.libraryJunk})` +
           (t.checking ? `; Checking ${t.checking} (confirmed ${t.confirmed}, still ${t.stillChecking}, removed right ${t.removedRight}, removed wrong ${t.removedWrong})` : ''));
@@ -491,10 +490,9 @@ async function main() {
       if (g.library.libraryJunk) problems.push(`${name}/${group}: ${g.library.libraryJunk} junk rows added by the library`);
       if (g.library.wrong > g.alone.wrong) problems.push(`${name}/${group}: more wrong money with the library`);
     }
-    for (const k of ['underThreshold', 'scamLayouts', 'flipped', 'flippedYoungOneNetwork', 'flippedAgedFive']) {
+    for (const k of ['underThreshold', 'scamLayouts', 'flipped', 'flippedYoungOneNetwork', 'flippedAgedFive', 'flippedTwelveSybils']) {
       const v = report.poisoning[k];
-      // Wrong rows still standing and junk must be 0 everywhere; only the aged-five case may show "Checking" rows (then removed).
-      if (v.wrongMoney || v.junk || (k !== 'flippedAgedFive' && v.libraryAdds)) problems.push(`poisoning/${k}: ${v.libraryAdds} library adds, ${v.wrongMoney} wrong, ${v.junk} junk`);
+      if (v.wrongMoney || v.junk || v.libraryAdds) problems.push(`poisoning/${k}: ${v.libraryAdds} library adds, ${v.wrongMoney} wrong, ${v.junk} junk`);
     }
     for (const p of problems) console.error(`✗ ${p}`);
     if (!problems.length) console.error('✓ library gate holds');

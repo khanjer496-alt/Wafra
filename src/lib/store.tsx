@@ -194,7 +194,7 @@ import { setAlertFormatSharingActive, mayPrepareSharedFormat, whileSavingFormatC
 import { eraseSharingCredential } from '@/lib/shared-alert-format-submit';
 import { demoteLibraryRows, emptyFormatLibraryStore, normalizeFormatLibraryStore } from '@/lib/format-library';
 import {
-  activateFormatLibrary, applyFormatLibrarySync, eraseFormatLibraryInstallSecret, invalidateFormatLibrary,
+  activateFormatLibrary, applyFormatLibrarySync, eraseFormatLibraryInstallSecret, FORMAT_LIBRARY_URL, invalidateFormatLibrary,
   type FormatLibrarySyncResult,
 } from '@/lib/format-library-runtime';
 import {
@@ -3070,7 +3070,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Shared-library patterns match on this phone; proofs are recorded only
   // while "Share anonymous message patterns" is on outside Private Mode.
   const formatLibrary = state.formatLibrary;
-  const shareMessagePatterns = state.hydrated && state.shareMessagePatterns !== false && state.privateMode !== true;
+  const shareMessagePatterns = !!FORMAT_LIBRARY_URL && Platform.OS === 'android' &&
+    state.hydrated && state.shareMessagePatterns === true && state.privateMode !== true;
   useEffect(() => {
     // A pass's own result is already the runtime's view; activation keeps it.
     if (!state.hydrated) invalidateFormatLibrary();

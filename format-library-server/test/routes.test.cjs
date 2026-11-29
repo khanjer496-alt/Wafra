@@ -7,7 +7,17 @@ const { DatabaseSync } = require('node:sqlite');
 const fixtures = require('./fixtures.json');
 const { seal, sealText, hex } = require('./seal.cjs');
 
-const worker = require('../.test-build/worker.cjs').default;
+const { createHmac } = require('node:crypto');
+const { createWorker } = require('../.test-build/worker.cjs');
+const goodSignature = 'signature_ok';
+let revocationsAvailable = true;
+const worker = createWorker({
+  verifyKeySignature: async (_spki, _message, signature) => signature === goodSignature,
+  verifyPlayIntegrity: async (_env, token) => !token.startsWith('rejected'),
+  verifyKeyAttestation: async (_, certificates, _challenge, kid) =>
+    certificates[0] === kid ? { spki: 'test-public-key', serials: [], validUntil: Math.floor(clock / 1000) + 365 * 86400 } : null,
+  keySerialsAreValid: async () => revocationsAvailable,
+});
 
 let passed = 0;
 let failed = 0;
@@ -73,6 +83,8 @@ function makeEnv(overrides = {}) {
   return {
     DB: makeDb(),
     FL_SALT: 'test-salt-not-a-secret',
+    PLAY_INTEGRITY_SERVICE_ACCOUNT: 'test-credentials',
+    PLAY_INTEGRITY_SIGNERS: 'test-signer',
     FETCH_RATE_LIMITER: limiter(),
     CONTRIBUTE_RATE_LIMITER: limiter(),
     MIN_CONTRIBUTOR_AGE_HOURS: '72',
@@ -103,8 +115,21 @@ async function call(env, method, pathname, { body, ip = '198.51.100.7', asn = 64
 
 let cidCounter = 0;
 const newCid = () => (++cidCounter).toString(16).padStart(32, '0');
-const contribute = (env, c, cid, ip) => call(env, 'POST', '/v1/contribute', { body: { ...c, cid }, ip });
-const demote = (env, tag, cid, reason = 'balance') => call(env, 'POST', '/v1/demote', { body: { v: 1, tag, cid, reason } });
+let tokenCounter = 0;
+const kidOf = (cid) => cid.padStart(43, 'A');
+const chOf = (env, kid) => createHmac('sha256', env.FL_SALT ?? '').update('key\u0000' + kid).digest('hex');
+const envelope = (body, kid, overrides) =>
+  ({ kid, token: 'test-token-' + (++tokenCounter).toString().padStart(15, '0'), signature: goodSignature, body: JSON.stringify(body), ...overrides });
+function ensureTestKey(env, cid) {
+  const kid = kidOf(cid);
+  const ch = chOf(env, kid);
+  env.DB.handle.prepare('INSERT OR IGNORE INTO fl_attested_keys VALUES (?, ?, ?, ?, ?, ?)').run(
+    ch, 'test-public-key', '[]', ch, Math.floor(clock / 1000) + 365 * 86400, Math.floor(clock / 1000));
+  return kid;
+}
+const contribute = (env, c, cid, ip) => call(env, 'POST', '/v1/contribute', { body: envelope(c, ensureTestKey(env, cid)), ip });
+const demote = (env, tag, cid, reason = 'balance') => call(env, 'POST', '/v1/demote',
+  { body: envelope({ v: 1, tag, reason }, ensureTestKey(env, cid)) });
 const cron = (env) => worker.scheduled({ cron: '0 * * * *', scheduledTime: clock }, env, { waitUntil() {} });
 const statusOf = (env, tag) => env.DB.handle.prepare('SELECT status FROM fl_patterns WHERE tag = ?').get(tag)?.status ?? null;
 const count = (env, table) => Number(env.DB.handle.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n);
@@ -136,10 +161,54 @@ async function seasonedCids(env, n) {
     ok('plain http is refused', plain.status === 400);
   }
 
+  {
+    const env = makeEnv();
+    const kid = kidOf(newCid());
+    const challenge = (await call(env, 'POST', '/v1/key-challenge')).data.challenge;
+    const status = () => call(env, 'POST', '/v1/key-status', { body: { kid } });
+    const register = (nonce, overrides) => call(env, 'POST', '/v1/register',
+      { body: envelope({ challenge: nonce, certificates: [kid, 'root'] }, kid, overrides) });
+    ok('unregistered key is unknown', (await status()).data.registered === false);
+    ok('challenge is bounded for Android KeyMint', typeof challenge === 'string' && challenge.length <= 128);
+    ok('modified challenge is refused', (await register(challenge.replace(/.$/, 'g'))).status === 401);
+    ok('unproven signature is refused', (await register(challenge, { signature: 'invalid-signature' })).status === 401);
+    ok('unrecognized Play request is refused', (await register(challenge, { token: 'rejected-integrity-test-token' })).status === 401);
+    ok('registration is accepted with a fresh challenge and both proofs', (await register(challenge)).status === 200);
+    ok('registration stores the certified key', (await status()).data.registered === true);
+    const request = envelope(fixtures.debit.contributions[0], kid);
+    const submit = (body) => call(env, 'POST', '/v1/contribute', { body });
+    ok('enrolled key may submit a signed contribution', (await submit(request)).status === 200);
+    ok('token replay is rejected even with signature', (await submit(request)).status === 401);
+    ok('rejects an unknown key', (await submit(envelope(fixtures.debit.contributions[0], kidOf(newCid())))).status === 401);
+    ok('the accepted token is stored only as a digest', !JSON.stringify(
+      env.DB.handle.prepare('SELECT * FROM fl_used_integrity_tokens').all()).includes(request.token));
+  }
+
+  {
+    const env = makeEnv();
+    const { id, ...pattern } = fixtures.debit.pattern;
+    const cids = await seasonedCids(env, 12);
+    const physicalSlot = env.DB.handle.prepare('INSERT INTO fl_reviewed_devices VALUES (?, ?)');
+    for (let index = 0; index < cids.length; index++) {
+      await contribute(env, seal(pattern, index + 1), cids[index], ips[index % ips.length]);
+      if (index < 9) physicalSlot.run(String(index), chOf(env, kidOf(cids[index])));
+    }
+    const get = async () => (await fetchPatterns(env, 'm=' + pattern.m)).data.patterns.find((item) => item.id === id);
+    ok('12 eligible keys with only 9 reviewed phones serve hv=9', (await get())?.n === 12 && (await get())?.hv === 9);
+    physicalSlot.run('9', chOf(env, kidOf(cids[9])));
+    ok('the tenth separately verified phone serves hv=10 without adding another key', (await get())?.hv === 10);
+    revocationsAvailable = false;
+    ok('unavailable revocation checks suppress automatic approval', (await get())?.hv === 0);
+    revocationsAvailable = true;
+    env.DB.handle.prepare('UPDATE fl_attested_keys SET valid_until=0 WHERE ch=?').run(chOf(env, kidOf(cids[9])));
+    ok('an expired key drops the trusted count back to 9', (await get())?.hv === 9);
+  }
+
   /* ── validation ───────────────────────────────────────────────────── */
   {
     const env = makeEnv();
-    const good = { ...fixtures.debit.contributions[0], cid: newCid() };
+    const good = fixtures.debit.contributions[0];
+    const kid = kidOf(newCid());
     const bad = [
       ['missing key', (() => { const { y, ...rest } = good; return rest; })()],
       ['unknown key', { ...good, extra: 1 }],
@@ -160,30 +229,28 @@ async function seasonedCids(env, n) {
       ['box under 28 bytes', { ...good, box: 'ab'.repeat(27) }],
       ['box over 4096 bytes', { ...good, box: 'ab'.repeat(4097) }],
       ['uppercase box', { ...good, box: good.box.toUpperCase() }],
-      ['cid 31 hex', { ...good, cid: good.cid.slice(1) }],
+      ['legacy cid', { ...good, cid: newCid() }],
       ['att not a string', { ...good, att: 5 }],
       ['att over 4096', { ...good, att: 'a'.repeat(4097) }],
     ];
     for (const [name, body] of bad) {
-      const res = await call(env, 'POST', '/v1/contribute', { body });
+      const res = await call(env, 'POST', '/v1/contribute', { body: envelope(body, kid) });
       ok(`contribute 400: ${name}`, res.status === 400 && res.data.error === 'bad_request', `${res.status}`);
     }
     for (const [name, raw] of [['not JSON', '{'], ['array', '[]'], ['null', 'null'], ['empty', '']]) {
       ok(`contribute 400: ${name}`, (await call(env, 'POST', '/v1/contribute', { raw })).status === 400);
     }
-    const huge = await call(env, 'POST', '/v1/contribute', { raw: JSON.stringify({ ...good, att: 'a'.repeat(17000) }) });
-    ok('a body over 16 KB is 413', huge.status === 413);
+    const huge = await call(env, 'POST', '/v1/contribute', { raw: JSON.stringify({ ...good, att: 'a'.repeat(50000) }) });
+    ok('a body over 48 KiB is 413', huge.status === 413);
     ok('nothing was written by any rejected request', count(env, 'fl_patterns') === 0 && count(env, 'fl_contributors') === 0);
-    const withAtt = await contribute(env, { ...fixtures.debit.contributions[0], att: 'opaque-attestation' }, newCid(), ips[0]);
-    ok('att is accepted and ignored', withAtt.status === 200 && withAtt.data.status === 'pending');
-    ok('no column holds the attestation', !JSON.stringify(env.DB.handle.prepare('SELECT * FROM fl_patterns').all()).includes('opaque'));
-
+    const old = await call(env, 'POST', '/v1/contribute', { body: { ...good, cid: newCid(), att: 'opaque-attestation' } });
+    ok('legacy payloads are refused before any vote', old.status === 400 && count(env, 'fl_votes') === 0);
     for (const [name, body] of [
-      ['unknown key', { v: 1, tag: good.tag, cid: good.cid, reason: 'balance', x: 1 }],
-      ['reason', { v: 1, tag: good.tag, cid: good.cid, reason: 'spam' }],
-      ['tag', { v: 1, tag: 'x', cid: good.cid, reason: 'balance' }],
-      ['v', { v: 0, tag: good.tag, cid: good.cid, reason: 'balance' }],
-    ]) ok(`demote 400: ${name}`, (await call(env, 'POST', '/v1/demote', { body })).status === 400);
+      ['unknown key', { v: 1, tag: good.tag, reason: 'balance', x: 1 }],
+      ['reason', { v: 1, tag: good.tag, reason: 'spam' }],
+      ['tag', { v: 1, tag: 'x', reason: 'balance' }],
+      ['v', { v: 0, tag: good.tag, reason: 'balance' }],
+    ]) ok(`demote 400: ${name}`, (await call(env, 'POST', '/v1/demote', { body: envelope(body, kid) })).status === 400);
 
     for (const [name, query] of [['no m', 'p=cb'], ['m AE', 'm=AE'], ['m lowercase', 'm=pl'], ['bad prefix', 'm=PL&p=cbz'],
       ['uppercase prefix', 'm=PL&p=CB'], ['empty p', 'm=PL&p='], ['65 prefixes', `m=PL&p=${Array(65).fill('ab').join(',')}`],
@@ -288,9 +355,9 @@ async function seasonedCids(env, n) {
     await cron(env);
     ok('the cron after 72 h publishes it', statusOf(env, debit.contributions[0].tag) === 'published');
     const res = await fetchPatterns(env, 'm=PL');
-    ok('GET serves it with Cache-Control public, max-age=3600', res.headers.get('cache-control') === 'public, max-age=3600');
-    ok('the served pattern is the fixture pattern: id first, n last',
-      res.status === 200 && JSON.stringify(res.data.patterns) === JSON.stringify([{ id: debit.pattern.id, ...JSON.parse(bodyOf(debit)), n: 3 }]),
+    ok('GET serves it without caching server approvals', res.headers.get('cache-control') === 'no-store');
+    ok('the served pattern is the fixture fields and both counts',
+      res.status === 200 && JSON.stringify(res.data.patterns) === JSON.stringify([{ id: debit.pattern.id, ...JSON.parse(bodyOf(debit)), n: 3, hv: 0 }]),
       JSON.stringify(res.data).slice(0, 200));
     ok('the stored body is the canonical text', env.DB.handle.prepare('SELECT body FROM fl_patterns').get().body === bodyOf(debit));
     ok('the revoked list is empty', Array.isArray(res.data.revoked) && res.data.revoked.length === 0);
@@ -376,7 +443,7 @@ async function seasonedCids(env, n) {
     ok('the fifth credit contributor publishes it',
       (await contribute(env, credit.contributions[4], cids[4], ips[4])).data.status === 'published');
     const res = await fetchPatterns(env, 'm=PL');
-    ok('the credit pattern is served as the fixture', JSON.stringify(res.data.patterns[0]) === JSON.stringify({ id: credit.pattern.id, ...JSON.parse(bodyOf(credit)), n: 5 }));
+    ok('the credit pattern is served as the fixture', JSON.stringify(res.data.patterns[0]) === JSON.stringify({ id: credit.pattern.id, ...JSON.parse(bodyOf(credit)), n: 5, hv: 0 }));
   }
   {
     // A box that opens to something that is not this tag's pattern.
@@ -654,7 +721,7 @@ async function seasonedCids(env, n) {
     const vote = env.DB.handle.prepare('SELECT net, asn FROM fl_votes').get();
     ok('network and ASN are 64-hex HMACs', /^[a-f0-9]{64}$/.test(vote.net) && /^[a-f0-9]{64}$/.test(vote.asn));
     const noAsn = makeEnv();
-    await call(noAsn, 'POST', '/v1/contribute', { body: { ...fixtures.debit.contributions[0], cid }, asn: null });
+    await call(noAsn, 'POST', '/v1/contribute', { body: envelope(fixtures.debit.contributions[0], ensureTestKey(noAsn, cid)), asn: null });
     ok('no cf.asn stores a NULL asn', noAsn.DB.handle.prepare('SELECT asn FROM fl_votes').get().asn === null);
   }
 

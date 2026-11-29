@@ -6,20 +6,26 @@
  * open one only after N independent, aged contributors on at least two
  * networks sent the identical pattern, and publishes it only after the opened
  * text passes the same validation as the phone's. It shares nothing with
- * wafra-relay: own Worker, own D1 database, own secret.
+ * wafra-relay besides the D1 binding: it uses its own tables and secrets.
  *
- * Never stored: the IP address, the install id (`cid`), the attestation
- * field. Never logged: anything. There is no console call in this file.
+ * Never stored: the IP address, Play Integrity token, certificate chain,
+ * or raw enrollment challenge. There is no console call in this file.
  */
 import { openPattern, shareAt, sharePolynomial, threshold, validMarket } from './open';
 import type { PatternRow } from './open';
+import { authorizeContributor, integrityVerifier, issueKeyChallenge, KEY_TTL, keyRegistered, registerKey, validEnvelope, validKeyId } from './integrity-routes';
+import type { IntegrityVerifier } from './integrity-routes';
+import type { AttestationEnv } from './attestation';
+import { ensureLibraryMaintenance } from './maintenance';
+export { LibraryMaintenance } from './maintenance';
 
 interface RateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
 }
 
-export interface Env {
+export interface Env extends AttestationEnv {
   DB: D1Database;
+  LIBRARY_MAINTENANCE?: DurableObjectNamespace;
   /** HMAC key for contributor, network and ASN pseudonyms. Unset: contribute and demote answer 503. */
   FL_SALT?: string;
   FETCH_RATE_LIMITER?: RateLimitBinding;
@@ -36,7 +42,7 @@ export interface Env {
 type Status = 'pending' | 'published' | 'revoked' | 'conflict';
 type Direction = 'debit' | 'credit';
 
-const MAX_BODY_BYTES = 16_384;
+const MAX_BODY_BYTES = 48 * 1024;
 const MAX_PREFIXES = 64;
 const MAX_PATTERNS = 2000;
 /** Patterns the cron re-evaluates per tick, oldest first. */
@@ -50,11 +56,13 @@ const CONTRIBUTOR_TTL = 90 * DAY;
 const REVOKED_WINDOW = 90 * DAY;
 
 const HEX64 = /^[a-f0-9]{64}$/u;
-const HEX32 = /^[a-f0-9]{32}$/u;
 const HEX = /^[a-f0-9]+$/u;
 const PREFIX = /^[a-f0-9]{2}$/u;
-const CONTRIBUTE_KEYS = new Set(['v', 'tag', 'stag', 's', 'm', 'd', 'k', 'x', 'y', 'box', 'cid', 'att']);
-const DEMOTE_KEYS = new Set(['v', 'tag', 'cid', 'reason']);
+const CONTRIBUTE_KEYS = new Set(['v', 'tag', 'stag', 's', 'm', 'd', 'k', 'x', 'y', 'box']);
+const DEMOTE_KEYS = new Set(['v', 'tag', 'reason']);
+const ENVELOPE_KEYS = new Set(['kid', 'token', 'signature', 'body']);
+const ENROLLMENT_KEYS = new Set(['challenge', 'certificates']);
+const STATUS_KEYS = new Set(['kid']);
 
 /* ── config ───────────────────────────────────────────────────────────── */
 
@@ -100,8 +108,8 @@ function headers(cache = 'no-store'): HeadersInit {
 
 const json = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify(data), { status, headers: headers() });
-/** Every failure is one of these few generic bodies; none echoes the request. */
-const fail = (error: 'bad_request' | 'too_large' | 'not_found' | 'rate_limited' | 'unavailable' | 'internal',
+/** Every failure uses a generic body without echoing the request. */
+const fail = (error: 'bad_request' | 'too_large' | 'not_found' | 'rate_limited' | 'invalid_attestation' | 'unavailable' | 'internal',
   status: number): Response => json({ error }, status);
 
 function secureTransport(url: URL): boolean {
@@ -462,30 +470,21 @@ interface Contribution {
   x: number;
   y: string;
   box: string;
-  cid: string;
 }
 
 function validContribution(row: Record<string, unknown> | null): Contribution | null {
   if (!row) return null;
-  const { v, tag, stag, s, m, d, k, x, y, box, cid, att } = row;
+  const { v, tag, stag, s, m, d, k, x, y, box } = row;
   if (v !== 1 || typeof tag !== 'string' || !HEX64.test(tag) || typeof stag !== 'string' || !HEX64.test(stag) ||
     typeof s !== 'string' || !HEX64.test(s) || !validMarket(m) || (d !== 'debit' && d !== 'credit') ||
     (k !== 'balance' && k !== 'taught') || typeof x !== 'number' || !Number.isInteger(x) || x < 1 || x > 255 ||
     typeof y !== 'string' || !HEX64.test(y) || typeof box !== 'string' || box.length % 2 !== 0 ||
-    box.length < 56 || box.length > 8192 || !HEX.test(box) || typeof cid !== 'string' || !HEX32.test(cid) ||
-    (att !== undefined && (typeof att !== 'string' || att.length > 4096))) return null;
-  // `att` is the attestation hook (README): accepted, never stored, not yet checked.
-  return { tag, stag, s, m, d, k, x, y, box, cid };
+    box.length < 56 || box.length > 8192 || !HEX.test(box)) return null;
+  return { tag, stag, s, m, d, k, x, y, box };
 }
 
-async function contribute(req: Request, env: Env, salt: string): Promise<Response> {
-  const text = await readBody(req);
-  if (text === null) return fail('too_large', 413);
-  const c = validContribution(parseObject(text, CONTRIBUTE_KEYS));
-  if (!c) return fail('bad_request', 400);
+async function contribute(req: Request, env: Env, salt: string, c: Contribution, ch: string, now: number): Promise<Response> {
   const cfg = config(env);
-  const now = nowSeconds();
-  const ch = await hmacHex(salt, `cid\u0000${c.cid}`);
   if (!(await spendDaily(env, ch, 'contribute', now, cfg.dailyLimit))) return fail('rate_limited', 429);
   const net = await hmacHex(salt, `net\u0000${networkPrefix(req.headers.get('cf-connecting-ip'))}`);
   const asnValue = (req as Request & { cf?: { asn?: unknown } }).cf?.asn;
@@ -512,19 +511,11 @@ async function contribute(req: Request, env: Env, salt: string): Promise<Respons
   return json({ status: (await evaluate(env, c.tag, now, cfg)) ?? 'pending' });
 }
 
-async function demote(req: Request, env: Env, salt: string): Promise<Response> {
-  const text = await readBody(req);
-  if (text === null) return fail('too_large', 413);
-  const body = parseObject(text, DEMOTE_KEYS);
-  const { v, tag, cid, reason } = body ?? {};
-  if (!body || v !== 1 || typeof tag !== 'string' || !HEX64.test(tag) || typeof cid !== 'string' || !HEX32.test(cid) ||
-    (reason !== 'balance' && reason !== 'correction')) return fail('bad_request', 400);
+async function demote(env: Env, tag: string, reason: 'balance' | 'correction', ch: string, now: number): Promise<Response> {
   const cfg = config(env);
-  const now = nowSeconds();
   // The budget is spent before the lookup, and an unknown tag answers
   // 'pending' like a pending one, so this route is no membership oracle for
   // tags nobody has published.
-  const ch = await hmacHex(salt, `cid\u0000${cid}`);
   if (!(await spendDaily(env, ch, 'demote', now, cfg.dailyLimit))) return fail('rate_limited', 429);
   if (!(await getPattern(env, tag))) return json({ status: 'pending' });
   await env.DB.prepare('INSERT OR IGNORE INTO fl_demotions (tag, ch, reason, created_at) VALUES (?1, ?2, ?3, ?4)')
@@ -537,7 +528,7 @@ async function demote(req: Request, env: Env, salt: string): Promise<Response> {
   return json({ status: (await getPattern(env, tag))?.status ?? 'pending' });
 }
 
-async function patterns(url: URL, env: Env): Promise<Response> {
+async function patterns(url: URL, env: Env, verifier: IntegrityVerifier): Promise<Response> {
   const params = [...url.searchParams.keys()];
   if (params.some((key) => key !== 'm' && key !== 'p') || new Set(params).size !== params.length) return fail('bad_request', 400);
   const m = url.searchParams.get('m');
@@ -555,11 +546,34 @@ async function patterns(url: URL, env: Env): Promise<Response> {
     filter = ` AND substr(s, 1, 2) IN (${prefixes.map((_, i) => `?${i + 2}`).join(', ')})`;
     binds.push(...prefixes);
   }
+  const now = nowSeconds();
+  const { results: reviewed } = await env.DB.prepare(
+    `SELECT k.serials FROM fl_reviewed_devices r
+      JOIN fl_attested_keys k ON k.ch = r.ch
+     WHERE k.last_seen >= ?1 AND k.valid_until > ?2 LIMIT 101`,
+  ).bind(now - KEY_TTL, now).all<{ serials: string }>();
+  const cohort = reviewed ?? [];
+  const [firstChain, ...otherChains] = cohort.map(({ serials }) => JSON.parse(serials) as string[]);
+  const cohortValid = !!env.PLAY_INTEGRITY_SERVICE_ACCOUNT && !!env.PLAY_INTEGRITY_SIGNERS && !!env.FL_SALT &&
+    firstChain !== undefined && cohort.length <= 100 &&
+    await verifier.keySerialsAreValid(firstChain, otherChains);
+  const age = binds.length + 1;
+  const keyAge = age + 1;
+  const keyExpiry = keyAge + 1;
   const { results: published } = await env.DB.prepare(
-    `SELECT tag, body, contributors FROM fl_patterns WHERE m = ?1 AND status = 'published'${filter}
-      ORDER BY published_at DESC, tag LIMIT ${MAX_PATTERNS}`,
-  ).bind(...binds).all<{ tag: string; body: string; contributors: number }>();
-  const since = nowSeconds() - REVOKED_WINDOW;
+    `SELECT p.tag, p.body, p.contributors, (
+      SELECT COUNT(*) FROM fl_votes v
+        JOIN fl_reviewed_devices reviewed ON reviewed.ch = v.ch
+        JOIN fl_attested_keys k ON k.ch = v.ch AND k.last_seen >= ?${keyAge} AND k.valid_until > ?${keyExpiry}
+        JOIN fl_contributors c ON c.ch = v.ch AND c.first_seen <= ?${age}
+      WHERE v.tag = p.tag AND v.ok = 1
+    ) AS verified_devices FROM (
+      SELECT tag, body, contributors FROM fl_patterns WHERE m = ?1 AND status = 'published'${filter}
+      ORDER BY published_at DESC, tag LIMIT ${MAX_PATTERNS}
+    ) p`,
+  ).bind(...binds, now - config(env).minAgeSeconds, now - KEY_TTL, now)
+    .all<{ tag: string; body: string; contributors: number; verified_devices: number }>();
+  const since = now - REVOKED_WINDOW;
   const { results: revoked } = await env.DB.prepare(
     `SELECT tag FROM fl_patterns WHERE m = ?1 AND status IN ('revoked', 'conflict')${filter}
         AND updated_at >= ?${binds.length + 1}
@@ -569,9 +583,9 @@ async function patterns(url: URL, env: Env): Promise<Response> {
   // {"v":1,...,"d":"..."}, so splicing the id in front and n at the end is
   // exact and costs no parse of up to 2000 bodies inside the CPU budget.
   const items = (published ?? []).map((r) =>
-    `{"id":${JSON.stringify(r.tag)},${r.body.slice(1, -1)},"n":${Number(r.contributors) || 0}}`);
+    `{"id":${JSON.stringify(r.tag)},${r.body.slice(1, -1)},"n":${Number(r.contributors) || 0},"hv":${cohortValid ? Number(r.verified_devices) || 0 : 0}}`);
   const text = `{"patterns":[${items.join(',')}],"revoked":${JSON.stringify((revoked ?? []).map((r) => r.tag))}}`;
-  return new Response(text, { status: 200, headers: headers('public, max-age=3600') });
+  return new Response(text, { status: 200, headers: headers() });
 }
 
 /* ── cron ─────────────────────────────────────────────────────────────── */
@@ -584,7 +598,7 @@ async function patterns(url: URL, env: Env): Promise<Response> {
  * Contributors go after 90 days without a request. Revoked patterns are kept:
  * forgetting one would let the same layout publish again from scratch.
  */
-async function sweep(env: Env, now: number): Promise<void> {
+export async function sweep(env: Env, now: number): Promise<void> {
   const cfg = config(env);
   const cutoff = now - cfg.minAgeSeconds;
   // Contributors who aged in since the last tick can establish a direction
@@ -644,34 +658,70 @@ async function sweep(env: Env, now: number): Promise<void> {
     env.DB.prepare(`DELETE FROM fl_demotions WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
     env.DB.prepare(`DELETE FROM fl_patterns WHERE tag IN (${expired})`).bind(now - PENDING_TTL),
     env.DB.prepare('DELETE FROM fl_contributors WHERE last_seen < ?1').bind(now - CONTRIBUTOR_TTL),
+    env.DB.prepare('DELETE FROM fl_used_integrity_tokens WHERE expires_at < ?1').bind(now),
+    env.DB.prepare('DELETE FROM fl_attested_keys WHERE last_seen < ?1').bind(now - KEY_TTL),
+    env.DB.prepare('DELETE FROM fl_reviewed_devices WHERE ch NOT IN (SELECT ch FROM fl_attested_keys)'),
   ]);
 }
 
-export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
-    try {
-      const url = new URL(req.url);
-      if (!secureTransport(url)) return fail('bad_request', 400);
-      const route = `${req.method} ${url.pathname}`;
-      if (route === 'GET /v1/health') return json({ ok: true });
-      if (route === 'GET /v1/patterns') {
-        if (await rateLimited(env.FETCH_RATE_LIMITER, 'fetch', req)) return fail('rate_limited', 429);
-        return await patterns(url, env);
-      }
-      if (route === 'POST /v1/contribute' || route === 'POST /v1/demote') {
+export function createWorker(verifier: IntegrityVerifier = integrityVerifier): ExportedHandler<Env> {
+  return {
+    async fetch(req: Request, env: Env): Promise<Response> {
+      try {
+        const url = new URL(req.url);
+        if (!secureTransport(url)) return fail('bad_request', 400);
+        const route = `${req.method} ${url.pathname}`;
+        if (route === 'GET /v1/health') return json({ ok: true });
+        if (route === 'GET /v1/patterns') {
+          if (await rateLimited(env.FETCH_RATE_LIMITER, 'fetch', req)) return fail('rate_limited', 429);
+          return await patterns(url, env, verifier);
+        }
+        const action = route === 'POST /v1/contribute' ? 'contribute' : route === 'POST /v1/demote' ? 'demote'
+          : route === 'POST /v1/register' ? 'register' : null;
+        if (!action && route !== 'POST /v1/key-challenge' && route !== 'POST /v1/key-status') return fail('not_found', 404);
         if (await rateLimited(env.CONTRIBUTE_RATE_LIMITER, 'contribute', req)) return fail('rate_limited', 429);
         const salt = env.FL_SALT;
-        if (!salt) return fail('unavailable', 503);
-        return route === 'POST /v1/contribute' ? await contribute(req, env, salt) : await demote(req, env, salt);
+        if (!salt || !env.PLAY_INTEGRITY_SERVICE_ACCOUNT || !env.PLAY_INTEGRITY_SIGNERS) return fail('unavailable', 503);
+        const mac = (value: string) => hmacHex(salt, value);
+        const now = nowSeconds();
+        if (route === 'POST /v1/key-challenge') return json({ challenge: await issueKeyChallenge(mac, now) });
+        const text = await readBody(req);
+        if (text === null) return fail('too_large', 413);
+        if (route === 'POST /v1/key-status') {
+          const { kid } = parseObject(text, STATUS_KEYS) ?? {};
+          if (!validKeyId(kid)) return fail('bad_request', 400);
+          return json({ registered: await keyRegistered(env, mac, kid, now) });
+        }
+        const envelope = validEnvelope(parseObject(text, ENVELOPE_KEYS));
+        if (!envelope) return fail('bad_request', 400);
+        if (action === 'register') {
+          const body = parseObject(envelope.body, ENROLLMENT_KEYS);
+          if (!body) return fail('bad_request', 400);
+          return await registerKey(env, verifier, mac, envelope, body, now, () => ensureLibraryMaintenance(env))
+            ? json({ registered: true }) : fail('invalid_attestation', 401);
+        }
+        if (action === 'contribute') {
+          const contribution = validContribution(parseObject(envelope.body, CONTRIBUTE_KEYS));
+          if (!contribution) return fail('bad_request', 400);
+          const ch = await authorizeContributor(env, verifier, mac, action, envelope, now);
+          return ch ? await contribute(req, env, salt, contribution, ch, now) : fail('invalid_attestation', 401);
+        }
+        const { v, tag, reason } = parseObject(envelope.body, DEMOTE_KEYS) ?? {};
+        if (v !== 1 || typeof tag !== 'string' || !HEX64.test(tag) || (reason !== 'balance' && reason !== 'correction')) {
+          return fail('bad_request', 400);
+        }
+        const ch = await authorizeContributor(env, verifier, mac, 'demote', envelope, now);
+        return ch ? await demote(env, tag, reason, ch, now) : fail('invalid_attestation', 401);
+      } catch {
+        // Deliberately silent: an error object can carry request content.
+        return fail('internal', 500);
       }
-      return fail('not_found', 404);
-    } catch {
-      // Deliberately silent: an error object can carry request content.
-      return fail('internal', 500);
-    }
-  },
+    },
 
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await sweep(env, nowSeconds());
-  },
-} satisfies ExportedHandler<Env>;
+    async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+      await sweep(env, nowSeconds());
+    },
+  };
+}
+
+export default createWorker();

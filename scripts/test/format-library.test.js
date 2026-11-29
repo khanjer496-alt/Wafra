@@ -7,9 +7,10 @@
  *  2. Threshold sealing: debit N = 3, credit N = 5, tampering.
  *  3. Matching on a new phone: same sender, market and currency only.
  *  4. The device store: three distinct proofs, re-scans, demotion, votes.
- *  5. Runtime: a library match posts like a taught format, after every
- *     veto; a balance contradiction demotes it; proofs from a real pass.
- *  6. The network edge: exact wire keys, failures silent, no URL no calls.
+ *  5. Runtime: a freshly approved library match posts after every veto,
+ *     lower-confidence matches remain in Review, a balance contradiction
+ *     demotes the layout, and a real capture pass contributes proofs.
+ *  6. The network edge: signed wire fields, silent failures, no URL no calls.
  *  7. Wiring (source contracts).
  */
 const fs = require('fs');
@@ -32,7 +33,7 @@ const fl = req('format-library');
 const flRuntime = req('format-library-runtime');
 const ti = req('template-induction');
 const tiRuntime = req('template-induction-runtime');
-const { createPrivateAlertFormatRuntime, setFormatLibraryMatcher } = req('private-alert-format-runtime');
+const { createPrivateAlertFormatRuntime } = req('private-alert-format-runtime');
 const formatRuntime = req('private-alert-format-runtime');
 const review = req('private-alert-format-review');
 const { setActiveCountry } = req('country');
@@ -183,6 +184,7 @@ let published;
   ok('a downloaded pattern whose id is not its content is dropped', fl.validatePublishedLibraryPattern({ ...published, a: 1, b: 0 }) === null &&
     fl.validatePublishedLibraryPattern(published)?.id === published.id && fl.validatePublishedLibraryPattern({ ...published, extra: 1 }) === null);
 }
+const approved = { ...published, n: 10, hv: 10 };
 
 /* ── 4. The device store ────────────────────────────────────────────── */
 {
@@ -222,25 +224,19 @@ suites.push((async () => {
   device.activate({ version: 1, templates: [] });
   // The library installs its matcher in the shared runtime; drive this
   // isolated runtime with the same matcher function.
-  let installed = null;
-  const original = formatRuntime.setFormatLibraryMatcher;
-  void original;
-  const store = fl.replaceLibraryPatterns(fl.emptyFormatLibraryStore(), [published], [], T0);
+  const store = fl.replaceLibraryPatterns(fl.emptyFormatLibraryStore(), [approved], [], Date.now());
   flRuntime.activateFormatLibrary(store, true);
-  installed = (source, sender, opts) => {
-    const m = fl.matchLibraryPattern(source, sender, flRuntime.activeFormatLibrary().patterns.filter((p) => !flRuntime.activeFormatLibrary().demoted.includes(p.id)),
-      { market: opts.country, currency: markets.pinnedLedgerCurrencyCode() });
-    return m;
-  };
-  device.setLibraryMatcher(installed);
+  device.setLibraryMatcher((source, sender, opts) =>
+    fl.matchLibraryPattern(source, sender, flRuntime.activeFormatLibrary().patterns.filter((p) => !flRuntime.activeFormatLibrary().demoted.includes(p.id)),
+      { market: opts.country, currency: markets.pinnedLedgerCurrencyCode() }));
   const context = { country: 'PL' };
   const at = T0 + 30 * 24 * hour;
   const fresh = 'PKO: Płatność kartą *4821 na kwotę 57,30 PLN w ROSSMANN. Dostępne środki: 2 000,00 PLN';
   const match = await device.read(fresh, 'PKOBP', at, context);
   const posted = match ? review.privateAlertFormatPosting(fresh, 'PKOBP', at, match, context) : null;
-  ok('a library match is issued as lb_ + id, auto-add, and posts with the check marker', !!match && match.templateId === `lb_${published.id}` &&
+  ok('an approved library match posts as lb_ + id with the usual auto-added marker', !!match && match.templateId === `lb_${published.id}` &&
     match.autoAdd && !match.induced && !!posted && posted.amountFils === 5730 && posted.type === 'expense' && !!posted.bestEffort &&
-    posted.learnedFormatId === `lb_${published.id}`, JSON.stringify(posted && { a: posted.amountFils, t: posted.type }));
+    !policy.isCheckingMarker(posted.bestEffort) && posted.learnedFormatId === `lb_${published.id}`, JSON.stringify(posted && { a: posted.amountFils, t: posted.type }));
   ok('the launch markets never read a library pattern', (await device.read(fresh, 'PKOBP', at, { country: 'PL', routedMarket: 'AE' })) === null);
   const code = 'PKO: Płatność kartą *4821 na kwotę 57,30 PLN w Kod 123456. Dostępne środki: 2 000,00 PLN';
   const codeMatch = await device.read(code, 'PKOBP', at, context);
@@ -300,6 +296,12 @@ suites.push((async () => {
   flRuntime.activateFormatLibrary(store, false);
   const sharedOff = await formatRuntime.readPrivateAlertFormat(fresh, 'PKOBP', at, context);
   ok('with sharing off downloaded patterns stop matching (revocations no longer arrive)', !!sharedOn?.autoAdd && sharedOff === null);
+  for (const fetchedAt of [Date.now() - 26 * hour, Date.now() + hour]) {
+    flRuntime.activateFormatLibrary({ ...store, fetchedAt }, true);
+    const cached = await formatRuntime.readPrivateAlertFormat(fresh, 'PKOBP', at, context);
+    ok(`a ${fetchedAt < Date.now() ? 'stale' : 'future-dated'} download can prefill but never auto-add`,
+      cached?.kind === 'prefill' && !cached.autoAdd && review.privateAlertFormatPosting(fresh, 'PKOBP', at, cached, context) === null);
+  }
 
   /* ── 6. Network edge ─────────────────────────────────────────────── */
   const calls = [];
@@ -309,76 +311,94 @@ suites.push((async () => {
     return { ok: true, status: 200, json: async () => ({ status: 'pending' }) };
   };
   const ready = { ...library, votes: [{ id: published.id, r: 'balance' }], senders: [published.s] };
+  const signed = [];
+  const authorize = async (base, action, body) => {
+    const envelope = { kid: 'a'.repeat(43), token: `test-${action}`, signature: 'test-signature', body };
+    signed.push({ base, action, envelope });
+    return JSON.stringify(envelope);
+  };
   const result = await flRuntime.syncFormatLibrary({ baseUrl: 'https://library.test/', store: ready, market: 'PL', installSecret: new Uint8Array(32).fill(3),
-    now: T0, share: true, fetch: transport });
+    now: T0, share: true, fetch: transport, authorize });
   const contribution = calls.find((c) => c.url.endsWith('/v1/contribute'));
-  const body = contribution && JSON.parse(contribution.init.body);
-  ok('a contribution sends exactly the sealed fields plus an install id', !!body &&
-    Object.keys(body).sort().join() === 'box,cid,d,k,m,s,stag,tag,v,x,y' && /^[a-f0-9]{32}$/u.test(body.cid) && !/PKO|BIEDRONKA/u.test(contribution.init.body));
+  const envelope = contribution && JSON.parse(contribution.init.body);
+  const body = envelope && JSON.parse(envelope.body);
+  ok('a contribution signs the exact sealed fields with no client-chosen contributor identity', !!body &&
+    Object.keys(envelope).sort().join() === 'body,kid,signature,token' && Object.keys(body).sort().join() === 'box,d,k,m,s,stag,tag,v,x,y' &&
+    signed[0]?.base === 'https://library.test' && signed[0]?.action === 'contribute' && signed[0]?.envelope.body === envelope.body &&
+    !/PKO|BIEDRONKA/u.test(contribution.init.body) && contribution.init.redirect === 'error' && contribution.init.credentials === 'omit');
   const demote = calls.find((c) => c.url.endsWith('/v1/demote'));
-  ok('a demotion vote sends tag, install id and reason only', !!demote && Object.keys(JSON.parse(demote.init.body)).sort().join() === 'cid,reason,tag,v');
+  const demotion = demote && JSON.parse(demote.init.body);
+  ok('a demotion signs the exact tag and reason with no client-chosen contributor identity', !!demotion &&
+    Object.keys(JSON.parse(demotion.body)).sort().join() === 'reason,tag,v' && signed[1]?.action === 'demote' &&
+    signed[1]?.envelope.body === demotion.body && demote.init.redirect === 'error');
   const fetchCall = calls.find((c) => c.url.includes('/v1/patterns'));
   ok('the fetch asks for the market and two-hex buckets, never a sender', !!fetchCall &&
     fetchCall.url === `https://library.test/v1/patterns?m=PL&p=${published.s.slice(0, 2)}`, fetchCall?.url);
   const applied = flRuntime.applyFormatLibrarySync(ready, result, T0);
   ok('a sync marks sent, clears votes and stores the download', applied.sent.length === 1 && applied.votes.length === 0 && applied.patterns.length === 1);
   ok('a failing network is silent', (await flRuntime.syncFormatLibrary({ baseUrl: 'https://library.test', store: ready, market: 'PL',
-    installSecret: new Uint8Array(32).fill(3), now: T0, share: true, fetch: async () => { throw new Error('down'); } })) === null);
+    installSecret: new Uint8Array(32).fill(3), now: T0, share: true, authorize, fetch: async () => { throw new Error('down'); } })) === null);
+  const beforeUnverified = calls.length;
+  ok('unverified contributions and demotions stay queued without a POST', (await flRuntime.syncFormatLibrary({ baseUrl: 'https://library.test',
+    store: ready, market: null, installSecret: new Uint8Array(32).fill(3), now: T0, share: true, fetch: transport,
+    authorize: async () => null })) === null && calls.length === beforeUnverified);
   const none = [];
   ok('no URL, or sharing off, makes no call', (await flRuntime.syncFormatLibrary({ baseUrl: '', store: ready, market: 'PL', installSecret: new Uint8Array(32),
     now: T0, share: true, fetch: async (u) => { none.push(u); } })) === null && (await flRuntime.syncFormatLibrary({ baseUrl: 'https://x.test', store: ready,
     market: 'PL', installSecret: new Uint8Array(32), now: T0, share: false, fetch: async (u) => { none.push(u); } })) === null && none.length === 0);
-  void setFormatLibraryMatcher;
 })());
 
-/* ── 5b. Little-proven patterns add as "Checking"; own evidence settles them ── */
+/* ── 5b. Physical-device threshold and contradiction handling ──────── */
 suites.push(Promise.all(suites).then(async () => {
   configure('PL', 'PLN');
   const fresh = 'PKO: Płatność kartą *4821 na kwotę 57,30 PLN w ROSSMANN. Dostępne środki: 2 000,00 PLN';
-  const few = fl.matchLibraryPattern(fresh, 'PKOBP', [{ ...published, n: 4 }], { market: 'PL', currency: 'PLN' });
-  const many = fl.matchLibraryPattern(fresh, 'PKOBP', [{ ...published, n: 12 }], { market: 'PL', currency: 'PLN' });
-  ok('a pattern from fewer than 10 phones adds "Checking"; from 10 or more it does not', few.checking === true && few.autoAdd && many.checking === false);
+  const matchPattern = (pattern) => fl.matchLibraryPattern(fresh, 'PKOBP', [fl.validatePublishedLibraryPattern(pattern)], { market: 'PL', currency: 'PLN' });
+  const nine = matchPattern({ ...published, n: 12, hv: 9 });
+  const ten = matchPattern(approved);
+  ok('nine verified devices prefill in Review and ten permit auto-add', nine.kind === 'match' && !nine.autoAdd && nine.checking === true &&
+    ten.kind === 'match' && ten.autoAdd && ten.checking === false);
+  const legacy = matchPattern({ ...published, n: 12 });
+  const inconsistent = matchPattern({ ...published, n: 9, hv: 10 });
+  ok('legacy contributor counts and inconsistent verified counts cannot enable auto-add', legacy.kind === 'match' && !legacy.autoAdd &&
+    inconsistent.kind === 'match' && !inconsistent.autoAdd);
   const noBalance = { ...published, b: -1, n: 4 };
   const nb = { ...noBalance, id: fl.libraryPatternId(noBalance) };
-  const nbMatch = fl.matchLibraryPattern(fresh, 'PKOBP', [nb], { market: 'PL', currency: 'PLN' });
-  ok('a little-proven pattern with no balance waits in Review: nothing here could confirm it', nbMatch.kind === 'match' && !nbMatch.autoAdd &&
-    fl.matchLibraryPattern(fresh, 'PKOBP', [{ ...nb, n: 12 }], { market: 'PL', currency: 'PLN' }).autoAdd);
+  const nbMatch = matchPattern(nb);
+  ok('a pattern with no balance also needs ten verified devices for auto-add', nbMatch.kind === 'match' && !nbMatch.autoAdd &&
+    matchPattern({ ...nb, n: 10, hv: 10 }).autoAdd);
   const device = createPrivateAlertFormatRuntime({ isNative: () => true, readSecret: async () => 'ab'.repeat(32), writeSecret: async () => {},
     removeSecret: async () => {}, randomBytes: async () => new Uint8Array(32) });
   device.activate({ version: 1, templates: [] });
-  device.setLibraryMatcher((source, sender, opts) => {
-    return fl.matchLibraryPattern(source, sender, [{ ...published, n: 4 }], { market: opts.country, currency: 'PLN' });
-  });
+  device.setLibraryMatcher((source, sender, opts) =>
+    fl.matchLibraryPattern(source, sender, [{ ...published, n: 12, hv: 9 }], { market: opts.country, currency: 'PLN' }));
   const at = T0 + 40 * 24 * hour;
   const match = await device.read(fresh, 'PKOBP', at, { country: 'PL' });
-  const posted = match && review.privateAlertFormatPosting(fresh, 'PKOBP', at, match, { country: 'PL' });
-  ok('its row carries the proof engine\'s "Checking" marker', !!posted && policy.isCheckingMarker(posted.bestEffort), posted?.bestEffort?.format);
+  const event = match && review.privateAlertFormatReviewEvent(fresh, 'PKOBP', at, match, { country: 'PL' });
+  ok('a pattern below the verified threshold supplies Review fields without creating a ledger row', event?.amount.value?.minorUnits === '5730' &&
+    review.privateAlertFormatPosting(fresh, 'PKOBP', at, match, { country: 'PL' }) === null);
 
-  // A flipped copy (credit) of the PKO purchase layout, from few phones: this
-  // phone's own balances read the layout as money out, so the rows go.
-  const { id: _id, n: _n, ...plain } = published;
+  // Even an approved pattern still loses to contradictory local balance evidence.
+  const { id: _id, n: _n, hv: _hv, ...plain } = published;
   const flipped = { ...plain, d: 'credit' };
-  const flippedPub = { ...flipped, id: fl.libraryPatternId(flipped), n: 5 };
+  const flippedPub = { ...flipped, id: fl.libraryPatternId(flipped), n: 10, hv: 10 };
   flRuntime.invalidateFormatLibrary();
-  flRuntime.activateFormatLibrary(fl.replaceLibraryPatterns(fl.emptyFormatLibraryStore(), [flippedPub], [], T0), true);
+  flRuntime.activateFormatLibrary(fl.replaceLibraryPatterns(fl.emptyFormatLibraryStore(), [flippedPub], [], Date.now()), true);
   tiRuntime.activateTemplateInduction(ti.emptyTemplateInductionStore());
   const privateFormats = { inductionDigest: device.inductionDigest, prepareInduced: device.prepareInduced, matchingIds: device.matchingIds };
   const release = tiRuntime.setTemplateInductionPersister(() => {});
   let bal = 700000;
-  const seen = [];
   let contradictedAfter = null;
   for (let i = 0; i < 8 && contradictedAfter === null; i++) {
     const amt = 1100 + i * 271; bal -= amt;
     const shop = ['BIEDRONKA', 'ZABKA', 'LIDL', 'ROSSMANN'][i % 4];
     const m = { source: `PKO: Płatność kartą *4821 na kwotę ${pln(amt)} PLN w ${shop}. Dostępne środki: ${pln(bal)} PLN`, sender: 'PKOBP', observedAt: T0 + i * hour };
-    seen.push(m);
     const session = tiRuntime.createTemplateInductionSession({ currency: 'PLN', country: 'PL', privateFormats });
     session.note({ ...m, label: null });
     await session.finish();
     if (flRuntime.takeFormatLibraryOutcomes().some((o) => o.outcome === 'contradict')) contradictedAfter = i + 1;
   }
   release();
-  ok('a flipped "Checking" pattern is contradicted by this phone\'s own balances within a few messages', contradictedAfter !== null && contradictedAfter <= 5,
+  ok('an approved but flipped pattern is contradicted by this phone\'s balances within five messages', contradictedAfter !== null && contradictedAfter <= 5,
     String(contradictedAfter));
 
   // Undo of a row the person's own taught format added withdraws that layout.
@@ -394,7 +414,8 @@ suites.push(Promise.all(suites).then(async () => {
 
 /* ── 7. Wiring ──────────────────────────────────────────────────────── */
 {
-  ok('the library URL is empty on this branch: no build calls the Worker', flRuntime.FORMAT_LIBRARY_URL === '');
+  ok('the library URL comes from explicit build configuration and otherwise defaults off',
+    flRuntime.FORMAT_LIBRARY_URL === (process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL || ''));
   const store = read('src/lib/store.tsx');
   ok('backups exclude the library; restore keeps this phone\'s', /formatLibrary: _formatLibrary/.test(store) && /formatLibrary: current\.formatLibrary/.test(store));
   ok('undo and correction demote library rows', /demoteLibraryRows\(state\.formatLibrary, rows\)/.test(store));
@@ -402,8 +423,11 @@ suites.push(Promise.all(suites).then(async () => {
   ok('a library-added row never labels this phone\'s own proofs', /!libraryPatternIdOf\(booked\.learnedFormatId\)/.test(auto));
   ok('a balance veto of a library match demotes it on Android and iPhone local capture',
     /noteFormatLibraryContradiction\(match\.templateId\)/.test(auto) && /noteFormatLibraryContradiction\(match\?\.templateId\)/.test(read('src/lib/local-message-record.ts')));
-  ok('settings show the switch, on by default', /messagePatternsSettingTitle/.test(read('src/app/settings.tsx')) &&
-    /state\.shareMessagePatterns !== false/.test(read('src/app/settings.tsx')));
+  const settings = read('src/app/settings.tsx');
+  const sync = read('src/hooks/use-format-library.ts');
+  ok('sharing requires explicit opt-in and remains off in Private Mode', /messagePatternsSettingTitle/.test(settings) &&
+    /state\.shareMessagePatterns === true/.test(settings) &&
+    [store, sync].every((source) => /state\.shareMessagePatterns === true && state\.privateMode !== true/.test(source)));
 }
 
 Promise.all(suites).then(() => {

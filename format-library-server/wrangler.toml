@@ -6,9 +6,8 @@ compatibility_date = "2026-07-01"
 tsconfig = "tsconfig.json"
 
 # The shared format library (docs/design/shared-format-library.md, section 6).
-# A separate Worker from wafra-relay on purpose: its own database, its own
-# secret, nothing shared. It needs no Node APIs (WebCrypto only), so there is
-# no nodejs_compat flag.
+# The library has its own Worker, D1 tables, and secrets. Its database
+# binding can also be used by wafra-relay. It uses Web Crypto without Node APIs.
 
 # Free Workers already has a hard 10 ms CPU ceiling and Cloudflare rejects a
 # custom [limits] block on that plan (API error 100328). BEFORE changing this
@@ -59,13 +58,18 @@ binding = "DB"
 # A D1 binding is resolved at build time and there is no environment-variable
 # substitution for it, so the id has to live in this file. `npm run deploy`
 # refuses to run while it is still the placeholder.
-database_name = "wafra-format-library"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "wafra"
+database_id = "e0fcaf90-5eb3-4e5f-9b31-c4ed59803154"
 
-# Hourly: publish pending patterns whose contributors aged into eligibility,
-# then delete what the retention promise says is gone.
-[triggers]
-crons = ["0 * * * *"]
+# A verified enrollment starts the hourly alarm to publish eligible
+# patterns and enforce retention without using an account cron slot.
+[[durable_objects.bindings]]
+name = "LIBRARY_MAINTENANCE"
+class_name = "LibraryMaintenance"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LibraryMaintenance"]
 
 [observability]
 enabled = true
@@ -92,6 +96,8 @@ enabled = false
 #     phone looks new), so set it once.
 
 [vars]
+# SHA-256 of the app signing certificate Google Play uses to serve Wafra.
+PLAY_INTEGRITY_SIGNERS = "782b21c38c20f60425b171255718df54629c2909f3273c53e81d31fdbe3b446b"
 # A contributor counts toward publication only this long after its first request.
 MIN_CONTRIBUTOR_AGE_HOURS = "72"
 # Distinct network prefixes (IPv4 /16, IPv6 /32) among the eligible contributors.

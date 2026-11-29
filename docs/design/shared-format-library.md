@@ -1,5 +1,19 @@
 # Shared format library
 
+The Android internal-test build requires Play Integrity and hardware-backed
+key enrollment for writes. The 10-phone auto-add threshold counts matching
+votes from independently verified physical test phones. Other enrolled
+keys can support Review suggestions. The prototype policy and measurements
+below describe the earlier build.
+
+In the sealed Android replay with 10 simulated verified contributors, first
+transactions auto-added 111/134 (82.8%) versus 68/134 (50.7%) without the
+library. Across the replay, 1,164/1,333 auto-added (87.3%) versus 1,109/1,333
+(83.2%). There were 52 auto-add-eligible layouts and 430 library additions,
+with zero wrong or junk library entries. Live attestation and the physical
+cohort require a separate internal Play test.
+
+
 29 November 2026, branch `feat/1.0.2-format-library` (from
 `feat/1.0.2-logos-default`). Owner-approved. Code: `src/lib/format-library.ts`
 (pure: skeletons, sealing, matching, the device store),

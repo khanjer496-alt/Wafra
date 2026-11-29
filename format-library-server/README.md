@@ -1,10 +1,7 @@
 # Wafra shared format library
 
-A Cloudflare Worker (`wafra-format-library`) with its own D1 database. It is
-the server half of the shared format library in
-`docs/design/shared-format-library.md`; the phone half is
-`src/lib/format-library.ts`. It shares nothing with the relay in `server/`:
-different Worker, different database, different secret.
+The Cloudflare Worker `wafra-format-library` uses dedicated library tables
+in the existing `wafra` D1 database. The app matches layouts locally.
 
 Phones send **sealed, empty layouts** of bank SMS ("patterns"): fixed bank
 wording as digests, every figure, date, name and payee as a typed slot. The
@@ -14,20 +11,26 @@ the client's own fixtures to keep the two halves interoperable.
 
 ## Routes
 
-| Route | Body / query | Answer |
+| Route | Request | Response |
 | --- | --- | --- |
-| `GET /v1/health` | | `{ok: true}` |
-| `POST /v1/contribute` | `{v:1, tag, stag, s, m, d, k, x, y, box, cid, att?}` | `{status: pending\|published\|revoked\|conflict}` |
-| `POST /v1/demote` | `{v:1, tag, cid, reason: balance\|correction}` | `{status}` (`pending` for a tag it has never seen, too) |
-| `GET /v1/patterns?m=PL[&p=ab,3f]` | market, up to 64 two-hex prefixes of `s` | `{patterns: [{id, ...pattern, n}], revoked: [tag]}`, cacheable for an hour |
+| `GET /v1/health` | | `{ok:true}` |
+| `POST /v1/key-challenge` | empty object | five-minute challenge |
+| `POST /v1/key-status` | `{kid}` | `{registered}` |
+| `POST /v1/register` | signed envelope over challenge and certificate chain | `{registered:true}` |
+| `POST /v1/contribute` | signed envelope over sealed contribution | `{status}` |
+| `POST /v1/demote` | signed envelope over `{v:1,tag,reason}` | `{status}` |
+| `GET /v1/patterns?m=PL[&p=ab,3f]` | market and sender buckets | `{patterns:[{id,...pattern,n,hv}],revoked:[tag]}` |
 
-`n` is how many distinct contributors past the age gate sent a share that
-lies on the opened polynomial; it grows as more phones send the same pattern
-after publication (the phone treats `n < 10` as "Checking").
+Google Play Integrity and the enrolled key both verify the exact signed
+payload. The Worker checks Wafra's recognized signer, Play entitlement,
+device integrity and an unrevoked hardware-backed key. Bodies are capped at
+48 KiB. Missing verifier credentials disable write endpoints.
 
-Bodies are capped at 16 KB. An unknown key is a 400. Error bodies are one
-generic word. Nothing is ever logged: the Worker has no `console` call, and
-invocation logs are off in `wrangler.toml`.
+`n` counts eligible enrolled keys with valid shares. `hv` counts matching
+votes from independently verified physical test phones. The test operator
+assigns one slot per phone and reuses it after a key change. The new key
+must contribute again. Below 10 verified phones, or after 25 hours without
+a fresh download, shared layouts only supply Review suggestions.
 
 ## What it stores
 
@@ -35,7 +38,7 @@ invocation logs are off in `wrangler.toml`.
 the file only creates (`IF NOT EXISTS`), so it can share the relay's D1
 database without touching its tables (DEPLOY.md, option a).
 
-- **fl_contributors**: `HMAC(FL_SALT, install id)`, first and last seen, and
+- **fl_contributors**: `HMAC(FL_SALT, public-key fingerprint)`, first and last seen, and
   today's contribution and demotion counts. Deleted after 90 days without a
   request.
 - **fl_patterns**: the tag (SHA-256 of the pattern), the stag (SHA-256 of the skeleton alone),
@@ -53,8 +56,15 @@ database without touching its tables (DEPLOY.md, option a).
   or published (so `n` can grow) and deleted with it.
 - **fl_demotions**: who (as the HMAC) demoted which tag, and why.
 
-Never stored: the IP address, the install id, the attestation field, any
-message, amount, merchant or name.
+- **fl_attested_keys** stores the public key, certificate serials for
+  revocation checks, expiry, last use, and a keyed challenge digest. Unused
+  keys expire after 90 days.
+- **fl_used_integrity_tokens** holds short-lived digests for replay rejection.
+- **fl_reviewed_devices** holds supervised test slots and keyed fingerprints.
+
+The Worker does not retain the IP address, raw Play Integrity token,
+certificate chain, message text, amounts, merchants or names. Invocation
+logging is off.
 
 ## What it cannot read
 
@@ -122,23 +132,9 @@ without sending again.
   patterns are kept so the same layout cannot publish again from scratch;
   they are listed under `revoked` for 90 days.
 
-## Adding attestation later
-
-`att` is accepted (a string of at most 4096 characters) and ignored. To make
-it count, verify it in `contribute()` in `src/index.ts` before the
-contributor's budget is spent: Play Integrity (decode the verdict with a
-Google service account held as a Worker secret, check package name, app
-certificate digest and a request hash over `tag` + `cid`) or App Attest
-(verify the assertion against a key registered once per install). Then
-either require it, or let an attested contributor skip the 72-hour age gate.
-Keep never storing the token itself. Both need a native module in the app
-first (design doc, section 4).
-
 ## Development
 
-`node_modules` is a symlink to `../server/node_modules` (the same toolchain:
-wrangler, esbuild, typescript, Workers types); `package.json` declares the same
-versions. On a fresh clone run `npm --prefix server ci` first.
+On a fresh clone run `npm --prefix format-library-server ci`.
 
 ```bash
 npm --prefix format-library-server test        # open + route tests, no network

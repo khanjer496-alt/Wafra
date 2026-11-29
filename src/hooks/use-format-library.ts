@@ -7,6 +7,7 @@
  * Every failure is silent; the previous list stays in use.
  */
 import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 
 import { useAppActive } from '@/hooks/use-app-active';
 import { formatLibraryFetchDue, libraryOutbox } from '@/lib/format-library';
@@ -22,7 +23,7 @@ export function useFormatLibrary(): void {
   const inFlight = useRef(false);
   // A failed exchange is retried on a later foregrounding, not on every capture pass.
   const lastAttempt = useRef(0);
-  const share = state.hydrated && state.shareMessagePatterns !== false && state.privateMode !== true;
+  const share = Platform.OS === 'android' && state.hydrated && state.shareMessagePatterns === true && state.privateMode !== true;
   const library = state.formatLibrary;
   // Read at each request: turning sharing off mid-exchange stops the next one.
   const current = useRef({ share, library });

@@ -149,9 +149,9 @@ function check() {
 function requireWrangler() {
   if (existsSync(join(SERVER_DIR, 'node_modules', '.bin', 'wrangler'))) return;
   fail([
-    'wrangler is not installed in format-library-server/ (node_modules is a symlink to server/node_modules).',
+    'wrangler is not installed in format-library-server/.',
     '',
-    'Run:  npm --prefix server ci',
+    'Run:  npm --prefix format-library-server ci',
   ]);
 }
 

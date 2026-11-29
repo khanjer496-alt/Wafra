@@ -353,28 +353,21 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
-- **Anonymous message patterns (on by default, from version 1.0.2):** when
-  Wafra has proved a bank's message layout on your phone (its running balance
-  added up, or you confirmed a message in that layout), it can share the empty
-  layout: the bank's fixed wording as one-way codes, with every amount, date,
-  time, card or account digit, reference, name and merchant replaced by a
-  placeholder, plus a code for the bank's sender name, your country, the
-  currency and which way the money moves. It never contains the message,
-  amounts, merchant or person names, phone numbers or any device or account
-  identifier; layouts with an account number (IBAN), an e-mail address or a
-  link are never shared. Each layout's wording is sealed so that Wafra's server
-  can read it only after several different phones have sent the identical
-  layout; one that only you could have sent stays unreadable and is deleted
-  within 30 days. The bank's sender code, your country and the direction are
-  sent next to the sealed layout, not inside it, so the server can tell which
-  bank a layout is for. The server keeps a random install code in a one-way form, and network
-  and carrier codes, only to count different phones and to limit abuse; it does
-  not keep your network address. Published layouts are downloaded for the banks
-  your phone hears from (asked for in broad groups, not by bank name), so the
-  next message in a known layout can be added automatically, marked
-  "Auto-added — check". Turn this off in Settings → "Share anonymous message
-  patterns"; Private Mode also stops it. **Erase all data** deletes the install
-  code; layouts already published stay, because nothing in them is yours.
+- **Optional Android message patterns (internal testing):** when you turn
+  this on in Settings, Wafra can share a sealed, empty bank-message layout
+  learned on your phone. It sends no raw message, amounts, names, merchants,
+  or card or account numbers. Shared layouts carry a bank sender code,
+  country, currency, and transaction direction. Pending layouts are deleted
+  after 30 days. Play Integrity checks the app and device, and Android
+  Keystore signs each contribution with a hardware-backed key.
+  The server keeps the public key, certificate serials for checking
+  revocation, expiry and last-use dates, and keyed hashes of the contributor
+  and coarse network. It discards unused key records after 90 days. The
+  service does not retain the IP address, Integrity token, or certificate
+  chain. A layout can suggest fields in Review and can auto-add after 10
+  physically verified test phones contribute matching proofs. Private Mode
+  pauses exchange. Erase all data deletes the key on the phone. Published
+  empty layouts can remain after a device is erased.
 
 - **On-device AI (platform models):** on iPhones with Apple Intelligence
   (iOS 26 or later) Wafra can use Apple's Foundation Models, and on supported

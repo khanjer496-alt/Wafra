@@ -16,15 +16,14 @@ as `wafra-relay`, bound to one D1 database. Pick the database first:
   free (delete an unused database) or the account is on Workers Paid. Fully
   separate from the relay; this is the cleaner end state.
 
-The committed `wrangler.toml` keeps `database_id` on the placeholder and
-names both options in a comment. Nothing below is run by CI.
+The Worker configuration selects the existing `wafra` database.
 
 Run everything from the repository root, in this order.
 
 ```bash
-# 0. Toolchain (format-library-server/node_modules is a symlink to server/node_modules)
-npm --prefix server ci
-npx --prefix server wrangler login        # or export CLOUDFLARE_API_TOKEN
+# 0. Toolchain
+npm --prefix format-library-server ci
+npx --prefix format-library-server wrangler login        # or export CLOUDFLARE_API_TOKEN
 
 # 1. Prove it builds and passes before anything is touched
 npm --prefix format-library-server test
@@ -107,9 +106,9 @@ look new (the 72-hour age restarts) and splits pending votes.
 - **Rate limiters.** `namespace_id` 26112901 (fetch, 60/60 s per IP) and
   26112902 (contribute and demote, 30/60 s per IP) must be unused elsewhere
   in the account; the relay uses 26091701..26091703.
-- **Cron.** Hourly (`0 * * * *`): publishes patterns whose contributors have
-  aged in, then retention. Check it in the dashboard under the Worker's
-  Triggers after the first deploy.
+- **Retention.** The library Durable Object schedules hourly maintenance once
+  a verified registration occurs. It runs publication and expiry for the
+  library tables.
 - **Logs.** Invocation logs are off and the Worker logs nothing.
 - **Schema changes** after the first deploy: additive only, `fl_`-prefixed,
   and as `CREATE ... IF NOT EXISTS` in `schema.sql` where possible. A column
@@ -122,18 +121,22 @@ look new (the 72-hour age restarts) and splits pending votes.
 - **The app** is not pointed at this Worker until `FORMAT_LIBRARY_URL` is set
   in a release (design doc, section 7).
 
-## Adding attestation later
+## Play Integrity readiness
 
-The `att` field is already accepted and ignored, so phones can start sending
-it before the server checks it. When the app has a native Play Integrity or
-App Attest module:
+Set `PLAY_INTEGRITY_SIGNERS` to Wafra's Play app-signing certificate SHA-256
+digest. Set `PLAY_INTEGRITY_SERVICE_ACCOUNT` with the protected JSON for a
+dedicated service account in the linked project using
+`wrangler secret put PLAY_INTEGRITY_SERVICE_ACCOUNT`. The verifier needs no
+Play publishing permissions. Writes return 503 until the signer, verifier
+account and `FL_SALT` are present.
 
-1. Add the verifier's credentials as secrets (for Play Integrity a Google
-   service account JSON: `wrangler secret put PLAY_INTEGRITY_KEY`, piped from
-   the file, never typed).
-2. Verify `att` in `contribute()` (`src/index.ts`) before the daily budget is
-   spent; bind the request hash to `tag` and `cid` so a token cannot be
-   replayed for another pattern.
-3. Ship it as "attested contributors skip the age gate" first, and make it
-   required only once every supported app version sends it.
-4. Never store the token; store at most a boolean on the vote.
+Choose `bundle=true` and `format_library=true` for the Android build sent to
+Play internal testing. Install the bundle through Play and enable message
+pattern sharing in Settings. The normal build leaves the library URL unset.
+
+The cohort starts empty. After witnessing enrollment on a physically
+distinct test phone, assign its keyed fingerprint a slot in
+`fl_reviewed_devices`. Reuse that slot when its key changes. The app uses no
+SIM, advertising ID, IMEI, or device serial for counting phones. The
+9-to-10 test requires identical valid shares that pass the existing age
+and network checks.

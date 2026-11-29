@@ -43,24 +43,27 @@ import { setFormatLibraryMatcher } from '@/lib/private-alert-format-runtime';
 import { inductionSkeleton, inductionTemplateGap, solveTemplateInduction } from '@/lib/template-induction';
 import { setTemplateInductionLibraryObserver, type ProofOutcome, type TemplateInductionPass } from '@/lib/template-induction-runtime';
 import { pinnedLedgerCurrencyCode } from '@/lib/markets';
-import { hmac } from '@noble/hashes/hmac.js';
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 
 /**
- * The Worker (format-library-server/). Empty until the library branch is
- * merged and released: with no URL nothing is ever fetched or sent.
+ * Internal builds set this public Worker origin at build time.
  */
-export const FORMAT_LIBRARY_URL = '';
+export const FORMAT_LIBRARY_URL = process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL || '';
 
 let active: FormatLibraryStore | null = null;
 let sharing = false;
 /** Demotions not yet handed to the store; re-applied over every new view until they are. */
 let unflushed: LibraryDelta['demoted'] = [];
 
-const currentPatterns = () => (active ? active.patterns.filter((p) => !active!.demoted.includes(p.id)) : []);
-const installMatcher = () => setFormatLibraryMatcher(sharing && currentPatterns().length ? (source, sender, opts) => {
-  const match = matchLibraryPattern(source, sender, currentPatterns(), { market: opts.country ?? null, currency: pinnedLedgerCurrencyCode() });
+const APPROVAL_MAX_AGE_MS = 25 * 60 * 60 * 1000;
+function currentPatterns(store: FormatLibraryStore | null, now = Date.now()) {
+  if (!store) return [];
+  const fresh = store.fetchedAt !== null && store.fetchedAt <= now && now - store.fetchedAt <= APPROVAL_MAX_AGE_MS;
+  const patterns = store.patterns.filter((p) => !store.demoted.includes(p.id));
+  return fresh ? patterns : patterns.map((p) => ({ ...p, hv: 0 }));
+}
+const installMatcher = () => setFormatLibraryMatcher(sharing && currentPatterns(active).length ? (source, sender, opts) => {
+  const match = matchLibraryPattern(source, sender, currentPatterns(active), { market: opts.country ?? null, currency: pinnedLedgerCurrencyCode() });
   // matchLibraryPattern already refuses a senderless, transport-label or phone-number sender.
   return match.kind === 'match' ? { kind: 'match', id: match.id, fields: match.fields, autoAdd: match.autoAdd, checking: match.checking } : match;
 } : null);
@@ -181,7 +184,7 @@ function settleLibraryChecks(pass: TemplateInductionPass, store: FormatLibrarySt
   const known = new Set(store.checks.map(libraryCheckKey));
   for (const note of pass.notes) {
     if (note.label || !pass.currency) continue;
-    const match = matchLibraryPattern(note.source, note.sender, store.patterns.filter((p) => !store.demoted.includes(p.id)),
+    const match = matchLibraryPattern(note.source, note.sender, currentPatterns(store),
       { market: pass.country, currency: pass.currency });
     // Every row a library pattern added is watched; only a "Checking" one can be removed by the outcome,
     // but any contradiction demotes the pattern so it adds nothing more here.
@@ -215,6 +218,7 @@ setTemplateInductionLibraryObserver(observeFormatLibraryPass);
 /* ── network ─────────────────────────────────────────────────────────── */
 
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
+type AuthorizeRequest = typeof import('@/lib/format-library-integrity').authorizeFormatLibraryRequest;
 const TIMEOUT_MS = 15_000;
 const MAX_BODY_CHARS = 2 * 1024 * 1024;
 declare const require: (id: string) => { fetch: (url: string, init: unknown) => Promise<unknown> };
@@ -236,12 +240,13 @@ export interface FormatLibrarySyncResult {
 /**
  * Send the queued contributions and demotions, then fetch when due.
  * `installSecret` (32 random bytes kept in the secure store) fixes this
- * install's share point per pattern and its contributor id; neither is
- * linked to any other identifier.
+ * install's share point per pattern. The server derives the contributor
+ * pseudonym from the attested key and ignores any client-selected identity.
  */
 export async function syncFormatLibrary(input: {
   baseUrl: string; store: FormatLibraryStore; market: string | null; installSecret: Uint8Array; now: number; share: boolean;
   fetch?: Transport;
+  authorize?: AuthorizeRequest;
   /** Re-checked before every request; false stops the exchange. */
   allowed?: () => boolean;
 }): Promise<FormatLibrarySyncResult | null> {
@@ -249,19 +254,29 @@ export async function syncFormatLibrary(input: {
     const base = input.baseUrl.replace(/\/+$/u, '');
     if (!base || !input.share || input.installSecret.length !== 32) return null;
     const transport = input.fetch ?? defaultTransport;
-    const cid = bytesToHex(hmac(sha256, input.installSecret, utf8ToBytes('wafra-fl-cid'))).slice(0, 32);
     const allowed = () => input.allowed?.() !== false;
-    const post = (path: string, body: unknown) => !allowed() ? Promise.resolve(false) : send(transport, `${base}${path}`, {
-      method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body),
-    }).then((res) => res.ok).catch(() => false);
+    const post = async (action: 'contribute' | 'demote', body: unknown) => {
+      if (!allowed()) return false;
+      const integrity = input.authorize ? null : await import('@/lib/format-library-integrity');
+      const authorize = input.authorize ?? integrity?.authorizeFormatLibraryRequest;
+      if (!authorize) return false;
+      const envelope = await authorize(base, action, JSON.stringify(body), allowed, transport);
+      if (!envelope || !allowed()) return false;
+      const res = await send(transport, `${base}/v1/${action}`, {
+        method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' },
+        credentials: 'omit', redirect: 'error', body: envelope,
+      }).catch(() => null);
+      if (res?.status === 401) integrity?.forgetFormatLibraryRegistration(base);
+      return res?.ok === true;
+    };
     const sent: string[] = [];
     for (const row of libraryOutbox(input.store).slice(0, 20)) {
       const sealed = sealLibraryContribution(row.p, row.k, libraryShareX(input.installSecret, row.id));
-      if (await post('/v1/contribute', { ...sealed, cid })) sent.push(row.id);
+      if (await post('contribute', sealed)) sent.push(row.id);
     }
     const votesSent: string[] = [];
     for (const vote of input.store.votes.slice(0, 20)) {
-      if (await post('/v1/demote', { v: 1, tag: vote.id, cid, reason: vote.r })) votesSent.push(vote.id);
+      if (await post('demote', { v: 1, tag: vote.id, reason: vote.r })) votesSent.push(vote.id);
     }
     let published: FormatLibrarySyncResult['published'] = null;
     if (allowed() && input.market && /^[A-Z]{2}$/u.test(input.market) && formatLibraryFetchDue(input.store, input.now)) {
@@ -306,4 +321,5 @@ export async function formatLibraryInstallSecret(create: boolean): Promise<Uint8
 }
 export async function eraseFormatLibraryInstallSecret(): Promise<void> {
   try { await (await import('expo-secure-store')).deleteItemAsync(SECRET_NAME); } catch { /* nothing to erase */ }
+  await (await import('@/lib/format-library-integrity')).eraseFormatLibraryIntegrityKey();
 }

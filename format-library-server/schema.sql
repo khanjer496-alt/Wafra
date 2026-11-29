@@ -85,3 +85,29 @@ CREATE TABLE IF NOT EXISTS fl_demotions (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (tag, ch)
 );
+
+-- Successful Android hardware key enrollment. The server retains the public
+-- key, revocation lookup serials and HMACs. There are no raw device IDs.
+CREATE TABLE IF NOT EXISTS fl_attested_keys (
+  ch        TEXT PRIMARY KEY,
+  spki      TEXT NOT NULL,
+  serials   TEXT NOT NULL,
+  challenge TEXT NOT NULL UNIQUE,
+  valid_until INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fl_attested_keys_by_last_seen ON fl_attested_keys (last_seen);
+
+-- Replays are rejected across isolates. Only a short-lived digest is stored.
+CREATE TABLE IF NOT EXISTS fl_used_integrity_tokens (
+  digest     TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fl_used_integrity_tokens_by_expiry ON fl_used_integrity_tokens (expires_at);
+
+-- A supervised internal test can assign one slot per inspected physical
+-- phone. Key replacement moves the slot. Enrollment alone never assigns one.
+CREATE TABLE IF NOT EXISTS fl_reviewed_devices (
+  slot TEXT PRIMARY KEY,
+  ch   TEXT NOT NULL UNIQUE
+);

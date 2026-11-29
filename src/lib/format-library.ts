@@ -69,10 +69,12 @@ export interface LibraryPattern {
 }
 export interface PublishedLibraryPattern extends LibraryPattern {
   id: string;
-  /** Distinct trusted phones behind it (the Worker's count); below LIBRARY_TRUSTED_CONTRIBUTORS a row it adds shows "Checking". */
+  /** Number of valid, eligible contributions with distinct enrolled keys. */
   n?: number;
+  /** Eligible votes from separately verified physical phones in the test cohort. */
+  hv?: number;
 }
-/** Contributors at which a library pattern is trusted like a rule; fewer add rows as "Checking" until this phone confirms them. */
+/** Physical phones required before a shared layout can auto-add. */
 export const LIBRARY_TRUSTED_CONTRIBUTORS = 10;
 export interface LibraryContribution {
   v: 1;
@@ -211,7 +213,7 @@ export function validateLibraryPattern(value: unknown): LibraryPattern | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const row = value as Record<string, unknown>;
     const keys = Object.keys(row);
-    if (keys.some((key) => !['v', 's', 'm', 'c', 't', 'a', 'b', 'd', 'id', 'n'].includes(key))) return null;
+    if (keys.some((key) => !['v', 's', 'm', 'c', 't', 'a', 'b', 'd', 'id', 'n', 'hv'].includes(key))) return null;
     const { s, m, c, t, a, b, d } = row;
     if (row.v !== 1 || typeof s !== 'string' || !HEX64.test(s) || typeof m !== 'string' || !MARKET.test(m) || LAUNCH_MARKETS.has(m) ||
       typeof c !== 'string' || !/^[A-Z]{3}$/u.test(c) || currencyMinorUnits(c) === null || (d !== 'debit' && d !== 'credit') ||
@@ -226,10 +228,12 @@ export function validateLibraryPattern(value: unknown): LibraryPattern | null {
 export function validatePublishedLibraryPattern(value: unknown): PublishedLibraryPattern | null {
   const pattern = validateLibraryPattern(value);
   const id = (value as { id?: unknown } | null)?.id;
-  const n = (value as { n?: unknown } | null)?.n;
+  const counts = value as { n?: unknown; hv?: unknown } | null;
   if (!pattern || typeof id !== 'string' || id !== libraryPatternId(pattern)) return null;
-  // An absent or malformed count is the least trust: every row it adds is "Checking".
-  return { ...pattern, id, n: Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 1_000_000 ? n as number : 0 };
+  const count = (v: unknown): number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1_000_000 ? v : 0;
+  const n = count(counts?.n);
+  const hv = count(counts?.hv);
+  return { ...pattern, id, n, hv: hv <= n ? hv : 0 };
 }
 
 /* ── threshold sealing (STAR without a randomness server) ─────────────── */
@@ -312,9 +316,8 @@ export function openLibraryContribution(shares: readonly { x: number; y: string 
 export type LibraryMatch = { kind: 'none' } | {
   kind: 'match'; id: string; fields: LearnedFields; checking: boolean;
   /**
-   * Whether it may add at once. A little-proven pattern ("Checking") adds
-   * only when it prints a balance, the one thing this phone's own evidence
-   * can later confirm or contradict; without one it waits in Review.
+   * Whether it may add at once. A layout below the verified threshold goes
+   * to Review, including when it prints a balance.
    */
   autoAdd: boolean;
 };
@@ -338,7 +341,7 @@ export function matchLibraryPattern(source: string, sender: string | null | unde
     if (!candidates.length) return NONE;
     const skeleton = publicSkeleton(source, currency, null);
     if (!skeleton) return NONE;
-    const hits: { id: string; d: LibraryDirection; minor: string; gap: [number, number]; n: number; b: number }[] = [];
+    const hits: { id: string; d: LibraryDirection; minor: string; gap: [number, number]; verified: number }[] = [];
     for (const pattern of candidates) {
       const gap = fitInductionTemplate(pattern.t, skeleton.tok);
       // A payee run longer than any bank's could be swallowing a status word.
@@ -349,7 +352,7 @@ export function matchLibraryPattern(source: string, sender: string | null | unde
       if (!value || !value.startsWith(`${currency}:`)) continue;
       const sign = skeleton.signs[pattern.a];
       if ((sign < 0 && pattern.d === 'credit') || (sign > 0 && pattern.d === 'debit')) continue;
-      hits.push({ id: pattern.id, d: pattern.d, minor: value.slice(currency.length + 1), gap, n: pattern.n ?? 0, b: pattern.b });
+      hits.push({ id: pattern.id, d: pattern.d, minor: value.slice(currency.length + 1), gap, verified: pattern.hv ?? 0 });
     }
     // Two layouts that read the message differently give nothing.
     if (!hits.length || hits.some((h) => h.d !== hits[0].d || h.minor !== hits[0].minor)) return NONE;
@@ -365,8 +368,8 @@ export function matchLibraryPattern(source: string, sender: string | null | unde
       // Only a payee the posting can find again, exactly once, in this text.
       if (payee && /\p{L}/u.test(payee) && source.indexOf(payee) >= 0 && source.indexOf(payee) === source.lastIndexOf(payee)) fields.merchant = payee;
     }
-    const checking = hits.some((h) => h.n < LIBRARY_TRUSTED_CONTRIBUTORS);
-    return { kind: 'match', id: hit.id, fields, checking, autoAdd: !checking || hits.every((h) => h.b >= 0) };
+    const checking = hits.some((h) => h.verified < LIBRARY_TRUSTED_CONTRIBUTORS);
+    return { kind: 'match', id: hit.id, fields, checking, autoAdd: !checking };
   } catch { return NONE; }
 }
 

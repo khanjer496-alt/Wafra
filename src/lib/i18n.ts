@@ -72,8 +72,8 @@ const S = {
     ar: 'مشاركة أنماط رسائل مجهولة الهوية',
   },
   messagePatternsSettingBody: {
-    en: 'When Wafra has proved a bank\'s message layout on this phone, it shares only the empty layout, sealed: no message text, amounts, names, merchants or card digits. A layout can be read only after several different phones share the identical one, and then helps the next person with that bank add their first messages automatically.',
-    ar: 'عندما تتحقق وفرة من صيغة رسائل بنك على هذا الهاتف، تشارك الصيغة الفارغة فقط مختومةً: بلا نص الرسالة أو المبالغ أو الأسماء أو التجار أو أرقام البطاقات. لا يمكن قراءة الصيغة إلا بعد أن تشارك عدة هواتف مختلفة الصيغة نفسها تماماً، وعندها تساعد الشخص التالي مع البنك نفسه على إضافة رسائله الأولى تلقائياً.',
+    en: 'On Android, Wafra can share sealed bank-message layouts without message text or transaction details. Google Play and a hardware-backed key verify this installation. Shared layouts can help your Review, and layouts confirmed by 10 verified test phones can add transactions.',
+    ar: 'على Android، يمكن لوفرة مشاركة قوالب رسائل البنوك مشفّرة دون نص الرسائل أو تفاصيل المعاملات. يتحقق Google Play ومفتاح محمي بالأجهزة من هذا التثبيت. تساعد القوالب المشتركة في المراجعة، ويمكن للقوالب التي تؤكدها ١٠ هواتف اختبار متحقَّق منها إضافة المعاملات.',
   },
   messagePatternsSaveFailed: {
     en: 'The pattern sharing choice could not be saved. Try again.',
