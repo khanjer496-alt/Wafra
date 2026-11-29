@@ -144,8 +144,13 @@ const UNIVERSAL_POSTED_STEM_HINT =
 // so the title "Dr." or the word "cr" never earns the parser.
 const UNIVERSAL_FIELD_CODE_HINT = /(?<![A-Za-z])(?:DR|CR)(?![A-Za-z])/u;
 
+// The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*).
+const UNIVERSAL_BOOKED_HEADING_HINT =
+  /(?<![\p{L}\p{N}])(?:ingreso|abono|adeudo|retirada|levantamento|pr[ée]l[èe]vement|acquisto|addebito|kartenumsatz|zahlung|lastschrift|belastung|geldeingang|bargeldbehebung|pinbetaling|pasbetaling|afschrijving|incasso|geldopname|uznanie|obci[ąa][żz]enie|wp[łl]yw|κατ[άα]θεση|भुगतान)(?![\p{L}\p{N}])/iu;
+
 export const shouldTryUniversalPosting = (source: string, sender: string): boolean =>
   hasUniversalInstitutionSender(sender) ||
+  UNIVERSAL_BOOKED_HEADING_HINT.test(source) ||
   UNIVERSAL_POSTED_EVENT_HINT.test(source) ||
   UNIVERSAL_POSTED_STEM_HINT.test(source) ||
   UNIVERSAL_FIELD_CODE_HINT.test(source) ||

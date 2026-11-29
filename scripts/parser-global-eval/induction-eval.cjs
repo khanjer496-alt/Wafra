@@ -34,7 +34,8 @@
  *
  *   bash scripts/test/build.sh && node scripts/parser-global-eval/induction-eval.cjs [--json] [--k N] [--gate] [--seed N]
  *
- * --gate exits 1 on any wrong money or junk added automatically.
+ * --gate exits 1 on any wrong money or junk added automatically, or when the
+ * induction share automatic falls below its recorded floor.
  */
 'use strict';
 
@@ -391,6 +392,10 @@ async function main() {
     }
   }
   if (args.includes('--gate')) {
+    const AUTOMATIC_FLOOR = {
+      'android-sms': { languages: 0.779, adversarial: 0.636, heldOut: 0.946 },
+      'ios-history': { languages: 0.639, adversarial: 0.376, heldOut: 0.789 },
+    };
     const problems = [];
     for (const name of PATHS) for (const [group, g] of Object.entries(report.paths[name])) {
       for (const config of ['induction', 'label-free']) {
@@ -399,6 +404,11 @@ async function main() {
         if (g[config].double > g.baseline.double) problems.push(`${name}/${group}/${config}: ${g[config].double - g.baseline.double} new double bookings`);
       }
       if (g.historyImport.offeredWrong || g.historyImport.offeredJunk) problems.push(`${name}/${group}: batch offer with wrong money or junk`);
+      // Ratchet (feat/1.0.2-autoadd, 29 Nov 2026): the induction share automatic may not fall below these.
+      const floor = AUTOMATIC_FLOOR[name]?.[group];
+      if (floor !== undefined && g.induction.auto / g.induction.events < floor) {
+        problems.push(`${name}/${group}/induction: automatic ${(100 * g.induction.auto / g.induction.events).toFixed(1)}% < floor ${(100 * floor).toFixed(1)}%`);
+      }
     }
     for (const p of problems) console.error(`✗ ${p}`);
     if (!problems.length) console.error('✓ induction gate holds');

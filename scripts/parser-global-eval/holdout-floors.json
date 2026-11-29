@@ -6,7 +6,7 @@
       "wrongMoney": 0
     },
     "DE": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -16,7 +16,7 @@
       "wrongMoney": 0
     },
     "ES": {
-      "auto": 2,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -31,7 +31,7 @@
       "wrongMoney": 0
     },
     "GR": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -41,7 +41,7 @@
       "wrongMoney": 0
     },
     "IT": {
-      "auto": 3,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -56,12 +56,12 @@
       "wrongMoney": 0
     },
     "KZ": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "NL": {
-      "auto": 1,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -76,12 +76,12 @@
       "wrongMoney": 0
     },
     "PL": {
-      "auto": 1,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "PT": {
-      "auto": 0,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -91,7 +91,7 @@
       "wrongMoney": 0
     },
     "TR": {
-      "auto": 5,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -118,12 +118,12 @@
       "wrongMoney": 0
     },
     "ES": {
-      "auto": 0,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "FR": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -133,7 +133,7 @@
       "wrongMoney": 0
     },
     "GR": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -143,7 +143,7 @@
       "wrongMoney": 0
     },
     "IT": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -163,7 +163,7 @@
       "wrongMoney": 0
     },
     "NL": {
-      "auto": 0,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -178,12 +178,12 @@
       "wrongMoney": 0
     },
     "PL": {
-      "auto": 0,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "PT": {
-      "auto": 0,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },

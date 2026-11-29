@@ -1,0 +1,4645 @@
+{
+ "region": "holdout-fresh",
+ "note": "Fresh independent held-out set written 29 Nov 2026 without reading parser code or existing samples. Synthetic messages modelled on publicly documented / widely shown bank and wallet alert layouts; all names, amounts, tails and references are fictional (source.kind=public-format, scam-public for phishing patterns). amt is in ISO 4217 minor units (KWD/BHD/OMR/JOD 3 digits, JPY/KRW 0, IDR 2).",
+ "rows": [
+  {
+   "id": "HF-AE-EMIRATESNB-POS-1",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "EmiratesNBD",
+   "ledger": "AED",
+   "body": "Purchase of AED 245.75 with Debit Card ending 3381 at CARREFOUR MOE, DUBAI on 03-OCT-2026 14:22. Avl Bal: AED 8,412.30.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Emirates NBD",
+    "ref": "Emirates NBD card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 24575,
+    "cur": "AED",
+    "merchant": "CARREFOUR",
+    "tail": "3381",
+    "date": "2026-10-03",
+    "bal": 841230
+   }
+  },
+  {
+   "id": "HF-AE-FAB-POS-2",
+   "market": "AE",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "FAB",
+   "ledger": "AED",
+   "body": "تم خصم مبلغ 120.00 درهم من حسابك رقم XXXX7720 لدى ENOC FUEL بتاريخ 05/10/2026. الرصيد المتاح 3,050.45 درهم",
+   "source": {
+    "kind": "public-format",
+    "bank": "FAB",
+    "ref": "FAB card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12000,
+    "cur": "AED",
+    "merchant": "ENOC",
+    "tail": "7720",
+    "date": "2026-10-05",
+    "bal": 305045
+   }
+  },
+  {
+   "id": "HF-AE-MASHREQ-SAL-3",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Mashreq",
+   "ledger": "AED",
+   "body": "Salary of AED 18,500.00 has been credited to your account no. XXXXXXXX2290 on 01/10/2026. Available balance is AED 21,034.12.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Mashreq",
+    "ref": "Mashreq salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1850000,
+    "cur": "AED",
+    "tail": "2290",
+    "date": "2026-10-01",
+    "bal": 2103412
+   }
+  },
+  {
+   "id": "HF-AE-CAREEMPAY-OUT-4",
+   "market": "AE",
+   "language": "en",
+   "channel": "push",
+   "sender": "Careem Pay",
+   "ledger": "AED",
+   "body": "You sent AED 75 to Omar K.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Careem Pay",
+    "ref": "Careem Pay outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 7500,
+    "cur": "AED"
+   }
+  },
+  {
+   "id": "HF-AE-ADCB-ATM-5",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ADCB",
+   "ledger": "AED",
+   "body": "Cash withdrawal of AED 500.00 from card ending 6612 at ATM ADCB MARINA MALL on 07/10/2026. Available balance AED 2,114.90",
+   "source": {
+    "kind": "public-format",
+    "bank": "ADCB",
+    "ref": "ADCB ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 50000,
+    "cur": "AED",
+    "tail": "6612",
+    "date": "2026-10-07",
+    "bal": 211490
+   }
+  },
+  {
+   "id": "HF-AE-EMIRATESNB-OTP-6",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "EmiratesNBD",
+   "ledger": "AED",
+   "body": "Do not share. 739204 is your OTP for AED 1,299.00 purchase at NOON.COM with card ending 3381. Valid for 3 minutes.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Emirates NBD",
+    "ref": "Emirates NBD OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-AE-ADCB-SCAM-7",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "AD-BANKALRT",
+   "ledger": "AED",
+   "body": "Dear customer your account has been debited AED 3,500.00. If this was not you call +971 52 000 1234 immediately to block the transaction.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "ADCB",
+    "ref": "Widely reported ADCB-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-AE-LIV-PROMO-8",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Liv",
+   "ledger": "AED",
+   "body": "Good news! You are pre-approved for a personal loan of up to AED 250,000 at 5.99%. Apply in the app today.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Liv",
+    "ref": "Liv loan/limit offer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "HF-SA-ALRAJHIBAN-POS-9",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "AlRajhiBank",
+   "ledger": "SAR",
+   "body": "شراء عبر نقاط البيع\nبطاقة: مدى *4471\nمبلغ: 87.50 ريال\nلدى: هايبر بنده\nفي: 2026-10-04 19:12",
+   "source": {
+    "kind": "public-format",
+    "bank": "Al Rajhi Bank",
+    "ref": "Al Rajhi Bank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 8750,
+    "cur": "SAR",
+    "merchant": "هايبر بنده",
+    "tail": "4471",
+    "date": "2026-10-04"
+   }
+  },
+  {
+   "id": "HF-SA-STCPAY-IN-10",
+   "market": "SA",
+   "language": "ar",
+   "channel": "push",
+   "sender": "STC Pay",
+   "ledger": "SAR",
+   "body": "تم استلام حوالة بمبلغ 300 ريال من محمد العتيبي",
+   "source": {
+    "kind": "public-format",
+    "bank": "STC Pay",
+    "ref": "STC Pay incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 30000,
+    "cur": "SAR"
+   }
+  },
+  {
+   "id": "HF-SA-SNB-OUT-11",
+   "market": "SA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "SNB",
+   "ledger": "SAR",
+   "body": "Transfer out: SAR 1,250.00 from acc **9013 to Fahad S., Ref 88231. Balance: SAR 6,710.40",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNB",
+    "ref": "SNB outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 125000,
+    "cur": "SAR",
+    "tail": "9013",
+    "bal": 671040
+   }
+  },
+  {
+   "id": "HF-SA-RIYADBANK-SAL-12",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "RiyadBank",
+   "ledger": "SAR",
+   "body": "إيداع راتب: 12,400.00 ر.س في حسابك ***5520 بتاريخ 01/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Riyad Bank",
+    "ref": "Riyad Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1240000,
+    "cur": "SAR",
+    "tail": "5520",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-SA-SNB-BILL-13",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "SNB",
+   "ledger": "SAR",
+   "body": "سداد فاتورة: الشركة السعودية للكهرباء مبلغ 342.18 ريال من حساب ***9013",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNB",
+    "ref": "SNB bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 34218,
+    "cur": "SAR",
+    "merchant": "الكهرباء",
+    "tail": "9013"
+   }
+  },
+  {
+   "id": "HF-SA-ALRAJHIBAN-DECL-14",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "AlRajhiBank",
+   "ledger": "SAR",
+   "body": "عملية مرفوضة: رصيد غير كاف. مبلغ 2,100.00 ريال لدى EXTRA بطاقة *4471",
+   "source": {
+    "kind": "public-format",
+    "bank": "Al Rajhi Bank",
+    "ref": "Al Rajhi Bank declined payment sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-SA-SNB-OTP-15",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "SNB",
+   "ledger": "SAR",
+   "body": "رمز التحقق 5521 لعملية شراء بمبلغ 450 ريال من AMAZON.SA. لا تشاركه مع أحد",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNB",
+    "ref": "SNB OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-KW-NBK-POS-16",
+   "market": "KW",
+   "language": "en",
+   "channel": "sms",
+   "sender": "NBK",
+   "ledger": "KWD",
+   "body": "NBK: Card xx0874 used for KWD 12.750 at SULTAN CENTER on 02/10/2026 18:44. Available balance KWD 1,034.220",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBK",
+    "ref": "NBK card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12750,
+    "cur": "KWD",
+    "merchant": "SULTAN CENTER",
+    "tail": "0874",
+    "date": "2026-10-02",
+    "bal": 1034220
+   }
+  },
+  {
+   "id": "HF-KW-KFH-IN-17",
+   "market": "KW",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "KFH",
+   "ledger": "KWD",
+   "body": "تم إيداع 450.000 د.ك في حسابك رقم ****3307 - تحويل من أحمد",
+   "source": {
+    "kind": "public-format",
+    "bank": "KFH",
+    "ref": "KFH incoming transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 450000,
+    "cur": "KWD",
+    "tail": "3307"
+   }
+  },
+  {
+   "id": "HF-KW-BOUBYAN-ATM-18",
+   "market": "KW",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Boubyan",
+   "ledger": "KWD",
+   "body": "Withdrawal KWD 40.000 ATM Boubyan Salmiya Card ***2219",
+   "source": {
+    "kind": "public-format",
+    "bank": "Boubyan",
+    "ref": "Boubyan ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 40000,
+    "cur": "KWD",
+    "tail": "2219"
+   }
+  },
+  {
+   "id": "HF-KW-GULFBANK-SAL-19",
+   "market": "KW",
+   "language": "en",
+   "channel": "sms",
+   "sender": "GulfBank",
+   "ledger": "KWD",
+   "body": "Salary credited KD 1,150.000 A/C ...4410 on 01-10-2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Gulf Bank",
+    "ref": "Gulf Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1150000,
+    "cur": "KWD",
+    "tail": "4410",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-KW-NBK-STMT-20",
+   "market": "KW",
+   "language": "en",
+   "channel": "sms",
+   "sender": "NBK",
+   "ledger": "KWD",
+   "body": "Your credit card statement is ready. Total due KWD 312.450, minimum due KWD 15.623 by 20/10/2026.",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBK",
+    "ref": "NBK statement / due notice sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "statement"
+   }
+  },
+  {
+   "id": "HF-QA-QNB-POS-21",
+   "market": "QA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "QNB",
+   "ledger": "QAR",
+   "body": "QNB: Your Debit Card ending 5590 was used for QAR 63.00 at TALABAT on 06/10/2026. Avl bal QAR 4,220.75",
+   "source": {
+    "kind": "public-format",
+    "bank": "QNB",
+    "ref": "QNB card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 6300,
+    "cur": "QAR",
+    "merchant": "TALABAT",
+    "tail": "5590",
+    "date": "2026-10-06",
+    "bal": 422075
+   }
+  },
+  {
+   "id": "HF-QA-CBQ-ATM-22",
+   "market": "QA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "CBQ",
+   "ledger": "QAR",
+   "body": "تم سحب نقدي 1,000.00 ر.ق من البطاقة رقم ****8831",
+   "source": {
+    "kind": "public-format",
+    "bank": "CBQ",
+    "ref": "CBQ ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 100000,
+    "cur": "QAR",
+    "tail": "8831"
+   }
+  },
+  {
+   "id": "HF-QA-OOREDOOMON-IN-23",
+   "market": "QA",
+   "language": "en",
+   "channel": "push",
+   "sender": "Ooredoo Money",
+   "ledger": "QAR",
+   "body": "Received QAR 250.00 from Ali M.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Ooredoo Money",
+    "ref": "Ooredoo Money incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 25000,
+    "cur": "QAR"
+   }
+  },
+  {
+   "id": "HF-QA-DUKHANBANK-REF-24",
+   "market": "QA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Dukhan Bank",
+   "ledger": "QAR",
+   "body": "Refund of QAR 129.50 from IKEA DOHA credited to card ***5590",
+   "source": {
+    "kind": "public-format",
+    "bank": "Dukhan Bank",
+    "ref": "Dukhan Bank refund credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "refund",
+    "dir": "credit",
+    "amt": 12950,
+    "cur": "QAR",
+    "merchant": "IKEA",
+    "tail": "5590"
+   }
+  },
+  {
+   "id": "HF-QA-QNB-PEND-25",
+   "market": "QA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "QNB",
+   "ledger": "QAR",
+   "body": "Your transfer of QAR 3,000.00 to account ending 1123 is being processed and will be completed within 24 hours.",
+   "source": {
+    "kind": "public-format",
+    "bank": "QNB",
+    "ref": "QNB pending transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "pending"
+   }
+  },
+  {
+   "id": "HF-BH-BBK-POS-26",
+   "market": "BH",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BBK",
+   "ledger": "BHD",
+   "body": "BBK: Purchase BHD 8.400 at JAWAD CAFE card ending 1207 on 04/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBK",
+    "ref": "BBK card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 8400,
+    "cur": "BHD",
+    "merchant": "JAWAD",
+    "tail": "1207",
+    "date": "2026-10-04"
+   }
+  },
+  {
+   "id": "HF-BH-BENEFITPAY-IN-27",
+   "market": "BH",
+   "language": "en",
+   "channel": "push",
+   "sender": "BenefitPay",
+   "ledger": "BHD",
+   "body": "You have received BD 25.000 from Hassan Y. via BenefitPay",
+   "source": {
+    "kind": "public-format",
+    "bank": "BenefitPay",
+    "ref": "BenefitPay incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 25000,
+    "cur": "BHD"
+   }
+  },
+  {
+   "id": "HF-BH-NBB-SAL-28",
+   "market": "BH",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "NBB",
+   "ledger": "BHD",
+   "body": "تم إيداع الراتب بمبلغ 980.500 د.ب في حسابك ****6631",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBB",
+    "ref": "NBB salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 980500,
+    "cur": "BHD",
+    "tail": "6631"
+   }
+  },
+  {
+   "id": "HF-BH-BENEFITPAY-REQ-29",
+   "market": "BH",
+   "language": "en",
+   "channel": "push",
+   "sender": "BenefitPay",
+   "ledger": "BHD",
+   "body": "Sara A. requested BD 12.500 from you on BenefitPay. Tap to pay or decline.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BenefitPay",
+    "ref": "BenefitPay payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-OM-BANKMUSCAT-POS-30",
+   "market": "OM",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BankMuscat",
+   "ledger": "OMR",
+   "body": "Your a/c xxxx4402 is debited OMR 15.300 for POS purchase at LULU HYPERMARKET on 05-10-2026. Bal OMR 612.880",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bank Muscat",
+    "ref": "Bank Muscat card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 15300,
+    "cur": "OMR",
+    "merchant": "LULU",
+    "tail": "4402",
+    "date": "2026-10-05",
+    "bal": 612880
+   }
+  },
+  {
+   "id": "HF-OM-SOHARINTER-OUT-31",
+   "market": "OM",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "SoharIntl",
+   "ledger": "OMR",
+   "body": "تم تحويل مبلغ 200.000 ر.ع من حسابك إلى سالم البلوشي",
+   "source": {
+    "kind": "public-format",
+    "bank": "Sohar International",
+    "ref": "Sohar International outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 200000,
+    "cur": "OMR"
+   }
+  },
+  {
+   "id": "HF-OM-NBO-ATM-32",
+   "market": "OM",
+   "language": "en",
+   "channel": "sms",
+   "sender": "NBO",
+   "ledger": "OMR",
+   "body": "ATM withdrawal of RO 60.000 from a/c ****4402 at NBO Qurum",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBO",
+    "ref": "NBO ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 60000,
+    "cur": "OMR",
+    "tail": "4402"
+   }
+  },
+  {
+   "id": "HF-OM-BANKMUSCAT-FUT-33",
+   "market": "OM",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BankMuscat",
+   "ledger": "OMR",
+   "body": "Your standing instruction of OMR 120.000 to Omantel will be executed on 15/10/2026.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bank Muscat",
+    "ref": "Bank Muscat upcoming debit reminder sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-JO-ARABBANK-POS-34",
+   "market": "JO",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ArabBank",
+   "ledger": "JOD",
+   "body": "Arab Bank: A purchase of JOD 23.450 was made using your card ending 7716 at CARREFOUR CITY MALL. Available balance JOD 487.115",
+   "source": {
+    "kind": "public-format",
+    "bank": "Arab Bank",
+    "ref": "Arab Bank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 23450,
+    "cur": "JOD",
+    "merchant": "CARREFOUR",
+    "tail": "7716",
+    "bal": 487115
+   }
+  },
+  {
+   "id": "HF-JO-CLIQ-IN-35",
+   "market": "JO",
+   "language": "ar",
+   "channel": "push",
+   "sender": "CliQ",
+   "ledger": "JOD",
+   "body": "تم استلام حوالة كليك بقيمة 35.000 دينار من خالد",
+   "source": {
+    "kind": "public-format",
+    "bank": "CliQ",
+    "ref": "CliQ incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 35000,
+    "cur": "JOD"
+   }
+  },
+  {
+   "id": "HF-JO-HOUSINGBAN-SAL-36",
+   "market": "JO",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "HBTF",
+   "ledger": "JOD",
+   "body": "تم إيداع راتب بقيمة 650.000 د.أ في حسابك رقم ***3091",
+   "source": {
+    "kind": "public-format",
+    "bank": "Housing Bank",
+    "ref": "Housing Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 650000,
+    "cur": "JOD",
+    "tail": "3091"
+   }
+  },
+  {
+   "id": "HF-JO-ZAINCASH-BILL-37",
+   "market": "JO",
+   "language": "ar",
+   "channel": "push",
+   "sender": "Zain Cash",
+   "ledger": "JOD",
+   "body": "تم دفع فاتورة أورانج بمبلغ 18.500 دينار بنجاح",
+   "source": {
+    "kind": "public-format",
+    "bank": "Zain Cash",
+    "ref": "Zain Cash bill / direct debit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 18500,
+    "cur": "JOD",
+    "merchant": "أورانج"
+   }
+  },
+  {
+   "id": "HF-JO-ARABBANK-SCAM-38",
+   "market": "JO",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "ArabBank-Info",
+   "ledger": "JOD",
+   "body": "تم خصم 250 دينار من حسابك، إذا لم تقم بهذه العملية اضغط على الرابط arabbank-jo-verify.com لإلغائها",
+   "source": {
+    "kind": "scam-public",
+    "bank": "Arab Bank",
+    "ref": "Widely reported Arab Bank-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-EG-CIB-POS-39",
+   "market": "EG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "CIB",
+   "ledger": "EGP",
+   "body": "Your CIB card ending 2245 was charged EGP 1,240.00 at B.TECH on 03/10/2026.",
+   "source": {
+    "kind": "public-format",
+    "bank": "CIB",
+    "ref": "CIB card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 124000,
+    "cur": "EGP",
+    "merchant": "B.TECH",
+    "tail": "2245",
+    "date": "2026-10-03"
+   }
+  },
+  {
+   "id": "HF-EG-NBE-ATM-40",
+   "market": "EG",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "NBE",
+   "ledger": "EGP",
+   "body": "تم خصم مبلغ 2,000.00 جنيه من حسابك رقم ***5512 عن طريق ماكينة الصراف الآلي",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBE",
+    "ref": "NBE ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 200000,
+    "cur": "EGP",
+    "tail": "5512"
+   }
+  },
+  {
+   "id": "HF-EG-INSTAPAY-IN-41",
+   "market": "EG",
+   "language": "ar",
+   "channel": "push",
+   "sender": "InstaPay",
+   "ledger": "EGP",
+   "body": "تم استلام 750 ج.م من أحمد محمود عبر InstaPay",
+   "source": {
+    "kind": "public-format",
+    "bank": "InstaPay",
+    "ref": "InstaPay incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 75000,
+    "cur": "EGP"
+   }
+  },
+  {
+   "id": "HF-EG-VODAFONECA-OUT-42",
+   "market": "EG",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "VF-Cash",
+   "ledger": "EGP",
+   "body": "تم تحويل 150 جنيه لرقم 010****4421. رصيدك الحالي 312.50 جنيه",
+   "source": {
+    "kind": "public-format",
+    "bank": "Vodafone Cash",
+    "ref": "Vodafone Cash outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 15000,
+    "cur": "EGP",
+    "bal": 31250
+   }
+  },
+  {
+   "id": "HF-EG-BANQUEMISR-SAL-43",
+   "market": "EG",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "BanqueMisr",
+   "ledger": "EGP",
+   "body": "تم إضافة مرتب بمبلغ 14,300.00 جم لحسابكم",
+   "source": {
+    "kind": "public-format",
+    "bank": "Banque Misr",
+    "ref": "Banque Misr salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1430000,
+    "cur": "EGP"
+   }
+  },
+  {
+   "id": "HF-EG-CIB-OTP-44",
+   "market": "EG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "CIB",
+   "ledger": "EGP",
+   "body": "Your OTP is 883120 for EGP 3,499.00 transaction at JUMIA. Valid for 5 min.",
+   "source": {
+    "kind": "public-format",
+    "bank": "CIB",
+    "ref": "CIB OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-EG-BANQUEMISR-PROMO-45",
+   "market": "EG",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "BanqueMisr",
+   "ledger": "EGP",
+   "body": "احصل على قرض شخصي حتى 500,000 جنيه بدون مصاريف إدارية. قدم الآن",
+   "source": {
+    "kind": "public-format",
+    "bank": "Banque Misr",
+    "ref": "Banque Misr loan/limit offer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "HF-GB-MONZO-POS-46",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Monzo",
+   "ledger": "GBP",
+   "body": "£12.40 at Pret A Manger",
+   "source": {
+    "kind": "public-format",
+    "bank": "Monzo",
+    "ref": "Monzo card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1240,
+    "cur": "GBP",
+    "merchant": "Pret"
+   }
+  },
+  {
+   "id": "HF-GB-STARLING-IN-47",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Starling",
+   "ledger": "GBP",
+   "body": "You received £250.00 from J SMITH",
+   "source": {
+    "kind": "public-format",
+    "bank": "Starling",
+    "ref": "Starling incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 25000,
+    "cur": "GBP"
+   }
+  },
+  {
+   "id": "HF-GB-BARCLAYS-BILL-48",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Barclays",
+   "ledger": "GBP",
+   "body": "Barclays: A payment of £64.99 to SKY UK was taken from your account ending 4021 by Direct Debit today.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Barclays",
+    "ref": "Barclays bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 6499,
+    "cur": "GBP",
+    "merchant": "SKY",
+    "tail": "4021"
+   }
+  },
+  {
+   "id": "HF-GB-HSBC-SAL-49",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HSBC",
+   "ledger": "GBP",
+   "body": "HSBC: Credit of £2,845.17 received into a/c ending 8830 from ACME LTD SALARY. Balance £3,102.55",
+   "source": {
+    "kind": "public-format",
+    "bank": "HSBC",
+    "ref": "HSBC salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 284517,
+    "cur": "GBP",
+    "tail": "8830",
+    "bal": 310255
+   }
+  },
+  {
+   "id": "HF-GB-NATIONWIDE-REF-50",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Nationwide",
+   "ledger": "GBP",
+   "body": "Refund: £18.00 from ASOS",
+   "source": {
+    "kind": "public-format",
+    "bank": "Nationwide",
+    "ref": "Nationwide refund credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "refund",
+    "dir": "credit",
+    "amt": 1800,
+    "cur": "GBP",
+    "merchant": "ASOS"
+   }
+  },
+  {
+   "id": "HF-GB-LLOYDS-ATM-51",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Lloyds",
+   "ledger": "GBP",
+   "body": "Lloyds: You withdrew £40.00 cash at 09:14 using card ending 7705.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Lloyds",
+    "ref": "Lloyds ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 4000,
+    "cur": "GBP",
+    "tail": "7705"
+   }
+  },
+  {
+   "id": "HF-GB-REVOLUT-POS-52",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Revolut",
+   "ledger": "GBP",
+   "body": "Paid €23.10 at Café Lumière",
+   "source": {
+    "kind": "public-format",
+    "bank": "Revolut",
+    "ref": "Revolut card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2310,
+    "cur": "EUR",
+    "merchant": "Lumière"
+   }
+  },
+  {
+   "id": "HF-GB-MONZO-REQ-53",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Monzo",
+   "ledger": "GBP",
+   "body": "Ellie requested £20.00 from you",
+   "source": {
+    "kind": "public-format",
+    "bank": "Monzo",
+    "ref": "Monzo payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-GB-HSBC-SCAM-54",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HSBC-ALERT",
+   "ledger": "GBP",
+   "body": "HSBC: Your account has been charged £499.99 for an Apple Pay device. If this was not you, visit hsbc-secure-check.co.uk now.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "HSBC",
+    "ref": "Widely reported HSBC-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-GB-AMEX-STMT-55",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Amex",
+   "ledger": "GBP",
+   "body": "Your statement is ready. Balance £1,204.33, minimum payment £25.00 due 22 Oct.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Amex",
+    "ref": "Amex statement / due notice push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "statement"
+   }
+  },
+  {
+   "id": "HF-GB-BARCLAYS-DECL-56",
+   "market": "GB",
+   "language": "en",
+   "channel": "push",
+   "sender": "Barclays",
+   "ledger": "GBP",
+   "body": "Your card ending 4021 was declined for £89.00 at ZARA due to insufficient funds.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Barclays",
+    "ref": "Barclays declined payment push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-DE-SPARKASSE-POS-57",
+   "market": "DE",
+   "language": "de",
+   "channel": "push",
+   "sender": "Sparkasse",
+   "ledger": "EUR",
+   "body": "Kartenzahlung: -23,45 € REWE Markt GmbH",
+   "source": {
+    "kind": "public-format",
+    "bank": "Sparkasse",
+    "ref": "Sparkasse card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2345,
+    "cur": "EUR",
+    "merchant": "REWE"
+   }
+  },
+  {
+   "id": "HF-DE-INGDEUTSCH-SAL-58",
+   "market": "DE",
+   "language": "de",
+   "channel": "push",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Gehaltseingang: 3.215,40 EUR von Muster GmbH. Neuer Kontostand: 3.890,12 EUR",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING Deutschland",
+    "ref": "ING Deutschland salary credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 321540,
+    "cur": "EUR",
+    "bal": 389012
+   }
+  },
+  {
+   "id": "HF-DE-COMMERZBAN-BILL-59",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Commerzbank",
+   "ledger": "EUR",
+   "body": "Lastschrift 49,99 EUR Telekom Deutschland GmbH von Konto ...1182",
+   "source": {
+    "kind": "public-format",
+    "bank": "Commerzbank",
+    "ref": "Commerzbank bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 4999,
+    "cur": "EUR",
+    "merchant": "Telekom",
+    "tail": "1182"
+   }
+  },
+  {
+   "id": "HF-DE-PAYPAL-OUT-60",
+   "market": "DE",
+   "language": "de",
+   "channel": "push",
+   "sender": "PayPal",
+   "ledger": "EUR",
+   "body": "Zahlung an Max Müller: 15,00 EUR. Wir haben die Zahlung von deinem PayPal-Konto gesendet.",
+   "source": {
+    "kind": "public-format",
+    "bank": "PayPal",
+    "ref": "PayPal outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 1500,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-DE-COMDIRECT-ATM-61",
+   "market": "DE",
+   "language": "de",
+   "channel": "push",
+   "sender": "comdirect",
+   "ledger": "EUR",
+   "body": "Bargeldauszahlung 200,00 EUR am 06.10.2026, Geldautomat Berliner Volksbank, Karte ****3349",
+   "source": {
+    "kind": "public-format",
+    "bank": "comdirect",
+    "ref": "comdirect ATM withdrawal push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 20000,
+    "cur": "EUR",
+    "tail": "3349",
+    "date": "2026-10-06"
+   }
+  },
+  {
+   "id": "HF-DE-WISE-IN-62",
+   "market": "DE",
+   "language": "en",
+   "channel": "push",
+   "sender": "Wise",
+   "ledger": "EUR",
+   "body": "You received 500.00 USD from ACME INC.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Wise",
+    "ref": "Wise incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 50000,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "HF-DE-POSTBANK-OTP-63",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Postbank",
+   "ledger": "EUR",
+   "body": "Ihre mTAN für die Überweisung von 1.250,00 EUR an IBAN DE89****3000 lautet: 448812",
+   "source": {
+    "kind": "public-format",
+    "bank": "Postbank",
+    "ref": "Postbank OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-DE-KLARNA-FUT-64",
+   "market": "DE",
+   "language": "de",
+   "channel": "push",
+   "sender": "Klarna",
+   "ledger": "EUR",
+   "body": "Erinnerung: Am 15.10.2026 werden 34,90 € für deine Bestellung bei Zalando eingezogen.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Klarna",
+    "ref": "Klarna upcoming debit reminder push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-FR-BNPPARIBAS-POS-65",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "BNP",
+   "ledger": "EUR",
+   "body": "BNP Paribas : paiement CB de 34,60 EUR chez MONOPRIX le 04/10/2026 avec la carte se terminant par 2210.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BNP Paribas",
+    "ref": "BNP Paribas card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 3460,
+    "cur": "EUR",
+    "merchant": "MONOPRIX",
+    "tail": "2210",
+    "date": "2026-10-04"
+   }
+  },
+  {
+   "id": "HF-FR-BOURSORAMA-IN-66",
+   "market": "FR",
+   "language": "fr",
+   "channel": "push",
+   "sender": "Boursorama",
+   "ledger": "EUR",
+   "body": "Virement reçu de 1 500,00 € de M. DURAND sur votre compte ****6608",
+   "source": {
+    "kind": "public-format",
+    "bank": "Boursorama",
+    "ref": "Boursorama incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 150000,
+    "cur": "EUR",
+    "tail": "6608"
+   }
+  },
+  {
+   "id": "HF-FR-LYDIA-IN-67",
+   "market": "FR",
+   "language": "fr",
+   "channel": "push",
+   "sender": "Lydia",
+   "ledger": "EUR",
+   "body": "Paul t'a envoyé 12,50 €",
+   "source": {
+    "kind": "public-format",
+    "bank": "Lydia",
+    "ref": "Lydia incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 1250,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-FR-CRDITAGRIC-BILL-68",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "CreditAgricole",
+   "ledger": "EUR",
+   "body": "Prélèvement de 29,99 € EDF sur votre compte le 05/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Crédit Agricole",
+    "ref": "Crédit Agricole bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 2999,
+    "cur": "EUR",
+    "merchant": "EDF",
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "id": "HF-FR-SOCITGNRAL-REF-69",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "SG",
+   "ledger": "EUR",
+   "body": "Remboursement de 45,00 EUR de FNAC.COM crédité sur votre carte ****2210",
+   "source": {
+    "kind": "public-format",
+    "bank": "Société Générale",
+    "ref": "Société Générale refund credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "refund",
+    "dir": "credit",
+    "amt": 4500,
+    "cur": "EUR",
+    "merchant": "FNAC",
+    "tail": "2210"
+   }
+  },
+  {
+   "id": "HF-FR-BNPPARIBAS-OTP-70",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "BNP",
+   "ledger": "EUR",
+   "body": "Code de validation : 671204. Paiement de 249,00 EUR chez DARTY. Ne le communiquez jamais.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BNP Paribas",
+    "ref": "BNP Paribas OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-FR-LABANQUEPO-SCAM-71",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "36063",
+   "ledger": "EUR",
+   "body": "Votre compte a été débité de 890,00 €. Si vous n'êtes pas à l'origine de cette opération, contactez le 07 00 00 00 00.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "La Banque Postale",
+    "ref": "Widely reported La Banque Postale-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-ES-BBVA-POS-72",
+   "market": "ES",
+   "language": "es",
+   "channel": "push",
+   "sender": "BBVA",
+   "ledger": "EUR",
+   "body": "Has pagado 18,75 € en MERCADONA con tu tarjeta ··4430",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBVA",
+    "ref": "BBVA card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1875,
+    "cur": "EUR",
+    "merchant": "MERCADONA",
+    "tail": "4430"
+   }
+  },
+  {
+   "id": "HF-ES-BIZUM-IN-73",
+   "market": "ES",
+   "language": "es",
+   "channel": "push",
+   "sender": "Bizum",
+   "ledger": "EUR",
+   "body": "Has recibido un Bizum de 25,00 € de Lucía García",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bizum",
+    "ref": "Bizum incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 2500,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-ES-CAIXABANK-ATM-74",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "CaixaBank",
+   "ledger": "EUR",
+   "body": "CaixaBank: Retirada de efectivo de 100,00 EUR en cajero, tarjeta *9921. Saldo disponible: 1.245,67 EUR",
+   "source": {
+    "kind": "public-format",
+    "bank": "CaixaBank",
+    "ref": "CaixaBank ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 10000,
+    "cur": "EUR",
+    "tail": "9921",
+    "bal": 124567
+   }
+  },
+  {
+   "id": "HF-ES-SANTANDER-SAL-75",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Santander",
+   "ledger": "EUR",
+   "body": "Santander: Abono de nómina 2.150,00 EUR en su cuenta ***3007 el 01/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander",
+    "ref": "Santander salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 215000,
+    "cur": "EUR",
+    "tail": "3007",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-ES-SANTANDER-BILL-76",
+   "market": "ES",
+   "language": "es",
+   "channel": "push",
+   "sender": "Santander",
+   "ledger": "EUR",
+   "body": "Se ha cargado un recibo de 62,30 € de IBERDROLA en tu cuenta ****3007",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander",
+    "ref": "Santander bill / direct debit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 6230,
+    "cur": "EUR",
+    "merchant": "IBERDROLA",
+    "tail": "3007"
+   }
+  },
+  {
+   "id": "HF-ES-BIZUM-REQ-77",
+   "market": "ES",
+   "language": "es",
+   "channel": "push",
+   "sender": "Bizum",
+   "ledger": "EUR",
+   "body": "Carlos te ha solicitado 15,00 € por Bizum. Acepta o rechaza la solicitud en tu app.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bizum",
+    "ref": "Bizum payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-ES-CAIXABANK-DECL-78",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "CaixaBank",
+   "ledger": "EUR",
+   "body": "Operación denegada: compra de 320,00 EUR en ELCORTEINGLES con tarjeta *9921. Saldo insuficiente.",
+   "source": {
+    "kind": "public-format",
+    "bank": "CaixaBank",
+    "ref": "CaixaBank declined payment sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-IT-INTESASANP-POS-79",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Intesa",
+   "ledger": "EUR",
+   "body": "Intesa Sanpaolo: pagamento di 42,80 EUR presso ESSELUNGA con carta ****5813 il 03/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Intesa Sanpaolo",
+    "ref": "Intesa Sanpaolo card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4280,
+    "cur": "EUR",
+    "merchant": "ESSELUNGA",
+    "tail": "5813",
+    "date": "2026-10-03"
+   }
+  },
+  {
+   "id": "HF-IT-SATISPAY-IN-80",
+   "market": "IT",
+   "language": "it",
+   "channel": "push",
+   "sender": "Satispay",
+   "ledger": "EUR",
+   "body": "Hai ricevuto 10,00 € da Marco R.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Satispay",
+    "ref": "Satispay incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 1000,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-IT-UNICREDIT-ATM-81",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "UniCredit",
+   "ledger": "EUR",
+   "body": "Prelievo di 250,00 EUR da ATM con carta *7024. Saldo disponibile 1.902,33 EUR",
+   "source": {
+    "kind": "public-format",
+    "bank": "UniCredit",
+    "ref": "UniCredit ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 25000,
+    "cur": "EUR",
+    "tail": "7024",
+    "bal": 190233
+   }
+  },
+  {
+   "id": "HF-IT-FINECO-SAL-82",
+   "market": "IT",
+   "language": "it",
+   "channel": "push",
+   "sender": "Fineco",
+   "ledger": "EUR",
+   "body": "Accredito stipendio di 1.980,00 € sul conto ***4418",
+   "source": {
+    "kind": "public-format",
+    "bank": "Fineco",
+    "ref": "Fineco salary credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 198000,
+    "cur": "EUR",
+    "tail": "4418"
+   }
+  },
+  {
+   "id": "HF-IT-FINECO-OUT-83",
+   "market": "IT",
+   "language": "it",
+   "channel": "push",
+   "sender": "Fineco",
+   "ledger": "EUR",
+   "body": "Bonifico di 300,00 EUR a favore di Giulia Bianchi eseguito dal conto ***4418",
+   "source": {
+    "kind": "public-format",
+    "bank": "Fineco",
+    "ref": "Fineco outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 30000,
+    "cur": "EUR",
+    "tail": "4418"
+   }
+  },
+  {
+   "id": "HF-IT-INTESASANP-OTP-84",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Intesa",
+   "ledger": "EUR",
+   "body": "Il codice per autorizzare il pagamento di 89,90 EUR su AMAZON.IT è 230981. Non comunicarlo a nessuno.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Intesa Sanpaolo",
+    "ref": "Intesa Sanpaolo OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-IT-POSTEITALI-SCAM-85",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "INFO-BANCA",
+   "ledger": "EUR",
+   "body": "Gentile cliente, sono stati addebitati 1.500,00 € sul suo conto. Se non riconosce l'operazione chiami subito il 351 000 0000.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "Poste Italiane",
+    "ref": "Widely reported Poste Italiane-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-NL-ING-POS-86",
+   "market": "NL",
+   "language": "nl",
+   "channel": "push",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Je hebt € 7,85 betaald bij Albert Heijn",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING",
+    "ref": "ING card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 785,
+    "cur": "EUR",
+    "merchant": "Albert Heijn"
+   }
+  },
+  {
+   "id": "HF-NL-TIKKIE-IN-87",
+   "market": "NL",
+   "language": "nl",
+   "channel": "push",
+   "sender": "Tikkie",
+   "ledger": "EUR",
+   "body": "Sanne heeft je Tikkie van € 14,50 betaald",
+   "source": {
+    "kind": "public-format",
+    "bank": "Tikkie",
+    "ref": "Tikkie incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 1450,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-NL-RABOBANK-SAL-88",
+   "market": "NL",
+   "language": "nl",
+   "channel": "push",
+   "sender": "Rabobank",
+   "ledger": "EUR",
+   "body": "Bijschrijving € 2.640,00 van Werkgever BV - Salaris september. Saldo € 2.981,40",
+   "source": {
+    "kind": "public-format",
+    "bank": "Rabobank",
+    "ref": "Rabobank salary credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 264000,
+    "cur": "EUR",
+    "bal": 298140
+   }
+  },
+  {
+   "id": "HF-NL-ABNAMRO-BILL-89",
+   "market": "NL",
+   "language": "nl",
+   "channel": "push",
+   "sender": "ABN AMRO",
+   "ledger": "EUR",
+   "body": "Incasso € 112,40 door Ziggo B.V. van rekening ...6710",
+   "source": {
+    "kind": "public-format",
+    "bank": "ABN AMRO",
+    "ref": "ABN AMRO bill / direct debit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 11240,
+    "cur": "EUR",
+    "merchant": "Ziggo",
+    "tail": "6710"
+   }
+  },
+  {
+   "id": "HF-NL-TIKKIE-REQ-90",
+   "market": "NL",
+   "language": "nl",
+   "channel": "push",
+   "sender": "Tikkie",
+   "ledger": "EUR",
+   "body": "Daan stuurt je een Tikkie van € 22,00 voor 'pizza'. Tik om te betalen.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Tikkie",
+    "ref": "Tikkie payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-NL-BUNQ-FUT-91",
+   "market": "NL",
+   "language": "nl",
+   "channel": "push",
+   "sender": "bunq",
+   "ledger": "EUR",
+   "body": "Op 10 oktober schrijven we € 35,00 af voor je sportschoolabonnement.",
+   "source": {
+    "kind": "public-format",
+    "bank": "bunq",
+    "ref": "bunq upcoming debit reminder push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-PL-PKOBP-POS-92",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "PKO BP",
+   "ledger": "PLN",
+   "body": "PKO BP: Transakcja kartą *3318 na kwotę 56,20 PLN w BIEDRONKA 1234 WARSZAWA. Dostępne środki: 2 104,55 PLN",
+   "source": {
+    "kind": "public-format",
+    "bank": "PKO BP",
+    "ref": "PKO BP card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 5620,
+    "cur": "PLN",
+    "merchant": "BIEDRONKA",
+    "tail": "3318",
+    "bal": 210455
+   }
+  },
+  {
+   "id": "HF-PL-BLIK-IN-93",
+   "market": "PL",
+   "language": "pl",
+   "channel": "push",
+   "sender": "BLIK",
+   "ledger": "PLN",
+   "body": "Otrzymałeś przelew na telefon BLIK 120,00 zł od Anna K.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BLIK",
+    "ref": "BLIK incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 12000,
+    "cur": "PLN"
+   }
+  },
+  {
+   "id": "HF-PL-MBANK-ATM-94",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "mBank",
+   "ledger": "PLN",
+   "body": "mBank: Wypłata z bankomatu 300,00 PLN, karta ...4467, 05.10.2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "mBank",
+    "ref": "mBank ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 30000,
+    "cur": "PLN",
+    "tail": "4467",
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "id": "HF-PL-PEKAO-SAL-95",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Pekao",
+   "ledger": "PLN",
+   "body": "Wpływ wynagrodzenia 6 850,00 PLN na rachunek ...2290 od FIRMA SP. Z O.O.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Pekao",
+    "ref": "Pekao salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 685000,
+    "cur": "PLN",
+    "tail": "2290"
+   }
+  },
+  {
+   "id": "HF-PL-SANTANDERB-OTP-96",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Santander",
+   "ledger": "PLN",
+   "body": "Kod SMS: 41 82 93. Płatność 799,00 PLN w X-KOM. Nie podawaj nikomu tego kodu.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander Bank Polska",
+    "ref": "Santander Bank Polska OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-PT-MBWAY-IN-97",
+   "market": "PT",
+   "language": "pt",
+   "channel": "push",
+   "sender": "MB WAY",
+   "ledger": "EUR",
+   "body": "Recebeu 20,00 € de João Silva via MB WAY",
+   "source": {
+    "kind": "public-format",
+    "bank": "MB WAY",
+    "ref": "MB WAY incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 2000,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-PT-CGD-POS-98",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "CGD",
+   "ledger": "EUR",
+   "body": "CGD: Compra de 31,47 EUR em PINGO DOCE com o cartão ****6605 em 06-10-2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "CGD",
+    "ref": "CGD card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 3147,
+    "cur": "EUR",
+    "merchant": "PINGO DOCE",
+    "tail": "6605",
+    "date": "2026-10-06"
+   }
+  },
+  {
+   "id": "HF-PT-MILLENNIUM-ATM-99",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Millennium",
+   "ledger": "EUR",
+   "body": "Levantamento de 60,00 EUR no Multibanco com cartão terminado em 6605. Saldo disponível: 842,10 EUR",
+   "source": {
+    "kind": "public-format",
+    "bank": "Millennium bcp",
+    "ref": "Millennium bcp ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 6000,
+    "cur": "EUR",
+    "tail": "6605",
+    "bal": 84210
+   }
+  },
+  {
+   "id": "HF-PT-NOVOBANCO-SAL-100",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "NovoBanco",
+   "ledger": "EUR",
+   "body": "Crédito de vencimento 1.420,00 EUR na conta ***8812",
+   "source": {
+    "kind": "public-format",
+    "bank": "Novo Banco",
+    "ref": "Novo Banco salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 142000,
+    "cur": "EUR",
+    "tail": "8812"
+   }
+  },
+  {
+   "id": "HF-PT-MEO-FUT-101",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "MEO",
+   "ledger": "EUR",
+   "body": "Aviso: o débito direto de 45,90 EUR referente à sua fatura será efetuado em 09/10/2026.",
+   "source": {
+    "kind": "public-format",
+    "bank": "MEO",
+    "ref": "MEO upcoming debit reminder sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-GR-EUROBANK-POS-102",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Eurobank",
+   "ledger": "EUR",
+   "body": "Eurobank: Αγορά 24,90€ στο ΣΚΛΑΒΕΝΙΤΗΣ με κάρτα ****1150 στις 04/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Eurobank",
+    "ref": "Eurobank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2490,
+    "cur": "EUR",
+    "merchant": "ΣΚΛΑΒΕΝΙΤΗΣ",
+    "tail": "1150",
+    "date": "2026-10-04"
+   }
+  },
+  {
+   "id": "HF-GR-PIRAEUSBAN-SAL-103",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Piraeus",
+   "ledger": "EUR",
+   "body": "Πίστωση μισθοδοσίας 1.150,00 EUR στον λογαριασμό ****7203",
+   "source": {
+    "kind": "public-format",
+    "bank": "Piraeus Bank",
+    "ref": "Piraeus Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 115000,
+    "cur": "EUR",
+    "tail": "7203"
+   }
+  },
+  {
+   "id": "HF-GR-ALPHABANK-IN-104",
+   "market": "GR",
+   "language": "el",
+   "channel": "push",
+   "sender": "Alpha Bank",
+   "ledger": "EUR",
+   "body": "Λάβατε 40,00 € από ΚΩΝΣΤΑΝΤΙΝΟΣ Π. μέσω IRIS",
+   "source": {
+    "kind": "public-format",
+    "bank": "Alpha Bank",
+    "ref": "Alpha Bank incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 4000,
+    "cur": "EUR"
+   }
+  },
+  {
+   "id": "HF-GR-NBG-ATM-105",
+   "market": "GR",
+   "language": "en",
+   "channel": "sms",
+   "sender": "NBG",
+   "ledger": "EUR",
+   "body": "NBG: ATM withdrawal EUR 100.00 card ending 9036 on 07/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBG",
+    "ref": "NBG ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 10000,
+    "cur": "EUR",
+    "tail": "9036",
+    "date": "2026-10-07"
+   }
+  },
+  {
+   "id": "HF-GR-EUROBANK-OTP-106",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Eurobank",
+   "ledger": "EUR",
+   "body": "Κωδικός OTP: 663014 για συναλλαγή 129,00 EUR στο SKROUTZ. Μην τον γνωστοποιήσετε.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Eurobank",
+    "ref": "Eurobank OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-TR-GARANTIBBV-POS-107",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "GARANTI BBVA",
+   "ledger": "TRY",
+   "body": "Garanti BBVA: 4512 ile biten kartinizla 03.10.2026 tarihinde MIGROS'tan 845,60 TL harcama yapildi.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Garanti BBVA",
+    "ref": "Garanti BBVA card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 84560,
+    "cur": "TRY",
+    "merchant": "MIGROS",
+    "tail": "4512",
+    "date": "2026-10-03"
+   }
+  },
+  {
+   "id": "HF-TR-BANKASI-SAL-108",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "ISBANK",
+   "ledger": "TRY",
+   "body": "Hesabiniza 12.500,00 TL maas odemesi yatirilmistir.",
+   "source": {
+    "kind": "public-format",
+    "bank": "İş Bankası",
+    "ref": "İş Bankası salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1250000,
+    "cur": "TRY"
+   }
+  },
+  {
+   "id": "HF-TR-AKBANK-IN-109",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "AKBANK",
+   "ledger": "TRY",
+   "body": "Akbank: AYSE YILMAZ tarafindan hesabiniza 1.750,00 TL FAST ile gonderildi.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Akbank",
+    "ref": "Akbank incoming transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 175000,
+    "cur": "TRY"
+   }
+  },
+  {
+   "id": "HF-TR-PAPARA-OUT-110",
+   "market": "TR",
+   "language": "tr",
+   "channel": "push",
+   "sender": "Papara",
+   "ledger": "TRY",
+   "body": "Papara hesabından 250,00 ₺ gönderildi: Mehmet D.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Papara",
+    "ref": "Papara outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 25000,
+    "cur": "TRY"
+   }
+  },
+  {
+   "id": "HF-TR-ZIRAATBANK-ATM-111",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "ZIRAAT",
+   "ledger": "TRY",
+   "body": "Ziraat: ATM'den 2.000,00 TL para cekme islemi yapildi. Kullanilabilir bakiye: 6.410,25 TL",
+   "source": {
+    "kind": "public-format",
+    "bank": "Ziraat Bankası",
+    "ref": "Ziraat Bankası ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 200000,
+    "cur": "TRY",
+    "bal": 641025
+   }
+  },
+  {
+   "id": "HF-TR-YAPIKREDI-STMT-112",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "YAPIKREDI",
+   "ledger": "TRY",
+   "body": "Kredi karti ekstreniz kesildi. Donem borcu: 8.430,50 TL, asgari odeme: 3.372,20 TL, son odeme tarihi 14.10.2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Yapı Kredi",
+    "ref": "Yapı Kredi statement / due notice sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "statement"
+   }
+  },
+  {
+   "id": "HF-TR-GARANTIBBV-DECL-113",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "GARANTI BBVA",
+   "ledger": "TRY",
+   "body": "4512 ile biten kartinizla 1.299,00 TL tutarindaki islem yetersiz bakiye nedeniyle gerceklestirilemedi.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Garanti BBVA",
+    "ref": "Garanti BBVA declined payment sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-US-CHASE-POS-114",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Chase",
+   "ledger": "USD",
+   "body": "Chase: You made a $42.17 transaction with TARGET T-1234 on your card ending 8842",
+   "source": {
+    "kind": "public-format",
+    "bank": "Chase",
+    "ref": "Chase card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4217,
+    "cur": "USD",
+    "merchant": "TARGET",
+    "tail": "8842"
+   }
+  },
+  {
+   "id": "HF-US-VENMO-IN-115",
+   "market": "US",
+   "language": "en",
+   "channel": "push",
+   "sender": "Venmo",
+   "ledger": "USD",
+   "body": "Jordan L. paid you $35.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Venmo",
+    "ref": "Venmo incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 3500,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "HF-US-BANKOFAMER-SAL-116",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BofA",
+   "ledger": "USD",
+   "body": "BofA: Direct deposit of $2,418.66 posted to checking ending 3109. Balance: $3,027.44",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bank of America",
+    "ref": "Bank of America salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 241866,
+    "cur": "USD",
+    "tail": "3109",
+    "bal": 302744
+   }
+  },
+  {
+   "id": "HF-US-CASHAPP-OUT-117",
+   "market": "US",
+   "language": "en",
+   "channel": "push",
+   "sender": "Cash App",
+   "ledger": "USD",
+   "body": "You sent $60 to $mike-t",
+   "source": {
+    "kind": "public-format",
+    "bank": "Cash App",
+    "ref": "Cash App outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 6000,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "HF-US-WELLSFARGO-ATM-118",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "WellsFargo",
+   "ledger": "USD",
+   "body": "Wells Fargo: ATM withdrawal of $200.00 from acct ending 5521 on 10/06/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Wells Fargo",
+    "ref": "Wells Fargo ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 20000,
+    "cur": "USD",
+    "tail": "5521",
+    "date": "2026-10-06"
+   }
+  },
+  {
+   "id": "HF-US-CAPITALONE-REF-119",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "CapitalOne",
+   "ledger": "USD",
+   "body": "Capital One: A refund of $27.99 from BEST BUY was credited to your card ending 6064",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capital One",
+    "ref": "Capital One refund credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "refund",
+    "dir": "credit",
+    "amt": 2799,
+    "cur": "USD",
+    "merchant": "BEST BUY",
+    "tail": "6064"
+   }
+  },
+  {
+   "id": "HF-US-ZELLE-REQ-120",
+   "market": "US",
+   "language": "en",
+   "channel": "push",
+   "sender": "Zelle",
+   "ledger": "USD",
+   "body": "Taylor requested $45.00 from you with Zelle.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Zelle",
+    "ref": "Zelle payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-US-WELLSFARGO-SCAM-121",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "WF-ALERT",
+   "ledger": "USD",
+   "body": "Wells Fargo alert: a charge of $750.00 at WALMART was attempted. If not you, call 1-800-555-0199 to secure your account.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "Wells Fargo",
+    "ref": "Widely reported Wells Fargo-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-US-AMEX-STMT-122",
+   "market": "US",
+   "language": "en",
+   "channel": "push",
+   "sender": "Amex",
+   "ledger": "USD",
+   "body": "Your statement balance of $1,882.40 is due on Oct 21. Minimum payment due: $40.00.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Amex",
+    "ref": "Amex statement / due notice push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "statement"
+   }
+  },
+  {
+   "id": "HF-US-CHASE-FUT-123",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Chase",
+   "ledger": "USD",
+   "body": "Chase: Your payment of $129.00 to COMCAST is scheduled for 10/15/2026.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Chase",
+    "ref": "Chase upcoming debit reminder sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-CA-RBC-POS-124",
+   "market": "CA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "RBC",
+   "ledger": "CAD",
+   "body": "RBC: Purchase of $57.32 at METRO #212 on card ending 4417",
+   "source": {
+    "kind": "public-format",
+    "bank": "RBC",
+    "ref": "RBC card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 5732,
+    "cur": "CAD",
+    "merchant": "METRO",
+    "tail": "4417"
+   }
+  },
+  {
+   "id": "HF-CA-INTERAC-IN-125",
+   "market": "CA",
+   "language": "en",
+   "channel": "push",
+   "sender": "Interac",
+   "ledger": "CAD",
+   "body": "INTERAC e-Transfer: SAM BROWN sent you $150.00 (CAD) and the money has been automatically deposited into your account.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Interac",
+    "ref": "Interac incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 15000,
+    "cur": "CAD"
+   }
+  },
+  {
+   "id": "HF-CA-TD-BILL-126",
+   "market": "CA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "TD",
+   "ledger": "CAD",
+   "body": "TD Alert: A pre-authorized debit of $89.50 to ROGERS was made from your account ending 0921",
+   "source": {
+    "kind": "public-format",
+    "bank": "TD",
+    "ref": "TD bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 8950,
+    "cur": "CAD",
+    "merchant": "ROGERS",
+    "tail": "0921"
+   }
+  },
+  {
+   "id": "HF-CA-DESJARDINS-SAL-127",
+   "market": "CA",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "Desjardins",
+   "ledger": "CAD",
+   "body": "Desjardins : Dépôt de paie de 2 140,85 $ dans votre compte ***5530",
+   "source": {
+    "kind": "public-format",
+    "bank": "Desjardins",
+    "ref": "Desjardins salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 214085,
+    "cur": "CAD",
+    "tail": "5530"
+   }
+  },
+  {
+   "id": "HF-CA-INTERAC-REQ-128",
+   "market": "CA",
+   "language": "en",
+   "channel": "push",
+   "sender": "Interac",
+   "ledger": "CAD",
+   "body": "INTERAC e-Transfer: Priya has requested $30.00 from you.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Interac",
+    "ref": "Interac payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-AU-COMMBANK-POS-129",
+   "market": "AU",
+   "language": "en",
+   "channel": "push",
+   "sender": "CommBank",
+   "ledger": "AUD",
+   "body": "You spent $18.50 at Woolworths Metro",
+   "source": {
+    "kind": "public-format",
+    "bank": "CommBank",
+    "ref": "CommBank card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1850,
+    "cur": "AUD",
+    "merchant": "Woolworths"
+   }
+  },
+  {
+   "id": "HF-AU-WESTPAC-IN-130",
+   "market": "AU",
+   "language": "en",
+   "channel": "push",
+   "sender": "Westpac",
+   "ledger": "AUD",
+   "body": "You've received $420.00 from A NGUYEN via PayID",
+   "source": {
+    "kind": "public-format",
+    "bank": "Westpac",
+    "ref": "Westpac incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 42000,
+    "cur": "AUD"
+   }
+  },
+  {
+   "id": "HF-AU-NAB-SAL-131",
+   "market": "AU",
+   "language": "en",
+   "channel": "sms",
+   "sender": "NAB",
+   "ledger": "AUD",
+   "body": "NAB: Salary $3,612.08 from EMPLOYER PTY LTD credited to acct ending 7731",
+   "source": {
+    "kind": "public-format",
+    "bank": "NAB",
+    "ref": "NAB salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 361208,
+    "cur": "AUD",
+    "tail": "7731"
+   }
+  },
+  {
+   "id": "HF-AU-ANZ-ATM-132",
+   "market": "AU",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ANZ",
+   "ledger": "AUD",
+   "body": "ANZ: Cash withdrawal $100.00 at ATM, card ending 2280. Available $1,455.20",
+   "source": {
+    "kind": "public-format",
+    "bank": "ANZ",
+    "ref": "ANZ ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 10000,
+    "cur": "AUD",
+    "tail": "2280",
+    "bal": 145520
+   }
+  },
+  {
+   "id": "HF-AU-UPBANK-REF-133",
+   "market": "AU",
+   "language": "en",
+   "channel": "push",
+   "sender": "Up",
+   "ledger": "AUD",
+   "body": "Refund of $34.95 from JB Hi-Fi",
+   "source": {
+    "kind": "public-format",
+    "bank": "Up Bank",
+    "ref": "Up Bank refund credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "refund",
+    "dir": "credit",
+    "amt": 3495,
+    "cur": "AUD",
+    "merchant": "JB Hi-Fi"
+   }
+  },
+  {
+   "id": "HF-AU-AFTERPAY-FUT-134",
+   "market": "AU",
+   "language": "en",
+   "channel": "push",
+   "sender": "Afterpay",
+   "ledger": "AUD",
+   "body": "Your next Afterpay payment of $37.50 is due 9 Oct.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Afterpay",
+    "ref": "Afterpay upcoming debit reminder push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-AU-COMMBANK-SCAM-135",
+   "market": "AU",
+   "language": "en",
+   "channel": "sms",
+   "sender": "CBA-Secure",
+   "ledger": "AUD",
+   "body": "CommBank: Unusual payment of $1,250.00 detected. Verify now at commbank-verify.com.au/secure to avoid suspension.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "CommBank",
+    "ref": "Widely reported CommBank-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-IN-SBI-POS-136",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "SBIUPI",
+   "ledger": "INR",
+   "body": "Dear UPI user A/C X4471 debited by 349.0 on date 05Oct26 trf to ZOMATO Refno 627798765432. If not u? call 1800111109. -SBI",
+   "source": {
+    "kind": "public-format",
+    "bank": "SBI",
+    "ref": "SBI card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 34900,
+    "cur": "INR",
+    "merchant": "ZOMATO",
+    "tail": "4471",
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "id": "HF-IN-ICICIBANK-POS-137",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ICICIB",
+   "ledger": "INR",
+   "body": "INR 2,899.00 spent using ICICI Bank Card XX9012 on 06-Oct-26 on MYNTRA. Avl Limit: INR 1,12,450.50.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ICICI Bank",
+    "ref": "ICICI Bank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 289900,
+    "cur": "INR",
+    "merchant": "MYNTRA",
+    "tail": "9012",
+    "date": "2026-10-06"
+   }
+  },
+  {
+   "id": "HF-IN-AXISBANK-SAL-138",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "AXISBK",
+   "ledger": "INR",
+   "body": "INR 85,600.00 credited to A/c no. XX0098 on 01-10-2026 by SALARY ACME TECH PVT LTD. Avl Bal INR 1,02,334.18",
+   "source": {
+    "kind": "public-format",
+    "bank": "Axis Bank",
+    "ref": "Axis Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 8560000,
+    "cur": "INR",
+    "tail": "0098",
+    "date": "2026-10-01",
+    "bal": 10233418
+   }
+  },
+  {
+   "id": "HF-IN-KOTAK-ATM-139",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "KOTAKB",
+   "ledger": "INR",
+   "body": "Rs 5000 withdrawn from Kotak A/c X7712 at ATM on 07-10-2026. Bal: Rs 12,404.60",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kotak",
+    "ref": "Kotak ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 500000,
+    "cur": "INR",
+    "tail": "7712",
+    "date": "2026-10-07",
+    "bal": 1240460
+   }
+  },
+  {
+   "id": "HF-IN-PAYTM-IN-140",
+   "market": "IN",
+   "language": "en",
+   "channel": "push",
+   "sender": "Paytm",
+   "ledger": "INR",
+   "body": "Received ₹500 from Rahul Sharma",
+   "source": {
+    "kind": "public-format",
+    "bank": "Paytm",
+    "ref": "Paytm incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 50000,
+    "cur": "INR"
+   }
+  },
+  {
+   "id": "HF-IN-PNB-BILL-141",
+   "market": "IN",
+   "language": "hi",
+   "channel": "sms",
+   "sender": "PNBSMS",
+   "ledger": "INR",
+   "body": "प्रिय ग्राहक, आपके खाते XX4471 से ₹1,200.00 बिजली बिल (BESCOM) भुगतान हेतु डेबिट किए गए हैं।",
+   "source": {
+    "kind": "public-format",
+    "bank": "PNB",
+    "ref": "PNB bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 120000,
+    "cur": "INR",
+    "merchant": "BESCOM",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "HF-IN-SBI-REF-142",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "SBIINB",
+   "ledger": "INR",
+   "body": "Refund of Rs.799.00 from FLIPKART credited to your A/c XX4471",
+   "source": {
+    "kind": "public-format",
+    "bank": "SBI",
+    "ref": "SBI refund credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "refund",
+    "dir": "credit",
+    "amt": 79900,
+    "cur": "INR",
+    "merchant": "FLIPKART",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "HF-IN-ICICIBANK-OTP-143",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ICICIB",
+   "ledger": "INR",
+   "body": "482913 is OTP for INR 2,500.00 txn at AMAZON on ICICI Bank card XX9012. Valid 10 mins. Do not share.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ICICI Bank",
+    "ref": "ICICI Bank OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-IN-PHONEPE-REQ-144",
+   "market": "IN",
+   "language": "en",
+   "channel": "push",
+   "sender": "PhonePe",
+   "ledger": "INR",
+   "body": "Ravi Kumar has requested Rs 1,500 from you. Approve on PhonePe to pay.",
+   "source": {
+    "kind": "public-format",
+    "bank": "PhonePe",
+    "ref": "PhonePe payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-IN-AXISBANK-PROMO-145",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "AXISBK",
+   "ledger": "INR",
+   "body": "Pre-approved personal loan of Rs 5,00,000 ready for you! Instant disbursal, no documents. Apply in the app.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Axis Bank",
+    "ref": "Axis Bank loan/limit offer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "HF-IN-SBI-SCAM-146",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "VK-ALERTS",
+   "ledger": "INR",
+   "body": "Your SBI account will be blocked today. Rs 9,999 debit is on hold, update PAN at sbi-kyc-update.in",
+   "source": {
+    "kind": "scam-public",
+    "bank": "SBI",
+    "ref": "Widely reported SBI-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-IN-ICICIBANK-STMT-147",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ICICIB",
+   "ledger": "INR",
+   "body": "ICICI Bank Credit Card XX9012 statement: Total Amt Due Rs 18,240.55, Min Amt Due Rs 912.00, due by 18-Oct-26.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ICICI Bank",
+    "ref": "ICICI Bank statement / due notice sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "statement"
+   }
+  },
+  {
+   "id": "HF-IN-HDFCBANK-DECL-148",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HDFCBK",
+   "ledger": "INR",
+   "body": "Txn of INR 4,500.00 on HDFC Bank Card XX3320 at RELIANCE DIGITAL declined due to insufficient limit.",
+   "source": {
+    "kind": "public-format",
+    "bank": "HDFC Bank",
+    "ref": "HDFC Bank declined payment sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-PK-HBL-POS-149",
+   "market": "PK",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HBL",
+   "ledger": "PKR",
+   "body": "HBL: PKR 3,450.00 spent on Debit Card ***6621 at IMTIAZ SUPER MARKET on 03-Oct-2026.",
+   "source": {
+    "kind": "public-format",
+    "bank": "HBL",
+    "ref": "HBL card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 345000,
+    "cur": "PKR",
+    "merchant": "IMTIAZ",
+    "tail": "6621",
+    "date": "2026-10-03"
+   }
+  },
+  {
+   "id": "HF-PK-JAZZCASH-IN-150",
+   "market": "PK",
+   "language": "ur-Latn",
+   "channel": "sms",
+   "sender": "JazzCash",
+   "ledger": "PKR",
+   "body": "Aap ko Rs. 2,000 Ali Raza se mosool hue hain. Naya balance Rs. 5,312.40",
+   "source": {
+    "kind": "public-format",
+    "bank": "JazzCash",
+    "ref": "JazzCash incoming transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 200000,
+    "cur": "PKR",
+    "bal": 531240
+   }
+  },
+  {
+   "id": "HF-PK-EASYPAISA-OUT-151",
+   "market": "PK",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Easypaisa",
+   "ledger": "PKR",
+   "body": "Rs. 1,500.00 sent to Bilal Ahmed 0300xxxx123. Fee Rs 0.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Easypaisa",
+    "ref": "Easypaisa outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 150000,
+    "cur": "PKR"
+   }
+  },
+  {
+   "id": "HF-PK-MEEZANBANK-SAL-152",
+   "market": "PK",
+   "language": "en",
+   "channel": "sms",
+   "sender": "MeezanBank",
+   "ledger": "PKR",
+   "body": "Your A/C XXXX9022 has been credited with PKR 145,000.00 Salary on 01-10-2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Meezan Bank",
+    "ref": "Meezan Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 14500000,
+    "cur": "PKR",
+    "tail": "9022",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-PK-UBL-BILL-153",
+   "market": "PK",
+   "language": "en",
+   "channel": "sms",
+   "sender": "UBL",
+   "ledger": "PKR",
+   "body": "UBL: Bill payment of PKR 4,870 to K-ELECTRIC from A/C ***9022 successful",
+   "source": {
+    "kind": "public-format",
+    "bank": "UBL",
+    "ref": "UBL bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 487000,
+    "cur": "PKR",
+    "merchant": "K-ELECTRIC",
+    "tail": "9022"
+   }
+  },
+  {
+   "id": "HF-PK-JAZZCASH-OTP-154",
+   "market": "PK",
+   "language": "ur-Latn",
+   "channel": "sms",
+   "sender": "JazzCash",
+   "ledger": "PKR",
+   "body": "Aap ka OTP 552190 hai, PKR 12,000 ki transaction ke liye. Kisi ko na batayein.",
+   "source": {
+    "kind": "public-format",
+    "bank": "JazzCash",
+    "ref": "JazzCash OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-PK-BISP-SCAM-155",
+   "market": "PK",
+   "language": "ur-Latn",
+   "channel": "sms",
+   "sender": "8070",
+   "ledger": "PKR",
+   "body": "Mubarak ho! Aap ne BISP se Rs 25,000 jeete hain. Hasil karne ke liye call karein 0340-0000000",
+   "source": {
+    "kind": "scam-public",
+    "bank": "BISP",
+    "ref": "Widely reported BISP-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-SG-DBS-POS-156",
+   "market": "SG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "DBS",
+   "ledger": "SGD",
+   "body": "DBS: A transaction of SGD 28.40 was made with your DBS/POSB card ending 3307 at GRAB*FOOD. If unauthorised, call 1800 339 6963.",
+   "source": {
+    "kind": "public-format",
+    "bank": "DBS",
+    "ref": "DBS card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2840,
+    "cur": "SGD",
+    "merchant": "GRAB",
+    "tail": "3307"
+   }
+  },
+  {
+   "id": "HF-SG-OCBC-IN-157",
+   "market": "SG",
+   "language": "en",
+   "channel": "push",
+   "sender": "OCBC",
+   "ledger": "SGD",
+   "body": "You have received SGD 80.00 from TAN WEI MING via PayNow to your account ending 2214",
+   "source": {
+    "kind": "public-format",
+    "bank": "OCBC",
+    "ref": "OCBC incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 8000,
+    "cur": "SGD",
+    "tail": "2214"
+   }
+  },
+  {
+   "id": "HF-SG-OCBC-BILL-158",
+   "market": "SG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "OCBC",
+   "ledger": "SGD",
+   "body": "OCBC: GIRO deduction of S$96.30 to SP GROUP from a/c ending 5108",
+   "source": {
+    "kind": "public-format",
+    "bank": "OCBC",
+    "ref": "OCBC bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 9630,
+    "cur": "SGD",
+    "merchant": "SP GROUP",
+    "tail": "5108"
+   }
+  },
+  {
+   "id": "HF-SG-UOB-SAL-159",
+   "market": "SG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "UOB",
+   "ledger": "SGD",
+   "body": "UOB: Salary credit SGD 5,420.00 to a/c ****8817 on 01/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "UOB",
+    "ref": "UOB salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 542000,
+    "cur": "SGD",
+    "tail": "8817",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-SG-DBS-SCAM-160",
+   "market": "SG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "DBS-Notice",
+   "ledger": "SGD",
+   "body": "DBS: Your account has been suspended due to unusual activity of SGD 2,000. Login at dbs-sg-secure.com to restore access.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "DBS",
+    "ref": "Widely reported DBS-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-PH-GCASH-OUT-161",
+   "market": "PH",
+   "language": "en",
+   "channel": "push",
+   "sender": "GCash",
+   "ledger": "PHP",
+   "body": "You have sent PHP 500.00 to JU***N D. on 10-04-2026 04:15 PM. Ref. No. 4012 345 678901. Your new balance is PHP 1,240.55.",
+   "source": {
+    "kind": "public-format",
+    "bank": "GCash",
+    "ref": "GCash outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 50000,
+    "cur": "PHP",
+    "date": "2026-10-04",
+    "bal": 124055
+   }
+  },
+  {
+   "id": "HF-PH-BDO-SAL-162",
+   "market": "PH",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BDO",
+   "ledger": "PHP",
+   "body": "BDO: Your account ending 3392 has been credited with PHP 22,500.00 (Payroll) on 10/01/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "BDO",
+    "ref": "BDO salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 2250000,
+    "cur": "PHP",
+    "tail": "3392",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-PH-BPI-BILL-163",
+   "market": "PH",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BPI",
+   "ledger": "PHP",
+   "body": "BPI: You've paid PHP 1,855.75 to MERALCO from your account ending 3392.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BPI",
+    "ref": "BPI bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 185575,
+    "cur": "PHP",
+    "merchant": "MERALCO",
+    "tail": "3392"
+   }
+  },
+  {
+   "id": "HF-PH-MAYA-IN-164",
+   "market": "PH",
+   "language": "en",
+   "channel": "push",
+   "sender": "Maya",
+   "ledger": "PHP",
+   "body": "You received ₱1,000.00 from Ana R.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Maya",
+    "ref": "Maya incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 100000,
+    "cur": "PHP"
+   }
+  },
+  {
+   "id": "HF-PH-METROBANK-POS-165",
+   "market": "PH",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Metrobank",
+   "ledger": "PHP",
+   "body": "Metrobank: Purchase of PHP 3,299.00 at SM STORE MEGAMALL using card ending 7790",
+   "source": {
+    "kind": "public-format",
+    "bank": "Metrobank",
+    "ref": "Metrobank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 329900,
+    "cur": "PHP",
+    "merchant": "SM STORE",
+    "tail": "7790"
+   }
+  },
+  {
+   "id": "HF-PH-GCASH-REQ-166",
+   "market": "PH",
+   "language": "en",
+   "channel": "push",
+   "sender": "GCash",
+   "ledger": "PHP",
+   "body": "Mark L. is requesting PHP 350.00 from you. Open GCash to pay.",
+   "source": {
+    "kind": "public-format",
+    "bank": "GCash",
+    "ref": "GCash payment request push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "HF-PH-GCASH-SCAM-167",
+   "market": "PH",
+   "language": "en",
+   "channel": "sms",
+   "sender": "GCASH-PROMO",
+   "ledger": "PHP",
+   "body": "GCash: Your account will be deactivated. Your PHP 5,000 reward is waiting, claim now at gcash-reward-ph.com",
+   "source": {
+    "kind": "scam-public",
+    "bank": "GCash",
+    "ref": "Widely reported GCash-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-KE-MPESA-IN-168",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "MPESA",
+   "ledger": "KES",
+   "body": "TJ48XK2M1Q Confirmed. You have received Ksh2,500.00 from JOHN KAMAU 0712000345 on 4/10/26 at 3:12 PM. New M-PESA balance is Ksh7,820.40.",
+   "source": {
+    "kind": "public-format",
+    "bank": "M-Pesa",
+    "ref": "M-Pesa incoming transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 250000,
+    "cur": "KES",
+    "date": "2026-10-04",
+    "bal": 782040
+   }
+  },
+  {
+   "id": "HF-KE-MPESA-OUT-169",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "MPESA",
+   "ledger": "KES",
+   "body": "TJ58AB3C9Z Confirmed. Ksh1,200.00 sent to MARY WANJIKU 0722000111 on 5/10/26 at 9:40 AM. New M-PESA balance is Ksh6,610.40. Transaction cost, Ksh23.00.",
+   "source": {
+    "kind": "public-format",
+    "bank": "M-Pesa",
+    "ref": "M-Pesa outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 120000,
+    "cur": "KES",
+    "date": "2026-10-05",
+    "bal": 661040
+   }
+  },
+  {
+   "id": "HF-KE-MPESA-POS-170",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "MPESA",
+   "ledger": "KES",
+   "body": "TJ61QR7T2P Confirmed. Ksh850.00 paid to NAIVAS SUPERMARKET. on 6/10/26 at 6:05 PM.New M-PESA balance is Ksh5,760.40.",
+   "source": {
+    "kind": "public-format",
+    "bank": "M-Pesa",
+    "ref": "M-Pesa card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 85000,
+    "cur": "KES",
+    "merchant": "NAIVAS",
+    "date": "2026-10-06",
+    "bal": 576040
+   }
+  },
+  {
+   "id": "HF-KE-EQUITYBANK-SAL-171",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "EQUITYBANK",
+   "ledger": "KES",
+   "body": "Equity: KES 45,000.00 salary credited to A/C ***2210 on 01-10-2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Equity Bank",
+    "ref": "Equity Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 4500000,
+    "cur": "KES",
+    "tail": "2210",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-KE-KCB-ATM-172",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "KCB",
+   "ledger": "KES",
+   "body": "KCB: Withdrawal of KES 5,000.00 from A/C ending 4471 at KCB ATM Moi Avenue",
+   "source": {
+    "kind": "public-format",
+    "bank": "KCB",
+    "ref": "KCB ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 500000,
+    "cur": "KES",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "HF-KE-MPESA-PROMO-173",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "MPESA",
+   "ledger": "KES",
+   "body": "Your M-Shwari loan limit is now Ksh15,000. Dial *334# to borrow today.",
+   "source": {
+    "kind": "public-format",
+    "bank": "M-Pesa",
+    "ref": "M-Pesa loan/limit offer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "HF-KE-MPESA-SCAM-174",
+   "market": "KE",
+   "language": "sw",
+   "channel": "sms",
+   "sender": "0711000222",
+   "ledger": "KES",
+   "body": "Ksh3,500 imetumwa kwako kimakosa, tafadhali nirudishie kwa namba hii 0711000222. Asante.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "M-Pesa",
+    "ref": "Widely reported M-Pesa-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-NG-GTBANK-POS-175",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "GTBank",
+   "ledger": "NGN",
+   "body": "Acct: ****4410\nAmt: NGN 15,000.00 DR\nDesc: POS/SHOPRITE LEKKI\nDate: 03-Oct-2026\nAvail Bal: NGN 84,220.55",
+   "source": {
+    "kind": "public-format",
+    "bank": "GTBank",
+    "ref": "GTBank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1500000,
+    "cur": "NGN",
+    "merchant": "SHOPRITE",
+    "tail": "4410",
+    "date": "2026-10-03",
+    "bal": 8422055
+   }
+  },
+  {
+   "id": "HF-NG-ACCESSBANK-SAL-176",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "AccessBank",
+   "ledger": "NGN",
+   "body": "Credit Alert! Acct: 08****5521 Amt: NGN250,000.00 Desc: OCT SALARY ACME NIG LTD Bal: NGN312,004.10",
+   "source": {
+    "kind": "public-format",
+    "bank": "Access Bank",
+    "ref": "Access Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 25000000,
+    "cur": "NGN",
+    "tail": "5521",
+    "bal": 31200410
+   }
+  },
+  {
+   "id": "HF-NG-OPAY-IN-177",
+   "market": "NG",
+   "language": "en",
+   "channel": "push",
+   "sender": "OPay",
+   "ledger": "NGN",
+   "body": "You received ₦7,500.00 from TUNDE ADEYEMI",
+   "source": {
+    "kind": "public-format",
+    "bank": "OPay",
+    "ref": "OPay incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 750000,
+    "cur": "NGN"
+   }
+  },
+  {
+   "id": "HF-NG-ZENITHBANK-OUT-178",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ZenithBank",
+   "ledger": "NGN",
+   "body": "Debit Alert: Acct 21XXXX8830 Amt NGN 20,050.00 Desc: NIP TRF TO CHIOMA OKAFOR Avail Bal NGN 41,500.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Zenith Bank",
+    "ref": "Zenith Bank outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 2005000,
+    "cur": "NGN",
+    "tail": "8830",
+    "bal": 4150000
+   }
+  },
+  {
+   "id": "HF-NG-UBA-BILL-179",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "UBA",
+   "ledger": "NGN",
+   "body": "UBA: Txn: Debit Acct: 102**1177 Amt: NGN 5,000.00 Desc: DSTV SUBSCRIPTION Bal: NGN 19,310.25",
+   "source": {
+    "kind": "public-format",
+    "bank": "UBA",
+    "ref": "UBA bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 500000,
+    "cur": "NGN",
+    "merchant": "DSTV",
+    "tail": "1177",
+    "bal": 1931025
+   }
+  },
+  {
+   "id": "HF-NG-ZENITHBANK-SCAM-180",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "CBN-ALERT",
+   "ledger": "NGN",
+   "body": "Dear customer, your BVN has been blocked and your account was debited NGN 50,000. Call 0901 000 0000 to reverse.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "Zenith Bank",
+    "ref": "Widely reported Zenith Bank-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-ZA-FNB-POS-181",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "FNB",
+   "ledger": "ZAR",
+   "body": "FNB :-) R245.80 paid from Cheq a/c..6603 @ Checkers Sixty60. Avail R5,401.22. 04Oct 12:31",
+   "source": {
+    "kind": "public-format",
+    "bank": "FNB",
+    "ref": "FNB card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 24580,
+    "cur": "ZAR",
+    "merchant": "Checkers",
+    "tail": "6603",
+    "bal": 540122
+   }
+  },
+  {
+   "id": "HF-ZA-CAPITEC-IN-182",
+   "market": "ZA",
+   "language": "en",
+   "channel": "push",
+   "sender": "Capitec",
+   "ledger": "ZAR",
+   "body": "Received R1,500.00 from T MOKOENA",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capitec",
+    "ref": "Capitec incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 150000,
+    "cur": "ZAR"
+   }
+  },
+  {
+   "id": "HF-ZA-STANDARDBA-SAL-183",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "StandardBank",
+   "ledger": "ZAR",
+   "body": "Standard Bank: Salary R18,450.00 paid into acc ...2291. Available balance R19,002.15",
+   "source": {
+    "kind": "public-format",
+    "bank": "Standard Bank",
+    "ref": "Standard Bank salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1845000,
+    "cur": "ZAR",
+    "tail": "2291",
+    "bal": 1900215
+   }
+  },
+  {
+   "id": "HF-ZA-ABSA-BILL-184",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Absa",
+   "ledger": "ZAR",
+   "body": "Absa: Debit order R399.00 DSTV from acc 4071 on 2026-10-01",
+   "source": {
+    "kind": "public-format",
+    "bank": "Absa",
+    "ref": "Absa bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 39900,
+    "cur": "ZAR",
+    "merchant": "DSTV",
+    "tail": "4071",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-ZA-NEDBANK-ATM-185",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Nedbank",
+   "ledger": "ZAR",
+   "body": "Nedbank: R800.00 withdrawn from card ...5512 at ATM Sandton City",
+   "source": {
+    "kind": "public-format",
+    "bank": "Nedbank",
+    "ref": "Nedbank ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 80000,
+    "cur": "ZAR",
+    "tail": "5512"
+   }
+  },
+  {
+   "id": "HF-ZA-FNB-DECL-186",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "FNB",
+   "ledger": "ZAR",
+   "body": "FNB :-( R1,299.00 declined at Takealot on card ..6603. Insufficient funds.",
+   "source": {
+    "kind": "public-format",
+    "bank": "FNB",
+    "ref": "FNB declined payment sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-ZA-ABSA-OTP-187",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Absa",
+   "ledger": "ZAR",
+   "body": "Absa: OTP 902114 for R2,500.00 payment to SAM. Never share this OTP.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Absa",
+    "ref": "Absa OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-BR-NUBANK-POS-188",
+   "market": "BR",
+   "language": "pt",
+   "channel": "push",
+   "sender": "Nubank",
+   "ledger": "BRL",
+   "body": "Compra aprovada de R$ 47,90 em IFOOD",
+   "source": {
+    "kind": "public-format",
+    "bank": "Nubank",
+    "ref": "Nubank card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4790,
+    "cur": "BRL",
+    "merchant": "IFOOD"
+   }
+  },
+  {
+   "id": "HF-BR-ITA-IN-189",
+   "market": "BR",
+   "language": "pt",
+   "channel": "push",
+   "sender": "Itaú",
+   "ledger": "BRL",
+   "body": "Itaú: Pix recebido de MARIA SOUZA no valor de R$ 350,00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Itaú",
+    "ref": "Itaú incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 35000,
+    "cur": "BRL"
+   }
+  },
+  {
+   "id": "HF-BR-BRADESCO-OUT-190",
+   "market": "BR",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Bradesco",
+   "ledger": "BRL",
+   "body": "Bradesco: Pix enviado R$ 1.200,00 para JOAO P. em 05/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bradesco",
+    "ref": "Bradesco outgoing transfer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 120000,
+    "cur": "BRL",
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "id": "HF-BR-BANCOINTER-SAL-191",
+   "market": "BR",
+   "language": "pt",
+   "channel": "push",
+   "sender": "Inter",
+   "ledger": "BRL",
+   "body": "Salário de R$ 4.832,10 creditado na sua conta",
+   "source": {
+    "kind": "public-format",
+    "bank": "Banco Inter",
+    "ref": "Banco Inter salary credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 483210,
+    "cur": "BRL"
+   }
+  },
+  {
+   "id": "HF-BR-SANTANDERB-ATM-192",
+   "market": "BR",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Santander",
+   "ledger": "BRL",
+   "body": "Santander: Saque de R$ 200,00 realizado no cartão final 3381",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander Brasil",
+    "ref": "Santander Brasil ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 20000,
+    "cur": "BRL",
+    "tail": "3381"
+   }
+  },
+  {
+   "id": "HF-BR-CLARO-FUT-193",
+   "market": "BR",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Claro",
+   "ledger": "BRL",
+   "body": "Lembrete: seu boleto de R$ 189,90 vence em 10/10/2026. Pague pelo app e evite juros.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Claro",
+    "ref": "Claro upcoming debit reminder sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "HF-BR-BRADESCO-SCAM-194",
+   "market": "BR",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "29112",
+   "ledger": "BRL",
+   "body": "Bradesco: Compra de R$ 2.399,00 em MAGALU não reconhecida? Ligue 0800 000 0000 ou acesse bradesco-seguranca.com",
+   "source": {
+    "kind": "scam-public",
+    "bank": "Bradesco",
+    "ref": "Widely reported Bradesco-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-MX-BBVAMXICO-POS-195",
+   "market": "MX",
+   "language": "es",
+   "channel": "sms",
+   "sender": "BBVA",
+   "ledger": "MXN",
+   "body": "BBVA: Compra por $1,245.00 MXN en OXXO con tarjeta *4412 el 03/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBVA México",
+    "ref": "BBVA México card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 124500,
+    "cur": "MXN",
+    "merchant": "OXXO",
+    "tail": "4412",
+    "date": "2026-10-03"
+   }
+  },
+  {
+   "id": "HF-MX-BANORTE-IN-196",
+   "market": "MX",
+   "language": "es",
+   "channel": "push",
+   "sender": "Banorte",
+   "ledger": "MXN",
+   "body": "Banorte: Recibiste una transferencia SPEI por $3,500.00 de ANA LOPEZ a tu cuenta *9930",
+   "source": {
+    "kind": "public-format",
+    "bank": "Banorte",
+    "ref": "Banorte incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 350000,
+    "cur": "MXN",
+    "tail": "9930"
+   }
+  },
+  {
+   "id": "HF-MX-SANTANDERM-SAL-197",
+   "market": "MX",
+   "language": "es",
+   "channel": "push",
+   "sender": "Santander",
+   "ledger": "MXN",
+   "body": "Depósito de nómina por $12,780.50 en tu cuenta terminación 2207",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander México",
+    "ref": "Santander México salary credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1278050,
+    "cur": "MXN",
+    "tail": "2207"
+   }
+  },
+  {
+   "id": "HF-MX-MERCADOPAG-OUT-198",
+   "market": "MX",
+   "language": "es",
+   "channel": "push",
+   "sender": "Mercado Pago",
+   "ledger": "MXN",
+   "body": "Enviaste $450 a Luis Hernández",
+   "source": {
+    "kind": "public-format",
+    "bank": "Mercado Pago",
+    "ref": "Mercado Pago outgoing transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 45000,
+    "cur": "MXN"
+   }
+  },
+  {
+   "id": "HF-MX-CITIBANAME-ATM-199",
+   "market": "MX",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Citibanamex",
+   "ledger": "MXN",
+   "body": "Retiro en cajero por $2,000.00 con tu tarjeta terminación 1185",
+   "source": {
+    "kind": "public-format",
+    "bank": "Citibanamex",
+    "ref": "Citibanamex ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 200000,
+    "cur": "MXN",
+    "tail": "1185"
+   }
+  },
+  {
+   "id": "HF-MX-BBVAMXICO-DECL-200",
+   "market": "MX",
+   "language": "es",
+   "channel": "push",
+   "sender": "BBVA",
+   "ledger": "MXN",
+   "body": "Tu compra por $899.00 en LIVERPOOL fue rechazada. Fondos insuficientes.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBVA México",
+    "ref": "BBVA México declined payment push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "HF-ID-BCA-POS-201",
+   "market": "ID",
+   "language": "id",
+   "channel": "sms",
+   "sender": "BCA",
+   "ledger": "IDR",
+   "body": "BCA: Transaksi Debit Kartu ****2219 sebesar Rp 125.000,00 di INDOMARET pada 04/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "BCA",
+    "ref": "BCA card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12500000,
+    "cur": "IDR",
+    "merchant": "INDOMARET",
+    "tail": "2219",
+    "date": "2026-10-04"
+   }
+  },
+  {
+   "id": "HF-ID-GOPAY-IN-202",
+   "market": "ID",
+   "language": "id",
+   "channel": "push",
+   "sender": "GoPay",
+   "ledger": "IDR",
+   "body": "Kamu menerima Rp50.000 dari Budi Santoso",
+   "source": {
+    "kind": "public-format",
+    "bank": "GoPay",
+    "ref": "GoPay incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 5000000,
+    "cur": "IDR"
+   }
+  },
+  {
+   "id": "HF-ID-MANDIRI-SAL-203",
+   "market": "ID",
+   "language": "id",
+   "channel": "push",
+   "sender": "Livin by Mandiri",
+   "ledger": "IDR",
+   "body": "Dana masuk Rp 8.750.000 ke rek ***4410 dari PT MAJU JAYA (GAJI)",
+   "source": {
+    "kind": "public-format",
+    "bank": "Mandiri",
+    "ref": "Mandiri salary credit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 875000000,
+    "cur": "IDR",
+    "tail": "4410"
+   }
+  },
+  {
+   "id": "HF-ID-BRI-ATM-204",
+   "market": "ID",
+   "language": "id",
+   "channel": "sms",
+   "sender": "BRI",
+   "ledger": "IDR",
+   "body": "BRI: Tarik tunai Rp 500.000 di ATM BRI berhasil. Saldo Rp 2.341.500",
+   "source": {
+    "kind": "public-format",
+    "bank": "BRI",
+    "ref": "BRI ATM withdrawal sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 50000000,
+    "cur": "IDR",
+    "bal": 234150000
+   }
+  },
+  {
+   "id": "HF-ID-OVO-BILL-205",
+   "market": "ID",
+   "language": "id",
+   "channel": "push",
+   "sender": "OVO",
+   "ledger": "IDR",
+   "body": "Pembayaran PLN Rp 213.450 berhasil",
+   "source": {
+    "kind": "public-format",
+    "bank": "OVO",
+    "ref": "OVO bill / direct debit push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 21345000,
+    "cur": "IDR",
+    "merchant": "PLN"
+   }
+  },
+  {
+   "id": "HF-ID-BNI-OTP-206",
+   "market": "ID",
+   "language": "id",
+   "channel": "sms",
+   "sender": "BNI",
+   "ledger": "IDR",
+   "body": "JANGAN BERIKAN kode ini kepada siapapun. Kode OTP: 718203 untuk transaksi Rp 1.500.000 di TOKOPEDIA",
+   "source": {
+    "kind": "public-format",
+    "bank": "BNI",
+    "ref": "BNI OTP with amount sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "HF-ID-KREDIVO-PROMO-207",
+   "market": "ID",
+   "language": "id",
+   "channel": "sms",
+   "sender": "KREDIT-CEPAT",
+   "ledger": "IDR",
+   "body": "Pinjaman hingga Rp 50.000.000 cair dalam 5 menit, bunga rendah. Ajukan sekarang di aplikasi.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kredivo",
+    "ref": "Kredivo loan/limit offer sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "HF-MY-MAYBANK-POS-208",
+   "market": "MY",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Maybank",
+   "ledger": "MYR",
+   "body": "Maybank: RM62.30 spent at TESCO on card ending 6640 on 05/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "Maybank",
+    "ref": "Maybank card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 6230,
+    "cur": "MYR",
+    "merchant": "TESCO",
+    "tail": "6640",
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "id": "HF-MY-RHB-IN-209",
+   "market": "MY",
+   "language": "en",
+   "channel": "push",
+   "sender": "RHB",
+   "ledger": "MYR",
+   "body": "You received RM150.00 from LIM AH KOW via DuitNow",
+   "source": {
+    "kind": "public-format",
+    "bank": "RHB",
+    "ref": "RHB incoming transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 15000,
+    "cur": "MYR"
+   }
+  },
+  {
+   "id": "HF-MY-CIMB-SAL-210",
+   "market": "MY",
+   "language": "ms",
+   "channel": "sms",
+   "sender": "CIMB",
+   "ledger": "MYR",
+   "body": "CIMB: Gaji RM4,250.00 telah dikreditkan ke akaun ****7709 pada 01/10/2026",
+   "source": {
+    "kind": "public-format",
+    "bank": "CIMB",
+    "ref": "CIMB salary credit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 425000,
+    "cur": "MYR",
+    "tail": "7709",
+    "date": "2026-10-01"
+   }
+  },
+  {
+   "id": "HF-MY-TOUCHNGO-POS-211",
+   "market": "MY",
+   "language": "en",
+   "channel": "push",
+   "sender": "TNG eWallet",
+   "ledger": "MYR",
+   "body": "You paid RM8.50 to Petronas Bangsar",
+   "source": {
+    "kind": "public-format",
+    "bank": "Touch n Go",
+    "ref": "Touch n Go card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 850,
+    "cur": "MYR",
+    "merchant": "Petronas"
+   }
+  },
+  {
+   "id": "HF-MY-PUBLICBANK-BILL-212",
+   "market": "MY",
+   "language": "ms",
+   "channel": "sms",
+   "sender": "PBB",
+   "ledger": "MYR",
+   "body": "PBB: Bayaran bil TNB RM187.45 dari akaun ****3318 berjaya",
+   "source": {
+    "kind": "public-format",
+    "bank": "Public Bank",
+    "ref": "Public Bank bill / direct debit sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 18745,
+    "cur": "MYR",
+    "merchant": "TNB",
+    "tail": "3318"
+   }
+  },
+  {
+   "id": "HF-MY-MAYBANK-SCAM-213",
+   "market": "MY",
+   "language": "ms",
+   "channel": "sms",
+   "sender": "66300",
+   "ledger": "MYR",
+   "body": "Akaun anda telah didebit RM2,000.00. Jika bukan anda, hubungi 03-0000 0000 segera untuk membatalkan.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "Maybank",
+    "ref": "Widely reported Maybank-themed phishing SMS pattern; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "HF-MY-RHB-PEND-214",
+   "market": "MY",
+   "language": "en",
+   "channel": "push",
+   "sender": "RHB",
+   "ledger": "MYR",
+   "body": "Your DuitNow transfer of RM300.00 is being processed. We will notify you once it is completed.",
+   "source": {
+    "kind": "public-format",
+    "bank": "RHB",
+    "ref": "RHB pending transfer push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "pending"
+   }
+  },
+  {
+   "id": "HF-JP-RAKUTENCAR-POS-215",
+   "market": "JP",
+   "language": "ja",
+   "channel": "push",
+   "sender": "楽天カード",
+   "ledger": "JPY",
+   "body": "【楽天カード】カード利用お知らせ ご利用金額：3,480円 ご利用先：セブン-イレブン",
+   "source": {
+    "kind": "public-format",
+    "bank": "Rakuten Card",
+    "ref": "Rakuten Card card purchase push layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 3480,
+    "cur": "JPY",
+    "merchant": "セブン"
+   }
+  },
+  {
+   "id": "HF-KR-SHINHANCAR-POS-216",
+   "market": "KR",
+   "language": "ko",
+   "channel": "sms",
+   "sender": "신한카드",
+   "ledger": "KRW",
+   "body": "[신한체크승인] 김*수 12,500원 10/05 14:20 스타벅스",
+   "source": {
+    "kind": "public-format",
+    "bank": "Shinhan Card",
+    "ref": "Shinhan Card card purchase sms layout; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12500,
+    "cur": "KRW",
+    "merchant": "스타벅스"
+   }
+  },
+  {
+   "id": "HF-AE-EMIRATESNB-INFO-217",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "EmiratesNBD",
+   "ledger": "AED",
+   "body": "Your daily card spending limit has been updated to AED 10,000 as requested.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Emirates NBD",
+    "ref": "Emirates NBD informational notice sms layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "informational"
+   }
+  },
+  {
+   "id": "HF-DE-N26-INFO-218",
+   "market": "DE",
+   "language": "de",
+   "channel": "push",
+   "sender": "N26",
+   "ledger": "EUR",
+   "body": "Deine neue Karte mit Endung 8812 ist unterwegs. Aktiviere sie in der App, sobald sie ankommt.",
+   "source": {
+    "kind": "public-format",
+    "bank": "N26",
+    "ref": "N26 informational notice push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "informational"
+   }
+  },
+  {
+   "id": "HF-US-CHASE-PROMO-219",
+   "market": "US",
+   "language": "en",
+   "channel": "push",
+   "sender": "Chase",
+   "ledger": "USD",
+   "body": "Your available credit limit has increased to $8,500.00.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Chase",
+    "ref": "Chase loan/limit offer push layout; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  }
+ ]
+}

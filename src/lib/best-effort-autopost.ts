@@ -506,7 +506,7 @@ export const isRegisteredAlertSender = (sender: string | undefined): boolean => 
  * Islamic's official sample).
  */
 const OWN_INSTRUMENT_TAIL =
-  /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
+  /(?:\b(?:a\/c|acc(?:oun)?t|acct|acc|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
 // Kotak writes "AC X1234". The abbreviation is upper-case only: as a
 // case-insensitive word "ac" is an air conditioner, a "Ref AC 1234" label...
 // so it gets its own case-sensitive pattern with the same masked-figure tail.
@@ -522,7 +522,9 @@ const OWN_INSTRUMENT_TAIL_ALL = new RegExp(OWN_INSTRUMENT_TAIL.source, 'giu');
  * Customer, Acct XX552 is credited").
  */
 // In the pack languages too: "de la cuenta ***1234", "von Konto ***1234", "van rekening", "od", "от", "από".
-const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من|(?<![\p{L}\p{N}])(?:von|vom|de|du|des|da|dal|dalla|del|desde|van|od|ze|от|со|с|από|απο)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:(?:the|a|an|la|el|le|les|l['’]|der|die|dem|das|het|il|lo|o|ihrem|ihres|einem|einer)[ \t]*)?$/iu;
+const PAYER_BEFORE = /(?:\b(?:from|sender|by|of)|(?<!\p{L})من|(?<![\p{L}\p{N}])(?:von|vom|de|du|des|da|dal|dalla|del|desde|van|od|z|ze|от|со|с|από|απο)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:(?:the|a|an|la|el|le|les|l['’]|der|die|dem|das|het|il|lo|o|ihrem|ihres|einem|einer)[ \t]*)?$/iu;
+const PAYER_CLAUSE_BEFORE = /(?:\bfrom|\bsender|(?<![\p{L}\p{N}])(?:von|vom|van|de|da|od|z|ze|от|από|auftraggeber|absender|ordenante|remitente|nadawca|ordinante|[ée]metteur|opdrachtgever)(?![\p{L}\p{N}]))[ \t:]+[^\n]{1,60}?[.;,(]\s*[(]?\s*$/iu;
+const PAYER_NAME_BEFORE = /(?:\bfrom|(?<![\p{L}\p{N}])(?:von|vom|van|de|da|od|z|ze|от|από))[ \t]+[^.;:\n]{1,40},[ \t]*$/iu;
 // The pack languages' possessives name the reader's own: "en tu cuenta", "sur votre compte", "auf Ihr Konto", "na sua conta".
 const OWNER_BEFORE =
   /(?:\b(?:your|to|in|into|on|with|using)|(?<!\p{L})(?:الى|إلى|الي|في|على)|(?<![\p{L}\p{N}])(?:tu|tua|tuo|votre|ton|ta|ihr\p{L}*|dein\p{L}*|uw|jouw|seu|sua|su|twoj\p{L}*|twoi\p{L}*|ваш\p{L}*|тво\p{L}*|σας|σου)(?![\p{L}\p{N}]))[ \t]*:?[ \t]*(?:[^\s.,;:!?'’]+[ \t]+){0,2}$/iu;
@@ -531,6 +533,15 @@ const OWNER_BEFORE =
 // names someone else's card.
 const OWNER_YOUR_BEFORE = /\byour[ \t]+(?:[^\s.,;:!?'’]+[ \t]+){0,3}$/iu;
 const CLAUSE_START_BEFORE = /(?:^|[\n.,;:!?(])[ \t]*(?:dear[ \t]+(?:customer|client|member)[ \t]*,?[ \t]*)?$/iu;
+/**
+ * On a CREDIT, the destination preposition or the credit heading itself names
+ * the account the money went into, in the pack languages as English "to"
+ * does: "sul conto ***3317", "auf Konto ***9031", "op rekening ***4410", "na
+ * conta ***9912", "Uznanie rachunku ***7720", "Πίστωση λογαριασμού ***3302".
+ * Only for credits: on a debit "na kartu"/"to account" names the payee.
+ */
+const CREDIT_DESTINATION_BEFORE =
+  /(?<![\p{L}\p{N}])(?:sul|sulla|nel|sur|auf|aufs|op|naar|na|no|em|en|στον|στο|на|w|uznanie|π[ίι]στωση|accredito|gutschrift|bijschrijving|ingreso|abono|zachislenie|зачисление)[ \t]*:?[ \t]*$/iu;
 /** A field label naming the destination account: "To: **1234", "الى: 1234", "حساب: XX1234". */
 const OWN_FIELD_TAIL = /(?:^|\n)[ \t]*(?:to|الى|إلى|الي|حساب)[ \t]*:[ \t]*[*xX•·]*\d{3,4}(?![\d#])/iu;
 /**
@@ -551,7 +562,15 @@ const ownInstrumentTailIn = (text: string, direction?: 'credit' | 'debit' | 'unk
     const before = text.slice(0, at);
     const near = before.slice(-48);
     if (credit && PAYER_BEFORE.test(near)) continue;
+    // "von Max Mustermann, Konto ***1234": a tail right after the payer's name is the payer's.
+    if (credit && PAYER_NAME_BEFORE.test(near)) continue;
+    // A tail that opens the clause after a payer clause ("von Max Mustermann. Konto ***1234",
+    // "Auftraggeber: …; Cuenta ***1234") is the payer's too, unless an owner word names it.
+    const payerClause = credit && PAYER_CLAUSE_BEFORE.test(before.slice(-96)) && !OWNER_BEFORE.test(near) && !OWNER_YOUR_BEFORE.test(near);
+    if (payerClause) continue;
     if (OWNER_BEFORE.test(near) || OWNER_YOUR_BEFORE.test(near) || CLAUSE_START_BEFORE.test(before) || (!credit && DEBIT_ORIGIN_BEFORE.test(near)) ||
+      // Only a masked figure: a bare "100" after "Uznanie rachunku" is the amount's start.
+      (credit && CREDIT_DESTINATION_BEFORE.test(near) && /[*xX•·…]|\.{2}/u.test(match[0])) ||
       YOUR_INSTRUMENT_EARLIER.test(before)) return true;
   }
   return false;
@@ -800,10 +819,29 @@ const PROMO_AND_SHOP_WORDING: readonly RegExp[] = [
  */
 const REFUND_AVAILABLE = /\brefund\b[^\n]{0,30}?\b(?:is|are)\s+(?:now\s+)?(?:available|ready)\b/iu;
 
+/**
+ * The pack languages' words for a booking that did not complete or is not
+ * the reader's yet: returned or reversed ("zurückgebucht", "Rücklastschrift",
+ * "teruggeboekt", "gestorneerd", "stornato", "remboursé", "devuelta",
+ * "zwrócone", "возвращено"), refused or unpaid ("zurückgewiesen",
+ * "afgewezen", "impayé", "rejeté"), disputed, scheduled or due
+ * ("angekündigt", "terminiert", "fällig", "wordt afgeschreven"), still being
+ * processed ("in Bearbeitung", "in lavorazione", "en trámite", "wacht op"),
+ * or that asks for a code, a click or an instalment plan ("TAN:", "klik
+ * hier", "en 3 plazos"). Read on the whole message, merchant names
+ * included, because a status word after a payee is otherwise taken as part
+ * of the name.
+ */
+const PACK_UNSETTLED_WORDING =
+  /(?<![\p{L}\p{N}])(?:zur[üu]ckgebucht|r[üu]cklastschrift\p{L}*|widerspro\p{L}*|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|terminiert|f[äa]llig\s+am|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|tan\s*:|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt\s+(?:afgeschreven|bijgeschreven|ge\p{L}*)|er\s+wordt|klik\s+hier|impay[ée]e?s?|rejet[ée]e?s?|rembours[ée]e?s?|contest[ée]e?s?|stornat[oa]|rimborsat[oa]|in\s+lavorazione|sospes[oa]|en\s+tr[áa]mite|devuelt[oa]s?|en\s+\d+\s+(?:plazos|cuotas|meses)|zwr[óo]con\p{L}*|возвращ\p{L}*|отмен\p{L}*|(?:c[óo]digo|codice|kod|код|κωδικ\p{L}*)\s*:?\s*\d{4,8}|erwartet|geplatzt|mangels\s+deckung|eingeplant|bitte\s+best[äa]tigen|teruggedraaid|staat\s+klaar|in\s+afwachting|retourn[ée]e?s?|non\s+honor[ée]e?s?|[àa]\s+valider|respint[oa]|programmat[oa]|in\s+corso|da\s+confermare|retrocedid[oa]|cofni[ęe]t\p{L}*|wstrzyman\p{L}*|запланирован\p{L}*|επιστρ[άα]φηκε|fraccion\p{L}*)(?![\p{L}\p{N}])/iu;
+
+/** The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*), at the start of a clause. */
+const PACK_BOOKED_HEADING =
+  /(?:^|[:.;\n])\s*(?:compra|pago|cargo|adeudo|retirada|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld\p{L}*|geldopname|p[łl]atno[śs][ćc]|wyp[łl]ata|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие|addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|r[üu]cklastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie|χρ[έε]ωση|списание|ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico|virement|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie|wp[łl]yw|przelew|π[ίι]στωση|κατ[άα]θεση|зачисление|поступление|перевод|er\s+(?:is|wordt))(?![\p{L}\p{N}])(?=[^.;\n]{0,60}\d)/iu;
 const hardNonCompletedWording = (source: string, market?: string | null): boolean =>
   isUnpostedCardBalanceClaim(source) || nonPostingReason(source) !== null || NON_COMPLETED_WORDING.some((pattern) => pattern.test(source)) ||
   (!!market && LATAM_MARKETS.has(market) && LATAM_NON_COMPLETED_WORDING.some((pattern) => pattern.test(source))) ||
-  TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source));
+  TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source)) || (PACK_BOOKED_HEADING.test(source) && PACK_UNSETTLED_WORDING.test(source));
 
 const softNonCompletedWording = (source: string, ownCompleted: boolean): boolean => {
   const masked = maskMerchantDescriptors(source);
@@ -951,6 +989,13 @@ const FROM_YOUR_ORIGIN = /\bfrom\s+your\b/iu;
  * Never auto-added as income.
  */
 const PAYEE_RECEIVED_YOUR_TRANSFER = /\b(?:has|have)\s+(?:now\s+)?received\s+your\s+(?:\w+\s+){0,2}(?:transfer|payment|money|remittance)\b/iu;
+/**
+ * "Zahlung von 20,00 € an dich", "Betaling van € 14,25 aan jou door Jan",
+ * "Перевод 500 ₽ вам": the reader is the destination, so a debit reading is
+ * the wrong way round. Never auto-added as spending.
+ */
+const READER_AS_DESTINATION =
+  /(?<![\p{L}\p{N}])(?:an\s+(?:dich|dir|sie|ihnen|euch)|aan\s+(?:jou|je|u|jullie)|à\s+(?:vous|toi)|a\s+(?:ti|te|usted|ustedes|vos)|dla\s+ciebie|вам|тебе)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:an|auf)\s+(?:ihr\p{L}*|dein\p{L}*)\s+(?:konto|iban)|aan\s+(?:uw|je|jouw|jullie)\s+rekening|à\s+(?:votre|ton)\s+compte|a\s+(?:su|tu)\s+cuenta|na\s+(?:tw[óo]j|tw\p{L}*)\s+rachun\p{L}*)(?![\p{L}\p{N}])/iu;
 const inboundSentToOwnAccount = (source: string): boolean =>
   SENT_TO_ACCOUNT_REFERENCE.test(source) && !FROM_YOUR_ORIGIN.test(source);
 
@@ -1131,6 +1176,7 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (!directionMatchesFamily(event)) return review('direction-unclear');
   if (event.direction === 'debit' && inboundSentToOwnAccount(input.source)) return review('direction-unclear');
   if (event.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source)) return review('direction-unclear');
+  if (event.direction === 'debit' && READER_AS_DESTINATION.test(input.source)) return review('direction-unclear');
   if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue))) {
     return review(event.issues.some((issue) => issue.startsWith('direction')) ? 'direction-unclear' : 'not-posted');
   }

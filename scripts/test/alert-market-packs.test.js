@@ -885,5 +885,112 @@ for (const [label, market, text, family] of [
   }
 }
 
+// Booked headings (feat/1.0.2-autoadd): the ledger noun a bank prints first,
+// closed in the same clause by the reader's own card or account, or (for a
+// direct debit or account booking) by its counterparty. Every one beside the
+// decline, future, request, code and advert twins that must never post, and
+// the senderless iPhone History path: a credit naming the reader's own
+// account in these languages ("sul conto ***3317") posts; one naming none waits.
+{
+  const { createLaunchAlertSession } = require('./build/launch-alert-parser.js');
+  const markets = require('./build/markets.js');
+  const country = require('./build/country.js');
+  const OBSERVED = new Date(2026, 9, 12, 12, 0, 0).getTime();
+  const capture = (body, sender, cc, ledger) => {
+    markets.setActiveMarket('ZZ');
+    markets.setLedgerCurrency(ledger, 2);
+    country.setActiveCountry(cc);
+    try {
+      const s = createLaunchAlertSession({ overrides: {}, regionHint: cc, pinnedCurrency: ledger, fxLookup: () => null,
+        activeMarket: 'ZZ', bestEffort: { enabled: true, country: cc } });
+      return s.parseUnproven(body, sender, s.inspect(body, sender), OBSERVED);
+    } finally {
+      markets.setLedgerCurrency(null); country.setActiveCountry(null); markets.setActiveMarket('AE');
+    }
+  };
+  for (const [cc, ledger, sender, body, type, minor] of [
+    ['ES', 'EUR', 'Sabadell', 'Sabadell: Compra de 18,35 EUR en MERCADONA con tu tarjeta ****1187.', 'expense', 1835],
+    ['ES', 'EUR', 'Bankinter', 'Cargo de 54,20 EUR en tu cuenta ***7781: IBERDROLA CLIENTES.', 'expense', 5420],
+    ['ES', 'EUR', 'Abanca', 'Ingreso de 1.250,00 EUR en tu cuenta ***7781 de CONSTRUCCIONES PEREZ SL.', 'income', 125000],
+    ['PT', 'EUR', 'Santander PT', 'Levantamento de 60,00 EUR com o cartao 4471 no Multibanco.', 'expense', 6000],
+    ['IT', 'EUR', 'BPER', 'Acquisto di 32,80 EUR presso ESSELUNGA MILANO con carta *7740.', 'expense', 3280],
+    ['FR', 'EUR', 'Credit Mutuel', 'Prélèvement de 32,99 EUR SFR sur votre compte ***1145.', 'expense', 3299],
+    ['DE', 'EUR', 'Commerzbank', 'Commerzbank: Kartenumsatz 19,95 EUR bei EDEKA HAMBURG mit Karte ****3318.', 'expense', 1995],
+    ['NL', 'EUR', 'SNS', 'Betaling van € 14,25 aan ALBERT HEIJN 1234 met pas ****9902.', 'expense', 1425],
+    ['NL', 'EUR', 'Triodos', 'Bijschrijving van € 640,00 op rekening ***4410 van GEMEENTE UTRECHT.', 'income', 64000],
+    ['PL', 'PLN', 'Millennium', 'Uznanie rachunku ***7720 kwota 2 400,00 PLN od FIRMA XYZ.', 'income', 240000],
+    ['GR', 'EUR', 'Attica', 'Πίστωση λογαριασμού ***3302 με 950,00 EUR από ΕΤΑΙΡΕΙΑ ΑΕ.', 'income', 95000],
+    // Senderless (iPhone History): own account named in the pack language.
+    ['IT', 'EUR', '', 'Accredito di 45,00 EUR sul conto ***3317 da MARCO ROSSI.', 'income', 4500],
+    ['DE', 'EUR', '', 'Geldeingang von 220,00 EUR auf Konto ***9031 von KLAUS WEBER.', 'income', 22000],
+    // Direction: an initial in the payer's name and an income noun "paid into" an account are money in.
+    ['US', 'USD', 'Venmo', 'Sam K. paid you $12.00', 'income', 1200],
+    ['ZA', 'ZAR', 'Capitec', 'Capitec: Salary R9,100.00 paid into acc ...4410.', 'income', 910000],
+    ['ZA', 'ZAR', 'Capitec', 'You paid R500.00 into acc ...1234 for JOHN', 'expense', 50000],
+    ['CA', 'CAD', 'RBC', 'RBC: Your payroll deposit of $1,875.00 was received in your chequing account ending 0912.', 'income', 187500],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} booked heading posts with exact money and direction: ${body.slice(0, 48)}`,
+      parsed?.kind === 'transaction' && parsed.type === type && parsed.amountFils === minor && parsed.currency === ledger &&
+        !!parsed.bestEffort, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils, currency: parsed.currency }));
+  }
+  for (const [cc, ledger, sender, body] of [
+    ['ES', 'EUR', 'Sabadell', 'Compra de 18,35 EUR en MERCADONA con tarjeta ****1187 denegada por saldo insuficiente.'],
+    ['ES', 'EUR', 'Bankinter', 'Cargo de 54,20 EUR previsto en tu cuenta ***7781 el 15/10.'],
+    ['ES', 'EUR', 'Abanca', 'Haz un ingreso de 1.000 EUR en tu cuenta y llévate 50 EUR de regalo.'],
+    ['ES', 'EUR', 'Kutxabank', 'Código 482913 para confirmar el pago de 9,99 EUR en SPOTIFY con la tarjeta *4402.'],
+    ['ES', 'EUR', 'Sabadell', 'Compra de 18,35 EUR en MERCADONA.'],
+    // A payee name alone never closes a heading: it waits in Review.
+    ['DE', 'EUR', 'Revolut', 'Zahlung von 3,10 € an BAECKEREI'],
+    ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR an Telekom geplatzt.'],
+    ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan uw rekening ***4821 door Jan.'],
+    ['FR', 'EUR', 'SG', 'Paiement de 32,99 EUR à votre compte ****4821 par Camille.'],
+    ['DE', 'EUR', '', 'Gutschrift 100,00 EUR. Auftraggeber: Max Mustermann. Konto ***1234.'],
+    ['ES', 'EUR', '', 'Ingreso de 200,00 EUR de JUAN PEREZ. Cuenta ***1234.'],
+    ['MX', 'MXN', 'Banorte', 'Promoción: compra a meses sin intereses con tu tarjeta desde MXN 250.00'],
+    ['FR', 'EUR', 'LCL', 'Achat de 42,35 € chez METRO PLUS aujourd’hui seulement, profitez de nos offres'],
+    ['FR', 'EUR', 'Credit Mutuel', 'Prélèvement de 32,99 EUR prévu le 20/10 sur votre compte ***1145.'],
+    ['DE', 'EUR', 'Volksbank', 'Zahlung von 7,80 EUR an DB VERTRIEB mit Karte *6611 abgelehnt.'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung angefragt: EUR 12,50 bei CAFE BLAU.'],
+    ['DE', 'EUR', 'Postbank', 'Zahlung erhalten: 64,00 EUR von KLAUS WEBER.'],
+    ['IT', 'EUR', 'Fineco', 'Pagamento di EUR 12,00 presso TRENITALIA con carta ****1203 in attesa di conferma.'],
+    ['IT', 'EUR', 'Intesa', 'Pagamento con carta richiesto: EUR 12,50 presso CAFFE BLU.'],
+    ['NL', 'EUR', 'ASN', 'Afschrijving van € 21,00 door ENECO wordt verwacht op 25-10.'],
+    ['NL', 'EUR', 'SNS', 'Betaling van € 14,25 aan ALBERT HEIJN met pas ****9902 is mislukt.'],
+    ['PL', 'PLN', 'Pekao', 'Platnosc karta ****5530 na kwote 48,20 PLN w BIEDRONKA odrzucona.'],
+    ['GR', 'EUR', 'Piraeus', 'Αγορά με κάρτα *4471 ποσού 25,60 EUR απορρίφθηκε.'],
+    ['BR', 'BRL', 'Itau', 'JOAO recebeu R$ 50,00 de você'],
+    // Returned, refused, scheduled, in-process, code, click and instalment twins (independent review).
+    ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR von Telekom zurückgebucht.'],
+    ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR an Telekom angekündigt für den 15.10.'],
+    ['DE', 'EUR', 'ING', 'Zahlung von 7,80 EUR an Max Mustermann zurückgewiesen.'],
+    ['DE', 'EUR', 'ING', 'Zahlung von 7,80 EUR an Max Mustermann in Bearbeitung.'],
+    ['DE', 'EUR', 'ING', 'Zahlung 20,00 € an Max Mustermann. Ihre TAN: 482913'],
+    ['DE', 'EUR', 'ING', 'Zahlung von 20,00 € an dich von Max Mustermann.'],
+    ['DE', 'EUR', 'ING', 'Zahlung 20,00 € an Ihr Konto ***4821 von Max Mustermann.'],
+    ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan jou door Jan.'],
+    ['NL', 'EUR', 'ING', 'Incasso van € 45,00 door ZIGGO gestorneerd.'],
+    ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan Jan - klik hier om te betalen.'],
+    ['NL', 'EUR', 'ING', 'Er wordt € 1.980,00 bijgeschreven op je rekening.'],
+    ['FR', 'EUR', 'SG', 'Prélèvement de 32,99 EUR par FREE MOBILE rejeté pour solde insuffisant.'],
+    ['IT', 'EUR', 'Intesa', 'Addebito di 22,00 EUR presso ESSELUNGA stornato.'],
+    ['IT', 'EUR', 'Intesa', 'Accredito di 45,00 EUR da MARIO ROSSI in lavorazione.'],
+    ['ES', 'EUR', 'BBVA', 'Ingreso de 200,00 EUR de JUAN PEREZ en trámite.'],
+    ['ES', 'EUR', 'BBVA', 'Ingreso de 200,00 EUR de JUAN PEREZ. Confírmalo con el código 482913.'],
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821: paga 18,35 EUR en 3 plazos sin intereses.'],
+    ['PL', 'PLN', 'mBank', 'Obciążenie rachunku ***4821 kwota 100,00 PLN w BIEDRONKA zwrócone.'],
+    ['KZ', 'KZT', 'Kaspi', 'Перевод 500 ₸ вам от Ивана И. выполнен.'],
+    ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN od JAN KOWALSKI.'],
+    ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN z rachunku ***1234.'],
+    ['DE', 'EUR', '', 'Geldeingang 100,00 EUR von Max Mustermann, Konto ***1234.'],
+    // Senderless credits that name no own account still wait in Review.
+    ['IT', 'EUR', '', 'Accredito di 45,00 EUR da MARCO ROSSI.'],
+    ['NL', 'EUR', '', 'Bijschrijving van € 640,00 van GEMEENTE UTRECHT.'],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} booked-heading twin never posts: ${body.slice(0, 56)}`, parsed === null, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils }));
+  }
+}
+
 console.log(`\nalert-market-packs: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

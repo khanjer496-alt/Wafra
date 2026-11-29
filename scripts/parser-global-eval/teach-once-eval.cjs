@@ -29,7 +29,8 @@
  *   bash scripts/test/build.sh && node scripts/parser-global-eval/teach-once-eval.cjs [--json] [--dev-corpus] [--gate]
  *
  * --gate exits 1 when wrong money or junk auto-adds appear, when junk shown
- * as possible exceeds 1, or when Android reach drops below 98%.
+ * as possible exceeds 1, when Android reach drops below 98%, or when the
+ * automatic-after-teaching count falls below its recorded floor.
  */
 'use strict';
 
@@ -291,6 +292,13 @@ async function main() {
       if (t.junkPossible.length > 1) problems.push(`${name}: ${t.junkPossible.length} non-transactions shown as Possible`);
     }
     if (report['android-sms'].reach / report['android-sms'].tx < 0.98) problems.push('android-sms: reach below 98%');
+    // Ratchet (feat/1.0.2-autoadd, 29 Nov 2026): automatic after one taught
+    // example per format, on the tuned set, may not fall below these counts.
+    const AUTOMATIC_FLOOR = { 'android-sms': 169, 'ios-history': 141 };
+    for (const name of PATHS) {
+      const automatic = report[name].auto + report[name].autoAfterTeach;
+      if (automatic < AUTOMATIC_FLOOR[name]) problems.push(`${name}: automatic after teaching ${automatic} < floor ${AUTOMATIC_FLOOR[name]}`);
+    }
     // The dev corpus's non-posting rows shown as Possible are 5 genuine
     // transactions its posting policy holds and 2 fee debits; more is junk.
     if (report.devCorpus) for (const name of PATHS) {
