@@ -1020,6 +1020,8 @@ const PREPAID_CARD_LOAD_RE =
 const PAYMENT_RECEIVED_RE =
   /\bpayments?\s+(?:(?:has|have)\s+been\s+|was\s+|were\s+|is\s+)?(?:successfully\s+)?received\b|(?:تم\s+)?استلام\s+(?:ال)?(?:دفع[هة]|سداد)(?:\s+بمبلغ)?/iu;
 const PAYMENT_RECEIVED_ALL_RE = new RegExp(PAYMENT_RECEIVED_RE.source, 'giu');
+/** A receiving card's own name, "debit card" or "prepaid card": not a debit verb. */
+const RECEIVING_CARD_NAME_RE = /\b(?:debit|prepaid)\s+card\b/giu;
 const DEBITED_PASSIVE_RE =/\b(?:debited|deducted|charged|spent|withdrawn|paid\s+(?:to|at|for)|purchase[ds]?\b|used\s+(?:for|at))\b/i;
 const CREDIT_CLAUSE_RE =
   /(?:credited|deposited|paid|transferred|remitted|added)\s+(?:back\s+)?(?:in)?to\s+(?:your|the|a\/?c)|\b(?:transferred|remitted|sent)\s+from\s+(?!your\b|my\b|the\b)(?:(?!\b(?:account|a\/c|ac|acc|acct|card|ending|wallet)\b)[^\d.\n*•·]){2,60}?\s+(?:in)?to\s+your\s+(?:\w+\s+){0,2}(?:account|a\/?c)\b|credited\s+(?:with|back)\b|received\s+(?:from|(?:a\s+)?(?:payment|transfer|amount))|\bpayment\s+(?:(?:has\s+been|was|is)\s+)?received\b(?:[^.\n]|\.\d){0,40}?\s(?:in|into|to)\s+your\s+(?:\w+\s+)?(?:account|acct|a\/?c)\b|\bcash\s+deposit(?:ed)?\b|refunded\s+to\s+your|reversed\s+to\s+your|\binward\s+remittance\b|(?:الي|في)\s+حسابك|لحسابك/i;
@@ -9299,7 +9301,8 @@ function parseSmsInner(
   // credits with a stated destination were read above; a biller's or bill's
   // receipt ("Payment received for your DEWA bill") is the reader's expense.
   if (type === 'expense' && !debitClause && !billerPaid && !isBillDue && !isIncomingCreditReversal &&
-    PAYMENT_RECEIVED_RE.test(stated) && !DEBIT_WORDS.test(blank(stated, PAYMENT_RECEIVED_ALL_RE)) &&
+    // The instrument's name ("into your debit card") is no debit word either.
+    PAYMENT_RECEIVED_RE.test(stated) && !DEBIT_WORDS.test(blank(blank(stated, PAYMENT_RECEIVED_ALL_RE), RECEIVING_CARD_NAME_RE)) &&
     !SENT_MONEY_RE.test(prose) && !arabicOwnAccountOutgoing && !/\bbills?\b|\binvoice\b|فاتور/iu.test(prose)) {
     return null;
   }

@@ -137,6 +137,16 @@ for (const [market, sender, body, currency] of [
   ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 towards payment', 'AED'],
   ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 towards payment. Avl limit AED 9,500.00', 'AED'],
   ['AE', '', 'AED 500.00 has been credited to your card ending 2517 towards payment', 'AED'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 towards repayment', 'AED'],
+  ['AE', 'ADCB', 'AED 500.00 credited to your card ending 2517 towards payment', 'AED'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 toward payment', 'AED'],
+  ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 2517 towards payment of your outstanding dues', 'AED'],
+  ['AE', 'ADCB', 'We have received a payment of AED 500.00 towards your credit card ending 2517 via online banking', 'AED'],
+  ['AE', 'ADCB', 'We have received a payment of AED 500.00 towards your credit card ending 2517 via Smart Pay', 'AED'],
+  ['AE', 'ADCB', 'We have received a payment of AED 500.00 towards your credit card ending 2517 from account ending 1234', 'AED'],
+  ['AE', 'ADCB', 'We have received a payment of AED 500.00 towards your credit card ending 2517. Apply for a salary transfer loan today', 'AED'],
+  ['AE', 'ADCB', 'ADCB: Received payment of AED 500.00 towards your card ending 2517', 'AED'],
+  ['AE', 'ADCB', 'Hi, received payment of AED 500.00 towards your card ending 2517', 'AED'],
 ]) {
   test(`a payment received towards your card is never income (${market}, ${sender || 'no sender'}): ${body}`, () => {
     session(market);
@@ -196,6 +206,34 @@ for (const [market, sender, body] of [
     assert.equal(refused.kind, 'review');
     assert.notEqual(refused.candidate.event.family, 'card-payment');
     assert.equal(direction(refused.candidate), 'credit');
+  });
+}
+
+// "into your debit card" names the receiving card, not a debit: the receipt
+// is never booked as a purchase. Real debit-card spending stays spending.
+for (const [sender, body] of [
+  ['ADCB', 'Payment received AED 300.00 into your debit card ending 4455'],
+  ['ADCB', 'Payment received AED 300 into your debit card ending 4455'],
+  ['', 'Payment received AED 300.00 into your debit card ending 4455'],
+]) {
+  test(`a payment received into a debit card is never an expense (${sender || 'no sender'}): ${body}`, () => {
+    session();
+    assert.notEqual(parseSms(body, {}, { sender, observedAt: at })?.type, 'expense');
+    const { parsed, refused } = read('AE', sender, body);
+    if (parsed) assert.notEqual(parsed.type, 'expense');
+    else if (refused.kind === 'review') assert.equal(direction(refused.candidate), 'credit');
+    else assert.equal(refused.kind, 'ignored');
+  });
+}
+for (const body of [
+  'Purchase of AED 300.00 with your debit card ending 4455 at CARREFOUR',
+  'Payment of AED 300.00 made from your debit card ending 4455',
+]) {
+  test(`debit-card spending stays an expense: ${body}`, () => {
+    const { parsed } = read('AE', 'ADCB', body);
+    assert.equal(parsed.kind, 'transaction');
+    assert.equal(parsed.type, 'expense');
+    assert.equal(parsed.amountFils, 30000);
   });
 }
 
