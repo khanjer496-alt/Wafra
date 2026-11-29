@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 808adff997ee525f1ab4870b76e79a623fde275b855cf6b81cc208a029f8c7b5
+// Generated from normal shipping TypeScript. Source SHA-256: d348b3fca21bdc9b217682207008b1fd42a6702ebb835297c4e5ebf45b1ad882
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -11511,7 +11511,7 @@ const WIDER_REPAYMENT = new RegExp(String.raw `(?:^|[\n.!?]\s*)\s*(?:[A-Z][A-Z0-
     String.raw `|(?<=(?:^|[\n.!?])\s*(?:\p{L}[\p{L}\p{N} .&'’-]{0,30}[:,]\s*)?)received\s+payment\s+of\s+${REPAYMENT_ANY_MONEY}\s+${WIDER_REPAYMENT_DESTINATION}` +
     String.raw `|payment\s+(?:received|credited)\s+${REPAYMENT_ANY_MONEY}\s+(?:in|into)\s+(?:your\s+)?${REPAYMENT_CREDIT_CARD}` +
     String.raw `|${REPAYMENT_ANY_MONEY}\s+(?:(?:has\s+been|was|is)\s+)?credited\s+(?:to|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,40}?\btowards?\s+(?:the\s+)?(?:re)?payment\b` +
-    String.raw `(?!\s+refund\b|\s+(?:of|for)\s+(?:(?:your|the|a|an)\s+)?(?:salary|salaries|wages?|payroll|refund|cashback|reward)\b))`, 'giu');
+    String.raw `(?!\s+refund\b|\s+(?:of|for)\s+(?:(?:your|the|a|an)\s+)?(?:salary|salaries|wages?|payroll|refund|cashback|reward|claims?|insurance|reimbursements?)\b))`, 'giu');
 const QUALIFIED_REPAYMENT_RECEIPT = new RegExp(String.raw `^\s*(?:[A-Z][A-Z0-9 .&-]{1,32}:\s*)?(?:Dear\s+Customer[,!:]\s*)?(?:` +
     String.raw `payment\s+received|thank\s+you\s+for\s+(?:your\s+)?payment\s+of` +
     String.raw `)\s+(${REPAYMENT_MONEY})\s+on\s+your\s+${REPAYMENT_CARD}\s+(?:ending(?:\s+(?:in|with))?|number|no\.?)\s*(?:[*xX•·-]\s*)*\p{Nd}{4}(?!\p{Nd})` +
@@ -11531,7 +11531,7 @@ function isQualifiedCardRepaymentReceipt(source, expectedCurrency) {
     return code === expectedCurrency;
 }
 const NOT_REPAYMENT_CARD = /\b(?:debit|prepaid|salary|payroll|wps|ratibi)\s+(?:[\p{L}]+\s+){0,2}?card\b/iu;
-const NOT_REPAYMENT_MONEY = /\b(?:salary|salaries|wages?|payroll|wps|ratibi|refund(?:ed)?)\b/iu;
+const NOT_REPAYMENT_MONEY = /\b(?:salary|salaries|wages?|payroll|wps|ratibi|refund(?:ed)?|cashback|claims?|insurance|reimburse(?:d|ment)?)\b/iu;
 const REPAYMENT_RAIL = String.raw `(?:(?:online|mobile|internet|net|phone)\s+banking|(?:the\s+|your\s+)?(?:\p{L}+\s+)?app|atm|cdm|(?:the\s+|your\s+)?branch|direct\s+debit|(?:your\s+|the\s+)?(?:account|a\/c|acc|acct))\b`;
 const WIDER_PAYER = new RegExp(String.raw `\b(?:from|using)\s+(?!your\b|the\s+(?:bank|account)\b|${REPAYMENT_RAIL})\p{L}`, 'iu');
 const WIDER_VIA_PAYER = new RegExp(String.raw `\bvia\s+(?!${REPAYMENT_RAIL})\p{L}`, 'iu');
@@ -11552,7 +11552,8 @@ function isUnqualifiedCardRepayment(source) {
                 continue;
             if (wider && (WIDER_PAYER.test(clause) || (WIDER_VIA_PAYER.test(clause) && !CREDIT_TYPE_CARD.test(clause))))
                 continue;
-            if (wider && (NOT_REPAYMENT_CARD.test(clause) || NOT_REPAYMENT_MONEY.test(clause) ||
+            const lead = text.slice(0, match.index).split(/[\n!?;]|\.(?=\s|$)/u).at(-1) ?? '';
+            if (wider && (NOT_REPAYMENT_CARD.test(clause) || NOT_REPAYMENT_MONEY.test(lead + clause) ||
                 /\bsent\s+you\b/iu.test(text)))
                 continue;
             return true;
@@ -11802,7 +11803,7 @@ const TRANSFER_REQUEST_ACK_RE = /\brequest\s+(?:has\s+been\s+|was\s+)?received\s
 const PREPAID_CARD_LOAD_RE = /\bcard\b[^\n]{0,60}?\b(?:was|has\s+been|is)\s+(?:successfully\s+)?(?:re)?loaded\s+with\b|\b(?:re)?loaded\s+(?:on|onto|to|into)\s+your\s+(?:\w+\s+){0,2}card\b/i;
 const PAYMENT_RECEIVED_RE = /\bpayments?\s+(?:(?:has|have)\s+been\s+|was\s+|were\s+|is\s+)?(?:successfully\s+)?received\b|(?:تم\s+)?استلام\s+(?:ال)?(?:دفع[هة]|سداد)(?:\s+بمبلغ)?/iu;
 const PAYMENT_RECEIVED_ALL_RE = new RegExp(PAYMENT_RECEIVED_RE.source, 'giu');
-const RECEIVING_CARD_NAME_RE = /\b(?:debit|prepaid)\s+card\b/giu;
+const RECEIVING_CARD_NAME_RE = /\b(?:in|into|onto|to)\s+(?:your\s+)?(?:debit|prepaid)\s+card\b(?![^.\n]*\bat\s+\p{L})/giu;
 const DEBITED_PASSIVE_RE = /\b(?:debited|deducted|charged|spent|withdrawn|paid\s+(?:to|at|for)|purchase[ds]?\b|used\s+(?:for|at))\b/i;
 const CREDIT_CLAUSE_RE = /(?:credited|deposited|paid|transferred|remitted|added)\s+(?:back\s+)?(?:in)?to\s+(?:your|the|a\/?c)|\b(?:transferred|remitted|sent)\s+from\s+(?!your\b|my\b|the\b)(?:(?!\b(?:account|a\/c|ac|acc|acct|card|ending|wallet)\b)[^\d.\n*•·]){2,60}?\s+(?:in)?to\s+your\s+(?:\w+\s+){0,2}(?:account|a\/?c)\b|credited\s+(?:with|back)\b|received\s+(?:from|(?:a\s+)?(?:payment|transfer|amount))|\bpayment\s+(?:(?:has\s+been|was|is)\s+)?received\b(?:[^.\n]|\.\d){0,40}?\s(?:in|into|to)\s+your\s+(?:\w+\s+)?(?:account|acct|a\/?c)\b|\bcash\s+deposit(?:ed)?\b|refunded\s+to\s+your|reversed\s+to\s+your|\binward\s+remittance\b|(?:الي|في)\s+حسابك|لحسابك/i;
 const DEBIT_CLAUSE_RE = /(?:debited|deducted|withdrawn|charged|paid|spent|transferred)\s+from\s+your|charged\s+to\s+your\s+(?:card|account)|من\s+حسابك|من\s+بطاقتك|من\s+رصيدك/i;

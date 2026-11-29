@@ -1027,7 +1027,7 @@ const WIDER_REPAYMENT = new RegExp(
   // "towards payment of salary" and "towards refund" do not match: they are
   // income.
   String.raw`|${REPAYMENT_ANY_MONEY}\s+(?:(?:has\s+been|was|is)\s+)?credited\s+(?:to|into)\s+(?:your\s+)?${REPAYMENT_DESTINATION_CARD}(?:[^.\n]|\.\d){0,40}?\btowards?\s+(?:the\s+)?(?:re)?payment\b` +
-    String.raw`(?!\s+refund\b|\s+(?:of|for)\s+(?:(?:your|the|a|an)\s+)?(?:salary|salaries|wages?|payroll|refund|cashback|reward)\b))`,
+    String.raw`(?!\s+refund\b|\s+(?:of|for)\s+(?:(?:your|the|a|an)\s+)?(?:salary|salaries|wages?|payroll|refund|cashback|reward|claims?|insurance|reimbursements?)\b))`,
   'giu',
 );
 const QUALIFIED_REPAYMENT_RECEIPT = new RegExp(
@@ -1057,7 +1057,7 @@ export function isQualifiedCardRepaymentReceipt(source: string, expectedCurrency
 }
 
 const NOT_REPAYMENT_CARD = /\b(?:debit|prepaid|salary|payroll|wps|ratibi)\s+(?:[\p{L}]+\s+){0,2}?card\b/iu;
-const NOT_REPAYMENT_MONEY = /\b(?:salary|salaries|wages?|payroll|wps|ratibi|refund(?:ed)?)\b/iu;
+const NOT_REPAYMENT_MONEY = /\b(?:salary|salaries|wages?|payroll|wps|ratibi|refund(?:ed)?|cashback|claims?|insurance|reimburse(?:d|ment)?)\b/iu;
 // A payment rail after "via"/"from" is how the card was paid, not a payer.
 const REPAYMENT_RAIL = String.raw`(?:(?:online|mobile|internet|net|phone)\s+banking|(?:the\s+|your\s+)?(?:\p{L}+\s+)?app|atm|cdm|(?:the\s+|your\s+)?branch|direct\s+debit|(?:your\s+|the\s+)?(?:account|a\/c|acc|acct))\b`;
 const WIDER_PAYER = new RegExp(String.raw`\b(?:from|using)\s+(?!your\b|the\s+(?:bank|account)\b|${REPAYMENT_RAIL})\p{L}`, 'iu');
@@ -1082,7 +1082,10 @@ export function isUnqualifiedCardRepayment(source: string): boolean {
       // Money paid onto a debit, prepaid or payroll card, and salary, wages, a
       // refund in this clause, or a person's transfer anywhere, is money
       // arriving, never a repayment (as isQualifiedCardRepaymentReceipt vetoes).
-      if (wider && (NOT_REPAYMENT_CARD.test(clause) || NOT_REPAYMENT_MONEY.test(clause) ||
+      // The sentence's own lead counts too: a title or greeting before a
+      // subject-less receipt ("Cashback, received payment of ...").
+      const lead = text.slice(0, match.index!).split(/[\n!?;]|\.(?=\s|$)/u).at(-1) ?? '';
+      if (wider && (NOT_REPAYMENT_CARD.test(clause) || NOT_REPAYMENT_MONEY.test(lead + clause) ||
         /\bsent\s+you\b/iu.test(text))) continue;
       return true;
     }

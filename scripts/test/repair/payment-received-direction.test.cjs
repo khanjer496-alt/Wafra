@@ -13,6 +13,7 @@ const country = load('@/lib/country');
 const { parseSms } = load('@/lib/sms-parser');
 const { createLaunchAlertSession } = load('@/lib/launch-alert-parser');
 const { inspectSourceFreeRefusedAlert } = load('@/lib/auto-import');
+const { isUnqualifiedCardRepayment } = load('@/lib/principal-posting-guards');
 const at = Date.parse('2026-11-05T10:00:00Z');
 
 function session(market = 'AE') {
@@ -225,15 +226,35 @@ for (const [sender, body] of [
     else assert.equal(refused.kind, 'ignored');
   });
 }
-for (const body of [
-  'Purchase of AED 300.00 with your debit card ending 4455 at CARREFOUR',
-  'Payment of AED 300.00 made from your debit card ending 4455',
+for (const [sender, body] of [
+  ['ADCB', 'Purchase of AED 300.00 with your debit card ending 4455 at CARREFOUR'],
+  ['ADCB', 'Payment of AED 300.00 made from your debit card ending 4455'],
+  // The paying instrument is debit evidence; only a receiving card is blanked.
+  ['ADCB', 'Payment received AED 300.00 using your debit card ending 4455 at CARREFOUR'],
+  ['ENBD', 'Payment has been received for AED 300.00 with your debit card ending 4455 at SALIK'],
+  ['ADCB', 'Your payment has been received AED 300.00 via your debit card ending 4455 at DEWA'],
+  ['ADCB', 'Payment received AED 300.00 by debit card ending 4455 at Carrefour'],
+  ['ADCB', 'Payment received AED 300.00 via your debit card ending 4455'],
+  ['Etisalat', 'Payment received AED 300.00 via debit card ending 4455. Thank you'],
 ]) {
-  test(`debit-card spending stays an expense: ${body}`, () => {
-    const { parsed } = read('AE', 'ADCB', body);
+  test(`debit-card spending stays an expense (${sender}): ${body}`, () => {
+    const { parsed } = read('AE', sender, body);
     assert.equal(parsed.kind, 'transaction');
     assert.equal(parsed.type, 'expense');
     assert.equal(parsed.amountFils, 30000);
+  });
+}
+
+// A claim, insurance, reimbursement or cashback is money arriving, not a
+// card repayment, after "towards payment of" and in a title or greeting.
+for (const body of [
+  'AED 500.00 credited to your card ending 4455 towards payment of your claim',
+  'AED 500.00 credited to your card ending 4455 towards payment of insurance claim',
+  'AED 500.00 credited to your card ending 4455 towards payment of reimbursement',
+  'Cashback, received payment of AED 50.00 towards your card ending 4455',
+]) {
+  test(`money arriving is not held as a card repayment: ${body}`, () => {
+    assert.equal(isUnqualifiedCardRepayment(body), false);
   });
 }
 
