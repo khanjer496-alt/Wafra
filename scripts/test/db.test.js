@@ -589,6 +589,8 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     // until a capture pass asks for the device key.
     '@/lib/template-induction': require('./build/template-induction'),
     '@/lib/template-induction-runtime': require('./build/template-induction-runtime'),
+    // The real anonymous usage counts: pure store helpers; no URL, so nothing is sent.
+    '@/lib/usage-counts': require('./build/usage-counts'),
     // The real shared format library: pure store and matching; no URL, so no network.
     '@/lib/format-library': require('./build/format-library'),
     '@/lib/format-library-runtime': require('./build/format-library-runtime'),
