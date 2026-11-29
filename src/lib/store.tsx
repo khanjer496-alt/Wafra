@@ -535,7 +535,8 @@ const unlearnFormatsOf = (state: AppState, rows: readonly Transaction[]): Privat
  */
 const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]): Pick<AppState, 'privateAlertFormats' | 'templateInduction'> => {
   const ids = new Set(rows.flatMap((row) => row.learnedFormatId ? [row.learnedFormatId] : []));
-  return forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids);
+  return forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids,
+    state.privateAlertFormats);
 };
 
 export function migratePersistedState(
@@ -1599,7 +1600,8 @@ function reduceState(state: AppState, action: Action): AppState {
         }
         const kept = new Set(action.formats.templates.map((row) => row.id));
         const removed = new Set((state.privateAlertFormats?.templates ?? []).flatMap((row) => kept.has(row.id) ? [] : [row.id]));
-        return { ...state, ...forgetLearnedFormats({ privateAlertFormats: action.formats, templateInduction: state.templateInduction }, removed) };
+        return { ...state, ...forgetLearnedFormats({ privateAlertFormats: action.formats, templateInduction: state.templateInduction }, removed,
+          state.privateAlertFormats) };
       }
       return { ...state, privateAlertFormats: action.formats };
     case 'applyTemplateInduction':

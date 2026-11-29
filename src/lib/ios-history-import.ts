@@ -254,8 +254,14 @@ export async function loadIosHistorySession(input: {
     const privateFormats = createPrivateAlertFormatSession({ ...input.privateFormatReview, cancelled });
     // Balance-chain template induction: notes every bank message of this
     // import and learns at the end; past messages are never auto-added by it.
-    const induction = createTemplateInductionSession({ enabled: !input.reviewValidationOnly,
-      currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
+    // Advisory: if it cannot start, the import runs exactly as before.
+    let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
+    try {
+      induction = createTemplateInductionSession({ enabled: !input.reviewValidationOnly,
+        currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
+    } catch {
+      induction = { read: async () => null, vetoes: async () => false, note: () => {}, finish: async () => ({ readings: [], update: null }) };
+    }
     const parsed: ScannedSms[] = [];
     const reviewCandidates: ReviewEntry[] = [];
     const declined: DeclinedSms[] = [];
@@ -299,14 +305,16 @@ export async function loadIosHistorySession(input: {
         let record: HistoricalMessageRecord | null = null;
         try {
           record = JSON.parse(records[index]) as HistoricalMessageRecord;
-          if (typeof record.text === 'string' && hasBankAlertMoneyHint(record.text)) {
-            const booked = bookedById.get(record.id);
-            const at = Date.parse(record.receivedAt);
-            induction.note({ source: record.text, observedAt: at,
-              sender: typeof record.sender === 'string' && record.sender.length <= 80 ? record.sender.trim() || null : null,
-              label: booked && booked.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
-                ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' : 'debit' } : null });
-          }
+          try {
+            if (typeof record.text === 'string' && hasBankAlertMoneyHint(record.text)) {
+              const booked = bookedById.get(record.id);
+              const at = Date.parse(record.receivedAt);
+              induction.note({ source: record.text, observedAt: at,
+                sender: typeof record.sender === 'string' && record.sender.length <= 80 ? record.sender.trim() || null : null,
+                label: booked && booked.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
+                  ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' : 'debit' } : null });
+            }
+          } catch { /* evidence is advisory */ }
           if (completedIds.has(record.id)) continue;
           const identity = appleMessageReviewIdentity(record.id);
           if (!identity) continue;
@@ -341,7 +349,7 @@ export async function loadIosHistorySession(input: {
             ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
             : null;
           // Balances that contradict this template keep it in Review.
-          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true)) posting = null;
+          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true).catch(() => true)) posting = null;
           requireActive();
           if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
             const { raw: _raw, ...structured } = posting;
@@ -361,7 +369,7 @@ export async function loadIosHistorySession(input: {
           requireActive();
           // "Never miss": shown as a Possible transaction with its message; a
           // learned or model reading only pre-fills it.
-          const proven = await induction.read(record.text, sender || null);
+          const proven = await induction.read(record.text, sender || null).catch(() => null);
           requireActive();
           const reading = admitPossibleTransaction(record.text, sender || null,
             { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact',

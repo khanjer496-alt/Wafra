@@ -392,13 +392,20 @@ export function applyTemplateInductionUpdate<T extends { privateAlertFormats?: P
  * and an induced format of one layout may both read it).
  */
 export function forgetLearnedFormats<T extends { privateAlertFormats?: PrivateAlertFormatStore; templateInduction?: TemplateInductionStore }>(
-  state: T, ids: ReadonlySet<string>): Pick<T, 'privateAlertFormats' | 'templateInduction'> {
+  state: T, ids: ReadonlySet<string>, previous?: PrivateAlertFormatStore): Pick<T, 'privateAlertFormats' | 'templateInduction'> {
   const before = normalizeTemplateInductionStore(state.templateInduction);
   if (!ids.size) return { privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction } as Pick<T, 'privateAlertFormats' | 'templateInduction'>;
-  const after = blockInducedTemplates(before, ids);
-  const linked = new Set(before.clusters.filter((c) => (c.fmt && ids.has(c.fmt)) || (c.tf && ids.has(c.tf))).flatMap((c) => (c.fmt ? [c.fmt] : [])));
   const current = state.privateAlertFormats;
-  const removed = current?.templates.filter((row) => ids.has(row.id) || (linked.has(row.id) && row.status === 'induced')) ?? [];
+  // A taught format and an induced one of the same bank can both read a
+  // message while only one is linked: every induced format of the forgotten
+  // formats' senders goes too (they come back only from new proofs).
+  const known = [...(previous?.templates ?? []), ...(current?.templates ?? [])];
+  const senders = new Set(known.filter((row) => ids.has(row.id)).map((row) => row.senderDigest));
+  const sameSender = new Set(known.filter((row) => row.status === 'induced' && senders.has(row.senderDigest)).map((row) => row.id));
+  const all = new Set([...ids, ...sameSender]);
+  const after = blockInducedTemplates(before, all);
+  const linked = new Set(before.clusters.filter((c) => (c.fmt && all.has(c.fmt)) || (c.tf && all.has(c.tf))).flatMap((c) => (c.fmt ? [c.fmt] : [])));
+  const removed = current?.templates.filter((row) => all.has(row.id) || (linked.has(row.id) && row.status === 'induced')) ?? [];
   return {
     privateAlertFormats: current && removed.length ? { version: 1, templates: current.templates.filter((row) => !removed.includes(row)) } : current,
     templateInduction: after,

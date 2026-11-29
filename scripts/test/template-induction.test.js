@@ -361,6 +361,13 @@ suites.push((async () => {
   const twinForgot = runtimeModule.forgetLearnedFormats({ privateAlertFormats: { version: 1, templates: [{ ...induced[0], status: 'taught' }, twin] },
     templateInduction: linkedStore }, new Set([id]));
   ok('undoing a taught row also removes the induced format of the same template', twinForgot.privateAlertFormats.templates.length === 0);
+  // An unlinked taught format (taught before this build, or without a payee): its bank's induced formats go with it.
+  const unlinkedTaught = { ...induced[0], id: `pf_${'c'.repeat(64)}`, status: 'taught' };
+  const unlinked = runtimeModule.forgetLearnedFormats({ privateAlertFormats: { version: 1, templates: [induced[0]] },
+    templateInduction: pass1Store }, new Set([unlinkedTaught.id]), { version: 1, templates: [unlinkedTaught, induced[0]] });
+  ok('undoing a row of an unlinked taught format retires the same sender\'s induced formats and blocks their templates',
+    unlinked.privateAlertFormats.templates.length === 0 && unlinked.templateInduction.no.includes(induced[0].id) &&
+      unlinked.templateInduction.clusters.some((c) => c.blocked));
   // Persister ownership: a closed-app wake hands back to the mounted store.
   const calls = [];
   const storeRelease = runtimeModule.setTemplateInductionPersister(() => { calls.push('store'); });
@@ -428,8 +435,8 @@ suites.push((async () => {
       capture.indexOf('inductionSession.finish()') > capture.lastIndexOf('noteInduction(source, sender, n.ts'));
   ok('every learned auto-add on every path passes the balance veto',
     /if \(await inductionSession\.vetoes\(body, sender \|\| null, ts, match\.induced\)\) return null;/.test(capture) &&
-      /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true\)/.test(history) &&
-      /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true\)/.test(local));
+      /posting && await induction\.vetoes\(record\.text, sender \|\| null, observedAt, match\?\.induced === true\)\.catch\(\(\) => true\)/.test(history) &&
+      /posting && await induction\.vetoes\(envelope\.text, sender \|\| null, observedAt, match\?\.induced === true\)\.catch\(\(\) => true\)/.test(local));
   ok('"Add all" keeps what the person chose on the card on screen',
     /item\.id === possibleItem\.id && possibleAnswer \? possibleAnswer : provenBatch\.confirmations\.get\(item\.id\)/.test(read('src/app/review-alerts.tsx')));
   ok('forgetting a format on the Teach screen forgets its layout too, and teaching links it',

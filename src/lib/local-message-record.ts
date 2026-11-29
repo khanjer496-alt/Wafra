@@ -458,7 +458,9 @@ export async function parseLocalMessageRecordPossible(
   if (expectedMarket !== null || cancelled?.()) return baseline;
   // Balance-chain template induction sees each live message once, in order:
   // the rules' booking labels its template; the pass ends with this message.
-  const induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
+  let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
+  try { induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled }); }
+  catch { induction = { read: async () => null, vetoes: async () => false, note: () => {}, finish: async () => ({ readings: [], update: null }) }; }
   const outcome = await possibleOutcome(serialized, now, expectedMarket, session, formats, induction, baseline, cancelled);
   try {
     const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
@@ -505,7 +507,7 @@ async function possibleOutcome(
     if (cancelled?.()) return baseline;
     let posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
     // Balances that contradict this template keep it in Review.
-    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true)) posting = null;
+    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true).catch(() => true)) posting = null;
     if (cancelled?.()) return baseline;
     if (posting) {
       const { raw: _raw, learnedFormatId, ...structured } = posting;
@@ -525,7 +527,7 @@ async function possibleOutcome(
         milestone: 'financial',
       };
     }
-    const proven = await induction.read(envelope.text, sender || null);
+    const proven = await induction.read(envelope.text, sender || null).catch(() => null);
     if (cancelled?.()) return baseline;
     const reading = admitPossibleTransaction(envelope.text, sender || null,
       { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact',
