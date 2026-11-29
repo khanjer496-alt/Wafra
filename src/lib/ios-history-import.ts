@@ -2,10 +2,11 @@ import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import type { CategoryId } from '@/lib/types';
 import { REVIEW_ALERT_CAP, REVIEW_ALERT_TTL_MS, appleMessageReviewIdentity, isUniversalReviewAlert, prepareUniversalReviewAlert,
   requiresReviewRetention, reviewReceiptReleasesPage, settleReviewStage, type ReviewStageReceipt, type ReviewEntry } from '@/lib/alert-review-tray';
-import { createLaunchAlertSession } from '@/lib/launch-alert-parser';
+import { createLaunchAlertSession, hasBankAlertMoneyHint } from '@/lib/launch-alert-parser';
 import { MAX_HISTORICAL_RECORDS, parseHistoricalMessageRecords, type HistoricalMessageRecord } from '@/lib/historical-import';
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
+import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
 import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
 import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
@@ -251,6 +252,16 @@ export async function loadIosHistorySession(input: {
     requireActive();
     const aiReview = createAiAlertReviewSession({ ...input.aiReview, cancelled });
     const privateFormats = createPrivateAlertFormatSession({ ...input.privateFormatReview, cancelled });
+    // Balance-chain template induction: notes every bank message of this
+    // import and learns at the end; past messages are never auto-added by it.
+    // Advisory: if it cannot start, the import runs exactly as before.
+    let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
+    try {
+      induction = createTemplateInductionSession({ enabled: !input.reviewValidationOnly,
+        currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
+    } catch {
+      induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null }) };
+    }
     const parsed: ScannedSms[] = [];
     const reviewCandidates: ReviewEntry[] = [];
     const declined: DeclinedSms[] = [];
@@ -281,6 +292,7 @@ export async function loadIosHistorySession(input: {
       }
       // Decode source only after the existing decoder has validated this
       // entire chunk, including duplicate IDs. Never retain a raw-record map.
+      const bookedById = new Map(part.parsed.flatMap(row => row.sourceEventId && row.kind === 'transaction' ? [[row.sourceEventId, row] as const] : []));
       const completedIds = new Set([
         ...part.parsed.flatMap(row => row.sourceEventId ?? []),
         ...part.declined.flatMap(row => row.sourceEventId ?? []),
@@ -293,6 +305,16 @@ export async function loadIosHistorySession(input: {
         let record: HistoricalMessageRecord | null = null;
         try {
           record = JSON.parse(records[index]) as HistoricalMessageRecord;
+          try {
+            if (typeof record.text === 'string' && hasBankAlertMoneyHint(record.text)) {
+              const booked = bookedById.get(record.id);
+              const at = Date.parse(record.receivedAt);
+              induction.note({ source: record.text, observedAt: at,
+                sender: typeof record.sender === 'string' && record.sender.length <= 80 ? record.sender.trim() || null : null,
+                label: booked && booked.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
+                  ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' : 'debit' } : null });
+            }
+          } catch { /* evidence is advisory */ }
           if (completedIds.has(record.id)) continue;
           const identity = appleMessageReviewIdentity(record.id);
           if (!identity) continue;
@@ -323,9 +345,12 @@ export async function loadIosHistorySession(input: {
           requireActive();
           // "Teach once": an exact match of a format the person taught is added,
           // marked "Auto-added — check". Never a model reading.
-          const posting = match?.autoAdd
+          let posting = match?.autoAdd
             ? privateAlertFormatPosting(record.text, sender, observedAt, match, { ...formatContext, overrides: input.overrides })
             : null;
+          // Balances that contradict this template keep it in Review.
+          if (posting && await induction.vetoes(record.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) posting = null;
+          requireActive();
           if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
             const { raw: _raw, ...structured } = posting;
             const day = new Date(observedAt);
@@ -344,8 +369,11 @@ export async function loadIosHistorySession(input: {
           requireActive();
           // "Never miss": shown as a Possible transaction with its message; a
           // learned or model reading only pre-fills it.
+          const proven = await induction.read(record.text, sender || null).catch(() => null);
+          requireActive();
           const reading = admitPossibleTransaction(record.text, sender || null,
-            { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact' });
+            { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact',
+              balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
           const priorEvent = event ?? (existing && isUniversalReviewAlert(existing) ? existing.event : null);
           const possible = reading ? prepareUniversalReviewAlert({ ...identity, observedAt, channel: 'shortcut',
             event: possibleTransactionEvent(reading, priorEvent), possible: { v: 1, text: record.text, sender: sender || null } }) : null;
@@ -392,6 +420,8 @@ export async function loadIosHistorySession(input: {
     if (readRecords !== descriptor.accepted) {
       throw new IosHistoryImportError('record-count-mismatch');
     }
+    try { await induction.finish(); } catch { /* evidence is advisory */ }
+    requireActive();
     parsed.sort((left, right) => (left.smsTs ?? 0) - (right.smsTs ?? 0));
     reviewCandidates.sort((left, right) => left.observedAt - right.observedAt);
     const boundedReviews = boundHistoryReviewCandidates(reviewCandidates);

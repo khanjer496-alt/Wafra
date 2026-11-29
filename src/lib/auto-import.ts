@@ -3,6 +3,7 @@ import { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
 import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
 import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
+import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
 import { requestConsent } from '@/lib/consent-prompt';
 import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
 import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -528,6 +529,8 @@ interface ScanInboxOptions {
   notificationOnly?: boolean;
   /** Packages explicitly learned after the user confirmed a review candidate. */
   learnedNotificationPackages?: readonly string[];
+  /** A closed-app wake: template induction reads an existing device key and never creates one. */
+  headless?: boolean;
   /** Resume strictly before this lossless Android provider date/id pair. */
   cursor?: InboxScanCursor | null;
   /** Omit for the existing complete scan; history import uses one page. */
@@ -1284,6 +1287,20 @@ export async function scanInbox(
   const reviewCandidates: ReviewEntry[] = [];
   const aiReviewSession = createAiAlertReviewSession(options.historyRepair ? { enabled: false } : {});
   const privateFormatSession = createPrivateAlertFormatSession({ ...options.privateFormatReview, historyRepair: options.historyRepair });
+  // Balance-chain template induction (template-induction.ts): every bank
+  // message this pass reads is noted in memory; at the end the pass replays
+  // them in time order and the balances may prove a format. It never posts
+  // here: an induced format auto-adds only through readLearnedPosting, and
+  // only messages received after it was made.
+  const inductionSession = createTemplateInductionSession({ enabled: !options.historyRepair,
+    currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), createKey: !options.headless });
+  const noteInduction = (body: string, sender: string, observedAt: number, booked: ParsedSms | null) => {
+    if (options.historyRepair || !hasBankAlertMoneyHint(body)) return;
+    const label = booked?.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
+      ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' as const : 'debit' as const }
+      : null;
+    inductionSession.note({ source: body, sender: sender || null, observedAt, label });
+  };
   let deferredInboxReviews = false;
   const reviewSourceBindings: ReviewSourceBinding[] = [];
   const requestedLegacySources = new Set((options.legacyReviewSourceKeys ?? [])
@@ -1434,8 +1451,10 @@ export async function scanInbox(
         decision.candidate.kind === 'universal' && !isIncompleteReviewEvent(decision.candidate.event) &&
         !decision.candidate.event.issues.includes('ai-proposed') && !decision.candidate.event.issues.includes('learned-format'))) {
       const country = getActiveCountry();
+      const proven = await inductionSession.read(body, sender || null);
       const reading = admitPossibleTransaction(body, sender || null, { ledgerCurrency: pinnedLedgerCurrencyCode(), country,
-        channel, financeApp: pushSource?.sourceClass === 'trusted-bank' || pushSource?.sourceClass === 'play-finance' });
+        channel, financeApp: pushSource?.sourceClass === 'trusted-bank' || pushSource?.sourceClass === 'play-finance',
+        balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
       const prior = decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal'
         ? decision.candidate.event : null;
       let possible: SourceFreeReviewCandidate | null = null;
@@ -1542,6 +1561,9 @@ export async function scanInbox(
     if (!match?.autoAdd) return null;
     const posting = privateAlertFormatPosting(body, sender, ts, match, { ...formatContext, overrides });
     if (!posting) return null;
+    // Balances that contradict this template (it reads both ways, or this
+    // balance did not move) keep the message in Review, taught or induced.
+    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) return null;
     // A message the person already answered in Review ("Not a transaction"),
     // or one still waiting there, keeps that answer: it is never auto-added.
     const legacy = await identifyCapture(body, sender, ts, channel);
@@ -1745,6 +1767,7 @@ export async function scanInbox(
           );
         }
       }
+      noteInduction(sms.body, sms.address, sms.date, p && !reviewed ? p : null);
       // The native inbox query is already asynchronous; the expensive part is
       // the regex grammar above after the 1,000 bodies cross the bridge. A
       // timer turn lets React Native present pending frames and input events.
@@ -1846,6 +1869,7 @@ export async function scanInbox(
               await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide, undefined, undefined, undefined, false, true);
             }
           }
+          noteInduction(sms.body, sms.address, sms.date, p && !reviewed && !heldPayment ? p : null);
         }
         if (parseYieldDue(deliveryYield, i + 1 < received.length)) {
           await yieldToUi();
@@ -2172,6 +2196,7 @@ export async function scanInbox(
         // vanish and leaving diagnostics at queued=0. Keep unrecognized rows in
         // the encrypted queue so parser fixes/diagnostics can retry them.
         if (handled) notificationIds.add(n.id);
+        noteInduction(source, sender, n.ts, p && autoAuthorized && !reviewed ? p : null);
         if (parseYieldDue(notificationYield, i + 1 < captured.length)) {
           await yieldToUi();
           resetParseYieldState(notificationYield);
@@ -2198,6 +2223,8 @@ export async function scanInbox(
     notificationImportStats.acknowledgementPlanned = notificationIds.size;
     latestAndroidNotificationImportDiagnostics = { ...notificationImportStats };
   }
+  // Advisory: a failed or retired pass only skips learning; capture is unchanged.
+  try { await inductionSession.finish(); } catch { /* evidence is advisory */ }
   captureTrace('inbox:done', scannedCount, tracing ? Date.now() - traceStarted : 0, pagesRead);
   return {
     parsed,

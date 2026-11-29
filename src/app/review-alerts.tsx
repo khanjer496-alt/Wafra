@@ -27,7 +27,7 @@ import type { UniversalField, UniversalMoney } from '@/lib/universal-types';
 import { useStore } from '@/lib/store';
 import { localReviewAdvisor } from '@/lib/local-semantic-review';
 import {
-  PossibleTransactionCard, possibleConfirmation, usePossibleReading, usePossibleSelection,
+  PossibleTransactionCard, possibleConfirmation, usePossibleReading, usePossibleSelection, useProvenPossibleBatch,
 } from '@/components/possible-transaction-card';
 
 const FAMILY_COPY: Record<ReviewAlert['family'], { label: StringKey; icon: IconName }> = {
@@ -403,7 +403,12 @@ export default function ReviewAlertsScreen() {
   // A Possible transaction shows its message; its reading lives only on screen.
   const possibleItem = current && isPossibleTransactionReview(current) ? current : null;
   const possibleReading = usePossibleReading(possibleItem, state.ledgerMoney?.currency ?? null, state.country ?? null);
-  const [possibleSelection, setPossibleSelection] = usePossibleSelection(possibleItem, possibleReading, state.country ?? null);
+  const [possibleSelection, setPossibleSelection, possibleProven] = usePossibleSelection(possibleItem, possibleReading, state.country ?? null);
+  // "Add 37 past transactions from this bank": waiting Possible items whose
+  // template's balances proved them, from the same sender as the one shown.
+  const possibleItems = useMemo(() => pending.filter(isPossibleTransactionReview), [pending]);
+  const provenBatch = useProvenPossibleBatch(possibleItems, possibleItem, state.ledgerMoney?.currency ?? null);
+  const batchItems = provenBatch.items;
   const possibleAnswer = possibleItem ? possibleConfirmation(possibleItem, possibleReading, possibleSelection) : null;
   // Each new card starts at the top, with its "1 of N" in view.
   const currentId = current?.id;
@@ -495,6 +500,26 @@ export default function ReviewAlertsScreen() {
     }
   };
 
+  const addProvenBatch = async () => {
+    if (batchItems.length < 2 || !possibleItem) return;
+    setBusyId(possibleItem.id);
+    let added = 0;
+    try {
+      for (const item of batchItems) {
+        // The card on screen keeps whatever the person chose on it.
+        const confirmation = item.id === possibleItem.id && possibleAnswer ? possibleAnswer : provenBatch.confirmations.get(item.id);
+        if (!confirmation) continue;
+        const outcome = await confirmPossibleReview(item.id, confirmation);
+        if (outcome === 'added' || outcome === 'learned') added += 1;
+      }
+      toast.show(tf('possibleTxAddedAll', { count: added }), { tone: 'success' });
+    } catch {
+      toast.show(t('possibleTxAddFailed'), { tone: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const modeToggle = pending.length > 1 ? (
     <EButton testID="review-mode-toggle" variant="quiet" palette={band}
       label={stepMode ? d.review.showList : d.review.oneByOne}
@@ -532,7 +557,7 @@ export default function ReviewAlertsScreen() {
         {!largeText && behind >= 1 ? <View testID="review-stack-peek" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[styles.peek, styles.peekNear, { backgroundColor: band.bandMark }]} /> : null}
         {possibleItem ? <PossibleTransactionCard item={possibleItem} reading={possibleReading}
-          selection={possibleSelection} onChange={setPossibleSelection} palette={band} />
+          selection={possibleSelection} onChange={setPossibleSelection} palette={band} proven={possibleProven} />
           : <StepCard item={current} palette={band} />}
       </View>
     ) : null}
@@ -553,6 +578,13 @@ export default function ReviewAlertsScreen() {
         accessibilityHint={currentIdentity} disabled={currentBusy || !possibleAnswer} busy={currentBusy}
         onPress={() => { void addPossible(); }} />
     </View>
+    {batchItems.length > 1 ? <>
+      <EButton testID="possible-add-all" variant="secondary" palette={band}
+        label={tf('possibleTxAddAll', { count: batchItems.length, sender: provenBatch.from })}
+        accessibilityHint={t('possibleTxAddAllHint')} disabled={currentBusy} busy={currentBusy}
+        onPress={() => { void addProvenBatch(); }} />
+      <ThemedText type="meta" style={{ color: band.textSecondary }}>{t('possibleTxAddAllHint')}</ThemedText>
+    </> : null}
     <EButton testID="possible-edit" variant="quiet" palette={band} label={t('possibleTxEdit')}
       disabled={currentBusy} onPress={() => openAdd(possibleItem)} />
     {notices}

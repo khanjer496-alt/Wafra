@@ -287,8 +287,8 @@ suites.push((async () => {
   ok('learned auto-add reads only the private-format session, never the model session',
     /const match = await privateFormatSession\.read\(body, sender, ts, formatContext\);\s*if \(!match\?\.autoAdd\) return null;\s*const posting = privateAlertFormatPosting\(/.test(capture) &&
       !/aiReviewSession[\s\S]{0,200}privateAlertFormatPosting/.test(capture) &&
-      /const posting = match\?\.autoAdd\s*\? privateAlertFormatPosting\(/.test(history) &&
-      /const posting = match\?\.autoAdd \? privateAlertFormatPosting\(/.test(local));
+      /(?:const|let) posting = match\?\.autoAdd\s*\? privateAlertFormatPosting\(/.test(history) &&
+      /(?:const|let) posting = match\?\.autoAdd \? privateAlertFormatPosting\(/.test(local));
   ok('the posting decision requires a trusted taught match and reads no model output',
     /match\.autoAdd !== true/.test(posting) && /privateAlertFormatReviewEvent\(source, sender, observedAt, match, context\)/.test(posting) &&
       !/ai-alert-reader|aiReview|ai-proposed/.test(posting) && /bestEffortAutoPostEnabled\(\)/.test(posting));

@@ -440,6 +440,17 @@ const S = {
     en: 'When you add it, Wafra learns this sender’s format on this phone. A later message in exactly this format can then be added for you, marked “Auto-added — check”.',
     ar: 'عند إضافتها يتعلّم وفرة صيغة هذا المُرسل على هذا الهاتف. يمكن بعدها إضافة أي رسالة لاحقة بالصيغة نفسها تماماً تلقائياً بعلامة «أُضيفت تلقائيًا — راجِعها».',
   },
+  possibleTxBalanceProven: {
+    en: 'This amount and direction match the change in this account’s balance.',
+    ar: 'هذا المبلغ واتجاهه يطابقان التغيّر في رصيد هذا الحساب.',
+  },
+  possibleTxAddAll: { en: 'Add all {count} from {sender}', ar: 'أضف الكل ({count}) من {sender}' },
+  possibleTxAddAllHint: {
+    en: 'Each one’s amount and direction match the change in this account’s balance. You can still edit or remove any of them.',
+    ar: 'مبلغ كل واحدة واتجاهها يطابقان التغيّر في رصيد هذا الحساب. يمكنك تعديل أي منها أو حذفه لاحقاً.',
+  },
+  possibleTxAddedAll: { en: 'Added {count} transactions.', ar: 'تمت إضافة {count} عمليات.' },
+  possibleTxSomeSender: { en: 'this bank', ar: 'هذا البنك' },
   possibleTxLearned: { en: 'Added. Wafra will add the next one like it.', ar: 'تمت الإضافة. سيضيف وفرة الرسالة المماثلة التالية.' },
   possibleTxAddFailed: { en: 'This could not be added. Try Edit details.', ar: 'تعذّرت الإضافة. جرّب تعديل التفاصيل.' },
   possibleTxUnlearned: {

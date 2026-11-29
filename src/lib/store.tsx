@@ -175,6 +175,19 @@ import {
   prepareTaughtPrivateAlertFormat,
 } from '@/lib/private-alert-format-runtime';
 import { buildPrivateTeachingInput, privateTeachingChoices } from '@/lib/private-alert-teaching';
+import { emptyTemplateInductionStore, normalizeTemplateInductionStore } from '@/lib/template-induction';
+import {
+  activateTemplateInduction,
+  activeTemplateInduction,
+  applyTemplateInductionUpdate,
+  forgetLearnedFormats,
+  invalidateTemplateInduction,
+  labelTemplateInduction,
+  linkTaughtTemplateInduction,
+  rejectTemplateInduction,
+  setTemplateInductionPersister,
+  type TemplateInductionUpdate,
+} from '@/lib/template-induction-runtime';
 import type { UniversalMoney } from '@/lib/universal-types';
 import { activateSharedAlertFormats } from '@/lib/shared-alert-format-active';
 import { setAlertFormatSharingActive, mayPrepareSharedFormat, whileSavingFormatChoice } from '@/lib/shared-alert-format-share';
@@ -296,6 +309,7 @@ export const HYDRATION_FINALIZE_VERSION = 2;
 
 const EMPTY_STATE: AppState = {
   privateAlertFormats: emptyPrivateAlertFormatStore(),
+  templateInduction: emptyTemplateInductionStore(),
   // Undefined means the user has never consented to contributing bank wording.
   sharedAlertFormats: emptySharedAlertFormatState(),
   customCategories: [],
@@ -500,9 +514,9 @@ interface PersistedMigrationOptions {
   restoreRowsExactly?: boolean;
 }
 
-/** Drafts are never stored; a validated (Teach screen) or taught (Review) format is. */
+/** Drafts are never stored; a validated (Teach screen), taught (Review) or induced (balance-proven) format is. */
 const storedPrivateFormat = (format: PrivateAlertFormat): boolean =>
-  format.status === 'validated' || format.status === 'taught';
+  format.status === 'validated' || format.status === 'taught' || format.status === 'induced';
 
 /**
  * "A correction or undo un-learns it": the formats that added these rows,
@@ -513,6 +527,16 @@ const unlearnFormatsOf = (state: AppState, rows: readonly Transaction[]): Privat
   const current = state.privateAlertFormats;
   if (ids.size === 0 || !current?.templates.some((format) => ids.has(format.id))) return current;
   return { version: 1, templates: current.templates.filter((format) => !ids.has(format.id)) };
+};
+/**
+ * The same un-learning for balance-proven templates: every template linked
+ * to those formats (taught or induced) never auto-adds again, and an induced
+ * format of the same layout goes with the taught one.
+ */
+const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]): Pick<AppState, 'privateAlertFormats' | 'templateInduction'> => {
+  const ids = new Set(rows.flatMap((row) => row.learnedFormatId ? [row.learnedFormatId] : []));
+  return forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids,
+    state.privateAlertFormats);
 };
 
 export function migratePersistedState(
@@ -525,6 +549,7 @@ export function migratePersistedState(
   const loadedTransactions = parsed.transactions;
   const privateFormats = normalizePrivateAlertFormatStore(parsed.privateAlertFormats);
   parsed.privateAlertFormats = { ...privateFormats, templates: privateFormats.templates.filter(storedPrivateFormat) };
+  parsed.templateInduction = normalizeTemplateInductionStore(parsed.templateInduction);
   if (typeof parsed.shareAlertFormatsV1 !== 'boolean') {
     delete parsed.shareAlertFormatsV1;
     if (parsed.shareAlertFormats === false) parsed.shareAlertFormatsV1 = false;
@@ -1052,7 +1077,7 @@ export function parseBackupForRestore(
     // Device keys are deliberately absent from portable backups. Even this
     // phone's own old export cannot resurrect an erased local teaching rule.
     return migratePersistedState(
-      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore() },
+      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore() },
       { restoreRowsExactly: backupRowsAreFinal(incoming) },
     );
   } catch {
@@ -1063,7 +1088,8 @@ export function parseBackupForRestore(
 }
 
 type Action =
-  | { type: 'setPrivateAlertFormats'; formats: PrivateAlertFormatStore }
+  | { type: 'setPrivateAlertFormats'; formats: PrivateAlertFormatStore; forgotten?: true }
+  | { type: 'applyTemplateInduction'; update: TemplateInductionUpdate }
   | { type: 'createCustomCategory'; category: CustomCategory }
   | { type: 'resolveTransfers'; request: TransferDecisionRequest }
   | { type: 'resolveTransferBatch'; request: TransferDecisionBatchRequest }
@@ -1565,7 +1591,21 @@ function reduceState(state: AppState, action: Action): AppState {
           !action.formats.templates.every(storedPrivateFormat)) {
         throw new Error('Private bank format could not be saved');
       }
+      if (action.forgotten) {
+        // The person forgot a format: its layout is never induced again, and
+        // an induced twin of it goes too.
+        // Forgetting all of them erases the device key the evidence is keyed with.
+        if (action.formats.templates.length === 0) {
+          return { ...state, privateAlertFormats: action.formats, templateInduction: emptyTemplateInductionStore() };
+        }
+        const kept = new Set(action.formats.templates.map((row) => row.id));
+        const removed = new Set((state.privateAlertFormats?.templates ?? []).flatMap((row) => kept.has(row.id) ? [] : [row.id]));
+        return { ...state, ...forgetLearnedFormats({ privateAlertFormats: action.formats, templateInduction: state.templateInduction }, removed,
+          state.privateAlertFormats) };
+      }
       return { ...state, privateAlertFormats: action.formats };
+    case 'applyTemplateInduction':
+      return state.hydrated ? { ...state, ...applyTemplateInductionUpdate(state, action.update) } : state;
     case 'createCustomCategory': {
       if (!state.hydrated) return state;
       const result = prepareCustomCategory(action.category.name, action.category.type, state.customCategories ?? [], action.category.id);
@@ -1592,6 +1632,9 @@ function reduceState(state: AppState, action: Action): AppState {
         : emptyPrivateAlertFormatStore();
       next.privateAlertFormats = { ...next.privateAlertFormats,
         templates: next.privateAlertFormats.templates.filter(storedPrivateFormat) };
+      // Device-keyed evidence never travels in a file.
+      next.templateInduction = action.type === 'hydrate'
+        ? normalizeTemplateInductionStore(next.templateInduction) : emptyTemplateInductionStore();
       if (typeof next.shareAlertFormatsV1 !== 'boolean') delete next.shareAlertFormatsV1;
       next.sharedAlertFormats = normalizeSharedAlertFormatState(next.sharedAlertFormats);
       next.customCategories = sanitizeCustomCategoryCatalog(next.customCategories);
@@ -1890,7 +1933,7 @@ function reduceState(state: AppState, action: Action): AppState {
       // category, amount, account or transfer edit.
       return {
         ...state,
-        ...(corrected ? { privateAlertFormats: unlearnFormatsOf(state, [previous]) } : {}),
+        ...(corrected ? unlearnInductionOf(state, [previous]) : {}),
         transactions: edited.date !== previous.date ? sortTxs(transactions) : transactions,
       };
     }
@@ -1905,7 +1948,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
-        ...(unlearned !== state.privateAlertFormats ? { privateAlertFormats: unlearned } : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
       };
     }
     case 'resolveBestEffort': {
@@ -1920,7 +1963,7 @@ function reduceState(state: AppState, action: Action): AppState {
           bestEffortUndone: tombstonesForRemoved(state.bestEffortUndone, [row], state.ledgerMoney?.currency) ??
             state.bestEffortUndone,
           // An undo of a row a taught format added un-learns that format.
-          privateAlertFormats: unlearnFormatsOf(state, [row]),
+          ...unlearnInductionOf(state, [row]),
         };
       }
       // "Looks right" settles the row: its format stays learned and the row
@@ -1965,7 +2008,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
-        ...(unlearned !== state.privateAlertFormats ? { privateAlertFormats: unlearned } : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
       };
     }
     case 'upsertBudget': {
@@ -2762,6 +2805,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activatePrivateAlertFormats(next.privateAlertFormats);
       }
     }
+    // Balance-proven evidence follows the ledger it was learned on. A pass's
+    // own update is already the runtime's view; anything else replaces it.
+    if (!next.hydrated) {
+      if (authoritativeState.current.hydrated || replacesLedger) invalidateTemplateInduction();
+    } else if (replacesLedger ||
+        (next.templateInduction !== authoritativeState.current.templateInduction && next.templateInduction !== activeTemplateInduction())) {
+      activateTemplateInduction(next.templateInduction);
+    }
     if (replacesLedger ||
         ((action.type === 'setPrivateMode' || action.type === 'setCaptureOptOut') && action.enabled)) {
       cancelLocalSemanticBackgroundWork();
@@ -3083,6 +3134,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, SAVE_DEBOUNCE_MS);
   }, [state, persist]);
 
+  // A capture pass's balance-proven evidence and induced formats become
+  // durable here, on this device only.
+  useEffect(() => {
+    return setTemplateInductionPersister(async (update) => {
+      if (!authoritativeState.current.hydrated) return;
+      const generation = stateGeneration.current;
+      const next = dispatch({ type: 'applyTemplateInduction', update });
+      if (generation === stateGeneration.current && next.hydrated) await persist(next);
+    });
+  }, [dispatch, persist]);
+
   useEffect(() => {
     const pending = state.onboardingPlan;
     if (!pending) return;
@@ -3350,6 +3412,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const now = Date.now();
     // UAE and Saudi alerts keep their launch parser; a format there would never auto-add.
     if (context.routedMarket === 'AE' || context.routedMarket === 'SA') return false;
+    // The person's answer anchors (or contradicts) the balance proofs of this
+    // message's template, and through them the rest of this bank's formats.
+    try {
+      await labelTemplateInduction({ source: text, sender: sender ?? null, observedAt: input.observedAt,
+        label: { amountMinor: input.amount.minorUnits, currency: input.amount.currency, direction: input.direction } },
+      { currency: pinnedLedgerCurrencyCode() });
+    } catch { /* evidence is advisory; teaching continues */ }
+    if (generation !== stateGeneration.current || !authoritativeState.current.hydrated) return false;
     // Every stored format that reads this message: confirmed again or corrected.
     const readings = await matchingPrivateAlertFormats(text, sender, input.observedAt, context);
     const disagrees = (fields: { amountMinor: number | string; currency: string; direction: string }) =>
@@ -3381,7 +3451,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // A full store makes room by forgetting its oldest taught format, never a
     // format taught on the Teach screen.
     if (template && kept.length >= PRIVATE_ALERT_FORMAT_MAX_TEMPLATES) {
-      const oldestTaught = kept.filter((row) => row.status === 'taught').sort((a, b) => a.updatedAt - b.updatedAt)[0];
+      const oldestTaught = kept.filter((row) => row.status === 'induced').sort((a, b) => a.updatedAt - b.updatedAt)[0] ??
+        kept.filter((row) => row.status === 'taught').sort((a, b) => a.updatedAt - b.updatedAt)[0];
       if (!oldestTaught) return false;
       kept = kept.filter((row) => row !== oldestTaught);
     }
@@ -3398,6 +3469,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats &&
         authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
+    // Link the taught format to its layout's template, so an undo of a row
+    // it adds blocks that template too.
+    if (template && formats.templates.some((row) => row.id === template!.id)) {
+      try { await linkTaughtTemplateInduction({ source: text, sender: sender ?? null }, template.id, { currency: pinnedLedgerCurrencyCode() }); }
+      catch { /* evidence is advisory */ }
+    }
     return !!template && formats.templates.some((row) => row.id === template!.id);
   }, [dispatch, persist]);
 
@@ -3408,7 +3485,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const formats = removePrivateAlertFormat(current, id);
     if (!isValidPrivateAlertFormatStore(formats)) throw new Error('Private bank format could not be removed');
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    // "Forget" also forgets the layout's balance proofs (see the reducer).
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats, forgotten: true });
     if (!(await persist(next))) {
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
         const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
@@ -3426,7 +3504,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
     const formats = emptyPrivateAlertFormatStore();
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    // Induction evidence is keyed with the same device key: it goes too (reducer).
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats, forgotten: true });
     if (!(await persist(next))) {
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
         const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
@@ -3553,6 +3632,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const binding = outcome === 'duplicate'
       ? walletDuplicateBinding(authoritativeState.current, id)
       : null;
+    // "Not a transaction" on a Possible item: its layout's balance proofs
+    // never bring it back to Review, and it never auto-adds.
+    const answered = authoritativeState.current.reviewTray.pending.find((item) => item.id === id);
+    if (outcome === 'dismissed' && answered && isPossibleTransactionReview(answered)) {
+      try {
+        await rejectTemplateInduction({ source: answered.possible.text, sender: answered.possible.sender },
+          { currency: pinnedLedgerCurrencyCode() });
+      } catch { /* evidence is advisory */ }
+    }
     const reviewTray = resolveAlertReviewItem(
       authoritativeState.current.reviewTray,
       id,
@@ -4114,6 +4202,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Wallet card names stay on this device; a backup carries no card link.
       applePayCardLinks: _applePayCardLinks,
       privateAlertFormats: _privateAlertFormats,
+      // Balance-proven evidence is device-keyed and stays on this phone.
+      templateInduction: _templateInduction,
       // Re-downloadable public data; the consent boolean travels like the other parser prefs.
       sharedAlertFormats: _sharedAlertFormats,
       hydrationReparseKey: _hydrationReparseKey,

@@ -845,6 +845,11 @@ export interface ApplePayCardLink {
 export interface AppState {
   /** Device-keyed source-free learned formats; only encrypted local state retains them. */
   privateAlertFormats?: import('@/lib/private-alert-formats').PrivateAlertFormatStore;
+  /**
+   * Balance-chain template induction evidence: keyed digests, proof counts and
+   * each account's last figures. Never message text; never in a backup.
+   */
+  templateInduction?: import('@/lib/template-induction').TemplateInductionStore;
   /** Legacy opt-out used only during migration. A legacy true never authorizes an upload. */
   shareAlertFormats?: boolean;
   /** Explicit response to the bank-wording disclosure. Undefined means no choice. */

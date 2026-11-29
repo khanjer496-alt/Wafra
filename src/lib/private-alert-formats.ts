@@ -4,7 +4,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { normalizeAlertText, type SourceSpan } from '@/lib/alert-draft';
 import { isOwnerProfileClause, ownerProfilePrefixLength } from '@/lib/alert-source-ownership';
 import { dateOrderForCountry } from '@/lib/country';
-import { currencyMinorUnits, type CurrencyCode } from '@/lib/currency-metadata';
+import { CURRENCY_SYMBOL_CANDIDATES, currencyMinorUnits, type CurrencyCode } from '@/lib/currency-metadata';
 import {
   inspectLearnedSourceForPrivateMatching, learnFromConfirmation, matchLearnedFormat,
   normalizeLearnedSender, publicLearnedCurrencyCandidates,
@@ -38,8 +38,12 @@ export interface PrivateAlertFormat {
    * taught: the person confirmed a received message in Review; an exact match
    * may be auto-added, marked "Auto-added — check", until a correction or an
    * undo removes it.
+   * induced: no one taught it; the phone's own running balances proved its
+   * amount slot and direction (template-induction.ts). It auto-adds an exact
+   * match received after it was made, with the same marker, and is removed
+   * by the same correction or undo, or when a later balance contradicts it.
    */
-  status: 'draft' | 'validated' | 'taught';
+  status: 'draft' | 'validated' | 'taught' | 'induced';
   createdAt: number;
   updatedAt: number;
   /** Authenticates every preceding field, including confirmation status. */
@@ -51,7 +55,22 @@ export interface PrivateAlertMatchOptions extends MatchOptions {
   dateOrder?: LearnedDateOrder | null;
 }
 type PrivateAlertFormatMatch = { kind: 'none' } |
-  { kind: 'prefill'; fields: LearnedFields; templateId: string; autoAdd: boolean };
+  { kind: 'prefill'; fields: LearnedFields; templateId: string; autoAdd: boolean; induced: boolean };
+/**
+ * How a format's amount was grounded. 'principal': the person picked it and
+ * the money reader agrees it is the message's one principal figure.
+ * 'arithmetic': running balances proved which figure is the amount
+ * (template-induction.ts), so a second figure the reader cannot place (a
+ * balance in an unsupported language) does not refuse it.
+ */
+type PrivateAlertGrounding = 'principal' | 'arithmetic';
+const groundingOf = (template: Pick<PrivateAlertFormat, 'status'>): PrivateAlertGrounding =>
+  template.status === 'induced' ? 'arithmetic' : 'principal';
+/*
+ * An induced format is made "as of" the newest message that proved it (a
+ * message clock, not the phone's): only a strictly later message is
+ * automatic. Past messages, that one included, are offered in Review.
+ */
 type PrivateAlertLearnResult = { ok: true; template: PrivateAlertFormat } | { ok: false; reason: string };
 type PrivateAlertValidationResult = { ok: true; template: PrivateAlertFormat; fields: LearnedFields } | { ok: false; reason: string };
 export const PRIVATE_ALERT_FORMAT_MAX_TEMPLATES = 50;
@@ -150,9 +169,9 @@ function readTemplate(value: unknown): PrivateAlertFormat | null {
   if (row.direction !== 'debit' && row.direction !== 'credit') return null;
   if (!iso(row.currency) || row.exponent !== currencyMinorUnits(row.currency)) return null;
   if (row.dateOrder !== null && row.dateOrder !== 'DMY' && row.dateOrder !== 'MDY' && row.dateOrder !== 'YMD') return null;
-  if (typeof row.advisory !== 'boolean' || (row.status !== 'draft' && row.status !== 'validated' && row.status !== 'taught')) return null;
+  if (typeof row.advisory !== 'boolean' || (row.status !== 'draft' && row.status !== 'validated' && row.status !== 'taught' && row.status !== 'induced')) return null;
   if (!epoch(row.createdAt) || !epoch(row.updatedAt) || row.updatedAt < row.createdAt) return null;
-  if (row.status === 'draft' || row.status === 'taught' ? row.validatedSampleDigest !== null :
+  if (row.status !== 'validated' ? row.validatedSampleDigest !== null :
     typeof row.validatedSampleDigest !== 'string' || !DIGEST.test(row.validatedSampleDigest) || row.validatedSampleDigest === row.sampleDigest) return null;
   const aliases = readAliases(row.aliases);
   const rawTokens = ownArray(row.tokens, MAX_TOKENS);
@@ -237,7 +256,8 @@ function readOptions(value: unknown): PrivateAlertMatchOptions | null {
     routedMarket: row.routedMarket as string | undefined, launchRoute: row.launchRoute as boolean | undefined };
 }
 
-function matchOne(source: string, sender: string | null | undefined, template: PrivateAlertFormat, key: Uint8Array, options: PrivateAlertMatchOptions): LearnedFields | null {
+function matchOne(source: string, sender: string | null | undefined, template: PrivateAlertFormat, key: Uint8Array, options: PrivateAlertMatchOptions,
+  grounding: PrivateAlertGrounding = groundingOf(template)): LearnedFields | null {
   if (!authenticatePrivateAlertFormat(template, key)) return null;
   const normalizedSender = privateSender(sender);
   if (normalizedSender === undefined) return null;
@@ -273,7 +293,8 @@ function matchOne(source: string, sender: string | null | undefined, template: P
   if (hit.fields.merchant && !source.includes(hit.fields.merchant)) return null;
   const confirmation: LearnInput = { source, sender, now: options.now!, confirmed: hit.fields,
     context: { country: options.country, dateOrder: template.dateOrder } };
-  if (!principalGrounded(confirmation) || !confirmedSourceFieldsGrounded(confirmation)) return null;
+  if (!(grounding === 'arithmetic' ? amountGroundedOnce(confirmation) : principalGrounded(confirmation)) ||
+    !confirmedSourceFieldsGrounded(confirmation)) return null;
   return { ...hit.fields };
 }
 
@@ -282,14 +303,26 @@ export function matchPrivateAlertFormat(source: string, sender: string | null | 
     if (!validKey(key) || typeof source !== 'string' || !source.trim() || source.length > 1000 || (sender != null && (typeof sender !== 'string' || sender.length > 128))) return none();
     const safeOptions = readOptions(options);
     if (!safeOptions) return none();
-    const hits: { templateId: string; fields: LearnedFields; autoAdd: boolean }[] = [];
+    const hits: { templateId: string; fields: LearnedFields; autoAdd: boolean; induced: boolean }[] = [];
     for (const template of normalizePrivateAlertFormatStore(store).templates) {
       if (template.status === 'draft' && template.id !== includeDraftId) continue;
       const fields = matchOne(source, sender, template, key, safeOptions);
-      if (fields) hits.push({ templateId: template.id, fields, autoAdd: template.status === 'taught' });
+      if (fields) hits.push({ templateId: template.id, fields, autoAdd: template.status === 'taught' ||
+        (template.status === 'induced' && safeOptions.now! > template.createdAt), induced: template.status === 'induced' });
     }
-    // Multiple independently taught layouts are not an authority to choose.
-    return hits.length === 1 ? { kind: 'prefill', ...hits[0] } : none();
+    // Multiple independently taught layouts are not an authority to choose,
+    // unless they all read the same money the same way (a taught format and
+    // the balance-proven one of the same message): then the person's wins.
+    if (hits.length === 0) return none();
+    if (hits.length === 1) return { kind: 'prefill', ...hits[0] };
+    const [first] = hits;
+    const agree = hits.every((hit) => hit.fields.amountMinor === first.fields.amountMinor && hit.fields.currency === first.fields.currency &&
+      hit.fields.exponent === first.fields.exponent && hit.fields.direction === first.fields.direction);
+    if (!agree || hits.length > 3) return none();
+    const chosen = hits.find((hit) => hit.autoAdd && !hit.induced) ?? hits.find((hit) => hit.autoAdd) ?? hits.find((hit) => !hit.induced) ?? first;
+    // An agreeing induced format's balance proofs still say which figure
+    // is the amount (and make the posting fail closed like an induced one).
+    return { kind: 'prefill', ...chosen, induced: hits.some((hit) => hit.induced) };
   } catch { return none(); }
 }
 
@@ -298,16 +331,16 @@ export function matchPrivateAlertFormat(source: string, sender: string | null | 
  * confirmation of the same message supersedes them all: either it agrees
  * (the reading is re-taught) or it corrects them (they are un-learned).
  */
-export function matchingPrivateAlertFormatIds(source: string, sender: string | null | undefined, store: PrivateAlertFormatStore, key: Uint8Array, options: PrivateAlertMatchOptions = {}): { id: string; fields: LearnedFields }[] {
+export function matchingPrivateAlertFormatIds(source: string, sender: string | null | undefined, store: PrivateAlertFormatStore, key: Uint8Array, options: PrivateAlertMatchOptions = {}): { id: string; fields: LearnedFields; status: PrivateAlertFormat['status'] }[] {
   try {
     if (!validKey(key) || typeof source !== 'string' || !source.trim() || source.length > 1000 || (sender != null && (typeof sender !== 'string' || sender.length > 128))) return [];
     const safeOptions = readOptions(options);
     if (!safeOptions) return [];
-    const out: { id: string; fields: LearnedFields }[] = [];
+    const out: { id: string; fields: LearnedFields; status: PrivateAlertFormat['status'] }[] = [];
     for (const template of normalizePrivateAlertFormatStore(store).templates) {
       if (template.status === 'draft') continue;
       const fields = matchOne(source, sender, template, key, safeOptions);
-      if (fields) out.push({ id: template.id, fields });
+      if (fields) out.push({ id: template.id, fields, status: template.status });
     }
     return out;
   } catch { return []; }
@@ -357,6 +390,26 @@ function principalGrounded(input: LearnInput): boolean {
   return event.family === 'fee' && event.status === 'posted';
 }
 
+/**
+ * Arithmetic grounding: the confirmed figure is one explicit money reading
+ * of this message, exactly once, not an aggregate. Which figure is the
+ * amount was proven by the balance chain, not by the money reader's roles.
+ */
+function amountGroundedOnce(input: LearnInput): boolean {
+  const merchant = input.confirmed.merchant?.trim();
+  const at = merchant ? input.source.indexOf(merchant) : -1;
+  const exclusions = merchant && at >= 0 && input.source.indexOf(merchant, at + 1) < 0 ? [{ start: at, end: at + merchant.length }] : [];
+  // A shared symbol ($, Rs) is read as the confirmed currency, as the format will read it.
+  const shared = Object.fromEntries(Object.entries(CURRENCY_SYMBOL_CANDIDATES)
+    .filter(([, codes]) => codes.length > 1 && codes.includes(input.confirmed.currency as CurrencyCode))
+    .map(([symbol]) => [symbol, [input.confirmed.currency as CurrencyCode]]));
+  const money = extractUniversalMoney(input.source, { currencyAliases: { ...shared, ...input.context?.currencyAliases } }, exclusions);
+  const desired = money.observations.filter((row) => row.field.evidence === 'explicit' && row.field.value?.currency === input.confirmed.currency &&
+    row.field.value.exponent === input.confirmed.exponent && row.field.value.minorUnits === String(input.confirmed.amountMinor));
+  return desired.length === 1 && !desired[0].field.issues.includes('aggregate-money-field') &&
+    !['statement-total', 'minimum-due', 'credit-limit'].includes(desired[0].role);
+}
+
 const NUMBER_LABEL = /(?:\b(?:cards?(?:\s+(?:ending|number))?|accounts?(?:\s+(?:ending|number))?|acct|ref(?:erence)?(?:\s+(?:number|no|id))?|transaction\s+(?:id|ref)|tel(?:ephone)?|phone)(?:\s+no\.?)?|بطاقة|البطاقة|حساب|الحساب|رقم\s+(?:الحساب|المرجع|العملية)|المرجع)\s*[:#=-]?\s*[*•.xX]*\s*$/iu;
 
 const NON_TRANSACTION_CLAUSE = /^(?:account\s+holder(?:\s+name)?|customer\s+name|card\s*holder(?:\s+name)?|owner\s+name|(?:account|card)\s+(?:opened|created|registered|issued|expires|opening\s+date|creation\s+date|registration\s+date|issuance\s+date|expiry(?:\s+date)?|expiration(?:\s+date)?)|(?:customer|member)\s+since|date\s+of\s+birth|birth\s+date|for\s+(?:help|support|offers?|promotions?|details)|need\s+(?:help|support)|customer\s+(?:support|care|service)|(?:please\s+)?(?:call|contact|visit|log\s*in)|(?:statement|header|due|support)\s+date|اسم\s+(?:صاحب\s+الحساب|مالك\s+الحساب|حامل\s+البطاق[ةه]|العميل)|صاحب\s+الحساب|حامل\s+البطاق[ةه]|تاريخ\s+(?:فتح\s+الحساب|إنشاء\s+الحساب|انشاء\s+الحساب|إصدار\s+البطاق[ةه]|اصدار\s+البطاق[ةه]|انتهاء\s+(?:البطاق[ةه]|الصلاحية)|الميلاد))(?=$|[^\p{L}\p{M}\p{N}])/iu;
@@ -398,16 +451,23 @@ function confirmedSourceFieldsGrounded(input: LearnInput): boolean {
   return true;
 }
 
-export function createPrivateAlertFormat(value: LearnInput, key: Uint8Array): PrivateAlertLearnResult {
+export function createPrivateAlertFormat(value: LearnInput, key: Uint8Array, grounding: PrivateAlertGrounding = 'principal'): PrivateAlertLearnResult {
   try {
-    if (!validKey(key)) return refuse('invalid-key');
+    if (!validKey(key) || (grounding !== 'principal' && grounding !== 'arithmetic')) return refuse('invalid-key');
     const input = readLearnInput(value);
     if (!input) return refuse('invalid-input');
-    if (!principalGrounded(input)) return refuse('amount-not-grounded');
+    if (!(grounding === 'arithmetic' ? amountGroundedOnce(input) : principalGrounded(input))) return refuse('amount-not-grounded');
     if (!confirmedSourceFieldsGrounded(input)) return refuse('confirmed-field-not-grounded');
     const learned = learnFromConfirmation(input);
     if (learned.ok === false) return learned;
     if (input.confirmed.date && !learned.template.tokens.some((token) => token.k === 'DATE')) return refuse('date-not-grounded');
+    // An induced format's caller found the one numeric date order that puts
+    // this message's printed date on the day it arrived; its other dates
+    // (never extracted) are read in that order so the format is usable.
+    if (grounding === 'arithmetic' && learned.template.dateOrder === null && input.context?.dateOrder &&
+      learned.template.tokens.some((token) => token.k === 'DATEX' && token.f.startsWith('n'))) {
+      learned.template.dateOrder = input.context.dateOrder;
+    }
     const snapshot = sourceSnapshot(input.source, learned.template, input.now);
     if (!snapshot) return refuse('invalid-or-future-source');
     const merchant = input.confirmed.merchant?.trim();
@@ -420,7 +480,11 @@ export function createPrivateAlertFormat(value: LearnInput, key: Uint8Array): Pr
       const span = variables[variableIndex++];
       if (!span) throw Error('Unexpected numeric token alignment');
       const prefix = normalizeAlertText(input.source.slice(Math.max(0, span.start - 80), span.start));
-      return NUMBER_LABEL.test(prefix) ? { ...token } : { ...token, h: digest(key, 'fixed-number', span.literal.toLowerCase()) };
+      // Balance proofs span many messages, so a reference that is not a
+      // masked account tail is a varying slot there, whatever its label.
+      const maskedTail = /[*•xX]$/u.test(prefix) && /^\d{3,6}$/u.test(span.literal);
+      return NUMBER_LABEL.test(prefix) || (grounding === 'arithmetic' && !maskedTail) ? { ...token }
+        : { ...token, h: digest(key, 'fixed-number', span.literal.toLowerCase()) };
     });
     if (variableIndex !== variables.length) return refuse('numeric-source-alignment-failed');
     const template: PrivateAlertFormat = { v: 1, id: '', senderDigest: digest(key, 'sender', learned.template.sender ?? '<senderless>'),
@@ -430,7 +494,7 @@ export function createPrivateAlertFormat(value: LearnInput, key: Uint8Array): Pr
       createdAt: input.now, updatedAt: input.now, sealDigest: '' };
     template.id = `pf_${digest(key, 'shape', shapePayload(template))}`;
     const sealed = signed(template, key);
-    if (!readTemplate(sealed) || !matchOne(input.source, input.sender, sealed, key, { now: input.now })) return refuse('source-self-check-failed');
+    if (!readTemplate(sealed) || !matchOne(input.source, input.sender, sealed, key, { now: input.now }, grounding)) return refuse('source-self-check-failed');
     return { ok: true, template: sealed };
   } catch { return refuse('invalid-input'); }
 }
@@ -446,6 +510,20 @@ export function teachPrivateAlertFormat(value: PrivateAlertFormat, key: Uint8Arr
     if (!template || template.status !== 'draft' || !validKey(key) || !authenticatePrivateAlertFormat(template, key)) return refuse('invalid-template');
     if (!epoch(now) || now < template.createdAt) return refuse('invalid-observed-time');
     return { ok: true, template: signed({ ...template, status: 'taught', updatedAt: now }, key) };
+  } catch { return refuse('invalid-input'); }
+}
+
+/**
+ * Call only for a draft built with arithmetic grounding from a RECEIVED
+ * message whose template's running balances proved its amount slot and
+ * direction (template-induction.ts 'trusted'). Never from model output.
+ */
+export function inducePrivateAlertFormat(value: PrivateAlertFormat, key: Uint8Array, now: number): PrivateAlertLearnResult {
+  try {
+    const template = readTemplate(value);
+    if (!template || template.status !== 'draft' || !validKey(key) || !authenticatePrivateAlertFormat(template, key)) return refuse('invalid-template');
+    if (!epoch(now) || now < template.createdAt) return refuse('invalid-observed-time');
+    return { ok: true, template: signed({ ...template, status: 'induced', updatedAt: now }, key) };
   } catch { return refuse('invalid-input'); }
 }
 

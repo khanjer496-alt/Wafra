@@ -52,6 +52,12 @@ export interface PossibleTransactionContext {
    * bank-looking sender, and anyone else's text needs bank words of its own.
    */
   senderTrust?: 'header' | 'contact';
+  /**
+   * This sender's own running balances already proved which figure of this
+   * layout is the amount (template-induction.ts). That is bank context in any
+   * language; every code, promotion, link and chat refusal still applies.
+   */
+  balanceProven?: boolean;
 }
 
 export interface PossibleAmount {
@@ -316,7 +322,7 @@ export function admitPossibleTransaction(source: string, sender: string | null,
   // is the text's own claim that money moved.
   const bankBody = hasGenericBankAlertContext(source, from) || BANK_WORD.test(source) || ownTail ||
     (!from && shouldTryUniversalPosting(source, ''));
-  if (!bankSender && !bankBody) return null;
+  if (!bankSender && !bankBody && context.balanceProven !== true) return null;
   const unaccountable = !from || PHONE_SENDER.test(from) || (trust === 'contact' && !bankSender);
   if (unaccountable && !ownTail && NOT_YOU_PROMPT.test(source)) return null;
   return reading;

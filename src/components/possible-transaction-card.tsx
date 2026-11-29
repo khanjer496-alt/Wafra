@@ -10,9 +10,10 @@ import { dateOrderForCountry } from '@/lib/country';
 import { shortDate, toISODate } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
 import { t, tf } from '@/lib/i18n';
-import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
+import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender, pinnedLedgerCurrencyCode } from '@/lib/markets';
 import { readPossibleTransaction, type PossibleAmount, type PossibleReading } from '@/lib/possible-transaction';
 import { readPrivateAlertFormat } from '@/lib/private-alert-format-runtime';
+import { readTemplateInductionForReview } from '@/lib/template-induction-runtime';
 import type { UniversalMoney } from '@/lib/universal-types';
 
 /** What the person has chosen on the card. Ephemeral; the tray keeps only the message. */
@@ -63,10 +64,11 @@ const initialSelection = (reading: PossibleReading | null, locked: 'debit' | 'cr
  */
 export function usePossibleSelection(item: PossibleItem | null, reading: PossibleReading | null, country: string | null) {
   const id = item?.id ?? null;
-  const [state, setState] = useState<{ id: string | null; reading: PossibleReading | null; selection: PossibleSelection; touched: boolean }>(
-    () => ({ id, reading, selection: initialSelection(reading, lockedDirection(item)), touched: false }));
+  const [state, setState] = useState<{ id: string | null; reading: PossibleReading | null; selection: PossibleSelection; touched: boolean;
+    proven: boolean }>(
+    () => ({ id, reading, selection: initialSelection(reading, lockedDirection(item)), touched: false, proven: false }));
   const current = state.id === id && state.reading === reading ? state
-    : { id, reading, selection: initialSelection(reading, lockedDirection(item)), touched: false };
+    : { id, reading, selection: initialSelection(reading, lockedDirection(item)), touched: false, proven: false };
   if (current !== state) setState(current);
   const text = item?.possible.text ?? null;
   const sender = item?.possible.sender ?? null;
@@ -76,9 +78,24 @@ export function usePossibleSelection(item: PossibleItem | null, reading: Possibl
     let live = true;
     const context = { country, dateOrder: dateOrderForCountry(country) ?? undefined,
       routedMarket: detectLaunchMarketFromAlert(text, sender ?? '') ?? detectLaunchMarketFromSender(sender ?? '') };
-    readPrivateAlertFormat(text, sender, observedAt, context).then((match) => {
+    readPrivateAlertFormat(text, sender, observedAt, context).then(async (match) => {
       // Only the person's own format proposes; a community shape never does,
       // because one tap here would teach it as theirs.
+      if (live && (!match || !/^pf_[a-f0-9]{64}$/.test(match.templateId))) {
+        // No format yet: this bank's running balances may already show which
+        // figure moved, and which way (template-induction.ts).
+        const induced = await readTemplateInductionForReview(text, sender, pinnedLedgerCurrencyCode()).catch(() => null);
+        const amount = induced && possibleChoices(reading).find((choice) => choice.money?.currency === induced.currency &&
+          choice.money.minorUnits === induced.amountMinor);
+        if (!live || !induced || !amount) return;
+        const merchantAt = induced.merchant ? text.indexOf(induced.merchant) : -1;
+        const selection: PossibleSelection = { amountId: amount.id, direction: induced.verdict.direction,
+          merchant: merchantAt >= 0 && text.indexOf(induced.merchant!, merchantAt + 1) < 0
+            ? { start: merchantAt, end: merchantAt + induced.merchant!.length } : reading.merchant?.span ?? null };
+        const proven = !induced.verdict.guessed;
+        setState((prior) => prior.id === id && prior.reading === reading && !prior.touched ? { ...prior, selection, proven } : prior);
+        return;
+      }
       if (!live || !match || !/^pf_[a-f0-9]{64}$/.test(match.templateId)) return;
       const amount = possibleChoices(reading).find((choice) => choice.money?.currency === match.fields.currency &&
         choice.money.minorUnits === String(match.fields.amountMinor));
@@ -93,7 +110,42 @@ export function usePossibleSelection(item: PossibleItem | null, reading: Possibl
   }, [id, text, sender, observedAt, country, reading]);
   const update = (selection: PossibleSelection) =>
     setState((prior) => prior.id === id ? { ...prior, selection, touched: true } : prior);
-  return [current.selection, update] as const;
+  return [current.selection, update, current.proven && !current.touched] as const;
+}
+
+/**
+ * Waiting Possible transactions whose template's balances proved the amount
+ * and direction ('trusted'), with that reading, so Review can offer them
+ * together ("Add 37 past transactions from this bank"). Never adds anything.
+ */
+export function useProvenPossibleBatch(items: readonly PossibleItem[], current: PossibleItem | null, ledgerCurrency: string | null) {
+  const [batch, setBatch] = useState<Map<string, PossibleConfirmation>>(() => new Map());
+  const key = items.map((item) => item.id).join('|');
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const out = new Map<string, PossibleConfirmation>();
+      for (const item of items) {
+        const reading = await readTemplateInductionForReview(item.possible.text, item.possible.sender, ledgerCurrency).catch(() => null);
+        if (!live) return;
+        if (!reading || reading.verdict.state !== 'trusted' || !reading.verdict.direction || !reading.currency ||
+          reading.exponent === null || !reading.amountMinor) continue;
+        const merchant = reading.merchant && item.possible.text.indexOf(reading.merchant) >= 0 &&
+          item.possible.text.indexOf(reading.merchant) === item.possible.text.lastIndexOf(reading.merchant) ? reading.merchant : null;
+        out.set(item.id, { money: { currency: reading.currency, minorUnits: reading.amountMinor, exponent: reading.exponent } as UniversalMoney,
+          direction: reading.verdict.direction, merchant });
+      }
+      if (live) setBatch(out);
+    })();
+    return () => { live = false; };
+    // The ids name the items; the items themselves are re-created on each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ledgerCurrency]);
+  // The shown item's group: the same sender, each one proven.
+  const sender = current?.possible.sender ?? '';
+  const group = current && batch.has(current.id)
+    ? items.filter((item) => batch.has(item.id) && (item.possible.sender ?? '') === sender) : [];
+  return { items: group, confirmations: batch, from: sender || t('possibleTxSomeSender') };
 }
 
 /** The confirmed reading, or null while an amount or the direction is still open. */
@@ -146,12 +198,14 @@ function nextMerchant(text: string, current: PossibleSelection['merchant'], word
  * the payee and the direction highlighted. Tapping a different figure or
  * different words fixes the reading; the screen's one primary button adds it.
  */
-export function PossibleTransactionCard({ item, reading, selection, onChange, palette }: {
+export function PossibleTransactionCard({ item, reading, selection, onChange, palette, proven = false }: {
   item: PossibleItem;
   reading: PossibleReading | null;
   selection: PossibleSelection;
   onChange: (next: PossibleSelection) => void;
   palette: BandPalette;
+  /** The pre-filled figure and direction are what this bank's running balance shows. */
+  proven?: boolean;
 }) {
   const text = item.possible.text;
   const choices = useMemo(() => possibleChoices(reading), [reading]);
@@ -175,6 +229,8 @@ export function PossibleTransactionCard({ item, reading, selection, onChange, pa
       </View>
     </View>
     <ThemedText type="small" style={{ color: palette.textSecondary }}>{t('possibleTxBody')}</ThemedText>
+    {proven ? <ThemedText testID="possible-balance-proven" type="meta" style={{ color: palette.statusOk }}>
+      {t('possibleTxBalanceProven')}</ThemedText> : null}
 
     <View testID="possible-transaction-message" accessible accessibilityLabel={`${t('possibleTxMessageLabel')}: ${text}`}
       accessibilityHint={t('possibleTxMessageHint')}
