@@ -88,8 +88,12 @@ function undoReducer() {
   const forgetLearnedFormats = (state) => ({ privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction });
   // The shared-library demotion (format-library.ts) is not exercised here either.
   const demoteLibraryRows = (store) => store;
-  return Function('tombstonesForRemoved', 'forgetLearnedFormats', 'demoteLibraryRows', `${output}\nreturn reduceState;`)(
-    undoPolicy.tombstonesForRemoved, forgetLearnedFormats, demoteLibraryRows);
+  // Nor are the anonymous usage counts (usage-counts.ts): counting is off here.
+  const usageCountsAllowed = () => false;
+  const personUsage = (store) => store;
+  return Function('tombstonesForRemoved', 'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage',
+    `${output}\nreturn reduceState;`)(
+    undoPolicy.tombstonesForRemoved, forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {
