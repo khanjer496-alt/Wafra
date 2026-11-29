@@ -52,7 +52,7 @@ class WafraFormatIntegrityModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("WafraFormatIntegrity")
 
-    AsyncFunction("keyId") Coroutine {
+    AsyncFunction("keyId") Coroutine { ->
       withContext(Dispatchers.IO) {
         synchronized(keyLock) {
           openKeystore().getCertificate(KEY_ALIAS)?.publicKey?.encoded?.let(::digest)
@@ -76,7 +76,7 @@ class WafraFormatIntegrityModule : Module() {
       mapOf("kid" to kid, "token" to playToken(digest(message)), "signature" to signature, "body" to body)
     }
 
-    AsyncFunction("eraseKey") Coroutine {
+    AsyncFunction("eraseKey") Coroutine { ->
       withContext(Dispatchers.IO) {
         synchronized(keyLock) { openKeystore().deleteEntry(KEY_ALIAS) }
       }
