@@ -202,6 +202,25 @@ test('an issuer-free parse with no safe review representation stays unposted', (
   assert.equal(plan.newAccountCount, 0);
 });
 
+test('an issuer-free payment receipt naming a card or an account reaches Review as money in, never a debit', () => {
+  for (const [text, family] of [
+    ['Payment received AED 80.00 on your card ending 4417. Thank you', 'card-payment'],
+    ['Payment received AED 80.00 towards your credit card ending 4417.', 'card-payment'],
+    ['Payment received AED 80.00 in your account XXXX1234.', null],
+  ]) {
+    const result = parse(text);
+    assert.equal(result.kind, 'review', text);
+    sourceFree(result, text);
+    assert.equal(result.item.event.direction, 'credit', text);
+    if (family) assert.equal(result.item.event.family, family, text);
+  }
+  for (const text of ['ADIB: Payment received AED 80.00.', 'تم استلام دفعة بمبلغ 80.00 درهم']) {
+    const result = parse(text);
+    assert.notEqual(result.kind, 'parsed', text);
+    if (result.kind === 'review') assert.notEqual(result.item.event?.direction, 'debit', text);
+  }
+});
+
 test('repeated notification observations with fresh UUIDs use existing push dedupe', () => {
   const { materializeImportBatch, applyMaterializedImportBatch } = require(path.join(build, 'ledger-import.js'));
   let sequence = 0;

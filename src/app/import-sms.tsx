@@ -137,6 +137,7 @@ import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { detectLaunchMarketFromAlert, ledgerCurrencyCode } from '@/lib/markets';
 import { pasteSampleForLedger } from '@/lib/paste-sample';
 import { useStore } from '@/lib/store';
+import { countingCaptureLedger, iosHistoryUsagePath } from '@/lib/usage-counts';
 import { t, tf } from '@/lib/i18n';
 import { motionAndroidCopy } from '@/lib/motion-android-copy';
 
@@ -358,7 +359,12 @@ export default function ImportSmsScreen() {
   }, []);
   const usePagedHistory = Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26 &&
     pagedHistoryEnabled(bundledHistory);
-  const { state, getStateSnapshot, getStateGeneration, importBatch, ensureDurable, stageReviewAlerts } = useStore();
+  const { state, getStateSnapshot, getStateGeneration, importBatch, ensureDurable, stageReviewAlerts, recordUsageCounts } = useStore();
+  // Anonymous usage counts (usage-counts.ts) of iPhone History: its new rows and Review items.
+  // Its declines are not counted (a second run over the same messages would count them again),
+  // nor are Android's full inbox re-read (a backfill, not live capture) or a pasted message.
+  const historyCounted = useMemo(() => countingCaptureLedger({ getState: getStateSnapshot, importBatch, stageReviewAlerts, ensureDurable },
+    iosHistoryUsagePath, recordUsageCounts), [ensureDurable, getStateSnapshot, importBatch, recordUsageCounts, stageReviewAlerts]);
   const focused = useIsFocused();
 
   // The sheet reads the ordinary surface tokens; the band is the green flow band.
@@ -1149,8 +1155,9 @@ export default function ImportSmsScreen() {
     // the import below and settled before the source is committed/discarded.
     let nearMatchSettle: () => Promise<void>;
     try {
+      const ledger = history ? historyCounted : { stageReviewAlerts };
       const staged = stageWalletNearMatches(
-        currentPlan, () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items, undefined, undefined, 'hold-source'));
+        currentPlan, () => getStateSnapshot().reviewTray, (items) => ledger.stageReviewAlerts!(items, undefined, undefined, 'hold-source'));
       currentPlan = staged.plan;
       nearMatchSettle = staged.settle;
       if (!history) pendingInboxResult?.assertReviewRetention?.();
@@ -1175,7 +1182,7 @@ export default function ImportSmsScreen() {
             await nearMatchSettle();
             return;
           }
-          const receipt = importBatch(currentPlan.batch);
+          const receipt = historyCounted.importBatch(currentPlan.batch);
           await receipt.durable;
           await nearMatchSettle();
         },
@@ -1407,7 +1414,8 @@ export default function ImportSmsScreen() {
           sessionId: history,
           native,
           overrides: state.merchantOverrides,
-          stageReviews: stageReviewAlerts,
+          stageReviews: historyCounted.stageReviewAlerts!,
+          knownReviewSourceKeys: reviewClaimSourceKeys(getStateSnapshot().reviewTray, Date.now()),
           cancelled: () => !active || getStateGeneration() !== historyGeneration,
           onProgress: ({ scanned, matched }) => {
             if (active) setProgress({ scanned, found: matched });
@@ -1415,7 +1423,7 @@ export default function ImportSmsScreen() {
         });
         if (!active) return;
         coordinatorLoaded = true;
-        await persistIosHistoryReviewCandidates(result.reviewCandidates, stageReviewAlerts);
+        await persistIosHistoryReviewCandidates(result.reviewCandidates, historyCounted.stageReviewAlerts!);
         const shortcutName = result.summary.found === 0 ? await historyShortcutName() : '';
         if (!active) return;
         setHistoryResult(result);
@@ -1423,7 +1431,7 @@ export default function ImportSmsScreen() {
         // can discard the protected history session.
         const stagedHistory = stageWalletNearMatches(
           buildImportPlan(result.parsed, state, 0, new Date(), result.declined),
-          () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items, undefined, undefined, 'hold-source'));
+          () => getStateSnapshot().reviewTray, (items) => historyCounted.stageReviewAlerts!(items, undefined, undefined, 'hold-source'));
         await stagedHistory.settle();
         if (!active) return;
         const nextPlan = withoutExistingBillReminders(

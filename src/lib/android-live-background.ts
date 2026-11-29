@@ -23,6 +23,7 @@ import {
 } from '@/lib/android-capture-sources';
 import { hasSmsPermission, scanInbox } from '@/lib/auto-import';
 import { createCaptureExecutor, type CaptureLedgerAdapter } from '@/lib/capture-executor';
+import { androidUsagePath, applyUsageDelta, countingCaptureLedger, normalizeUsageCountsStore } from '@/lib/usage-counts';
 import type { CaptureResult } from '@/lib/capture';
 import { setLanguage, t, tf } from '@/lib/i18n';
 import {
@@ -42,6 +43,13 @@ import { isProActive } from '@/lib/purchases';
 import { syncDailySummary, syncPaymentReminders } from '@/lib/notifications';
 import { reminderScheduleInputsChanged } from '@/lib/reminders';
 import { activatePrivateAlertFormats, invalidatePrivateAlertFormats } from '@/lib/private-alert-format-runtime';
+import { activateFormatLibrary } from '@/lib/format-library-runtime';
+import {
+  activateTemplateInduction,
+  applyTemplateInductionUpdate,
+  invalidateTemplateInduction,
+  setTemplateInductionPersister,
+} from '@/lib/template-induction-runtime';
 import { migrateLegacyState, stateStorage } from '@/lib/state-storage';
 import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 
@@ -198,6 +206,7 @@ async function boundedCollector(
     {
       notificationOnly: source === 'push',
       learnedNotificationPackages: state.trustedNotificationPackages,
+      headless: !liveLedgerAdapter,
       ...(source === 'sms' ? {
         maxInboxPages: 1,
         pageSize: SMS_EVENT_PAGE_SIZE,
@@ -285,6 +294,7 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
   }
   let adapter = liveLedgerAdapter;
   let ownsPrivateFormats = false;
+  let releaseInduction: (() => void) | null = null;
   if (!adapter) {
     const loaded = usablePersistedState(await diskPersistence.load());
     // A mounted owner may appear while encrypted IO is pending. It owns its
@@ -296,9 +306,24 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
     // reads an existing device key and can never create one from this wake.
     activatePrivateAlertFormats(loaded.privateAlertFormats);
     activateSharedAlertFormats(loaded.sharedAlertFormats?.formats);
+    activateFormatLibrary(loaded.formatLibrary, loaded.shareMessagePatterns !== false && loaded.privateMode !== true);
     ownsPrivateFormats = true;
     const holder: MutableLedger = { current: loaded };
-    adapter = diskLedgerAdapter(holder);
+    // Anonymous usage counts of this wake. Posted rows travel in the batch write; the
+    // ignored alerts are noted after it, so they are written on their own (best effort).
+    adapter = countingCaptureLedger(diskLedgerAdapter(holder), androidUsagePath, (delta) => {
+      holder.current = { ...holder.current,
+        usageCounts: applyUsageDelta(normalizeUsageCountsStore(holder.current.usageCounts), delta) };
+      void diskPersistence.save(holder.current).catch(() => false);
+    });
+    // Balance-proven evidence from this wake joins the same encrypted write.
+    activateTemplateInduction(loaded.templateInduction);
+    releaseInduction = setTemplateInductionPersister(async (update) => {
+      const next = { ...holder.current, ...applyTemplateInductionUpdate(holder.current, update) };
+      holder.current = next;
+      if (next.privateAlertFormats !== loaded.privateAlertFormats) activatePrivateAlertFormats(next.privateAlertFormats);
+      await diskPersistence.save(next);
+    });
   } else {
     const state = adapter.getState();
     if (!state.hydrated || !state.onboarded || state.captureOptOut || !isProActive(state) ||
@@ -341,7 +366,8 @@ async function processBackgroundCapture(source: BackgroundSource, observedAt: nu
   } finally {
     // Normal foreground hydration waits for backgroundTail. The extra mounted
     // owner check also protects an adapter installed during a native await.
-    if (ownsPrivateFormats && !liveLedgerAdapter) invalidatePrivateAlertFormats();
+    if (ownsPrivateFormats && !liveLedgerAdapter) { invalidatePrivateAlertFormats(); invalidateTemplateInduction(); }
+    releaseInduction?.();
   }
 }
 

@@ -154,6 +154,13 @@ export interface Transaction {
   transferEvidence?: TransferEvidence;
   transferDecision?: TransferDecision;
   transferMatch?: TransferMatch;
+  /**
+   * Wafra stopped asking about this transfer: it went unanswered for 30
+   * days of bank activity (normalizeTransferLinks writes it). It still stays
+   * out of the totals until the person answers. Not an answer: any
+   * transferDecision outranks it.
+   */
+  transferAnswerLapsed?: true;
   id: string;
   type: TransactionType;
   /** Amount in fils, always positive. */
@@ -289,6 +296,13 @@ export interface Transaction {
   captureInstrument?: CaptureInstrument;
   /** Auto-added from an unproven alert format; shown as "Auto-added — check". */
   bestEffort?: BestEffortMarker;
+  /**
+   * Added by a bank format the person taught in Review (device-keyed id, see
+   * private-alert-formats.ts). Device-only: backups drop it. While the row is
+   * still marked "Auto-added — check", undoing, deleting or correcting its
+   * amount or direction un-learns the format; "Looks right" drops the link.
+   */
+  learnedFormatId?: string;
   /**
    * A card settlement can generate two bank alerts: money leaving the current
    * account and the card acknowledging receipt. Keeping the side lets import
@@ -831,12 +845,32 @@ export interface ApplePayCardLink {
 export interface AppState {
   /** Device-keyed source-free learned formats; only encrypted local state retains them. */
   privateAlertFormats?: import('@/lib/private-alert-formats').PrivateAlertFormatStore;
+  /**
+   * Balance-chain template induction evidence: keyed digests, proof counts and
+   * each account's last figures. Never message text; never in a backup.
+   */
+  templateInduction?: import('@/lib/template-induction').TemplateInductionStore;
   /** Legacy opt-out used only during migration. A legacy true never authorizes an upload. */
   shareAlertFormats?: boolean;
   /** Explicit response to the bank-wording disclosure. Undefined means no choice. */
   shareAlertFormatsV1?: boolean;
   /** Public bank-format shapes downloaded from the relay (re-validated on load; not backed up). */
   sharedAlertFormats?: import('@/lib/shared-alert-format-sync').SharedAlertFormatState;
+  /**
+   * Anonymous usage counts (usage-counts.ts): per-day counts waiting to be
+   * sent, and the ids of recently auto-added rows. Device only; never in a backup.
+   */
+  usageCounts?: import('@/lib/usage-counts').UsageCountsStore;
+  /** "Share anonymous usage counts". Undefined means on (the default). */
+  shareUsageCounts?: boolean;
+  /**
+   * Shared format library (docs/design/shared-format-library.md): this phone's
+   * proved public skeletons, downloaded patterns, demotions. No message text;
+   * never in a backup.
+   */
+  formatLibrary?: import('@/lib/format-library').FormatLibraryStore;
+  /** "Share anonymous message patterns". Undefined means on (the default). */
+  shareMessagePatterns?: boolean;
   /** Private, ledger-local names; IDs contain no user text. */
   customCategories?: CustomCategory[];
   hydrated: boolean;
@@ -989,6 +1023,8 @@ export interface AppState {
    * Bounded; rescans and history re-reads never re-add these alerts.
    */
   bestEffortUndone?: string[];
+  /** Rows removed because the bank contradicted them, until the person reads the notice. Device only, at most 20. */
+  checkingCorrections?: CheckingCorrection[];
   /**
    * Android source selection. Optional for legacy ledgers: absence means the
    * historical behavior (both sources allowed whenever captureOptOut=false).
@@ -1100,6 +1136,23 @@ export interface TxHealUpdate {
   raw?: string | null;
   /** The message no longer parses as a transaction (e.g. it's a statement reminder) — drop the row. */
   remove?: boolean;
+  /**
+   * With `remove`: a row Wafra added ("Checking", or balance-proven) that a
+   * decline of the same money or a later balance contradicted. It is
+   * tombstoned so no rescan adds it again, and the person is told
+   * (AppState.checkingCorrections).
+   */
+  contradicted?: true;
+}
+
+/** A row Wafra removed by itself because the bank contradicted it, shown once in plain words. */
+export interface CheckingCorrection {
+  /** When it was removed. */
+  at: number;
+  title: string;
+  amountFils: number;
+  type: TransactionType;
+  date: string;
 }
 
 /**
@@ -1158,4 +1211,9 @@ export interface ImportBatchInput {
    * because their Review lane was full; recorded as counted tray records.
    */
   possibleDuplicatesPosted?: string[];
+  /**
+   * Anonymous usage counts of this capture (usage-counts.ts countingCaptureLedger),
+   * applied in the same write as the rows. Counts only; never message content.
+   */
+  usage?: import('@/lib/usage-counts').UsageDelta;
 }

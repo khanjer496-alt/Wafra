@@ -77,10 +77,23 @@ function undoReducer() {
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'reduceState');
   assert.ok(declaration, 'the production reducer owns best-effort Undo');
-  const output = ts.transpileModule(declaration.getText(source), {
+  // The reducer's un-learn helper for rows a taught format added ("teach once").
+  // ...and its balance-proven twin (template induction), whose evidence this
+  // card-payment contract does not exercise: the identity stand-in keeps both stores.
+  const helpers = ['unlearnFormatsOf', 'unlearnInductionOf'].map((name) => source.statements.find(node => ts.isVariableStatement(node) &&
+    node.declarationList.declarations.some(d => d.name.getText(source) === name))).filter(Boolean);
+  const output = ts.transpileModule(`${helpers.map((node) => node.getText(source)).join('\n')}\n${declaration.getText(source)}`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
-  return Function('tombstonesForRemoved', `${output}\nreturn reduceState;`)(undoPolicy.tombstonesForRemoved);
+  const forgetLearnedFormats = (state) => ({ privateAlertFormats: state.privateAlertFormats, templateInduction: state.templateInduction });
+  // The shared-library demotion (format-library.ts) is not exercised here either.
+  const demoteLibraryRows = (store) => store;
+  // Nor are the anonymous usage counts (usage-counts.ts): counting is off here.
+  const usageCountsAllowed = () => false;
+  const personUsage = (store) => store;
+  return Function('tombstonesForRemoved', 'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage',
+    `${output}\nreturn reduceState;`)(
+    undoPolicy.tombstonesForRemoved, forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {

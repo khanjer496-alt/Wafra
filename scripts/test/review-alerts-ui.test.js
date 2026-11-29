@@ -76,9 +76,24 @@ ok('dismissal is an accessible 44-point confirmed action',
     /accessibilityHint=/.test(route) &&
     Number(route.match(/dismissButton:\s*\{[\s\S]*?minHeight:\s*(\d+)/)?.[1]) >= 44 &&
     /<ConfirmSheet[\s\S]*destructive/.test(route));
-ok('structured-only privacy is visible on the route',
+ok('structured-only privacy is visible on the route, and names the one exception',
   /t\('reviewAlertsPrivacy'\)/.test(route) &&
-    /Message text is not stored/.test(copy));
+    /Only a structured summary is kept here\. A possible transaction keeps its message on this phone until you answer it\./.test(copy));
+// "Never miss, teach once": only a Possible transaction carries its message,
+// and only the card component renders it. The route itself still never reads
+// the sender, the raw text or a source key.
+const possibleCard = read('src/components/possible-transaction-card.tsx');
+ok('only the Possible-transaction card renders message text, from the item it is given',
+  /item\.possible\.text/.test(possibleCard) && !/\.possible\.text/.test(route) &&
+    !/\.raw\b|\.sourceKey\b|\.reasons\b|reviewTray/.test(possibleCard) &&
+    /isPossibleTransactionReview\(current\)/.test(route) && /PossibleTransactionCard/.test(route));
+ok('a Possible transaction is added by one store call that also teaches, never by the route writing money',
+  /confirmPossibleReview\(item\.id, possibleAnswer\)/.test(route) &&
+    !/promoteReviewAlert|teachPossibleTransaction/.test(route) &&
+    /const confirmPossibleReview = useCallback/.test(store) && /teachPossibleTransaction\(\{ source, observedAt: item\.observedAt/.test(store));
+ok('every tappable figure and direction on the card has an accessible radio equivalent',
+  /testID="possible-amount-choice" accessibilityRole="radio"/.test(possibleCard) &&
+    /testID=\{`possible-direction-\$\{direction\}`\} accessibilityRole="radio"/.test(possibleCard));
 
 const captureAt = home.indexOf('testID="journal-import-controls"');
 ok('Home keeps parser exceptions out of the primary money experience',

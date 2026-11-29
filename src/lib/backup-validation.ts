@@ -105,6 +105,7 @@ const transaction: Check = (value) => {
     statementBank: (v) => typeof v === 'string' && v.length <= 240 && /^[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*$/u.test(v),
     bestEffort: bestEffortMarker,
     transferEvidence: isTransferEvidence, transferDecision: isTransferDecision, transferMatch: isTransferMatch,
+    transferAnswerLapsed: oneOf(true),
     paymentFlowSide: oneOf('funding', 'receipt'), billIdentity: text, billPayment,
     billerAccountTail: (v) => typeof v === 'string' && /^\d{4}$/.test(v),
     paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate,
@@ -254,7 +255,7 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
     onboarded: boolean, userName: text, appLock: boolean, pro: boolean, founderPro: boolean,
     onlineLogosEnabled: boolean, hideWidgetAmountsWhenLocked: boolean,
     privateMode: boolean, captureOptOut: boolean, dailySummary: boolean, trialStartTs: nonnegative,
-    bestEffortAutoPost: boolean, shareAlertFormats: boolean, shareAlertFormatsV1: boolean,
+    bestEffortAutoPost: boolean, shareAlertFormats: boolean, shareAlertFormatsV1: boolean, shareUsageCounts: boolean,
     // What the person asked Wafra to do: short code ids, never text or money.
     // Ids a newer build added are accepted here and dropped by the restore's
     // sanitizer, so a newer backup still restores on this build.

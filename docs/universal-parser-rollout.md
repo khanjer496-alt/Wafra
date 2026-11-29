@@ -461,7 +461,14 @@ balance, mandate-lifecycle, unknown-direction and ambiguous-amount messages are
 discarded rather than shown as parser failures.
 
 Tray items contain structured evidence only—no raw message, sender, account
-reference, parser reason or candidate list. Pending items expire after 30 days
+reference, parser reason or candidate list. One exception (1.0.2, "never miss,
+teach once"): a **Possible transaction**—a bank- or wallet-looking message with
+a money-like figure that no rule booked—keeps its message text and sender in
+the same encrypted tray so the person can see what they confirm and so that
+confirmation can teach the format. It is on this device only, never in a
+backup or export, and the text is gone when the item is answered, expires or
+is evicted (tombstones keep no text). UAE/Saudi alerts are never Possible
+transactions. See `src/lib/possible-transaction.ts`. Pending items expire after 30 days
 and are capped at 50. Add/dismiss decisions leave only an opaque, expiring
 tombstone so rescans do not nag the user. The tray is excluded from editable
 backups and never creates transactions, bills or subscriptions automatically.

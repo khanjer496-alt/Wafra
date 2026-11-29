@@ -29,6 +29,8 @@ export interface MarketAlertReview {
   eventEvidence: AlertEventEvidence;
   reasons: string[];
   draft: AlertDraft;
+  /** Posted only on a pack-language booked heading: Review evidence, never posting proof. */
+  headingOnly?: boolean;
 }
 
 export interface MarketAlertContext {
@@ -91,8 +93,12 @@ const PURCHASE = /(?:^|[:.]\s*)payment\s+(?:of\s+)?(?:[a-z]{3}|[$€£₹])\s*[\
  */
 const PAID_YOU = /\bpaid\s+you\b/giu;
 const NOT_A_PAYER = /\b(?:someone|somebody|anyone|anybody|a\s+friend|if|whether|when|whenever|once|unless|after|every\s+time|earn|get|has|have|had|did|does|do|not|never|hasn['’]t|haven['’]t|didn['’]t|who|that)\b/iu;
+// Dutch "u" is also the inverted subject ("Vandaag heeft u € 50 betaald"), so only je/jou name the payee.
+const PEER_PAID_YOU_WORLD = /(?<![\p{L}\p{N}])(?:heeft|hebben)\s+(?:je|jou)\s+(?:[^.;\n]{0,40}?\s)?(?:betaald|overgemaakt)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:hat|haben)\s+(?:dir|ihnen)\s+(?:[^.;\n]{0,40}?\s)?(?:gesendet|überwiesen|bezahlt)(?![\p{L}\p{N}])/iu;
+const CONDITIONAL_SUBJECT = /(?<![\p{L}\p{N}])(?:als|indien|wenn|falls|ob|iemand|jemand)(?![\p{L}\p{N}])|\?/iu;
 const peerPaidYou = (text: string): boolean => [...text.matchAll(PAID_YOU)].some((match) => {
-  const before = text.slice(0, match.index!);
+  // A name's initial ("Jordan L. paid you") does not end the sentence that names the payer.
+  const before = text.slice(0, match.index!).replace(/(^|\s)(\p{L})\.(?=\s)/gu, '$1$2 ');
   const start = Math.max(before.search(/[^.!?:\n]*$/u), 0);
   const subject = before.slice(start).trim();
   const sentenceEnd = text.slice(match.index!).search(/[.!\n](?!\d)|$/u);
@@ -120,6 +126,8 @@ const wordsOf = (...alternatives: string[]): RegExp =>
 const NUM = String.raw`(?:[^\s\d]{1,6}\s?)?\d[\d.,]*`;
 /** Clause characters: stops at sentence ends but not at a decimal point. */
 const GAP = String.raw`(?:[^.;\n]|\.\d)`;
+/** A figure printed straight after a heading: a sign, a symbol or ISO code, never a word ("bis 200"). */
+const HEAD_NUM = String.raw`[+-]?\s?(?:(?:[^\s\d\p{L}]{1,3}|eur|usd|gbp|chf|pln|try|kzt|rub)\s?)?[+-]?\d[\d.,]*`;
 const NOT_A_REQUEST = String.raw`(?!\s+(?:request|reminder|link|instructions?|plan|method|details?|limit|alert)\b)`;
 
 interface Tester { test(text: string): boolean }
@@ -168,9 +176,55 @@ interface AlertVocabulary {
 const P2P_RAIL = String.raw`(?=[^\n]{0,160}?(?<![\p{L}\p{N}])(?:spei|pix|nequi|daviplata|transfiya|bre-?b|bizum|yape|plin|sinpe|ted|transfer[eê]ncia|transferencia)(?![\p{L}\p{N}]))`;
 // A booked noun heading is only a completed charge when the same sentence also
 // names the reader's own card tail and carries no approval or hold wording.
-const CARD_TAIL = String.raw`(?:carte|tarjeta|cart[aã]o|card|t\.\s?(?:deb|cre)\p{L}*)\s*(?:[\p{L}]+\s+){0,3}?(?:(?:se\s+terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|ending(?:\s+in)?|no\.?)\s*)?[*xX•]*\s*\d{4}(?!\d)`;
-const NOT_HELD = String.raw`(?![^;\n]*(?:aprob|autoriz|aprov|approuv|approv|pre-?auto|r[ée]serv|hold|solicit))`;
-const BOOKED_CARD_NOUN = String.raw`paiement\s+par\s+carte\s*[*xX•]*\d{3,4}\s+d['’]un\s+montant\s+de\s+${NUM}${NOT_HELD}|(?:achat|paiement|retrait|cargo|consumo|retiro)\s+(?:de|por|d['’]un\s+montant\s+de)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`;
+const CARD_TAIL = String.raw`(?:carte|tarjeta|cart[aã]o|carta|card|karte|kart[aąęy]|κ[άα]ρτα|t\.\s?(?:deb|cre)\p{L}*)\s*(?:[\p{L}]+\s+){0,3}?(?:(?:se\s+terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|ending(?:\s+in)?|no\.?)\s*)?[*xX•]*\s*\d{4}(?!\d)`;
+const NOT_HELD = String.raw`(?![^;\n]*(?:aprob|autoriz|autoris|aprov|approuv|approv|pre-?auto|r[ée]serv|hold|solicit|vorgemerkt|in\s+attesa))`;
+const BOOKED_CARD_NOUN = String.raw`paiement\s+par\s+carte\s*[*xX•]*\d{3,4}\s+d['’]un\s+montant\s+de\s+${NUM}${NOT_HELD}|(?:achat|paiement|retrait|cargo|consumo|retiro|pagamento|prelievo|addebito)(?:\s+(?:cb|dab|gab|atm|bancomat|con\s+carta))?\s+(?:de|por|di|d['’]un\s+montant\s+de)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}|(?:αγορ[άα]|αν[άα]ληψη)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`;
+// The same booked headings without the card tail, but closed by the
+// completion verb or the merchant preposition the bank prints after them.
+const BOOKED_PAYEE_NOUN = String.raw`(?:paiement|achat)\s+(?:cb|par\s+carte|carte)\s+de\s+${NUM}${NOT_HELD}${GAP}{0,80}?\bchez\b|retrait\s+(?:dab|gab|cb|esp[eè]ces|au\s+distributeur)\s+de\s+${NUM}${NOT_HELD}|prelievo(?:\s+(?:atm|bancomat|contanti))?\s+(?:di|da)\s+${NUM}${GAP}{0,80}?\b(?:effettuat[oa]|eseguit[oa])|(?:betaling|overboeking|pinbetaling|pasbetaling)\s+van\s+${NUM}${GAP}{0,80}?\b(?:is\s+gelukt|is\s+geslaagd|is\s+voltooid|is\s+uitgevoerd)|(?:p[łl]atno[śs][ćc]|transakcja|wyp[łl]ata)${GAP}{0,140}?zosta[łl]a\s+(?:zrealizowana|wykonana)`;
+/**
+ * A BOOKED HEADING: the ledger noun a bank prints first ("Compra de 18,35 EUR
+ * en …", "Prélèvement de 32,99 EUR …", "Betaling van € 14,25 aan …",
+ * "Uznanie rachunku ***7720 kwota …", "Πίστωση λογαριασμού …"). It states a
+ * booked movement only at the start of the clause (after a bank prefix such
+ * as "Sabadell:"), never mid-sentence ("Haz un ingreso de …"), and only when
+ * the same clause closes it the way a booking does: the reader's own masked
+ * card or account, or a counterparty preposition with its name. The decline,
+ * pending, future, request and code arms still refuse every twin ("…
+ * denegada", "… previsto el 15/10", "Código 482913 para …").
+ */
+const OWN_ACCOUNT_TAIL = String.raw`(?:cuenta|conta|conto|compte|konto|rekening|rachun\p{L}*|λογαριασμ\p{L}*|сч[её]т\p{L}*|account)\s*(?:n[º°o.]?\s*)?[*xX•]+\s?\d{3,6}(?!\d)`;
+// A Dutch or Belgian debit card is a "pas" or "kaart" ("met pas ****9902").
+const PAS_TAIL = String.raw`(?:bank)?(?:pas|kaart)\s*[*xX•]*\s*\d{4}(?!\d)`;
+const HEADING_START = String.raw`(?<=(?:^|:)\s*)`;
+// A booking that was returned, refused, disputed, scheduled, still being
+// processed, or that asks for a code, a link or an instalment plan is not a
+// completed movement, whatever its heading.
+const NOT_SETTLED = String.raw`(?![^;\n]*(?:zur[üu]ckgebucht|r[üu]cklastschrift|widersproch|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|erwartet|terminiert|f[äa]llig|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt|worden|klik|impay|rejet|rembours|contest|stornat|rimborsat|in\s+lavorazione|sospes|tr[áa]mite|c[óo]digo|codice|code|verifica|https?:|www\.|devuelt|plazos|cuotas|meses|zwr[óo]c|возвращ|отмен|pending|in\s+attesa|otp))`;
+// The reader as the destination ("an dich", "aan jou", "вам") is money in, never a debit heading.
+const NOT_TO_READER = String.raw`(?![^;\n]*(?:\s(?:an|aan|à|a)\s+(?:dich|dir|sie|ihnen|ihr\p{L}*|dein\p{L}*|jou|u|je|vous|toi|ti|te)(?![\p{L}\p{N}])|(?<![\p{L}])(?:вам|тебе)(?![\p{L}])|eingegangen|gutgeschrieben|bijgeschreven|ontvangen|à\s+votre\s+profit))`;
+// A payment someone RECEIVED or a refund is not a booked debit heading.
+const NOT_RECEIVED = String.raw`(?![^;\n]*(?:angefragt|richiest|aangevraagd|solicitad|demand[ée]|requested|recib|receb|ricevut|re[çc]u|erhalten|ontvang|otrzyma|получен|возврат|erstatt|devoluc|devolu[çc]|reembols|rimbors|rembours|terugbetal|zwrot|επιστροφ))`;
+// Purchase and cash nouns ("compra", "achat", "acquisto", "покупка") and the
+// ledger nouns of a direct debit or account booking ("Prélèvement",
+// "Lastschrift", "Betaling van", "Incasso"). A shop or payee name alone never
+// closes a heading: adverts ("Achat de 42,35 $ chez METRO … profitez de nos
+// offres"), Latin American holds (universal-template-certification) and
+// returned, refused or scheduled bookings all print one. Only the reader's
+// own card, pass or account does.
+const PURCHASE_HEADING_NOUN = String.raw`(?:compra|pago|cargo|adeudo|retirada(?:\s+de\s+efectivo)?|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld(?:behebung|auszahlung|abhebung)|geldopname|p[łl]atno[śs][ćc](?:\s+kart[ąa])?|wyp[łl]ata\s+z\s+bankomatu|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие(?:\s+наличных)?)`;
+const LEDGER_HEADING_NOUN = String.raw`(?:addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie(?:\s+rachunku)?|χρ[έε]ωση|списание)`;
+const CREDIT_HEADING_NOUN = String.raw`(?:ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico\s+(?:ricevuto|in\s+entrata)|virement\s+re[çc]u|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie(?:\s+rachunku)?|wp[łl]yw|przelew\s+przychodz[ąa]cy|π[ίι]στωση(?:\s+λογαριασμο[ύυ])?|κατ[άα]θεση|зачисление|поступление)`;
+const BOOKED_HEADING_DEBIT = String.raw`${HEADING_START}(?:${LEDGER_HEADING_NOUN}|${PURCHASE_HEADING_NOUN})(?![\p{L}])${NOT_HELD}${NOT_SETTLED}${NOT_TO_READER}${NOT_RECEIVED}(?=[^;\n]{0,160}?(?:${CARD_TAIL}|${PAS_TAIL}|${OWN_ACCOUNT_TAIL}))${GAP}{0,60}?\d`;
+// "auf Ihrem Konto", "sul tuo conto", "op je rekening", "en tu cuenta", "sur votre compte", "na sua conta".
+const OWN_ACCOUNT_PHRASE = String.raw`(?:auf|sul|sulla|nel|op|en|sur|na|no|em|in)\s+(?:ihr\p{L}*|dein\p{L}*|tu|tuo|tua|su|je|jouw|uw|votre|ton|sua|seu|twoje|twoim)\s+(?:konto|conto|rekening|cuenta|compte|conta|rachun\p{L}*)(?![\p{L}\p{N}])`;
+const BOOKED_HEADING_CREDIT = String.raw`${HEADING_START}${CREDIT_HEADING_NOUN}(?![\p{L}])${NOT_HELD}${NOT_SETTLED}(?=[^;\n]{0,160}?(?:${OWN_ACCOUNT_TAIL}|${OWN_ACCOUNT_PHRASE}))${GAP}{0,60}?\d`;
+const BOOKED_HEADING_CASH = String.raw`${HEADING_START}(?:retirada(?:\s+de\s+efectivo)?|levantamento|retrait|bargeld(?:behebung|auszahlung|abhebung)|geldopname|wyp[łl]ata\s+z\s+bankomatu|αν[άα]ληψη|снятие(?:\s+наличных)?)(?![\p{L}])`;
+// The same movements with the reader as subject: "Recebeu 15,00 EUR de …",
+// "Wysłałeś przelew …", "… alışveriş yaptınız", "… का भुगतान … किया गया",
+// "Перевод … выполнен".
+const READER_DEBIT_WORLD = String.raw`wys[łl]a[łl](?:e[śs]|a[śs])\s+przelew\p{L}*|(?:al[ıi][şs]veri[şs]|harcama)\s+yapt[ıi]n[ıi]z|भुगतान[^।.;\n]{0,80}?किया\s+गया|(?![^;\n]*(?<!\p{L})(?:вам|тебе)(?!\p{L}))перевод[^;\n]{0,80}?(?<!\p{L})выполнен`;
+const READER_CREDIT_WORLD = String.raw`(?:er\s+is\s+${NUM}|${NUM}${GAP}{0,20}?\sis)\s+bijgeschreven\s+op\s+(?:je|jouw|uw)\s+rekening|${HEADING_START}(?:voc[eê]\s+)?recebeu\s+(?:uma\s+transfer[eê]ncia\s+de\s+|um\s+pix\s+de\s+)?${NUM}(?!${GAP}{0,40}?\bde\s+voc[eê]\b)`;
 const WORLD_DEBIT = wordsOf(
   BOOKED_CARD_NOUN,
   // English: contractions, a booked noun before the amount, "A $X transaction
@@ -211,7 +265,7 @@ const WORLD_DEBIT = wordsOf(
   String.raw`(?:pago|transferencia|retiro|compra)\s+(?:de\s+\p{L}+\s+)?(?:por|de)\s+${NUM}${GAP}{0,60}?\b(?:realizad[oa]|exitos[oa]|aplicad[oa])`,
   String.raw`voc[eê]\s+(?:fez|realizou|efetuou)\s+(?:um|uma)\s+(?:compra|pagamento|transfer[eê]ncia|saque|pix)`,
   String.raw`(?:pagamento|transfer[eê]ncia)\s+(?:de\s+)?${NUM}${GAP}{0,60}?\b(?:realizad[oa]|efetuad[oa])`,
-  String.raw`giro\s+en\s+cajero(?:\s+autom[aá]tico)?\s+por\s+${NUM}`,
+  String.raw`(?:giro|retiro)\s+en\s+cajero(?:\s+autom[aá]tico)?\s+por\s+${NUM}`,
   String.raw`(?:retiro|saque)\s+(?:de\s+efectivo\s+)?(?:de|por)\s+${NUM}${GAP}{0,100}?(?:cajero|atm|caixa\s+eletr)`,
   String.raw`(?:compra|pagamento|saque|transfer[eê]ncia)\s+(?:de\s+|no\s+valor\s+de\s+)?${NUM}${GAP}{0,80}?(?:realizad[oa]|efetuad[oa]|conclu[ií]d[oa])`,
   String.raw`d[eé]bito\s+de\s+(?:tarifa|taxa|anuidade|mensalidade|pacote)`,
@@ -244,10 +298,45 @@ const WORLD_DEBIT = wordsOf(
   String.raw`تم\s+(?:تحويل|إرسال|ارسال)\s+مبلغ${GAP}{0,60}?(?:إلى|الى)\s+(?:الرقم|رقم)\s*\d${GAP}{0,60}?بنجاح`,
   // Card ledger line: "Debit Card 5678 txn RM128.40 at AEON ...".
   String.raw`card\s+(?:no\.?\s*)?[xX*•]*\d{3,}\s+(?:txn|transaction)\s+${NUM}${GAP}{0,50}?\bat\b`,
+  BOOKED_PAYEE_NOUN,
+  // A card alert reports the transaction that crossed the person's alert
+  // threshold: "A $54.12 debit card transaction to SHOP … exceeded your $0.00 set alert".
+  String.raw`an?\s+${NUM}\s+(?:(?:debit|credit)\s+card\s+|card\s+|online\s+)?(?:transaction|purchase|charge)\s+(?:to|at|with)\s+(?!your\b)${GAP}{0,100}?\bexceeded\s+(?:your|the)\b`,
+  // German with the reader as subject: "Du hast 12,49 € bei REWE bezahlt",
+  // "Sie haben eine Zahlung über 34,90 € an Zalando SE gesendet". A booked
+  // heading directly followed by its money ("Lastschrift: -59,99 €",
+  // "Kartenzahlung 23,45 EUR", "Bargeldauszahlung 200,00 EUR").
+  String.raw`(?:du\s+hast|sie\s+haben)(?!${GAP}{0,80}?\b(?:an|zu)\s+(?:dich|dir|uns)\b)${GAP}{0,80}?(?:bezahlt|gezahlt|gesendet|überwiesen|abgehoben)`,
+  String.raw`(?:kartenzahlung|bargeld(?:auszahlung|abhebung)|lastschrift)\s*(?::|über|von)?\s*${HEAD_NUM}`,
+  // Spanish card purchase accepted on the reader's own card tail.
+  String.raw`compra\s+con\s+tarjeta\s+[*xX•]*\d{4}\s+(?:de|por)\s+${NUM}${GAP}{0,80}?\baceptada`,
+  String.raw`compra\s+(?:de|por)\s+${NUM}${GAP}{0,80}?${CARD_TAIL}${GAP}{0,40}?\baceptada`,
+  // Dutch "Je hebt € 9,99 betaald aan Spotify".
+  String.raw`(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\b(?:betaald|overgemaakt|gepind)`,
+  // A signed ledger line: "Nouvelle opération : -8,90 € NETFLIX.COM".
+  String.raw`(?:nouvelle\s+)?op[ée]ration\s*:?\s*-\s?${NUM}`,
+  // Turkish card receipt: "… MIGROS isyerinden 245,50 TL tutarinda islem yapilmistir".
+  String.raw`(?:tutar[ıi]nda\s+)?i[sş]lem\s+yap[ıi]lm[ıi][sş]t[ıi]r`,
+  // Russian and Kazakh pushes open with the booked noun and its money: "Покупка 4 590 ₸ в MAGNUM".
+  String.raw`(?<=(?:^|\n)\s*)(?:покупка|оплата|списание|снятие(?:\s+наличных)?)\s+${HEAD_NUM}`,
+  // Roman Urdu: "Aap ne Rs. 1,200 Ahmed Khan ko JazzCash se bhej diye hain".
+  String.raw`(?:aap|ap)\s+ne(?:[^.;\n]|\.(?=\s?\d)){0,100}?\bbhej\s+di(?:ye|e|a)`,
+  // Arabic wallets and InstaPay name the payee and close with بنجاح: "تم تحويل
+  // مبلغ 250 جنيه لرقم 010… بنجاح", "تم تحويل 600 جنيه إلى name@instapay بنجاح".
+  String.raw`تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?${NUM}(?:[^.;\n]|\.(?=\S)){0,40}?(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ|رقمك)|ل(?:ل)?رقم(?!ك))(?:[^.;\n]|\.(?=\S)){0,80}?بنجاح`,
+  // A minimal wallet push is the whole line "£4.35 at Pret A Manger": a
+  // two-decimal figure opening the line, then "at" and the name (the
+  // universal reader may already have blanked the name).
+  String.raw`(?<![^\n])\s*[£$€]\s?\d[\d,]*\.\d{2}\s+at(?:\s+[^\n]{0,60})?\s*(?=\n|$)`,
 );
 
 // ── Completed credits (money arrived in the account) ─────────────────────────
+// A refund named beside a debit heading ("Kartenzahlung … erstattet", "Возврат
+// покупки: Покупка …") is money coming back: as credit evidence it leaves a
+// debit-shaped heading's direction unresolved rather than booking an expense.
+const REFUND_WORDS_WORLD = String.raw`(?:zur[üu]ck)?erstatt\p{L}*|r[üu]ckerstattung|возврат\p{L}*|zwrot\p{L}*|επιστροφ\p{L}*|terugbetal\p{L}*`;
 const WORLD_CREDIT = wordsOf(
+  REFUND_WORDS_WORLD,
   String.raw`(?:deposit|credit)s?\s+(?:of\s+|for\s+)?${NUM}${GAP}{0,80}?\b(?:was|has\s+been|were|have\s+been|has)\s+(?:made|posted|completed|processed|credited)`,
   String.raw`you(?:['’]ve|\s+have)?\s+(?:just\s+)?(?:successfully\s+)?received\s+${NUM}`,
   String.raw`payment\s+received\s+(?:for|of)\s+${NUM}`,
@@ -286,6 +375,24 @@ const WORLD_CREDIT = wordsOf(
   String.raw`(?:wusool|wasool|mausool)\s+hu(?:ay|e|a)`,
   // Arabic wallet: "تم استلام مبلغ 500.00 جنيه من رقم ... بنجاح" (received from a number, successfully).
   String.raw`تم\s+(?:استلام|استقبال)\s+مبلغ${GAP}{0,60}?بنجاح`,
+  // German: "Du hast 450,00 € von Max Mustermann erhalten", "Zahlungseingang:
+  // 3.215,40 EUR", "Gutschrift: …", "Eingehende Überweisung … +75,00 €".
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\berhalten`,
+  String.raw`(?:zahlungseingang|gutschrift|eingehende\s+(?:überweisung|zahlung))\s*(?::|über|von)?\s*${HEAD_NUM}`,
+  String.raw`(?:eingehende\s+(?:überweisung|zahlung)|gutschrift)\s+(?:von|auf)${GAP}{0,60}?:\s*${HEAD_NUM}`,
+  // Spanish salary/pension credit, Italian and Dutch credit headings.
+  String.raw`abono\s+de\s+(?:n[óo]mina|pensi[óo]n|transferencia)\s+(?:de|por)\s+${NUM}`,
+  String.raw`accredito\s+(?:di\s+)?${HEAD_NUM}`,
+  String.raw`bijschrijving\s+(?:van\s+)?${HEAD_NUM}`,
+  String.raw`(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\bontvangen`,
+  // Polish: "Otrzymałeś przelew BLIK …", "Wpłynął przelew …".
+  String.raw`otrzyma[łl](?:e[śs]|a[śs])?\s+(?:przelew\p{L}*|wp[łl]at\p{L}*|p[łl]atno[śs][ćc]|pieni[ąa]dze)`,
+  String.raw`wp[łl]yn[ąę][łl]\p{L}*\s+(?:przelew\p{L}*|wp[łl]at\p{L}*)`,
+  // Russian/Kazakh: "Перевод 15 000 ₸ от Айгерим С. зачислен", "Зачисление 5 000 ₸".
+  String.raw`(?<=(?:^|\n)\s*)(?:зачисление|поступление|пополнение)\s+${HEAD_NUM}`,
+  String.raw`перевод[^;\n]{0,80}?(?<!\p{L})зачислен[оа]?`,
+  // Arabic: "تم إضافة مبلغ 18,500.00 جنيه إلى حسابكم".
+  String.raw`تم\s+(?:إضافة|اضافة)\s+(?:مبلغ\s+)?${NUM}${GAP}{0,60}?(?:إلى|الى|في)\s+حساب`,
 );
 
 // Scripts written without word spaces cannot use word boundaries. Each shape
@@ -358,6 +465,16 @@ const WORLD_PURCHASE = wordsOf(
   String.raw`al[ıi][sş]veri[sş]|harcama|[oö]deme\s+yapt[ıi]n`,
   String.raw`kamu\s+udah\s+bayar|(?:kamu|anda)\s+(?:udah|sudah|telah)\s+(?:bayar|membayar|membeli)|telah\s+dibayarkan`,
   String.raw`umelipa|umenunua`,
+  BOOKED_PAYEE_NOUN,
+  // A card alert reports the transaction that crossed the person's alert
+  // threshold: "A $54.12 debit card transaction to SHOP … exceeded your $0.00 set alert".
+  String.raw`an?\s+${NUM}\s+(?:(?:debit|credit)\s+card\s+|card\s+|online\s+)?(?:transaction|purchase|charge)\s+(?:to|at|with)\s+(?!your\b)${GAP}{0,100}?\bexceeded\s+(?:your|the)\b`,
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\bbei\b${GAP}{0,60}?(?:bezahlt|gezahlt)|kartenzahlung\s*(?::|über|von)?\s*${HEAD_NUM}`,
+  String.raw`compra\s+con\s+tarjeta\s+[*xX•]*\d{4}\s+(?:de|por)\s+${NUM}|hai\s+pagato|(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\b(?:betaald|gepind)`,
+  String.raw`i[sş]yerinden|i[sş]yerinde|(?<=(?:^|\n)\s*)(?:покупка|оплата)\s+${HEAD_NUM}`,
+  String.raw`(?<![^\n])\s*[£$€]\s?\d[\d,]*\.\d{2}\s+at(?:\s+[^\n]{0,60})?\s*(?=\n|$)`,
+  String.raw`(?:pagamento|addebito)\s+(?:di|da)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}|αγορ[άα]\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`,
+  String.raw`(?:nouvelle\s+)?op[ée]ration\s*:?\s*-\s?${NUM}`,
 );
 const WORLD_CASH = wordsOf(
   String.raw`(?:retrait|retiro)\s+(?:de|por)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`,
@@ -370,6 +487,7 @@ const WORLD_CASH = wordsOf(
   String.raw`giro\s+en\s+cajero|cajero\s+autom[aá]tico|caixa\s+eletr[oô]nico`,
   String.raw`tarik\s+tunai|penarikan\s+tunai`,
   String.raw`para\s+[cç]ekme|[cç]ekilmi[sş]tir`,
+  String.raw`bargeld(?:auszahlung|abhebung)|retrait\s+(?:dab|gab|esp[eè]ces|au\s+distributeur)|prelievo|wyp[łl]ata\s+z\s+bankomatu|bankomat\p{L}*|αν[άα]ληψη|снятие(?:\s+наличных)?|الصراف\s+(?:الآلي|الالي)`,
 );
 const WORLD_FEE = wordsOf(
   String.raw`d[eé]bito\s+de\s+(?:tarifa|taxa|anuidade|mensalidade|pacote)`,
@@ -377,6 +495,7 @@ const WORLD_FEE = wordsOf(
 );
 const WORLD_REFUND = wordsOf(
   String.raw`devolu[cç][aã]o|estorno|reintegro|iade|pengembalian\s+dana|bayaran\s+balik`,
+  REFUND_WORDS_WORLD,
   // A merchant credit posted to the reader's card: "A credit of $29.99 from AMAZON was posted to your credit card".
   String.raw`credit\s+of\s+${NUM}\s+from\s+[^;\n]{1,60}?\b(?:was|has\s+been)\s+posted\s+to\s+your\s+(?:[\p{L}]+\s+){0,2}card\b`,
 );
@@ -402,7 +521,13 @@ const WORLD_TRANSFER = wordsOf(
   String.raw`vous\s+avez\s+(?:envoyé|reçu)|virement\s+(?:reçu|émis|effectué)`,
   String.raw`hai\s+(?:inviato|ricevuto)|u\s+heeft\s+(?:overgemaakt|ontvangen)`,
   String.raw`(?:umetuma|umepokea)`,
-  String.raw`(?:havale|eft|fast)\s+(?:gelmi[sş]tir|g[oö]nderilmi[sş]tir|g[oö]nderildi|geldi)|eft\s+g[oö]nderilmi[sş]tir`,
+  String.raw`(?:havale|eft|fast)\s+(?:ile${GAP}{0,40}?\s)?(?:gelmi[sş]tir|g[oö]nderilmi[sş]tir|g[oö]nderildi|geldi)|eft\s+g[oö]nderilmi[sş]tir`,
+  String.raw`taraf[ıi]ndan${GAP}{0,60}?(?:g[oö]nderilmi[sş]tir|g[oö]nderildi|gelmi[sş]tir)`,
+  String.raw`(?:du\s+hast|sie\s+haben)${GAP}{0,80}?\b(?:an|von)\b${GAP}{0,60}?(?:gesendet|überwiesen|erhalten)|zahlungseingang|eingehende\s+überweisung`,
+  String.raw`abono\s+de\s+(?:n[óo]mina|transferencia)|bijschrijving\s+(?:van\s+)?${HEAD_NUM}|(?:je|jij|u)\s+(?:hebt|heeft)${GAP}{0,60}?\bontvangen`,
+  String.raw`otrzyma[łl](?:e[śs]|a[śs])?\s+przelew\p{L}*|wys[łl]a[łl](?:e[śs]|a[śs])?\s+przelew\p{L}*|wp[łl]yn[ąę][łl]\p{L}*\s+przelew\p{L}*`,
+  String.raw`перевод[^;\n]{0,80}?(?<!\p{L})зачислен[оа]?|(?<=(?:^|\n)\s*)(?:зачисление|поступление|пополнение)\s+${HEAD_NUM}`,
+  String.raw`(?:aap|ap)\s+ne(?:[^.;\n]|\.(?=\s?\d)){0,100}?\bbhej\s+di(?:ye|e|a)|تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?${NUM}(?:[^.;\n]|\.(?=\S)){0,40}?(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ|رقمك)|ل(?:ل)?رقم(?!ك))`,
   String.raw`(?:berhasil|telah)\s+(?:ditransfer|dikirim)|transfer\s+masuk|(?:kamu|anda)\s+(?:menerima|telah\s+menerima)`,
 );
 
@@ -421,7 +546,18 @@ const WORLD_FAILED = wordsOf(
   String.raw`rifiutat[oa]|annullat[oa]|stornat[oa]|non\s+riuscit[oa]`,
   String.raw`geweigerd|mislukt|geannuleerd|niet\s+gelukt`,
   String.raw`imeshindwa|haikufanikiwa|imekataliwa|haijakamilika`,
-  String.raw`yap[ıi]lamad[ıi]|ger[cç]ekle[sş]medi|reddedildi|iptal\s+(?:edildi|edilmi[sş])|ba[sş]ar[ıi]s[ıi]z`,
+  String.raw`yap[ıi]lamad[ıi]|ger[cç]ekle[sş]medi|reddedildi|iptal\s+(?:edildi|edilmi[sş])|ba[sş]ar[ıi]s[ıi]z|yetersiz\s+bakiye`,
+  String.raw`zur[uü]ckgegeben|zur[uü]ckgewiesen|r[uü]ckgabe|nicht\s+(?:ausgef[uü]hrt|erfolgreich|m[öo]glich)`,
+  String.raw`odrzucon\p{L}*|nieudan\p{L}*|anulowan\p{L}*|niezrealizowan\p{L}*|brak\s+(?:wystarczaj[ąa]cych\s+)?[śs]rodk[óo]w`,
+  String.raw`απορρ[ίι]φθηκε|ακυρ[ώω]θηκε|ανεπαρκ[έε]ς\s+υπ[όο]λοιπο|δεν\s+ολοκληρ[ώω]θηκε|απ[όο]ρριψη`,
+  String.raw`отклонен\p{L}*|отказ\p{L}*|недостаточно\s+средств|не\s+выполнен\p{L}*|отменен\p{L}*`,
+  String.raw`denegad[oa]|no\s+realizad[oa]|no\s+aceptad[oa]|negat[oa]|non\s+(?:eseguit|autorizzat)\p{L}*|niet\s+(?:geslaagd|uitgevoerd)`,
+  String.raw`non\s+(?:è\s+stat[oa]\s+)?(?:effettuat|eseguit|riuscit|accreditat|addebitat)\p{L}*|non\s+andat[oa]\s+a\s+buon\s+fine`,
+  String.raw`non\s+(?:abouti|effectu)\p{L}*|n['’]a\s+pas\s+(?:abouti|[ée]t[ée]\s+effectu)\p{L}*`,
+  String.raw`не\s+(?:зачислен|прош[её]л|прошл|выполнен|проведен|списан|удал)\p{L}*|неуспешн\p{L}*|невозможн\p{L}*|ошибк\p{L}*`,
+  String.raw`δεν\s+(?:πραγματοποι|ήταν\s+δυνατ|ηταν\s+δυνατ|ολοκληρ|εγκρ)\p{L}*`,
+  String.raw`nie\s+(?:otrzyma|zosta|uda|wykona|zrealizowa)\p{L}*`,
+  String.raw`na\s?ka(?:a)?m\p{L}*|fail\s+ho\p{L}*|nahi\s+(?:ja|ho)\s+sak\p{L}*|nahi\s+hu\p{L}*`,
   String.raw`gagal|tidak\s+berhasil|tidak\s+berjaya|ditolak|dibatalkan|belum\s+berhasil`,
   String.raw`kh[oô]ng\s+th[aà]nh\s+c[oô]ng|th[aấ]t\s+b[aạ]i|b[ịi]\s+t[ừu]\s+ch[ốo]i|[dđ][aãạ]\s+h[uủ]y`,
 );
@@ -430,15 +566,21 @@ const WORLD_FUTURE = wordsOf(
   String.raw`sera\s+(?:débité|crédité|prélevé)|à\s+venir|échéance`,
   String.raw`wird\s+(?:abgebucht|belastet|gutgeschrieben)|geplant|f[aä]llig`,
   String.raw`sar[aà]\s+(?:addebitat|accreditat)\w*|in\s+scadenza`,
-  String.raw`wordt\s+(?:afgeschreven|bijgeschreven)|gepland`,
+  String.raw`wordt\s+(?:afgeschreven|bijgeschreven)|gepland|ingepland`,
   String.raw`itakatwa|itatolewa|itakuwa`,
   String.raw`[oö]denecek|yap[ıi]lacak|vadesi|son\s+[oö]deme`,
+  String.raw`werden${GAP}{0,60}?(?:abgebucht|belastet|eingezogen|gutgeschrieben)|(?:lastschrift|vorab)ank[uü]ndigung|erwartet|voraussichtlich`,
+  String.raw`previst[oa]|in\s+arrivo|pr[ée]vue?|attendue?|verwacht|esperad[oa]|ожида\p{L}*`,
+  String.raw`zostanie\s+(?:pobran|obci[ąa][żz]on|zaksi[ęe]gowan|zrealizowan)\p{L}*|zaplanowan\p{L}*`,
+  String.raw`θα\s+χρεωθε[ίι]|θα\s+πιστωθε[ίι]|προγραμματισμ[έε]ν\p{L}*`,
+  String.raw`будет\s+(?:списан|зачислен)\p{L}*|запланирован\p{L}*`,
   String.raw`akan\s+(?:didebet|dikenakan|dibayar|dikredit)|jatuh\s+tempo|jadwal`,
   String.raw`s[eẽ]\s+(?:được\s+)?(?:tr[uừ]|thanh\s+to[aá]n)|d[ựu]\s+ki[eế]n|l[eê]n\s+l[iị]ch`,
 );
 const WORLD_PENDING = wordsOf(
   String.raw`en\s+proceso|procesando|processando|por\s+confirmar|a\s+confirmar|aguardando|esperando`,
   String.raw`en\s+attente|en\s+cours|vorgemerkt|in\s+sospeso|gereserveerd|inasubiri|beklemede|menunggu|belum\s+diproses`,
+  String.raw`σε\s+αναμον[ήη]|in\s+attesa|oczekuj[ąa]c\p{L}*|w\s+trakcie\s+realizacji|zablokowan\p{L}*|σε\s+εκκρεμ[όο]τητα|εκκρεμε[ίι]\p{L}*|в\s+обработке|ожида\p{L}*|заблокирован\p{L}*`,
 );
 const WORLD_REQUEST = wordsOf(
   // A request is not a transfer, and a "claim it" prompt is a lure, not a receipt.
@@ -447,21 +589,50 @@ const WORLD_REQUEST = wordsOf(
   String.raw`claim\s+(?:it|your|now|here)|click\s+(?:here|the\s+link|to)|tap\s+(?:here|the\s+link)`,
   String.raw`solicitud|solicitaste|solicit[oó]|te\s+pidi[oó]|solicita[cç][aã]o|solicitou|pediu`,
   String.raw`demande|anfrage|zahlungsaufforderung|richiesta|verzoek|ombi|talep|permintaan|meminta`,
+  String.raw`rechnung|zahlungserinnerung|mahnung|freigeben|freigabe|best[äa]tige\p{L}*|factuur|betalingsherinnering|een\s+tikkie|fattura|facture|напоминани\p{L}*|автопл[ао]т[её]ж\p{L}*|сч[её]т\s+выставлен|оплатите|к\s+оплате`,
+  String.raw`stuurt\s+je\s+een\s+tikkie|betaal\s+via\s+de\s+link|pro[śs]b[ayę]\s+o|запрос\p{L}*|α[ίι]τημα`,
 );
 const WORLD_AUTHENTICATION = wordsOf(
   String.raw`c[oó]digo\s+(?:de\s+)?(?:verificaci[oó]n|seguridad|acceso|autorizaci[oó]n|confirmaci[oó]n|seguran[cç]a|verifica[cç][aã]o)`,
   String.raw`clave\s+(?:din[aá]mica|temporal)`,
   String.raw`(?:c[oó]digo|clave|senha|nip)\s+(?:para|de)\s+(?:retiro|saque|compra|pago|confirmar|autorizar|validar|confirmaci[oó]n|autoriza[cç][aã]o)`,
   String.raw`(?:o\s+)?c[oó]digo\s+\d{4,8}\s+confirma`,
-  String.raw`kode\s+(?:otp|verifikasi|keamanan)|onay\s+kodu|do[gğ]rulama\s+kodu|[sş]ifre`,
+  String.raw`kode\s+(?:otp|verifikasi|keamanan)|onay\s+kod\p{L}*|do[gğ]rulama\s+kod\p{L}*|[sş]ifre`,
+  String.raw`kod\s+(?:sms|do\s+(?:potwierdzenia|autoryzacji)|autoryzacyjny|weryfikacyjny|jednorazowy)|has[łl]o\s+(?:sms|jednorazowe)`,
+  String.raw`κωδικ[όο]ς?(?!\s+συναλλαγ)|κωδικ[όο]\p{L}*(?!\s+συναλλαγ)`,
+  String.raw`код\s+(?:подтверждения|для|из\s+смс)|никому\s+не\s+(?:сообщайте|говорите|передавайте)|одноразов\p{L}*\s+парол\p{L}*`,
+  String.raw`sicherheitscode|tan\s*:|pushtan|code\s+(?:de\s+)?(?:confirmation|validation)|codice\s+(?:otp|di\s+conferma|per\s+autorizzare)|il\s+codice\s+per|verificatiecode`,
 );
 const WORLD_CONDITIONAL = new RegExp(
-  String.raw`^(?:[^.;\n]{0,60}?[:,]\s*)?(?:if|unless|whether|in\s+case|suppose|imagine|si|wenn|falls|indien|caso|jika|kalau|apabila|eğer)(?![\p{L}\p{N}])`, 'iu');
+  String.raw`^(?:[^.;\n]{0,60}?[:,]\s*)?(?:if|unless|whether|in\s+case|suppose|imagine|si|wenn|falls|indien|caso|jika|kalau|apabila|eğer|agar|kya|je[śs]li|je[żz]eli|если|εάν|αν)(?![\p{L}\p{N}])`, 'iu');
 
 // A bare completion word with no direction (like English "successful").
 const WORLD_POSTED_ONLY = wordsOf(
   String.raw`(?:telah\s+)?berhasil|sukses|berjaya|exitos[oa]|com\s+sucesso|ba[sş]ar[ıi]yla|ba[sş]ar[ıi]l[ıi]`,
 );
+
+/**
+ * PACK-LANGUAGE BOOKED HEADINGS ARE REVIEW EVIDENCE, NOT POSTING PROOF.
+ * "Compra de 18,35 EUR … con tarjeta ****1187", "Betaling van € 14,25 …",
+ * "Uznanie rachunku ***7720 …", "Recebeu 15,00 EUR de …": the noun tells the
+ * likely side, but the same heading opens salary credits ("Pago nómina … en tu
+ * cuenta"), scheduled and returned bookings, code challenges, limits and
+ * instalment offers. A reading that is posted ONLY because of these headings
+ * carries `headingOnly`; the universal reader marks the event
+ * 'booked-heading-only' and no posting policy auto-adds it. It reaches Review
+ * pre-filled, and a format becomes automatic only through proof: the person
+ * teaching it once, the balance-chain induction, or a known sender grammar.
+ */
+const HEADING_DEBIT = wordsOf(BOOKED_HEADING_DEBIT, READER_DEBIT_WORLD);
+const HEADING_CREDIT = wordsOf(BOOKED_HEADING_CREDIT, READER_CREDIT_WORLD);
+const HEADING_CASH = wordsOf(BOOKED_HEADING_CASH);
+/**
+ * Words that keep a heading reading out of a confident direction: the clause
+ * also names a payer delivering into the reader's own account ("de JUAN PEREZ
+ * en tu cuenta", "van J. Jansen op je rekening", "от Ивана И. на карту"), or an
+ * income noun ("nómina", "salário", "оплата труда", "μισθοδοσία", "Lohn").
+ */
+const HEADING_FLIP = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:n[óo]mina|sal[áa]ri[oa]|salaire|stipendio|lohn|gehalt|wynagrodzeni\p{L}*|μισθοδοσ\p{L}*|μισθ[όο]ς|оплата\s+труда|зарплат\p{L}*|труда|payroll|salary|wages?|входящ\p{L}*|eingang|eingehend\p{L}*|bij:|creditad[oa]|zachisl\p{L}*|зачислен\p{L}*|πιστ[ώω]θηκε)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:de|da|van|von|od|от|από|by|from)\s+(?:[^\s.,;:]+\s+){1,4}?(?:en|na|sul|sur|op|auf|на|στον|into|to)\s+(?:(?:tu|su|sua|seu|tuo|votre|je|uw|ihr\p{L}*|your)\s+)?(?:cuenta|conta|conto|compte|rekening|konto|rachun\p{L}*|карт\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*|account|acc)(?![\p{L}\p{N}])`, 'iu');
 
 const WORLD_VOCAB: AlertVocabulary = {
   posted: anyOf(POSTED, WORLD_DEBIT, WORLD_CREDIT, CJK_DEBIT, CJK_CREDIT, WORLD_POSTED_ONLY),
@@ -528,7 +699,18 @@ const BASE_VOCAB: AlertVocabulary = {
  * Null leaves unrelated grammars alone; unknown explicitly withholds direction.
  */
 export const accountMovementDirection = (text: string, qualificationPrefix = ''): MoneyDirection | null => {
-  const paidIntoOwnAccount = /\b(?:has\s+been|have\s+been|was|were)\s+paid\s+into\s+your\s+(?:[\p{L}-]+\s+){0,3}?(?:account|acct|a\/?c)\b/iu.exec(text);
+  // "Salary R18,450.00 paid into acc ...2291": the reader's income, named by
+  // its noun at the start of the clause, paid into a masked account, with
+  // nothing after it but a balance. A payee in brackets, a reference ("Ref:
+  // Domestic worker"), "for 12 employees", "You paid salary …" and any debit
+  // word stay out: the reader may be the employer.
+  if (/(?:^|[:.]\s*)(?:your\s+)?(?:salary|wages?|pension)\s+(?:[\p{L}]{1,3}\s?)?[$€£₹]?\s?\d[\d.,]*\s+(?:was\s+|has\s+been\s+)?paid\s+into\s+(?:your\s+)?(?:acc(?:oun)?t|acc|a\/?c)\.?\s*(?:no\.?\s*)?[*xX•.]{2,}\s?\d{2,6}\b(?=\s*\.?\s*(?:$|(?:avail(?:able)?|avl|bal(?:ance)?)\b))/iu.test(text) &&
+    // The employer's side: paid FROM an account, FOR a named employee, from a business or payroll account.
+    !/\b(?:debited|charged|deducted|withdrawn|you\s+(?:have\s+)?(?:paid|sent)|from\s+(?:your\s+)?(?:\w+\s+)?(?:acc(?:oun)?t|acc|a\/?c)|for\s+(?:employee\s+)?[a-z]+(?:\s+[a-z]+)?\s*[.,]?\s*$|employees?|payroll|business)\b/iu.test(text)) return 'credit';
+  // "R500.00 paid into acc ...4410 by J SMITH": into an account that is not
+  // said to be yours, by someone. Whose account is not stated: no side.
+  if (/\bpaid\s+into\s+(?:acc(?:oun)?t|acc|acct|a\/?c)\b/iu.test(text)) return 'unknown';
+  const paidIntoOwnAccount = /\b(?:has\s+been|have\s+been|was|were)\s+paid\s+into\s+your\s+(?:[\p{L}-]+\s+){0,3}?(?:account|acct|acc|a\/?c)\b/iu.exec(text);
   const ownTransferDeposited = /\byour\s+interac\s+e[ -]?transfer\s+of\b(?:[^;!?\n]|\.(?=\d)){0,120}?\bto\s+(?:[^;!?\n]|\.(?=\d)){1,80}?\b(?:was|has\s+been)\s+deposited\b(?=\s*(?:[.,;!?]|$)|\s+(?:on|into|in|at|by|and)\b)/iu.exec(text);
   const paidToUnownedAccount = /\bpaid\b(?:[^;!?\n]|\.(?=\d)){0,60}?\b(?:to|into)\s+(?!your\b)(?:[\p{L}-]+\s+){0,3}?(?:account|acct|a\/?c)\b/iu.exec(text);
   if (!paidIntoOwnAccount && !ownTransferDeposited && !paidToUnownedAccount) return null;
@@ -590,7 +772,10 @@ const isClauseBoundary = (text: string, index: number): boolean => {
   const character = text[index];
   if (character === '\n' || character === '\r' || character === ';') return true;
   if (character !== '.' && character !== '!' && character !== '?') return false;
-  // A decimal/grouping point inside a money candidate is not a sentence end.
+  // A decimal/grouping point inside a money candidate is not a sentence end,
+  // nor is the full stop of a name's initial ("от Айгерим С. зачислен").
+  if (character === '.' && /(?:^|[\s(])\p{L}$/u.test(text.slice(Math.max(0, index - 2), index)) &&
+    /^\s\p{Ll}/u.test(text.slice(index + 1, index + 3))) return false;
   return !/\d/u.test(text[index - 1] ?? '') || !/\d/u.test(text[index + 1] ?? '');
 };
 
@@ -682,10 +867,61 @@ const moneyDirection = (
   if (accountCredit !== accountDebit) return accountCredit ? 'credit' : 'debit';
   // Who did the paying decides, not the bare verb: "NAME paid you" is money in.
   if (peerPaidYou(text)) return 'credit';
+  // The same in Dutch and German, where the paying verb trails the reader
+  // ("Sanne heeft je Tikkie van € 12,50 betaald", "Max hat dir 20 € gesendet").
+  if (vocab === WORLD_VOCAB && PEER_PAID_YOU_WORLD.test(text) && !CONDITIONAL_SUBJECT.test(text)) return 'credit';
   const credit = vocab.credit.test(text) || Boolean(findTerm(text, creditTerms));
   const debit = vocab.debit.test(text) || Boolean(findTerm(text, debitTerms));
   if (credit === debit) return 'unknown';
   return credit ? 'credit' : 'debit';
+};
+
+/**
+ * The pack languages' words for a booking that did not complete or is not
+ * the reader's yet: returned or reversed ("zurückgebucht", "Rücklastschrift",
+ * "teruggeboekt", "gestorneerd", "stornato", "remboursé", "devuelta",
+ * "zwrócone", "возвращено"), refused or unpaid ("zurückgewiesen",
+ * "afgewezen", "impayé", "rejeté"), disputed, scheduled or due
+ * ("angekündigt", "terminiert", "fällig", "wordt afgeschreven"), still being
+ * processed ("in Bearbeitung", "in lavorazione", "en trámite", "wacht op"),
+ * or that asks for a code, a click or an instalment plan ("TAN:", "klik
+ * hier", "en 3 plazos"). Read on the whole message, merchant names
+ * included, because a status word after a payee is otherwise taken as part
+ * of the name.
+ */
+export const PACK_UNSETTLED_WORDING =
+  /(?<![\p{L}\p{N}])(?:zur[üu]ckgebucht|r[üu]cklastschrift\p{L}*|widerspro\p{L}*|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|terminiert|f[äa]llig\s+am|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|tan\s*:|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt\s+(?:afgeschreven|bijgeschreven|ge\p{L}*)|er\s+wordt|klik\s+hier|impay[ée]e?s?|rejet[ée]e?s?|rembours[ée]e?s?|contest[ée]e?s?|stornat[oa]|rimborsat[oa]|in\s+lavorazione|sospes[oa]|en\s+tr[áa]mite|devuelt[oa]s?|en\s+\d+\s+(?:plazos|cuotas|meses)|zwr[óo]con\p{L}*|возвращ\p{L}*|отмен\p{L}*|erwartet|geplatzt|mangels\s+deckung|eingeplant|bitte\s+best[äa]tigen|teruggedraaid|staat\s+klaar|in\s+afwachting|retourn[ée]e?s?|non\s+honor[ée]e?s?|[àa]\s+valider|respint[oa]|programmat[oa]|in\s+corso|da\s+confermare|retrocedid[oa]|cofni[ęe]t\p{L}*|wstrzyman\p{L}*|запланирован\p{L}*|επιστρ[άα]φηκε|fraccion\p{L}*|domani|demain|morgen|ma[ñn]ana|amanh[ãa]|jutro|αύριο|завтра|sar[àa]\s+\p{L}+|sera\s+\p{L}+|ser[áa]\s+\p{L}+|se\s+(?:efectuar|cargar|realizar|debitar|abonar)[áa]|nast[ąa]pi|zostanie|θα\s+\p{L}+|будет\s+\p{L}+|wird\s+\p{L}+|zal\s+\p{L}+|prossim\p{L}*|prochain\p{L}*|n[äa]chst\p{L}*|pr[óo]xim\p{L}*|plafond\p{L}*|(?:l[íi]mite|limit|limiet|όριο|лимит)\p{L}*[^.\n]{0,40}?(?:atteint|alcanzad\p{L}*|actualizad\p{L}*|modificad\p{L}*|alterad\p{L}*|atingid\p{L}*|erreicht|überschritten|geändert|bereikt|gewijzigd|osiągni\p{L}*|zmienion\p{L}*|раздел\p{L}*|превышен\p{L}*|изменен\p{L}*|ξεπεράστηκε|άλλαξε)|plazos?|cuotas|prestaç(?:ões|ão)|parcel\p{L}*|termijn\p{L}*|rat[ayę]|raten\p{L}*|en\s+\d+\s+fois|δόσ\p{L}*|рассрочк\p{L}*|rateizz\p{L}*|a\s+rate)(?![\p{L}\p{N}])/iu;
+
+/** The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*), at the start of a clause. */
+export const PACK_BOOKED_HEADING =
+  /(?:^|[:.;\n])\s*(?:compra|pago|cargo|adeudo|retirada|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld\p{L}*|geldopname|p[łl]atno[śs][ćc]|wyp[łl]ata|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие|addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|r[üu]cklastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie|χρ[έε]ωση|списание|ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico|virement|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie|wp[łl]yw|przelew|π[ίι]στωση|κατ[άα]θεση|зачисление|поступление|перевод|er\s+(?:is|wordt))(?![\p{L}\p{N}])(?=[^.;\n]{0,60}\d)/iu;
+/** A pack-language booked heading with a figure, beside wording that it did not complete (or asks for a code, a limit, an instalment plan). */
+export const hasPackUnsettledWording = (source: string): boolean =>
+  PACK_BOOKED_HEADING.test(source) && PACK_UNSETTLED_WORDING.test(source);
+
+/**
+ * A payer delivering into the reader's own account, in the pack languages:
+ * "Оплата 500 ₽ от Иван И. на счёт ***1234", "Pago de 50,00 EUR de JUAN PEREZ
+ * en tu cuenta ***1234", "Betaling … van J. Jansen op je rekening". Money in,
+ * whatever noun opens it: a debit reading of it is the wrong way round. The
+ * reader's own masked instrument after the preposition ("da carta ***1234",
+ * "от карты ***1234") is the origin of a payment, not a payer.
+ */
+const PAYER_INTO_READER_ACCOUNT = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:de|da|van|von|od|от|από)\s+(?![\p{N}€$£₽₸₺]|(?:eur|usd|gbp|pln|try|kzt|rub|chf|brl|mxn)(?![\p{L}])|(?:carta|carte|tarjeta|cart[ãa]o|karte|kart\p{L}*|карт\p{L}*|κ[άα]ρτ\p{L}*|cuenta|conto|conta|compte|konto|rekening|rachun\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*)\s*[*xX•]+\s?\d)(?:[^\s.,;:]+\.?\s+){1,4}?(?:en|na|sul|sur|op|auf|на|στον)\s+(?:(?:tu|su|sua|seu|tuo|votre|je|uw|ihr\p{L}*)\s+)?(?:cuenta|conta|conto|compte|rekening|konto|rachun\p{L}*|карт\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*)(?![\p{L}\p{N}])`, 'iu');
+// A biller charging the account says so with its own verb ("Se ha cargado un
+// recibo de 45,60 € de IBERDROLA en tu Cuenta"): then "de X en tu cuenta" is the biller.
+const EXPLICIT_PACK_DEBIT = /(?<![\p{L}\p{N}])(?:cargad[oa]|cargo|adeud\p{L}*|domicili\p{L}*|recibo|debitad[oa]|abgebucht|belastet|lastschrift|afgeschreven|incasso|addebit\p{L}*|списан\p{L}*|χρε[ώω]θ\p{L}*|pr[ée]lev\p{L}*|d[ée]bit[ée]e?|obci[ąa][żz]\p{L}*)(?![\p{L}\p{N}])/iu;
+export const paysIntoReaderAccount = (source: string): boolean =>
+  PAYER_INTO_READER_ACCOUNT.test(source) && !EXPLICIT_PACK_DEBIT.test(source);
+
+/** A heading's side, withheld when the clause also reads as money in (HEADING_FLIP) or both sides match. */
+const headingDirection = (text: string, source: string): MoneyDirection => {
+  const debit = HEADING_DEBIT.test(text);
+  const credit = HEADING_CREDIT.test(text);
+  if (debit === credit) return 'unknown';
+  if (debit && (HEADING_FLIP.test(source) || WORLD_VOCAB.credit.test(text))) return 'unknown';
+  if (credit && WORLD_VOCAB.debit.test(text)) return 'unknown';
+  return debit ? 'debit' : 'credit';
 };
 
 export const inspectMarketAlert = (
@@ -707,13 +943,18 @@ export const inspectMarketAlert = (
   const semanticText = semanticClause(text, primarySpan);
   const semanticDraft = inspectAlertDraft(semanticText, draftContext);
   const classificationText = semanticText.replace(/\s+/gu, ' ');
-  const initialStatus = postingStatus(
+  const ordinaryStatus = postingStatus(
     classificationText,
     pack.postedTerms,
     pack.failedTerms,
     pack.futureTerms,
     vocab,
   );
+  // Only when nothing else stated the posting do the pack headings speak, and
+  // then only as Review evidence (see HEADING_DEBIT).
+  const headingOnly = vocab === WORLD_VOCAB && ordinaryStatus === 'unknown' &&
+    (HEADING_DEBIT.test(classificationText) || HEADING_CREDIT.test(classificationText));
+  const initialStatus: PostingStatus = headingOnly ? 'posted' : ordinaryStatus;
   const rail = findTerm(classificationText, pack.rails);
   const transfer = findTerm(classificationText, pack.transferTerms);
   const utility = findTerm(classificationText, pack.utilityTerms);
@@ -747,6 +988,10 @@ export const inspectMarketAlert = (
   );
 
   let family: AlertFamily = 'unknown';
+  // A heading-only reading names its family from the heading itself, for the Review draft.
+  const headingFamily: AlertFamily | null = !headingOnly ? null
+    : HEADING_CASH.test(classificationText) ? 'cash-withdrawal'
+      : HEADING_CREDIT.test(classificationText) ? 'transfer' : HEADING_DEBIT.test(classificationText) ? 'purchase' : null;
   if (vocab.authentication.test(classificationText)) family = 'authentication';
   else if (status === 'informational' && STATEMENT.test(classificationText)) family = 'statement';
   else if (status === 'informational' && BALANCE.test(classificationText)) family = 'balance';
@@ -759,8 +1004,10 @@ export const inspectMarketAlert = (
   else if (status === 'posted' && (transfer || vocab.transfer.test(classificationText))) family = 'transfer';
   else if (status === 'posted' && accountMovementDirection(classificationText) !== null) family = 'transfer';
   // "NAME paid you $X" is a person-to-person transfer in, not a purchase.
-  else if (status === 'posted' && peerPaidYou(classificationText)) family = 'transfer';
+  else if (status === 'posted' && (peerPaidYou(classificationText) ||
+    (vocab === WORLD_VOCAB && PEER_PAID_YOU_WORLD.test(classificationText)))) family = 'transfer';
   else if (vocab.purchase.test(classificationText) || findTerm(classificationText, pack.purchaseTerms ?? [])) family = 'purchase';
+  if (family === 'unknown' && headingFamily) family = headingFamily;
 
   const reasons = [
     ...semanticDraft.reasons,
@@ -784,9 +1031,10 @@ export const inspectMarketAlert = (
     decision,
     status,
     family,
-    direction: status === 'posted'
-      ? moneyDirection(classificationText, pack.debitTerms, pack.creditTerms, vocab)
-      : 'none',
+    direction: status !== 'posted' ? 'none'
+      : headingOnly ? headingDirection(classificationText, source)
+        : moneyDirection(classificationText, pack.debitTerms, pack.creditTerms, vocab),
+    headingOnly: headingOnly && status === 'posted',
     rail,
     moneyRoles,
     primaryCandidateIndex,

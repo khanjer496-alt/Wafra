@@ -1018,7 +1018,7 @@ async function historyCardTests() {
     'const result = await loadIosHistorySession',
   );
   const historyReviewDurabilityIndex = importScreen.indexOf(
-    'await persistIosHistoryReviewCandidates(result.reviewCandidates, stageReviewAlerts)',
+    'await persistIosHistoryReviewCandidates(result.reviewCandidates, historyCounted.stageReviewAlerts!)',
   );
   const historyPlanIndex = importScreen.indexOf(
     'const nextPlan = withoutExistingBillReminders',

@@ -1,0 +1,114 @@
+name = "wafra-format-library"
+main = "src/index.ts"
+compatibility_date = "2026-07-01"
+# Pin the bundler to this directory's tsconfig; otherwise esbuild also walks up to
+# the app's Expo tsconfig and warns that it cannot resolve its base.
+tsconfig = "tsconfig.json"
+
+# The shared format library (docs/design/shared-format-library.md, section 6).
+# The library has its own Worker, D1 tables, and secrets. Its database
+# binding can also be used by wafra-relay. It uses Web Crypto without Node APIs.
+
+# Free Workers already has a hard 10 ms CPU ceiling and Cloudflare rejects a
+# custom [limits] block on that plan (API error 100328). BEFORE changing this
+# account to Workers Paid, add the following active block here so the paid
+# plan's larger default CPU allowance cannot become an accidental cost surface:
+#
+# [limits]
+# cpu_ms = 10_000
+
+# Cloudflare-native limits execute before any D1 work, keyed by
+# CF-Connecting-IP (never stored). They are not accounting (the API is
+# eventually consistent); the per-contributor daily budget in D1 is the exact
+# backstop. namespace_id values only need to be unique inside this Cloudflare
+# account; wafra-relay uses 26091701..26091703.
+[[ratelimits]]
+name = "FETCH_RATE_LIMITER"
+namespace_id = "26112901"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# Shared by POST /v1/contribute and POST /v1/demote.
+[[ratelimits]]
+name = "CONTRIBUTE_RATE_LIMITER"
+namespace_id = "26112902"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
+[[d1_databases]]
+binding = "DB"
+# Two supported databases (DEPLOY.md has the steps for each):
+#
+#   option (a) share the relay's existing D1 database:
+#       database_name = "wafra"
+#       database_id   = "e0fcaf90-5eb3-4e5f-9b31-c4ed59803154"   (from server/wrangler.toml)
+#     Every table and index here is fl_-prefixed and schema.sql only creates
+#     them, so the relay's tables are never touched. The relay's schema.sql is
+#     never applied by this Worker, nor this one by the relay. Both Workers
+#     then share one database's size and request limits.
+#
+#   option (b) its own database, once a D1 slot is free or on Workers Paid:
+#       database_name = "wafra-format-library"
+#       database_id   = the uuid `npm run setup` writes
+#
+# A D1 binding is resolved at build time and there is no environment-variable
+# substitution for it, so the id has to live in this file. `npm run deploy`
+# refuses to run while it is still the placeholder.
+database_name = "wafra"
+database_id = "e0fcaf90-5eb3-4e5f-9b31-c4ed59803154"
+
+# A verified enrollment starts the hourly alarm to publish eligible
+# patterns and enforce retention without using an account cron slot.
+[[durable_objects.bindings]]
+name = "LIBRARY_MAINTENANCE"
+class_name = "LibraryMaintenance"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LibraryMaintenance"]
+
+[observability]
+enabled = true
+# Do not retain URL-bearing invocation logs. The Worker itself logs nothing.
+head_sampling_rate = 0.1
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+persist = false
+
+[observability.traces]
+enabled = false
+
+# Required production secret (never commit the value). DEPLOY.md is the
+# ordered sequence:
+#
+#   openssl rand -base64 32 | npx wrangler secret put FL_SALT
+#     Keys the HMACs that turn an install id, a network prefix and an ASN into
+#     pseudonyms. Without it POST /v1/contribute and POST /v1/demote answer
+#     503 and GET /v1/patterns still works. Rotating it resets every
+#     contributor's age and splits pending votes from new ones (the same
+#     phone looks new), so set it once.
+
+[vars]
+# SHA-256 of the app signing certificate Google Play uses to serve Wafra.
+PLAY_INTEGRITY_SIGNERS = "782b21c38c20f60425b171255718df54629c2909f3273c53e81d31fdbe3b446b"
+# A contributor counts toward publication only this long after its first request.
+MIN_CONTRIBUTOR_AGE_HOURS = "72"
+# Distinct network prefixes (IPv4 /16, IPv6 /32) among the eligible contributors.
+MIN_NETWORKS = "2"
+# Distinct demoters that revoke a pattern.
+REVOKE_DEMOTERS = "2"
+# Per contributor per UTC day, counted separately for contributions and demotions.
+DAILY_LIMIT = "20"
+# Trust threshold, on top of the cryptographic N (3 debit, 5 credit): a group
+# needs N + LOW_TRUST_EXTRA distinct contributors when all of them are younger
+# than YOUNG_CONTRIBUTOR_DAYS or they span fewer than DIVERSE_NETWORKS networks.
+YOUNG_CONTRIBUTOR_DAYS = "7"
+DIVERSE_NETWORKS = "3"
+LOW_TRUST_EXTRA = "2"

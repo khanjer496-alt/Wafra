@@ -1,5 +1,543 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-assert.equal(fs.existsSync(path.resolve(__dirname, '../../src/lib/merchant-logo-resolver.ts')), false, 'the remote resolver is absent from Wafra 1.0');
-console.log('✓ merchant-logo-resolver removed from store source');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+const root = path.resolve(__dirname, '../..');
+const APP_EXTRA = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).expo.extra;
+/**
+ * A virtual clock: timers fire in order of their due time, one per turn, and
+ * time jumps to each due time, so Apple's per-minute window (the resolver
+ * waits for a turn) passes instantly and timers due together wake together.
+ * Timers a lookup clears first (its own 4s timeout) never move it.
+ */
+function virtualClock() {
+  let now = Date.now();
+  let nextId = 1;
+  let driver = null;
+  const timers = new Map();
+  const RealDate = Date;
+  class VirtualDate extends RealDate {
+    static now() { return now; }
+  }
+  const drive = () => {
+    driver = null;
+    if (timers.size === 0) return;
+    const [id, timer] = [...timers].reduce((a, b) => (b[1].due < a[1].due ? b : a));
+    timers.delete(id);
+    now = Math.max(now, timer.due);
+    timer.callback();
+    if (timers.size > 0 && !driver) driver = setImmediate(drive);
+  };
+  return {
+    Date: VirtualDate,
+    setTimeout(callback, ms = 0) {
+      const id = nextId++;
+      timers.set(id, { due: now + ms, callback });
+      if (!driver) driver = setImmediate(drive);
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+  };
+}
+
+function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), data = new Map() } = {}) {
+  const clock = virtualClock();
+  const storage = {
+    async getItem(k) { return data.get(k) ?? null; },
+    async setItem(k, v) { data.set(k, v); },
+    async removeItem(k) { data.delete(k); },
+  };
+  const modules = new Map();
+  function requireModule(id) {
+    if (id === 'react-native') return { Platform: { OS: 'ios' } };
+    if (id === '@react-native-async-storage/async-storage') return storage;
+    // The real app.json `extra`, as expo-constants exposes it on device.
+    if (id === 'expo-constants') return { __esModule: true, default: { expoConfig: { extra: APP_EXTRA } } };
+    if (modules.has(id)) return modules.get(id);
+    assert.ok(id.startsWith('@/lib/'), id);
+    const filename = path.join(root, 'src/lib', id.slice(6) + '.ts');
+    const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      fileName: filename,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    }).outputText;
+    const exports = {};
+    modules.set(id, exports);
+    vm.runInNewContext(output, {
+      exports, require: requireModule, process: { env: {} }, fetch: fetchImpl,
+      AbortController, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Date: clock.Date, console, URL,
+    }, { filename });
+    return exports;
+  }
+  requireModule('@/lib/logo-cache-lifecycle').setLogoLookupsAllowed(true);
+  return {
+    ...requireModule('@/lib/merchant-logo-resolver'),
+    identities: requireModule('@/lib/verified-logo-identities'),
+    country: requireModule('@/lib/country'),
+    now: () => clock.Date.now(),
+  };
+}
+
+const response = rows => ({ ok: true, status: 200, json: async () => rows });
+// Brandfetch answers a list; Apple's App Store search answers { results }.
+const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { resultCount: 0, results: [] } : []);
+
+// The reviewed identity table (docs/1.0.2-logo-review.md): every alias is written
+// the way merchantBrandCandidate leaves a title, belongs to exactly one brand, and
+// every brand's artwork is a validated URL on an allowed logo host.
+{
+  const m = load();
+  const table = m.identities.verifiedMerchantIdentities();
+  assert.ok(table.length >= 150, `the reviewed table covers the common GCC merchants (${table.length})`);
+  const seen = new Map();
+  for (const identity of table) {
+    const logoUrl = m.identities.identityLogoUrl(identity);
+    assert.ok(logoUrl, `${identity.canonicalName}: artwork URL validates`);
+    const host = new URL(logoUrl).hostname;
+    assert.ok(['cdn.brandfetch.io', 'is1-ssl.mzstatic.com', 't3.gstatic.com'].includes(host), `${identity.canonicalName}: allowed host ${host}`);
+    const brandfetch = `https://cdn.brandfetch.io/domain/${identity.domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`;
+    const site = `https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2F${identity.domain}&size=128`;
+    if (identity.icon === 'site') {
+      assert.equal(identity.logoUrl, undefined, `${identity.canonicalName}: a site icon or a fixed icon, not both`);
+      assert.equal(logoUrl, site, `${identity.canonicalName}: the brand site's own icon, by its validated domain only`);
+      assert.equal(m.identities.fallbackLogoUrl(identity), brandfetch, `${identity.canonicalName}: Brandfetch's if the site icon fails`);
+    } else if (identity.logoUrl) {
+      assert.equal(logoUrl, identity.logoUrl, `${identity.canonicalName}: the fixed icon is used as written`);
+      assert.match(identity.logoUrl, /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\/.+\/256x256bb\.jpg$/,
+        `${identity.canonicalName}: a fixed icon is an App Store artwork URL`);
+    } else {
+      assert.equal(logoUrl, brandfetch);
+      assert.equal(m.identities.fallbackLogoUrl(identity), site, `${identity.canonicalName}: the site icon if Brandfetch has none`);
+    }
+    assert.ok(identity.aliases.length > 0, identity.canonicalName);
+    for (const alias of identity.aliases) {
+      assert.ok(!seen.has(alias), `alias "${alias}" belongs to ${seen.get(alias)} and ${identity.canonicalName}`);
+      seen.set(alias, identity.canonicalName);
+      assert.equal(alias, alias.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim(), `alias "${alias}" is normalized`);
+      assert.equal(m.merchantBrandCandidate(alias)?.toLowerCase(), alias, `alias "${alias}" survives title cleanup, so it can match`);
+      assert.equal(m.identities.verifiedMerchantIdentity(alias)?.canonicalName, identity.canonicalName, alias);
+    }
+  }
+  for (const bad of ['http://is1-ssl.mzstatic.com/a.jpg', 'https://is1-ssl.mzstatic.com.evil.example/a.jpg',
+    'https://user@is1-ssl.mzstatic.com/a.jpg', 'https://is1-ssl.mzstatic.com:8443/a.jpg', 'https://example.com/logo.png', 'not a url']) {
+    assert.equal(m.identities.officialLogoUrl(bad), null, `rejects ${bad}`);
+  }
+  // Only Brandfetch's CDN gets Wafra's Referer; Apple's icon CDN gets no extra header.
+  assert.equal(m.identities.logoImageSource('https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=x').headers?.Referer,
+    'https://wafra-app-azg.pages.dev/');
+  assert.equal(m.identities.logoImageSource(m.identities.verifiedMerchantIdentity('keeta').logoUrl).headers, undefined);
+}
+
+(async () => {
+  let calls = [];
+  const appStoreCalls = [];
+  const inits = [];
+  const data = new Map();
+  const m = load({
+    data,
+    fetchImpl: async (url, init) => {
+      // Apple's App Store search (the second source) has nothing for these names.
+      if (url.startsWith('https://itunes.apple.com/')) {
+        appStoreCalls.push(url);
+        return response({ resultCount: 0, results: [] });
+      }
+      calls.push(url);
+      inits.push(init);
+      if (url.includes('Aseer%20Time')) return response([
+        { name: 'Aseer Time', domain: 'aseertime.com', claimed: false, brandId: 'aseer', qualityScore: 0.7 },
+        { name: 'Discover Aseer', domain: 'discoveraseer.com', claimed: false, brandId: 'other' },
+      ]);
+      // The city is a listed place, so only the brand is searched.
+      if (url.includes('/search/Cloudflare?')) return response([
+        { name: 'Cloudflare', domain: 'cloudflare.com', claimed: true, brandId: 'cloudflare' },
+        { name: 'Cloudflare', domain: 'cloudflare-quic.com', claimed: false, brandId: 'other' },
+      ]);
+      if (url.includes('Clemta.%20Lewes') || url.includes('Clemta%20Lewes')) return response([
+        { name: 'Clemta', domain: 'clemta.com', claimed: true, brandId: 'clemta' },
+        { name: 'Lewes Depot', domain: 'lewesdepot.org', claimed: false, brandId: 'lewes' },
+      ]);
+      if (url.includes('Torbox%20Sheridan')) return response([
+        { name: 'TorBox', domain: 'torbox.app', claimed: true, brandId: 'torbox' },
+        { name: 'Sheridan Media', domain: 'sheridanmedia.com', claimed: false, brandId: 'sheridan' },
+      ]);
+      if (url.includes('Apple%20Cafe')) return response([
+        { name: 'Apple', domain: 'apple.com', claimed: true, brandId: 'apple' },
+      ]);
+      if (url.includes('Tamara%20Restaurant')) return response([
+        { name: 'Tamara', domain: 'tamara.co', claimed: true, brandId: 'tamara' },
+        { name: 'Tamara Restaurant', domain: 'tamararestaurant.com', claimed: false, brandId: 'restaurant', qualityScore: 0.7 },
+      ]);
+      if (url.includes('Starbucks%20Secret%20Donation')) return response([
+        { name: 'Starbucks', domain: 'starbucks.com', claimed: true, brandId: 'starbucks' },
+      ]);
+      if (url.includes('Talabat%20sales')) return response([
+        { name: 'Talabat', domain: 'talabat.com', claimed: true, brandId: 'talabat' },
+        { name: 'Salesforce', domain: 'salesforce.com', claimed: true, brandId: 'salesforce' },
+      ]);
+      // Made-up unclaimed exact names: only a domain that spells the name is
+      // evidence of the merchant; claimed brands keep their own domains.
+      if (url.includes('Qorvala')) return response([
+        { name: 'Qorvala', domain: 'qorvala.io', claimed: false, brandId: 'qorvala', qualityScore: 0.7 },
+      ]);
+      if (url.includes('Omar%20Khaled')) return response([
+        { name: 'Omar Khaled', domain: 'omarkhaled.com', claimed: false, qualityScore: 0.37 },
+      ]);
+      if (url.includes('Mirnaz')) return response([
+        { name: 'Mirnaz', domain: 'mirnaz-trading-group.com', claimed: false, brandId: 'unrelated', qualityScore: 0.7 },
+      ]);
+      if (url.includes('Velmora')) return response([
+        { name: 'Velmora', domain: 'velmoragroup.com', claimed: true, brandId: 'velmora' },
+      ]);
+      if (url.includes('Sesame%20Al%20Ja%20Qlub')) return response([
+        { name: 'Sesame', domain: 'sesamecare.com', claimed: false, brandId: 'wrong' },
+        { name: 'Credit Sesame', domain: 'creditsesame.com', claimed: false, brandId: 'also-wrong' },
+      ]);
+      return response([]);
+    },
+  });
+
+  for (const [title, domain] of [
+    ['Choithrams Dubai', 'choithrams.com'], ['Nesto Hypermarket Sharjah', 'nestogroup.com'],
+    ['Sharaf DG Dubai', 'sharafdg.com'], ['Starbucks Riyadh', 'starbucks.com'],
+    ['ENOC', 'enoc.com'], ['Emirates Petroleum Com', 'enoc.com'], ['e& UAE', 'eand.com'],
+    ['TALABAT', 'talabat.com'], ['CAREEM FOOD', 'careem.com'], ['NOON MINUTES', 'noon.com'],
+    ['Carrefour Dubai', 'carrefour.com'], ['DEWA Bill', 'dewa.gov.ae'], ['ADDC', 'taqa.com'],
+    ['OPENAI *CHATGPT SUBSCR', 'openai.com'], ['Google *YouTube', 'youtube.com'], ["McDonald's", 'mcdonalds.com'],
+  ]) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(value?.domain, domain, title);
+    assert.equal(value?.source, 'verified');
+  }
+  assert.equal(calls.length, 0, 'known shortcuts stay local and do not spend search requests');
+  assert.equal(m.merchantBrandCandidate('PAYPAL *Aseer Time'), 'Aseer Time',
+    'known payment-processor prefixes are removed before brand lookup');
+  for (const generic of ['Pharmacy 330', 'Pharmacy', 'CLINIC', 'Gym 1234', 'Hospital Dubai']) {
+    assert.equal(m.merchantBrandCandidate(generic), null, `${generic} names no brand, so it is never searched`);
+  }
+  assert.equal(m.merchantBrandCandidate('Aster Pharmacy'), 'Aster Pharmacy', 'a named pharmacy is still looked up');
+  const callsBefore = calls.length;
+  for (const [title, domain] of [['ADCB Credit Card •2518', 'adcb.com'], ['FAB Credit Card', 'bankfab.com'], ['ADCB', 'adcb.com']]) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(value?.domain, domain, `${title} uses its bank's reviewed domain`);
+    assert.equal(value?.source, 'verified');
+  }
+  const livCard = await m.resolveRemoteMerchantLogo('Liv Credit Card');
+  assert.match(livCard?.logoUrl ?? '', /^https:\/\/is1-ssl\.mzstatic\.com\//, "a Liv card row draws the bank's App Store icon");
+  assert.equal(livCard?.id, 'official:liv.me');
+  // Brandfetch's only "Keeta" (keeta.com) is another company and it has nothing for
+  // Keeta's own domains, so Keeta draws its official App Store icon instead.
+  for (const title of ['Keeta', 'KEETA', 'Keeta Food', 'Keeta Dubai']) {
+    const keeta = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(keeta?.source, 'verified', title);
+    assert.equal(keeta?.id, 'official:keeta-global.com', title);
+    assert.equal(keeta?.logoUrl,
+      'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3b/09/3c3b09d2-674a-7e37-1814-e9a145fe8231/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg',
+      `${title}: Keeta's own App Store icon`);
+  }
+  for (const [title, host] of [['Salik Recharge', 'is1-ssl.mzstatic.com'], ['Lulu Hypermarket', 'is1-ssl.mzstatic.com'], ['Spotify', 'cdn.brandfetch.io']]) {
+    assert.equal(new URL((await m.resolveRemoteMerchantLogo(title)).logoUrl).hostname, host, title);
+  }
+  assert.equal(await m.resolveRemoteMerchantLogo('Babyshop'), null, 'Babyshop keeps its letter: Brandfetch has another company under that name');
+  assert.equal(calls.length, callsBefore, 'bank rows, reviewed brands and blocked names never spend a search');
+
+  const aseer = await m.resolveRemoteMerchantLogo('Payment: Aseer Time Dubai AED 55.00 card ****1234');
+  assert.equal(aseer?.domain, 'aseertime.com');
+  assert.equal(aseer?.canonicalName, 'Aseer Time');
+  assert.equal(aseer?.source, 'search');
+  assert.equal(aseer?.logoUrl, 'https://cdn.brandfetch.io/domain/aseertime.com/fallback/404?c=1idPBg9EKr252UlBUPZ');
+  assert.match(calls[0], /\/v2\/search\/Aseer%20Time\?c=1idPBg9EKr252UlBUPZ$/,
+    'only the cleaned merchant name reaches Brand Search');
+  assert.doesNotMatch(calls[0], /55|1234|Dubai/i, 'amount, account tail and location are removed before lookup');
+  assert.ok(inits.length > 0 && inits.every(init => init?.credentials === 'omit'),
+    'Brandfetch search sends no cookies, so no cookie can become a per-device identifier');
+  // Brandfetch's terms: the request names the requesting site, and Brand Search results are never stored.
+  assert.ok(inits.every(init => init.headers?.Referer === 'https://wafra-app-azg.pages.dev/'),
+    'every search carries the Referer of Wafra\'s public site');
+  assert.equal(new URL(APP_EXTRA.privacyPolicyUrl).origin + '/', 'https://wafra-app-azg.pages.dev/');
+  assert.deepEqual([...data.keys()], [], 'no Brand Search result is written to device storage');
+
+  const payout = await m.resolveRemoteMerchantLogo('Talabat sales');
+  assert.equal(payout?.domain, 'talabat.com', 'a reviewed brand followed by a harmless descriptor is that brand');
+  assert.equal(payout?.source, 'verified');
+
+  // A reviewed brand followed by its branch, area or mall is that brand, without a search;
+  // a business-type word after it, a one-short-word alias or a bank name is not.
+  const searchesBefore = calls.length;
+  for (const [title, domain] of [
+    ['ADNOC Khalidiya 579', 'adnoc.ae'], ['LULU HYPERMARKET AL WAHDA', 'luluhypermarket.com'],
+    ['CARREFOUR CITY CENTRE MIRDIF', 'carrefour.com'], ['Talabat Mart JLT Cluster D', 'talabat.com'],
+  ]) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(value?.domain, domain, title);
+    assert.equal(value?.source, 'verified', title);
+  }
+  assert.equal(calls.length, searchesBefore, 'a reviewed brand with its branch name spends no search');
+  assert.equal((await m.resolveRemoteMerchantLogo('APPLE PAY NOON'))?.domain, 'noon.com', 'a phone wallet before the merchant names the payment method');
+  // Only brands marked `branches` match as a prefix: a name that is also a word,
+  // a person or a place never does, whatever follows it.
+  for (const title of ['Apple Cafe', 'Starbucks Secret Donation', 'Panda Express', 'Emirates Post', 'Noon Bakery', 'Careem Plumbing', 'Du Bai Gifts',
+    'EMIRATES DRIVING COMPANY', 'EMIRATES RED CRESCENT', 'EMIRATES DRAW', 'EMIRATES HOSPITALS GROUP', 'EMIRATES PALACE',
+    'PANDA WOK', 'PANDA GARDEN', 'COSTA CRUISES', 'THREE TUNS', 'THREE HORSESHOES PUB', 'STEAM CAR WASH',
+    'SPLASH CAR WASH', 'CLAUDE MARTIN', 'APPLE TAXIS', 'INDIGO PAINTS', 'TESCO BANK', 'STARBUCKS RESERVE ROASTERY']) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.ok(value?.source !== 'verified', `${title}: not the reviewed brand its first word names`);
+  }
+
+  assert.equal((await m.resolveRemoteMerchantLogo('Qorvala'))?.domain, 'qorvala.io',
+    'an unclaimed exact name is accepted when its own domain spells it');
+  assert.equal(await m.resolveRemoteMerchantLogo('Omar Khaled'), null,
+    "a thin unclaimed profile (a person's own site) is never a merchant logo, even when its domain spells the name");
+  assert.equal(await m.resolveRemoteMerchantLogo('Mirnaz'), null,
+    'an unclaimed exact name on an unrelated domain is a guess, so the letter stays');
+  assert.equal((await m.resolveRemoteMerchantLogo('Velmora'))?.domain, 'velmoragroup.com',
+    'a claimed exact brand is accepted on its own domain');
+  // The rule cannot know another company owns name.com: an unreviewed name whose
+  // unclaimed Brandfetch hit sits on name.com is accepted. Brands where that is
+  // wrong (Keeta on keeta.com) are fixed in the reviewed table, which runs first.
+  assert.equal((await m.resolveRemoteMerchantLogo('Qorvala'))?.source, 'search');
+
+  const ambiguous = await m.resolveRemoteMerchantLogo('Sesame Al Ja Qlub');
+  assert.equal(ambiguous, null, 'a loose first search result must not become the merchant logo');
+
+  for (const [title, domain] of [
+    ['Cloudflare San Francisco', 'cloudflare.com'],
+    ['Clemta. Lewes', 'clemta.com'],
+    ['Torbox Sheridan', 'torbox.app'],
+  ]) {
+    const value = await m.resolveRemoteMerchantLogo(title);
+    assert.equal(value?.domain, domain, `${title}: first claimed brand survives a location/acquirer suffix`);
+    assert.equal(value?.source, 'search');
+  }
+
+  for (const title of ['Apple Cafe', 'Starbucks Secret Donation']) {
+    assert.equal(await m.resolveRemoteMerchantLogo(title), null,
+      `${title}: business/category suffix must not impersonate a famous brand`);
+  }
+  assert.equal((await m.resolveRemoteMerchantLogo('Tamara Restaurant'))?.domain, 'tamararestaurant.com',
+    'an exact separate Brandfetch identity remains eligible instead of being rewritten to Tamara');
+
+  const afterFirstPass = calls.length;
+  assert.equal((await m.resolveRemoteMerchantLogo('Aseer Time'))?.domain, 'aseertime.com');
+  assert.equal(await m.resolveRemoteMerchantLogo('Sesame Al Ja Qlub'), null);
+  assert.equal(calls.length, afterFirstPass, 'positive and negative results are kept for the session');
+
+  for (const title of [
+    '', 'Incoming transfer', 'ATM withdrawal', 'Credit card payment', 'Salary',
+    'https://secret.invalid/path', 'Unknown Shop\u202e',
+  ]) {
+    assert.equal(await m.resolveRemoteMerchantLogo(title), null, `non-merchant/unsafe title: ${title}`);
+  }
+  assert.equal(calls.length, afterFirstPass, 'generic financial rows and unsafe strings never start a search');
+
+  // Records persisted by older builds are never read: a new session searches
+  // again (session memory only), and upgrade cleanup deletes the old keys.
+  const cached = {
+    query: 'aseer time', expiresAt: Date.now() + 60_000, value: {
+      id: 'brandfetch:aseertime.com', domain: 'aseertime.com', canonicalName: 'Aseer Time',
+      logoUrl: 'https://attacker.invalid/private-name', confidence: 0.95, source: 'search',
+    },
+  };
+  let cachedSearches = 0;
+  const cachedResolver = load({
+    data: new Map([['wafra:merchant-logo:v4:aseer%20time', JSON.stringify(cached)]]),
+    fetchImpl: async () => { cachedSearches++; return response([{ name: 'Aseer Time', domain: 'aseertime.com', claimed: true }]); },
+  });
+  assert.equal((await cachedResolver.resolveRemoteMerchantLogo('Aseer Time')).logoUrl,
+    'https://cdn.brandfetch.io/domain/aseertime.com/fallback/404?c=1idPBg9EKr252UlBUPZ');
+  assert.equal(cachedSearches, 1, 'a stored record from an older build is not used');
+
+  let failures = 0;
+  const failing = load({ fetchImpl: async () => { failures++; throw new Error('offline'); } });
+  assert.equal(await failing.resolveRemoteMerchantLogo('Global Example Merchant'), null);
+  assert.equal(await failing.resolveRemoteMerchantLogo('Global Example Merchant'), null);
+  assert.equal(failures, 2, 'transient network failures are not cached as a 24-hour no-logo result');
+
+  const bounded = load({ fetchImpl: async url => empty(url) });
+  for (let i = 0; i < 180; i++) {
+    // A letters-only varying word: cleanup intentionally removes store numbers
+    // and everything after one, so a digit would collapse the names.
+    const word = i.toString(26).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 26)));
+    await bounded.resolveRemoteMerchantLogo(`Synthetic ${word} Merchant`);
+  }
+  const cache = bounded.getMerchantLogoCacheDiagnostics();
+  assert.ok(cache.memoryEntries <= cache.memoryLimit, 'merchant logo metadata cache is bounded');
+  assert.equal(cache.memoryLimit, 128);
+  assert.ok(cache.peakMemoryEntries <= cache.memoryLimit, 'merchant logo cache never exceeds its ceiling even transiently');
+  assert.ok(cache.memoryEvictions > 0, 'older in-memory merchant metadata is evicted; nothing is kept on disk');
+
+  let releaseSaturated;
+  const saturatedGate = new Promise(resolve => { releaseSaturated = resolve; });
+  const saturated = load({ fetchImpl: async url => { await saturatedGate; return empty(url); } });
+  const saturatedJobs = Array.from({ length: 40 }, (_, i) =>
+    saturated.resolveRemoteMerchantLogo(`Queued ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Merchant`));
+  await new Promise(resolve => setImmediate(resolve));
+  const duringSaturation = saturated.getMerchantLogoCacheDiagnostics();
+  assert.equal(duringSaturation.pendingEntries, duringSaturation.pendingLimit,
+    'fast scrolling cannot retain more unresolved merchant jobs than the ceiling');
+  assert.equal(duringSaturation.pendingLimit, 24);
+  assert.ok(duringSaturation.saturatedResolutionDrops > 0,
+    'off-screen enrichment falls back instead of creating an unbounded network backlog');
+  releaseSaturated();
+  await Promise.all(saturatedJobs);
+
+  console.log('✓ merchant logos search globally from cleaned names, reject ambiguous/non-merchant matches, keep results for the session only, and draw only reviewed artwork hosts');
+})()
+  .then(() => countryAndAppStore())
+  .catch(error => { console.error(error); process.exitCode = 1; });
+
+// The user's country ranks Brandfetch results, and Apple's App Store search is
+// the second source, inside Apple's rate limit and only for rows still on screen.
+async function countryAndAppStore() {
+  const appStore = [];
+  const m = load({
+    fetchImpl: async url => {
+      if (url.startsWith('https://itunes.apple.com/')) {
+        appStore.push(url);
+        const term = new URL(url).searchParams.get('term').toLowerCase();
+        if (term === 'snoonu') return response({ results: [
+          { trackName: 'Snoonu Fan Guide', sellerUrl: 'https://fans.example' },
+          { trackName: 'Snoonu - Food, Grocery & More', sellerUrl: 'https://www.snoonu.com/', artworkUrl512: 'https://is4-ssl.mzstatic.com/x/512x512bb.jpg' },
+        ] });
+        // An app called exactly the name, by a developer whose site does not spell it: not evidence.
+        if (term === 'sara khan') return response({ results: [{ trackName: 'Sara Khan', sellerUrl: 'https://portfolio-builder.app' }] });
+        return response({ resultCount: 0, results: [] });
+      }
+      if (url.includes('/search/BRISKO?')) return response([
+        { name: 'Brisko', domain: 'brisko.com', claimed: true },
+        { name: 'Brisko Jordan', domain: 'brisko.com.jo', claimed: false, qualityScore: 0.7 },
+      ]);
+      if (url.includes('/search/VELTRANO?')) return response([{ name: 'Veltrano', domain: 'veltrano.es', claimed: false, qualityScore: 0.7 }]);
+      if (url.includes('/search/BREVONI?')) return response([
+        { name: 'Brevoni', domain: 'brevoni.com', claimed: false, qualityScore: 0.7 },
+        { name: 'BREVONI', domain: 'brevoni.nl', claimed: false, qualityScore: 0.7 },
+      ]);
+      return response([]);
+    },
+  });
+  m.country.setActiveCountry('JO');
+  assert.equal((await m.resolveRemoteMerchantLogo('BRISKO 1234 AMMAN'))?.domain, 'brisko.com.jo',
+    "the user's own country's site wins: \"Brisko Jordan\" on brisko.com.jo for a user in Jordan");
+  m.country.setActiveCountry('GB');
+  assert.equal((await m.resolveRemoteMerchantLogo('BRISKO STORES 3021'))?.domain, 'brisko.com',
+    'for a user elsewhere the global brand wins');
+  m.country.setActiveCountry('DE');
+  assert.equal(await m.resolveRemoteMerchantLogo('VELTRANO'), null,
+    "an unclaimed same-named business on another country's domain (veltrano.es for a user in Germany) is not the user's merchant");
+  m.country.setActiveCountry('NL');
+  assert.equal((await m.resolveRemoteMerchantLogo('BREVONI'))?.domain, 'brevoni.nl', 'a local site outranks a global one of the same name');
+
+  m.country.setActiveCountry('QA');
+  const snoonu = await m.resolveRemoteMerchantLogo('SNOONU DOHA');
+  assert.equal(snoonu?.source, 'app-store', 'no Brandfetch match: the App Store finds the app-first brand');
+  assert.equal(snoonu?.domain, 'snoonu.com', "the app's own developer website names the brand");
+  assert.equal(snoonu?.logoUrl, 'https://cdn.brandfetch.io/domain/snoonu.com/fallback/404?c=1idPBg9EKr252UlBUPZ',
+    "the logo is the brand's site's, from Brandfetch: Apple's artwork may only promote apps, so it is never drawn");
+  const query = new URL(appStore.find(url => /term=SNOONU&/.test(url)));
+  assert.deepEqual([...query.searchParams.keys()], ['term', 'entity', 'country', 'limit'], 'only the cleaned name and storefront go to Apple');
+  assert.equal(query.searchParams.get('term'), 'SNOONU', 'the city is removed before the name leaves the phone');
+  assert.equal(query.searchParams.get('country'), 'qa', "the user's own storefront");
+  assert.equal(await m.resolveRemoteMerchantLogo('Sara Khan'), null, 'an app named like a person is not the merchant');
+  const before = appStore.length;
+  await m.resolveRemoteMerchantLogo('SNOONU DOHA');
+  assert.equal(appStore.length, before, 'App Store answers are kept for the session too');
+
+  // Apple: about 20 calls a minute. Wafra sends at most 15 in any minute and
+  // lets at most 8 rows wait; a row that scrolls away before its turn is dropped.
+  const sent = [];
+  const appInits = [];
+  let timed;
+  timed = load({ fetchImpl: async (url, init) => {
+    if (url.startsWith('https://itunes.apple.com/')) {
+      sent.push({ at: timed.now(), term: new URL(url).searchParams.get('term') });
+      appInits.push(init);
+      if (/^Keep /.test(new URL(url).searchParams.get('term'))) return response({ results: [
+        { trackName: new URL(url).searchParams.get('term'), sellerUrl: `https://${new URL(url).searchParams.get('term').replace(/\s/g, '').toLowerCase()}.com` },
+      ] });
+    }
+    return empty(url);
+  } });
+  const gone = new AbortController();
+  gone.abort();
+  assert.equal(await timed.resolveRemoteMerchantLogo('Unlisted Brand', gone.signal), null);
+  assert.equal(sent.length, 0, 'a row that is already gone never reaches Apple');
+  assert.equal((await timed.resolveRemoteMerchantLogo('Unlisted Brand')), null);
+  assert.equal(sent.length, 1, 'a dropped lookup is not remembered as a miss, so the row can try again');
+  assert.ok(appInits.every(init => init.credentials === 'omit' && Object.keys(init.headers ?? {}).length === 0),
+    'Apple gets no cookie, no Referer and no client ID');
+
+  // A 'z' first: two bare letters can be a region code ("ca") that cleanup removes.
+  const letters = i => `z${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`;
+  const names = Array.from({ length: 40 }, (_, i) => `Brand ${letters(i)}`);
+  await Promise.all(names.map(name => timed.resolveRemoteMerchantLogo(name)));
+  const times = sent.map(call => call.at);
+  for (const at of times) {
+    assert.ok(times.filter(t => t >= at && t < at + 60_000).length <= 15, 'never more than 15 App Store calls in a minute');
+  }
+  assert.ok(sent.length > 16, 'rows past the first minute wait for their turn');
+  assert.ok(sent.length < names.length + 1, 'rows beyond the waiting line keep their letter instead of queueing without bound');
+  const sentBefore = sent.length;
+  const neverSent = names.find(name => !sent.some(call => call.term === name));
+  assert.ok(neverSent, 'some rows were dropped from the waiting line');
+  await timed.resolveRemoteMerchantLogo(neverSent);
+  assert.equal(sent.length, sentBefore + 1, 'a row that never got its turn asks Apple again; it was not cached as a miss');
+
+  // Rows that scroll away free their place in line at once, and a merchant
+  // still on screen in another row is not given the gone row's empty answer.
+  const crowdSent = [];
+  const crowd = load({ fetchImpl: async url => {
+    if (url.startsWith('https://itunes.apple.com/')) {
+      const term = new URL(url).searchParams.get('term');
+      crowdSent.push(term);
+      if (term === 'Keep Shown') return response({ results: [{ trackName: 'Keep Shown', sellerUrl: 'https://keepshown.com' }] });
+    }
+    return empty(url);
+  } });
+  await Promise.all(Array.from({ length: 15 }, (_, i) => crowd.resolveRemoteMerchantLogo(`Fill ${letters(i)}`)));
+  const scrolled = Array.from({ length: 7 }, () => new AbortController());
+  const waiting = scrolled.map((controller, i) => crowd.resolveRemoteMerchantLogo(`Gone ${letters(i)}`, controller.signal));
+  const leaving = new AbortController();
+  const staying = new AbortController();
+  const first = crowd.resolveRemoteMerchantLogo('Keep Shown', leaving.signal);
+  const second = crowd.resolveRemoteMerchantLogo('Keep Shown', staying.signal);
+  // Let them reach the line (microtasks only: no timer may fire yet).
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  for (const controller of scrolled) controller.abort();
+  leaving.abort();
+  // The line is full (7 gone rows and Keep Shown); the 7 left, so these new rows get a place.
+  const fresh = Array.from({ length: 7 }, (_, i) => crowd.resolveRemoteMerchantLogo(`Fresh ${letters(i)}`));
+  assert.ok((await Promise.all(waiting)).every(value => value === null));
+  await Promise.all(fresh);
+  const freshTerms = crowdSent.filter(term => term.startsWith('Fresh '));
+  assert.equal(freshTerms.length, 7, 'rows that scrolled away gave their place in line to rows on screen');
+  assert.ok(!crowdSent.some(term => term.startsWith('Gone ')), 'a row that scrolled away is never searched');
+  assert.equal((await second)?.domain, 'keepshown.com', 'the row still on screen gets the logo');
+  assert.equal((await first)?.domain, 'keepshown.com', 'one lookup per merchant, shared by every row showing it');
+
+  // Apple shows a rate limit as 403 or 429: neither is remembered as "no app".
+  let limitedCalls = 0;
+  const limited = load({ fetchImpl: async url => {
+    if (!url.startsWith('https://itunes.apple.com/')) return empty(url);
+    limitedCalls++;
+    return { ok: false, status: 403, json: async () => ({}) };
+  } });
+  assert.equal(await limited.resolveRemoteMerchantLogo('Limited Brand'), null);
+  assert.equal(await limited.resolveRemoteMerchantLogo('Limited Brand'), null);
+  assert.equal(limitedCalls, 2, 'a throttled App Store search is retried, not cached for a day');
+
+  // What never leaves the phone, to either service.
+  const urls = [];
+  const probe = load({ fetchImpl: async url => { urls.push(decodeURIComponent(url)); return empty(url); } });
+  probe.country.setActiveCountry('GB');
+  for (const title of ['Monzo Bank •1234', 'LULU 150.00', 'SPOTIFY 12,99 EUR', '12.99 SPOTIFY', 'ZARA 150.00 AED',
+    'Purchase of 150.00 at LULU', 'Transfer to Ahmed Ali', 'Received from John Smith', 'Chase Credit Card 4821']) {
+    await probe.resolveRemoteMerchantLogo(title);
+  }
+  for (const url of urls) {
+    const query = url.replace(/[?&]c=[^&]*/, '').replace(/&(?:entity|country|limit)=[^&]*/g, '');
+    assert.doesNotMatch(query, /\d{2}|Ahmed|John/, `no amount, card digits or person in ${url}`);
+  }
+  assert.ok(!urls.some(url => url.startsWith('https://itunes.apple.com/') && /Chase|Monzo/.test(url)),
+    'a bank or card row never goes to Apple');
+  console.log('✓ merchant logos prefer the user\'s country, distrust foreign look-alikes, and use the App Store within Apple\'s limit');
+}

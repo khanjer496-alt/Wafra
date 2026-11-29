@@ -78,6 +78,7 @@ export type StorageOp =
   | 'destroy:complimentary'
   | 'destroy:private-format-key'
   | 'destroy:sharing-credential'
+  | 'destroy:format-library-secret'
   /** Any capture-queue cleanup failure that no step below named. */
   | 'destroy:capture-queue'
   | 'destroy:capture'

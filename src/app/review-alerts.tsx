@@ -18,7 +18,7 @@ import { detailsWords } from '@/lib/details-copy';
 import { shortDate, toISODate } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
 import { t, tf, type StringKey } from '@/lib/i18n';
-import { isIosApplePayReview, isIosNotificationReview, isUniversalReviewAlert, recentlyExpiredReviewCount, recentlyLostReviewCount, reviewCaptureBacklog, reviewExpiresInDays, reviewTrayCapacity, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
+import { isIosApplePayReview, isIosNotificationReview, isPossibleTransactionReview, isUniversalReviewAlert, recentlyExpiredReviewCount, recentlyLostReviewCount, reviewCaptureBacklog, reviewExpiresInDays, reviewTrayCapacity, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
 import { isOrdinaryUniversalPosting, reviewMoneyChoices, universalMoneyLabel } from '@/components/universal-review-fields';
 import { reviewAlertCopy } from '@/lib/review-alert-copy';
 import { reviewIsPurchase, reviewMerchant, reviewReason, type ReviewReason } from '@/lib/review-reasons';
@@ -26,6 +26,9 @@ import { transactionsWords } from '@/lib/transactions-copy';
 import type { UniversalField, UniversalMoney } from '@/lib/universal-types';
 import { useStore } from '@/lib/store';
 import { localReviewAdvisor } from '@/lib/local-semantic-review';
+import {
+  PossibleTransactionCard, possibleConfirmation, usePossibleReading, usePossibleSelection, useProvenPossibleBatch,
+} from '@/components/possible-transaction-card';
 
 const FAMILY_COPY: Record<ReviewAlert['family'], { label: StringKey; icon: IconName }> = {
   purchase: { label: 'reviewAlertPossiblePurchase', icon: 'cart' },
@@ -103,7 +106,8 @@ function headlineAmount(item: ReviewEntry): { amount: string; fact: StringKey | 
 
 /** The step card's name: the merchant the alert stated, else what kind of alert it is. */
 function cardTitle(item: ReviewEntry): string {
-  return reviewMerchant(item) ?? (isUniversalReviewAlert(item) ? t('genericReviewTitle') : t(FAMILY_COPY[item.family].label));
+  return reviewMerchant(item) ?? (isPossibleTransactionReview(item) ? t('possibleTxTitle')
+    : isUniversalReviewAlert(item) ? t('genericReviewTitle') : t(FAMILY_COPY[item.family].label));
 }
 
 /** Where the capture came from, as the card's small print. No message text is stored to quote. */
@@ -153,7 +157,8 @@ function UniversalAlertRow({ item, busy, onAdd, onDismiss, palette }: {
   const words = reviewAlertCopy[language === 'ar' ? 'ar' : 'en'];
   const event = item.event;
   const informational = !isOrdinaryUniversalPosting(event);
-  const key = event.family === 'statement' ? 'genericStatement'
+  const key = isPossibleTransactionReview(item) ? 'possibleTxTitle'
+    : event.family === 'statement' ? 'genericStatement'
     : event.family === 'balance' ? 'genericBalanceUpdate'
     : event.family === 'card-payment' ? 'genericCardPayment'
     : event.family === 'bill' ? 'genericBill' : 'genericReviewTitle';
@@ -370,7 +375,7 @@ export default function ReviewAlertsScreen() {
   const d = detailsWords(language);
   const band = useBand('flow');
   const largeText = useLargeTextLayout();
-  const { state, dismissReviewAlert } = useStore();
+  const { state, dismissReviewAlert, confirmPossibleReview } = useStore();
   const words = workflowCopy(state.language);
   const [target, setTarget] = useState<ReviewEntry | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -395,6 +400,16 @@ export default function ReviewAlertsScreen() {
   const goTo = (index: number) => { setStepIndex(index); setShownId(pending[index]?.id ?? null); };
   const stepMode = stepping && pending.length > 0;
   const current = stepMode ? pending[step] : null;
+  // A Possible transaction shows its message; its reading lives only on screen.
+  const possibleItem = current && isPossibleTransactionReview(current) ? current : null;
+  const possibleReading = usePossibleReading(possibleItem, state.ledgerMoney?.currency ?? null, state.country ?? null);
+  const [possibleSelection, setPossibleSelection, possibleProven] = usePossibleSelection(possibleItem, possibleReading, state.country ?? null);
+  // "Add 37 past transactions from this bank": waiting Possible items whose
+  // template's balances proved them, from the same sender as the one shown.
+  const possibleItems = useMemo(() => pending.filter(isPossibleTransactionReview), [pending]);
+  const provenBatch = useProvenPossibleBatch(possibleItems, possibleItem, state.ledgerMoney?.currency ?? null);
+  const batchItems = provenBatch.items;
+  const possibleAnswer = possibleItem ? possibleConfirmation(possibleItem, possibleReading, possibleSelection) : null;
   // Each new card starts at the top, with its "1 of N" in view.
   const currentId = current?.id;
   useEffect(() => { scrollRef.current?.scrollTo?.({ y: 0, animated: false }); }, [currentId]);
@@ -468,6 +483,42 @@ export default function ReviewAlertsScreen() {
     }
   };
   const openAdd = (item: ReviewEntry) => router.push({ pathname: '/add-transaction', params: { reviewId: item.id } });
+  // One tap adds the Possible transaction as read on the card, then teaches its format.
+  const addPossible = async () => {
+    if (!possibleItem || !possibleAnswer) return;
+    const item = possibleItem;
+    setBusyId(item.id);
+    try {
+      const outcome = await confirmPossibleReview(item.id, possibleAnswer);
+      if (outcome === 'needs-details') { openAdd(item); return; }
+      toast.show(t(outcome === 'learned' ? 'possibleTxLearned' : outcome === 'duplicate' ? 'reviewAlertDismissed' : 'reviewAlertAdded'),
+        { tone: 'success' });
+    } catch {
+      toast.show(t('possibleTxAddFailed'), { tone: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const addProvenBatch = async () => {
+    if (batchItems.length < 2 || !possibleItem) return;
+    setBusyId(possibleItem.id);
+    let added = 0;
+    try {
+      for (const item of batchItems) {
+        // The card on screen keeps whatever the person chose on it.
+        const confirmation = item.id === possibleItem.id && possibleAnswer ? possibleAnswer : provenBatch.confirmations.get(item.id);
+        if (!confirmation) continue;
+        const outcome = await confirmPossibleReview(item.id, confirmation);
+        if (outcome === 'added' || outcome === 'learned') added += 1;
+      }
+      toast.show(tf('possibleTxAddedAll', { count: added }), { tone: 'success' });
+    } catch {
+      toast.show(t('possibleTxAddFailed'), { tone: 'error' });
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const modeToggle = pending.length > 1 ? (
     <EButton testID="review-mode-toggle" variant="quiet" palette={band}
@@ -505,7 +556,9 @@ export default function ReviewAlertsScreen() {
           style={[styles.peek, styles.peekFar, { backgroundColor: band.bandRule }]} /> : null}
         {!largeText && behind >= 1 ? <View testID="review-stack-peek" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={[styles.peek, styles.peekNear, { backgroundColor: band.bandMark }]} /> : null}
-        <StepCard item={current} palette={band} />
+        {possibleItem ? <PossibleTransactionCard item={possibleItem} reading={possibleReading}
+          selection={possibleSelection} onChange={setPossibleSelection} palette={band} proven={possibleProven} />
+          : <StepCard item={current} palette={band} />}
       </View>
     ) : null}
   </> : null;
@@ -514,7 +567,30 @@ export default function ReviewAlertsScreen() {
   const informationalCurrent = !!current && isUniversalReviewAlert(current) && !isOrdinaryUniversalPosting(current.event);
   // EButton speaks its label; the hint carries which item it answers (the card above says it too).
   const currentIdentity = current ? `${cardTitle(current)}, ${headlineAmount(current).amount}` : '';
-  const stepSheet = current ? <View style={styles.stepSheet}>
+  const possibleLabel = possibleAnswer ? tf('possibleTxAdd', { amount: universalMoneyLabel(possibleAnswer.money) })
+    : t(possibleSelection.amountId ? 'possibleTxChooseDirection' : 'possibleTxChooseAmount');
+  const stepSheet = possibleItem ? <View style={styles.stepSheet}>
+    <View style={[styles.answers, largeText && styles.answersStacked]}>
+      <EButton testID="review-step-dismiss" variant="secondary" palette={band} style={!largeText && styles.answer}
+        label={t('possibleTxNotTransaction')} accessibilityHint={`${currentIdentity}. ${t('reviewAlertDismissBody')}`}
+        disabled={currentBusy} onPress={() => setTarget(possibleItem)} />
+      <EButton testID="possible-add" palette={band} style={!largeText && styles.answer} label={possibleLabel}
+        accessibilityHint={currentIdentity} disabled={currentBusy || !possibleAnswer} busy={currentBusy}
+        onPress={() => { void addPossible(); }} />
+    </View>
+    {batchItems.length > 1 ? <>
+      <EButton testID="possible-add-all" variant="secondary" palette={band}
+        label={tf('possibleTxAddAll', { count: batchItems.length, sender: provenBatch.from })}
+        accessibilityHint={t('possibleTxAddAllHint')} disabled={currentBusy} busy={currentBusy}
+        onPress={() => { void addProvenBatch(); }} />
+      <ThemedText type="meta" style={{ color: band.textSecondary }}>{t('possibleTxAddAllHint')}</ThemedText>
+    </> : null}
+    <EButton testID="possible-edit" variant="quiet" palette={band} label={t('possibleTxEdit')}
+      disabled={currentBusy} onPress={() => openAdd(possibleItem)} />
+    {notices}
+    {modeToggle}
+    {privacy}
+  </View> : current ? <View style={styles.stepSheet}>
     <View style={[styles.answers, largeText && styles.answersStacked]}>
       <EButton testID="review-step-dismiss" variant="secondary" palette={band} style={!largeText && styles.answer}
         label={reviewIsPurchase(current) ? d.review.notPurchase : t('dismiss')}
