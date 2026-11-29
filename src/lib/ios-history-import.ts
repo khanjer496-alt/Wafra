@@ -260,7 +260,7 @@ export async function loadIosHistorySession(input: {
       induction = createTemplateInductionSession({ enabled: !input.reviewValidationOnly,
         currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled });
     } catch {
-      induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null }) };
+      induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null, settlements: [], resolved: [], contradicted: [] }) };
     }
     const parsed: ScannedSms[] = [];
     const reviewCandidates: ReviewEntry[] = [];

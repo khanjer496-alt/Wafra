@@ -117,8 +117,77 @@ export interface BestEffortInput {
    */
   exactTemplate?: boolean;
   /** Code-owned format prefix: 'universal' or 'semantic'. Never source text. */
-  formatPrefix?: 'universal' | 'semantic' | 'ai';
+  formatPrefix?: 'universal' | 'semantic' | 'ai' | 'balance' | 'checking';
+  /**
+   * The account's own balance proved this message settled (template-induction
+   * InductionSettlement, state 'proven'): its balance is the last one ±
+   * exactly this amount. It stands in only for the status and side the words
+   * could not prove (an unread status, a booked heading, an unnamed family or
+   * an unresolved amount role). Every wording, code, link, sender, family,
+   * date and currency veto below still runs, and the words may not say the
+   * other side.
+   */
+  settlement?: {
+    amountMinor: string;
+    currency: string;
+    direction: 'debit' | 'credit';
+    /**
+     * Proven from both sides: a LATER message of the account continued from
+     * this one's balance (InductionResolved). Nobody can make a later real
+     * alert continue from a balance that was never real, so a record with no
+     * sender at all (iPhone History) needs no own-tail stand-in for one.
+     */
+    twoSided?: boolean;
+    /**
+     * 'checking' (ADD_FIRST_CHECK_AFTER): nothing proved the settlement yet.
+     * The source is a proven bank sender, the amount is printed with its
+     * currency and the words name the side; only the unread status stands
+     * open. Added at once, marked "Checking", and confirmed or removed when
+     * proof or a decline arrives. Every veto still runs.
+     */
+    basis?: 'balance' | 'checking';
+  } | null;
 }
+
+/**
+ * ADD FIRST, CHECK AFTER. The owner's decision (29 Nov 2026): until proofs
+ * alone add 99% of real transactions, a message from a proven bank sender
+ * (an OS-verified bank-app package, or a registered sender ID in a market
+ * that enforces registration) whose only doubt is an unread status is added
+ * at once, marked "Checking", instead of waiting in Review. A balance proof,
+ * a second channel or a learned format confirms it; a decline of the same
+ * money removes it and says so. Never for a numeric or sender-less source,
+ * never when any veto fires, never when the side or the amount is open.
+ * Switch it off here; nothing else changes.
+ */
+export const ADD_FIRST_CHECK_AFTER = true;
+
+/** A "Checking" row (added first, still waiting for its proof). */
+export const isCheckingMarker = (marker: { format?: unknown } | null | undefined): boolean =>
+  typeof marker?.format === 'string' && marker.format.startsWith('checking:');
+
+/**
+ * Markets whose regulator registers every alphanumeric SMS sender ID and
+ * stops unregistered ones at the network: the UAE (TDRA), Saudi Arabia
+ * (CST), India (TRAI DLT headers), Singapore (IMDA SSIR: an unregistered ID
+ * arrives as "Likely-SCAM", never as the bank's) and Qatar, Kuwait, Bahrain
+ * and Oman (sender names registered with the operator regulator). There a
+ * phone or a bulk aggregator cannot send as "HDFCBK". Elsewhere (the UK, the
+ * EU, the Americas) an aggregator can set any header, so a header alone is
+ * no proof of who sent it. Deliberately small; absent = not proven.
+ */
+const REGISTERED_SENDER_ID_MARKETS: ReadonlySet<string> = new Set(['AE', 'SA', 'IN', 'SG', 'QA', 'KW', 'BH', 'OM']);
+
+/**
+ * An SMS sender only the registered business can use: an alphanumeric
+ * header (registeredAlphaSender: never a phone number, e-mail or generic
+ * word) in a market that enforces sender-ID registration. A numeric sender,
+ * even a short code, is never this proof. Provenance only: it never proves
+ * that the money moved.
+ */
+export const isUnforgeableSmsSender = (sender: string | undefined, market: string | null | undefined): boolean =>
+  typeof sender === 'string' && /[A-Za-z]/.test(sender) && registeredAlphaSender(sender) &&
+  !!market && REGISTERED_SENDER_ID_MARKETS.has(market.toUpperCase());
 
 /**
  * Official currency of countries whose currency shares a symbol with others.
@@ -1172,6 +1241,43 @@ const hasCompetingAmounts = (
 const LAUNCH_ROUTE = (market: string | null | undefined): boolean => !!market && LAUNCH_MARKETS.has(market);
 
 /**
+ * Doubts a balance proof answers: the status and side the words left open,
+ * and which figure is the amount. Never a code, a hold, a decline, an
+ * offer, two events in one message or words that say both sides.
+ */
+const PROVEN_BY_BALANCE = new Set(['posting-status-unresolved', 'direction-unresolved', 'amount-role-unresolved']);
+
+/** The proven amount, when the parser saw exactly that figure in the proven currency. */
+const provenPrincipal = (
+  event: UniversalBankEvent,
+  proof: NonNullable<BestEffortInput['settlement']>,
+): UniversalMoney | 'amount-unclear' | 'currency-unclear' => {
+  const exponent = currencyMinorUnits(proof.currency);
+  if (exponent === null || !/^[1-9]\d{0,15}$/u.test(proof.amountMinor)) return 'currency-unclear';
+  const seen = event.observations.some((observation) => [observation.field.value, ...observation.field.alternatives]
+    .some((money) => !!money && money.currency === proof.currency && money.exponent === exponent &&
+      money.minorUnits.replace(/^-/u, '') === proof.amountMinor));
+  return seen ? { currency: proof.currency, minorUnits: proof.amountMinor, exponent } : 'amount-unclear';
+};
+
+/**
+ * A balance proof names two figures, the amount and the balance. A third
+ * money figure (a fee, a foreign amount, a limit, a second movement) is
+ * something the arithmetic did not explain: Review.
+ */
+const hasUnprovenFigures = (event: UniversalBankEvent, principal: UniversalMoney): boolean => {
+  const figures = new Set<string>();
+  for (const observation of event.observations) {
+    if (observation.field.issues.includes('aggregate-money-field')) continue;
+    const value = observation.field.value ?? observation.field.alternatives[0] ?? null;
+    if (!value) continue;
+    figures.add(`${value.currency}:${value.minorUnits.replace(/^-/u, '')}`);
+  }
+  figures.delete(`${principal.currency}:${principal.minorUnits}`);
+  return figures.size > 1;
+};
+
+/**
  * A link on a record with NO sender (iOS History, pasted text) may stand when
  * the text itself answers for the alert: it states a completed movement on
  * the reader's own account or card tail, and the link carries no call to
@@ -1193,11 +1299,21 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (LAUNCH_ROUTE(input.routedMarket) || LAUNCH_ROUTE(input.launchSenderMarket ?? null)) {
     return review('launch-market');
   }
-  if (!event || event.version !== 1 || event.decision !== 'review' || event.status !== 'posted') {
+  const settlement = input.settlement ?? null;
+  // A "Checking" add proves nothing: it opens only the unread status, and
+  // only for a proven bank sender with a literal amount and a read side.
+  const checking = settlement?.basis === 'checking' ? settlement : null;
+  if (checking && (!ADD_FIRST_CHECK_AFTER || typeof input.sender !== 'string' || isAbsentAlertSender(input.sender) ||
+    isUnverifiedAlertSender(input.sender) || !/[A-Za-z]/.test(input.sender) || !registeredAlphaSender(input.sender))) return review('unverified-sender');
+  const proof = checking ? null : settlement;
+  // A balance-proven settlement may stand in for an unread status, never for
+  // a status the parser read as failed, pending, future or informational.
+  if (!event || event.version !== 1 || event.decision !== 'review' ||
+    (event.status !== 'posted' && !(settlement && event.status === 'unknown'))) {
     return review('not-posted');
   }
   // A pack-language heading alone is Review evidence (alert-semantics.ts HEADING_DEBIT).
-  if (event.issues.includes('booked-heading-only')) return review('heading-only');
+  if (event.issues.includes('booked-heading-only') && !settlement) return review('heading-only');
   if (typeof input.source !== 'string' || hasNonCompletedWording(input.source, latamScope(input), input.sender) ||
     isNotAutoPostableMoney(input.source)) {
     return review('non-posting-wording');
@@ -1205,20 +1321,35 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (hasLinkFromUnregisteredSender(input.source, input.sender) && !senderlessOwnAlertLink(input.source, input.sender)) {
     return review('non-posting-wording');
   }
-  if (unverifiedMoneyClaim(input.source, event, input.sender, input.exactTemplate === true)) return review('unverified-sender');
-  if (!POSTABLE_FAMILIES.has(event.family) || OWN_CARD_PAYMENT.test(input.source)) return review('unsupported-family');
-  if (!directionMatchesFamily(event)) return review('direction-unclear');
-  if (event.direction === 'debit' && inboundSentToOwnAccount(input.source)) return review('direction-unclear');
-  if (event.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source)) return review('direction-unclear');
-  if (event.direction === 'debit' && READER_AS_DESTINATION.test(input.source)) return review('direction-unclear');
-  if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue))) {
+  // The proof's side, applied before the claim and family checks below so
+  // they judge the side the balance proved. The words may not say the other.
+  if (proof && event.direction !== 'unknown' && event.direction !== proof.direction) return review('direction-unclear');
+  // The side of a "Checking" add is the words' own, never the arithmetic's.
+  if (checking && event.direction !== checking.direction) return review('direction-unclear');
+  const judged: UniversalBankEvent = proof ? { ...event, direction: proof.direction } : event;
+  const continued = proof?.twoSided === true && typeof input.sender === 'string' && isAbsentAlertSender(input.sender);
+  if (!continued && unverifiedMoneyClaim(input.source, judged, input.sender, input.exactTemplate === true)) return review('unverified-sender');
+  // An unnamed family is allowed only with a balance proof; a statement,
+  // balance or code message never is.
+  // A "Checking" add also needs the family named: an unnamed one could be a repayment.
+  if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown')) || OWN_CARD_PAYMENT.test(input.source)) {
+    return review('unsupported-family');
+  }
+  if (!(proof && event.family === 'unknown') && !directionMatchesFamily(judged)) return review('direction-unclear');
+  if (judged.direction === 'debit' && inboundSentToOwnAccount(input.source)) return review('direction-unclear');
+  if (judged.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source)) return review('direction-unclear');
+  if (judged.direction === 'debit' && READER_AS_DESTINATION.test(input.source)) return review('direction-unclear');
+  if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue) && !(proof && PROVEN_BY_BALANCE.has(issue)) &&
+    !(checking && issue === 'posting-status-unresolved'))) {
     return review(event.issues.some((issue) => issue.startsWith('direction')) ? 'direction-unclear' : 'not-posted');
   }
 
-  const principal = resolvePrincipalMoney(input.source, event, input.country, input.routedMarket);
+  const principal = proof ? provenPrincipal(event, proof) : resolvePrincipalMoney(input.source, event, input.country, input.routedMarket);
   if (typeof principal === 'string') return review(principal);
   if (amountShapeConflict(input.source, event, principal)) return review('amount-unclear');
-  if (hasCompetingAmounts(event, principal, input.ledgerCurrency)) return review('competing-amounts');
+  if (proof ? hasUnprovenFigures(event, principal) : hasCompetingAmounts(event, principal, input.ledgerCurrency)) return review('competing-amounts');
+  // The amount a "Checking" add names is the one the parser printed.
+  if (checking && (principal.currency !== checking.currency || principal.minorUnits !== checking.amountMinor)) return review('amount-unclear');
 
   const observedDay = localIsoDay(input.observedAt);
   const date = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
@@ -1267,7 +1398,7 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
     date,
     marker: {
       v: 1,
-      format: `${input.formatPrefix ?? 'universal'}:${event.family}:${event.direction}`,
+      format: `${checking ? 'checking' : input.formatPrefix ?? 'universal'}:${event.family}:${judged.direction}`,
       market,
     },
   };

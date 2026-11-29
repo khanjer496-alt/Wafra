@@ -460,7 +460,7 @@ export async function parseLocalMessageRecordPossible(
   // the rules' booking labels its template; the pass ends with this message.
   let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
   try { induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled }); }
-  catch { induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null }) }; }
+  catch { induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null, settlements: [], resolved: [], contradicted: [] }) }; }
   const outcome = await possibleOutcome(serialized, now, expectedMarket, session, formats, induction, baseline, cancelled);
   try {
     const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
