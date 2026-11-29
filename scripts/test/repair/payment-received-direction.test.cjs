@@ -148,6 +148,10 @@ for (const [market, sender, body, currency] of [
   ['AE', 'ADCB', 'We have received a payment of AED 500.00 towards your credit card ending 2517. Apply for a salary transfer loan today', 'AED'],
   ['AE', 'ADCB', 'ADCB: Received payment of AED 500.00 towards your card ending 2517', 'AED'],
   ['AE', 'ADCB', 'Hi, received payment of AED 500.00 towards your card ending 2517', 'AED'],
+  // Insurance alone is a card product or premium, not money arriving.
+  ['AE', 'ADCB', 'AED 500.00 credited to your card ending 2517 towards payment of insurance premium', 'AED'],
+  ['AE', 'ADCB', 'Dear Customer, we have received a payment of AED 500.00 towards your credit card ending 2517 including insurance', 'AED'],
+  ['AE', 'ADCB', 'Card Shield Insurance: we have received a payment of AED 500.00 towards your credit card ending 2517', 'AED'],
 ]) {
   test(`a payment received towards your card is never income (${market}, ${sender || 'no sender'}): ${body}`, () => {
     session(market);
@@ -187,6 +191,7 @@ for (const [market, sender, body] of [
   ['AE', 'ADCB', 'AED 500.00 has been credited to your debit card ending 4455 towards payment'],
   ['AE', 'ADCB', 'AED 500.00 has been credited to your card ending 4455 towards refund'],
   ['AE', 'ADCB', 'AED 500.00 has been credited to your account ending 1234 towards payment of salary'],
+  ['AE', 'ADCB', 'AED 500.00 credited to your card ending 4455 towards payment of insurance claim'],
 ]) {
   test(`money paid into a non-credit card stays income (${market}, ${sender}): ${body}`, () => {
     const currency = { AE: 'AED', GB: 'GBP', US: 'USD' }[market];
@@ -216,6 +221,7 @@ for (const [sender, body] of [
   ['ADCB', 'Payment received AED 300.00 into your debit card ending 4455'],
   ['ADCB', 'Payment received AED 300 into your debit card ending 4455'],
   ['', 'Payment received AED 300.00 into your debit card ending 4455'],
+  ['ADCB', 'Payment received AED 300.00 into your Visa debit card ending 4455'],
 ]) {
   test(`a payment received into a debit card is never an expense (${sender || 'no sender'}): ${body}`, () => {
     session();

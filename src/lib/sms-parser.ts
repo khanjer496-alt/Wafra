@@ -1025,7 +1025,7 @@ const PAYMENT_RECEIVED_ALL_RE = new RegExp(PAYMENT_RECEIVED_RE.source, 'giu');
  * debit verb. Only as the destination, and never before "at <merchant>": the
  * paying instrument ("via/using/with/by your debit card") stays debit evidence.
  */
-const RECEIVING_CARD_NAME_RE = /\b(?:in|into|onto|to)\s+(?:your\s+)?(?:debit|prepaid)\s+card\b(?![^.\n]*\bat\s+\p{L})/giu;
+const RECEIVING_CARD_NAME_RE = /\b(?:in|into|onto|to)\s+(?:your\s+)?(?:[\p{L}]+\s+){0,2}?(?:debit|prepaid)\s+card\b(?![^.\n]*\bat\s+\p{L})/giu;
 const DEBITED_PASSIVE_RE =/\b(?:debited|deducted|charged|spent|withdrawn|paid\s+(?:to|at|for)|purchase[ds]?\b|used\s+(?:for|at))\b/i;
 const CREDIT_CLAUSE_RE =
   /(?:credited|deposited|paid|transferred|remitted|added)\s+(?:back\s+)?(?:in)?to\s+(?:your|the|a\/?c)|\b(?:transferred|remitted|sent)\s+from\s+(?!your\b|my\b|the\b)(?:(?!\b(?:account|a\/c|ac|acc|acct|card|ending|wallet)\b)[^\d.\n*•·]){2,60}?\s+(?:in)?to\s+your\s+(?:\w+\s+){0,2}(?:account|a\/?c)\b|credited\s+(?:with|back)\b|received\s+(?:from|(?:a\s+)?(?:payment|transfer|amount))|\bpayment\s+(?:(?:has\s+been|was|is)\s+)?received\b(?:[^.\n]|\.\d){0,40}?\s(?:in|into|to)\s+your\s+(?:\w+\s+)?(?:account|acct|a\/?c)\b|\bcash\s+deposit(?:ed)?\b|refunded\s+to\s+your|reversed\s+to\s+your|\binward\s+remittance\b|(?:الي|في)\s+حسابك|لحسابك/i;
