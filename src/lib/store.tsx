@@ -1098,6 +1098,7 @@ type Action =
   | { type: 'editTransaction'; id: string; patch: Partial<Omit<Transaction, 'id'>> }
   | { type: 'deleteTransaction'; id: string }
   | { type: 'resolveBestEffort'; id: string; outcome: 'confirm' | 'undo' }
+  | { type: 'dismissCheckingCorrections' }
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
   | { type: 'setSharedAlertFormats'; etag: string | null; fetchedAt: number; formats: SharedAlertFormat[] }
@@ -1974,6 +1975,8 @@ function reduceState(state: AppState, action: Action): AppState {
         transactions: state.transactions.map((t) => (t.id === action.id ? confirmed : t)),
       };
     }
+    case 'dismissCheckingCorrections':
+      return state.checkingCorrections?.length ? { ...state, checkingCorrections: undefined } : state;
     case 'setBestEffortAutoPost':
       setBestEffortAutoPostEnabled(action.enabled);
       return { ...state, bestEffortAutoPost: action.enabled };
@@ -2386,6 +2389,8 @@ interface StoreValue {
   deleteTransaction: (id: string) => void;
   /** "Looks right" clears the Auto-added marker; "undo" removes the row for good. */
   resolveBestEffort: (id: string, outcome: 'confirm' | 'undo') => void;
+  /** The person read the "removed because the bank said it did not go through" notice. */
+  dismissCheckingCorrections: () => void;
   setBestEffortAutoPost: (enabled: boolean) => Promise<void>;
   /** Opt in or out of sharing the shape of formats this person teaches. */
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
@@ -3254,6 +3259,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'deleteTransaction', id });
   }, [dispatch]);
 
+  const dismissCheckingCorrections = useCallback(() => dispatch({ type: 'dismissCheckingCorrections' }), [dispatch]);
   const resolveBestEffort = useCallback((id: string, outcome: 'confirm' | 'undo') => {
     dispatch({ type: 'resolveBestEffort', id, outcome });
   }, [dispatch]);
@@ -4204,6 +4210,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       privateAlertFormats: _privateAlertFormats,
       // Balance-proven evidence is device-keyed and stays on this phone.
       templateInduction: _templateInduction,
+      // A notice about this phone's own capture, not ledger data.
+      checkingCorrections: _checkingCorrections,
       // Re-downloadable public data; the consent boolean travels like the other parser prefs.
       sharedAlertFormats: _sharedAlertFormats,
       hydrationReparseKey: _hydrationReparseKey,
@@ -4397,6 +4405,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveTransferBatch,
       deleteTransaction,
       resolveBestEffort,
+      dismissCheckingCorrections,
       setBestEffortAutoPost,
       setShareAlertFormats,
       replaceSharedAlertFormats,
@@ -4486,6 +4495,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveTransferBatch,
       deleteTransaction,
       resolveBestEffort,
+      dismissCheckingCorrections,
       setBestEffortAutoPost,
       setShareAlertFormats,
       replaceSharedAlertFormats,

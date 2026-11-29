@@ -19,6 +19,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- These dependencies are
  * resolved only inside iOS-gated helpers so the shared collector remains
  * import-safe on Android, web, and pure-logic test runtimes. */
+import type { ProofOutcome } from '@/lib/template-induction-runtime';
 import type { WafraLiveCaptureNativeModule } from '../../modules/wafra-live-capture';
 import {
   isSmsScanningAvailable,
@@ -69,6 +70,8 @@ export interface CaptureResult {
    * `[]` there, which makes the sweep a no-op rather than a wrong answer.
    */
   declined: DeclinedSms[];
+  /** Earlier marked rows this collection's balances proved or contradicted (ScanResult.proofOutcomes). */
+  proofOutcomes?: ProofOutcome[];
   /** Newest message timestamp seen, for the next incremental scan. */
   newestTs: number;
   /** Rows the platform actually yielded, including safe refusals. */
@@ -446,6 +449,7 @@ export async function collectNewMessages(
       skippedKnownInboxReviewSourceKeys,
       reviewSourceBindings = [],
       declined = [],
+      proofOutcomes = [],
       newestTs,
       inboxScannedCount = 0,
       inboxHistoryComplete = false,
@@ -498,7 +502,7 @@ export async function collectNewMessages(
     // still advance normally; a completed reread still carries its receipt.
     const emptyScan = inboxScannedCount === 0 && scannedCount === 0 &&
       parsed.length === 0 && declined.length === 0 && reviewCandidates.length === 0 &&
-      reviewSourceBindings.length === 0;
+      reviewSourceBindings.length === 0 && proofOutcomes.length === 0;
     return {
       parsed,
       reviewCandidates,
@@ -506,6 +510,7 @@ export async function collectNewMessages(
       skippedKnownInboxReviewSourceKeys,
       reviewSourceBindings,
       declined,
+      proofOutcomes,
       // Push rows carry their own event timestamp. Never use them to skip SMS
       // that may appear later when READ_SMS is granted again.
       newestTs: notificationOnly || emptyScan ? state.lastScanTs : newestTs,

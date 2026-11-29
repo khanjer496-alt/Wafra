@@ -56,8 +56,9 @@ import {
   type NonPostingReason,
   type ParsedSms,
 } from '@/lib/sms-parser';
-import { bestEffortCardPaymentObservationKey, bestEffortObservationKey } from '@/lib/best-effort-autopost';
+import { bestEffortCardPaymentObservationKey, bestEffortObservationKey, isCheckingMarker } from '@/lib/best-effort-autopost';
 import type { Account, AppState, Bill, CaptureInstrument, CaptureSource, CardDue, ImportBatchInput, Transaction, TxHealUpdate } from '@/lib/types';
+import type { ProofOutcome } from '@/lib/template-induction-runtime';
 
 
 /**
@@ -506,6 +507,12 @@ export function buildImportPlan(
    * against an empty ledger) are correct with the default.
    */
   declined: DeclinedSms[] = [],
+  /**
+   * Earlier marked rows the scan's balances proved or contradicted
+   * (ScanResult.proofOutcomes): a "Checking" row is confirmed, or a
+   * "Checking" or balance-proven row is removed and the person told.
+   */
+  proofOutcomes: ProofOutcome[] = [],
 ): ImportPlan {
   // Source-free iOS history cannot recover a lost issuer from the sender
   // later. Resolve banks in the batch's proven money system, just as Android
@@ -515,11 +522,11 @@ export function buildImportPlan(
   if (state.hydrated && market && market !== getActiveMarket().id &&
       parsed.every((row) => row.currency === currency)) {
     const plan = withMarketPackForParsing(market, () =>
-      buildImportPlanInMarket(parsed, state, newestTs, today, declined));
+      buildImportPlanInMarket(parsed, state, newestTs, today, declined, proofOutcomes));
     if (!plan) throw new ImportMoneyError();
     return plan;
   }
-  return buildImportPlanInMarket(parsed, state, newestTs, today, declined);
+  return buildImportPlanInMarket(parsed, state, newestTs, today, declined, proofOutcomes);
 }
 
 function buildImportPlanInMarket(
@@ -528,6 +535,7 @@ function buildImportPlanInMarket(
   newestTs: number,
   today: Date,
   declined: DeclinedSms[],
+  proofOutcomes: ProofOutcome[] = [],
 ): ImportPlan {
   // An unhydrated store is not an empty ledger, it is an unknown one — and
   // every duplicate check below is a lookup against `state.transactions`.
@@ -543,7 +551,7 @@ function buildImportPlanInMarket(
 
   // An empty incremental read must not rebuild every full-history identity
   // index just to persist its watermark. There are no monetary decisions here.
-  if (parsed.length === 0 && declined.length === 0) {
+  if (parsed.length === 0 && declined.length === 0 && proofOutcomes.length === 0) {
     const plan = emptyPlan();
     plan.batch.lastScanTs = newestTs;
     return plan;
@@ -2479,6 +2487,23 @@ function buildImportPlanInMarket(
         });
       }
     }
+  }
+
+  // Settlement proofs for rows added earlier (template-induction-runtime
+  // ProofOutcome). Only a row Wafra marked itself, still untouched by the
+  // person, at that exact observation time and money, and only one: a
+  // "Checking" row is confirmed (its mark clears); a "Checking" or
+  // balance-proven row a decline or a later balance contradicts is removed,
+  // tombstoned and reported (ledger-import applies `contradicted`).
+  const ledgerCurrency = state.ledgerMoney?.currency ?? null;
+  for (const outcome of proofOutcomes) {
+    if (!Number.isFinite(outcome.smsTs) || !/^[1-9]\d{0,15}$/u.test(outcome.amountMinor) || outcome.currency !== ledgerCurrency) continue;
+    const marked = state.transactions.filter((t) => t.source === 'sms' && t.ts === outcome.smsTs && t.amountFils === Number(outcome.amountMinor) &&
+      !t.userEdited && !t.transferDecision && !t.splits && !!t.bestEffort &&
+      (isCheckingMarker(t.bestEffort) || (outcome.outcome === 'contradict' && t.bestEffort.format.startsWith('balance:'))));
+    if (marked.length !== 1 || updates.some((u) => u.id === marked[0].id)) continue;
+    if (outcome.outcome === 'confirm') updates.push({ id: marked[0].id, clearBestEffort: true });
+    else updates.push({ id: marked[0].id, remove: true, contradicted: true });
   }
 
   // A balance may have been noted while the card kind was still unknown and

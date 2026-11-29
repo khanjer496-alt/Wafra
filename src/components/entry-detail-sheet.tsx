@@ -41,6 +41,7 @@ import { maskLedgerIdentifiers, transactionPresentation, transactionPresentation
 import { billAliasAppliesTo } from '@/lib/bill-alias';
 import type { CategoryId, Transaction, TransactionType } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
+import { isCheckingMarker } from '@/lib/best-effort-autopost';
 
 /**
  * Which state the sheet opens in: reading the entry, or choosing its category
@@ -552,8 +553,10 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
         <View
           testID="best-effort-check"
           style={[styles.transferMeaning, { borderColor: band.rule, backgroundColor: band.card }]}>
-          <ThemedText type="smallBold">{t('autoAddedCheck')}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{t('autoAddedExplain')}</ThemedText>
+          <ThemedText type="smallBold">{t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck')}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {t(isCheckingMarker(transaction.bestEffort) ? 'checkingExplain' : 'autoAddedExplain')}
+          </ThemedText>
           <View style={[styles.actions, largeText && styles.actionsLarge]}>
             <EButton palette={band} size="compact" label={t('autoAddedLooksRight')} style={styles.action}
               onPress={() => resolveBestEffort(transaction.id, 'confirm')} />

@@ -251,6 +251,8 @@ export interface InductionObservation {
   contradicted?: InductionResolved | null;
 }
 const CHECK_WINDOW_MS = 24 * 3600e3;
+/** A decline contradicts a "Checking" entry of the same money only this soon after it: a later retry may be another purchase. */
+const DECLINE_WINDOW_MS = 2 * 3600e3;
 const MAX_OPEN_CHECKS = 8;
 
 export type InductionState = 'trusted' | 'prefill' | 'none' | 'conflict' | 'non-posting' | 'blocked';
@@ -459,13 +461,18 @@ function settle(previous: ChainHead, pol: InductionChain['pol'], parsed: Parsed,
   if (pol === 2 || !reading || !currency || amountSlots.length !== 1 && reading.amountMinor) return none;
   // The previous balance: the figure the head printed as its balance, its
   // template's proven balance, or (unknown) any of its figures.
+  // Never any figure of it: its amount could close by coincidence, and the
+  // side would come out swapped.
+  // In the same layout the balance sits in the same place: slot for slot.
   const priorEstablished = [...establishedBalances(prior)];
-  const priorSlots = new Set(previous.bs >= 0 ? [previous.bs] : priorEstablished.length ? priorEstablished : previous.v.map((_, index) => index));
+  const priorSlots = new Set(previous.bs >= 0 ? [previous.bs] : priorEstablished);
+  const sameLayout = !priorSlots.size && !!cluster && previous.cl === cluster.id;
+  if (!priorSlots.size && !sameLayout) return none;
   // The side the parser's words read, or an explicit sign printed on the amount ("-1.234,00").
   const hintOf = (slot: number): -1 | 0 | 1 => sideOf(reading.direction) || parsed.signs[slot] || 0;
   const anchor = pol === 1 || pol === -1 ? pol : 0;
   const found = closures(previous.v, parsed.values)
-    .filter((h) => amountSlots.includes(h.i) && balanceSlots.includes(h.j) && priorSlots.has(h.k) &&
+    .filter((h) => amountSlots.includes(h.i) && balanceSlots.includes(h.j) && (sameLayout ? h.k === h.j : priorSlots.has(h.k)) &&
       parsed.values[h.i]?.startsWith(`${currency}:`));
   const signs = new Set(found.map((h) => h.g));
   const hints = new Set(found.map((h) => hintOf(h.i)));
@@ -525,7 +532,7 @@ function settleChecks(sender: InductionSender, message: InductionMessage, at: nu
   const declined = message.declines;
   if (!contradicted && declined && /^[1-9]\d{0,15}$/u.test(declined.amountMinor)) {
     const m = `${declined.currency}:${declined.amountMinor}`;
-    const hits = open.filter((c) => c.m === m && c.at < at && at - c.at <= CHECK_WINDOW_MS);
+    const hits = open.filter((c) => c.m === m && c.at < at && at - c.at <= DECLINE_WINDOW_MS);
     if (hits.length) {
       const hit = hits[hits.length - 1];
       contradicted = { at: hit.at, amountMinor: declined.amountMinor, currency: declined.currency, direction: 'debit' };
@@ -630,13 +637,13 @@ function observeInto(next: TemplateInductionStore, message: InductionMessage, di
       // Nothing closes against the head's balance, but this message continues
       // from the balance the head moved FROM: the head's movement never
       // happened (a forged or declined alert the chain once believed).
-      if (!found.length && previous.px) {
-        const back = closures([previous.px.b], parsed.values);
-        if (back.length) {
-          const [code, minor] = previous.px.a.split(':');
-          contradictedByBalance = { at: previous.at, amountMinor: minor, currency: code, direction: 'debit' };
-          head = { ...previous, v: [previous.px.b], bs: 0, ok: previous.ok, cn: previous.cn, pd: [], px: null };
-        }
+      // A second message about the head's own movement repeats its figures
+      // (the same amount, the same balance after): never a contradiction.
+      // This message is never proven from it either.
+      const repeats = parsed.values.some((value) => !!value && previous.v.includes(value));
+      if (!found.length && previous.px && !repeats && closures([previous.px.b], parsed.values).length) {
+        const [code, minor] = previous.px.a.split(':');
+        contradictedByBalance = { at: previous.at, amountMinor: minor, currency: code, direction: 'debit' };
       }
       if (confirming.length === 1) {
         const p = confirming[0];
@@ -1050,7 +1057,7 @@ function readChain(value: unknown): InductionChain | null {
   if (px !== null && !(plain(px) && has(px, ['b', 'a']) && typeof px.b === 'string' && MONEY_VALUE.test(px.b) &&
     typeof px.a === 'string' && MONEY_VALUE.test(px.a))) return null;
   return { id, snd, last: { at: last.at, cl: last.cl, v: [...last.v] as (string | null)[], hyp, bs: bs as number, ok: last.ok, cn: last.cn, pd,
-    px: px ? { b: px.b as string, a: px.a as string } : null }, at, pol, ha, hd };
+    px: px ? { b: (px as { b: string }).b, a: (px as { a: string }).a } : null }, at, pol, ha, hd };
 }
 
 /** Schema filtering of a stored value; anything malformed is dropped, never repaired into trust. */

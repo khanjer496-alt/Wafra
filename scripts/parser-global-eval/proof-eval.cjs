@@ -209,7 +209,6 @@ async function replay(person, name, { proofs = true, checkFirst = false } = {}) 
       ...(reading ? { reading } : {}), ...(strong ? { strong: true } : {}), ...(settleable ? {} : { settleable: false }),
       ...(checking ? { checking: true } : {}), ...(declines ? { declines } : {}) });
     const { resolved, contradicted } = await session.finish();
-    if (process.env.CK_DEBUG && person.id.includes("checking")) console.error(name, checkFirst, JSON.stringify({ checking, declines, contradicted, ck: inductionRuntime.activeTemplateInduction()?.senders.map((x) => x.ck) }));
     const row = { message, truth, booked: booked && !booked.nonTx ? { ...booked, at: message.at } : null, nonTx: !!booked?.nonTx, pending };
     out.push(row);
     // Auto-confirm later: a Review item whose settlement this message proved.

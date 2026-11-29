@@ -1308,7 +1308,8 @@ export const createLaunchAlertSession = ({
     if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country) &&
       !matchLatamTemplate(source, { sender })) return null;
     // Posting words are what a settlement proof stands in for: the balance moved.
-    if (!settlement && !shouldTryUniversalPosting(source, sender)) return null;
+    if (settlement?.basis === 'checking' ? !shouldTryUniversalPosting(source, sender)
+      : !settlement && !shouldTryUniversalPosting(source, sender)) return null;
     const routedMarket = inspection?.route.decision === 'single' ? inspection.route.market : null;
     // Same rule as parse(): see sharedSenderOutsideGulf.
     const namedLaunchMarket = detectLaunchMarketFromSender(sender);

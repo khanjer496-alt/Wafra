@@ -3,7 +3,8 @@ import { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
 import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
 import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
-import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
+import { balanceProvenPosting, createTemplateInductionSession, proofOutcomesOf, type ProofOutcome } from '@/lib/template-induction-runtime';
+import type { InductionMessage } from '@/lib/template-induction';
 import { requestConsent } from '@/lib/consent-prompt';
 import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
 import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
@@ -75,7 +76,7 @@ import {
 } from '@/lib/markets';
 import { inspectUniversalBankEvent } from '@/lib/universal-parser';
 import { dateOrderForCountry, getActiveCountry } from '@/lib/country';
-import { bestEffortAutoPostEnabled, decideBestEffortAutoPost, isSafeCardRepaymentReviewSource, isNotAutoPostableMoney } from '@/lib/best-effort-autopost';
+import { bestEffortAutoPostEnabled, decideBestEffortAutoPost, isSafeCardRepaymentReviewSource, isNotAutoPostableMoney, isCheckingMarker, isUnforgeableSmsSender } from '@/lib/best-effort-autopost';
 import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { missingUniversalField, type UniversalBankEvent } from '@/lib/universal-types';
 import { certifyUniversalTemplate } from '@/lib/universal-template-certification';
@@ -146,6 +147,12 @@ const verifiedFinancialAppSender = (appLabel: string): string | null => {
   if (NON_FINANCIAL_BANK_LABEL_RE.test(label)) return null;
   return FINANCIAL_APP_LABEL_RE.test(label) || KNOWN_FINTECH_LABEL_RE.test(label) ? label : null;
 };
+
+/** A capture path's settlement-proof result for one message (readProvenPosting). */
+interface ProvenNote {
+  posted: ParsedSms | null;
+  note: Partial<InductionMessage>;
+}
 
 let latestAndroidNotificationImportDiagnostics: AndroidNotificationImportDiagnostics | null = null;
 
@@ -585,6 +592,13 @@ export interface ScanResult {
    * the row. See DeclinedSms in import-plan.ts for the guards on that.
    */
   declined: DeclinedSms[];
+  /**
+   * Earlier rows this pass's balances settled: a "Checking" (or still
+   * pending) row proven, or a "Checking" / balance-proven row contradicted (a
+   * decline of the same money, or a balance continuing from before it).
+   * Body-free; buildImportPlan confirms or removes the matching marked row.
+   */
+  proofOutcomes?: ProofOutcome[];
   /** Timestamp of the newest message seen, for incremental scans. */
   newestTs: number;
   /** Rows yielded specifically by Android's SMS inbox provider. */
@@ -1294,15 +1308,47 @@ export async function scanInbox(
   // only messages received after it was made.
   const inductionSession = createTemplateInductionSession({ enabled: !options.historyRepair,
     currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), createKey: !options.headless });
-  const noteInduction = (body: string, sender: string, observedAt: number, booked: ParsedSms | null) => {
+  const noteInduction = (body: string, sender: string, observedAt: number, booked: ParsedSms | null,
+    proven: ProvenNote | null = null) => {
     if (options.historyRepair || !hasBankAlertMoneyHint(body)) return;
-    const label = booked?.kind === 'transaction' && Number.isSafeInteger(booked.amountFils) && booked.amountFils > 0
-      ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' as const : 'debit' as const }
+    // A balance-proven or "Checking" row is not a rule's label: it never anchors induction.
+    const ruled = booked && !proven?.posted ? booked : null;
+    const label = ruled?.kind === 'transaction' && Number.isSafeInteger(ruled.amountFils) && ruled.amountFils > 0
+      ? { amountMinor: String(ruled.amountFils), currency: ruled.currency, direction: ruled.type === 'income' ? 'credit' as const : 'debit' as const }
       : null;
-    inductionSession.note({ source: body, sender: sender || null, observedAt, label });
+    inductionSession.note({ source: body, sender: sender || null, observedAt, label, ...(proven?.note ?? {}) });
+  };
+  /**
+   * Settlement from structure, and add first, check after, for a message no
+   * rule and no learned format added (template-induction-runtime
+   * balanceProvenPosting). `strong`: an OS-verified bank-app package, or a
+   * sender ID only a registered business can use in this country. A message
+   * the person already answered in Review keeps that answer.
+   */
+  const readProvenPosting = async (body: string, ts: number, sender: string, channel: CaptureChannel,
+    inspection: UniversalAlertReview | null, strong: boolean, sourceEventId?: string): Promise<ProvenNote | null> => {
+    if (options.historyRepair || !hasBankAlertMoneyHint(body)) return null;
+    const proven = await balanceProvenPosting({ session: launchSession, induction: inductionSession, source: body, sender,
+      observedAt: ts, inspection, strong, ledgerCurrency: pinnedLedgerCurrencyCode() });
+    const note: Partial<InductionMessage> = {
+      ...(proven.reading ? { reading: proven.reading } : {}),
+      ...(strong ? { strong: true } : {}),
+      ...(proven.settleable ? {} : { settleable: false }),
+      ...(proven.declines ? { declines: proven.declines } : {}),
+    };
+    let posted = proven.parsed;
+    if (posted) {
+      const legacy = await identifyCapture(body, sender, ts, channel);
+      const identity = legacy ? await bindProviderReviewIdentity(legacy, sourceEventId) : null;
+      if (!identity || knownReviewSourceKeys.has(canonicalCaptureSourceKey(identity.sourceKey, ts)) ||
+        knownReviewSourceKeys.has(canonicalCaptureSourceKey(legacy!.sourceKey, ts))) posted = null;
+    }
+    return { posted, note: { ...note, ...(posted && proven.checking ? { checking: true } : {}) } };
   };
   let deferredInboxReviews = false;
   const reviewSourceBindings: ReviewSourceBinding[] = [];
+  // Balance proofs and "Checking" outcomes this pass found for earlier rows.
+  const proofOutcomes: ProofOutcome[] = [];
   const requestedLegacySources = new Set((options.legacyReviewSourceKeys ?? [])
     .filter((value) => /^arc1_[0-9a-f]{64}$/.test(value)));
   const bindingPairs = new Set<string>();
@@ -1701,6 +1747,7 @@ export async function scanInbox(
       // the bank's own savings pot rather than a shop, and money moving to the
       // bank's own brand name is moving inside your own bank.
       const worldwide = inspectWorldwide(sms.body, sms.address);
+      let provenNote: ProvenNote | null = null;
       // Global SMS sender IDs stay review-first. Sender strings are useful
       // issuer evidence, but unlike an Android package identity they are not a
       // device-installed trust anchor. UAE/Saudi retain their mature automatic
@@ -1749,8 +1796,11 @@ export async function scanInbox(
         });
       } else if (!p) {
         const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'inbox', sourceEventId);
-        if (learned) {
-          parsed.push({ ...learned, date: learned.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
+        provenNote = learned ? null : await readProvenPosting(sms.body, sms.date, sms.address, 'inbox', worldwide,
+          isUnforgeableSmsSender(sms.address, getActiveCountry()), sourceEventId);
+        const posting = learned ?? provenNote?.posted ?? null;
+        if (posting) {
+          parsed.push({ ...posting, date: posting.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
             sender: sms.address, channel: 'inbox', sourceEventId });
         } else {
           await inspectRefused(
@@ -1767,7 +1817,7 @@ export async function scanInbox(
           );
         }
       }
-      noteInduction(sms.body, sms.address, sms.date, p && !reviewed ? p : null);
+      noteInduction(sms.body, sms.address, sms.date, p && !reviewed ? p : provenNote?.posted ?? null, provenNote);
       // The native inbox query is already asynchronous; the expensive part is
       // the regex grammar above after the 1,000 bodies cross the bridge. A
       // timer turn lets React Native present pending frames and input events.
@@ -1837,6 +1887,7 @@ export async function scanInbox(
         // body is the one thing both copies agree on exactly.
         if (!inboxBodies.has(bodyPrint(sms.body)) && !isUaeAdvertisingSender(sms.address)) {
           const worldwide = inspectWorldwide(sms.body, sms.address);
+          let provenNote: ProvenNote | null = null;
           const launchSenderMarket = detectLaunchMarketFromSender(sms.address);
           const p = launchSenderMarket
             ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
@@ -1862,14 +1913,17 @@ export async function scanInbox(
             });
           } else if (!p) {
             const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'delivery');
-            if (learned) {
-              parsed.push({ ...learned, date: learned.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
+            provenNote = learned ? null : await readProvenPosting(sms.body, sms.date, sms.address, 'delivery', worldwide,
+              isUnforgeableSmsSender(sms.address, getActiveCountry()));
+            const posting = learned ?? provenNote?.posted ?? null;
+            if (posting) {
+              parsed.push({ ...posting, date: posting.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
                 sender: sms.address, channel: 'delivery' });
             } else {
               await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide, undefined, undefined, undefined, false, true);
             }
           }
-          noteInduction(sms.body, sms.address, sms.date, p && !reviewed && !heldPayment ? p : null);
+          noteInduction(sms.body, sms.address, sms.date, p && !reviewed && !heldPayment ? p : provenNote?.posted ?? null, provenNote);
         }
         if (parseYieldDue(deliveryYield, i + 1 < received.length)) {
           await yieldToUi();
@@ -2141,6 +2195,7 @@ export async function scanInbox(
         const reviewed = !supplementary && refusal?.kind === 'review';
         let handled = false;
         let learnedPush: ParsedSms | null = null;
+        let provenNote: ProvenNote | null = null;
         if (p && autoAuthorized && !reviewed) {
           parsed.push({
             ...p,
@@ -2153,6 +2208,14 @@ export async function scanInbox(
           handled = true;
         } else if (!p && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
           parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
+          if (notificationImportStats) notificationImportStats.autoParsed += 1;
+          handled = true;
+        } else if (!p && autoAuthorized && sender && !gulfNeighbourOwned &&
+          // The OS names a verified bank app's package: the source cannot be forged.
+          // A finance app counts only when its verified identity is a known institution.
+          (provenNote = await readProvenPosting(source, n.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized))?.posted) {
+          const posted = provenNote.posted!;
+          parsed.push({ ...posted, date: posted.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
         } else if (!p) {
@@ -2196,7 +2259,7 @@ export async function scanInbox(
         // vanish and leaving diagnostics at queued=0. Keep unrecognized rows in
         // the encrypted queue so parser fixes/diagnostics can retry them.
         if (handled) notificationIds.add(n.id);
-        noteInduction(source, sender, n.ts, p && autoAuthorized && !reviewed ? p : null);
+        noteInduction(source, sender, n.ts, p && autoAuthorized && !reviewed ? p : provenNote?.posted ?? null, provenNote);
         if (parseYieldDue(notificationYield, i + 1 < captured.length)) {
           await yieldToUi();
           resetParseYieldState(notificationYield);
@@ -2224,7 +2287,18 @@ export async function scanInbox(
     latestAndroidNotificationImportDiagnostics = { ...notificationImportStats };
   }
   // Advisory: a failed or retired pass only skips learning; capture is unchanged.
-  try { await inductionSession.finish(); } catch { /* evidence is advisory */ }
+  try {
+    const { resolved, contradicted } = await inductionSession.finish();
+    // A "Checking" row of this very pass is still in `parsed`: settle it here.
+    // The rest is the planner's, against the ledger.
+    for (const outcome of proofOutcomesOf(resolved, contradicted)) {
+      const index = parsed.findIndex((row) => row.smsTs === outcome.smsTs && row.kind === 'transaction' &&
+        String(row.amountFils) === outcome.amountMinor && row.currency === outcome.currency && isCheckingMarker(row.bestEffort));
+      if (index < 0) { proofOutcomes.push(outcome); continue; }
+      if (outcome.outcome === 'contradict') parsed.splice(index, 1);
+      else { const { bestEffort: _confirmed, ...row } = parsed[index]; parsed[index] = row; }
+    }
+  } catch { /* evidence is advisory */ }
   captureTrace('inbox:done', scannedCount, tracing ? Date.now() - traceStarted : 0, pagesRead);
   return {
     parsed,
@@ -2233,6 +2307,7 @@ export async function scanInbox(
     skippedKnownInboxReviewSourceKeys: [...skippedKnownInboxReviewSourceKeys],
     reviewSourceBindings,
     declined,
+    proofOutcomes,
     newestTs,
     inboxScannedCount,
     inboxHistoryComplete,

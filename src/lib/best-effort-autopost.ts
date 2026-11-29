@@ -1344,6 +1344,9 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
     return review('not-posted');
   }
   // A pack-language heading alone is Review evidence (alert-semantics.ts HEADING_DEBIT).
+  // A pack heading's side is the parser's own careful reading (withheld beside
+  // a payer into the account or an income noun): enough for a "Checking" add,
+  // which stays marked until proven, never for an unmarked one.
   if (event.issues.includes('booked-heading-only') && !settlement) return review('heading-only');
   if (typeof input.source !== 'string' || hasNonCompletedWording(input.source, latamScope(input), input.sender) ||
     isNotAutoPostableMoney(input.source)) {
@@ -1362,8 +1365,11 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (!continued && unverifiedMoneyClaim(input.source, judged, input.sender, input.exactTemplate === true)) return review('unverified-sender');
   // An unnamed family is allowed only with a balance proof; a statement,
   // balance or code message never is.
-  // A "Checking" add also needs the family named: an unnamed one could be a repayment.
-  if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown')) || OWN_CARD_PAYMENT.test(input.source)) {
+  // A "Checking" add also needs the family named, and a proven unnamed
+  // family is a debit only: an unnamed credit could be a card repayment
+  // received (on a card the arithmetic reads it as money in).
+  if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown' && proof.direction === 'debit')) ||
+    OWN_CARD_PAYMENT.test(input.source)) {
     return review('unsupported-family');
   }
   if (!(proof && event.family === 'unknown') && !directionMatchesFamily(judged)) return review('direction-unclear');

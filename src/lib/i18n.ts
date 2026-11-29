@@ -28,6 +28,18 @@ const S = {
     ar: 'تعذر حفظ هذا الإعداد. حاول مجدداً.',
   },
   autoAddedLooksRight: { en: 'Looks right', ar: 'صحيحة' },
+  // Added first, checked after (best-effort-autopost ADD_FIRST_CHECK_AFTER).
+  checkingMark: { en: 'Checking', ar: 'قيد التحقق' },
+  checkingExplain: {
+    en: 'Your bank sent this, but its message did not say the payment went through. Wafra counts it now and confirms it when the bank’s next message proves it. If the bank says it was declined, Wafra removes it and tells you.',
+    ar: 'أرسل بنكك هذه الرسالة، لكنها لم تذكر أن الدفع تم. يحتسبها وفرة الآن ويؤكدها عندما تثبتها رسالة البنك التالية. وإذا قال البنك إنها رُفضت، يحذفها وفرة ويخبرك.',
+  },
+  checkingRemovedTitle: { en: 'Removed by Wafra', ar: 'حذفها وفرة' },
+  checkingRemovedBody: {
+    en: '{title} ({amount}) was removed: your bank later said it did not go through.',
+    ar: 'حُذفت {title} ({amount}): قال بنكك لاحقًا إنها لم تتم.',
+  },
+  checkingRemovedDismiss: { en: 'OK', ar: 'حسنًا' },
   autoAddedUndo: { en: 'Undo — remove', ar: 'تراجع — احذفها' },
   autoAddedUndoConfirm: { en: 'Remove this auto-added entry?', ar: 'حذف هذه العملية المضافة تلقائيًا؟' },
   autoAddedUndoHint: {

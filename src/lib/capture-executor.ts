@@ -369,7 +369,7 @@ export const createCaptureExecutor = ({
     // itself yields cooperatively, its final promise can resolve in the same JS
     // turn as planning/reconciliation. Give pending input/render work one turn
     // before the synchronous money planner, matching the relay path below.
-    if (collected.parsed.length > 0 || collected.declined.length > 0) {
+    if (collected.parsed.length > 0 || collected.declined.length > 0 || (collected.proofOutcomes?.length ?? 0) > 0) {
       await yieldForegroundTurn();
     }
     if (routineStopped(collected.source)) {
@@ -392,6 +392,7 @@ export const createCaptureExecutor = ({
         deferInbox ? ledgerState.lastScanTs : collected.newestTs,
         new Date(),
         collected.declined,
+        collected.proofOutcomes ?? [],
       );
       planMs = Date.now() - planStarted;
       recordRuntimeOperation('capture-plan', planMs);

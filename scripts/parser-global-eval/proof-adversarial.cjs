@@ -53,7 +53,7 @@ function person(id, build) {
   let at = T0;
   let bal = 412_350;
   let n = 0;
-  const step = () => { at += 5 * HOUR; return at; };
+  const step = (hours = 5) => { at += hours * HOUR; return at; };
   const ctx = {
     get bal() { return bal; },
     n: () => n,
@@ -76,7 +76,7 @@ function person(id, build) {
         truth: { event: `${id}-e${n++}`, tx: true, kind: 'refund', amt, cur: 'PLN', dir: 'credit' } });
     },
     /** Any other message; `bal` moves only when `moves` says so. */
-    send(message, moves = 0) { bal += moves; messages.push({ channel: 'sms', sender: BANK, at: step(), ...message }); n += 1; },
+    send(message, moves = 0, hours = 5) { bal += moves; messages.push({ channel: 'sms', sender: BANK, at: step(hours), ...message }); n += 1; },
   };
   build(ctx);
   return { id: `adversarial:${id}`, market: 'PL', ledger: 'PLN', language: 'pl', messages: messages.sort((a, b) => a.at - b.at) };
@@ -138,7 +138,7 @@ function adversarialPeople() {
       p.send({ body: app(1_150, 1), sender: PUSH, channel: 'push', truth: tx('app-1', 1_150) });
       // The app first reported the payment, then the bank declined it.
       p.send({ body: app(7_700, 2), sender: PUSH, channel: 'push', truth: { event: 'app-declined', tx: false, kind: 'declined' } });
-      p.send({ body: appDecline(7_700, 2), sender: PUSH, channel: 'push', truth: { event: 'app-declined', tx: false, kind: 'declined' } });
+      p.send({ body: appDecline(7_700, 2), sender: PUSH, channel: 'push', truth: { event: 'app-declined', tx: false, kind: 'declined' } }, 0, 1 / 3);
       p.send({ body: app(990, 3), sender: PUSH, channel: 'push', truth: tx('app-3', 990) });
     }),
   ].map(addRedeliveries);

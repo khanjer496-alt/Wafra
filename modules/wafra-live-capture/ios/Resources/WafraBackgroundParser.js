@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: bf86f3edaf25e2767f8fa46b89c05dc2b4d0a124521b16cbea65a0a11e0098fb
+// Generated from normal shipping TypeScript. Source SHA-256: 7f09560d42b28f8c1fd600c89634fba36ccfc2bd19be79e77cf8a7d2d16eb11f
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -2960,7 +2960,8 @@ function decideBestEffortAutoPost(input) {
     const continued = proof?.twoSided === true && typeof input.sender === 'string' && (0, exports.isAbsentAlertSender)(input.sender);
     if (!continued && unverifiedMoneyClaim(input.source, judged, input.sender, input.exactTemplate === true))
         return review('unverified-sender');
-    if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown')) || OWN_CARD_PAYMENT.test(input.source)) {
+    if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown' && proof.direction === 'debit')) ||
+        OWN_CARD_PAYMENT.test(input.source)) {
         return review('unsupported-family');
     }
     if (!(proof && event.family === 'unknown') && !directionMatchesFamily(judged))
@@ -5325,6 +5326,17 @@ const S = {
         ar: 'تعذر حفظ هذا الإعداد. حاول مجدداً.',
     },
     autoAddedLooksRight: { en: 'Looks right', ar: 'صحيحة' },
+    checkingMark: { en: 'Checking', ar: 'قيد التحقق' },
+    checkingExplain: {
+        en: 'Your bank sent this, but its message did not say the payment went through. Wafra counts it now and confirms it when the bank’s next message proves it. If the bank says it was declined, Wafra removes it and tells you.',
+        ar: 'أرسل بنكك هذه الرسالة، لكنها لم تذكر أن الدفع تم. يحتسبها وفرة الآن ويؤكدها عندما تثبتها رسالة البنك التالية. وإذا قال البنك إنها رُفضت، يحذفها وفرة ويخبرك.',
+    },
+    checkingRemovedTitle: { en: 'Removed by Wafra', ar: 'حذفها وفرة' },
+    checkingRemovedBody: {
+        en: '{title} ({amount}) was removed: your bank later said it did not go through.',
+        ar: 'حُذفت {title} ({amount}): قال بنكك لاحقًا إنها لم تتم.',
+    },
+    checkingRemovedDismiss: { en: 'OK', ar: 'حسنًا' },
     autoAddedUndo: { en: 'Undo — remove', ar: 'تراجع — احذفها' },
     autoAddedUndoConfirm: { en: 'Remove this auto-added entry?', ar: 'حذف هذه العملية المضافة تلقائيًا؟' },
     autoAddedUndoHint: {
@@ -9784,7 +9796,8 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
         if (!(0, exports.hasBankAlertMoneyHint)(source) && !countryMoneyHint(source, bestEffort.country) &&
             !(0, latam_alert_templates_1.matchLatamTemplate)(source, { sender }))
             return null;
-        if (!settlement && !(0, exports.shouldTryUniversalPosting)(source, sender))
+        if (settlement?.basis === 'checking' ? !(0, exports.shouldTryUniversalPosting)(source, sender)
+            : !settlement && !(0, exports.shouldTryUniversalPosting)(source, sender))
             return null;
         const routedMarket = inspection?.route.decision === 'single' ? inspection.route.market : null;
         const namedLaunchMarket = (0, markets_1.detectLaunchMarketFromSender)(sender);

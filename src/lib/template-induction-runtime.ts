@@ -26,6 +26,7 @@ import {
   solveTemplateInduction,
   type InductionDigest,
   type InductionMessage,
+  type InductionParserReading,
   type InductionReading,
   type InductionResolved,
   type InductionSettlement,
@@ -41,12 +42,10 @@ import {
   type PrivateAlertFormatStore,
 } from '@/lib/private-alert-formats';
 import { dateOrderForCountry } from '@/lib/country';
-import type { InductionParserReading } from '@/lib/template-induction';
 import type { UniversalAlertReview } from '@/lib/alert-market-detection';
 import type { UniversalBankEvent } from '@/lib/universal-types';
 import type { ParsedSms } from '@/lib/sms-parser';
 import { ADD_FIRST_CHECK_AFTER, isUnverifiedAlertSender } from '@/lib/best-effort-autopost';
-import { hasDeclinedWording } from '@/lib/alert-semantics';
 import { extractUniversalDates } from '@/lib/universal-dates';
 import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
 
@@ -249,6 +248,8 @@ export function createTemplateInductionSession(options: TemplateInductionSession
     const keyed = await digest().catch(() => null);
     if (!keyed || !live()) return null;
     try {
+      // Messages noted before the digest was at hand join the view now.
+      if (!working && notes.length) working = observeInductionMessages(active!, notes, keyed, { currency }).store;
       const { results } = observeInductionMessages(working ?? active!, [message], keyed, { currency });
       return results[0]?.settlement ?? null;
     } catch { return null; }
@@ -560,7 +561,7 @@ export async function balanceProvenPosting(input: {
     const event = input.session.readForSettlement(input.source, input.sender, input.inspection ?? null, input.observedAt);
     const amount = event?.amount.evidence === 'explicit' ? event.amount.value : null;
     const declines = event && amount && /^-?[1-9]\d{0,15}$/u.test(amount.minorUnits) &&
-      (event.status === 'failed' || hasDeclinedWording(input.source))
+      (event.status === 'failed' || event.issues.includes('failed-not-posting'))
       ? { amountMinor: amount.minorUnits.replace(/^-/u, ''), currency: amount.currency } : null;
     const reading = settlementReading(event, input.ledgerCurrency);
     // Not a settlement candidate: its figures still keep the chain (which one
@@ -588,4 +589,26 @@ export async function balanceProvenPosting(input: {
       ? post(reading.amountMinor, reading.direction, reading.currency, { basis: 'checking' }) : null;
     return { parsed: checked, reading, settlement, settleable, checking: !!checked, declines };
   } catch { return none; }
+}
+
+/**
+ * What a capture pass tells the import planner about earlier rows
+ * (ScanResult.proofOutcomes): the row observed at `smsTs` with this money is
+ * now proven ('confirm': its "Checking" mark clears), or contradicted
+ * ('contradict': a decline of the same money from the same sender, or a
+ * later balance continuing from before it; the marked row is removed and the
+ * person told). Body-free.
+ */
+export interface ProofOutcome {
+  outcome: 'confirm' | 'contradict';
+  smsTs: number;
+  amountMinor: string;
+  currency: string;
+}
+
+export function proofOutcomesOf(resolved: readonly InductionResolved[], contradicted: readonly InductionResolved[]): ProofOutcome[] {
+  const out: ProofOutcome[] = [];
+  for (const row of resolved) out.push({ outcome: 'confirm', smsTs: row.at, amountMinor: row.amountMinor, currency: row.currency });
+  for (const row of contradicted) out.push({ outcome: 'contradict', smsTs: row.at, amountMinor: row.amountMinor, currency: row.currency });
+  return out;
 }
