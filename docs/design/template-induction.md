@@ -106,7 +106,12 @@ last stored message without keeping it.
   against that message with the sign the template always has. A gap, a first
   or older message, or a pass that read several messages of the account (whose
   stored head is then stale) stays in Review. It fails closed: no evidence, a
-  retired session or no key is Review. When a taught and an induced format
+  retired session or no key is Review. The template must be trusted at that
+  moment, the format's amount and direction must be the template's own proven
+  reading of this message, the account must have its own proof with that sign
+  (one layout on a bank account and on a card whose total rises: the card's
+  direction is unknown until its own balances prove it), and the figure that
+  closes must be the proven balance slot. When a taught and an induced format
   agree on a message, the posting carries the person's format id and the
   induced proof (so it fails closed too, and undoing it removes both).
 - A **taught** format keeps teach once's behaviour and is stopped only by a
