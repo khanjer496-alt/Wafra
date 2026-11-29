@@ -1108,7 +1108,7 @@ export default function SettingsScreen() {
           {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL && switchRow(
             t('messagePatternsSettingTitle'),
             t('messagePatternsSettingBody'),
-            state.shareMessagePatterns === true,
+            state.shareMessagePatterns !== false,
             (next) => {
               setShareMessagePatterns(next).catch(() => Alert.alert(t('messagePatternsSettingTitle'), t('messagePatternsSaveFailed')));
             },

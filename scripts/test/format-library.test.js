@@ -425,9 +425,12 @@ suites.push(Promise.all(suites).then(async () => {
     /noteFormatLibraryContradiction\(match\.templateId\)/.test(auto) && /noteFormatLibraryContradiction\(match\?\.templateId\)/.test(read('src/lib/local-message-record.ts')));
   const settings = read('src/app/settings.tsx');
   const sync = read('src/hooks/use-format-library.ts');
-  ok('sharing requires explicit opt-in and remains off in Private Mode', /messagePatternsSettingTitle/.test(settings) &&
-    /state\.shareMessagePatterns === true/.test(settings) &&
-    [store, sync].every((source) => /state\.shareMessagePatterns === true && state\.privateMode !== true/.test(source)));
+  ok('sharing is on by default, an explicit opt-out wins, and it stays off in Private Mode', /messagePatternsSettingTitle/.test(settings) &&
+    /state\.shareMessagePatterns !== false/.test(settings) &&
+    [store, sync].every((source) => /state\.shareMessagePatterns !== false && state\.privateMode !== true/.test(source)));
+  ok('an explicit opt-out of message pattern sharing survives an erase',
+    /state\.shareMessagePatterns === false \? \{ shareMessagePatterns: false \}/.test(store) &&
+    /authoritativeState\.current\.shareMessagePatterns === false \? \{ shareMessagePatterns: false \}/.test(store));
 }
 
 Promise.all(suites).then(() => {

@@ -373,8 +373,8 @@ refreshes.
   sent; Private Mode stops it too. Counts that could not be sent within a week
   are deleted from the phone, and they are never part of a backup.
 
-- **Optional Android message patterns (internal testing):** when you turn
-  this on in Settings, Wafra can share a sealed, empty bank-message layout
+- **Android message patterns:** on by default, and you can turn it off at
+  any time in Settings under "Share anonymous message patterns". Wafra can share a sealed, empty bank-message layout
   learned on your phone. It sends no raw message, amounts, names, merchants,
   or card or account numbers. Shared layouts carry a bank sender code,
   country, currency, and transaction direction. Pending layouts are deleted

@@ -1669,6 +1669,7 @@ function reduceState(state: AppState, action: Action): AppState {
       // Usage counts describe this phone's own capture; a restore keeps this phone's (restoreBackup passes them in).
       next.usageCounts = action.type === 'loadDemo' ? emptyUsageCountsStore() : normalizeUsageCountsStore(next.usageCounts);
       if (typeof next.shareUsageCounts !== 'boolean') delete next.shareUsageCounts;
+      if (typeof next.shareMessagePatterns !== 'boolean') delete next.shareMessagePatterns;
       // A restore keeps this phone's own (restoreBackup passes it in): its demotions must survive.
       next.formatLibrary = action.type === 'loadDemo' ? emptyFormatLibraryStore() : normalizeFormatLibraryStore(next.formatLibrary);
       if (typeof next.shareAlertFormatsV1 !== 'boolean') delete next.shareAlertFormatsV1;
@@ -2371,6 +2372,8 @@ function reduceState(state: AppState, action: Action): AppState {
         shareAlertFormatsV1: state.shareAlertFormatsV1,
         // An opt-out of anonymous usage counts survives an erase, like the other capture choices.
         ...(state.shareUsageCounts === false ? { shareUsageCounts: false } : {}),
+        // Message pattern sharing is on by default; an explicit opt-out survives an erase.
+        ...(state.shareMessagePatterns === false ? { shareMessagePatterns: false } : {}),
         accounts: [SEED_ACCOUNTS[2]],
       };
     case 'blockPersistence':
@@ -3118,7 +3121,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // while "Share anonymous message patterns" is on outside Private Mode.
   const formatLibrary = state.formatLibrary;
   const shareMessagePatterns = !!FORMAT_LIBRARY_URL && Platform.OS === 'android' &&
-    state.hydrated && state.shareMessagePatterns === true && state.privateMode !== true;
+    state.hydrated && state.shareMessagePatterns !== false && state.privateMode !== true;
   useEffect(() => {
     // A pass's own result is already the runtime's view; activation keeps it.
     if (!state.hydrated) invalidateFormatLibrary();
@@ -3423,7 +3426,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const next = dispatch({ type: 'setShareMessagePatterns', enabled });
     if (!(await persist(next).catch(() => false))) {
       // Fail closed: an opt-out that did not save still stops sending in this session.
-      if (enabled) dispatch({ type: 'setShareMessagePatterns', enabled: previous === true });
+      if (enabled) dispatch({ type: 'setShareMessagePatterns', enabled: previous !== false });
       throw new Error('Message pattern sharing preference could not be saved');
     }
   }, [dispatch, persist]);
@@ -4416,6 +4419,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         complimentaryIssuedAt: authoritativeState.current.complimentaryIssuedAt,
         trialStartTs: authoritativeState.current.trialStartTs,
         ...(authoritativeState.current.shareUsageCounts === false ? { shareUsageCounts: false } : {}),
+        ...(authoritativeState.current.shareMessagePatterns === false ? { shareMessagePatterns: false } : {}),
       },
     });
   }, [dispatch]);
