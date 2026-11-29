@@ -393,8 +393,8 @@ async function main() {
   }
   if (args.includes('--gate')) {
     const AUTOMATIC_FLOOR = {
-      'android-sms': { languages: 0.779, adversarial: 0.636, heldOut: 0.946 },
-      'ios-history': { languages: 0.639, adversarial: 0.376, heldOut: 0.789 },
+      'android-sms': { languages: 0.764, adversarial: 0.630, heldOut: 0.906 },
+      'ios-history': { languages: 0.639, adversarial: 0.370, heldOut: 0.741 },
     };
     const problems = [];
     for (const name of PATHS) for (const [group, g] of Object.entries(report.paths[name])) {

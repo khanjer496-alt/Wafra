@@ -886,13 +886,13 @@ for (const [label, market, text, family] of [
 }
 
 // Booked headings (feat/1.0.2-autoadd): the ledger noun a bank prints first,
-// closed in the same clause by the reader's own card or account, or (for a
-// direct debit or account booking) by its counterparty. Every one beside the
-// decline, future, request, code and advert twins that must never post, and
-// the senderless iPhone History path: a credit naming the reader's own
-// account in these languages ("sul conto ***3317") posts; one naming none waits.
+// closed in the same clause by the reader's own card or account. They are
+// Review evidence only: the draft is pre-filled, and nothing is auto-added
+// until the person teaches the format or its balance chain proves it. Every
+// one beside the decline, future, request, code and advert twins.
 {
   const { createLaunchAlertSession } = require('./build/launch-alert-parser.js');
+  const { inspectUniversalBankEvent } = require('./build/universal-parser.js');
   const markets = require('./build/markets.js');
   const country = require('./build/country.js');
   const OBSERVED = new Date(2026, 9, 12, 12, 0, 0).getTime();
@@ -920,19 +920,30 @@ for (const [label, market, text, family] of [
     ['NL', 'EUR', 'Triodos', 'Bijschrijving van € 640,00 op rekening ***4410 van GEMEENTE UTRECHT.', 'income', 64000],
     ['PL', 'PLN', 'Millennium', 'Uznanie rachunku ***7720 kwota 2 400,00 PLN od FIRMA XYZ.', 'income', 240000],
     ['GR', 'EUR', 'Attica', 'Πίστωση λογαριασμού ***3302 με 950,00 EUR από ΕΤΑΙΡΕΙΑ ΑΕ.', 'income', 95000],
-    // Senderless (iPhone History): own account named in the pack language.
-    ['IT', 'EUR', '', 'Accredito di 45,00 EUR sul conto ***3317 da MARCO ROSSI.', 'income', 4500],
-    ['DE', 'EUR', '', 'Geldeingang von 220,00 EUR auf Konto ***9031 von KLAUS WEBER.', 'income', 22000],
     // Direction: an initial in the payer's name and an income noun "paid into" an account are money in.
     ['US', 'USD', 'Venmo', 'Sam K. paid you $12.00', 'income', 1200],
     ['ZA', 'ZAR', 'Capitec', 'Capitec: Salary R9,100.00 paid into acc ...4410.', 'income', 910000],
     ['ZA', 'ZAR', 'Capitec', 'You paid R500.00 into acc ...1234 for JOHN', 'expense', 50000],
-    ['CA', 'CAD', 'RBC', 'RBC: Your payroll deposit of $1,875.00 was received in your chequing account ending 0912.', 'income', 187500],
+    ['ZA', 'ZAR', 'FNB', 'Wages R2,450.00 paid into acc ***2291', 'income', 245000],
+    // A transaction reference is not a code challenge.
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821 de 34,15 € en MERCADONA aceptada. Código de operación 12345678.', 'expense', 3415],
+    ['IT', 'EUR', 'Intesa', 'Pagamento di 27,80 EUR con carta *4821 presso ESSELUNGA il 10/10/2026. Codice operazione 123456.', 'expense', 2780],
+    ['US', 'USD', 'Chase', 'A $54.12 purchase was made at AMAZON on card ending 4821. Your available credit limit is $2,945.88.', 'expense', 5412],
   ]) {
     const parsed = capture(body, sender, cc, ledger);
-    ok(`${cc} booked heading posts with exact money and direction: ${body.slice(0, 48)}`,
-      parsed?.kind === 'transaction' && parsed.type === type && parsed.amountFils === minor && parsed.currency === ledger &&
-        !!parsed.bestEffort, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils, currency: parsed.currency }));
+    const event = inspectUniversalBankEvent(body, { sender, dateOrder: 'DMY' });
+    if (event.issues.includes('booked-heading-only')) {
+      // A pack-language heading is Review evidence only: the draft carries the
+      // exact money and the side, and nothing is added until a format is proven.
+      ok(`${cc} booked heading reaches Review pre-filled, never auto-added: ${body.slice(0, 48)}`,
+        parsed === null && event.amount.value?.minorUnits === String(minor) && event.amount.value?.currency === ledger &&
+          event.direction === (type === 'income' ? 'credit' : 'debit'),
+        JSON.stringify({ parsed: parsed && parsed.amountFils, amount: event.amount.value, direction: event.direction }));
+    } else {
+      ok(`${cc} completed alert posts with exact money and direction: ${body.slice(0, 48)}`,
+        parsed?.kind === 'transaction' && parsed.type === type && parsed.amountFils === minor && parsed.currency === ledger &&
+          !!parsed.bestEffort, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils, currency: parsed.currency }));
+    }
   }
   for (const [cc, ledger, sender, body] of [
     ['ES', 'EUR', 'Sabadell', 'Compra de 18,35 EUR en MERCADONA con tarjeta ****1187 denegada por saldo insuficiente.'],
@@ -983,7 +994,15 @@ for (const [label, market, text, family] of [
     ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN od JAN KOWALSKI.'],
     ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN z rachunku ***1234.'],
     ['DE', 'EUR', '', 'Geldeingang 100,00 EUR von Max Mustermann, Konto ***1234.'],
-    // Senderless credits that name no own account still wait in Review.
+    // The employer's side of payroll, and a verification code beside a booking.
+    ['US', 'USD', 'Gusto', 'Payroll deposit of $1,875.00 sent to 12 employees.'],
+    ['US', 'USD', 'Chase', 'Payroll deposit of $1,875.00 to JOHN SMITH completed.'],
+    ['ZA', 'ZAR', 'FNB', 'Wages R2,450.00 paid into acc ***2291 - Ref: Domestic worker Oct'],
+    ['ZA', 'ZAR', 'FNB', 'Salary R18,450.00 paid into acc ***2291 (THABO M.)'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 45,00 EUR bei AMAZON mit Karte ****1187. Ihre mobileTAN lautet 482913.'],
+    // Senderless credits wait in Review.
+    ['IT', 'EUR', '', 'Accredito di 45,00 EUR sul conto ***3317 da MARCO ROSSI.'],
+    ['DE', 'EUR', '', 'Geldeingang von 220,00 EUR auf Konto ***9031 von KLAUS WEBER.'],
     ['IT', 'EUR', '', 'Accredito di 45,00 EUR da MARCO ROSSI.'],
     ['NL', 'EUR', '', 'Bijschrijving van € 640,00 van GEMEENTE UTRECHT.'],
   ]) {

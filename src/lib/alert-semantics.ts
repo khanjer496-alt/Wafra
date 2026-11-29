@@ -29,6 +29,8 @@ export interface MarketAlertReview {
   eventEvidence: AlertEventEvidence;
   reasons: string[];
   draft: AlertDraft;
+  /** Posted only on a pack-language booked heading: Review evidence, never posting proof. */
+  headingOnly?: boolean;
 }
 
 export interface MarketAlertContext {
@@ -198,7 +200,7 @@ const HEADING_START = String.raw`(?<=(?:^|:)\s*)`;
 // A booking that was returned, refused, disputed, scheduled, still being
 // processed, or that asks for a code, a link or an instalment plan is not a
 // completed movement, whatever its heading.
-const NOT_SETTLED = String.raw`(?![^;\n]*(?:zur[üu]ckgebucht|r[üu]cklastschrift|widersproch|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|erwartet|terminiert|f[äa]llig|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|tan\s*:|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt|worden|klik|impay|rejet|rembours|contest|stornat|rimborsat|in\s+lavorazione|sospes|tr[áa]mite|c[óo]digo|codice|code|verifica|https?:|www\.|devuelt|plazos|cuotas|meses|zwr[óo]c|возвращ|отмен|pending|in\s+attesa|otp))`;
+const NOT_SETTLED = String.raw`(?![^;\n]*(?:zur[üu]ckgebucht|r[üu]cklastschrift|widersproch|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|erwartet|terminiert|f[äa]llig|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt|worden|klik|impay|rejet|rembours|contest|stornat|rimborsat|in\s+lavorazione|sospes|tr[áa]mite|c[óo]digo|codice|code|verifica|https?:|www\.|devuelt|plazos|cuotas|meses|zwr[óo]c|возвращ|отмен|pending|in\s+attesa|otp))`;
 // The reader as the destination ("an dich", "aan jou", "вам") is money in, never a debit heading.
 const NOT_TO_READER = String.raw`(?![^;\n]*(?:\s(?:an|aan|à|a)\s+(?:dich|dir|sie|ihnen|ihr\p{L}*|dein\p{L}*|jou|u|je|vous|toi|ti|te)(?![\p{L}\p{N}])|(?<![\p{L}])(?:вам|тебе)(?![\p{L}])|eingegangen|gutgeschrieben|bijgeschreven|ontvangen|à\s+votre\s+profit))`;
 // A payment someone RECEIVED or a refund is not a booked debit heading.
@@ -225,8 +227,6 @@ const READER_DEBIT_WORLD = String.raw`wys[łl]a[łl](?:e[śs]|a[śs])\s+przelew\
 const READER_CREDIT_WORLD = String.raw`(?:er\s+is\s+${NUM}|${NUM}${GAP}{0,20}?\sis)\s+bijgeschreven\s+op\s+(?:je|jouw|uw)\s+rekening|${HEADING_START}(?:voc[eê]\s+)?recebeu\s+(?:uma\s+transfer[eê]ncia\s+de\s+|um\s+pix\s+de\s+)?${NUM}(?!${GAP}{0,40}?\bde\s+voc[eê]\b)`;
 const WORLD_DEBIT = wordsOf(
   BOOKED_CARD_NOUN,
-  BOOKED_HEADING_DEBIT,
-  READER_DEBIT_WORLD,
   // English: contractions, a booked noun before the amount, "A $X transaction
   // was made", card "used for", and payee payments that end in a state word.
   String.raw`(?:you|we)(?:['’]ve|\s+have)?\s+(?:made|taken|charged|deducted)\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,3}?(?:payment|purchase|transaction|txn|withdrawal|transfer|fee|charge)${NOT_A_REQUEST}`,
@@ -337,8 +337,6 @@ const WORLD_DEBIT = wordsOf(
 const REFUND_WORDS_WORLD = String.raw`(?:zur[üu]ck)?erstatt\p{L}*|r[üu]ckerstattung|возврат\p{L}*|zwrot\p{L}*|επιστροφ\p{L}*|terugbetal\p{L}*`;
 const WORLD_CREDIT = wordsOf(
   REFUND_WORDS_WORLD,
-  BOOKED_HEADING_CREDIT,
-  READER_CREDIT_WORLD,
   String.raw`(?:deposit|credit)s?\s+(?:of\s+|for\s+)?${NUM}${GAP}{0,80}?\b(?:was|has\s+been|were|have\s+been|has)\s+(?:made|posted|completed|processed|credited)`,
   String.raw`you(?:['’]ve|\s+have)?\s+(?:just\s+)?(?:successfully\s+)?received\s+${NUM}`,
   String.raw`payment\s+received\s+(?:for|of)\s+${NUM}`,
@@ -444,8 +442,6 @@ const CJK_HELD = cjkOf(
 
 // ── Family: only a shape that already proved a completed movement names one ───
 const WORLD_PURCHASE = wordsOf(
-  // Every booked debit heading that is not cash; a transfer heading never reaches here.
-  BOOKED_HEADING_DEBIT,
   String.raw`paiement\s+par\s+carte\s*[*xX•]*\d{3,4}\s+d['’]un\s+montant\s+de\s+${NUM}${NOT_HELD}`,
   String.raw`(?:achat|paiement|cargo|consumo)\s+(?:de|por|d['’]un\s+montant\s+de)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`,
   String.raw`[dđ][aãạ]\s+thanh\s+to[aá]n\s+${NUM}|thanh\s+to[aá]n\s+th[aà]nh\s+c[oô]ng`,
@@ -481,7 +477,6 @@ const WORLD_PURCHASE = wordsOf(
   String.raw`(?:nouvelle\s+)?op[ée]ration\s*:?\s*-\s?${NUM}`,
 );
 const WORLD_CASH = wordsOf(
-  BOOKED_HEADING_CASH,
   String.raw`(?:retrait|retiro)\s+(?:de|por)\s+${NUM}${NOT_HELD}[^;\n]{1,120}?${CARD_TAIL}`,
   String.raw`${NUM}\s+(?:atm|cash)\s+withdrawal(?!\s+(?:request|limit|fee|available|up\s+to|allowed))`,
   String.raw`(?:atm|cash)\s+withdrawal\s+(?:of\s+)?${NUM}`,
@@ -506,13 +501,6 @@ const WORLD_REFUND = wordsOf(
 );
 // A person-to-person movement: a named counterparty directly beside the money.
 const WORLD_TRANSFER = wordsOf(
-  BOOKED_HEADING_CREDIT,
-  // A completed credit named by its income noun is an incoming transfer:
-  // "Your payroll deposit of $1,875.00 was received", "Gutschrift … Lohn",
-  // "Accredito … stipendio", "€ 1.980,00 bijgeschreven".
-  String.raw`(?:payroll|salary|wages?|direct)\s+deposit|salary\s+credit|gutschrift|accredito|bijgeschreven|stipendio|lohn|gehalt|n[óo]mina|wynagrodzeni\p{L}*`,
-  READER_CREDIT_WORLD,
-  String.raw`wys[łl]a[łl](?:e[śs]|a[śs])\s+przelew\p{L}*|(?![^;\n]*(?<!\p{L})(?:вам|тебе)(?!\p{L}))перевод[^;\n]{0,80}?(?<!\p{L})выполнен`,
   String.raw`${NUM}${GAP}{0,30}?\b(?:has|have|was|were)\s+(?:been\s+)?(?:successfully\s+)?transferred\s+(?:from|to)\s+your\b`,
   String.raw`(?:anda|kamu)\s+(?:telah\s+)?melakukan\s+transfer`,
   String.raw`received\s+${NUM}${GAP}{0,40}?\b(?:in|into)\s+your\s+(?:[\p{L}&.-]+\s+){0,3}?(?:a\/?c|ac|acct|account)`,
@@ -623,6 +611,29 @@ const WORLD_POSTED_ONLY = wordsOf(
   String.raw`(?:telah\s+)?berhasil|sukses|berjaya|exitos[oa]|com\s+sucesso|ba[sş]ar[ıi]yla|ba[sş]ar[ıi]l[ıi]`,
 );
 
+/**
+ * PACK-LANGUAGE BOOKED HEADINGS ARE REVIEW EVIDENCE, NOT POSTING PROOF.
+ * "Compra de 18,35 EUR … con tarjeta ****1187", "Betaling van € 14,25 …",
+ * "Uznanie rachunku ***7720 …", "Recebeu 15,00 EUR de …": the noun tells the
+ * likely side, but the same heading opens salary credits ("Pago nómina … en tu
+ * cuenta"), scheduled and returned bookings, code challenges, limits and
+ * instalment offers. A reading that is posted ONLY because of these headings
+ * carries `headingOnly`; the universal reader marks the event
+ * 'booked-heading-only' and no posting policy auto-adds it. It reaches Review
+ * pre-filled, and a format becomes automatic only through proof: the person
+ * teaching it once, the balance-chain induction, or a known sender grammar.
+ */
+const HEADING_DEBIT = wordsOf(BOOKED_HEADING_DEBIT, READER_DEBIT_WORLD);
+const HEADING_CREDIT = wordsOf(BOOKED_HEADING_CREDIT, READER_CREDIT_WORLD);
+const HEADING_CASH = wordsOf(BOOKED_HEADING_CASH);
+/**
+ * Words that keep a heading reading out of a confident direction: the clause
+ * also names a payer delivering into the reader's own account ("de JUAN PEREZ
+ * en tu cuenta", "van J. Jansen op je rekening", "от Ивана И. на карту"), or an
+ * income noun ("nómina", "salário", "оплата труда", "μισθοδοσία", "Lohn").
+ */
+const HEADING_FLIP = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:n[óo]mina|sal[áa]ri[oa]|salaire|stipendio|lohn|gehalt|wynagrodzeni\p{L}*|μισθοδοσ\p{L}*|μισθ[όο]ς|оплата\s+труда|зарплат\p{L}*|труда|payroll|salary|wages?|входящ\p{L}*|eingang|eingehend\p{L}*|bij:|creditad[oa]|zachisl\p{L}*|зачислен\p{L}*|πιστ[ώω]θηκε)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:de|da|van|von|od|от|από|by|from)\s+(?:[^\s.,;:]+\s+){1,4}?(?:en|na|sul|sur|op|auf|на|στον|into|to)\s+(?:(?:tu|su|sua|seu|tuo|votre|je|uw|ihr\p{L}*|your)\s+)?(?:cuenta|conta|conto|compte|rekening|konto|rachun\p{L}*|карт\p{L}*|сч[её]т\p{L}*|λογαριασμ\p{L}*|account|acc)(?![\p{L}\p{N}])`, 'iu');
+
 const WORLD_VOCAB: AlertVocabulary = {
   posted: anyOf(POSTED, WORLD_DEBIT, WORLD_CREDIT, CJK_DEBIT, CJK_CREDIT, WORLD_POSTED_ONLY),
   credit: anyOf(CREDIT, WORLD_CREDIT, CJK_CREDIT),
@@ -689,11 +700,17 @@ const BASE_VOCAB: AlertVocabulary = {
  */
 export const accountMovementDirection = (text: string, qualificationPrefix = ''): MoneyDirection | null => {
   // "Salary R18,450.00 paid into acc ...2291": the reader's income, named by
-  // its noun at the start of the clause, paid into a masked account. "Payroll
-  // … for 12 employees", "You paid salary …" and any debit word stay out.
-  if (/(?:^|[:.]\s*)(?:your\s+)?(?:salary|wages?|pension)\s+(?:[\p{L}]{1,3}\s?)?[$€£₹]?\s?\d[\d.,]*\s+(?:was\s+|has\s+been\s+)?paid\s+into\s+(?:your\s+)?(?:acc(?:oun)?t|acc|a\/?c)\.?\s*(?:no\.?\s*)?[*xX•.]{2,}\s?\d{2,6}\b/iu.test(text) &&
-    !/\b(?:debited|charged|deducted|withdrawn|you\s+(?:have\s+)?(?:paid|sent))\b/iu.test(text)) return 'credit';
-  const paidIntoOwnAccount = /\b(?:has\s+been|have\s+been|was|were)\s+paid\s+into\s+your\s+(?:[\p{L}-]+\s+){0,3}?(?:account|acct|a\/?c)\b/iu.exec(text);
+  // its noun at the start of the clause, paid into a masked account, with
+  // nothing after it but a balance. A payee in brackets, a reference ("Ref:
+  // Domestic worker"), "for 12 employees", "You paid salary …" and any debit
+  // word stay out: the reader may be the employer.
+  if (/(?:^|[:.]\s*)(?:your\s+)?(?:salary|wages?|pension)\s+(?:[\p{L}]{1,3}\s?)?[$€£₹]?\s?\d[\d.,]*\s+(?:was\s+|has\s+been\s+)?paid\s+into\s+(?:your\s+)?(?:acc(?:oun)?t|acc|a\/?c)\.?\s*(?:no\.?\s*)?[*xX•.]{2,}\s?\d{2,6}\b(?=\s*\.?\s*(?:$|(?:avail(?:able)?|avl|bal(?:ance)?)\b))/iu.test(text) &&
+    // The employer's side: paid FROM an account, FOR a named employee, from a business or payroll account.
+    !/\b(?:debited|charged|deducted|withdrawn|you\s+(?:have\s+)?(?:paid|sent)|from\s+(?:your\s+)?(?:\w+\s+)?(?:acc(?:oun)?t|acc|a\/?c)|for\s+(?:employee\s+)?[a-z]+(?:\s+[a-z]+)?\s*[.,]?\s*$|employees?|payroll|business)\b/iu.test(text)) return 'credit';
+  // "R500.00 paid into acc ...4410 by J SMITH": into an account that is not
+  // said to be yours, by someone. Whose account is not stated: no side.
+  if (/\bpaid\s+into\s+(?:acc(?:oun)?t|acc|acct|a\/?c)\b/iu.test(text)) return 'unknown';
+  const paidIntoOwnAccount = /\b(?:has\s+been|have\s+been|was|were)\s+paid\s+into\s+your\s+(?:[\p{L}-]+\s+){0,3}?(?:account|acct|acc|a\/?c)\b/iu.exec(text);
   const ownTransferDeposited = /\byour\s+interac\s+e[ -]?transfer\s+of\b(?:[^;!?\n]|\.(?=\d)){0,120}?\bto\s+(?:[^;!?\n]|\.(?=\d)){1,80}?\b(?:was|has\s+been)\s+deposited\b(?=\s*(?:[.,;!?]|$)|\s+(?:on|into|in|at|by|and)\b)/iu.exec(text);
   const paidToUnownedAccount = /\bpaid\b(?:[^;!?\n]|\.(?=\d)){0,60}?\b(?:to|into)\s+(?!your\b)(?:[\p{L}-]+\s+){0,3}?(?:account|acct|a\/?c)\b/iu.exec(text);
   if (!paidIntoOwnAccount && !ownTransferDeposited && !paidToUnownedAccount) return null;
@@ -859,6 +876,39 @@ const moneyDirection = (
   return credit ? 'credit' : 'debit';
 };
 
+/**
+ * The pack languages' words for a booking that did not complete or is not
+ * the reader's yet: returned or reversed ("zurückgebucht", "Rücklastschrift",
+ * "teruggeboekt", "gestorneerd", "stornato", "remboursé", "devuelta",
+ * "zwrócone", "возвращено"), refused or unpaid ("zurückgewiesen",
+ * "afgewezen", "impayé", "rejeté"), disputed, scheduled or due
+ * ("angekündigt", "terminiert", "fällig", "wordt afgeschreven"), still being
+ * processed ("in Bearbeitung", "in lavorazione", "en trámite", "wacht op"),
+ * or that asks for a code, a click or an instalment plan ("TAN:", "klik
+ * hier", "en 3 plazos"). Read on the whole message, merchant names
+ * included, because a status word after a payee is otherwise taken as part
+ * of the name.
+ */
+export const PACK_UNSETTLED_WORDING =
+  /(?<![\p{L}\p{N}])(?:zur[üu]ckgebucht|r[üu]cklastschrift\p{L}*|widerspro\p{L}*|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|terminiert|f[äa]llig\s+am|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|tan\s*:|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt\s+(?:afgeschreven|bijgeschreven|ge\p{L}*)|er\s+wordt|klik\s+hier|impay[ée]e?s?|rejet[ée]e?s?|rembours[ée]e?s?|contest[ée]e?s?|stornat[oa]|rimborsat[oa]|in\s+lavorazione|sospes[oa]|en\s+tr[áa]mite|devuelt[oa]s?|en\s+\d+\s+(?:plazos|cuotas|meses)|zwr[óo]con\p{L}*|возвращ\p{L}*|отмен\p{L}*|erwartet|geplatzt|mangels\s+deckung|eingeplant|bitte\s+best[äa]tigen|teruggedraaid|staat\s+klaar|in\s+afwachting|retourn[ée]e?s?|non\s+honor[ée]e?s?|[àa]\s+valider|respint[oa]|programmat[oa]|in\s+corso|da\s+confermare|retrocedid[oa]|cofni[ęe]t\p{L}*|wstrzyman\p{L}*|запланирован\p{L}*|επιστρ[άα]φηκε|fraccion\p{L}*|domani|demain|morgen|ma[ñn]ana|amanh[ãa]|jutro|αύριο|завтра|sar[àa]\s+\p{L}+|sera\s+\p{L}+|ser[áa]\s+\p{L}+|se\s+(?:efectuar|cargar|realizar|debitar|abonar)[áa]|nast[ąa]pi|zostanie|θα\s+\p{L}+|будет\s+\p{L}+|wird\s+\p{L}+|zal\s+\p{L}+|prossim\p{L}*|prochain\p{L}*|n[äa]chst\p{L}*|pr[óo]xim\p{L}*|plafond\p{L}*|(?:l[íi]mite|limit|limiet|όριο|лимит)\p{L}*[^.\n]{0,40}?(?:atteint|alcanzad\p{L}*|actualizad\p{L}*|modificad\p{L}*|alterad\p{L}*|atingid\p{L}*|erreicht|überschritten|geändert|bereikt|gewijzigd|osiągni\p{L}*|zmienion\p{L}*|раздел\p{L}*|превышен\p{L}*|изменен\p{L}*|ξεπεράστηκε|άλλαξε)|plazos?|cuotas|prestaç(?:ões|ão)|parcel\p{L}*|termijn\p{L}*|rat[ayę]|raten\p{L}*|en\s+\d+\s+fois|δόσ\p{L}*|рассрочк\p{L}*|rateizz\p{L}*|a\s+rate)(?![\p{L}\p{N}])/iu;
+
+/** The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*), at the start of a clause. */
+export const PACK_BOOKED_HEADING =
+  /(?:^|[:.;\n])\s*(?:compra|pago|cargo|adeudo|retirada|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld\p{L}*|geldopname|p[łl]atno[śs][ćc]|wyp[łl]ata|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие|addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|r[üu]cklastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie|χρ[έε]ωση|списание|ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico|virement|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie|wp[łl]yw|przelew|π[ίι]στωση|κατ[άα]θεση|зачисление|поступление|перевод|er\s+(?:is|wordt))(?![\p{L}\p{N}])(?=[^.;\n]{0,60}\d)/iu;
+/** A pack-language booked heading with a figure, beside wording that it did not complete (or asks for a code, a limit, an instalment plan). */
+export const hasPackUnsettledWording = (source: string): boolean =>
+  PACK_BOOKED_HEADING.test(source) && PACK_UNSETTLED_WORDING.test(source);
+
+/** A heading's side, withheld when the clause also reads as money in (HEADING_FLIP) or both sides match. */
+const headingDirection = (text: string, source: string): MoneyDirection => {
+  const debit = HEADING_DEBIT.test(text);
+  const credit = HEADING_CREDIT.test(text);
+  if (debit === credit) return 'unknown';
+  if (debit && (HEADING_FLIP.test(source) || WORLD_VOCAB.credit.test(text))) return 'unknown';
+  if (credit && WORLD_VOCAB.debit.test(text)) return 'unknown';
+  return debit ? 'debit' : 'credit';
+};
+
 export const inspectMarketAlert = (
   source: string,
   market: UniversalMarket,
@@ -878,13 +928,18 @@ export const inspectMarketAlert = (
   const semanticText = semanticClause(text, primarySpan);
   const semanticDraft = inspectAlertDraft(semanticText, draftContext);
   const classificationText = semanticText.replace(/\s+/gu, ' ');
-  const initialStatus = postingStatus(
+  const ordinaryStatus = postingStatus(
     classificationText,
     pack.postedTerms,
     pack.failedTerms,
     pack.futureTerms,
     vocab,
   );
+  // Only when nothing else stated the posting do the pack headings speak, and
+  // then only as Review evidence (see HEADING_DEBIT).
+  const headingOnly = vocab === WORLD_VOCAB && ordinaryStatus === 'unknown' &&
+    (HEADING_DEBIT.test(classificationText) || HEADING_CREDIT.test(classificationText));
+  const initialStatus: PostingStatus = headingOnly ? 'posted' : ordinaryStatus;
   const rail = findTerm(classificationText, pack.rails);
   const transfer = findTerm(classificationText, pack.transferTerms);
   const utility = findTerm(classificationText, pack.utilityTerms);
@@ -918,6 +973,10 @@ export const inspectMarketAlert = (
   );
 
   let family: AlertFamily = 'unknown';
+  // A heading-only reading names its family from the heading itself, for the Review draft.
+  const headingFamily: AlertFamily | null = !headingOnly ? null
+    : HEADING_CASH.test(classificationText) ? 'cash-withdrawal'
+      : HEADING_CREDIT.test(classificationText) ? 'transfer' : HEADING_DEBIT.test(classificationText) ? 'purchase' : null;
   if (vocab.authentication.test(classificationText)) family = 'authentication';
   else if (status === 'informational' && STATEMENT.test(classificationText)) family = 'statement';
   else if (status === 'informational' && BALANCE.test(classificationText)) family = 'balance';
@@ -933,6 +992,7 @@ export const inspectMarketAlert = (
   else if (status === 'posted' && (peerPaidYou(classificationText) ||
     (vocab === WORLD_VOCAB && PEER_PAID_YOU_WORLD.test(classificationText)))) family = 'transfer';
   else if (vocab.purchase.test(classificationText) || findTerm(classificationText, pack.purchaseTerms ?? [])) family = 'purchase';
+  if (family === 'unknown' && headingFamily) family = headingFamily;
 
   const reasons = [
     ...semanticDraft.reasons,
@@ -956,9 +1016,10 @@ export const inspectMarketAlert = (
     decision,
     status,
     family,
-    direction: status === 'posted'
-      ? moneyDirection(classificationText, pack.debitTerms, pack.creditTerms, vocab)
-      : 'none',
+    direction: status !== 'posted' ? 'none'
+      : headingOnly ? headingDirection(classificationText, source)
+        : moneyDirection(classificationText, pack.debitTerms, pack.creditTerms, vocab),
+    headingOnly: headingOnly && status === 'posted',
     rail,
     moneyRoles,
     primaryCandidateIndex,

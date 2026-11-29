@@ -6,6 +6,7 @@ import { nonPostingReason, STRUCTURAL_TITLES, type ParsedSms } from '@/lib/sms-p
 import { hasLinkCallToAction, hasClickLinkPrompt, hasMobileMoneyCallback, isLeadingNumericDiscountOffer, isUnqualifiedPeerTransferClaim, isUnqualifiedCardRepayment, isQualifiedCardRepaymentReceipt, isUnpostedCardBalanceClaim } from '@/lib/principal-posting-guards';
 import type { BestEffortMarker, CaptureInstrument } from '@/lib/types';
 import type { UniversalBankEvent, UniversalMoney } from '@/lib/universal-types';
+import { hasPackUnsettledWording } from '@/lib/alert-semantics';
 
 /**
  * BEST-EFFORT AUTOMATIC POSTING FOR UNPROVEN BANK-ALERT FORMATS.
@@ -58,6 +59,7 @@ export type BestEffortRefusal =
   | 'not-posted'
   | 'non-posting-wording'
   | 'unverified-sender'
+  | 'heading-only'
   | 'unsupported-family'
   | 'direction-unclear'
   | 'amount-unclear'
@@ -506,7 +508,7 @@ export const isRegisteredAlertSender = (sender: string | undefined): boolean => 
  * Islamic's official sample).
  */
 const OWN_INSTRUMENT_TAIL =
-  /(?:\b(?:a\/c|acc(?:oun)?t|acct|acc|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
+  /(?:\b(?:a\/c|acc(?:oun)?t|acct|card|ending|wallet(?:\s+(?:no\.?|number))?)\b|(?<!\p{L})(?:حساب|بطاق[ةه])(?:\s+رقم)?|(?<![\p{L}\p{N}])(?:konto|compte|cuenta|conta|conto|rekening|rachun\p{L}*|karte|carte|tarjeta|carta|cart[ãa]o|kaart|kart\p{L}*|κ[άα]ρτ\p{L}*|λογαριασμ\p{L}*|карт\p{L}*|сч[её]т\p{L}*)(?![\p{L}\p{N}]))\.?\s*(?:no\.?|number|#)?\s*:?\s*(?:ending\s+(?:in|with)\s+)?(?:(?:[*xX•·]{2,}[\d*xX•·]*-){1,3}[\d*xX•·]*\d{2,6}|(?:[A-Z]{2}\d{2}[A-Z]{0,4})?\d{0,6}[*xX•·…]+\s?-?\d{2,6}|\.{2,3}\s?\d{2,6}|\d{3,6})(?![\d#])/iu;
 // Kotak writes "AC X1234". The abbreviation is upper-case only: as a
 // case-insensitive word "ac" is an air conditioner, a "Ref AC 1234" label...
 // so it gets its own case-sensitive pattern with the same masked-figure tail.
@@ -713,8 +715,15 @@ export const isUnaccountedDebit = (
   return !(debitTails(source).some((tail) => tail.payee) || corroborated());
 };
 /** The universal reading's corroborating facts (isUnaccountedDebit). */
+// A payee read only after a short pack-language preposition ("à Camille",
+// "door ZIGGO", "do JAN KOWALSKI") is Review evidence: it does not stand in
+// for a sender the way a merchant does.
+const PAYEE_WORD_BEFORE = /(?:^|[^\p{L}\p{N}])(?:à|par|door|do)\s+$/u;
+const corroboratingMerchant = (source: string, event: UniversalBankEvent): boolean =>
+  event.merchant.evidence !== 'missing' &&
+  !event.merchant.spans.some((span) => PAYEE_WORD_BEFORE.test(source.slice(Math.max(0, span.start - 8), span.start)));
 export const eventCorroboratesDebit = (source: string, event: UniversalBankEvent): boolean =>
-  event.merchant.evidence !== 'missing' || event.transactionDate.evidence === 'explicit' ||
+  corroboratingMerchant(source, event) || event.transactionDate.evidence === 'explicit' ||
   event.balance.evidence === 'explicit' || event.creditLimit.evidence === 'explicit' ||
   // A second figure beside the principal ("Available to withdraw today AED
   // 4,500.00", "المتاحة للشراء: 9950 SAR"): a posting that still resolved one
@@ -820,28 +829,51 @@ const PROMO_AND_SHOP_WORDING: readonly RegExp[] = [
 const REFUND_AVAILABLE = /\brefund\b[^\n]{0,30}?\b(?:is|are)\s+(?:now\s+)?(?:available|ready)\b/iu;
 
 /**
- * The pack languages' words for a booking that did not complete or is not
- * the reader's yet: returned or reversed ("zurückgebucht", "Rücklastschrift",
- * "teruggeboekt", "gestorneerd", "stornato", "remboursé", "devuelta",
- * "zwrócone", "возвращено"), refused or unpaid ("zurückgewiesen",
- * "afgewezen", "impayé", "rejeté"), disputed, scheduled or due
- * ("angekündigt", "terminiert", "fällig", "wordt afgeschreven"), still being
- * processed ("in Bearbeitung", "in lavorazione", "en trámite", "wacht op"),
- * or that asks for a code, a click or an instalment plan ("TAN:", "klik
- * hier", "en 3 plazos"). Read on the whole message, merchant names
- * included, because a status word after a payee is otherwise taken as part
- * of the name.
+ * The refund scam in the pack languages: money "sent by mistake" ("por error",
+ * "irrtümlich", "per errore", "omyłkowy", "κατά λάθος") and a request to send
+ * it back, or a fee to "confirm receipt". English "credited to you in error,
+ * send it back" has its own arm (a mail footer "received this message in
+ * error" is not one). A bank never writes this; no sender, template or tail
+ * makes it postable.
  */
-const PACK_UNSETTLED_WORDING =
-  /(?<![\p{L}\p{N}])(?:zur[üu]ckgebucht|r[üu]cklastschrift\p{L}*|widerspro\p{L}*|nicht\s+eingel[öo]st|angek[üu]ndigt|zur[üu]ckgewiesen|terminiert|f[äa]llig\s+am|in\s+bearbeitung|wird\s+ausgef[üu]hrt|[üu]berschritten|tan\s*:|afgewezen|teruggeboekt|teruggestort|wacht\s+op|gestorneerd|wordt\s+(?:afgeschreven|bijgeschreven|ge\p{L}*)|er\s+wordt|klik\s+hier|impay[ée]e?s?|rejet[ée]e?s?|rembours[ée]e?s?|contest[ée]e?s?|stornat[oa]|rimborsat[oa]|in\s+lavorazione|sospes[oa]|en\s+tr[áa]mite|devuelt[oa]s?|en\s+\d+\s+(?:plazos|cuotas|meses)|zwr[óo]con\p{L}*|возвращ\p{L}*|отмен\p{L}*|(?:c[óo]digo|codice|kod|код|κωδικ\p{L}*)\s*:?\s*\d{4,8}|erwartet|geplatzt|mangels\s+deckung|eingeplant|bitte\s+best[äa]tigen|teruggedraaid|staat\s+klaar|in\s+afwachting|retourn[ée]e?s?|non\s+honor[ée]e?s?|[àa]\s+valider|respint[oa]|programmat[oa]|in\s+corso|da\s+confermare|retrocedid[oa]|cofni[ęe]t\p{L}*|wstrzyman\p{L}*|запланирован\p{L}*|επιστρ[άα]φηκε|fraccion\p{L}*)(?![\p{L}\p{N}])/iu;
+const MISTAKEN_CREDIT_LURE = {
+  test: (source: string): boolean => CONFIRM_RECEIPT_FEE.test(source) ||
+    (SENT_BY_MISTAKE.test(source) && SEND_IT_BACK.test(source)),
+};
+const SENT_BY_MISTAKE =
+  /(?<![\p{L}\p{N}])(?:por\s+error|por\s+equivocaci[óo]n|irrt[üu]mlich\p{L}*|versehentlich|per\s+errore|par\s+erreur|por\s+engano|per\s+ongeluk|omy[łl]k\p{L}*|κατ[άα]\s+λ[άα]θος|по\s+ошибке)(?![\p{L}\p{N}])/iu;
+const SEND_IT_BACK =
+  /(?<![\p{L}\p{N}])(?:devu[ée]lv\p{L}*|devolv\p{L}*|devolva|restitu\p{L}*|zur[üu]ck\p{L}*|odes[łl]a\p{L}*|zwr[óo][ćc]\p{L}*|επιστρ[έε]ψ\p{L}*|верн\p{L}*|renvoy\p{L}*|terug\p{L}*)(?![\p{L}\p{N}])/iu;
+const CONFIRM_RECEIPT_FEE = /\bconfirm\s+(?:the\s+)?receipt\b[^.\n]{0,60}?\b(?:fee|send(?:ing)?|pay(?:ing)?)\b/iu;
+/**
+ * A code challenge beside a movement in any language: "Ihre mobileTAN lautet
+ * 482913", "Tu clave de confirmación es 482913", "Código de autenticação
+ * 482913", "Je verificatiecode is 482913", "Hasło: 48291367". The figure is
+ * what makes it a challenge, not the word alone.
+ */
+const ALERT_CODE_CHALLENGE =
+  /(?<![\p{L}\p{N}])(?:(?:mobile|sms|push|photo|chip)?tan|clave(?:\s+(?:de\s+)?(?:confirmaci[óo]n|seguridad|verificaci[óo]n|acceso|din[áa]mica|sms|otp))?|c[óo]digo\s+(?:de\s+)?(?:confirma[cç][ãa]o|confirmaci[óo]n|seguridad|seguran[çc]a|verificaci[óo]n|verifica[çc][ãa]o|autentica[çc][ãa]o|autenticaci[óo]n|acceso|acesso|sms|otp)|verificatiecode|bevestigingscode|has[łl]o(?:\s+(?:sms|jednorazowe))?|kod\s+(?:weryfikacyjny|potwierdzaj\p{L}*|sms|jednorazowy)|codice\s+(?:di\s+)?(?:conferma|sicurezza|verifica|otp)|κωδικ[όο]ς?\s+(?:επιβεβαίωσης|ασφαλείας|μιας\s+χρήσης)|код\s+(?:подтвержд\p{L}*|из\s+смс|для\s+(?:входа|оплаты|подтвержд\p{L}*)))\s*(?::|lautet|ist|es|is|é|est|è|wynosi|είναι|-)?\s*\d{4,8}(?!\d|[.,]\d)/iu;
 
-/** The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*), at the start of a clause. */
-const PACK_BOOKED_HEADING =
-  /(?:^|[:.;\n])\s*(?:compra|pago|cargo|adeudo|retirada|levantamento|pagamento|acquisto|achat|paiement|retrait|bargeld\p{L}*|geldopname|p[łl]atno[śs][ćc]|wyp[łl]ata|αγορ[άα]|πληρωμ[ήη]|αν[άα]ληψη|покупка|оплата|снятие|addebito|pr[ée]l[èe]vement|kartenumsatz|umsatz|zahlung|kartenzahlung|abbuchung|belastung|lastschrift|r[üu]cklastschrift|betaling|pinbetaling|pasbetaling|afschrijving|incasso|obci[ąa][żz]enie|χρ[έε]ωση|списание|ingreso|abono|transferencia\s+recibida|transfer[êe]ncia\s+recebida|accredito|bonifico|virement|gutschrift|geldeingang|zahlungseingang|bijschrijving|uznanie|wp[łl]yw|przelew|π[ίι]στωση|κατ[άα]θεση|зачисление|поступление|перевод|er\s+(?:is|wordt))(?![\p{L}\p{N}])(?=[^.;\n]{0,60}\d)/iu;
+/**
+ * An instalment offer on a purchase ("Spread the cost: convert to 6 monthly
+ * instalments", "Pásala a plazos", "Divida em 6 prestações", "Betaal in 3
+ * termijnen", "Rozłóż na raty", "en 4 fois", "δόσεις", "рассрочка"): the
+ * amount may still be split or re-booked, so it waits in Review.
+ */
+const INSTALMENT_OFFER =
+  /\b(?:pay|split|spread|convert|turn|break)\b[^.\n]{0,40}?\binstal(?:l)?ments?\b|\binstal(?:l)?ment\s+plan\b|(?<![\p{L}\p{N}])(?:a\s+plazos|en\s+\d+\s+(?:plazos|cuotas|meses)|meses\s+sin\s+intereses|presta[çc](?:ões|ão|oes)|parcel(?:as|ado|e)\s+(?:sem|em)|termijnen|na\s+raty|rozł[óo]ż|en\s+\d+\s+fois|δόσεις|δόσεων|рассрочк\p{L}*|in\s+\d+\s+rate|a\s+rate\s+(?:mensili|senza))(?![\p{L}\p{N}])/iu;
+/**
+ * A limit notice with a figure: the limit reached, exceeded, changed or still
+ * available ("plafond 500,00 EUR atteint", "límite de 3.000,00 EUR
+ * actualizado", "daily limit of $5,000 reached", "تم تجاوز الحد اليومي").
+ */
+const LIMIT_NOTICE =
+  /\b(?:daily|monthly|spending|withdrawal|purchase|card|credit)\s+limit\b[^.\n]{0,40}?\b(?:reached|exceeded|changed|updated|increased|decreased)\b|\blimit\s+(?:of\s+)?\S{0,4}\s?\d[\d.,]*\s+(?:reached|exceeded)\b|(?<![\p{L}\p{N}])(?:plafond\p{L}*|l[íi]mite\s+(?:de\s+)?\S{0,4}\s?\d[\d.,]*\s*\S{0,4}\s+(?:actualizad|alcanzad|superad|modificad)\p{L}*|limiet\p{L}*|limit\s+(?:erreicht|überschritten|geändert)|الحد\s+(?:اليومي|الائتماني|المتاح|الشهري)|حد\s+(?:الشراء|السحب|الائتمان))(?![\p{L}\p{N}])/iu;
+
 const hardNonCompletedWording = (source: string, market?: string | null): boolean =>
   isUnpostedCardBalanceClaim(source) || nonPostingReason(source) !== null || NON_COMPLETED_WORDING.some((pattern) => pattern.test(source)) ||
   (!!market && LATAM_MARKETS.has(market) && LATAM_NON_COMPLETED_WORDING.some((pattern) => pattern.test(source))) ||
-  TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source)) || (PACK_BOOKED_HEADING.test(source) && PACK_UNSETTLED_WORDING.test(source));
+  TEMPORARY_HOLD.test(source) || (AUTHORISATION.test(source) && !COMPLETED.test(source)) || hasPackUnsettledWording(source) || MISTAKEN_CREDIT_LURE.test(source) || ALERT_CODE_CHALLENGE.test(source) || INSTALMENT_OFFER.test(source) || LIMIT_NOTICE.test(source);
 
 const softNonCompletedWording = (source: string, ownCompleted: boolean): boolean => {
   const masked = maskMerchantDescriptors(source);
@@ -1164,6 +1196,8 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (!event || event.version !== 1 || event.decision !== 'review' || event.status !== 'posted') {
     return review('not-posted');
   }
+  // A pack-language heading alone is Review evidence (alert-semantics.ts HEADING_DEBIT).
+  if (event.issues.includes('booked-heading-only')) return review('heading-only');
   if (typeof input.source !== 'string' || hasNonCompletedWording(input.source, latamScope(input), input.sender) ||
     isNotAutoPostableMoney(input.source)) {
     return review('non-posting-wording');

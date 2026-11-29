@@ -6,7 +6,7 @@
       "wrongMoney": 0
     },
     "AT": {
-      "auto": 1,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -16,7 +16,7 @@
       "wrongMoney": 0
     },
     "BE": {
-      "auto": 1,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -26,17 +26,17 @@
       "wrongMoney": 0
     },
     "BR": {
-      "auto": 6,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "CA": {
-      "auto": 6,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "DE": {
-      "auto": 10,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -46,12 +46,12 @@
       "wrongMoney": 0
     },
     "ES": {
-      "auto": 10,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "FR": {
-      "auto": 9,
+      "auto": 8,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -61,7 +61,7 @@
       "wrongMoney": 0
     },
     "GR": {
-      "auto": 4,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -76,7 +76,7 @@
       "wrongMoney": 0
     },
     "IT": {
-      "auto": 9,
+      "auto": 6,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -106,7 +106,7 @@
       "wrongMoney": 0
     },
     "KZ": {
-      "auto": 4,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -126,7 +126,7 @@
       "wrongMoney": 0
     },
     "NL": {
-      "auto": 8,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -146,12 +146,12 @@
       "wrongMoney": 0
     },
     "PL": {
-      "auto": 6,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "PT": {
-      "auto": 4,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -171,17 +171,17 @@
       "wrongMoney": 0
     },
     "TR": {
-      "auto": 6,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "US": {
-      "auto": 12,
+      "auto": 13,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "ZA": {
-      "auto": 1,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     }
@@ -193,7 +193,7 @@
       "wrongMoney": 0
     },
     "AT": {
-      "auto": 1,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -203,7 +203,7 @@
       "wrongMoney": 0
     },
     "BE": {
-      "auto": 1,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -213,17 +213,17 @@
       "wrongMoney": 0
     },
     "BR": {
-      "auto": 5,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "CA": {
-      "auto": 5,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "DE": {
-      "auto": 8,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -233,12 +233,12 @@
       "wrongMoney": 0
     },
     "ES": {
-      "auto": 8,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "FR": {
-      "auto": 6,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -248,7 +248,7 @@
       "wrongMoney": 0
     },
     "GR": {
-      "auto": 4,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -263,7 +263,7 @@
       "wrongMoney": 0
     },
     "IT": {
-      "auto": 8,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -293,7 +293,7 @@
       "wrongMoney": 0
     },
     "KZ": {
-      "auto": 3,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -313,7 +313,7 @@
       "wrongMoney": 0
     },
     "NL": {
-      "auto": 6,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -333,12 +333,12 @@
       "wrongMoney": 0
     },
     "PL": {
-      "auto": 5,
+      "auto": 1,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "PT": {
-      "auto": 4,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -358,7 +358,7 @@
       "wrongMoney": 0
     },
     "TR": {
-      "auto": 3,
+      "auto": 2,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -368,7 +368,7 @@
       "wrongMoney": 0
     },
     "ZA": {
-      "auto": 1,
+      "auto": 0,
       "falseAuto": 0,
       "wrongMoney": 0
     }
