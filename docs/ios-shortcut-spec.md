@@ -453,16 +453,47 @@ The trigger is "Any Card", so every Wallet card's taps reach Wafra, including
 cards whose bank also texts. The last section of this document says how a tap
 and its bank alert are paired.
 
+Seen on the iPhone 15 (iOS 27.0.1) with a build of the merged branch, on
+2026-12-05 (screenshots 10 to 19 in
+`docs/test-evidence/ios-one-switch-setup-2026-12-05/`):
+- With bank texts ready, the setup screen's "More ways to capture" says who
+  Apple Pay is for.
+- Apple Pay setup shows the one-switch steps. **Open Shortcuts** lands on
+  Apple's "Wafra Apple Pay v2" sheet with its Add Shortcut button. The phone
+  already had the Shortcut, so the sheet was cancelled.
+- Back in Wafra the check ran by itself, behind Apple's one-time "Allow
+  'Wafra Apple Pay v2' to run actions from 'Wafra'?", and came back to Wafra
+  by itself: the Shortcut was marked added and "Is Automation on?" appeared.
+- **Show me the switch** opened the Shortcut's own page; its trigger card
+  reads "When Any Card is tapped" and holds the Automation switch (and a
+  Notify switch, off). **Yes, it's on** returned to setup with "Apple Pay is
+  set up — waiting for your first purchase", and the hand-built automation
+  guide was not shown.
+- Tapping **Open Shortcuts** again, then coming back, asked about the switch
+  again; after the answer the screen read "Automation is on, confirmed by
+  you".
+- **Add it another way** opened the share sheet with the bundled "Wafra Apple
+  Pay v2" file (23 KB); picking Shortcuts showed the same Add Shortcut sheet.
+  Under the share sheet the screen already showed the new attempt
+  ("Installation has not been confirmed"), not the earlier ticks.
+- In Arabic the same screen reads right to left with nothing clipped
+  (screenshot 19).
+- One thing to know, seen twice: when Shortcuts was already showing another
+  page (its Automation list, or an open Shortcut), the link switched it to
+  the Gallery and no Add Shortcut sheet appeared. Tapping **Open Shortcuts**
+  once more, with Shortcuts now on the Gallery, showed the sheet. The same
+  can be expected of the bank-text link. "Add it another way" does not
+  depend on this.
+
 Not yet verified:
 - Wafra Apple Pay v2 has never been run by a real Apple Pay tap. If Wallet's
   in-Shortcut trigger did not pass the transaction as Shortcut Input, each tap
   would record a setup check and capture nothing. The same holds for a v1
   Shortcut whose Wallet trigger was added by hand on iOS 27; only the iOS 26
   personal automation has been seen capturing a real tap.
-- What a recipient sees: the trigger's label in English and Arabic (the
-  Arabic label in the copy is a translation, not read off an iPhone), whether
-  "Confirm Before Run" is off once Automation is on, and a first-time add.
-- The one-switch Apple Pay screen on a device.
+- What a first-time recipient sees after Add Shortcut: whether Automation
+  arrives off, and whether "Confirm Before Run" is off once it is on. The
+  Arabic trigger label in the copy is a translation, not read off an iPhone.
 
 Apple Pay setup with the v1 Shortcut now runs its permission check by itself
 when the owner comes back from adding the Shortcut, under the same rule as the
