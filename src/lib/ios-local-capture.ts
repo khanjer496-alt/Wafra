@@ -202,10 +202,22 @@ const isWalletPurchaseRow = (row: AppState['transactions'][number]): boolean =>
   (isApplePayWalletRow(row) || row.walletBound === true) && row.type === 'expense' &&
   Number.isFinite(row.ts);
 
+/** The planner's own window for a possible Apple Pay duplicate (import-plan.ts). */
+const WALLET_REPEAT_NEAR_MS = 10 * 60_000;
+
 /**
  * The closest Wallet purchase of the same amount this alert may describe: any
  * merchant within ten minutes, or a merchant that does not clearly differ
  * within three days (bank alerts can arrive late; a question is cheap).
+ *
+ * The three days are for an alert the Wallet row has not had yet. A row
+ * already bound to its bank text has that text: a later TEXT of the same
+ * amount at the same shop is the next purchase, and holding it back made a
+ * daily habit ask twice a day (the text, then the tap beside the waiting
+ * text). So beside a bound row a text is compared for ten minutes only. A
+ * bank-app notification keeps the three days there: the row may never have
+ * had its notification, banks re-post them hours later, and a bound row is
+ * outside the rules that recognise a re-post.
  */
 function nearestWalletRow(
   state: AppState,
@@ -217,7 +229,10 @@ function nearestWalletRow(
   for (const transaction of state.transactions ?? []) {
     if (!isWalletPurchaseRow(transaction) || transaction.amountFils !== row.amountFils) continue;
     const distance = Math.abs(transaction.ts! - row.smsTs!);
-    if (distance < bestDistance && mayBeSamePurchase(distance, transaction.title, row.merchant)) {
+    const same = transaction.walletBound === true && row.channel !== 'push'
+      ? distance <= WALLET_REPEAT_NEAR_MS
+      : mayBeSamePurchase(distance, transaction.title, row.merchant);
+    if (distance < bestDistance && same) {
       best = transaction;
       bestDistance = distance;
     }

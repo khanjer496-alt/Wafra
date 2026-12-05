@@ -15,6 +15,7 @@ const { parseIosApplePayRecord } = require(path.join(build, 'ios-apple-pay-recor
 const { buildImportPlan } = require(path.join(build, 'import-plan.js'));
 const { setActiveMarket, setLedgerCurrency } = require(path.join(build, 'markets.js'));
 const promotion = require(path.join(build, 'review-promotion.js'));
+const { applyHealPatch } = require(path.join(build, 'heal.js'));
 const health = load(path.join(root, 'src/lib/ios-capture-health.ts'));
 setActiveMarket('AE'); setLedgerCurrency('AED', 2);
 
@@ -155,7 +156,10 @@ function drainHarness({ initial, sms = [], wallet = [], plan: planner = buildImp
     importBatch: batch => {
       calls.push(['save', batch.transactions.length]);
       const added = batch.transactions.map((row, index) => ({ ...row, id: `sms-${current.transactions.length + index}` }));
-      current.transactions = [...added, ...current.transactions];
+      // Row updates (an SMS binding to its Wallet row) land like the store's.
+      const patches = new Map((batch.updates ?? []).map(update => [update.id, update]));
+      current.transactions = [...added, ...current.transactions.map(row =>
+        patches.has(row.id) ? applyHealPatch(row, patches.get(row.id)) : row)];
       return { durable: Promise.resolve(), ids: added.map(row => row.id) };
     },
     ensureDurable: async () => {},
@@ -171,8 +175,12 @@ function drainHarness({ initial, sms = [], wallet = [], plan: planner = buildImp
   const postLinkedApplePay = items => {
     calls.push(['post', items.map(item => item.id)]);
     const result = links.planLinkedApplePayPosts(current, items, Date.now(), nextId, { fallbackTitle: 'Card payment' });
-    if (result.postedIds.length > 0) {
-      current.transactions = [...result.transactions, ...current.transactions];
+    // As the store does: one write for the posted rows, the merged receipts
+    // and the tray that records both.
+    if (result.postedIds.length > 0 || result.mergedIds.length > 0) {
+      const receipts = new Map(result.receiptBindings.map(binding => [binding.id, binding.applePayReceiptKey]));
+      current.transactions = [...result.transactions, ...current.transactions.map(row =>
+        receipts.has(row.id) ? { ...row, applePayReceiptKey: receipts.get(row.id) } : row)];
       current.reviewTray = result.reviewTray;
       current.ledgerMoney = result.ledgerMoney;
     }
@@ -378,4 +386,165 @@ test('drain: a dry run that cannot settle asks for every candidate rather than p
   assert.equal(result.imported, 0);
   assert.equal(bank.state.transactions.length, 1);
   assert.equal(bank.state.reviewTray.pending.filter(item => item.attentionReason === 'possible-apple-pay-duplicate').length, 1);
+});
+
+// ── One purchase seen twice: the bank's text and the Apple Pay tap ───────────
+const sameCard = () => state({ applePayCardLinks: [{ cardOrPass: 'Apple Cash', accountId: 'adib-card', linkedAt: base }] });
+
+test('drain: the bank text and the tap for one purchase are one row and nothing waits in Review', async () => {
+  const tapAt = Date.now() - 20 * MIN;
+  const h = drainHarness({ initial: sameCard(), sms: [bankSms('1'.repeat(64), { smsTs: tapAt + 15_000 })],
+    wallet: [envelope(1, { at: tapAt })] });
+  const result = await h.coordinator.drain();
+  assert.equal(result.imported, 1, 'only the bank text is counted as added');
+  assert.equal(result.reviews, 0);
+  assert.equal(h.state.transactions.length, 1);
+  const [row] = h.state.transactions;
+  assert.equal(row.title, 'FIXTURE COFFEE DXB'); assert.equal(row.accountId, 'adib-card');
+  assert.match(row.applePayReceiptKey, /^apple_pay_review_source_[a-f0-9]{32}$/);
+  assert.equal(h.state.reviewTray.pending.length, 0);
+  assert.ok(h.state.reviewTray.tombstones.some(entry => entry.sourceKey === row.applePayReceiptKey && entry.outcome === 'duplicate'));
+  assert.deepEqual(h.queues(), { sms: [], wallet: [] }, 'both records are acknowledged behind the durable write');
+  // The same tap delivered again (an ACK lost after the write) changes nothing.
+  const again = drainHarness({ initial: h.state, wallet: [envelope(1, { at: tapAt })] });
+  const replay = await again.coordinator.drain();
+  assert.equal(replay.imported, 0); assert.equal(replay.reviews, 0);
+  assert.equal(again.state.transactions.length, 1);
+  assert.equal(again.state.reviewTray.pending.length, 0);
+  assert.deepEqual(again.queues().wallet, []);
+});
+
+test('drain: the tap first, then its bank text under another shop name, is still one row', async () => {
+  const tapAt = Date.now() - 20 * MIN;
+  const h = drainHarness({ initial: sameCard(), wallet: [envelope(1, { at: tapAt })] });
+  await h.coordinator.drain();
+  assert.equal(h.state.transactions.length, 1);
+  const smsId = '2'.repeat(64);
+  const bank = drainHarness({ initial: h.state, sms: [bankSms(smsId, { smsTs: tapAt + 30_000, merchant: 'POS 4417 FXTR CFE' })] });
+  const result = await bank.coordinator.drain();
+  assert.equal(result.imported, 0); assert.equal(result.reviews, 0);
+  assert.equal(bank.state.transactions.length, 1, 'no second row');
+  const [row] = bank.state.transactions;
+  assert.equal(row.title, 'Fixture Coffee', 'the name the person saw stays');
+  assert.equal(row.smsKey, 'h' + smsId); assert.equal(row.walletBound, true);
+  assert.equal(bank.state.reviewTray.pending.length, 0, 'nothing asks');
+  assert.deepEqual(bank.queues().sms, []);
+  // Read again later, the same text adds nothing.
+  const reread = drainHarness({ initial: bank.state, sms: [bankSms(smsId, { smsTs: tapAt + 30_000, merchant: 'POS 4417 FXTR CFE' })] });
+  assert.equal((await reread.coordinator.drain()).imported, 0);
+  assert.equal(reread.state.transactions.length, 1);
+});
+
+test('drain: two purchases of the same amount on one card, minutes apart, are two rows and never three', async () => {
+  const firstAt = Date.now() - 40 * MIN, secondAt = firstAt + 15 * MIN;
+  const h = drainHarness({ initial: sameCard(),
+    sms: [bankSms('3'.repeat(64), { smsTs: firstAt + 10_000 }), bankSms('4'.repeat(64), { smsTs: secondAt + 10_000 })],
+    wallet: [envelope(1, { at: firstAt }), envelope(2, { at: secondAt })] });
+  const result = await h.coordinator.drain();
+  assert.equal(result.imported, 2); assert.equal(result.reviews, 0);
+  assert.equal(h.state.transactions.length, 2);
+  assert.equal(new Set(h.state.transactions.map(row => row.applePayReceiptKey)).size, 2, 'each text took its own tap');
+  assert.equal(h.state.reviewTray.pending.length, 0);
+  assert.deepEqual(h.queues(), { sms: [], wallet: [] });
+});
+
+test('drain: a tap whose bank text is on the same card but five minutes away still asks', async () => {
+  const tapAt = Date.now() - 20 * MIN;
+  const h = drainHarness({ initial: sameCard(), sms: [bankSms('5'.repeat(64), { smsTs: tapAt - 5 * MIN })],
+    wallet: [envelope(1, { at: tapAt })] });
+  const result = await h.coordinator.drain();
+  assert.equal(result.imported, 1); assert.equal(result.reviews, 1);
+  assert.equal(h.state.transactions.length, 1);
+  assert.equal(h.state.transactions[0].applePayReceiptKey, undefined);
+  assert.equal(h.state.reviewTray.pending.length, 1);
+});
+
+test('drain: yesterday\'s tap already has its bank text, so today\'s same purchase asks nothing', async () => {
+  const DAY = 24 * 60 * MIN;
+  const iso = at => require(path.join(build, 'format.js')).toISODate(new Date(at));
+  const yesterday = Date.now() - DAY - 20 * MIN, today = Date.now() - 20 * MIN;
+  // Yesterday: the tap was read first, then its text bound to that row.
+  // The harness writes into the state it is given, so each branch gets a copy.
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const first = drainHarness({ initial: sameCard(), wallet: [envelope(1, { at: yesterday })] });
+  await first.coordinator.drain();
+  const afterTap = copy(first.state);
+  const bound = drainHarness({ initial: copy(afterTap),
+    sms: [bankSms('a'.repeat(64), { smsTs: yesterday + 20_000, date: iso(yesterday), merchant: 'FIXTURE COFFEE DXB' })] });
+  await bound.coordinator.drain();
+  assert.equal(bound.state.transactions.length, 1);
+  assert.equal(bound.state.transactions[0].walletBound, true);
+  const afterText = copy(bound.state);
+  // Today: same shop, same amount. The text posts, the tap takes it. No question.
+  const next = drainHarness({ initial: copy(afterText),
+    sms: [bankSms('b'.repeat(64), { smsTs: today + 15_000, date: iso(today), merchant: 'FIXTURE COFFEE DXB' })],
+    wallet: [envelope(2, { at: today })] });
+  const result = await next.coordinator.drain();
+  assert.equal(result.imported, 1, 'today\'s text is not held back by yesterday\'s row');
+  assert.equal(result.reviews, 0);
+  assert.equal(next.state.transactions.length, 2, 'two purchases, two rows');
+  assert.equal(next.state.reviewTray.pending.length, 0);
+  assert.match(next.state.transactions.find(row => row.smsKey === 'h' + 'b'.repeat(64)).applePayReceiptKey, /^apple_pay_review_source_/);
+  assert.deepEqual(next.queues(), { sms: [], wallet: [] });
+  // A text for the same shop and amount ten minutes or less after a bound row
+  // still asks: it may be that purchase's other alert.
+  const near = drainHarness({ initial: copy(afterText),
+    sms: [bankSms('c'.repeat(64), { smsTs: yesterday + 6 * MIN, date: iso(yesterday), merchant: 'FIXTURE COFFEE DXB' })] });
+  const asked = await near.coordinator.drain();
+  assert.equal(asked.imported, 0);
+  assert.equal(near.state.transactions.length, 1);
+  assert.equal(near.state.reviewTray.pending.filter(item => item.attentionReason === 'possible-apple-pay-duplicate').length, 1);
+  // A bank-app NOTIFICATION hours after a bound row still asks: the row has
+  // its text, not necessarily its notification, and banks re-post them.
+  const pushed = drainHarness({ initial: copy(afterText), sms: [bankSms('e'.repeat(64),
+    { smsTs: yesterday + 3 * 60 * MIN, date: iso(yesterday), merchant: 'FIXTURE COFFEE DXB', channel: 'push', sourceEventId: undefined })] });
+  const notified = await pushed.coordinator.drain();
+  assert.equal(notified.imported, 0);
+  assert.equal(pushed.state.transactions.length, 1, 'no second row');
+  assert.equal(pushed.state.reviewTray.pending.length, 1, 'it asks');
+  // An unbound Wallet row from yesterday is still waiting for its text: the
+  // same shop and amount within three days asks, as before.
+  const waiting = drainHarness({ initial: copy(afterTap),
+    sms: [bankSms('d'.repeat(64), { smsTs: today + 15_000, date: iso(today), merchant: 'FIXTURE COFFEE DXB' })] });
+  assert.equal((await waiting.coordinator.drain()).imported, 0);
+  assert.equal(waiting.state.reviewTray.pending.filter(item => item.attentionReason === 'possible-apple-pay-duplicate').length, 1);
+});
+
+test('drain: two bank texts naming different shops beside one tap both ask, and nothing is bound or posted', async () => {
+  const tapAt = Date.now() - 20 * MIN;
+  const h = drainHarness({ initial: sameCard(), wallet: [envelope(1, { at: tapAt })] });
+  await h.coordinator.drain();
+  const texts = drainHarness({ initial: h.state, sms: [
+    bankSms('e'.repeat(64), { smsTs: tapAt + 20_000, merchant: 'NOON.COM' }),
+    bankSms('f'.repeat(64), { smsTs: tapAt + 50_000, merchant: 'FIXTURE COFFEE DXB' })] });
+  const result = await texts.coordinator.drain();
+  assert.equal(result.imported, 0);
+  assert.equal(texts.state.transactions.length, 1, 'the tap\'s row is untouched');
+  assert.equal(texts.state.transactions[0].walletBound, undefined);
+  assert.equal(texts.state.reviewTray.pending.filter(item => item.attentionReason === 'possible-apple-pay-duplicate').length, 2);
+  assert.deepEqual(texts.queues().sms, []);
+});
+
+test('a tap merged into a bank-app notification keeps its mark when the bank text later rewrites that row', () => {
+  const item = capture(1);
+  const at = item.observedAt;
+  const pushRow = { id: 'push-row', source: 'sms', viaPush: true, smsKey: `s${at + 10_000}-2500`, ts: at + 10_000,
+    date: require(path.join(build, 'format.js')).toISODate(new Date(at)), amountFils: 2500, type: 'expense', title: 'FIXTURE COFFEE DXB',
+    category: 'dining', accountId: 'adib-card', captureInstrument: { last4: '4417', kind: 'credit', bankIdentity: 'adib' } };
+  const linked = sameCard();
+  const merged = links.planLinkedApplePayPosts({ ...linked, transactions: [pushRow] }, [item], Date.now(), nextId);
+  assert.deepEqual(merged.mergedIds, [item.id]);
+  const marked = { ...pushRow, applePayReceiptKey: merged.receiptBindings[0].applePayReceiptKey };
+  const text = { kind: 'transaction', type: 'expense', amountFils: 2500, currency: 'AED', merchant: 'FIXTURE COFFEE DXB',
+    categoryGuess: 'dining', date: pushRow.date, smsTs: at + 25_000, channel: 'inbox', bankHint: 'ADIB',
+    card: { kind: 'credit', last4: '4417' }, sourceEventId: '9'.repeat(64) };
+  const plan = buildImportPlan([text], { ...linked, transactions: [marked], reviewTray: merged.reviewTray }, 0, new Date(at + 5 * MIN));
+  assert.equal(plan.txCount, 0, 'the text is the notification\'s purchase, not a second row');
+  const update = plan.batch.updates.find(entry => entry.id === 'push-row');
+  assert.ok(update, 'the text rewrites the notification row');
+  const rewritten = applyHealPatch(marked, update);
+  assert.equal(rewritten.smsKey, 'h' + '9'.repeat(64));
+  assert.equal(rewritten.applePayReceiptKey, marked.applePayReceiptKey, 'the receipt stays on the row');
+  assert.deepEqual(links.planLinkedApplePayPosts({ ...linked, transactions: [rewritten], reviewTray: merged.reviewTray },
+    [capture(2, { at: at + 60_000 })], Date.now(), nextId).mergedIds, [], 'so a second tap still cannot take it');
 });
