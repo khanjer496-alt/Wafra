@@ -69,8 +69,12 @@ runs its check when you come back and then asks only "Is Automation on?". An
 iPhone that already has an Apple Pay automation (you confirmed one in Wafra,
 or an Apple Pay purchase has already reached Wafra) keeps v1 and that
 automation; do not add v2 beside it, or both run on every tap. Adding v2 again
-asks about the switch again, because a new copy arrives with it off. v2 has
-not yet been seen capturing a real purchase (`docs/ios-shortcut-spec.md`). The
+asks about the switch again, because a new copy arrives with it off. If
+Shortcuts opens on its Gallery without an Add Shortcut sheet (seen when
+Shortcuts already had another page open), come back and tap **Open
+Shortcuts** once more, or use **Add it another way**. The setup screens were
+walked on an iPhone 15; v2 has not yet been seen capturing a real purchase
+(`docs/ios-shortcut-spec.md`). The
 first captured purchase from each Wallet card goes to Review; confirming it on
 an account links that card (by Wallet's "Card or Pass" name, kept on the
 iPhone only) and its later purchases post on their own. Answering **Already
