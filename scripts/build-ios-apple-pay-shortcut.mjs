@@ -117,8 +117,53 @@ export function buildApplePayShortcut() {
   return graph;
 }
 
+export const IOS_APPLE_PAY_V2_SHORTCUT_NAME = 'Wafra Apple Pay v2';
+
+// iOS 27 keeps an automation inside the Shortcut that runs it (see the Capture
+// v4 notes in docs/ios-shortcut-spec.md). v2 is v1's actions, unchanged, plus
+// the Wallet trigger with empty parameters, which Shortcuts shows as "When Any
+// Card is tapped". Apple writes its own trigger UUID on the phone, so the UUID
+// is not part of the contract. This writes the source graph only. The signed
+// file the app bundles was authored on an iOS 27 iPhone on 2026-12-05 and
+// shared from there (docs/ios-shortcut-spec.md); Apple's record of it is
+// checked before every build (scripts/release/check-ios-one-switch-link.mjs).
+// It had not yet been run by a real Apple Pay tap when it was bundled.
+const createApplePayV2Shortcut = () => ({
+  ...createApplePayShortcut(),
+  WFWorkflowName: IOS_APPLE_PAY_V2_SHORTCUT_NAME,
+  WFWorkflowTriggers: [{
+    WFTriggerIdentifier: 'WFWalletTransactionTrigger',
+    WFTriggerSerializedParameters: {},
+    WFTriggerUUID: 'A99E0000-0000-4000-8000-000000002701',
+  }],
+});
+
+const withoutTriggerUuids = triggers => Array.isArray(triggers)
+  ? triggers.map((trigger) => { const { WFTriggerUUID: _uuid, ...rest } = trigger ?? {}; return rest; })
+  : triggers;
+
+/** v1's exact actions plus exactly one any-card Wallet trigger. */
+export function verifyApplePayV2ShortcutGraph(candidate) {
+  const fail = detail => { throw new Error(`artifact is not the exact Wafra Apple Pay v2 graph: ${detail}`); };
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) fail('root is not an object');
+  const expected = createApplePayV2Shortcut();
+  if (!isDeepStrictEqual(withoutTriggerUuids(candidate.WFWorkflowTriggers), withoutTriggerUuids(expected.WFWorkflowTriggers))) {
+    fail('the automation trigger changed');
+  }
+  const { WFWorkflowTriggers: _candidateTriggers, WFWorkflowName: candidateName, ...candidateRest } = candidate;
+  if (candidateName !== IOS_APPLE_PAY_V2_SHORTCUT_NAME) fail('name changed');
+  return verifyApplePayShortcutGraph({ ...candidateRest, WFWorkflowName: createApplePayShortcut().WFWorkflowName });
+}
+
+export function buildApplePayV2Shortcut() {
+  const graph = createApplePayV2Shortcut();
+  verifyApplePayV2ShortcutGraph(graph);
+  return graph;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const outputPath = resolve(process.argv[2] ?? 'WafraApplePay.json');
-  await writeFile(outputPath, `${JSON.stringify(buildApplePayShortcut(), null, 2)}\n`, 'utf8');
+  const v2 = process.argv.includes('--v2');
+  const outputPath = resolve(process.argv.slice(2).find(arg => arg !== '--v2') ?? (v2 ? 'WafraApplePayV2.json' : 'WafraApplePay.json'));
+  await writeFile(outputPath, `${JSON.stringify(v2 ? buildApplePayV2Shortcut() : buildApplePayShortcut(), null, 2)}\n`, 'utf8');
   console.log(outputPath);
 }

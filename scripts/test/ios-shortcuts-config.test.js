@@ -40,7 +40,7 @@ for (const file of ['src/lib/ios-history-setup.ts', 'src/lib/ios-paged-setup.ts'
   }
 }
 const resources = path.join(__dirname, '../../modules/wafra-live-capture/ios/Resources');
-for (const name of ['Wafra Capture v3', 'Wafra History v8', 'Wafra Apple Pay v1', 'Wafra Notifications v1']) {
+for (const name of ['Wafra Capture v3', 'Wafra Capture v4', 'Wafra History v8', 'Wafra Apple Pay v1', 'Wafra Apple Pay v2', 'Wafra Notifications v1']) {
   if (readFileSync(path.join(resources, `${name}.shortcut`)).byteLength === 0) {
     throw new Error(`the app must bundle ${name}.shortcut`);
   }

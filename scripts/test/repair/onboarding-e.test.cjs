@@ -312,7 +312,10 @@ test('each capture path records its answer before the stage it saves', () => {
   // iPhone: Shortcuts setup chooses the source, so launching it guesses nothing;
   // the answer is recorded from what setup saved when it returns.
   assert.doesNotMatch(body('beginCapture', 'const openStatementImport'), /recordCaptureChoice/);
-  assert.match(gate, /alertsAnswerForIosSetup\(optedOut, progress\?\.futureCaptureSource\)/);
+  // Saved setup with no recorded source is the Messages automation (the
+  // default source is never written), so a bank that texts is stored as 'sms'.
+  // Reading the absent field as "no source" used to overwrite that with 'unsure'.
+  assert.match(gate, /alertsAnswerForIosSetup\(optedOut, progress \? progress\.futureCaptureSource \?\? 'message' : undefined\)/);
   assert.match(body('openStatementImport', '// The iPhone checklist'), /recordCaptureChoice\('statements'\)/);
   assert.match(body('continueManually', 'const goBack'), /await setCaptureOptOut\(true\)[\s\S]*recordCaptureChoice\('manual'\);\s*setCompletionOutcome\('manual'\);\s*saveJourney\('complete'\)/);
   // The saved profile carries the latest answer, not a stale render's.
