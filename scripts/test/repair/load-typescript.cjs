@@ -81,6 +81,10 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === './ios-setup-availability' || name === '@/lib/ios-setup-availability') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ios-setup-availability.ts'));
       }
+      // Pure rules for "back from adding the Shortcut"; the screens pass their own clock.
+      if (name === '@/lib/ios-handover-return') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ios-handover-return.ts'));
+      }
       // Pure production policies used by capture and backup validation.
       if (name === '@/lib/alert-review-tray') return require('../build/alert-review-tray.js');
       if (name === '@/lib/capture-source-identity') return require('../build/capture-source-identity.js');
@@ -109,7 +113,7 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       // Setup videos are an opaque presentation child in route harnesses;
       // their optional native player/lifecycle has its own behavioral suite.
       if (name === '@/components/ios-setup-video-card') {
-        return { IosSetupVideoCard: () => null };
+        return { IosSetupVideoCard: () => null, IosCaptureGuide: () => null };
       }
       // Display labels execute from current source; accounting predicates stay real.
       if (name === '@/lib/transaction-presentation') {

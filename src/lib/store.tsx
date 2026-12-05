@@ -117,11 +117,16 @@ import {
   type ReviewPromotionFailure,
 } from '@/lib/review-promotion';
 import {
+  applePayAccountOfRecordedDuplicate,
   applePayCardOfReview,
+  applePayReceiptOfRecordedDuplicate,
+  currentApplePayCardLinks,
   forgetApplePayCardLink,
+  holdsApplePayReceipt,
   normalizeApplePayCardLinks,
   planLinkedApplePayPosts,
   rememberApplePayCardLink,
+  type ApplePayReceiptBinding,
   type LinkedApplePayOptions,
 } from '@/lib/apple-pay-card-links';
 import {
@@ -142,7 +147,7 @@ import {
 import { accountBalanceFils, isCapturedRow } from '@/lib/balances';
 import { applyBillEdit, type BillEdit } from '@/lib/money-places';
 import { mergeImportedCardDues } from '@/lib/cards';
-import { reconcileCaptureDuplicates } from '@/lib/dedupe';
+import { APPLE_PAY_REVIEW_SOURCE_KEY, reconcileCaptureDuplicates } from '@/lib/dedupe';
 import { reconcilePaymentFlows } from '@/lib/payment-flow';
 import {
   applyMaterializedImportBatch,
@@ -358,6 +363,34 @@ function mapTransactionsPreservingIdentity(
     const mapped = mapper(transaction);
     if (mapped !== transaction) changed = true;
     return mapped;
+  });
+  return changed ? next : transactions;
+}
+
+/**
+ * Mark each bank alert with the Apple Pay receipt it also stands for. One
+ * receipt per alert and only on a row that is still a plain bank alert: the
+ * first binding for a row wins, and a row that already holds a receipt (or
+ * is itself a Wallet row) keeps what it has. Returns the same array when
+ * nothing changes.
+ */
+function withApplePayReceipts(
+  transactions: Transaction[],
+  bindings: readonly ApplePayReceiptBinding[] | undefined,
+): Transaction[] {
+  const receipts = new Map<string, string>();
+  for (const binding of bindings ?? []) {
+    if (!receipts.has(binding.id) && APPLE_PAY_REVIEW_SOURCE_KEY.test(binding.applePayReceiptKey)) {
+      receipts.set(binding.id, binding.applePayReceiptKey);
+    }
+  }
+  if (receipts.size === 0) return transactions;
+  let changed = false;
+  const next = transactions.map((transaction) => {
+    const receipt = receipts.get(transaction.id);
+    if (!receipt || transaction.source !== 'sms' || holdsApplePayReceipt(transaction)) return transaction;
+    changed = true;
+    return { ...transaction, applePayReceiptKey: receipt };
   });
   return changed ? next : transactions;
 }
@@ -1118,6 +1151,13 @@ type Action =
       sourceKeyUpdates?: { id: string; smsKey: string; viaPush?: boolean; walletBound?: true }[];
       localCaptureQualifications?: LocalCaptureQualificationReceipt[];
       learnedNotificationPackage?: string;
+      /**
+       * "Already recorded" on a captured Apple Pay purchase remembers its
+       * Wallet card's account, and the bank alert it repeats takes its
+       * receipt (applePayAccountOfRecordedDuplicate).
+       */
+      applePayCardLinks?: ApplePayCardLink[];
+      receiptBindings?: ApplePayReceiptBinding[];
     }
   | {
       type: 'promoteReviewAlert';
@@ -1130,11 +1170,17 @@ type Action =
       applePayCardLinks?: ApplePayCardLink[];
     }
   | {
-      /** Linked-card Apple Pay purchases posted without Review (apple-pay-card-links.ts). */
+      /**
+       * Linked-card Apple Pay purchases settled without Review
+       * (apple-pay-card-links.ts): `transactions` are posted; each receipt in
+       * `receiptBindings` was already in the ledger as its bank alert, which
+       * now remembers it. Either list may be empty, never both.
+       */
       type: 'postLinkedApplePay';
       transactions: Transaction[];
       reviewTray: AppState['reviewTray'];
       ledgerMoney: NonNullable<AppState['ledgerMoney']>;
+      receiptBindings?: ApplePayReceiptBinding[];
     }
   | { type: 'setApplePayCardLinks'; links: ApplePayCardLink[] }
   | { type: 'setOnboarded' }
@@ -1737,19 +1783,23 @@ function reduceState(state: AppState, action: Action): AppState {
         /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(action.learnedNotificationPackage)
         ? [...new Set([...state.trustedNotificationPackages, action.learnedNotificationPackage])].slice(-64)
         : state.trustedNotificationPackages;
+      const identified = action.sourceKeyUpdates?.length ? state.transactions.map((transaction) => {
+        const update = sourceKeyUpdates.get(transaction.id);
+        return update ? {
+          ...transaction,
+          smsKey: update.smsKey,
+          ...(update.viaPush !== undefined ? { viaPush: update.viaPush } : {}),
+          ...(update.walletBound === true ? { walletBound: true as const } : {}),
+        } : transaction;
+      }) : state.transactions;
+      const receipted = action.receiptBindings?.length
+        ? withApplePayReceipts(identified, action.receiptBindings) : identified;
       return {
         ...state,
         reviewTray: action.reviewTray,
         trustedNotificationPackages: learned,
-        ...(action.sourceKeyUpdates?.length ? { transactions: state.transactions.map((transaction) => {
-          const update = sourceKeyUpdates.get(transaction.id);
-          return update ? {
-            ...transaction,
-            smsKey: update.smsKey,
-            ...(update.viaPush !== undefined ? { viaPush: update.viaPush } : {}),
-            ...(update.walletBound === true ? { walletBound: true as const } : {}),
-          } : transaction;
-        }) } : {}),
+        ...(action.applePayCardLinks ? { applePayCardLinks: normalizeApplePayCardLinks(action.applePayCardLinks) } : {}),
+        ...(receipted !== state.transactions ? { transactions: receipted } : {}),
         ...(action.localCaptureQualifications
           ? { localCaptureQualifications: action.localCaptureQualifications }
           : {}),
@@ -1761,8 +1811,20 @@ function reduceState(state: AppState, action: Action): AppState {
       return state.iosCaptureWarning?.nativeWarningId === action.expectedWarningId
         ? { ...state, iosCaptureWarning: null }
         : state;
-    case 'postLinkedApplePay':
-      if (action.transactions.length === 0) return state;
+    case 'postLinkedApplePay': {
+      const existing = withApplePayReceipts(state.transactions, action.receiptBindings);
+      // The tray in this action already records each merged tap as counted.
+      // That is only true if its bank alert took the receipt in this same
+      // write; otherwise refuse the whole action and let every tap ask.
+      for (const binding of action.receiptBindings ?? []) {
+        if (!existing.some((row) => row.id === binding.id && row.applePayReceiptKey === binding.applePayReceiptKey)) {
+          throw new Error('Apple Pay receipt was not recorded on its bank alert');
+        }
+      }
+      // A tap whose receipt is already on its row (a restored ledger) changes
+      // only the tray, which must still be written.
+      if (action.transactions.length === 0 && existing === state.transactions &&
+        action.reviewTray === state.reviewTray) return state;
       assertImportBatchMoney(state, {
         importMoney: action.ledgerMoney, transactions: action.transactions,
         newAccounts: [], newDues: [], newBills: [], snapshots: {}, updates: [],
@@ -1771,8 +1833,9 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         ledgerMoney: action.ledgerMoney,
         reviewTray: action.reviewTray,
-        transactions: sortTxs([...action.transactions, ...state.transactions]),
+        transactions: action.transactions.length === 0 ? existing : sortTxs([...action.transactions, ...existing]),
       };
+    }
     case 'setApplePayCardLinks':
       return { ...state, applePayCardLinks: normalizeApplePayCardLinks(action.links) };
     case 'promoteReviewAlert':
@@ -2305,12 +2368,25 @@ interface StoreValue {
     sourceBindings?: readonly ReviewSourceBinding[],
     mode?: ReviewAdmissionMode,
   ) => ReviewStageReceipt & { qualificationIds: string[] };
-  dismissReviewAlert: (id: string, outcome: ReviewResolutionOutcome) => Promise<void>;
+  /**
+   * `recordedOnAccountId`: only with 'duplicate' on a captured Apple Pay
+   * purchase, the account the person had chosen for it. When the ledger holds
+   * the bank's alert for that purchase on the same account, the Wallet card
+   * is remembered there, so its later purchases settle on their own.
+   */
+  dismissReviewAlert: (
+    id: string,
+    outcome: ReviewResolutionOutcome,
+    options?: { recordedOnAccountId?: string },
+  ) => Promise<void>;
   promoteReviewAlert: (input: PromoteReviewAlertInput) => Promise<'added' | 'duplicate'>;
   /**
    * iPhone Apple Pay: post the captured reviews whose Wallet card is linked
    * to an account, planned against the authoritative ledger in this same
-   * synchronous turn. Everything not in `posted` belongs in Review as before.
+   * synchronous turn. A purchase the bank's own alert already recorded is
+   * resolved as counted in the same write and is not in `posted`: staging it
+   * finds that decision and adds nothing. Everything else not in `posted`
+   * belongs in Review as before.
    * Await `durable` before acknowledging the native receipts.
    */
   postLinkedApplePay: (
@@ -3395,12 +3471,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const dismissReviewAlert = useCallback(async (
     id: string,
     outcome: ReviewResolutionOutcome,
+    options?: { recordedOnAccountId?: string },
   ): Promise<void> => {
     // "Already recorded" on a possible Apple Pay duplicate also binds the bank
     // alert's identity to its Wallet row, in the same durable write, so a
     // rescan after the tray record expires still finds it. Identity only.
     const binding = outcome === 'duplicate'
       ? walletDuplicateBinding(authoritativeState.current, id)
+      : null;
+    // The same answer on the Apple Pay capture itself, with the bank's alert
+    // on the chosen account, teaches which account that Wallet card pays from.
+    const learned = outcome === 'duplicate' && typeof options?.recordedOnAccountId === 'string'
+      ? applePayAccountOfRecordedDuplicate(authoritativeState.current, id, options.recordedOnAccountId)
+      : null;
+    // Whichever account was chosen, the one alert this answer can be about
+    // takes the receipt, so no later tap is folded into it.
+    const receipt = outcome === 'duplicate' && typeof options?.recordedOnAccountId === 'string'
+      ? applePayReceiptOfRecordedDuplicate(authoritativeState.current, id)
       : null;
     const reviewTray = resolveAlertReviewItem(
       authoritativeState.current.reviewTray,
@@ -3412,6 +3499,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       type: 'setReviewTray',
       reviewTray,
       ...(binding ? { sourceKeyUpdates: [binding] } : {}),
+      ...(learned ? { applePayCardLinks: rememberApplePayCardLink(
+        currentApplePayCardLinks(authoritativeState.current), learned.cardOrPass, learned.accountId, Date.now()) } : {}),
+      ...(receipt ? { receiptBindings: [receipt] } : {}),
     });
     if (!await persist(next)) throw new Error('Encrypted review dismissal write failed');
   }, [dispatch, persist]);
@@ -3464,7 +3554,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ledgerMoney: plan.ledgerMoney,
           learnedNotificationPackage: plan.learnedNotificationPackage,
           ...(walletCard ? { applePayCardLinks: rememberApplePayCardLink(
-            authoritativeState.current.applePayCardLinks, walletCard, plan.transaction.accountId, Date.now()) } : {}),
+            currentApplePayCardLinks(authoritativeState.current), walletCard, plan.transaction.accountId, Date.now()) } : {}),
         });
     if (!await persist(next)) throw new Error('Encrypted review promotion write failed');
     return plan.outcome;
@@ -3485,7 +3575,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return { posted: [], durable: ensureDurable() };
     }
-    if (plan.postedIds.length === 0 || !plan.ledgerMoney) return { posted: [], durable: ensureDurable() };
+    if ((plan.postedIds.length === 0 && plan.mergedIds.length === 0) || !plan.ledgerMoney) {
+      return { posted: [], durable: ensureDurable() };
+    }
     let next: AppState;
     try {
       next = dispatch({
@@ -3493,6 +3585,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         transactions: plan.transactions,
         reviewTray: plan.reviewTray,
         ledgerMoney: plan.ledgerMoney,
+        ...(plan.receiptBindings.length ? { receiptBindings: plan.receiptBindings } : {}),
       });
     } catch {
       return { posted: [], durable: ensureDurable() };

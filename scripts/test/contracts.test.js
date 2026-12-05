@@ -2146,6 +2146,25 @@ ok('the spoken label matches the visible repayment exception and direction',
   ok('the declared background mode matches how the app actually wakes',
     modes.includes('remote-notification') && /registerTaskAsync/.test(src),
     'the relay wake is a remote-notification task; that is the mode it needs');
+
+  // `audio` is the mode iOS ties Picture in Picture to. It may be declared
+  // only for the setup guide that floats over Shortcuts, and that guide floats
+  // only in a binary that declares it (WafraLiveCaptureModule reads the
+  // declaration back natively). It is not declared today: the guide has not
+  // been seen floating on a device, and a mode for a feature a reviewer cannot
+  // reach is the 2.5.4 version of the rejection above. Declare it here, in
+  // infoPlist, where this test can see it; a plugin option would hide it.
+  const floatingGuide = fs.readFileSync(
+    path.join(__dirname, '../../src/components/ios-floating-guide-player.tsx'), 'utf8');
+  const captureBridge = fs.readFileSync(
+    path.join(__dirname, '../../modules/wafra-live-capture/ios/WafraLiveCaptureModule.swift'), 'utf8');
+  ok('`audio` is declared only for the floating setup guide, which reads the declaration back natively',
+    !modes.includes('audio') ||
+      (/allowsPictureInPicture/.test(floatingGuide) && /Constant\("floatingGuideSupported"\)/.test(captureBridge)));
+  ok('no plugin option adds a background mode this test cannot see',
+    !(app.expo?.plugins ?? []).some((entry) => Array.isArray(entry) && entry[0] === 'expo-video' &&
+      (entry[1]?.supportsPictureInPicture === true || entry[1]?.supportsBackgroundPlayback === true)),
+    'declare `audio` in ios.infoPlist.UIBackgroundModes instead');
 }
 
 /* ── the one line without which neither platform can be built ───────────────

@@ -1,6 +1,19 @@
 import { Linking, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
-import { iosSupportsApplePayAutomation, iosSupportsLiveCapture } from './ios-setup-availability';
+import {
+  IOS_ONE_SWITCH_CAPTURE_SHORTCUT_LINK,
+  IOS_ONE_SWITCH_CAPTURE_SHORTCUT_NAME,
+  IOS_ONE_SWITCH_LINK_FIRST,
+  iosOneSwitchCaptureAvailable,
+  iosOpenShortcutUrl,
+  iosSavedMessageAutomationConfirmed,
+  iosShortcutsCarryAutomations,
+  iosSupportsApplePayAutomation,
+  iosSupportsLiveCapture,
+  markIosOneSwitchInstalled,
+  readIosOneSwitchInstalled,
+  resolveIosOneSwitchCapture,
+} from './ios-setup-availability';
 
 import type {
   WafraLiveCaptureNativeModule,
@@ -80,8 +93,33 @@ export interface IosSetupModel {
   applePaySupported?: boolean;
   shortcutName?: string;
   shortcutVersion?: 3;
+  /**
+   * iOS 27: the bundled Shortcut carries its own Message automation, so setup
+   * is "add it, turn its Automation switch on" instead of a hand-built
+   * personal automation. Absent or false keeps the iOS 17-26 walkthrough.
+   */
+  oneSwitch?: boolean;
+  /**
+   * One-switch only: this iPhone has been handed that Shortcut. Until then
+   * setup starts at "add", whatever an older Shortcut's saved progress says.
+   */
+  oneSwitchInstalled?: boolean;
+  /**
+   * One-switch only: the Shortcut is being handed over as the bundled file
+   * through the share sheet (the owner asked for it, or Apple's link could not
+   * be opened), so "pick Shortcuts" is one of the steps to show.
+   */
+  oneSwitchFromFile?: boolean;
   bundledHistorySupported?: boolean;
   bundledApplePaySupported?: boolean;
+  /**
+   * Apple Pay setup on this iPhone can use the one-switch Shortcut (iOS 27 and
+   * a binary that bundles it). The recorded "build the automation by hand"
+   * guide is then not shown beside Apple Pay setup: it describes steps a
+   * one-switch iPhone never takes. Which route a given iPhone gets is decided
+   * on the Apple Pay screen (resolveIosApplePayOneSwitch).
+   */
+  applePayOneSwitchCapable?: boolean;
   /** Raw native Message proof. Only compared with setup attempts, never shown as capture proof. */
   setupProofVersion?: number | null;
   setupProofAt?: number | null;
@@ -95,6 +133,8 @@ export type IosSetupIntent =
   | { type: 'load' }
   | { type: 'refresh-status' }
   | { type: 'install-shortcut' }
+  /** One-switch: use the bundled file and the share sheet from now on, not Apple's link. */
+  | { type: 'prefer-shortcut-file' }
   | { type: 'shortcut-added' }
   | { type: 'check-shortcut' }
   | { type: 'open-automation'; existing?: boolean }
@@ -116,8 +156,16 @@ interface IosSetupDependencies {
   isSupported(): boolean;
   getNativeModule(): Pick<
     WafraLiveCaptureNativeModule,
-    'getCaptureStatus' | 'setCaptureEnabled' | 'notificationCaptureSupported' | 'applePayCaptureSupported' | 'getMessageShortcutURL' | 'getHistoryShortcutURL' | 'getApplePayShortcutURL'
+    'getCaptureStatus' | 'setCaptureEnabled' | 'notificationCaptureSupported' | 'applePayCaptureSupported' | 'getMessageShortcutURL' | 'getHistoryShortcutURL' | 'getApplePayShortcutURL' | 'getOneSwitchMessageShortcutURL' | 'getOneSwitchApplePayShortcutURL'
   > | null;
+  /** The system version that decides whether a Shortcut can carry its automation. */
+  osVersion(): unknown;
+  /** Whether this iPhone already started the one-switch install. Never throws. */
+  readOneSwitchInstalled(): Promise<boolean>;
+  /** Rejects when the marker cannot be saved; the install then does not start. */
+  markOneSwitchInstalled(): Promise<void>;
+  /** Saved setup has a confirmed Message automation for the older Shortcut. Never throws. */
+  readOlderAutomationConfirmed(): Promise<boolean>;
   shortcutUrl: string | null;
   canOpenUrl(url: string): Promise<boolean>;
   openUrl(url: string): Promise<void>;
@@ -225,6 +273,25 @@ const UNFILTERED_MESSAGE_TRIGGER = {
 const defaultDependencies = (): IosSetupDependencies => ({
   isSupported: () => Platform.OS === 'ios' && iosSupportsLiveCapture(Platform.Version),
   getNativeModule: getIosCaptureNativeModule,
+  osVersion: () => Platform.Version,
+  readOneSwitchInstalled: async () => {
+    try {
+      return await readIosOneSwitchInstalled((await import('@react-native-async-storage/async-storage')).default);
+    } catch {
+      return false;
+    }
+  },
+  markOneSwitchInstalled: async () => markIosOneSwitchInstalled(
+    (await import('@react-native-async-storage/async-storage')).default),
+  readOlderAutomationConfirmed: async () => {
+    try {
+      const storage = (await import('@react-native-async-storage/async-storage')).default;
+      // Same record as IOS_MESSAGE_SETUP_PROGRESS_KEY (ios-message-onboarding.ts).
+      return iosSavedMessageAutomationConfirmed(await storage.getItem('wafra/ios-message-setup-progress/v1'));
+    } catch {
+      return false;
+    }
+  },
   shortcutUrl: IOS_LOCAL_CAPTURE_SHORTCUT_URL,
   canOpenUrl: async (url) => Linking.canOpenURL(url),
   openUrl: async (url) => {
@@ -329,27 +396,11 @@ export const iosCaptureGuideStage = (step: IosFutureSetupStep): IosCaptureGuideS
 export const IOS_AUTOMATION_GUIDE_SCREENS = 5;
 
 /**
- * iOS 27 one-toggle capture: a bundled Shortcut that carries its own
- * automation, so setup becomes "Add Wafra Capture (iOS 27) → turn on its
- * automation toggle". That Shortcut has to be authored and verified on a
- * physical iOS 27 iPhone, and it is not in this build. The branch stays off
- * until the file ships; flipping this flag without the file would send people
- * to a Shortcut that does not exist.
+ * iOS 27 one-switch capture is available when the system can carry an
+ * automation inside a Shortcut and this binary bundles that Shortcut. Whether
+ * a given iPhone uses it is `resolveIosOneSwitchCapture`.
  */
-export const IOS_ONE_TOGGLE_CAPTURE_SHORTCUT_BUNDLED = false;
-
-const iosMajorVersion = (version: unknown): number => {
-  const value = String(version);
-  return /^\d+(?:\.\d+)*$/.test(value) ? Number(value.split('.')[0]) : 0;
-};
-
-/** Capability check plus the feature flag; false on every current build. */
-export function iosOneToggleCaptureAvailable(
-  version: unknown,
-  shortcutBundled: boolean = IOS_ONE_TOGGLE_CAPTURE_SHORTCUT_BUNDLED,
-): boolean {
-  return shortcutBundled && iosMajorVersion(version) >= 27;
-}
+export const iosOneToggleCaptureAvailable = iosOneSwitchCaptureAvailable;
 
 export const completeIosMessageOnboardingAttempt = async (
   input: IosMessageOnboardingCompletionInput,
@@ -386,6 +437,13 @@ export function createIosCaptureSetup({
   let openingInFlight: Promise<void> | null = null;
   let manualOnlyInFlight: Promise<void> | null = null;
   let pendingShortcutCheck: { generation: number; attemptId: string } | null = null;
+  // Set as soon as the one-switch Shortcut is handed to the share sheet, so a
+  // status read that lands before the marker is saved cannot switch back.
+  let oneSwitchStarted = false;
+  // The bundled file through the share sheet: the route while Apple's link is
+  // switched off, after the owner chose "add it another way", and when the
+  // link would not open.
+  let preferShortcutFile = !IOS_ONE_SWITCH_LINK_FIRST;
 
   const publish = (patch: Partial<IosSetupModel>): void => {
     if (disposed) return;
@@ -440,6 +498,22 @@ export function createIosCaptureSetup({
       const status = await native.getCaptureStatus();
       if (disposed) return;
       const readiness = resolveIosSetupReadiness(status, native.getMessageShortcutURL ? 3 : 1);
+      const oneSwitchBundled = typeof native.getMessageShortcutURL === 'function' &&
+        typeof native.getOneSwitchMessageShortcutURL === 'function';
+      // Only ask storage when the answer can matter. A positive answer is
+      // kept for this controller's life, so a later failed read cannot move
+      // an iPhone that has the one-switch Shortcut back to the older one.
+      let oneSwitch = false;
+      if (iosOneSwitchCaptureAvailable(dependencies.osVersion(), oneSwitchBundled)) {
+        if (!oneSwitchStarted) oneSwitchStarted = await dependencies.readOneSwitchInstalled();
+        oneSwitch = resolveIosOneSwitchCapture({
+          osVersion: dependencies.osVersion(),
+          shortcutBundled: oneSwitchBundled,
+          installed: oneSwitchStarted,
+          olderAutomationConfirmed: oneSwitchStarted ? false : await dependencies.readOlderAutomationConfirmed(),
+        });
+      }
+      if (disposed) return;
       const notificationSupported = Platform.OS === 'ios' && iosSupportsNotificationAutomation(Platform.Version) &&
         native.notificationCaptureSupported === true;
       const applePaySupported = Platform.OS === 'ios' && iosSupportsApplePayAutomation(Platform.Version) &&
@@ -447,11 +521,20 @@ export function createIosCaptureSetup({
       publish({
         applePaySupported,
         bundledApplePaySupported: applePaySupported && typeof native.getApplePayShortcutURL === 'function',
+        applePayOneSwitchCapable: applePaySupported && typeof native.getApplePayShortcutURL === 'function' &&
+          typeof native.getOneSwitchApplePayShortcutURL === 'function' &&
+          iosShortcutsCarryAutomations(dependencies.osVersion()),
         applePayReadiness: applePaySupported ? resolveIosApplePayReadiness(status) : 'not-added',
         loading: false,
         supported: true,
         shortcutAvailable: shortcutUrl !== null || typeof native.getMessageShortcutURL === 'function',
-        ...(native.getMessageShortcutURL ? { shortcutName: IOS_BUNDLED_CAPTURE_SHORTCUT_NAME, shortcutVersion: 3 as const } : {}),
+        ...(native.getMessageShortcutURL ? {
+          shortcutName: oneSwitch ? IOS_ONE_SWITCH_CAPTURE_SHORTCUT_NAME : IOS_BUNDLED_CAPTURE_SHORTCUT_NAME,
+          shortcutVersion: 3 as const,
+        } : {}),
+        oneSwitch,
+        oneSwitchInstalled: oneSwitch && oneSwitchStarted,
+        oneSwitchFromFile: oneSwitch && preferShortcutFile,
         ...bundledHistory,
         readiness,
         captureHealth: readIosCaptureHealth(status),
@@ -535,9 +618,36 @@ export function createIosCaptureSetup({
     const native = dependencies.getNativeModule();
     if (native?.getMessageShortcutURL) {
       try {
-        const local = await native.getMessageShortcutURL();
+        const oneSwitch = model.oneSwitch === true && typeof native.getOneSwitchMessageShortcutURL === 'function';
+        const local = oneSwitch
+          ? await native.getOneSwitchMessageShortcutURL!()
+          : await native.getMessageShortcutURL();
         if (disposed || generation !== operationGeneration) return;
         if (!local.startsWith('file:') || !local.endsWith('.shortcut')) throw new Error('invalid_shortcut_asset');
+        if (oneSwitch) {
+          // Save the marker before handing the file over. Both Shortcuts
+          // record the same proof, so without the marker a later visit could
+          // not tell which one this iPhone has; a failed save fails the
+          // install instead (caught below) and nothing is shared.
+          await dependencies.markOneSwitchInstalled();
+          if (disposed || generation !== operationGeneration) return;
+          oneSwitchStarted = true;
+          publish({ oneSwitchInstalled: true });
+          if (!preferShortcutFile) {
+            // Apple's own share of the same file lands on Shortcuts' "Add
+            // Shortcut" sheet directly. If it cannot be opened, the bundled
+            // file through the share sheet is the same Shortcut.
+            try {
+              await dependencies.openUrl(IOS_ONE_SWITCH_CAPTURE_SHORTCUT_LINK);
+              if (!disposed && generation === operationGeneration) publish({ stage: 'shortcut', failure: null });
+              return;
+            } catch {
+              if (disposed || generation !== operationGeneration) return;
+              preferShortcutFile = true;
+            }
+          }
+          publish({ oneSwitchFromFile: true });
+        }
         await dependencies.shareShortcut(local);
         if (!disposed && generation === operationGeneration) publish({ stage: 'shortcut', failure: null });
       } catch {
@@ -578,8 +688,13 @@ export function createIosCaptureSetup({
     // "+" taps. It is an undocumented but stable Shortcuts route; Apple offers
     // no way to pre-fill a trigger or create the automation itself. Fall back
     // to plainly opening Shortcuts if the route is refused.
+    // One-switch: the automation already exists inside the Shortcut, so open
+    // that Shortcut's own page, where its Automation switch is.
+    const target = model.oneSwitch === true && model.shortcutName
+      ? iosOpenShortcutUrl(model.shortcutName)
+      : existing ? 'shortcuts://' : IOS_CREATE_AUTOMATION_URL;
     try {
-      await dependencies.openUrl(existing ? 'shortcuts://' : IOS_CREATE_AUTOMATION_URL);
+      await dependencies.openUrl(target);
     } catch {
       if (disposed || generation !== operationGeneration) return;
       try {
@@ -622,7 +737,8 @@ export function createIosCaptureSetup({
       await native.setCaptureEnabled(true);
       if (disposed || generation !== operationGeneration) return;
       pendingShortcutCheck = { generation, attemptId };
-      await dependencies.openUrl(iosLocalCaptureTestUrl(fromOnboarding, !!native.getMessageShortcutURL, attemptId));
+      await dependencies.openUrl(iosLocalCaptureTestUrl(fromOnboarding, !!native.getMessageShortcutURL, attemptId,
+        native.getMessageShortcutURL ? model.shortcutName : undefined));
     } catch {
       if (!disposed && generation === operationGeneration) {
         pendingShortcutCheck = null;
@@ -698,6 +814,10 @@ export function createIosCaptureSetup({
           return;
         case 'install-shortcut':
           await installShortcut();
+          return;
+        case 'prefer-shortcut-file':
+          preferShortcutFile = true;
+          publish({ oneSwitchFromFile: model.oneSwitch === true });
           return;
         case 'shortcut-added':
           publish({ stage: 'automation', failure: null });

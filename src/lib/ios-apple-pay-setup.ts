@@ -1,35 +1,145 @@
 import type { WafraLiveCaptureStatus } from '../../modules/wafra-live-capture';
 import { isCaptureTimestamp } from './ios-capture-health';
+import { iosShortcutsCarryAutomations, type IosOneSwitchStorage } from './ios-setup-availability';
 
 export const IOS_APPLE_PAY_SHORTCUT_NAME = 'Wafra Apple Pay v1';
 
 export { iosSupportsApplePayAutomation } from './ios-setup-availability';
 
-export function iosApplePayCheckUrl(fromOnboarding: boolean): string {
+/**
+ * iOS 27 one-switch Apple Pay.
+ *
+ * iOS 27 keeps an automation inside the Shortcut that runs it, and a shared
+ * Shortcut carries it (the bank-text Shortcut that works this way is described
+ * in ios-setup-availability.ts). "Wafra Apple Pay v2" is the v1 action graph
+ * plus the Wallet trigger, which Shortcuts shows as "When Any Card is tapped".
+ * So setup is: add the Shortcut, turn its Automation switch on. Nobody builds
+ * a Wallet automation by hand.
+ *
+ * Wafra cannot read Shortcuts' library, so which Shortcut this iPhone was set
+ * up with is remembered under its own key. It is kept outside the
+ * setup-progress record on purpose: that record is parsed strictly, and an
+ * older bundle would discard the whole record if it met a field it does not
+ * know.
+ */
+export const IOS_APPLE_PAY_ONE_SWITCH_SHORTCUT_NAME = 'Wafra Apple Pay v2';
+/**
+ * Apple's public share of the same signed Wafra Apple Pay v2 file this binary
+ * bundles. Setup opens it first while IOS_ONE_SWITCH_LINK_FIRST
+ * (ios-setup-availability.ts) is on, as it does for the bank-text Shortcut:
+ * such a link hands over to Shortcuts' own "Add Shortcut" sheet, which spares
+ * the share sheet and its "pick Shortcuts" step (what was seen on a device is
+ * recorded there, for the bank-text link).
+ * `scripts/release/check-ios-one-switch-link.mjs` stops a build whose link no
+ * longer serves the bundled file. The bundled file is still the route when the
+ * link cannot be opened, and behind the owner's "Add it another way".
+ */
+export const IOS_APPLE_PAY_ONE_SWITCH_SHORTCUT_LINK = 'https://www.icloud.com/shortcuts/136ea074b8ae41b58bae87d65a124fbf';
+export const IOS_APPLE_PAY_ONE_SWITCH_INSTALLED_KEY = 'wafra/ios-apple-pay-one-switch/v1';
+
+// A bundled Shortcut is run, and its file accepted, by its exact name. Only
+// the names this binary ships are known, so no caller text reaches a URL.
+const APPLE_PAY_SHORTCUT_NAMES: ReadonlySet<string> = new Set([
+  IOS_APPLE_PAY_SHORTCUT_NAME, IOS_APPLE_PAY_ONE_SWITCH_SHORTCUT_NAME,
+]);
+
+/** The permission check: runs the Shortcut this iPhone uses, by name, with no input. */
+export function iosApplePayCheckUrl(fromOnboarding: boolean, name: string = IOS_APPLE_PAY_SHORTCUT_NAME): string {
+  if (!APPLE_PAY_SHORTCUT_NAMES.has(name)) throw new Error('invalid_apple_pay_shortcut_name');
   const callback = (result: string) => encodeURIComponent(
     `wafra://ios-apple-pay-setup?shortcutResult=${result}${fromOnboarding ? '&fromOnboarding=1' : ''}`,
   );
   // No input: the bundled graph runs only the separate setup-proof action.
-  return `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent(IOS_APPLE_PAY_SHORTCUT_NAME)}` +
+  return `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent(name)}` +
     `&x-success=${callback('success')}&x-cancel=${callback('cancel')}&x-error=${callback('error')}`;
 }
 
-export function isBundledApplePayShortcutUri(value: string): boolean {
+/** Whether `value` is the bundled file of the named Shortcut and nothing else. */
+export function isBundledApplePayShortcutUri(value: string, name: string = IOS_APPLE_PAY_SHORTCUT_NAME): boolean {
+  if (!APPLE_PAY_SHORTCUT_NAMES.has(name)) return false;
   try {
     const uri = new URL(value);
     return uri.protocol === 'file:' && uri.hostname === '' && uri.search === '' && uri.hash === '' &&
-      decodeURIComponent(uri.pathname).endsWith(`/WafraLiveCaptureResources.bundle/${IOS_APPLE_PAY_SHORTCUT_NAME}.shortcut`);
+      decodeURIComponent(uri.pathname).endsWith(`/WafraLiveCaptureResources.bundle/${name}.shortcut`);
   } catch { return false; }
+}
+
+/**
+ * Whether Apple Pay setup should use the one-switch Shortcut.
+ *
+ * An iPhone that already has a working Apple Pay automation keeps the older
+ * setup: that hand-built automation survives the iOS 27 upgrade and still
+ * runs, and adding the new Shortcut beside it would run both on every tap.
+ * Two things say such an automation exists: the owner confirmed it in Wafra,
+ * or an Apple Pay purchase has already reached this iPhone (only an
+ * automation delivers one; the owner may simply never have tapped "I saved
+ * the automation"). Everyone else on iOS 27 gets one-switch, including
+ * someone who added or tested the older Shortcut and nothing more: the setup
+ * proof only shows that a Shortcut ran, not that an automation exists. Once
+ * this iPhone has started the one-switch install it stays on that path.
+ */
+export function resolveIosApplePayOneSwitch(input: {
+  osVersion: unknown;
+  /** This binary can hand out the one-switch Shortcut file. */
+  shortcutBundled: boolean;
+  /** This iPhone started the one-switch install (saved marker). */
+  installed: boolean;
+  /** Saved Apple Pay setup says an automation was confirmed. */
+  olderAutomationConfirmed: boolean;
+  /** An Apple Pay purchase has reached this iPhone (native status). */
+  olderAutomationDelivered?: boolean;
+}): boolean {
+  if (input.shortcutBundled !== true || !iosShortcutsCarryAutomations(input.osVersion)) return false;
+  if (input.installed) return true;
+  return input.olderAutomationConfirmed !== true && input.olderAutomationDelivered !== true;
+}
+
+/** A failed read means "not known": setup then follows what the saved progress implies. */
+export async function readIosApplePayOneSwitchInstalled(storage: IosOneSwitchStorage): Promise<boolean> {
+  try {
+    return await storage.getItem(IOS_APPLE_PAY_ONE_SWITCH_INSTALLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Rejects when the marker cannot be saved; the caller then hands nothing over. */
+export async function markIosApplePayOneSwitchInstalled(storage: IosOneSwitchStorage): Promise<void> {
+  await storage.setItem(IOS_APPLE_PAY_ONE_SWITCH_INSTALLED_KEY, '1');
+}
+
+export async function clearIosApplePayOneSwitchInstalled(storage: IosOneSwitchStorage): Promise<void> {
+  await storage.removeItem(IOS_APPLE_PAY_ONE_SWITCH_INSTALLED_KEY);
+}
+
+/**
+ * A permission check answers for the attempt it was run in. Once adding the
+ * Shortcut has been started (`futureAttemptStartedAt`), an older check
+ * belongs to an earlier copy: the new one has not been allowed to reach
+ * Wafra yet. Saved progress from before attempts were timed has no start
+ * time, and any check still counts there.
+ */
+export function applePayCheckIsCurrent(
+  status: Pick<WafraLiveCaptureStatus, 'applePaySetupProofAt'> | null | undefined,
+  progress: { futureAttemptStartedAt?: number } = {},
+): boolean {
+  const proofAt = status?.applePaySetupProofAt;
+  if (!isCaptureTimestamp(proofAt)) return false;
+  return progress.futureAttemptStartedAt === undefined || proofAt >= progress.futureAttemptStartedAt;
 }
 
 export function resolveApplePaySetupState(
   status: WafraLiveCaptureStatus | null,
-  progress: { futureCaptureSource?: string; futureShortcutConfirmed?: boolean; futureAutomationConfirmed?: boolean } = {},
+  progress: { futureCaptureSource?: string; futureShortcutConfirmed?: boolean; futureAutomationConfirmed?: boolean;
+    futureAttemptStartedAt?: number; futureAutomationRelink?: boolean } = {},
 ) {
   const active = status?.enabled === true && status.entitled === true;
   const installed = progress.futureCaptureSource === 'apple-pay' && progress.futureShortcutConfirmed === true;
-  const checked = active && isCaptureTimestamp(status?.applePaySetupProofAt);
-  const confirmed = progress.futureCaptureSource === 'apple-pay' && progress.futureAutomationConfirmed === true;
+  const checked = active && applePayCheckIsCurrent(status, progress);
+  // A one-switch Shortcut added again arrives with its Automation switch off:
+  // the earlier confirmation was for the copy it replaced (futureAutomationRelink).
+  const confirmed = progress.futureCaptureSource === 'apple-pay' && progress.futureAutomationConfirmed === true &&
+    progress.futureAutomationRelink !== true;
   const received = isCaptureTimestamp(status?.firstApplePayReceivedAt);
   const incomplete = isCaptureTimestamp(status?.lastApplePayIncompleteAt) &&
     (!isCaptureTimestamp(status?.lastApplePayReceivedAt) || status.lastApplePayIncompleteAt >= status.lastApplePayReceivedAt);
@@ -89,8 +199,8 @@ const COPY = {
     checking: 'Checking Apple Pay capture support…', update: 'Update Wafra to a build with Apple Pay capture before continuing.',
     enable: 'Enable capture on this iPhone', inactive: 'Capture access is inactive. Check your Wafra access before continuing.',
     addTitle: '1. Add the Shortcut',
-    addHelp: 'Choose Shortcuts in the share sheet, then Add Shortcut. If it says you already have it, tap Cancel: yours is ready. Keep the name Wafra Apple Pay v1.',
-    add: 'Add Apple Pay Shortcut', installedButton: 'I added the Shortcut', installed: 'Shortcut installation confirmed by you', notInstalled: 'Installation has not been confirmed.',
+    addHelp: 'Choose Shortcuts in the share sheet, then Add Shortcut. If it says you already have it, tap Cancel: yours is ready. Keep the name Wafra Apple Pay v1. Then come back to Wafra: it runs the check below by itself.',
+    add: 'Add Apple Pay Shortcut', installedButton: 'I added the Shortcut', installed: 'Shortcut marked as added. The check below proves it.', notInstalled: 'Installation has not been confirmed.',
     checkTitle: '2. Check permissions',
     checkHelp: 'Keep your iPhone unlocked. Run the permission check without input and allow access to Wafra if asked.',
     runCheck: 'Run permission check', checked: 'Permission check received. This does not prove that a card tap reaches Wafra.',
@@ -108,6 +218,20 @@ const COPY = {
       'Choose the Wallet card you use with Apple Pay and Run Immediately. Keep Amount and Merchant bound to Shortcut Input in the existing actions.',
       'Save the automation, then return here to confirm. Repeat for another card if needed.',
     ],
+    // iOS 27 one-switch: Wafra Apple Pay v2 carries its own Wallet automation,
+    // so the owner adds it and turns one switch on. The first help is for
+    // Apple's link, the second for the bundled file through the share sheet.
+    oneSwitchAddHelp: 'Tap the button, then Add Shortcut, tap the arrow beside “When Any Card is tapped” and turn on Automation. If it says you already have it, tap Cancel: yours is kept. Then come back to Wafra: it runs the check below by itself.',
+    oneSwitchAddFileHelp: 'Choose Shortcuts in the share sheet, then Add Shortcut, tap the arrow beside “When Any Card is tapped” and turn on Automation. If it says you already have it, tap Cancel: yours is kept. Then come back to Wafra: it runs the check below by itself.',
+    // One-switch wording for lines that otherwise describe the hand-built automation.
+    oneSwitchConfirmed: 'Automation is on, confirmed by you',
+    oneSwitchIncomplete: 'Wallet reached Wafra without usable purchase details. No purchase was added from that event. If it keeps happening, delete Wafra Apple Pay v2 in Shortcuts and add it again here.',
+    oneSwitchPrivacy: 'Only the amount, currency, merchant and card or pass name that Wallet passes to the Shortcut are saved on this iPhone. Wafra cannot see or switch the Automation for you. Manage it in Shortcuts.',
+    oneSwitchFailed: 'The check did not finish. If Shortcuts has no Wafra Apple Pay v2, add it above. If it has two, keep one and delete the other, then run the check again.',
+    oneSwitchAdd: 'Open Shortcuts', oneSwitchUseFile: 'Add it another way',
+    oneSwitchTitle: 'Is Automation on?',
+    oneSwitchBody: 'Open Wafra Apple Pay v2 and tap the arrow beside “When Any Card is tapped”. The Automation switch is there.',
+    oneSwitchOpen: 'Show me the switch', oneSwitchConfirm: 'Yes, it’s on',
     confirm: 'I saved the Apple Pay automation', confirmed: 'Automation confirmed by you',
     actualTitle: 'Purchase delivery', waiting: 'Waiting for the first Apple Pay purchase. No test purchase is required to finish setup.',
     received: 'An Apple Pay event reached this iPhone. A card you already confirmed is added automatically; otherwise check Review. This is not a payment-settlement confirmation.',
@@ -143,8 +267,8 @@ const COPY = {
     checking: 'جارٍ فحص دعم التقاط Apple Pay…', update: 'حدّث وفرة إلى إصدار يدعم التقاط Apple Pay قبل المتابعة.',
     enable: 'تفعيل الالتقاط على هذا الآيفون', inactive: 'الوصول إلى الالتقاط غير نشط. تحقّق من صلاحية الوصول في وفرة قبل المتابعة.',
     addTitle: '١. أضف الاختصار',
-    addHelp: 'اختر الاختصارات من قائمة المشاركة ثم إضافة الاختصار. إذا ظهر أنه موجود لديك، اضغط «إلغاء»: اختصارك جاهز. احتفظ بالاسم Wafra Apple Pay v1.',
-    add: 'إضافة اختصار Apple Pay', installedButton: 'أضفت الاختصار', installed: 'أكّدت تثبيت الاختصار', notInstalled: 'لم يُؤكّد تثبيت الاختصار بعد.',
+    addHelp: 'اختر الاختصارات من قائمة المشاركة ثم إضافة الاختصار. إذا ظهر أنه موجود لديك، اضغط «إلغاء»: اختصارك جاهز. احتفظ بالاسم Wafra Apple Pay v1. ثم عد إلى وفرة: سيشغّل الفحص أدناه تلقائياً.',
+    add: 'إضافة اختصار Apple Pay', installedButton: 'أضفت الاختصار', installed: 'سُجّل الاختصار كمُضاف. الفحص أدناه يثبت ذلك.', notInstalled: 'لم يُؤكّد تثبيت الاختصار بعد.',
     checkTitle: '٢. تحقّق من الأذونات',
     checkHelp: 'أبقِ الآيفون مفتوحاً. شغّل فحص الأذونات دون إدخال واسمح بالوصول إلى وفرة عند الطلب.',
     runCheck: 'تشغيل فحص الأذونات', checked: 'وصل فحص الأذونات. هذا لا يثبت وصول عمليات البطاقة إلى وفرة.',
@@ -160,7 +284,17 @@ const COPY = {
       'اختر بطاقة المحفظة التي تستخدمها مع Apple Pay و«تشغيل فوراً». أبقِ المبلغ والتاجر مرتبطَين بإدخال الاختصار في الإجراءات الموجودة.',
       'احفظ الأتمتة ثم عد إلى هنا للتأكيد. كرّر ذلك لبطاقة أخرى عند الحاجة.',
     ],
-    confirm: 'حفظت أتمتة Apple Pay', confirmed: 'أكّدت حفظ الأتمتة',
+    oneSwitchAddHelp: 'اضغط الزر ثم «إضافة اختصار»، ثم اضغط السهم بجانب «عند الضغط على أي بطاقة» وفعّل «الأتمتة». إذا ظهر أنه موجود لديك، اضغط «إلغاء»: اختصارك باقٍ كما هو. ثم عد إلى وفرة: سيشغّل الفحص أدناه تلقائياً.',
+    oneSwitchAddFileHelp: 'اختر «الاختصارات» من قائمة المشاركة ثم «إضافة اختصار»، ثم اضغط السهم بجانب «عند الضغط على أي بطاقة» وفعّل «الأتمتة». إذا ظهر أنه موجود لديك، اضغط «إلغاء»: اختصارك باقٍ كما هو. ثم عد إلى وفرة: سيشغّل الفحص أدناه تلقائياً.',
+    oneSwitchConfirmed: 'الأتمتة مفعّلة، بتأكيدك',
+    oneSwitchIncomplete: 'وصلت المحفظة إلى وفرة دون تفاصيل شراء صالحة. لم تُضف عملية من هذا الحدث. إذا تكرّر ذلك، احذف Wafra Apple\u00A0Pay v2 من الاختصارات ثم أضفه من هنا مجدداً.',
+    oneSwitchPrivacy: 'يُحفظ على هذا الآيفون فقط المبلغ والعملة والتاجر واسم البطاقة التي تمرّرها المحفظة إلى الاختصار. لا يستطيع وفرة رؤية الأتمتة أو تفعيلها نيابةً عنك. أدِرها من الاختصارات.',
+    oneSwitchFailed: 'لم يكتمل الفحص. إذا لم يكن Wafra Apple\u00A0Pay v2 موجوداً في الاختصارات فأضفه من الأعلى. وإذا وُجدت نسختان فأبقِ واحدة واحذف الأخرى، ثم شغّل الفحص مجدداً.',
+    oneSwitchAdd: 'افتح الاختصارات', oneSwitchUseFile: 'أضفه بطريقة أخرى',
+    oneSwitchTitle: 'هل الأتمتة مفعّلة؟',
+    oneSwitchBody: 'افتح Wafra Apple\u00A0Pay v2 واضغط السهم بجانب «عند الضغط على أي بطاقة». ستجد مفتاح «الأتمتة» هناك.',
+    oneSwitchOpen: 'أرني المفتاح', oneSwitchConfirm: 'نعم، مفعّلة',
+    confirm: 'حفظت أتمتة Apple Pay', confirmed: 'الأتمتة مؤكَّدة منك',
     actualTitle: 'وصول المشتريات', waiting: 'بانتظار أول عملية شراء عبر Apple Pay. لا تحتاج إلى إجراء شراء تجريبي لإكمال الإعداد.',
     received: 'وصل حدث Apple Pay إلى هذا الآيفون. البطاقة التي أكّدتها سابقاً تُضاف عملياتها تلقائياً، وإلا فافتح المراجعة. هذا ليس تأكيداً لتسوية الدفع.',
     incomplete: 'وصلت المحفظة إلى وفرة دون تفاصيل شراء صالحة. لم تُضف عملية من هذا الحدث. تحقّق من أن المبلغ والتاجر مأخوذان من إدخال الاختصار.',

@@ -418,6 +418,14 @@ jobs:
         if: inputs.submit_build_id == ''
         run: node scripts/generate-ios-background-parser.cjs --check
 
+      # iPhone setup on iOS 27 opens Apple's public link for the one-switch
+      # Shortcut before it falls back to the bundled file. A link that no
+      # longer serves that exact file would hand owners a Shortcut nobody
+      # reviewed, so the build stops here instead. Read-only, public download.
+      - name: Check Apple's links still serve the bundled one-switch Shortcuts
+        if: inputs.submit_build_id == ''
+        run: node scripts/release/check-ios-one-switch-link.mjs
+
       - name: Validate OTA-enabled store build configuration
         if: inputs.submit_build_id == '' && inputs.profile != 'preview'
         run: npm run update:check
@@ -868,13 +876,15 @@ jobs:
       - name: Pin and verify reviewed-line build source
         run: |
           SHA=$(git rev-parse HEAD)
-          # The 1.0.0 release base is reviewed and merged on its own branch,
+          # The current release line is reviewed and merged on its own branch,
           # which main has not caught up to yet. Accept either reviewed line;
           # anything else (a feature branch, an unmerged PR head) still fails.
-          # Update the release branch name here for each new release line;
+          # Update the release branch name here for each new release line
+          # (release/1.0.1 since 2026-12-05; it contains the whole of
+          # release/1.0.0-rc1-reconciled);
           # ios-local-build-workflow.test.cjs pins this exact pair of checks.
           git merge-base --is-ancestor "$SHA" origin/main \
-            || git merge-base --is-ancestor "$SHA" origin/release/1.0.0-rc1-reconciled
+            || git merge-base --is-ancestor "$SHA" origin/release/1.0.1
           echo "SOURCE_COMMIT=$SHA" >> "$GITHUB_ENV"
           node scripts/check-design-baseline.mjs
 
@@ -911,6 +921,10 @@ jobs:
       # ships the committed bundle or fails; it never regenerates one.
       - name: Check the committed iOS background parser is fresh
         run: node scripts/generate-ios-background-parser.cjs --check
+
+      # Same check as in the build job: setup opens this link first.
+      - name: Check Apple's links still serve the bundled one-switch Shortcuts
+        run: node scripts/release/check-ios-one-switch-link.mjs
 
       - name: Prepare existing Apple credentials without printing them
         env:

@@ -3,14 +3,16 @@ import {
   isProtectedIosCaptureReview,
   isUniversalReviewAlert,
   pruneAlertReviewTray,
+  resolveReviewAlert,
   REVIEW_ALERT_CAP,
   usableWalletCardName,
   type ReviewEntry,
   type UniversalReviewAlert,
 } from '@/lib/alert-review-tray';
 import { categorySupportsType } from '@/lib/categories';
-import { isApplePayWalletRow } from '@/lib/dedupe';
+import { APPLE_PAY_REVIEW_SOURCE_KEY, isApplePayWalletRow } from '@/lib/dedupe';
 import { toISODate, transactionTime } from '@/lib/format';
+import { issuerIdentityForName } from '@/lib/markets';
 import { planReviewPromotion } from '@/lib/review-promotion';
 import type { Account, AppState, ApplePayCardLink, CategoryId, Transaction } from '@/lib/types';
 import { canonicalUniversalSourceKey } from '@/lib/universal-import';
@@ -27,13 +29,28 @@ import { suggestUniversalCategory } from '@/lib/universal-categorization';
  * missing card name, a deleted or archived account, another currency, a full
  * Review lane, or any sign that the purchase might already be in the ledger
  * leaves the purchase in Review exactly as before.
+ *
+ * One case is settled without asking: a captured bank alert for the same
+ * purchase is already in the ledger (on the account the card is linked to,
+ * same amount, within two minutes, nothing else like it nearby). The tap is
+ * then recorded as already counted and that row remembers the receipt, so no
+ * second row is made and no second tap can ever be folded into the same
+ * alert. "Same card" always means that linked account: Wallet gives a card
+ * name, never the card's digits.
  */
 
 export const MAX_APPLE_PAY_CARD_LINKS = 32;
 /**
+ * A tap and the bank's alert for it: the same account and amount this close
+ * together are one purchase, whatever each of them calls the shop. The same
+ * two minutes the import planner uses when the alert arrives second.
+ */
+const APPLE_PAY_PAIR_MS = 120_000;
+/**
  * Bank SMS and bank-app notifications can lag a Wallet tap by minutes; the
  * same window the planner and Review use for a possible Apple Pay duplicate.
- * Inside it the same amount always asks, whatever the merchant text says.
+ * Inside it the same amount asks, whatever the merchant text says, unless it
+ * is the one clean pair above (bankAlertOfTap).
  */
 const APPLE_PAY_AUTO_POST_OVERLAP_MS = 10 * 60_000;
 /**
@@ -132,6 +149,20 @@ export function rememberApplePayCardLink(
   ]);
 }
 
+/**
+ * The links that can still be used: their account exists and is not hidden.
+ * A link to an account that was deleted, merged away or hidden (a renewed
+ * card's old account) already asks on every purchase; it is dropped before a
+ * new confirmation is remembered, so the card gets its new account instead
+ * of being marked ambiguous for good.
+ */
+export function currentApplePayCardLinks(
+  state: Pick<AppState, 'accounts' | 'applePayCardLinks'>,
+): ApplePayCardLink[] {
+  const usable = new Set(state.accounts.filter((account) => account.archived !== true).map((account) => account.id));
+  return normalizeApplePayCardLinks(state.applePayCardLinks).filter((link) => usable.has(link.accountId));
+}
+
 /** Forget one card. Its next purchase asks in Review again. */
 export function forgetApplePayCardLink(
   links: readonly ApplePayCardLink[] | undefined,
@@ -172,11 +203,22 @@ const reviewMerchant = (item: ReviewEntry): string | null =>
   isUniversalReviewAlert(item) && item.event.merchant.evidence === 'explicit' ? item.event.merchant.value ?? null : null;
 
 /**
+ * A row that already stands for one Apple Pay receipt: a Wallet row, a Wallet
+ * row bound to its bank Message, or a bank alert a tap was merged into. A new
+ * tap is a different receipt, so such a row can only be confused with it
+ * while the two are minutes apart.
+ */
+export const holdsApplePayReceipt = (
+  row: Pick<Transaction, 'source' | 'smsKey' | 'walletBound' | 'applePayReceiptKey'>,
+): boolean => isApplePayWalletRow(row) || row.walletBound === true || row.applePayReceiptKey !== undefined;
+
+/**
  * Whether this purchase could already be in the ledger or waiting in Review.
  * Deliberately broader than Review's own prompt: any account, any source, and
- * bank rows up to three days apart unless the shops clearly differ. Another
- * Wallet tap is its own receipt, so only one within ten minutes asks. A false
- * positive only means the purchase asks first.
+ * bank rows up to three days apart unless the shops clearly differ. A row
+ * that already holds its own Apple Pay receipt is another purchase, so only
+ * one within ten minutes asks. A false positive only means the purchase asks
+ * first.
  */
 function mayAlreadyBeRecorded(
   state: Pick<AppState, 'transactions' | 'reviewTray'>,
@@ -191,7 +233,7 @@ function mayAlreadyBeRecorded(
     if (row.type !== 'expense' || row.amountFils !== amountFils) return false;
     const time = transactionTime(row)?.getTime();
     if (time === undefined || !Number.isFinite(time)) return row.date === day;
-    if (isApplePayWalletRow(row)) return Math.abs(time - item.observedAt) <= APPLE_PAY_AUTO_POST_OVERLAP_MS;
+    if (holdsApplePayReceipt(row)) return Math.abs(time - item.observedAt) <= APPLE_PAY_AUTO_POST_OVERLAP_MS;
     return mayBeSamePurchase(time - item.observedAt, row.title, merchant);
   });
   if (ledgerOverlap) return true;
@@ -203,14 +245,107 @@ function mayAlreadyBeRecorded(
   });
 }
 
+/**
+ * A captured bank alert (a text or a bank-app notification) for an ordinary
+ * purchase that no tap has been merged into. A transfer, one leg of a card or
+ * bill payment, a statement or e-mailed row and a hand-typed row are not a
+ * card purchase's alert, whatever account they sit on.
+ */
+const isUnpairedBankAlert = (row: Transaction): boolean =>
+  row.source === 'sms' && row.isTransfer !== true && !holdsApplePayReceipt(row) &&
+  (row.captureSource === undefined || row.captureSource === 'shortcut') &&
+  row.transferEvidence === undefined && row.transferDecision === undefined && row.transferMatch === undefined &&
+  row.paymentFlowSide === undefined && row.cardPaymentSide === undefined;
+
+/**
+ * Whether what the alert itself stated about its card contradicts the account
+ * it sits on: another issuer, or credit where the account is a debit card (or
+ * the reverse). Only an explicit contradiction counts. Issuers are compared,
+ * not brands: Liv is issued by Emirates NBD, and alerts from either sender
+ * can sit on one account. The digits are not compared: a bank may print the
+ * device number of an Apple Pay card, which the person has pointed at this
+ * account.
+ */
+const alertContradictsAccount = (row: Transaction, account: Account): boolean => {
+  const stated = row.captureInstrument;
+  if (!stated) return false;
+  if ((stated.kind === 'credit' || stated.kind === 'debit') && account.cardType !== undefined &&
+    account.cardType !== stated.kind) return true;
+  const issuer = issuerIdentityForName(account.bankName);
+  const statedIssuer = issuerIdentityForName(stated.bankIdentity);
+  return statedIssuer !== undefined && issuer !== undefined && statedIssuer !== issuer;
+};
+
+/**
+ * The bank alert already in the ledger that this tap repeats: one captured
+ * alert on the account the tapped card is linked to, for the same amount,
+ * within two minutes (by the time each reached this iPhone). The shop text is
+ * ignored on purpose; banks rarely write it the way Wallet does.
+ *
+ * Null unless that alert is the only sign of this purchase. A second alert
+ * that fits, any other row of the same amount within ten minutes (on any
+ * account, from any source), a same-day row of that amount without a clock,
+ * an alert whose own text contradicts the account, or a review waiting with
+ * the same money, and the purchase asks as before. Merging the wrong pair
+ * would hide a real purchase, so every doubt asks.
+ */
+function bankAlertOfTap(
+  state: Pick<AppState, 'transactions' | 'reviewTray'>,
+  item: UniversalReviewAlert,
+  account: Account,
+  amountFils: number,
+  currency: string,
+  minorUnits: string,
+): Transaction | null {
+  const day = toISODate(new Date(item.observedAt));
+  let pair: Transaction | null = null;
+  for (const row of state.transactions) {
+    if (row.type !== 'expense' || row.amountFils !== amountFils) continue;
+    const time = transactionTime(row)?.getTime();
+    if (time === undefined || !Number.isFinite(time)) {
+      if (row.date === day) return null;
+      continue;
+    }
+    const distance = Math.abs(time - item.observedAt);
+    if (distance > APPLE_PAY_AUTO_POST_OVERLAP_MS) continue;
+    if (pair || distance > APPLE_PAY_PAIR_MS || row.accountId !== account.id || !isUnpairedBankAlert(row) ||
+      alertContradictsAccount(row, account)) return null;
+    pair = row;
+  }
+  if (!pair) return null;
+  const waiting = (state.reviewTray?.pending ?? []).some((entry) => {
+    if (entry.id === item.id) return false;
+    const money = reviewMoney(entry);
+    return !!money && money.currency === currency && money.minorUnits === minorUnits &&
+      Math.abs(entry.observedAt - item.observedAt) <= APPLE_PAY_AUTO_POST_OVERLAP_MS;
+  });
+  return waiting ? null : pair;
+}
+
+/** One bank alert's row and the Apple Pay receipt it now also stands for. */
+export interface ApplePayReceiptBinding {
+  id: string;
+  applePayReceiptKey: string;
+}
+
 interface LinkedApplePayPlan {
   /** New ledger rows, one per posted review, newest first. */
   transactions: Transaction[];
-  /** The tray with each posted review resolved as 'added' (its replay barrier). */
+  /**
+   * The tray with each posted review resolved as 'added' and each merged one
+   * as 'duplicate' (their replay barriers).
+   */
   reviewTray: AppState['reviewTray'];
   ledgerMoney: AppState['ledgerMoney'];
   /** Review ids that posted; every other item belongs in Review as before. */
   postedIds: string[];
+  /**
+   * Review ids whose purchase was already in the ledger as the bank's own
+   * alert. Nothing is added for them; staging finds each one resolved.
+   */
+  mergedIds: string[];
+  /** The bank alert each merged receipt belongs to, one row per receipt. */
+  receiptBindings: ApplePayReceiptBinding[];
 }
 
 export interface LinkedApplePayOptions {
@@ -233,6 +368,8 @@ export function planLinkedApplePayPosts(
   let working: AppState = state;
   const transactions: Transaction[] = [];
   const postedIds: string[] = [];
+  const mergedIds: string[] = [];
+  const receiptBindings: ApplePayReceiptBinding[] = [];
   const seen = new Set<string>();
   for (const candidate of items) {
     const card = applePayCardOfReview(candidate);
@@ -259,6 +396,34 @@ export function planLinkedApplePayPosts(
     // tray's prune would cut a review without a trace, so a full lane asks.
     if (tray.pending.filter(isProtectedIosCaptureReview).length >= REVIEW_ALERT_CAP) continue;
     const merchant = item.event.merchant.evidence === 'explicit' ? item.event.merchant.value?.trim() ?? '' : '';
+    // The bank's own alert for this purchase is already a row: record the
+    // receipt as counted and leave that row as it is. The resolved tray must
+    // hold exactly the reviews it held before plus this receipt's barrier;
+    // anything else and the purchase asks.
+    // A row that already carries this very receipt (a restored backup whose
+    // tray no longer does) is the same merge; nothing new is marked.
+    const holder = APPLE_PAY_REVIEW_SOURCE_KEY.test(key)
+      ? working.transactions.find((row) => row.applePayReceiptKey === key) : undefined;
+    const alert = holder ?? (APPLE_PAY_REVIEW_SOURCE_KEY.test(key)
+      ? bankAlertOfTap(working, item, account, amountFils, money.currency, money.minorUnits) : null);
+    if (alert) {
+      const resolved = resolveReviewAlert({ ...tray, pending: [...tray.pending, item] }, item.id, 'duplicate', now);
+      const before = new Set(tray.pending.map((entry) => entry.id));
+      const after = resolved.pending.map((entry) => entry.id);
+      if (after.length === before.size && after.every((id) => before.has(id)) &&
+        resolved.tombstones.some((entry) => entry.outcome === 'duplicate' &&
+          canonicalUniversalSourceKey(entry.sourceKey) === key)) {
+        working = {
+          ...working,
+          reviewTray: resolved,
+          transactions: working.transactions.map((row) =>
+            row.id === alert.id ? { ...row, applePayReceiptKey: key } : row),
+        };
+        mergedIds.push(item.id);
+        if (!holder) receiptBindings.push({ id: alert.id, applePayReceiptKey: key });
+      }
+      continue;
+    }
     if (mayAlreadyBeRecorded(working, item, amountFils, money.currency, money.minorUnits, merchant)) continue;
     const title = merchant || options.fallbackTitle?.trim() || '';
     if (!title) continue;
@@ -307,5 +472,111 @@ export function planLinkedApplePayPosts(
     transactions.unshift(row);
     postedIds.push(item.id);
   }
-  return { transactions, reviewTray: working.reviewTray, ledgerMoney: working.ledgerMoney, postedIds };
+  return { transactions, reviewTray: working.reviewTray, ledgerMoney: working.ledgerMoney, postedIds, mergedIds,
+    receiptBindings };
+}
+
+/**
+ * Captured bank alerts for an ordinary purchase of this amount, near a tap,
+ * that no tap has been merged into yet. An alert that already holds another
+ * receipt is another purchase, and is never offered or learned from.
+ */
+const unpairedBankAlertsNearTap = (
+  state: Pick<AppState, 'transactions'>,
+  observedAt: number,
+  amountFils: number,
+  windowMs: number,
+): Transaction[] => state.transactions.filter((row) => {
+  if (row.type !== 'expense' || row.amountFils !== amountFils || !isUnpairedBankAlert(row)) return false;
+  const time = transactionTime(row)?.getTime();
+  return time !== undefined && Number.isFinite(time) && Math.abs(time - observedAt) <= windowMs;
+});
+
+/**
+ * The account to offer first when a captured Apple Pay purchase is opened
+ * from Review, or null to let the person choose.
+ *
+ * It is the one account that holds an unpaired bank alert of the same amount
+ * within two minutes of the tap (the same closeness the automatic pairing
+ * needs), provided the card is not linked somewhere else. With no such alert
+ * it is the card's linked account. When the alert and the link disagree, or
+ * alerts sit on two accounts, nothing is offered.
+ *
+ * Only the form's starting choice: the person sees it and can change it, and
+ * nothing is written by this. Confirming on it asks "Already recorded?" when
+ * that alert is there (review-promotion asks for a bank alert on any account).
+ */
+export function applePayReviewAccountDefault(
+  state: Pick<AppState, 'accounts' | 'applePayCardLinks' | 'ledgerMoney' | 'transactions'>,
+  item: ReviewEntry | null | undefined,
+): string | null {
+  if (!item || !isUniversalReviewAlert(item) || !isIosApplePayReview(item)) return null;
+  const linked = linkedApplePayAccount(state, applePayCardOfReview(item));
+  const ledger = state.ledgerMoney;
+  const money = item.event.amount.evidence === 'explicit' ? item.event.amount.value : null;
+  const comparable = !!ledger && !!money && money.currency === ledger.currency && money.exponent === ledger.exponent &&
+    /^[1-9]\d{0,15}$/.test(money.minorUnits) && Number.isSafeInteger(item.observedAt);
+  const accountIds = comparable ? new Set(unpairedBankAlertsNearTap(
+    state, item.observedAt, Number(money!.minorUnits), APPLE_PAY_PAIR_MS).map((row) => row.accountId)) : new Set<string>();
+  if (accountIds.size === 0) return linked ? linked.id : null;
+  if (accountIds.size !== 1 || (linked && !accountIds.has(linked.id))) return null;
+  const account = state.accounts.find((row) => accountIds.has(row.id));
+  return account && account.archived !== true ? account.id : null;
+}
+
+/**
+ * "Already recorded" on a captured Apple Pay purchase: the account its Wallet
+ * card should be remembered on, or null.
+ *
+ * `accountId` is the account on the form when the person said the purchase
+ * is the one already recorded: their own choice, or the starting choice
+ * above that they left in place. That teaches which account the card pays
+ * from only when the ledger agrees: a captured bank alert of the same amount
+ * within ten minutes sits on that same account, and no other tap has been
+ * merged into it. Without that alert (a hand-typed row, another Wallet tap,
+ * an alert that belongs to another tap) nothing is remembered and the next
+ * purchase asks again.
+ */
+export function applePayAccountOfRecordedDuplicate(
+  state: Pick<AppState, 'accounts' | 'ledgerMoney' | 'reviewTray' | 'transactions'>,
+  reviewId: string,
+  accountId: string,
+): { cardOrPass: string; accountId: string } | null {
+  const item = (state.reviewTray?.pending ?? []).find((entry) => entry.id === reviewId);
+  const card = applePayCardOfReview(item);
+  if (!item || !card || !isUniversalReviewAlert(item) || !Number.isSafeInteger(item.observedAt)) return null;
+  const account = state.accounts.find((row) => row.id === accountId);
+  if (!account || account.archived === true || !ACCOUNT_ID_RE.test(account.id)) return null;
+  const ledger = state.ledgerMoney;
+  const money = item.event.amount.evidence === 'explicit' ? item.event.amount.value : null;
+  if (!ledger || !money || money.currency !== ledger.currency || money.exponent !== ledger.exponent ||
+    !/^[1-9]\d{0,15}$/.test(money.minorUnits)) return null;
+  const amountFils = Number(money.minorUnits);
+  const proven = unpairedBankAlertsNearTap(state, item.observedAt, amountFils, APPLE_PAY_AUTO_POST_OVERLAP_MS)
+    .some((row) => row.accountId === account.id);
+  return proven ? { cardOrPass: card, accountId: account.id } : null;
+}
+
+/**
+ * "Already recorded" on a captured Apple Pay purchase: the bank alert that
+ * answer is about, which then takes this receipt exactly as an automatic
+ * merge would have marked it, so a later tap can never be folded into the
+ * same alert. Null unless exactly one unpaired captured alert of the same
+ * amount sits within ten minutes of the tap, on any account: the question
+ * was asked because of it, whichever account was on the form.
+ */
+export function applePayReceiptOfRecordedDuplicate(
+  state: Pick<AppState, 'ledgerMoney' | 'reviewTray' | 'transactions'>,
+  reviewId: string,
+): ApplePayReceiptBinding | null {
+  const item = (state.reviewTray?.pending ?? []).find((entry) => entry.id === reviewId);
+  if (!item || !isUniversalReviewAlert(item) || !isIosApplePayReview(item) || !Number.isSafeInteger(item.observedAt)) return null;
+  const ledger = state.ledgerMoney;
+  const money = item.event.amount.evidence === 'explicit' ? item.event.amount.value : null;
+  if (!ledger || !money || money.currency !== ledger.currency || money.exponent !== ledger.exponent ||
+    !/^[1-9]\d{0,15}$/.test(money.minorUnits)) return null;
+  const key = canonicalUniversalSourceKey(item.sourceKey, item.observedAt);
+  if (!APPLE_PAY_REVIEW_SOURCE_KEY.test(key)) return null;
+  const alerts = unpairedBankAlertsNearTap(state, item.observedAt, Number(money.minorUnits), APPLE_PAY_AUTO_POST_OVERLAP_MS);
+  return alerts.length === 1 ? { id: alerts[0].id, applePayReceiptKey: key } : null;
 }

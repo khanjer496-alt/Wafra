@@ -44,6 +44,8 @@ ok('review route asks only for unresolved facts before promotion, never silent i
     /dismissReviewAlert\(item\.id, ['"]dismissed['"]\)/.test(route));
 ok('review candidates infer safe defaults and still expose genuinely ambiguous accounts',
   /rememberedReview\?\.accountId \?\? matchedAccount\?\.id \?\? ''/.test(add) &&
+    // An Apple Pay capture adds one more default, only when neither applies.
+    /\(rememberedReview\?\.accountId \?\? matchedAccount\?\.id \?\? ''\) \|\|\s*\(applePayItem \? applePayReviewAccountDefault\(state, genericItem\) \?\? '' : ''\)/.test(add) &&
     /suggestUniversalCategory/.test(add) && /!categorySuggestion\.needsReview/.test(add) && /categorySupportsType\(reviewCategory, reviewType\)/.test(add) && /matchingAccounts\.length === 1/.test(add) &&
     /reviewTemplateRuleFor/.test(add) &&
     /: 'other' : null,/.test(add) &&

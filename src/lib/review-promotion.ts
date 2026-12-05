@@ -105,6 +105,14 @@ const normalizeMerchant = (value: string): string =>
  * rule. A row without an event clock (a manual entry) is compared against
  * a Wallet review by account, amount, expense direction and local date: the
  * user may have typed the purchase before Wallet captured it.
+ *
+ * A Wallet review is also compared with rows on ANOTHER account: any row of
+ * the same amount that has a clock within ten minutes (a bank alert, a typed
+ * entry, a transfer) asks whichever account was chosen, as it does on the
+ * chosen account. That row is why the capture is waiting in Review at all
+ * (the automatic step compares every account), and Wallet names a card, not
+ * an account, so the chosen account proves nothing about which card paid.
+ * Another Wallet row keeps its own strict rule and its own account.
  */
 const possibleApplePayDuplicate = (
   transactions: readonly Transaction[],
@@ -137,12 +145,15 @@ const possibleApplePayDuplicate = (
   return transactions.some((existing) => {
     if (existing.type !== 'expense' || existing.amountFils !== candidate.amountFils) return false;
     const existingWallet = isWalletPurchaseRow(existing);
-    if (existing.accountId !== candidate.accountId && existing.id !== candidate.walletRowId &&
-      !(candidate.anyWalletAccount && !merchants && existingWallet)) return false;
+    const otherAccount = existing.accountId !== candidate.accountId && existing.id !== candidate.walletRowId;
+    // On another account only two pairs are compared: a flagged bank alert
+    // against any Wallet row, and a Wallet review against any non-Wallet row.
+    if (otherAccount && !(candidate.anyWalletAccount && !merchants && existingWallet) &&
+      !(merchants && !existingWallet)) return false;
     const timestamp = transactionTime(existing)?.getTime();
     if (timestamp === undefined || !Number.isFinite(timestamp)) {
-      // Prompt-only: a clockless non-Wallet row on the same local day.
-      return !!walletDays && !existingWallet && walletDays.has(existing.date);
+      // Prompt-only: a clockless non-Wallet row on the same account and local day.
+      return !otherAccount && !!walletDays && !existingWallet && walletDays.has(existing.date);
     }
     const distance = Math.abs(timestamp - candidate.observedAt);
     if (existing.id === candidate.walletRowId) return distance <= APPLE_PAY_BANK_OVERLAP_MS;

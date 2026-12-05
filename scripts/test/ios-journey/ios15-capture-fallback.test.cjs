@@ -135,14 +135,29 @@ for (const version of ['16.0', '17.5']) {
   });
 }
 
+test('the first-run bank-text checklist appears only once that setup is under way', async () => {
+  const underWay = await gate({ version: '26.6', profile: profile('capture', null),
+    services: { loadSetup: async () => ({ returnToOnboarding: false, futureShortcutConfirmed: true, futureAutomationConfirmed: false }) } });
+  assert.ok(underWay.byTestID('onboarding-ios-checklist'), 'a shortcut already added shows where the owner is');
+  assert.ok(underWay.byTestID('onboarding-live-action'));
+  // Apple Pay recorded, no bank-text setup: the bank-text steps would describe the wrong route.
+  const applePay = await gate({ version: '26.6', profile: profile('capture', null),
+    services: { loadSetup: async () => ({ returnToOnboarding: false, futureCaptureSource: 'apple-pay',
+      futureShortcutConfirmed: true, futureAutomationConfirmed: false }) } });
+  assert.equal(applePay.byTestID('onboarding-ios-checklist'), undefined);
+});
+
 for (const version of [...IOS_16, ...IOS_17_PLUS]) {
   test(`onboarding on iOS ${version} keeps automatic capture setup unchanged`, async () => {
     const h = await gate({ version, profile: profile('capture', null) });
     assert.ok(h.text().includes(h.t('onboardLiveTitle')));
     assert.ok(!h.text().includes(h.t('onboardLiveUnsupportedTitle')));
-    for (const id of ['onboarding-live-action', 'onboarding-ios-checklist', 'onboarding-how-it-works', 'onboarding-source-statements']) {
+    for (const id of ['onboarding-live-action', 'onboarding-how-it-works', 'onboarding-source-statements']) {
       assert.ok(h.byTestID(id), `${id} is shown`);
     }
+    // A fresh start shows no bank-text checklist: setup asks how the bank
+    // alerts first, and the answer may be Apple Pay.
+    assert.equal(h.byTestID('onboarding-ios-checklist'), undefined);
     assert.equal(h.byTestID('onboarding-live-statements'), undefined);
     assert.equal(h.byTestID('onboarding-source-paste'), undefined);
     assert.ok(h.byTestID('onboarding-source-manual').props.accessibilityLabel.endsWith(h.eWords.addByHandBody));
