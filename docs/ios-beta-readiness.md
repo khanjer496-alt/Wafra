@@ -55,6 +55,24 @@ This path does not require the relay. Supplemental/legacy relay imports are
 separate; relay health and successful push registration do not prove local
 Message automation delivery.
 
+A fresh setup first asks one question, "How does your bank tell you when you
+pay?", and opens the one capture setup that fits the answer
+(`iosCaptureRouteForAnswer`): a bank that texts gets the Message automation
+above; "its app notifies me" gets the bank-app notification automation where it
+is offered (iOS 27, from Settings only until it is proved on a device) and
+otherwise Apple Pay taps; "it doesn't, or not sure" gets Apple Pay taps. The
+question is skipped when there is only one route (iOS 16), once the bank-text
+setup has been started, and when any route's automation is already confirmed.
+An Apple Pay or bank-app setup that was started but not confirmed does not
+skip it: the question is asked again.
+
+The question picks the first route only. Bank texts and Apple Pay may both be
+on, for different cards or the same one; once bank texts are ready the screen
+says who Apple Pay is for. A tap and the bank's alert for one purchase are
+paired without asking when a linked card and the amount match within two
+minutes, and ask in Review otherwise (`docs/ios-shortcut-spec.md`, last
+section). Tested; not yet seen on an iPhone with a real card.
+
 Fresh setup starts with future alerts. Past-message import is a separate, optional
 section. Users may explicitly defer past messages and finish once future capture
 is configured and the automation is confirmed. Existing saved sections and

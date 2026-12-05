@@ -8,7 +8,7 @@
  * of one fixed noun after every number.
  */
 
-export interface ArabicForms {
+interface ArabicForms {
   /** The whole phrase for exactly one, e.g. "دفعة واحدة". */
   one: string;
   /** The whole phrase for exactly two (dual), e.g. "دفعتان". */
@@ -56,7 +56,7 @@ const AR_ANSWERS: ArabicForms = { one: 'إجابة واحدة', two: 'إجابت
 const AR_CURRENCIES: ArabicForms = { one: 'عملة واحدة', two: 'عملتان', few: 'عملات', many: 'عملة' };
 
 /** How each converted payment got its ledger amount (the shape `summarizeForeignActivity` returns). */
-export type FxQualityCounts = { bankQuotedCount: number; referenceCount: number; estimatedCount: number };
+type FxQualityCounts = { bankQuotedCount: number; referenceCount: number; estimatedCount: number };
 
 const en = {
   payments: (n: number) => enCount(n, 'payment', 'payments'),
@@ -185,14 +185,14 @@ const en = {
 
   applePay: {
     step1: 'Add the Wafra Apple Pay shortcut',
-    step1Body: 'Add it, confirm it, then run the permission check once.',
+    step1Body: 'Add it, then come back: Wafra runs the permission check once.',
     step2: 'Create a Wallet automation',
     step2Body: 'Choose your cards, then Run Immediately.',
     example: 'Example',
     exampleMerchant: 'Coffee shop',
     exampleDestination: 'Goes to Review',
     exampleA11y: 'Example only. A card tap arrives with its merchant and amount and waits in Review for you to add it.',
-    duplicate: 'If a bank message looks like a purchase you already saved from Apple Pay, Wafra asks you in Review before adding it.',
+    duplicate: 'If your bank also texts you about the same purchase, Wafra counts it once: it matches the two when the card and amount agree within two minutes, and asks you in Review when it is not sure.',
     done: 'Done',
   },
 };
@@ -325,14 +325,14 @@ const ar: DetailsCopy = {
 
   applePay: {
     step1: 'أضف اختصار Wafra Apple Pay',
-    step1Body: 'أضفه وأكّد إضافته ثم شغّل فحص الأذونات مرة واحدة.',
+    step1Body: 'أضفه ثم عد إلى وفرة: سيشغّل فحص الأذونات مرة واحدة.',
     step2: 'أنشئ أتمتة للمحفظة',
     step2Body: 'اختر بطاقاتك ثم تشغيل فوراً.',
     example: 'مثال',
     exampleMerchant: 'مقهى',
     exampleDestination: 'تنتقل إلى المراجعة',
     exampleA11y: 'مثال فقط. تصل عملية البطاقة مع التاجر والمبلغ وتنتظر في المراجعة حتى تضيفها.',
-    duplicate: 'إذا بدت رسالة البنك مطابقة لعملية شراء حفظتها من Apple Pay، يسألك وفرة في المراجعة قبل إضافتها.',
+    duplicate: 'إذا أرسل بنكك رسالة عن العملية نفسها، يحتسبها وفرة مرة واحدة: يطابق الاثنتين عند تطابق البطاقة والمبلغ خلال دقيقتين، ويسألك في المراجعة إن لم يكن متأكداً.',
     done: 'تم',
   },
 };

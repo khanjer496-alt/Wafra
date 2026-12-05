@@ -723,26 +723,41 @@ function buildImportPlanInMarket(
    * fact must be proven and unambiguous: an outgoing card purchase with an
    * explicit card kind and issuer, exactly one compatible stored card that
    * explicitly matches both and is the account the user chose, the same
-   * normalized merchant and amount within two minutes, and exactly one
-   * unbound Wallet row satisfying all of it. Anything less stays a separate
-   * purchase; a visible duplicate is recoverable, a swallowed charge is not.
+   * amount within two minutes, and exactly one unbound Wallet row satisfying
+   * all of it. The shop text is not compared: a bank's descriptor rarely
+   * equals Wallet's merchant name, and the same card, amount and two minutes
+   * already say it is one purchase. Two Wallet rows that both fit, or
+   * anything less, is not bound: the alert asks in Review (walletNearMatchFor)
+   * or stays a separate purchase; a visible duplicate is recoverable, a
+   * swallowed charge is not.
+   *
+   * Since the shop text no longer chooses, two bank texts in the same batch
+   * that name different shops and both fit one Wallet row are one purchase
+   * too many for it: neither is bound and both ask (contestedWalletRows).
+   * Which of them is the tap's own text cannot be told, and binding whichever
+   * came first would leave the other asking about a purchase that is not its
+   * own. Texts with the same shop text keep the earlier behaviour (the first
+   * binds); they are one message delivered twice, or two purchases at one
+   * shop, and the duplicate rules above already tell those apart. Only texts
+   * that themselves fit (card kind and issuer stated, within two minutes)
+   * contest, and only within one batch: a text read in a later batch, or one
+   * 2 to 10 minutes away, finds the row bound and asks.
    * The binding moves identity only; the user's title, account, category
    * and date are preserved by promoteMatchedHistory for edited rows.
    */
   const boundWalletRows = new Set<string>();
   let walletRowsCache: Transaction[] | null = null;
-  const normalizedMerchant = (value: string | undefined): string =>
-    (value ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US');
-  const applePayWalletPriorFor = (p: ScannedSms): Transaction | undefined => {
-    if (p.channel === 'push' || p.type !== 'expense' || !Number.isFinite(p.smsTs) || p.transferHint) return undefined;
+  /** The unbound Wallet rows a bank text fits on every count but "exactly one". */
+  const walletRowsFitting = (p: ScannedSms, ignoreBound: boolean): Transaction[] => {
+    if (p.kind !== 'transaction' || p.channel === 'push' || p.type !== 'expense' || !Number.isFinite(p.smsTs) ||
+      p.transferHint) return [];
     // A statement row's clock is synthetic; it pairs through the statement rules.
-    if (isStatementCaptureSource(p.captureSource)) return undefined;
-    if (!p.card || (p.card.kind !== 'credit' && p.card.kind !== 'debit')) return undefined;
+    if (isStatementCaptureSource(p.captureSource)) return [];
+    if (!p.card || (p.card.kind !== 'credit' && p.card.kind !== 'debit')) return [];
     walletRowsCache ??= matchableTransactions().filter(isApplePayWalletRow);
-    if (walletRowsCache.length === 0) return undefined;
+    if (walletRowsCache.length === 0) return [];
     const instrument = captureInstrumentOf(p);
-    const merchant = normalizedMerchant(p.merchant);
-    if (!instrument?.bankIdentity || !merchant) return undefined;
+    if (!instrument?.bankIdentity) return [];
     const cardKind = p.card.kind;
     // Count every stored card this suffix could still be; only an explicit
     // different kind or issuer rules one out.
@@ -750,18 +765,37 @@ function buildImportPlanInMarket(
       account.kind === 'card' && account.last4 === instrument.last4 &&
       (account.cardType === undefined || account.cardType === cardKind) &&
       (account.bankName === undefined || bankIdentityForName(account.bankName) === instrument.bankIdentity));
-    if (compatibleCards.length !== 1) return undefined;
+    if (compatibleCards.length !== 1) return [];
     const card = compatibleCards[0];
-    if (card.cardType !== cardKind || card.bankName === undefined) return undefined;
-    const matches = walletRowsCache.filter((row) =>
-      !boundWalletRows.has(row.id) &&
+    if (card.cardType !== cardKind || card.bankName === undefined) return [];
+    return walletRowsCache.filter((row) =>
+      (ignoreBound || !boundWalletRows.has(row.id)) &&
       row.type === 'expense' &&
       row.accountId === card.id &&
       row.amountFils === p.amountFils &&
-      normalizedMerchant(row.title) === merchant &&
       Number.isFinite(row.ts) && Math.abs(row.ts! - p.smsTs!) <= 120_000 &&
       compatibleCaptureInstrument(row.captureInstrument, instrument));
-    return matches.length === 1 ? matches[0] : undefined;
+  };
+  let contestedWalletRowsCache: Set<string> | null = null;
+  const contestedWalletRows = (): Set<string> => {
+    if (contestedWalletRowsCache) return contestedWalletRowsCache;
+    const shopsByRow = new Map<string, Set<string>>();
+    for (const p of parsed) {
+      const fitting = walletRowsFitting(p, true);
+      if (fitting.length !== 1) continue;
+      // A text that is already a row is only being read again; it claims nothing.
+      const key = smsKeyOf(p);
+      if (key && compatiblePrior(key, p)) continue;
+      const shops = shopsByRow.get(fitting[0].id) ?? new Set<string>();
+      shops.add((p.merchant ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US'));
+      shopsByRow.set(fitting[0].id, shops);
+    }
+    contestedWalletRowsCache = new Set([...shopsByRow].filter(([, shops]) => shops.size > 1).map(([id]) => id));
+    return contestedWalletRowsCache;
+  };
+  const applePayWalletPriorFor = (p: ScannedSms): Transaction | undefined => {
+    const matches = walletRowsFitting(p, false);
+    return matches.length === 1 && !contestedWalletRows().has(matches[0].id) ? matches[0] : undefined;
   };
   /**
    * An unbound Wallet row this bank alert may describe although the strict
