@@ -43,6 +43,7 @@ import {
   localCaptureEntitlementLease,
   proOffersFromProducts,
   proProductIdsForPlatform,
+  proUsableOnThisDevice,
 } from '@/lib/purchases';
 import { useStore } from '@/lib/store';
 import type { OnboardingFocus, OnboardingIntention, OnboardingTracking } from '@/lib/types';
@@ -187,6 +188,10 @@ function SuperwallRuntime({ onValue }: {
   const currentPro = useRef(state.pro);
   const latestSnapshot = useRef<EntitlementSnapshot | null>(null);
   const applyGeneration = useRef(0);
+  /** Revision of the last store answer handed to the native gate this session. */
+  const lastRevision = useRef(0);
+  /** Settles when the most recently started apply has landed. */
+  const applyInFlight = useRef<Promise<unknown>>(Promise.resolve());
   /** Product ids from the most recent offer fetch — the only ones purchasable. */
   const purchasableProductIds = useRef<Set<string>>(new Set());
   /** Counts offer fetches, so a superseded one cannot replace the ids above. */
@@ -304,22 +309,49 @@ function SuperwallRuntime({ onValue }: {
 
   const storeQueryAvailable = Platform.OS !== 'android' || isAndroidPlayBillingAvailable();
 
-  const applySnapshot = useCallback(async (snapshot: EntitlementSnapshot | null) => {
-    if (!snapshot) return;
+  /**
+   * Mirror one store answer into the native capture gate and the Pro flag.
+   *
+   * `refused`: the native gate turned the answer down, so neither the flag nor
+   * the capture lease changed. `superseded`: a newer answer started while this
+   * one was in flight and decides instead. Neither is proof that Pro is on;
+   * a caller that tells the customer anything must look at where the phone
+   * ended up (verifyProEntitlement).
+   *
+   * The gate orders answers by their revision (the time they were taken) and
+   * refuses one that is not later than the answer it holds. Two different
+   * answers taken in the same millisecond would therefore collide, the second
+   * being refused whatever it says, so each apply carries a revision strictly
+   * later than the one before it.
+   */
+  const applySnapshot = useCallback((
+    snapshot: EntitlementSnapshot | null,
+  ): Promise<'applied' | 'superseded' | 'refused' | 'unknown'> => {
+    if (!snapshot) return Promise.resolve('unknown' as const);
     const generation = ++applyGeneration.current;
-    let nativeAccepted = true;
-    try {
-      nativeAccepted = await syncStoreCaptureEntitlement(snapshot);
-    } catch {
-      // Billing state can still update. The native capture extension fails closed
-      // until a build containing the expected App Intent module is installed.
-      nativeAccepted = true;
-    }
-    if (generation !== applyGeneration.current || !nativeAccepted) return;
-    latestSnapshot.current = snapshot;
-    if (snapshot.active === currentPro.current) return;
-    currentPro.current = snapshot.active;
-    setPro(snapshot.active);
+    const requested = Number.isFinite(snapshot.requestDateMs) ? snapshot.requestDateMs : Date.now();
+    const revision = Math.max(requested, lastRevision.current + 1);
+    lastRevision.current = revision;
+    const stamped = revision === snapshot.requestDateMs ? snapshot : { ...snapshot, requestDateMs: revision };
+    const landed = (async () => {
+      let nativeAccepted = true;
+      try {
+        nativeAccepted = await syncStoreCaptureEntitlement(stamped);
+      } catch {
+        // Billing state can still update. The native capture extension fails closed
+        // until a build containing the expected App Intent module is installed.
+        nativeAccepted = true;
+      }
+      if (generation !== applyGeneration.current) return 'superseded' as const;
+      if (!nativeAccepted) return 'refused' as const;
+      latestSnapshot.current = stamped;
+      if (stamped.active === currentPro.current) return 'applied' as const;
+      currentPro.current = stamped.active;
+      setPro(stamped.active);
+      return 'applied' as const;
+    })();
+    applyInFlight.current = landed.catch(() => undefined);
+    return landed;
   }, [setPro]);
 
   useEffect(() => {
@@ -435,7 +467,22 @@ function SuperwallRuntime({ onValue }: {
     const resolved: SubscriptionStatus = active
       ? { status: 'ACTIVE', entitlements: entitlements.active }
       : { status: 'INACTIVE' };
-    await applySnapshot(entitlementSnapshot(resolved, info, Date.now()));
+    // Put the verified answer in place. Another answer can overtake it while it
+    // is in flight: the SDK publishes customer info before the new status, and
+    // the effect above then applies the status React still holds. That older
+    // answer must not stand, so once it has landed the verified one is applied
+    // again, until it lands itself or the gate refuses it.
+    const verified = entitlementSnapshot(resolved, info, Date.now());
+    let outcome = await applySnapshot(verified);
+    for (let attempt = 0; outcome === 'superseded' && attempt < 3; attempt += 1) {
+      await applyInFlight.current;
+      outcome = await applySnapshot(verified);
+    }
+    // What the customer is told must match where the phone ended up. The store
+    // says Pro, but Pro is not on (the gate refused the answer, or it was
+    // overtaken every time): checkout must say "not confirmed" and Restore
+    // "not checked", never "active".
+    if (active && !currentPro.current) throw new Error('PRO_ENTITLEMENT_NOT_APPLIED');
     return active;
   }, [applySnapshot, getCustomerInfo, getEntitlements]);
 
@@ -478,6 +525,9 @@ function SuperwallRuntime({ onValue }: {
     // the store becomes unavailable or the latest request fails.
     purchasableProductIds.current = new Set();
     if (!isConfigured || !storeQueryAvailable) return [];
+    // An iPhone that cannot run automatic capture has nothing Pro could switch
+    // on: no plan is offered there, so none can be bought.
+    if (!proUsableOnThisDevice()) return [];
     try {
       const offers = proOffersFromProducts(await products(proProductIdsForPlatform()));
       // A superseded response must neither republish an old list to its caller
@@ -495,6 +545,8 @@ function SuperwallRuntime({ onValue }: {
     productId: string,
   ): Promise<ProPurchaseOutcome> => {
     if (!isConfigured || !storeQueryAvailable) return 'unavailable';
+    // The last line before the store: never charge a device Pro cannot serve.
+    if (!proUsableOnThisDevice()) return 'unavailable';
     // Only a product from the most recent offer fetch may be bought. A price
     // response that arrived late, or a plan the store has since stopped
     // returning, must not be able to authorize a charge against a figure the
@@ -609,7 +661,10 @@ export function SuperwallBillingProvider({ children }: { children: React.ReactNo
   const { state } = useStore();
   const deviceRegion = useLocales()[0]?.regionCode;
   const key = platformApiKey();
-  const available = state.hydrated && key.length > 0;
+  // The SDK is not even started on an iPhone that cannot run automatic
+  // capture: nothing is sold there, so no checkout, hosted paywall or SDK
+  // data collection has any business on that phone.
+  const available = state.hydrated && key.length > 0 && proUsableOnThisDevice();
   // First run configures at once (onboarding offers checkout); an onboarded
   // launch waits until Home has settled. Either way it happens once.
   const [configure, setConfigure] = useState(false);

@@ -71,7 +71,7 @@ function ProSheetSession({ feature, visible, onClose }: {
   const copy = proCopy(language);
   const checkout = useProCheckout();
   const {
-    billingAction, selectedPlan, selectedOffer, notice, entitled,
+    billingAction, selectedPlan, selectedOffer, notice, entitled, sellable,
     privacyPolicyUrl, termsOfUseUrl, ctaMode, retryOffers, buySelectedPlan, restore, openLegal,
   } = checkout;
   const busy = billingAction !== null;
@@ -83,7 +83,7 @@ function ProSheetSession({ feature, visible, onClose }: {
 
   const actions = (
     <View style={styles.actions} testID="pro-sheet-actions">
-      {entitled ? (
+      {entitled || !sellable ? (
         <EButton palette={band} label={t('proContinue')} onPress={onClose} testID="pro-sheet-done" />
       ) : (
         <>

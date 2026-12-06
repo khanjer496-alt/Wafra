@@ -88,6 +88,25 @@ if (environment) {
     }
   }
 
+  // An update's JavaScript is bundled from this hosted environment, not from
+  // the build profile in eas.json. A variable the store build was given there
+  // but that is missing here would publish JavaScript that behaves unlike the
+  // binary it lands on: no billing key means nobody can buy or restore Pro and
+  // a subscriber's capture lease is never renewed; without the setup-check
+  // version, iPhone setup falls back to the route that has no connection test.
+  if (process.env.EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION !== '1') {
+    fail('EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION must exist in the EAS production environment and equal "1", as in the production build profile.');
+  }
+  for (const [name, value] of [
+    ['EXPO_PUBLIC_SUPERWALL_IOS_API_KEY', process.env.EXPO_PUBLIC_SUPERWALL_IOS_API_KEY],
+    ['EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY', process.env.EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY],
+  ]) {
+    if (typeof value !== 'string' || value.trim().length < 12 ||
+        /(?:YOUR[_ -]?SUPERWALL|PLACEHOLDER|EXAMPLE)/i.test(value)) {
+      fail(`${name} must be the Superwall public key in the EAS production environment; an update published without it cannot sell or restore Wafra Pro.`);
+    }
+  }
+
   const requireHttps = (name, host, pathPattern) => {
     try {
       const url = new URL(process.env[name]);

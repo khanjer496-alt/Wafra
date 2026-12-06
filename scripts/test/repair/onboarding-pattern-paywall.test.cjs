@@ -14,7 +14,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
 function setup({ language = 'en', theme = 'dark', motion = 'reduced', platform = 'ios', states, appState = 'active',
-  largeText = false, width = 390, checkoutReady = true, purchaseOutcome = 'cancelled' } = {}) {
+  largeText = false, width = 390, checkoutReady = true, purchaseOutcome = 'cancelled', proUsable = true } = {}) {
   const h = createHarness({ platform, theme, language, states, largeText, width });
   const effects = [];
   const started = [];
@@ -58,7 +58,9 @@ function setup({ language = 'en', theme = 'dark', motion = 'reduced', platform =
   h.deps['@/components/onboarding/e-motion'] = { useStepPhase: () => ({ leaving: false, paint: stepFade }), STEP_ARRIVE_DELAY_MS: 120 };
   h.deps['@/lib/onboarding-e'] = { trialTimeline: (days) => days > 0 ? [{ key: 'today', day: 0 }, { key: 'end', day: days }] : [] };
   h.deps['@/lib/public-links'] = { configuredPublicUrl: (key) => `https://example.test/${key}` };
-  h.deps['@/lib/purchases'] = { ...h.deps['@/lib/purchases'], billingStore: () => platform === 'android' ? 'play' : 'appStore' };
+  h.deps['@/lib/purchases'] = { ...h.deps['@/lib/purchases'], billingStore: () => platform === 'android' ? 'play' : 'appStore',
+    // The gate skips this step where Pro cannot be used; a test can still draw it there.
+    proUsableOnThisDevice: () => proUsable };
   h.local('@/lib/pro-plans', 'src/lib/pro-plans.ts');
   h.deps['@/components/superwall-billing-context'] = { useWafraBilling: () => ({ available: true, configured: checkoutReady,
     configurationError: null, fetchProOffers: async () => { h.events.push(['fetchProOffers']); return []; },
@@ -328,6 +330,27 @@ test('unavailable onboarding prices can retry only with a configured store', asy
   assert.ok(s.events.some((event) => event[0] === 'state' && event[1] === 1 && event[2] === 'loading'));
   assert.equal(byID(renderPaywall(setup({ checkoutReady: false, states: { 1: 'unavailable' } })).nodes, 'onboarding-plans-retry'), undefined);
   assert.equal(byID(renderPaywall(setup({ states: { 1: 'unavailable', 3: 'restore' } })).nodes, 'onboarding-plans-retry').props.disabled, true);
+});
+
+// The gate never shows this step on an iPhone that cannot run automatic
+// capture. Drawn there anyway, it must still ask the store for nothing, offer
+// no plan and leave only the free way on.
+test('where Pro cannot be used the paywall step asks the store for nothing and offers no plan or purchase', async () => {
+  const s = setup({ proUsable: false });
+  renderPaywall(s);
+  s.runEffects();
+  await Promise.resolve();
+  assert.equal(s.events.filter((event) => event[0] === 'fetchProOffers').length, 0, 'the store is never asked for prices');
+  assert.ok(s.events.some((event) => event[0] === 'state' && event[1] === 1 && event[2] === 'unavailable'));
+  const settled = renderPaywall(setup({ proUsable: false, states: { 1: 'unavailable' } }));
+  for (const id of ['onboarding-paywall-pro', 'onboarding-plans', 'onboarding-plans-retry'])
+    assert.equal(byID(settled.nodes, id), undefined, id);
+  assert.ok(byID(settled.nodes, 'onboarding-paywall-free'), 'the free way on is still there');
+  const usable = setup({});
+  renderPaywall(usable);
+  usable.runEffects();
+  await Promise.resolve();
+  assert.equal(usable.events.filter((event) => event[0] === 'fetchProOffers').length, 1, 'a supported phone asks as before');
 });
 
 test('onboarding shows a missing weekly plan as unavailable without selecting or pricing it', () => {

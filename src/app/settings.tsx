@@ -81,7 +81,7 @@ import { APP_LOCK_AUTH_OPTIONS, appLockOwnerPrompt, deviceLockLevel, unlockOutco
 import { tapped } from '@/lib/haptics';
 import { resolvedAndroidCaptureSources } from '@/lib/android-capture-sources';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
-import { hasNonTrialAccess, isProActive, trialDaysLeft } from '@/lib/purchases';
+import { hasNonTrialAccess, isProActive, proUsableOnThisDevice, trialDaysLeft } from '@/lib/purchases';
 // Deliberately this branch's relay client, not the other one's isRelaySupported/
 // unpairRelay/stopRelayWake trio: the two relay clients speak incompatible wire
 // contracts (four scoped tokens here vs one there), and mixing their entry
@@ -113,6 +113,7 @@ import { settingsECopy } from '@/lib/settings-e-copy';
 import { settingsSectionScrollY } from '@/lib/settings-layout';
 import { widgetsCopy } from '@/lib/widgets-copy';
 import { freeCaptureCopy } from '@/lib/free-capture-copy';
+import { proCopy } from '@/lib/pro-copy';
 import {
   iosCaptureManageIntent,
   iosCaptureSwitchIntent,
@@ -898,13 +899,16 @@ export default function SettingsScreen() {
   );
   const lockTitle = biometricKind ? copy.lockTitle[biometricKind] : t('appLockTitle');
   const freePeriod = freeCaptureCopy(state.trialStartTs, language);
+  // An iPhone that cannot run automatic capture is sold nothing: its card says
+  // so, with no free-capture date and no "See plans".
+  const proUsable = proUsableOnThisDevice();
   const proSubtitle = state.founderPro
     ? t('founderProActive')
     : hasNonTrialAccess(state)
       ? t('activeOnThisDevice')
-      : `${freePeriod.status}\n${freePeriod.after}`;
-  const proTitle = !hasNonTrialAccess(state) && trial > 0 ? copy.proTrialTitle : copy.proTitle;
-  const proActionLabel = hasNonTrialAccess(state) ? eWords.proDetails : eWords.seePlans;
+      : proUsable ? `${freePeriod.status}\n${freePeriod.after}` : proCopy(language).unsupportedTitle;
+  const proTitle = proUsable && !hasNonTrialAccess(state) && trial > 0 ? copy.proTrialTitle : copy.proTitle;
+  const proActionLabel = hasNonTrialAccess(state) || !proUsable ? eWords.proDetails : eWords.seePlans;
 
   return (
     <React.Fragment>

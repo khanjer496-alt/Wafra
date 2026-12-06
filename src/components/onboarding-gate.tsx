@@ -101,7 +101,7 @@ import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { onboardingReadySummary } from '@/lib/onboarding-ready';
 import { buildPattern, patternInputFromState, type PatternInput } from '@/lib/pattern';
 import { currentMonthPeriod, inPeriod } from '@/lib/period';
-import { hasNonTrialAccess, trialDaysLeft } from '@/lib/purchases';
+import { hasNonTrialAccess, proUsableOnThisDevice, trialDaysLeft } from '@/lib/purchases';
 import { readBackupPickerCopy } from '@/lib/share-text';
 import { detectSubscriptions } from '@/lib/subscriptions';
 import { disableRelayBackgroundSync } from '@/lib/background-relay';
@@ -1438,7 +1438,9 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       : null
   );
   const entitled = hasNonTrialAccess(state);
-  const showPaywall = previewMode || !entitled;
+  // No paywall on an iPhone that cannot run automatic capture: Pro would have
+  // nothing to switch on there, so the journey ends on the pattern instead.
+  const showPaywall = previewMode || (!entitled && proUsableOnThisDevice());
   const watchedLabel = (() => {
     const watched = patternInput.watched?.[0] ?? null;
     return watched ? categoryLabel(watched, language === 'ar' ? 'ar' : 'en') : null;

@@ -732,6 +732,8 @@ struct NativeLiveCaptureStoreTests {
     let eraseRoot = root("erase")
     let localLeaseRoot = root("local-lease")
     let storeLeaseRoot = root("store-lease")
+    let skewedLeaseRoot = root("skewed-store-lease")
+    let nearLeaseRoot = root("near-store-lease")
     let combinedLeaseRoot = root("combined-lease")
     let disabledPurgeRoot = root("disabled-purge")
     let oldManifestRoot = root("old-manifest")
@@ -744,7 +746,7 @@ struct NativeLiveCaptureStoreTests {
       hiddenOrphanRoot, deletionFailureRoot, acknowledgementDeletionFailureRoot,
       acknowledgedRetryRoot, milestoneRoot, eraseRoot,
       partialManifestRoot, unicodeDigestRoot, automationInputProbeRoot,
-      localLeaseRoot, storeLeaseRoot, combinedLeaseRoot, disabledPurgeRoot,
+      localLeaseRoot, storeLeaseRoot, skewedLeaseRoot, nearLeaseRoot, combinedLeaseRoot, disabledPurgeRoot,
       oldManifestRoot, malformedLeaseRoot,
       legacyEmptyGuidRoot,
     ]
@@ -1002,6 +1004,49 @@ struct NativeLiveCaptureStoreTests {
         verifiedAt: Date(timeIntervalSince1970: -1)
       )
     }
+
+    // A phone whose clock was a day ahead at one store check and was then set
+    // right. The saved revision is later than any honest answer can be, so it
+    // used to refuse every one of them, a new purchase included.
+    var skewedClock = fixedClock.addingTimeInterval(86_400)
+    let skewedLease = store(root: skewedLeaseRoot, now: { skewedClock })
+    _ = try skewedLease.setStoreEntitlementLease(
+      expiresAt: nil,
+      lifetime: false,
+      verifiedAt: skewedClock
+    )
+    skewedClock = fixedClock
+    check(
+      "a store answer is accepted over a saved revision that lies in the future",
+      try skewedLease.setStoreEntitlementLease(
+        expiresAt: fixedClock.addingTimeInterval(180),
+        lifetime: false,
+        verifiedAt: fixedClock
+      ) && skewedLease.status().entitled
+    )
+    check(
+      "the accepted revision then orders later answers as before",
+      try !skewedLease.setStoreEntitlementLease(
+        expiresAt: nil,
+        lifetime: false,
+        verifiedAt: fixedClock.addingTimeInterval(-1)
+      ) && skewedLease.status().entitled
+    )
+    let nearClock = fixedClock
+    let nearLease = store(root: nearLeaseRoot, now: { nearClock })
+    _ = try nearLease.setStoreEntitlementLease(
+      expiresAt: fixedClock.addingTimeInterval(3_600),
+      lifetime: false,
+      verifiedAt: fixedClock.addingTimeInterval(WafraLiveCaptureStore.maxFutureSkew)
+    )
+    check(
+      "a saved revision within the allowed clock skew still refuses an older answer",
+      try !nearLease.setStoreEntitlementLease(
+        expiresAt: nil,
+        lifetime: false,
+        verifiedAt: fixedClock
+      ) && nearLease.status().entitled
+    )
 
     var combinedLeaseClock = fixedClock
     let combinedLease = store(root: combinedLeaseRoot, now: { combinedLeaseClock })

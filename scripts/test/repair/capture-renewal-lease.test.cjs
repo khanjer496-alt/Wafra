@@ -35,10 +35,26 @@ const info = (overrides) => ({
   }],
 });
 
-test('a plan set to renew keeps capture past the period end', () => {
+// A yearly plan renews once a year. Seven days asked the subscriber to open
+// Wafra in one particular week of the year or lose capture until they did.
+test('a yearly plan set to renew keeps capture for thirty days past the period end', () => {
+  const day = 24 * 60 * 60 * 1000;
   const snapshot = billing.entitlementSnapshot(active, info({}), NOW);
-  assert.equal(snapshot.expirationDateMs, Date.parse(PERIOD_END) + billing.STORE_CAPTURE_RENEWAL_GRACE_MS);
-  assert.equal(billing.STORE_CAPTURE_RENEWAL_GRACE_MS, 7 * 24 * 60 * 60 * 1000);
+  assert.equal(snapshot.expirationDateMs, Date.parse(PERIOD_END) + billing.STORE_CAPTURE_YEARLY_RENEWAL_GRACE_MS);
+  assert.equal(billing.STORE_CAPTURE_YEARLY_RENEWAL_GRACE_MS, 30 * day);
+  // Someone who opens Wafra every three weeks never loses capture at the renewal.
+  const periodEnd = Date.parse(PERIOD_END);
+  const lastOpenBefore = periodEnd - 2 * day;
+  const nextOpen = lastOpenBefore + 21 * day;
+  const lease = billing.entitlementSnapshot(active, info({}), lastOpenBefore).expirationDateMs;
+  assert.ok(lease > nextOpen, 'the lease written before the renewal outlasts the next opening');
+});
+
+test('the longer yearly grace never reaches a plan that will not renew or cannot be billed', () => {
+  for (const overrides of [{ willRenew: false }, { isInBillingRetryPeriod: true }, { willRenew: undefined }]) {
+    const snapshot = billing.entitlementSnapshot(active, info(overrides), NOW);
+    assert.equal(snapshot.expirationDateMs, Date.parse(PERIOD_END), JSON.stringify(overrides));
+  }
 });
 
 test('a cancelled plan stops capture exactly at the period end', () => {
@@ -63,9 +79,10 @@ test('a confirmed inactive answer still clears capture', () => {
   assert.deepEqual({ ...snapshot }, { active: false, requestDateMs: NOW, expirationDateMs: null });
 });
 
-test('a holder of a retired plan keeps the exact deadline and renewal grace', () => {
+test('a holder of a retired plan keeps the exact deadline and seven days of renewal grace', () => {
   const snapshot = billing.entitlementSnapshot(active, info({ productId: 'pro_monthly' }), NOW);
   assert.equal(snapshot.expirationDateMs, Date.parse(PERIOD_END) + billing.STORE_CAPTURE_RENEWAL_GRACE_MS);
+  assert.equal(billing.STORE_CAPTURE_RENEWAL_GRACE_MS, 7 * 24 * 60 * 60 * 1000);
 });
 
 test('a product outside Wafra Pro never sets the deadline', () => {
@@ -73,10 +90,31 @@ test('a product outside Wafra Pro never sets the deadline', () => {
   assert.equal(snapshot.expirationDateMs, NOW + billing.STORE_CAPTURE_FALLBACK_LEASE_MS);
 });
 
-test('a weekly plan set to renew gets a shorter grace than its own period', () => {
+// Two days cut a paying weekly subscriber off unless Wafra was opened within
+// two days of every weekly renewal, and the refused messages were not kept.
+test('a weekly plan set to renew keeps capture for one more period, so one opening a week is enough', () => {
+  const week = 7 * 24 * 60 * 60 * 1000;
   const snapshot = billing.entitlementSnapshot(active, info({ productId: 'pro_weekly' }), NOW);
   assert.equal(snapshot.expirationDateMs, Date.parse(PERIOD_END) + billing.STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS);
-  assert.equal(billing.STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS, 2 * 24 * 60 * 60 * 1000);
+  assert.equal(billing.STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS, week);
+
+  // Opened once at any moment of a paid week, the lease reaches the end of the
+  // week after it; opened once in that week, it reaches the end of the next.
+  let periodEnd = Date.parse(PERIOD_END);
+  for (const openedAt of [periodEnd - week + 60_000, periodEnd + 60_000, periodEnd + week - 60_000 + week]) {
+    while (periodEnd <= openedAt) periodEnd += week; // the store renewed in the background
+    const lease = billing.entitlementSnapshot(active,
+      info({ productId: 'pro_weekly', expirationDate: new Date(periodEnd).toISOString() }), openedAt);
+    assert.equal(lease.expirationDateMs, periodEnd + week);
+    assert.ok(lease.expirationDateMs - openedAt > week, 'the lease always outlasts the next seven days');
+  }
+});
+
+test('the longer weekly grace never reaches a plan that will not renew or cannot be billed', () => {
+  for (const overrides of [{ willRenew: false }, { isInBillingRetryPeriod: true }, { willRenew: undefined }]) {
+    const snapshot = billing.entitlementSnapshot(active, info({ productId: 'pro_weekly', ...overrides }), NOW);
+    assert.equal(snapshot.expirationDateMs, Date.parse(PERIOD_END), JSON.stringify(overrides));
+  }
 });
 
 test('a cancelled weekly plan stops capture exactly at the period end', () => {
