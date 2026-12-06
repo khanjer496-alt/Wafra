@@ -240,6 +240,8 @@ test('the installed Expo fingerprint hashes both resources and changes after onl
   const config = path.join(ROOT, 'fingerprint.config.js');
   assert.ok(fs.existsSync(config), 'explicit native parser fingerprint sources are required');
   write('fingerprint.config.js', fs.readFileSync(config, 'utf8'));
+  // The config also names the localised Info.plist strings; a listed file must exist to be hashed.
+  write('locales/ar.json', fs.readFileSync(path.join(ROOT, 'locales/ar.json'), 'utf8'));
   const before = await createFingerprintAsync(root, { platforms: ['ios'], silent: true });
   for (const filePath of [RESOURCE, META]) {
     const source = before.sources.find((item) => item.type === 'file' && item.filePath === filePath);

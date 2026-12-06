@@ -7,6 +7,9 @@
     "icon": "./assets/images/icon.png",
     "scheme": "wafra",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "ar": "./locales/ar.json"
+    },
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -20,7 +23,7 @@
       "icon": "./assets/wafra.icon",
       "bundleIdentifier": "app.wafra.ios",
       "appleTeamId": "UV7YN4GQ66",
-      "buildNumber": "198",
+      "buildNumber": "199",
       "supportsTablet": false,
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
@@ -30,6 +33,7 @@
           "remote-notification"
         ],
         "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleAllowMixedLocalizations": true,
         "CFBundleDocumentTypes": [
           {
             "CFBundleTypeName": "PDF statement",

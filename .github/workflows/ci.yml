@@ -74,6 +74,8 @@ jobs:
               - 'scripts/test/native-app-privacy-typecheck.sh'
               # iOS app icon (Icon Composer document, compiled by native-ios).
               - 'assets/wafra.icon/**'
+              # Localised Info.plist strings, written into the project at prebuild.
+              - 'locales/**'
               - 'scripts/render-ios-icon-mark.mjs'
               - 'scripts/test/ios-app-icon.sh'
               - 'src/components/wafra-logo.tsx'
