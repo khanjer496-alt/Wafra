@@ -41,8 +41,8 @@ storefront-formatted prices supplied by Apple/Google through Superwall.
 
 Google Play prices as set in Play Console (base plans `weekly` and `yearly`,
 both Active, no offers), read back on 12 Nov 2026. These are the console's
-"Price" column; the "Tax" column is shown for reference. App Store prices are
-not read back yet.
+"Price" column; the "Tax" column is shown for reference. App Store prices were
+read back on 6 Dec 2026 and are listed after this table.
 
 | storefront | weekly | yearly | tax column |
 | --- | --- | --- | --- |
@@ -54,6 +54,25 @@ not read back yet.
 | Oman | USD 4.99 | USD 49.99 | 5% |
 | United States | USD 4.99 | USD 49.99 | No VAT |
 | Japan | JPY 860 | JPY 8,700 | 10% |
+
+App Store prices, read from App Store Connect on 6 Dec 2026 (customer price in
+each storefront; both subscriptions are in the same 175 territories, with no
+introductory offer). They differ from Play in several markets; aligning them
+is a store pricing decision, not a docs edit.
+
+| storefront | weekly | yearly |
+| --- | --- | --- |
+| United States | USD 4.99 | USD 49.99 |
+| United Arab Emirates | AED 18.99 | AED 189.99 |
+| Saudi Arabia | SAR 19.99 | SAR 199.99 |
+| Kuwait | USD 4.99 | USD 49.99 |
+| Qatar | QAR 19.99 | QAR 199.99 |
+| Egypt | EGP 249.99 | EGP 2,499.99 |
+| United Kingdom | GBP 4.99 | GBP 49.99 |
+| Germany, France | EUR 5.99 | EUR 59.99 |
+| Canada | CAD 6.99 | CAD 69.99 |
+| Japan | JPY 800 | JPY 8,000 |
+| India | INR 499 | INR 4,999 |
 
 Play bills Kuwait, Bahrain and Oman in US dollars, so there is no KWD price on
 Google Play. The earlier suggestion of AED 189.99 yearly and SAR 19.99 /
@@ -150,6 +169,29 @@ declares these.
 `state.pro` is a local cache of the most recent confirmed store ownership answer.
 On iOS, Superwall supplies that answer; its `UNKNOWN` status preserves the cache.
 
+**Pro is not sold where it cannot be used.** Pro only gates automatic capture,
+and iPhone capture needs iOS 16 (App Intents). An iPhone below that has no
+capture module, so `proUsableOnThisDevice()` (`src/lib/purchases.ts`) is false
+there: the billing provider returns no offers and refuses `purchase`, the Pro
+screen and sheet show "Not available on this iPhone" with no plan, price,
+purchase or restore, and onboarding skips its paywall. The App Store would
+otherwise charge for something that can never work on that phone.
+
+**A store answer the iPhone capture gate does not take is never reported as
+Pro.** The native gate keeps the revision (time) of the last store answer and
+refuses one that is not later, so a late response cannot shorten a newer
+lease. The provider gives every answer a revision strictly later than the one
+before it, so two answers taken in the same millisecond cannot collide, and
+after checkout or Restore it waits until no answer is pending and reads the
+Pro flag itself: if the store says Pro and Pro is not on, checkout answers
+"Purchase not confirmed" and Restore answers that it could not check. A phone
+whose clock was ahead at an earlier check and was then set right used to
+refuse every later answer; the gate now ignores a saved revision more than five
+minutes later than its own clock.
+
+The billing SDK is not started on an iPhone that cannot use Pro, so no
+checkout, hosted paywall or SDK data collection happens there.
+
 On Android, `WafraPlayBilling.querySubscriptions()` performs a Google
 Play Billing 8 subscription query when billing is configured, on foreground,
 after checkout/restore, and when SDK events signal a possible change. Only a
@@ -202,10 +244,13 @@ For iPhone automatic capture, a confirmed active subscription is mirrored into
 the native App Intent gate. When exact transaction expiration is not yet
 available, Wafra uses only a short bounded lease and replaces it when customer
 information arrives. A plan that is set to renew, with no billing retry, keeps
-capture for seven days past the current period end, because Apple renews in the
-background and Wafra only sees the renewal when it next runs. A cancelled plan
-or one in billing retry stops at the exact period end, and a confirmed inactive
-answer clears the lease at once.
+capture past the current period end, because Apple renews in the background
+and Wafra only sees the renewal when it next runs: seven days for the weekly
+plan (one opening per paid week is enough), thirty days for the yearly plan
+(one opening in the month after the renewal), seven for the retired monthly
+plan. A cancelled plan or one in billing retry stops at the exact period end,
+and a confirmed inactive answer clears the lease at once. A message that
+arrives after the grace, before Wafra is opened again, is refused and not kept.
 
 While capture is off or the lease has lapsed, the capture automations finish
 without an error, so Shortcuts does not post an "Automation failed" banner for
@@ -254,8 +299,11 @@ reporting/audit; it is not the new runtime source.
   On iPhone confirm the "Save N%" badge actually appears: it is left out
   whenever the SDK does not hand back a numeric price, which fails safe but
   silently.
-- A renewing weekly plan keeps iPhone capture 2 days past its period end
-  (`STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS`) instead of the 7 days other plans get.
+- A renewing weekly plan keeps iPhone capture 7 days past its period end
+  (`STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS`) and a renewing yearly plan 30 days
+  (`STORE_CAPTURE_YEARLY_RENEWAL_GRACE_MS`). Check that a weekly subscriber who
+  opens Wafra once a week never loses capture, and that a cancelled plan of
+  either length stops at its period end.
 - Test Restore for subscriptions created before the Superwall migration.
 - Test cancel/refund/expiry and verify revocation occurs only on confirmed inactive state.
 - Launch offline after a confirmed subscription and verify cached access is preserved.
