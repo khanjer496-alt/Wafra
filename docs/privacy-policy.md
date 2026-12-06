@@ -118,9 +118,7 @@ uses a personal automation that the user creates in Apple's Shortcuts app:
    capture Shortcut with the **Received Message**. Apple requires a sender or
    a phrase, its Sender picker lists only Contacts, and bank SMS IDs are not
    Contacts. The automation therefore runs for every new Message that contains
-   a space, whoever sent it: in effect an **Any Sender** trigger. On iOS 27 or
-   later the Shortcut Wafra offers already carries this same automation, so the
-   user adds the Shortcut and turns its automation on instead of building it.
+   a space, whoever sent it: in effect an **Any Sender** trigger.
 2. The Shortcut passes the Message's sender and text to Wafra's background App
    Intent on the same iPhone. When Apple provides them, it also passes the
    Message's date and a SHA-256 hash of Apple's Message identifier, computed
@@ -143,6 +141,11 @@ uses a personal automation that the user creates in Apple's Shortcuts app:
    more than 30 days after processing, and the index holds at most 10,000.
    Records not yet handled expire 30 days after their date and are removed on
    a later queue access.
+
+On iOS 27 or later the Shortcut Wafra offers already carries this same
+automation, so the user adds the Shortcut and turns its automation on instead
+of building it. What it passes to Wafra, and what Wafra does with it, is the
+same as in the steps above.
 
 The automation can stage a new Message while Wafra is closed, but Apple controls
 when personal automations and background App Intents run. Wafra therefore does
