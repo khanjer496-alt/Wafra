@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 26 November 2026_
+_Last updated: 6 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -118,7 +118,9 @@ uses a personal automation that the user creates in Apple's Shortcuts app:
    capture Shortcut with the **Received Message**. Apple requires a sender or
    a phrase, its Sender picker lists only Contacts, and bank SMS IDs are not
    Contacts. The automation therefore runs for every new Message that contains
-   a space, whoever sent it: in effect an **Any Sender** trigger.
+   a space, whoever sent it: in effect an **Any Sender** trigger. On iOS 27 or
+   later the Shortcut Wafra offers already carries this same automation, so the
+   user adds the Shortcut and turns its automation on instead of building it.
 2. The Shortcut passes the Message's sender and text to Wafra's background App
    Intent on the same iPhone. When Apple provides them, it also passes the
    Message's date and a SHA-256 hash of Apple's Message identifier, computed
@@ -181,7 +183,11 @@ it receives only the text the user's automation passes.
 
 The user can separately create an Apple Wallet **Transaction** automation for
 the cards they choose and run Wafra's Apple Pay Shortcut or its **Capture Apple
-Pay purchase** action. Wafra's action accepts only the transaction's
+Pay purchase** action. On iOS 27 or later the Shortcut Wafra offers already
+carries this automation, set to **Any Card**: once the user adds it and turns
+its automation on, a purchase with any card in Wallet reaches Wafra, until the
+user turns that automation off or removes the Shortcut. Wafra's action accepts
+only the transaction's
 **Amount** (a decimal amount with its currency code), **Merchant** name and,
 optionally, the **Card or Pass** name Wallet shows for the card used.
 
@@ -189,19 +195,38 @@ optionally, the **Card or Pass** name Wallet shows for the card used.
   with a random identifier and the time it arrived in the same protected
   queue. It does not receive the card number, Wallet history or payment
   status. Refunds and other non-positive amounts are not captured.
-- The optional Card or Pass name (up to 80 characters) is kept separately from
-  the purchase, on the device only, for the five most recent purchases and at
-  most 30 days. It is shown only on Wafra's Apple Pay setup screen and is not
-  added to the ledger, Review items or diagnostic exports. Erasing Wafra's data
-  removes it.
+- The optional Card or Pass name (up to 80 characters) stays on the device. It
+  travels with the queued purchase into that purchase's Review item, and the
+  names from the five most recent purchases are kept for at most 30 days so
+  Wafra's Apple Pay setup screen can show them. It is not written to backup
+  files or diagnostic exports. Erasing Wafra's data removes it.
+- When the user confirms a card's first captured purchase on an account, or
+  answers that the purchase is already recorded on an account, Wafra remembers
+  that Card or Pass name together with the chosen account (up to 32 cards).
+  This link is kept in the encrypted ledger on the iPhone, is not written to
+  backup files and is never uploaded. The user can forget a card on the Apple
+  Pay setup screen; deleting the account or erasing Wafra's data removes the
+  link, and a link to a hidden account is not used.
 - If the amount or currency is missing or invalid, nothing is queued; Wafra
   records only the time an incomplete event arrived. A missing or unusable
   Card or Pass name never stops a purchase from being queued.
-- Each captured purchase goes to Review. Nothing enters the ledger until the
-  user chooses an account and adds it.
-- The queued record is deleted once its Review item is saved; until then it
-  expires 30 days after it arrived. The queue's index keeps the identifier and
-  digest as described above.
+- A captured purchase from a card that has no remembered account goes to
+  Review, and nothing enters the ledger until the user chooses an account and
+  adds it. A purchase from a remembered card, in the ledger currency, is added
+  to that card's account automatically. It is not added automatically whenever
+  Wafra cannot be sure, for example when the purchase is in another currency,
+  the account is no longer available or the purchase may already be recorded:
+  it then waits for the user in Review, or stays in the protected queue while
+  Review is full (see "When Review is full").
+- When the bank's own alert for the same purchase has already been captured on
+  the remembered account (the same amount, within two minutes, and nothing
+  else like it nearby), Wafra counts the purchase once: no second transaction
+  is added, and the existing transaction keeps the Wallet event's random
+  identifier so that it cannot be matched twice. That identifier is part of
+  the transaction and is included in a backup file with it.
+- The queued record is deleted once its purchase is added, matched or saved as
+  a Review item; until then it expires 30 days after it arrived. The queue's
+  index keeps the identifier and digest as described above.
 - Nothing from this capture path is uploaded.
 
 ### When Review is full
@@ -506,7 +531,7 @@ The user can:
   Pay) unconfigured, or delete those automations in Shortcuts;
 - choose whether to install or run the iPhone history Shortcut, choose its date
   range, review the results and cancel before saving;
-- decline or revoke bank-email forwarding and trusted-device sharing;
+- decline or revoke trusted-device sharing;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
 - edit, export or delete local financial records; and
@@ -529,6 +554,33 @@ not establish that every provider-held copy has been erased.
 
 Exported files remain wherever the user saved or shared them and must be
 deleted there separately.
+
+## Your privacy rights
+
+Wafra has no accounts, so most of what it processes stays on your device,
+where you can view, correct, export or erase it yourself. The sections above
+describe the cases in which data leaves the device or is collected by the
+website, among them the optional online features, purchases, app updates and
+push delivery, and website measurement.
+
+Where the GDPR or UK GDPR applies, we rely on these grounds: providing a
+feature you chose to use (for example statement import, trusted devices or
+feedback); your consent where a feature asks for it, which you can withdraw by
+turning that feature off; and our legitimate interests in running and securing
+the service, keeping subscriptions accurate, measuring the website and
+preventing abuse. Purchases are handled by Apple or Google under their own
+privacy terms. Some of the providers named in this policy process data outside
+your country.
+
+Depending on where you live, you may have the right to ask for access to, a
+copy of, correction of or deletion of personal data we hold about you, to
+receive it in a portable form, to object to or restrict its processing, to
+withdraw consent, and to complain to your local data protection authority.
+Because Wafra cannot identify you from the data its relay holds, the most
+reliable way to delete that data is **Settings → Data and help → Erase all
+data** while online. For anything else, email the address below. We reply
+within one month and may ask for the information needed to locate the data. We
+do not sell personal data and do not use it for advertising.
 
 ## Children
 

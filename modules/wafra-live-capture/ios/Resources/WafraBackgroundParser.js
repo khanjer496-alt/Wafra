@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: f075c192cb2e9061b47f2f8a2db86bbaf2f3338e3370fdf984452a8bb9528c97
+// Generated from normal shipping TypeScript. Source SHA-256: 173fba08466def13b6f38536fbce780022c62498159e9d684692456fbef3db2b
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -5286,7 +5286,7 @@ const S = {
     },
     loadingLedger: { en: 'Loading your ledger', ar: 'جارٍ تحميل سجلك المالي' },
     manage: { en: 'Manage', ar: 'إدارة' },
-    trialEndedBanner: { en: 'Free capture ended · automatic capture paused', ar: 'انتهى الالتقاط المجاني · الالتقاط التلقائي متوقف' },
+    trialEndedBanner: { en: 'Automatic capture is paused · Pro is not active', ar: 'الالتقاط التلقائي متوقف مؤقتاً · برو غير مفعّل' },
     trialEndedBannerSub: { en: 'Subscribe to keep importing your bank SMS', ar: 'اشترك لمواصلة قراءة رسائل البنك' },
     turnOnTracking: { en: 'Turn on automatic tracking', ar: 'فعّل التتبع التلقائي' },
     trackingPrivacy: { en: 'Wafra reads bank SMS on this device only', ar: 'وفرة تقرأ رسائل البنك على هذا الجهاز فقط' },
@@ -6563,9 +6563,9 @@ const S = {
     onboardAlertsReachManual: { en: 'You add these yourself', ar: 'تضيفها بنفسك' },
     onboardAlertsReachUnknown: { en: 'Wafra will check', ar: 'سيتحقق وفرة' },
     onboardHistoryGapTitle: { en: 'Your past months need a statement', ar: 'الأشهر السابقة تحتاج كشف حساب' },
-    onboardHistoryGapBody: { en: 'Wafra will catch everything from here on its own. To get earlier months right, import a statement — it takes a minute. Wafra’s import service reads the file, then deletes it.', ar: 'سيلتقط وفرة كل ما يأتي من الآن تلقائياً. وللحصول على الأشهر السابقة بدقة، استورد كشف حساب — يستغرق دقيقة، وتقرأ خدمة الاستيراد في وفرة الملف ثم تحذفه فوراً.' },
+    onboardHistoryGapBody: { en: 'From here on, Wafra adds the bank alerts it recognises on its own. To get earlier months right, import a statement — it takes a minute. Wafra’s import service reads the file, then deletes it.', ar: 'من الآن يضيف وفرة تنبيهات البنك التي يتعرّف عليها تلقائياً. وللحصول على الأشهر السابقة بدقة، استورد كشف حساب — يستغرق دقيقة، وتقرأ خدمة الاستيراد في وفرة الملف ثم تحذفه.' },
     onboardHistoryGapManualTitle: { en: 'This bank needs a statement', ar: 'هذا البنك يحتاج كشف حساب' },
-    onboardHistoryGapManualBody: { en: 'A bank that sends nothing leaves Wafra nothing to read, now or later. Import a statement to bring this spending in — you can also add entries yourself. Wafra’s import service reads the file, then deletes it.', ar: 'البنك الذي لا يرسل شيئاً لا يترك لوفرة ما يقرأه، لا الآن ولا لاحقاً. استورد كشف حساب لإدخال هذه العمليات — ويمكنك أيضاً إضافتها بنفسك. وتقرأ خدمة الاستيراد في وفرة الملف ثم تحذفه فوراً.' },
+    onboardHistoryGapManualBody: { en: 'A bank that sends nothing leaves Wafra nothing to read, now or later. Import a statement to bring this spending in — you can also add entries yourself. Wafra’s import service reads the file, then deletes it.', ar: 'البنك الذي لا يرسل شيئاً لا يترك لوفرة ما يقرأه، لا الآن ولا لاحقاً. استورد كشف حساب لإدخال هذه العمليات — ويمكنك أيضاً إضافتها بنفسك. وتقرأ خدمة الاستيراد في وفرة الملف ثم تحذفه.' },
     onboardHistoryGapAction: { en: 'Import a statement', ar: 'استيراد كشف حساب' },
     onboardIntentionControl: { en: 'Feel more in control', ar: 'أشعر بسيطرة أكبر' },
     onboardIntentionSpend: { en: 'Spend more intentionally', ar: 'أنفق بوعي أكبر' },
