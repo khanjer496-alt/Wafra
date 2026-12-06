@@ -43,7 +43,9 @@ let restartAskedAt = Number.NEGATIVE_INFINITY;
  * session is left running.
  */
 export async function restartApp(now: number = Date.now()): Promise<void> {
-  if (now - restartAskedAt < RESTART_RETRY_MS) return;
+  // A clock that moved back since the last tap must not leave the only button dead.
+  const since = now - restartAskedAt;
+  if (since >= 0 && since < RESTART_RETRY_MS) return;
   restartAskedAt = now;
   try {
     if (Platform.OS === 'web') {
@@ -68,7 +70,8 @@ const PALETTES = {
  * mounts a new root layout, and with it a new guard, when a navigation that
  * was already on its way replaces the root route; Android can recreate the
  * activity around a React instance that is still alive. Every guard therefore
- * reads this, and only a reload, which starts a new context, clears it.
+ * reads this, and only a reload, which starts a new context, clears it. In
+ * development that includes Fast Refresh: after a caught error, reload the app.
  */
 let crashed = false;
 
@@ -107,9 +110,16 @@ export function AppErrorScreen({ onRestart }: { onRestart: () => Promise<void> }
   const copy = APP_ERROR_COPY[language];
   const direction = language === 'ar' ? 'rtl' : 'ltr';
   // The whole app was replaced under the screen reader; nothing else tells it.
+  // Queued, so that VoiceOver moving to the new screen does not cut it short;
+  // the web has no queued form (and speaks the alert role itself).
   React.useEffect(() => {
+    const words = `${copy.title}. ${copy.body}`;
     try {
-      AccessibilityInfo.announceForAccessibility(`${copy.title}. ${copy.body}`);
+      if (typeof AccessibilityInfo.announceForAccessibilityWithOptions === 'function') {
+        AccessibilityInfo.announceForAccessibilityWithOptions(words, { queue: true });
+      } else {
+        AccessibilityInfo.announceForAccessibility(words);
+      }
     } catch {
       // The screen itself still says it.
     }

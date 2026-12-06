@@ -49,10 +49,11 @@ class Component {
 const copyModule = load(path.join(root, 'src/lib/app-error-copy.ts'), {});
 
 /** One load is one JavaScript context: its crash latch and restart clock start fresh. */
-function boundary({ languageCode = 'en', scheme = 'light', locales, os = 'ios', reload, globals, real = false, announce } = {}) {
+function boundary({ languageCode = 'en', scheme = 'light', locales, os = 'ios', reload, globals, real = false, announce, queued = true } = {}) {
   const reloads = [];
   const effects = [];
   const announcements = [];
+  const queuedAnnouncements = [];
   const react = real
     ? require('react')
     : { __esModule: true, default: { Component, useEffect: (effect) => { effects.push(effect); } }, Component };
@@ -62,14 +63,18 @@ function boundary({ languageCode = 'en', scheme = 'light', locales, os = 'ios', 
     react,
     'react/jsx-runtime': real ? require('react/jsx-runtime') : { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': {
-      AccessibilityInfo: { announceForAccessibility: announce ?? ((words) => { announcements.push(words); }) },
+      AccessibilityInfo: {
+        announceForAccessibility: announce ?? ((words) => { announcements.push(words); }),
+        // React Native has the queued form; react-native-web does not.
+        ...(queued ? { announceForAccessibilityWithOptions: announce ?? ((words, options) => { queuedAnnouncements.push([words, { ...options }]); }) } : {}),
+      },
       Platform: { OS: os },
       Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: (styles) => styles },
       useColorScheme: () => scheme,
     },
     'expo-localization': { getLocales: locales ?? (() => [{ languageCode }]) },
   }, globals);
-  return Object.assign(module, { reloads, effects, announcements });
+  return Object.assign(module, { reloads, effects, announcements, queuedAnnouncements });
 }
 
 test('both root layouts put the whole app inside the guard', () => {
@@ -164,7 +169,7 @@ test('with real React: a screen that throws shows the restart screen, and so doe
   assert.ok(shown(healthy, 'the-app') && !shown(healthy, 'app-error'));
   const crashed = await mount(module.AppCrashGuard, Boom);
   assert.ok(shown(crashed, 'app-error') && shown(crashed, 'app-error-restart'));
-  assert.equal(module.announcements.length, 1, 'a screen reader is told once');
+  assert.equal(module.queuedAnnouncements.length, 1, 'a screen reader is told once');
   // A guard mounted afterwards, around an app that would render fine.
   const later = await mount(module.AppCrashGuard, App);
   assert.ok(shown(later, 'app-error') && !shown(later, 'the-app'), 'the app is not drawn again in this context');
@@ -205,6 +210,13 @@ test('a second tap is the same request; a later one may try again', async () => 
   await live.restartApp();
   await live.restartApp();
   assert.equal(live.reloads.length, 1);
+  // A clock that moved back after a tap does not leave the only button dead.
+  const rewound = boundary();
+  await rewound.restartApp(50_000);
+  await rewound.restartApp(20_000);
+  assert.equal(rewound.reloads.length, 2);
+  await rewound.restartApp(20_500);
+  assert.equal(rewound.reloads.length, 2, 'the window then counts from the new time');
 });
 
 test('a restart that cannot happen leaves the screen up instead of throwing', async () => {
@@ -262,7 +274,14 @@ for (const language of ['en', 'ar']) {
     // The whole app was replaced under a screen reader, so it is told in words.
     assert.equal(module.effects.length, 1);
     module.effects[0]();
-    assert.deepEqual(module.announcements, [`${copy.title}. ${copy.body}`]);
+    assert.deepEqual(module.queuedAnnouncements, [[`${copy.title}. ${copy.body}`, { queue: true }]],
+      'queued, so that moving to the new screen does not cut it short');
+    assert.deepEqual(module.announcements, []);
+    // Where the queued form does not exist (the web), the plain one is used.
+    const web = boundary({ languageCode: language, os: 'web', queued: false });
+    web.AppErrorScreen({ onRestart: async () => {} });
+    web.effects[0]();
+    assert.deepEqual(web.announcements, [`${copy.title}. ${copy.body}`]);
     const direction = language === 'ar' ? 'rtl' : 'ltr';
     const directed = walk(tree).filter((n) => n.type === 'Text' && n.props?.style && flat(n.props.style).writingDirection);
     assert.equal(directed.length, 2, 'the title and the body carry a writing direction');
