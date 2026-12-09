@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+// "Teach once": only a Possible transaction keeps its message, in item.possible; nothing else may.
+const outsidePossible = value => JSON.stringify(value, (key, item) => key === 'possible' ? undefined : item);
 const load = require('./load-ts.cjs').createLoader();
+
 const local = load('@/lib/local-message-record');
 const { createLaunchAlertSession } = load('@/lib/launch-alert-parser');
 const { createAiAlertReviewSession } = load('@/lib/ai-alert-reader');
@@ -56,7 +59,7 @@ test('live unknown-format AI Review preserves Message identity, capture date and
   assert.equal(result.item.observedAt, Date.parse(observedAt)); assert.equal(result.item.channel, 'inbox');
   assert.deepEqual(result.item.event.amount, baseline.item.event.amount);
   assert.equal(result.item.event.status, baseline.item.event.status); assert.equal(result.item.event.direction, baseline.item.event.direction);
-  assert.equal(requests.length, 1); assert.ok(!JSON.stringify(result).includes(source));
+  assert.equal(requests.length, 1); assert.ok(!outsidePossible(result).includes(source));
 });
 for (const suffix of [' Payment failed.', ' Payment scheduled tomorrow.', ' Your OTP is 123456.']) test(`non-posted live control ${suffix} cannot invoke AI`, async () => {
   const { ai, requests } = runtime(); const record = live(source + suffix);
@@ -79,7 +82,7 @@ test('unavailable models and cancelled inference preserve the deterministic loca
 });
 test('live coordinator enriches source-free Review, clears its page before durability and never posts money', async () => {
   const { ai, requests } = runtime(); const records = [live()];
-  const harness = liveHarness(records, ai, (items, copies) => { assert.deepEqual(copies, ['']); assert.ok(!JSON.stringify(items).includes(source)); });
+  const harness = liveHarness(records, ai, (items, copies) => { assert.deepEqual(copies, ['']); assert.ok(!outsidePossible(items).includes(source)); });
   const result = await harness.coordinator.drain();
   assert.equal(result.reviews, 1); assert.equal(result.imported, 0); assert.equal(harness.writes(), 0);
   assert.equal(harness.state.reviewTray.pending[0].event.family, 'purchase'); assert.equal(requests.length, 1);
@@ -109,7 +112,7 @@ test('history uses one model inference for the full import and retains exact ded
   assert.equal(result.reviewCandidates[0].event.family, 'purchase'); assert.equal(result.reviewCandidates[1].event.family, 'unknown');
   assert.equal(result.reviewCandidates[0].sourceKey, `apple_message_review_source_${'a'.repeat(64)}`);
   assert.equal(result.reviewCandidates[0].channel, 'shortcut'); assert.equal(result.reviewCandidates[0].observedAt, Date.parse(observedAt));
-  assert.ok(result.reviewCandidates[0].expiresAt > now.getTime()); assert.ok(!JSON.stringify(result).includes(source)); assert.equal(requests.length, 1);
+  assert.ok(result.reviewCandidates[0].expiresAt > now.getTime()); assert.ok(!outsidePossible(result).includes(source)); assert.equal(requests.length, 1);
 });
 test('history validates the whole chunk before AI sees any source', async () => {
   const { ai, requests } = runtime(); const native = nativeHistory([[historical(), historical(source, { id: 'invalid' })]]);

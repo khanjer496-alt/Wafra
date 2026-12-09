@@ -260,7 +260,8 @@ try {
       'secondary balance evidence stays out of the posting form');
     assert.equal(await field(page, TITLE_LABEL).count(), 0, 'known merchant stays compact');
     assert.equal(await field(page, DATE_LABEL).count(), 0, 'known date stays compact');
-    await chooseAccount(page, 'QA Current Account');
+    // The only account matching "Carte terminant par 7316" is chosen for the person.
+    await visible(page.getByText('QA French Card', { exact: false }).first());
     await click(page, CONFIRM);
     const saved = await waitForLedger(page, 1, 0);
     assert.equal(saved.transactions[0].amountFils, 1240);

@@ -69,6 +69,15 @@ const PINS = {
       corroboratingOf: '445198e8da3e7f38', cardRepaymentPairs: 'b36d1c3253822d77', knownCardRepayments: 'e12d2fe90c45e884' },
   },
 };
+// 1.0.2 lets an unanswered transfer lapse after 30 days of bank activity
+// (transferAnswerLapsed). That mark is the one intended change to these
+// graphs: the pins below are taken over the rows without it, and the first
+// test checks separately that it only took lapsed rows out of the queue.
+const withoutLapse = (rows) => rows.map((row) => {
+  if (row.transferAnswerLapsed !== true) return row;
+  const { transferAnswerLapsed: _mark, ...rest } = row;
+  return rest;
+});
 const fixtures = {
   plain: () => transferHeavyLedger(),
   decided: () => transferHeavyLedger(15000, 3000, 7, { decided: true }),
@@ -77,15 +86,24 @@ const fixtures = {
 for (const [name, pin] of Object.entries(PINS)) {
   test(`${name}: a transfer-heavy 15k ledger reconciles exactly as before the speed-ups`, () => {
     const ledger = fixtures[name]();
-    const normalized = tr.normalizeTransferLinks(ledger.transactions, ledger.accounts);
+    const marked = tr.normalizeTransferLinks(ledger.transactions, ledger.accounts);
+    const normalized = withoutLapse(marked);
     const result = tr.reconcileTransfers(normalized, ledger.accounts);
     assert.deepEqual(statusCounts(result), pin.statuses);
     assert.deepEqual(graphDigests(normalized, result), pin.digests);
+    // The lapse mark changes nothing but the queue: the same assessments, the
+    // same internal ids, and the queue less its lapsed rows.
+    const lapsedResult = tr.reconcileTransfers(marked, ledger.accounts);
+    const lapsed = new Set(marked.filter((row) => row.transferAnswerLapsed === true).map((row) => row.id));
+    assert.ok(lapsed.size > 2000, `most of a 420-day ledger lapses (${lapsed.size})`);
+    assert.equal(digest(sortedEntries(lapsedResult.byId)), pin.digests.byId);
+    assert.equal(digest([...lapsedResult.internalIds].sort()), pin.digests.internalIds);
+    assert.deepEqual([...lapsedResult.pendingIds].sort(), [...result.pendingIds].filter((id) => !lapsed.has(id)).sort());
   });
 
   test(`${name}: the graph built in slices is the graph built in one go`, () => {
     const ledger = fixtures[name]();
-    const normalized = tr.normalizeTransferLinks(ledger.transactions, ledger.accounts);
+    const normalized = withoutLapse(tr.normalizeTransferLinks(ledger.transactions, ledger.accounts));
     // New array identities: neither build can answer from the memo.
     const rows = JSON.parse(JSON.stringify(normalized));
     const build = tr.beginTransferReconciliation(rows, ledger.accounts);

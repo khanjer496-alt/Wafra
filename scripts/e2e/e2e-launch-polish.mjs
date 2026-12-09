@@ -140,7 +140,7 @@ try {
   for(const language of ['en','ar']){
     const name='legacy-'+language;if(FILTER&&!FILTER.test(name))continue;const{context,page}=await contextFor(name,{language,legacy:true});
     await page.goto(BASE+'/wallet',{waitUntil:'networkidle'});await page.getByTestId('account-groups').waitFor({state:'visible'});
-    await check(name+'-logos-blocked',async()=>assert.equal(requests.filter(item=>item.scenario===name&&item.url.includes('cdn.brandfetch.io')).length,0),page);
+    await check(name+'-logos-blocked',async()=>assert.equal(requests.filter(item=>item.scenario===name&&/cdn\.brandfetch\.io|is1-ssl\.mzstatic\.com/.test(item.url)).length,0),page);
     await page.goto(BASE+'/settings?section=privacy',{waitUntil:'networkidle'});
     const dialog=page.locator('[role="dialog"]:visible').last();await dialog.waitFor({state:'visible'});
     await check(name+'-privacy-saved',async()=>{
@@ -158,7 +158,7 @@ try {
     await context.close();
   }
   await check('store-builds-never-request-brand-artwork', async () => {
-    assert.equal(requests.filter(item => /(?:api|cdn)\.brandfetch\.io|logo\.clearbit\.com/.test(item.url)).length, 0);
+    assert.equal(requests.filter(item => /(?:api|cdn)\.brandfetch\.io|is1-ssl\.mzstatic\.com|logo\.clearbit\.com/.test(item.url)).length, 0);
   });
   await check('no-application-errors',async()=>assert.deepEqual(errors,[]));
 }catch(error){results.push({name:'run',passed:false,error:error.stack??String(error)});console.error(error);}

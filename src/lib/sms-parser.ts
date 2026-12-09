@@ -705,6 +705,12 @@ export interface ParsedSms {
   /** Set only by the unproven-format policy (best-effort-autopost.ts). */
   bestEffort?: BestEffortMarker;
   /**
+   * The device-keyed id of the format the person taught that added this row
+   * (private-alert-format-review.ts privateAlertFormatPosting). On this device
+   * only: an undo or a correction of the row un-learns that format.
+   */
+  learnedFormatId?: string;
+  /**
    * Original foreign amount as legacy two-decimal minor units (major × 100),
    * present only when that representation is exact. See fx.ts originalMoneyOf.
    */
@@ -1001,11 +1007,43 @@ const TRANSFER_REQUEST_ACK_RE =
 /** "Your GlobalCash Card ending with 2931 was loaded with SAR 100". */
 const PREPAID_CARD_LOAD_RE =
   /\bcard\b[^\n]{0,60}?\b(?:was|has\s+been|is)\s+(?:successfully\s+)?(?:re)?loaded\s+with\b|\b(?:re)?loaded\s+(?:on|onto|to|into)\s+your\s+(?:\w+\s+){0,2}card\b/i;
+/**
+ * The receipt voice with the noun first: "Payment received AED 80.00",
+ * "Your payment has been received", Arabic "تم استلام دفعة بمبلغ 80 درهم".
+ * The noun "payment" (Arabic "دفعة بمبلغ") is a DEBIT word, and this wording
+ * names no side: a card issuer receiving a repayment and an account receiving
+ * money both say it, and neither is spending. The card form with a destination
+ * card has its own settlement grammar (CARD_PAYMENT_RE, isQualifiedCardRepaymentReceipt);
+ * an account destination is a credit clause (CREDIT_CLAUSE_RE). With neither,
+ * the phrase alone never makes an expense (see parseSmsInner).
+ */
+const PAYMENT_RECEIVED_RE =
+  /\bpayments?\s+(?:(?:has|have)\s+been\s+|was\s+|were\s+|is\s+)?(?:successfully\s+)?received\b|(?:تم\s+)?استلام\s+(?:ال)?(?:دفع[هة]|سداد)(?:\s+بمبلغ)?/iu;
+const PAYMENT_RECEIVED_ALL_RE = new RegExp(PAYMENT_RECEIVED_RE.source, 'giu');
+/**
+ * The card a receipt landed on ("into your debit card"): its name is not a
+ * debit verb. Only as the destination, and never before "at <merchant>": the
+ * paying instrument ("via/using/with/by your debit card") stays debit evidence.
+ */
+const RECEIVING_CARD_NAME_RE = /\b(?:in|into|onto|to)\s+(?:your\s+)?(?:[\p{L}]+\s+){0,2}?(?:debit|prepaid)\s+card\b(?![^.\n]*\bat\s+\p{L})/giu;
 const DEBITED_PASSIVE_RE =/\b(?:debited|deducted|charged|spent|withdrawn|paid\s+(?:to|at|for)|purchase[ds]?\b|used\s+(?:for|at))\b/i;
 const CREDIT_CLAUSE_RE =
-  /(?:credited|deposited|paid|transferred|remitted|added)\s+(?:back\s+)?(?:in)?to\s+(?:your|the|a\/?c)|\b(?:transferred|remitted|sent)\s+from\s+(?!your\b|my\b|the\b)(?:(?!\b(?:account|a\/c|ac|acc|acct|card|ending|wallet)\b)[^\d.\n*•·]){2,60}?\s+(?:in)?to\s+your\s+(?:\w+\s+){0,2}(?:account|a\/?c)\b|credited\s+(?:with|back)\b|received\s+(?:from|(?:a\s+)?(?:payment|transfer|amount))|\bcash\s+deposit(?:ed)?\b|refunded\s+to\s+your|reversed\s+to\s+your|\binward\s+remittance\b|(?:الي|في)\s+حسابك|لحسابك/i;
+  /(?:credited|deposited|paid|transferred|remitted|added)\s+(?:back\s+)?(?:in)?to\s+(?:your|the|a\/?c)|\b(?:transferred|remitted|sent)\s+from\s+(?!your\b|my\b|the\b)(?:(?!\b(?:account|a\/c|ac|acc|acct|card|ending|wallet)\b)[^\d.\n*•·]){2,60}?\s+(?:in)?to\s+your\s+(?:\w+\s+){0,2}(?:account|a\/?c)\b|credited\s+(?:with|back)\b|received\s+(?:from|(?:a\s+)?(?:payment|transfer|amount))|\bpayment\s+(?:(?:has\s+been|was|is)\s+)?received\b(?:[^.\n]|\.\d){0,40}?\s(?:in|into|to)\s+your\s+(?:\w+\s+)?(?:account|acct|a\/?c)\b|\bcash\s+deposit(?:ed)?\b|refunded\s+to\s+your|reversed\s+to\s+your|\binward\s+remittance\b|(?:الي|في)\s+حسابك|لحسابك/i;
 const DEBIT_CLAUSE_RE =
   /(?:debited|deducted|withdrawn|charged|paid|spent|transferred)\s+from\s+your|charged\s+to\s+your\s+(?:card|account)|من\s+حسابك|من\s+بطاقتك|من\s+رصيدك/i;
+/**
+ * The receipt voice that names neither side: no card, no account, no payer,
+ * no biller ("Payment received AED 80.00.", "تم استلام دفعة بمبلغ 80 درهم").
+ * parseSmsInner never books it; Review reads it with the direction open
+ * (inspectGenericBankEventForReview), since the noun "payment" (دفعة) is no
+ * debit and a bare receipt may be a card repayment as easily as money in.
+ */
+export function isDestinationFreePaymentReceipt(source: string): boolean {
+  const text = normalizeArabic(source);
+  return PAYMENT_RECEIVED_RE.test(text) && !DEBIT_WORDS.test(blank(text, PAYMENT_RECEIVED_ALL_RE)) &&
+    !CREDIT_CLAUSE_RE.test(text) && !DEBIT_CLAUSE_RE.test(text) && !SENT_MONEY_RE.test(text) &&
+    !billerSettlement(text) && !/\b(?:bills?|invoice|card|account|a\/c|acct|wallet)\b|فاتور|بطاق|حساب|محفظ/iu.test(text);
+}
 /**
  * The credit clause read backwards: when the account CREDITED belongs to a
  * BILLER, the money left the user.
@@ -9260,6 +9298,16 @@ function parseSmsInner(
   // direction is unknown, so the alert goes to Review instead of guessing.
   if (type === 'expense' && !debitClause && !billerPaid && !isBillDue && !isIncomingCreditReversal &&
     CREDITED_PASSIVE_RE.test(stated) && !DEBITED_PASSIVE_RE.test(stated)) {
+    return null;
+  }
+  // "Payment received AED 80.00." is the same case in the receipt voice: the
+  // noun "payment" was its only debit word. Card repayments and account
+  // credits with a stated destination were read above; a biller's or bill's
+  // receipt ("Payment received for your DEWA bill") is the reader's expense.
+  if (type === 'expense' && !debitClause && !billerPaid && !isBillDue && !isIncomingCreditReversal &&
+    // The instrument's name ("into your debit card") is no debit word either.
+    PAYMENT_RECEIVED_RE.test(stated) && !DEBIT_WORDS.test(blank(blank(stated, PAYMENT_RECEIVED_ALL_RE), RECEIVING_CARD_NAME_RE)) &&
+    !SENT_MONEY_RE.test(prose) && !arabicOwnAccountOutgoing && !/\bbills?\b|\binvoice\b|فاتور/iu.test(prose)) {
     return null;
   }
   // A transfer REQUEST acknowledgement ("Request received for fund transfer of

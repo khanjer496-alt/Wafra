@@ -127,7 +127,7 @@ export default function AddTransactionScreen() {
   const toast = useToast();
   const params = useLocalSearchParams<{ reviewId?: string | string[] }>();
   const reviewId = Array.isArray(params.reviewId) ? params.reviewId[0] : params.reviewId;
-  const { state, getStateSnapshot, getStateGeneration, addTransaction, setLedgerMoney, promoteReviewAlert, dismissReviewAlert, setShareAlertFormats } = useStore();
+  const { state, getStateSnapshot, getStateGeneration, addTransaction, setLedgerMoney, promoteReviewAlert, dismissReviewAlert, setShareAlertFormats, teachPossibleTransaction } = useStore();
   const reviewItem = reviewId
     ? state.reviewTray.pending.find((item) => item.id === reviewId) ?? null
     : null;
@@ -530,8 +530,17 @@ export default function AddTransactionScreen() {
           ...(selectedInstrument ? { instrument: selectedInstrument } : {}),
         } } : {}),
       };
+      // A Possible transaction's message, held for teaching only until the add settles.
+      const possibleSource = genericItem?.possible ?? null;
       try {
         const outcome = await promoteReviewAlert(input);
+        // "Teach once": the reading confirmed here teaches this sender's format.
+        // Never blocks or fails the save; the payee is taught only when the
+        // title is words of the message itself.
+        if (outcome === 'added' && possibleSource && selectedMoney) {
+          void teachPossibleTransaction({ source: possibleSource, observedAt: reviewItem.observedAt, amount: selectedMoney,
+            direction: type === 'income' ? 'credit' : 'debit', merchant: title.trim() || null }).catch(() => false);
+        }
         // Fire-and-forget: sharing never blocks or fails the save, and only a
         // reading confirmed unchanged is shared. Nothing is logged.
         if (outcome === 'added' && genericItem?.shareShape && selectedMoney) {

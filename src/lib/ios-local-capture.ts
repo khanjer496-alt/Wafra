@@ -36,6 +36,7 @@ import {
   parseLocalMessageRecord,
   parseLocalMessageRecordWithAi,
   parseLocalMessageRecordWithPrivateFormat,
+  parseLocalMessageRecordPossible,
   parseLocalApplePayRecord,
   preflightLocalMessageRecord,
   walletRepeatReview,
@@ -701,6 +702,9 @@ export function createIosLocalCaptureCoordinator(
               outcome = await parseLocalMessageRecordWithAi(
                 serialized, now, null, session, aiReview, aiCancelled, outcome,
               );
+              outcome = await parseLocalMessageRecordPossible(
+                serialized, now, null, session, privateFormats, aiCancelled, outcome,
+              );
             }
           }
         } finally {
@@ -1094,6 +1098,8 @@ export function createIosLocalCaptureCoordinator(
         totals.reviews += nearMatchReceipt.admitted;
       }
 
+      // Anonymous usage counts: each drained record is read once.
+      try { input.ledger.noteDeclined?.(declined); } catch { /* counting never affects capture */ }
       totals.imported += imported;
       totals.reviews += admittedReviews;
       totals.declined += plan.declineReconciledCount;

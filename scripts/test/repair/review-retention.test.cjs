@@ -80,15 +80,18 @@ function iosHarness(items, store) {
   const ios = evaluate(fs.readFileSync(path.join(root, 'src/lib/ios-history-import.ts'), 'utf8'), 'ios-history-import.ts', {}, {
     '@/lib/alert-review-tray': tray,
     '@/lib/country': { activeCountryDateOrder: () => 'dmy', getActiveCountry: () => 'AE' },
-    '@/lib/markets': { detectLaunchMarketFromAlert: () => null, detectLaunchMarketFromSender: () => null },
+    '@/lib/markets': { detectLaunchMarketFromAlert: () => null, detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     // Classification is already supplied exact-money data. This fixture tests
     // the actual loader/stage/store/session contracts, not bank grammar.
     '@/lib/historical-import': { MAX_HISTORICAL_RECORDS: 10000,
       parseHistoricalMessageRecords: rows => ({ parsed: [], declined: [], ignoredCount: 0,
         duplicateCount: 0, invalidCount: 0, reviewCandidates: rows.map(row => items[parseInt(JSON.parse(row).id, 16) - 1]) }) },
-    '@/lib/launch-alert-parser': { createLaunchAlertSession: () => ({}) },
+    '@/lib/launch-alert-parser': { createLaunchAlertSession: () => ({}), hasBankAlertMoneyHint: () => false },
     '@/lib/ai-alert-reader': { createAiAlertReviewSession: () => ({ read: async () => null }) },
     '@/lib/private-alert-format-runtime': { createPrivateAlertFormatSession: () => ({ read: async () => null }) },
+    // Balance-chain induction is inert here: nothing is noted or learned.
+    '@/lib/template-induction-runtime': { createTemplateInductionSession: () => ({ read: async () => null, vetoes: async () => false,
+      note: () => {}, finish: async () => ({ readings: [], update: null }) }) },
     '@/lib/private-alert-format-review': { canEnrichPrivateFormatReview: () => false },
   });
   const native = { purgeExpired: async () => 0,
