@@ -36,7 +36,7 @@ module.exports = defineConfig([
     // does not grant those — so a new tool file failed `eslint .` in CI while
     // passing `eslint src` locally. Say what these files are instead of
     // contorting them around a config gap.
-    files: ["scripts/**", "modules/**/plugin/**"],
+    files: ["scripts/**", "modules/**/plugin/**", "modules/**/test/**"],
     languageOptions: { globals: { ...globals.node } },
   },
   {
