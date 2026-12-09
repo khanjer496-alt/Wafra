@@ -103,7 +103,15 @@ try {
       for (let i = 0; i < 50 && searches.length === searchesBefore; i++) await failing.page.waitForTimeout(100);
       assert.ok(searches.length > searchesBefore, 'the failing context did attempt searches');
       await failing.page.waitForLoadState('networkidle');
-      assert.equal(await failing.page.locator('[data-testid^="merchant-logo-"]').count(), 0);
+      // Reviewed brands carry their own domain and need no search, so they keep
+      // their logo. Only a logo found by the (failing) search must be missing:
+      // the stub answers a search for NAME with `<name slug>.com`.
+      const searched = searches.slice(searchesBefore)
+        .map(url => decodeURIComponent(new URL(url).pathname.replace(/^\/v2\/search\//, '')).toLowerCase().replace(/[^a-z0-9]+/g, '') || 'example');
+      const tileIds = await failing.page.locator('[data-testid^="merchant-logo-"]')
+        .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')));
+      assert.deepEqual(tileIds.filter(id => searched.some(slug => id.endsWith(`:${slug}-com`))), [],
+        'no logo comes from a failed search');
       assert.ok(await failing.page.getByTestId('monogram-avatar').count() > 0);
       await failing.page.getByRole('button', { name: 'Settings', exact: true }).click();
       await failing.page.getByTestId('settings-privacy').waitFor();
