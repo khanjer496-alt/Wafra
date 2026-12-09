@@ -774,7 +774,7 @@ async function request(url: string, init: RequestInit & { token?: string }): Pro
         accept: 'application/json',
         ...(init.body ? { 'content-type': 'application/json' } : {}),
       },
-    });
+    }) as unknown as Response; // type-only: the Worker typecheck sees the Workers Response type
   } finally {
     clearTimeout(timer);
   }
