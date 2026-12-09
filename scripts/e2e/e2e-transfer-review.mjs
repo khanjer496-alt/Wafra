@@ -20,6 +20,11 @@ const KEY = 'wafra/state/v1';
 const HISTORICAL_PENDING_COUNT = 3106;
 const now = Date.now();
 const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(now);
+// Since 1.0.2 an unanswered transfer more than 30 days older than the newest bank
+// alert counts as recorded and leaves the queue, so the synthetic backlog is kept
+// a couple of days old to stay waiting, as a first history import's recent months do.
+const HISTORY_TS = now - 2 * 86400000;
+const historyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(HISTORY_TS);
 const accounts = [
   { id: 'qa-current', name: 'QA current account', kind: 'bank', bankName: 'ADCB', last4: '4111', openingFils: 100000, color: '#367A61' },
   { id: 'qa-savings', name: 'QA savings account', kind: 'bank', bankName: 'ADCB', last4: '4222', openingFils: 0, color: '#637581' },
@@ -44,7 +49,7 @@ const rows = [
   tx('legacy-own', 'expense', 4000, { title: 'Own account transfer', isTransfer: true, transferEvidence: undefined }),
   // Reproduce the reported backlog size using synthetic old records, not a private inbox.
   ...Array.from({ length: HISTORICAL_PENDING_COUNT }, (_, i) => tx(`historical-${String(i).padStart(4, '0')}`, 'expense', 10000 + i, {
-    accountId: accounts[1].id, date: '2022-11-05', ts: Date.parse('2022-11-05T10:00:00Z') + i,
+    accountId: accounts[1].id, date: historyDate, ts: HISTORY_TS + i,
     smsKey: `hqa-history-${i}`, captureInstrument: { last4: '4222', kind: 'account', bankIdentity: 'adcb' },
   })),
 ];
