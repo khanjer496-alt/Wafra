@@ -135,7 +135,7 @@ module.exports = async ({ execute, ok, eq, translated }) => {
       '@/components/ios-message-setup/checklist-row': { ChecklistRow: 'ChecklistRow' },
       '@/components/ios-message-setup/details-sheet': { DetailsSheet: 'DetailsSheet' },
       '@/components/ios-message-setup/automation-guide': { AutomationGuide: 'AutomationGuide' },
-      '@/components/ios-message-setup/setup-step': { SetupStep: 'SetupStep', SetupResult: 'SetupResult', StepProgress: 'StepProgress' },
+      '@/components/ios-message-setup/setup-step': { SetupStep: 'SetupStep', SetupResult: 'SetupResult', StepProgress: 'StepProgress', RouteOption: 'RouteOption' },
       '@/components/themed-text': { ThemedText: 'ThemedText' },
       '@/components/themed-view': { ThemedView: 'ThemedView' },
       '@/components/ui/controls': { Button: 'Button', Chip: 'Chip' },

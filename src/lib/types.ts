@@ -262,6 +262,16 @@ export interface Transaction {
    */
   walletBound?: true;
   /**
+   * The Apple Pay (Wallet) receipt this bank alert's row also stands for. The
+   * tap was captured after the alert and was resolved as already recorded:
+   * automatically (same linked account and amount within two minutes), or by
+   * the person's own "Already recorded" with the alert on the account they
+   * chose, up to ten minutes away (apple-pay-card-links.ts). One row carries
+   * at most one receipt: a second tap is never folded into the same alert.
+   * The row stays an ordinary bank alert for every other rule.
+   */
+  applePayReceiptKey?: string;
+  /**
    * iOS live-queue UUID of a Message captured without Apple's GUID. Never a
    * bank-event identity: it records that this row is one delivered Message,
    * so dedupe never folds another live Message into it and binds it to at

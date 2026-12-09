@@ -48,7 +48,7 @@ test('source and signing are pinned, and only a verified exact-source build may 
   assert.deepEqual(pinCode.slice(0, 3), [
     'SHA=$(git rev-parse HEAD)',
     'git merge-base --is-ancestor "$SHA" origin/main \\',
-    '|| git merge-base --is-ancestor "$SHA" origin/release/1.0.0-rc1-reconciled',
+    '|| git merge-base --is-ancestor "$SHA" origin/release/1.0.1',
   ]);
   assert.equal((pin.match(/merge-base --is-ancestor/g) || []).length, 2);
   assert.equal((pin.match(/\|\|/g) || []).length, 1);

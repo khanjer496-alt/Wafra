@@ -286,6 +286,7 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
     const exactNativeModule = `export interface WafraLiveCaptureNativeModule {
       readonly notificationCaptureSupported?: boolean;
       readonly applePayCaptureSupported?: boolean;
+      readonly floatingGuideSupported?: boolean;
       readonly queueChangeEventsSupported?: boolean;
       addListener?(
         eventName: 'onQueueChanged',
@@ -311,7 +312,9 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
       getCaptureStatus(): Promise<WafraLiveCaptureStatus>;
       getNotificationShortcutURL?(): Promise<string>;
       getApplePayShortcutURL?(): Promise<string>;
+      getOneSwitchApplePayShortcutURL?(): Promise<string>;
       getMessageShortcutURL?(): Promise<string>;
+      getOneSwitchMessageShortcutURL?(): Promise<string>;
       getHistoryShortcutURL?(): Promise<string>;
       getAutomationInputProbeAt(): Promise<number | null>;
       acknowledgeCaptureWarning(warningId: string): Promise<boolean>;
@@ -368,7 +371,9 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
       'getCaptureStatus',
       'getNotificationShortcutURL',
       'getApplePayShortcutURL',
+      'getOneSwitchApplePayShortcutURL',
       'getMessageShortcutURL',
+      'getOneSwitchMessageShortcutURL',
       'getHistoryShortcutURL',
       'getAutomationInputProbeAt',
       'acknowledgeCaptureWarning',
@@ -390,7 +395,7 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
         /milliseconds\s*\/\s*1_000(?:\.0)?/.test(swiftModule) &&
         /seconds\s*\*\s*1_000(?:\.0)?/.test(swiftModule), swiftModule);
     ok('Swift bridge maps every operation directly to the singleton store',
-      nativeMethods.filter((method) => !['getNotificationShortcutURL', 'getApplePayShortcutURL', 'getMessageShortcutURL', 'getHistoryShortcutURL'].includes(method)).every((method) => {
+      nativeMethods.filter((method) => !['getNotificationShortcutURL', 'getApplePayShortcutURL', 'getOneSwitchApplePayShortcutURL', 'getMessageShortcutURL', 'getOneSwitchMessageShortcutURL', 'getHistoryShortcutURL'].includes(method)).every((method) => {
         const storeMethod = {
           getCaptureStatus: 'status',
           listPendingRecordsIncludingNotifications: 'listPendingRecords',
@@ -4988,15 +4993,13 @@ struct WafraBankSenderRegistryTests {
     [1, 1, 2, 3, 'done']);
   eq('guided setup: the automation walkthrough is one Apple screen per step',
     setupModule.IOS_AUTOMATION_GUIDE_SCREENS, 5);
-  eq('iOS 27 one-toggle hook: off in this build on every iOS version (no bundled Shortcut yet)',
-    ['26.4', '27', '27.1', 28].map((version) => setupModule.iosOneToggleCaptureAvailable(version)),
+  eq('iOS 27 one-switch: unavailable on every iOS version when the binary has no one-switch Shortcut',
+    ['26.4', '27', '27.1', 28].map((version) => setupModule.iosOneToggleCaptureAvailable(version, false)),
     [false, false, false, false]);
-  eq('iOS 27 one-toggle hook: once the Shortcut ships, only iOS 27 or later qualifies',
+  eq('iOS 27 one-switch: with the bundled Shortcut, only iOS 27 or later qualifies',
     ['16.7', '26.9', '27', '27.0.1', 28, 'x', ''].map((version) =>
       setupModule.iosOneToggleCaptureAvailable(version, true)),
     [false, false, true, true, true, false, false]);
-  eq('iOS 27 one-toggle hook: the shipping flag stays off until the Shortcut file exists',
-    setupModule.IOS_ONE_TOGGLE_CAPTURE_SHORTCUT_BUNDLED, false);
 
   eq('setup trigger guard: the guided empty-Sender trigger is supported (bank SMS IDs are not Contacts)',
     setupModule.isSupportedIosMessageAutomationTrigger({

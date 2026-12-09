@@ -12,10 +12,18 @@ import {
 } from 'react-native';
 
 import { ChecklistRow } from '@/components/ios-message-setup/checklist-row';
-import { IosSetupVideoCard } from '@/components/ios-setup-video-card';
-import { iosSupportsApplePayAutomation, visibleIosSetupSource } from '@/lib/ios-setup-availability';
+import { IosCaptureGuide, IosSetupVideoCard, type IosFloatingGuideHandle } from '@/components/ios-setup-video-card';
+import {
+  iosHandoverActive, iosHandoverBackground, iosHandoverOperationEnded, iosHandoverSheetClosed, type IosHandoverWatch,
+} from '@/lib/ios-handover-return';
+import {
+  iosCaptureRouteForAnswer,
+  iosSupportsApplePayAutomation,
+  visibleIosSetupSource,
+  type IosBankAlertAnswer,
+} from '@/lib/ios-setup-availability';
 import { AutomationGuide } from '@/components/ios-message-setup/automation-guide';
-import { SetupResult, SetupStep, StepProgress } from '@/components/ios-message-setup/setup-step';
+import { RouteOption, SetupResult, SetupStep, StepProgress } from '@/components/ios-message-setup/setup-step';
 import { DetailsSheet } from '@/components/ios-message-setup/details-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
@@ -34,7 +42,6 @@ import {
   INITIAL_IOS_SETUP_MODEL,
   iosCaptureGuideStage,
   iosMessageAutomationVerified,
-  iosOneToggleCaptureAvailable,
   iosSupportsNotificationAutomation,
   isIosLegacyCaptureUpgrade,
   resolveIosSelectedReadiness,
@@ -96,8 +103,6 @@ const INITIAL_PROGRESS: IosMessageSetupProgress = {
   returnToOnboarding: false,
 };
 
-/** After the Shortcuts share sheet, the next return to Wafra runs the setup check once. */
-const AUTO_CHECK_WINDOW_MS = 15 * 60 * 1000;
 
 /**
  * Whether the RECORDED capture source is set up: the source Home reports.
@@ -188,9 +193,11 @@ export default function IosSetupScreen() {
   const recordedSource = recordedIosCaptureSource(progress);
   const offersApplePay = Platform.OS === 'ios' && iosSupportsApplePayAutomation(Platform.Version) &&
     rawSetup.applePaySupported === true;
+  const notificationRouteAvailable = Platform.OS === 'ios' && iosSupportsNotificationAutomation(Platform.Version) &&
+    rawSetup.notificationSupported === true;
   const shownSource = visibleIosSetupSource(viewSource ?? recordedSource, {
     applePay: offersApplePay,
-    notification: Platform.OS === 'ios' && iosSupportsNotificationAutomation(Platform.Version) && rawSetup.notificationSupported === true,
+    notification: notificationRouteAvailable,
   });
   const futureProgress = progressForSource(progress, shownSource);
   const notificationMode = shownSource === 'notification';
@@ -214,7 +221,14 @@ export default function IosSetupScreen() {
     handoffStartedAt: null as number | null,
   });
   const [pagedProgress, setPagedProgress] = useState<PagedHistoryProgress | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [operationBusy, setBusy] = useState(false);
+  // Starting the floating guide takes a moment and Shortcuts opens as soon as
+  // it answers, so nothing else on the screen may be tapped meanwhile.
+  const [guideStarting, setGuideStarting] = useState(false);
+  const busy = operationBusy || guideStarting;
+  // iOS did not float the video on this iPhone: the ordinary watch card is
+  // shown from then on, instead of a caption that promises a floating one.
+  const [guideFloats, setGuideFloats] = useState(true);
   const [finishRetryRequired, setFinishRetryRequired] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   // Refresh failures belong to the data they read, not to an unrelated
@@ -229,10 +243,18 @@ export default function IosSetupScreen() {
   // Shortcuts' x-error for a run-by-name it cannot resolve: the shortcut is
   // missing or two share its name. Re-adding makes a duplicate worse.
   const [shortcutNotFound, setShortcutNotFound] = useState(false);
-  // Quiet (Apple Pay, no Shortcuts banner) or Complete (bank texts) for a fresh setup.
-  const [completeChosen, setCompleteChosen] = useState(false);
-  const autoCheck = useRef<{ armedAt: number; wentBackground: boolean } | null>(null);
+  // iOS 26: the automation recording, floated over Shortcuts when they open.
+  const floatingGuide = useRef<IosFloatingGuideHandle | null>(null);
+  const floatingGuideStarting = useRef(false);
+  // "My bank texts me" was answered here, so the bank-text setup is on screen.
+  // Memory only: an unfinished setup asks again, which is how the answer is changed.
+  const [routeChosen, setRouteChosen] = useState(false);
+  // After the Shortcuts share sheet, the next return from Shortcuts runs the
+  // setup check once (ios-handover-return.ts has the rules for what counts).
+  const autoCheck = useRef<IosHandoverWatch | null>(null);
   const autoCheckAction = useRef<(() => void) | null>(null);
+  // When Wafra stopped being in front on its way out (see iosHandoverBackground).
+  const inactiveAt = useRef<number | null>(null);
   const [resetHistoryVisible, setResetHistoryVisible] = useState(false);
   const resetHistoryAttempt = useRef<number | null>(null);
   const [skipHistoryVisible, setSkipHistoryVisible] = useState(false);
@@ -258,8 +280,11 @@ export default function IosSetupScreen() {
   const activeSection = historyVisible ? progress.activeSection : 'future';
   const activeMessageCheckFailed = messageMode && activeSection === 'future' &&
     (setup.failure === 'shortcut-run' || localError === t('iosLocalShortcutRunFailed'));
+  // "Check the switch again" (relink) leaves any source unconfigured here, as
+  // recordedSourceConfigured does; the bank-text relink card above stays
+  // message-only (automationRelink).
   const futureConfigured = !activeMessageCheckFailed && futureSetupConfigured(setup.readiness,
-    futureProgress.futureAutomationConfirmed && !automationRelink);
+    futureProgress.futureAutomationConfirmed && futureProgress.futureAutomationRelink !== true);
   // New-alert capture is the whole required setup; past messages are optional.
   const setupComplete = !activeMessageCheckFailed && !progressRefreshFailed && progressLoaded && !setup.loading &&
     recordedSourceConfigured(progress, rawSetup);
@@ -437,23 +462,37 @@ export default function IosSetupScreen() {
 
   useEffect(() => {
     const subscription = RNAppState.addEventListener('change', (next) => {
-      if (next === 'background' && autoCheck.current) autoCheck.current.wentBackground = true;
+      if (next === 'inactive' && inactiveAt.current === null) inactiveAt.current = Date.now();
+      if (next === 'background' && autoCheck.current) {
+        autoCheck.current = iosHandoverBackground(autoCheck.current, inactiveAt.current ?? Date.now());
+      }
       if (next !== 'active') return;
+      inactiveAt.current = null;
       void send({ type: 'refresh-status' });
       if (progress.activeSection === 'history' || progress.historyStatus !== 'not-started' ||
         progressRefreshFailed || historyRefreshFailed) {
         void refreshSetup();
       }
+      // Back in Wafra: the floating guide has done its job.
+      floatingGuide.current?.stop();
       // Back from adding the Shortcut: run the setup check without asking for
       // another tap. Once per install, and only after Wafra really left.
-      const armed = autoCheck.current;
-      if (armed?.wentBackground) {
-        autoCheck.current = null;
-        // The share sheet may still be settling its install operation; run
-        // after it so the check is not swallowed by the busy guard.
-        if (Date.now() - armed.armedAt < AUTO_CHECK_WINDOW_MS) {
-          void (operationInFlight.current ?? Promise.resolve()).then(() => autoCheckAction.current?.());
-        }
+      if (!autoCheck.current) return;
+      const open = operationInFlight.current;
+      const step = iosHandoverActive(autoCheck.current, Date.now(), open !== null);
+      autoCheck.current = step.watch;
+      if (step.run) autoCheckAction.current?.();
+      else if (open && step.watch?.returnedAt !== undefined) {
+        // The share sheet's install operation is still open. Its end decides
+        // whether this was the return from Shortcuts; the check runs after
+        // it, so the busy guard cannot swallow it.
+        const decide = () => {
+          if (!autoCheck.current) return;
+          const ended = iosHandoverOperationEnded(autoCheck.current, Date.now());
+          autoCheck.current = ended.watch;
+          if (ended.run) autoCheckAction.current?.();
+        };
+        void open.then(decide, decide);
       }
     });
     return () => subscription.remove();
@@ -514,6 +553,20 @@ export default function IosSetupScreen() {
     });
   }, [futureConfigured, legacyUpgrade, progress.futureStatus, progressLoaded, recordedSource, setup.loading, shownSource, updateProgress]);
 
+  // A test that passed after this attempt began proves the Shortcut is there,
+  // whoever started the test. So the automatic test on return never has to
+  // say "added" for the owner, and a retry that passes after a failed test
+  // needs no second "I added it". Progress saved before attempts were timed
+  // is left to the owner's tap, as before.
+  useEffect(() => {
+    if (!messageMode || setup.loading || !progressLoaded || !setup.supported) return;
+    if (setup.shortcutVersion !== 3 || futureProgress.futureShortcutVersion !== 3) return;
+    if (futureProgress.futureShortcutConfirmed || futureProgress.futureAttemptStartedAt === undefined) return;
+    if (setup.readiness === 'not-added') return;
+    void updateProgress({ type: 'future-shortcut-confirmed', source: 'message', version: 3 }).catch(() => undefined);
+  }, [futureProgress.futureAttemptStartedAt, futureProgress.futureShortcutConfirmed, futureProgress.futureShortcutVersion,
+    messageMode, progressLoaded, setup.loading, setup.readiness, setup.shortcutVersion, setup.supported, updateProgress]);
+
   useEffect(() => {
     if (
       previousReadiness.current !== setup.readiness &&
@@ -551,6 +604,7 @@ export default function IosSetupScreen() {
   }, []);
 
   const selectSection = useCallback((section: 'future' | 'history') => {
+    autoCheck.current = null;
     void runOperation(async () => {
       setShowAutomationGuide(false);
       await updateProgress({ type: 'active-section-changed', section });
@@ -565,7 +619,8 @@ export default function IosSetupScreen() {
       if (setup.shortcutVersion === 3) {
         // A reinstall is a new attempt: older native proof no longer counts
         // in setup, while the confirmed automation (and Home) stay as they are.
-        await updateProgress({ type: 'future-shortcut-install-started', version: 3, source: 'message', at: Date.now() });
+        await updateProgress({ type: 'future-shortcut-install-started', version: 3, source: 'message', at: Date.now(),
+          ...(rawSetup.oneSwitch === true ? { relink: true as const } : {}) });
         autoCheck.current = { armedAt: Date.now(), wentBackground: false };
       } else if (shownSource === recordedSource) {
         // The status is global: viewing Message setup must not rewrite
@@ -573,8 +628,16 @@ export default function IosSetupScreen() {
         await updateProgress({ type: 'future-status-changed', status: 'in-progress' });
       }
       await send({ type: 'install-shortcut' });
+      if (autoCheck.current) autoCheck.current = iosHandoverSheetClosed(autoCheck.current, Date.now());
     });
-  }, [recordedSource, runOperation, send, shownSource, updateProgress, setup.shortcutVersion]);
+  }, [rawSetup.oneSwitch, recordedSource, runOperation, send, shownSource, updateProgress, setup.shortcutVersion]);
+
+  // "Add it another way": the controller hands over the bundled file
+  // through the share sheet for this and any later install on this screen.
+  const installFutureShortcutFromFile = () => {
+    void send({ type: 'prefer-shortcut-file' });
+    installFutureShortcut();
+  };
 
   const confirmFutureShortcut = useCallback(() => {
     void runOperation(async () => {
@@ -606,9 +669,39 @@ export default function IosSetupScreen() {
     void runOperation(async () => {
       if (shownSource === recordedSource) await updateProgress({ type: 'future-status-changed', status: 'in-progress' });
       await send({ type: 'open-automation' });
-      if (screenActive.current && controllerRef.current?.getModel().failure === null) setGuideScreen(1);
+      if (screenActive.current && controllerRef.current?.getModel().failure === null) {
+        setGuideScreen(1);
+        // Back from Shortcuts, every remaining step and the confirmation are
+        // on one card instead of behind three more Next taps.
+        setAllStepsVisible(true);
+      }
     });
   }, [recordedSource, runOperation, send, setGuideScreen, shownSource, updateProgress]);
+
+  // Start the floating guide first, so it is already on screen when Shortcuts
+  // opens over Wafra. It never blocks: where a video cannot float there is no
+  // guide to start, and a failed start still opens Shortcuts.
+  const openAutomationWithGuide = () => {
+    autoCheck.current = null;
+    const guide = floatingGuide.current;
+    if (!guide) { openAutomation(); return; }
+    if (floatingGuideStarting.current) return;
+    floatingGuideStarting.current = true;
+    setGuideStarting(true);
+    const open = (floated: boolean) => {
+      floatingGuideStarting.current = false;
+      if (screenActive.current) {
+        setGuideStarting(false);
+        if (!floated) setGuideFloats(false);
+      }
+      openAutomation();
+    };
+    void guide.start().then(open, () => open(false));
+  };
+  // Shortcuts did not open: nothing is left for the guide to float over.
+  useEffect(() => {
+    if (rawSetup.failure === 'automation-open' || rawSetup.failure === 'shortcuts-missing') floatingGuide.current?.stop();
+  }, [rawSetup.failure]);
 
   // Looking at another source's setup changes nothing that is saved: the
   // recorded source switches only when that source's automation is confirmed.
@@ -625,6 +718,8 @@ export default function IosSetupScreen() {
   };
   const chooseMessageCapture = () => {
     setShowAutomationGuide(false);
+    // "Use bank texts instead" is already the answer to the route question.
+    setRouteChosen(true);
     setViewSource('message');
   };
   // iOS 15 cannot run App Intents, so statements and pasted messages are the
@@ -632,10 +727,12 @@ export default function IosSetupScreen() {
   // read, then deleted. First run authorises the importer with a one-time handoff token,
   // as the paging screen does; /import-sms is already a setup route.
   const openStatementImport = () => {
+    autoCheck.current = null;
     router.push({ pathname: '/statement-import', params: fromOnboarding
       ? { fromOnboarding: '1', statementSession: beginIosStatementHandoff() } : {} });
   };
   const openPasteImport = () => {
+    autoCheck.current = null;
     router.push({ pathname: '/import-sms', params: { manual: '1' } });
   };
 
@@ -987,16 +1084,47 @@ export default function IosSetupScreen() {
   }, [busy, exitToRoot, finishRetryRequired, fromOnboarding, router, runOperation, updateProgress]);
 
   const failedMessageCheck = messageMode && (setup.failure === 'shortcut-run' || localError === t('iosLocalShortcutRunFailed'));
-  const futureStep = failedMessageCheck ? 'prove-shortcut' : setup.failure === 'shortcut-install' &&
+  // iOS 27 one-switch on an iPhone that has not been handed that Shortcut:
+  // saved progress or proof from an older Shortcut cannot skip adding it, or
+  // the test would run a Shortcut this iPhone does not have.
+  const oneSwitchNeedsAdd = messageMode && rawSetup.oneSwitch === true && rawSetup.oneSwitchInstalled !== true;
+  const futureStep = oneSwitchNeedsAdd ? 'add-shortcut' : failedMessageCheck ? 'prove-shortcut' : setup.failure === 'shortcut-install' &&
     !futureProgress.futureShortcutConfirmed
     ? 'add-shortcut'
     : resolveIosFutureSetupStep(futureProgress, setup.readiness, messageMode ? setup.shortcutVersion : undefined);
+  // Back from adding the Shortcut, the test runs by itself. It says nothing
+  // for the owner: a test that passes is what marks the Shortcut added (the
+  // effect above), and one that fails leaves no claim behind.
   autoCheckAction.current = messageMode && futureStep === 'confirm-shortcut' && setup.shortcutVersion === 3
-    ? confirmFutureShortcut : null;
+    ? checkFutureShortcut : null;
+  // One question picks the capture setup, so nobody weighs "Apple Pay or
+  // Shortcut" themselves. Asked only where there is more than one setup to
+  // pick from and nothing has been started.
+  // Bank-app notifications are offered from Settings only, as before: that
+  // setup has not been proved on a device, so first run sends that answer to
+  // Apple Pay and says the bank app can be added later.
+  const notificationRouteOffered = notificationRouteAvailable && !fromOnboarding;
+  // Someone who already has one way working is adding another, not starting.
+  const anySourceConfirmed = progress.futureAutomationConfirmed ||
+    Object.values(progress.parkedSources ?? {}).some((parked) => parked?.automationConfirmed === true);
+  const askRoute = messageMode && futureStep === 'add-shortcut' && !routeChosen && !failedMessageCheck &&
+    !futureProgress.futureShortcutConfirmed && !anySourceConfirmed && !legacyUpgrade &&
+    setup.supported && setup.failure !== 'load' && (offersApplePay || notificationRouteOffered);
+  const routeFor = (answer: IosBankAlertAnswer) => iosCaptureRouteForAnswer(answer,
+    { applePay: offersApplePay, notification: notificationRouteOffered });
+  const chooseRoute = (answer: IosBankAlertAnswer) => {
+    const route = routeFor(answer);
+    if (route === 'message') setRouteChosen(true);
+    else if (route === 'notification') openNotificationSetup();
+    else if (route === 'apple-pay') openApplePaySetup();
+    else openStatementImport();
+  };
   const error = localError
     ?? (progressRefreshFailed ? t('iosSetupProgressReadFailed') : null)
     ?? (activeSection === 'history' && historyRefreshFailed ? t('iosHistoryRefreshFailed') : null)
-    ?? (setup.failure ? failureCopy(setup.failure) : null);
+    // One-switch has no "Add Shortcut" button of Wafra's own to point at.
+    ?? (setup.failure === 'shortcut-install' && rawSetup.oneSwitch === true ? shortcutCopy.oneSwitchInstallFailed
+      : setup.failure ? failureCopy(setup.failure) : null);
   const shortcutCheckFailed = activeSection === 'future' && failedMessageCheck;
   const automationOpenFailed = messageMode && setup.failure === 'automation-open';
   const shortcutName = setup.shortcutName ?? IOS_LOCAL_CAPTURE_SHORTCUT_NAME;
@@ -1008,7 +1136,10 @@ export default function IosSetupScreen() {
   const showingAutomation = !failedMessageCheck && (futureStep === 'create-automation' || showAutomationGuide);
   // Each visit to the automation walkthrough starts at its first screen.
   useEffect(() => {
-    if (!showingAutomation && !setup.loading && progressLoaded) setGuideScreen(0);
+    if (!showingAutomation && !setup.loading && progressLoaded) {
+      setGuideScreen(0);
+      setAllStepsVisible(false);
+    }
   }, [progressLoaded, setGuideScreen, setup.loading, showingAutomation]);
 
   const openHelp = () => {
@@ -1057,9 +1188,11 @@ export default function IosSetupScreen() {
       helpActions.push({ label: applePayLabel, onPress: openApplePaySetup });
     } else if (notificationMode) {
       helpActions.push({ label: t('iosNotificationSetupAction'), onPress: openNotificationSetup });
-    } else if (setup.supported && setup.shortcutAvailable) {
+    } else if (setup.supported && setup.shortcutAvailable && !askRoute) {
+      // Nothing to reinstall or test while the route is still being chosen,
+      // and nothing to test before the one-switch Shortcut has been added.
       helpActions.push({ label: t('iosMessageAddAgain'), onPress: installFutureShortcut });
-      helpActions.push({ label: t('iosMessageRunPermissionCheck'), onPress: checkFutureShortcut });
+      if (!oneSwitchNeedsAdd) helpActions.push({ label: t('iosMessageRunPermissionCheck'), onPress: checkFutureShortcut });
     }
     if (messageMode && futureStep === 'ready') {
       helpActions.push({ label: t('iosMessageReviewAutomation'), onPress: () => setShowAutomationGuide(true) });
@@ -1086,14 +1219,25 @@ export default function IosSetupScreen() {
   const guideShown = Math.min(guideScreen, shortcutCopy.guide.length - 1);
   const guide = shortcutCopy.guide[guideShown];
   const fillShortcut = (value: string) => value.replace('{shortcut}', shortcutName);
+  // iOS 27: the bundled Shortcut carries its own Message automation. Setup is
+  // one visit to Shortcuts and one switch, so it has no three-step counter.
+  const oneSwitch = messageMode && rawSetup.oneSwitch === true;
   const stepLabels = [shortcutCopy.stepAdd, shortcutCopy.stepTest, shortcutCopy.stepAutomate];
-  // Placeholder for the iOS 27 one-toggle path. Off until its Shortcut ships.
-  const oneTogglePath = messageMode && iosOneToggleCaptureAvailable(Platform.Version);
+  const routeOptions: { answer: IosBankAlertAnswer; label: string; body: string }[] = [
+    { answer: 'sms', label: shortcutCopy.routeSms, body: shortcutCopy.routeSmsBody },
+    { answer: 'notifications', label: shortcutCopy.routeApp,
+      // The question is only asked when this answer has an automatic route,
+      // so it is the bank-app automation or Apple Pay taps, never statements.
+      body: routeFor('notifications') === 'notification' ? shortcutCopy.routeAppNotificationBody
+        : notificationRouteAvailable ? shortcutCopy.routeAppLaterBody : shortcutCopy.routeAppApplePayBody },
+    { answer: 'unsure', label: shortcutCopy.routeNone,
+      body: routeFor('unsure') === 'apple-pay' ? shortcutCopy.routeNoneApplePayBody : shortcutCopy.routeNoneMessageBody },
+  ];
   const historyMode = historyVisible && activeSection === 'history';
   const firstAlertSeen = setup.readiness === 'first-alert-captured';
   const guideVisible = !historyMode && progressLoaded && !setup.loading;
   const showStepProgress = guideVisible && messageMode && setup.supported && setup.failure !== 'load' &&
-    !legacyUpgrade && !automationRelink && stage !== 'done';
+    !legacyUpgrade && !automationRelink && stage !== 'done' && !askRoute && !oneSwitch;
   const nextGuideScreen = () => setGuideScreen((value) => Math.min(value + 1, shortcutCopy.guide.length - 1));
   const previousGuideScreen = () => setGuideScreen((value) => Math.max(value - 1, 0));
   return (
@@ -1108,7 +1252,8 @@ export default function IosSetupScreen() {
           {historyMode ? t('iosPastSmsTitle') : shortcutCopy.liveTitle}
         </ThemedText>
         {historyMode && <ThemedText style={{ color: band.onBandSecondary }}>{t('iosPastSmsDetail')}</ThemedText>}
-        {guideVisible && messageMode && setup.supported && setup.failure !== 'load' && <ThemedText type="small" style={{ color: band.onBandSecondary }}>
+        {guideVisible && messageMode && setup.supported && setup.failure !== 'load' &&
+          (futureStep === 'ready' || (!askRoute && !oneSwitch)) && <ThemedText type="small" style={{ color: band.onBandSecondary }}>
           {futureStep === 'ready' ? firstAlertSeen ? futureReadyLabel
             : automationVerified ? shortcutCopy.verifiedAutomation : shortcutCopy.waitingAutomation
             : shortcutCopy.stepOf.replace('{step}', String(typeof stage === 'number' ? stage : 3)).replace('{total}', '3')}
@@ -1130,7 +1275,9 @@ export default function IosSetupScreen() {
       <Stack.Screen options={{ headerShown: false, gestureEnabled: !fromOnboarding && !busy && !finishRetryRequired }} />
       {progressLoaded && !setup.loading && (historyMode
         ? rawSetup.bundledHistorySupported === true && <IosSetupVideoCard kind="history" language={language} compact disabled={busy} />
-        : applePayMode && rawSetup.bundledApplePaySupported === true
+        // The recording builds the Wallet automation by hand; an iPhone that
+        // can use the one-switch Apple Pay Shortcut is not sent through it.
+        : applePayMode && rawSetup.bundledApplePaySupported === true && rawSetup.applePayOneSwitchCapable !== true
           ? <IosSetupVideoCard kind="apple-pay" language={language} compact disabled={busy} />
           : null)}
           {!progressLoaded || setup.loading ? (
@@ -1240,14 +1387,6 @@ export default function IosSetupScreen() {
               {showStepProgress && (
                 <StepProgress current={typeof stage === 'number' ? stage : 4} palette={band} labels={stepLabels} template={shortcutCopy.stepOf} />
               )}
-              {oneTogglePath && (
-                // iOS 27 hook, flagged off until the one-toggle Shortcut is
-                // authored on a physical iOS 27 iPhone and bundled. When it
-                // ships, its add action goes here; the Messages guide below
-                // stays as the fallback, so this card can never strand anyone.
-                <SetupStep palette={band} testID="ios-one-toggle-capture" badge="27" title={shortcutCopy.oneToggleTitle}
-                  body={shortcutCopy.oneToggleBody} />
-              )}
               {applePayMode ? (
                 <SetupStep palette={band} badge="1" title={applePayLabel} body={applePaySummary}
                   result={futureConfigured ? { tone: 'pass', title: journeyCopy.applePayWaiting } : null}>
@@ -1276,6 +1415,20 @@ export default function IosSetupScreen() {
                   <EButton palette={band} label={shortcutCopy.upgradeAction} onPress={installFutureShortcut}
                     disabled={busy || !setup.shortcutAvailable} />
                 </SetupStep>
+              ) : showingAutomation && oneSwitch ? (
+                // One screen: the automation already exists inside the
+                // Shortcut, and the add step said to turn it on in the same
+                // visit. So this asks, and "show me" opens that Shortcut at
+                // its switch for anyone who has not done it yet.
+                <SetupStep palette={band} testID="ios-one-switch-step" badge="2"
+                  title={automationRelink ? shortcutCopy.oneSwitchRelinkTitle : shortcutCopy.oneSwitchTitle}
+                  body={fillShortcut(shortcutCopy.oneSwitchBody)}
+                  result={automationOpenFailed ? { tone: 'fail', title: shortcutCopy.automationOpenFailed,
+                    body: shortcutCopy.automationOpenManually } : null}>
+                  <EButton palette={band} label={shortcutCopy.oneSwitchConfirm} onPress={confirmAutomation} disabled={busy} />
+                  <EButton palette={band} label={shortcutCopy.oneSwitchOpen} variant="secondary" onPress={openAutomation}
+                    disabled={busy} />
+                </SetupStep>
               ) : showingAutomation && automationRelink ? (
                 <>
                   {setup.shortcutVersion === 3 && <IosSetupVideoCard kind="capture" language={language} compact disabled={busy} />}
@@ -1291,8 +1444,11 @@ export default function IosSetupScreen() {
               ) : showingAutomation ? (
                 <>
                   {/* The recording shows the automation only, so it appears at
-                      this step: after the shortcut is added and tested. */}
-                  {setup.shortcutVersion === 3 && <IosSetupVideoCard kind="capture" language={language} compact disabled={busy} />}
+                      this step: after the shortcut is added and tested. Where
+                      it can, it floats over Shortcuts once they are opened. */}
+                  {setup.shortcutVersion === 3 && <IosCaptureGuide kind="capture" language={language} disabled={busy}
+                    floats={guideFloats} handle={floatingGuide} caption={shortcutCopy.floatingGuideCaption}
+                    accessibilityLabel={shortcutCopy.floatingGuideLabel} />}
                   <SetupStep palette={band} testID="ios-automation-guide-step" badge={`3.${guideShown + 1}`}
                     badgeLabel={shortcutCopy.screenOf.replace('{screen}', String(guideShown + 1))
                       .replace('{total}', String(shortcutCopy.guide.length))}
@@ -1302,12 +1458,12 @@ export default function IosSetupScreen() {
                     result={automationOpenFailed ? { tone: 'fail', title: shortcutCopy.automationOpenFailed,
                       body: shortcutCopy.automationOpenManually } : null}>
                     {automationOpenFailed && <EButton palette={band} label={shortcutCopy.automationOpenRetry}
-                      onPress={openAutomation} disabled={busy} />}
+                      onPress={openAutomationWithGuide} disabled={busy} />}
                     {guideShown === 0 ? (
                       <>
                         {/* Opening Shortcuts is the next step; the confirmation comes last. */}
                         {!automationOpenFailed && <EButton palette={band} label={t('iosLocalOpenAutomation')}
-                          onPress={openAutomation} disabled={busy} />}
+                          onPress={openAutomationWithGuide} disabled={busy} />}
                         <EButton palette={band} label={shortcutCopy.next} variant="quiet" onPress={nextGuideScreen} disabled={busy} />
                       </>
                     ) : guideShown < shortcutCopy.guide.length - 1 ? (
@@ -1325,8 +1481,12 @@ export default function IosSetupScreen() {
                   <EButton palette={band} label={allStepsVisible ? t('close') : shortcutCopy.allSteps} variant="quiet"
                     onPress={() => setAllStepsVisible((value) => !value)} disabled={busy} />
                   {allStepsVisible && (
-                    <View style={styles.allSteps}>
+                    <View testID="ios-automation-all-steps" style={styles.allSteps}>
                       <AutomationGuide shortcutName={shortcutName} />
+                      {guideShown < shortcutCopy.guide.length - 1 && (
+                        <EButton palette={band} label={t('iosLocalAutomationAdded')} variant="secondary"
+                          onPress={confirmAutomation} disabled={busy} />
+                      )}
                       <ThemedText type="meta" style={{ color: band.textSecondary }}>{shortcutCopy.existing}</ThemedText>
                       <EButton palette={band} label={shortcutCopy.editExisting} variant="quiet" onPress={openExistingAutomation}
                         disabled={busy} />
@@ -1335,13 +1495,28 @@ export default function IosSetupScreen() {
                 </>
               ) : futureStep === 'prove-shortcut' ? (
                 <SetupStep palette={band} testID="ios-shortcut-check-step" badge="2" title={shortcutCopy.check} body={shortcutCopy.checkBody}
-                  result={shortcutCheckFailed && shortcutNotFound
+                  result={shortcutCheckFailed && shortcutNotFound && oneSwitch
+                    ? { tone: 'fail', title: shortcutCopy.oneSwitchNotFound.replace('{shortcut}', shortcutName),
+                      body: shortcutCopy.oneSwitchNotFoundBody }
+                    : shortcutCheckFailed && shortcutNotFound
                     ? { tone: 'fail', title: shortcutCopy.notFound.replace('{shortcut}', shortcutName),
                       body: shortcutCopy.notFoundBody.split('{shortcut}').join(shortcutName) }
                     : shortcutCheckFailed
                     ? { tone: 'fail', title: shortcutCopy.failed, body: shortcutCopy.repairBody }
                     : checkStopped ? { tone: 'info', title: shortcutCopy.stopped } : null}>
-                  {shortcutCheckFailed && shortcutNotFound ? (
+                  {shortcutCheckFailed && shortcutNotFound && oneSwitch ? (
+                    // One-switch: "not found" usually means it was never
+                    // added, so adding it is the first action, not deleting copies.
+                    <View testID="ios-shortcut-check-not-found" style={styles.actions}>
+                      <EButton palette={band} label={shortcutCopy.oneSwitchAddAgain} onPress={installFutureShortcut}
+                        disabled={busy || !setup.shortcutAvailable} />
+                      <EButton palette={band} label={shortcutCopy.retry} variant="secondary" onPress={checkFutureShortcut} disabled={busy} />
+                      {rawSetup.oneSwitchFromFile !== true && (
+                        <EButton palette={band} label={shortcutCopy.oneSwitchUseFile} variant="quiet"
+                          onPress={installFutureShortcutFromFile} disabled={busy || !setup.shortcutAvailable} />
+                      )}
+                    </View>
+                  ) : shortcutCheckFailed && shortcutNotFound ? (
                     <View testID="ios-shortcut-check-not-found" style={styles.actions}>
                       <EButton palette={band} label={shortcutCopy.openShortcuts}
                         onPress={() => { void Linking.openURL('shortcuts://').catch(() => undefined); }} disabled={busy} />
@@ -1354,34 +1529,55 @@ export default function IosSetupScreen() {
                       <EButton palette={band} label={shortcutCopy.repair} onPress={installFutureShortcut}
                         disabled={busy || !setup.shortcutAvailable} />
                       <EButton palette={band} label={shortcutCopy.retry} variant="secondary" onPress={checkFutureShortcut} disabled={busy} />
+                      {oneSwitch && rawSetup.oneSwitchFromFile !== true && (
+                        <EButton palette={band} label={shortcutCopy.oneSwitchUseFile} variant="quiet"
+                          onPress={installFutureShortcutFromFile} disabled={busy || !setup.shortcutAvailable} />
+                      )}
                     </View>
                   ) : (
                     <EButton palette={band} label={t('iosMessageRunPermissionCheck')} onPress={checkFutureShortcut} disabled={busy} />
                   )}
                 </SetupStep>
-              ) : futureStep === 'add-shortcut' && offersApplePay && messageMode && !completeChosen &&
-                !futureProgress.futureShortcutConfirmed ? (
-                <SetupStep palette={band} testID="ios-capture-choice" badge="1" title={shortcutCopy.chooseTitle}
-                  body={shortcutCopy.chooseBody}>
-                  <View style={styles.choice}>
-                    <EButton palette={band} label={shortcutCopy.completeTitle} onPress={() => setCompleteChosen(true)}
-                      disabled={busy} />
-                    <ThemedText type="meta" style={{ color: band.textSecondary }}>{shortcutCopy.completeBody}</ThemedText>
-                  </View>
-                  <View style={styles.choice}>
-                    <EButton palette={band} label={shortcutCopy.quietTitle} variant="secondary" onPress={openApplePaySetup}
-                      disabled={busy} />
-                    <ThemedText type="meta" style={{ color: band.textSecondary }}>{shortcutCopy.quietBody}</ThemedText>
-                  </View>
+              ) : askRoute ? (
+                <SetupStep palette={band} testID="ios-capture-route" badge={shortcutCopy.routeBadge}
+                  badgeLabel={shortcutCopy.routeBadgeLabel} title={shortcutCopy.routeTitle} body={shortcutCopy.routeBody}>
+                  {routeOptions.map((option) => (
+                    <RouteOption key={option.answer} palette={band} testID={`ios-capture-route-${option.answer}`}
+                      title={option.label} body={option.body} onPress={() => chooseRoute(option.answer)} disabled={busy} />
+                  ))}
                 </SetupStep>
               ) : futureStep === 'add-shortcut' ? (
-                <SetupStep palette={band} testID="ios-add-shortcut-step" badge="1" title={shortcutCopy.add}
+                <SetupStep palette={band} testID="ios-add-shortcut-step" badge="1"
+                  title={oneSwitch && setup.shortcutAvailable ? shortcutCopy.oneSwitchAddTitle : shortcutCopy.add}
                   body={!setup.shortcutAvailable ? tf('iosLocalShortcutUnavailable', { shortcut: shortcutName })
-                    : setup.shortcutVersion === 3 ? shortcutCopy.bundled
-                      : tf('iosMessageFutureInstallHelp', { shortcut: shortcutName })}
-                  chips={setup.shortcutAvailable && setup.shortcutVersion === 3 ? shortcutCopy.bundledChips : undefined}>
-                  <EButton palette={band} label={t('iosLocalInstallShortcut')} onPress={installFutureShortcut}
-                    disabled={busy || !setup.shortcutAvailable} />
+                    : oneSwitch ? shortcutCopy.oneSwitchAddBody
+                      : setup.shortcutVersion === 3 ? shortcutCopy.bundled
+                        : tf('iosMessageFutureInstallHelp', { shortcut: shortcutName })}
+                  chips={setup.shortcutAvailable && !oneSwitch && setup.shortcutVersion === 3 ? shortcutCopy.bundledChips : undefined}>
+                  {oneSwitch && setup.shortcutAvailable && (
+                    // Everything done in Shortcuts, in order, so one visit
+                    // adds the Shortcut and turns its automation on.
+                    <View testID="ios-one-switch-add-steps" style={styles.addSteps}>
+                      {(rawSetup.oneSwitchFromFile === true ? shortcutCopy.oneSwitchAddFileSteps : shortcutCopy.oneSwitchAddSteps).map((line, index) => (
+                        <View key={line} style={styles.addStepRow} accessible accessibilityLabel={`${index + 1}. ${line}`}>
+                          <ThemedText type="smallBold" style={[styles.addStepNumber, { color: band.textSecondary }]} tabular>{String(index + 1)}</ThemedText>
+                          <ThemedText type="small" style={[styles.addStepText, { color: band.text }]}>{line}</ThemedText>
+                        </View>
+                      ))}
+                      {/* Set apart from the list so it is not read as a fifth step. */}
+                      <ThemedText type="meta" style={[styles.addStepsNote, { color: band.textSecondary }]}>{shortcutCopy.oneSwitchAddNote}</ThemedText>
+                    </View>
+                  )}
+                  {/* Apple's own button is "Add Shortcut"; this one opens Apple's
+                      share of the Shortcut, or hands the bundled file over. */}
+                  <EButton palette={band}
+                    label={!(oneSwitch && setup.shortcutAvailable) ? t('iosLocalInstallShortcut')
+                      : rawSetup.oneSwitchFromFile === true ? shortcutCopy.oneSwitchAddFileAction : shortcutCopy.oneSwitchAddAction}
+                    onPress={installFutureShortcut} disabled={busy || !setup.shortcutAvailable} />
+                  {oneSwitch && setup.shortcutAvailable && rawSetup.oneSwitchFromFile !== true && (
+                    <EButton palette={band} label={shortcutCopy.oneSwitchUseFile} variant="quiet" testID="ios-one-switch-use-file"
+                      onPress={installFutureShortcutFromFile} disabled={busy} />
+                  )}
                 </SetupStep>
               ) : futureStep === 'confirm-shortcut' ? (
                 <SetupStep palette={band} testID="ios-confirm-shortcut-step" badge="1" title={shortcutCopy.confirmTitle}
@@ -1391,6 +1587,11 @@ export default function IosSetupScreen() {
                     onPress={confirmFutureShortcut} disabled={busy} />
                   <EButton palette={band} label={t('iosMessageAddAgain')} variant="quiet"
                     onPress={installFutureShortcut} disabled={busy || !setup.shortcutAvailable} />
+                  {/* The link may have opened a page instead of Shortcuts (no connection, cancelled). */}
+                  {oneSwitch && rawSetup.oneSwitchFromFile !== true && (
+                    <EButton palette={band} label={shortcutCopy.oneSwitchUseFile} variant="quiet"
+                      onPress={installFutureShortcutFromFile} disabled={busy || !setup.shortcutAvailable} />
+                  )}
                 </SetupStep>
               ) : futureStep === 'ready' ? (
                 <SetupStep palette={band} testID="ios-capture-ready" badge="✓" title={shortcutCopy.doneTitle}
@@ -1398,25 +1599,43 @@ export default function IosSetupScreen() {
                   result={{
                     tone: 'pass',
                     title: firstAlertSeen ? futureReadyLabel
-                      : automationVerified ? shortcutCopy.verifiedAutomation : shortcutCopy.testPassed,
-                    body: firstAlertSeen || automationVerified ? undefined : shortcutCopy.waitingAutomation,
-                  }} />
+                      : automationVerified ? shortcutCopy.verifiedAutomation
+                        : oneSwitch ? shortcutCopy.oneSwitchReadyResult : shortcutCopy.testPassed,
+                    body: firstAlertSeen || automationVerified ? undefined
+                      : oneSwitch ? shortcutCopy.oneSwitchReadyBody : shortcutCopy.waitingAutomation,
+                  }}>
+                  <ThemedText testID="ios-capture-catches" type="small" style={{ color: band.text }}>
+                    {shortcutCopy.catchesBody}
+                  </ThemedText>
+                  {/* Apple shows this banner for every Message automation and
+                      offers no switch for it; say so before it surprises. */}
+                  <ThemedText testID="ios-capture-banner-note" type="meta" style={{ color: band.textSecondary }}>
+                    {shortcutCopy.bannerNote}
+                  </ThemedText>
+                </SetupStep>
               ) : null}
               {checkStopped && !shortcutCheckFailed && futureStep !== 'prove-shortcut' && (
                 <View accessibilityLiveRegion="polite">
-                  <ThemedText testID="ios-shortcut-check-stopped" accessibilityRole="alert" type="smallBold" style={{ color: band.text }}>{shortcutCopy.stopped}</ThemedText>
+                  <ThemedText testID="ios-shortcut-check-stopped" accessibilityRole="alert" type="smallBold" style={{ color: band.text }}>
+                    {/* An automatic test can be stopped before "I added it" was ever tapped. */}
+                    {futureStep === 'confirm-shortcut' ? shortcutCopy.stoppedBeforeAdded : shortcutCopy.stopped}
+                  </ThemedText>
                 </View>
               )}
             </View>
           )}
           {/* Apple Pay is an optional iOS27 onboarding path beside SMS.
               Notification setup keeps its existing Settings/recovery placement. */}
-          {guideVisible &&
+          {guideVisible && !askRoute &&
             ((offersApplePay && !applePayMode) ||
             (showNotificationOption && !notificationMode)) && (
             <View testID="ios-setup-other-sources" style={styles.otherWays}>
               <ThemedText type="smallBold" style={{ color: band.text }}>{shortcutCopy.otherWays}</ThemedText>
-              <ThemedText type="meta" style={{ color: band.textSecondary }}>{shortcutCopy.otherWaysBody}</ThemedText>
+              <ThemedText testID="ios-setup-other-sources-body" type="meta" style={{ color: band.textSecondary }}>
+                {/* Bank texts are ready: say who Apple Pay is for, and that both may stay on. */}
+                {messageMode && futureStep === 'ready' && offersApplePay
+                  ? shortcutCopy.otherWaysMixedBody : shortcutCopy.otherWaysBody}
+              </ThemedText>
               {offersApplePay && !applePayMode && (
                 <EButton palette={band} label={applePayLabel} variant="secondary" onPress={openApplePaySetup} disabled={busy} />
               )}
@@ -1483,6 +1702,8 @@ export default function IosSetupScreen() {
         <DetailsSheet
           language={language}
           source={shownSource}
+          oneSwitchHelp={oneSwitch ? shortcutCopy.oneSwitchHelp : undefined}
+          reinstallHelp={shortcutCopy.helpReinstall}
           visible={detailsVisible}
           onClose={() => setDetailsVisible(false)}
           section={activeSection}
@@ -1496,7 +1717,11 @@ export default function IosSetupScreen() {
 }
 
 const styles = StyleSheet.create({
-  choice: { gap: 6 },
+  addSteps: { gap: Spacing.two },
+  addStepNumber: { minWidth: 16 },
+  addStepsNote: { marginTop: Spacing.two },
+  addStepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  addStepText: { flex: 1, flexShrink: 1 },
   bandContent: { gap: 12, paddingTop: 4, paddingBottom: 8 },
   bandTitle: { fontFamily: Fonts.sansSemi, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
   content: { gap: 14 },

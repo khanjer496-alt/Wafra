@@ -507,7 +507,9 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     // opt-out), keeping every other answer the profile holds.
     const optedOut = state.captureOptOut;
     void loadIosMessageSetupProgress().catch(() => null).then((progress) => {
-      const next = alertsAnswerForIosSetup(optedOut, progress?.futureCaptureSource);
+      // Saved setup without a recorded source is the Messages automation, the
+      // default: reading it as "no source" stored "not sure" for a bank that texts.
+      const next = alertsAnswerForIosSetup(optedOut, progress ? progress.futureCaptureSource ?? 'message' : undefined);
       alertsRef.current = next;
       setAlerts(next);
       const current = stateRef.current.onboardingProfile;
@@ -1459,6 +1461,12 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const iosImported = iosCaptureUnsupported && !previewMode && state.transactions.length > 0;
   const iosImportedResult = iosCaptureUnsupported && !previewMode && (discoveredResult?.tx ?? 0) > 0;
 
+  // The four bank-text steps appear only once that setup is under way. A fresh
+  // start goes to setup's one question first and may end at Apple Pay, where
+  // "add, test, automate, wait for a bank message" would describe the wrong route.
+  const iosChecklistUnderWay = !previewMode && checklistEvidence !== null &&
+    iosCaptureChecklist(checklistEvidence).some((row) => row.done);
+
   const captureStep = (
     <EStepFrame palette={stepBand} step={5} testID={Platform.OS === 'ios' ? 'onboarding-ios-live' : 'onboarding-capture'}
       // Pinned only with a primary action: Set up on iPhone, Continue once an
@@ -1493,7 +1501,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
           {iosCaptureUnsupported ? t('onboardLiveUnsupportedBody') : Platform.OS === 'ios' ? t('onboardLiveBody')
             : Platform.OS === 'android' ? words.captureBodyAndroid : words.captureBodyWeb}
         </EBody>
-        {Platform.OS === 'ios' && !iosCaptureUnsupported ? <CaptureChecklist
+        {Platform.OS === 'ios' && !iosCaptureUnsupported && iosChecklistUnderWay ? <CaptureChecklist
           palette={stepBand}
           rows={iosCaptureChecklist(previewMode ? null : checklistEvidence)}
           titles={{

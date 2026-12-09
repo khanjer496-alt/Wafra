@@ -52,6 +52,7 @@ import { motionAndroidCopy } from '@/lib/motion-android-copy';
 import { categoryAdvisor } from '@/lib/on-device-category';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
 import { reviewTemplateRuleFor, type PromoteReviewAlertInput } from '@/lib/review-promotion';
+import { applePayReviewAccountDefault } from '@/lib/apple-pay-card-links';
 import { isUniversalReviewAlert, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
 import { reviewAlertCopy } from '@/lib/review-alert-copy';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
@@ -193,8 +194,15 @@ export default function AddTransactionScreen() {
       // saved as Groceries whenever nobody changed it.
       ? reviewCategory && categorySupportsType(reviewCategory, reviewType) ? reviewCategory : 'other' : null,
   );
-  const [accountId, setAccountId] = useState(
-    reviewItem ? rememberedReview?.accountId ?? matchedAccount?.id ?? '' : state.accounts[0]?.id ?? '',
+  // A captured Apple Pay purchase with no other default starts on the account
+  // where the bank's alert for it already sits, or else on its card's linked
+  // account (applePayReviewAccountDefault). Only a starting choice, computed
+  // once: the picker stays visible, and confirming still asks "Already
+  // recorded?" when that alert is there.
+  const [accountId, setAccountId] = useState(() =>
+    reviewItem ? (rememberedReview?.accountId ?? matchedAccount?.id ?? '') ||
+      (applePayItem ? applePayReviewAccountDefault(state, genericItem) ?? '' : '')
+      : state.accounts[0]?.id ?? '',
   );
   const [title, setTitle] = useState(reviewTitle);
   const [dayOffset, setDayOffset] = useState(0);
@@ -702,7 +710,11 @@ export default function AddTransactionScreen() {
       setDuplicateDismissFailed(false);
       setSaving(true);
       try {
-        await dismissReviewAlert(captured.id, 'duplicate');
+        // On the Apple Pay capture itself this also tells the ledger which
+        // account was chosen, so its Wallet card can be remembered there when
+        // the bank's own alert for the purchase is on that account.
+        await dismissReviewAlert(captured.id, 'duplicate',
+          capturedWallet ? { recordedOnAccountId: duplicateReview.input.accountId } : undefined);
         if (informationDismissActive.current && canResolveDuplicate()) router.back();
       } catch {
         if (informationDismissActive.current) setDuplicateDismissFailed(true);
