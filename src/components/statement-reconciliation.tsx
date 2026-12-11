@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { useRouter } from '@/hooks/use-app-router';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { statementComparisonCopy } from '@/lib/comparison-copy';
 import { formatAED, shortDateWithYear } from '@/lib/format';
 import { accountDisplayName } from '@/lib/ledger';
 import { compareStatements, type StatementGroup } from '@/lib/statement-reconciliation';
@@ -15,40 +16,9 @@ import { useStoreSelector } from '@/lib/store';
 import { maskLedgerIdentifiers, transactionPresentation } from '@/lib/transaction-presentation';
 import type { Transaction } from '@/lib/types';
 
-const en = {
-  title: 'Compare saved entries',
-  scope: 'All statements in Wafra. These checks cannot tell you whether a statement is complete.',
-  review: 'Open Review',
-  check: 'Needs a closer look', matched: 'Matching details', imported: 'From statements',
-  matchedHint: 'The linked statement and saved entry agree on the amount, direction and date.',
-  importedHint: 'These entries came from a statement. There is no separate statement row saved for comparison.',
-  account: 'Choose an account in the entry details.',
-  shared: 'A statement row has conflicting links. Check the original file.',
-  money: 'The amount or direction differs.',
-  incomplete: 'The saved link lacks details. Check the original file.',
-  date: 'The posting date differs from the saved date.',
-  saved: 'Saved', file: 'Statement', incoming: 'Money in', outgoing: 'Money out',
-  previous: 'Previous', next: 'Next', open: 'Open entry details',
-};
-const ar: typeof en = {
-  title: 'مقارنة العمليات المحفوظة',
-  scope: 'تشمل المقارنة كل الكشوف في وفرة ولا تؤكد اكتمال الكشف.',
-  review: 'فتح المراجعة',
-  check: 'تحتاج إلى تدقيق', matched: 'تفاصيل متطابقة', imported: 'من الكشوف',
-  matchedHint: 'يتطابق المبلغ واتجاه الحركة والتاريخ في الكشف المرتبط والعملية المحفوظة.',
-  importedHint: 'استُوردت هذه العمليات من كشف ولا يوجد سجل آخر محفوظ من كشف للمقارنة.',
-  account: 'اختر حساباً من تفاصيل العملية.',
-  shared: 'هناك تعارض في ربط العملية. راجع الكشف الأصلي.',
-  money: 'يختلف المبلغ أو اتجاه الحركة.',
-  incomplete: 'بيانات الربط غير كافية. راجع الكشف الأصلي.',
-  date: 'يختلف تاريخ القيد عن التاريخ المحفوظ.',
-  saved: 'المحفوظ', file: 'الكشف', incoming: 'وارد', outgoing: 'صادر',
-  previous: 'السابق', next: 'التالي', open: 'فتح تفاصيل العملية',
-};
-
 const order: StatementGroup[] = ['check', 'matched', 'imported'];
 const pageSize = 5;
-const formatFacts = (row: Pick<Transaction, 'date' | 'amountFils' | 'type'>, words: typeof en) =>
+const formatFacts = (row: Pick<Transaction, 'date' | 'amountFils' | 'type'>, words: typeof statementComparisonCopy.en) =>
   [row.type === 'income' ? words.incoming : words.outgoing, formatAED(row.amountFils), shortDateWithYear(row.date)].join(' · ');
 
 /** All retained statement evidence, independent of the latest upload's counters. */
@@ -56,7 +26,7 @@ export function StatementReconciliation({ sentToReview }: { sentToReview: boolea
   const router = useRouter();
   const band = useBand('settings');
   const language = useLanguage();
-  const words = language === 'ar' ? ar : en;
+  const words = statementComparisonCopy[language === 'ar' ? 'ar' : 'en'];
   const { transactions, accounts, pending } = useStoreSelector(({ state }) => ({
     transactions: state.transactions, accounts: state.accounts, pending: state.reviewTray.pending,
   }));

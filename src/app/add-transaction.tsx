@@ -1374,6 +1374,7 @@ export default function AddTransactionScreen() {
                   accessibilityRole="radio"
                   accessibilityLabel={accountDisplayName(a)}
                   accessibilityState={{ checked: active }}
+                  aria-checked={active}
                   onPress={() => { setAccountId(a.id); setAccountPickerOpen(false); setAccountSearch(''); }}
                   style={({ pressed }) => [
                     styles.pickerRow,

@@ -219,9 +219,8 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     // The scheduler caps upcoming reminders. A successful refresh alone
     // cannot prove this particular renewal got a slot on the device.
     setNotice({
-      title: language === 'ar' ? 'الإشعارات مفعّلة' : 'Notifications allowed',
-      body: language === 'ar' ? 'تُجدول أقرب التذكيرات أولًا. راجع تاريخ التجديد في الفواتير.'
-        : 'Wafra schedules the nearest reminders first. Check Bills for the renewal date.',
+      title: w.notificationsAllowed,
+      body: w.reminderPriority,
     });
   };
 
@@ -253,14 +252,8 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
       data.txs.filter(row => row.amountFils === before).length >= 2;
     const change = scheduledAndActive && cancellable && (subscription.priceIncreased || lower)
       ? latest - before : 0;
-    const delta = formatAED(Math.abs(change));
-    const comparison = change > 0
-      ? language === 'ar' ? `أكثر بمقدار ${delta}` : `${delta} more`
-      : language === 'ar' ? `أقل بمقدار ${delta}` : `${delta} less`;
     const verdict = !scheduledAndActive ? null : change
-      ? language === 'ar'
-        ? `آخر خصم ${formatAED(latest)}، ${comparison} من المعتاد (${formatAED(before)}). راجع خطتك قبل التجديد.`
-        : `The latest charge was ${formatAED(latest)}, ${comparison} than the usual ${formatAED(before)}. Check your plan before renewal.`
+      ? w.renewalPriceChange(formatAED(latest), formatAED(before), formatAED(Math.abs(change)), change > 0)
       : subscription.priceIncreased
       ? tf('recurringPriceUpVerdict', {
           last: formatAmount(subscription.lastAmountFils, { decimals: false }),
@@ -282,12 +275,9 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     const tooLate = new Date(`${reminderDay}T09:00:00`).getTime() <= now.getTime();
     const eligible = renewable && !tracked && !tooLate && daysLeft >= 1 && daysLeft <= 30;
     const reminderText = !renewable ? null : tracked
-      ? language === 'ar' ? 'توجد فاتورة تتابع هذا التجديد.' : 'A bill already tracks this renewal.'
-      : tooLate
-        ? language === 'ar' ? 'انقضى وقت التذكير لهذا التجديد.' : 'The reminder time for this renewal has passed.'
-        : !eligible
-          ? language === 'ar' ? 'راجع الفواتير خلال ٣٠ يومًا من التجديد لتفعيل التذكير.'
-            : 'Check Bills within 30 days of renewal to enable a reminder.'
+      ? w.renewalTracked
+      : tooLate ? w.renewalReminderPassed
+        : !eligible ? w.renewalReminderLater
           : `${w.renewalReminder} · ${shortDateWithYear(reminderDay)}`;
     const reminderAction = eligible && (
       <EButton palette={band} label={t('remindDayBefore')} onPress={remindMe} testID="bill-detail-remind-day-before"

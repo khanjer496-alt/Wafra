@@ -48,7 +48,7 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         return { ...dependencies[name], useMoneyLocaleKey: () => '' };
       }
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
-      if (['@/lib/statement-reconciliation', '@/lib/refund-comparison', '@/lib/payday-copy', '@/lib/payday-input',
+      if (['@/lib/comparison-copy', '@/lib/statement-reconciliation', '@/lib/refund-comparison', '@/lib/payday-copy', '@/lib/payday-input',
         '@/lib/backup-file', '@/components/backup-sheet', '@/components/statement-reconciliation',
         '@/components/refund-comparison'].includes(name)) {
         const suffix = name.startsWith('@/components/') ? '.tsx' : '.ts';

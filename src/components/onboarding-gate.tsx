@@ -1627,19 +1627,17 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       : smsDenied ? t('onboardPermissionChoiceTitle')
         : !automaticCompletion ? iosImportedResult ? t('onboardIosImportedTitle') : words.manualTitle
           : firstPayment ? words.workingTitle(preferredName)
-            : reviewReady ? (lang === 'ar' ? 'وصل تنبيه للمراجعة' : 'An alert is ready to review')
+            : reviewReady ? words.reviewReadyTitle
               : words.waitingTitle;
   const savedAccount = firstPayment?.account
-    ? (lang === 'ar' ? `سُجّلت العملية في حساب \u2068${firstPayment.account}\u2069` : `Saved to ${firstPayment.account}`)
+    ? words.savedToAccount(firstPayment.account)
     : null;
   const completeBody = finishSaveFailed ? t('onboardFinishSaveFailedBody')
     : failedCompletion ? t('onboardCompleteNeedsAttentionBody')
       : smsDenied ? t('onboardPermissionChoiceBody')
         : !automaticCompletion ? t(iosImportedResult ? 'onboardIosImportedBody' : 'onboardCompleteManualBody')
           : firstPayment ? savedAccount
-            : reviewReady ? (lang === 'ar'
-              ? 'يمكنك فتح التنبيه والاطّلاع عليه من دون إضافة أي عملية.'
-              : 'You can check the alert without adding a transaction.')
+            : reviewReady ? words.reviewReadyBody
               : Platform.OS === 'android' ? words.waitingBodyAndroid : words.waitingBody;
   // Nothing arrived by itself: the watched limit, still whole, as Home's stack.
   const completeWatch = watchedNow && state.ledgerMoney && !failedCompletion && !smsDenied && !finishSaveFailed
@@ -1658,7 +1656,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
             onPress={() => void runSetupAction(continueManually)} disabled={setupBusy} testID="onboarding-complete-manual" />
         </> : reviewReady ? <>
           <EButton palette={stepBand} color={bandButtonColor(stepBand)}
-            label={lang === 'ar' ? 'فتح المراجعة' : 'Open Review'}
+            label={words.openReview}
             onPress={() => void runSetupAction(openFirstReview)} disabled={setupBusy || finishing}
             testID="onboarding-open-review" />
           <ETextAction palette={stepBand} label={words.continue} onPress={showPattern}
@@ -1680,7 +1678,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
           watch={firstPayment.watch} />
         : null}
       {reviewReady && firstPayment ? <EBody palette={stepBand}>
-        {lang === 'ar' ? 'هناك تنبيه في المراجعة أيضاً.' : 'There’s also an alert in Review.'}
+        {words.alsoInReview}
       </EBody> : null}
       {discoveredResult && discoveredResult.tx > 0 && !failedCompletion && !smsDenied ? <ResultStrip palette={stepBand} cells={[
         { value: discoveredResult.tx, label: t(discoveredResult.tx === 1 ? 'onboardEntryFound' : 'onboardEntriesFound') },

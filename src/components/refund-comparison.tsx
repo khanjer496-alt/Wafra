@@ -3,38 +3,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
+import { refundCopy } from '@/lib/comparison-copy';
 import { formatAED, shortDateWithYear } from '@/lib/format';
 import { compareRefunds } from '@/lib/refund-comparison';
 import type { Account, Transaction } from '@/lib/types';
-
-const words = {
-  en: {
-    full: 'Possible full refund', partial: 'Possible partial refund', check: 'Check this refund',
-    'missing-merchant': 'Keep “Refund” in the description and add the store name to compare purchases.',
-    unmatched: 'No clear purchase at this store on this account in the previous 30 days. Check the receipt and account.',
-    ambiguous: 'Several entries could belong together. Check the amounts and dates against the store receipt.',
-    converted: 'Exchange rates can change the amount. Compare the original currency on your receipts.',
-    purchase: 'Purchase', credited: 'Credits', difference: 'Difference', edit: 'Edit entry',
-    show: 'Compare dates and amounts', hide: 'Hide details',
-    hint: 'Same store and account within 30 days. This comparison leaves your totals unchanged.',
-  },
-  ar: {
-    full: 'استرداد كامل محتمل', partial: 'استرداد جزئي محتمل', check: 'راجع هذا الاسترداد',
-    'missing-merchant': 'أبقِ كلمة «استرداد» في الوصف وأضف اسم المتجر لمقارنة المشتريات.',
-    unmatched: 'لم نجد عملية شراء مطابقة من هذا المتجر على هذا الحساب خلال الثلاثين يومًا السابقة. راجع الإيصال والحساب.',
-    ambiguous: 'قد ترتبط عدة عمليات بهذا الاسترداد. قارن المبالغ والتواريخ بإيصال المتجر.',
-    converted: 'قد يتغيّر المبلغ بسبب سعر الصرف. قارن المبالغ بالعملة الأصلية في الإيصالات.',
-    purchase: 'الشراء', credited: 'المبالغ الواردة', difference: 'الفرق', edit: 'تعديل العملية',
-    show: 'مقارنة التواريخ والمبالغ', hide: 'إخفاء التفاصيل',
-    hint: 'المتجر والحساب متطابقان خلال ٣٠ يومًا. تبقى إجمالياتك كما هي بعد المقارنة.',
-  },
-};
 
 export function RefundComparison({ transaction, transactions, account, language, palette, onEdit }: {
   transaction: Transaction; transactions: readonly Transaction[]; account?: Account;
   language: string; palette: BandPalette; onEdit: () => void;
 }) {
-  const w = words[language === 'ar' ? 'ar' : 'en'];
+  const w = refundCopy[language === 'ar' ? 'ar' : 'en'];
   const [expanded, setExpanded] = useState(false);
   const [result, setResult] = useState<{
     rows: readonly Transaction[]; focus: Transaction; account?: Account; comparison: ReturnType<typeof compareRefunds>;
