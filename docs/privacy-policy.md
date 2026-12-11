@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 6 December 2026_
+_Last updated: 11 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -178,6 +178,10 @@ it receives only the text the user's automation passes.
   expires 30 days after it arrived. The queue's index keeps the identifier and
   digest as described above, and a saved transaction keeps the opaque
   identifier so the same queued notification is not added twice.
+- For supported credit card repayments, Wafra compares the bank and card
+  details in the alert with saved accounts on the device. A repayment can
+  include links to both accounts, identifiers for the debit and receipt,
+  and a hash of a bank reference to recognize duplicate alerts.
 - Running the Shortcut with Wafra's setup-check phrase records only the time of
   the check.
 - Nothing from this capture path is uploaded.
@@ -505,8 +509,10 @@ refreshes.
   the relay stores device labels and roles but cannot decrypt sealed rows.
   Revoking a device deletes its queued rows and credentials. Deleting the
   vault removes every device and queue.
-- **Backup and export:** the user can create a backup or export and choose where
-  to send it. The resulting file is controlled by the user.
+- **Backup and export.** From version 1.0.2, you can create a password-protected
+  backup on your device. Wafra cannot recover a lost backup password. Anyone
+  with a plain JSON backup or CSV export can read its contents. You choose
+  where to save or share these files.
 - **Feedback and parser research:** if the user deliberately sends an ordinary
   report in Wafra, the exact redacted report is shown before confirmation. It
   is stored in Cloudflare D1 with a 14-day expiry and can be read by Wafra
