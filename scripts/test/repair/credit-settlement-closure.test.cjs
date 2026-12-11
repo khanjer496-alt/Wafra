@@ -206,6 +206,21 @@ for (const row of require('./credit-settlement-review-probes.json')) test(`${row
   if (row.expected === 'expense') assert.ok(!/^credit:/.test(got.native), JSON.stringify(got));
   if (row.requireDebitParity) assert.equal(got.native, `debit:${row.minorUnits}`, JSON.stringify(got));
 });
+for (const body of [
+  `${EN}.\nDeclined.\npending approval.`,
+  `${EN}.\nرمز التحقق ١٢٣٤٥٦\npending approval.`,
+  `${EN}.\nClick https://bank-confirm.example/verify\npending approval.`,
+  'Your card ending 1234 was debited AED 250.00 at CAFE. Refund request\npending approval.',
+  'Your salary AED 250.00 has been credited to your account ending 1234. Refund request\npending approval.',
+  'Your account ending 1234 was credited AED 250.00 by employer. Refund request\npending approval.',
+  'Your account ending 1234 was credited AED 250.00 by employer\nRefund\npending approval.',
+]) test(`a pending line cannot revive a refused or unrelated amount: ${body}`, () => {
+  const got = paths(body);
+  assert.equal(got.sms, 'none');
+  assert.equal(got.session, 'none');
+  assert.equal(got.review, null);
+  assert.equal(got.nativeRoute, 'ignore');
+});
 test('O1: pending N06 refund is informational and cannot be confirmed into the ledger', () => {
   const got = paths('ADCB: Reversal of AED 40.00 is under process. You will be notified when the amount is refunded.', 'ADCB');
   assert.equal(got.sms, 'none');assert.equal(got.session, 'none');

@@ -1,4 +1,4 @@
-import { EN_CREDIT_PENDING_STATUS, AR_CREDIT_PENDING_STATUS, hasCreditCondition, hasPendingCreditStatus, mentionsRefund } from '@/lib/credit-settlement-guards';
+import { EN_CREDIT_PENDING_STATUS, AR_CREDIT_PENDING_STATUS, hasCreditCondition, hasPendingCreditStatus, isRefundRequest, mentionsRefund } from '@/lib/credit-settlement-guards';
 import { CURRENCY_MINOR_UNITS, CURRENCY_SYMBOL_CANDIDATES } from '@/lib/currency-metadata';
 import { getActiveMarket } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
@@ -732,9 +732,9 @@ function selectedPredicateCompletion(lead: string, tail: string, debitOnly = fal
   return following.length ? true : active;
 }
 
-function principalClause(source: string, span: PrincipalSpan | undefined): { start: number; end: number } | null {
+function principalClause(source: string, span: PrincipalSpan | undefined, extraBoundary?: RegExp): { start: number; end: number } | null {
   if (!span) return null;
-  const boundary = (at: number) => /[;!?]/u.test(source[at]) ||
+  const boundary = (at: number) => extraBoundary?.test(source[at]) || /[;!?]/u.test(source[at]) ||
     (source[at] === '.' && (/^(?:\s|$)/u.test(source[at + 1] ?? '') || /^(?:please\s+)?do\s+not\s+share\b/iu.test(source.slice(at + 1))));
   let start = span.start, end = span.end;
   while (start > 0 && !boundary(start - 1)) start--;
@@ -753,6 +753,16 @@ export function hasSelectedCreditPredicate(source: string, span: PrincipalSpan |
   const directions = new Set<'credit' | 'debit'>();
   selectedPredicateCompletion(source.slice(clause.start, span.start), source.slice(span.end, clause.end), false, directions);
   return directions.size === 1 && directions.has('credit');
+}
+
+/** A separate refund request cannot borrow a salary or another incoming amount. */
+export function hasSelectedRefundPredicate(source: string, span: PrincipalSpan): boolean {
+  const clause = principalClause(source, span, /[\r\n|,،؛–—]/u);
+  if (!clause) return false;
+  const text = source.slice(clause.start, clause.end);
+  return mentionsRefund(text) && !isRefundRequest(text) && hasSelectedCreditPredicate(text, {
+    start: span.start - clause.start, end: span.end - clause.start,
+  });
 }
 
 /** Positive internal proof; missing/unknown predicates cannot relax a preview refusal. */

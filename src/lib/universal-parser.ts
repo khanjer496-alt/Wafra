@@ -1,4 +1,4 @@
-import { creditSourceDisposition, informationalCreditReview } from '@/lib/credit-settlement-guards';
+import { creditSourceDisposition, informationalCreditReview, mentionsRefund } from '@/lib/credit-settlement-guards';
 import { missingUniversalField, type UniversalBankEvent, type UniversalParseContext } from '@/lib/universal-types';
 import {
   accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, hasPackUnsettledWording, inspectMarketAlert, nonPostingTailVerdict,
@@ -7,7 +7,11 @@ import {
 import type { MoneyDirection, PostingStatus, UniversalMarket } from '@/lib/alert-market-pack-types';
 import { extractUniversalFields } from '@/lib/universal-fields';
 import { extractUniversalMoney, inspectUniversalMoneyDraft } from '@/lib/universal-money';
-import { finalMovementRefusal, hasLocalizedVerificationCode, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference, hasCompletedPrincipalReturn } from '@/lib/principal-posting-guards';
+import {
+  finalMovementRefusal, hasLocalizedVerificationCode, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus,
+  isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference,
+  hasCompletedPrincipalReturn, hasSelectedRefundPredicate, hasClickLinkPrompt,
+} from '@/lib/principal-posting-guards';
 import {
   isReviewOnlyLatamInstitution,
   latamTemplateEvent,
@@ -365,7 +369,22 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   if (source.length > 4096) return emptyEvent('input-too-long');
   if (hasLocalizedVerificationCode(source)) return { ...emptyEvent('authentication-not-posting'), family: 'authentication', status: 'informational', direction: 'none' };
   const verdict = finalMovementRefusal(source);
-  if (verdict) return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+  if (!verdict) return readBankEvent(source, context);
+  // A separate "pending approval" line still vetoes posting. Retain the
+  // same informational refund as an inline qualifier, never a debit or a
+  // confirmable movement quoted beside it.
+  if (verdict === 'pending-processing' && mentionsRefund(source) && creditSourceDisposition(source) === 'review' &&
+    !hasClickLinkPrompt(source) && !/https?:\/\/|www\./iu.test(source)) {
+    const event = readBankEvent(source, context);
+    if (event.family === 'refund' && event.direction === 'credit' && event.decision === 'review' &&
+      event.status === 'informational' && !event.issues.includes('failed-not-posting') &&
+      event.amount.evidence === 'explicit' && event.amount.spans.length === 1 &&
+      hasSelectedRefundPredicate(source, event.amount.spans[0])) return event;
+  }
+  return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+}
+
+function readBankEvent(source: string, context: UniversalParseContext): UniversalBankEvent {
   source = withoutUnrelatedPendingTransactionStatus(source);
   // An exact Brazilian, Colombian, Mexican or Peruvian bank template owns its
   // whole message: its money, family, direction and posting decision come from

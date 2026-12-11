@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 81cd23ca29273b3e4464eb499e0de200812720b3b22ffb8764b637b79ab8ab49
+// Generated from normal shipping TypeScript. Source SHA-256: fa191a840139d96924d9176f541f8ae1409b2dfb0f0a7595135190e16939d7f9
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -10848,6 +10848,7 @@ exports.withoutUnrelatedPendingTransactionStatus = withoutUnrelatedPendingTransa
 exports.hasSelectedPendingTransaction = hasSelectedPendingTransaction;
 exports.hasIncompletePrincipalReference = hasIncompletePrincipalReference;
 exports.hasSelectedCreditPredicate = hasSelectedCreditPredicate;
+exports.hasSelectedRefundPredicate = hasSelectedRefundPredicate;
 exports.isCompletedExpensePrincipal = isCompletedExpensePrincipal;
 exports.hasCompletedExpensePredicate = hasCompletedExpensePredicate;
 exports.isIncompletePrincipal = isIncompletePrincipal;
@@ -11543,10 +11544,10 @@ function selectedPredicateCompletion(lead, tail, debitOnly = false, directions) 
         return false;
     return following.length ? true : active;
 }
-function principalClause(source, span) {
+function principalClause(source, span, extraBoundary) {
     if (!span)
         return null;
-    const boundary = (at) => /[;!?]/u.test(source[at]) ||
+    const boundary = (at) => extraBoundary?.test(source[at]) || /[;!?]/u.test(source[at]) ||
         (source[at] === '.' && (/^(?:\s|$)/u.test(source[at + 1] ?? '') || /^(?:please\s+)?do\s+not\s+share\b/iu.test(source.slice(at + 1))));
     let start = span.start, end = span.end;
     while (start > 0 && !boundary(start - 1))
@@ -11564,6 +11565,15 @@ function hasSelectedCreditPredicate(source, span) {
     const directions = new Set();
     selectedPredicateCompletion(source.slice(clause.start, span.start), source.slice(span.end, clause.end), false, directions);
     return directions.size === 1 && directions.has('credit');
+}
+function hasSelectedRefundPredicate(source, span) {
+    const clause = principalClause(source, span, /[\r\n|,،؛–—]/u);
+    if (!clause)
+        return false;
+    const text = source.slice(clause.start, clause.end);
+    return (0, credit_settlement_guards_1.mentionsRefund)(text) && !(0, credit_settlement_guards_1.isRefundRequest)(text) && hasSelectedCreditPredicate(text, {
+        start: span.start - clause.start, end: span.end - clause.start,
+    });
 }
 function isCompletedExpensePrincipal(source, span) {
     const clause = principalClause(source, span);
@@ -17819,8 +17829,20 @@ function inspectUniversalBankEvent(source, context = {}) {
     if ((0, principal_posting_guards_1.hasLocalizedVerificationCode)(source))
         return { ...emptyEvent('authentication-not-posting'), family: 'authentication', status: 'informational', direction: 'none' };
     const verdict = (0, principal_posting_guards_1.finalMovementRefusal)(source);
-    if (verdict)
-        return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+    if (!verdict)
+        return readBankEvent(source, context);
+    if (verdict === 'pending-processing' && (0, credit_settlement_guards_1.mentionsRefund)(source) && (0, credit_settlement_guards_1.creditSourceDisposition)(source) === 'review' &&
+        !(0, principal_posting_guards_1.hasClickLinkPrompt)(source) && !/https?:\/\/|www\./iu.test(source)) {
+        const event = readBankEvent(source, context);
+        if (event.family === 'refund' && event.direction === 'credit' && event.decision === 'review' &&
+            event.status === 'informational' && !event.issues.includes('failed-not-posting') &&
+            event.amount.evidence === 'explicit' && event.amount.spans.length === 1 &&
+            (0, principal_posting_guards_1.hasSelectedRefundPredicate)(source, event.amount.spans[0]))
+            return event;
+    }
+    return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+}
+function readBankEvent(source, context) {
     source = (0, principal_posting_guards_1.withoutUnrelatedPendingTransactionStatus)(source);
     const latam = (0, latam_alert_templates_1.matchLatamTemplate)(source, { market: context.market, sender: context.sender });
     if (latam)
