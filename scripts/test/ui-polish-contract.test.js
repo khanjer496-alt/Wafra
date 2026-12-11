@@ -441,7 +441,9 @@ for (const seam of [
 assert.match(task7Pro, /notice && notice\.tone !== 'neutral' && \([\s\S]*?accessibilityLiveRegion="polite"/);
 assert.match(task7Pro, /notice\?\.tone === 'neutral' && \([\s\S]*?testID="pro-purchase-note"[\s\S]*?accessibilityLiveRegion="polite"/);
 assert.match(task7Pro, /if \(!legalReady\)[\s\S]*?purchaseLegalMissingBody/);
-assert.match(task7Pro, /entitled \? \([\s\S]*?manageSubscription[\s\S]*?proContinue[\s\S]*?: \([\s\S]*?buySelectedPlan\(\)[\s\S]*?restorePurchase/);
+// An iPhone that cannot run capture is not sold Pro: it gets the entitled
+// actions (manage, continue) and never the buy or restore buttons.
+assert.match(task7Pro, /entitled \|\| !sellable \? \([\s\S]*?manageSubscription[\s\S]*?proContinue[\s\S]*?: \([\s\S]*?buySelectedPlan\(\)[\s\S]*?restorePurchase/);
 
 const task8Routes = [
   // Accuracy, Categorise, Currency, Review, Feedback and Trusted devices moved

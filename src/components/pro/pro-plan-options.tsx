@@ -18,7 +18,9 @@ import type { BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import type { ProCheckout } from '@/hooks/use-pro-checkout';
 import { PLAN_ORDER, planChargeTimingKey, planLabel, planPeriod } from '@/lib/pro-plans';
+import { useLanguage } from '@/hooks/use-language';
 import { t, tf } from '@/lib/i18n';
+import { proCopy } from '@/lib/pro-copy';
 import type { ProPlan } from '@/lib/purchases';
 
 export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }: {
@@ -28,7 +30,24 @@ export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }:
   testIDPrefix?: string;
 }) {
   const largeText = useLargeTextLayout();
-  const { offers, offerState, selectedPlan, setSelectedPlan, selectedOffer, missingPlans, store, checkoutReady, loadOffers } = checkout;
+  const language = useLanguage();
+  const { offers, offerState, selectedPlan, setSelectedPlan, selectedOffer, missingPlans, store, sellable, checkoutReady, loadOffers } = checkout;
+
+  // Nothing is sold where Pro has nothing to switch on; say so, with no plan,
+  // price or retry that could suggest a purchase is possible.
+  if (!sellable) {
+    const copy = proCopy(language);
+    return (
+      <View testID={`${testIDPrefix}-unsupported`}
+        style={[styles.unavailable, largeText && styles.planRowWrap, { borderColor: palette.rule, backgroundColor: palette.card }]}>
+        <Icon name="alert" size={18} color={palette.statusNear} />
+        <View style={styles.grow}>
+          <ThemedText type="smallBold" style={{ color: palette.text }}>{copy.unsupportedTitle}</ThemedText>
+          <ThemedText type="meta" style={{ color: palette.textSecondary }}>{copy.unsupportedBody}</ThemedText>
+        </View>
+      </View>
+    );
+  }
 
   const planRow = (offer: ProPlanOffer) => {
     const selected = offer.plan === selectedPlan;

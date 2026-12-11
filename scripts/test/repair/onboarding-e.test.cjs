@@ -409,7 +409,7 @@ test('the paywall sells through the real billing layer and never writes a price'
   // The free way on is always there and needs no store.
   assert.match(paywall, /testID="onboarding-paywall-free"/);
   // An entitled person never sees it.
-  assert.match(read('src/components/onboarding-gate.tsx'), /const showPaywall = previewMode \|\| !entitled/);
+  assert.match(read('src/components/onboarding-gate.tsx'), /const showPaywall = previewMode \|\| \(!entitled && proUsableOnThisDevice\(\)\);/);
 });
 
 /* ── repair for Homes saved by the earlier Goals step ─────────────────── */

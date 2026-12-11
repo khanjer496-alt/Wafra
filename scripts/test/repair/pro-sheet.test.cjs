@@ -76,7 +76,7 @@ const OFFERS = [
 
 function sheetHarness({ language = 'en', feature = 'capture', offers = OFFERS, legal = false, platform = 'ios', billingAction = null,
   selectedPlan = 'yearly', largeText = false, surface = 'sheet', available = true, laterOffers = null, notice = null,
-  outcome = 'cancelled', pro = false } = {}) {
+  outcome = 'cancelled', pro = false, osVersion } = {}) {
   // State slots: the sheet's previous feature (0) and open session (1), then
   // useProCheckout's billingAction (2), offers (3), offerState (4),
   // selectedPlan (5) and notice (6). An open sheet is rendered as the session
@@ -87,6 +87,8 @@ function sheetHarness({ language = 'en', feature = 'capture', offers = OFFERS, l
   if (surface === 'sheet' && feature) Object.assign(states, { 0: feature, 1: { feature, id: 1 } });
   const h = createWorkflowHarness({ language, platform, largeText, state: { pro, founderPro: false }, states });
   const d = h.deps;
+  // The harness's version is a current one; a test names an older iPhone.
+  if (osVersion !== undefined) d['react-native'].Platform.Version = osVersion;
   const purchases = [];
   const fetches = [];
   h.local('@/lib/purchases', 'src/lib/purchases.ts');
@@ -411,4 +413,109 @@ test('plan rows do not advertise a retired monthly product or savings claims', (
   assert.ok(!all.includes(t('proMostPopular')));
   assert.ok(!walk(tree).some(n => /yearly-(?:saving|popular|per-week)$/.test(n.props?.testID || '')));
   assert.deepEqual(walk(tree).filter(n => n.props?.accessibilityRole === 'radio').map(n => n.props.testID), ['pro-sheet-plan-yearly', 'pro-sheet-plan-weekly']);
+});
+
+// Pro only gates automatic capture, and an iPhone below iOS 16 cannot run it.
+// The App Store would still take the money there, so no surface may offer a
+// plan, a price, a purchase or a restore; it says why instead.
+test('Pro is usable wherever automatic capture can exist, and nowhere else', () => {
+  const { proUsableOnThisDevice: usable } = load(path.join(root, 'src/lib/purchases.ts'),
+    { 'react-native': { Platform: { OS: 'ios', Version: '15.8' } } });
+  for (const version of ['16.0', '16', 16, '17.5.1', '27.0']) assert.equal(usable('ios', version), true, String(version));
+  for (const version of ['15.8.3', '15', 15.8, '9.3', '', null, 'unknown', NaN])
+    assert.equal(usable('ios', version), false, String(version));
+  for (const os of ['android', 'web']) assert.equal(usable(os, '1'), true, os);
+  assert.equal(usable(), false, 'called bare it reads this device (iOS 15.8 here)');
+  // A device that reports no version at all is unsupported too, as it is for capture.
+  for (const Platform of [{ OS: 'ios' }, { OS: 'ios', Version: undefined }, { OS: 'ios', Version: null }]) {
+    const bare = load(path.join(root, 'src/lib/purchases.ts'), { 'react-native': { Platform } });
+    assert.equal(bare.proUsableOnThisDevice(), false, JSON.stringify(Platform));
+  }
+  const current = load(path.join(root, 'src/lib/purchases.ts'), { 'react-native': { Platform: { OS: 'ios', Version: '27.0.1' } } });
+  assert.equal(current.proUsableOnThisDevice(), true);
+  const android = load(path.join(root, 'src/lib/purchases.ts'), { 'react-native': { Platform: { OS: 'android', Version: 36 } } });
+  assert.equal(android.proUsableOnThisDevice(), true);
+});
+
+for (const surface of ['sheet', 'screen']) for (const language of ['en', 'ar']) {
+  test(`${surface}/${language}: an iPhone that cannot run automatic capture is offered no plan, price, purchase or restore`, async () => {
+    const run = sheetHarness({ surface, language, platform: 'ios', osVersion: '15.8.3', legal: true });
+    const nodes = walk(run.tree);
+    const ids = nodes.map((n) => n.props?.testID).filter(Boolean);
+    const prefix = surface === 'sheet' ? 'pro-sheet-plan' : 'pro-plan';
+    assert.ok(ids.includes(`${prefix}-unsupported`), 'it says why instead');
+    for (const id of [`${prefix}-yearly`, `${prefix}-weekly`, 'pro-sheet-buy', 'pro-buy', 'pro-sheet-retry-prices',
+      'pro-retry-prices', 'pro-sheet-restore']) assert.ok(!ids.includes(id), id);
+    assert.equal(nodes.filter((n) => n.props?.accessibilityRole === 'radio').length, 0, 'no plan can be chosen');
+    const labels = nodes.flatMap((n) => [n.props?.label, n.props?.accessibilityLabel]).filter((label) => typeof label === 'string');
+    for (const key of ['restorePurchase', 'getPro', 'retryPrices', 'priceLoading'])
+      assert.ok(!labels.some((label) => label.includes(run.t(key))), `no "${run.t(key)}" button`);
+    assert.ok(labels.includes(run.t('proContinue')), 'the one button left is the way out');
+    const all = text(run.tree);
+    const copy = run.h.deps['@/lib/pro-copy'].proCopy(language);
+    assert.ok(all.includes(copy.unsupportedTitle) && all.includes(copy.unsupportedBody));
+    for (const offer of OFFERS) assert.ok(!all.includes(offer.priceString), 'no store price is shown');
+    assert.ok(!all.includes(run.t('playOnlyBodyIos')), 'it does not send an App Store customer to the App Store');
+    await settle();
+    assert.deepEqual(run.fetches, [], 'the store is never asked for prices');
+    assert.deepEqual(run.purchases, []);
+  });
+}
+
+test('the Pro screen of that iPhone does not say when free automatic capture ends', () => {
+  const free = load(path.join(root, 'src/lib/free-capture-copy.ts'),
+    { '@/lib/purchases': { TRIAL_DURATION_MS: 3 * 86_400_000 } }).freeCaptureCopy(0, 'en');
+  const run = sheetHarness({ surface: 'screen', platform: 'ios', osVersion: '15.8.3', legal: true });
+  const band = text(walk(run.tree).find((n) => n.props?.testID === 'pro-band'));
+  const copy = run.h.deps['@/lib/pro-copy'].proCopy('en');
+  assert.ok(band.includes(copy.unsupportedTitle), band);
+  for (const line of [free.status, free.after]) assert.ok(!band.includes(line), `the band does not say "${line}"`);
+  assert.ok(!text(run.tree).includes(run.t('proChoosePlan')), 'there is no plan to choose');
+  // The same band on an iPhone that can use Pro says both lines, so the check above can fail.
+  const supported = text(walk(sheetHarness({ surface: 'screen', platform: 'ios', osVersion: '17.0', legal: true }).tree)
+    .find((n) => n.props?.testID === 'pro-band'));
+  for (const line of [free.status, free.after]) assert.ok(supported.includes(line), line);
+});
+
+// A plan bought on another phone with the same store account can never be
+// recorded on this one, so the way to manage or cancel it is offered blind.
+test('that iPhone still gets the way to manage or cancel a subscription, and nothing that starts one', async () => {
+  const run = sheetHarness({ surface: 'screen', platform: 'ios', osVersion: '15.8.3', legal: true });
+  const manage = walk(run.tree).find((n) => n.props?.testID === 'pro-manage');
+  assert.ok(manage, 'the manage button is drawn');
+  assert.equal(manage.props.accessibilityLabel, run.t('manageSubscription'));
+  const supported = sheetHarness({ surface: 'screen', platform: 'ios', osVersion: '17.0', legal: true });
+  assert.equal(walk(supported.tree).find((n) => n.props?.testID === 'pro-manage'), undefined,
+    'someone who can still buy is not shown a manage button for a plan they do not have');
+  const subscribed = sheetHarness({ surface: 'screen', platform: 'ios', osVersion: '17.0', legal: true, pro: true });
+  assert.ok(walk(subscribed.tree).find((n) => n.props?.testID === 'pro-manage'), 'a subscriber keeps it');
+});
+
+test('Settings does not advertise plans or a free-capture date on that iPhone', () => {
+  const settings = read('src/app/settings.tsx');
+  assert.match(settings, /const proUsable = proUsableOnThisDevice\(\);/);
+  assert.match(settings, /: proUsable \? `\$\{freePeriod\.status\}\\n\$\{freePeriod\.after\}` : proCopy\(language\)\.unsupportedTitle;/);
+  assert.match(settings, /const proTitle = proUsable && !hasNonTrialAccess\(state\) && trial > 0 \? copy\.proTrialTitle : copy\.proTitle;/);
+  assert.match(settings, /const proActionLabel = hasNonTrialAccess\(state\) \|\| !proUsable \? eWords\.proDetails : eWords\.seePlans;/);
+});
+
+test('an iPhone on iOS 16 is offered the plans as before', () => {
+  for (const surface of ['sheet', 'screen']) {
+    const run = sheetHarness({ surface, platform: 'ios', osVersion: '16.0', legal: true });
+    const radios = walk(run.tree).filter((n) => n.props?.accessibilityRole === 'radio');
+    assert.equal(radios.length, 2, surface);
+    assert.ok(walk(run.tree).some((n) => n.props?.testID === (surface === 'sheet' ? 'pro-sheet-buy' : 'pro-buy')));
+  }
+});
+
+test('onboarding skips its paywall, and its checkout offers nothing, where Pro cannot be used', () => {
+  const gate = read('src/components/onboarding-gate.tsx');
+  assert.match(gate, /const showPaywall = previewMode \|\| \(!entitled && proUsableOnThisDevice\(\)\);/);
+  const paywall = read('src/components/onboarding/e-paywall.tsx');
+  assert.match(paywall, /const checkoutReady = proUsableOnThisDevice\(\) && billing\.available && billing\.configured;/);
+  const provider = read('src/components/superwall-billing-provider.native.tsx');
+  assert.match(provider, /if \(!proUsableOnThisDevice\(\)\) return \[\];/);
+  assert.match(provider, /if \(!proUsableOnThisDevice\(\)\) return 'unavailable';/);
+  assert.match(provider, /const available = state\.hydrated && key\.length > 0 && proUsableOnThisDevice\(\);/,
+    'the billing SDK is not started there at all');
 });

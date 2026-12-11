@@ -1,4 +1,5 @@
 import { complimentaryAccessUntil } from '@/lib/complimentary-access';
+import { iosSupportsLiveCapture } from '@/lib/ios-setup-availability';
 /**
  * Billing contracts for Wafra Pro, surfaced through Superwall.
  *
@@ -363,6 +364,22 @@ export function autoCaptureMethod(): Exclude<CaptureMethod, 'manual'> | null {
   if (Platform.OS === 'android') return 'inboxScan';
   if (Platform.OS === 'ios') return 'localAutomation';
   return null;
+}
+
+/**
+ * Whether Pro has anything to switch on on this device.
+ *
+ * Pro only gates automatic capture. On iPhone that runs through App Intents,
+ * which need iOS 16; an older iPhone has no capture module at all. The store
+ * would still take the money there, and nothing the customer bought could ever
+ * work, so no surface may offer a plan and the billing seam refuses to buy.
+ * An unreadable version counts as unsupported, as it does for capture itself.
+ */
+export function proUsableOnThisDevice(
+  os: string = Platform.OS,
+  version: unknown = Platform.Version,
+): boolean {
+  return os !== 'ios' || iosSupportsLiveCapture(version);
 }
 
 /**

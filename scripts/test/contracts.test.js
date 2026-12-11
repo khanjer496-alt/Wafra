@@ -445,7 +445,7 @@ function ktSources(dir) {
       /localizedPrice/.test(read('src/lib/purchases.ts')) &&
       !/localizedPrice\s*\?\?\s*['"`]/.test(read('src/lib/purchases.ts')));
   ok('an unconfigured Superwall build explains itself instead of disabling both actions',
-    /const checkoutReady = billing\.available && billing\.configured/.test(pro) &&
+    /const checkoutReady = sellable && billing\.available && billing\.configured/.test(pro) &&
       !/disabled=\{billingAction !== null \|\| !checkoutReady\}/.test(pro));
   ok('the purchase contract keeps store subscription management reachable',
     /manageSubscription/.test(pro) && /subscriptionManagementUrl/.test(pro));
@@ -588,7 +588,7 @@ function ktSources(dir) {
     /entitlementSnapshot\(\s*subscriptionStatus,\s*customerInfo,/.test(provider) &&
       /AppState\.addEventListener\('change'/.test(provider) &&
       /await getCustomerInfo\(\)/.test(provider) &&
-      /setPro\(snapshot\.active\)/.test(provider));
+      /setPro\(stamped\.active\)/.test(provider));
   ok('foreground refresh never synthesizes inactive from an empty entitlement fetch',
     !/const resolved: SubscriptionStatus = entitlements\.active/.test(
       provider.match(/const refresh = useCallback[\s\S]*?\n  \}, \[[^\]]*\]\);/)?.[0] ?? '',
@@ -1032,6 +1032,9 @@ function ktSources(dir) {
     EXPO_PUBLIC_WAFRA_SMS_CORPUS_EXPORT: '0',
     WAFRA_SMS_CORPUS_EXPORT: '0',
     EXPO_PUBLIC_WAFRA_RELAY_URL: 'https://wafra-relay.khanjer496.workers.dev',
+    EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION: '1',
+    EXPO_PUBLIC_SUPERWALL_IOS_API_KEY: 'contract-test-ios-public-key',
+    EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY: 'contract-test-android-public-key',
   };
   const otaStatus = (captureUrl, historyUrl) => spawnSync(
     process.execPath,
@@ -1052,6 +1055,24 @@ function ktSources(dir) {
     otaStatus(captureUrl, historyUrl) === 0);
   ok('OTA accepts no History link: the app installs its bundled History Shortcut',
     otaStatus(captureUrl, undefined) === 0);
+  /* An update is bundled from the hosted environment, not from eas.json. One
+   * published without a billing key could not sell or restore Pro. */
+  const otaWithout = (name, value) => {
+    const env = { ...otaEnv, EXPO_PUBLIC_WAFRA_SHORTCUT_URL: captureUrl };
+    if (value === undefined) delete env[name]; else env[name] = value;
+    return spawnSync(process.execPath, ['scripts/check-update-config.mjs', '--environment', 'production'],
+      { cwd: ROOT, env, encoding: 'utf8' });
+  };
+  for (const name of ['EXPO_PUBLIC_SUPERWALL_IOS_API_KEY', 'EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY']) {
+    const missing = otaWithout(name, undefined);
+    ok(`OTA refuses a hosted environment with no ${name}`,
+      missing.status !== 0 && missing.stderr.includes(name) && /cannot sell or restore Wafra Pro/.test(missing.stderr));
+    ok(`OTA refuses a placeholder ${name}`, otaWithout(name, 'YOUR_SUPERWALL_KEY_HERE').status !== 0);
+    ok(`OTA refuses a blank ${name}`, otaWithout(name, '   ').status !== 0);
+  }
+  ok('OTA refuses a hosted environment that would drop the setup connection test',
+    otaWithout('EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION', undefined).status !== 0 &&
+      otaWithout('EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION', '0').status !== 0);
   ok('OTA rejects a History link into the private repository',
     otaStatus(
       captureUrl,

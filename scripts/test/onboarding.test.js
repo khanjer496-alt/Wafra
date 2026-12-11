@@ -234,7 +234,7 @@ eq('Adapty-ready placement IDs are stable without initializing Adapty', growth.G
     eq(`every other answer names a channel Wafra can follow (${answer})`, noCapture(answer), false);
   }
   ok('and the copy for that case promises no automatic future capture',
-    !/catch everything from here|on its own/i.test(i18n.t('onboardHistoryGapManualBody', 'en')) &&
+    !/catch everything from here|from here on|on its own/i.test(i18n.t('onboardHistoryGapManualBody', 'en')) &&
       /sends nothing/i.test(i18n.t('onboardHistoryGapManualBody', 'en')));
   ok('every string that case needs is translated in both languages',
     ['onboardHistoryGapManualTitle', 'onboardHistoryGapManualBody', 'onboardAlertsReachManual',
@@ -282,7 +282,8 @@ eq('Adapty-ready placement IDs are stable without initializing Adapty', growth.G
   ok('the alert question and statement offer name no bank',
     alertCopy.every((line) => !/HSBC|Emirates NBD|FAB|ADCB|Liv|Barclays|Lloyds/i.test(line)));
   ok('the statement offer promises future capture without promising past capture',
-    /catch everything from here/i.test(i18n.t('onboardHistoryGapBody', 'en')) &&
+    /from here on, wafra adds the bank alerts it recognises/i.test(i18n.t('onboardHistoryGapBody', 'en')) &&
+      !/catch everything/i.test(i18n.t('onboardHistoryGapBody', 'en')) &&
       /import a statement/i.test(i18n.t('onboardHistoryGapBody', 'en')));
 }
 

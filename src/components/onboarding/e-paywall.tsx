@@ -39,7 +39,7 @@ import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { compactPattern, patternSize, type PatternTile } from '@/lib/pattern';
 import { configuredPublicUrl } from '@/lib/public-links';
 import { PLAN_ORDER, planChargeTimingKey, planPeriod } from '@/lib/pro-plans';
-import { billingStore, type ProPlan } from '@/lib/purchases';
+import { billingStore, proUsableOnThisDevice, type ProPlan } from '@/lib/purchases';
 
 /** How strongly the pattern shows behind the paywall's words, per scheme. */
 const BACKDROP_LIGHT = 0.42;
@@ -63,7 +63,9 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
   const store = billingStore();
   const billingRef = useRef(billing);
   billingRef.current = billing;
-  const checkoutReady = billing.available && billing.configured;
+  // Onboarding skips this step on an iPhone that cannot run automatic capture
+  // (onboarding-gate); if it is ever drawn there, it still offers nothing.
+  const checkoutReady = proUsableOnThisDevice() && billing.available && billing.configured;
   const [offers, setOffers] = useState<ProPlanOffer[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [plan, setPlan] = useState<ProPlan>('yearly');

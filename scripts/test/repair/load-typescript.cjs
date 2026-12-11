@@ -81,6 +81,10 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === './ios-setup-availability' || name === '@/lib/ios-setup-availability') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ios-setup-availability.ts'));
       }
+      // Pure copy for the Pro surfaces and the Settings Pro card.
+      if (name === '@/lib/pro-copy') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/pro-copy.ts'));
+      }
       // Pure rules for "back from adding the Shortcut"; the screens pass their own clock.
       if (name === '@/lib/ios-handover-return') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ios-handover-return.ts'));

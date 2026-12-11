@@ -72,7 +72,7 @@ export default function ProScreen() {
   const router = useRouter();
   const checkout = useProCheckout();
   const {
-    state, billingAction, selectedPlan, selectedOffer, notice, entitled,
+    state, billingAction, selectedPlan, selectedOffer, notice, entitled, sellable,
     privacyPolicyUrl, termsOfUseUrl, ctaMode, retryOffers, buySelectedPlan, restore, manage, openLegal,
   } = checkout;
   const proNav: BandNav = { back: true };
@@ -108,9 +108,11 @@ export default function ProScreen() {
   };
 
   const freePeriod = freeCaptureCopy(state.trialStartTs, language);
+  // An iPhone that cannot run automatic capture is told so, not when its free
+  // automatic capture ends: there is none to end and nothing to buy.
   const status = entitled
     ? t('proActiveThanks')
-    : freePeriod.status;
+    : sellable ? freePeriod.status : copy.unsupportedTitle;
 
   return (
     <BandScaffold
@@ -123,7 +125,7 @@ export default function ProScreen() {
         <View style={styles.bandBody} testID="pro-band">
           <BandTitle title={t('wafraPro')} body={t('proOutcomeTitle')} palette={band} />
           <ThemedText type="small" style={{ color: band.onBandSecondary }}>{status}</ThemedText>
-          {!entitled && <ThemedText type="small" style={{ color: band.onBandSecondary }}>{freePeriod.after}</ThemedText>}
+          {!entitled && sellable && <ThemedText type="small" style={{ color: band.onBandSecondary }}>{freePeriod.after}</ThemedText>}
         </View>
       )}>
       <View style={styles.section} testID="pro-benefits">
@@ -146,9 +148,11 @@ export default function ProScreen() {
 
       {!entitled && (
         <View style={styles.section} testID="pro-plans">
-          <ThemedText type="heading" accessibilityRole="header" style={{ color: band.text }}>
-            {t('proChoosePlan')}
-          </ThemedText>
+          {sellable && (
+            <ThemedText type="heading" accessibilityRole="header" style={{ color: band.text }}>
+              {t('proChoosePlan')}
+            </ThemedText>
+          )}
           <ProPlanOptions checkout={checkout} palette={band} />
         </View>
       )}
@@ -176,12 +180,16 @@ export default function ProScreen() {
       )}
 
       <View style={styles.actions}>
-        {entitled ? (
+        {entitled || !sellable ? (
           <>
-            {state.pro && !state.founderPro && Platform.OS !== 'web' && (
+            {/* Where Pro cannot be used, a plan bought on another phone with this
+                store account can never be recorded here, so the way to manage
+                or cancel it is offered without knowing whether there is one. */}
+            {(!sellable || (state.pro && !state.founderPro)) && Platform.OS !== 'web' && (
               <EButton
                 palette={band}
                 variant="secondary"
+                testID="pro-manage"
                 label={t('manageSubscription')}
                 disabled={billingAction !== null}
                 onPress={manage}

@@ -23,7 +23,7 @@ import {
 } from '@/components/superwall-billing-context';
 import { subscriptionManagementUrl } from '@/lib/billing';
 import { t } from '@/lib/i18n';
-import { billingStore, hasNonTrialAccess, trialDaysLeft, yearlySavingPercent, type ProPlan } from '@/lib/purchases';
+import { billingStore, hasNonTrialAccess, proUsableOnThisDevice, trialDaysLeft, yearlySavingPercent, type ProPlan } from '@/lib/purchases';
 import { proCopy } from '@/lib/pro-copy';
 import { PLAN_ORDER } from '@/lib/pro-plans';
 import { configuredPublicUrl } from '@/lib/public-links';
@@ -53,10 +53,13 @@ export function useProCheckout() {
   const termsOfUseUrl = configuredPublicUrl('termsOfUseUrl');
   const legalReady = privacyPolicyUrl !== null && termsOfUseUrl !== null;
   const store = billingStore();
-  const checkoutReady = billing.available && billing.configured;
+  // An iPhone that cannot run automatic capture has nothing Pro could switch
+  // on. No plan is fetched or shown there and the surfaces say why instead.
+  const sellable = proUsableOnThisDevice();
+  const checkoutReady = sellable && billing.available && billing.configured;
   // A launch that has not configured the storefront yet (it waits for Home to
   // settle) configures it now: this screen needs prices.
-  const configureNow = billing.available && !billing.configured ? billing.configureNow : undefined;
+  const configureNow = sellable && billing.available && !billing.configured ? billing.configureNow : undefined;
   useEffect(() => { configureNow?.(); }, [configureNow]);
 
   // Read through a ref so a new billing snapshot (a status refresh, a customer
@@ -238,6 +241,7 @@ export function useProCheckout() {
     privacyPolicyUrl,
     termsOfUseUrl,
     store,
+    sellable,
     checkoutReady,
     loadOffers,
     ctaMode,

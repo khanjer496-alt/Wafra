@@ -72,6 +72,9 @@ function harness(options = {}) {
     products: async ids => { calls.productRequests.push(ids); return options.products ? options.products(ids) : []; },
     purchase: async id => { calls.purchases.push(id); return options.purchase ? options.purchase(id) : { type: 'cancelled' }; },
     restorePurchases: async () => options.restore ? options.restore() : { result: 'restored' },
+    // Only a test that states what the store entitles gets an answer; the rest
+    // keep the fixture's unanswered entitlement lookup.
+    ...(options.entitlements ? { getEntitlements: async () => options.entitlements() } : {}),
     addListener: () => ({ remove() {} }),
   };
   const sdk = load(sdkPath('useSuperwall.js'), {
@@ -89,7 +92,9 @@ function harness(options = {}) {
   if (options.configured !== false) sdk.useSuperwallStore.setState({ isConfigured: true });
   const user = load(sdkPath('useUser.js'), { './useSuperwall': sdk });
   const jsx = { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' };
-  const rn = { Platform: { OS: options.platform ?? 'android' }, AppState: { addEventListener: (_name, callback) => {
+  // A current iPhone unless the test says otherwise: Pro is only sold where
+  // automatic capture can run (iOS 16 or later).
+  const rn = { Platform: { OS: options.platform ?? 'android', Version: options.osVersion ?? '27.0' }, AppState: { addEventListener: (_name, callback) => {
     calls.appListeners.add(callback);
     return { remove: () => calls.appListeners.delete(callback) };
   } }, Linking: { getInitialURL: async () => null, addEventListener: () => ({ remove() {} }) } };
@@ -100,6 +105,7 @@ function harness(options = {}) {
     './useSuperwallEvents': { useSuperwallEvents() {} },
   });
   const placement = { state: { status: 'idle' }, registerPlacement: async request => { calls.placements.push(request); } };
+  const resets = new Set();
   const setPro = value => { calls.pro.push(value); state.pro = value; };
   const ensureDurable = async () => { await options.ensureDurable?.(); };
   const productContract = load(path.join(root, 'src/lib/purchases.ts'), {
@@ -114,10 +120,18 @@ function harness(options = {}) {
       unavailableBilling: { available: false, configured: false, purchasePro: async () => 'unavailable' } },
     '@/lib/billing': {
       entitlementSnapshot: status => status.status === 'UNKNOWN' ? null : { active: status.status === 'ACTIVE' },
-      syncStoreCaptureEntitlement: async snapshot => { calls.snapshots.push(snapshot); return true; },
+      // `lease(snapshot, index)` stands in for the native capture gate; without
+      // it every answer is accepted (or none, with leaseAccepted: false).
+      syncStoreCaptureEntitlement: async snapshot => {
+        const index = calls.snapshots.push(snapshot) - 1;
+        return options.lease ? options.lease(snapshot, index) : options.leaseAccepted !== false;
+      },
     },
     '@/lib/billing-locale': load(path.join(root, 'src/lib/billing-locale.ts')),
-    '@/lib/capture': { subscribeIosCaptureEntitlementReset: () => () => {} },
+    '@/lib/capture': { subscribeIosCaptureEntitlementReset: callback => {
+      resets.add(callback);
+      return () => resets.delete(callback);
+    } },
     // `playNative` runs the real Play wrapper and fakes only the native bridge
     // (WafraPlayBilling.querySubscriptions, which returns SubscriptionResult.toMap()).
     '@/lib/android-play-billing': options.playNative ? load(path.join(root, 'src/lib/android-play-billing.ts'), {
@@ -145,7 +159,8 @@ function harness(options = {}) {
     },
     '@/lib/purchases': { ENTITLEMENT_ID: 'pro', trialDaysLeft: current => current.trialStartTs ? 7 : 0,
       proOffersFromProducts: productContract.proOffersFromProducts,
-      proProductIdsForPlatform: productContract.proProductIdsForPlatform },
+      proProductIdsForPlatform: productContract.proProductIdsForPlatform,
+      proUsableOnThisDevice: productContract.proUsableOnThisDevice },
     '@/lib/store': { useStore: () => ({ state, setPro, ensureDurable, setOnboardingProfile() {} }) },
     // Configure waits for Home's first frames; here the frames are always past.
     '@/lib/after-first-frames': { runAfterFirstFrames: task => {
@@ -175,7 +190,9 @@ function harness(options = {}) {
   let runtimeValue = null;
   const receiveRuntime = value => { runtimeValue = value; };
   return {
-    state, calls, sdk,
+    state, calls, sdk, rn,
+    // What an erase or a native lease reset asks of the provider.
+    fireEntitlementReset() { for (const reset of [...resets]) reset(); },
     billing: () => runtimeValue,
     unmountRuntime() {
       for (const slot of contexts.get('runtime')?.slots ?? []) slot?.cleanup?.();
@@ -330,6 +347,155 @@ test('iOS purchase and restore go straight to the store and need no preloaded pa
   assert.equal(restores, 1, 'restore reaches the native store call');
   const source = fs.readFileSync(path.join(root, 'src/components/superwall-billing-provider.native.tsx'), 'utf8');
   assert.doesNotMatch(source, /preloadAllPaywalls|preloadPaywalls/, 'nothing on the purchase path asks for a preload');
+});
+
+// Pro only gates automatic capture, which an iPhone below iOS 16 cannot run.
+// The App Store would still take the money, so the billing seam must refuse.
+test('an iPhone that cannot run automatic capture is never offered or sold a plan, whatever the store returns', async () => {
+  for (const osVersion of ['15.8.3', '15.1', 'unknown']) {
+    const h = harness({ platform: 'ios', osVersion,
+      products: async () => [planProduct('yearly'), planProduct('weekly')],
+      purchase: async () => ({ type: 'purchased' }) });
+    await h.renderRuntime();
+    const billing = h.billing();
+    assert.deepEqual(await billing.fetchProOffers(), [], osVersion);
+    assert.deepEqual(h.calls.productRequests, [], 'the store is not even asked for prices');
+    assert.equal(h.state.pro, false);
+  }
+  const current = harness({ platform: 'ios', osVersion: '16.0', products: async () => [planProduct('yearly')] });
+  await current.renderRuntime();
+  assert.equal((await current.billing().fetchProOffers()).length, 1, 'iOS 16 is sold the plan as before');
+});
+
+// The purchase guard is its own line of defence: even with a plan this session
+// was allowed to buy, checkout must not open once the phone cannot use Pro.
+test('checkout refuses on a phone Pro cannot serve even for a plan that was just offered', async () => {
+  const h = harness({ platform: 'ios', products: async () => [planProduct('yearly')],
+    purchase: async () => ({ type: 'purchased' }) });
+  await h.renderRuntime();
+  const [offer] = await h.billing().fetchProOffers();
+  assert.ok(offer, 'the plan is offered on a current iPhone');
+  h.rn.Platform.Version = '15.8.3';
+  assert.equal(await h.billing().purchasePro(offer.productId), 'unavailable');
+  assert.deepEqual(h.calls.purchases, [], 'no checkout is opened');
+  h.rn.Platform.Version = '27.0';
+  assert.notEqual(await h.billing().purchasePro(offer.productId), 'unavailable');
+  assert.deepEqual(h.calls.purchases, [offer.productId], 'the same call reaches the store on a phone that can use Pro');
+});
+
+test('the billing SDK is not started on an iPhone that cannot run automatic capture', async () => {
+  const old = harness({ configured: false, platform: 'ios', osVersion: '15.8.3', state: { onboarded: false } });
+  const trees = await old.renderProvider(4);
+  assert.equal(old.calls.configure, 0, 'no SDK, so no checkout, hosted paywall or SDK data collection there');
+  const billing = trees.at(-1).props.children.find(child => child?.type === 'Billing').props.value;
+  assert.equal(billing.available, false);
+  assert.equal(await billing.purchasePro('wafra_pro_yearly'), 'unavailable');
+  const current = harness({ configured: false, platform: 'ios', osVersion: '16.0', state: { onboarded: false } });
+  await current.renderProvider(3);
+  assert.equal(current.calls.configure, 1, 'iOS 16 starts it as before');
+});
+
+// The native capture gate keeps the revision of the last store answer and
+// refuses one that is not later. When it refuses, neither Pro nor the lease is
+// written, so the customer must not be told Pro is active.
+test('a store answer the capture gate refuses is reported as not confirmed, never as Pro', async () => {
+  const store = { products: async () => [planProduct('yearly')], purchase: async () => ({ type: 'purchased' }),
+    entitlements: async () => ({ active: [{ id: 'pro' }], inactive: [] }) };
+  const refused = harness({ platform: 'ios', leaseAccepted: false, ...store });
+  await refused.renderRuntime();
+  const offers = await refused.billing().fetchProOffers();
+  assert.equal(await refused.billing().purchasePro(offers[0].productId), 'unconfirmed');
+  assert.equal(refused.state.pro, false, 'Pro is not switched on');
+  assert.deepEqual(refused.calls.pro, []);
+  assert.equal(await refused.billing().restorePro(), null, 'Restore says it could not check, not that nothing was bought');
+
+  const accepted = harness({ platform: 'ios', ...store });
+  await accepted.renderRuntime();
+  const again = await accepted.billing().fetchProOffers();
+  assert.equal(await accepted.billing().purchasePro(again[0].productId), 'purchased');
+  assert.equal(accepted.state.pro, true);
+  assert.equal(await accepted.billing().restorePro(), true);
+
+  const none = harness({ platform: 'ios', leaseAccepted: false, ...store,
+    entitlements: async () => ({ active: [], inactive: [{ id: 'pro' }] }) });
+  await none.renderRuntime();
+  assert.equal(await none.billing().restorePro(), false, 'a store with no Pro entitlement still answers "nothing found"');
+});
+
+// Another answer can overtake the checkout's own while it is in flight: the
+// SDK publishes customer info before the new status, and the provider then
+// applies the status it still holds. That older answer must not stand.
+test('a checkout answer overtaken by an older one is applied again, and announced by where the phone ended up', async () => {
+  const stage = async ({ refuseVerifiedAfterOvertake = false } = {}) => {
+    let h;
+    let applied = 0;
+    let entitled = false;
+    const order = [];
+    h = harness({ platform: 'ios', products: async () => [planProduct('yearly')],
+      purchase: async () => { entitled = true; return { type: 'purchased' }; },
+      entitlements: async () => (entitled ? { active: [{ id: 'pro' }], inactive: [] } : { active: [], inactive: [{ id: 'pro' }] }),
+      lease: async snapshot => {
+        const index = ++applied;
+        order.push(`${index}:${snapshot.active ? 'active' : 'inactive'}`);
+        if (index === 2) {
+          // The checkout's verified answer. While the gate is writing it, the
+          // provider replays the inactive answer it held before.
+          h.fireEntitlementReset();
+          return true;
+        }
+        if (index === 3) {
+          // That replay lands after the checkout's own answer has returned.
+          await tick();
+          await tick();
+          return true;
+        }
+        return !(refuseVerifiedAfterOvertake && snapshot.active);
+      } });
+    await h.renderRuntime();
+    assert.equal(await h.billing().restorePro(), false, 'the answer held before checkout is inactive');
+    const [offer] = await h.billing().fetchProOffers();
+    const outcome = await h.billing().purchasePro(offer.productId);
+    return { outcome, pro: h.state.pro, order };
+  };
+  const landed = await stage();
+  assert.deepEqual(landed.order, ['1:inactive', '2:active', '3:inactive', '4:active'],
+    'the verified answer is applied again after the one that overtook it');
+  assert.deepEqual({ outcome: landed.outcome, pro: landed.pro }, { outcome: 'purchased', pro: true });
+  // When the gate then refuses the verified answer, Pro is not on and the
+  // checkout must not say it is.
+  const refused = await stage({ refuseVerifiedAfterOvertake: true });
+  assert.deepEqual({ outcome: refused.outcome, pro: refused.pro }, { outcome: 'unconfirmed', pro: false });
+});
+
+// The gate refuses a second, different answer carrying the same revision, so
+// two answers taken in one millisecond must not share one.
+test('every answer sent to the capture gate carries a later revision than the one before, even within one millisecond', async () => {
+  const realNow = Date.now;
+  const frozen = realNow();
+  Date.now = () => frozen;
+  try {
+    let last = -Infinity;
+    const revisions = [];
+    const h = harness({ platform: 'ios', products: async () => [planProduct('yearly')],
+      purchase: async () => ({ type: 'purchased' }),
+      entitlements: async () => ({ active: [{ id: 'pro' }], inactive: [] }),
+      // The real gate: accept only a revision later than the last one.
+      lease: snapshot => {
+        revisions.push(snapshot.requestDateMs);
+        if (!(snapshot.requestDateMs > last)) return false;
+        last = snapshot.requestDateMs;
+        return true;
+      } });
+    await h.renderRuntime();
+    const [offer] = await h.billing().fetchProOffers();
+    assert.equal(await h.billing().purchasePro(offer.productId), 'purchased', 'a frozen clock does not turn a purchase into a refusal');
+    assert.equal(await h.billing().restorePro(), true);
+    assert.ok(revisions.length >= 2, `several answers were applied (${revisions.length})`);
+    for (let i = 1; i < revisions.length; i++) assert.ok(revisions[i] > revisions[i - 1], `${revisions[i]} > ${revisions[i - 1]}`);
+    assert.equal(revisions[0], frozen, 'the first keeps the time it was taken');
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('actual SDK provider configures once across unrelated app and SDK snapshots', async () => {
