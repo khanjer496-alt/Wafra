@@ -34,6 +34,31 @@ export const validateReviewShareCandidate = (value: unknown): ReviewShareCandida
     shareBasis: { amountMinor: basis.amountMinor, currency: basis.currency, direction: basis.direction } };
 };
 
+/** The message a Possible-transaction item keeps, on this device only, until it is answered or expires. */
+export interface PossibleTransactionSource {
+  v: 1;
+  text: string;
+  /** The SMS header or app name; null on iPhone History, which has none. */
+  sender: string | null;
+}
+
+/** Same bound as the personal-format engine, so every shown message can be taught. */
+export const POSSIBLE_TRANSACTION_MAX_TEXT = 1000;
+const MAX_SENDER = 80;
+const UNSAFE_TEXT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u;
+
+/** Re-validate stored source; anything off drops the text (never the Review item). */
+export const validatePossibleTransactionSource = (value: unknown): PossibleTransactionSource | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const row = value as Partial<PossibleTransactionSource>;
+  if (row.v !== 1 || typeof row.text !== 'string' || !row.text.trim() ||
+    row.text.length > POSSIBLE_TRANSACTION_MAX_TEXT || UNSAFE_TEXT.test(row.text)) return null;
+  if (row.sender !== null && (typeof row.sender !== 'string' || !row.sender.trim() ||
+    row.sender.length > MAX_SENDER || /[\u0000-\u001F\u007F-\u009F]/u.test(row.sender))) return null;
+  if (Object.keys(row).some((key) => key !== 'v' && key !== 'text' && key !== 'sender')) return null;
+  return { v: 1, text: row.text, sender: row.sender ?? null };
+};
+
 export const REVIEW_ALERT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const REVIEW_TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const REVIEW_ALERT_CAP = 50;
@@ -134,6 +159,15 @@ export interface UniversalReviewAlert {
   shareShape?: ReviewShareCandidate['shareShape'];
   shareHash?: ReviewShareCandidate['shareHash'];
   shareBasis?: ReviewShareCandidate['shareBasis'];
+  /**
+   * A "Possible transaction" (possible-transaction.ts): a bank or wallet
+   * message no rule could book. Unlike every other item it keeps the message
+   * text and sender, so the person can see what they confirm and so that
+   * confirmation can teach the format. Encrypted with the tray, on this device
+   * only (never in a backup or export), and gone when the item is answered,
+   * expires or is evicted: tombstones keep no text.
+   */
+  possible?: PossibleTransactionSource;
 }
 
 export type ReviewEntry = ReviewAlert | UniversalReviewAlert;
@@ -174,7 +208,12 @@ export interface UniversalReviewAdmissionInput {
   shareShape?: unknown;
   shareHash?: unknown;
   shareBasis?: unknown;
+  possible?: unknown;
 }
+
+/** A Possible transaction keeps the message it shows; see UniversalReviewAlert.possible. */
+export const isPossibleTransactionReview = (item: ReviewEntry): item is UniversalReviewAlert & { possible: PossibleTransactionSource } =>
+  isUniversalReviewAlert(item) && !!item.possible;
 
 export const prepareUniversalReviewAlert = (
   input: UniversalReviewAdmissionInput,
@@ -187,9 +226,12 @@ export const prepareUniversalReviewAlert = (
   const expiresAt = input.observedAt + REVIEW_ALERT_TTL_MS;
   if (!validTimestamp(expiresAt)) return null;
   const share = input.shareShape === undefined ? null : validateReviewShareCandidate(input);
+  // Only an ordinary posting question keeps its message; information never does.
+  const possible = input.possible === undefined || !['posted', 'unknown'].includes(event.status) ? null
+    : validatePossibleTransactionSource(input.possible);
   return { kind: 'universal', id: input.id, sourceKey: input.sourceKey,
     observedAt: input.observedAt, expiresAt, channel: input.channel,
-    parserVersion: parserVersion!, event, ...(share ? share : {}) };
+    parserVersion: parserVersion!, event, ...(share ? share : {}), ...(possible ? { possible } : {}) };
 };
 
 export interface ReviewTemplateRule {

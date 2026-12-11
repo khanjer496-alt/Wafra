@@ -86,6 +86,11 @@ export interface CaptureLedgerAdapter {
     mode?: import('./alert-review-tray').ReviewAdmissionMode,
   // This interface is extracted alone by the pure test compiler.
   ) => import('./alert-review-tray').ReviewStageReceipt & { qualificationIds?: string[] };
+  /**
+   * Bank alerts this capture read as not a transaction, for the anonymous
+   * usage counts (usage-counts.ts countingCaptureLedger). Counts only.
+   */
+  noteDeclined?: (rows: readonly { channel?: string }[]) => void;
 }
 
 interface BackgroundCaptureAdapter {
@@ -150,6 +155,23 @@ const stageNearMatches = (activeLedger: CaptureLedgerAdapter, plan: ImportPlan) 
       ? (items) => activeLedger.stageReviewAlerts!(items, undefined, undefined, 'hold-source')
       : undefined,
   );
+
+/**
+ * Anonymous usage counts: the not-a-transaction alerts this scan read for the
+ * first time. A notification is drained once; an SMS counts only when it is
+ * newer than the inbox cursor and the cursor moves past it, so a re-read of
+ * the same window is not counted again.
+ */
+const noteNewDeclines = (
+  ledger: CaptureLedgerAdapter,
+  declined: readonly { channel?: string; smsTs: number }[],
+  cursorHeld: boolean,
+  cursor: number,
+): void => {
+  try {
+    ledger.noteDeclined?.(declined.filter((row) => row.channel === 'push' || (!cursorHeld && row.smsTs > cursor)));
+  } catch { /* counting never affects capture */ }
+};
 
 const yieldForegroundTurn = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
@@ -369,7 +391,7 @@ export const createCaptureExecutor = ({
     // itself yields cooperatively, its final promise can resolve in the same JS
     // turn as planning/reconciliation. Give pending input/render work one turn
     // before the synchronous money planner, matching the relay path below.
-    if (collected.parsed.length > 0 || collected.declined.length > 0) {
+    if (collected.parsed.length > 0 || collected.declined.length > 0 || (collected.proofOutcomes?.length ?? 0) > 0) {
       await yieldForegroundTurn();
     }
     if (routineStopped(collected.source)) {
@@ -392,6 +414,7 @@ export const createCaptureExecutor = ({
         deferInbox ? ledgerState.lastScanTs : collected.newestTs,
         new Date(),
         collected.declined,
+        collected.proofOutcomes ?? [],
       );
       planMs = Date.now() - planStarted;
       recordRuntimeOperation('capture-plan', planMs);
@@ -494,6 +517,7 @@ export const createCaptureExecutor = ({
       if (routineStopped(collected.source)) {
         return { kind: 'up-to-date', source: 'none', ...EMPTY_SUMMARY };
       }
+      noteNewDeclines(activeLedger, collected.declined, deferInbox, stateAtPlan.lastScanTs);
       await collected.commit(finalDeferredReviewSources());
       captureTrace('routine:done', 0, tracing ? Date.now() - traceStarted : 0);
       return {
@@ -523,6 +547,7 @@ export const createCaptureExecutor = ({
     if (routineStopped(collected.source)) {
       return { kind: 'up-to-date', source: 'none', ...EMPTY_SUMMARY };
     }
+    noteNewDeclines(activeLedger, collected.declined, deferInbox, stateAtPlan.lastScanTs);
     await collected.commit(finalDeferredReviewSources());
     captureTrace('routine:done', receipt.ids.length, tracing ? Date.now() - traceStarted : 0);
     return {

@@ -28,6 +28,18 @@ const S = {
     ar: 'تعذر حفظ هذا الإعداد. حاول مجدداً.',
   },
   autoAddedLooksRight: { en: 'Looks right', ar: 'صحيحة' },
+  // Added first, checked after (best-effort-autopost ADD_FIRST_CHECK_AFTER).
+  checkingMark: { en: 'Checking', ar: 'قيد التحقق' },
+  checkingExplain: {
+    en: 'Your bank sent this, but its message did not say the payment went through. Wafra counts it now and confirms it when the bank’s next message proves it. If the bank says it was declined, Wafra removes it and tells you.',
+    ar: 'أرسل بنكك هذه الرسالة، لكنها لم تذكر أن الدفع تم. يحتسبها وفرة الآن ويؤكدها عندما تثبتها رسالة البنك التالية. وإذا قال البنك إنها رُفضت، يحذفها وفرة ويخبرك.',
+  },
+  checkingRemovedTitle: { en: 'Removed by Wafra', ar: 'حذفها وفرة' },
+  checkingRemovedBody: {
+    en: '{title} ({amount}) was removed: your bank later said it did not go through.',
+    ar: 'حُذفت {title} ({amount}): قال بنكك لاحقًا إنها لم تتم.',
+  },
+  checkingRemovedDismiss: { en: 'OK', ar: 'حسنًا' },
   autoAddedUndo: { en: 'Undo — remove', ar: 'تراجع — احذفها' },
   autoAddedUndoConfirm: { en: 'Remove this auto-added entry?', ar: 'حذف هذه العملية المضافة تلقائيًا؟' },
   autoAddedUndoHint: {
@@ -54,6 +66,30 @@ const S = {
   shareFormatsSettingBody: {
     en: 'When you teach a bank format, or confirm a Review item for an alert Wafra did not recognise, only the bank\'s wording is shared, never the message itself: amounts, card numbers and dates are removed and names are screened out. A format is used only after 3 different people send identical wording, and unpublished wording is deleted from the relay within 30 days.',
     ar: 'عند تعليم صيغة بنك أو تأكيد عنصر مراجعة لتنبيه لم تتعرف عليه وفرة، تُشارك صياغة البنك فقط ولا تُشارك الرسالة نفسها أبداً: تُحذف المبالغ وأرقام البطاقات والتواريخ ويتم استبعاد الأسماء. لا تُستخدم الصيغة إلا بعد أن يرسل ثلاثة أشخاص مختلفين الصياغة نفسها تماماً، وتُحذف الصياغة غير المنشورة من الخادم خلال 30 يوماً.',
+  },
+  usageCountsSettingTitle: {
+    en: 'Share anonymous usage counts',
+    ar: 'مشاركة أعداد استخدام مجهولة الهوية',
+  },
+  usageCountsSettingBody: {
+    en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
+    ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+  },
+  usageCountsSaveFailed: {
+    en: 'The usage counts choice could not be saved. Try again.',
+    ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
+  },
+  messagePatternsSettingTitle: {
+    en: 'Share anonymous message patterns',
+    ar: 'مشاركة أنماط رسائل مجهولة الهوية',
+  },
+  messagePatternsSettingBody: {
+    en: 'On Android, Wafra can share sealed bank-message layouts without message text or transaction details. Google Play and a hardware-backed key verify this installation. Shared layouts can help your Review, and layouts confirmed by 10 verified test phones can add transactions.',
+    ar: 'على Android، يمكن لوفرة مشاركة قوالب رسائل البنوك مشفّرة دون نص الرسائل أو تفاصيل المعاملات. يتحقق Google Play ومفتاح محمي بالأجهزة من هذا التثبيت. تساعد القوالب المشتركة في المراجعة، ويمكن للقوالب التي تؤكدها ١٠ هواتف اختبار متحقَّق منها إضافة المعاملات.',
+  },
+  messagePatternsSaveFailed: {
+    en: 'The pattern sharing choice could not be saved. Try again.',
+    ar: 'تعذّر حفظ خيار مشاركة الأنماط. حاول مرة أخرى.',
   },
   shareFormatsSaveFailed: {
     en: 'The sharing choice could not be saved. Try again.',
@@ -404,8 +440,58 @@ const S = {
     ar: 'تعذّرت إضافة {count} تلقائياً',
   },
   reviewAlertsPrivacy: {
-    en: 'Only a structured summary is kept here. Message text is not stored.',
-    ar: 'يُحفظ هنا ملخص منظّم فقط. لا يُحفظ نص الرسالة.',
+    en: 'Only a structured summary is kept here. A possible transaction keeps its message on this phone until you answer it.',
+    ar: 'يُحفظ هنا ملخص منظّم فقط. تحتفظ العملية المحتملة برسالتها على هذا الهاتف حتى تجيب عنها.',
+  },
+  // "Never miss, teach once": a bank message no rule could add, shown with its text.
+  possibleTxTitle: { en: 'Possible transaction', ar: 'عملية محتملة' },
+  possibleTxBody: {
+    en: 'Wafra could not read this message for sure. Check the highlighted amount, then add it.',
+    ar: 'لم يتمكن وفرة من قراءة هذه الرسالة بثقة. تحقّق من المبلغ المظلّل ثم أضفه.',
+  },
+  possibleTxMessageLabel: { en: 'Bank message', ar: 'رسالة البنك' },
+  possibleTxMessageHint: {
+    en: 'Choose the amount and direction below. To set the payee, use Edit details.',
+    ar: 'اختر المبلغ والاتجاه أدناه. لتحديد الجهة استخدم «تعديل التفاصيل».',
+  },
+  possibleTxAmount: { en: 'Amount', ar: 'المبلغ' },
+  possibleTxAmountHint: { en: 'Tap the number that is the payment.', ar: 'اضغط الرقم الذي يمثّل الدفعة.' },
+  possibleTxDirection: { en: 'Which way did the money go?', ar: 'في أي اتجاه ذهب المال؟' },
+  possibleTxPayee: { en: 'Payee: {name}', ar: 'الجهة: {name}' },
+  possibleTxPayeeHint: {
+    en: 'Tap words in the message to set the payee.',
+    ar: 'اضغط كلمات في الرسالة لتحديد الجهة.',
+  },
+  possibleTxPayeeClear: { en: 'Clear payee', ar: 'مسح الجهة' },
+  possibleTxCurrencyAssumed: {
+    en: 'The message does not name a currency Wafra knows. {currency} is your ledger’s.',
+    ar: 'لا تذكر الرسالة عملة يعرفها وفرة. {currency} هي عملة دفترك.',
+  },
+  possibleTxAdd: { en: 'Add {amount}', ar: 'أضف {amount}' },
+  possibleTxChooseAmount: { en: 'Choose the amount', ar: 'اختر المبلغ' },
+  possibleTxChooseDirection: { en: 'Choose money out or in', ar: 'اختر خروج المال أو دخوله' },
+  possibleTxNotTransaction: { en: 'Not a transaction', ar: 'ليست عملية' },
+  possibleTxEdit: { en: 'Edit details', ar: 'تعديل التفاصيل' },
+  possibleTxTeachHint: {
+    en: 'When you add it, Wafra learns this sender’s format on this phone. A later message in exactly this format can then be added for you, marked “Auto-added — check”.',
+    ar: 'عند إضافتها يتعلّم وفرة صيغة هذا المُرسل على هذا الهاتف. يمكن بعدها إضافة أي رسالة لاحقة بالصيغة نفسها تماماً تلقائياً بعلامة «أُضيفت تلقائيًا — راجِعها».',
+  },
+  possibleTxBalanceProven: {
+    en: 'This amount and direction match the change in this account’s balance.',
+    ar: 'هذا المبلغ واتجاهه يطابقان التغيّر في رصيد هذا الحساب.',
+  },
+  possibleTxAddAll: { en: 'Add all {count} from {sender}', ar: 'أضف الكل ({count}) من {sender}' },
+  possibleTxAddAllHint: {
+    en: 'Each one’s amount and direction match the change in this account’s balance. You can still edit or remove any of them.',
+    ar: 'مبلغ كل واحدة واتجاهها يطابقان التغيّر في رصيد هذا الحساب. يمكنك تعديل أي منها أو حذفه لاحقاً.',
+  },
+  possibleTxAddedAll: { en: 'Added {count} transactions.', ar: 'تمت إضافة {count} عمليات.' },
+  possibleTxSomeSender: { en: 'this bank', ar: 'هذا البنك' },
+  possibleTxLearned: { en: 'Added. Wafra will add the next one like it.', ar: 'تمت الإضافة. سيضيف وفرة الرسالة المماثلة التالية.' },
+  possibleTxAddFailed: { en: 'This could not be added. Try Edit details.', ar: 'تعذّرت الإضافة. جرّب تعديل التفاصيل.' },
+  possibleTxUnlearned: {
+    en: 'Wafra will stop adding messages in this format.',
+    ar: 'سيتوقف وفرة عن إضافة الرسائل بهذه الصيغة.',
   },
   reviewAlertsEmptyBody: {
     en: 'Captured alerts that need your review will appear here.',
@@ -1084,8 +1170,8 @@ const S = {
   hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
   hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
   privacyLogosBody: {
-    en: 'Online logos are off by default. On iPhone you can turn them on in Settings to share names with Brandfetch; Android does not use online logos in this version. Bundled logos appear locally. Many merchant and bank identities ship with the app. For other merchants or banks, Wafra may send only a cleaned brand or institution name — not the amount, account/card number or bank message — to Brandfetch to find a confident match, then load its logo. Brandfetch can see that name lookup, the requested brand domain and your network address.',
-    ar: 'الشعارات المتصلة متوقفة افتراضياً. على آيفون يمكنك تفعيلها في الإعدادات لمشاركة الأسماء مع Brandfetch، ولا يستخدمها أندرويد في هذا الإصدار. تظهر الشعارات المضمنة محلياً، ويأتي كثير من هويات التجّار والبنوك مع التطبيق. وللتجّار أو البنوك الأخرى قد ترسل وفرة اسم العلامة أو المؤسسة المنظّف فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch للعثور على تطابق موثوق ثم تحميل شعاره. ويمكن لـ Brandfetch رؤية بحث الاسم ونطاق العلامة المطلوب وعنوان اتصالك بالشبكة.',
+    en: 'Merchant and bank logos load online. To find a logo, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service, then loads the matching logo. When Brandfetch has no match, Wafra sends the same cleaned name and your country’s App Store region to Apple’s App Store search to find the brand’s website, then loads its logo from Brandfetch. Brandfetch and Apple can see that name and your network address. For a few brands the logo is the brand’s own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded. For some brands, and when Brandfetch has no logo, it is the brand website’s own icon, loaded from Google’s site-icon service using only the brand’s web address; Google can see that address and your network address. Logos are kept on this phone after the first load. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
+    ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. وللعثور على الشعار ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات، ثم تحمّل الشعار المطابق. وإذا لم تجد Brandfetch تطابقاً، ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple للعثور على موقع العلامة، ثم تحمّل شعاره من Brandfetch. ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة. ولبعض العلامات يكون الشعار أيقونة تطبيقها الرسمية في App Store، وتُحمَّل من خوادم صور Apple التي يمكنها رؤية أيقونة العلامة التي تُحمَّل. ولبعض العلامات، وعندما لا يتوفر شعار لدى Brandfetch، يكون الشعار أيقونة موقع العلامة نفسه، وتُحمَّل من خدمة أيقونات المواقع لدى Google باستخدام عنوان موقع العلامة فقط، ويمكن لـ Google رؤية هذا العنوان وعنوان اتصالك بالشبكة. وتُحفظ الشعارات على هذا الهاتف بعد تحميلها أول مرة. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وإذا كان تفضيل المعالجة المحلية محفوظاً، تتوقف الشعارات المتصلة.',
   },
   privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
   privacyLegacyBody: {
@@ -1095,8 +1181,8 @@ const S = {
   privacyLegacyReview: { en: 'Review online features', ar: 'مراجعة الميزات المتصلة' },
   privacyResumeTitle: { en: 'Resume optional online features?', ar: 'استئناف الميزات المتصلة الاختيارية؟' },
   privacyResumeBody: {
-    en: 'This restores reference exchange-rate requests and online logos only if you separately enabled them, allows you to set up cloud imports, and lets unclear message text stay on this phone for correction. A previously connected relay can resume syncing. Creating a connection or uploading a statement still needs its own action. Previously removed message text cannot be recovered.',
-    ar: 'يستأنف هذا طلبات أسعار الصرف المرجعية والشعارات المتصلة فقط إذا فعّلتها بشكل منفصل، ويتيح إعداد الاستيراد السحابي والاحتفاظ بنص الرسائل غير الواضحة على هذا الهاتف لتصحيحها. وقد تستأنف خدمة مربوطة سابقاً المزامنة. ويتطلب إنشاء اتصال أو رفع كشف إجراءً منفصلاً. ولا يمكن استعادة نصوص الرسائل المحذوفة سابقاً.',
+    en: 'This turns online logos back on, restores reference exchange-rate requests only if you separately enabled them, allows you to set up cloud imports, and lets unclear message text stay on this phone for correction. A previously connected relay can resume syncing. Creating a connection or uploading a statement still needs its own action. Previously removed message text cannot be recovered.',
+    ar: 'يعيد هذا تشغيل الشعارات المتصلة، ويستأنف طلبات أسعار الصرف المرجعية فقط إذا فعّلتها بشكل منفصل، ويتيح إعداد الاستيراد السحابي والاحتفاظ بنص الرسائل غير الواضحة على هذا الهاتف لتصحيحها. وقد تستأنف خدمة مربوطة سابقاً المزامنة. ويتطلب إنشاء اتصال أو رفع كشف إجراءً منفصلاً. ولا يمكن استعادة نصوص الرسائل المحذوفة سابقاً.',
   },
   privacyResumeAction: { en: 'Resume online features', ar: 'استئناف الميزات المتصلة' },
   privacyPreferenceFailed: { en: 'Wafra could not save this preference. Try again.', ar: 'تعذّر على وفرة حفظ هذا التفضيل. حاول مرة أخرى.' },

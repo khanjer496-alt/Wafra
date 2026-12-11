@@ -1,0 +1,5 @@
+rule misses with labelled amount+direction: 54
+teachable on first alert: 30; confirmed by a second alert: 30; third alert read correctly: 30, wrongly: 0
+non-transaction samples matched by a learned format: 0
+refusals: {"amount-not-offered":17,"learn:invalid-or-future-source":5,"learn:launch-market":1,"learn:amount-not-grounded":1}
+per market (learned/missed): BH 0/2, BR 1/1, DE 4/6, EG 0/3, ES 3/3, FR 3/4, GB 3/3, GR 1/1, IN 0/1, IT 3/4, JO 0/1, KE 0/1, KW 0/2, KZ 1/2, MX 0/2, NL 4/4, PH 3/4, PK 0/1, PL 2/2, SA 0/1, TR 2/4, US 0/2

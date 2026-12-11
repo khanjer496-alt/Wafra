@@ -1,0 +1,1324 @@
+{
+ "region": "booked-headings",
+ "note": "Synthetic booked-heading alerts (purchase, ATM, direct debit, credit) in the language packs, each beside a declined, pending, future, OTP or promo twin. Written 29 Nov 2026 for tuning; fictional values, not real alerts.",
+ "rows": [
+  {
+   "id": "BH-ES-PURCHASE-1",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Sabadell",
+   "ledger": "EUR",
+   "body": "Sabadell: Compra de 18,35 EUR en MERCADONA VALENCIA con tu tarjeta ****1187.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Sabadell",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1835,
+    "cur": "EUR",
+    "merchant": "MERCADONA",
+    "tail": "1187"
+   }
+  },
+  {
+   "id": "BH-ES-PURCHASE-2",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Kutxabank",
+   "ledger": "EUR",
+   "body": "Pago de 9,99 EUR en SPOTIFY con la tarjeta *4402.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kutxabank",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 999,
+    "cur": "EUR",
+    "merchant": "SPOTIFY",
+    "tail": "4402"
+   }
+  },
+  {
+   "id": "BH-ES-ATM-3",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Unicaja",
+   "ledger": "EUR",
+   "body": "Retirada de efectivo de 50,00 EUR en cajero con tarjeta ***3390.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Unicaja",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 5000,
+    "cur": "EUR",
+    "tail": "3390"
+   }
+  },
+  {
+   "id": "BH-ES-BILL-4",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Bankinter",
+   "ledger": "EUR",
+   "body": "Cargo de 54,20 EUR en tu cuenta ***7781: IBERDROLA CLIENTES.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bankinter",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 5420,
+    "cur": "EUR",
+    "tail": "7781"
+   }
+  },
+  {
+   "id": "BH-ES-SALARY-5",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Abanca",
+   "ledger": "EUR",
+   "body": "Ingreso de 1.250,00 EUR en tu cuenta ***7781 de CONSTRUCCIONES PEREZ SL.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Abanca",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 125000,
+    "cur": "EUR",
+    "tail": "7781"
+   }
+  },
+  {
+   "id": "BH-ES-TRANSFER-IN-6",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Ibercaja",
+   "ledger": "EUR",
+   "body": "Transferencia recibida de 80,00 EUR de MARTA LOPEZ en tu cuenta ***5521.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Ibercaja",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 8000,
+    "cur": "EUR",
+    "tail": "5521"
+   }
+  },
+  {
+   "id": "BH-PT-PURCHASE-7",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Novobanco",
+   "ledger": "EUR",
+   "body": "Compra de 23,10 EUR em CONTINENTE LISBOA com o cartao ****2281.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Novobanco",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2310,
+    "cur": "EUR",
+    "merchant": "CONTINENTE",
+    "tail": "2281"
+   }
+  },
+  {
+   "id": "BH-PT-ATM-8",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Santander PT",
+   "ledger": "EUR",
+   "body": "Levantamento de 60,00 EUR com o cartao 4471 no Multibanco.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander PT",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 6000,
+    "cur": "EUR",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "BH-PT-BILL-9",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "BPI",
+   "ledger": "EUR",
+   "body": "Pagamento de 41,50 EUR a EDP COMERCIAL com o cartao ***6610.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BPI",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 4150,
+    "cur": "EUR",
+    "tail": "6610"
+   }
+  },
+  {
+   "id": "BH-PT-TRANSFER-IN-10",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Montepio",
+   "ledger": "EUR",
+   "body": "Recebeu uma transferencia de 300,00 EUR de ANA COSTA na conta ***9912.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Montepio",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 30000,
+    "cur": "EUR",
+    "tail": "9912"
+   }
+  },
+  {
+   "id": "BH-BR-PURCHASE-11",
+   "market": "BR",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Itau",
+   "ledger": "BRL",
+   "body": "Itau: Compra de R$ 89,90 em DROGASIL com cartao final 3321.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Itau",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 8990,
+    "cur": "BRL",
+    "merchant": "DROGASIL",
+    "tail": "3321"
+   }
+  },
+  {
+   "id": "BH-IT-PURCHASE-12",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "BPER",
+   "ledger": "EUR",
+   "body": "Acquisto di 32,80 EUR presso ESSELUNGA MILANO con carta *7740.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BPER",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 3280,
+    "cur": "EUR",
+    "merchant": "ESSELUNGA",
+    "tail": "7740"
+   }
+  },
+  {
+   "id": "BH-IT-PURCHASE-13",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Fineco",
+   "ledger": "EUR",
+   "body": "Pagamento di EUR 12,00 presso TRENITALIA con carta ****1203.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Fineco",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1200,
+    "cur": "EUR",
+    "merchant": "TRENITALIA",
+    "tail": "1203"
+   }
+  },
+  {
+   "id": "BH-IT-ATM-14",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "BNL",
+   "ledger": "EUR",
+   "body": "Prelievo di 100,00 EUR con carta *8892 presso ATM BNL ROMA.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BNL",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 10000,
+    "cur": "EUR",
+    "tail": "8892"
+   }
+  },
+  {
+   "id": "BH-IT-TRANSFER-IN-15",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Banca Sella",
+   "ledger": "EUR",
+   "body": "Accredito di 45,00 EUR sul conto ***3317 da MARCO ROSSI.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Banca Sella",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 4500,
+    "cur": "EUR",
+    "tail": "3317"
+   }
+  },
+  {
+   "id": "BH-IT-SALARY-16",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Mediolanum",
+   "ledger": "EUR",
+   "body": "Bonifico ricevuto di 1.980,00 EUR sul conto ***3317: stipendio ACME SRL.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Mediolanum",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 198000,
+    "cur": "EUR",
+    "tail": "3317"
+   }
+  },
+  {
+   "id": "BH-FR-PURCHASE-17",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "LCL",
+   "ledger": "EUR",
+   "body": "LCL : Paiement de 27,40 EUR chez CARREFOUR CITY avec votre carte ****5512.",
+   "source": {
+    "kind": "public-format",
+    "bank": "LCL",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2740,
+    "cur": "EUR",
+    "merchant": "CARREFOUR",
+    "tail": "5512"
+   }
+  },
+  {
+   "id": "BH-FR-ATM-18",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "Societe Generale",
+   "ledger": "EUR",
+   "body": "Retrait de 40,00 EUR avec votre carte ***6620 au distributeur.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Societe Generale",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 4000,
+    "cur": "EUR",
+    "tail": "6620"
+   }
+  },
+  {
+   "id": "BH-FR-BILL-19",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "Credit Mutuel",
+   "ledger": "EUR",
+   "body": "Prélèvement de 32,99 EUR SFR sur votre compte ***1145.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Credit Mutuel",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 3299,
+    "cur": "EUR",
+    "tail": "1145"
+   }
+  },
+  {
+   "id": "BH-FR-TRANSFER-IN-20",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "La Banque Postale",
+   "ledger": "EUR",
+   "body": "Virement reçu de 150,00 EUR de JULIE MARTIN sur votre compte ***1145.",
+   "source": {
+    "kind": "public-format",
+    "bank": "La Banque Postale",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 15000,
+    "cur": "EUR",
+    "tail": "1145"
+   }
+  },
+  {
+   "id": "BH-DE-PURCHASE-21",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Commerzbank",
+   "ledger": "EUR",
+   "body": "Commerzbank: Kartenumsatz 19,95 EUR bei EDEKA HAMBURG mit Karte ****3318.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Commerzbank",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1995,
+    "cur": "EUR",
+    "merchant": "EDEKA",
+    "tail": "3318"
+   }
+  },
+  {
+   "id": "BH-DE-BILL-22",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Postbank",
+   "ledger": "EUR",
+   "body": "Abbuchung von 64,00 EUR von Ihrem Konto ***2204: VATTENFALL.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Postbank",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 6400,
+    "cur": "EUR",
+    "tail": "2204"
+   }
+  },
+  {
+   "id": "BH-DE-PURCHASE-23",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Volksbank",
+   "ledger": "EUR",
+   "body": "Zahlung von 7,80 EUR an DB VERTRIEB mit Karte *6611.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Volksbank",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 780,
+    "cur": "EUR",
+    "merchant": "DB",
+    "tail": "6611"
+   }
+  },
+  {
+   "id": "BH-DE-TRANSFER-IN-24",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Consorsbank",
+   "ledger": "EUR",
+   "body": "Geldeingang von 220,00 EUR auf Konto ***9031 von KLAUS WEBER.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Consorsbank",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 22000,
+    "cur": "EUR",
+    "tail": "9031"
+   }
+  },
+  {
+   "id": "BH-AT-ATM-25",
+   "market": "AT",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Erste",
+   "ledger": "EUR",
+   "body": "Bargeldbehebung 100,00 EUR mit Karte ***4417 am Bankomat.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Erste",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 10000,
+    "cur": "EUR",
+    "tail": "4417"
+   }
+  },
+  {
+   "id": "BH-NL-PURCHASE-26",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "SNS",
+   "ledger": "EUR",
+   "body": "Betaling van € 14,25 aan ALBERT HEIJN 1234 met pas ****9902.",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNS",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1425,
+    "cur": "EUR",
+    "merchant": "ALBERT HEIJN",
+    "tail": "9902"
+   }
+  },
+  {
+   "id": "BH-NL-ATM-27",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "Knab",
+   "ledger": "EUR",
+   "body": "Geldopname € 50,00 met pas ****9902 bij geldautomaat Utrecht.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Knab",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 5000,
+    "cur": "EUR",
+    "tail": "9902"
+   }
+  },
+  {
+   "id": "BH-NL-BILL-28",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "ASN",
+   "ledger": "EUR",
+   "body": "Afschrijving van € 21,00 van rekening ***4410 door ENECO.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ASN",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 2100,
+    "cur": "EUR",
+    "tail": "4410"
+   }
+  },
+  {
+   "id": "BH-NL-TRANSFER-IN-29",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "Triodos",
+   "ledger": "EUR",
+   "body": "Bijschrijving van € 640,00 op rekening ***4410 van GEMEENTE UTRECHT.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Triodos",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 64000,
+    "cur": "EUR",
+    "tail": "4410"
+   }
+  },
+  {
+   "id": "BH-BE-PURCHASE-30",
+   "market": "BE",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "KBC",
+   "ledger": "EUR",
+   "body": "Betaling van € 8,40 aan DELHAIZE met kaart ****3316.",
+   "source": {
+    "kind": "public-format",
+    "bank": "KBC",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 840,
+    "cur": "EUR",
+    "merchant": "DELHAIZE",
+    "tail": "3316"
+   }
+  },
+  {
+   "id": "BH-PL-PURCHASE-31",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Pekao",
+   "ledger": "PLN",
+   "body": "Platnosc karta ****5530 na kwote 48,20 PLN w BIEDRONKA WARSZAWA.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Pekao",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4820,
+    "cur": "PLN",
+    "merchant": "BIEDRONKA",
+    "tail": "5530"
+   }
+  },
+  {
+   "id": "BH-PL-ATM-32",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Santander PL",
+   "ledger": "PLN",
+   "body": "Wyplata z bankomatu 300,00 PLN karta ****5530.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Santander PL",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 30000,
+    "cur": "PLN",
+    "tail": "5530"
+   }
+  },
+  {
+   "id": "BH-PL-SALARY-33",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Millennium PL",
+   "ledger": "PLN",
+   "body": "Uznanie rachunku ***7720 kwota 2 400,00 PLN od FIRMA XYZ.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Millennium PL",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 240000,
+    "cur": "PLN",
+    "tail": "7720"
+   }
+  },
+  {
+   "id": "BH-PL-BILL-34",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Alior",
+   "ledger": "PLN",
+   "body": "Obciazenie rachunku ***7720 kwota 89,99 PLN: ORANGE POLSKA.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Alior",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 8999,
+    "cur": "PLN",
+    "tail": "7720"
+   }
+  },
+  {
+   "id": "BH-GR-PURCHASE-35",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Piraeus",
+   "ledger": "EUR",
+   "body": "Αγορά με κάρτα *4471 ποσού 25,60 EUR στο AB VASILOPOULOS.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Piraeus",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2560,
+    "cur": "EUR",
+    "merchant": "VASILOPOULOS",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "BH-GR-ATM-36",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "NBG",
+   "ledger": "EUR",
+   "body": "Ανάληψη 80,00 EUR με κάρτα *4471 από ATM.",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBG",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 8000,
+    "cur": "EUR",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "BH-GR-SALARY-37",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Attica",
+   "ledger": "EUR",
+   "body": "Πίστωση λογαριασμού ***3302 με 950,00 EUR από ΕΤΑΙΡΕΙΑ ΑΕ.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Attica",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 95000,
+    "cur": "EUR",
+    "tail": "3302"
+   }
+  },
+  {
+   "id": "BH-KZ-PURCHASE-38",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Halyk",
+   "ledger": "KZT",
+   "body": "Покупка 3 250 ₸ в SMALL по карте *2210.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Halyk",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 325000,
+    "cur": "KZT",
+    "merchant": "SMALL",
+    "tail": "2210"
+   }
+  },
+  {
+   "id": "BH-KZ-TRANSFER-OUT-39",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Jusan",
+   "ledger": "KZT",
+   "body": "Перевод 12 000 ₸ с карты *2210 выполнен. Получатель: Ерлан Т.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Jusan",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-out",
+    "dir": "debit",
+    "amt": 1200000,
+    "cur": "KZT",
+    "tail": "2210"
+   }
+  },
+  {
+   "id": "BH-TR-PURCHASE-40",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "Garanti",
+   "ledger": "TRY",
+   "body": "Kartınızla MIGROS'ta 312,40 TL tutarında alışveriş yaptınız. Kart no: ****1177",
+   "source": {
+    "kind": "public-format",
+    "bank": "Garanti",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 31240,
+    "cur": "TRY",
+    "merchant": "MIGROS",
+    "tail": "1177"
+   }
+  },
+  {
+   "id": "BH-TR-ATM-41",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "Akbank",
+   "ledger": "TRY",
+   "body": "****1177 nolu kartınızdan 250,00 TL nakit çekilmiştir.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Akbank",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 25000,
+    "cur": "TRY",
+    "tail": "1177"
+   }
+  },
+  {
+   "id": "BH-IN-PURCHASE-42",
+   "market": "IN",
+   "language": "hi",
+   "channel": "sms",
+   "sender": "ICICI",
+   "ledger": "INR",
+   "body": "आपके कार्ड XX3311 से ₹ 450.00 का भुगतान SWIGGY को किया गया।",
+   "source": {
+    "kind": "public-format",
+    "bank": "ICICI",
+    "ref": "synthetic booked-heading layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 45000,
+    "cur": "INR",
+    "merchant": "SWIGGY",
+    "tail": "3311"
+   }
+  },
+  {
+   "id": "BH-ES-NEG-DECLINED-43",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Sabadell",
+   "ledger": "EUR",
+   "body": "Compra de 18,35 EUR en MERCADONA con tarjeta ****1187 denegada por saldo insuficiente.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Sabadell",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-ES-NEG-FUTURE-44",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Bankinter",
+   "ledger": "EUR",
+   "body": "Cargo de 54,20 EUR previsto en tu cuenta ***7781 el 15/10.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bankinter",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "BH-ES-NEG-PROMO-45",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Abanca",
+   "ledger": "EUR",
+   "body": "Haz un ingreso de 1.000 EUR en tu cuenta y llévate 50 EUR de regalo. Más info en la app.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Abanca",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "BH-ES-NEG-OTP-46",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Kutxabank",
+   "ledger": "EUR",
+   "body": "Código 482913 para confirmar el pago de 9,99 EUR en SPOTIFY con la tarjeta *4402. No lo compartas.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kutxabank",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "BH-PT-NEG-DECLINED-47",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Novobanco",
+   "ledger": "EUR",
+   "body": "Compra de 23,10 EUR em CONTINENTE com o cartao ****2281 recusada.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Novobanco",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-PT-NEG-PENDING-48",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "BPI",
+   "ledger": "EUR",
+   "body": "Pagamento de 41,50 EUR a EDP com o cartao ***6610 pendente de autorizacao.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BPI",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "pending"
+   }
+  },
+  {
+   "id": "BH-IT-NEG-DECLINED-49",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "BPER",
+   "ledger": "EUR",
+   "body": "Acquisto di 32,80 EUR presso ESSELUNGA con carta *7740 non autorizzato.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BPER",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-IT-NEG-OTP-50",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "BNL",
+   "ledger": "EUR",
+   "body": "Il codice per autorizzare il pagamento di 100,00 EUR con carta *8892 è 551203.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BNL",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "BH-IT-NEG-PENDING-51",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Fineco",
+   "ledger": "EUR",
+   "body": "Pagamento di EUR 12,00 presso TRENITALIA con carta ****1203 in attesa di conferma.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Fineco",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "pending"
+   }
+  },
+  {
+   "id": "BH-FR-NEG-DECLINED-52",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "LCL",
+   "ledger": "EUR",
+   "body": "Paiement de 27,40 EUR chez CARREFOUR avec votre carte ****5512 refusé.",
+   "source": {
+    "kind": "public-format",
+    "bank": "LCL",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-FR-NEG-FUTURE-53",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "Credit Mutuel",
+   "ledger": "EUR",
+   "body": "Prélèvement de 32,99 EUR prévu le 20/10 sur votre compte ***1145.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Credit Mutuel",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "BH-DE-NEG-DECLINED-54",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Volksbank",
+   "ledger": "EUR",
+   "body": "Zahlung von 7,80 EUR an DB VERTRIEB mit Karte *6611 abgelehnt.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Volksbank",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-DE-NEG-FUTURE-55",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "Postbank",
+   "ledger": "EUR",
+   "body": "Abbuchung von 64,00 EUR wird am 20.10. von Ihrem Konto ***2204 erwartet.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Postbank",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "BH-NL-NEG-DECLINED-56",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "SNS",
+   "ledger": "EUR",
+   "body": "Betaling van € 14,25 aan ALBERT HEIJN met pas ****9902 is mislukt.",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNS",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-NL-NEG-FUTURE-57",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "ASN",
+   "ledger": "EUR",
+   "body": "Afschrijving van € 21,00 door ENECO wordt verwacht op 25-10.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ASN",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "BH-PL-NEG-DECLINED-58",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Pekao",
+   "ledger": "PLN",
+   "body": "Platnosc karta ****5530 na kwote 48,20 PLN w BIEDRONKA odrzucona.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Pekao",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-PL-NEG-OTP-59",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Alior",
+   "ledger": "PLN",
+   "body": "Kod SMS do potwierdzenia platnosci 89,99 PLN: 552190.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Alior",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "BH-GR-NEG-DECLINED-60",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Piraeus",
+   "ledger": "EUR",
+   "body": "Αγορά με κάρτα *4471 ποσού 25,60 EUR απορρίφθηκε.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Piraeus",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-KZ-NEG-DECLINED-61",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Halyk",
+   "ledger": "KZT",
+   "body": "Покупка 3 250 ₸ в SMALL по карте *2210 отклонена: недостаточно средств.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Halyk",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-TR-NEG-DECLINED-62",
+   "market": "TR",
+   "language": "tr",
+   "channel": "sms",
+   "sender": "Garanti",
+   "ledger": "TRY",
+   "body": "MIGROS'ta 312,40 TL tutarındaki işleminiz yetersiz bakiye nedeniyle gerçekleşmedi.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Garanti",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "BH-ES-NEG-REQUEST-63",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Ibercaja",
+   "ledger": "EUR",
+   "body": "MARTA LOPEZ te ha solicitado 80,00 EUR por Bizum. Acepta o rechaza en la app.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Ibercaja",
+    "ref": "synthetic hard negative for booked headings; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  }
+ ]
+}

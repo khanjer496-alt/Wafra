@@ -120,6 +120,8 @@ function tabsLayout(platform, focused) {
     '@/hooks/use-auto-import': { useAutoImport: () => {} },
     '@/hooks/use-history-import': { useHistoryImport: () => {} },
     '@/hooks/use-shared-alert-formats': { useSharedAlertFormats: () => {} },
+    '@/hooks/use-usage-counts': { useUsageCounts: () => {} },
+    '@/hooks/use-format-library': { useFormatLibrary: () => {} },
     '@/hooks/use-widget-snapshot-sync': { useWidgetSnapshotSync: () => {} },
     '@/components/freeze-when-covered': freeze,
     '@/lib/covered-screen-freeze': policy(),
@@ -195,6 +197,8 @@ test('capture keeps rendering while covered (Settings or Erase on top); the froz
     '@/hooks/use-auto-import': { useAutoImport: () => { calls.auto += 1; } },
     '@/hooks/use-history-import': { useHistoryImport: () => { calls.history += 1; } },
     '@/hooks/use-shared-alert-formats': { useSharedAlertFormats: () => { calls.shared += 1; } },
+    '@/hooks/use-usage-counts': { useUsageCounts: () => {} },
+    '@/hooks/use-format-library': { useFormatLibrary: () => {} },
     '@/hooks/use-widget-snapshot-sync': { useWidgetSnapshotSync: () => { calls.widgets += 1; } },
     '@/components/freeze-when-covered': {
       // Already past the push delay: render the frozen state directly.

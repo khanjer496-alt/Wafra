@@ -448,6 +448,30 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // adapter; explicit teaching-runtime harness overrides above still win.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/lib/format-library' || name === '@/lib/format-library-runtime') {
+        // The shared format library: the real compiled modules. With no
+        // downloaded patterns nothing matches, and no library URL is configured.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/lib/template-induction' || name === '@/lib/template-induction-runtime') {
+        // Balance-chain template induction: the real compiled modules. With no
+        // hydrated evidence a session is inert, so journeys need no device key.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/lib/usage-counts') {
+        // Anonymous usage counts: the real compiled module. Its ledger wrapper
+        // forwards every call; journeys see their own adapter's behaviour.
+        return require('../build/usage-counts.js');
+      }
+      if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization') {
+        // "Never miss, teach once": the pure catch-all gate and the category
+        // suggestion the store's one-tap confirm uses.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/components/possible-transaction-card') {
+        // The real Possible-transaction card, resolved through this same harness.
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/components/possible-transaction-card.tsx'), dependencies, globals);
+      }
       if (name === '@/lib/private-alert-format-copy') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/private-alert-format-copy.ts'));
       }

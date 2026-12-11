@@ -113,7 +113,9 @@ jobs:
     # cold runner. Keep every test enabled and allow the final workflow cases.
     # A slow ubuntu-latest runner took the Test step past 23 minutes on main
     # (cd95a2ba, twice, still passing when cancelled) versus 14.5 on the PR.
-    timeout-minutes: 40
+    # By December 2026 the Test step alone ran 33 to 38 minutes, and on
+    # 0e10c47a it was cancelled at 40 with no failing test.
+    timeout-minutes: 60
     env:
       # Chromium is pre-installed on the runner image used for the e2e job
       # below; npm postinstall must not re-fetch it.

@@ -4469,6 +4469,10 @@ struct WafraBankSenderRegistryTests {
           return { useStore: store, useStoreSelector: (select) => select(store()), useStoreActions: store };
         }
         if (id === '@/lib/store-selection') return execute('src/lib/store-selection.ts', () => ({}));
+        if (id === '@/lib/usage-counts') {
+          // Anonymous usage counts only observe the ledger; these journeys see the adapter unchanged.
+          return { androidUsagePath: 'android', iosLiveUsagePath: 'ios-live', countingCaptureLedger: (ledger) => ledger };
+        }
         return {};
       });
       const render = () => runtime.render(() => mountedHookModule.useAutoImport(false, true));
@@ -4694,6 +4698,10 @@ struct WafraBankSenderRegistryTests {
           return { useStore: store, useStoreSelector: (select) => select(store()), useStoreActions: store };
         }
         if (id === '@/lib/store-selection') return execute('src/lib/store-selection.ts', () => ({}));
+        if (id === '@/lib/usage-counts') {
+          // Anonymous usage counts only observe the ledger; these journeys see the adapter unchanged.
+          return { androidUsagePath: 'android', iosLiveUsagePath: 'ios-live', countingCaptureLedger: (ledger) => ledger };
+        }
         return {};
       });
       const render = () => runtime.render(() => ({
@@ -4812,6 +4820,10 @@ struct WafraBankSenderRegistryTests {
           return {
             isRelayPlatform: () => os === 'ios',
           };
+        }
+        if (id === '@/lib/usage-counts') {
+          // Anonymous usage counts only observe the ledger; these journeys see the adapter unchanged.
+          return { androidUsagePath: 'android', iosLiveUsagePath: 'ios-live', countingCaptureLedger: (ledger) => ledger };
         }
         return {};
       });

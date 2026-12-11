@@ -96,6 +96,7 @@ function screen(options = {}) {
     '@/lib/alert-review-tray': { REVIEW_ALERT_CAP: 100 },
     '@/lib/launch-alert-parser': { createLaunchAlertSession() { throw new Error('Parser outside exit test'); } },
     '@/lib/historical-import': { MAX_HISTORICAL_RECORDS: 3000, parseHistoricalMessageRecords() { throw new Error('Parser outside exit test'); } },
+    '@/lib/format-library-runtime': { noteFormatLibraryContradiction() {} },
   });
   const controller = setup.createIosHistoryOperationController();
   const lock = { current: options.locked ?? false };

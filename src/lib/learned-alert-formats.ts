@@ -525,6 +525,49 @@ export function inspectLearnedSourceForPrivateMatching(
   };
 }
 
+/** One token of a message, as template induction sees it; see template-induction.ts. */
+export type InductionToken =
+  | { k: 'W' | 'P'; v: string; start: number; end: number }
+  | { k: '$'; start: number; end: number; currency: string | null; exponent: number | null; minor: string | null; sign: -1 | 0 | 1 }
+  | { k: 'D' | 'T' | 'A'; start: number; end: number }
+  | { k: '#' | 'M'; start: number; end: number; digits: string };
+
+/**
+ * Ephemeral adapter for template induction: the same tokeniser the learned
+ * formats use, with each money figure's single exact reading (null when its
+ * currency or value is ambiguous). `currency` resolves a shared symbol ($,
+ * Rs) the way a confirmation in that currency would. Never persist it.
+ */
+export function inspectLearnedSourceForInduction(source: string, currency: string | null): InductionToken[] | null {
+  if (typeof source !== 'string' || !source.trim() || source.length > MAX_SOURCE) return null;
+  const iso = currency && currencyMinorUnits(currency) !== null ? currency : null;
+  const snapshot = tokenise(source, iso ? aliasesForConfirmation(iso, undefined) : {});
+  if (snapshot.overlap || snapshot.tokens.length > MAX_TOKENS) return null;
+  return snapshot.tokens.map((token): InductionToken => {
+    const at = { start: token.start, end: token.end };
+    switch (token.k) {
+      case 'MONEY': {
+        const code = token.money.currencyCandidates.length === 1 ? token.money.currencyCandidates[0] : null;
+        const readings = code ? [...new Set(token.money.interpretations.filter((row) => row.currency === code)
+          .map((row) => `${row.exponent}:${row.minorUnits.replace(/^-/u, '')}`))] : [];
+        const [exponent, minor] = readings.length === 1 ? readings[0].split(':') : [null, null];
+        const text = token.money.sourceText.trim();
+        const sign = /^[^\d]*[-−]\s*\d/u.test(text) ? -1 : /^[^\d]*\+\s*\d/u.test(text) ? 1 : 0;
+        const exact = readings.length === 1 && !!minor && /^[1-9]\d{0,15}$/u.test(minor);
+        return { k: '$', ...at, currency: exact ? code : null, exponent: exact ? Number(exponent) : null,
+          minor: exact ? minor : null, sign };
+      }
+      case 'DATE': return { k: 'D', ...at };
+      case 'TIME': return { k: 'T', ...at };
+      case 'ALNUM': return { k: 'A', ...at };
+      case 'NUM': return { k: '#', ...at, digits: token.digits };
+      case 'MASK': return { k: 'M', ...at, digits: token.digits };
+      case 'WORD': return { k: 'W', ...at, v: token.v };
+      default: return { k: 'P', ...at, v: token.v };
+    }
+  });
+}
+
 /** Public currency metadata only, never aliases supplied by an SMS or person. */
 export function publicLearnedCurrencyCandidates(spelling: string): string[] {
   const normalized = fold(spelling);

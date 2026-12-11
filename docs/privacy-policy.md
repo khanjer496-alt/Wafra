@@ -310,15 +310,31 @@ refreshes.
 
 ## Other network activity
 
-- **Merchant and bank logos:** this version ships no third-party merchant or
-  bank artwork and makes no online logo requests on iPhone, Android or the
-  widgets. Transactions and accounts show a letter or a generic icon drawn on
-  the device, so no merchant or bank name is sent anywhere to find a logo.
-  Earlier builds could look up logos online through Brandfetch after an
-  opt-in; this version has no such setting, and a saved opt-in from an earlier
-  build cannot turn lookups back on. **Erase all data** removes any logo cache
-  an earlier build left. Restoring a backup keeps this device's widget-amount
-  privacy choice; the file cannot change it.
+- **Merchant and bank logos:** from version 1.0.2, to show a merchant's or
+  bank's logo, Wafra sends only a cleaned merchant or bank name, never the
+  amount, account or card number, or bank message, to Brandfetch, a logo
+  service, and then loads that brand's logo from Brandfetch. From version
+  1.0.2, when Brandfetch has no confident match for a merchant, Wafra sends the
+  same cleaned name, with the App Store region of the country you chose in
+  Wafra, to Apple's App Store search to find the brand's app and its website,
+  then loads that website's logo from Brandfetch. Brandfetch and Apple can see
+  the name and your network address, and Brandfetch the brand's web address; no
+  account, device or user identifier is sent to either. This is on by default
+  on iPhone and Android. A saved local-only preference from an earlier version
+  turns it off. Wafra does not store the lookup results: they are kept only
+  while the app is open. Logo images load directly from these services, and your
+  phone's image cache may keep a copy for a while. For a few well-known brands
+  that Brandfetch has no correct logo for, Wafra shows the brand's own App
+  Store app icon instead, loaded directly from Apple's image servers
+  (is1-ssl.mzstatic.com). Those icons are fixed in the app, and Apple can see
+  which brand's icon is loaded and your network address. For some brands, and
+  when Brandfetch has no logo, Wafra shows the brand website's own icon,
+  loaded from Google's site-icon service (t3.gstatic.com) by the brand's web
+  address only, never the merchant name from your transaction; Google can see
+  that web address and your network address. If no logo is found or you are
+  offline, Wafra shows the name's first letter.
+  Widgets show letters only. Restoring a backup keeps this device's
+  widget-amount privacy choice; the file cannot change it.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert
@@ -364,6 +380,42 @@ refreshes.
   and can be cleared in Settings. Matching runs on the phone and can suggest
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
+
+- **Anonymous usage counts (on by default, from version 1.0.2):** once a day
+  Wafra can send a few numbers about the bank alerts on your phone on the
+  previous days: how many were added automatically (and how many of those were
+  marked "Checking"), later confirmed, sent to Review, ignored as not a
+  transaction, or later undone, deleted or corrected by you. The numbers are
+  grouped only by platform, app version, the country the parser assigned and
+  the capture type (Android SMS, Android notification, iPhone live capture,
+  iPhone History). They never include amounts, merchants, banks or senders,
+  message text, or any account, card, device or user identifier. Each day's
+  report carries a random code made for that day only, so a repeated upload is
+  not counted twice; it is not tied to your phone, and the server keeps it for
+  two weeks only. The counts go to Pulse, the
+  publisher's own cookie-free analytics service on Cloudflare
+  (pulse.nasidaapps.com), which keeps only totals and shows a group only when
+  at least three reports make it up. Cloudflare handles the connection,
+  including your network address; Pulse does not store it. Turn this off in
+  Settings → "Share anonymous usage counts", which also deletes counts not yet
+  sent; Private Mode stops it too. Counts that could not be sent within a week
+  are deleted from the phone, and they are never part of a backup.
+
+- **Android message patterns:** on by default, and you can turn it off at
+  any time in Settings under "Share anonymous message patterns". Wafra can share a sealed, empty bank-message layout
+  learned on your phone. It sends no raw message, amounts, names, merchants,
+  or card or account numbers. Shared layouts carry a bank sender code,
+  country, currency, and transaction direction. Pending layouts are deleted
+  after 30 days. Play Integrity checks the app and device, and Android
+  Keystore signs each contribution with a hardware-backed key.
+  The server keeps the public key, certificate serials for checking
+  revocation, expiry and last-use dates, and keyed hashes of the contributor
+  and coarse network. It discards unused key records after 90 days. The
+  service does not retain the IP address, Integrity token, or certificate
+  chain. A layout can suggest fields in Review and can auto-add after 10
+  physically verified test phones contribute matching proofs. Private Mode
+  pauses exchange. Erase all data deletes the key on the phone. Published
+  empty layouts can remain after a device is erased.
 
 - **On-device AI (platform models):** on iPhones with Apple Intelligence
   (iOS 26 or later) Wafra can use Apple's Foundation Models, and on supported
@@ -537,6 +589,7 @@ The user can:
 - decline or revoke trusted-device sharing;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
+- turn off anonymous usage counts in Settings → "Share anonymous usage counts";
 - edit, export or delete local financial records; and
 - erase the iPhone relay device and queue through **Erase all data** while
   online.

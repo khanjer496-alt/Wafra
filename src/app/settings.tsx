@@ -161,6 +161,8 @@ export default function SettingsScreen() {
     setCaptureOptOut,
     setBestEffortAutoPost,
     setShareAlertFormats,
+    setShareUsageCounts,
+    setShareMessagePatterns,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
     beginHistoryImport,
@@ -1097,6 +1099,26 @@ export default function SettingsScreen() {
             false,
             'bank',
           )}
+          {switchRow(
+            t('usageCountsSettingTitle'),
+            t('usageCountsSettingBody'),
+            state.shareUsageCounts !== false,
+            (next) => {
+              setShareUsageCounts(next).catch(() => Alert.alert(t('usageCountsSettingTitle'), t('usageCountsSaveFailed')));
+            },
+            false,
+            'chart',
+          )}
+          {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL && switchRow(
+            t('messagePatternsSettingTitle'),
+            t('messagePatternsSettingBody'),
+            state.shareMessagePatterns !== false,
+            (next) => {
+              setShareMessagePatterns(next).catch(() => Alert.alert(t('messagePatternsSettingTitle'), t('messagePatternsSaveFailed')));
+            },
+            false,
+            'bank',
+          )}
           {(state.sharedAlertFormats?.formats.length ?? 0) > 0 && linkRow(
             tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }),
             t('sharedFormatsCountBody'),
@@ -1297,6 +1319,7 @@ export default function SettingsScreen() {
             t(Platform.OS === 'ios' ? 'privacyBuiltInBodyIos' : 'privacyBuiltInBody'),
             t('privacyRetentionExact'),
             t(Platform.OS === 'ios' ? 'privacySecurityExactIos' : 'privacySecurityExact'),
+            t('privacyLogosBody'),
           ].map((body) => {
             const [lead, ...points] = privacySentences(body);
             return <View key={lead} style={styles.privacySection}>
