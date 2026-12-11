@@ -931,27 +931,34 @@ for (const [name, enter] of [
       ink: text ? getComputedStyle(text).color : null };
   });
 
+  // Media query changes and React's repaint can land on different frames.
+  // Wait for both colors and keep the last sample for diagnostics on timeout.
+  const switchTo = async (colorScheme, matches) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const deadline = Date.now() + 4000;
+    let palette = await sample();
+    while (!matches(palette) && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      palette = await sample();
+    }
+    return palette;
+  };
+  await page.bringToFront();
   await reload();
   await tapTab(page, 'Spending');
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const dark = await sample();
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(900);
-  const light = await sample();
-
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const back = await sample();
+  const painted = ({ card, ink }) => !!card && !!ink;
+  const dark = await switchTo('dark', painted);
+  const changed = p => painted(p) && p.card !== dark.card && p.ink !== dark.ink;
+  const restored = p => painted(p) && p.card === dark.card && p.ink === dark.ink;
+  const light = await switchTo('light', changed);
+  const back = await switchTo('dark', restored);
 
   ok('the palette follows a live OS theme change, without a reload',
-    !!dark.card && dark.card !== light.card && dark.ink !== light.ink,
+    painted(dark) && changed(light),
     `dark ${dark.card}/${dark.ink} vs light ${light.card}/${light.ink}`);
   ok('and follows it back again',
-    back.card === dark.card && back.ink === dark.ink,
+    restored(back),
     `${back.card}/${back.ink}`);
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 }
 
 ok('no page errors across the sweep', errors.length === 0, errors.slice(0, 2).join(' | '));
