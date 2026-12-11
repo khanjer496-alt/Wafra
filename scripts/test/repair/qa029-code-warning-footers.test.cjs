@@ -171,3 +171,22 @@ test('a final status in ordinary or full-width letters vetoes a charge without c
   }
   purchase(parser.parse(prefix + '\nYour monthly fee was never charged.', 'ENBD'));
 });
+
+test('a code-shaped seller token does not hide an instruction or a separate verification code', () => {
+  const reader = session();
+  const atMerchant = 'Purchase of AED 37.00 with Debit Card ending 1354 at ';
+  for (const seller of ['OTP58213 MARKET', 'USE OTP958342 STORE']) {
+    const receipt = atMerchant + seller + '. Never disclose your PIN.';
+    purchase(reader.parse(receipt, 'ENBD', reader.inspect(receipt, 'ENBD'), undefined, at));
+    assert.equal(native(receipt, 'ENBD').route, 'parsed');
+    for (const challenge of ['OTP223344.', 'رمز التحقق ١٢٣٤٥٦', 'Votre code de vérification est 123 456.']) {
+      const body = receipt + ' ' + challenge;
+      assert.equal(nonPostingReason(body), 'security-challenge');
+      assert.equal(native(body, 'ENBD').route, 'ignore');
+    }
+  }
+  for (const field of ['USE OTP958342 to verify.', 'OTP958342 valid for 2 minutes.', 'OTP958342 FOR STORE.',
+    'LOCAL CAFE requires OTP958342.', 'OTP958342\nMARKET.', 'OTP 958342 STORE.']) {
+    assert.equal(hasLocalizedVerificationCode(atMerchant + field), true, field);
+  }
+});

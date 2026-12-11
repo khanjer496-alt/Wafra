@@ -59,7 +59,17 @@ export function hasLocalizedVerificationCode(source: string): boolean {
       return code >= 0xff01 && code <= 0xff5e ? String.fromCharCode(code - 0xfee0) : '';
     })
     : source;
-  return VERIFICATION_PROMPT.test(text) && LOCALIZED_VERIFICATION_CODE.test(text);
+  if (!VERIFICATION_PROMPT.test(text)) return false;
+  const match = LOCALIZED_VERIFICATION_CODE.exec(text);
+  if (!match) return false;
+  // An alphanumeric token at the start of the seller's name can resemble
+  // a code. Exempt only that token in a completed card purchase with a
+  // closed business name. Never mask an instruction or a subsequent code.
+  const before = text.slice(0, match.index).replace(/[^\S\r\n]+/gu, ' ');
+  if (!/\bpurchase of [A-Z]{3} ?\d[\d,]*(?:\.\d{1,3})? with (?:credit |debit )?card ending \d{4} at (?:use )?$/iu.test(before)) return true;
+  const seller = /^otp\d{4,8} +\p{L}+(?=[.,;]|$)/iu.exec(text.slice(match.index));
+  if (!seller || !RECEIPT_BUSINESS_PREFIX.test(seller[0])) return true;
+  return LOCALIZED_VERIFICATION_CODE.test(text.slice(match.index + match[0].length));
 }
 
 const CLICK_LINK_PROMPT = /(?:\b(?:click(?:ing)?|tap(?:ping)?|verify|confirm|update\s+(?:(?:your|the)\s+)?(?:details|information|credentials|account))\b[\s:：]+|(?<![ء-ي])(?:اضغط|إضغط|انقر)[\s:：]+)(?:[^.!?]|\.\d){0,120}?(?:(?:https?|hxxps?):\/\/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[\/?#:]|\b)|www\.|\b(?:here|below|link|url)\b|الرابط|هنا)/giu;

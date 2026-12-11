@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: bcc4fa4c3d8dd47c96a2710badd5d0bd7ed6d1d8989f09eaae009ef018469ff3
+// Generated from normal shipping TypeScript. Source SHA-256: 81cd23ca29273b3e4464eb499e0de200812720b3b22ffb8764b637b79ab8ab49
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -10898,7 +10898,18 @@ function hasLocalizedVerificationCode(source) {
             return code >= 0xff01 && code <= 0xff5e ? String.fromCharCode(code - 0xfee0) : '';
         })
         : source;
-    return VERIFICATION_PROMPT.test(text) && LOCALIZED_VERIFICATION_CODE.test(text);
+    if (!VERIFICATION_PROMPT.test(text))
+        return false;
+    const match = LOCALIZED_VERIFICATION_CODE.exec(text);
+    if (!match)
+        return false;
+    const before = text.slice(0, match.index).replace(/[^\S\r\n]+/gu, ' ');
+    if (!/\bpurchase of [A-Z]{3} ?\d[\d,]*(?:\.\d{1,3})? with (?:credit |debit )?card ending \d{4} at (?:use )?$/iu.test(before))
+        return true;
+    const seller = /^otp\d{4,8} +\p{L}+(?=[.,;]|$)/iu.exec(text.slice(match.index));
+    if (!seller || !RECEIPT_BUSINESS_PREFIX.test(seller[0]))
+        return true;
+    return LOCALIZED_VERIFICATION_CODE.test(text.slice(match.index + match[0].length));
 }
 const CLICK_LINK_PROMPT = /(?:\b(?:click(?:ing)?|tap(?:ping)?|verify|confirm|update\s+(?:(?:your|the)\s+)?(?:details|information|credentials|account))\b[\s:：]+|(?<![ء-ي])(?:اضغط|إضغط|انقر)[\s:：]+)(?:[^.!?]|\.\d){0,120}?(?:(?:https?|hxxps?):\/\/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[\/?#:]|\b)|www\.|\b(?:here|below|link|url)\b|الرابط|هنا)/giu;
 const ISSUER_MERCHANT_DEBIT_CONFIRMATION = /^confirm\s+that\s+[A-Z]{3}\s+\d[\d,.]*\s+was\s+debited\s+from\s+your\s+account\s+ending\s+\d{4}\s+for\s+(?:a\s+)?purchase\s+at\s+(?:[a-z0-9-]+\.)+[a-z]{2,}$/iu;
