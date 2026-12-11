@@ -136,6 +136,7 @@ import {
 import {
   admitPreparedReviewAlerts,
   recordPossibleDuplicatesPosted,
+  recordRemovedNotificationObservations,
   type ReviewAdmissionMode,
   reviewRetentionReceipts,
   reviewClaimSourceKeys,
@@ -485,10 +486,23 @@ function applyTransactionEdit(transaction: Transaction, patch: Partial<Transacti
   // name must never be scored as a parser naming success, and a row whose date
   // was fixed must not be dropped from the measurement for it.
   const renamed = patch.title !== undefined && patch.title !== transaction.title;
+  // Funding comes from an independently observed debit. The editor cannot
+  // manufacture it or carry it over to a different payment.
+  const { cashOutAccountId: _funding, cashOutDate: _day, cashOutTs: _clock, cardPaymentNotifications: _observations,
+    notificationObservationId: _receipt, ...changes } = patch;
   // userEdited pins the row: nothing re-parsed may overwrite it later.
-  return renamed || transaction.titleEdited
-    ? { ...transaction, ...patch, userEdited: true, titleEdited: true }
-    : { ...transaction, ...patch, userEdited: true };
+  const edited = renamed || transaction.titleEdited
+    ? { ...transaction, ...changes, userEdited: true, titleEdited: true }
+    : { ...transaction, ...changes, userEdited: true };
+  if ((transaction.cashOutAccountId !== undefined || transaction.cashOutDate !== undefined) &&
+      (edited.amountFils !== transaction.amountFils || edited.type !== transaction.type ||
+       edited.accountId !== transaction.accountId || edited.date !== transaction.date ||
+       Boolean(edited.isTransfer) !== Boolean(transaction.isTransfer) ||
+       edited.cardPaymentSide !== transaction.cardPaymentSide || edited.paymentFlowSide !== transaction.paymentFlowSide)) {
+    const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...detached } = edited;
+    return detached;
+  }
+  return edited;
 }
 
 /**
@@ -1842,7 +1856,9 @@ function reduceState(state: AppState, action: Action): AppState {
         ...declinesRemoved,
         transactions: finalizationReceiptCurrent
           ? declinesRemoved.transactions
-          : finalizeHydrationTransactions(declinesRemoved.transactions, next.transactions),
+          // Preserve user edits on the surviving account IDs. Pinning the
+          // pre-merge rows here would restore deleted funding references.
+          : finalizeHydrationTransactions(declinesRemoved.transactions, paymentsRepaired.transactions),
         cardDues: mergeImportedCardDues([], declinesRemoved.cardDues, declinesRemoved.accounts),
         hydrationFinalizeVersion: HYDRATION_FINALIZE_VERSION,
       };
@@ -2076,6 +2092,7 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, removed, 'correctedOrDeleted', Date.now()) } : {}),
@@ -2092,6 +2109,7 @@ function reduceState(state: AppState, action: Action): AppState {
         return {
           ...state,
           transactions: state.transactions.filter((t) => t.id !== action.id),
+          reviewTray: recordRemovedNotificationObservations(state.reviewTray, [row], Date.now()),
           bestEffortUndone: tombstonesForRemoved(state.bestEffortUndone, [row], state.ledgerMoney?.currency) ??
             state.bestEffortUndone,
           // An undo of a row a taught format added un-learns that format.
@@ -2158,6 +2176,7 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, undone, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, undone, 'correctedOrDeleted', Date.now()) } : {}),
@@ -2204,16 +2223,22 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'deleteAccount': {
       // Auto-added rows removed with the account must not come back on the
       // next rescan either.
-      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone,
-        state.transactions.filter((t) => t.accountId === action.id), state.ledgerMoney?.currency);
+      const removed = state.transactions.filter((t) => t.accountId === action.id);
+      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, removed, state.ledgerMoney?.currency);
       return {
         ...state,
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         // A Wallet card linked to this account asks in Review again.
         ...(state.applePayCardLinks?.some((link) => link.accountId === action.id)
           ? { applePayCardLinks: state.applePayCardLinks.filter((link) => link.accountId !== action.id) } : {}),
         accounts: state.accounts.filter((a) => a.id !== action.id),
-        transactions: state.transactions.filter((t) => t.accountId !== action.id),
+        transactions: state.transactions.filter((t) => t.accountId !== action.id).map((row) => {
+          if (row.cashOutAccountId !== action.id) return row;
+          // The card still owns its receipt when the bank account goes away.
+          const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...receipt } = row;
+          return receipt;
+        }),
         cardDues: state.cardDues.filter((d) => d.accountId !== action.id),
         accountHints: Object.fromEntries(
           Object.entries(state.accountHints).filter(([, v]) => v !== action.id),

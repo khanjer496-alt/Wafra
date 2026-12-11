@@ -1,5 +1,5 @@
 import { QUIET_AFTER_DAYS, snapshotOrigin } from '@/lib/account-freshness';
-import { netWorthBreakdown } from '@/lib/balances';
+import { hasLinkedCardDebit, netWorthBreakdown } from '@/lib/balances';
 import { billsForMonth } from '@/lib/bills';
 import { cardStatementView, openDues } from '@/lib/cards';
 import { daysBetweenISO, daysInMonth, monthKey, monthStartISO, shiftMonthKey, toISODate, transactionTime } from '@/lib/format';
@@ -183,6 +183,7 @@ export function calculatePaydayPlan(state: PlanState, input: PaydayPlanInput): P
   for (const tx of state.transactions) {
     if (!unsigned(tx.amountFils) || !validDate(tx.date) || tx.date > todayISO ||
       (tx.cashOutDate !== undefined && (!validDate(tx.cashOutDate) || tx.cashOutDate > todayISO)) ||
+      (tx.cashOutTs !== undefined && (!unsigned(tx.cashOutTs) || tx.cashOutTs === 0)) ||
       (tx.ts !== undefined && !unsigned(tx.ts)) || (tx.smsKey !== undefined && typeof tx.smsKey !== 'string') ||
       (tx.type !== 'expense' && tx.type !== 'income') || typeof tx.title !== 'string') return blocked('invalid-data');
     gross += tx.amountFils;
@@ -200,20 +201,22 @@ export function calculatePaydayPlan(state: PlanState, input: PaydayPlanInput): P
     // balance. Check both without assigning the purchase to either one.
     for (const funding of banks ?? [account]) {
       const snapshot = snapshots.get(funding.id);
-      // The bank's manual running balance excludes purchases and payment
-      // receipts recorded only on a card. Require evidence of the debit.
       const date = tx.cashOutDate ?? tx.date;
-      const time = date === tx.date ? transactionTime(tx)?.getTime() : undefined;
+      const time = tx.cashOutTs ?? (date === tx.date ? transactionTime(tx)?.getTime() : undefined);
       if (!snapshot) {
-        // The bank's own entries already move a manual balance. For an
-        // external debit the user must have checked the balance since then.
         if (!outflow || funding.id === tx.accountId) continue;
+        // Wallet already deducts a verified linked card payment from a
+        // manual bank balance, or returns null if its evidence conflicts.
+        // Other card movements still need a later balance confirmation.
+        const linked = tx.cashOutAccountId === funding.id && funding.kind === 'bank' && hasLinkedCardDebit(tx);
         const checked = funding.runningBalanceCheckedAt;
+        if (linked && checked === undefined) continue;
         if (!checked || !unsigned(checked)) return blocked('missing-balance');
         const checkDay = toISODate(new Date(checked));
-        if (!validDate(checkDay) || checkDay > todayISO || date > checkDay ||
-          (time !== undefined && time > checked) || enteredLater(tx, checked) ||
-          daysBetweenISO(checkDay, todayISO) >= QUIET_AFTER_DAYS) return blocked('stale-balance');
+        if (!validDate(checkDay) || checkDay > todayISO || daysBetweenISO(checkDay, todayISO) >= QUIET_AFTER_DAYS ||
+          (!linked && (date > checkDay || (time !== undefined && time > checked) || enteredLater(tx, checked)))) {
+          return blocked('stale-balance');
+        }
         continue;
       }
       if (date > snapshot.day || (time !== undefined && time > snapshot.ts) || (outflow && enteredLater(tx, snapshot.ts))) return blocked('stale-balance');

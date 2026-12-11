@@ -24,6 +24,7 @@ import { mayBeSamePurchase } from '@/lib/apple-pay-card-links';
 import { isApplePayWalletRow } from '@/lib/dedupe';
 import { migrateLegacyLedgerMoney } from '@/lib/ledger-money';
 import { settleWalletNearMatches } from '@/lib/wallet-near-match';
+import { createRepaymentMessageCheck, planNotificationRepayments, resolveRepaymentAccounts, savedRepaymentIds } from '@/lib/ios-notification-repayments';
 import { createIosNotificationReplayGuard } from '@/lib/ios-notification-replay';
 import { carrierRedeliveryIndexesOf } from '@/lib/auto-import';
 import { bestEffortAutoPostEnabled } from '@/lib/best-effort-autopost';
@@ -810,11 +811,28 @@ export function createIosLocalCaptureCoordinator(
         }
       }
 
+      const needsRepaymentReview = createRepaymentMessageCheck(replayState.transactions ?? []);
       // Seed every authoritative SMS before comparing notifications, regardless
       // of native queue order. Source text has already been cleared above.
       for (let index = 0; index < outcomes.length; index += 1) {
         const outcome = outcomes[index];
         if (outcome.kind === 'parsed' && outcome.row.channel !== 'push') {
+          if (outcome.repaymentDebit) {
+            const endpoints = resolveRepaymentAccounts(outcome.repaymentDebit, input.ledger.getState().accounts);
+            if (!endpoints?.bank || !endpoints.card.bankName) {
+              outcomes[index] = currencyConflictReview(outcome, page[index].preflight.id) ??
+                { kind: 'held', market: null, milestone: 'none' };
+              continue;
+            }
+            outcome.row.bankHint = endpoints.card.bankName;
+            outcome.row.repaymentFundingId = endpoints.bank.id;
+            outcome.row.repaymentFundingTs = outcome.repaymentDebit.eventTs;
+          }
+          if (needsRepaymentReview(outcome.row)) {
+            outcomes[index] = currencyConflictReview(outcome, page[index].preflight.id) ??
+              { kind: 'held', market: null, milestone: 'none' };
+            continue;
+          }
           reviewPossibleReplay(outcome, page[index].preflight.id);
         }
       }
@@ -903,8 +921,12 @@ export function createIosLocalCaptureCoordinator(
               },
             }]
           : []);
+      // A card notification keeps its non-posting alternative until we can
+      // see the ordinary SMS rows that will actually enter this batch.
+      const repayments = outcomes.flatMap(outcome => outcome.kind === 'review' && outcome.repayment
+        ? [{ payment: outcome.repayment, item: outcome.item }] : []);
       const allUnqualifiedReviews = outcomes.flatMap((outcome) =>
-        outcome.kind === 'review' && (outcome.milestone !== 'review-candidate' || isUniversalReviewAlert(outcome.item))
+        outcome.kind === 'review' && !outcome.repayment && (outcome.milestone !== 'review-candidate' || isUniversalReviewAlert(outcome.item))
           ? [outcome.item] : []);
       // Legacy-lane admission evicts the oldest review once fifty are pending.
       // This caller can leave its record queued, so refuse instead of evicting
@@ -1043,11 +1065,16 @@ export function createIosLocalCaptureCoordinator(
         return { id: page[index].preflight.id, review: match.review,
           deferred: nearMatchSettlement.deferred.includes(match) };
       });
-      let nearMatchReceipt: ReviewStageReceipt | null = null;
-      if (nearMatchSettlement.reviews.length > 0) {
+      // Plan synchronously against the same ledger as the SMS import. Stage
+      // unmatched repayments under the same hold-source contract as Wallet.
+      const paymentIds = planNotificationRepayments(repayments.map(row => row.payment), stateAtPlan, plan);
+      const paymentReviews = repayments.filter(row => !paymentIds.has(row.payment.id)).map(row => row.item);
+      const lateReviews = [...nearMatchSettlement.reviews, ...paymentReviews];
+      let lateReviewReceipt: ReviewStageReceipt | null = null;
+      if (lateReviews.length > 0) {
         if (!input.ledger.stageReviewAlerts) throw sourceFreePageError('Local capture requires review staging');
         if (captureOptedOut(input.ledger)) return stopped(firstCapturedAt);
-        nearMatchReceipt = input.ledger.stageReviewAlerts(nearMatchSettlement.reviews, undefined, undefined, 'hold-source');
+        lateReviewReceipt = input.ledger.stageReviewAlerts(lateReviews, undefined, undefined, 'hold-source');
       }
 
       let imported = 0;
@@ -1086,16 +1113,16 @@ export function createIosLocalCaptureCoordinator(
         requireLedgerGeneration(input.ledger, pageGeneration);
       }
 
-      if (nearMatchReceipt) {
-        await settleReviewStage(nearMatchSettlement.reviews, nearMatchReceipt);
+      if (lateReviewReceipt) {
+        await settleReviewStage(lateReviews, lateReviewReceipt);
         if (captureOptedOut(input.ledger)) return stopped(firstCapturedAt);
         requireLedgerGeneration(input.ledger, pageGeneration);
-        pageStages.push({ items: nearMatchSettlement.reviews, receipt: nearMatchReceipt });
-        if (!Number.isInteger(nearMatchReceipt.admitted) || nearMatchReceipt.admitted < 0 ||
-          nearMatchReceipt.admitted > nearMatchSettlement.reviews.length) {
+        pageStages.push({ items: lateReviews, receipt: lateReviewReceipt });
+        if (!Number.isInteger(lateReviewReceipt.admitted) || lateReviewReceipt.admitted < 0 ||
+          lateReviewReceipt.admitted > lateReviews.length) {
           throw sourceFreePageError('Local capture review receipt was refused');
         }
-        totals.reviews += nearMatchReceipt.admitted;
+        totals.reviews += lateReviewReceipt.admitted;
       }
 
       // Anonymous usage counts: each drained record is read once.
@@ -1137,10 +1164,16 @@ export function createIosLocalCaptureCoordinator(
       if (captureOptedOut(input.ledger)) return stopped(firstCapturedAt);
       // Read each receipt now: nothing awaits between this read and the ACK.
       const pageRetention = currentReviewRetention(pageStages);
+      const persistedPayments = paymentIds.size ? savedRepaymentIds(input.ledger.getState().transactions) : null;
       const deferredReviewIds = new Set(outcomes.flatMap((outcome, index) => {
         if (outcome.kind === 'held') return [page[index].preflight.id];
         if (capacityDeferredIds.has(page[index].preflight.id)) return [page[index].preflight.id];
         if (outcome.kind !== 'review') return [];
+        if (outcome.repayment && paymentIds.has(outcome.repayment.id)) {
+          // A concurrent edit or normalization may have rejected a link.
+          // A successful write alone is not proof that this receipt survived.
+          return persistedPayments?.has(outcome.repayment.id) ? [] : [page[index].preflight.id];
+        }
         // Notification reviews, currency-conflict money rows, possible Apple
         // Pay repeats and ANY review that carries recoverable money evidence
         // are ACKed only behind their own settled receipt: pending, an explicit

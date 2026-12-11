@@ -38,7 +38,7 @@ import { useStore } from '@/lib/store';
 import { overrideAppliesTo } from '@/lib/uncategorised';
 import { entryDetailCopy } from '@/lib/reference-copy';
 import { transactionSource } from '@/lib/transaction-source';
-import { maskLedgerIdentifiers, transactionPresentation, transactionPresentationWords } from '@/lib/transaction-presentation';
+import { cardRepaymentLabel, maskLedgerIdentifiers, transactionPresentation, transactionPresentationWords } from '@/lib/transaction-presentation';
 import { billAliasAppliesTo } from '@/lib/bill-alias';
 import type { CategoryId, Transaction, TransactionType } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
@@ -251,6 +251,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
     return found ? accountDisplayName(found) : activityWords.accountUnknown;
   };
   const account = state.accounts.find((a) => a.id === transaction.accountId);
+  const repaymentRoute = presentation.repayment
+    ? cardRepaymentLabel(transaction, state.accounts, language, shortDateWithYear) : null;
   const income = transaction.type === 'income';
   const categories = income ? incomeCategories : expenseCategories;
 
@@ -538,6 +540,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
       {!editing && presentation.explanation ? <View testID="entry-purpose-explainer"
         style={[styles.transferMeaning, { borderColor: band.rule, backgroundColor: band.card }]}>
         <ThemedText type="smallBold">{presentation.note}</ThemedText>
+        {repaymentRoute && <ThemedText type="small" testID="entry-payment-route">{repaymentRoute}</ThemedText>}
         <ThemedText type="small" themeColor="textSecondary">{presentation.explanation}</ThemedText>
       </View> : null}
 

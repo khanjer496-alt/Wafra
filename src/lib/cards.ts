@@ -410,6 +410,7 @@ function compatibleExternalCardPayment(
   receipt: Transaction,
   account: Account | undefined,
 ): boolean {
+  if (receipt.cashOutAccountId && receipt.cashOutAccountId !== debit.accountId) return false;
   type Hint = { last4?: string; kind?: string; bankIdentity?: string };
   const compatible = (a: Hint, b: Hint): boolean =>
     (!a.last4 || !b.last4 || a.last4 === b.last4) &&
@@ -593,7 +594,9 @@ export function cardPaymentRows(state: CardState): Transaction[] {
       const entry = canonicalEntries[i];
       const debitId = debitByReceipt.get(entry.receipt?.id ?? entry.row.id);
       const debit = debitId ? byId.get(debitId) : undefined;
-      if (debit) canonical[i] = { ...canonical[i], cashOutAccountId: debit.accountId, cashOutDate: debit.date };
+      if (debit && (!canonical[i].cashOutAccountId || canonical[i].cashOutAccountId === debit.accountId)) {
+        canonical[i] = { ...canonical[i], cashOutAccountId: debit.accountId, cashOutDate: debit.date };
+      }
     }
   }
 
@@ -944,6 +947,15 @@ function preferredDatedPairs(
   return pairs;
 }
 
+/** A close date cannot reconcile two identified funding banks or unrelated bank references. */
+function compatiblePaymentEvidence(a: Transaction, b: Transaction): boolean {
+  if (a.cashOutAccountId && b.cashOutAccountId && a.cashOutAccountId !== b.cashOutAccountId) return false;
+  const x = a.cardPaymentNotifications;
+  const y = b.cardPaymentNotifications;
+  if (!x || !y || !(x.debitRef || x.receiptRef) || !(y.debitRef || y.receiptRef)) return true;
+  return [x.debitRef, x.receiptRef].some(ref => ref && (ref === y.debitRef || ref === y.receiptRef));
+}
+
 /**
  * Pair two chronological observation streams without letting a locally-nearest
  * choice strand a later valid pair. The score mirrors the manual matcher:
@@ -961,6 +973,7 @@ function preferredObservedPairs(
     RECEIPT_LAG_DAYS,
     (left, right) =>
       observedLegsFit(isoDay(debits[left].date), isoDay(receipts[right].date)) &&
+      compatiblePaymentEvidence(debits[left], receipts[right]) &&
       (!compatible || compatible(debits[left], receipts[right])),
   );
 }
@@ -1098,6 +1111,8 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
     });
     const fits = (s: OpenSettlement) => {
       if (s.leg === leg || s.leg === 'unsided' || s.absorbed.has(leg)) return false;
+      const opposite = oppositeObserved(s);
+      if (opposite && !compatiblePaymentEvidence(row, opposite)) return false;
       // A manual claim explains bank alerts; two bank alerts explain each
       // other. Two manual rows are two deliberate taps, not one movement.
       if (s.leg === 'manual' && leg === 'manual') return false;
@@ -1112,7 +1127,6 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
       // one observed side is attached, the opposite side may arrive the next
       // day and must join that evidence rather than be measured again from the
       // older manual date.
-      const opposite = oppositeObserved(s);
       return opposite !== undefined && opposite.date >= shiftISO(row.date, -observedSpan);
     };
     const fitting = bucket.filter(fits);
@@ -1169,7 +1183,7 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
       // A bank debit is the evidence for when cash actually left. It must
       // replace the provisional date inherited from an earlier manual claim.
       const cashOutDate = debit?.cashOutDate ?? debit?.date ?? explicitMovementDate ?? manual?.date;
-      const cashOutAccountId = debit?.cashOutAccountId ?? debit?.accountId;
+      const cashOutAccountId = debit?.cashOutAccountId ?? partner.row.cashOutAccountId ?? row.cashOutAccountId ?? debit?.accountId;
       if (
         (cashOutDate && partner.row.cashOutDate !== cashOutDate) ||
         (cashOutAccountId && partner.row.cashOutAccountId !== cashOutAccountId)

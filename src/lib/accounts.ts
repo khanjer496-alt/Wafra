@@ -1,6 +1,30 @@
 import { bankBrandForName, bankIdentityForName, issuerIdentityForName } from '@/lib/markets';
 import { isDeclinedMessage, parseSms } from '@/lib/sms-parser';
-import type { Account, AppState, CardDue } from '@/lib/types';
+import type { Account, AppState, CardDue, Transaction } from '@/lib/types';
+
+/** A card receipt may be the only remaining evidence of its funding account. */
+function accountHistoryIds(transactions: readonly Transaction[]): Set<string> {
+  const ids = new Set<string>();
+  for (const row of transactions) {
+    ids.add(row.accountId);
+    if (row.cashOutAccountId) ids.add(row.cashOutAccountId);
+  }
+  return ids;
+}
+
+function withoutFunding(row: Transaction): Transaction {
+  const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...receipt } = row;
+  return receipt;
+}
+
+/** Structural account changes move both ends without changing the payment. */
+function remapPaymentAccounts(row: Transaction, to: (id: string) => string): Transaction {
+  const accountId = to(row.accountId);
+  const funding = row.cashOutAccountId && to(row.cashOutAccountId);
+  if (accountId === row.accountId && funding === row.cashOutAccountId) return row;
+  if (funding === accountId) return withoutFunding({ ...row, accountId });
+  return { ...row, accountId, ...(funding ? { cashOutAccountId: funding } : {}) };
+}
 
 /**
  * Remove structurally empty parser artifacts beside one proven account.
@@ -58,7 +82,7 @@ export function mergeDuplicateAccounts(state: AppState): AppState {
   const dupes = [...groups.values()].filter((g) => g.length > 1);
   if (dupes.length === 0) return state;
 
-  const txIds = new Set(state.transactions.map((t) => t.accountId));
+  const txIds = accountHistoryIds(state.transactions);
   const dueIds = new Set(state.cardDues.map((d) => d.accountId));
   const duesByAccount = new Map<string, CardDue[]>();
   for (const due of state.cardDues) {
@@ -275,9 +299,7 @@ export function mergeDuplicateAccounts(state: AppState): AppState {
   return {
     ...state,
     accounts: state.accounts.filter((a) => !dropped.has(a.id)),
-    transactions: state.transactions.map((t) =>
-      remap.has(t.accountId) ? { ...t, accountId: to(t.accountId) } : t,
-    ),
+    transactions: state.transactions.map((t) => remapPaymentAccounts(t, to)),
     cardDues: state.cardDues.map((d) =>
       remap.has(d.accountId) ? { ...d, accountId: to(d.accountId) } : d,
     ),
@@ -327,7 +349,7 @@ export function mergeDuplicateAccounts(state: AppState): AppState {
  */
 export function repairDuplicateStatements(state: AppState): AppState {
   const byAccount = new Map<string, Account>(state.accounts.map((a) => [a.id, a]));
-  const hasHistory = new Set(state.transactions.map((t) => t.accountId));
+  const hasHistory = accountHistoryIds(state.transactions);
 
   const groups = new Map<string, CardDue[]>();
   for (const due of state.cardDues) {
@@ -386,7 +408,7 @@ export function repairCardPaymentAccounts(state: AppState): AppState {
     if (rows) rows.push(account);
     else creditCardsByBankAndLast4.set(key, [account]);
   }
-  const transactions = state.transactions.map((tx) => {
+  const repairReceipt = (tx: Transaction): Transaction => {
     if (tx.source !== 'sms' || tx.userEdited || !tx.isTransfer) return tx;
     const named = tx.title.match(/\bcard\s*•?(\d{4})\s*(?:payment|settlement)\b/i);
     if (!named) return tx;
@@ -403,6 +425,17 @@ export function repairCardPaymentAccounts(state: AppState): AppState {
     if (candidates.length !== 1) return tx;
     changed = true;
     return { ...tx, accountId: candidates[0].id };
+  };
+  const transactions = state.transactions.map((row) => {
+    const tx = repairReceipt(row);
+    // Earlier account removals could leave a dangling funding reference.
+    // A legacy date with no linked account is independent evidence.
+    if (tx.cashOutAccountId !== undefined &&
+        (tx.cashOutAccountId === tx.accountId || !accountById.has(tx.cashOutAccountId))) {
+      changed = true;
+      return withoutFunding(tx);
+    }
+    return tx;
   });
   return changed ? { ...state, transactions } : state;
 }
@@ -525,9 +558,7 @@ export function mergeRenewedCard(state: AppState, oldId: string, newId: string):
             }
           : a,
       ),
-    transactions: state.transactions.map((t) =>
-      t.accountId === oldId ? { ...t, accountId: newId } : t,
-    ),
+    transactions: state.transactions.map((t) => remapPaymentAccounts(t, to)),
     cardDues: state.cardDues.map((d) => (d.accountId === oldId ? { ...d, accountId: newId } : d)),
     bills: (state.bills ?? []).map((b) =>
       b.accountId === oldId ? { ...b, accountId: newId } : b,

@@ -53,6 +53,35 @@ On iOS 17 or later, **No bank texts?** opens a short chooser for Apple Pay
 or SMS. On supported iOS 27 phones, bank app notification setup is available
 from **Settings**. On iOS 15 use a statement or paste messages manually.
 
+### Test a credit card payment
+
+Save the bank account and the credit card with their bank names, account
+types and last four digits. On supported iPhones, open **Settings → Bank
+app notifications** in Wafra. Follow the permission check, then select
+your bank app in a Shortcuts Notification automation and set it to **Run
+Immediately**. Set up the card issuer’s app too if it is separate. Only
+select banking apps you trust. Shortcuts passes text to Wafra and cannot
+prove which app wrote that text. Open Wafra to process waiting alerts.
+
+Use a test ledger to check these two example alerts in either order.
+
+- “Wio: AED 1,000.00 has been debited from your account XXXX5678 towards payment of Credit Card ending 4321.”
+- “Emirates NBD: Payment of AED 1,000.00 received towards your Credit Card ending 4321. Thank you.”
+
+Expect one AED 1,000 repayment from Wio •5678 to Emirates NBD •4321.
+Check that the statement balance falls once and both spending and income
+are unchanged. Repeat with a matching bank SMS. A card-only receipt may
+settle the card while the funding account stays blank. If two cards share
+the same ending and the alert cannot distinguish their issuers, check
+Review before recording the payment.
+
+Automatic matching covers supported completed English AED and SAR bank
+alerts. It cannot infer details hidden by notification settings. Statement
+reminders, one-time codes and declined payments must never settle a card.
+A new alert for the same amount with insufficient evidence may need Review.
+Verify a manual balance refresh after a repayment and an interrupted save
+followed by reopening Wafra. These checks do not send money.
+
 ### Device checks before rollout
 
 On a clean install, test the steps in English and Arabic with a real incoming

@@ -82,7 +82,7 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          sms-corpus parser-research-contract parser-research founder-pro large-text-figure ios-setup-availability \
          alert-market-pack-types alert-market-packs.us-eu alert-market-packs.india-me alert-market-packs.world latam-alert-templates \
          alert-market-packs alert-semantics alert-rollout feedback-wire historical-import ios-history-import \
-         ios-bank-senders.generated ios-bank-senders local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
+         ios-bank-senders.generated ios-bank-senders ios-repayment-evidence ios-notification-repayments local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
          wafra-assistant wafra-assistant-ai assistant-spending-analysis assistant-patterns home-widget-preferences \
          home-hero home-needs-you home-tilt home-copy \
          local-semantic-model local-semantic-runtime local-semantic-scheduler local-semantic-background-policy local-semantic-shadow local-semantic-inbox-shadow \

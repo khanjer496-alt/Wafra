@@ -11,6 +11,7 @@ import {
 import { singleKnownBank } from '@/lib/known-banks';
 import {
   bodyPrint,
+  CARD_PAYMENT_PAIR_MS,
   captureEventIdentity,
   compatibleCaptureInstrument,
   duplicateGuard,
@@ -18,6 +19,8 @@ import {
   isApplePayWalletRow,
   isStatementCaptureSource,
   mergeCaptureInstrument,
+  SAME_EVENT_MS,
+  sameOrAdjacentDate,
   sameMerchantCapture,
   statementUploadOf,
   statementRowKey,
@@ -85,6 +88,12 @@ export type ScannedSms = Omit<ParsedSms, 'raw'> & {
   channel?: CaptureChannel;
   /** Structured settlement side survives server raw-body discard on iOS. */
   cardPaymentSide?: 'debit' | 'receipt';
+  /** Verified local debit. The funding bank and receiving card resolved independently. */
+  repaymentFundingId?: string;
+  /** Bank-stated payment time, independent of delayed Message delivery. */
+  repaymentFundingTs?: number;
+  /** Local digest of an independently verified payment reference. Never the source text. */
+  repaymentReference?: string;
   /** Relay-only origin. It must never be inferred from the wake itself. */
   captureSource?: CaptureSource;
   /** Relay-assigned opaque id of the statement upload a PDF/CSV row came from. */
@@ -896,17 +905,13 @@ function buildImportPlanInMarket(
     return result;
   };
   const compatiblePrior = (key: string, p: ScannedSms): Transaction | undefined => {
+    const compatible = (t: Transaction) => key.startsWith('h') || (
+      (!p.repaymentFundingId || !t.cashOutAccountId || p.repaymentFundingId === t.cashOutAccountId) &&
+      compatibleCaptureInstrument(t.captureInstrument, captureInstrumentOf(p)));
     const candidates = collidingPriorsBySmsKey.get(key);
-    if (candidates) {
-      return candidates.find((t) => key.startsWith('h') ||
-        compatibleCaptureInstrument(t.captureInstrument, captureInstrumentOf(p)));
-    }
+    if (candidates) return candidates.find(compatible);
     const prior = priorBySmsKey.get(key);
-    if (!prior) return undefined;
-    return key.startsWith('h') ||
-      compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p))
-      ? prior
-      : undefined;
+    return prior && compatible(prior) ? prior : undefined;
   };
   /**
    * Stable identity for a local SMS across parser money corrections.
@@ -962,6 +967,7 @@ function buildImportPlanInMarket(
     const rows = rowsByTimestamp().get(p.smsTs!);
     if (!rows || rows.length !== 1) return undefined;
     const prior = rows[0];
+    if (p.repaymentFundingId && prior.cashOutAccountId && p.repaymentFundingId !== prior.cashOutAccountId) return undefined;
     if (!compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p))) return undefined;
     const sameBody = p.raw !== undefined && prior.raw !== undefined &&
       bodyPrint(p.raw) === bodyPrint(prior.raw);
@@ -1141,6 +1147,7 @@ function buildImportPlanInMarket(
       });
     }
   };
+  const promotedPayments = new Map<string, TxHealUpdate>();
   const promoteMatchedHistory = (
     matchedId: string,
     smsKey: string,
@@ -1180,20 +1187,34 @@ function buildImportPlanInMarket(
     const clearBestEffort = !!prior.bestEffort && !p.bestEffort;
     if (!patch && !accountChanged && !identityChanged && !instrumentProven && !transferChanged && !clearTransferEvidence &&
       !clearBestEffort) return;
-    updates.push({
+    const update: TxHealUpdate = {
       ...(patch ?? { id: matchedId }),
       ...(clearBestEffort ? { clearBestEffort: true as const } : {}),
       ...(accountChanged ? { accountId: resolvedAccountId } : {}),
       ...(instrumentProven ? { paymentInstrumentSource: 'alert' as const } : {}),
       ...(transferChanged ? { transferEvidence } : {}),
       ...(clearTransferEvidence ? { clearTransferEvidence: true as const } : {}),
+      ...(prior.userEdited && prior.viaPush && prior.notificationObservationId && prior.cardPaymentSide &&
+        cardPaymentSide ? { cardPaymentSide } : {}),
+      ...(cardPaymentSide && liveMessageObservation(p) ? { messageObservationId: p.messageObservationId } : {}),
       smsKey,
       ts: p.smsTs,
       ...(textClockOf(p) !== undefined ? { textClock: textClockOf(p) } : {}),
       viaPush: false,
       ...(p.card ? { captureInstrument: mergeCaptureInstrument(
             captureInstrumentOf(p), prior.captureInstrument) } : {}),
-    });
+    };
+    // A GUID-less Message can be followed by its retained copy in this
+    // same page. Keep both the observation and any verified funding link.
+    if (cardPaymentSide && prior.notificationObservationId) {
+      const previous = promotedPayments.get(matchedId);
+      if (previous) {
+        Object.assign(previous, update);
+        return;
+      }
+      promotedPayments.set(matchedId, update);
+    }
+    updates.push(update);
   };
   // Text time is evidence/display only; delivery ts and source keys stay intact.
   const textClocks = new Map<ScannedSms, number | null>();
@@ -1686,6 +1707,117 @@ function buildImportPlanInMarket(
     return undefined;
   };
 
+  // A notification receipt identifies a queue delivery, not an SMS. Pair one
+  // subsequent Message with the proved credit-card settlement before resolving
+  // its bank: iOS History and live Messages can put the debit sender's name in
+  // bankHint even when the receiving card was issued by another bank.
+  let notificationPayments: Map<number, Transaction[]> | undefined;
+  const notificationPaymentFor = (
+    p: ScannedSms, side: Transaction['cardPaymentSide'], date: string, smsKey: string | undefined,
+  ): Transaction | undefined => {
+    if (!side || !smsKey || p.channel === 'push' || p.card?.kind !== 'credit' || !Number.isSafeInteger(p.smsTs) ||
+        p.bestEffort || p.originalCurrency || p.fxSource || isStatementCaptureSource(p.captureSource) ||
+        p.captureSource === 'email') return;
+    if (!notificationPayments) {
+      notificationPayments = new Map();
+      for (const row of matchableTransactions()) {
+        if (!row.notificationObservationId || !OBSERVATION_UUID_RE.test(row.notificationObservationId) ||
+            row.source !== 'sms' || !row.isTransfer || row.type !== 'income' || !row.cardPaymentSide ||
+            row.captureInstrument?.kind !== 'credit' || row.paymentFlowSide || row.transferDecision ||
+            row.originalCurrency || row.fxSource || row.bestEffort || isStatementCaptureSource(row.captureSource)) continue;
+        // A subsequent SMS can repeat the alert or corroborate the correction.
+        const original = row.userEdited ? row.cardPaymentNotifications?.amountFils : undefined;
+        for (const amount of original && original !== row.amountFils ? [original, row.amountFils] : [row.amountFils]) {
+          const rows = notificationPayments.get(amount) ?? [];
+          rows.push(row);
+          notificationPayments.set(amount, rows);
+        }
+      }
+    }
+    const rows = notificationPayments.get(p.amountFils);
+    if (!rows) return;
+    const bank = bankIdentityOfRow(p);
+    const reference = !p.captureSource && p.repaymentReference && /^[a-f0-9]{64}$/.test(p.repaymentReference)
+      ? p.repaymentReference : undefined;
+    let match: Transaction | undefined;
+    let matchedReference = false;
+    let ambiguous = false;
+    for (const row of rows) {
+      if (row.captureInstrument?.last4 !== p.card.last4) continue;
+      const account = existingAccountById.get(row.accountId);
+      if (account?.kind !== 'card' || account.cardType !== 'credit' || account.last4 !== p.card.last4) continue;
+      const issuer = bankIdentityForName(account.bankName);
+      if (row.captureInstrument.bankIdentity && row.captureInstrument.bankIdentity !== issuer) continue;
+      if (p.repaymentFundingId && row.cashOutAccountId && row.cashOutAccountId !== p.repaymentFundingId) continue;
+      if (bank && issuer !== bank) {
+        if (side !== 'debit' || p.repaymentFundingId) continue;
+        const funding = row.cashOutAccountId ? existingAccountById.get(row.cashOutAccountId) : undefined;
+        if (funding && (funding.kind !== 'bank' || bankIdentityForName(funding.bankName) !== bank)) continue;
+      }
+      // Without issuer evidence, equal tails at different banks are ambiguous.
+      if ((!bank || bank !== issuer) && accountCandidates.some(({ ref, account: other }) =>
+        ref !== row.accountId && other.kind === 'card' && other.cardType !== 'debit' && other.last4 === p.card!.last4)) continue;
+      if (row.smsKey === smsKey) return row;
+      // A delayed Message can corroborate its own bank's notification.
+      // Never extend the window using a reference from the other leg.
+      const stored = side === 'debit' ? row.cardPaymentNotifications?.debitRef : row.cardPaymentNotifications?.receiptRef;
+      if (reference && stored && reference !== stored) continue;
+      const sameReference = reference !== undefined && reference === stored;
+      const window = sameReference ? 36 * 60 * 60 * 1000
+        : side === row.cardPaymentSide ? SAME_EVENT_MS : CARD_PAYMENT_PAIR_MS;
+      const at = row.textClock ?? row.ts;
+      if (!Number.isSafeInteger(at) || Math.abs(at! - p.smsTs!) > window || !sameOrAdjacentDate(row.date, date)) continue;
+      // Bound rows can still identify the issuer on a replay. Never let a
+      // second retained Message take their identity. One matching reference
+      // outranks nearby equal instalments, but cannot break a reference tie.
+      if (matchedReference && !sameReference) continue;
+      ambiguous = match !== undefined && matchedReference === sameReference;
+      matchedReference = sameReference;
+      match = row;
+    }
+    return ambiguous ? undefined : match;
+  };
+
+  const repaymentFunding = (p: ScannedSms, accountId: string, date: string) => {
+    if (!p.repaymentFundingId || p.cardPaymentSide !== 'debit' || p.card?.kind !== 'credit' ||
+        p.notificationObservationId || p.captureSource || p.originalCurrency || p.fxSource || p.bestEffort) return;
+    const bank = existingAccountById.get(p.repaymentFundingId);
+    const card = existingAccountById.get(accountId);
+    if (bank?.kind !== 'bank' || bank.cardType || bank.archived || /^\d+$/.test(bank.id) ||
+        card?.kind !== 'card' || card.cardType !== 'credit' || card.archived || card.last4 !== p.card.last4 ||
+        !card.bankName || bankIdentityForName(card.bankName) !== bankIdentityOfRow(p)) return;
+    const cashOutTs = p.repaymentFundingTs ?? p.smsTs;
+    return {
+      cashOutAccountId: bank.id, cashOutDate: date,
+      ...(cashOutTs !== undefined && Number.isSafeInteger(cashOutTs) && cashOutTs > 0 &&
+        Number.isFinite(new Date(cashOutTs).getTime()) ? { cashOutTs } : {}),
+    };
+  };
+  // One patch per row survives batch application. Add the funding link to
+  // the identity promotion or reparse without displacing either correction.
+  const linkRepayment = (prior: Transaction, p: ScannedSms, accountId: string, date: string) => {
+    if (!p.repaymentFundingId || prior.accountId !== accountId || prior.amountFils !== p.amountFils ||
+        prior.cashOutTs !== undefined || prior.userEdited || prior.transferDecision || prior.reviewConfirmed ||
+        prior.bestEffort || prior.source !== 'sms' || !prior.cardPaymentSide || prior.paymentFlowSide ||
+        prior.type !== 'income' || !prior.isTransfer || prior.originalCurrency || prior.fxSource ||
+        isStatementCaptureSource(prior.captureSource)) return;
+    const funding = repaymentFunding(p, accountId, date);
+    if (!funding) return;
+    // The issuer may already have named a bank, without stating the debit
+    // time. Complete that link only from the same bank's own debit.
+    if (prior.cashOutAccountId && (prior.cashOutAccountId !== funding.cashOutAccountId ||
+        funding.cashOutTs === undefined ||
+        (prior.cashOutDate && prior.cashOutDate !== date &&
+          (prior.cardPaymentSide === 'debit' || prior.cardPaymentNotifications?.debit)))) return;
+    const link = { cardId: accountId, amountFils: prior.amountFils, ...funding };
+    for (let i = updates.length - 1; i >= 0; i--) {
+      if (updates[i].id !== prior.id) continue;
+      if (!updates[i].sourceDateCorrection) updates[i].repaymentLink ??= link;
+      return;
+    }
+    updates.push({ id: prior.id, repaymentLink: link });
+  };
+
   // The user's own category rules, re-applied to rows this device did not
   // parse.
   //
@@ -1758,9 +1890,13 @@ function buildImportPlanInMarket(
   // Prefer the fuller SMS when a notification and SMS for one event are in
   // the same scan. Processing a slightly-earlier push first used to leave the
   // guard with no persisted id to supersede, so both rows were appended.
+  // Seed verified debits first. A same-page issuer receipt pairing
+  // against an unsaved payment would otherwise lose the funding endpoint.
   const scanOrder = [
-    ...parsed.filter((p) => p.channel !== 'push'),
-    ...parsed.filter((p) => p.channel === 'push'),
+    ...parsed.filter((p) => p.channel !== 'push' && p.repaymentFundingId),
+    ...parsed.filter((p) => p.channel === 'push' && p.repaymentFundingId),
+    ...parsed.filter((p) => p.channel !== 'push' && !p.repaymentFundingId),
+    ...parsed.filter((p) => p.channel === 'push' && !p.repaymentFundingId),
   ];
   const ordered = scanOrder.map(applyMerchantOverride).map(applyBillAlias);
   // Overrides may copy a row; a withheld Wallet near-match must be reported
@@ -1773,7 +1909,7 @@ function buildImportPlanInMarket(
   // another best-effort reading of the same time, currency and amount.
   const undoneBestEffort = new Set(state.bestEffortUndone ?? []);
 
-  for (const p of ordered) {
+  for (let p of ordered) {
     if (undoneBestEffort.size > 0 && p.kind === 'transaction') {
       const undoKey = smsKeyOf(p);
       if ((undoKey && undoneBestEffort.has(undoKey)) ||
@@ -1943,6 +2079,11 @@ function buildImportPlanInMarket(
     }
     if (p.kind === 'cardPayment') {
       const smsKey = smsKeyOf(p);
+      const cardPaymentSide = cardPaymentSideOf(p);
+      const notified = notificationPaymentFor(p, cardPaymentSide, date, smsKey);
+      if (notified && cardPaymentSide === 'debit') {
+        p = { ...p, bankHint: existingAccountById.get(notified.accountId)?.bankName, sender: undefined };
+      }
       const exactPrior = smsKey ? sameStatementUploadOrNone(compatiblePrior(smsKey, p), p) : undefined;
       if (exactPrior) {
         // Admit a date-only correction before account discovery or snapshots;
@@ -1965,13 +2106,31 @@ function buildImportPlanInMarket(
           continue;
         }
       }
+      if (!exactPrior && notified?.viaPush && !notified.smsKey && smsKey && !promotedPayments.has(notified.id)) {
+        // Replace only the observation identity. The promotion helper keeps
+        // edits pinned and the original row retains its funding account/date
+        // and both queue receipts. Index the SMS in this batch so its other
+        // leg pairs once and distinct same-side GUIDs remain distinct.
+        if (cardPaymentSide === 'receipt' && !notified.userEdited) noteSnapshot(notified.accountId, p);
+        promoteMatchedHistory(notified.id, smsKey, p, notified.accountId, cardPaymentSide);
+        linkRepayment(notified, p, notified.accountId, date);
+        const duplicate = guard();
+        duplicate.consume(notified.id);
+        duplicate.add({
+          date, amountFils: p.amountFils, title: p.merchant, type: 'income',
+          smsKey, ts: p.smsTs, channel: p.channel, accountId: notified.accountId,
+          eventKind: 'cardPayment', cardPaymentSide, captureInstrument: notified.captureInstrument,
+          cashOutAccountId: notified.cashOutAccountId ?? repaymentFunding(p, notified.accountId, date)?.cashOutAccountId,
+          ...(liveMessageObservation(p) ? { id: notified.id, liveObservation: true } : {}),
+        });
+        continue;
+      }
       const stablePrior = exactPrior ?? sameStatementUploadOrNone(stableLocalPrior(p), p);
       const prior = stablePrior;
       const resolution = resolveAccount(p, prior?.accountId);
       const { accountId } = resolution;
       if (!accountId) continue;
       if (resolution.confident) noteSnapshot(accountId, p);
-      const cardPaymentSide = cardPaymentSideOf(p);
       if (exactPrior) {
         if (isStatementCaptureSource(p.captureSource)) {
           claimStatementOccurrence(exactPrior, p);
@@ -1987,6 +2146,7 @@ function buildImportPlanInMarket(
           cardPaymentSide,
           exactPrior,
         );
+        linkRepayment(exactPrior, p, accountId, date);
         continue;
       }
       if (!exactPrior && stablePrior) {
@@ -1997,6 +2157,7 @@ function buildImportPlanInMarket(
           cardPaymentSide,
           stablePrior,
         );
+        linkRepayment(stablePrior, p, accountId, date);
         continue;
       }
       const legacyStatementPayment = resolution.confident
@@ -2008,13 +2169,16 @@ function buildImportPlanInMarket(
         continue;
       }
       // A card payment lands as income into the card account.
+      const funding = repaymentFunding(p, accountId, date);
       const candidate = {
         date, amountFils: p.amountFils, title: p.merchant,
         type: 'income' as const, smsKey, ts: p.smsTs, channel: p.channel, raw: p.raw,
         captureSource: p.captureSource,
         ...statementFactsOf(p),
         accountId, eventKind: 'cardPayment' as const, cardPaymentSide,
+        cashOutAccountId: funding?.cashOutAccountId,
         captureInstrument: captureInstrumentOf(p),
+        ...(liveMessageObservation(p) ? { liveObservation: true } : {}),
       };
       const duplicate = guard();
       if (duplicate.has(candidate)) {
@@ -2024,10 +2188,12 @@ function buildImportPlanInMarket(
           claimStatementOccurrence(matchedPrior, p);
           continue;
         }
+        const matchedSide = matchedId
+          ? promotedPayments.get(matchedId)?.cardPaymentSide ?? matchedPrior?.cardPaymentSide : undefined;
         const matchedOppositeSettlementSide =
-          matchedPrior?.cardPaymentSide !== undefined &&
+          matchedSide !== undefined &&
           cardPaymentSide !== undefined &&
-          matchedPrior.cardPaymentSide !== cardPaymentSide;
+          matchedSide !== cardPaymentSide;
         if (p.sourceEventId && matchedId && !matchedOppositeSettlementSide) {
           // Preserve the one-to-one live/history pairing in the actual batch.
           // Otherwise h1 is discarded here, h2 reaches the reducer alone and
@@ -2039,7 +2205,12 @@ function buildImportPlanInMarket(
             resolution.confident ? accountId : undefined,
             cardPaymentSide,
           );
-          duplicate.consumeCapture(matchedId);
+          if (matchedPrior?.notificationObservationId && !matchedPrior.smsKey?.startsWith('h')) {
+            // Retire the provisional same-side entry too. Otherwise another
+            // GUID can take the just-bound identity via a fuzzy title match.
+            duplicate.consume(matchedId);
+            duplicate.add(candidate);
+          } else duplicate.consumeCapture(matchedId);
         }
         // A row imported as a plain expense before this message was
         // recognized as a card payment becomes a transfer now.
@@ -2049,6 +2220,7 @@ function buildImportPlanInMarket(
           resolution.confident ? accountId : undefined,
           cardPaymentSide,
         );
+        if (matchedPrior) linkRepayment(matchedPrior, p, accountId, date);
         continue;
       }
       duplicate.add(candidate);
@@ -2068,6 +2240,8 @@ function buildImportPlanInMarket(
         cardPaymentSide,
         isTransfer: true,
         captureInstrument: captureInstrumentOf(p),
+        ...funding,
+        ...(liveMessageObservation(p) ? { messageObservationId: p.messageObservationId } : {}),
       });
       continue;
     }

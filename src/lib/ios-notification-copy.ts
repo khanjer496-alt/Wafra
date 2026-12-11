@@ -11,7 +11,7 @@ const COPY = {
   en: {
     title: 'Bank app notifications', subtitle: 'iOS 27 · One-time Shortcuts setup',
     intro: 'Choose your bank app in Apple Shortcuts. Only the notification text your automation passes to Wafra is saved on this iPhone. Wafra processes waiting alerts when you open it.',
-    noBankQuestion: 'No bank-name selection is needed here. Alerts with an unclear bank or transaction need review; unsupported alerts are not posted automatically.',
+    noBankQuestion: 'No bank-name selection is needed here. Wafra matches clear card repayments to saved cards and links the paying account when identified. Unclear matches need review.',
     unsupported: 'Notification automations require iOS 27 or later. On this iPhone, use Message automation for bank SMS.',
     checking: 'Checking notification capture support…', update: 'Update Wafra to a build with the Capture bank notification action.',
     enable: 'Enable capture on this iPhone', inactive: 'Automatic capture access is inactive. Check your Wafra access before continuing.',
@@ -42,7 +42,7 @@ const COPY = {
   ar: {
     title: 'إشعارات تطبيق البنك', subtitle: 'iOS 27 · إعداد الاختصارات لمرة واحدة',
     intro: 'اختر تطبيق البنك في اختصارات Apple. يُحفظ على هذا الآيفون فقط نص الإشعار الذي تمرّره الأتمتة إلى وفرة. يعالج وفرة التنبيهات المنتظرة عند فتحه.',
-    noBankQuestion: 'لا تحتاج إلى اختيار اسم البنك هنا. تحتاج التنبيهات ذات البنك أو العملية غير الواضحة إلى مراجعة؛ ولا تُسجّل التنبيهات غير المدعومة تلقائياً.',
+    noBankQuestion: 'لا تحتاج إلى اختيار اسم البنك هنا. يطابق وفرة دفعات السداد الواضحة مع بطاقاتك المحفوظة ويربط حساب الدفع عند التعرّف عليه. تحتاج الحالات غير الواضحة إلى مراجعة.',
     unsupported: 'تتطلب أتمتة الإشعارات iOS 27 أو أحدث. استخدم أتمتة الرسائل لرسائل البنك النصية على هذا الآيفون.',
     checking: 'جارٍ فحص دعم التقاط الإشعارات…', update: 'حدّث وفرة إلى إصدار يتضمن إجراء «التقاط إشعار بنكي».',
     enable: 'تفعيل الالتقاط على هذا الآيفون', inactive: 'الوصول إلى الالتقاط التلقائي غير نشط. تحقّق من صلاحية الوصول في وفرة قبل المتابعة.',

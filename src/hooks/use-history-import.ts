@@ -129,6 +129,8 @@ export function useHistoryImport(): void {
           pageSize: foreground ? FOREGROUND_HISTORY_PAGE_SIZE : BACKGROUND_HISTORY_PAGE_SIZE,
           legacyReviewSourceKeys: requestedLegacyReviewKeys,
           historyRepair: true,
+          repaymentAccounts: snapshot.accounts,
+          repaymentHistory: snapshot.transactions,
           knownReviewSourceKeys: reviewClaimSourceKeys(snapshot.reviewTray, Date.now()),
           includeNotificationQueue: false,
         },
