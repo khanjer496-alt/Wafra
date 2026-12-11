@@ -156,6 +156,7 @@ try {
     assert.match(await matched.getAttribute('aria-label'), /QA Review Card ·4844$/);
     await matched.click();
     const choice = await visible(page.getByRole('radio', { name: 'QA Review Card ·4844', exact: true }));
+    assert.equal(await choice.getAttribute('aria-checked'), 'true', 'a screen reader can identify the automatically matched account');
     assert.equal(await page.getByRole('radio', { name: 'QA Refund Card ·7214', exact: true }).count(), 0,
       'the picker excludes cards that conflict with the alert ending');
     await choice.click();
