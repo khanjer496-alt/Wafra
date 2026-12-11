@@ -102,7 +102,8 @@ class ReportContract(unittest.TestCase):
     def test_safe_inputs_are_explicit_and_role_bound(self):
         m=module();values=dict(bundle=True,corpus=False,founder_unlock=False,auto_pro=False,architecture='universal',capture_trace=False)
         self.assertEqual(m.inputs(values,'rc')['bundle'],True)
-        for key in ['corpus','founder_unlock','auto_pro','capture_trace']:
+        self.assertEqual(m.inputs(dict(values,submit_internal=False,format_library='false'),'rc'),values)
+        for key in ['corpus','founder_unlock','auto_pro','capture_trace','submit_internal','format_library']:
             bad=dict(values,**{key:True})
             with self.assertRaises(m.Refusal):m.inputs(bad,'rc')
         for bad in [dict(values,extra='token'),{k:v for k,v in values.items() if k!='founder_unlock'},dict(values,bundle=False)]:
