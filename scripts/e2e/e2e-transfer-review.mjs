@@ -1,10 +1,11 @@
 // Synthetic browser acceptance of transfer review, accounting and persistence.
 // Never load a private export or use an existing browser profile here.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
+import { downloadEncryptedBackup } from './encrypted-backup.mjs';
 
 // Home v3 keeps the transfers notice off by default (the Needs-you pill carries it); this suite
 // drives that notice, so it switches the section on through a saved v3 layout.
@@ -68,10 +69,6 @@ function seed(language, mode) {
     txChunks: 0, txChunkOrder: 'oldest-first',
   };
 }
-const labels = {
-  en: { backup: 'Back up to a file' },
-  ar: { backup: 'نسخ احتياطي إلى ملف' },
-};
 function minor(value) {
   const normalized = String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0))
@@ -192,7 +189,6 @@ try {
     ['en', 'dark', 390, 844], ['ar', 'light', 390, 844],
   ]) {
     const name = `${language}-${mode}-${width}`;
-    const words = labels[language];
     const contextOptions = { viewport: { width, height },
       // The fixture date above is Dubai-local; a UTC browser treats these rows
       // as tomorrow between 20:00 and midnight UTC and correctly hides them
@@ -306,9 +302,7 @@ try {
       await page.goto(BASE + '/settings', { waitUntil: 'networkidle' });
       await click(page.getByTestId('settings-data-and-help'));
       await page.waitForURL('**/settings-data');
-      const backupButton = await exposed(page.getByRole('button', { name: words.backup, exact: false }));
-      const [download] = await Promise.all([page.waitForEvent('download'), backupButton.click()]);
-      const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+      const backup = await downloadEncryptedBackup(page, click, { language });
       assert.equal(backup.app, 'wafra');
       assert.deepEqual(backup.data.transactions.map(t => [t.id, t.transferDecision ?? null]).sort(),
         saved.transactions.map(t => [t.id, t.transferDecision ?? null]).sort(), 'real downloaded backup preserves every decision');
@@ -326,6 +320,8 @@ try {
       // All 3,106 old transfers remain reachable without creating 3,106 mounted actions.
       await page.goto(`${BASE}/transfers`, { waitUntil: 'networkidle' });
       const historic = page.locator('[data-testid^="transfer-group-transfer-group"]').filter({ hasText: '4222' });
+      // Local ledger hydration can finish after the last network request.
+      await historic.first().waitFor({ state: 'visible' });
       assert.equal(await historic.count(), 1, 'old unresolved records remain reachable as one group row');
       assert.equal(await page.getByTestId('transfer-scope-all').count(), 0, 'there is no second transfer-history mode');
       await page.locator('input').first().fill('4222');

@@ -468,6 +468,17 @@ const categoryDetails = async (name) => {
   await page.getByTestId('category-history').waitFor();
 };
 
+// The two shortcuts above the transactions must lead to their own screens
+// even with the optional Home widgets switched off.
+for (const [id, route, screen] of [
+  ['home-payday', '/payday', 'payday-screen'],
+  ['home-capture-health', '/capture-health', 'capture-health'],
+]) {
+  await home();
+  await page.getByTestId(id).click();
+  await page.getByTestId(screen).waitFor({ state: 'visible' });
+  ok(`${id} opens ${route}`, new URL(page.url()).pathname === route);
+}
 await pressEverything('home', home);
 await pressEverything('spending categories', flow);
 await pressEverything('spending activity', () => spendingView('Calendar'));
@@ -507,7 +518,7 @@ for (const section of ['Your data', 'Help Wafra get better', 'About', 'Danger zo
 const dataSweep = await pressEverything('data and help', settingsData,
   { skip: ['Erase all data'], fullScroll: true });
 for (const control of [
-  'Improve categories', 'Unread alerts', 'Back up to a file', 'Restore from a backup',
+  'Improve categories', 'Unread alerts', 'Create encrypted backup', 'Export plain JSON', 'Restore from a backup',
   'Export transactions (CSV)', 'Expense report (PDF)', 'Send feedback', 'Erase all data',
 ]) {
   ok(`data and help: complete sweep includes ${control}`, dataSweep.controls.some(key => key === control || key.startsWith(control)));
