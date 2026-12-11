@@ -876,11 +876,14 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
         ),
         baselineParsedProject.getFirstProject().firstProject.knownRegions
           .map(unquoteProjectValue).filter((region) => region === 'ar').length,
-        intentLocalizations.map((localization) => Boolean(groupAtPath(
+        // The Arabic group itself may remain: app.json's `locales` gives Expo
+        // an InfoPlist.strings of its own in ar.lproj (the Face ID prompt).
+        // Nothing else may be left in either group.
+        intentLocalizations.map((localization) => (groupAtPath(
           baselineParsedProject,
           ['Wafra', 'Supporting', `${localization}.lproj`],
-        ))),
-      ], [[], [0, 0], 0, [false, false]]);
+        )?.children || []).map(({ comment }) => comment).filter((name) => name !== 'InfoPlist.strings')),
+      ], [[], [0, 0], 0, [[], []]]);
 
       await applyLivePlugin(pluginProjectRoot);
       const firstSource = fs.readFileSync(
@@ -904,6 +907,21 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
       const firstParsedProject = parseProject();
       eq('actual live-capture plugin preserves unrelated Xcode build settings',
         buildSettings(firstParsedProject), baselineBuildSettings);
+      // Expo writes the Arabic Face ID prompt into the same ar.lproj group the
+      // plugin uses. The plugin must add to that group, never replace it.
+      const arabicGroupFiles = (project) => (groupAtPath(
+        project, ['Wafra', 'Supporting', 'ar.lproj'],
+      )?.children || []).map(({ comment }) => comment).sort();
+      const infoPlistStringsInResources = (project) => (project.pbxResourcesBuildPhaseObj(
+        wafraTargetUuid(project),
+      )?.files || []).filter(({ comment }) => comment === 'InfoPlist.strings in Resources').length;
+      eq('actual live-capture plugin keeps Expo\'s localised Info.plist strings beside its own',
+        [arabicGroupFiles(firstParsedProject), infoPlistStringsInResources(firstParsedProject)],
+        [
+          [...arabicGroupFiles(baselineParsedProject).filter((name) => name === 'InfoPlist.strings'),
+            'WafraIntents.strings'].sort(),
+          infoPlistStringsInResources(baselineParsedProject),
+        ]);
 
       await applyLivePlugin(pluginProjectRoot);
       const secondSource = fs.readFileSync(
