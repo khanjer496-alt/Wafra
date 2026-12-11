@@ -3,6 +3,7 @@ import { useRouter } from '@/hooks/use-app-router';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { StatementReconciliation } from '@/components/statement-reconciliation';
 import { SupplementImports } from '@/components/supplement-imports';
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold } from '@/components/ui/band-scaffold';
@@ -34,6 +35,7 @@ export default function StatementImportScreen() {
     <SupplementImports
       onboarding={fromOnboarding ? { onContinue: router.back } : undefined}
       incomingStatement={incomingStatement}
+      reconciliation={sentToReview => <StatementReconciliation sentToReview={sentToReview} />}
       frame={({ band: bandPart, sheet }) => (
         <BandScaffold
           band="settings"

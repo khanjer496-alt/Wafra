@@ -369,7 +369,7 @@ eq('iOS local setup: milestone copy covers every durable qualifying outcome',
 eq(
   'iOS local setup: privacy copy states queue retention and no upload precisely',
   translated('iosLocalPrivacyBody', 'en'),
-  'Apple does not give Wafra access to your Messages inbox. A Message automation you create in Shortcuts passes each new Message to Wafra’s protected queue on this iPhone. Apple’s Sender picker lists Contacts only and bank SMS IDs are not Contacts, so the automation runs with an empty Sender for every new message. Wafra checks Content and Sender locally, keeps only supported structured financial results, and uploads no Message data. After a durable local result, Wafra deletes the raw Message. If processing cannot finish, raw Content and Sender stay protected for up to 30 days and are removed on the next capture or queue check.',
+  'Wafra cannot open your Messages inbox. Apple’s Sender picker lists contacts, so the default automation leaves Sender empty. Shortcuts passes new messages containing a space, including personal texts, to a protected queue on this iPhone. Wafra filters them locally and uploads no Message data. Once a result is saved, the queue deletes the original. A possible transaction in Review can keep its text and sender for up to 30 days. Unprocessed messages expire after 30 days and are removed on the next capture or queue check.',
 );
 eq('iOS local setup: migration copy discloses the old upload until retirement',
   translated('iosLocalMigrationBody', 'en'),
@@ -378,7 +378,7 @@ ok(
   'iOS local setup: Arabic privacy copy includes local processing, 30 days, and migration',
   /الآيفون/.test(translated('iosLocalPrivacyBody', 'ar')) &&
     /معرّفات رسائل البنوك ليست جهات اتصال/.test(translated('iosLocalPrivacyBody', 'ar')) &&
-    /بمرسل فارغ لكل رسالة جديدة/.test(translated('iosLocalPrivacyBody', 'ar')) &&
+    /بمرسل فارغ لكل رسالة جديدة تحتوي على مسافة/.test(translated('iosLocalPrivacyBody', 'ar')) &&
     /بعد حفظ نتيجة محلية بشكل دائم/.test(
       translated('iosLocalPrivacyBody', 'ar'),
     ) &&

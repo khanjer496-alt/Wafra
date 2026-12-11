@@ -28,7 +28,7 @@ import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib
 import { sanitizeUniversalReviewEvent } from '@/lib/generic-review-entry';
 import { nonPostingReason } from '@/lib/sms-parser';
 import { extractUniversalMoney } from '@/lib/universal-money';
-import { inspectUniversalBankEvent } from '@/lib/universal-parser';
+import { ambiguousReceiptSide, signedReceiptSide, inspectUniversalBankEvent } from '@/lib/universal-parser';
 import {
   missingUniversalField,
   type UniversalBankEvent, type UniversalField, type UniversalMoney, type UniversalMoneyObservation,
@@ -200,6 +200,45 @@ const looseFigures = (source: string, ledgerCurrency: string | null): PossibleAm
   return out.filter((amount) => positive(amount.money));
 };
 
+/**
+ * Some wallet receipts put a space after the grouping comma in BOTH the
+ * transfer and its new balance ("5, 000" and "10, 500"). The regular reader
+ * deliberately refuses that punctuation. For a suggestion only, check that
+ * removing the two spaces produces the same exact values, units and roles
+ * already identified by the scanner. Keep the original spans for the card.
+ */
+function repeatedGrouping(source: string, extracted: ReturnType<typeof readMoney>,
+  country: string | null, dateOrder: UniversalParseContext['dateOrder']): PossibleAmount[] {
+  const { observations, draft } = extracted;
+  if (observations.length !== 2 || draft.candidates.length !== 2 ||
+    observations[0].role !== 'transaction' || observations[1].role !== 'balance' ||
+    draft.candidates[0].currency !== draft.candidates[1].currency) return [];
+  let compact = source;
+  for (let i = 1; i >= 0; i--) {
+    const candidate = draft.candidates[i];
+    const { field } = observations[i];
+    const { start, end } = candidate.span;
+    if (!candidate.currency || candidate.ambiguities.length || candidate.interpretations.length !== 1 ||
+      !field.issues.includes('malformed-money-token') || field.spans.length !== 1 ||
+      field.spans[0].start !== start || field.spans[0].end !== end) return [];
+    const token = source.slice(start, end);
+    if (!/^[\p{L}\p{Sc}]{1,5} ?[1-9]\d{0,2}, \d{3}$/u.test(token)) return [];
+    compact = compact.slice(0, start) + token.replace(', ', ',') + compact.slice(end);
+  }
+  const verified = readMoney(compact, country, dateOrder).observations;
+  if (verified.length !== 2) return [];
+  const amounts: PossibleAmount[] = [];
+  for (const [i, { role, field }] of verified.entries()) {
+    const { currency, minorUnits, span } = draft.candidates[i];
+    if (role !== observations[i].role || field.evidence !== 'explicit' || !positive(field.value) ||
+      field.value.currency !== currency || field.value.minorUnits !== minorUnits ||
+      field.spans.length !== 1 || field.spans[0].start !== span.start - i ||
+      field.spans[0].end !== span.end - i - 1) return [];
+    amounts.push({ id: 'grouped-' + i, span, role, money: field.value, currencyAssumed: false });
+  }
+  return amounts;
+}
+
 /** The figures on the card, in text order, each tappable. Ephemeral; never stored. */
 export function readPossibleTransaction(source: string, sender: string | null,
   context: PossibleTransactionContext = {}): PossibleReading | null {
@@ -222,6 +261,7 @@ export function readPossibleTransaction(source: string, sender: string | null,
     amounts.push({ id: `money-${index}`, span: { start: span.start, end: span.end }, role: observation.role,
       money, currencyAssumed: resolved.assumed, ...(negative ? { negative: true as const } : {}) });
   });
+  if (!amounts.length && source.includes(', ')) amounts = repeatedGrouping(source, extracted, country, dateOrder);
   if (!amounts.some((amount) => PRINCIPAL_ROLES.includes(amount.role)) &&
     !extracted.observations.some((observation) => observation.field.spans.length > 0)) {
     amounts = looseFigures(source, ledgerCurrency);
@@ -245,8 +285,9 @@ export function readPossibleTransaction(source: string, sender: string | null,
   const merchantAt = merchantValue ? source.indexOf(merchantValue) : -1;
   const merchant = merchantAt >= 0 && merchantAt === source.lastIndexOf(merchantValue)
     ? { span: { start: merchantAt, end: merchantAt + merchantValue.length }, value: merchantValue } : null;
-  const direction = event.direction === 'debit' || event.direction === 'credit' ? event.direction
-    : single?.negative ? 'debit' : 'unknown';
+  const direction = ambiguousReceiptSide(source, event) ? 'unknown'
+    : event.direction === 'debit' || event.direction === 'credit' ? event.direction
+      : signedReceiptSide(extracted.draft.normalizedText, event) ?? (single?.negative ? 'debit' : 'unknown');
   return {
     amounts,
     amountId: proposed?.id ?? null,
@@ -269,6 +310,9 @@ export function readPossibleTransaction(source: string, sender: string | null,
 export function possibleTransactionRefusal(source: string, sender: string | null,
   context: Pick<PossibleTransactionContext, 'country'> = {}, amountSpans?: readonly SourceSpan[]): boolean {
   const from = sender?.trim() ?? '';
+  // Test warning words and links in their ASCII form. Fold only full-width
+  // ASCII characters so the amount spans keep pointing into the same text.
+  if (/[！-～]/u.test(source)) source = source.replace(/[！-～]/gu, ch => ch.normalize('NFKC'));
   // A BNPL provider restating the bank's charge, and a card balance that has
   // not posted, are refused on purpose by the capture policy.
   if (isBnplProviderSource(from) || isUnpostedCardBalanceClaim(source)) return true;

@@ -286,6 +286,8 @@ function createHarness(options = {}) {
       answer:async args=>{events.push(['answer',args]);return options.answerResult??'saved';}})};
     local('@/lib/transfer-answer','src/lib/transfer-answer.ts');
     local('@/components/transfers/transfer-answer-choices');
+    local('@/lib/refund-comparison','src/lib/refund-comparison.ts');
+    local('@/components/refund-comparison');
     local('@/components/entry-detail-sheet');
   }
   const renderDetail=(transaction=state.transactions[1],props={})=>{hookIndex=0;loadDetail();return deps['@/components/entry-detail-sheet'].EntryDetailSheet({transaction,onClose:()=>events.push(['close']),...props});};

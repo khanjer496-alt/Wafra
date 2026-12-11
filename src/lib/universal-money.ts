@@ -1,5 +1,6 @@
 import { inspectAlertDraft, type AlertDraft, type CurrencyAliasMap, type MoneyCandidate, type SourceSpan } from '@/lib/alert-draft';
 import { alertMarketPack } from '@/lib/alert-market-packs';
+import { hasSplitMoneyDigits } from '@/lib/bank-amount-tokens';
 import { CURRENCY_SYMBOL_CANDIDATES } from '@/lib/currency-metadata';
 import { extractUniversalFields } from '@/lib/universal-fields';
 import { isUnqualifiedCardCredit, isCompletedCardRepaymentPrincipal } from '@/lib/principal-posting-guards';
@@ -74,13 +75,16 @@ const RS = String.raw`[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]*${RB}`;
 // leave a second, stronger-looking "payment" or "amount due" match behind.
 // The real "Avl. Cr.Limit" footer uses its abbreviation's dot as the word
 // separator. Keep bare "CrLimit"/"CreditLimit" outside that observed alias.
+// Keep the available balance separate even when the movement label is
+// unfamiliar. Match complete labels only, including combining marks.
+const LOCAL_BALANCE = String.raw`(?<![\p{L}\p{M}\p{N}_])(?:dost[ęe]pne\s+[śs]rodki|баланс\s+рахунку|залишок|ბალანსი|ნაშთი|այսօրվա\s+մնացորդ|մնացորդ|موجودی|مانده|ব্যালেন্স|অবশিষ্ট|शेष|उपलब्ध\s+शेष|બેલેન્સ|மீதம்|ಬಾಕಿ|សមតុល្យ|baki|disponibelt\s+belopp)(?![\p{L}\p{M}\p{N}_])`;
 const LABEL = new RegExp([
   String.raw`(?<minimum>\bpay\s+min\.|\bmin(?:imum)?(?:\s+|\.\s*)(?:(?:amount|amt|payment)\s+)?due\b|\bminimum\s+payment\b|\bpago\s+mínimo\b|(?<![\p{L}\p{M}\p{N}_])(?:paiement\s+minimum|न्यूनतम\s+देय\s+राशि)(?![\p{L}\p{M}\p{N}_])|الحد\s+(?:الادنى|الأدنى)\s+(?:المستحق|للدفع|للسداد))`,
   String.raw`(?<total>\b(?:statement\s+(?:total|balance|amount)|closing\s+balance|total\s+(?:(?:amount|amt)\s+)?due(?:\s+to\s+avoid\s+fin\.\s+charges)?|total\s+outstanding(?:\s+balance)?|new\s+balance|saldo\s+total\s+del\s+estado)\b|(?<![\p{L}\p{M}\p{N}_])(?:total\s+à\s+payer|कुल\s+देय\s+राशि)(?![\p{L}\p{M}\p{N}_])|(?:اجمالي|إجمالي)\s+(?:المبلغ\s+المستحق|مبلغ\s+الكشف))`,
   String.raw`(?<limit>\b(?:(?:available|avl|avail)\.?\s+(?:credit\s+limit|cr(?:\.?\s+|\.)limit)|(?:available|credit|avl|avail)\.?\s+(?:limit|lmt)|available\s+credit|credit\s+available)\b|${LB}(?:avail\.?\s+credit|kalan\s+limit|kullan[ıi]labilir\s+limit\p{L}*|limite\s+dispon[ií]vel|cupo\s+disponible|cr[eé]dito\s+disponible)${RB}|الحد\s+(?:المتاح|الائتماني))`,
   // Abbreviated and local balance labels ("AvlBal:", "Avlbl Amt:", "Bakiyeniz",
   // "Salio", "잔액", "คงเหลือ", "Số dư"). A balance is never the principal.
-  String.raw`(?<balance>\b(?:(?:available|current|avl|avail)\.?\s+)?bal(?:ance)?\b|${LB}(?:(?:avl|avail)\.?\s*bal(?:ance)?|avlbl\.?\s*(?:amt|bal(?:ance)?)|avail(?:able)?\.?\s*amt|salio|s[ốo]\s+d[ưư]|sd(?=\s*:)|bakiye\p{L}*)${RB}|\b(?:solde(?:\s+disponible)?|kontostand|saldo|(?:kullanılabilir\s+)?bakiye)\b|잔액|[余餘]額|คงเหลือ|ยอดคงเหลือ|الرصيد(?:\s+(?:الحالي|المتاح))?|(?<![\p{L}\p{M}\p{N}_])رصيد\s+حسابك(?:\s+(?:الحالي|المتاح))?(?![\p{L}\p{M}\p{N}_])|(?:उपलब्ध\s+)?शेष\s+राशि|(?:利用可能)?残高|(?:可用)?余额|(?<![\p{L}\p{M}\p{N}_])(?:доступно|баланс|остаток|(?:διαθ[έε]σιμο\s+)?υπ[όο]λοιπο|naya\s+balance)(?![\p{L}\p{M}\p{N}_]))`,
+  String.raw`(?<balance>\b(?:(?:available|current|avl|avail)\.?\s+)?bal(?:ance)?\b|${LB}(?:(?:avl|avail)\.?\s*bal(?:ance)?|avlbl\.?\s*(?:amt|bal(?:ance)?)|avail(?:able)?\.?\s*amt|salio|s[ốo]\s+d[ưư]|sd(?=\s*:)|bakiye\p{L}*)${RB}|\b(?:solde(?:\s+disponible)?|kontostand|saldo|(?:kullanılabilir\s+)?bakiye)\b|잔액|[余餘]額|คงเหลือ|ยอดคงเหลือ|الرصيد(?:\s+(?:الحالي|المتاح))?|(?<![\p{L}\p{M}\p{N}_])رصيد\s+حسابك(?:\s+(?:الحالي|المتاح))?(?![\p{L}\p{M}\p{N}_])|(?:उपलब्ध\s+)?शेष\s+राशि|(?:利用可能)?残高|(?:可用)?余额|(?<![\p{L}\p{M}\p{N}_])(?:доступно|баланс|остаток|(?:διαθ[έε]σιμο\s+)?υπ[όο]λοιπο|naya\s+balance)(?![\p{L}\p{M}\p{N}_])|${LOCAL_BALANCE})`,
   String.raw`(?<bill>\b(?:bill(?:\s+amount)?\s+(?:due|of)|amount\s+due|payment\s+due|bill\s+amount|bill\s+for|montant\s+à\s+payer|importo\s+da\s+pagare)\b|مبلغ\s+الفاتورة|المبلغ\s+المستحق|देय\s+राशि)`,
   // Wallet receipts print their charges as separate fields ("Transaction cost,
   // Ksh23.00", "Fee charged: GHS 0.85", "Tax was UGX 250"). They are fees, never
@@ -400,8 +404,10 @@ function completeNumericToken(candidate: MoneyCandidate, text: string): boolean 
   // A suffix match must not recover the visible tail of a masked or malformed token.
   if (start === candidate.span.start && /[.,٫'’+\-]/.test(before)) return false;
   if (end === candidate.span.end && /[+\-'’]/.test(after)) return false;
-  if (end === candidate.span.end && /^[ \t]+\d/.test(text.slice(end))) return false;
-  if (start === candidate.span.start && /\d[ \t]+$/.test(text.slice(0, start))) return false;
+  if (end === candidate.span.end && (hasSplitMoneyDigits(text, end, 'after') ||
+    /^[\p{Zs}\t]+\p{N}/u.test(text.slice(end)))) return false;
+  if (start === candidate.span.start && (hasSplitMoneyDigits(text, start, 'before') ||
+    /\p{N}[\p{Zs}\t]+$/u.test(text.slice(0, start)))) return false;
   if (end === candidate.span.end && /[.,٫'’]/.test(after) && /[\d.,٫'’]/.test(text[end + 1] ?? '')) return false;
   const numeric = match[0].replace(/^[+-]/, '').replace(/’/g, "'");
   if (!/[ ']/.test(numeric)) return true;

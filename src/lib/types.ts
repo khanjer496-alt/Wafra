@@ -104,6 +104,8 @@ export interface Account {
    * account written before this existed, which is exactly "bank-reported".
    */
   manualSnapshotTs?: number;
+  /** Last user confirmation of a manual running bank balance. Later entries still move it. */
+  runningBalanceCheckedAt?: number;
   /** Hidden from lists (expired/unused card). Data stays; a new charge keeps it hidden until unhidden. */
   archived?: boolean;
   /**
@@ -1001,6 +1003,8 @@ export interface AppState {
   hideWidgetAmountsWhenLocked?: boolean;
   /** Day of month the reporting month begins (salary day). 1 = calendar months. */
   monthStartDay: number;
+  /** The planner never changes reporting periods or remembers hypothetical purchases. */
+  paydayPlan?: { day: number; reserveFils: number; currency: string };
   /** Cached Wafra Pro entitlement supplied by the platform stores via Superwall. */
   pro: boolean;
   /** Start of a bounded server grant, local to this installation; never imported or exported. */

@@ -46,7 +46,9 @@ ok('review candidates infer safe defaults and still expose genuinely ambiguous a
   /rememberedReview\?\.accountId \?\? matchedAccount\?\.id \?\? ''/.test(add) &&
     // An Apple Pay capture adds one more default, only when neither applies.
     /\(rememberedReview\?\.accountId \?\? matchedAccount\?\.id \?\? ''\) \|\|\s*\(applePayItem \? applePayReviewAccountDefault\(state, genericItem\) \?\? '' : ''\)/.test(add) &&
-    /suggestUniversalCategory/.test(add) && /!categorySuggestion\.needsReview/.test(add) && /categorySupportsType\(reviewCategory, reviewType\)/.test(add) && /matchingAccounts\.length === 1/.test(add) &&
+    /suggestUniversalCategory/.test(add) && /!categorySuggestion\.needsReview/.test(add) && /categorySupportsType\(reviewCategory, reviewType\)/.test(add) && /matchReviewAccount\(state\.accounts, reviewItem, reviewInstrument\)/.test(add) &&
+    /setAccountId\(matchReviewAccount\(state\.accounts, genericItem, value\)/.test(add) &&
+    /testID="review-matched-account"/.test(add) &&
     /reviewTemplateRuleFor/.test(add) &&
     /: 'other' : null,/.test(add) &&
     /!reviewItem \|\| !matchedAccount \|\| event\?\.instrument\.evidence === 'ambiguous'/.test(add) &&

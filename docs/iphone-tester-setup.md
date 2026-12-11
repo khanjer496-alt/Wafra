@@ -1,43 +1,77 @@
 # iPhone tester setup
 
-The tester build includes automatic device-local Pro and the corrected signed
-Wafra Capture v3 Shortcut. Pro does not remove the iPhone's permission steps.
+## Catch new bank texts
 
-1. Open the new TestFlight build, then Settings → Capture sources.
-2. Open How it works and choose **Reinstall Shortcut**. Share/open the bundled
-   file in Shortcuts. If Shortcuts says you already have Wafra Capture v3, tap
-   **Cancel**, as the card and How it works say: Replace and Keep Both leave two copies with
-   one name, and the connection test then fails. To get a corrected Shortcut,
-   delete the old one in Shortcuts first, add the bundled file, then set up
-   its Message automation again (step 4). Updating Wafra alone does not update
-   an installed Shortcut.
-3. Return to Wafra and run the connection test. This checks the local handoff;
-   it does not insert a transaction or prove that an automation has fired.
-4. Follow the Message automation instructions. Leave Sender unselected and put
-   one space in Message Contains. Choose Run Immediately, select Wafra Capture
-   v3, and use Done/Notify When Run only if those controls appear. Edit an
-   existing Wafra automation instead of adding a duplicate.
-5. Test with a new incoming bank alert and verify its transaction, card due or
-   Review result. Check capture details if it does not appear.
+1. During onboarding, tap **Set up bank texts**. This opens the instructions
+   for your iPhone directly. To come back later, open **Settings → Capture
+   sources** in Wafra.
+2. Follow the instructions for your version below. Apple asks you to enable
+   the automation yourself. If Shortcuts asks for permission to send the
+   message to Wafra, review the prompt and allow it to continue.
+3. Return to Wafra. It tries a connection test after you add the Shortcut.
+   If needed, use **I added it — test it**. A successful test checks the
+   connection without adding a transaction.
+4. After you turn on the automation, confirm that step in Wafra. You can
+   finish now. After the next incoming bank alert, check **Transactions** or
+   **Review**. A message receipt alone can come from any matching text. Wafra
+   waits for a qualifying bank alert before reporting one.
 
-A fresh setup (nothing configured yet) starts with one question: "How does
-your bank tell you when you pay?" **It texts me** continues with the bank-text
-shortcut below. **Its app notifies me** and **It doesn't, or I'm not sure**
-open Apple Pay setup; from Settings on iOS 27 the first of those opens bank-app
-notification setup instead. The steps above (Reinstall Shortcut, connection
-test) only appear in How it works after "It texts me".
+The default trigger passes every new message containing a space to Wafra,
+including personal texts. Wafra filters these on your iPhone. A text with
+no space can be missed. You can paste it separately. Wafra cannot browse
+your inbox. Importing past messages is a separate action. A possible
+transaction can keep its text and sender in Review for up to 30 days.
+Unprocessed queue records expire after 30 days and are removed at the next
+capture or queue check.
 
-On iOS 27 or later a fresh bank-text setup uses **Wafra Capture v4**, which
-carries its own Message automation. Tap **Open Shortcuts**, tap Add Shortcut,
-tap the arrow beside "When I receive a message", and turn Automation on. If
-Shortcuts does not open on Add Shortcut (no connection, for example), come
-back and tap **Add it another way**, then pick Shortcuts in the share sheet.
-Wafra runs the connection test when you come back and then asks only "Is
-Automation on?". If it says Shortcuts doesn't have the Shortcut yet, tap
-**Add it again**. An iPhone whose Capture v3
-automation was already confirmed keeps v3; that automation still runs after
-the iOS 27 upgrade. Do not add v4 beside a working v3 automation, or both run on every
-message. See `docs/ios-shortcut-spec.md` for what was verified on a device.
+### New setup on iOS 27 or later
+
+Tap **Open Shortcuts** and then **Add Shortcut**. Open the arrow beside
+**When I receive a message** and turn on **Automation**. Wafra Capture v4
+includes the trigger. If Apple opens the Gallery or the link fails, return
+to Wafra, tap **Add it another way** and choose **Shortcuts**. Keep one copy.
+
+### iOS 16 through 26 and existing v3 installations
+
+Add **Wafra Capture v3** through the share sheet and return to Wafra for
+the connection test. Then open **Shortcuts → Automation → + → Message**.
+Leave **Sender** empty. In **Message Contains**, press the space bar once.
+The field will look blank. Choose **Run Immediately** if offered. On older
+versions Apple may still ask before each run. Tap **Next**, select **Wafra
+Capture v3**, and tap **Done** if shown.
+
+Keep a working v3 automation when upgrading iOS. If you already have the
+Shortcut, choose **Cancel** when prompted to add another copy. To replace
+it, delete the old Shortcut first, add the bundled file from **How it works**
+and check that your existing automation points to that copy. Two active
+automations can run for the same message. An app update leaves your installed
+Shortcut in place.
+
+### Other sources
+
+On iOS 17 or later, **No bank texts?** opens a short chooser for Apple Pay
+or SMS. On supported iOS 27 phones, bank app notification setup is available
+from **Settings**. On iOS 15 use a statement or paste messages manually.
+
+### Device checks before rollout
+
+On a clean install, test the steps in English and Arabic with a real incoming
+bank text while the phone is locked. Verify the result appears just once.
+Repeat with an ordinary text, a code challenge, a declined payment and an
+unfamiliar receipt. Check that only confirmed money affects totals and that
+a reinstall cannot reuse a prior test as fresh evidence. Test the Gallery
+fallback with no network and a duplicate Shortcut name. The automated
+journey tests simulate Shortcuts and cannot verify delivery by iOS. See
+[the Shortcut spec](ios-shortcut-spec.md) for earlier device observations.
+
+Try two cards from different banks with the same last four digits. For an
+alert in Review, verify the recognized bank selects the correct card. Remove
+the bank name and sender, and check that the collision requires a choice.
+Confirm a purchase on one card, then use the same message format with another
+card. Check that the previous account does not override the new digits. In a
+group of messages from one bank, confirm that adding a group affects only the
+account shown. Repeat with Apple Pay and its corresponding bank text and
+check that the purchase is counted once.
 
 On iOS 26 the Message automation step still shows the ordinary watch card. A
 version that floats the recording over Shortcuts is built but switched off in

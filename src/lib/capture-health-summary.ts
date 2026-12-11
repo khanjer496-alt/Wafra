@@ -3,11 +3,9 @@ import { iosCaptureHealthMode, isCaptureTimestamp, type IosCaptureHealth } from 
 import type { Account, Transaction } from '@/lib/types';
 
 /**
- * "Working" is a claim about recency, so it is made only when the queue was
- * processed recently. The automation hands Wafra every incoming message (not
- * only bank alerts), so on a phone that receives messages at all a processing
- * gap this long is worth a look; it is still not proof of a fault, and the
- * screen says so.
+ * The legacy 'working' value describes only recent queue processing. An
+ * ordinary message or a duplicate also advances this clock. Never present
+ * it as a successful financial capture or proof of a Shortcuts trigger.
  */
 export const CAPTURE_WORKING_WINDOW_MS = 72 * 60 * 60 * 1000;
 
@@ -29,24 +27,28 @@ export function captureHealthStatus(health: IosCaptureHealth | null, now: number
     : { kind: 'quiet', lastHandledAt: at };
 }
 
-/** A statement row is a past import, not a capture. */
-const isStatementRow = (tx: Transaction): boolean =>
-  tx.captureSource === 'pdf' || tx.captureSource === 'csv' || tx.statementImportId !== undefined;
+const isAlertEntry = (tx: Transaction): boolean => tx.source === 'sms' &&
+  tx.captureSource !== 'pdf' && tx.captureSource !== 'csv' && tx.statementImportId === undefined;
 
 /**
- * Entries recorded from bank alerts in the current CALENDAR month — the
- * screen says "this month" about capture, not about a salary-day budget
- * period. Manual entries and statement imports are not captures and are not
- * counted.
+ * An alert entry can come from a history import, Wallet or another channel.
+ * Its civil date is the transaction date, never a delivery or processing
+ * timestamp. Do not project any merchant, amount or source text here.
  */
-export function capturedThisMonth(transactions: readonly Transaction[], today: Date = new Date()): number {
-  const month = toISODate(today).slice(0, 7);
-  let count = 0;
+export function captureLedgerActivity(transactions: readonly Transaction[], calendarMonth: string) {
+  let latestEntryDate: string | null = null;
+  let thisMonth = 0;
   for (const tx of transactions) {
-    if (tx.source !== 'sms' || isStatementRow(tx)) continue;
-    if (tx.date.slice(0, 7) === month) count += 1;
+    if (!isAlertEntry(tx)) continue;
+    if (latestEntryDate === null || tx.date > latestEntryDate) latestEntryDate = tx.date;
+    if (tx.date.slice(0, 7) === calendarMonth) thisMonth += 1;
   }
-  return count;
+  return { latestEntryDate, thisMonth };
+}
+
+/** Calendar month, independent of any salary-day budget period. */
+export function capturedThisMonth(transactions: readonly Transaction[], today: Date = new Date()): number {
+  return captureLedgerActivity(transactions, toISODate(today).slice(0, 7)).thisMonth;
 }
 
 /**
@@ -56,7 +58,7 @@ export function capturedThisMonth(transactions: readonly Transaction[], today: D
  */
 export function banksSeenInAlerts(accounts: readonly Account[], transactions: readonly Transaction[]): string[] {
   const captured = new Set<string>();
-  for (const tx of transactions) if (tx.source === 'sms' && !isStatementRow(tx)) captured.add(tx.accountId);
+  for (const tx of transactions) if (isAlertEntry(tx)) captured.add(tx.accountId);
   const names = new Map<string, string>();
   for (const account of accounts) {
     const name = account.bankName?.trim();

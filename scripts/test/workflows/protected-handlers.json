@@ -54,14 +54,14 @@
     {
       "file": "src/app/settings-data.tsx",
       "name": "backupJson",
-      "sha256": "ab2e8b79075fb0276fdc7127f45729c0f774a7df9754ff3dbdb78d6b48ad9bd3",
-      "reviewedChange": "2026-11-07: Uses the current hydrated authoritative snapshot and a state-generation cancellation check through file sharing. The export/erase lifecycle passed 60 behavioral checks and 55 independent race/ownership checks; CSV columns and backup contents remain unchanged."
+      "sha256": "e138486e583b4e24bf9188f69964b36488019b951f850f038d441f9d10a6f83a",
+      "reviewedChange": "2026-12-11. Reviewed local export with the lock, hydration and generation checks. The unencrypted file must fit the restore byte limit. Sharing checks cancellation again."
     },
     {
       "file": "src/app/settings-data.tsx",
       "name": "restoreFromFile",
-      "sha256": "92597acdfa285c2696cf41e763751a2834e0dfe4f5a41bf6249d21a06b45eae1",
-      "reviewedChange": "2026-09-30: Reviewed browser backup fix reads the selected local File, retains explicit replacement confirmation and backup validation, and displays read/validation errors inline on web. Native file ownership and cleanup remain unchanged. Source tests and fresh light/dark download-restore-reload regressions verify success and invalid-file preservation."
+      "sha256": "13658cf1e7668342c7292741cb22746802382d8535fc9dae6eacdf7f56f2d705",
+      "reviewedChange": "2026-12-11. Reviewed single picker ownership and byte limits. The shared preview authenticates encrypted files, validates the ledger, checks local changes and requires a separate replacement action."
     },
     {
       "file": "src/app/settings-data.tsx",
@@ -134,13 +134,14 @@
     {
       "file": "src/app/ios-setup.tsx",
       "name": "runOperation",
-      "sha256": "66a54de7ae78f00c512bb732cee20071d91102f3a71025a4996f3281f338b06f"
+      "sha256": "9613f00e1d57917c212f8334bdf49b839b58912d133cd0bf9f87c388c677db5a",
+      "reviewedChange": "2026-12-11. Reviewed serialization, setup refresh invalidation and disarming a stale return check when a new action starts."
     },
     {
       "file": "src/app/ios-setup.tsx",
       "name": "installFutureShortcut",
-      "sha256": "f0fc341108365bf8d25d0d1674923391ff871d7a81153ec3e04ff9e849b7d1b2",
-      "reviewedChange": "2026-12-04 (second change): after the hand-over call (share sheet or link) ends, the armed one-time check is passed through iosHandoverSheetClosed (src/lib/ios-handover-return.ts), which notes when the sheet closed unless Wafra had already left. With that, a share sheet that was only dismissed, or one still on screen when Wafra came back, cannot make a later return run the setup check and mark the Shortcut added. Arming, events and install order are unchanged, and the legacy iCloud path never arms, so the line does nothing there. A failed install also resolves and is treated as a closed sheet; no check can run then because the add card with its failure is showing. Covered by handover-return.test.cjs and onboarding-extreme-setup.test.cjs. Independent read-only review 2026-12-04 found the note accurate. 2026-12-04: on iOS 27 one-switch the install-started event carries relink, so adding the Shortcut again (a new copy arrives with its automation off) asks about the Automation switch after the next passing test instead of reading \"You're set\". Other installs are unchanged. Independent read-only review 2026-12-04. Previously: 2026-10-15: A new install also clears the not-found state (Shortcuts NSCocoaErrorDomain 4: missing or duplicated shortcut name), so the recovery screen cannot outlive a fresh attempt. Nothing else changed. Covered by ios-setup-ux.test.js. 2026-09-24: A bundled v3 install records a source-scoped install attempt with its start time (so setup only accepts proof recorded after it) and keeps the confirmed automation, so Home does not flip until a new check succeeds. It also arms a one-time setup check for the next return from Shortcuts. Legacy iCloud install path unchanged. Covered by onboarding-extreme-setup.test.cjs (reinstall, auto-check, v2 upgrade). 2026-09-24 (review F5): the legacy (v2) path writes the global in-progress status only when the viewed source is the recorded source, the same guard as openAutomation, so installing the SMS Shortcut while viewing it cannot rewrite a recorded notification setup. Covered by onboarding-extreme-setup.test.cjs (installing the SMS Shortcut while viewing it)."
+      "sha256": "5e989dfa4460357a7b9806c645ff618ffee85b883f67f6d4a583442ce86dc114",
+      "reviewedChange": "2026-12-11. Reviewed per-attempt Message setup proof. A failed handoff cannot trigger a check. A file dismissal alone does not verify capture."
     },
     {
       "file": "src/app/ios-setup.tsx",
@@ -306,8 +307,8 @@
     {
       "file": "src/components/onboarding-gate.tsx",
       "name": "beginCapture",
-      "sha256": "e4d5248f2866021b607ffa7e93727ce7c063fe656ed9d4119bc19e014f161077",
-      "reviewedChange": "2026-09-26 (design language E): after the durable opt-in, saves the capture stage (the alert answer is recorded from the source Shortcuts setup saved, once it returns) and marks that this gate launched Shortcuts setup, so when setup finishes onboarding the gate shows the result, pattern and paywall once without a second completion write. Covered by onboarding-extreme-navigation.test.cjs. 2026-09-10: Capture setup keeps serialized native handoff behavior, records source-free funnel state, and still requires explicit manual choice when capture is unavailable."
+      "sha256": "83bd48b5beb7ebdf5d477b9b569d5c266b83f49058c2121609f24b67a987b359",
+      "reviewedChange": "2026-12-11. Reviewed iOS bank-text entry and alternate source selection. Existing opt-in, preview and Android permission flows remain in place."
     },
     {
       "file": "src/components/onboarding-gate.tsx",
@@ -324,8 +325,8 @@
     {
       "file": "src/components/onboarding-gate.tsx",
       "name": "openWafra",
-      "sha256": "e228bba06d031142c021ec33fb9d53df167a05e167d5414dd2dcd80c4e2c9784",
-      "reviewedChange": "2026-09-26 (design language E): the iPhone notification offer moved to the Reminders step, so completion no longer pauses for it; it clears the Shortcuts-setup marker and, when landing on Home, hands the pattern to Home's header (presentation only). Durable completion before navigation unchanged. Covered by onboarding-actions.test.cjs and onboarding-extreme-navigation.test.cjs. 2026-09-19: The completion destination widens from the Pro route alone to the OnboardingExit union, so a ledger whose bank does not text can be sent to /statement-import. Destination is still only ever carried, never chosen here, and completion still waits for persistence. Covered by onboarding-actions.test.cjs and onboarding-extreme-navigation.test.cjs."
+      "sha256": "9e8bcbb8a2f572c5add05a6c5f3dcb333476b883be15598de9ca722d6832964a",
+      "reviewedChange": "2026-12-11. Reviewed durable completion before routing to a live capture in Review. Expired items fall back to Home."
     },
     {
       "file": "src/app/review-alerts.tsx",

@@ -51,6 +51,7 @@ import { displayNumberConventions, formatMinorUnits, formatMinorUnitsForInput, l
 import { motionAndroidCopy } from '@/lib/motion-android-copy';
 import { categoryAdvisor } from '@/lib/on-device-category';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
+import { accountMatchesInstrument, matchReviewAccount, reviewInstrumentFor } from '@/lib/review-account';
 import { reviewTemplateRuleFor, type PromoteReviewAlertInput } from '@/lib/review-promotion';
 import { applePayReviewAccountDefault } from '@/lib/apple-pay-card-links';
 import { isUniversalReviewAlert, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
@@ -139,7 +140,7 @@ export default function AddTransactionScreen() {
   const reviewBinding = useRef(reviewItem ? { sourceKey: reviewItem.sourceKey, observedAt: reviewItem.observedAt } : null);
   const reviewDirection = event?.direction ?? registeredItem?.direction;
   const reviewFamily = event?.family ?? registeredItem?.family;
-  const reviewInstrument = event?.instrument.evidence === 'explicit' ? event.instrument.value : registeredItem?.instrument;
+  const reviewInstrument = reviewItem ? reviewInstrumentFor(reviewItem) : null;
   const ordinaryPosting = !event || isOrdinaryUniversalPosting(event);
 
 
@@ -166,12 +167,7 @@ export default function AddTransactionScreen() {
   const reviewTitle = rememberedReview?.title?.trim() || (event
     ? explicitMerchantTitle || universalFallbackTitle
     : registeredItem ? defaultReviewTitle(registeredItem) : '');
-  const matchingAccounts = reviewInstrument?.last4 ? state.accounts.filter((account) =>
-    account.last4 === reviewInstrument.last4 &&
-    (reviewInstrument.kind === 'card' ? account.kind === 'card'
-      : reviewInstrument.kind === 'account' ? account.kind === 'bank' : account.kind !== 'card')) : [];
-  const matchedAccount = matchingAccounts.length === 1 ? matchingAccounts[0] : null;
-
+  const matchedAccount = reviewItem ? matchReviewAccount(state.accounts, reviewItem, reviewInstrument) : null;
 
   const [type, setType] = useState<TransactionType>(reviewType);
   const [directionConfirmed, setDirectionConfirmed] = useState(!event || event.direction === 'debit' || event.direction === 'credit');
@@ -407,9 +403,25 @@ export default function AddTransactionScreen() {
       conventions.decimal)
     : '0';
   const dateLabels = [tUi('today'), tUi('yesterday'), tUi('twoDaysAgo'), tUi('threeDaysAgo')];
-  // Hidden for a review whose alert already matched exactly one account with
-  // an unambiguous instrument: that would only re-confirm what is known.
-  const showAccountGroup = !reviewItem || !matchedAccount || event?.instrument.evidence === 'ambiguous';
+  // A matched account can be changed directly from the review summary.
+  const showAccountGroup = !reviewItem || !matchedAccount || event?.instrument.evidence === 'ambiguous' ||
+    matchedAccount.id !== accountId;
+  const reviewAccount = reviewItem ? state.accounts.find(account => account.id === accountId) : null;
+  const accountFact = reviewAccount && !showAccountGroup ? (
+    <Pressable testID="review-matched-account" accessibilityRole="button"
+      accessibilityLabel={`${tUi('account')}: ${accountDisplayName(reviewAccount)}`}
+      accessibilityHint={tUi('reviewAlertChooseAccount')}
+      style={[styles.reviewFact, { minHeight: 44, flexDirection: 'row', alignItems: 'center' }]} onPress={() => setAccountPickerOpen(true)}>
+      <View style={{ flex: 1 }}>
+        <ThemedText type="meta" themeColor="textSecondary">{tUi('account')}</ThemedText>
+        <ThemedText type="small">{accountDisplayName(reviewAccount)}</ThemedText>
+      </View>
+      <Icon name="chevron-down" size={16} color={theme.textSecondary} />
+    </Pressable>
+  ) : null;
+  const accountChoices = reviewItem
+    ? state.accounts.filter(account => !account.archived && accountMatchesInstrument(account, selectedInstrument))
+    : state.accounts;
   /**
    * The account picker trigger: a chip in a manual entry's detail row, a full
    * labelled field in a review. Either opens the same searchable sheet; the
@@ -434,7 +446,7 @@ export default function AddTransactionScreen() {
         <ThemedText type={chip ? 'meta' : 'small'} themeColor="textSecondary" nativeID={accountLabelId}>
           {tUi('account')}
         </ThemedText>
-        {state.accounts.length > 0 ? (
+        {accountChoices.length > 0 ? (
           <Pressable
             testID="account-picker-trigger"
             accessibilityRole="button"
@@ -473,7 +485,7 @@ export default function AddTransactionScreen() {
             {tUi('reviewAlertChooseAccount')}
           </ThemedText>
         )}
-        {!chip && state.accounts.length === 0 && (
+        {!chip && accountChoices.length === 0 && (
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/wallet', { preserveTabHistory: true })}
@@ -1096,14 +1108,14 @@ export default function AddTransactionScreen() {
           </ThemedText>
           {explicitMerchantTitle ? <ThemedText type="heading">{explicitMerchantTitle}</ThemedText> : null}
         <UniversalReviewFields event={event} money={selectedMoney} onMoneyChange={setSelectedMoney}
-          instrument={selectedInstrument} onInstrumentChange={(value) => { setSelectedInstrument(value); setAccountId(''); }}
+          instrument={selectedInstrument} onInstrumentChange={(value) => {
+            setSelectedInstrument(value);
+            setAccountId(matchReviewAccount(state.accounts, genericItem, value)?.id ?? '');
+          }}
           date={reviewDate} onDateChange={setReviewDate} observedDate={toISODate(new Date(genericItem.observedAt))}
           observedDateLabel={applePayItem ? tUi('applePayReviewUseDate') : tUi(genericItem.channel === 'paste' ? 'genericUsePasteDate' : 'genericUseMessageDate')} />
           <View style={[styles.reviewFacts, { borderColor: theme.cardBorder }]}>
-            {state.accounts.find((account) => account.id === accountId) ? <View style={styles.reviewFact}>
-              <ThemedText type="meta" themeColor="textSecondary">{tUi('account')}</ThemedText>
-              <ThemedText type="small">{accountDisplayName(state.accounts.find((account) => account.id === accountId)!)}</ThemedText>
-            </View> : null}
+            {accountFact}
             {explicitReviewDate && validReviewDate(explicitReviewDate) ? <View style={styles.reviewFact}>
               <ThemedText type="meta" themeColor="textSecondary">{tUi('genericTransactionDate')}</ThemedText>
               <ThemedText type="small">{shortDate(explicitReviewDate)}</ThemedText>
@@ -1142,10 +1154,7 @@ export default function AddTransactionScreen() {
                 : registeredItem.instrument.kind === 'account' ? 'reviewAlertAccountEnding' : 'reviewAlertWalletEnding',
               { last4: registeredItem.instrument.last4 })}
             </ThemedText> : null}
-            {state.accounts.find((account) => account.id === accountId) ? <View style={styles.reviewFact}>
-              <ThemedText type="meta" themeColor="textSecondary">{tUi('account')}</ThemedText>
-              <ThemedText type="small">{accountDisplayName(state.accounts.find((account) => account.id === accountId)!)}</ThemedText>
-            </View> : null}
+            {accountFact}
             <View style={styles.reviewFact}>
               <ThemedText type="meta" themeColor="textSecondary">{tUi('reviewAlertObservedDate')}</ThemedText>
               <ThemedText type="small">{shortDate(observedReviewDate)}</ThemedText>
@@ -1352,7 +1361,7 @@ export default function AddTransactionScreen() {
           autoCorrect={false}
         />
         <View style={styles.pickerList}>
-          {state.accounts
+          {accountChoices
             .filter((a) => {
               const needle = accountSearch.trim().toLocaleLowerCase();
               return !needle || accountDisplayName(a).toLocaleLowerCase().includes(needle);

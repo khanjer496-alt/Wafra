@@ -43,15 +43,25 @@ export async function copyTextToClipboard(text: string): Promise<void> {
   await Clipboard.setStringAsync(text);
 }
 
+export class BackupPickerSizeError extends Error {}
+
 /** The picker may return a copied cache file or an external URI. Only the
  * former belongs to Wafra; consume it before showing the restore confirmation.
  */
-export async function readBackupPickerCopy(uri: string, pickedFile?: { text(): Promise<string> }): Promise<string> {
+export async function readBackupPickerCopy(
+  uri: string, pickedFile?: { text(): Promise<string>; size?: number }, maxBytes?: number,
+): Promise<string> {
+  const checkSize = (size: number | undefined) => {
+    if (maxBytes === undefined) return;
+    if (size === undefined || !Number.isSafeInteger(size) || size < 0) throw new Error('Unknown backup size');
+    if (size > maxBytes) throw new BackupPickerSizeError();
+  };
   // Expo DocumentPicker provides a local File on web; native FileSystem is
   // unavailable there. Reading that File never fetches or uploads a URL.
   if (Platform.OS === 'web') {
     try {
       if (!pickedFile) throw new Error('The selected backup file is unavailable.');
+      checkSize(pickedFile.size);
       return await pickedFile.text();
     } finally {
       if (uri.startsWith('blob:')) URL.revokeObjectURL(uri);
@@ -70,6 +80,10 @@ export async function readBackupPickerCopy(uri: string, pickedFile?: { text(): P
     // An unrecognized external URI never grants deletion authority.
   }
   try {
+    if (maxBytes !== undefined) {
+      const info = await FileSystem.getInfoAsync(uri);
+      checkSize(info.exists && !info.isDirectory ? info.size : undefined);
+    }
     return await FileSystem.readAsStringAsync(uri);
   } finally {
     if (ownedCopy) await FileSystem.deleteAsync(uri, { idempotent: true });

@@ -7,6 +7,7 @@ import type { UniversalMoney, UniversalInstrument } from '@/lib/universal-types'
 import { categorySupportsType } from '@/lib/categories';
 import { ledgerMoneySpec, migrateLegacyLedgerMoney, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { toISODate, transactionTime } from '@/lib/format';
+import { accountMatchesInstrument, matchReviewAccount } from '@/lib/review-account';
 import { isApplePayWalletRow } from '@/lib/dedupe';
 import {
   isUniversalReviewAlert,
@@ -19,7 +20,7 @@ import {
   type ReviewEntry,
   type ReviewTemplateRule,
 } from '@/lib/alert-review-tray';
-import type { Account, AppState, CategoryId, Transaction, TransactionType } from '@/lib/types';
+import type { AppState, CategoryId, Transaction, TransactionType } from '@/lib/types';
 
 export interface PromoteReviewAlertInput {
   reviewId: string;
@@ -173,17 +174,6 @@ const validDate = (value: string): boolean => {
 // and clock cannot authorize rewriting another transaction; reconciliation
 // needs independent bank evidence or a separate explicit user choice.
 
-const accountMatchesInstrument = (
-  account: Account,
-  instrument: { kind: 'card' | 'account' | 'wallet'; last4: string | null } | null,
-): boolean => {
-  if (!instrument) return true;
-  if (instrument.last4 && account.last4 && instrument.last4 !== account.last4) return false;
-  if (instrument.kind === 'card') return account.kind === 'card';
-  if (instrument.kind === 'account') return account.kind === 'bank';
-  return instrument.kind === 'wallet' && account.kind !== 'card';
-};
-
 const sameCorrection = (
   rule: ReviewTemplateRule,
   input: PromoteReviewAlertInput,
@@ -233,7 +223,11 @@ export const reviewTemplateRuleFor = (
   if (!rule || rule.market !== item.market || rule.institution !== item.institution ||
     rule.direction !== item.direction || rule.family !== item.family ||
     rule.type !== (item.direction === 'credit' ? 'income' : 'expense') ||
-    !state.accounts.some((account) => account.id === rule.accountId) ||
+    !state.accounts.some((account) => account.id === rule.accountId && !account.archived &&
+      accountMatchesInstrument(account, item.instrument)) ||
+    // Template keys deliberately erase digits. A previous card cannot
+    // override the card named by this alert, even on the same template.
+    (item.instrument?.last4 && matchReviewAccount(state.accounts, item)?.id !== rule.accountId) ||
     !categorySupportsType(rule.category, rule.type)) {
     return null;
   }

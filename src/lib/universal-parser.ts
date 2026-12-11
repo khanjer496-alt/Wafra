@@ -2,12 +2,12 @@ import { creditSourceDisposition, informationalCreditReview } from '@/lib/credit
 import { missingUniversalField, type UniversalBankEvent, type UniversalParseContext } from '@/lib/universal-types';
 import {
   accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, hasPackUnsettledWording, inspectMarketAlert, nonPostingTailVerdict,
-  runWithClauseMemo,
+  paysIntoReaderAccount, runWithClauseMemo,
 } from '@/lib/alert-semantics';
 import type { MoneyDirection, PostingStatus, UniversalMarket } from '@/lib/alert-market-pack-types';
 import { extractUniversalFields } from '@/lib/universal-fields';
 import { extractUniversalMoney, inspectUniversalMoneyDraft } from '@/lib/universal-money';
-import { completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference, hasCompletedPrincipalReturn } from '@/lib/principal-posting-guards';
+import { finalMovementRefusal, hasLocalizedVerificationCode, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference, hasCompletedPrincipalReturn } from '@/lib/principal-posting-guards';
 import {
   isReviewOnlyLatamInstitution,
   latamTemplateEvent,
@@ -305,6 +305,55 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
   return null;
 };
 
+// A masked number is corroboration for a Review suggestion only. It cannot
+// identify an issuer, an owner or even the type of account on its own.
+const RECEIPT_MASK = /(?:[*•·＊]{1,12}|(?<![\p{L}\p{N}])[xXｘＸ]{2,12})[ \t]?\p{Nd}{4}(?!\p{Nd})/gu;
+export const receiptMaskCount = (text: string): number => text.match(RECEIPT_MASK)?.length ?? 0;
+
+// A heading can describe the other party's payment into this account.
+// A decimal comma inside the amount is not a clause boundary.
+export function ambiguousReceiptSide(source: string, event: UniversalBankEvent): boolean {
+  if (event.issues.includes('direction-conflict')) return true;
+  if (event.issues.includes('booked-heading-only') && receiptMaskCount(source) > 1) return true;
+  if (event.direction !== 'debit' || event.amount.spans.length !== 1) return false;
+  const { start, end } = event.amount.spans[0];
+  return paysIntoReaderAccount(source) || paysIntoReaderAccount(source.slice(0, start) + '0' + source.slice(end));
+}
+
+/**
+ * Some bank apps print a mini ledger, with no posting verb in any language
+ * Wafra knows. A signed amount alongside a masked instrument and a separate
+ * balance or structured line makes a useful direction suggestion. It says
+ * nothing about settlement. Do not feed this hint back into automatic posting.
+ */
+export function signedReceiptSide(
+  normalized: string, event: UniversalBankEvent,
+): 'debit' | 'credit' | null {
+  if (event.decision !== 'review' || event.status !== 'unknown' || event.direction !== 'unknown' ||
+    event.family !== 'unknown' || event.amount.evidence !== 'explicit' || !event.amount.value ||
+    event.amount.spans.length !== 1 || !event.issues.includes('amount-role-unresolved') ||
+    event.issues.includes('direction-conflict') || event.issues.includes('pending-not-posting') ||
+    event.instrument.evidence === 'ambiguous' || receiptMaskCount(normalized) !== 1) return null;
+
+  const { start, end } = event.amount.spans[0];
+  const token = normalized.slice(start, end);
+  // The sign may be before an ISO code outside the money span (-EUR 20),
+  // or part of the value (EUR -20, +20 EUR). A dash between fields, a
+  // range or two competing signs do not determine the side.
+  const prefix = normalized.slice(Math.max(0, start - 2), start);
+  const leading = /(?:^|[\s:|;(])([+-])$/u.exec(prefix)?.[1];
+  const internal = /([+-])(?=\d)/u.exec(token)?.[1];
+  if (!!leading === !!internal || (internal && /[+\d-]$/u.test(prefix))) return null;
+  if (!event.observations.every(({ role, field }) => field.evidence === 'explicit' &&
+    field.spans.length === 1 && field.value?.currency === event.amount.value?.currency &&
+    (role === 'balance' || (role === 'unknown' && field.spans[0].start === start &&
+      field.spans[0].end === end)))) return null;
+  const hasBalance = event.balance.evidence === 'explicit' && event.balance.spans.length === 1;
+  const hasInstrumentLine = !!event.instrument.value?.last4 && /[\n|;]/u.test(normalized);
+  if (!hasBalance && !hasInstrumentLine) return null;
+  return (leading ?? internal) === '-' ? 'debit' : 'credit';
+}
+
 /**
  * Extract reviewable facts for any explicit ISO currency without requiring a
  * registered bank. Reuse the established numerical and semantic engines; this
@@ -314,6 +363,9 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
 export function inspectUniversalBankEvent(source: string, context: UniversalParseContext = {}): UniversalBankEvent {
   if (typeof source !== 'string' || !source.trim()) return emptyEvent('empty-input');
   if (source.length > 4096) return emptyEvent('input-too-long');
+  if (hasLocalizedVerificationCode(source)) return { ...emptyEvent('authentication-not-posting'), family: 'authentication', status: 'informational', direction: 'none' };
+  const verdict = finalMovementRefusal(source);
+  if (verdict) return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
   source = withoutUnrelatedPendingTransactionStatus(source);
   // An exact Brazilian, Colombian, Mexican or Peruvian bank template owns its
   // whole message: its money, family, direction and posting decision come from

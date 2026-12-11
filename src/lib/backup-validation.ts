@@ -59,7 +59,7 @@ const account: Check = (value) => record(value) && required(value, {
 }) && optional(value, {
   last4: text, bankName: text, cardType: oneOf('credit', 'debit'), snapshotFils: integer,
   snapshotKind: oneOf('balance', 'limit', 'outstanding'), creditLimitFils: nonnegative,
-  snapshotTs: nonnegative, manualSnapshotTs: nonnegative, archived: boolean, renewedFrom: id,
+  snapshotTs: nonnegative, manualSnapshotTs: nonnegative, runningBalanceCheckedAt: positive, archived: boolean, renewedFrom: id,
 });
 const captureInstrument: Check = (value) => record(value) && required(value, {
   // A masked tail may be three digits (ADIB's "card ending with *482").
@@ -265,6 +265,10 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
       v.every((goal) => typeof goal === 'string' && /^[a-z][a-z-]{0,31}$/.test(goal)),
     bestEffortUndone: (v) => Array.isArray(v) && v.length <= 2000 && v.every(bestEffortUndoKey),
     androidCaptureSources: (v) => record(v) && required(v, { sms: boolean, notifications: boolean }),
+    paydayPlan: (v) => record(v) && Object.keys(v).length === 3 && required(v, {
+      day: (day) => integer(day) && (day as number) >= 1 && (day as number) <= 31,
+      reserveFils: nonnegative, currency: ledgerCurrency,
+    }) && record(value.ledgerMoney) && value.ledgerMoney.currency === v.currency,
     monthStartDay: (v) => integer(v) && (v as number) >= 1 && (v as number) <= 28,
     marketId: text, country: (v) => v === '' || (typeof v === 'string' && /^[A-Z]{2}$/.test(v)), language: oneOf('en', 'ar', ''), languagePreference: oneOf('system', 'en', 'ar'),
     knownBanks: arrayOf(text),

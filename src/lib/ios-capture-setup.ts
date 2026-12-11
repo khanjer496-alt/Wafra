@@ -221,14 +221,23 @@ export function resolveIosApplePayReadiness(status: Pick<WafraLiveCaptureStatus,
  * belong to an earlier attempt: only proof recorded since then counts.
  */
 export function resolveIosSelectedReadiness(source: unknown, model: Pick<IosSetupModel,
-  'readiness' | 'notificationReadiness' | 'applePayReadiness' | 'shortcutVersion'> & Partial<Pick<IosSetupModel, 'setupProofAt'>> | null | undefined,
+  'readiness' | 'notificationReadiness' | 'applePayReadiness' | 'shortcutVersion'> & Partial<Pick<IosSetupModel, 'setupProofAt' | 'captureHealth'>> | null | undefined,
 installedVersion?: number, attemptStartedAt?: number): IosSetupReadiness {
   if (source === 'apple-pay') return model?.applePayReadiness ?? 'not-added';
   if (source === 'notification') return model?.notificationReadiness ?? 'not-added';
   if (model?.shortcutVersion && installedVersion !== model.shortcutVersion) return 'not-added';
-  if (attemptStartedAt !== undefined &&
-    !(isCaptureTimestamp(model?.setupProofAt) && model.setupProofAt >= attemptStartedAt)) return 'not-added';
-  return model?.readiness ?? 'not-added';
+  return readinessForMessageAttempt(model?.readiness ?? 'not-added', model?.setupProofAt,
+    model?.captureHealth?.firstCapturedAt, attemptStartedAt);
+}
+
+function readinessForMessageAttempt(readiness: IosSetupReadiness, proofAt: number | null | undefined,
+  firstCapturedAt: number | null | undefined, attemptStartedAt?: number): IosSetupReadiness {
+  if (attemptStartedAt === undefined) return readiness;
+  if (!isCaptureTimestamp(proofAt) || proofAt < attemptStartedAt) return 'not-added';
+  // A new test cannot turn a lifetime milestone into a fresh bank text.
+  if (readiness === 'first-alert-captured' &&
+    (!isCaptureTimestamp(firstCapturedAt) || firstCapturedAt < attemptStartedAt)) return 'shortcut-proven';
+  return readiness;
 }
 
 /**
@@ -245,19 +254,25 @@ export function isIosLegacyCaptureUpgrade(
     model.captureHealth?.enabled === true;
 }
 
-/**
- * A bank-message claim needs a qualified financial capture, not merely a queue
- * receipt: manually supplied ordinary text advances the same receipt clock.
- * Neither signal alone attests that a particular automation fired.
- */
-export function iosMessageAutomationVerified(
-  progress: { futureAutomationConfirmedAt?: number },
-  model: Partial<Pick<IosSetupModel, 'lastMessageReceivedAt' | 'setupProofAt' | 'captureHealth'>>,
-): boolean {
+type MessageProgress = { futureAutomationConfirmedAt?: number; futureAttemptStartedAt?: number };
+type MessageReceipts = Partial<Pick<IosSetupModel, 'lastMessageReceivedAt' | 'setupProofAt' | 'captureHealth'>>;
+
+function messageReceiptBaseline(progress: MessageProgress, model: MessageReceipts) {
   const baseline = progress.futureAutomationConfirmedAt ?? model.setupProofAt;
-  return isCaptureTimestamp(model.captureHealth?.firstCapturedAt) &&
-    isCaptureTimestamp(baseline) && isCaptureTimestamp(model.lastMessageReceivedAt) &&
-    model.lastMessageReceivedAt > baseline;
+  return isCaptureTimestamp(baseline) ? Math.max(baseline, progress.futureAttemptStartedAt ?? 0) : null;
+}
+
+/** An ordinary text, including a manually supplied one, can advance this receipt. */
+export function iosMessageReceivedSinceSetup(progress: MessageProgress, model: MessageReceipts): boolean {
+  const since = messageReceiptBaseline(progress, model);
+  return since !== null && isCaptureTimestamp(model.lastMessageReceivedAt) && model.lastMessageReceivedAt > since;
+}
+
+/** Bank-specific language also requires a qualifying financial capture for this setup. */
+export function iosMessageAutomationVerified(progress: MessageProgress, model: MessageReceipts): boolean {
+  const since = messageReceiptBaseline(progress, model);
+  return since !== null && isCaptureTimestamp(model.captureHealth?.firstCapturedAt) &&
+    model.captureHealth.firstCapturedAt > since && iosMessageReceivedSinceSetup(progress, model);
 }
 
 // Apple owns the trigger settings. The broad space filter is independent of
@@ -314,14 +329,16 @@ const lastMessageReceipt = (status: Partial<WafraLiveCaptureStatus>): number | n
 };
 
 export function resolveIosSetupReadiness(
-  status: Pick<WafraLiveCaptureStatus, 'enabled' | 'setupProofVersion' | 'firstCapturedAt'>,
+  status: Pick<WafraLiveCaptureStatus, 'enabled' | 'setupProofVersion' | 'firstCapturedAt'> &
+    Partial<Pick<WafraLiveCaptureStatus, 'entitled' | 'setupProofAt'>>,
   requiredProofVersion = 1,
+  attemptStartedAt?: number,
 ): IosSetupReadiness {
-  if (status.enabled !== true) return 'not-added';
+  if (status.enabled !== true || status.entitled === false) return 'not-added';
   if (requiredProofVersion === 3 && status.setupProofVersion !== 3) return 'not-added';
-  if (isCaptureTimestamp(status.firstCapturedAt)) return 'first-alert-captured';
-  if (status.setupProofVersion === requiredProofVersion) return 'shortcut-proven';
-  return 'not-added';
+  const readiness = isCaptureTimestamp(status.firstCapturedAt) ? 'first-alert-captured'
+    : status.setupProofVersion === requiredProofVersion ? 'shortcut-proven' : 'not-added';
+  return readinessForMessageAttempt(readiness, status.setupProofAt, status.firstCapturedAt, attemptStartedAt);
 }
 
 /**
@@ -707,6 +724,7 @@ export function createIosCaptureSetup({
     }
   });
 
+  const accessPaused = () => model.captureHealth?.entitled === false;
   const checkShortcut = (skipProven = false): Promise<void> => joinOpening(async (generation) => {
     if (skipProven) {
       await refreshStatus();
@@ -714,6 +732,7 @@ export function createIosCaptureSetup({
       if (model.failure === 'load') return;
       if (model.readiness !== 'not-added') return;
     }
+    if (accessPaused()) return;
     if (!isSupportedIosMessageAutomationTrigger(UNFILTERED_MESSAGE_TRIGGER)) {
       publish({ failure: 'shortcut-run' });
       return;
@@ -734,7 +753,18 @@ export function createIosCaptureSetup({
     try {
       const attemptId = dependencies.createAttemptId();
       if (!isIosCaptureAttemptId(attemptId)) throw new Error('invalid_capture_attempt');
-      await native.setCaptureEnabled(true);
+      try {
+        await native.setCaptureEnabled(true);
+      } catch {
+        // A lease can expire while the owner is in Shortcuts. Re-read the
+        // native gate before suggesting a repair to a perfectly good file.
+        if (disposed || generation !== operationGeneration) return;
+        await refreshStatus();
+        if (!disposed && generation === operationGeneration && model.failure !== 'load' && !accessPaused()) {
+          publish({ failure: 'shortcut-run' });
+        }
+        return;
+      }
       if (disposed || generation !== operationGeneration) return;
       pendingShortcutCheck = { generation, attemptId };
       await dependencies.openUrl(iosLocalCaptureTestUrl(fromOnboarding, !!native.getMessageShortcutURL, attemptId,

@@ -467,6 +467,7 @@ const S = {
     en: 'The message does not name a currency Wafra knows. {currency} is your ledger’s.',
     ar: 'لا تذكر الرسالة عملة يعرفها وفرة. {currency} هي عملة دفترك.',
   },
+  possibleTxChooseAccount: { en: 'Choose account', ar: 'اختر الحساب' },
   possibleTxAdd: { en: 'Add {amount}', ar: 'أضف {amount}' },
   possibleTxChooseAmount: { en: 'Choose the amount', ar: 'اختر المبلغ' },
   possibleTxChooseDirection: { en: 'Choose money out or in', ar: 'اختر خروج المال أو دخوله' },
@@ -1800,12 +1801,17 @@ const S = {
     ar: 'التقط العمليات الجديدة',
   },
   onboardLiveBody: {
-    en: 'Bank texts or Apple Pay taps reach Wafra on this iPhone.',
-    ar: 'تصل رسائل البنك أو مدفوعات Apple Pay إلى وفرة على هذا الآيفون.',
+    en: 'Set up Shortcuts once to track new bank texts automatically.',
+    ar: 'اضبط الاختصارات مرة واحدة لتتبّع رسائل البنك الجديدة تلقائياً.',
   },
   onboardLiveAction: {
-    en: 'Set up',
-    ar: 'إعداد',
+    en: 'Set up bank texts',
+    ar: 'إعداد رسائل البنك',
+  },
+  onboardIosOtherSources: { en: 'No bank texts?', ar: 'لا تصلك رسائل من البنك؟' },
+  onboardIosOtherSourcesBody: {
+    en: 'See how to track purchases made with Apple Pay.',
+    ar: 'تعرّف على طريقة تتبّع مشترياتك عبر Apple Pay.',
   },
   // The same step on iOS 15, where automatic capture cannot be set up.
   onboardLiveUnsupportedTitle: {
@@ -1855,20 +1861,20 @@ const S = {
   },
   onboardCaptureLearnMoreTitle: { en: 'About bank messages', ar: 'حول رسائل البنك' },
   onboardCaptureLearnMorePrivacy: {
-    en: 'Wafra does not access your Messages inbox. An Apple automation you create passes new messages to Wafra, which keeps bank messages and discards the rest on this iPhone.',
-    ar: 'لا يصل وفرة إلى صندوق الرسائل. تمرّر أتمتة Apple التي تنشئها الرسائل الجديدة إلى وفرة، الذي يحتفظ برسائل البنك ويتجاهل البقية على هذا الآيفون.',
+    en: 'Shortcuts sends matching texts to Wafra for filtering on this iPhone. Wafra cannot open your inbox.',
+    ar: 'تمرّر الاختصارات الرسائل المطابقة ليفرزها وفرة على هذا الآيفون. لا يستطيع وفرة فتح صندوق رسائلك.',
   },
   onboardCaptureLearnMoreRetention: {
-    en: 'Raw Message Content and Sender expire logically after 30 days. Physical deletion happens on the next capture or queue check, so protected bytes can remain longer.',
-    ar: 'تنتهي صلاحية محتوى الرسالة الخام واسم المرسل منطقياً بعد ٣٠ يوماً. يحدث الحذف الفعلي عند تشغيل الالتقاط أو فحص الصف التالي، لذا قد تبقى البيانات المحمية مدة أطول.',
+    en: 'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted at the next capture or queue check.',
+    ar: 'قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى ٣٠ يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد ٣٠ يوماً وتُحذف عند الالتقاط أو الفحص التالي.',
   },
   onboardCaptureLearnMoreLegacy: {
     en: 'An older Wafra Capture automation may continue uploading selected alerts until you remove or retire it.',
     ar: 'قد تستمر أتمتة Wafra Capture الأقدم في رفع التنبيهات المحددة حتى تزيلها أو توقفها نهائياً.',
   },
   onboardCaptureLearnMoreLimits: {
-    en: 'Apple’s automation cannot select bank SMS IDs as senders, so it runs for every new message and Wafra filters on this iPhone. Past-alert import is separate and checks retained Messages only when you start it.',
-    ar: 'لا تستطيع أتمتة Apple تحديد معرّفات رسائل البنوك كمرسلين، لذلك تعمل لكل رسالة جديدة ويقوم وفرة بالتصفية على هذا الآيفون. استيراد التنبيهات السابقة منفصل ويفحص الرسائل المحتفظ بها فقط عندما تبدأه.',
+    en: 'The default automation passes any new message containing a space, including personal texts. Wafra filters them on this iPhone. Texts without spaces are missed. You can paste those separately.',
+    ar: 'تمرّر الأتمتة الافتراضية كل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. يفرزها وفرة على هذا الآيفون. لن تصل الرسائل الخالية من المسافات، ويمكنك لصقها يدوياً.',
   },
   onboardSmsDenied: {
     en: 'SMS access was not granted. You can continue and enable capture later.',
@@ -2497,8 +2503,8 @@ const S = {
     ar: 'هذا الإصدار لا يلتقط الرسائل. حدّث وفرة.',
   },
   iosLocalPrivacyBody: {
-    en: 'Apple does not give Wafra access to your Messages inbox. A Message automation you create in Shortcuts passes each new Message to Wafra’s protected queue on this iPhone. Apple’s Sender picker lists Contacts only and bank SMS IDs are not Contacts, so the automation runs with an empty Sender for every new message. Wafra checks Content and Sender locally, keeps only supported structured financial results, and uploads no Message data. After a durable local result, Wafra deletes the raw Message. If processing cannot finish, raw Content and Sender stay protected for up to 30 days and are removed on the next capture or queue check.',
-    ar: 'لا تمنح Apple وفرة وصولاً إلى صندوق رسائلك. تمرّر أتمتة الرسائل التي تنشئها في الاختصارات كل رسالة جديدة إلى صف وفرة المحمي على هذا الآيفون. تعرض قائمة المرسلين لدى Apple جهات الاتصال فقط ومعرّفات رسائل البنوك ليست جهات اتصال، لذلك تعمل الأتمتة بمرسل فارغ لكل رسالة جديدة. يفحص وفرة المحتوى واسم المرسل محلياً، ويحتفظ فقط بالنتائج المالية المنظمة والمدعومة، ولا يرفع بيانات الرسائل. بعد حفظ نتيجة محلية بشكل دائم، يحذف وفرة الرسالة الخام. وإذا تعذرت المعالجة، يبقى المحتوى الخام واسم المرسل محمياً لمدة تصل إلى ٣٠ يوماً ثم يُحذف عند تشغيل الالتقاط أو فحص الصف في المرة التالية.',
+    en: 'Wafra cannot open your Messages inbox. Apple’s Sender picker lists contacts, so the default automation leaves Sender empty. Shortcuts passes new messages containing a space, including personal texts, to a protected queue on this iPhone. Wafra filters them locally and uploads no Message data. Once a result is saved, the queue deletes the original. A possible transaction in Review can keep its text and sender for up to 30 days. Unprocessed messages expire after 30 days and are removed on the next capture or queue check.',
+    ar: 'لا يستطيع وفرة فتح صندوق رسائلك. تعرض قائمة المرسلين لدى Apple جهات الاتصال فقط، ومعرّفات رسائل البنوك ليست جهات اتصال. لذلك تعمل الأتمتة بمرسل فارغ لكل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. تمرّر الاختصارات الرسائل إلى قائمة محمية على هذا الآيفون. يفرزها وفرة محلياً ولا يرفع بيانات الرسائل. بعد حفظ نتيجة محلية بشكل دائم تُحذف الرسالة من القائمة. قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى ٣٠ يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد ٣٠ يوماً وتُحذف عند الالتقاط أو الفحص التالي.',
   },
   iosLocalMigrationBody: {
     en: 'If you still have the old “Wafra Capture” automation, it can continue uploading the bank messages you selected until you delete it or Wafra confirms retirement after the first local bank message.',
