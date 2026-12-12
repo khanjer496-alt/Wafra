@@ -316,6 +316,29 @@ const reload = async () => {
 
 await reload();
 
+// These buttons are mutually exclusive and the answer survives navigation.
+// Exercise both on independent ledgers before enumerating the remaining controls.
+async function chooseArtwork(target, enabled) {
+  const choice = target.getByTestId(enabled ? 'home-logo-allow' : 'home-logo-decline');
+  await choice.click();
+  await target.getByTestId('home-logo-choice').waitFor({ state: 'hidden' });
+  await target.waitForFunction(value =>
+    JSON.parse(localStorage.getItem('wafra/state/v1') || '{}').artworkConsentV1 === value, enabled);
+  await target.reload({ waitUntil: 'networkidle' });
+  await target.getByTestId('home-widget-activity').waitFor({ state: 'visible' });
+  ok(`home: ${enabled ? 'show logos' : 'keep initials'} persists without another prompt`,
+    await target.getByTestId('home-logo-choice').count() === 0);
+}
+const artworkPage = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: 'reduce' });
+try {
+  await artworkPage.route('**/*', route => route.request().url().startsWith(BASE + '/') ? route.continue() : route.abort());
+  await artworkPage.goto(BASE);
+  await chooseArtwork(artworkPage, true);
+} finally {
+  await artworkPage.close();
+}
+await chooseArtwork(page, false);
+
 /* ── 1. Press everything ──────────────────────────────────────────────── */
 
 /**
