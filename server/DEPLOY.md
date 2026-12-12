@@ -324,7 +324,10 @@ npx wrangler secret put FORMATS_SALT         # openssl rand -base64 32; keys the
 npx wrangler secret put FORMATS_ADMIN_TOKEN  # openssl rand -base64 32; bearer for /v1/admin/formats*
 ```
 
-Without `FORMATS_SALT` a fixed fallback constant is used (set it in production).
+With no `FORMATS_SALT`, authenticated format submissions return 503 before
+the worker reads the request body. Existing published formats remain readable.
+File imports work independently. The GitHub relay workflow can provision
+a salt, so use a local code-only deployment to keep submissions disabled.
 Without `FORMATS_ADMIN_TOKEN` the admin routes answer 404.
 
 Secrets survive a rollback — they belong to the Worker, not to a version.

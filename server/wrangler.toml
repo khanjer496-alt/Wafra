@@ -123,8 +123,8 @@ head_sampling_rate = 0.1
 #   npx wrangler secret put FORMATS_SALT
 #     High-entropy string (`openssl rand -base64 32`). Keys the HMAC that turns
 #     a vault id into the pseudonymous vault_hash on shared-format votes. If
-#     unset a fixed fallback constant is used, which is NOT suitable for
-#     production. Rotating it resets vote counting (old votes stop matching).
+#     unset, submissions return 503. Rotating the secret resets vote counting
+#     because old votes stop matching.
 #
 #   npx wrangler secret put FORMATS_ADMIN_TOKEN
 #     High-entropy bearer for GET /v1/admin/formats and

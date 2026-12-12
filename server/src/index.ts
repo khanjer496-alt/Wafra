@@ -150,8 +150,8 @@ export interface Env extends PushEnv {
   FEEDBACK_AGENT_ENABLED?: string;
   /**
    * Secret keying the HMAC that turns a vault id into the pseudonymous
-   * vault_hash stored with shared-format votes. Production must set it; a fixed
-   * domain-separated constant is used when absent.
+   * vault_hash stored with shared-format votes. Submissions are disabled
+   * until the operator configures it.
    */
   FORMATS_SALT?: string;
   /**
@@ -3281,6 +3281,7 @@ export default {
     if (req.method === 'POST' && url.pathname === '/v1/formats/submit') {
       const device = await authenticate(req, env, 'sync');
       if (!device) return json({ error: 'unauthorized' }, 401);
+      if (!env.FORMATS_SALT?.trim()) return json({ error: 'formats_unavailable' }, 503);
       const incoming = await readBody(req, MAX_FORMAT_SUBMIT_BYTES);
       if (incoming.tooLarge) return json({ error: 'too_large' }, 413);
       const body = ((): unknown => {
