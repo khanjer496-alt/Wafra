@@ -63,6 +63,13 @@ jobs:
             ios:
               - 'app.json'
               - 'app.config.js'
+              - 'modules/wafra-ios-scene/**'
+              - 'modules/wafra-ios-pods/**'
+              - 'scripts/patch-react-native-screens.cjs'
+              - 'scripts/test/repair/ios-router-subtitle.test.cjs'
+              - 'scripts/test/repair/ios-pod-targets.test.cjs'
+              - 'scripts/test/ios-scene-launch.sh'
+              - 'scripts/test/repair/ios-scene.test.cjs'
               - 'scripts/test/ios-history-paging.*'
               - 'package.json'
               - 'package-lock.json'
@@ -267,28 +274,18 @@ jobs:
     if: needs.native-paths.outputs.ios == 'true' || github.event_name == 'workflow_dispatch'
     # Stable current Apple toolchain. Host protocol checks explicitly model
     # unavailable iPhone protection metadata; the app build stays unmodified.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select stable Xcode 26.2 or newer
+      - name: Check the Xcode 27 runner and iOS simulator SDK
         run: |
           set -euo pipefail
-          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
-          test -n "$BEST"
-          sudo xcode-select -s "$BEST/Contents/Developer"
-          # Capture the whole output before slicing it. Piping xcodebuild into
-          # `head -1` closed the pipe while it was still writing, and it aborted
-          # with NSFileHandleOperationException (exit 134) before any test ran.
-          XCODE_VERSION_OUTPUT=$(xcodebuild -version)
-          VER=$(printf '%s\n' "$XCODE_VERSION_OUTPUT" | head -1 | awk '{print $2}')
-          MAJOR=${VER%%.*}
-          MINOR=$(printf '%s' "$VER" | cut -d. -f2)
-          if [ "$MAJOR" -lt 26 ] || { [ "$MAJOR" -eq 26 ] && [ "$MINOR" -lt 2 ]; }; then
-            echo "::error::Expo SDK 55 requires Xcode 26.2+; selected $VER"
-            exit 1
-          fi
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          echo "iOS simulator SDK $sdk"
+          test "${sdk%%.*}" -ge 27
 
       - name: Verify the production store fails closed without real protection
         run: |
@@ -332,6 +329,8 @@ jobs:
           bash scripts/test/native-background-alert-parser.sh
 
       - name: Generate the native iOS project
+        env:
+          EAS_BUILD_PROFILE: production
         run: npx expo prebuild --platform ios --no-install
 
       # Build 193's TestFlight icon was a filled wedge with a stray line: its
@@ -353,10 +352,21 @@ jobs:
         run: npx pod-install
 
       - name: Verify host storage contracts and built iOS App Intent metadata
+        env:
+          WAFRA_IOS_LAUNCH_PROOF: ${{ runner.temp }}/ios-scene-launch
         run: |
           bash scripts/test/native-history-store.sh
           bash scripts/test/native-live-capture-store.sh
           bash scripts/test/ios-history-paging.sh
+
+      - name: Retain the fresh iPhone launch for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-scene-launch-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-scene-launch
+          if-no-files-found: warn
+          retention-days: 3
 
   # The browser suites catch what unit tests structurally cannot: a route that
   # resolves to nothing, a screen that renders blank, a total that disagrees

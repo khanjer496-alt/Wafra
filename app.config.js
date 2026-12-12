@@ -44,6 +44,9 @@ module.exports = ({ config }) => {
   // version once before the build and again inside it, with different env; an
   // env-dependent option made those differ and failed the archive. The plugin
   // reads the env itself when prebuild applies it.
+  for (const plugin of ['./modules/wafra-ios-scene/plugin', './modules/wafra-ios-pods/plugin']) {
+    if (!nativePlugins.some(item => (Array.isArray(item) ? item[0] : item) === plugin)) nativePlugins.push(plugin);
+  }
   nativePlugins.push(releaseMetadataPlugin);
   return { ...withNativePerformance, plugins: nativePlugins, ios: { ...withNativePerformance.ios, buildNumber } };
 };

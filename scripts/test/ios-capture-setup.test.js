@@ -649,9 +649,9 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
         /(?:static let title\s*=|@Parameter\(title:)\s*WafraLiveCaptureResources\.localized\(/g,
       )?.length || 0,
     ], [8, 10, 0]);
-    eq('Apple-extracted title and parameter resources use the required main bundle', [
-      generatedIntent.match(/bundle:\s*\.main/g)?.length || 0,
-      generatedIntent.match(/bundle:\s*\.atURL/g)?.length || 0,
+    eq('all live metadata uses the WafraIntents table and the implicit main bundle', [
+      generatedIntent.match(/LocalizedStringResource\(\s*"live\.[^"]+",\s*table:\s*"WafraIntents"\s*\)/g)?.length || 0,
+      generatedIntent.match(/\bbundle\s*:/g)?.length || 0,
     ], [18, 0]);
     ok('every intent title, parameter, and source-free error uses the closed localization keys',
       expectedLocalizationKeys.filter((key) => !/^live\.(?:notice|alert|apple_pay\.alert)\./.test(key))
