@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { MerchantSpendingLink } from '@/components/merchant-spending-link';
+import { RefundComparison } from '@/components/refund-comparison';
 import { accountDisplayName, isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome, cachedTransferReconciliationForState } from '@/lib/ledger';
 import { canMarkOwnTransfer, isTransferCandidate, transferAnswerLapsed, transferAwaitsAnswer, transferOwnership, type TransferAssessment } from '@/lib/transfer-reconciliation';
 import { currentAnswer, ownCandidates, transferFingerprintsOf, type TransferAnswer } from '@/lib/transfer-answer';
@@ -37,7 +38,7 @@ import { useStore } from '@/lib/store';
 import { overrideAppliesTo } from '@/lib/uncategorised';
 import { entryDetailCopy } from '@/lib/reference-copy';
 import { transactionSource } from '@/lib/transaction-source';
-import { maskLedgerIdentifiers, transactionPresentation, transactionPresentationWords } from '@/lib/transaction-presentation';
+import { cardRepaymentLabel, maskLedgerIdentifiers, transactionPresentation, transactionPresentationWords } from '@/lib/transaction-presentation';
 import { billAliasAppliesTo } from '@/lib/bill-alias';
 import type { CategoryId, Transaction, TransactionType } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
@@ -250,6 +251,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
     return found ? accountDisplayName(found) : activityWords.accountUnknown;
   };
   const account = state.accounts.find((a) => a.id === transaction.accountId);
+  const repaymentRoute = presentation.repayment
+    ? cardRepaymentLabel(transaction, state.accounts, language, shortDateWithYear) : null;
   const income = transaction.type === 'income';
   const categories = income ? incomeCategories : expenseCategories;
 
@@ -537,6 +540,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
       {!editing && presentation.explanation ? <View testID="entry-purpose-explainer"
         style={[styles.transferMeaning, { borderColor: band.rule, backgroundColor: band.card }]}>
         <ThemedText type="smallBold">{presentation.note}</ThemedText>
+        {repaymentRoute && <ThemedText type="small" testID="entry-payment-route">{repaymentRoute}</ThemedText>}
         <ThemedText type="small" themeColor="textSecondary">{presentation.explanation}</ThemedText>
       </View> : null}
 
@@ -632,6 +636,9 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           <ThemedText type="small" style={{ color: band.tint }}>{answerWords.clear}</ThemedText>
         </Pressable> : null}
       </View>}
+      {!editing && !transferReview && !confirmedTransfer && !isMoneyMovementOnly(transaction) && account &&
+        <RefundComparison key={transaction.id} transaction={transaction} transactions={state.transactions}
+          account={account} language={language} palette={band} onEdit={() => setEditing(true)} />}
       {!editing && showMerchantLink && !presentation.purposeUnclear && !confirmedTransfer && !pendingTransfer && !isMoneyMovementOnly(transaction) && transaction.title.trim() &&
         <MerchantSpendingLink merchant={transaction.title} displayName={presentation.title} type={transaction.type} onClose={onClose} />}
       {isUnassignedIncome(transaction) && <ThemedText type="small" themeColor="textSecondary" testID="income-account-review">

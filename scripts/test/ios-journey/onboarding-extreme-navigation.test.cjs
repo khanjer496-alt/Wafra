@@ -9,6 +9,7 @@ const load = require('../repair/load-typescript.cjs');
 const root = process.env.WAFRA_REPO_ROOT || path.resolve(__dirname, '../../..');
 const clone = value => JSON.parse(JSON.stringify(value));
 const turn = () => new Promise(resolve => setImmediate(resolve));
+class BackupPickerSizeError extends Error {}
 const walk = node => !node || typeof node !== 'object' ? [] : Array.isArray(node)
   ? node.flatMap(walk) : [node, ...walk(node.props?.children)];
 const text = node => Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object'
@@ -121,7 +122,8 @@ async function gate(options = {}) {
     deleteBudget(category) { ledger = { ...ledger, budgets: ledger.budgets.filter(b => b.category !== category) }; record('deleteBudget', category); },
     setLedgerMoney(currency) { ledger = { ...ledger, ledgerMoney: { schemaVersion: 2, currency, exponent: 2 } }; record('setLedgerMoney', currency); return true; },
     setCountry(value) { ledger = { ...ledger, country: value }; record('setCountry', value); return true; },
-    restoreBackup: () => false,
+    getStateSnapshot: () => ledger,
+    getStateGeneration: () => input.generation ?? 0,
     setDailySummary(value) { ledger = { ...ledger, dailySummary: value }; record('dailySummary', value); },
     async setCaptureOptOut(value) {
       await call('setCaptureOptOut', value);
@@ -177,6 +179,7 @@ async function gate(options = {}) {
     '@/hooks/use-keyboard-height': { useKeyboardHeight: () => 0 },
     '@/hooks/use-reduced-motion': { useMotionPreference: () => ({ ready: options.motionReady ?? true, reducedMotion: options.reducedMotion ?? true }) },
     '@/components/storage-recovery': { StorageRecovery: 'StorageRecovery' },
+    '@/components/lock-gate': { usePrivacyGateCleared: () => input.privacyCleared !== false },
     '@/components/themed-text': { ThemedText: 'Text' }, '@/components/ui/bottom-sheet': { BottomSheet: 'BottomSheet' },
     // The welcome country control reads the app palette for its sheet rows; the
     // overlay itself stays night-themed, so nothing here depends on the values.
@@ -198,7 +201,7 @@ async function gate(options = {}) {
     '@/lib/background-relay': { disableRelayBackgroundSync: () => call('disableRelayBackgroundSync') },
     '@/lib/relay': { getRelayConfigStrict: () => call('getRelayConfigStrict', undefined, null), unpairDevice: value => call('unpairDevice', value) },
     '@/lib/shortcut-cleanup': { openShortcutsApp: () => call('openShortcutsApp') },
-    '@/lib/store': { useStore: () => store },
+    '@/lib/store': { useStore: () => store, parseBackupForRestore: services.parseBackupForRestore },
     '../../modules/notification-reader': { __esModule: true, default: {
       setCaptureEnabled: (_enabled, _expiresAt) => call('notificationSetCaptureEnabled', undefined, true),
     } },
@@ -221,16 +224,20 @@ async function gate(options = {}) {
     load(path.join(root, 'src/components/onboarding/statement-scene.tsx'), dependencies);
   dependencies['@/components/onboarding/setup-intro-step'] =
     load(path.join(root, 'src/components/onboarding/setup-intro-step.tsx'), dependencies);
-  // Redesign additions: the Welcome restore picker and the native capture
-  // status are boundaries (neither is touched by these journeys); the
-  // checklist, ready summary, SMS explainer and their copy run from source.
-  dependencies['expo-document-picker'] = { getDocumentAsync: () => call('pickBackup', undefined, { canceled: true, assets: [] }) };
-  dependencies['@/lib/share-text'] = { readBackupPickerCopy: () => call('readBackup', undefined, '') };
+  // The shared sheet owns passwords, confirmation and persistence. Here we
+  // exercise only the gate's handoff and resumption after a durable restore.
+  dependencies['expo-document-picker'] = { getDocumentAsync: value => call('pickBackup', value, { canceled: true, assets: [] }) };
+  dependencies['@/lib/share-text'] = { BackupPickerSizeError,
+    readBackupPickerCopy: (uri, file, limit) => call('readBackup', { uri, file, limit }, '') };
+  dependencies['@/lib/backup-file'] = { BACKUP_FILE_LIMIT: 32 * 1024 * 1024,
+    readBackupFile: (content, parse) => services.readBackupFile?.(content, parse) ?? null };
+  dependencies['@/components/backup-sheet'] = { BackupSheet: 'BackupSheet' };
   dependencies['@/lib/capture'] = { getIosCaptureNativeModule: () => null };
   // Only reached with a native module, which these journeys never have.
   dependencies['@/lib/ios-capture-setup'] = { resolveIosSetupReadiness: () => 'not-added' };
   dependencies['@/lib/subscriptions'] = { detectSubscriptions: () => [] };
   dependencies['@/lib/ledger'] = { liveAccountIds: () => new Set(), internalTransferIdsForState: () => new Set(),
+    accountDisplayName: require('../build/ledger.js').accountDisplayName,
     isSpending: transaction => transaction.type === 'expense' };
   dependencies['@/lib/splits'] = load(path.join(root, 'src/lib/splits.ts'), {});
   dependencies['@/lib/onboarding-ready'] = load(path.join(root, 'src/lib/onboarding-ready.ts'), dependencies);
@@ -503,7 +510,7 @@ test('when Shortcuts setup finishes onboarding, the result, pattern and paywall 
   assert.ok(h.nodes().some(node => node.type === 'Navigator' && !node.props?.accessibilityElementsHidden));
   assert.ok(!h.text().includes(h.eWords.paywallTitle));
   assert.equal(calls(h, 'onboarded').length, 0, 'setup already completed onboarding durably');
-  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1']]);
+  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
 });
 
 for (const pathname of ['/ios-setup', '/import-sms', '/ios-paging-beta', '/ios-notification-setup', '/ios-apple-pay-setup']) {
@@ -575,7 +582,7 @@ test('rapid alternating capture/manual taps cannot race the durable opt-in', asy
   assert.deepEqual(calls(h, 'setCaptureOptOut').map(v => v[1]), [false]);
   assert.equal(h.control('back').disabled, true); assert.deepEqual(h.routes, []);
   write.resolve(); await h.flush();
-  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1']]);
+  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
   assert.equal(h.state.captureOptOut, false); assert.equal(h.state.onboarded, false);
 });
 
@@ -667,7 +674,7 @@ test('Allow notifications asks once, sets the daily summary it allows, and its s
   assert.equal(calls(h, 'setCaptureOptOut').length, 0); assert.deepEqual(h.routes, []);
   await h.advance(350);
   await h.press('onboardLiveAction');
-  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1']]);
+  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
 });
 
 test('Not now on reminders asks nothing and turns the daily summary off', async () => {
@@ -759,10 +766,181 @@ test('the first payment that arrived by itself shows with the watched limit it m
   at(h, 'working');
   assert.ok(h.byTestID('onboarding-first-payment'));
   assert.ok(h.byTestID('onboarding-first-payment-watch'));
+  assert.match(h.text(), /Cafe/);
+  assert.doesNotMatch(h.text(), /Saved to/);
+  await h.update({ accounts: [{ id: 'a', name: 'Everyday', last4: '4821' }] });
+  assert.match(h.text(), /Saved to Everyday ·4821/);
+  await h.update({ accounts: [{ id: 'a', name: 'Closed', archived: true }] });
+  assert.doesNotMatch(h.text(), /Saved to/);
   const statementOnly = await gate({ profile: profile('capture'), params: { onboarding: 'complete' },
     ledger: { transactions: [{ ...cafe, captureSource: 'pdf' }] } });
   at(statementOnly, 'waiting');
   assert.equal(statementOnly.byTestID('onboarding-first-payment'), undefined, 'an imported row did not arrive by itself');
+});
+
+const reviewTray = (channel, expiresAt = 1_800_000_600_000) => ({ pending: [{
+  id: 'held', channel, observedAt: 1_800_000_001_000, expiresAt, kind: 'universal',
+  possible: { body: 'private message', sender: 'private sender' },
+}] });
+
+test('Welcome sends a bounded picker copy to the shared sheet and keeps the gate up until restore completes', async () => {
+  const file = { kind: 'locked', ciphertext: 'synthetic-test-only' };
+  const parse = () => null;
+  const h = await gate({ services: {
+    pickBackup: () => ({ canceled: false, assets: [{ uri: 'file:///test', file: { size: 100 } }] }),
+    readBackup: () => 'sample',
+    parseBackupForRestore: parse,
+    readBackupFile: (content, validate) => {
+      assert.equal(content, 'sample'); assert.equal(validate, parse); return file;
+    },
+  } });
+  const sheet = () => h.nodes().find(node => node.type === 'BackupSheet');
+  const pick = h.byTestID('onboarding-restore-backup').props.onPress;
+  pick(); pick(); await h.flush();
+  assert.equal(calls(h, 'pickBackup').length, 1);
+  assert.equal(calls(h, 'pickBackup')[0][1].base64, false);
+  assert.deepEqual(calls(h, 'readBackup')[0][1], { uri: 'file:///test', file: { size: 100 }, limit: 32 * 1024 * 1024 });
+  assert.equal(sheet().props.request.file, file);
+  assert.equal(sheet().props.request.generation, 0);
+  assert.equal(h.state.onboarded, false);
+  assert.equal(h.text().includes(file.ciphertext), false);
+  await h.update({ onboarded: true });
+  assert.ok(sheet(), 'stay visible until durable write settles');
+  assert.equal(h.nodes().some(node => node.type === 'Navigator'), false);
+  sheet().props.onRestored(); sheet().props.onClose(); await h.flush();
+  assert.equal(sheet(), undefined);
+  assert.ok(h.nodes().some(node => node.type === 'Navigator'));
+  assert.deepEqual(h.routes, []);
+});
+
+test('Welcome distinguishes invalid, unreadable and oversized backups and discards a stale picker result', async () => {
+  const h = await gate({ services: {
+    pickBackup: () => ({ canceled: false, assets: [{ uri: 'file:///test' }] }),
+    readBackup: () => 'invalid',
+  } });
+  await h.tap('onboarding-restore-backup');
+  assert.ok(h.text().includes(h.t('notAWafraBackup')));
+  h.services.readBackup = () => { throw new Error('unavailable'); };
+  await h.tap('onboarding-restore-backup');
+  assert.match(h.text(), /Couldn’t read that file/);
+  h.services.readBackup = () => { throw new BackupPickerSizeError(); };
+  await h.tap('onboarding-restore-backup');
+  assert.match(h.text(), /32 MB/);
+  h.services.readBackup = () => { h.input.generation = 1; return 'late'; };
+  h.services.readBackupFile = () => ({ kind: 'preview' });
+  await h.tap('onboarding-restore-backup');
+  assert.equal(h.nodes().some(node => node.type === 'BackupSheet'), false);
+  assert.equal(h.state.onboarded, false);
+  assert.deepEqual(h.routes, []);
+});
+
+test('App Lock during a file read discards the late copy without parsing or reopening it', async () => {
+  const read = deferred();
+  let parses = 0;
+  const h = await gate({ ledger: { appLock: true }, services: {
+    pickBackup: () => ({ canceled: false, assets: [{ uri: 'file:///test' }] }),
+    readBackup: () => read.promise,
+    readBackupFile: () => { parses++; return { kind: 'preview' }; },
+  } });
+  await h.tap('onboarding-restore-backup');
+  assert.equal(calls(h, 'readBackup').length, 1);
+  h.input.privacyCleared = false;
+  h.render();
+  h.input.privacyCleared = true;
+  h.render();
+  read.resolve('late'); await h.flush();
+  h.input.privacyCleared = false;
+  h.render();
+  await h.tap('onboarding-restore-backup');
+  assert.equal(calls(h, 'pickBackup').length, 1);
+  h.input.privacyCleared = true;
+  await h.flush();
+  assert.equal(parses, 0);
+  assert.equal(h.nodes().some(node => node.type === 'BackupSheet'), false);
+  assert.equal(h.state.onboarded, false);
+});
+
+for (const language of ['en', 'ar']) {
+  test(`a real pending alert updates a waiting iPhone and opens Review without recording or finishing twice · ${language}`, async () => {
+    const h = await gate({ language, profile: profile('capture', null) });
+    await h.press('onboardLiveAction');
+    await h.update({ onboarded: true });
+    await h.route('/');
+    at(h, 'waiting');
+    const tray = reviewTray('shortcut');
+    await h.update({ reviewTray: tray });
+    assert.equal(h.text().includes(h.eWords.waitingTitle), false);
+    assert.ok(h.text().includes(language === 'ar' ? 'وصل تنبيه للمراجعة' : 'An alert is ready to review'));
+    assert.doesNotMatch(h.text(), /private message|private sender/);
+    assert.equal(h.byTestID('onboarding-first-payment'), undefined);
+    assert.ok(h.byTestID('onboarding-complete-continue'));
+    const review = h.byTestID('onboarding-open-review').props.onPress;
+    review(); review(); await h.flush();
+    assert.deepEqual(h.routes.slice(1), [['push', '/review-alerts']]);
+    assert.equal(calls(h, 'onboarded').length, 0);
+    assert.ok(h.nodes().some(node => node.type === 'Navigator'));
+    assert.deepEqual(h.state.transactions, []);
+    assert.deepEqual(h.state.reviewTray, tray);
+    assert.doesNotMatch(JSON.stringify(h.events), /private message|private sender/);
+  });
+}
+
+test('pending Android alerts exit only after durable completion and survive a failed save', async () => {
+  const write = deferred();
+  const h = await gate({ platform: 'android', profile: profile('complete'), services: { ensureDurable: () => write.promise },
+    ledger: { historyImport: { status: 'running' }, reviewTray: reviewTray('inbox') } });
+  await h.tap('onboarding-open-review');
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.durable.onboarded, false);
+  write.reject(new Error('save failed')); await h.flush();
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.byTestID('onboarding-open-review'), undefined);
+  assert.ok(h.text().includes(h.t('onboardFinishSaveFailedTitle')));
+  delete h.services.ensureDurable;
+  await h.tap('onboarding-finish-retry');
+  assert.equal(h.durable.onboarded, true);
+  assert.deepEqual(h.routes, [['push', '/review-alerts']]);
+  assert.deepEqual(h.durable.transactions, []);
+  assert.deepEqual(h.durable.reviewTray, reviewTray('inbox'));
+});
+
+test('pending results ignore imports, expiry, dismissals and opt-out, and never route on arrival', async () => {
+  const h = await gate({ profile: profile('capture'), params: { onboarding: 'complete' } });
+  for (const tray of [reviewTray('paste'), reviewTray('email'), reviewTray('pdf'), reviewTray('shortcut', 1)]) {
+    await h.update({ reviewTray: tray });
+    at(h, 'waiting');
+    assert.equal(h.byTestID('onboarding-open-review'), undefined);
+  }
+  for (const channel of ['push', 'delivery']) {
+    await h.update({ reviewTray: reviewTray(channel) });
+    assert.ok(h.byTestID('onboarding-open-review'));
+  }
+  const oldReview = h.byTestID('onboarding-open-review').props.onPress;
+  await h.update({ reviewTray: { pending: [] } });
+  oldReview(); await h.flush();
+  at(h, 'waiting');
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.state.onboarded, false);
+  await h.update({ reviewTray: reviewTray('push'), captureOptOut: true });
+  assert.equal(h.byTestID('onboarding-open-review'), undefined);
+  oldReview(); await h.flush();
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.state.onboarded, false);
+});
+
+test('a saved payment stays visible next to a pending alert, which can also be reviewed later', async () => {
+  const h = await gate({ profile: profile('capture'), params: { onboarding: 'complete' },
+    ledger: { reviewTray: reviewTray('shortcut'), accounts: [{ id: 'a', name: 'Everyday ·4821', last4: '4821' }],
+      transactions: [{ id: 't1', accountId: 'a', title: 'Cafe', source: 'sms', type: 'expense', category: 'dining',
+        date: '2026-09-20', amountFils: 2400 }] } });
+  at(h, 'working');
+  assert.match(h.text(), /Saved to Everyday ·4821/);
+  assert.doesNotMatch(h.text(), /4821 ·4821/);
+  assert.ok(h.byTestID('onboarding-open-review'));
+  assert.ok(h.byTestID('onboarding-first-payment'));
+  await h.press('continue'); at(h, 'pattern');
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.state.transactions.length, 1);
 });
 
 test('ordinary profile save failure cannot be turned into a successful final completion', async () => {

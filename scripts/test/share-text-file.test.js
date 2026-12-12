@@ -527,7 +527,12 @@ async function main() {
     let generation = 1, snapshot = { hydrated: true, transactions: [{ id: 'current', date: '2026-11-07' }], accounts: [],
       ledgerMoney: { currency: 'AED', exponent: 2 }, language: 'en' };
     const shares = []; let csvRows, pdfRows, pdfOptions, printed = 0;
+    const backupAccess = { current: true };
+    let backupError;
     const env = { getStateSnapshot: () => snapshot, getStateGeneration: () => generation,
+      backupAccess, BACKUP_FILE_LIMIT: 32 * 1024 * 1024,
+      setRestoreError: error => { backupError = error; }, setRestored: () => {},
+      copy: { backupPlainTooLarge: 'too large', backupPlainFailed: 'export failed' },
       state: { transactions: [{ id: 'stale' }] }, buildLedgerCsv: rows => { csvRows = rows; return 'csv'; },
       exportBackup: () => JSON.stringify(snapshot), shareTextFile: async (...args) => { shares.push(args); },
       liveAccountIds: () => new Set(), internalTransferIdsForState: () => new Set(), isSpending: () => true,
@@ -542,6 +547,11 @@ async function main() {
     csv(); backup(); await pdf('all');
     ok('CSV and PDF use the current authoritative snapshot rather than a stale render', csvRows === snapshot.transactions && pdfRows === snapshot.transactions);
     ok('all public file exports retain a generation check until sharing', shares.length === 2 && shares.every(args => args[2].shouldContinue()) && pdfOptions.shouldContinue());
+    backupAccess.current = false; backup();
+    ok('relocking prevents plain JSON export and cancels a pending plain share', shares.length === 2 && !shares[1][2].shouldContinue());
+    backupAccess.current = true;
+    handler('backupJson', { ...env, BACKUP_FILE_LIMIT: 12, exportBackup: () => 'مرحبا بك' })();
+    ok('plain JSON refuses files beyond the restore limit measured in UTF-8 bytes', shares.length === 2 && backupError === 'too large');
     generation++;
     ok('a restore or erase invalidates every pending public file export', shares.every(args => !args[2].shouldContinue()) && !pdfOptions.shouldContinue());
     snapshot = { ...snapshot, hydrated: false }; const previousPrints = printed;

@@ -974,11 +974,14 @@ function ktSources(dir) {
   ok('the installed Shortcut uses Message input and a separate no-input setup proof',
     /accepts only Messages/.test(shortcutSpec) &&
       /run with no input invokes the native setup-proof action/.test(shortcutSpec));
-  ok('iOS setup discloses the unfiltered trigger, queue retention and raw Message deletion',
-    /runs with an empty Sender for every new message/.test(copy) &&
+  ok('iOS setup explains the space trigger, personal texts, queue deletion and Review retention',
+    /default automation leaves Sender empty/.test(copy) &&
+      /passes new messages containing a space, including personal texts/.test(copy) &&
       !/Apple requires a bank sender you select|alerts only from bank senders you select/.test(copy) &&
       /protected queue on this iPhone/.test(copy) &&
-      /After a durable local result, Wafra deletes the raw Message/.test(copy) &&
+      /Once a result is saved, the queue deletes the original/.test(copy) &&
+      /Review can keep its text and sender for up to 30 days/.test(copy) &&
+      /Unprocessed messages expire after 30 days and are removed on the next capture or queue check/.test(copy) &&
       /uploads no Message data/.test(copy));
   ok('local setup has no relay proof, test-limit, or captured-merchant state',
     !/(?:captured \|\| captureOn|iosTestLimit|refresh-proof|relay)/.test(
@@ -1011,8 +1014,10 @@ function ktSources(dir) {
       /iosLocalAutomationAdded:[\s\S]{0,80}ar: 'فعّلتها'/.test(copy) &&
       /جهات الاتصال فقط/.test(copy) &&
       /معرّفات رسائل البنوك ليست جهات اتصال/.test(copy) &&
-      /صف وفرة المحمي/.test(copy) &&
-      /يحذف وفرة الرسالة الخام/.test(copy));
+      /تحتوي على مسافة، بما فيها الرسائل الشخصية/.test(copy) &&
+      /قائمة محمية على هذا الآيفون/.test(copy) &&
+      /بعد حفظ نتيجة محلية بشكل دائم تُحذف الرسالة من القائمة/.test(copy) &&
+      /في المراجعة حتى ٣٠ يوماً/.test(copy));
   ok('the next production build rejects every exact retired Capture Shortcut snapshot',
     /03d2ab22a33f4fef9d503142575a70fb/.test(releaseCheck) &&
     /85bd1e080e5849b591049eccffb9a3a1/.test(releaseCheck) &&

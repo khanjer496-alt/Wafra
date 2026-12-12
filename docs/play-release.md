@@ -180,8 +180,19 @@ these three facts.
       the Play Store bundle** enabled. That run also checks the compiled
       bundle and APK: it fails if the Founder Pro unlock, automatic tester Pro
       or the SMS corpus exporter is compiled in (`scripts/android-build-flags.cjs`).
+- **Optional Google Play internal testing** requires a separate manual
+  submission choice. Select `bundle` and `submit_internal` on the reviewed
+  release branch after push CI passes for its exact commit. Turn off the
+  founder unlock, tester Pro, diagnostics, shared format library and corpus
+  export. The job checks for an existing Expo-managed Google service account
+  before compiling. It never creates credentials or changes console access.
+  After signing, the runner verifies the Android package, version code and
+  digest against the sealed artifact, then submits that AAB through EAS.
+  Check the internal track in Google Play Console. If EAS reports an
+  uncertain result, check its submission history before dispatching a new
+  build. A public release requires a separate Play Console rollout.
 - [x] **Artifacts are sealed.** The repository is public, so the workflow
-      never uploads a plaintext APK or AAB. It uploads one artifact,
+      never publishes a plaintext APK or AAB as a GitHub artifact. It uploads one artifact,
       `wafra-android-sealed-<run number>`, kept **1 day**:
       - `wafra-aab.enc` and `wafra-apk.enc` (or `wafra-sms-corpus-apk.enc`),
         encrypted to `.github/android-artifact-recipient.pem`;

@@ -17,6 +17,8 @@ import {
   View,
 } from 'react-native';
 
+import { BackupSheet, type BackupRequest } from '@/components/backup-sheet';
+import { usePrivacyGateCleared } from '@/components/lock-gate';
 import { StorageRecovery } from '@/components/storage-recovery';
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -73,9 +75,10 @@ import { dispatchIosMessageSetup, loadIosMessageSetupProgress } from '@/lib/ios-
 import { getIosCaptureNativeModule } from '@/lib/capture';
 import { iosCaptureChecklist, type IosChecklistEvidence } from '@/lib/ios-capture-checklist';
 import { resolveIosSetupReadiness } from '@/lib/ios-capture-setup';
-import { iosSupportsLiveCapture } from '@/lib/ios-setup-availability';
+import { iosSupportsApplePayAutomation, iosSupportsLiveCapture } from '@/lib/ios-setup-availability';
 import { iosShortcutSetupCopy } from '@/lib/ios-shortcut-setup-copy';
-import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
+import type { ReviewEntry } from '@/lib/alert-review-tray';
+import { accountDisplayName, internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { ledgerCurrencyForCountry } from '@/lib/country-currency';
 import { onboardingCopy } from '@/lib/onboarding-copy';
@@ -102,7 +105,9 @@ import { onboardingReadySummary } from '@/lib/onboarding-ready';
 import { buildPattern, patternInputFromState, type PatternInput } from '@/lib/pattern';
 import { currentMonthPeriod, inPeriod } from '@/lib/period';
 import { hasNonTrialAccess, proUsableOnThisDevice, trialDaysLeft } from '@/lib/purchases';
-import { readBackupPickerCopy } from '@/lib/share-text';
+import { BACKUP_FILE_LIMIT, readBackupFile } from '@/lib/backup-file';
+import { settingsCopy } from '@/lib/settings-copy';
+import { BackupPickerSizeError, readBackupPickerCopy } from '@/lib/share-text';
 import { detectSubscriptions } from '@/lib/subscriptions';
 import { disableRelayBackgroundSync } from '@/lib/background-relay';
 import {
@@ -116,7 +121,7 @@ import { normalizeOnboardingCountry, ONBOARDING_REGION_ELSEWHERE } from '@/lib/o
 import { bankNotificationAdmissionExpiresAt } from '@/lib/trusted-bank-notification-packages';
 import { getRelayConfigStrict, isLegacyShortcutCaptureActive, unpairDevice } from '@/lib/relay';
 import { openShortcutsApp } from '@/lib/shortcut-cleanup';
-import { useStore } from '@/lib/store';
+import { parseBackupForRestore, useStore } from '@/lib/store';
 import {
   sanitizeGoalIds,
   type CategoryId,
@@ -134,7 +139,7 @@ import NotificationReader from '../../modules/notification-reader';
  */
 type Step = OnboardingEStep;
 /** Routes the gate may hand to expo-router once onboarding commits. */
-type OnboardingExit = '/pro' | '/statement-import';
+type OnboardingExit = '/pro' | '/statement-import' | '/review-alerts';
 const STEP_TRANSITION_MS = 350;
 type CompletionOutcome = 'automatic' | 'manual' | 'denied' | 'failed';
 type ShortcutCleanupState = 'revoked' | 'uncertain' | null;
@@ -144,6 +149,13 @@ const isDevelopmentBuild = () => typeof __DEV__ !== 'undefined' && __DEV__ === t
 const isWebPlatform = () => Platform.OS === 'web';
 const isPublicWebSurface = () =>
   isWebPlatform() && process.env.EXPO_PUBLIC_WAFRA_E2E_DEMO !== '1';
+
+/** Match Review's expiry rule. Pasted examples, emails and statements cannot prove alert capture. */
+function hasCapturedReview(pending: readonly ReviewEntry[] | undefined): boolean {
+  const now = Date.now();
+  return pending?.some(({ channel, expiresAt }) => expiresAt > now &&
+    (channel === 'shortcut' || channel === 'push' || channel === 'delivery' || channel === 'inbox')) ?? false;
+}
 
 /** The device Region, as a country guess the Name step can show. */
 function deviceCountry(): string | null {
@@ -190,7 +202,8 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     setCaptureOptOut,
     setAndroidCaptureSources,
     setDailySummary,
-    restoreBackup,
+    getStateGeneration,
+    getStateSnapshot,
   } = useStore();
   const [step, setStep] = useState<Step>('welcome');
   const [nameDraft, setNameDraft] = useState('');
@@ -219,10 +232,9 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const [finishSaveFailed, setFinishSaveFailed] = useState(false);
   const requestedFirstEntry = useRef(false);
   const requestedDestination = useRef<OnboardingExit | undefined>(undefined);
-  /** A picked backup's text, waiting for the replace-everything confirmation. */
-  const [pendingRestore, setPendingRestore] = useState<string | null>(null);
-  /** Why the Welcome restore stopped: the file could not be read, or it was not a backup. */
-  const [restoreFailed, setRestoreFailed] = useState<'read' | 'invalid' | null>(null);
+  /** Keep the preview mounted until the store confirms the replacement is durable. */
+  const [pendingRestore, setPendingRestore] = useState<BackupRequest | null>(null);
+  const [restoreFailed, setRestoreFailed] = useState<'read' | 'invalid' | 'size' | null>(null);
   /** iPhone: recorded evidence behind the four-row capture checklist. */
   const [checklistEvidence, setChecklistEvidence] = useState<IosChecklistEvidence | null>(null);
   const startedEventSent = useRef(false);
@@ -271,6 +283,14 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   /** The latest ledger, for callbacks that finish after a render. */
   const stateRef = useRef(state);
   stateRef.current = state;
+  // The picker can return after App Lock has covered the still-mounted gate.
+  const cleared = usePrivacyGateCleared();
+  const privacyCleared = useRef(cleared);
+  privacyCleared.current = cleared;
+  const lockEpoch = useRef(0);
+  useEffect(() => {
+    if (!cleared) lockEpoch.current++;
+  }, [cleared]);
   const isOnboardingStatementRoute =
     Platform.OS !== 'web' &&
     pathname === '/statement-import' &&
@@ -549,9 +569,11 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     const spending = (tx: (typeof state.transactions)[number]) => isSpending(tx, live, internal);
     const arrived = arrivedPayment(state.transactions, spending);
     if (!arrived) return null;
+    const account = state.accounts.find((item) => !item.archived && item.id === arrived.accountId);
     const period = currentMonthPeriod();
     return {
       arrived,
+      account: account?.name ? accountDisplayName(account) : null,
       watch: watchedProgress(arrived, state.budgets, state.transactions, spending, (date) => inPeriod(date, period)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -634,23 +656,33 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const patternTiles = useMemo(() => buildPattern(patternInput), [patternInput]);
 
 
-  /**
-   * "Restore from a backup" on Welcome: the same path as Settings → Data and
-   * help — pick the JSON file, confirm that it replaces what is on this phone,
-   * then hand it to the store's restore, which keeps this phone's Pro, trial
-   * and capture choices. A backup of an onboarded ledger closes first run.
-   */
+  /** As in Settings, unlock protected files and preview the replacement before restoring. */
   const pickBackupToRestore = async () => {
+    if (previewMode || pendingRestore || !privacyCleared.current) return;
+    const generation = getStateGeneration();
+    let readEpoch = lockEpoch.current;
+    const stillCurrent = () => privacyCleared.current && readEpoch === lockEpoch.current && getStateGeneration() === generation &&
+      getStateSnapshot().hydrated && !getStateSnapshot().onboarded;
     setRestoreFailed(null);
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: ['application/json', 'text/plain', '*/*'],
         copyToCacheDirectory: true,
+        base64: false,
       });
       if (picked.canceled || !picked.assets?.[0]) return;
-      setPendingRestore(await readBackupPickerCopy(picked.assets[0].uri));
-    } catch {
-      setRestoreFailed('read');
+      const asset = picked.assets[0];
+      // The picker itself can make the app inactive. From this point, a new
+      // lock invalidates the read even if the phone unlocks before it returns.
+      readEpoch = lockEpoch.current;
+      // Consume the picker-owned copy even if the ledger changed during the picker.
+      const content = await readBackupPickerCopy(asset.uri, asset.file, BACKUP_FILE_LIMIT);
+      if (!stillCurrent()) return;
+      const file = readBackupFile(content, parseBackupForRestore);
+      if (file) setPendingRestore({ file, generation });
+      else setRestoreFailed('invalid');
+    } catch (error) {
+      if (stillCurrent()) setRestoreFailed(error instanceof BackupPickerSizeError ? 'size' : 'read');
     }
   };
 
@@ -686,7 +718,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const showOverlay =
     !showRecovery &&
     state.hydrated &&
-    (!state.onboarded || finishing || previewMode || revealAfterSetup) &&
+    (!state.onboarded || finishing || previewMode || revealAfterSetup || pendingRestore !== null) &&
     !isIosSetupRoute &&
     !isOnboardingStatementRoute;
   /**
@@ -1000,7 +1032,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const beginCapture = async () => {
+  const beginCapture = async (route: 'texts' | 'choose' = 'texts') => {
     if (previewMode) {
       setCompletionOutcome('automatic');
       setStep('complete');
@@ -1021,10 +1053,12 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       // Setup finishes onboarding itself (and its source decides the alert
       // answer, recorded when it returns); the gate then shows the result,
       // the pattern and the paywall once over Home (revealAfterSetup).
-      iosSetupLaunched.current = true;
       // The return query survives a cold route remount and tells the gate to
       // show the summary instead of restarting the questionnaire.
-      router.push('/ios-setup?fromOnboarding=1');
+      // This is only a view choice. No installation, test or automation is
+      // recorded until the dedicated setup flow observes its own evidence.
+      iosSetupLaunched.current = true;
+      router.push(route === 'texts' ? '/ios-setup?fromOnboarding=1&bankTexts=1' : '/ios-setup?fromOnboarding=1');
       return;
     }
     if (Platform.OS === 'android' && isSmsScanningAvailable()) {
@@ -1094,12 +1128,13 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       if (cancelled || request !== latest) return;
       const recordedMessage = (progress?.futureCaptureSource ?? 'message') === 'message';
       const parked = progress?.parkedSources?.message;
+      const attemptStartedAt = recordedMessage ? progress?.futureAttemptStartedAt : parked?.attemptStartedAt;
       setChecklistEvidence({
         shortcutConfirmed: recordedMessage ? progress?.futureShortcutConfirmed === true : parked?.shortcutConfirmed === true,
         automationConfirmed: recordedMessage ? progress?.futureAutomationConfirmed === true : parked?.automationConfirmed === true,
         // The setup screen's own rule: enabled, and this build's proof version.
         readiness: status && native
-          ? resolveIosSetupReadiness(status, native.getMessageShortcutURL ? 3 : 1)
+          ? resolveIosSetupReadiness(status, native.getMessageShortcutURL ? 3 : 1, attemptStartedAt)
           : 'not-added',
       });
     };
@@ -1290,8 +1325,11 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       committed();
       // An older profile's chosen first view is kept; the E journey has none,
       // so it lands on Home.
-      const landing = destination ?? onboardingLandingPath(legacyFocus);
+      // A pending item can expire or leave Review during a slow save or retry.
+      const landing = destination === '/review-alerts' && !hasCapturedReview(stateRef.current.reviewTray?.pending)
+        ? '/' : destination ?? onboardingLandingPath(legacyFocus);
       if (addFirstEntry) router.push('/add-transaction');
+      else if (landing === '/review-alerts') router.push(landing);
       else router.replace(landing);
       // Home rises under the ink as the pattern moves to its header (E11).
       if (!addFirstEntry && landing === '/') setHandoff(patternInputFromState(state));
@@ -1302,6 +1340,20 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       setCompletionOutcome('failed');
       setStep('complete');
     }
+  };
+
+  const openFirstReview = async () => {
+    const current = getStateSnapshot();
+    if (previewMode || !privacyCleared.current || !current.hydrated || current.captureOptOut ||
+      !hasCapturedReview(current.reviewTray?.pending)) return;
+    if (revealAfterSetup && current.onboarded) {
+      // iPhone setup already saved the journey. Keep Home underneath Review.
+      setRevealAfterSetup(false);
+      router.push('/review-alerts');
+      return;
+    }
+    // Other paths still own the gate. Finish durably before exposing the navigator.
+    await openWafra(false, '/review-alerts');
   };
 
   /** The last screen's exit: the durable finish, or — after iPhone setup already finished — the hand-off alone. */
@@ -1407,6 +1459,9 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     (!previewMode && params.onboarding === 'complete') || completionOutcome === 'automatic';
   const failedCompletion =
     activeStep === 'complete' && !automaticCompletion && completionOutcome === 'failed';
+  const reviewReady = activeStep === 'complete' && automaticCompletion && !previewMode &&
+    !finishSaveFailed && !smsDenied && !state.captureOptOut && Platform.OS !== 'web' &&
+    hasCapturedReview(state.reviewTray?.pending);
   /**
    * The statement offer is earned by what the person chose, not by a guess.
    *
@@ -1523,6 +1578,11 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
           onOpenShortcuts={openShortcutsApp}
         /> : null}
         <View style={styles.sources} testID="onboarding-start-options">
+          {Platform.OS === 'ios' && iosSupportsApplePayAutomation(Platform.Version) ? (
+            <SourceRow palette={stepBand} icon="phone" title={t('onboardIosOtherSources')}
+              body={t('onboardIosOtherSourcesBody')} disabled={setupBusy}
+              onPress={() => void runSetupAction(() => beginCapture('choose'))} testID="onboarding-source-choose" />
+          ) : null}
           {Platform.OS === 'android' ? <>
             <SourceRow palette={stepBand} icon="mail" title={t('onboardAndroidSmsSourceTitle')} body={t('onboardAndroidSmsSourceBody')}
               ready={androidSmsReady} disabled={setupBusy} onPress={() => void openSmsSource()}
@@ -1567,13 +1627,18 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       : smsDenied ? t('onboardPermissionChoiceTitle')
         : !automaticCompletion ? iosImportedResult ? t('onboardIosImportedTitle') : words.manualTitle
           : firstPayment ? words.workingTitle(preferredName)
-            : words.waitingTitle;
+            : reviewReady ? words.reviewReadyTitle
+              : words.waitingTitle;
+  const savedAccount = firstPayment?.account
+    ? words.savedToAccount(firstPayment.account)
+    : null;
   const completeBody = finishSaveFailed ? t('onboardFinishSaveFailedBody')
     : failedCompletion ? t('onboardCompleteNeedsAttentionBody')
       : smsDenied ? t('onboardPermissionChoiceBody')
         : !automaticCompletion ? t(iosImportedResult ? 'onboardIosImportedBody' : 'onboardCompleteManualBody')
-          : firstPayment ? null
-            : Platform.OS === 'android' ? words.waitingBodyAndroid : words.waitingBody;
+          : firstPayment ? savedAccount
+            : reviewReady ? words.reviewReadyBody
+              : Platform.OS === 'android' ? words.waitingBodyAndroid : words.waitingBody;
   // Nothing arrived by itself: the watched limit, still whole, as Home's stack.
   const completeWatch = watchedNow && state.ledgerMoney && !failedCompletion && !smsDenied && !finishSaveFailed
     ? <LimitResult palette={stepBand} watch={watchedNow} money={state.ledgerMoney} />
@@ -1589,6 +1654,13 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
             onPress={goBack} disabled={setupBusy} testID="onboarding-retry-setup" />
           <ETextAction palette={stepBand} label={words.addByHand}
             onPress={() => void runSetupAction(continueManually)} disabled={setupBusy} testID="onboarding-complete-manual" />
+        </> : reviewReady ? <>
+          <EButton palette={stepBand} color={bandButtonColor(stepBand)}
+            label={words.openReview}
+            onPress={() => void runSetupAction(openFirstReview)} disabled={setupBusy || finishing}
+            testID="onboarding-open-review" />
+          <ETextAction palette={stepBand} label={words.continue} onPress={showPattern}
+            disabled={setupBusy || finishing} testID="onboarding-complete-continue" />
         </> : <EButton palette={stepBand} color={bandButtonColor(stepBand)} label={words.continue}
           onPress={showPattern} disabled={setupBusy} testID="onboarding-complete-continue" />}>
       <EHeadline palette={stepBand} size={42}>{completeTitle}</EHeadline>
@@ -1605,6 +1677,9 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
         ? <ArrivedCard palette={stepBand} transaction={firstPayment.arrived} money={state.ledgerMoney ?? null}
           watch={firstPayment.watch} />
         : null}
+      {reviewReady && firstPayment ? <EBody palette={stepBand}>
+        {words.alsoInReview}
+      </EBody> : null}
       {discoveredResult && discoveredResult.tx > 0 && !failedCompletion && !smsDenied ? <ResultStrip palette={stepBand} cells={[
         { value: discoveredResult.tx, label: t(discoveredResult.tx === 1 ? 'onboardEntryFound' : 'onboardEntriesFound') },
         { value: discoveredResult.accounts, label: t(discoveredResult.accounts === 1 ? 'onboardAccountFound' : 'onboardAccountsFound') },
@@ -1652,9 +1727,10 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const renderStep = () => {
     switch (activeStep) {
       case 'welcome':
-        return <WelcomeStep onStart={openName} onClose={onClose} disabled={false}
-          onRestore={!previewMode && Platform.OS !== 'web' ? () => void pickBackupToRestore() : undefined}
-          restoreNote={restoreFailed === 'read' ? firstRunCopy.restoreReadFailed : restoreFailed ? t('notAWafraBackup') : null}
+        return <WelcomeStep onStart={openName} onClose={onClose} disabled={setupBusy || pendingRestore !== null}
+          onRestore={!previewMode && Platform.OS !== 'web' ? () => void runSetupAction(pickBackupToRestore) : undefined}
+          restoreNote={restoreFailed === 'size' ? settingsCopy(language).backupFileTooLarge
+            : restoreFailed === 'read' ? firstRunCopy.restoreReadFailed : restoreFailed ? t('notAWafraBackup') : null}
           // Back on Welcome after confirming them: the example alert in their own currency and region.
           currency={confirmedCurrency} country={confirmedCountry} />;
       case 'name':
@@ -1752,30 +1828,17 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
           </BottomSheet>
         </View>
       </OverlayHandoff>
-      <ConfirmSheet
-        visible={pendingRestore !== null}
+      {pendingRestore ? <BackupSheet
+        request={pendingRestore}
         onClose={() => setPendingRestore(null)}
-        question={t('restoreBackupQ')}
-        body={t('restoreReplacesAll')}
-        confirmLabel={t('restoreAction')}
-        destructive
-        onConfirm={() => {
-          const content = pendingRestore;
-          setPendingRestore(null);
-          if (content === null) return;
-          // The store's own restore: pro, trial clock and capture choices on
-          // this phone always win over what the file says.
-          const restored = restoreBackup(content);
-          setRestoreFailed(restored ? null : 'invalid');
-          if (restored) {
-            // Resume again from the restored ledger: its stage, name, goals and limits.
-            iosSetupLaunched.current = false;
-            resumeHandled.current = false;
-            setResumeReady(false);
-            setResumeAttempt((value) => value + 1);
-          }
+        onRestored={() => {
+          // Resume from the restored ledger's stage, name, goals and limits.
+          iosSetupLaunched.current = false;
+          resumeHandled.current = false;
+          setResumeReady(false);
+          setResumeAttempt((value) => value + 1);
         }}
-      />
+      /> : null}
       <ConfirmSheet
         visible={shortcutCleanup !== null}
         onClose={() => setShortcutCleanup(null)}

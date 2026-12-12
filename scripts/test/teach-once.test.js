@@ -304,8 +304,8 @@ suites.push((async () => {
   ok('a message already answered or waiting in Review is never auto-added by a taught format',
     /knownReviewSourceKeys\.has\(canonicalCaptureSourceKey\(identity\.sourceKey, ts\)\)/.test(capture) &&
       /posting && !knownReviewSources\.has\(canonicalCaptureSourceKey\(identity\.sourceKey, observedAt\)\)/.test(history));
-  ok('a learned push posts only from an authorized app with a sender',
-    /!p && autoAuthorized && sender && \(learnedPush = await readLearnedPosting\(/.test(capture));
+  ok('a learned push requires an authorized app and sender and cannot override a held card payment',
+    /!p && !heldPayment && autoAuthorized && sender && \(learnedPush = await readLearnedPosting\(/.test(capture));
 }
 
 Promise.all(suites).then(() => {

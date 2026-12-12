@@ -2,7 +2,7 @@
  * Settings → Data and help.
  *
  * Everything that works ON the ledger rather than configuring the app moved
- * here from Settings: exports, the plain-JSON backup and its restore, the
+ * here from Settings: exports, protected and plain backups, restore, the
  * category and format clean-ups, feedback, the public links, the founder mark
  * and version, and — last, under its own Danger zone heading — Erase.
  * Nothing was dropped on the way; the capability inventory test reads both
@@ -33,6 +33,8 @@ import {
   View,
 } from 'react-native';
 
+import { BackupSheet, type BackupRequest } from '@/components/backup-sheet';
+import { usePrivacyGateCleared } from '@/components/lock-gate';
 import { BandTitle } from '@/components/settings-band/band-title';
 import { SettingsGroupTitle, SettingsLinkRow } from '@/components/settings-rows';
 import { ThemedText } from '@/components/themed-text';
@@ -49,6 +51,7 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { noFormatsReason, unreadFormatCount } from '@/lib/accuracy';
 import { clearBackgroundRelayRows } from '@/lib/background-relay';
+import { BACKUP_FILE_LIMIT, readBackupFile } from '@/lib/backup-file';
 import { isSmsScanningAvailable, requestSmsPermission } from '@/lib/auto-import';
 import { eraseIosCaptureStore, isCaptureAvailable, setIosCaptureEnabled } from '@/lib/capture';
 import {
@@ -90,10 +93,10 @@ import {
   reportExpenses,
 } from '@/lib/reimbursement-report';
 import { settingsCopy } from '@/lib/settings-copy';
-import { readBackupPickerCopy, shareGeneratedPdf, shareTextFile, TextFileShareError } from '@/lib/share-text';
+import { BackupPickerSizeError, readBackupPickerCopy, shareGeneratedPdf, shareTextFile, TextFileShareError } from '@/lib/share-text';
 import { openShortcutsApp, shortcutCleanupApplies } from '@/lib/shortcut-cleanup';
 import { isSmsCorpusExportAvailable, sharePersonalDataForReview } from '@/lib/sms-corpus-export';
-import { ClearAllError, useStore } from '@/lib/store';
+import { ClearAllError, parseBackupForRestore, useStore } from '@/lib/store';
 import { recordStorageFailure } from '@/lib/storage-diagnostics';
 import { uncategorisedMerchants } from '@/lib/uncategorised';
 import NotificationReader from '../../modules/notification-reader';
@@ -108,7 +111,6 @@ export default function SettingsDataScreen() {
     exportBackup,
     getStateSnapshot,
     getStateGeneration,
-    restoreBackup,
     clearAll,
     unlockFounderPro,
   } = useStore();
@@ -126,6 +128,16 @@ export default function SettingsDataScreen() {
   const eraseAfterDismiss = useRef(false);
   const [reportScopeSheet, setReportScopeSheet] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [backupRequest, setBackupRequest] = useState<BackupRequest | null>(null);
+  const [restored, setRestored] = useState(false);
+  const backupAccess = useRef(true);
+  backupAccess.current = usePrivacyGateCleared();
+  const pickingBackup = useRef(false);
+  const backupVisit = useRef(0);
+  useFocusEffect(useCallback(() => () => {
+    backupVisit.current++;
+    setBackupRequest(null);
+  }, []));
   const [confirmation, setConfirmation] = useState<{
     question: string;
     body?: string;
@@ -251,11 +263,25 @@ export default function SettingsDataScreen() {
 
   const backupJson = () => {
     const generation = getStateGeneration();
-    if (!getStateSnapshot().hydrated) return;
-    shareTextFile('wafra-backup.json', exportBackup(), {
-      mimeType: 'application/json',
-      shouldContinue: () => generation === getStateGeneration(),
-    }).catch(() => {});
+    if (!backupAccess.current || !getStateSnapshot().hydrated) return;
+    const current = () => backupAccess.current && generation === getStateGeneration();
+    setRestoreError(null);
+    setRestored(false);
+    try {
+      const content = exportBackup();
+      // The picker measures bytes, while JS string length counts UTF-16 units.
+      if (content.length > BACKUP_FILE_LIMIT ||
+        (content.length > BACKUP_FILE_LIMIT / 3 && new TextEncoder().encode(content).length > BACKUP_FILE_LIMIT)) {
+        setRestoreError(copy.backupPlainTooLarge);
+        return;
+      }
+      shareTextFile('wafra-backup.json', content, {
+        mimeType: 'application/json',
+        shouldContinue: current,
+      }).catch(() => { if (current()) setRestoreError(copy.backupPlainFailed); });
+    } catch {
+      setRestoreError(copy.backupPlainFailed);
+    }
   };
 
   const exportPersonalReview = async () => {
@@ -382,30 +408,40 @@ export default function SettingsDataScreen() {
     { value: 'all' as const, label: t('allExpenses') },
   ];
 
-  const restoreFromFile = async () => {
+  const createProtectedBackup = () => {
+    if (!backupAccess.current || pickingBackup.current || !getStateSnapshot().hydrated) return;
     setRestoreError(null);
+    setRestored(false);
+    setBackupRequest({ file: null, generation: getStateGeneration() });
+  };
+
+  const restoreFromFile = async () => {
+    if (!backupAccess.current || pickingBackup.current || !getStateSnapshot().hydrated) return;
+    const generation = getStateGeneration();
+    const visit = backupVisit.current;
+    pickingBackup.current = true;
+    setRestoreError(null);
+    setRestored(false);
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: ['application/json', 'text/plain', '*/*'],
         copyToCacheDirectory: true,
+        base64: false,
       });
       if (picked.canceled || !picked.assets?.[0]) return;
-      const content = await readBackupPickerCopy(picked.assets[0].uri, picked.assets[0].file);
-      setConfirmation({
-        question: t('restoreBackupQ'),
-        body: t('restoreReplacesAll'),
-        confirmLabel: t('restoreAction'),
-        destructive: true,
-        onConfirm: () => {
-          if (!restoreBackup(content)) {
-            if (Platform.OS === 'web') setRestoreError(t('notAWafraBackup'));
-            else Alert.alert(t('invalidFile'), t('notAWafraBackup'));
-          }
-        },
-      });
-    } catch {
-      if (Platform.OS === 'web') setRestoreError(t('couldNotReadFileBody'));
-      else Alert.alert(t('couldNotReadFile'), t('couldNotReadFileBody'));
+      const { uri, file: selected } = picked.assets[0];
+      const content = await readBackupPickerCopy(uri, selected, BACKUP_FILE_LIMIT);
+      if (!backupAccess.current || visit !== backupVisit.current ||
+        generation !== getStateGeneration() || !getStateSnapshot().hydrated) return;
+      const file = readBackupFile(content, parseBackupForRestore);
+      if (file) setBackupRequest({ file, generation });
+      else setRestoreError(t('notAWafraBackup'));
+    } catch (error) {
+      if (visit === backupVisit.current) {
+        setRestoreError(error instanceof BackupPickerSizeError ? copy.backupFileTooLarge : t('couldNotReadFileBody'));
+      }
+    } finally {
+      pickingBackup.current = false;
     }
   };
 
@@ -596,8 +632,10 @@ export default function SettingsDataScreen() {
           <SettingsGroupTitle title={copy.yourData} palette={band} />
           {linkRow(t('exportExpensePdf'), copy.exportPdfDetail, () => setReportScopeSheet(true), { icon: 'receipt' })}
           {linkRow(t('exportCsv'), copy.exportCsvDetail, exportCsv, { icon: 'download' })}
+          {linkRow(copy.encryptedBackup, copy.encryptedBackupDetail, createProtectedBackup, { icon: 'lock' })}
           {linkRow(copy.backupTitle, copy.backupDetail, backupJson, { icon: 'upload' })}
           {linkRow(copy.restoreTitle, copy.restoreDetail, restoreFromFile, { icon: 'repeat', last: !isInternalLaunchDiagnosticsEnabled() })}
+          {restored && <ThemedText type="small" accessibilityLiveRegion="polite">{copy.backupRestored}</ThemedText>}
           {restoreError && <ThemedText type="small" accessibilityRole="alert"
             testID="settings-restore-error">{restoreError}</ThemedText>}
           {isSmsCorpusExportAvailable() && (
@@ -746,6 +784,8 @@ export default function SettingsDataScreen() {
           void eraseAllData();
         }}
       />
+      {backupRequest && <BackupSheet request={backupRequest} onClose={() => setBackupRequest(null)}
+        onRestored={() => setRestored(true)} />}
       {confirmation && (
         <ConfirmSheet
           visible

@@ -48,6 +48,14 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         return { ...dependencies[name], useMoneyLocaleKey: () => '' };
       }
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
+      if (['@/lib/comparison-copy', '@/lib/statement-reconciliation', '@/lib/refund-comparison', '@/lib/payday-copy', '@/lib/payday-input',
+        '@/lib/backup-file', '@/components/backup-sheet', '@/components/statement-reconciliation',
+        '@/components/refund-comparison'].includes(name)) {
+        const suffix = name.startsWith('@/components/') ? '.tsx' : '.ts';
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + suffix), dependencies, globals);
+      }
+      if (['@noble/ciphers/aes.js', '@noble/hashes/scrypt.js', '@noble/hashes/utils.js', '@scure/base'].includes(name)) return require(name);
+      if (name === '@/lib/review-account') return require('../build/review-account.js');
       // Pure source policies run as shipped, including the card-receipt
       // guards imported by capture. Explicit fixture overrides above still
       // win, and custom globals follow the module.
@@ -475,7 +483,8 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/lib/private-alert-format-copy') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/private-alert-format-copy.ts'));
       }
-      if (name === '@/lib/auto-import' || name === '@/lib/local-message-record' || name === '@/lib/credit-settlement-guards' || name === '@/lib/universal-types' || name === '@/lib/currency-metadata' || name === '@/lib/brand-categories' || name === '@/lib/alert-institution-grammars') {
+      if (name === '@/lib/ios-repayment-evidence' || name === '@/lib/ios-notification-repayments' ||
+          name === '@/lib/auto-import' || name === '@/lib/local-message-record' || name === '@/lib/credit-settlement-guards' || name === '@/lib/universal-types' || name === '@/lib/currency-metadata' || name === '@/lib/brand-categories' || name === '@/lib/alert-institution-grammars') {
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
       if (name === '@/lib/local-semantic-runtime') {

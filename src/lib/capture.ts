@@ -470,6 +470,8 @@ export async function collectNewMessages(
         // it just yields between 128-row provider reads.
         pageSize: 128,
         notificationOnly,
+        repaymentAccounts: state.accounts,
+        repaymentHistory: state.transactions,
         knownReviewSourceKeys: options.knownReviewSourceKeys,
         learnedNotificationPackages: state.trustedNotificationPackages },
     );

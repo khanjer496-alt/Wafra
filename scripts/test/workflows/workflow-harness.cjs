@@ -64,6 +64,7 @@ function createWorkflowHarness(options={}) {
   proUsableOnThisDevice:()=>require('../build/purchases.js').proUsableOnThisDevice(native.Platform.OS,native.Platform.Version)});
  Object.assign(d['@/lib/markets'],{MARKETS:[{id:'AE',name:'United Arab Emirates',currency:{display:'AED',code:'AED'},banks:[{name:'Emirates NBD',domain:'emiratesnbd.com',color:'#2B4C9B'},{name:'FAB',domain:'bankfab.com',color:'#00A3E0'},{name:'ADCB',domain:'adcb.com',color:'#E4032E'}]}],canSelectMarket:()=>true});
  d['@/lib/uncategorised']={uncategorisedMerchants:()=>options.merchantSummary??{merchants:[],paymentPurposes:[],rowCount:0,totalFils:0},overrideAppliesTo:()=>false};
+ d['@/lib/review-account']=require('../build/review-account.js');
  d['@/lib/alert-review-tray']={isUniversalReviewAlert:item=>item.kind==='universal',
   isIosApplePayReview:require('../build/alert-review-tray.js').isIosApplePayReview,
   isIosNotificationReview:require('../build/alert-review-tray.js').isIosNotificationReview,
@@ -73,7 +74,7 @@ function createWorkflowHarness(options={}) {
  d['@/lib/ledger-export']={buildLedgerCsv:()=>''};
  d['@/lib/app-lock']=require('../build/app-lock.js');
  d['@/lib/sms-corpus-export']={isSmsCorpusExportAvailable:()=>false,sharePersonalDataForReview:record('sharePersonalDataForReview')};
- d['@/lib/share-text']={readBackupPickerCopy:async()=>null,shareText:record('shareText'),shareTextFile:record('shareTextFile')};
+ d['@/lib/share-text']={BackupPickerSizeError:class BackupPickerSizeError extends Error{},readBackupPickerCopy:async()=>null,shareText:record('shareText'),shareTextFile:record('shareTextFile')};
  d['@/lib/accuracy']={unreadFormatCount:()=>0,noFormatsReason:()=>null};
  d['@/lib/background-relay']={clearBackgroundRelayRows:record('clearBackgroundRelayRows'),getChargeAlertPreference:async()=>false,setChargeAlertsEnabled:record('setChargeAlertsEnabled'),disableRelayBackgroundSync:record('disableRelayBackgroundSync')};
  Object.assign(d['@/lib/notifications'],{cancelDailySummary:record('cancelDailySummary'),requestNotificationPermission:async()=>false,syncDailySummary:record('syncDailySummary')});

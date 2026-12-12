@@ -468,6 +468,17 @@ const categoryDetails = async (name) => {
   await page.getByTestId('category-history').waitFor();
 };
 
+// The two shortcuts above the transactions must lead to their own screens
+// even with the optional Home widgets switched off.
+for (const [id, route, screen] of [
+  ['home-payday', '/payday', 'payday-screen'],
+  ['home-capture-health', '/capture-health', 'capture-health'],
+]) {
+  await home();
+  await page.getByTestId(id).click();
+  await page.getByTestId(screen).waitFor({ state: 'visible' });
+  ok(`${id} opens ${route}`, new URL(page.url()).pathname === route);
+}
 await pressEverything('home', home);
 await pressEverything('spending categories', flow);
 await pressEverything('spending activity', () => spendingView('Calendar'));
@@ -507,7 +518,7 @@ for (const section of ['Your data', 'Help Wafra get better', 'About', 'Danger zo
 const dataSweep = await pressEverything('data and help', settingsData,
   { skip: ['Erase all data'], fullScroll: true });
 for (const control of [
-  'Improve categories', 'Unread alerts', 'Back up to a file', 'Restore from a backup',
+  'Improve categories', 'Unread alerts', 'Create encrypted backup', 'Export plain JSON', 'Restore from a backup',
   'Export transactions (CSV)', 'Expense report (PDF)', 'Send feedback', 'Erase all data',
 ]) {
   ok(`data and help: complete sweep includes ${control}`, dataSweep.controls.some(key => key === control || key.startsWith(control)));
@@ -920,27 +931,34 @@ for (const [name, enter] of [
       ink: text ? getComputedStyle(text).color : null };
   });
 
+  // Media query changes and React's repaint can land on different frames.
+  // Wait for both colors and keep the last sample for diagnostics on timeout.
+  const switchTo = async (colorScheme, matches) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const deadline = Date.now() + 4000;
+    let palette = await sample();
+    while (!matches(palette) && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      palette = await sample();
+    }
+    return palette;
+  };
+  await page.bringToFront();
   await reload();
   await tapTab(page, 'Spending');
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const dark = await sample();
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(900);
-  const light = await sample();
-
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const back = await sample();
+  const painted = ({ card, ink }) => !!card && !!ink;
+  const dark = await switchTo('dark', painted);
+  const changed = p => painted(p) && p.card !== dark.card && p.ink !== dark.ink;
+  const restored = p => painted(p) && p.card === dark.card && p.ink === dark.ink;
+  const light = await switchTo('light', changed);
+  const back = await switchTo('dark', restored);
 
   ok('the palette follows a live OS theme change, without a reload',
-    !!dark.card && dark.card !== light.card && dark.ink !== light.ink,
+    painted(dark) && changed(light),
     `dark ${dark.card}/${dark.ink} vs light ${light.card}/${light.ink}`);
   ok('and follows it back again',
-    back.card === dark.card && back.ink === dark.ink,
+    restored(back),
     `${back.card}/${back.ink}`);
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 }
 
 ok('no page errors across the sweep', errors.length === 0, errors.slice(0, 2).join(' | '));

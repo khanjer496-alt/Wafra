@@ -39,6 +39,8 @@ import type { ParsedSms } from '@/lib/sms-parser';
 import { buildTransferEvidence } from '@/lib/transfer-evidence';
 import { parseIosApplePayRecord } from '@/lib/ios-apple-pay-record';
 import { parsedObligationReviewEvent } from '@/lib/parsed-review-event';
+import { iosRepaymentEvidence, type IosRepaymentEvidence } from '@/lib/ios-repayment-evidence';
+import type { NotificationRepayment } from '@/lib/ios-notification-repayments';
 import type { FxQuote, MinorExponent } from '@/lib/fx';
 import { convertWithReferenceQuote, quoteFitsDay } from '@/lib/fx-rates';
 import type { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
@@ -98,9 +100,12 @@ interface IosBankSenderAttribution {
 
 export type LocalMessageParseOutcome =
   /** `market` is null only for an unproven-format row (`row.bestEffort`). */
-  | { kind: 'parsed'; market: 'AE' | 'SA' | null; row: ScannedSms; milestone: 'financial' }
+  | { kind: 'parsed'; market: 'AE' | 'SA' | null; row: ScannedSms; milestone: 'financial';
+      repaymentDebit?: IosRepaymentEvidence }
   | { kind: 'declined'; market: 'AE' | 'SA'; row: DeclinedSms; milestone: 'decline-candidate' }
-  | { kind: 'review'; market: 'AE' | 'SA' | null; item: ReviewEntry; milestone: 'review-candidate' | 'none' }
+  | { kind: 'review'; market: 'AE' | 'SA' | null; item: ReviewEntry; milestone: 'review-candidate' | 'none';
+      /** Ephemeral until the queue can match it against the current ledger. Never part of the Review item. */
+      repayment?: NotificationRepayment }
   | { kind: 'ignored'; market: 'AE' | 'SA' | null; milestone: 'none' }
   | { kind: 'held'; market: null; milestone: 'none' }
   | { kind: 'invalid'; milestone: 'none' };
@@ -856,19 +861,27 @@ export function parseLocalMessageRecord(
     if (!parsed) {
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
-    // Statements and card payments have separate accounting mutations without
-    // a transaction observation receipt. Keep notification delivery on the
-    // durable source-free Review path until those kinds have end-to-end replay
-    // identity; authoritative Message capture retains its existing behavior.
-    if (isNotification && parsed.kind !== 'transaction') {
-      // Successful parser facts outrank an independent generic extractor's
-      // miss. Preserve the statement/settlement family without authorizing a
-      // card mutation or reinterpreting its total as a transaction amount.
-      const event = parsedObligationReviewEvent(parsed);
+    // Keep the non-posting Review alternative until the queue can prove the
+    // account identities, currency and replay status against the live ledger.
+    // Some account-side templates parse as transfers rather than card receipts.
+    const evidence = isNotification && (parsed.kind === 'cardPayment' ||
+      (parsed.kind === 'transaction' && parsed.transferHint && parsed.type === 'expense'))
+      ? iosRepaymentEvidence(envelope.text, parsed, observedAt) : null;
+    const bankRepayment = parsed.kind === 'transaction' && parsed.transferHint &&
+      parsed.type === 'expense' && (parsed.merchant === 'Card payment' || parsed.cardPaymentSide === 'debit');
+    if (isNotification && (parsed.kind !== 'transaction' || evidence || bankRepayment)) {
+      const event = parsedObligationReviewEvent(evidence || bankRepayment ? {
+        ...parsed, kind: 'cardPayment', cardPaymentSide: evidence?.side ?? 'debit',
+        card: evidence ? { kind: 'credit', last4: evidence.cardLast4 } : parsed.card,
+      } : parsed);
       const item = event ? prepareUniversalReviewAlert({
         ...localReviewIdentity(envelope.id), observedAt, channel: 'push', event,
       }) : null;
-      if (item) return { kind: 'review', market: expectedMarket, item, milestone: 'none' };
+      if (item) return {
+        kind: 'review', market: expectedMarket, item, milestone: 'none',
+        ...(evidence ? { repayment: { ...evidence, id: envelope.id.toLowerCase(), observedAt,
+          date: parsed.date ?? toISODate(new Date(observedAt)), amountFils: parsed.amountFils, currency: parsed.currency } } : {}),
+      };
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
     if (shouldReviewParsedIncome(parsed) || (isNotification && parsed.type === 'income' &&
@@ -907,12 +920,40 @@ export function parseLocalMessageRecord(
     if (isNotification && canonicalBankId(bankHint ?? '') === null) {
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
+    // The bank sending a debit SMS need not have issued the destination
+    // card. Resolve its two masked endpoints before normal account routing.
+    const messagePayment = !isNotification && parsed.transferHint && bankHint &&
+      (parsed.kind === 'cardPayment' || bankRepayment)
+      ? iosRepaymentEvidence(envelope.text, parsed, observedAt) ??
+        iosRepaymentEvidence(`${bankHint}: ${envelope.text}`, parsed, observedAt) : null;
+    const repaymentDebit = messagePayment?.side === 'debit' && messagePayment.fundingBank &&
+      canonicalBankId(messagePayment.fundingBank) === canonicalBankId(bankHint ?? '') ? messagePayment : undefined;
+    // A failed endpoint check must never let the generic SMS resolver
+    // manufacture a card at the paying bank.
+    if (!isNotification && !repaymentDebit && (bankRepayment ||
+        (parsed.kind === 'cardPayment' && parsed.cardPaymentSide === 'debit' &&
+          /\b(?:debited|deducted)\s+from\b/i.test(envelope.text)))) {
+      const event = parsedObligationReviewEvent({ ...parsed, kind: 'cardPayment', cardPaymentSide: 'debit' });
+      const item = event ? prepareUniversalReviewAlert({
+        ...localReviewIdentity(envelope.id), observedAt, channel: 'inbox', event,
+      }) : null;
+      return item ? { kind: 'review', market: expectedMarket, item, milestone: 'none' } :
+        sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection);
+    }
     const row: ScannedSms = {
       ...structured,
       // Capture only masked endpoints/reference before the body is discarded.
       // Import planning downgrades this if local source routing is ambiguous.
       transferEvidence: buildTransferEvidence({ ...parsed, bankHint, sender: envelope.sender }, !isNotification),
       ...(bankHint ? { bankHint } : {}),
+      ...(messagePayment?.reference && (repaymentDebit || messagePayment.side === 'receipt')
+        ? { repaymentReference: messagePayment.reference } : {}),
+      ...(repaymentDebit ? {
+        kind: 'cardPayment' as const, cardPaymentSide: 'debit' as const,
+        merchant: `Card •${repaymentDebit.cardLast4} payment`, bankHint: repaymentDebit.issuer,
+        // An available balance attributed to the bank cannot rebase a card.
+        snapshotFils: null, snapshotKind: null, transferEvidence: undefined,
+      } : {}),
       // Receipt time dates a transaction, never an unstated card deadline.
       date: structured.kind === 'cardStatement' ? structured.date : structured.date ?? toISODate(new Date(observedAt)),
       smsTs: observedAt,
@@ -938,6 +979,7 @@ export function parseLocalMessageRecord(
       kind: 'parsed',
       market: expectedMarket,
       row,
+      ...(repaymentDebit ? { repaymentDebit } : {}),
       milestone: 'financial',
     };
   } catch {

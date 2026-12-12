@@ -1115,7 +1115,7 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
     // Arabic pending note ("جاري إيداع …") that 73 booked as income is not read as income again, nothing is added,
     // removed or rewritten, so that income row stays (PARSER_BACKFILL_VERSION stays 50; issue #228), and the receipt is 74.
     const { PARSER_VERSION } = require('./build/sms-parser.js');
-    ok('PARSER_VERSION is 74 (predicate PR 2)', PARSER_VERSION === 74, String(PARSER_VERSION));
+    ok('PARSER_VERSION is 75 (worldwide alerts)', PARSER_VERSION === 75, String(PARSER_VERSION));
     const { buildImportPlan } = require('./build/import-plan.js');
     const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
     const day = Date.UTC(2026, 10, 3, 9, 0, 0);

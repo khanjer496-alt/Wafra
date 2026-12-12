@@ -14,10 +14,11 @@ import { Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { cardStatementView } from '@/lib/cards';
-import { formatAED, shortDate } from '@/lib/format';
+import { formatAED, shortDate, shortDateWithYear } from '@/lib/format';
 import { cardUsage } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { useStore } from '@/lib/store';
+import { cardRepaymentLabel } from '@/lib/transaction-presentation';
 import type { Account, CardDue } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
 
@@ -39,7 +40,8 @@ export function CardDetailSheet({ account, onClose, footer }: CardDetailSheetPro
   // the Home band, dark in both schemes) for the statement itself.
   const band = useBand('accounts');
   const ink = useBand('home');
-  const w = moneyPlacesWords(useLanguage());
+  const language = useLanguage();
+  const w = moneyPlacesWords(language);
   const { state } = useStore();
   // "Record a payment" opens the payment sheet on top of this one.
   const [paying, setPaying] = useState<CardDue | null>(null);
@@ -189,15 +191,21 @@ export function CardDetailSheet({ account, onClose, footer }: CardDetailSheetPro
                 {t('noCardPaymentYet')}
               </ThemedText>
             ) : (
-              data.payments.slice(0, 24).map((p, i) => (
-                <View key={p.id} style={[styles.listRow,
-                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule }]}>
-                  <ThemedText type="small" style={styles.rowText}>
-                    {shortDate(p.date)}
-                  </ThemedText>
-                  <Money fils={p.amountFils} type="smallBold" color={band.statusOk} />
-                </View>
-              ))
+              data.payments.slice(0, 24).map((p, i) => {
+                const route = cardRepaymentLabel(p, state.accounts, language, shortDateWithYear);
+                return (
+                  <View key={p.id} style={[styles.listRow,
+                    i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule }]}>
+                    <View style={styles.rowText}>
+                      <ThemedText type="small">{shortDate(p.date)}</ThemedText>
+                      {route && <ThemedText type="meta" themeColor="textSecondary" testID="card-payment-route">
+                        {route}
+                      </ThemedText>}
+                    </View>
+                    <Money fils={p.amountFils} type="smallBold" color={band.statusOk} />
+                  </View>
+                );
+              })
             )}
           </View>
         </>

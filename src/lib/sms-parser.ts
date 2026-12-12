@@ -15,7 +15,7 @@ import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 import { cachedReferenceQuote, quoteFitsDay } from '@/lib/fx-rates';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
 import { getActiveCountry } from '@/lib/country';
-import { completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, hasExplicitPersonalMoneyClaim, hasClickLinkPrompt, hasLinkCallToAction, hasMobileMoneyCallback, isLeadingNumericDiscountOffer, isUnqualifiedPeerTransferClaim, isUnpostedCardBalanceClaim, isQualifiedCardRepaymentReceipt, isUnqualifiedCardCredit, isUnqualifiedCardRepayment, isCompletedPrincipalRefund, isCompletedExpensePrincipal, hasCompletedExpensePredicate, hasIncompletePrincipalReference, hasSelectedPendingTransaction, isHedgedPrincipal, isIncompletePrincipal, refundPrincipalStatus, type PrincipalSpan } from '@/lib/principal-posting-guards';
+import { finalMovementRefusal, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, hasExplicitPersonalMoneyClaim, hasLocalizedVerificationCode, hasClickLinkPrompt, hasLinkCallToAction, hasMobileMoneyCallback, isLeadingNumericDiscountOffer, isUnqualifiedPeerTransferClaim, isUnpostedCardBalanceClaim, isQualifiedCardRepaymentReceipt, isUnqualifiedCardCredit, isUnqualifiedCardRepayment, isCompletedPrincipalRefund, isCompletedExpensePrincipal, hasCompletedExpensePredicate, hasIncompletePrincipalReference, hasSelectedPendingTransaction, isHedgedPrincipal, isIncompletePrincipal, refundPrincipalStatus, type PrincipalSpan } from '@/lib/principal-posting-guards';
 import { extractUniversalMoney } from '@/lib/universal-money';
 
 /* ────────────────────────── Arabic normalisation ──────────────────────────
@@ -676,8 +676,13 @@ export interface ParsedCard {
  * beside a debit. Future capture and the bounded recent re-read only; it cannot
  * remove an income row 73 already booked (issue #228). PARSER_BACKFILL_VERSION
  * stays 50.
+ *
+ * 75: worldwide alerts recognize additional decimal scripts and currency
+ * layouts. A localized or grouped verification code also refuses a quoted
+ * purchase across the regional and universal paths. Future captures and the
+ * bounded recent reread only. PARSER_BACKFILL_VERSION stays 50.
  */
-export const PARSER_VERSION = 74;
+export const PARSER_VERSION = 75;
 /**
  * Historical-repair contract for already-saved data.
  *
@@ -6007,11 +6012,14 @@ function nonPostingReasonInBody(
     suppressible = suppressible.replace(/[^\S\r\n]+/gu, ' ');
   }
   body = withoutUnrelatedPendingTransactionStatus(body);
+  const verdict = finalMovementRefusal(body);
+  if (verdict) return verdict;
   if (CARD_LIFECYCLE_NOTICE_RE.test(suppressible)) return 'card-lifecycle';
   if (declinedInBody(body, suppressible)) return 'declined';
   if (hasClickLinkPrompt(body) || hasLinkCallToAction(body)) return 'link-request';
   if (
     OTP_RE.test(body) ||
+    hasLocalizedVerificationCode(body) ||
     GLUED_OTP_REQUEST_RE.test(body) ||
     TRANSACTION_CODE_REQUEST_RE.test(body) ||
     PIN_TRANSACTION_CHALLENGE_RE.test(body) ||
@@ -10257,7 +10265,7 @@ export function parseSms(
   options?: ParseOptions,
 ): ParsedSms | null {
   // Evaluate the original BEFORE any core parser can mask merchants or notes.
-  if (hasSelectedPendingTransaction(message)) return null;
+  if (hasSelectedPendingTransaction(message) || finalMovementRefusal(message)) return null;
   const holdCredit = hasUnsettledCreditToken(message);
   if (hasClickLinkPrompt(message) || hasLinkCallToAction(message)) return null;
   if (mentionsCredit(message) && hasConditionalDebitLead(message)) return null;

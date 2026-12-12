@@ -205,6 +205,8 @@ async function boundedCollector(
     undefined,
     {
       notificationOnly: source === 'push',
+      repaymentAccounts: state.accounts,
+      repaymentHistory: state.transactions,
       learnedNotificationPackages: state.trustedNotificationPackages,
       headless: !liveLedgerAdapter,
       ...(source === 'sms' ? {

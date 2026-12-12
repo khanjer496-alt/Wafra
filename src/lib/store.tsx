@@ -112,6 +112,7 @@ import {
   setDisplayMoneyLocale,
   type LedgerMoneySpec,
 } from '@/lib/ledger-money';
+import { possibleReviewAccount, reviewInstrumentFor } from '@/lib/review-account';
 import {
   planReviewPromotion,
   reviewPromotionFxNeed,
@@ -135,6 +136,7 @@ import {
 import {
   admitPreparedReviewAlerts,
   recordPossibleDuplicatesPosted,
+  recordRemovedNotificationObservations,
   type ReviewAdmissionMode,
   reviewRetentionReceipts,
   reviewClaimSourceKeys,
@@ -484,10 +486,23 @@ function applyTransactionEdit(transaction: Transaction, patch: Partial<Transacti
   // name must never be scored as a parser naming success, and a row whose date
   // was fixed must not be dropped from the measurement for it.
   const renamed = patch.title !== undefined && patch.title !== transaction.title;
+  // Funding comes from an independently observed debit. The editor cannot
+  // manufacture it or carry it over to a different payment.
+  const { cashOutAccountId: _funding, cashOutDate: _day, cashOutTs: _clock, cardPaymentNotifications: _observations,
+    notificationObservationId: _receipt, ...changes } = patch;
   // userEdited pins the row: nothing re-parsed may overwrite it later.
-  return renamed || transaction.titleEdited
-    ? { ...transaction, ...patch, userEdited: true, titleEdited: true }
-    : { ...transaction, ...patch, userEdited: true };
+  const edited = renamed || transaction.titleEdited
+    ? { ...transaction, ...changes, userEdited: true, titleEdited: true }
+    : { ...transaction, ...changes, userEdited: true };
+  if ((transaction.cashOutAccountId !== undefined || transaction.cashOutDate !== undefined) &&
+      (edited.amountFils !== transaction.amountFils || edited.type !== transaction.type ||
+       edited.accountId !== transaction.accountId || edited.date !== transaction.date ||
+       Boolean(edited.isTransfer) !== Boolean(transaction.isTransfer) ||
+       edited.cardPaymentSide !== transaction.cardPaymentSide || edited.paymentFlowSide !== transaction.paymentFlowSide)) {
+    const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...detached } = edited;
+    return detached;
+  }
+  return edited;
 }
 
 /**
@@ -1210,6 +1225,7 @@ type Action =
   | { type: 'setDailySummary'; enabled: boolean }
   | { type: 'applyFxUpdates'; updates: FxUpdate[] }
   | { type: 'setMonthStartDay'; day: number }
+  | { type: 'setPaydayPlan'; plan: AppState['paydayPlan'] }
   | { type: 'setThemePreference'; preference: string }
   | { type: 'setPro'; pro: boolean }
   | { type: 'setComplimentaryIssuedAt'; issuedAt?: number }
@@ -1338,7 +1354,9 @@ export function reduceSetAccountBalance(state: AppState, id: string, fils: numbe
     // The same running figure Accounts shows (balances.ts), less the opening
     // balance it started from: what the user's own entries add up to.
     const recorded = accountBalanceFils(state, id) - account.openingFils;
-    patch = { openingFils: fils - recorded };
+    // Card payments may have been recorded on a different instrument.
+    // Keep the time this running balance was checked without freezing it.
+    patch = { openingFils: fils - recorded, ...(account.kind === 'bank' ? { runningBalanceCheckedAt: ts } : {}) };
   }
   if (fils !== 0 || (patch.openingFils ?? 0) !== 0) requireSelectedLedgerMoney(state);
   return {
@@ -1489,7 +1507,11 @@ function reducer(state: AppState, action: Action): AppState {
   const language = getLanguage();
   try {
     assertCategoryAssignments(state, action);
-    const nextState = reduceState(state, action);
+    const candidate = reduceState(state, action);
+    // A first import or manual entry can select a different currency while
+    // the ledger is empty. A saved reserve must never change denomination.
+    const nextState = candidate.paydayPlan && candidate.paydayPlan.currency !== candidate.ledgerMoney?.currency
+      ? { ...candidate, paydayPlan: undefined } : candidate;
     // A replacement ledger owns its own claims. Matching row ids across a
     // restore is not permission to revoke evidence from the incoming backup.
     const editedId = action.type === 'editTransaction' ? action.id : undefined;
@@ -1632,6 +1654,7 @@ function actionMayChangeTransferLinks(state: AppState, reduced: AppState, action
     case 'setPrivateMode':
     case 'setPrivacyPreferences':
     case 'setAppLock':
+    case 'setPaydayPlan':
     case 'setMonthStartDay':
       return false;
     default: {
@@ -1700,6 +1723,16 @@ function reduceState(state: AppState, action: Action): AppState {
       // A file import is not consent to share names or expose widget amounts.
       // Only local hydration may restore this device's explicit privacy choices.
       if (action.type === 'restore') {
+        // Security settings and interface language belong to this device.
+        // Changing language mid-restore also remounts the navigator before durability is known.
+        next.appLock = state.appLock;
+        next.privateMode = state.privateMode;
+        next.language = state.language;
+        next.languagePreference = state.languagePreference;
+        if (next.privateMode) {
+          next.transactions = next.transactions.map(({ raw: _discard, ...row }) => row);
+          next.reviewTray = stripReviewShareCandidates(next.reviewTray);
+        }
         next.onlineLogosEnabled = state.onlineLogosEnabled === true;
         next.hideWidgetAmountsWhenLocked = state.hideWidgetAmountsWhenLocked !== false;
       }
@@ -1823,7 +1856,9 @@ function reduceState(state: AppState, action: Action): AppState {
         ...declinesRemoved,
         transactions: finalizationReceiptCurrent
           ? declinesRemoved.transactions
-          : finalizeHydrationTransactions(declinesRemoved.transactions, next.transactions),
+          // Preserve user edits on the surviving account IDs. Pinning the
+          // pre-merge rows here would restore deleted funding references.
+          : finalizeHydrationTransactions(declinesRemoved.transactions, paymentsRepaired.transactions),
         cardDues: mergeImportedCardDues([], declinesRemoved.cardDues, declinesRemoved.accounts),
         hydrationFinalizeVersion: HYDRATION_FINALIZE_VERSION,
       };
@@ -1973,6 +2008,12 @@ function reduceState(state: AppState, action: Action): AppState {
       applyThemePreference(action.preference);
       return { ...state, themePreference: action.preference };
     }
+    case 'setPaydayPlan': {
+      const { plan } = action;
+      if (!state.hydrated || (plan && (!Number.isInteger(plan.day) || plan.day < 1 || plan.day > 31 ||
+        !Number.isSafeInteger(plan.reserveFils) || plan.reserveFils < 0 || plan.currency !== state.ledgerMoney?.currency))) return state;
+      return { ...state, paydayPlan: plan };
+    }
     case 'setMonthStartDay': {
       const day = Math.min(28, Math.max(1, Math.round(action.day) || 1));
       if (day === state.monthStartDay) return state;
@@ -2051,6 +2092,7 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, removed, 'correctedOrDeleted', Date.now()) } : {}),
@@ -2067,6 +2109,7 @@ function reduceState(state: AppState, action: Action): AppState {
         return {
           ...state,
           transactions: state.transactions.filter((t) => t.id !== action.id),
+          reviewTray: recordRemovedNotificationObservations(state.reviewTray, [row], Date.now()),
           bestEffortUndone: tombstonesForRemoved(state.bestEffortUndone, [row], state.ledgerMoney?.currency) ??
             state.bestEffortUndone,
           // An undo of a row a taught format added un-learns that format.
@@ -2133,6 +2176,7 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, undone, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, undone, 'correctedOrDeleted', Date.now()) } : {}),
@@ -2179,16 +2223,22 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'deleteAccount': {
       // Auto-added rows removed with the account must not come back on the
       // next rescan either.
-      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone,
-        state.transactions.filter((t) => t.accountId === action.id), state.ledgerMoney?.currency);
+      const removed = state.transactions.filter((t) => t.accountId === action.id);
+      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, removed, state.ledgerMoney?.currency);
       return {
         ...state,
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         // A Wallet card linked to this account asks in Review again.
         ...(state.applePayCardLinks?.some((link) => link.accountId === action.id)
           ? { applePayCardLinks: state.applePayCardLinks.filter((link) => link.accountId !== action.id) } : {}),
         accounts: state.accounts.filter((a) => a.id !== action.id),
-        transactions: state.transactions.filter((t) => t.accountId !== action.id),
+        transactions: state.transactions.filter((t) => t.accountId !== action.id).map((row) => {
+          if (row.cashOutAccountId !== action.id) return row;
+          // The card still owns its receipt when the bank account goes away.
+          const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...receipt } = row;
+          return receipt;
+        }),
         cardDues: state.cardDues.filter((d) => d.accountId !== action.id),
         accountHints: Object.fromEntries(
           Object.entries(state.accountHints).filter(([, v]) => v !== action.id),
@@ -2456,6 +2506,7 @@ export type { TxHealUpdate } from '@/lib/types';
 
 /** The reading the person confirmed on a Possible transaction card. */
 export interface PossibleConfirmationInput {
+  expectedAccountId: string;
   money: UniversalMoney;
   direction: 'debit' | 'credit';
   merchant: string | null;
@@ -2656,6 +2707,7 @@ interface StoreValue {
   setDailySummary: (enabled: boolean) => void;
   applyFxUpdates: (updates: FxUpdate[]) => void;
   setMonthStartDay: (day: number) => void;
+  setPaydayPlan: (plan: AppState['paydayPlan']) => void;
   setThemePreference: (preference: string) => void;
   setPro: (pro: boolean) => void;
   setComplimentaryIssuedAt: (issuedAt?: number) => Promise<void>;
@@ -3958,14 +4010,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const suggestion = suggestUniversalCategory(event, { type, overrides: snapshot.merchantOverrides });
     const category: CategoryId = !suggestion.needsReview && categorySupportsType(suggestion.category, type)
       ? suggestion.category : 'other';
-    // The same account choice as the Add form: the alert's own card or
-    // account tail, else the only account there is. Anything less asks.
-    const instrument = item.event.instrument.evidence === 'explicit' ? item.event.instrument.value : null;
-    const matching = instrument?.last4 ? snapshot.accounts.filter((account) => account.last4 === instrument.last4 &&
-      (instrument.kind === 'card' ? account.kind === 'card' : instrument.kind === 'account' ? account.kind === 'bank'
-        : account.kind !== 'card')) : [];
-    const accountId = matching.length === 1 ? matching[0].id : snapshot.accounts.length === 1 ? snapshot.accounts[0].id : null;
-    if (!accountId) return 'needs-details';
+    const instrument = reviewInstrumentFor(item);
+    const accountId = possibleReviewAccount(snapshot.accounts, item)?.id;
+    if (!accountId || confirmation.expectedAccountId !== accountId) return 'needs-details';
     const stated = item.event.transactionDate.evidence === 'explicit' ? item.event.transactionDate.value : null;
     const today = toISODate(new Date());
     const date = stated && /^\d{4}-\d{2}-\d{2}$/.test(stated) && stated <= today ? stated : toISODate(new Date(item.observedAt));
@@ -4364,6 +4411,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'setThemePreference', preference });
   }, [dispatch]);
 
+  const setPaydayPlan = useCallback((plan: AppState['paydayPlan']) => {
+    dispatch({ type: 'setPaydayPlan', plan });
+  }, [dispatch]);
+
   const setMonthStartDay = useCallback((day: number) => {
     dispatch({ type: 'setMonthStartDay', day });
   }, [dispatch]);
@@ -4712,6 +4763,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       recordStatementCoverage,
       stageStatementCoverage,
       applyFxUpdates,
+      setPaydayPlan,
       setMonthStartDay,
       setThemePreference,
       setPro,
@@ -4808,6 +4860,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       recordStatementCoverage,
       stageStatementCoverage,
       applyFxUpdates,
+      setPaydayPlan,
       setMonthStartDay,
       setThemePreference,
       setPro,

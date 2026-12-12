@@ -111,12 +111,13 @@ test('first-run copy is paired and the SMS explainer is truthful', () => {
   // Every entry point now reuses this actual explainer through the shared host.
   const host = read('src/components/ui/consent-prompt-host.tsx');
   assert.match(host, /<SmsPermissionExplainer/);
-  assert.match(gate, /visible=\{pendingRestore !== null\}[\s\S]{0,900}const restored = restoreBackup\(content\);\s*setRestoreFailed\(restored \? null : 'invalid'\);/);
+  assert.match(gate, /pendingRestore \? <BackupSheet\s+request=\{pendingRestore\}[\s\S]{0,180}onRestored=/);
+  assert.doesNotMatch(gate, /\brestoreBackup\s*\(/);
   // A file that could not be read is not called "not a Wafra backup".
   assert.match(gate, /restoreFailed === 'read' \? firstRunCopy\.restoreReadFailed : restoreFailed \? t\('notAWafraBackup'\) : null/);
   assert.match(host, /onClose=\{\(\) => answer\(false\)\}/);
   // The checklist reads the setup screen's readiness rule, latest refresh only.
-  assert.match(gate, /resolveIosSetupReadiness\(status, native\.getMessageShortcutURL \? 3 : 1\)/);
+  assert.match(gate, /resolveIosSetupReadiness\(status, native\.getMessageShortcutURL \? 3 : 1, attemptStartedAt\)/);
   assert.match(gate, /if \(cancelled \|\| request !== latest\) return;/);
   // The summary is memoised and is the card's count source.
   assert.match(gate, /const readySummary = useMemo\(/);

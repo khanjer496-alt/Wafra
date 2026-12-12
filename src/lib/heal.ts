@@ -330,6 +330,15 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
     if (patch.smsKey !== undefined) identified.smsKey = patch.smsKey;
     if (patch.captureInstrument !== undefined) identified.captureInstrument = patch.captureInstrument;
     if (patch.viaPush !== undefined) identified.viaPush = nextViaPush;
+    // The side follows the retained Message identity. Keeping the original
+    // notification's side would consume a second real same-side Message as
+    // the opposite leg of this edited repayment.
+    if (tx.source === 'sms' && tx.viaPush && tx.notificationObservationId && !tx.smsKey &&
+        tx.type === 'income' && tx.isTransfer && tx.cardPaymentSide && !tx.transferDecision &&
+        patch.viaPush === false && patch.smsKey && patch.cardPaymentSide) {
+      identified.cardPaymentSide = patch.cardPaymentSide;
+      if (patch.messageObservationId) identified.messageObservationId = patch.messageObservationId;
+    }
     return identified;
   }
   const next: Transaction = { ...tx };
@@ -341,10 +350,30 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.ts !== undefined) next.ts = patch.ts;
   if (patch.textClock !== undefined) next.textClock = patch.textClock;
   if (patch.smsKey !== undefined) next.smsKey = patch.smsKey;
+  if (patch.messageObservationId !== undefined) next.messageObservationId = patch.messageObservationId;
   if (patch.captureInstrument !== undefined) next.captureInstrument = patch.captureInstrument;
   if (patch.viaPush !== undefined) next.viaPush = patch.viaPush || undefined;
   if (patch.walletBound === true) next.walletBound = true;
   if (patch.cardPaymentSide !== undefined) next.cardPaymentSide = patch.cardPaymentSide;
+  const link = patch.repaymentLink;
+  if (link && !tx.transferDecision && !tx.reviewConfirmed && !tx.bestEffort &&
+      next.source === 'sms' && next.type === 'income' && next.isTransfer && next.cardPaymentSide &&
+      next.accountId === link.cardId && next.amountFils === link.amountFils &&
+      (!next.cashOutAccountId || !link.cashOutAccountId || next.cashOutAccountId === link.cashOutAccountId)) {
+    if (link.notifications) next.cardPaymentNotifications = { ...next.cardPaymentNotifications, ...link.notifications };
+    // A receipt may identify the bank, but only the verified debit can date
+    // the withdrawal. A later receipt or retry cannot replace a proved clock.
+    const debit = !link.notifications || !!link.notifications.debit;
+    if (link.cashOutAccountId && link.cashOutDate && next.cashOutTs === undefined &&
+        (!next.cashOutAccountId || debit)) {
+      next.cashOutAccountId = link.cashOutAccountId;
+      next.cashOutDate = link.cashOutDate;
+      if (debit && link.cashOutTs !== undefined && Number.isSafeInteger(link.cashOutTs) &&
+          link.cashOutTs > 0 && Number.isFinite(new Date(link.cashOutTs).getTime())) {
+        next.cashOutTs = link.cashOutTs;
+      }
+    }
+  }
   if (patch.paymentFlowSide !== undefined) next.paymentFlowSide = patch.paymentFlowSide;
   if (patch.billIdentity !== undefined) next.billIdentity = patch.billIdentity;
   if (patch.billerAccountTail !== undefined) next.billerAccountTail = patch.billerAccountTail;
@@ -353,6 +382,9 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   }
   if (patch.clearCardPaymentRole) {
     delete next.cardPaymentSide;
+    delete next.cashOutAccountId;
+    delete next.cashOutDate;
+    delete next.cashOutTs;
     delete next.paymentFlowSide;
     delete next.paymentInstrumentSource;
   }

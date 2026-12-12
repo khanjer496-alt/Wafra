@@ -6,6 +6,7 @@ import type { AlertFamily, MoneyDirection } from '@/lib/alert-market-pack-types'
 import type { DetectedMarket, UniversalAlertReview } from '@/lib/alert-market-detection';
 import type { InstitutionGrammarMetadata } from '@/lib/alert-institution-grammars';
 import type { UnparsedLaunchAlertReview } from '@/lib/unparsed-launch-alert';
+import type { Transaction } from '@/lib/types';
 import { sharedAlertShapeHash, validateSharedAlertShape, type SharedAlertShape } from '@/lib/shared-alert-formats';
 
 /**
@@ -837,6 +838,48 @@ export const recordPossibleDuplicatesPosted = (
   }
   return added.length === 0 ? tray : { ...tray, tombstones: capTombstones([...tray.tombstones, ...added]) };
 };
+
+/** Exact native queue identity only. A payment reference or an amount cannot suppress another alert. */
+export function iosNotificationSourceKey(id: unknown): string | null {
+  return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    ? `local_review_source_${id.replace(/-/g, '').toLowerCase()}` : null;
+}
+
+/** A single saved payment can acknowledge both the debit and the receipt. */
+export function iosNotificationSourceKeys(rows: readonly Transaction[]): Set<string> {
+  const keys = new Set<string>();
+  // Ledger order is newest first. The bounded tray keeps its newest keys last.
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    if (!row.notificationObservationId && !row.cardPaymentNotifications) continue;
+    for (const id of [row.notificationObservationId, row.cardPaymentNotifications?.debit,
+      row.cardPaymentNotifications?.receipt]) {
+      const key = iosNotificationSourceKey(id);
+      if (key) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+/**
+ * A native ACK may have failed after the ledger save. Carry the deleted
+ * row's observation receipts into that same deletion write, so a retry is
+ * ACK-only. Use Review's existing retention policy and never keep the row.
+ */
+export function recordRemovedNotificationObservations(
+  tray: AlertReviewTrayState, removed: readonly Transaction[], now: number,
+): AlertReviewTrayState {
+  const keys = iosNotificationSourceKeys(removed);
+  const expiresAt = now + REVIEW_TOMBSTONE_TTL_MS;
+  if (!keys.size || !validTimestamp(now) || !validTimestamp(expiresAt)) return tray;
+  const retained = tray.tombstones.filter(item => item.expiresAt > now && !keys.has(item.sourceKey));
+  for (const sourceKey of keys) retained.push({ sourceKey, resolvedAt: now, expiresAt, outcome: 'dismissed' });
+  return {
+    ...tray,
+    pending: tray.pending.filter(item => !isIosNotificationReview(item) || !keys.has(item.sourceKey)),
+    tombstones: capTombstones(retained),
+  };
+}
 
 interface ReviewTrayCapacity {
   /** iOS notification + Apple Pay lane; refusing admission keeps the native record. */

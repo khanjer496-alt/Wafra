@@ -18,7 +18,7 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
-import { useToday } from '@/hooks/use-today';
+import { useResumeClock } from '@/hooks/use-today';
 import type { BillWithStatus } from '@/lib/bills';
 
 import {
@@ -29,6 +29,7 @@ import {
   monthKey,
   monthLabel,
   parseAmountWithMoneySpec,
+  shiftISO,
   shiftMonthKey,
   shortDate,
   shortDateWithYear,
@@ -44,7 +45,9 @@ import { useStore } from '@/lib/store';
 import {
   daysUntilNext,
   isCancelledByUser,
+  isSubscriptionDismissed,
   matchesRecurringTransaction,
+  subscriptionMatchesBill,
   subscriptionKey,
   subscriptionLabel,
   subscriptionCancellationDate,
@@ -106,7 +109,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   const large = useLargeTextLayout();
   const w = moneyPlacesWords(language);
   const { state, setNotSubscription, setSubscriptionCancelled, editBill } = useStore();
-  const now = useToday();
+  const now = useResumeClock();
   const todayISO = toISODate(now);
 
   const [confirming, setConfirming] = useState<'not-recurring' | 'cancelled' | null>(null);
@@ -199,12 +202,12 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   };
 
   const remindMe = async () => {
-    const granted = await requestNotificationPermission();
-    if (!granted) {
-      setNotice({ title: t('notifsAreOff'), body: t('notifsForBill') });
-      return;
-    }
     try {
+      const granted = await requestNotificationPermission();
+      if (!granted) {
+        setNotice({ title: t('notifsAreOff'), body: t('notifsForBill') });
+        return;
+      }
       await syncPaymentReminders(state);
     } catch {
       // The OS refused to schedule (storage full, a revoked permission, an
@@ -213,11 +216,11 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
       setNotice({ title: t('reminderFailed'), body: t('reminderFailedBody') });
       return;
     }
-    // Subscriptions are scheduled one day out, with the body "renews
-    // tomorrow". Two days was never scheduled by anything.
+    // The scheduler caps upcoming reminders. A successful refresh alone
+    // cannot prove this particular renewal got a slot on the device.
     setNotice({
-      title: t('reminderSet'),
-      body: tf('reminderDayBeforeBody', { date: shortDate(subscription?.nextExpectedISO ?? todayISO) }),
+      title: w.notificationsAllowed,
+      body: w.reminderPriority,
     });
   };
 
@@ -241,7 +244,17 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     // "N months running, nothing to watch" is a claim about a charge still on
     // a schedule; a stopped, cancelled or on-demand one gets no verdict.
     const scheduledAndActive = !stopped && !cancelled && subscription.cadence !== 'as-needed';
-    const verdict = !scheduledAndActive ? null : subscription.priceIncreased
+    // The detector already rejects one-off spikes and separates concurrent
+    // plans. For a decrease, require two charges at the prior price too.
+    const before = subscription.priorTypicalFils;
+    const latest = subscription.lastAmountFils;
+    const lower = latest < before * 0.9 && data && data.txs[0]?.amountFils === latest &&
+      data.txs.filter(row => row.amountFils === before).length >= 2;
+    const change = scheduledAndActive && cancellable && (subscription.priceIncreased || lower)
+      ? latest - before : 0;
+    const verdict = !scheduledAndActive ? null : change
+      ? w.renewalPriceChange(formatAED(latest), formatAED(before), formatAED(Math.abs(change)), change > 0)
+      : subscription.priceIncreased
       ? tf('recurringPriceUpVerdict', {
           last: formatAmount(subscription.lastAmountFils, { decimals: false }),
           usual: formatAmount(subscription.priorTypicalFils, { decimals: false }),
@@ -253,14 +266,29 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
           s: data?.chargedMonths === 1 ? '' : 's',
         });
 
+    // Match the renewal window in buildPaymentReminders. A bill already
+    // tracking this service owns its own reminders.
+    const tracked = state.bills.some(item => subscriptionMatchesBill(subscription, item));
+    const renewable = scheduledAndActive && !isSubscriptionDismissed(subscription, state.notSubscriptions ?? []) &&
+      (subscription.group !== 'commitment' || subscription.category === 'loan' || subscription.paymentHistory);
+    const reminderDay = shiftISO(subscription.nextExpectedISO, -1);
+    const tooLate = new Date(`${reminderDay}T09:00:00`).getTime() <= now.getTime();
+    const eligible = renewable && !tracked && !tooLate && daysLeft >= 1 && daysLeft <= 30;
+    const reminderText = !renewable ? null : tracked
+      ? w.renewalTracked
+      : tooLate ? w.renewalReminderPassed
+        : !eligible ? w.renewalReminderLater
+          : `${w.renewalReminder} · ${shortDateWithYear(reminderDay)}`;
+    const reminderAction = eligible && (
+      <EButton palette={band} label={t('remindDayBefore')} onPress={remindMe} testID="bill-detail-remind-day-before"
+        style={styles.primaryAction} />
+    );
+
     // One row: the primary at the end, the way out at the start (row-reverse);
     // when they cannot share a line the primary's line comes first.
     const defaultFooter = (
       <View style={styles.actions}>
-        {!stopped && subscription.cadence !== 'as-needed' && (
-          <EButton palette={band} label={t('remindDayBefore')} onPress={remindMe} testID="bill-detail-remind-day-before"
-            style={styles.primaryAction} />
-        )}
+        {reminderAction}
         <Button variant="ghost" labelColor={theme.expense} label={t('notRecurring')} style={styles.quietAction}
           onPress={() => setConfirming('not-recurring')} />
       </View>
@@ -303,7 +331,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
           <>
             <View style={styles.history}>
               <BillHistoryTiles testID="bill-detail-history" months={data.history} palette={band} label={w.lastSixMonths} />
-              {verdict && <ThemedText type="default" themeColor="textSecondary">{verdict}</ThemedText>}
+              {verdict && <ThemedText testID="bill-detail-price-comparison" type="default" themeColor="textSecondary">{verdict}</ThemedText>}
             </View>
 
             <KeyValueRows
@@ -378,9 +406,10 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
           </>
         )}
 
-        {!stopped && subscription.cadence !== 'as-needed' && !cancelled && (
-          <ThemedText type="meta" themeColor="textTertiary">{w.renewalReminder}</ThemedText>
-        )}
+        {reminderText && <ThemedText testID="bill-detail-renewal" type="meta" themeColor="textSecondary">{reminderText}</ThemedText>}
+        {/* Bills can turn monthly and yearly plans into tracked bills.
+            Shorter plans use the direct notification action here instead. */}
+        {footer && subscription.cadence !== 'monthly' && subscription.cadence !== 'yearly' && reminderAction}
 
         {cancellable && (cancelled && cancelledOn ? (
           <View style={[styles.cancelled, { borderColor: band.rule }]} testID="bill-detail-cancelled">

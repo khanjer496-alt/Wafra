@@ -29,7 +29,7 @@ import {
   type UniversalReviewAlert,
 } from '@/lib/alert-review-tray';
 import { toISODate } from '@/lib/format';
-import { bodyPrint, statedBalanceInText, type CaptureChannel } from '@/lib/dedupe';
+import { bodyPrint, CARD_PAYMENT_PAIR_MS, SAME_EVENT_MS, sameOrAdjacentDate, statedBalanceInText, type CaptureChannel } from '@/lib/dedupe';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
 import { isUnpostedCardBalanceClaim, isCompletedCardBalanceReceipt, blankWordLinkPrompts } from '@/lib/principal-posting-guards';
@@ -67,10 +67,14 @@ import {
   trustedBankNotificationSender,
 } from '@/lib/trusted-bank-notification-packages';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
+import { iosRepaymentEvidence } from '@/lib/ios-repayment-evidence';
+import { resolveRepaymentAccounts } from '@/lib/ios-notification-repayments';
+import type { Account, Transaction } from '@/lib/types';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { parsedObligationReviewEvent, parsedTransactionReviewEvent } from '@/lib/parsed-review-event';
 import {
   MARKETS,
+  bankIdentityForName,
   detectLaunchMarketFromAlert,
   detectLaunchMarketFromSender,
   pinnedLedgerCurrencyCode,
@@ -532,6 +536,10 @@ interface InboxScanCursor {
 }
 
 interface ScanInboxOptions {
+  /** Resolve each end of a repayment against existing, unambiguous accounts. */
+  repaymentAccounts?: readonly Account[];
+  /** Read only existing settlement evidence, and only on a qualified repayment. */
+  repaymentHistory?: readonly SavedRepayment[];
   /** Ready local formats advise Review only; parser-version repair always disables them. */
   privateFormatReview?: PrivateAlertFormatSessionOptions;
   /** Read the bank-app queue without requiring or advancing the SMS inbox. */
@@ -1270,6 +1278,124 @@ export const shouldReviewParsedIncome = (parsedAlert: ParsedSms): boolean =>
   parsedAlert.type === 'income' && !parsedAlert.transferHint &&
   parsedAlert.categoryGuess === 'other' && !parsedAlert.categoryDeliberate;
 
+type AndroidRepayment = {
+  row: ParsedSms & { repaymentFundingId?: string; repaymentFundingTs?: number };
+  review: boolean;
+  cardId?: string;
+};
+type SavedRepayment = Pick<Transaction, 'source' | 'accountId' | 'cardPaymentSide' | 'captureInstrument' |
+  'cashOutAccountId' | 'amountFils' | 'date' | 'ts' | 'smsKey' | 'userEdited' | 'captureSource'>;
+const REPAYMENT_MIDNIGHT_WINDOW_MS = 2 * 60 * 60_000;
+
+/**
+ * A bank app can re-post with a new clock after Android's native suppression
+ * period. Hold uncertain copies beyond the planner's pairing windows, even
+ * when the alert arrived shortly before midnight and the copy after it.
+ */
+function androidRepaymentReplay(history: readonly SavedRepayment[], scanned: readonly ScannedSms[]) {
+  let saved: SavedRepayment[] | undefined;
+  let provisional: SavedRepayment[] | undefined;
+  let providerKeys: Set<string> | undefined;
+  let read = 0;
+  const earlier: ScannedSms[] = [];
+  return (payment: AndroidRepayment, at: number, channel: CaptureChannel, sourceEventId?: string) => {
+    const { row, cardId } = payment;
+    const day = row.date ?? toISODate(new Date(at));
+    const recent = (date?: string | null, ts?: number) => date === day ||
+      (!!date && ts !== undefined && Math.abs(at - ts) <= REPAYMENT_MIDNIGHT_WINDOW_MS && sameOrAdjacentDate(date, day));
+    const outsideWindow = (side?: Transaction['cardPaymentSide'], ts?: number) =>
+      ts === undefined || Math.abs(at - ts) > (side === row.cardPaymentSide ? SAME_EVENT_MS : CARD_PAYMENT_PAIR_MS);
+    saved ??= history.filter(item => item.source === 'sms' && item.cardPaymentSide);
+    let candidates = saved;
+    if (channel !== 'push') {
+      // Android notifications have a provisional s{time}-{amount} key.
+      // Two different retained SMS identities are independent occurrences.
+      provisional ??= saved.filter(item => !item.captureSource && /^s\d+-\d+$/.test(item.smsKey ?? ''));
+      if (!provisional.length) return false;
+      if (sourceEventId) {
+        providerKeys ??= new Set(saved.flatMap(item => item.smsKey?.startsWith('h') ? [item.smsKey] : []));
+        if (providerKeys.has(canonicalCaptureSourceKey(`h${sourceEventId}`, at))) return false;
+      }
+      candidates = provisional;
+    }
+    for (const prior of candidates) {
+      if (prior.accountId !== cardId && !(prior.userEdited &&
+          prior.captureInstrument?.last4 === row.card?.last4)) continue;
+      // The original Android capture key survives an amount or date edit.
+      const original = prior.userEdited ? /^s(\d{10,13})-(\d+)$/.exec(prior.smsKey ?? '') : null;
+      if (prior.amountFils !== row.amountFils && Number(original?.[2]) !== row.amountFils) continue;
+      if (!recent(prior.date, prior.ts) &&
+          (!original || !recent(toISODate(new Date(Number(original[1]))), Number(original[1])))) continue;
+      if (prior.userEdited) return true;
+      if (prior.cashOutAccountId && row.repaymentFundingId && prior.cashOutAccountId !== row.repaymentFundingId) continue;
+      if (outsideWindow(prior.cardPaymentSide, prior.ts)) return true;
+    }
+    if (channel !== 'push') return false;
+    // SMS is read first. Check both those rows and earlier notifications in
+    // the current page before any of them has a persistent transaction ID.
+    for (; read < scanned.length; read++) {
+      if (scanned[read].kind === 'cardPayment') earlier.push(scanned[read]);
+    }
+    return earlier.some(prior => prior.amountFils === row.amountFils && recent(prior.date, prior.smsTs) &&
+      prior.card?.last4 === row.card?.last4 &&
+      (!prior.bankHint || bankIdentityForName(prior.bankHint) === bankIdentityForName(row.bankHint)) &&
+      (!prior.repaymentFundingId || !row.repaymentFundingId || prior.repaymentFundingId === row.repaymentFundingId) &&
+      outsideWindow(prior.cardPaymentSide, prior.smsTs));
+  };
+}
+
+/**
+ * Keep the native package or SMS sender as independent evidence. A bank name
+ * in notification copy cannot promote a finance app, change banks, or turn
+ * the bank funding a payment into the issuer of the receiving card.
+ */
+function androidRepayment(
+  parsed: ParsedSms | null, text: string, sender: string, at: number,
+  accounts: readonly Account[] | undefined, push?: { title: string; trusted: boolean },
+): AndroidRepayment | null {
+  const bankTransfer = parsed?.kind === 'transaction' && parsed.transferHint && parsed.type === 'expense' &&
+    (parsed.merchant === 'Card payment' || parsed.cardPaymentSide === 'debit');
+  if (!parsed || (!bankTransfer && parsed.kind !== 'cardPayment')) return null;
+  // A provider-backed receipt is resolved here only for checking a prior
+  // notification. Preserve ordinary SMS admission and its provider identity.
+  if (!push && (!accounts || parsed.bestEffort || (!bankTransfer && !parsed.cardPaymentSide))) return null;
+  const row: ParsedSms = bankTransfer ? { ...parsed, kind: 'cardPayment', cardPaymentSide: 'debit' } : parsed;
+  const hold = !push && row.cardPaymentSide === 'receipt' ? null : { row, review: true };
+  if (push && (!push.trusted || !accounts || parsed.bestEffort)) return hold;
+  const title = push?.title.trim() ?? '';
+  const plainTitle = /^(?:bank alert|payment received|(?:credit )?card (?:payment|repayment)|debit alert)$/i;
+  // Preserve every word of the alert unless the title is precisely a known
+  // label. In particular, never strip a pending/failed status or second sum.
+  const source = title && !plainTitle.test(title) ? `${title}\n${text}` : text;
+  const evidence = iosRepaymentEvidence(source, parsed, at) ??
+    iosRepaymentEvidence(`${sender}: ${source}`, parsed, at);
+  if (!evidence) {
+    // A confirmed SMS payment instruction may omit the funding account. It
+    // can keep its established card-only path, without gaining a bank link.
+    return push || bankTransfer || /\b(?:debited|deducted) from\b/i.test(text) ? hold : null;
+  }
+  if ((/^payment received$/i.test(title) && evidence.side !== 'receipt') ||
+      (/^debit alert$/i.test(title) && evidence.side !== 'debit')) return hold;
+  const reportingBank = evidence.side === 'debit' ? evidence.fundingBank : evidence.issuer;
+  const known = MARKETS.find(market => market.currency.code === parsed.currency)?.banks
+    .find(bank => bank.name === reportingBank);
+  if (!known || !(known.name.toLowerCase() === sender.toLowerCase() ||
+      new RegExp(`^(?:${known.re.source})$`, 'i').test(sender))) return hold;
+  const endpoints = resolveRepaymentAccounts(evidence, accounts ?? []);
+  if (!endpoints?.card.bankName) return hold;
+  if (evidence.side === 'receipt') {
+    return { row: push ? { ...row, bankHint: endpoints.card.bankName } : row, review: false, cardId: endpoints.card.id };
+  }
+  if (!endpoints.bank) return hold;
+  return { review: false, cardId: endpoints.card.id, row: {
+    ...row, bankHint: endpoints.card.bankName, repaymentFundingId: endpoints.bank.id,
+    ...(evidence.eventTs === undefined ? {} : { repaymentFundingTs: evidence.eventTs }),
+    merchant: `Card •${evidence.cardLast4} payment`,
+    // This balance belongs to the bank, never to the card.
+    snapshotKind: null, snapshotFils: null,
+  } };
+}
+
 /**
  * Reads the inbox from `sinceMs` to now in pages (full history when sinceMs = 0)
  * and parses every message. onProgress fires per page for UI feedback.
@@ -1301,6 +1427,7 @@ export async function scanInbox(
     sourceEventId?: string;
   })[] = [];
   const reviewCandidates: ReviewEntry[] = [];
+  const replay = androidRepaymentReplay(options.repaymentHistory ?? [], parsed);
   const aiReviewSession = createAiAlertReviewSession(options.historyRepair ? { enabled: false } : {});
   const privateFormatSession = createPrivateAlertFormatSession({ ...options.privateFormatReview, historyRepair: options.historyRepair });
   // Balance-chain template induction (template-induction.ts): every bank
@@ -1762,9 +1889,13 @@ export async function scanInbox(
       // Other senders stay review-first unless the one unproven-format policy
       // (best-effort-autopost.ts) proves a completed movement; such a row is
       // marked "Auto-added — check". It never runs for AE/SA senders/routes.
-      const p = launchSenderMarket
+      const reading = launchSenderMarket
         ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
         : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
+      const repayment = launchSenderMarket
+        ? androidRepayment(reading, sms.body, sms.address, sms.date, options.repaymentAccounts) : null;
+      const holdRepayment = repayment && (repayment.review || replay(repayment, sms.date, 'inbox', sourceEventId));
+      const p = repayment?.row ?? reading;
       // Local-AI shadow evaluation over SMS history: the deterministic
       // universal fact is built only for money-bearing bodies and its redacted
       // window is queued for later scoring, so the scan never waits on the
@@ -1775,13 +1906,15 @@ export async function scanInbox(
         if (shadowInspection) queueLocalSemanticParserShadow(sms.body, shadowInspection);
       }
       const supplementary = p?.kind === 'transaction' && p.type === 'expense' && !!completedDebitBesideCredit(sms.body, { sender: sms.address });
-      const reviewDecision = p && (shouldReviewParsedIncome(p) || supplementary)
+      const paymentReview = holdRepayment ? parsedFinancialCandidateReview(repayment.row, sms.date) : null;
+      const reviewDecision = p && (holdRepayment || shouldReviewParsedIncome(p) || supplementary)
         ? await inspectRefused(
             sms.body, sms.date, sms.address, 'inbox', worldwide, sourceEventId,
-            undefined, undefined, false, false, undefined, false, supplementary ? p : undefined,
+            undefined, paymentReview ? { ...paymentReview, channel: 'inbox' } : undefined, false, false,
+            undefined, !!holdRepayment, supplementary ? p : undefined,
           )
         : null;
-      const reviewed = !supplementary && reviewDecision?.kind === 'review';
+      const reviewed = holdRepayment || (!supplementary && reviewDecision?.kind === 'review');
       if (p && !reviewed) {
         // A parser improvement can turn an old review into a normal parsed
         // row. Attest its old identity before planning, but do no extra source
@@ -1896,12 +2029,16 @@ export async function scanInbox(
           const worldwide = inspectWorldwide(sms.body, sms.address);
           let provenNote: ProvenNote | null = null;
           const launchSenderMarket = detectLaunchMarketFromSender(sms.address);
-          const p = launchSenderMarket
+          const reading = launchSenderMarket
             ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
             : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
+          const repayment = launchSenderMarket
+            ? androidRepayment(reading, sms.body, sms.address, sms.date, options.repaymentAccounts) : null;
+          const p = repayment?.row ?? reading;
           // Retired delivery buffers carry no provider identity. Preserve an
           // unverified repayment's parsed facts in Review, as with bank pushes.
-          const heldPayment = p?.kind === 'cardPayment' && p.bestEffort ? p : null;
+          const heldPayment = p?.kind === 'cardPayment' && (p.bestEffort ||
+            (repayment && (repayment.review || replay(repayment, sms.date, 'delivery')))) ? p : null;
           const obligation = heldPayment ? parsedFinancialCandidateReview(heldPayment, sms.date) : null;
           const deliveryFallback = obligation ? { ...obligation, channel: 'delivery' as const } : null;
           const supplementary = p?.kind === 'transaction' && p.type === 'expense' && !!completedDebitBesideCredit(sms.body, { sender: sms.address });
@@ -2166,14 +2303,17 @@ export async function scanInbox(
         // A bank-app notification has no exact Message/provider identity.
         // Unverified settlements stay typed Review; its weak observation
         // cannot safely support payment Undo or settlement replay matching.
-        const heldPayment = launchParsed?.kind === 'cardPayment' && launchParsed.bestEffort
-          ? launchParsed : null;
+        const repayment = androidRepayment(launchParsed, n.text, sender, n.ts, options.repaymentAccounts,
+          { title: n.title, trusted: knownLaunchBank && nativeSourceClass === 'trusted-bank' });
+        const heldPayment = repayment && (repayment.review || (requiredCurrency && requiredCurrency !== repayment.row.currency) ||
+          replay(repayment, n.ts, 'push'))
+          ? repayment.row : null;
         // A certified template is a PROVEN format: the universal reading of
         // the same alert is not "best effort" and must not carry the marker.
         const launchCandidate = launchParsed?.bestEffort && certification?.decision === 'automatic' &&
           !gulfNeighbourOwned
           ? (({ bestEffort: _marker, ...proven }) => proven)(launchParsed)
-          : launchParsed;
+          : repayment?.row ?? launchParsed;
         const parsedCandidate = heldPayment ? null : launchCandidate ?? universalParsed;
         // Parser success is not admission to the ledger. A trusted bank-app
         // package may auto-post globally, but only in the ledger's established
@@ -2213,11 +2353,11 @@ export async function scanInbox(
           });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
-        } else if (!p && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
+        } else if (!p && !heldPayment && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
           parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
-        } else if (!p && autoAuthorized && sender && !gulfNeighbourOwned &&
+        } else if (!p && !heldPayment && autoAuthorized && sender && !gulfNeighbourOwned &&
           // The OS names a verified bank app's package: the source cannot be forged.
           // A finance app counts only when its verified identity is a known institution.
           (provenNote = await readProvenPosting(source, n.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized))?.posted) {

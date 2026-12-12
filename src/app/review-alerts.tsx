@@ -20,6 +20,8 @@ import { tapped } from '@/lib/haptics';
 import { t, tf, type StringKey } from '@/lib/i18n';
 import { isIosApplePayReview, isIosNotificationReview, isPossibleTransactionReview, isUniversalReviewAlert, recentlyExpiredReviewCount, recentlyLostReviewCount, reviewCaptureBacklog, reviewExpiresInDays, reviewTrayCapacity, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
 import { isOrdinaryUniversalPosting, reviewMoneyChoices, universalMoneyLabel } from '@/components/universal-review-fields';
+import { accountDisplayName } from '@/lib/ledger';
+import { possibleReviewAccount } from '@/lib/review-account';
 import { reviewAlertCopy } from '@/lib/review-alert-copy';
 import { reviewIsPurchase, reviewMerchant, reviewReason, type ReviewReason } from '@/lib/review-reasons';
 import { transactionsWords } from '@/lib/transactions-copy';
@@ -408,8 +410,14 @@ export default function ReviewAlertsScreen() {
   // template's balances proved them, from the same sender as the one shown.
   const possibleItems = useMemo(() => pending.filter(isPossibleTransactionReview), [pending]);
   const provenBatch = useProvenPossibleBatch(possibleItems, possibleItem, state.ledgerMoney?.currency ?? null);
-  const batchItems = provenBatch.items;
-  const possibleAnswer = possibleItem ? possibleConfirmation(possibleItem, possibleReading, possibleSelection) : null;
+  const possibleAccount = useMemo(() => possibleItem ? possibleReviewAccount(state.accounts, possibleItem) : null,
+    [possibleItem, state.accounts]);
+  // A sender may text about several cards. Only offer the group the person
+  // can see and bind the account to the later write, even across a sync.
+  const batchItems = possibleAccount ? provenBatch.items.filter(item =>
+    possibleReviewAccount(state.accounts, item)?.id === possibleAccount.id) : [];
+  const selection = possibleItem ? possibleConfirmation(possibleItem, possibleReading, possibleSelection) : null;
+  const possibleAnswer = selection && possibleAccount ? { ...selection, expectedAccountId: possibleAccount.id } : null;
   // Each new card starts at the top, with its "1 of N" in view.
   const currentId = current?.id;
   useEffect(() => { scrollRef.current?.scrollTo?.({ y: 0, animated: false }); }, [currentId]);
@@ -501,7 +509,7 @@ export default function ReviewAlertsScreen() {
   };
 
   const addProvenBatch = async () => {
-    if (batchItems.length < 2 || !possibleItem) return;
+    if (batchItems.length < 2 || !possibleItem || !possibleAccount) return;
     setBusyId(possibleItem.id);
     let added = 0;
     try {
@@ -509,7 +517,7 @@ export default function ReviewAlertsScreen() {
         // The card on screen keeps whatever the person chose on it.
         const confirmation = item.id === possibleItem.id && possibleAnswer ? possibleAnswer : provenBatch.confirmations.get(item.id);
         if (!confirmation) continue;
-        const outcome = await confirmPossibleReview(item.id, confirmation);
+        const outcome = await confirmPossibleReview(item.id, { ...confirmation, expectedAccountId: possibleAccount.id });
         if (outcome === 'added' || outcome === 'learned') added += 1;
       }
       toast.show(tf('possibleTxAddedAll', { count: added }), { tone: 'success' });
@@ -568,15 +576,18 @@ export default function ReviewAlertsScreen() {
   // EButton speaks its label; the hint carries which item it answers (the card above says it too).
   const currentIdentity = current ? `${cardTitle(current)}, ${headlineAmount(current).amount}` : '';
   const possibleLabel = possibleAnswer ? tf('possibleTxAdd', { amount: universalMoneyLabel(possibleAnswer.money) })
-    : t(possibleSelection.amountId ? 'possibleTxChooseDirection' : 'possibleTxChooseAmount');
+    : selection ? t('possibleTxChooseAccount') : t(possibleSelection.amountId ? 'possibleTxChooseDirection' : 'possibleTxChooseAmount');
   const stepSheet = possibleItem ? <View style={styles.stepSheet}>
+    {possibleAccount ? <ThemedText testID="possible-matched-account" type="smallBold" style={{ color: band.text }}>
+      {t('account')} · {accountDisplayName(possibleAccount)}
+    </ThemedText> : null}
     <View style={[styles.answers, largeText && styles.answersStacked]}>
       <EButton testID="review-step-dismiss" variant="secondary" palette={band} style={!largeText && styles.answer}
         label={t('possibleTxNotTransaction')} accessibilityHint={`${currentIdentity}. ${t('reviewAlertDismissBody')}`}
         disabled={currentBusy} onPress={() => setTarget(possibleItem)} />
       <EButton testID="possible-add" palette={band} style={!largeText && styles.answer} label={possibleLabel}
-        accessibilityHint={currentIdentity} disabled={currentBusy || !possibleAnswer} busy={currentBusy}
-        onPress={() => { void addPossible(); }} />
+        accessibilityHint={currentIdentity} disabled={currentBusy || !selection} busy={currentBusy}
+        onPress={() => { if (possibleAnswer) void addPossible(); else openAdd(possibleItem); }} />
     </View>
     {batchItems.length > 1 ? <>
       <EButton testID="possible-add-all" variant="secondary" palette={band}

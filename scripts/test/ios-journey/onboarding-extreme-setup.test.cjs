@@ -1440,6 +1440,120 @@ const ONE_SWITCH_MARKER = 'wafra/ios-one-switch-capture/v1';
 const ONE_SWITCH_LINK = 'https://www.icloud.com/shortcuts/b8fa313aa34e4f67949018a305c294e5';
 const ONE_SWITCH_FILE = 'file:///app/Wafra%20Capture%20v4.shortcut';
 
+for (const language of ['en', 'ar']) test(`${language}: explain the broad filter before sharing, and recover directly from Gallery`, async t => {
+  const words = load(path.join(root, 'src/lib/ios-shortcut-setup-copy.ts')).iosShortcutSetupCopy(language);
+  const v3 = await screen(t, { language, bundled: true });
+  const v4 = await screen(t, { language, version: '27.0.1', bundled: true, oneSwitch: true });
+  for (const s of [v3, v4]) {
+    assert.match(s.text(), language === 'ar' ? /مسافة.*الشخصية.*الآيفون/ : /space.*personal texts.*this iPhone/);
+    assert.ok(s.text().includes(words.returnForCheck));
+    assert.deepEqual(s.urls, []);
+  }
+  await v3.press('iosLocalInstallShortcut');
+  await v3.press('iosMessageLearnMore');
+  await v3.leaveAndReturn();
+  assert.equal(v3.urls.length, 1, 'leaving Wafra from Help cannot trigger an unsolicited test');
+  assert.equal(v3.nativeStatus.enabled, false);
+
+  labelled(v4, words.oneSwitchAddAction).onPress(); await v4.flush();
+  assert.ok(v4.text().includes(words.gallery));
+  await v4.leaveAndReturn();
+  await v4.returnWith({ errorDomain: 'NSCocoaErrorDomain', errorCode: '4' });
+  await v4.callback('error');
+  assert.ok(v4.text().includes(words.gallery));
+  assert.ok(words.gallery.includes(words.oneSwitchUseFile));
+  labelled(v4, words.oneSwitchUseFile).onPress(); await v4.flush();
+  assert.equal(v4.urls.at(-1), ONE_SWITCH_FILE);
+  assert.equal(v4.text().includes(words.gallery), false, 'the file route never suggests itself');
+  await v4.leaveAndReturn(); await v4.testPassed();
+  assert.equal(step(v4, 'ios-one-switch-step').result.title, words.oneSwitchReadyResult);
+  assert.equal(v4.button('iosMessageContinue'), undefined, 'the test proves only the Shortcut');
+  labelled(v4, words.oneSwitchConfirm).onPress(); await v4.flush();
+  assert.match(step(v4, 'ios-capture-ready').result.body, language === 'ar' ? /العمليات.*المراجعة/ : /Transactions.*Review/);
+  const progress = v4.saved();
+  labelled(v4, words.oneSwitchOpen).onPress(); await v4.flush();
+  assert.equal(v4.urls.at(-1), 'shortcuts://open-shortcut?name=Wafra%20Capture%20v4');
+  assert.deepEqual(v4.saved(), progress, 'checking a switch cannot overwrite a working setup');
+});
+
+test('a new installation cannot take credit for the prior setup’s first alert or a later ordinary text', async t => {
+  const at = Date.now() - 1000;
+  const s = await screen(t, { bundled: true,
+    progress: { ...ready, futureShortcutVersion: 3, futureAttemptStartedAt: at, futureAutomationConfirmedAt: at + 10 },
+    nativeStatus: { enabled: true, setupProofVersion: 3, setupProofAt: at + 5, firstCapturedAt: at - 100, lastReceivedAt: at + 20 } });
+  assert.equal(step(s, 'ios-capture-ready').result.body, iosEn.waitingAutomation);
+  assert.equal(s.announcements.includes(s.copy.t('iosLocalFirstAlertCaptured')), false);
+  assert.ok(s.text().includes(iosEn.messageReceived), 'acknowledge a new message without calling it a bank alert');
+  assert.equal(s.text().includes(iosEn.doneVerifiedBody), false);
+  s.nativeStatus.lastNotificationReceivedAt = s.nativeStatus.lastReceivedAt;
+  await s.foreground();
+  assert.equal(s.text().includes(iosEn.messageReceived), false, 'a notification cannot stand in for a new SMS');
+  labelled(s, iosEn.checkAutomation).onPress(); await s.flush();
+  assert.deepEqual(s.urls, ['shortcuts://'], 'reviewing an existing automation never starts a new one');
+  assert.ok(s.button('iosMessageContinue'));
+});
+
+test('inactive access keeps the SMS setup intact and never presents old proof as live capture', async t => {
+  for (const fromOnboarding of ['1', '0']) {
+    const s = await screen(t, { params: { fromOnboarding }, bundled: true,
+      progress: { ...ready, futureShortcutVersion: 3 },
+      nativeStatus: { enabled: true, entitled: false, setupProofVersion: 3, firstCapturedAt: Date.now() - 100 } });
+    assert.ok(s.text().includes(iosEn.accessTitle));
+    assert.equal(step(s, 'ios-capture-ready'), undefined);
+    assert.equal(s.button('iosMessageContinue') ?? s.button('iosMessageDone'), undefined);
+    assert.equal(s.saved().futureStatus, 'complete');
+    if (fromOnboarding === '1') {
+      assert.ok(s.button('iosMessageContinueManual'));
+      assert.equal(labelled(s, iosEn.accessOpen), undefined, 'no paywall behind the onboarding overlay');
+    } else {
+      labelled(s, iosEn.accessOpen).onPress(); await s.flush();
+      assert.deepEqual(s.routes.at(-1), ['push', '/pro']);
+    }
+    s.nativeStatus.entitled = true;
+    labelled(s, iosEn.accessRetry).onPress(); await s.flush();
+    assert.ok(step(s, 'ios-capture-ready'));
+    assert.deepEqual(s.urls, [], 'regaining access does not require another install or test');
+  }
+});
+
+test('access lost during enable offers an access check instead of reinstalling the Shortcut', async t => {
+  const s = await screen(t, { bundled: true,
+    progress: { futureShortcutConfirmed: true, futureShortcutVersion: 3, futureStatus: 'in-progress' } });
+  s.controls.beforeEnable = async () => {
+    s.nativeStatus.entitled = false;
+    throw Error('inactive');
+  };
+  await s.press('iosMessageRunPermissionCheck');
+  assert.ok(s.text().includes(iosEn.accessTitle));
+  assert.equal(labelled(s, iosEn.repair), undefined);
+  assert.deepEqual(s.urls, []);
+  s.controls.beforeEnable = undefined;
+  s.nativeStatus.entitled = true;
+  await s.foreground();
+  assert.ok(s.button('iosMessageRunPermissionCheck'));
+  assert.equal(s.saved().futureShortcutConfirmed, true);
+});
+
+test('reinstalling from the switch walkthrough drops the old connection until a fresh test passes', async t => {
+  const s = await screen(t, { version: '27.0.1', bundled: true, oneSwitch: true,
+    values: new Map([[ONE_SWITCH_MARKER, '1']]), progress: { ...ready, futureShortcutVersion: 3 },
+    nativeStatus: { enabled: true, setupProofVersion: 3, setupProofAt: Date.now() - 1000 } });
+  await s.help('iosMessageReviewAutomation');
+  assert.ok(step(s, 'ios-one-switch-step'));
+  await s.help('iosMessageAddAgain');
+  assert.equal(step(s, 'ios-one-switch-step'), undefined);
+  assert.ok(step(s, 'ios-confirm-shortcut-step'));
+  await s.leaveAndReturn();
+  assert.equal(s.text().includes(iosEn.oneSwitchReadyResult), false);
+  await s.testPassed();
+  assert.equal(step(s, 'ios-one-switch-step').result.title, iosEn.oneSwitchReadyResult);
+  assert.equal(s.button('iosMessageContinue'), undefined, 'the new switch still needs confirmation');
+  s.controls.available = false;
+  labelled(s, iosEn.oneSwitchOpen).onPress(); await s.flush();
+  assert.equal(s.text().includes(iosEn.oneSwitchReadyResult), false, 'an unavailable Shortcuts app cannot show a green connection');
+  assert.ok(s.button('iosInstallShortcuts'));
+});
+
 for (const language of ['en', 'ar']) test(`${language}: iOS 27 one-switch setup adds Wafra Capture v4, tests it by name and asks only for the Automation switch`, async t => {
   const words = load(path.join(root, 'src/lib/ios-shortcut-setup-copy.ts')).iosShortcutSetupCopy(language);
   const s = await screen(t, { language, version: '27.0.1', bundled: true, oneSwitch: true, applePayCaptureSupported: true, linkFirst: true });

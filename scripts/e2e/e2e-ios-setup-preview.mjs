@@ -42,7 +42,7 @@ const SCREENS = [
   ['13-guide-settings', 'screen=add&mode=settings', { en: 'Add the shortcut', ar: 'أضف الاختصار' }, false],
   // 2026-12-04: one question picks the capture route; iOS 27 one-switch cards.
   ['14-route-question', 'screen=route&mode=onboarding', { en: 'How does your bank tell you when you pay?', ar: 'كيف يخبرك بنكك عند الدفع؟' }, true],
-  ['15-one-switch-add', 'screen=one-switch-add&mode=onboarding', { en: 'One switch to turn on', ar: 'مفتاح واحد للتفعيل' }, true],
+  ['15-one-switch-add', 'screen=one-switch-add&mode=onboarding', { en: 'Connect bank texts', ar: 'فعّل التقاط رسائل البنك' }, true],
   ['16-one-switch-confirm', 'screen=one-switch-confirm&mode=onboarding', { en: 'Is Automation on?', ar: 'هل الأتمتة مفعّلة؟' }, true],
   ['17-one-switch-ready', 'screen=one-switch-ready&mode=onboarding', { en: 'Connected to Shortcuts', ar: 'تم الربط مع الاختصارات' }, true],
 ];

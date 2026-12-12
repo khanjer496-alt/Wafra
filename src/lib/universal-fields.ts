@@ -180,6 +180,28 @@ const instrumentFields = (text: string, moneySpans: readonly SourceSpan[]): Univ
   // universal reader supports: "carte se terminant par 4821", "tarjeta
   // terminación 4821", "Karte endet auf 4821", "Visa ending in 4821".
   const pattern = /(?:^|[^\p{L}\p{N}])(card|account|a\/?c|wallet|visa|mastercard|carte|tarjeta|carta|cart[aã]o|karte|κ[άα]ρτα|карт[аеуы]|compte|cuenta|conta|konto|conto|rekening|λογαριασμ[όο]ς?|сч[её]т|بطاق[ةه](?:ك)?|حساب(?:ك)?|محفظ[ةه](?:ك)?)\s*(?:(?:ending(?:\s+(?:in|with))?|no\.?|number|last\s*4|se\s+terminant\s+par|terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|endet\s+auf|endend\s+auf|eindigend\s+op|n[°º]|nr\.?|رقم|المنتهية|المنتهيه|تنتهي(?:\s+بـ?)?|ينتهي(?:\s+بـ?)?)\s*)?[:#-]?\s*([\dXx*•·-]{2,40}(?:[ \t]+[\dXx*•·-]{1,40}){0,7})(?![\p{L}\p{N}]|[ \t]+[\dXx*•·-])/giu;
+  // Local labels require a visible mask or explicit ending phrase. Reject
+  // tails inside prices, dates, longer IDs or a separate money field.
+  // Spaces, dashes and invisible format controls can separate groups of a
+  // single masked number. A newline still starts a separate alert field.
+  const localTailContinuation = /^(?:[\p{L}\p{M}_]|[\p{Zs}\p{Cf}\p{Pd}\t−]*(?:[\p{N}*•·xX]|[.,٫/]\p{Cf}*\p{N}))/u;
+  const addLocalTail = (end: number, kind: 'card' | 'account') => {
+    const start = end - 4;
+    if (localTailContinuation.test(text.slice(end)) ||
+      moneySpans.some(span => start < span.end && end > span.start)) return;
+    observations.push({ value: { kind, last4: text.slice(start, end) }, span: { start, end } });
+  };
+  const maskedInstrument = /(?<![\p{L}\p{M}\p{N}_])(?:(kort|kaart|met\s+(?:bank)?pas|kart[ąa]|kart\s+no\.?|картка|ბარათი|कार्ड|কার্ড|કાર્ડ|കാർഡ്|บัตร|카드|کارت)|(λογαριασμο[ύυ]|рахунок|рахунку|rachunek|rachunku|ანგარიში|खाता|হিসাব|บัญชี|계좌))\s*[:#]?\s*[*•·xX]{1,12}\s*\d{4}/giu;
+  for (const match of text.matchAll(maskedInstrument)) {
+    addLocalTail(match.index! + match[0].length, match[1] ? 'card' : 'account');
+  }
+  // Portuguese names the ending explicitly. Turkish places the masked
+  // digits before “nolu kartınızdan” (from your card numbered …).
+  const endingCard = /(?<![\p{L}\p{M}\p{N}_])com\s+cart[aã]o\s+terminado\s+em\s+\d{4}/giu;
+  const numberedCard = /(?<![\p{L}\p{M}\p{N}_*•·-])[*•·xX]{1,12}[ \t]*\d{4}(?=\s+nolu\s+kart(?:[ıi]n[ıi]z(?:dan|la|[ıi]n)?)?(?![\p{L}\p{M}\p{N}_]))/giu;
+  for (const cardPattern of [endingCard, numberedCard]) {
+    for (const match of text.matchAll(cardPattern)) addLocalTail(match.index! + match[0].length, 'card');
+  }
   // Turkish names the tail first: "4821 ile biten kartınızla".
   const tailFirst = /(?<![\p{L}\p{N}])(\d{4})\s+ile\s+biten\s+(kart|hesab)/giu;
   for (const match of text.matchAll(tailFirst)) {

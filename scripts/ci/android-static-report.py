@@ -62,6 +62,13 @@ def validate(value,schema):
 
 def inputs(raw,role):
     keys={'bundle','corpus','founder_unlock','auto_pro','architecture','capture_trace'}
+    # The older static report has no fields for optional library or store actions.
+    # They must be absent or explicitly disabled on comparison builds.
+    if type(raw)==dict:
+        raw=raw.copy()
+        for optional in ('submit_internal','format_library'):
+            value=raw.pop(optional,False)
+            require(value is False or value=='false','input-policy')
     require(type(raw)==dict and set(raw)==keys,'input-fields')
     result={}
     for k in keys-{'architecture'}:

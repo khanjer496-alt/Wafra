@@ -532,6 +532,7 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
       mergeDeferredOnboardingPlan: (budgets, goals) => ({ budgets, goals }),
     },
     '@/lib/alert-review-tray': require('./build/alert-review-tray'),
+    '@/lib/review-account': require('./build/review-account'),
     '@/lib/types': require('./build/types'),
     '@/lib/review-promotion': require('./build/review-promotion'),
     // Linked Wallet card planning (pure); the store owns only its write path.

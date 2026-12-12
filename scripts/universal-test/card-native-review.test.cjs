@@ -13,6 +13,7 @@ const { materializeImportBatch, applyMaterializedImportBatch } = load('@/lib/led
 const { duePaidFils } = load('@/lib/cards');
 const markets = load('@/lib/markets');
 const undoPolicy = load('@/lib/best-effort-autopost');
+const { emptyAlertReviewTray, recordRemovedNotificationObservations } = load('@/lib/alert-review-tray');
 const { inspectSourceFreeRefusedAlert, identifySourceFreeReviewAlert } = load('@/lib/auto-import');
 
 // Synthetic equivalents of public statement grammar; all names, values,
@@ -42,7 +43,7 @@ function session(currency = 'INR', country = 'IN', exponent = 2) {
 function state(currency = 'INR') {
   return { hydrated: true, privateMode: true, ledgerMoney: { schemaVersion: 2, currency, exponent: 2 },
     accounts: [{ id: 'card', name: 'Credit card', kind: 'card', cardType: 'credit', last4: '7642', openingFils: 0, color: '#000' }],
-    transactions: [], cardDues: [], budgets: [], bills: [], goals: [], accountHints: {},
+    transactions: [], cardDues: [], budgets: [], bills: [], goals: [], accountHints: {}, reviewTray: emptyAlertReviewTray(),
     merchantOverrides: {}, billAliases: {}, lastScanTs: 0, parserVersion: 0 };
 }
 function history(source, reader, id = 'a') {
@@ -91,9 +92,11 @@ function undoReducer() {
   // Nor are the anonymous usage counts (usage-counts.ts): counting is off here.
   const usageCountsAllowed = () => false;
   const personUsage = (store) => store;
-  return Function('tombstonesForRemoved', 'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage',
+  return Function('tombstonesForRemoved', 'recordRemovedNotificationObservations',
+    'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage',
     `${output}\nreturn reduceState;`)(
-    undoPolicy.tombstonesForRemoved, forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage);
+    undoPolicy.tombstonesForRemoved, recordRemovedNotificationObservations,
+    forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {
@@ -304,6 +307,7 @@ test('actual best-effort Undo removes a settlement and prevents its exact source
   assert.deepEqual(row.bestEffort, scanned.bestEffort);
   const undone = undoReducer()(imported, { type: 'resolveBestEffort', id: row.id, outcome: 'undo' });
   assert.equal(undone.transactions.length, 0);
+  assert.deepEqual(undone.reviewTray, emptyAlertReviewTray(), 'an inbox payment has no native notification to acknowledge');
   assert.ok(undone.bestEffortUndone.includes(row.smsKey));
   assert.equal(undone.bestEffortUndone.includes(`t${observedAt}:INR43210`), false);
   assert.equal(allocated(undone), 0);

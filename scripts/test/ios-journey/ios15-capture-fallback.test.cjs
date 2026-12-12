@@ -148,23 +148,56 @@ test('the first-run bank-text checklist appears only once that setup is under wa
 });
 
 for (const version of [...IOS_16, ...IOS_17_PLUS]) {
-  test(`onboarding on iOS ${version} keeps automatic capture setup unchanged`, async () => {
+  test(`onboarding on iOS ${version} opens the bank-text setup directly`, async () => {
     const h = await gate({ version, profile: profile('capture', null) });
     assert.ok(h.text().includes(h.t('onboardLiveTitle')));
     assert.ok(!h.text().includes(h.t('onboardLiveUnsupportedTitle')));
     for (const id of ['onboarding-live-action', 'onboarding-how-it-works', 'onboarding-source-statements']) {
       assert.ok(h.byTestID(id), `${id} is shown`);
     }
-    // A fresh start shows no bank-text checklist: setup asks how the bank
-    // alerts first, and the answer may be Apple Pay.
+    // The checklist only appears after a real setup step.
     assert.equal(h.byTestID('onboarding-ios-checklist'), undefined);
     assert.equal(h.byTestID('onboarding-live-statements'), undefined);
     assert.equal(h.byTestID('onboarding-source-paste'), undefined);
     assert.ok(h.byTestID('onboarding-source-manual').props.accessibilityLabel.endsWith(h.eWords.addByHandBody));
     await h.press('onboardLiveAction');
-    assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1']]);
+    assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
   });
 }
+
+for (const language of ['en', 'ar']) {
+  test(`bank texts goes straight to Add without recording proof or opening Shortcuts: ${language}`, async t => {
+    for (const version of ['16.7', '26.6', '27.0.1']) {
+      const h = await gate({ version, language, profile: profile('capture', null) });
+      await h.press('onboardLiveAction');
+      assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
+      const s = await screen(t, { version, language, bundled: true, oneSwitch: true,
+        applePayCaptureSupported: true, params: h.input.params });
+      const shown = id => s.all().some(n => n.props?.testID === id);
+      assert.ok(shown('ios-add-shortcut-step'));
+      assert.equal(shown('ios-capture-route'), false);
+      assert.equal(shown('ios-one-switch-add-steps'), version === '27.0.1');
+      assert.equal(s.saved().futureAutomationConfirmed, false);
+      assert.equal(s.saved().futureShortcutConfirmed, false);
+      assert.deepEqual(s.urls, []);
+      assert.equal(s.receipts.length, 0);
+    }
+  });
+}
+
+test('the alternative opens the source question, only on versions with an alternative', async t => {
+  for (const version of ['15.8', '16.7']) {
+    const h = await gate({ version, profile: profile('capture', null) });
+    assert.equal(h.byTestID('onboarding-source-choose'), undefined);
+  }
+  const h = await gate({ version: '27.0.1', profile: profile('capture', null) });
+  await h.tap('onboarding-source-choose');
+  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1']]);
+  const s = await screen(t, { version: '27.0.1', bundled: true, oneSwitch: true,
+    applePayCaptureSupported: true, params: h.input.params });
+  assert.ok(s.all().some(n => n.props?.testID === 'ios-capture-route'));
+  assert.deepEqual(s.urls, []);
+});
 
 // ── /ios-setup ──────────────────────────────────────────────────────────
 

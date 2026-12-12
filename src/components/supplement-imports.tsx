@@ -173,6 +173,8 @@ interface SupplementImportsProps {
   /** First-run setup: a footer to move on, with or without a statement. */
   onboarding?: { onContinue(): void };
   preview?: SupplementImportsPreview;
+  /** The full statement screen can compare the saved ledger after filing. */
+  reconciliation?: (sentToReview: boolean) => React.ReactNode;
   /**
    * Statement import frames the importer on the sand band: the choose-file
    * control goes on the band, the rest on the sheet. Without it both parts
@@ -187,7 +189,7 @@ interface SupplementImportsProps {
   incomingStatement?: string;
 }
 
-export function SupplementImports({ onboarding, preview, frame, incomingStatement }: SupplementImportsProps = {}) {
+export function SupplementImports({ onboarding, preview, frame, incomingStatement, reconciliation }: SupplementImportsProps = {}) {
   const router = useRouter();
   const language = useLanguage();
   const copy = useMemo(() => ({ ...SUPPLEMENT_COPY[language],
@@ -1402,6 +1404,8 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
           {cfg && !capabilities && busy === null && !loadingConfig && error && (
             <EButton palette={band} variant="secondary" label={copy.retry} onPress={() => void loadCapabilities(cfg)} />
           )}
+
+          {!fromSetup && !reading && !pendingPdf && !incomingPrompt && appActive && privacyGateCleared && reconciliation?.((summary?.review ?? 0) > 0)}
 
           {/* What to download: the statement the button above asks for. */}
           <View testID="statement-download-hint" style={styles.section}>

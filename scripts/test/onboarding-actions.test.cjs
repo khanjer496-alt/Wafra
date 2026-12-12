@@ -153,10 +153,10 @@ function actions(options = {}) {
     View: 'View', ThemedText: 'Text', EStepFrame: 'EStepFrame', EHeadline: 'EHeadline', EBody: 'EBody',
     EButton: 'EButton', ETextAction: 'ETextAction', ArrivedCard: 'ArrivedCard', ResultStrip: 'ResultStrip',
     ReadySummary: 'ReadySummary', Linking: { openSettings: async () => {} },
-    stepBand: {}, bandButtonColor: () => ({}), onClose: undefined, revealAfterSetup: false,
+    stepBand: {}, bandButtonColor: () => ({}), onClose: undefined, revealAfterSetup: false, pendingRestore: null,
     words: { continue: 'continue', addByHand: 'addByHand', manualTitle: 'manualTitle', waitingTitle: 'waitingTitle',
       waitingBody: 'waitingBody', waitingBodyAndroid: 'waitingBodyAndroid', workingTitle: () => 'workingTitle' },
-    preferredName: null, firstPayment: null, discoveredResult: null, readySummary: null, lang: 'en',
+    preferredName: null, firstPayment: null, savedAccount: null, reviewReady: false, discoveredResult: null, readySummary: null, lang: 'en',
     // iOS 15's imported-rows result wording; these journeys run on iOS 16+ and Android.
     iosImportedResult: false,
     importsStillReading: false, showHistoryGapOffer: false, selectedAlerts: null, legacyFocus: null, legacyTracking: null,
@@ -422,7 +422,7 @@ test('iOS automatic choice waits for its opt-in write before entering local setu
   await flush();
   assert.equal(calls(h, 'route').length, 0);
   gate.resolve(); await pending;
-  assert.deepEqual(calls(h, 'route'), [['route', '/ios-setup?fromOnboarding=1']]);
+  assert.deepEqual(calls(h, 'route'), [['route', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
   assert.equal(h.ui.outcome, null, 'Entering setup is not setup completion');
   assert.equal(h.ledger.onboarded, false);
   assert.equal(calls(h, 'requestSmsPermission').length, 0);

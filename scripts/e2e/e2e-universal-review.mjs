@@ -152,6 +152,14 @@ try {
     assert.equal(await field(page, TITLE_LABEL).count(), 0, 'known merchant is not re-confirmed');
     assert.equal(await field(page, DATE_LABEL).count(), 0, 'known transaction date is not re-confirmed');
     assert.equal(await page.getByTestId('account-picker-trigger').count(), 0, 'uniquely matched card is not re-confirmed');
+    const matched = await visible(page.getByTestId('review-matched-account'));
+    assert.match(await matched.getAttribute('aria-label'), /QA Review Card ·4844$/);
+    await matched.click();
+    const choice = await visible(page.getByRole('radio', { name: 'QA Review Card ·4844', exact: true }));
+    assert.equal(await choice.getAttribute('aria-checked'), 'true', 'a screen reader can identify the automatically matched account');
+    assert.equal(await page.getByRole('radio', { name: 'QA Refund Card ·7214', exact: true }).count(), 0,
+      'the picker excludes cards that conflict with the alert ending');
+    await choice.click();
     assert.equal(await button(page, 'Dining').count(), 0, 'known category is not re-confirmed');
     await click(page, CONFIRM);
     const saved = await waitForLedger(page, 1, 0);

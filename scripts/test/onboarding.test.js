@@ -560,7 +560,7 @@ ok(
 // the result, the pattern and the paywall once over Home, writing nothing.
 ok(
   'after iPhone setup finishes, the reveal and paywall show once without a second completion',
-  /iosSetupLaunched\.current = true;[\s\S]{0,200}router\.push\('\/ios-setup\?fromOnboarding=1'\)/.test(gateSource) &&
+  /iosSetupLaunched\.current = true;[\s\S]{0,200}router\.push\(route === 'texts' \? '\/ios-setup\?fromOnboarding=1&bankTexts=1' : '\/ios-setup\?fromOnboarding=1'\)/.test(gateSource) &&
     /if \(!state\.onboarded \|\| !iosSetupLaunched\.current \|\| previewMode\) return;[\s\S]{0,120}iosSetupLaunched\.current = false;[\s\S]{0,200}setRevealAfterSetup\(true\)/.test(gateSource) &&
     /const finishJourney = \(\) => \{\s*if \(revealAfterSetup\) \{\s*setRevealAfterSetup\(false\);\s*setHandoff\(patternInputFromState\(state\)\);\s*return;\s*\}/.test(gateSource) &&
     /const openWafra = async[\s\S]{0,300}iosSetupLaunched\.current = false;/.test(gateSource) &&
@@ -761,7 +761,7 @@ eq('iOS onboarding keeps the privacy summary to one line', i18n.t('onboardCaptur
 eq(
   'Learn more distinguishes 30-day logical expiry from later physical cleanup',
   i18n.t('onboardCaptureLearnMoreRetention', 'en'),
-  'Raw Message Content and Sender expire logically after 30 days. Physical deletion happens on the next capture or queue check, so protected bytes can remain longer.',
+  'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted at the next capture or queue check.',
 );
 eq(
   'Learn more warns that the older automation can keep uploading selected alerts',
@@ -905,7 +905,7 @@ ok(
 );
 ok(
   'manual completion keeps the gate visible through a failed durable save',
-  /const showOverlay\s*=[\s\S]{0,240}\(!state\.onboarded \|\| finishing \|\| previewMode \|\| revealAfterSetup\)/.test(gateSource) &&
+  /const showOverlay\s*=[\s\S]{0,240}\(!state\.onboarded \|\| finishing \|\| previewMode \|\| revealAfterSetup \|\| pendingRestore !== null\)/.test(gateSource) &&
     /const openWafra = async[\s\S]*?setFinishing\(true\)[\s\S]*?await ensureDurable\(\)[\s\S]*?setFinishing\(false\)[\s\S]*?catch[\s\S]*?setFinishSaveFailed\(true\)/.test(gateSource) &&
     /finishSaveFailed \? <EButton[\s\S]{0,220}openWafra\(requestedFirstEntry\.current, requestedDestination\.current\)/.test(gateSource),
 );
@@ -926,7 +926,7 @@ ok(
 ok(
   'choosing automatic capture clears a prior durable opt-out before either platform starts',
   /const startScan = async \(\) => \{[\s\S]*?await setCaptureOptOut\(false\)[\s\S]*?await beginHistoryImport\(\)/.test(gateSource) &&
-    /const beginCapture = async \(\) => \{[\s\S]*?if \(Platform\.OS === 'ios'\)[\s\S]*?await setCaptureOptOut\(false\)[\s\S]*?router\.push\('\/ios-setup\?fromOnboarding=1'\)/.test(gateSource),
+    /const beginCapture = async \(route: 'texts' \| 'choose' = 'texts'\) => \{[\s\S]*?if \(Platform\.OS === 'ios'\)[\s\S]*?await setCaptureOptOut\(false\)[\s\S]*?router\.push\(route === 'texts' \? '\/ios-setup\?fromOnboarding=1&bankTexts=1' : '\/ios-setup\?fromOnboarding=1'\)/.test(gateSource),
 );
 ok(
   'Android stages history without inbox parsing and waits for explicit source-selection completion',

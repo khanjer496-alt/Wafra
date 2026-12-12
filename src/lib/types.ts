@@ -104,6 +104,8 @@ export interface Account {
    * account written before this existed, which is exactly "bank-reported".
    */
   manualSnapshotTs?: number;
+  /** Last user confirmation of a manual running bank balance. Later entries still move it. */
+  runningBalanceCheckedAt?: number;
   /** Hidden from lists (expired/unused card). Data stays; a new charge keeps it hidden until unhidden. */
   archived?: boolean;
   /**
@@ -245,6 +247,15 @@ export interface Transaction {
   viaPush?: boolean;
   /** Local notification queue receipt, never a bank-event/deduplication identity. */
   notificationObservationId?: string;
+  /** One queue receipt per side of a matched card payment. No message text or bank reference. */
+  cardPaymentNotifications?: {
+    /** Original minor units for replay checks even after the person edits the amount. */
+    amountFils: number;
+    debit?: string;
+    receipt?: string;
+    debitRef?: string;
+    receiptRef?: string;
+  };
   /**
    * Opaque digest of the bank event the alert text stated to the second
    * (dedupe.ts captureEventIdentity: bank, card, direction, amount, explicit
@@ -360,6 +371,8 @@ export interface Transaction {
    * reconciling an independently observed debit-side alert.
    */
   cashOutDate?: string;
+  /** Bank debit clock, independent of the receiving card’s acknowledgement. */
+  cashOutTs?: number;
   /** Funding account used for Cash out when the canonical row is a card receipt/manual claim. */
   cashOutAccountId?: string;
   /** Credit-card payments etc — excluded from spending/income analytics. */
@@ -1001,6 +1014,8 @@ export interface AppState {
   hideWidgetAmountsWhenLocked?: boolean;
   /** Day of month the reporting month begins (salary day). 1 = calendar months. */
   monthStartDay: number;
+  /** The planner never changes reporting periods or remembers hypothetical purchases. */
+  paydayPlan?: { day: number; reserveFils: number; currency: string };
   /** Cached Wafra Pro entitlement supplied by the platform stores via Superwall. */
   pro: boolean;
   /** Start of a bounded server grant, local to this installation; never imported or exported. */
@@ -1082,6 +1097,17 @@ export interface AppState {
  * genuinely changed are present; an absent field is left alone.
  */
 export interface TxHealUpdate {
+  /** Retain a live iOS Message identity when it corroborates a notification. */
+  messageObservationId?: string;
+  /** A source-free notification can complete an existing settlement without another ledger row. */
+  repaymentLink?: {
+    cardId: string;
+    amountFils: number;
+    notifications?: NonNullable<Transaction['cardPaymentNotifications']>;
+    cashOutAccountId?: string;
+    cashOutDate?: string;
+    cashOutTs?: number;
+  };
   /** Technical source claims; never replaces a user-facing financial field. */
   statementOccurrences?: StatementOccurrence[];
   /** Technical, appended (see Transaction.absorbedSmsKeys); applies to edited rows too. */

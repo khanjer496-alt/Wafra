@@ -45,6 +45,7 @@ function harness() {
     '@/hooks/use-language': { useLanguage: () => 'en' },
     '@/lib/format': { shortDate: value => value, toISODate: value => value.toISOString().slice(0, 10) },
     '@/lib/haptics': { tapped() {} },
+    '@/lib/ledger': require('../build/ledger.js'),
     '@/lib/i18n': { t: key => key === 'reviewAlertPossiblePurchase' ? 'Possible purchase' : key, tf: key => key },
     '@/lib/alert-review-tray': { isUniversalReviewAlert: item => item.kind === 'universal',
       isIosNotificationReview: require('../build/alert-review-tray.js').isIosNotificationReview,

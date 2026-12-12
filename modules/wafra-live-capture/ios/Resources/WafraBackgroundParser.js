@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 2106fb1e6d1bc7f8a98f162658e8ffd71ea99ebce5d05febae838f9b6fc041ec
+// Generated from normal shipping TypeScript. Source SHA-256: fa191a840139d96924d9176f541f8ae1409b2dfb0f0a7595135190e16939d7f9
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -9,24 +9,41 @@ exports.normalizeAlertText = normalizeAlertText;
 exports.inspectAlertDraft = inspectAlertDraft;
 const currency_metadata_1 = require("@/lib/currency-metadata");
 exports.ALERT_DRAFT_VERSION = 1;
-const DIGIT_ZEROES = [0x0660, 0x06f0, 0x0966, 0x09e6, 0x0e50, 0x1040, 0xff10];
+const DIGIT_ZEROES = [
+    0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66,
+    0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x1090, 0x17e0, 0x1810,
+    0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0,
+    0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10,
+];
+const decimalDigits = new Map();
+for (const zero of DIGIT_ZEROES) {
+    for (let digit = 0; digit < 10; digit++)
+        decimalDigits.set(zero + digit, String(digit));
+}
 function normalizeAlertText(source) {
     let out = '';
     for (const character of source) {
         const code = character.codePointAt(0);
-        let replaced = character;
-        for (const zero of DIGIT_ZEROES) {
-            if (code >= zero && code <= zero + 9) {
-                replaced = String(code - zero);
-                break;
-            }
+        if (code < 0xa0) {
+            out += character;
+            continue;
         }
+        let replaced = decimalDigits.get(code) ?? character;
         if (character === '٬')
             replaced = ',';
         else if (character === '−')
             replaced = '-';
-        else if (character === '\u00a0' || character === '\u2007' || character === '\u202f')
+        else if (character === '\u00a0' || character === '\u2007' || character === '\u2009' ||
+            character === '\u200a' || character === '\u202f')
             replaced = ' ';
+        else if (code >= 0xff01 && code <= 0xff5e && character !== '，')
+            replaced = String.fromCharCode(code - 0xfee0);
+        else if (character === '￥')
+            replaced = '¥';
+        else if (character === '￡')
+            replaced = '£';
+        else if (character === '￦')
+            replaced = '₩';
         else if ((code >= 0x200e && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) ||
             (code >= 0x2066 && code <= 0x2069))
             replaced = ' ';
@@ -37,7 +54,7 @@ function normalizeAlertText(source) {
         }
         out += replaced;
     }
-    return out;
+    return out.includes('，') ? out.replace(/(?<=[\d.,，])，(?=[\d.,，])/gu, ',') : out;
 }
 const DOT_GROUPING_CURRENCIES = new Set(['IDR', 'COP', 'ARS']);
 function parseNumber(source, exponent, currency = '', dotDecimal = false) {
@@ -516,6 +533,7 @@ exports.inspectAlertEventEvidence = inspectAlertEventEvidence;
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.inspectAlertInstitutionGrammar = exports.hasUniversalInstitutionSender = void 0;
+exports.institutionMatchesBankName = institutionMatchesBankName;
 const beside = (token) => String.raw `(?<![\p{L}\p{N}])${token}\s{0,3}\d|\d\s{0,3}${token}(?![\p{L}\p{N}])`;
 const QAR_EVIDENCE = new RegExp(String.raw `\bQAR\b|ر\.\s?ق|ريال\s+قطري|${beside('QR')}`, 'iu');
 const KWD_EVIDENCE = new RegExp(String.raw `\bKWD\b|د\.\s?ك|دينار\s+كويتي|${beside('KD')}`, 'iu');
@@ -713,6 +731,15 @@ const senderMatches = (market, sender, alias) => {
     const envelope = indiaSenderEnvelope(sender);
     return !!envelope && envelope.route !== 'P' && envelope.core === expected;
 };
+function institutionMatchesBankName(market, institution, name) {
+    const key = senderKey(name);
+    if (!key)
+        return false;
+    if (key === senderKey(institution))
+        return true;
+    const entry = INSTITUTIONS[market]?.find(candidate => candidate.institution === institution);
+    return !!entry?.senders.some(alias => senderKey(alias) === key);
+}
 const UNIVERSAL_SENDER_KEYS = new Set(Object.values(INSTITUTIONS).flatMap((institutions) => institutions.flatMap((institution) => institution.senders.map(senderKey))));
 const INDIA_SENDER_KEYS = new Set(INSTITUTIONS.IN.flatMap((institution) => institution.senders.map(senderKey)));
 const hasUniversalInstitutionSender = (sender) => {
@@ -2371,10 +2398,17 @@ exports.isTransactionVerificationChallenge = isTransactionVerificationChallenge;
 "bank-amount-tokens":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.hasSplitMoneyDigits = hasSplitMoneyDigits;
 exports.localMoneyPrefixPattern = localMoneyPrefixPattern;
 exports.malformedLocalMoneyTokens = malformedLocalMoneyTokens;
 const VALID_LOCAL_NUMBER = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?|\.\d{1,2})$/;
 const scanners = new Map();
+function hasSplitMoneyDigits(text, edge, side) {
+    const continuation = side === 'after'
+        ? text.slice(edge).match(/^[.,٫٬،，．'’\p{Cf}\p{Zs}\t]*\p{N}/u)
+        : text.slice(0, edge).match(/\p{N}[.,٫٬،，．'’\p{Cf}\p{Zs}\t]*$/u);
+    return !!continuation && (!/[\p{Zs}\t]/u.test(continuation[0]) || /\p{Cf}/u.test(continuation[0]));
+}
 function localMoneyPrefixPattern(currencyAliases) {
     const aliases = currencyAliases.map((alias) => alias.endsWith(String.raw `\.?`) ? alias.slice(0, -3) : alias);
     return String.raw `(?:${aliases.join('|')})(?:\.(?=\s))?`;
@@ -2387,7 +2421,7 @@ function malformedLocalMoneyTokens(text, currencyAliases) {
         const dateField = String.raw `(?:\d{1,2}[/-]\d{1,2}[/-]\d{4}|\d{1,2}\.\d{1,2}\.\d{4})(?!\d)` +
             String.raw `(?=[    ]+(?:bal(?:ance)?|avl|avail(?:able)?)\b)`;
         const dateGroup = `(?!${dateField})`;
-        const number = String.raw `(?:\d[\d.,]*|\.\d[\d.,]*)(?:[ \u00a0\u2009\u202f]+${dateGroup}\d[\d.,]*)*(?:[eE][+-]?\d+)?`;
+        const number = String.raw `(?:\d[\d.,]*|\.\d[\d.,]*)(?:[\p{Zs}\p{Cf}]+${dateGroup}\d[\d.,]*)*(?:[eE][+-]?\d+)?`;
         scanner = {
             prefix: new RegExp(String.raw `(?<![\p{L}])${localMoneyPrefixPattern(currencyAliases)}(?![\p{L}])\s*(${number})`, 'giu'),
             suffix: new RegExp(String.raw `(${number})\s*${currency}(?![\p{L}])`, 'giu'),
@@ -2400,7 +2434,10 @@ function malformedLocalMoneyTokens(text, currencyAliases) {
     const note = (match, prefixForm) => {
         const numberText = match[1].replace(/[.,]+$/, '');
         const start = prefixForm ? match.index + match[0].length - match[1].length : match.index;
-        if (!prefixForm) {
+        const split = prefixForm
+            ? hasSplitMoneyDigits(text, start + match[1].length, 'after')
+            : hasSplitMoneyDigits(text, start, 'before');
+        if (!prefixForm && !split) {
             if (/[\p{L}\d*•·.,/\-]/u.test(text[start - 1] ?? ''))
                 return;
             if (/[Xx*•·]+\s*$/.test(text.slice(Math.max(0, start - 20), start)))
@@ -2409,7 +2446,7 @@ function malformedLocalMoneyTokens(text, currencyAliases) {
             if (foreign && !localCode.test(foreign[1]))
                 return;
         }
-        if (VALID_LOCAL_NUMBER.test(numberText))
+        if (!split && VALID_LOCAL_NUMBER.test(numberText))
             return;
         const end = start + numberText.length;
         const key = `${start}:${end}`;
@@ -4539,6 +4576,7 @@ function currencyMinorUnits(code) {
         ? exports.CURRENCY_MINOR_UNITS[normalized]
         : null;
 }
+const RUPEE_CANDIDATES = ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'];
 exports.CURRENCY_SYMBOL_CANDIDATES = {
     'R$': ['BRL'],
     KSh: ['KES'],
@@ -4553,6 +4591,9 @@ exports.CURRENCY_SYMBOL_CANDIDATES = {
     'ر.ق': ['QAR'],
     'ر.س': ['SAR'],
     '₹': ['INR'],
+    '៛': ['KHR'],
+    '֏': ['AMD'],
+    '؋': ['AFN'],
     '€': ['EUR'],
     '£': ['GBP'],
     '₩': ['KRW'],
@@ -4569,8 +4610,9 @@ exports.CURRENCY_SYMBOL_CANDIDATES = {
     'HK$': ['HKD'],
     'MX$': ['MXN'],
     '¥': ['JPY', 'CNY'],
-    Rs: ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'],
-    'Rs.': ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'],
+    '₨': RUPEE_CANDIDATES,
+    Rs: RUPEE_CANDIDATES,
+    'Rs.': RUPEE_CANDIDATES,
     TL: ['TRY'],
     Tk: ['BDT'],
     'Tk.': ['BDT'],
@@ -5751,6 +5793,7 @@ const S = {
         en: 'The message does not name a currency Wafra knows. {currency} is your ledger’s.',
         ar: 'لا تذكر الرسالة عملة يعرفها وفرة. {currency} هي عملة دفترك.',
     },
+    possibleTxChooseAccount: { en: 'Choose account', ar: 'اختر الحساب' },
     possibleTxAdd: { en: 'Add {amount}', ar: 'أضف {amount}' },
     possibleTxChooseAmount: { en: 'Choose the amount', ar: 'اختر المبلغ' },
     possibleTxChooseDirection: { en: 'Choose money out or in', ar: 'اختر خروج المال أو دخوله' },
@@ -6982,12 +7025,17 @@ const S = {
         ar: 'التقط العمليات الجديدة',
     },
     onboardLiveBody: {
-        en: 'Bank texts or Apple Pay taps reach Wafra on this iPhone.',
-        ar: 'تصل رسائل البنك أو مدفوعات Apple Pay إلى وفرة على هذا الآيفون.',
+        en: 'Set up Shortcuts once to track new bank texts automatically.',
+        ar: 'اضبط الاختصارات مرة واحدة لتتبّع رسائل البنك الجديدة تلقائياً.',
     },
     onboardLiveAction: {
-        en: 'Set up',
-        ar: 'إعداد',
+        en: 'Set up bank texts',
+        ar: 'إعداد رسائل البنك',
+    },
+    onboardIosOtherSources: { en: 'No bank texts?', ar: 'لا تصلك رسائل من البنك؟' },
+    onboardIosOtherSourcesBody: {
+        en: 'See how to track purchases made with Apple Pay.',
+        ar: 'تعرّف على طريقة تتبّع مشترياتك عبر Apple Pay.',
     },
     onboardLiveUnsupportedTitle: {
         en: 'Start with your statements',
@@ -7034,20 +7082,20 @@ const S = {
     },
     onboardCaptureLearnMoreTitle: { en: 'About bank messages', ar: 'حول رسائل البنك' },
     onboardCaptureLearnMorePrivacy: {
-        en: 'Wafra does not access your Messages inbox. An Apple automation you create passes new messages to Wafra, which keeps bank messages and discards the rest on this iPhone.',
-        ar: 'لا يصل وفرة إلى صندوق الرسائل. تمرّر أتمتة Apple التي تنشئها الرسائل الجديدة إلى وفرة، الذي يحتفظ برسائل البنك ويتجاهل البقية على هذا الآيفون.',
+        en: 'Shortcuts sends matching texts to Wafra for filtering on this iPhone. Wafra cannot open your inbox.',
+        ar: 'تمرّر الاختصارات الرسائل المطابقة ليفرزها وفرة على هذا الآيفون. لا يستطيع وفرة فتح صندوق رسائلك.',
     },
     onboardCaptureLearnMoreRetention: {
-        en: 'Raw Message Content and Sender expire logically after 30 days. Physical deletion happens on the next capture or queue check, so protected bytes can remain longer.',
-        ar: 'تنتهي صلاحية محتوى الرسالة الخام واسم المرسل منطقياً بعد ٣٠ يوماً. يحدث الحذف الفعلي عند تشغيل الالتقاط أو فحص الصف التالي، لذا قد تبقى البيانات المحمية مدة أطول.',
+        en: 'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted at the next capture or queue check.',
+        ar: 'قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى ٣٠ يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد ٣٠ يوماً وتُحذف عند الالتقاط أو الفحص التالي.',
     },
     onboardCaptureLearnMoreLegacy: {
         en: 'An older Wafra Capture automation may continue uploading selected alerts until you remove or retire it.',
         ar: 'قد تستمر أتمتة Wafra Capture الأقدم في رفع التنبيهات المحددة حتى تزيلها أو توقفها نهائياً.',
     },
     onboardCaptureLearnMoreLimits: {
-        en: 'Apple’s automation cannot select bank SMS IDs as senders, so it runs for every new message and Wafra filters on this iPhone. Past-alert import is separate and checks retained Messages only when you start it.',
-        ar: 'لا تستطيع أتمتة Apple تحديد معرّفات رسائل البنوك كمرسلين، لذلك تعمل لكل رسالة جديدة ويقوم وفرة بالتصفية على هذا الآيفون. استيراد التنبيهات السابقة منفصل ويفحص الرسائل المحتفظ بها فقط عندما تبدأه.',
+        en: 'The default automation passes any new message containing a space, including personal texts. Wafra filters them on this iPhone. Texts without spaces are missed. You can paste those separately.',
+        ar: 'تمرّر الأتمتة الافتراضية كل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. يفرزها وفرة على هذا الآيفون. لن تصل الرسائل الخالية من المسافات، ويمكنك لصقها يدوياً.',
     },
     onboardSmsDenied: {
         en: 'SMS access was not granted. You can continue and enable capture later.',
@@ -7622,8 +7670,8 @@ const S = {
         ar: 'هذا الإصدار لا يلتقط الرسائل. حدّث وفرة.',
     },
     iosLocalPrivacyBody: {
-        en: 'Apple does not give Wafra access to your Messages inbox. A Message automation you create in Shortcuts passes each new Message to Wafra’s protected queue on this iPhone. Apple’s Sender picker lists Contacts only and bank SMS IDs are not Contacts, so the automation runs with an empty Sender for every new message. Wafra checks Content and Sender locally, keeps only supported structured financial results, and uploads no Message data. After a durable local result, Wafra deletes the raw Message. If processing cannot finish, raw Content and Sender stay protected for up to 30 days and are removed on the next capture or queue check.',
-        ar: 'لا تمنح Apple وفرة وصولاً إلى صندوق رسائلك. تمرّر أتمتة الرسائل التي تنشئها في الاختصارات كل رسالة جديدة إلى صف وفرة المحمي على هذا الآيفون. تعرض قائمة المرسلين لدى Apple جهات الاتصال فقط ومعرّفات رسائل البنوك ليست جهات اتصال، لذلك تعمل الأتمتة بمرسل فارغ لكل رسالة جديدة. يفحص وفرة المحتوى واسم المرسل محلياً، ويحتفظ فقط بالنتائج المالية المنظمة والمدعومة، ولا يرفع بيانات الرسائل. بعد حفظ نتيجة محلية بشكل دائم، يحذف وفرة الرسالة الخام. وإذا تعذرت المعالجة، يبقى المحتوى الخام واسم المرسل محمياً لمدة تصل إلى ٣٠ يوماً ثم يُحذف عند تشغيل الالتقاط أو فحص الصف في المرة التالية.',
+        en: 'Wafra cannot open your Messages inbox. Apple’s Sender picker lists contacts, so the default automation leaves Sender empty. Shortcuts passes new messages containing a space, including personal texts, to a protected queue on this iPhone. Wafra filters them locally and uploads no Message data. Once a result is saved, the queue deletes the original. A possible transaction in Review can keep its text and sender for up to 30 days. Unprocessed messages expire after 30 days and are removed on the next capture or queue check.',
+        ar: 'لا يستطيع وفرة فتح صندوق رسائلك. تعرض قائمة المرسلين لدى Apple جهات الاتصال فقط، ومعرّفات رسائل البنوك ليست جهات اتصال. لذلك تعمل الأتمتة بمرسل فارغ لكل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. تمرّر الاختصارات الرسائل إلى قائمة محمية على هذا الآيفون. يفرزها وفرة محلياً ولا يرفع بيانات الرسائل. بعد حفظ نتيجة محلية بشكل دائم تُحذف الرسالة من القائمة. قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى ٣٠ يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد ٣٠ يوماً وتُحذف عند الالتقاط أو الفحص التالي.',
     },
     iosLocalMigrationBody: {
         en: 'If you still have the old “Wafra Capture” automation, it can continue uploading the bank messages you selected until you delete it or Wafra confirms retirement after the first local bank message.',
@@ -9072,6 +9120,7 @@ const sms_parser_1 = require("@/lib/sms-parser");
 const currency_metadata_1 = require("@/lib/currency-metadata");
 const gulf_neighbour_alerts_1 = require("@/lib/gulf-neighbour-alerts");
 const universal_parser_1 = require("@/lib/universal-parser");
+const alert_semantics_1 = require("@/lib/alert-semantics");
 const alert_market_packs_1 = require("@/lib/alert-market-packs");
 const alert_draft_1 = require("@/lib/alert-draft");
 const principal_posting_guards_1 = require("@/lib/principal-posting-guards");
@@ -9121,12 +9170,15 @@ function inspectSupplementaryReversal(source, sender) {
 }
 exports.REVIEW_MONEY_HINT = /\b(?:USD|GBP|EUR|INR|QAR|KWD|BHD|OMR|EGP|JOD|CAD|AUD|BRL|MXN|SGD|Rs\.?|KD|BD|RO|R\.O\.|LE|L\.E\.|JD)\b|\bQR\s{0,3}\d{1,3}(?:,\d{3})*\.\d{2}(?!\d)|(?<![\d.,])\d{1,3}(?:,\d{3})*\.\d{2}\s{0,3}QR\b|\b(?:COP|PEN)\s?\d|(?<![\p{L}\p{N}/.])S\/\.?\s?\d|[$€£₹]|ر\.ق|د\.ك|د\.ب|ر\.ع|ج\.م|د\.[أا]|دينار\s+(?:كويتي|بحريني)|ريال\s+(?:قطري|عماني)/iu;
 const LAUNCH_MONEY_HINT = /(?:\b|(?<=\d))(?:AED|Dhs?\.?|SAR|SR)\b|د\.?[إا]\.?|دراهم|درهم|ر\.?\s?س\.?|ريال/iu;
-const hasBankAlertMoneyHint = (source) => exports.REVIEW_MONEY_HINT.test(source) || LAUNCH_MONEY_HINT.test(source) ||
-    /(?<![\p{L}\p{N}])TSh\s*\d/iu.test(source) ||
-    [...source.matchAll(/(?<![A-Z])([A-Z]{3})(?![A-Z])/giu)]
-        .some((match) => (0, currency_metadata_1.currencyMinorUnits)(match[1]) !== null) ||
-    Object.keys(currency_metadata_1.CURRENCY_SYMBOL_CANDIDATES).some((symbol) => symbol.length >= 3
-        ? source.toLowerCase().includes(symbol.toLowerCase()) : source.includes(symbol));
+const hasBankAlertMoneyHint = (input) => {
+    const source = /[Ａ-Ｚａ-ｚ＄￥￡￦]/u.test(input) ? (0, alert_draft_1.normalizeAlertText)(input) : input;
+    return exports.REVIEW_MONEY_HINT.test(source) || LAUNCH_MONEY_HINT.test(source) ||
+        /(?<![\p{L}\p{N}])TSh\s*\d/iu.test(source) ||
+        [...source.matchAll(/(?<![A-Z])([A-Z]{3})(?![A-Z])/giu)]
+            .some((match) => (0, currency_metadata_1.currencyMinorUnits)(match[1]) !== null) ||
+        Object.keys(currency_metadata_1.CURRENCY_SYMBOL_CANDIDATES).some((symbol) => symbol.length >= 3
+            ? source.toLowerCase().includes(symbol.toLowerCase()) : source.includes(symbol));
+};
 exports.hasBankAlertMoneyHint = hasBankAlertMoneyHint;
 const UNIVERSAL_POSTED_EVENT_HINT = /(?<![\p{L}\p{N}])(?:purchase|purchased|debit(?:ed)?|credit(?:ed)?|charged|charge\s+(?:of|made)|deducted|spent|paid|payment|received|refund(?:ed)?|reversal|withdraw(?:n|al)?|withdrew|made\s+an?|was\s+made|used\s+for|deposit(?:ed)?|transferr(?:ed|ing)|sent|realizad[oa]|efetuad[oa]|zrealizowana|consumo|realizaste|lastschrift|paiement|gerçekleşmiştir|gelmiştir|alışveriş\w*|havale|virement|reçu|pix|enviado|enviou|recebeu|recebido|transaksi|berhasil|kaartbetaling|voltooid|cash\s+(?:withdrawal|advance)|used\s+(?:for|at|on)|transaction|completed|processed|successful|successfully|approved|authori[sz]ed|settled|posted|débité|crédité|effectué|payé|payée|belastet|abgebucht|bezahlt|gutgeschrieben|cargado|pagado|abonado|addebitato|pagata|accreditato|afgeschreven|betaald|bijgeschreven)(?![\p{L}\p{N}])|(?:خصم|دفع|شراء|سحب|تحويل|ايداع|إيداع|استرداد|استرجاع|تمت|تم|ご利用|利用金額|消费|支付|승인|डेबिट|क्रेडिट)/iu;
 const UNIVERSAL_FIELD_LIST_HINT = /\bcards?\b[\s\S]{0,120}\bAED\b[^\d]{0,12}\d[\s\S]{0,120}\b(?:at|to)\b/iu;
@@ -9192,6 +9244,46 @@ const hasGenericBankAlertContext = (source, sender = '') => {
 exports.hasGenericBankAlertContext = hasGenericBankAlertContext;
 const SENDERLESS_USED_CARD_HINT = /^\s*your\s+(?:cr\.\s*)?card\s+(?:[*xX•·]{1,24}\s*)?(\d{4})(?![\p{L}\p{N}]|[ \t-]+\d)[ \t]+(?:was|has[ \t]+been)[ \t]+used[ \t]+for\b/iu;
 const NAMED_RECEIPT_PAYER = /(?<![\p{L}])من\s+(?!(?:ال)?(?:حساب|بطاق|رصيد|محفظ))\p{L}|\bfrom\s+(?!(?:your|my|the|a|an)\b)\p{L}/iu;
+function mayBeStructuredReceipt(input) {
+    if (input.length > 4096)
+        return false;
+    const source = /[！-～]/u.test(input) ? (0, alert_draft_1.normalizeAlertText)(input) : input;
+    const masks = (0, universal_parser_1.receiptMaskCount)(source);
+    if (masks > 1 || (!masks && !alert_semantics_1.PACK_BOOKED_HEADING.test(source)))
+        return false;
+    return (0, exports.hasBankAlertMoneyHint)(source) && !PERSONAL_CHAT.test(source) &&
+        !/[?؟？]|(?:https?:\/\/|www\.)|\b(?:send|pay|buy|apply|claim)\s+now\b/iu.test(source) && !alert_semantics_1.PACK_UNSETTLED_WORDING.test(source) &&
+        !(0, sms_parser_1.nonPostingReason)(source) && !(0, sms_parser_1.moneyNoticeKind)(source) && !(0, best_effort_autopost_1.isNotAutoPostableMoney)(source) &&
+        !(0, best_effort_autopost_1.hasNonCompletedWording)(source, null, '') && !(0, best_effort_autopost_1.hasLinkFromUnregisteredSender)(source, '');
+}
+function structuredReceiptReview(source, event) {
+    const value = event.amount.value;
+    if (event.decision !== 'review' || event.amount.evidence !== 'explicit' || !value ||
+        !/^-?[1-9]\d{0,15}$/u.test(value.minorUnits) || !Number.isSafeInteger(Number(value.minorUnits)) ||
+        event.amount.spans.length !== 1 || event.instrument.evidence === 'ambiguous' ||
+        event.issues.includes('multiple-event-adapter-required') || event.issues.includes('direction-conflict'))
+        return null;
+    const side = (0, universal_parser_1.signedReceiptSide)((0, alert_draft_1.normalizeAlertText)(source), event);
+    if (side) {
+        const magnitude = { ...value, minorUnits: value.minorUnits.replace(/^-/, '') };
+        return { ...event, direction: side, amount: { ...event.amount, value: magnitude },
+            issues: event.issues.filter(issue => issue !== 'direction-unresolved') };
+    }
+    if (event.status !== 'posted' ||
+        !['purchase', 'cash-withdrawal', 'transfer', 'refund', 'utility', 'fee'].includes(event.family) ||
+        !event.observations.every(({ role }) => ['transaction', 'balance', 'credit-limit'].includes(role)) ||
+        event.observations.filter(({ role }) => role === 'transaction').length !== 1 ||
+        value.minorUnits.startsWith('-'))
+        return null;
+    if (event.direction !== 'debit' && event.direction !== 'credit')
+        return null;
+    if ((0, universal_parser_1.ambiguousReceiptSide)(source, event) || /\bfatura\b/iu.test(source))
+        return null;
+    const ownInstrument = (0, best_effort_autopost_1.namesReaderInstrument)(source, event.direction, event.instrument.value?.last4);
+    if (!ownInstrument || !((0, universal_parser_1.receiptMaskCount)(source) || event.issues.includes('booked-heading-only')))
+        return null;
+    return { ...event, status: 'unknown' };
+}
 const inspectGenericBankEventForReview = (source, sender = '', market, sourceContext) => {
     const creditReviewOnly = (0, sms_parser_1.hasOnlyUnsettledCredit)(source) || ((0, credit_settlement_guards_1.mentionsCredit)(source) && (0, credit_settlement_guards_1.hasUnsettledCreditToken)(source));
     if ((0, exports.hasPersonalMessagePrefix)(source, sender) || (hasNegatedPrincipalMovement(source) && !creditReviewOnly) ||
@@ -9228,7 +9320,9 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
         if (launch)
             cardCreditAliases = (0, universal_money_1.unqualifiedCardCreditCurrencyAliases)(source, launch, sourceContext?.currencyAliases);
     }
-    if (noContext && !informationalRefundClaim && !claimAdmitted && !debitClaimAdmitted && !footerAdmitted && !cardAdmitted && !cardCreditAliases)
+    const needsReceipt = noContext && !informationalRefundClaim && !claimAdmitted && !debitClaimAdmitted &&
+        !footerAdmitted && !cardAdmitted && !cardCreditAliases;
+    if (needsReceipt && !mayBeStructuredReceipt(source))
         return null;
     const context = (0, gulf_neighbour_alerts_1.isGulfNeighbourMarket)(market)
         ? { sender, market, dateOrder: (0, country_1.dateOrderForCountry)(market) ?? undefined }
@@ -9311,6 +9405,12 @@ const inspectGenericBankEventForReview = (source, sender = '', market, sourceCon
     if (hasNativeCurrencyAccountContext(source) && !(0, exports.hasBankAlertMoneyHint)(source) &&
         (event.amount.evidence !== 'explicit' || event.amount.value?.currency !== 'ZAR'))
         return null;
+    if (needsReceipt)
+        return structuredReceiptReview(source, event);
+    if (!noContext && event.status === 'unknown' && event.direction === 'unknown' &&
+        event.family === 'unknown' && mayBeStructuredReceipt(source)) {
+        event = structuredReceiptReview(source, event) ?? event;
+    }
     if (noContext && !informationalRefundClaim && !cardCreditAliases && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted || debitClaimAdmitted) && event.direction === 'debit')) &&
         event.status === 'posted' && event.amount.evidence !== 'missing'))
         return null;
@@ -9861,6 +9961,8 @@ const createLaunchAlertSession = ({ overrides, regionHint = null, pinnedCurrency
         }
     };
     const guard = (reader) => (source, sender, inspection, forcedMarket, observedAt) => {
+        if ((0, principal_posting_guards_1.finalMovementRefusal)(source))
+            return null;
         const holdCredit = (0, credit_settlement_guards_1.hasUnsettledCreditToken)(source);
         if ((0, credit_settlement_guards_1.mentionsCredit)(source) && (0, credit_settlement_guards_1.hasConditionalDebitLead)(source))
             return null;
@@ -10732,6 +10834,8 @@ function countryForDomain(domain) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.hasLinkCallToAction = exports.isUnqualifiedPeerTransferClaim = void 0;
+exports.finalMovementRefusal = finalMovementRefusal;
+exports.hasLocalizedVerificationCode = hasLocalizedVerificationCode;
 exports.hasClickLinkPrompt = hasClickLinkPrompt;
 exports.hasOnlyWordLinkPrompts = hasOnlyWordLinkPrompts;
 exports.blankWordLinkPrompts = blankWordLinkPrompts;
@@ -10744,6 +10848,7 @@ exports.withoutUnrelatedPendingTransactionStatus = withoutUnrelatedPendingTransa
 exports.hasSelectedPendingTransaction = hasSelectedPendingTransaction;
 exports.hasIncompletePrincipalReference = hasIncompletePrincipalReference;
 exports.hasSelectedCreditPredicate = hasSelectedCreditPredicate;
+exports.hasSelectedRefundPredicate = hasSelectedRefundPredicate;
 exports.isCompletedExpensePrincipal = isCompletedExpensePrincipal;
 exports.hasCompletedExpensePredicate = hasCompletedExpensePredicate;
 exports.isIncompletePrincipal = isIncompletePrincipal;
@@ -10763,6 +10868,50 @@ const currency_metadata_1 = require("@/lib/currency-metadata");
 const markets_1 = require("@/lib/markets");
 const alert_institution_grammars_1 = require("@/lib/alert-institution-grammars");
 const brand_categories_1 = require("@/lib/brand-categories");
+function finalMovementRefusal(source) {
+    const tail = source.slice(-100);
+    const text = /[！-～]/u.test(tail)
+        ? tail.replace(/[！-～]/gu, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)) : tail;
+    const match = /(?:[\n\r]|[.!?;。]\s+)[ \t]*(?:(?:payment|transaction|purchase)\s+)?(?:(?:is|was|has\s+been)\s+)?(declined|rejected|failed|(?:never|not)\s+(?:charged|debited|paid|credited|processed|completed)|pending(?:\s+(?:authorization|authorisation|approval|confirmation))?)[.!。]?\s*$/iu.exec(text);
+    return match ? /^pending/iu.test(match[1]) ? 'pending-processing' : 'declined' : null;
+}
+const VERIFICATION_LABEL = [
+    String.raw `(?<![\p{L}\p{N}])(?:otp(?:\s+code)?|one[\s-]?time\s+(?:pass(?:word|code)|code|pin)|(?:verification|validation|authentication|security|confirmation)\s+code)`,
+    String.raw `(?<![\p{L}\p{N}])(?:(?:mobile|sms|push|photo|chip)tan|sicherheitscode|verificatiecode|code\s+de\s+(?:v[ée]rification|confirmation|validation|s[ée]curit[ée]))`,
+    String.raw `(?<![\p{L}\p{N}])(?:c[óo]digo\s+de\s+(?:verificaci[óo]n|verifica[çc][ãa]o|seguridad|seguran[çc]a)|codice\s+di\s+(?:conferma|verifica|sicurezza))`,
+    String.raw `(?<![\p{L}\p{N}])(?:ваш\s+код|код\s+подтверждения|kod\s+(?:weryfikacyjny|jednorazowy)|(?:onay|do[gğ]rulama)\s+kodu|kode\s+(?:verifikasi|keamanan))`,
+    String.raw `(?:رمز\s+(?:ال)?(?:تحقق|ت[أا]كيد|[أا]مان|تفعيل)|(?:رمز|كلم[ةه])\s+(?:ال)?(?:مرور|سر)\s+(?:لمر[ةه]\s+واحد[ةه]|الم[ؤو]قت[ةه]?))(?:\s+الخاص[ةه]?\s+بك)?`,
+    String.raw `کد\s+ت[أا]یید|ओटीपी|सत्यापन\s+कोड|ওটিপি|รหัสยืนยัน`,
+    String.raw `验证码|驗證碼|認証(?:コード|番号)|ワンタイムパスワード|인증\s*(?:번호|코드)`,
+].join('|');
+const VERIFICATION_DIGITS = String.raw `(?<![\p{Nd}.,٫٬，．/])` +
+    String.raw `(?!\p{Nd}{4}-\p{Nd}{1,2}-\p{Nd}|\p{Nd}{1,2}-\p{Nd}{1,2}-\p{Nd}{4})` +
+    String.raw `\p{Nd}(?:[\p{Zs}\t‐‑-]?\p{Nd}){3,7}(?!\p{Nd}|[.,٫٬，．/\p{Zs}\t‐‑-]\p{Nd})`;
+const VERIFICATION_PROMPT = new RegExp(String.raw `(?:${VERIFICATION_LABEL})|\b(?:enter|use)\b`, 'iu');
+const LOCALIZED_VERIFICATION_CODE = new RegExp(String.raw `(?:${VERIFICATION_LABEL})\s*(?:(?:is|هو|هي|est|es|é|è|lautet|ist|คือ|是|为|為|は)\s*)?(?:[:=#‐‑-]\s*)?${VERIFICATION_DIGITS}` +
+    String.raw `|\botp\s+for\s+(?:your\s+)?(?:purchase|payment|transfer|transaction)\b(?:[^.!?\n]|\.(?=\S)){0,160}?\bis\s*[:=]?\s*${VERIFICATION_DIGITS}` +
+    String.raw `|\b(?:enter|use)\s+(?:code\s+)?${VERIFICATION_DIGITS}\s+to\b(?!\s+get\s+\p{Nd}{1,3}\s?%\s+off\b)` +
+    String.raw `|${VERIFICATION_DIGITS}\s+is\s+(?:your|the)\s+(?:otp|verification\s+code|one[\s-]?time\s+(?:password|code))\b`, 'iu');
+function hasLocalizedVerificationCode(source) {
+    const text = /[\p{Cf}\u0640\u064b-\u0655\u0670！-～]/u.test(source)
+        ? source.replace(/[\p{Cf}\u0640\u064b-\u0655\u0670！-～]/gu, token => {
+            const code = token.charCodeAt(0);
+            return code >= 0xff01 && code <= 0xff5e ? String.fromCharCode(code - 0xfee0) : '';
+        })
+        : source;
+    if (!VERIFICATION_PROMPT.test(text))
+        return false;
+    const match = LOCALIZED_VERIFICATION_CODE.exec(text);
+    if (!match)
+        return false;
+    const before = text.slice(0, match.index).replace(/[^\S\r\n]+/gu, ' ');
+    if (!/\bpurchase of [A-Z]{3} ?\d[\d,]*(?:\.\d{1,3})? with (?:credit |debit )?card ending \d{4} at (?:use )?$/iu.test(before))
+        return true;
+    const seller = /^otp\d{4,8} +\p{L}+(?=[.,;]|$)/iu.exec(text.slice(match.index));
+    if (!seller || !RECEIPT_BUSINESS_PREFIX.test(seller[0]))
+        return true;
+    return LOCALIZED_VERIFICATION_CODE.test(text.slice(match.index + match[0].length));
+}
 const CLICK_LINK_PROMPT = /(?:\b(?:click(?:ing)?|tap(?:ping)?|verify|confirm|update\s+(?:(?:your|the)\s+)?(?:details|information|credentials|account))\b[\s:：]+|(?<![ء-ي])(?:اضغط|إضغط|انقر)[\s:：]+)(?:[^.!?]|\.\d){0,120}?(?:(?:https?|hxxps?):\/\/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[\/?#:]|\b)|www\.|\b(?:here|below|link|url)\b|الرابط|هنا)/giu;
 const ISSUER_MERCHANT_DEBIT_CONFIRMATION = /^confirm\s+that\s+[A-Z]{3}\s+\d[\d,.]*\s+was\s+debited\s+from\s+your\s+account\s+ending\s+\d{4}\s+for\s+(?:a\s+)?purchase\s+at\s+(?:[a-z0-9-]+\.)+[a-z]{2,}$/iu;
 const ISSUER_MERCHANT_HOST_END = /^(?:\*[A-Z0-9]{1,24})?["'”’»)\]]*[.!?;,。、،؛؟۔…]*(?:[^\S\uFEFF]|$)/iu;
@@ -11395,10 +11544,10 @@ function selectedPredicateCompletion(lead, tail, debitOnly = false, directions) 
         return false;
     return following.length ? true : active;
 }
-function principalClause(source, span) {
+function principalClause(source, span, extraBoundary) {
     if (!span)
         return null;
-    const boundary = (at) => /[;!?]/u.test(source[at]) ||
+    const boundary = (at) => extraBoundary?.test(source[at]) || /[;!?]/u.test(source[at]) ||
         (source[at] === '.' && (/^(?:\s|$)/u.test(source[at + 1] ?? '') || /^(?:please\s+)?do\s+not\s+share\b/iu.test(source.slice(at + 1))));
     let start = span.start, end = span.end;
     while (start > 0 && !boundary(start - 1))
@@ -11416,6 +11565,15 @@ function hasSelectedCreditPredicate(source, span) {
     const directions = new Set();
     selectedPredicateCompletion(source.slice(clause.start, span.start), source.slice(span.end, clause.end), false, directions);
     return directions.size === 1 && directions.has('credit');
+}
+function hasSelectedRefundPredicate(source, span) {
+    const clause = principalClause(source, span, /[\r\n|,،؛–—]/u);
+    if (!clause)
+        return false;
+    const text = source.slice(clause.start, clause.end);
+    return (0, credit_settlement_guards_1.mentionsRefund)(text) && !(0, credit_settlement_guards_1.isRefundRequest)(text) && hasSelectedCreditPredicate(text, {
+        start: span.start - clause.start, end: span.end - clause.start,
+    });
 }
 function isCompletedExpensePrincipal(source, span) {
     const clause = principalClause(source, span);
@@ -11962,7 +12120,7 @@ function normalizeArabic(s) {
 }
 const ARABIC_RE = /[\u0600-\u06FF]/;
 const AR_LETTER = '\\u0621-\\u064A';
-exports.PARSER_VERSION = 74;
+exports.PARSER_VERSION = 75;
 exports.PARSER_BACKFILL_VERSION = 50;
 const BANK_PROFILES = {
     'Emirates NBD': { brand: /\benbd\b|emirates\s*nbd|\bliv\b/i, ownPot: /\b(?:liv\s+)?goals?\b|\bsavings?\s+pot\b/i },
@@ -13938,6 +14096,9 @@ function nonPostingReasonInBody(body, suppressible) {
         suppressible = suppressible.replace(/[^\S\r\n]+/gu, ' ');
     }
     body = (0, principal_posting_guards_1.withoutUnrelatedPendingTransactionStatus)(body);
+    const verdict = (0, principal_posting_guards_1.finalMovementRefusal)(body);
+    if (verdict)
+        return verdict;
     if (CARD_LIFECYCLE_NOTICE_RE.test(suppressible))
         return 'card-lifecycle';
     if (declinedInBody(body, suppressible))
@@ -13945,6 +14106,7 @@ function nonPostingReasonInBody(body, suppressible) {
     if ((0, principal_posting_guards_1.hasClickLinkPrompt)(body) || (0, principal_posting_guards_1.hasLinkCallToAction)(body))
         return 'link-request';
     if (OTP_RE.test(body) ||
+        (0, principal_posting_guards_1.hasLocalizedVerificationCode)(body) ||
         GLUED_OTP_REQUEST_RE.test(body) ||
         TRANSACTION_CODE_REQUEST_RE.test(body) ||
         PIN_TRANSACTION_CHALLENGE_RE.test(body) ||
@@ -16333,7 +16495,7 @@ function debitBesideRefusedCreditNote(message, options) {
     return parsed?.kind === 'transaction' && parsed.type === 'expense' ? parsed : null;
 }
 function parseSms(message, overrides, options) {
-    if ((0, principal_posting_guards_1.hasSelectedPendingTransaction)(message))
+    if ((0, principal_posting_guards_1.hasSelectedPendingTransaction)(message) || (0, principal_posting_guards_1.finalMovementRefusal)(message))
         return null;
     const holdCredit = (0, credit_settlement_guards_1.hasUnsettledCreditToken)(message);
     if ((0, principal_posting_guards_1.hasClickLinkPrompt)(message) || (0, principal_posting_guards_1.hasLinkCallToAction)(message))
@@ -16927,6 +17089,24 @@ const merchantFields = (text, moneySpans) => {
 const instrumentFields = (text, moneySpans) => {
     const observations = [];
     const pattern = /(?:^|[^\p{L}\p{N}])(card|account|a\/?c|wallet|visa|mastercard|carte|tarjeta|carta|cart[aã]o|karte|κ[άα]ρτα|карт[аеуы]|compte|cuenta|conta|konto|conto|rekening|λογαριασμ[όο]ς?|сч[её]т|بطاق[ةه](?:ك)?|حساب(?:ك)?|محفظ[ةه](?:ك)?)\s*(?:(?:ending(?:\s+(?:in|with))?|no\.?|number|last\s*4|se\s+terminant\s+par|terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|endet\s+auf|endend\s+auf|eindigend\s+op|n[°º]|nr\.?|رقم|المنتهية|المنتهيه|تنتهي(?:\s+بـ?)?|ينتهي(?:\s+بـ?)?)\s*)?[:#-]?\s*([\dXx*•·-]{2,40}(?:[ \t]+[\dXx*•·-]{1,40}){0,7})(?![\p{L}\p{N}]|[ \t]+[\dXx*•·-])/giu;
+    const localTailContinuation = /^(?:[\p{L}\p{M}_]|[\p{Zs}\p{Cf}\p{Pd}\t−]*(?:[\p{N}*•·xX]|[.,٫/]\p{Cf}*\p{N}))/u;
+    const addLocalTail = (end, kind) => {
+        const start = end - 4;
+        if (localTailContinuation.test(text.slice(end)) ||
+            moneySpans.some(span => start < span.end && end > span.start))
+            return;
+        observations.push({ value: { kind, last4: text.slice(start, end) }, span: { start, end } });
+    };
+    const maskedInstrument = /(?<![\p{L}\p{M}\p{N}_])(?:(kort|kaart|met\s+(?:bank)?pas|kart[ąa]|kart\s+no\.?|картка|ბარათი|कार्ड|কার্ড|કાર્ડ|കാർഡ്|บัตร|카드|کارت)|(λογαριασμο[ύυ]|рахунок|рахунку|rachunek|rachunku|ანგარიში|खाता|হিসাব|บัญชี|계좌))\s*[:#]?\s*[*•·xX]{1,12}\s*\d{4}/giu;
+    for (const match of text.matchAll(maskedInstrument)) {
+        addLocalTail(match.index + match[0].length, match[1] ? 'card' : 'account');
+    }
+    const endingCard = /(?<![\p{L}\p{M}\p{N}_])com\s+cart[aã]o\s+terminado\s+em\s+\d{4}/giu;
+    const numberedCard = /(?<![\p{L}\p{M}\p{N}_*•·-])[*•·xX]{1,12}[ \t]*\d{4}(?=\s+nolu\s+kart(?:[ıi]n[ıi]z(?:dan|la|[ıi]n)?)?(?![\p{L}\p{M}\p{N}_]))/giu;
+    for (const cardPattern of [endingCard, numberedCard]) {
+        for (const match of text.matchAll(cardPattern))
+            addLocalTail(match.index + match[0].length, 'card');
+    }
     const tailFirst = /(?<![\p{L}\p{N}])(\d{4})\s+ile\s+biten\s+(kart|hesab)/giu;
     for (const match of text.matchAll(tailFirst)) {
         const start = match.index;
@@ -16980,6 +17160,7 @@ exports.inspectUniversalMoneyDraft = inspectUniversalMoneyDraft;
 exports.extractUniversalMoney = extractUniversalMoney;
 const alert_draft_1 = require("@/lib/alert-draft");
 const alert_market_packs_1 = require("@/lib/alert-market-packs");
+const bank_amount_tokens_1 = require("@/lib/bank-amount-tokens");
 const currency_metadata_1 = require("@/lib/currency-metadata");
 const universal_fields_1 = require("@/lib/universal-fields");
 const principal_posting_guards_1 = require("@/lib/principal-posting-guards");
@@ -17007,11 +17188,12 @@ function unqualifiedCardCreditCurrencyAliases(source, market, existing) {
 const LB = String.raw `(?<![A-Za-z\u00C0-\u024F\u1E00-\u1EFF\p{N}_])`;
 const RB = String.raw `(?![A-Za-z\u00C0-\u024F\u1E00-\u1EFF\p{N}_])`;
 const RS = String.raw `[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]*${RB}`;
+const LOCAL_BALANCE = String.raw `(?<![\p{L}\p{M}\p{N}_])(?:dost[ęe]pne\s+[śs]rodki|баланс\s+рахунку|залишок|ბალანსი|ნაშთი|այսօրվա\s+մնացորդ|մնացորդ|موجودی|مانده|ব্যালেন্স|অবশিষ্ট|शेष|उपलब्ध\s+शेष|બેલેન્સ|மீதம்|ಬಾಕಿ|សមតុល្យ|baki|disponibelt\s+belopp)(?![\p{L}\p{M}\p{N}_])`;
 const LABEL = new RegExp([
     String.raw `(?<minimum>\bpay\s+min\.|\bmin(?:imum)?(?:\s+|\.\s*)(?:(?:amount|amt|payment)\s+)?due\b|\bminimum\s+payment\b|\bpago\s+mínimo\b|(?<![\p{L}\p{M}\p{N}_])(?:paiement\s+minimum|न्यूनतम\s+देय\s+राशि)(?![\p{L}\p{M}\p{N}_])|الحد\s+(?:الادنى|الأدنى)\s+(?:المستحق|للدفع|للسداد))`,
     String.raw `(?<total>\b(?:statement\s+(?:total|balance|amount)|closing\s+balance|total\s+(?:(?:amount|amt)\s+)?due(?:\s+to\s+avoid\s+fin\.\s+charges)?|total\s+outstanding(?:\s+balance)?|new\s+balance|saldo\s+total\s+del\s+estado)\b|(?<![\p{L}\p{M}\p{N}_])(?:total\s+à\s+payer|कुल\s+देय\s+राशि)(?![\p{L}\p{M}\p{N}_])|(?:اجمالي|إجمالي)\s+(?:المبلغ\s+المستحق|مبلغ\s+الكشف))`,
     String.raw `(?<limit>\b(?:(?:available|avl|avail)\.?\s+(?:credit\s+limit|cr(?:\.?\s+|\.)limit)|(?:available|credit|avl|avail)\.?\s+(?:limit|lmt)|available\s+credit|credit\s+available)\b|${LB}(?:avail\.?\s+credit|kalan\s+limit|kullan[ıi]labilir\s+limit\p{L}*|limite\s+dispon[ií]vel|cupo\s+disponible|cr[eé]dito\s+disponible)${RB}|الحد\s+(?:المتاح|الائتماني))`,
-    String.raw `(?<balance>\b(?:(?:available|current|avl|avail)\.?\s+)?bal(?:ance)?\b|${LB}(?:(?:avl|avail)\.?\s*bal(?:ance)?|avlbl\.?\s*(?:amt|bal(?:ance)?)|avail(?:able)?\.?\s*amt|salio|s[ốo]\s+d[ưư]|sd(?=\s*:)|bakiye\p{L}*)${RB}|\b(?:solde(?:\s+disponible)?|kontostand|saldo|(?:kullanılabilir\s+)?bakiye)\b|잔액|[余餘]額|คงเหลือ|ยอดคงเหลือ|الرصيد(?:\s+(?:الحالي|المتاح))?|(?<![\p{L}\p{M}\p{N}_])رصيد\s+حسابك(?:\s+(?:الحالي|المتاح))?(?![\p{L}\p{M}\p{N}_])|(?:उपलब्ध\s+)?शेष\s+राशि|(?:利用可能)?残高|(?:可用)?余额|(?<![\p{L}\p{M}\p{N}_])(?:доступно|баланс|остаток|(?:διαθ[έε]σιμο\s+)?υπ[όο]λοιπο|naya\s+balance)(?![\p{L}\p{M}\p{N}_]))`,
+    String.raw `(?<balance>\b(?:(?:available|current|avl|avail)\.?\s+)?bal(?:ance)?\b|${LB}(?:(?:avl|avail)\.?\s*bal(?:ance)?|avlbl\.?\s*(?:amt|bal(?:ance)?)|avail(?:able)?\.?\s*amt|salio|s[ốo]\s+d[ưư]|sd(?=\s*:)|bakiye\p{L}*)${RB}|\b(?:solde(?:\s+disponible)?|kontostand|saldo|(?:kullanılabilir\s+)?bakiye)\b|잔액|[余餘]額|คงเหลือ|ยอดคงเหลือ|الرصيد(?:\s+(?:الحالي|المتاح))?|(?<![\p{L}\p{M}\p{N}_])رصيد\s+حسابك(?:\s+(?:الحالي|المتاح))?(?![\p{L}\p{M}\p{N}_])|(?:उपलब्ध\s+)?शेष\s+राशि|(?:利用可能)?残高|(?:可用)?余额|(?<![\p{L}\p{M}\p{N}_])(?:доступно|баланс|остаток|(?:διαθ[έε]σιμο\s+)?υπ[όο]λοιπο|naya\s+balance)(?![\p{L}\p{M}\p{N}_])|${LOCAL_BALANCE})`,
     String.raw `(?<bill>\b(?:bill(?:\s+amount)?\s+(?:due|of)|amount\s+due|payment\s+due|bill\s+amount|bill\s+for|montant\s+à\s+payer|importo\s+da\s+pagare)\b|مبلغ\s+الفاتورة|المبلغ\s+المستحق|देय\s+राशि)`,
     String.raw `(?<fee>\b(?:transaction\s+(?:cost|fees?|charges?)|(?:service\s+)?(?:fees?|tax(?:es)?|vat|excise(?:\s+duty)?|levy)\s+(?:charged|was|applied)|total\s+charges|fee|fees|commission|service\s+charge)\b|(?<![\p{L}\p{M}\p{N}_])(?:ada\s+ya\s+muamala|frais|geb[üu]hr(?:en)?|entgelt|comisi[óo]n|comiss[ãa]o|commissione|tarifa)(?![\p{L}\p{M}\p{N}_])|رسوم|عمولة)`,
     String.raw `(?<feeweak>(?=(?:cost|tax|vat|levy|excise))(?<=(?:^|[.;,!?\n:])\s*)(?:cost|tax(?:es)?|vat|levy|excise\s+duty)(?![\p{L}\p{N}]))`,
@@ -17234,9 +17416,11 @@ function completeNumericToken(candidate, text) {
         return false;
     if (end === candidate.span.end && /[+\-'’]/.test(after))
         return false;
-    if (end === candidate.span.end && /^[ \t]+\d/.test(text.slice(end)))
+    if (end === candidate.span.end && ((0, bank_amount_tokens_1.hasSplitMoneyDigits)(text, end, 'after') ||
+        /^[\p{Zs}\t]+\p{N}/u.test(text.slice(end))))
         return false;
-    if (start === candidate.span.start && /\d[ \t]+$/.test(text.slice(0, start)))
+    if (start === candidate.span.start && ((0, bank_amount_tokens_1.hasSplitMoneyDigits)(text, start, 'before') ||
+        /\p{N}[\p{Zs}\t]+$/u.test(text.slice(0, start))))
         return false;
     if (end === candidate.span.end && /[.,٫'’]/.test(after) && /[\d.,٫'’]/.test(text[end + 1] ?? ''))
         return false;
@@ -17367,6 +17551,9 @@ function extractUniversalMoney(source, context = {}, excludedRoleSpans = [], exc
 "universal-parser":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.receiptMaskCount = void 0;
+exports.ambiguousReceiptSide = ambiguousReceiptSide;
+exports.signedReceiptSide = signedReceiptSide;
 exports.inspectUniversalBankEvent = inspectUniversalBankEvent;
 const credit_settlement_guards_1 = require("@/lib/credit-settlement-guards");
 const universal_types_1 = require("@/lib/universal-types");
@@ -17596,11 +17783,66 @@ const explicitNonPosting = (source, includeLifecycle = true) => {
     }
     return null;
 };
+const RECEIPT_MASK = /(?:[*•·＊]{1,12}|(?<![\p{L}\p{N}])[xXｘＸ]{2,12})[ \t]?\p{Nd}{4}(?!\p{Nd})/gu;
+const receiptMaskCount = (text) => text.match(RECEIPT_MASK)?.length ?? 0;
+exports.receiptMaskCount = receiptMaskCount;
+function ambiguousReceiptSide(source, event) {
+    if (event.issues.includes('direction-conflict'))
+        return true;
+    if (event.issues.includes('booked-heading-only') && (0, exports.receiptMaskCount)(source) > 1)
+        return true;
+    if (event.direction !== 'debit' || event.amount.spans.length !== 1)
+        return false;
+    const { start, end } = event.amount.spans[0];
+    return (0, alert_semantics_1.paysIntoReaderAccount)(source) || (0, alert_semantics_1.paysIntoReaderAccount)(source.slice(0, start) + '0' + source.slice(end));
+}
+function signedReceiptSide(normalized, event) {
+    if (event.decision !== 'review' || event.status !== 'unknown' || event.direction !== 'unknown' ||
+        event.family !== 'unknown' || event.amount.evidence !== 'explicit' || !event.amount.value ||
+        event.amount.spans.length !== 1 || !event.issues.includes('amount-role-unresolved') ||
+        event.issues.includes('direction-conflict') || event.issues.includes('pending-not-posting') ||
+        event.instrument.evidence === 'ambiguous' || (0, exports.receiptMaskCount)(normalized) !== 1)
+        return null;
+    const { start, end } = event.amount.spans[0];
+    const token = normalized.slice(start, end);
+    const prefix = normalized.slice(Math.max(0, start - 2), start);
+    const leading = /(?:^|[\s:|;(])([+-])$/u.exec(prefix)?.[1];
+    const internal = /([+-])(?=\d)/u.exec(token)?.[1];
+    if (!!leading === !!internal || (internal && /[+\d-]$/u.test(prefix)))
+        return null;
+    if (!event.observations.every(({ role, field }) => field.evidence === 'explicit' &&
+        field.spans.length === 1 && field.value?.currency === event.amount.value?.currency &&
+        (role === 'balance' || (role === 'unknown' && field.spans[0].start === start &&
+            field.spans[0].end === end))))
+        return null;
+    const hasBalance = event.balance.evidence === 'explicit' && event.balance.spans.length === 1;
+    const hasInstrumentLine = !!event.instrument.value?.last4 && /[\n|;]/u.test(normalized);
+    if (!hasBalance && !hasInstrumentLine)
+        return null;
+    return (leading ?? internal) === '-' ? 'debit' : 'credit';
+}
 function inspectUniversalBankEvent(source, context = {}) {
     if (typeof source !== 'string' || !source.trim())
         return emptyEvent('empty-input');
     if (source.length > 4096)
         return emptyEvent('input-too-long');
+    if ((0, principal_posting_guards_1.hasLocalizedVerificationCode)(source))
+        return { ...emptyEvent('authentication-not-posting'), family: 'authentication', status: 'informational', direction: 'none' };
+    const verdict = (0, principal_posting_guards_1.finalMovementRefusal)(source);
+    if (!verdict)
+        return readBankEvent(source, context);
+    if (verdict === 'pending-processing' && (0, credit_settlement_guards_1.mentionsRefund)(source) && (0, credit_settlement_guards_1.creditSourceDisposition)(source) === 'review' &&
+        !(0, principal_posting_guards_1.hasClickLinkPrompt)(source) && !/https?:\/\/|www\./iu.test(source)) {
+        const event = readBankEvent(source, context);
+        if (event.family === 'refund' && event.direction === 'credit' && event.decision === 'review' &&
+            event.status === 'informational' && !event.issues.includes('failed-not-posting') &&
+            event.amount.evidence === 'explicit' && event.amount.spans.length === 1 &&
+            (0, principal_posting_guards_1.hasSelectedRefundPredicate)(source, event.amount.spans[0]))
+            return event;
+    }
+    return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+}
+function readBankEvent(source, context) {
     source = (0, principal_posting_guards_1.withoutUnrelatedPendingTransactionStatus)(source);
     const latam = (0, latam_alert_templates_1.matchLatamTemplate)(source, { market: context.market, sender: context.sender });
     if (latam)
@@ -18110,7 +18352,7 @@ const inspectUnparsedLaunchAlert = (source, sender) => {
 exports.inspectUnparsedLaunchAlert = inspectUnparsedLaunchAlert;
 }
 };
-const mappings={"alert-draft":{"@/lib/currency-metadata":"currency-metadata"},"alert-event-evidence":{},"alert-institution-grammars":{},"alert-market-detection":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-semantics":"alert-semantics","@/lib/markets":"markets"},"alert-market-packs":{"@/lib/alert-market-packs.india-me":"alert-market-packs.india-me","@/lib/alert-market-packs.us-eu":"alert-market-packs.us-eu","@/lib/alert-market-packs.world":"alert-market-packs.world"},"alert-market-packs.india-me":{},"alert-market-packs.us-eu":{},"alert-market-packs.world":{},"alert-semantics":{"@/lib/alert-draft":"alert-draft","@/lib/alert-event-evidence":"alert-event-evidence","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-market-packs":"alert-market-packs","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"alert-source-ownership":{"@/lib/alert-draft":"alert-draft"},"bank-alert-interpreter":{"@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules","@/lib/categories":"categories","@/lib/bank-alert-semantic-output":"bank-alert-semantic-output","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/unparsed-launch-alert":"unparsed-launch-alert"},"bank-alert-semantic-output":{},"bank-alert-semantic-rules":{"@/lib/sms-parser":"sms-parser"},"bank-amount-tokens":{},"best-effort-autopost":{"@/lib/currency-metadata":"currency-metadata","@/lib/capture-source-identity":"capture-source-identity","@/lib/fx-rates":"fx-rates","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/alert-semantics":"alert-semantics"},"bnpl-providers":{},"brand-categories":{},"capture-source-identity":{},"categories":{"@/lib/i18n":"i18n"},"country":{"@/lib/country-names":"country-names"},"country-names":{},"credit-settlement-guards":{"@/lib/currency-metadata":"currency-metadata"},"currency-metadata":{},"fx":{"@/lib/currency-metadata":"currency-metadata","@/lib/ledger-money":"ledger-money"},"fx-rates":{"@/lib/fx":"fx"},"gulf-neighbour-alerts":{"@/lib/best-effort-autopost":"best-effort-autopost","@/lib/country":"country","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/gulf-neighbour-templates":"gulf-neighbour-templates","@/lib/sms-parser":"sms-parser","@/lib/universal-parser":"universal-parser"},"gulf-neighbour-templates":{"@/lib/best-effort-autopost":"best-effort-autopost"},"i18n":{"@/lib/import-processing-disclosure":"import-processing-disclosure"},"import-processing-disclosure":{},"ios-background-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/country":"country","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/launch-alert-parser":"launch-alert-parser","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/fx":"fx","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/sms-parser":"sms-parser"},"latam-alert-templates":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/sms-parser":"sms-parser","@/lib/universal-types":"universal-types"},"launch-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/alert-market-detection":"alert-market-detection","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/country":"country","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/bank-alert-interpreter":"bank-alert-interpreter","@/lib/markets":"markets","@/lib/bnpl-providers":"bnpl-providers","@/lib/sms-parser":"sms-parser","@/lib/currency-metadata":"currency-metadata","@/lib/gulf-neighbour-alerts":"gulf-neighbour-alerts","@/lib/universal-parser":"universal-parser","@/lib/alert-market-packs":"alert-market-packs","@/lib/alert-draft":"alert-draft","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/universal-categorization":"universal-categorization","@/lib/fx-rates":"fx-rates","@/lib/universal-types":"universal-types"},"ledger-money":{"@/lib/currency-metadata":"currency-metadata"},"markets":{"@/lib/country":"country"},"principal-posting-guards":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/brand-categories":"brand-categories"},"sms-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/categories":"categories","@/lib/markets":"markets","@/lib/bank-amount-tokens":"bank-amount-tokens","@/lib/fx":"fx","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/bnpl-providers":"bnpl-providers","@/lib/country":"country","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money"},"universal-categorization":{"@/lib/brand-categories":"brand-categories","@/lib/categories":"categories","@/lib/sms-parser":"sms-parser"},"universal-dates":{"@/lib/alert-source-ownership":"alert-source-ownership","@/lib/universal-types":"universal-types"},"universal-fields":{"@/lib/universal-types":"universal-types","@/lib/alert-draft":"alert-draft","@/lib/universal-dates":"universal-dates"},"universal-money":{"@/lib/alert-draft":"alert-draft","@/lib/alert-market-packs":"alert-market-packs","@/lib/currency-metadata":"currency-metadata","@/lib/universal-fields":"universal-fields","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-types":"universal-types"},"universal-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/universal-types":"universal-types","@/lib/alert-semantics":"alert-semantics","@/lib/universal-fields":"universal-fields","@/lib/universal-money":"universal-money","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"universal-types":{},"unparsed-launch-alert":{"@/lib/alert-draft":"alert-draft","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards"}};
+const mappings={"alert-draft":{"@/lib/currency-metadata":"currency-metadata"},"alert-event-evidence":{},"alert-institution-grammars":{},"alert-market-detection":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-semantics":"alert-semantics","@/lib/markets":"markets"},"alert-market-packs":{"@/lib/alert-market-packs.india-me":"alert-market-packs.india-me","@/lib/alert-market-packs.us-eu":"alert-market-packs.us-eu","@/lib/alert-market-packs.world":"alert-market-packs.world"},"alert-market-packs.india-me":{},"alert-market-packs.us-eu":{},"alert-market-packs.world":{},"alert-semantics":{"@/lib/alert-draft":"alert-draft","@/lib/alert-event-evidence":"alert-event-evidence","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/alert-market-packs":"alert-market-packs","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"alert-source-ownership":{"@/lib/alert-draft":"alert-draft"},"bank-alert-interpreter":{"@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules","@/lib/categories":"categories","@/lib/bank-alert-semantic-output":"bank-alert-semantic-output","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/unparsed-launch-alert":"unparsed-launch-alert"},"bank-alert-semantic-output":{},"bank-alert-semantic-rules":{"@/lib/sms-parser":"sms-parser"},"bank-amount-tokens":{},"best-effort-autopost":{"@/lib/currency-metadata":"currency-metadata","@/lib/capture-source-identity":"capture-source-identity","@/lib/fx-rates":"fx-rates","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/alert-semantics":"alert-semantics"},"bnpl-providers":{},"brand-categories":{},"capture-source-identity":{},"categories":{"@/lib/i18n":"i18n"},"country":{"@/lib/country-names":"country-names"},"country-names":{},"credit-settlement-guards":{"@/lib/currency-metadata":"currency-metadata"},"currency-metadata":{},"fx":{"@/lib/currency-metadata":"currency-metadata","@/lib/ledger-money":"ledger-money"},"fx-rates":{"@/lib/fx":"fx"},"gulf-neighbour-alerts":{"@/lib/best-effort-autopost":"best-effort-autopost","@/lib/country":"country","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/gulf-neighbour-templates":"gulf-neighbour-templates","@/lib/sms-parser":"sms-parser","@/lib/universal-parser":"universal-parser"},"gulf-neighbour-templates":{"@/lib/best-effort-autopost":"best-effort-autopost"},"i18n":{"@/lib/import-processing-disclosure":"import-processing-disclosure"},"import-processing-disclosure":{},"ios-background-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/country":"country","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/launch-alert-parser":"launch-alert-parser","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/fx":"fx","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/sms-parser":"sms-parser"},"latam-alert-templates":{"@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/sms-parser":"sms-parser","@/lib/universal-types":"universal-types"},"launch-alert-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/alert-market-detection":"alert-market-detection","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/country":"country","@/lib/best-effort-autopost":"best-effort-autopost","@/lib/bank-alert-interpreter":"bank-alert-interpreter","@/lib/markets":"markets","@/lib/bnpl-providers":"bnpl-providers","@/lib/sms-parser":"sms-parser","@/lib/currency-metadata":"currency-metadata","@/lib/gulf-neighbour-alerts":"gulf-neighbour-alerts","@/lib/universal-parser":"universal-parser","@/lib/alert-semantics":"alert-semantics","@/lib/alert-market-packs":"alert-market-packs","@/lib/alert-draft":"alert-draft","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/universal-categorization":"universal-categorization","@/lib/fx-rates":"fx-rates","@/lib/universal-types":"universal-types"},"ledger-money":{"@/lib/currency-metadata":"currency-metadata"},"markets":{"@/lib/country":"country"},"principal-posting-guards":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/currency-metadata":"currency-metadata","@/lib/markets":"markets","@/lib/alert-institution-grammars":"alert-institution-grammars","@/lib/brand-categories":"brand-categories"},"sms-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/categories":"categories","@/lib/markets":"markets","@/lib/bank-amount-tokens":"bank-amount-tokens","@/lib/fx":"fx","@/lib/currency-metadata":"currency-metadata","@/lib/fx-rates":"fx-rates","@/lib/bnpl-providers":"bnpl-providers","@/lib/country":"country","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-money":"universal-money"},"universal-categorization":{"@/lib/brand-categories":"brand-categories","@/lib/categories":"categories","@/lib/sms-parser":"sms-parser"},"universal-dates":{"@/lib/alert-source-ownership":"alert-source-ownership","@/lib/universal-types":"universal-types"},"universal-fields":{"@/lib/universal-types":"universal-types","@/lib/alert-draft":"alert-draft","@/lib/universal-dates":"universal-dates"},"universal-money":{"@/lib/alert-draft":"alert-draft","@/lib/alert-market-packs":"alert-market-packs","@/lib/bank-amount-tokens":"bank-amount-tokens","@/lib/currency-metadata":"currency-metadata","@/lib/universal-fields":"universal-fields","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/universal-types":"universal-types"},"universal-parser":{"@/lib/credit-settlement-guards":"credit-settlement-guards","@/lib/universal-types":"universal-types","@/lib/alert-semantics":"alert-semantics","@/lib/universal-fields":"universal-fields","@/lib/universal-money":"universal-money","@/lib/principal-posting-guards":"principal-posting-guards","@/lib/latam-alert-templates":"latam-alert-templates","@/lib/bank-alert-semantic-rules":"bank-alert-semantic-rules"},"universal-types":{},"unparsed-launch-alert":{"@/lib/alert-draft":"alert-draft","@/lib/markets":"markets","@/lib/sms-parser":"sms-parser","@/lib/principal-posting-guards":"principal-posting-guards"}};
 const cache=Object.create(null);
 function load(id){
 if(Object.prototype.hasOwnProperty.call(cache,id))return cache[id].exports;

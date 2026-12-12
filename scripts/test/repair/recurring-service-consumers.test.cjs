@@ -42,7 +42,7 @@ const state = (patch = {}) => ({ accounts: [account], transactions: rows, bills:
 const byId = (tree, id) => walk(tree).find(node => node.props?.testID === id);
 function harness(patch = {}, states = {}) {
   const h = createHarness({ platform: 'web', state: state(patch), states });
-  h.deps['@/hooks/use-today'] = { useToday: () => now };
+  h.deps['@/hooks/use-today'] = { useToday: () => now, useResumeClock: () => now };
   h.deps['@/lib/subscriptions'] = { ...subscriptions, peekSubscriptionDetection: () => detected };
   return h;
 }

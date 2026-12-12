@@ -51,7 +51,7 @@ import { markLaunchPhase } from '@/lib/launch-performance';
 import { ledgerCurrencyCode, marketCurrencyCode } from '@/lib/markets';
 import { formatMinorUnits, ledgerMoneySpec } from '@/lib/ledger-money';
 import { formatMoneyText } from '@/lib/ui-money-text';
-import { internalTransferIdsForState, isSpending, liveAccountIds, transferReconciliationForStateInSlices } from '@/lib/ledger';
+import { accountDisplayName, internalTransferIdsForState, isSpending, liveAccountIds, transferReconciliationForStateInSlices } from '@/lib/ledger';
 import { hasRecordsBefore, liveCaptureTimes, pendingTransferSummary, summarizeHomeToday, type PendingTransferSummary } from '@/lib/home-today';
 import { detectCapturePause } from '@/lib/capture-pause';
 import { loadCapturePauseSnooze, saveCapturePauseSnooze } from '@/lib/capture-pause-state';
@@ -85,6 +85,7 @@ import { HomeHero, type HeroMonth } from '@/components/home/home-hero';
 import { HomeRecent } from '@/components/home/home-recent';
 import { NEEDS_YOU_CLEARANCE, NeedsYouPill } from '@/components/home/needs-you-pill';
 import { homeCopy } from '@/lib/home-copy';
+import { paydayCopy } from '@/lib/payday-copy';
 import { nextPaceMemory, paceState, projectHeroMonth, type PaceMemory } from '@/lib/home-hero';
 import { loadPaceMemory, savePaceMemory } from '@/lib/home-pace-nudge';
 import { dismissedNeeds, dismissNeed, earliestOverdueCard, needsYouInline, pickNeed, subscribeDismissedNeeds, type Need } from '@/lib/home-needs-you';
@@ -507,6 +508,7 @@ export default function JournalHomeScreen() {
       state.cardDues, state.notSubscriptions, state.merchantOverrides, state.language,
       state.ledgerMoney, state.transferInternalIds, state.transferNormalizationVersion,
       state.historyImport?.status, state.marketId, state.customCategories, period, projectionDay]);
+  const hasActiveAccount = state.accounts.some(account => !account.archived);
   const liveAccounts = useMemo(() => liveAccountIds(state.accounts), [state.accounts]);
   // Coming up also lists detected subscriptions, as Bills does. Home reads
   // the shared answer when one is cached, and otherwise starts or joins the
@@ -672,6 +674,12 @@ export default function JournalHomeScreen() {
   useEffect(() => {
     shownActivity.current = rememberActivity(shownActivity.current, activityScope, dashboard.activityRows, arrivedRowId);
   }, [activityScope, dashboard.activityRows, arrivedRowId]);
+  const planWords = paydayCopy(language);
+  const latest = dashboard.activityRows[0];
+  const justRecorded = latest && latest.id === arrivedRowId && latest.date === projectionDay &&
+    !latest.reviewConfirmed && !latest.userEdited && !latest.bestEffort && !latest.isTransfer &&
+    !dashboard.internalTransactionIds.has(latest.id) && isLiveCapture(latest)
+      ? dashboard.accountById.get(latest.accountId) : null;
   const insightWidgetVisible = homeWidgetVisible(homeWidgets, 'insight');
   const historyAnalysisBlocked = state.historyImport !== null && state.historyImport.status !== 'complete';
   const completedInsightInputs = useRef<readonly unknown[] | null>(null);
@@ -1303,6 +1311,35 @@ export default function JournalHomeScreen() {
           : <HistoryReadingStatus progress={importHistory} onResume={retryHistory} />) : null}
 
 
+        {justRecorded && !justRecorded.archived && homeWidgetVisible(homeWidgets, 'activity')
+          ? <Pressable testID="home-capture-receipt" accessibilityRole="button" accessibilityHint={planWords.savedHint}
+              onPress={() => setEntry(latest)}
+              style={({ pressed }) => [styles.receipt, { backgroundColor: band.statusOkSoft, opacity: pressed ? 0.65 : 1 }]}>
+              <Icon name="check" size={19} color={band.statusOk} />
+              <View style={styles.grow}>
+                <ThemedText type="smallBold" style={{ color: band.statusOk }}>{planWords.savedEntry}</ThemedText>
+                <ThemedText type="small">{latest.title} · {accountDisplayName(justRecorded)}</ThemedText>
+              </View>
+              <Icon name="chevron-right" size={16} color={band.statusOk} />
+            </Pressable> : null}
+        {state.onboarded && (hasActiveAccount || !state.captureOptOut)
+          ? <View style={[styles.tools, largeText && styles.stackedTools]}>
+              {hasActiveAccount && <Pressable accessibilityRole="button" testID="home-payday"
+                onPress={() => router.push('/payday')} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
+                  backgroundColor: pressed ? band.glyphGround : band.card,
+                }]}>
+                <Icon name="calendar" size={18} color={band.tint} />
+                <ThemedText type="smallBold" style={{ flexShrink: 1, color: band.tint }}>{planWords.title}</ThemedText>
+              </Pressable>}
+              {!state.captureOptOut && <Pressable accessibilityRole="button" testID="home-capture-health"
+                onPress={() => router.push('/capture-health')} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
+                  backgroundColor: pressed ? band.glyphGround : band.card,
+                }]}>
+                <Icon name="mail" size={18} color={band.tint} />
+                <ThemedText type="smallBold" style={{ flexShrink: 1, color: band.tint }}>{planWords.status}</ThemedText>
+              </Pressable>}
+            </View> : null}
+
         {/* The band holds the greeting and the Spent hero. The sheet leads
             with the transactions, then any section switched on in Customize
             Home, in the saved order. */}
@@ -1328,6 +1365,12 @@ export default function JournalHomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { gap: 24 },
+  tools: { flexDirection: 'row', gap: 8 },
+  stackedTools: { flexDirection: 'column' },
+  largeTool: { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 },
+  tool: { flexBasis: 0, flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 48,
+    borderRadius: 16, paddingHorizontal: 10, paddingVertical: 10 },
+  receipt: { minHeight: 64, padding: 14, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 12 },
   captureBlock: { gap: 16 },
   quietLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8 },
   movedMoneyBlock: { padding: 16, borderRadius: 24 },

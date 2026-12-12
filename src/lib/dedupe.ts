@@ -303,6 +303,8 @@ export interface DuplicateCandidate {
   eventKind?: 'transaction' | 'cardPayment';
   /** Which bank alert described the card settlement. Opposite sides are one event. */
   cardPaymentSide?: 'debit' | 'receipt';
+  /** Proven funding endpoint. Equal card, amount and time cannot override a conflict. */
+  cashOutAccountId?: string;
   /** Set only for rows already in the ledger, so a later SMS can replace them. */
   id?: string;
   /**
@@ -397,7 +399,7 @@ interface DuplicateGuard {
  * carrier's; they differ by seconds. Two genuine identical charges — the same
  * coffee bought twice — are minutes apart at the very least.
  */
-const SAME_EVENT_MS = 120_000;
+export const SAME_EVENT_MS = 120_000;
 /** Push and SMS clocks may drift, but a day-wide match erases real purchases. */
 const CROSS_CHANNEL_EVENT_MS = 120_000;
 /**
@@ -415,7 +417,7 @@ const CROSS_CHANNEL_EVENT_MS = 120_000;
  */
 const CROSS_CHANNEL_INSTRUMENT_EVENT_MS = 15 * 60_000;
 /** Debit-account confirmation and card receipt can be several minutes apart. */
-const CARD_PAYMENT_PAIR_MS = 30 * 60_000;
+export const CARD_PAYMENT_PAIR_MS = 30 * 60_000;
 
 /** Explicitly different bank event clocks must survive every loose match. */
 function differentTextClock(a: number | undefined, b: number | undefined): boolean {
@@ -433,6 +435,7 @@ function candidateTime(c: Pick<DuplicateCandidate, 'ts' | 'smsKey'>): number | n
 }
 
 interface SeenEvent {
+  cashOutAccountId?: string;
   /** Only a changed title makes the stored merchant unavailable for matching. */
   titleEdited?: boolean;
   textClock?: number;
@@ -486,6 +489,9 @@ function crossChannelPair(row: SeenEvent, title: string): boolean {
   return row.titleEdited === true || sameMerchantCapture(row.title, title);
 }
 
+const compatibleFunding = (a: { cashOutAccountId?: string }, b: { cashOutAccountId?: string }) =>
+  !a.cashOutAccountId || !b.cashOutAccountId || a.cashOutAccountId === b.cashOutAccountId;
+
 /** Both alerts state the same card/account digits; absence proves nothing here. */
 function sameStatedInstrument(a?: CaptureInstrument, b?: CaptureInstrument): boolean {
   return !!a && !!b && /^\d{4}$/.test(a.last4) && a.last4 === b.last4 &&
@@ -530,7 +536,7 @@ function nearestLaggedCrossChannel(
   if (mine === null) return undefined;
   let best: SeenEvent | undefined;
   for (const row of rows) {
-    if (row.consumed || row.ts === null) continue;
+    if (row.consumed || row.ts === null || !compatibleFunding(row, c)) continue;
     if (wanted === 'push' ? row.channel !== 'push' || !row.id : row.channel === 'push') continue;
     if (!laggedCrossChannelEvent(row, { ts: mine, title: c.title, captureInstrument: c.captureInstrument, textClock: c.textClock })) continue;
     if (!best || Math.abs(row.ts - mine) < Math.abs(best.ts! - mine)) best = row;
@@ -616,6 +622,8 @@ export function mergeCaptureInstrument(
 }
 
 interface SeenCardPayment {
+  cashOutAccountId?: string;
+  liveObservation: boolean;
   date: string;
   ts: number | null;
   side: 'debit' | 'receipt';
@@ -635,7 +643,7 @@ function closeEnough(a: number | null, b: number | null, windowMs: number): bool
   return a !== null && b !== null && Math.abs(a - b) <= windowMs;
 }
 
-function sameOrAdjacentDate(a: string, b: string): boolean {
+export function sameOrAdjacentDate(a: string, b: string): boolean {
   const aTime = Date.parse(`${a}T12:00:00Z`);
   const bTime = Date.parse(`${b}T12:00:00Z`);
   return (
@@ -983,11 +991,16 @@ export function duplicateGuard(
   // receipt identity (noteExact below). A non-exact alert near a bound row
   // goes to the planner's possible-duplicate Review, never a silent merge.
   const heuristicRows = existing.filter((t) => !isApplePayWalletRow(t) && t.walletBound !== true);
+  // An edited repayment still represents the original notification. Never
+  // consume a different bank payment simply because it equals the correction.
+  const observedAmounts = (row: Transaction) => row.userEdited && row.cardPaymentNotifications &&
+    row.cardPaymentNotifications.amountFils !== row.amountFils
+    ? [row.cardPaymentNotifications.amountFils, row.amountFils] : [row.amountFils];
   for (const t of heuristicRows) {
     // Locally-created and migrated rows may have no SMS fingerprint but still
     // carry a precise event clock. Treating those as timeless made every
     // identical purchase later that day look like the same event.
-    note(dedupeKey(t.date, t.amountFils, t.title), candidateTime(t), t.type, t.amountFils, t.smsKey, t.id,
+    for (const amount of observedAmounts(t)) note(dedupeKey(t.date, amount, t.title), candidateTime(t), t.type, amount, t.smsKey, t.id,
       t.captureInstrument, {
         liveObservation: isLiveMessageObservationRow(t),
         renamed: t.userEdited === true || t.titleEdited === true,
@@ -1043,6 +1056,7 @@ export function duplicateGuard(
       (typeof row.raw === 'string' && typeof c.raw === 'string' && bodyPrint(row.raw) !== bodyPrint(c.raw)));
   const exactMatch = (key: string, c: DuplicateCandidate) =>
     (exactRows.get(canonicalCaptureSourceKey(key, c.ts)) ?? []).find((row) => key.startsWith('h') || (
+      compatibleFunding(row, c) &&
       isStatementCaptureSource(row.captureSource) === isStatementCaptureSource(c.captureSource) &&
       !fromDifferentStatementUploads(row, c) &&
       (!statementRowKey(row) || !statementRowKey(c) || statementRowKey(row) === statementRowKey(c)) &&
@@ -1408,6 +1422,7 @@ export function duplicateGuard(
     if (t.source === 'sms' && !isStatementCaptureSource(t.captureSource)) {
       const cross: SeenEvent = {
         ts: Number.isFinite(t.ts) ? t.ts! : keyTime(t.smsKey),
+        cashOutAccountId: t.cashOutAccountId,
         channel: t.viaPush ? 'push' : 'inbox',
         id: t.id,
         title: t.title,
@@ -1416,7 +1431,7 @@ export function duplicateGuard(
         textClock: t.textClock,
         titleEdited: t.titleEdited,
       };
-      noteCross(crossChannelKey(t.date, t.amountFils, t.type), cross);
+      for (const amount of observedAmounts(t)) noteCross(crossChannelKey(t.date, amount, t.type), cross);
       if (typeof t.captureEventIdentity === 'string' && CAPTURE_EVENT_IDENTITY.test(t.captureEventIdentity)) {
         noteEventIdentity({
           eventIdentity: t.captureEventIdentity, ts: cross.ts, push: t.viaPush === true, id: t.id, cross,
@@ -1462,15 +1477,18 @@ export function duplicateGuard(
       });
     }
     if (t.cardPaymentSide && !isStatementCaptureSource(t.captureSource)) {
-      noteCardPayment(`${t.amountFils}|${t.accountId}`, {
+      const leg: SeenCardPayment = {
+        cashOutAccountId: t.cashOutAccountId,
         date: t.date,
         ts: Number.isFinite(t.ts) ? t.ts! : keyTime(t.smsKey),
         side: t.cardPaymentSide,
+        liveObservation: isLiveMessageObservationRow(t),
         title: t.title,
         historyIdentity: t.smsKey?.startsWith('h') === true,
         id: t.id,
         paired: false,
-      });
+      };
+      for (const amount of observedAmounts(t)) noteCardPayment(`${amount}|${t.accountId}`, leg);
     }
     if (t.source === 'manual' && t.type === 'income' && t.isTransfer === true) {
       noteManualPayment(`${t.date}|${t.amountFils}|${t.accountId}`);
@@ -1594,6 +1612,7 @@ export function duplicateGuard(
           (row) =>
             !row.paired &&
             row.side !== c.cardPaymentSide &&
+            compatibleFunding(row, c) &&
             sameOrAdjacentDate(row.date, c.date) &&
             closeEnough(row.ts, mine, CARD_PAYMENT_PAIR_MS),
         );
@@ -1611,6 +1630,8 @@ export function duplicateGuard(
               // different retained Messages on the same settlement side are
               // two events; an opposite side is still one settlement pair.
               !(candidateIsHistory && row.historyIdentity) &&
+              !(c.liveObservation && row.liveObservation) &&
+              compatibleFunding(row, c) &&
               (!(candidateIsHistory || row.historyIdentity) || !row.paired) &&
               row.side === c.cardPaymentSide &&
               // Seconds apart, but either side of midnight: the provider
@@ -1731,6 +1752,7 @@ export function duplicateGuard(
           (row) =>
             row.channel !== 'push' &&
             !row.consumed &&
+            compatibleFunding(row, c) &&
             compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) &&
             !differentTextClock(row.textClock, c.textClock) &&
             crossChannelPair(row, c.title) &&
@@ -1831,6 +1853,7 @@ export function duplicateGuard(
       noteExact(c);
       const cross: SeenEvent = {
         ts,
+        cashOutAccountId: c.cashOutAccountId,
         channel: c.channel ?? 'inbox',
         textClock: c.textClock,
         id: c.id,
@@ -1862,9 +1885,11 @@ export function duplicateGuard(
       if (c.eventKind === 'cardPayment' && c.accountId && c.cardPaymentSide &&
         !isStatementCaptureSource(c.captureSource)) {
         noteCardPayment(`${c.amountFils}|${c.accountId}`, {
+          cashOutAccountId: c.cashOutAccountId,
           date: c.date,
           ts,
           side: c.cardPaymentSide,
+          liveObservation: c.liveObservation === true,
           title: c.title,
           historyIdentity: c.smsKey?.startsWith('h') === true,
           id: c.id,
@@ -2060,10 +2085,18 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       const bothEdited = rowPinned && priorPinned;
       const rowSource = rowSourceKey;
       const priorSource = prior.smsKey ? canonicalCaptureSourceKey(prior.smsKey, prior.ts) : undefined;
+      if (!compatibleFunding(row, prior) && !(rowSource?.startsWith('h') && rowSource === priorSource)) return false;
       if (row.smsKey && rowSource && !isUnboundAndroidSourceKey(rowSource) && rowSource === priorSource &&
         (row.smsKey.startsWith('h') || (row.type === prior.type &&
           compatibleCaptureInstrument(row.captureInstrument, prior.captureInstrument)))) return !bothEdited;
       if (statementClock) return false;
+      // Two notification-backed settlements have already passed the stricter
+      // one-to-one matcher. A later hydration must not combine their receipts.
+      if (row.cardPaymentNotifications && prior.cardPaymentNotifications) return false;
+      if (row.cardPaymentNotifications || prior.cardPaymentNotifications) {
+        if (!row.cardPaymentSide || !prior.cardPaymentSide || row.accountId !== prior.accountId ||
+            rowPinned || priorPinned) return false;
+      }
       // A reviewed event may fold with its exact same provider identity, but
       // amount/time heuristics cannot delete a decision or attach it to a
       // different event. Two independently reviewed rows require user review.
@@ -2147,6 +2180,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       for (const index of laggedCandidates) {
         const prior = kept[index];
         const priorTime = timeOf(prior);
+        if (row.cardPaymentNotifications || prior.cardPaymentNotifications || !compatibleFunding(row, prior)) continue;
         if (laggedAbsorbed.has(index) || prior.source !== 'sms' || priorTime === null ||
           prior.transferDecision || isApplePayWalletRow(prior) || prior.walletBound === true ||
           fromDifferentStatementUploads(row, prior) ||

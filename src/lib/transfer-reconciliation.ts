@@ -792,7 +792,8 @@ function* observedCardRepaymentsSteps(ctx: Context, pending: Set<string>, second
   }
   const pairs = uniqueObservedPairs(rows, 86_400_000, (a, b) => {
     const debit = a.credit ? b : a, receipt = a.credit ? a : b;
-    if (a.credit === b.credit || debit.tx.type !== 'expense' || debit.tx.accountId === receipt.tx.accountId) return false;
+    if (a.credit === b.credit || debit.tx.type !== 'expense' || debit.tx.accountId === receipt.tx.accountId ||
+        (receipt.tx.cashOutAccountId && receipt.tx.cashOutAccountId !== debit.tx.accountId)) return false;
     const cp = evidenceOf(debit.tx)?.counterparty;
     return !!cp && (cp.kind === 'unknown' || cp.kind === 'credit') && cp.last4 === receipt.tx.captureInstrument?.last4 &&
       (!cp.bankIdentity || bankIdentityForName(cp.bankIdentity) === receipt.bank);
@@ -818,7 +819,9 @@ function* observedCardRepaymentsSteps(ctx: Context, pending: Set<string>, second
   }
   const implicitPairs = uniqueObservedPairs(implicitRows, 5 * 60_000, (a, b) => {
     const debit = a.credit ? b : a, receipt = a.credit ? a : b;
-    return a.credit !== b.credit && debit.tx.type === 'expense' &&
+    // A notification alone never identifies a funding bank by coincidence.
+    return !receipt.tx.cardPaymentNotifications && !receipt.tx.cashOutAccountId &&
+      a.credit !== b.credit && debit.tx.type === 'expense' &&
       debit.tx.accountId !== receipt.tx.accountId && debit.bank !== receipt.bank;
   });
   for (const [id, counterpartId] of implicitPairs) {

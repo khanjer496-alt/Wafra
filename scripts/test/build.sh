@@ -78,11 +78,11 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          alert-event-evidence alert-institution-grammars alert-market-detection alert-review-tray generic-review-entry review-source-bindings unparsed-launch-alert \
          universal-types universal-dates universal-fields universal-money universal-parser universal-confidence gulf-neighbour-templates gulf-neighbour-alerts universal-template-certification universal-import brand-categories universal-categorization ai-alert-flags ai-alert-source-contract ai-alert-reader \
          learned-alert-formats shared-alert-formats shared-alert-format-sync shared-alert-format-share private-alert-formats private-alert-format-runtime shared-alert-format-active private-alert-format-review private-alert-teaching alert-source-ownership country-currency possible-transaction template-induction template-induction-runtime format-library format-library-integrity format-library-runtime \
-         ledger-money paste-sample backup-validation ledger-export parsed-review-event wallet-near-match review-promotion apple-pay-card-links launch-review-rollout trusted-bank-notification-packages \
+         ledger-money paste-sample backup-validation ledger-export parsed-review-event wallet-near-match review-account review-promotion apple-pay-card-links launch-review-rollout trusted-bank-notification-packages \
          sms-corpus parser-research-contract parser-research founder-pro large-text-figure ios-setup-availability \
          alert-market-pack-types alert-market-packs.us-eu alert-market-packs.india-me alert-market-packs.world latam-alert-templates \
          alert-market-packs alert-semantics alert-rollout feedback-wire historical-import ios-history-import \
-         ios-bank-senders.generated ios-bank-senders local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
+         ios-bank-senders.generated ios-bank-senders ios-repayment-evidence ios-notification-repayments local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
          wafra-assistant wafra-assistant-ai assistant-spending-analysis assistant-patterns home-widget-preferences \
          home-hero home-needs-you home-tilt home-copy \
          local-semantic-model local-semantic-runtime local-semantic-scheduler local-semantic-background-policy local-semantic-shadow local-semantic-inbox-shadow \

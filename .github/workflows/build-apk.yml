@@ -16,6 +16,10 @@ on:
         description: 'Also build the Play Store bundle (.aab) — adds ~5 min'
         type: boolean
         default: false
+      submit_internal:
+        description: 'Submit the signed bundle to Google Play internal testing after release CI passes'
+        type: boolean
+        default: false
       format_library:
         description: 'Enable the Android shared format library for this internal Play bundle'
         type: boolean
@@ -46,9 +50,13 @@ on:
 # A push during a build was already cancelling it, but only after the runner
 # had burned 15 minutes on Gradle. Making it explicit kills the superseded run
 # immediately instead.
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ inputs.submit_internal && 'play-internal' || github.ref }}
+  cancel-in-progress: ${{ !inputs.submit_internal }}
 
 jobs:
   build:
@@ -144,8 +152,39 @@ jobs:
           node-version: 22.22.3
           cache: npm
 
-      # One fixed metadata query on the RC runner only, never on the control.
-      # Its boolean-only result does not establish Play track permissions.
+      - name: Require a verified release for Play internal testing
+        if: inputs.submit_internal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAFE_BUNDLE: ${{ inputs.bundle && !inputs.corpus && !inputs.auto_pro && !inputs.founder_unlock && !inputs.capture_trace && !inputs.format_library }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch && test "$SAFE_BUNDLE" = true || {
+            echo '::error::Select a bundle and disable all tester options for internal submission.'
+            exit 1
+          }
+          test "$GITHUB_REPOSITORY" = khanjer496-alt/Wafra
+          case "$GITHUB_REF" in refs/heads/main|refs/heads/release/1.0.1) ;; *) exit 1 ;; esac
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1 || { echo '::error::Dispatch a new build for a fresh Play version code.'; exit 1; }
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --json headSha,status,conclusion > "$RUNNER_TEMP/play-ci.json"
+          node -e 'if (!require(process.argv[1]).some(r => r.headSha === process.env.GITHUB_SHA &&
+            r.status === "completed" && r.conclusion === "success")) throw Error("Release CI must pass on this commit.")' "$RUNNER_TEMP/play-ci.json"
+          node -e 'if (require("./eas.json").submit.production.android.track !== "internal") process.exit(1)'
+
+      - name: Check managed Play credentials before building
+        if: inputs.submit_internal
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/ci/android-managed-submit-probe.cjs > "$RUNNER_TEMP/play-presence.json"
+          node -e 'const r = require(process.argv[1])
+            if (!r.applicationMatches) throw Error("Could not verify Expo access to the Android app.")
+            if (!r.submissionCredentialAssigned) throw Error("No Play submission credential assigned to app.wafra.android in Expo.")' "$RUNNER_TEMP/play-presence.json"
+
+      # The legacy RC comparison records only presence, never track rights.
       - name: Read existing Android submit metadata
         if: startsWith(github.ref_name, 'android/final-rc-')
         env:
@@ -173,9 +212,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Play rejects a versionCode it has seen before, and app.json pins it at
-      # 1 forever. The run number only ever increases, so every build is
-      # uploadable without anyone remembering to bump a file.
+      - name: Install the pinned submit client
+        if: inputs.submit_internal
+        run: npm install --prefix "$RUNNER_TEMP/play-tools" eas-cli@22.4.0 --no-audit --no-fund
+
+      # A fresh workflow run gets a new Play version code.
       - name: Stamp versionCode from the run number
         run: |
           node -e "
@@ -478,6 +519,24 @@ jobs:
             --baseline "$RUNNER_TEMP/android-static-baseline.json" \
             --bundletool "$tool" --out "$RUNNER_TEMP/android-static-report/report.json"
 
+      - name: Verify Play package and keep a private copy for internal submission
+        if: inputs.submit_internal
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import os, xml.etree.ElementTree as ET
+          manifest = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "wafra-play-manifest.xml")).getroot()
+          if (manifest.get("package") != "app.wafra.android" or
+              manifest.get("{http://schemas.android.com/apk/res/android}versionCode") != os.environ["GITHUB_RUN_NUMBER"]):
+              raise SystemExit("Wrong Play package or version code.")
+          PYTHON
+          LC_ALL=C jarsigner -verify -keystore android/app/wafra-upload.jks \
+            -storepass:env ORG_GRADLE_PROJECT_wafraStorePassword wafra.aab "$ORG_GRADLE_PROJECT_wafraKeyAlias" \
+            > "$RUNNER_TEMP/play-signature.txt"
+          grep -Fq 'jar verified.' "$RUNNER_TEMP/play-signature.txt"
+          if grep -Eqi 'unsigned entries|not signed by|treated as unsigned' "$RUNNER_TEMP/play-signature.txt"; then exit 1; fi
+          install -m 600 wafra.aab "$RUNNER_TEMP/wafra-internal.aab"
+
       # The repository is PUBLIC: any signed-in GitHub user can download any
       # Actions artifact. Signed APKs and AABs therefore never leave the runner
       # in plaintext. They are encrypted to .github/android-artifact-recipient.pem,
@@ -526,3 +585,28 @@ jobs:
             ${{ runner.temp }}/android-static-report-submit/metadata.json
           if-no-files-found: error
           retention-days: 1
+
+      - name: Submit verified AAB to Play internal testing
+        if: inputs.submit_internal
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          unset ORG_GRADLE_PROJECT_wafraStorePassword ORG_GRADLE_PROJECT_wafraKeyPassword
+          file="$RUNNER_TEMP/wafra-internal.aab"
+          node -e 'const v = require("./sealed/verification.json")
+            const aab = v.files.find(f => f.label === "wafra-aab" && f.source === "wafra.aab")
+            const digest = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(process.argv[1])).digest("hex")
+            if (require("./eas.json").submit.production.android.track !== "internal" ||
+                v.sourceCommit !== process.env.GITHUB_SHA || String(v.versionCode) !== process.env.GITHUB_RUN_NUMBER ||
+                aab?.sha256 !== digest) throw Error("Submission does not match the verified Play artifact.")' "$file"
+          if ! "$RUNNER_TEMP/play-tools/node_modules/.bin/eas" submit --platform android --profile production \
+              --path "$file" --non-interactive --wait >"$RUNNER_TEMP/play-submit.log" 2>&1; then
+            echo '::error::EAS could not confirm the internal submission. Check the private Expo submission history before retrying.'
+            exit 1
+          fi
+          echo "EAS confirmed Play internal submission of version code $GITHUB_RUN_NUMBER." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary submission files
+        if: always() && inputs.submit_internal
+        run: rm -f "$RUNNER_TEMP/wafra-internal.aab" "$RUNNER_TEMP/play-submit.log" "$RUNNER_TEMP/play-presence.json"

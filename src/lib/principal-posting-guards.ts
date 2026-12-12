@@ -1,4 +1,4 @@
-import { EN_CREDIT_PENDING_STATUS, AR_CREDIT_PENDING_STATUS, hasCreditCondition, hasPendingCreditStatus, mentionsRefund } from '@/lib/credit-settlement-guards';
+import { EN_CREDIT_PENDING_STATUS, AR_CREDIT_PENDING_STATUS, hasCreditCondition, hasPendingCreditStatus, isRefundRequest, mentionsRefund } from '@/lib/credit-settlement-guards';
 import { CURRENCY_MINOR_UNITS, CURRENCY_SYMBOL_CANDIDATES } from '@/lib/currency-metadata';
 import { getActiveMarket } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
@@ -6,6 +6,71 @@ import { compileBrandTable, matchBrandCategory, normalizeBrandDescriptor } from 
 
 /** Source-only qualifications of an already selected monetary value. */
 export interface PrincipalSpan { start: number; end: number }
+
+// A final, standalone status overrides the preceding movement. Limit this to
+// a verdict on its own line or sentence so a merchant name, advice, a declined
+// fee or another transaction cannot cancel a genuine purchase.
+export function finalMovementRefusal(source: string): 'declined' | 'pending-processing' | null {
+  const tail = source.slice(-100);
+  const text = /[！-～]/u.test(tail)
+    ? tail.replace(/[！-～]/gu, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)) : tail;
+  const match = /(?:[\n\r]|[.!?;。]\s+)[ \t]*(?:(?:payment|transaction|purchase)\s+)?(?:(?:is|was|has\s+been)\s+)?(declined|rejected|failed|(?:never|not)\s+(?:charged|debited|paid|credited|processed|completed)|pending(?:\s+(?:authorization|authorisation|approval|confirmation))?)[.!。]?\s*$/iu.exec(text);
+  return match ? /^pending/iu.test(match[1]) ? 'pending-processing' : 'declined' : null;
+}
+
+// A bank can quote a purchase under a verification code in a different
+// language, even on another line. Match the code and its label together.
+// A safety reminder, approval reference, card tail or bare number is not
+// enough. This is a predicate only: never rewrite the alert's money or spans.
+const VERIFICATION_LABEL = [
+  String.raw`(?<![\p{L}\p{N}])(?:otp(?:\s+code)?|one[\s-]?time\s+(?:pass(?:word|code)|code|pin)|(?:verification|validation|authentication|security|confirmation)\s+code)`,
+  String.raw`(?<![\p{L}\p{N}])(?:(?:mobile|sms|push|photo|chip)tan|sicherheitscode|verificatiecode|code\s+de\s+(?:v[ée]rification|confirmation|validation|s[ée]curit[ée]))`,
+  String.raw`(?<![\p{L}\p{N}])(?:c[óo]digo\s+de\s+(?:verificaci[óo]n|verifica[çc][ãa]o|seguridad|seguran[çc]a)|codice\s+di\s+(?:conferma|verifica|sicurezza))`,
+  String.raw`(?<![\p{L}\p{N}])(?:ваш\s+код|код\s+подтверждения|kod\s+(?:weryfikacyjny|jednorazowy)|(?:onay|do[gğ]rulama)\s+kodu|kode\s+(?:verifikasi|keamanan))`,
+  // Source text and the regional parser's folded Arabic spelling both
+  // occur here (ة → ه). Only an explicit verification or one-time label
+  // can bind the digits. A transaction reference stays a reference.
+  String.raw`(?:رمز\s+(?:ال)?(?:تحقق|ت[أا]كيد|[أا]مان|تفعيل)|(?:رمز|كلم[ةه])\s+(?:ال)?(?:مرور|سر)\s+(?:لمر[ةه]\s+واحد[ةه]|الم[ؤو]قت[ةه]?))(?:\s+الخاص[ةه]?\s+بك)?`,
+  String.raw`کد\s+ت[أا]یید|ओटीपी|सत्यापन\s+कोड|ওটিপি|รหัสยืนยัน`,
+  String.raw`验证码|驗證碼|認証(?:コード|番号)|ワンタイムパスワード|인증\s*(?:번호|코드)`,
+].join('|');
+// Decimal digits in any script, optionally grouped for readability. Do
+// not read the integer part of a decimal, a date or a longer identifier.
+const VERIFICATION_DIGITS = String.raw`(?<![\p{Nd}.,٫٬，．/])` +
+  String.raw`(?!\p{Nd}{4}-\p{Nd}{1,2}-\p{Nd}|\p{Nd}{1,2}-\p{Nd}{1,2}-\p{Nd}{4})` +
+  String.raw`\p{Nd}(?:[\p{Zs}\t‐‑-]?\p{Nd}){3,7}(?!\p{Nd}|[.,٫٬，．/\p{Zs}\t‐‑-]\p{Nd})`;
+// Keep the common path cheap: most bank texts contain many digit runs,
+// so search for a label before scanning for a code that precedes it.
+const VERIFICATION_PROMPT = new RegExp(String.raw`(?:${VERIFICATION_LABEL})|\b(?:enter|use)\b`, 'iu');
+const LOCALIZED_VERIFICATION_CODE = new RegExp(
+  String.raw`(?:${VERIFICATION_LABEL})\s*(?:(?:is|هو|هي|est|es|é|è|lautet|ist|คือ|是|为|為|は)\s*)?(?:[:=#‐‑-]\s*)?${VERIFICATION_DIGITS}` +
+  String.raw`|\botp\s+for\s+(?:your\s+)?(?:purchase|payment|transfer|transaction)\b(?:[^.!?\n]|\.(?=\S)){0,160}?\bis\s*[:=]?\s*${VERIFICATION_DIGITS}` +
+  String.raw`|\b(?:enter|use)\s+(?:code\s+)?${VERIFICATION_DIGITS}\s+to\b(?!\s+get\s+\p{Nd}{1,3}\s?%\s+off\b)` +
+  String.raw`|${VERIFICATION_DIGITS}\s+is\s+(?:your|the)\s+(?:otp|verification\s+code|one[\s-]?time\s+(?:password|code))\b`,
+  'iu',
+);
+export function hasLocalizedVerificationCode(source: string): boolean {
+  // Fold only full-width ASCII, removing format marks, Arabic vowel
+  // marks and elongation. Blanket normalization also turns circled
+  // numbers into new digits. This copy never leaves the predicate.
+  const text = /[\p{Cf}\u0640\u064b-\u0655\u0670！-～]/u.test(source)
+    ? source.replace(/[\p{Cf}\u0640\u064b-\u0655\u0670！-～]/gu, token => {
+      const code = token.charCodeAt(0);
+      return code >= 0xff01 && code <= 0xff5e ? String.fromCharCode(code - 0xfee0) : '';
+    })
+    : source;
+  if (!VERIFICATION_PROMPT.test(text)) return false;
+  const match = LOCALIZED_VERIFICATION_CODE.exec(text);
+  if (!match) return false;
+  // An alphanumeric token at the start of the seller's name can resemble
+  // a code. Exempt only that token in a completed card purchase with a
+  // closed business name. Never mask an instruction or a subsequent code.
+  const before = text.slice(0, match.index).replace(/[^\S\r\n]+/gu, ' ');
+  if (!/\bpurchase of [A-Z]{3} ?\d[\d,]*(?:\.\d{1,3})? with (?:credit |debit )?card ending \d{4} at (?:use )?$/iu.test(before)) return true;
+  const seller = /^otp\d{4,8} +\p{L}+(?=[.,;]|$)/iu.exec(text.slice(match.index));
+  if (!seller || !RECEIPT_BUSINESS_PREFIX.test(seller[0])) return true;
+  return LOCALIZED_VERIFICATION_CODE.test(text.slice(match.index + match[0].length));
+}
 
 const CLICK_LINK_PROMPT = /(?:\b(?:click(?:ing)?|tap(?:ping)?|verify|confirm|update\s+(?:(?:your|the)\s+)?(?:details|information|credentials|account))\b[\s:：]+|(?<![ء-ي])(?:اضغط|إضغط|انقر)[\s:：]+)(?:[^.!?]|\.\d){0,120}?(?:(?:https?|hxxps?):\/\/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[\/?#:]|\b)|www\.|\b(?:here|below|link|url)\b|الرابط|هنا)/giu;
 const ISSUER_MERCHANT_DEBIT_CONFIRMATION = /^confirm\s+that\s+[A-Z]{3}\s+\d[\d,.]*\s+was\s+debited\s+from\s+your\s+account\s+ending\s+\d{4}\s+for\s+(?:a\s+)?purchase\s+at\s+(?:[a-z0-9-]+\.)+[a-z]{2,}$/iu;
@@ -667,9 +732,9 @@ function selectedPredicateCompletion(lead: string, tail: string, debitOnly = fal
   return following.length ? true : active;
 }
 
-function principalClause(source: string, span: PrincipalSpan | undefined): { start: number; end: number } | null {
+function principalClause(source: string, span: PrincipalSpan | undefined, extraBoundary?: RegExp): { start: number; end: number } | null {
   if (!span) return null;
-  const boundary = (at: number) => /[;!?]/u.test(source[at]) ||
+  const boundary = (at: number) => extraBoundary?.test(source[at]) || /[;!?]/u.test(source[at]) ||
     (source[at] === '.' && (/^(?:\s|$)/u.test(source[at + 1] ?? '') || /^(?:please\s+)?do\s+not\s+share\b/iu.test(source.slice(at + 1))));
   let start = span.start, end = span.end;
   while (start > 0 && !boundary(start - 1)) start--;
@@ -688,6 +753,16 @@ export function hasSelectedCreditPredicate(source: string, span: PrincipalSpan |
   const directions = new Set<'credit' | 'debit'>();
   selectedPredicateCompletion(source.slice(clause.start, span.start), source.slice(span.end, clause.end), false, directions);
   return directions.size === 1 && directions.has('credit');
+}
+
+/** A separate refund request cannot borrow a salary or another incoming amount. */
+export function hasSelectedRefundPredicate(source: string, span: PrincipalSpan): boolean {
+  const clause = principalClause(source, span, /[\r\n|,،؛–—]/u);
+  if (!clause) return false;
+  const text = source.slice(clause.start, clause.end);
+  return mentionsRefund(text) && !isRefundRequest(text) && hasSelectedCreditPredicate(text, {
+    start: span.start - clause.start, end: span.end - clause.start,
+  });
 }
 
 /** Positive internal proof; missing/unknown predicates cannot relax a preview refusal. */
