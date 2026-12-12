@@ -170,3 +170,14 @@ test('iOS and web never request Android permissions or open Android access setti
     assert.deepEqual(h.events, []);
   }
 });
+
+test('the Android disclosure names the online artwork providers before capture permission', () => {
+  const h = harness();
+  for (const kind of ['sms-history', 'sms-live', 'bank-notifications']) {
+    for (const lang of ['en', 'ar']) {
+      const { body } = h.copy.androidCaptureDisclosure(kind, lang);
+      for (const provider of ['Brandfetch', 'Google', 'Apple']) assert.ok(body.includes(provider), kind + '/' + lang);
+      assert.match(body, lang === 'ar' ? /الشعار/ : /logo/);
+    }
+  }
+});

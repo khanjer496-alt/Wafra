@@ -117,7 +117,7 @@ const PAYMENT_TAIL = /\s+(?:autopay|auto\s*pay|e-?payment|online\s+payment|bill\
 const STORE_CODE_TOKEN = /^(?:#?\d{3,}[-\d]*|#\S+|[a-z]{1,2}\d{4,}(?:-\d+)?)$/iu;
 const PHONE_NUMBER = /\s*(?:\+?\d{1,3}[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b|\s*\b\d{3}-\d{7}\b/gu;
 // A phone wallet before the merchant ("APPLE PAY NOON") names the payment method, not the shop.
-const PAYMENT_PREFIX = /^(?:(?:pos|purchase|card purchase|debit card purchase|credit card purchase|payment|paid to|spent at|transaction at|visa|mastercard|mada|apple pay|google pay|samsung pay|gpay)\s*[:*\-]?\s*)+/iu;
+const PAYMENT_PREFIX = /^(?:(?:pos|purchase|card purchase|debit card purchase|credit card purchase|payment|paid to|spent at|transaction at|visa|mastercard|mada|apple pay|google pay|samsung pay|gpay)(?=[\s:*\-])\s*[:*\-]?\s*)+/iu;
 // Payment facilitators that print their own name before the merchant's.
 const PROCESSOR_PREFIX = /^(?:paypal|pp|stripe|square|sq|sumup|zettle|iz|izettle|adyen|opn|2c2p|tst|sp|pag|pagseguro|mp|dlo|cko|paddle\.net|fs|2co\.com)\s*[*:/-]\s*/iu;
 const BANK_ROW = /\b(?:card|account|acct|bank|loan|savings|current|credit|debit|covered)\b/iu;
@@ -206,7 +206,11 @@ export function merchantBrandCandidate(title: string): string | null {
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(title)) return null;
 
   if (PERSON_ROW.test(title.trim())) return null;
+  // Normalize digits before removing amounts and masks, including Arabic
+  // and Persian terminal numbers in otherwise Latin descriptors.
   let value = title.normalize('NFKC').trim()
+    .replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15))
+    .replace(/٫/g, '.').replace(/٬/g, ',')
     .replace(AMOUNT, ' ')
     .replace(CARD_TAIL, ' ')
     .replace(/https?:\/\/\S+/giu, ' ')
@@ -601,7 +605,7 @@ function reviewedBrandPrefix(candidate: string, country: string | null) {
     const identity = verifiedBranchIdentity(prefix, country);
     if (!identity) continue;
     const tail = normalized(words.slice(n).join(' ')).split(' ');
-    return tail.some(namesAnotherBusiness) ? null : identity;
+    return tail.some(word => /\p{Script=Arabic}/u.test(word) || namesAnotherBusiness(word)) ? null : identity;
   }
   return null;
 }
@@ -613,25 +617,33 @@ function lookupCountry(): string | null {
 }
 
 /**
- * Resolve verified identities without a search, then enrich a sanitized
- * merchant name through Brandfetch Search, then Apple's App Store search.
- * `signal` is the row's: once it scrolls away, a lookup still waiting for an
- * App Store turn is dropped.
+ * Ledger rows can contain personal names, payment references or amounts in
+ * any script. Resolve those on device. Only the catalogue research tools may
+ * explicitly request name discovery for public sample data.
  */
-export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSignal): Promise<RemoteMerchantLogo | null> {
+export async function resolveRemoteMerchantLogo(
+  title: string,
+  signal?: AbortSignal,
+  mode: 'catalogue' | 'discovery' = 'catalogue',
+): Promise<RemoteMerchantLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null) return null;
   const candidate = merchantBrandCandidate(title);
   if (!candidate) return null;
   // A card or account row ("ADCB Credit Card •2518") is its bank: use the bank's
   // reviewed domain from the market table rather than searching the whole title.
-  const bank = BANK_ROW.test(title) || normalized(candidate) === normalized(bankBrandForName(candidate)?.name ?? '')
-    ? bankBrandForName(title) : null;
+  // The parser's bank helper also matches substrings inside messages. For
+  // artwork, require the issuer's actual name, never "Liv" inside "Olive".
+  const issuer = bankBrandForName(candidate);
+  const name = normalized(candidate);
+  const bankName = issuer && normalized(issuer.name);
+  const bank = issuer && bankName && (name === bankName ||
+    (BANK_ROW.test(title) && ` ${name} `.includes(` ${bankName} `))) ? issuer : null;
   const country = lookupCountry();
   const identity = verifiedMerchantIdentity(candidate, country)
     ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
-    ?? (bankBrandForName(candidate) ? null : reviewedBrandPrefix(candidate, country));
-  if (!identity && hasNoReliableLogo(candidate)) return null;
+    ?? (issuer ? null : reviewedBrandPrefix(candidate, country));
+  if (!identity && (mode !== 'discovery' || hasNoReliableLogo(candidate))) return null;
   if (identity) {
     const logoUrl = identityLogoUrl(identity);
     const fallback = fallbackLogoUrl(identity);

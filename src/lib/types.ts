@@ -1012,7 +1012,9 @@ export interface AppState {
   onboarded: boolean;
   userName: string;
   appLock: boolean;
-  /** Explicit opt-in to merchant/bank-name sharing for online artwork. Missing means off. */
+  /** Device-local permission for reviewed online artwork. Absent until the user chooses. */
+  artworkConsentV1?: boolean;
+  /** Legacy backup marker. Does not authorize artwork requests. */
   onlineLogosEnabled?: boolean;
   /** With App Lock enabled, omit widget amounts even on the unlocked Home Screen. Missing means on. */
   hideWidgetAmountsWhenLocked?: boolean;

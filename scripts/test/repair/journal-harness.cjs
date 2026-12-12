@@ -37,7 +37,7 @@ function harness(options = {}) {
   ].map(([id, title, amountFils, category, date]) => ({ id, title, amountFils, category, date, accountId: 'bank', type: 'expense', source: 'sms' }));
   const state = {
     hydrated: options.hydrated ?? true, onboarded: true, language,
-    captureOptOut: options.optOut ?? false, androidCaptureSources: options.androidCaptureSources, historyImport: options.history ?? null, privateMode: true,
+    captureOptOut: options.optOut ?? false, androidCaptureSources: options.androidCaptureSources, historyImport: options.history ?? null, privateMode: options.privateMode ?? true, artworkConsentV1: options.artworkConsentV1,
     trialStartTs: options.trialStartTs ?? 0,
     founderPro: options.founderPro ?? false,
     transactions: options.empty ? [] : transactions, accounts: options.accounts ?? [account], budgets: options.budgets ?? [], bills: [], cardDues: options.cardDues ?? [],
@@ -110,6 +110,7 @@ function harness(options = {}) {
     '@/lib/purchases': { isProActive: () => options.pro ?? true },
     '@/lib/onboarding': { normalizePreferredName: (value) => typeof value === 'string' && value.trim() ? value.trim() : null },
     '@/lib/store': { useStore: () => ({ state, getStateSnapshot: () => state, applyFxUpdates() {},
+      setPrivacyPreferences: async (patch) => events.push(['privacy', patch.artworkConsentV1]),
       setCaptureOptOut: async (value) => events.push(['optOut', value]), beginHistoryImport: async () => events.push(['resume']),
       unlockFounderPro: async () => { state.founderPro = true; events.push(['founder']); } }) },
   };

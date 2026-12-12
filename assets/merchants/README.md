@@ -4,22 +4,19 @@ No third-party merchant or bank artwork ships inside Wafra, on iOS, Android,
 web or widgets. This keeps the 1.0 trademark position: Wafra does not
 redistribute brand marks it has no documented right to bundle.
 
-From 1.0.2, merchant and bank logos load online from Brandfetch's Logo API,
-on by default on iPhone and Android, with no switch and no consent step:
+The updated 1.0.2 client asks once on Home before loading artwork. Settings
+can change this choice. A local-only preference always overrides it. The
+legacy online-logo flag and restored backups cannot grant permission.
 
-- Only a cleaned merchant or bank name goes to Brandfetch Search
-  (`brandfetchSearchUrl`, `src/lib/verified-logo-identities.ts`), never an
-  amount, account or card number, or bank message text. The image comes from
-  `cdn.brandfetch.io`, rebuilt from a validated brand domain.
-- Lookups wait for the store to hydrate and run in an idle callback, so rows
-  never wait on the network. A saved local-only preference turns them off.
-- Following Brandfetch's terms, search results are never stored: they live in
-  session memory only, and erase clears them. The first launch deletes any
-  `wafra:merchant-logo:` / `wafra:bank-logo:` records older builds stored.
-  Images are hotlinked from the CDN with Wafra's site as `Referer` on native;
-  only expo-image's normal HTTP cache keeps them.
-- A miss, an error or no network shows the merchant's letter
-  (`MonogramAvatar`). Widgets always draw letters.
+Merchant and bank names match a catalogue on the phone. The app requests
+only reviewed image URLs from Brandfetch, Google's site-icon service or
+Apple's image CDN. These services can see the brand requested and the
+network address. The name-discovery code is for explicit catalogue research
+on public samples. Ledger rows never request name discovery.
+
+Images use normal expo-image caching. A failed or stalled primary with
+a reviewed alternate switches to that alternate. An unknown brand or
+unavailable image shows initials. Widgets use initials only.
 
 Removed in 1.0 and not restored: the 112 bundled PNGs, the Metro require map
 and the widget copies. `sources.json` remains as historical provenance only;

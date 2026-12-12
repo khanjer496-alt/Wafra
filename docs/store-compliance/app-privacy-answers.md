@@ -38,14 +38,17 @@ Data that stays on the iPhone is not "collected". Every claim cites the code at 
 | **User Content: Other User Content** | Opt-in shared bank-message formats: sender code, direction, currency and generic wording with placeholders (`src/lib/shared-alert-format-sync.ts:63-80`), stored under an HMAC of the vault ID (`server/src/shared-formats.ts:182`). Trusted-device labels (`src/app/trusted-devices.tsx:79-82`). | App Functionality | **Linked** (decision 1; vault-keyed) | No | Yes. Formats are sent only when `shareAlertFormatsV1 === true`, after a consent prompt (`src/lib/shared-alert-format-share.ts:7-9`, `shared-alert-format-submit.ts:38-56`). |
 | **User Content: Emails or Text Messages** | The legacy relay Shortcut posts message text and sender to `POST /v1/ingest` (`server/src/index.ts:2246-2481`). It is parsed in memory and the raw text is not stored (`server/schema.sql:1-6`). The release app can't create this setup (`shortcutSetupCode` has no callers), but an older TestFlight setup can keep uploading until it is retired (`src/hooks/use-auto-import.ts:128-136`). | App Functionality | Not declared once ingest is switched off (decision 2). If submission happens before that, declare it as **Linked** (decision 1: ingest is tied to the relay device and its token) | No | Yes, legacy only |
 
-**Online logos (Brandfetch), declared (CEO, 13 Nov 2026):**
-**1.0 launch decision (CEO, 14 Nov): online logos are off in 1.0; the store-build removal is owned by Android and must be verified on candidate 195. Keep the Brandfetch declarations above for 1.0.**
-- **What leaves the device:** for a merchant or bank without a bundled logo, the cleaned merchant or bank name taken from the user's transactions and accounts, at most 80 characters and never amounts, account tails or raw bank text (`brandfetchSearchUrl`, `src/lib/verified-logo-identities.ts:35-39`; called from `src/lib/merchant-logo-resolver.ts:275-298` and `src/lib/bank-logo-resolver.ts:161-167`). Or a validated brand domain for the logo image (`verifiedLogoUrl`, `verified-logo-identities.ts:29-32`). Each request carries Wafra's app-wide Brandfetch client ID (`c=`, `:24-26`), which is the same for every user, and Brandfetch sees the request's IP address.
-- **Category: both Purchases, Purchase History (the merchant names are the user's purchases) and Financial Info, Other Financial Info (the bank names).** Both types are already declared and Linked, so adding this flow to both costs nothing and avoids under-declaring.
-- **Purpose:** App Functionality.
-- **Optional:** yes. It's off by default and runs only after the user turns online logos on, never in Private Mode (`src/lib/store.tsx:316, 2636, 4222`; `src/lib/logo-cache-lifecycle.ts:31-34`; toggle `src/app/settings.tsx:1238-1241`).
-- **Linked: No for this flow.** No device, install, account or user ID goes with the request, only the name or domain, the shared client ID, the IP and the User-Agent (app name and version, CFNetwork, Darwin). The requests don't strip cookies yet: React Native's `fetch` and expo-image use the system cookie store. A header-only check on 13 Nov 2026 found that `api.brandfetch.io` and `cdn.brandfetch.io` set no cookie. A follow-up code PR passes `credentials: 'omit'`, so this answer can't change silently. App Store Connect records linkage per data type, though, and Other Financial Info is already Linked for statement uploads, so the type stays Linked overall.
-- **Tracking:** No.
+**Online artwork in the updated 1.0.2 client**
+
+The client asks before requesting logos. A local-only preference blocks them.
+The phone matches names locally. Brandfetch, Google or Apple can see which
+brand image or domain was requested, the network address and the usual
+image-request metadata. No transaction text is needed to choose the image
+on those services. Earlier test builds could also send name searches.
+
+Keep Purchase History and Other Financial Info for App Functionality and
+retain their linkage from the other flows. Logo requests do not implement
+tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 
 **FX reference rates (Frankfurter):** only two currency codes and a date are sent (`src/lib/fx.ts:27, 68`). There is no identifier or user content. Recommend: not collected.
 

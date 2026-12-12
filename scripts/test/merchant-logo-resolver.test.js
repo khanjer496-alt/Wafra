@@ -71,8 +71,11 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
     return exports;
   }
   requireModule('@/lib/logo-cache-lifecycle').setLogoLookupsAllowed(true);
+  const resolver = requireModule('@/lib/merchant-logo-resolver');
   return {
-    ...requireModule('@/lib/merchant-logo-resolver'),
+    ...resolver,
+    // This suite exercises the optional research client with synthetic data.
+    resolveRemoteMerchantLogo: (title, signal) => resolver.resolveRemoteMerchantLogo(title, signal, 'discovery'),
     identities: requireModule('@/lib/verified-logo-identities'),
     country: requireModule('@/lib/country'),
     now: () => clock.Date.now(),
@@ -395,9 +398,9 @@ async function countryAndAppStore() {
       if (url.startsWith('https://itunes.apple.com/')) {
         appStore.push(url);
         const term = new URL(url).searchParams.get('term').toLowerCase();
-        if (term === 'snoonu') return response({ results: [
-          { trackName: 'Snoonu Fan Guide', sellerUrl: 'https://fans.example' },
-          { trackName: 'Snoonu - Food, Grocery & More', sellerUrl: 'https://www.snoonu.com/', artworkUrl512: 'https://is4-ssl.mzstatic.com/x/512x512bb.jpg' },
+        if (term === 'zorvilo') return response({ results: [
+          { trackName: 'Zorvilo Fan Guide', sellerUrl: 'https://fans.example' },
+          { trackName: 'Zorvilo - Food, Grocery & More', sellerUrl: 'https://www.zorvilo.com/', artworkUrl512: 'https://is4-ssl.mzstatic.com/x/512x512bb.jpg' },
         ] });
         // An app called exactly the name, by a developer whose site does not spell it: not evidence.
         if (term === 'sara khan') return response({ results: [{ trackName: 'Sara Khan', sellerUrl: 'https://portfolio-builder.app' }] });
@@ -428,18 +431,18 @@ async function countryAndAppStore() {
   assert.equal((await m.resolveRemoteMerchantLogo('BREVONI'))?.domain, 'brevoni.nl', 'a local site outranks a global one of the same name');
 
   m.country.setActiveCountry('QA');
-  const snoonu = await m.resolveRemoteMerchantLogo('SNOONU DOHA');
-  assert.equal(snoonu?.source, 'app-store', 'no Brandfetch match: the App Store finds the app-first brand');
-  assert.equal(snoonu?.domain, 'snoonu.com', "the app's own developer website names the brand");
-  assert.equal(snoonu?.logoUrl, 'https://cdn.brandfetch.io/domain/snoonu.com/fallback/404?c=1idPBg9EKr252UlBUPZ',
+  const zorvilo = await m.resolveRemoteMerchantLogo('ZORVILO DOHA');
+  assert.equal(zorvilo?.source, 'app-store', 'no Brandfetch match: the App Store finds the app-first brand');
+  assert.equal(zorvilo?.domain, 'zorvilo.com', "the app's own developer website names the brand");
+  assert.equal(zorvilo?.logoUrl, 'https://cdn.brandfetch.io/domain/zorvilo.com/fallback/404?c=1idPBg9EKr252UlBUPZ',
     "the logo is the brand's site's, from Brandfetch: Apple's artwork may only promote apps, so it is never drawn");
-  const query = new URL(appStore.find(url => /term=SNOONU&/.test(url)));
+  const query = new URL(appStore.find(url => /term=ZORVILO&/.test(url)));
   assert.deepEqual([...query.searchParams.keys()], ['term', 'entity', 'country', 'limit'], 'only the cleaned name and storefront go to Apple');
-  assert.equal(query.searchParams.get('term'), 'SNOONU', 'the city is removed before the name leaves the phone');
+  assert.equal(query.searchParams.get('term'), 'ZORVILO', 'the city is removed before the name leaves the phone');
   assert.equal(query.searchParams.get('country'), 'qa', "the user's own storefront");
   assert.equal(await m.resolveRemoteMerchantLogo('Sara Khan'), null, 'an app named like a person is not the merchant');
   const before = appStore.length;
-  await m.resolveRemoteMerchantLogo('SNOONU DOHA');
+  await m.resolveRemoteMerchantLogo('ZORVILO DOHA');
   assert.equal(appStore.length, before, 'App Store answers are kept for the session too');
 
   // Apple: about 20 calls a minute. Wafra sends at most 15 in any minute and
@@ -540,4 +543,15 @@ async function countryAndAppStore() {
   assert.ok(!urls.some(url => url.startsWith('https://itunes.apple.com/') && /Chase|Monzo/.test(url)),
     'a bank or card row never goes to Apple');
   console.log('✓ merchant logos prefer the user\'s country, distrust foreign look-alikes, and use the App Store within Apple\'s limit');
+}
+
+{
+  const { merchantBrandCandidate } = load();
+  for (const title of ['POSTMATES', 'POSHMARK', 'Post Office', 'VisaDirect', 'Paymentology']) {
+    assert.equal(merchantBrandCandidate(title), title, 'a brand must not be cut at a payment prefix');
+  }
+  for (const title of ['POS: CARREFOUR', 'POS-CARREFOUR', 'VISA *CARREFOUR', 'PURCHASE AT CARREFOUR',
+    'CARREFOUR •١٢٣٤', 'CARREFOUR ١٢٣٫٤٥ AED']) {
+    assert.equal(merchantBrandCandidate(title), 'CARREFOUR', title);
+  }
 }

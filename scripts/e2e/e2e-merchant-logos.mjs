@@ -3,14 +3,12 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-// 1.0.2: merchant and bank logos come from Brandfetch, on by default with no
-// switch, skipped only with the saved local-only preference. Brandfetch is
-// stubbed here: the test sees every request the app makes and answers it, so
-// no request leaves the machine and a mistaken one still fails the run.
+// Exercise the real on-device choice and image lifecycle. This deterministic
+// suite intercepts every logo request, including the alternate image hosts.
 const base = process.env.BASE || 'http://127.0.0.1:8126';
 const out = path.resolve(process.env.LOGO_EVIDENCE || 'artifacts/e2e-merchant-logos');
 await mkdir(out, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {});
 const results = [];
 const errors = [];
 const searches = [];
@@ -18,32 +16,30 @@ const cdnRequests = [];
 // Fixed App Store icons for reviewed brands (Apple's artwork CDN).
 const iconRequests = [];
 const otherLogoHosts = [];
-// A 1x1 transparent PNG stands in for CDN artwork.
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', 'base64');
+// Opaque, two-colour artwork. A transparent pixel used to pass as a logo.
+const artwork = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#043"/><circle cx="32" cy="32" r="20" fill="#fff"/></svg>';
+const loaded = img => img.complete && img.naturalWidth >= 48 && img.naturalHeight >= 48 &&
+  img.getBoundingClientRect().width > 0 && img.checkVisibility({ checkOpacity: true });
 const logoTiles = '[data-testid^="merchant-logo-"], [data-testid^="bank-logo-"]';
 
-async function open(mode, patch, { searchFails = false, imageFails = false } = {}) {
+async function open(mode, patch, { primaryFails = false, imageFails = false } = {}) {
+  const before = cdnRequests.length + iconRequests.length;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: mode, reducedMotion: 'reduce' });
   await context.route('**/*', route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.hostname === 'api.brandfetch.io') {
-      searches.push(request.url());
-      if (searchFails) return route.fulfill({ status: 503, body: '' });
-      const name = decodeURIComponent(url.pathname.replace(/^\/v2\/search\//, ''));
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'example';
-      return route.fulfill({ status: 200, contentType: 'application/json',
-        body: JSON.stringify([{ name, domain: `${slug}.com`, claimed: true }]) });
+    if (['api.brandfetch.io', 'itunes.apple.com'].includes(url.hostname)) {
+      searches.push(url.hostname);
+      return route.abort();
     }
-    if (url.hostname === 'cdn.brandfetch.io') {
-      cdnRequests.push(request.url());
-      return imageFails ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+    const primary = url.hostname === 'cdn.brandfetch.io';
+    if (primary || ['is1-ssl.mzstatic.com', 't3.gstatic.com'].includes(url.hostname)) {
+      (primary ? cdnRequests : iconRequests).push(url.hostname);
+      return imageFails || (primaryFails && primary)
+        ? route.fulfill({ status: 404, body: '' })
+        : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: artwork });
     }
-    if (url.hostname === 'is1-ssl.mzstatic.com') {
-      iconRequests.push(request.url());
-      return imageFails ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
-    }
-    if (/(?:logo\.clearbit\.com|logo\.dev|logos\.world|google\.com\/s2)/i.test(url.hostname)) otherLogoHosts.push(request.url());
+    if (/(?:logo\.clearbit\.com|logo\.dev|logos\.world|google\.com\/s2)/i.test(url.hostname)) otherLogoHosts.push(url.hostname);
     const local = url.origin === new URL(base).origin || ['data:', 'blob:'].includes(url.protocol);
     return local ? route.continue() : route.abort();
   });
@@ -60,6 +56,8 @@ async function open(mode, patch, { searchFails = false, imageFails = false } = {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByTestId('reference-home-summary').waitFor({ state: 'visible' });
   }
+  assert.equal(cdnRequests.length + iconRequests.length, before, 'no images before informed choice');
+  if (!patch?.privateMode) await page.getByTestId('home-logo-allow').click();
   return { context, page };
 }
 
@@ -74,10 +72,11 @@ try {
     // Upgrades: a pre-1.0 saved opt-in value, either way, no longer matters.
     for (const onlineLogosEnabled of [undefined, false, true]) {
       const { context, page } = await open(mode, onlineLogosEnabled === undefined ? null : { onlineLogosEnabled, privateMode: false });
-      await check(`${mode}, saved opt-in ${onlineLogosEnabled}: online logos load by default`, async () => {
+      await check(`${mode}, old preference ${onlineLogosEnabled}: online logos load after approval`, async () => {
         await page.locator(logoTiles).first().waitFor({ state: 'attached' });
         const image = page.locator('[data-testid^="merchant-logo-brandfetch"] img').first();
-        await image.waitFor({ state: 'attached' });
+        await image.waitFor({ state: 'visible' });
+        await page.waitForFunction(loaded, await image.elementHandle());
         assert.match(await image.getAttribute('src'), /^https:\/\/cdn\.brandfetch\.io\/domain\//);
       });
       await page.screenshot({ path: path.join(out, `home-${mode}-${onlineLogosEnabled}.png`) });
@@ -96,26 +95,14 @@ try {
     });
     await privateRun.context.close();
 
-    const searchesBefore = searches.length;
-    const failing = await open(mode, null, { searchFails: true });
-    await check(`${mode}: a failed lookup falls back to letters`, async () => {
-      // Wait until lookups have actually been attempted, then check the result.
-      for (let i = 0; i < 50 && searches.length === searchesBefore; i++) await failing.page.waitForTimeout(100);
-      assert.ok(searches.length > searchesBefore, 'the failing context did attempt searches');
-      await failing.page.waitForLoadState('networkidle');
-      // Reviewed brands carry their own domain and need no search, so they keep
-      // their logo. Only a logo found by the (failing) search must be missing:
-      // the stub answers a search for NAME with `<name slug>.com`.
-      const searched = searches.slice(searchesBefore)
-        .map(url => decodeURIComponent(new URL(url).pathname.replace(/^\/v2\/search\//, '')).toLowerCase().replace(/[^a-z0-9]+/g, '') || 'example');
-      const tileIds = await failing.page.locator('[data-testid^="merchant-logo-"]')
-        .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')));
-      assert.deepEqual(tileIds.filter(id => searched.some(slug => id.endsWith(`:${slug}-com`))), [],
-        'no logo comes from a failed search');
-      assert.ok(await failing.page.getByTestId('monogram-avatar').count() > 0);
+    const failing = await open(mode, null, { primaryFails: true });
+    await check(`${mode}: a failed primary image yields a visible site icon`, async () => {
+      const image = failing.page.locator('[data-testid^="merchant-logo-brandfetch"] img[src^="https://t3.gstatic.com/"]').first();
+      await image.waitFor({ state: 'visible' });
+      await failing.page.waitForFunction(loaded, await image.elementHandle());
+      assert.equal(searches.length, 0);
       await failing.page.getByRole('button', { name: 'Settings', exact: true }).click();
       await failing.page.getByTestId('settings-privacy').waitFor();
-      assert.equal(await failing.page.getByTestId('settings-online-logos').count(), 0, 'no online-logo switch or consent step');
     });
     await failing.context.close();
 
@@ -130,18 +117,10 @@ try {
     });
     await broken.context.close();
   }
-  await check('Brandfetch searches carry only a cleaned name and the client id', async () => {
-    assert.ok(searches.length > 0, 'at least one search was observed');
-    for (const raw of searches) {
-      const url = new URL(raw);
-      assert.deepEqual([...url.searchParams.keys()], ['c'], raw);
-      const name = decodeURIComponent(url.pathname.replace(/^\/v2\/search\//, ''));
-      assert.doesNotMatch(name, /\d{4,}|(?:aed|usd|sar|eur|gbp)\s*[\d.,]+/i, `no account digits or amounts: ${name}`);
-    }
-  });
+  await check('No merchant or bank name searches', async () => assert.deepEqual(searches, []));
   await check('No other logo provider is contacted', async () => assert.deepEqual(otherLogoHosts, []));
   await check('No JavaScript page errors', async () => assert.deepEqual(errors, []));
-  console.log('PASS production export: online logos by default, local-only stops them, failures show letters');
+  console.log('PASS web export: reviewed images after opt-in, local-only blocks them, failures show letters');
 } catch (error) {
   results.push({ name: 'Run failure', passed: false, error: String(error) });
   process.exitCode = 1;

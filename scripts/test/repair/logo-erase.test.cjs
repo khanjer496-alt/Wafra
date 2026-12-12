@@ -103,8 +103,8 @@ function harness(platform) {
     get fetchCalls() { return fetchCalls; },
     resolvers() {
       return [
-        { resolve: load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo, name: 'Aseer Time', key: MERCHANT_KEY, record: MERCHANT_RECORD, domain: 'aseertime.com' },
-        { resolve: load('@/lib/bank-logo-resolver').resolveBankLogo, name: 'Bank of America', key: BANK_KEY, record: BANK_RECORD, domain: 'bankofamerica.com' },
+        { resolve: title => load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo(title, undefined, 'discovery'), name: 'Aseer Time', key: MERCHANT_KEY, record: MERCHANT_RECORD, domain: 'aseertime.com' },
+        { resolve: bank => load('@/lib/bank-logo-resolver').resolveBankLogo(bank, 'discovery'), name: 'Bank of America', key: BANK_KEY, record: BANK_RECORD, domain: 'bankofamerica.com' },
       ];
     },
   };
@@ -232,10 +232,10 @@ for (const platform of ['web', 'native']) {
   });
 }
 
-test('Android resolves merchant and bank logos like iPhone', async () => {
+test('Android research lookups honor the same cache lifecycle as iPhone', async () => {
   const h = harness('android');
-  assert.equal((await h.load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo('Aseer Time')).domain, 'aseertime.com');
-  assert.equal((await h.load('@/lib/bank-logo-resolver').resolveBankLogo('Bank of America')).domain, 'bankofamerica.com');
+  assert.equal((await h.load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo('Aseer Time', undefined, 'discovery')).domain, 'aseertime.com');
+  assert.equal((await h.load('@/lib/bank-logo-resolver').resolveBankLogo('Bank of America', 'discovery')).domain, 'bankofamerica.com');
   assert.equal(h.fetchCalls, 2);
 });
 
@@ -254,3 +254,18 @@ test('turning lookups off (local-only mode) on Android skips memory, known domai
   assert.equal(h.storageReads, 0);
   assert.equal(h.fetchCalls, 0);
 });
+
+for (const platform of ['ios', 'android', 'web']) {
+  test(`${platform}: ordinary rows never submit free text, private transfers or account names to logo search`, async () => {
+    const h = harness(platform);
+    const logos = h.load('@/lib/merchant-logo-resolver');
+    for (const title of ['Private Family Shop', 'متجر خاص ١٢٣٤٫٥٠', 'حوالة إلى أحمد', 'FAKE STORE •١٢٣٤', 'Sender 1234']) {
+      assert.equal(await logos.resolveRemoteMerchantLogo(title), null);
+    }
+    assert.equal(await h.load('@/lib/bank-logo-resolver').resolveBankLogo('Savings for family'), null);
+    assert.equal(h.fetchCalls, 0);
+    const known = await logos.resolveRemoteMerchantLogo('كارفور');
+    assert.equal(known.domain, 'carrefour.com');
+    assert.equal(h.fetchCalls, 0);
+  });
+}

@@ -147,8 +147,8 @@ const S = {
     ar: 'تفعيل تتبّع رسائل البنك فور وصولها؟',
   },
   instantSmsDisclosureBody: {
-    en: 'Even when Wafra is closed, it checks incoming SMS on this phone for financial activity. Supported payments can update your ledger or appear in Review and can trigger an optional alert. This check stays on your device. You can skip it and still import SMS history.',
-    ar: 'حتى عند إغلاق وفرة، يفحص التطبيق الرسائل النصية الواردة على هذا الهاتف بحثًا عن نشاط مالي. قد تُضاف الدفعات المدعومة إلى سجلك أو تظهر في المراجعة، ويمكن عرض تنبيه اختياري. يتم الفحص على جهازك. يمكنك تخطّي هذه الخطوة والاستمرار في استيراد سجل الرسائل.',
+    en: 'Even when Wafra is closed, it checks incoming SMS on this phone for financial activity. Supported payments can update your ledger or appear in Review and can trigger an optional alert. This check stays on your device. For logos, Brandfetch, Google or Apple can see the brand requested and your network address. You can skip it and still import SMS history.',
+    ar: 'حتى عند إغلاق وفرة، يفحص التطبيق الرسائل النصية الواردة على هذا الهاتف بحثًا عن نشاط مالي. قد تُضاف الدفعات المدعومة إلى سجلك أو تظهر في المراجعة، ويمكن عرض تنبيه اختياري. يتم الفحص على جهازك. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة. يمكنك تخطّي هذه الخطوة والاستمرار في استيراد سجل الرسائل.',
   },
   bankPushNoticeTitle: { en: 'Bank transaction added', ar: 'تمت إضافة عملية بنكية' },
   bankPushNoticeBody: {
@@ -1165,14 +1165,19 @@ const S = {
     en: 'Privacy is built into Wafra. Your ledger is encrypted on this iPhone. Local bank-message capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
     ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على هذا الآيفون، ويعمل الالتقاط المحلي لرسائل البنك دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
   },
-  onlineLogosTitle: { en: 'Online merchant logos', ar: 'شعارات التجار عبر الإنترنت' },
-  onlineLogosDetail: { en: 'Off by default. When on, merchant and bank names are sent to Brandfetch, a logo service. It also sees your network address.', ar: 'متوقفة افتراضياً. عند تفعيلها تُرسل أسماء التجار والبنوك إلى خدمة الشعارات Brandfetch، التي ترى أيضاً عنوان اتصالك بالشبكة.' },
+  onlineLogosTitle: { en: 'Merchant and bank logos', ar: 'شعارات التجّار والبنوك' },
+  onlineLogosDetail: {
+    en: 'Wafra matches names on your phone. When a logo loads, Brandfetch, Google or Apple can see the brand and your network address.',
+    ar: 'تطابق وفرة الأسماء على هاتفك. عند تحميل الشعار، قد ترى Brandfetch أو Google أو Apple العلامة وعنوان اتصالك بالشبكة.',
+  },
+  showMerchantLogos: { en: 'Show logos', ar: 'عرض الشعارات' },
+  keepMerchantInitials: { en: 'Keep initials', ar: 'استخدام الأحرف' },
   onlineLogosPaused: { en: 'Paused by your local-only preference.', ar: 'متوقفة بسبب تفضيل المعالجة المحلية.' },
   hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
   hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
   privacyLogosBody: {
-    en: 'Merchant and bank logos load online. To find a logo, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service, then loads the matching logo. When Brandfetch has no match, Wafra sends the same cleaned name and your country’s App Store region to Apple’s App Store search to find the brand’s website, then loads its logo from Brandfetch. Brandfetch and Apple can see that name and your network address. For a few brands the logo is the brand’s own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded. For some brands, and when Brandfetch has no logo, it is the brand website’s own icon, loaded from Google’s site-icon service using only the brand’s web address; Google can see that address and your network address. Logos are kept on this phone after the first load. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
-    ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. وللعثور على الشعار ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات، ثم تحمّل الشعار المطابق. وإذا لم تجد Brandfetch تطابقاً، ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple للعثور على موقع العلامة، ثم تحمّل شعاره من Brandfetch. ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة. ولبعض العلامات يكون الشعار أيقونة تطبيقها الرسمية في App Store، وتُحمَّل من خوادم صور Apple التي يمكنها رؤية أيقونة العلامة التي تُحمَّل. ولبعض العلامات، وعندما لا يتوفر شعار لدى Brandfetch، يكون الشعار أيقونة موقع العلامة نفسه، وتُحمَّل من خدمة أيقونات المواقع لدى Google باستخدام عنوان موقع العلامة فقط، ويمكن لـ Google رؤية هذا العنوان وعنوان اتصالك بالشبكة. وتُحفظ الشعارات على هذا الهاتف بعد تحميلها أول مرة. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وإذا كان تفضيل المعالجة المحلية محفوظاً، تتوقف الشعارات المتصلة.',
+    en: 'Wafra matches merchant and bank names on your device. For logos, Brandfetch, Google or Apple can see the brand requested and your network address. Wafra does not send them your transaction text, amount or account number. Your phone may cache the image. Choose logos or initials in Settings. A saved local-only preference stops online logos.',
+    ar: 'تطابق وفرة أسماء التجّار والبنوك على جهازك. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة. لا ترسل وفرة إليهم نص العملية أو المبلغ أو رقم الحساب. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. اختر الشعارات أو الأحرف الأولى في الإعدادات. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
   },
   privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
   privacyLegacyBody: {
@@ -1531,7 +1536,7 @@ const S = {
   merchantRuleOnly: { en: 'Future imports from {merchant} will use this category.', ar: 'ستستخدم العمليات القادمة من {merchant} هذا التصنيف.' },
   merchantRuleAlso: { en: 'Future imports from {merchant} will use this category. Also update {n} existing {entries}?', ar: 'ستستخدم العمليات القادمة من {merchant} هذا التصنيف. هل تحدّث أيضاً {n} من العمليات الحالية؟' },
   rememberForMerchant: { en: 'Remember for {merchant}?', ar: 'تذكّر لـ {merchant}؟' },
-  notifAccessFull: { en: 'This works without SMS access. Android grants access to posted notifications even when Wafra is closed. Wafra filters them on this phone and skips SMS and chat apps. Eligible financial alerts are queued temporarily in encrypted storage, then checked for your ledger or Review.', ar: 'تعمل هذه الميزة من دون إذن الرسائل. يتيح أندرويد الوصول إلى الإشعارات المنشورة حتى عند إغلاق وفرة. يفرزها وفرة محلياً ويتجاهل تطبيقات الرسائل والمحادثة. تُحفظ التنبيهات المالية المؤهلة مؤقتاً في تخزين مشفّر ثم تُفحص لإضافتها إلى سجلك أو عرضها للمراجعة.' },
+  notifAccessFull: { en: 'This works without SMS access. Android grants access to posted notifications even when Wafra is closed. Wafra filters them on this phone and skips SMS and chat apps. Eligible financial alerts are queued temporarily in encrypted storage, then checked for your ledger or Review. For logos, Brandfetch, Google or Apple can see the brand requested and your network address.', ar: 'تعمل هذه الميزة من دون إذن الرسائل. يتيح أندرويد الوصول إلى الإشعارات المنشورة حتى عند إغلاق وفرة. يفرزها وفرة محلياً ويتجاهل تطبيقات الرسائل والمحادثة. تُحفظ التنبيهات المالية المؤهلة مؤقتاً في تخزين مشفّر ثم تُفحص لإضافتها إلى سجلك أو عرضها للمراجعة. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة.' },
   notifAccessAutoPrompt: { en: 'Enable notification access to track bank-app payments even when Wafra is closed. Wafra filters posted notifications on this phone, skips SMS and chat apps, and checks financial alerts for your ledger or Review.', ar: 'يمكنك تفعيل الوصول إلى الإشعارات لتتبّع دفعات تطبيقات البنوك حتى عند إغلاق وفرة. يفرز وفرة الإشعارات على جهازك ويتجاهل تطبيقات الرسائل والمحادثة ويفحص التنبيهات المالية لسجلك أو للمراجعة.' },
   notifDiagnosticsTitle: { en: 'Bank notification diagnostics', ar: 'تشخيص إشعارات البنك' },
   notifDiagnosticsRefresh: { en: 'Refresh diagnostics', ar: 'تحديث التشخيص' },

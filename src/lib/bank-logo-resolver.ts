@@ -1,12 +1,13 @@
 import { bankBrandForName } from '@/lib/markets';
 import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
-import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
+import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
 
 export interface ResolvedBankLogo {
   readonly id: string;
   readonly domain: string;
   readonly canonicalName: string;
   readonly logoUrl: string;
+  readonly fallbackLogoUrl?: string;
   readonly source: 'market' | 'search';
 }
 
@@ -51,7 +52,7 @@ function safeBankName(value: string): string | null {
   if (typeof value !== 'string' || !value.trim() || value.length > 120) return null;
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(value)) return null;
   const clean = value.normalize('NFKC').trim().replace(/\s+/g, ' ');
-  if (/\d{4,}/u.test(clean) || /\b(?:account|acct|card)\s*(?:x+|\*+)?\d{2,16}\b/iu.test(clean)) return null;
+  if (/\p{Nd}{4,}/u.test(clean) || /\b(?:account|acct|card)\s*(?:x+|\*+)?\d{2,16}\b/iu.test(clean)) return null;
   const key = normalized(clean);
   if (key.length < 2 || /^\d+$/.test(key)) return null;
   return clean;
@@ -145,8 +146,12 @@ async function searchBrandfetch(candidate: string, generation: number): Promise<
   }
 }
 
-/** Resolve known banks locally, then use Brandfetch Search for other institution names. */
-export async function resolveBankLogo(bankName: string | undefined): Promise<ResolvedBankLogo | null> {
+// A free-form account name can be personal. Only the catalogue research
+// tools can enable name discovery with explicit, public sample data.
+export async function resolveBankLogo(
+  bankName: string | undefined,
+  mode: 'catalogue' | 'discovery' = 'catalogue',
+): Promise<ResolvedBankLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null || !bankName) return null;
   const candidate = safeBankName(bankName);
@@ -155,11 +160,15 @@ export async function resolveBankLogo(bankName: string | undefined): Promise<Res
   // Bank names learned by the launch parser are canonical. Keep those on the
   // no-search fast path; a loose substring match still does not authorize it.
   if (known?.domain && normalized(known.name) === normalized(candidate)) {
-    const logoUrl = identityLogoUrl({ domain: known.domain, logoUrl: known.logoUrl });
+    const identity = { domain: known.domain, logoUrl: known.logoUrl };
+    const logoUrl = identityLogoUrl(identity);
+    const fallback = fallbackLogoUrl(identity);
     return logoUrl ? Object.freeze({
       id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
+      ...(fallback ? { fallbackLogoUrl: fallback } : {}),
     }) : null;
   }
+  if (mode !== 'discovery') return null;
   const key = cacheKey(candidate);
   const active = pending.get(key);
   if (active) return active;

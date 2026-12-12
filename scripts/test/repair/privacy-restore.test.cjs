@@ -30,3 +30,12 @@ test('backup validation accepts old omitted preferences but rejects malformed kn
   assert.equal(valid({ ...state, onlineLogosEnabled: 'yes' }), false);
   assert.equal(valid({ ...state, hideWidgetAmountsWhenLocked: 0 }), false);
 });
+
+test('restoring another phone’s backup never authorizes a brand image request', () => {
+  for (const prior of [undefined, false, true]) {
+    const device = hydrate({ artworkConsentV1: prior });
+    const data = { ...device, artworkConsentV1: !prior };
+    const restored = reducer(device, { type: 'restore', state: data });
+    assert.equal(restored.artworkConsentV1, prior);
+  }
+});

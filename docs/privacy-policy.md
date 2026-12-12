@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 11 December 2026_
+_Last updated: 12 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -314,31 +314,23 @@ refreshes.
 
 ## Other network activity
 
-- **Merchant and bank logos:** from version 1.0.2, to show a merchant's or
-  bank's logo, Wafra sends only a cleaned merchant or bank name, never the
-  amount, account or card number, or bank message, to Brandfetch, a logo
-  service, and then loads that brand's logo from Brandfetch. From version
-  1.0.2, when Brandfetch has no confident match for a merchant, Wafra sends the
-  same cleaned name, with the App Store region of the country you chose in
-  Wafra, to Apple's App Store search to find the brand's app and its website,
-  then loads that website's logo from Brandfetch. Brandfetch and Apple can see
-  the name and your network address, and Brandfetch the brand's web address; no
-  account, device or user identifier is sent to either. This is on by default
-  on iPhone and Android. A saved local-only preference from an earlier version
-  turns it off. Wafra does not store the lookup results: they are kept only
-  while the app is open. Logo images load directly from these services, and your
-  phone's image cache may keep a copy for a while. For a few well-known brands
-  that Brandfetch has no correct logo for, Wafra shows the brand's own App
-  Store app icon instead, loaded directly from Apple's image servers
-  (is1-ssl.mzstatic.com). Those icons are fixed in the app, and Apple can see
-  which brand's icon is loaded and your network address. For some brands, and
-  when Brandfetch has no logo, Wafra shows the brand website's own icon,
-  loaded from Google's site-icon service (t3.gstatic.com) by the brand's web
-  address only, never the merchant name from your transaction; Google can see
-  that web address and your network address. If no logo is found or you are
-  offline, Wafra shows the name's first letter.
-  Widgets show letters only. Restoring a backup keeps this device's
-  widget-amount privacy choice; the file cannot change it.
+- **Merchant and bank logos.** In the updated 1.0.2 release, Wafra matches
+  a merchant or bank name to a catalogue on your device. Online artwork
+  stays off until you choose **Show logos** on Home or turn on
+  **Merchant and bank logos** in Settings. When Wafra displays a match, it requests
+  the image from Brandfetch, Google’s site-icon
+  service or Apple’s image servers. They can see your network address and
+  which brand image or website domain was requested. This can identify a
+  bank you use or a merchant you paid. Wafra does not send those services
+  the transaction description, amount, balance, bank message, or card or
+  account number. An unknown name stays on your device and shows initials.
+  Your phone may cache logo images. You can turn logos off in Settings.
+  Your choice stays on this device. Restoring a backup cannot enable logos.
+  A saved local-only preference disables them. Widgets show initials.
+  Earlier test builds, including Android 430 and iPhone build 199, could
+  also send a cleaned merchant or bank name to Brandfetch to find its logo.
+  They could send a merchant name and the selected App Store region to
+  Apple’s App Store search when a match was missing.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert
@@ -385,7 +377,7 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
-- **Anonymous usage counts (on by default, from version 1.0.2):** once a day
+- **Anonymous usage counts.** The standard release has no reporting endpoint for these counts. In test builds with reporting configured, once a day
   Wafra can send a few numbers about the bank alerts on your phone on the
   previous days: how many were added automatically (and how many of those were
   marked "Checking"), later confirmed, sent to Review, ignored as not a
@@ -405,7 +397,7 @@ refreshes.
   sent; Private Mode stops it too. Counts that could not be sent within a week
   are deleted from the phone, and they are never part of a backup.
 
-- **Android message patterns:** on by default, and you can turn it off at
+- **Android message patterns.** The standard release does not connect to the experimental Android pattern library. In test builds with this library enabled, sharing starts on and you can turn it off at
   any time in Settings under "Share anonymous message patterns". Wafra can share a sealed, empty bank-message layout
   learned on your phone. It sends no raw message, amounts, names, merchants,
   or card or account numbers. Shared layouts carry a bank sender code,
@@ -588,6 +580,7 @@ do not upload bank-message text to this relay.
 The user can:
 
 - decline Android inbox access, live SMS tracking or bank-app notification access separately;
+- choose initials instead of online artwork in Settings under Merchant and bank logos;
 - leave iPhone automatic capture (Messages, bank-app notifications and Apple
   Pay) unconfigured, or delete those automations in Shortcuts;
 - choose whether to install or run the iPhone history Shortcut, choose its date
@@ -595,7 +588,7 @@ The user can:
 - decline or revoke trusted-device sharing;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
-- turn off anonymous usage counts in Settings → "Share anonymous usage counts";
+- in test builds with usage reporting, turn it off in Settings → "Share anonymous usage counts";
 - edit, export or delete local financial records; and
 - erase the iPhone relay device and queue through **Erase all data** while
   online.

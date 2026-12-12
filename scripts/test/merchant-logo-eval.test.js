@@ -18,9 +18,10 @@ const { EXPECTED, evaluate, metrics, formatMetrics } = require('./merchant-logo-
 
 (async () => {
   assert.ok(ROWS.length >= 400, `the eval set covers at least 400 merchant strings (${ROWS.length})`);
-  const { results, missing } = await evaluate(ROWS, { live: false });
+  const { results, missing, used } = await evaluate(ROWS, { live: false });
   assert.deepEqual(missing, [], 'every request the resolver makes is in the recording; re-record with the live script');
 
+  assert.equal(used.brandfetch.size + used.appStore.size, 0, 'the app never sends ledger names to a search service');
   const expected = JSON.parse(fs.readFileSync(EXPECTED, 'utf8'));
   assert.equal(expected.length, ROWS.length, 'one recorded result per row');
   results.forEach(({ row, ...result }, index) => {

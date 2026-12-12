@@ -112,8 +112,7 @@ function BrandLogo({ name, domain, color, fallbackIcon, size = 36 }: {
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  // The same online-logo gate as ledger artwork (on by default, off in local-only
-  // mode); without it these fictional examples show their initials locally.
+  // Until online artwork is allowed, fictional examples use their initials.
   const allowRemote = useOnlineLogosAllowed();
   const uri = allowRemote && domain ? verifiedLogoUrl(domain) : null;
   const showImage = !!uri && !failed;

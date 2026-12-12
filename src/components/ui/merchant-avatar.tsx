@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 
 import { MonogramAvatar } from '@/components/ui/monogram-avatar';
 import { Radius } from '@/constants/theme';
@@ -28,10 +28,8 @@ interface MerchantAvatarProps {
 const LOGO_PLATE = '#F7F4EE';
 
 /**
- * Online logos on every platform, on by default: only a cleaned merchant name
- * goes to Brandfetch, and to Apple's App Store search when Brandfetch has no
- * confident match. Local-only mode turns lookups off. A miss, an error or
- * no network leaves the letter in place.
+ * Match names on device. Only a reviewed artwork URL can leave the phone.
+ * Local-only mode disables the image request. A miss keeps the letter.
  */
 function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatarProps) {
   // False until the store has hydrated, and while local-only mode is on.
@@ -43,19 +41,14 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
     let alive = true;
     setRemote(null);
     if (!allowRemote) return () => { alive = false; };
-    // Remote logo enrichment is presentation-only. Defer cache/network work
-    // until the JS thread is idle so virtualized rows never compete with
-    // scrolling, navigation, or opening a transaction. A row that unmounts
-    // aborts, so a lookup still queued for its App Store turn is dropped.
-    const controller = new AbortController();
+    // Keep row mounting cheap, but a busy list must not starve visible logos.
     const idle = requestIdleCallback(() => {
-      void resolveRemoteMerchantLogo(title, controller.signal).then(value => {
+      void resolveRemoteMerchantLogo(title).then(value => {
         if (alive) setRemote(value ? { title, logo: value } : null);
       });
-    });
+    }, { timeout: 500 });
     return () => {
       alive = false;
-      controller.abort();
       cancelIdleCallback(idle);
     };
   }, [title, allowRemote]);
@@ -86,12 +79,32 @@ function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
   const dark = useColorScheme() === 'dark';
   // The first artwork, then its fallback (Brandfetch's logo or the site's own icon), then the letter.
   const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const [loadedAttempt, setLoadedAttempt] = useState(-1);
+  const loaded = loadedAttempt === attempt;
+  const [retried, setRetried] = useState(false);
   const current = attempt === 0 ? uri : attempt === 1 ? fallbackUri : undefined;
+  useEffect(() => {
+    // Image hosts can redirect to HTML and never send a decode event.
+    if (loaded || attempt !== 0 || !fallbackUri) return;
+    const timer = setTimeout(() => setAttempt(1), 3000);
+    return () => clearTimeout(timer);
+  }, [attempt, fallbackUri, loaded]);
+  useEffect(() => {
+    if (current || retried) return;
+    // Only mounted tiles that exhausted all sources listen for a return
+    // from the background. Never poll a missing logo while scrolling.
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      setRetried(true);
+      setLoadedAttempt(-1);
+      setAttempt(0);
+    });
+    return () => listener.remove();
+  }, [current, retried]);
   // A logo that cannot load (offline, CDN miss) shows the same letter as an unknown merchant.
   if (!current) return <MerchantMonogram title={title} size={size} />;
   const next = () => {
-    setLoaded(false);
+    setLoadedAttempt(-1);
     setAttempt(attempt + 1);
   };
 
@@ -112,6 +125,7 @@ function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
           visible while the image loads instead of showing an empty tile. */}
       {!loaded && <View style={StyleSheet.absoluteFill}><MerchantMonogram title={title} size={size} /></View>}
       <Image
+        key={current}
         // Hotlinked from Brandfetch's CDN (with the Referer its terms require), a
         // reviewed brand's fixed App Store icon, or the brand site's own icon.
         source={logoImageSource(current)}
@@ -128,7 +142,12 @@ function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
         transition={0}
         accessible={false}
         // A site may only have a 16px favicon: drawn at tile size it would be a blur.
-        onLoad={event => (isSiteIconUrl(current) && event.source.width < MIN_SITE_ICON_PIXELS ? next() : setLoaded(true))}
+        onLoad={event => {
+          const source = event?.source;
+          const minimum = isSiteIconUrl(current) ? MIN_SITE_ICON_PIXELS : 2;
+          if (source && (source.width < minimum || source.height < minimum)) next();
+          else setLoadedAttempt(attempt);
+        }}
         onError={next}
         style={[
           plate ? { width: Math.round(size * 0.78), height: Math.round(size * 0.78) } : { width: size, height: size },

@@ -9,30 +9,31 @@ import { useTheme } from '@/hooks/use-theme';
 import { resolveBankLogo, type ResolvedBankLogo } from '@/lib/bank-logo-resolver';
 import type { Account } from '@/lib/types';
 import { useOnlineLogosAllowed } from '@/lib/store';
-import { logoImageSource } from '@/lib/verified-logo-identities';
+import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/verified-logo-identities';
 
 function BankAvatarInner({ account, size = 36 }: { account: Account; size?: number }) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
-  // On by default on every platform; false until hydration and in local-only mode.
+  // A local-only preference always takes priority over artwork consent.
   const allowRemote = useOnlineLogosAllowed();
-  const [logo, setLogo] = useState<ResolvedBankLogo | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [resolved, setResolved] = useState<{ bank: string; logo: ResolvedBankLogo } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loadedLogo, setLoadedLogo] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setLogo(null);
-    setFailed(false);
+    setResolved(null);
+    setAttempt(0);
     setLoadedLogo(null);
-    if (!allowRemote || !account.bankName) return () => { alive = false; };
+    const bank = account.bankName;
+    if (!allowRemote || !bank) return () => { alive = false; };
     // Wallet can render many discovered accounts at once. Artwork is optional;
     // defer its cache/network work until interaction has a chance to paint.
     const idle = requestIdleCallback(() => {
-      void resolveBankLogo(account.bankName).then(value => {
-        if (alive) setLogo(value);
+      void resolveBankLogo(bank).then(logo => {
+        if (alive && logo) setResolved({ bank, logo });
       });
-    });
+    }, { timeout: 500 });
     return () => {
       alive = false;
       cancelIdleCallback(idle);
@@ -46,9 +47,17 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
   const letter = <MonogramAvatar name={account.bankName || account.name} size={size}
     ground={card ? slate.glyphGround : theme.primarySoft} color={card ? slate.tint : theme.primary} />;
 
-  if (!allowRemote || !logo || failed) return letter;
+  const logo = allowRemote && resolved?.bank === account.bankName ? resolved?.logo : undefined;
+  useEffect(() => {
+    if (!logo?.fallbackLogoUrl || attempt !== 0 || loadedLogo === `${logo.id}:0`) return;
+    const timer = setTimeout(() => setAttempt(1), 3000);
+    return () => clearTimeout(timer);
+  }, [logo, attempt, loadedLogo]);
+  if (!logo) return letter;
+  const uri = attempt === 0 ? logo.logoUrl : attempt === 1 ? logo.fallbackLogoUrl : undefined;
+  if (!uri) return letter;
 
-  const logoIdentity = `${account.bankName}:${logo.id}:${logo.logoUrl}`;
+  const logoIdentity = `${logo.id}:${attempt}`;
   const imageReady = loadedLogo === logoIdentity;
   const radius = size >= 40 ? Radius.control : Radius.tile;
   return <View
@@ -68,14 +77,19 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
     <Image
       key={logoIdentity}
       // Hotlinked from Brandfetch's CDN (with the Referer its terms require) or a brand's fixed App Store icon.
-      source={logoImageSource(logo.logoUrl)}
+      source={logoImageSource(uri)}
+      allowDownscaling={!isSiteIconUrl(uri)}
       contentFit="contain"
       cachePolicy={Platform.OS === 'android' ? 'disk' : 'memory-disk'}
-      recyclingKey={logo.id}
+      recyclingKey={logoIdentity}
       transition={0}
       accessible={false}
-      onLoad={() => setLoadedLogo(logoIdentity)}
-      onError={() => setFailed(true)}
+      onLoad={event => {
+        const minimum = isSiteIconUrl(uri) ? MIN_SITE_ICON_PIXELS : 2;
+        if (event?.source && (event.source.width < minimum || event.source.height < minimum)) setAttempt(attempt + 1);
+        else setLoadedLogo(logoIdentity);
+      }}
+      onError={() => setAttempt(attempt + 1)}
       style={{ position: 'absolute', top: 0, start: 0, width: size, height: size, opacity: imageReady ? 1 : 0 }}
     />
   </View>;

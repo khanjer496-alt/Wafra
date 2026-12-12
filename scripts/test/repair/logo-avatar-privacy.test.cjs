@@ -9,11 +9,7 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const REFERER = Object.freeze({ Referer: 'https://wafra-app-azg.pages.dev/' });
 
-// 1.0.2: every merchant and bank logo comes from the online lookup, on by
-// default on iOS and Android, with no switch and no consent step. Only a
-// saved local-only preference (or a store that has not hydrated yet) stops it.
-// A miss, an error or no network leaves the letter avatar.
-//
+// The isolated avatar harness starts after affirmative consent. The real store gate is tested below.
 // Executes the real component's state/effect lifecycle while replacing only
 // React/native rendering and the resolver boundary. No device data or network.
 function harness(kind, { platform = 'ios', privateMode = false, hydrated = true } = {}) {
@@ -23,6 +19,9 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   let effects = [];
   let calls = 0;
   const idle = { scheduled: 0, cancelled: 0 };
+  const listeners = new Set();
+  const timers = new Set();
+  const AppState = { addEventListener(_type, cb) { listeners.add(cb); return { remove: () => listeners.delete(cb) }; } };
   let resolveLogo = async () => identity;
   const state = { privateMode, hydrated };
   const identity = { id: 'brandfetch:choithrams.com', domain: 'choithrams.com', logoUrl: 'https://cdn.brandfetch.io/domain/choithrams.com?c=fixture' };
@@ -49,7 +48,7 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   const resolve = (...args) => { calls++; return resolveLogo(...args); };
   const deps = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { View: 'View', Platform: { OS: platform }, StyleSheet: { create: v => v, absoluteFill: {}, hairlineWidth: 1 } },
+    'react-native': { AppState, View: 'View', Platform: { OS: platform }, StyleSheet: { create: v => v, absoluteFill: {}, hairlineWidth: 1 } },
     'expo-image': { Image: 'Image' },
     '@/constants/theme': { Radius: {}, BandPalettes: { light: { accounts: { glyphGround: '#EEE', tint: '#2F6577', rule: '#DDD' } }, dark: { accounts: { glyphGround: '#222', tint: '#7FB4C4', rule: '#333' } } } },
     // Avatars subscribe to the narrow online-logo context, not the whole
@@ -72,6 +71,8 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   const module = load(path.join(root, `src/components/ui/${kind}-avatar.tsx`), deps, {
     requestIdleCallback: callback => { idle.scheduled++; callback(); return idle.scheduled; },
     cancelIdleCallback: () => { idle.cancelled++; },
+    setTimeout: fn => { timers.add(fn); return fn; },
+    clearTimeout: fn => timers.delete(fn),
     AbortController,
   });
   const Component = kind === 'merchant' ? module.MerchantAvatar : module.BankAvatar;
@@ -94,6 +95,8 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     return { ...node, props: { ...node.props, children: list } };
   }
   return {
+    expire: () => { for (const fn of [...timers]) { timers.delete(fn); fn(); } },
+    foreground: () => { for (const fn of listeners) fn('active'); },
     state, identity, idle, props, get calls() { return calls; }, setResolve: fn => { resolveLogo = fn; },
     render: () => { frame = rootFrame; rootFrame.cursor = 0; return expand(Component(props)); },
     flush: () => { const pending = effects; effects = []; pending.forEach(run => run()); },
@@ -110,7 +113,7 @@ const letters = node => find(node, n => n.type === 'Monogram');
 const images = node => find(node, n => n.type === 'Image');
 
 for (const platform of ['ios', 'android']) for (const kind of ['merchant', 'bank']) {
-  test(`${platform} ${kind}: online logo is on by default with no switch or consent`, async () => {
+  test(`${platform} ${kind}: a permitted online logo loads on an idle turn`, async () => {
     const h = harness(kind, { platform });
     h.render(); h.flush(); await turn();
     assert.equal(h.calls, 1, 'one lookup for the visible row');
@@ -218,41 +221,105 @@ test('merchant: a new title on a mounted row never shows the previous merchant\'
   assert.equal(h.calls, 2, 'the new title is looked up');
 });
 
-test('the store gate is hydration and local-only mode only; an old saved opt-in is ignored', () => {
-  const store = fs.readFileSync(path.join(root, 'src/lib/store.tsx'), 'utf8');
-  assert.match(store, /setLogoLookupsAllowed\(next\.hydrated && !next\.privateMode\)/);
-  assert.match(store, /OnlineLogosContext\.Provider value=\{state\.hydrated && !state\.privateMode\}/);
-  // Neither gate reads the pre-1.0 opt-in value or the platform.
-  for (const gate of [store.match(/setLogoLookupsAllowed\(([^;]*)\);/)[1], store.match(/OnlineLogosContext\.Provider value=\{([^}]*)\}/)[1]]) {
-    assert.doesNotMatch(gate, /onlineLogosEnabled|Platform/, gate);
-  }
-  for (const kind of ['merchant', 'bank']) {
-    const source = fs.readFileSync(path.join(root, `src/components/ui/${kind}-avatar.tsx`), 'utf8');
-    assert.doesNotMatch(source, /Platform\.OS !== 'android'|onlineLogosEnabled|merchant-logo-assets/, `${kind}: no platform gate, opt-in or bundled marks`);
+test('ledger artwork requires this device’s choice and local-only mode always vetoes it', () => {
+  const { store } = require('../../perf/load-store.cjs').loadStore();
+  for (const hydrated of [true, false]) for (const privateMode of [true, false]) {
+    for (const artworkConsentV1 of [undefined, false, true]) for (const onlineLogosEnabled of [true, false]) {
+      assert.equal(store.allowsArtwork({ hydrated, privateMode, artworkConsentV1, onlineLogosEnabled }),
+        hydrated && !privateMode && artworkConsentV1 === true);
+    }
   }
 });
 
-test('Settings has no online-logo switch or consent step, and explains the lookup in the privacy sheet', () => {
+test('Home asks once, without changing SMS capture, and offers both choices', () => {
+  const { harness, walk } = require('./journal-harness.cjs');
+  for (const language of ['en', 'ar']) {
+    const row = (h, id) => walk(h.tree).find(n => n.props?.testID === id);
+    for (const allow of [true, false]) {
+      const h = harness({ language, privateMode: false });
+      const id = allow ? 'home-logo-allow' : 'home-logo-decline';
+      assert.ok(row(h, id));
+      assert.equal(h.events.some(e => e[0] === 'privacy'), false);
+      row(h, id).props.onPress();
+      assert.ok(h.events.some(e => e[0] === 'privacy' && e[1] === allow));
+      assert.equal(row(harness({ privateMode: false, artworkConsentV1: allow }), id), undefined);
+      assert.equal(row(harness({ privateMode: true }), id), undefined);
+      assert.equal(row(harness({ empty: true, accounts: [], privateMode: false }), id), undefined);
+    }
+  }
+});
+
+test('Settings explains and controls the artwork choice', () => {
   const settings = fs.readFileSync(path.join(root, 'src/app/settings.tsx'), 'utf8');
-  assert.doesNotMatch(settings, /onlineLogosTitle|onlineLogosEnabled: enabled|settings-online-logos/);
+  assert.match(settings, /settings-online-logos/);
   assert.match(settings, /t\('privacyLogosBody'\)/);
   const strings = fs.readFileSync(path.join(root, 'src/lib/i18n.ts'), 'utf8');
   const body = strings.slice(strings.indexOf('privacyLogosBody:'), strings.indexOf('privacyLegacyTitle:'));
-  assert.match(body, /en: 'Merchant and bank logos load online\./);
-  assert.match(body, /not the amount, account or card number, or bank message/);
-  assert.match(body, /ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت\./);
-  assert.match(body, /دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك/);
-  assert.doesNotMatch(body, /off by default|متوقفة افتراضياً/);
-  // Apple's App Store search is the second logo source: the cleaned name and the country's region go to Apple.
-  assert.match(body, /sends the same cleaned name and your country’s App Store region to Apple’s App Store search/);
-  assert.match(body, /Brandfetch and Apple can see that name and your network address/);
-  assert.match(body, /ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple/);
-  assert.match(body, /ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة/);
-  assert.doesNotMatch(body, /no name is sent to Apple|ولا يُرسل أي اسم إلى Apple/);
-  // A brand site's own icon comes from Google's site-icon service, by web address only.
-  assert.match(body, /brand website’s own icon, loaded from Google’s site-icon service using only the brand’s web address/);
-  assert.match(body, /أيقونة موقع العلامة نفسه، وتُحمَّل من خدمة أيقونات المواقع لدى Google باستخدام عنوان موقع العلامة فقط/);
-  // A few reviewed brands draw their own App Store icon from Apple's image servers.
-  assert.match(body, /own App Store icon, loaded from Apple’s image servers, which can see which brand’s icon is loaded/);
-  assert.match(body, /أيقونة تطبيقها الرسمية في App Store.*أيقونة العلامة التي تُحمَّل/);
+  assert.match(body, /matches merchant and bank names on your device/);
+  assert.match(body, /تطابق وفرة أسماء التجّار والبنوك على جهازك/);
+  assert.match(body, /network address/);
+  assert.match(body, /عنوان اتصالك بالشبكة/);
+  for (const host of ['Brandfetch', 'Apple', 'Google']) {
+    assert.ok(body.split(host).length >= 3, host + ' appears in both languages');
+  }
+  assert.doesNotMatch(body, /App Store search|cleaned merchant|الاسم المنظّف/);
 });
+
+test('a merchant whose artwork failed offline can recover once on return to the app', async () => {
+  const h = harness('merchant');
+  h.render(); h.flush(); await turn();
+  images(h.render())[0].props.onError();
+  const missed = h.render(); h.flush();
+  assert.equal(letters(missed).length, 1);
+  h.foreground();
+  const retry = h.render(); h.flush();
+  assert.equal(images(retry).length, 1);
+  images(retry)[0].props.onError();
+  h.render(); h.flush(); h.foreground();
+  assert.equal(images(h.render()).length, 0, 'a permanent miss does not retry forever');
+});
+
+test('a placeholder-sized primary image switches to a real alternate instead of hiding the letter', async () => {
+  const h = harness('merchant');
+  const alt = 'https://t3.gstatic.com/faviconV2?size=128';
+  h.setResolve(async () => ({ ...h.identity, fallbackLogoUrl: alt }));
+  h.render(); h.flush(); await turn();
+  images(h.render())[0].props.onLoad({ source: { width: 1, height: 1 } });
+  assert.deepEqual(remoteSources(h.render()), [alt]);
+  assert.equal(letters(h.render()).length, 1);
+});
+
+test('bank artwork can recover via a reviewed site icon and never follows a recycled account', async () => {
+  const h = harness('bank');
+  const fallback = 'https://t3.gstatic.com/faviconV2?size=128';
+  h.setResolve(async () => ({ ...h.identity, fallbackLogoUrl: fallback }));
+  h.render(); h.flush(); await turn();
+  images(h.render())[0].props.onError();
+  assert.deepEqual(remoteSources(h.render()), [fallback]);
+  images(h.render())[0].props.onLoad({ source: { width: 64, height: 64 } });
+  assert.equal(letters(h.render()).length, 0);
+  h.props.account = { bankName: 'Another Bank', kind: 'bank' };
+  assert.deepEqual(remoteSources(h.render()), []);
+});
+
+for (const kind of ['merchant', 'bank']) {
+  test(kind + ': a stalled primary switches to its alternate, while decoded artwork stays put', async () => {
+    const alternate = 'https://t3.gstatic.com/faviconV2?size=128';
+    for (const loaded of [false, true]) {
+      const h = harness(kind);
+      h.setResolve(async () => ({ ...h.identity, fallbackLogoUrl: alternate }));
+      h.render(); h.flush(); await turn();
+      const first = images(h.render())[0]; h.flush();
+      if (loaded) {
+        first.props.onLoad({ source: { width: 128, height: 128 } });
+        h.render(); h.flush();
+      }
+      h.expire();
+      assert.deepEqual(remoteSources(h.render()), [loaded ? h.identity.logoUrl : alternate]);
+      if (!loaded) {
+        first.props.onLoad({ source: { width: 128, height: 128 } });
+        assert.equal(letters(h.render()).length, 1, 'late result must not uncover an undecoded alternate');
+      }
+    }
+  });
+}
