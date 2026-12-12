@@ -23,7 +23,7 @@
       "icon": "./assets/wafra.icon",
       "bundleIdentifier": "app.wafra.ios",
       "appleTeamId": "UV7YN4GQ66",
-      "buildNumber": "200",
+      "buildNumber": "201",
       "supportsTablet": false,
       "infoPlist": {
         "LSApplicationQueriesSchemes": [
