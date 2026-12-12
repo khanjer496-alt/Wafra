@@ -1,16 +1,18 @@
 import { categoryLabel, getCategory } from '@/lib/categories';
+import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { monthKey, shiftMonthKey } from '@/lib/format';
 import { countsInTotals, isMoneyMovementOnly } from '@/lib/ledger';
 import type { Period } from '@/lib/period';
 import { amountInCategories, touchesCategories } from '@/lib/splits';
 import { transactionSource, type TransactionSourceKind } from '@/lib/transaction-source';
+import { transactionDateQuery } from '@/lib/transaction-search-date';
 import { transactionPresentation } from '@/lib/transaction-presentation';
-import type { CategoryId, CustomCategory, Transaction, TransactionType } from '@/lib/types';
+import type { Account, CategoryId, CustomCategory, Transaction, TransactionType } from '@/lib/types';
 
 export type DatePreset = 'selected' | 'all' | 'month' | 'lastMonth' | '3months' | 'custom';
 export type SortMode = 'newest' | 'oldest' | 'largest';
 /** The Transactions type chips beyond plain direction: transfers, and rows needing a check. */
-export type TransactionKind = 'transfers' | 'review';
+type TransactionKind = 'transfers' | 'review';
 export interface TransactionFilters {
   type: TransactionType | null; accountId: string | null; categories: Set<CategoryId>;
   datePreset: DatePreset; dateFrom: string | null; dateTo: string | null;
@@ -21,7 +23,8 @@ export interface TransactionFilters {
   sources?: ReadonlySet<TransactionSourceKind>;
   kind?: TransactionKind | null;
 }
-interface IndexedTransaction { row: Transaction; merchantKey: string; search: string | undefined; month: string }
+interface SearchItem { row: Transaction; merchantKey: string; search?: string }
+interface IndexedTransaction extends SearchItem { month: string }
 type TransactionFilterOptions = {
   query: string;
   merchant: string | null;
@@ -42,6 +45,13 @@ type TransactionFilterOptions = {
   reviewIds?: ReadonlySet<string>;
   /** Ledger minor-unit exponent, for matching a typed amount. Defaults to 2. */
   amountExponent?: number;
+  /** Only amounts in this ledger's currency can match a currency-qualified query. */
+  amountCurrency?: string;
+  decimalMark?: '.' | ',';
+  /** Local civil day used for Today and Yesterday search terms. */
+  todayISO?: string;
+  /** Membership on the Transfers screen, independent of the active type filter. */
+  searchTransferIds?: ReadonlySet<string>;
   /**
    * Transfers waiting for an answer (ownership not settled), queued by the
    * reconciler or not. Counted in the summary whether the row moved to
@@ -57,17 +67,40 @@ type TransactionFilterOptions = {
 };
 
 const ARABIC_DIGITS = /[\u0660-\u0669\u06f0-\u06f9]/g;
+const latinDigits = (value: string) => value.replace(ARABIC_DIGITS, digit => String(digit.charCodeAt(0) & 0xf));
+const DIRECTION_MARKS = /[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+// Search aliases only. Keep the recorded title, merchant grouping and displayed
+// names intact. Plain ASCII labels usually need no second searchable form.
+function foldSearch(value: string): string {
+  if (!/[^\x00-\x7f]|['`]/.test(value)) return value;
+  return latinDigits(value.normalize('NFKD')).replace(DIRECTION_MARKS, '')
+    .replace(/[\u0300-\u036f\u0640\u064b-\u065f\u0670’'`]/g, '');
+}
+
+function searchable(value: string): string {
+  const lower = value.toLowerCase();
+  const folded = foldSearch(lower);
+  return lower === folded ? lower : lower + '\u0000' + folded;
+}
 /**
  * A query that is only a number ("45", "1,200", "٤٥.٥") matches amounts as
  * well as names. Group marks are dropped; Arabic-Indic digits read as Latin.
  * Null for anything else.
  */
-export function numericAmountQuery(query: string): string | null {
-  const normalized = query.trim()
-    .replace(ARABIC_DIGITS, (digit) => String((digit.charCodeAt(0) & 0xf)))
-    .replace(/[\u066b]/g, '.')
-    .replace(/[\s,\u066c]/g, '');
-  return /^\d+(?:\.\d*)?$/.test(normalized) ? normalized : null;
+export function numericAmountQuery(query: string, decimalMark: '.' | ',' = '.'): string | null {
+  const digits = latinDigits(query.trim());
+  if (!/^\d[\d.,٬٫\s'’]*$/.test(digits)) return null;
+  // Explicit Arabic separators are independent of the phone's region. Some
+  // numeric keyboards still offer only a dot on decimal-comma devices.
+  const comma = decimalMark === ',' && !/[٬٫]/.test(digits) &&
+    (digits.includes(',') || /^\d{1,3}(?:\.\d{3})+$/.test(digits));
+  const canonical = comma ? digits.replace(/[.,]/g, mark => mark === ',' ? '.' : ',')
+    : digits.replace(/٫/g, '.').replace(/٬/g, ',');
+  const grouped = canonical.replace(/[\s'’]/g, ',');
+  // A misplaced separator must never turn 45,50 into 4550.
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d*)?$/.test(grouped)) return null;
+  return grouped.replace(/,/g, '');
 }
 
 /**
@@ -101,49 +134,70 @@ type TransactionFilterProjection = {
   days: { date: string; totalFils: number; data: Transaction[] }[];
 };
 
-/** Owned by one mounted screen. Rebuild when ledger, language or salary day
- * changes; never cache personal strings globally or modify the source rows. */
-export function createTransactionFilterIndex(rows: readonly Transaction[], language: string,
-  /** Account id → searchable name (name, bank, last four). Optional. */
-  accountNames?: ReadonlyMap<string, string>,
+export function transactionSearchAccounts(accounts: readonly Account[]) {
+  return new Map(accounts.map(account => [account.id,
+    [account.name, account.bankName, account.last4 && /^\d{3,4}$/.test(account.last4) ? account.last4 : null]
+      .filter(Boolean).join(' ')] as const));
+}
+
+function createSearchText(language: string, accountNames?: ReadonlyMap<string, string>,
   customCategories: readonly CustomCategory[] = []) {
   const labels = new Map<CategoryId, string>();
   // Only this mounted index owns these strings. Browsing does not need search
   // labels, and a date/account filter should not format years of excluded rows.
   // Build search text on first use, then reuse it across keystrokes.
   const displays = new Map<string, Map<string, string>>();
+  const searchLabel = (id: CategoryId): string => {
+    let label = labels.get(id);
+    if (label === undefined) {
+      const meta = getCategory(id, customCategories);
+      label = searchable(meta.label + '\u0000' + categoryLabel(meta, 'ar'));
+      labels.set(id, label);
+    }
+    return label;
+  };
   const searchText = (row: Transaction): string => {
-    const category = [...new Set([row.category, ...(row.splits ?? []).map(part => part.category)])].map(id => {
-      let label = labels.get(id);
-      if (label === undefined) {
-        label = getCategory(id, customCategories).label.toLowerCase() + '\u0000' +
-          categoryLabel(id, language === 'ar' ? 'ar' : 'en', customCategories).toLowerCase();
-        labels.set(id, label);
-      }
-      return label;
-    }).join('\u0000');
-    const title = row.title.toLowerCase();
+    const category = row.splits?.length
+      ? [...new Set([row.category, ...row.splits.map(part => part.category)])].map(searchLabel).join('\u0000')
+      : searchLabel(row.category);
     const cacheable = row.transferEvidence === undefined && row.transferDecision === undefined;
     // Display meaning distinguishes salary/business and unclassified income;
     // ordinary spending categories only affect the separately indexed label.
     const displayCategory = row.category === 'salary' || row.category === 'business'
       ? row.category : row.type === 'income' && row.category === 'other' ? 'other' : '';
-    const key = cacheable ? [row.type, displayCategory, row.source, !!row.smsKey,
+    // The common bank purchase has the same presentation flags on every
+    // occurrence. Avoid allocating a ten-part key per row in a long history.
+    const purchase = row.type === 'expense' && !displayCategory && row.source === 'sms' && !!row.smsKey &&
+      row.captureSource === undefined && !row.isTransfer && row.cardPaymentSide === undefined &&
+      row.paymentFlowSide === undefined && !row.userEdited && !row.titleEdited;
+    const key = purchase ? 'purchase' : cacheable ? [row.type, displayCategory, row.source, !!row.smsKey,
       row.captureSource, row.isTransfer === true, row.cardPaymentSide, row.paymentFlowSide,
       row.userEdited === true, row.titleEdited === true].join('|') : '';
     const variants = cacheable ? displays.get(row.title) : undefined;
     let display = variants?.get(key);
     if (display === undefined) {
       const presentation = transactionPresentation(row, language);
-      display = [presentation.title, presentation.tag].filter(Boolean).join(' ').toLowerCase();
+      display = searchable(row.title + '\u0000' + [presentation.title, presentation.tag].filter(Boolean).join(' '));
       if (cacheable) {
         if (variants) variants.set(key, display);
         else displays.set(row.title, new Map([[key, display]]));
       }
     }
-    const account = accountNames?.get(row.accountId);
-    return title + '\u0000' + display + '\u0000' + category + (account ? '\u0000' + account.toLowerCase() : '');
+    const account = accounts.get(row.accountId);
+    const name = row.transferEvidence?.counterpartyName;
+    return display + '\u0000' + category + (account ? '\u0000' + account : '') +
+      (typeof name === 'string' && name.trim() ? '\u0000' + searchable(name) : '');
   };
+  const accounts = new Map<string, string>();
+  accountNames?.forEach((name, id) => accounts.set(id, searchable(name)));
+  return (item: SearchItem) => item.search ??= searchText(item.row);
+}
+
+/** Owned by one mounted screen. Rebuild when ledger, language or salary day
+ * changes; never cache personal strings globally or modify the source rows. */
+export function createTransactionFilterIndex(rows: readonly Transaction[], language: string,
+  accountNames?: ReadonlyMap<string, string>, customCategories: readonly CustomCategory[] = []) {
+  const search = createSearchText(language, accountNames, customCategories);
   const entries: IndexedTransaction[] = rows.map(row => ({
     row, merchantKey: row.title.toLowerCase().trim(), search: undefined, month: monthKey(row.date),
   }));
@@ -151,7 +205,8 @@ export function createTransactionFilterIndex(rows: readonly Transaction[], langu
   // The expensive Date parse is computed once per row, not per comparison.
   const ordered = new Map<SortMode, IndexedTransaction[]>([['newest', entries]]);
   const newestDateOrdered = entries.every((item, index) =>
-    index === 0 || entries[index - 1].row.date >= item.row.date);
+    index === 0 || (entries[index - 1].row.date >= item.row.date && entries[index - 1].month >= item.month));
+  let oldestMonthsOrdered = false;
   // The filter sheet previews the exact result count before Apply. Without a
   // per-index memo, tapping Apply immediately repeated the same complete-ledger
   // projection while Android was dismissing the sheet. Keep only one exact
@@ -165,9 +220,8 @@ export function createTransactionFilterIndex(rows: readonly Transaction[], langu
   return {
     size: rows.length,
     newestDateOrdered,
-    search(item: IndexedTransaction): string {
-      return item.search ??= searchText(item.row);
-    },
+    get oldestMonthsOrdered() { return oldestMonthsOrdered; },
+    search,
     ordered(sort: SortMode) {
       const prior = ordered.get(sort);
       if (prior) return prior;
@@ -177,6 +231,7 @@ export function createTransactionFilterIndex(rows: readonly Transaction[], langu
         const times = new Map(entries.map(item => [item.row, item.row.ts ?? Date.parse(`${item.row.date}T12:00:00Z`)]));
         result = [...entries].sort((a, b) => (a.row.date < b.row.date ? -1 : a.row.date > b.row.date ? 1 : 0) ||
           times.get(a.row)! - times.get(b.row)!);
+        oldestMonthsOrdered = result.every((item, i) => i === 0 || result[i - 1].month <= item.month);
       }
       ordered.set(sort, result); return result;
     },
@@ -191,17 +246,115 @@ export function createTransactionFilterIndex(rows: readonly Transaction[], langu
   };
 }
 
+const TRANSFER_WORDS = new Set(['transfer', 'transfers', 'تحويل', 'التحويل', 'تحويلات', 'التحويلات']);
+
+type SearchOptions = Pick<TransactionFilterOptions, 'query' | 'amountExponent' | 'amountCurrency' | 'decimalMark' |
+  'todayISO' | 'searchTransferIds'>;
+
+function searchAmount(query: string, options: SearchOptions) {
+  const text = query.replace(DIRECTION_MARKS, '').trim();
+  const currency = options.amountCurrency?.toLowerCase();
+  const sign = text.match(/^[-−+]/)?.[0];
+  let digits = sign ? text.slice(1).trim() : text;
+  let foreign = false;
+  if (currency) {
+    const code = digits.match(/^[a-z]{3}|[a-z]{3}$/)?.[0];
+    foreign = !!code && code !== currency && ledgerMoneySpec(code) !== null;
+    const codes = foreign && code ? [code] : currency === 'aed' ? ['aed', 'د.إ', 'دإ', 'dhs']
+      : currency === 'sar' ? ['sar', 'ر.س', 'ريال'] : [currency];
+    for (const code of codes) {
+      if (digits.startsWith(code)) { digits = digits.slice(code.length).trim(); break; }
+      if (digits.endsWith(code)) { digits = digits.slice(0, -code.length).trim(); break; }
+    }
+  }
+  const direction = sign ?? digits.match(/^[-−+]/)?.[0];
+  if (!sign && direction) digits = digits.slice(1).trim();
+  const numeric = numericAmountQuery(digits, options.decimalMark);
+  if (!numeric) {
+    // A malformed signed or currency amount is not a collection of text
+    // tokens. In particular, "--45" must not find unrelated account digits.
+    return text !== digits && /^[\d٠-٩۰-۹.,٫٬\s'’+−-]+$/.test(digits)
+      ? { explicit: true, matches: () => false } : null;
+  }
+  if (foreign) return { explicit: true, matches: () => false };
+  const exponent = options.amountExponent ?? 2;
+  const scale = 10 ** exponent;
+  const whole = Number(numeric.split('.')[0]);
+  return {
+    explicit: text !== digits,
+    // Reject other whole amounts without formatting and splitting every row.
+    matches: (row: Transaction) => (!direction || (direction === '+') === (row.type === 'income')) &&
+      Math.trunc(row.amountFils / scale) === whole && amountMatches(row.amountFils, numeric, exponent),
+  };
+}
+
+// A literal "Shop 12" can still match "Shop 120". For terms found in
+// different places, don't satisfy "card 0" with an unrelated suffix 4101.
+function containsDigits(text: string, term: string): boolean {
+  for (let i = text.indexOf(term); i !== -1; i = text.indexOf(term, i + term.length)) {
+    if (!/\d/.test(text.charAt(i - 1)) && !/\d/.test(text.charAt(i + term.length))) return true;
+  }
+  return false;
+}
+
+function createSearchMatcher(search: (item: SearchItem) => string, options: SearchOptions): ((item: SearchItem) => boolean) | null {
+  const query = options.query.trim().toLowerCase();
+  if (!query) return null;
+  const dateQuery = transactionDateQuery(query, options.todayISO);
+  if (dateQuery) return item => dateQuery(item.row.date) || item.merchantKey.includes(query);
+  const amount = searchAmount(query, options);
+  if (amount?.explicit) return item => amount.matches(item.row);
+  const folded = foldSearch(query);
+  // Never split a decimal into two unrelated text terms. A bare number can
+  // still name a merchant or the visible last digits of an account.
+  const terms = amount ? [folded] : folded.split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+  const transfer = terms.some(term => TRANSFER_WORDS.has(term));
+  const numbers = terms.length > 1 ? terms.filter(term => /^\d+$/.test(term)) : [];
+  return item => {
+    if (item.merchantKey.includes(query) || amount?.matches(item.row)) return true;
+    const listed = transfer && options.searchTransferIds?.has(item.row.id);
+    if (listed && terms.length === 1) return true;
+    const text = search(item);
+    if (text.includes(query)) return true;
+    if (!terms.length || (terms.length === 1 && terms[0] === query)) return false;
+    return terms.every(term => (listed && TRANSFER_WORDS.has(term)) || text.includes(term)) &&
+      numbers.every(term => containsDigits(text, term));
+  };
+}
+
+/** Calendar owns its date window and eight-row limit. Only index rows it
+ * actually visits, reusing their labels when the query changes. */
+export function createPreviewSearch(language: string, accounts: readonly Account[], catalog: readonly CustomCategory[]) {
+  const search = createSearchText(language, transactionSearchAccounts(accounts), catalog);
+  const items = new WeakMap<Transaction, SearchItem>();
+  return (options: SearchOptions) => {
+    const matches = createSearchMatcher(search, options);
+    if (!matches) return null;
+    return (row: Transaction) => {
+      let item = items.get(row);
+      if (!item) {
+        item = { row, merchantKey: row.title.toLowerCase().trim() };
+        items.set(row, item);
+      }
+      return matches(item);
+    };
+  };
+}
+
 /** Single filter/group/sum pass. Exact cents, split portions, hidden-account
  * and transfer exclusion rules stay identical to the canonical ledger. */
 export function projectTransactionFilter(index: ReturnType<typeof createTransactionFilterIndex>, filters: TransactionFilters,
   options: TransactionFilterOptions): TransactionFilterProjection {
   const cached = index.cached(filters, options);
   if (cached) return cached;
-  const query = options.query.trim().toLowerCase(); const merchant = options.merchant?.trim().toLowerCase();
-  const numeric = numericAmountQuery(query);
+  const merchant = options.merchant?.trim().toLowerCase();
+  const matches = createSearchMatcher(index.search, options);
   const sources = filters.sources && filters.sources.size > 0 ? filters.sources : null;
   const maxFils = filters.maxFils ?? null;
   const kind = filters.kind ?? null;
+  // Review counts every unchecked row, including a transfer. Keep those
+  // rows reachable without changing the ledger's contribution rules.
+  const separateTransfers = kind !== 'transfers' && !options.bestEffortOnly;
   const last = shiftMonthKey(options.currentKey, -1); const three = shiftMonthKey(options.currentKey, -2);
   let dateFrom: string | null = null; let dateTo: string | null = null;
   let monthFrom: string | null = null; let monthTo: string | null = null;
@@ -224,7 +377,8 @@ export function projectTransactionFilter(index: ReturnType<typeof createTransact
   const countedLegs = new Set<string>(); const countedReviewLegs = new Set<string>();
   const ordered = index.ordered(filters.sort);
   const ascending = filters.sort === 'oldest';
-  const canStopAtDateBoundary = ascending || (filters.sort === 'newest' && index.newestDateOrdered);
+  const canStopAtDateBoundary = ascending ? index.oldestMonthsOrdered
+    : filters.sort === 'newest' && index.newestDateOrdered;
   for (const item of ordered) {
     const { row, month } = item;
     // Date filtering is normally the narrowest filter on a large ledger. The
@@ -255,7 +409,7 @@ export function projectTransactionFilter(index: ReturnType<typeof createTransact
     if (kind === 'transfers' && !options.transferIds?.has(row.id)) continue;
     if (kind === 'review' && !options.reviewIds?.has(row.id)) continue;
     if (sources && !sources.has(transactionSource(row))) continue;
-    if (query && !index.search(item).includes(query) && !(numeric !== null && amountMatches(row.amountFils, numeric, options.amountExponent))) continue;
+    if (matches && !matches(item)) continue;
     if (options.corroborating.has(row.id)) continue;
     const counts = countsInTotals(row, options.live, options.internal);
     const part = !counts ? 0 : filters.categories.size > 0 ? amountInCategories(row, filters.categories) : row.amountFils;
@@ -264,15 +418,15 @@ export function projectTransactionFilter(index: ReturnType<typeof createTransact
     // Every transfer waiting for an answer in view is counted once (a pair once), the same rule as
     // Home's Needs you, whether it moves to Transfers below or stays in this list.
     const partner = options.separatedPartnerIds?.get(row.id);
-    if (kind !== 'transfers' && options.reviewTransferIds?.has(row.id)) {
+    if (separateTransfers && options.reviewTransferIds?.has(row.id)) {
       if (partner === undefined || !countedReviewLegs.has(partner)) separatedTransfers.reviewCount++;
       if (partner !== undefined) countedReviewLegs.add(row.id);
     }
-    // The Transfers chip is the one place confirmed transfers are listed here.
+    // Browsing normally leaves transfer records to their dedicated screen.
     // A row on a hidden (archived) account stays in this list and in the
     // hidden count below, as it does everywhere else; only rows that belong to
     // a live account or already count in totals move to Transfers.
-    if (kind !== 'transfers' && options.separateTransferIds?.has(row.id) && (counts || options.live.has(row.accountId))) {
+    if (separateTransfers && options.separateTransferIds?.has(row.id) && (counts || options.live.has(row.accountId))) {
       if (partner === undefined || !countedLegs.has(partner)) separatedTransfers.count++;
       if (partner !== undefined) countedLegs.add(row.id);
       if (row.type === 'income') separatedTransfers.incomeFils += part;

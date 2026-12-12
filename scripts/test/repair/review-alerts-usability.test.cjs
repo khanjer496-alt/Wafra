@@ -399,3 +399,75 @@ for (const language of ['en', 'ar']) {
     assert.ok(text(byId(tree, 'review-step-card')).includes('999.00'));
   });
 }
+
+for (const language of ['en', 'ar']) {
+  test(language + ': a unique account appears as an editable fact and never asks twice', () => {
+    const card = { kind: 'card', last4: '4821' };
+    const h = detailHarness(pending('purchase', { amount: field(money()), instrument: field(card) }), language);
+    h.state.accounts = [{ ...card, id: 'primary', name: 'Everyday', color: '#123456' }];
+    const tree = h.render();
+    const matched = byId(tree, 'review-matched-account');
+    assert.match(text(matched), /Everyday/);
+    assert.match(matched.props.accessibilityLabel, /4821/);
+    assert.equal(byId(tree, 'account-picker-trigger'), undefined);
+    matched.props.onPress();
+    assert.ok(walk(h.render()).some(node => node.props?.accessibilityRole === 'radio' &&
+      node.props.accessibilityState?.checked && node.props.accessibilityLabel?.includes('Everyday')));
+  });
+  test(language + ': choosing an instrument resolves its own account and discards a stale choice', () => {
+    const alternatives = ['4821','9911','6000'].map(last4 => ({ kind: 'card', last4 }));
+    const h = detailHarness(pending('purchase', { amount: field(money()),
+      instrument: { value: null, evidence: 'ambiguous', alternatives } }), language);
+    h.state.accounts = alternatives.map((card, i) => ({ ...card, id: 'a'+i, name: ['Everyday','Joint','Old'][i],
+      color: '#123456', archived: i === 2 }));
+    const choose = suffix => walk(h.render()).find(node => node.props?.accessibilityRole === 'radio' &&
+      node.props.accessibilityLabel?.endsWith('•' + suffix)).props.onPress();
+    choose('4821');
+    assert.match(text(byId(h.render(), 'account-picker-trigger')), /Everyday/);
+    choose('9911');
+    assert.match(text(byId(h.render(), 'account-picker-trigger')), /Joint/);
+    choose('6000');
+    const last = h.render();
+    assert.equal(byId(last, 'account-picker-trigger'), undefined);
+    assert.ok(text(last).includes(h.deps['@/lib/i18n'].t('reviewAlertCreateAccount')));
+  });
+}
+
+for (const language of ['en', 'ar']) {
+  test(language + ': Possible shows the account, groups only its alerts and asks when two cards fit', async () => {
+    const make = (id, last4) => ({
+      ...pending('purchase', { amount: field(money()), instrument: field({ kind: 'card', last4 }) }),
+      id, possible: { v: 1, sender: null, text: 'Card ****' + last4 + ' charged AED 123.45.' },
+    });
+    const items = [make('first','4821'), make('second','4821'), make('third','2202')];
+    const accounts = [{ id: 'a', kind: 'card', name: 'Everyday', last4: '4821' },
+      { id: 'b', kind: 'card', name: 'Joint', last4: '2202' }];
+    const h = createWorkflowHarness({ language, state: { accounts, reviewTray: { pending: items } } });
+    const answer = { money: money(), direction: 'debit', merchant: null };
+    const writes = [];
+    h.deps['@/lib/store'].useStore().confirmPossibleReview = async (id, value) => {
+      writes.push([id, value.expectedAccountId]);
+      return 'added';
+    };
+    h.deps['@/components/possible-transaction-card'] = {
+      PossibleTransactionCard: () => null, usePossibleReading: () => null, usePossibleSelection: () => [{}, () => {}, true],
+      possibleConfirmation: () => answer, useProvenPossibleBatch: () => ({
+        items, confirmations: new Map(items.map(item => [item.id, answer])), from: 'Sample',
+      }),
+    };
+    const first = h.renderScreen('review-alerts');
+    assert.match(text(byId(first, 'possible-matched-account')), /Everyday/);
+    byId(first, 'possible-add-all').props.onPress();
+    await flush();
+    assert.deepEqual(writes, [['first','a'], ['second','a']]);
+    h.state.accounts = [...accounts, { ...accounts[0], id: 'c', name: 'Travel' }];
+    const second = h.renderScreen('review-alerts');
+    assert.equal(byId(second, 'possible-matched-account'), undefined);
+    assert.equal(byId(second, 'possible-add-all'), undefined);
+    const choose = byId(second, 'possible-add');
+    assert.ok(text(choose).includes(h.deps['@/lib/i18n'].t('possibleTxChooseAccount')));
+    choose.props.onPress();
+    assert.ok(h.events.some(event => event[0] === 'route' && event[1].params.reviewId === 'first'));
+    assert.equal(writes.length, 2);
+  });
+}

@@ -7,6 +7,7 @@ import type { UniversalMoney, UniversalInstrument } from '@/lib/universal-types'
 import { categorySupportsType } from '@/lib/categories';
 import { ledgerMoneySpec, migrateLegacyLedgerMoney, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { toISODate, transactionTime } from '@/lib/format';
+import { accountMatchesInstrument, matchReviewAccount } from '@/lib/review-account';
 import { isApplePayWalletRow } from '@/lib/dedupe';
 import {
   isUniversalReviewAlert,
@@ -19,7 +20,7 @@ import {
   type ReviewEntry,
   type ReviewTemplateRule,
 } from '@/lib/alert-review-tray';
-import type { Account, AppState, CategoryId, Transaction, TransactionType } from '@/lib/types';
+import type { AppState, CategoryId, Transaction, TransactionType } from '@/lib/types';
 
 export interface PromoteReviewAlertInput {
   reviewId: string;
@@ -63,7 +64,7 @@ export type ReviewPromotionFailure = UniversalImportRefusal | 'source-changed'
   | 'possible-duplicate'
   | 'fx-rate-unavailable';
 
-export type ReviewPromotionPlan =
+type ReviewPromotionPlan =
   | {
       outcome: 'added';
       transaction: Transaction;
@@ -105,6 +106,14 @@ const normalizeMerchant = (value: string): string =>
  * rule. A row without an event clock (a manual entry) is compared against
  * a Wallet review by account, amount, expense direction and local date: the
  * user may have typed the purchase before Wallet captured it.
+ *
+ * A Wallet review is also compared with rows on ANOTHER account: any row of
+ * the same amount that has a clock within ten minutes (a bank alert, a typed
+ * entry, a transfer) asks whichever account was chosen, as it does on the
+ * chosen account. That row is why the capture is waiting in Review at all
+ * (the automatic step compares every account), and Wallet names a card, not
+ * an account, so the chosen account proves nothing about which card paid.
+ * Another Wallet row keeps its own strict rule and its own account.
  */
 const possibleApplePayDuplicate = (
   transactions: readonly Transaction[],
@@ -137,12 +146,15 @@ const possibleApplePayDuplicate = (
   return transactions.some((existing) => {
     if (existing.type !== 'expense' || existing.amountFils !== candidate.amountFils) return false;
     const existingWallet = isWalletPurchaseRow(existing);
-    if (existing.accountId !== candidate.accountId && existing.id !== candidate.walletRowId &&
-      !(candidate.anyWalletAccount && !merchants && existingWallet)) return false;
+    const otherAccount = existing.accountId !== candidate.accountId && existing.id !== candidate.walletRowId;
+    // On another account only two pairs are compared: a flagged bank alert
+    // against any Wallet row, and a Wallet review against any non-Wallet row.
+    if (otherAccount && !(candidate.anyWalletAccount && !merchants && existingWallet) &&
+      !(merchants && !existingWallet)) return false;
     const timestamp = transactionTime(existing)?.getTime();
     if (timestamp === undefined || !Number.isFinite(timestamp)) {
-      // Prompt-only: a clockless non-Wallet row on the same local day.
-      return !!walletDays && !existingWallet && walletDays.has(existing.date);
+      // Prompt-only: a clockless non-Wallet row on the same account and local day.
+      return !otherAccount && !!walletDays && !existingWallet && walletDays.has(existing.date);
     }
     const distance = Math.abs(timestamp - candidate.observedAt);
     if (existing.id === candidate.walletRowId) return distance <= APPLE_PAY_BANK_OVERLAP_MS;
@@ -161,17 +173,6 @@ const validDate = (value: string): boolean => {
 // Selecting own-account movement confirms this row only. A coincident amount
 // and clock cannot authorize rewriting another transaction; reconciliation
 // needs independent bank evidence or a separate explicit user choice.
-
-const accountMatchesInstrument = (
-  account: Account,
-  instrument: { kind: 'card' | 'account' | 'wallet'; last4: string | null } | null,
-): boolean => {
-  if (!instrument) return true;
-  if (instrument.last4 && account.last4 && instrument.last4 !== account.last4) return false;
-  if (instrument.kind === 'card') return account.kind === 'card';
-  if (instrument.kind === 'account') return account.kind === 'bank';
-  return instrument.kind === 'wallet' && account.kind !== 'card';
-};
 
 const sameCorrection = (
   rule: ReviewTemplateRule,
@@ -222,7 +223,11 @@ export const reviewTemplateRuleFor = (
   if (!rule || rule.market !== item.market || rule.institution !== item.institution ||
     rule.direction !== item.direction || rule.family !== item.family ||
     rule.type !== (item.direction === 'credit' ? 'income' : 'expense') ||
-    !state.accounts.some((account) => account.id === rule.accountId) ||
+    !state.accounts.some((account) => account.id === rule.accountId && !account.archived &&
+      accountMatchesInstrument(account, item.instrument)) ||
+    // Template keys deliberately erase digits. A previous card cannot
+    // override the card named by this alert, even on the same template.
+    (item.instrument?.last4 && matchReviewAccount(state.accounts, item)?.id !== rule.accountId) ||
     !categorySupportsType(rule.category, rule.type)) {
     return null;
   }
@@ -451,7 +456,7 @@ export const planReviewPromotion = (
  * `walletBound` marker. The row's clock, date, title, account, category and
  * amount are untouched.
  */
-export interface WalletDuplicateBinding {
+interface WalletDuplicateBinding {
   id: string;
   smsKey: string;
   viaPush: false;

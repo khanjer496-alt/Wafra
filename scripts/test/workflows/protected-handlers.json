@@ -4,7 +4,8 @@
     {
       "file": "src/app/settings.tsx",
       "name": "toggleAppLock",
-      "sha256": "b288f08d17b3021cdaebed59c5c706c8354fb0607d0d9bceef4e8c11e29a7a21"
+      "sha256": "c4f01530c1e22e4d145fa56f3c5acc6e3759c395fdd97d2e9e824c3bda0b5a73",
+      "reviewedChange": "2026-11-09 QA-009: await native-backed App Lock changes and display the localized privacy-preference failure on enable/disable rejection, preserving authentication, passcode fallback, cancellation and web guards. This exact AST hash matches independently reviewed heads 9b8d47bd, b5e635f9 and bf9c6344; evidence: Shared/launch-review/reviewer-qa008-009-privacy.md. The single-record refresh is covered by seven actual-handler cases in repair/app-lock-preference-handler.test.cjs; no action source changed. 2026-11-26 iPhone lock wording: on iOS (Platform.OS === 'ios') both no-lock alerts use the iPhone-only keys noScreenLockIos and noScreenLockBodyIos, which name Face ID, Touch ID and the passcode; Android keeps noScreenLock and noScreenLockBody word for word. Copy-key selection only: the web guard, the enrolled-level lookup and its passcode fallback, the authentication options, the outcome reading and the save/failure handling are unchanged. Covered by repair/app-lock-preference-handler.test.cjs (iOS and Android cases for both alerts) and repair/ios-store-neutral-copy.test.cjs. 2026-11-27 #267 (O3): turning App Lock off now runs the same owner authentication as turning it on (same enrolled-level lookup and passcode fallback, APP_LOCK_AUTH_OPTIONS, unlockOutcome), prompted with the new confirmDisableAppLock key, and saves false only when the outcome is unlocked; a failed or cancelled prompt saves nothing, so the lock stays on, and a phone with no screen lock gets the same no-lock alert. The web guard keeps clearing the preference without a prompt on disable and keeps refusing enable. Around the prompt Settings raises appLockOwnerPrompt (begin/end, cleared in finally) so the gate's re-lock listener ignores the passcode sheet's 'inactive' state while still counting 'background', and a successful prompt calls appLockOwnerPrompt.confirmed() to drop a pending absence; that handle cannot unlock the app and Settings still never imports appLockSession. Covered by the disable and prompt-flag cases in repair/app-lock-preference-handler.test.cjs and app-lock.test.js."
     },
     {
       "file": "src/app/settings.tsx",
@@ -15,8 +16,8 @@
     {
       "file": "src/app/settings.tsx",
       "name": "toggleSms",
-      "sha256": "fba6c834c40ede8216b3d32a4532eb04b07e6974acd3d3f078b45f3b1e673c09",
-      "reviewedChange": "2026-09-17: Android SMS is now an independently persisted capture source. Turning it off no longer disables bank-app notifications; turning it on records the SMS source before clearing the global opt-out. OS permission revocation guidance remains unchanged."
+      "sha256": "0473a96f90a55bd6a1958db25be49a0b5d856e285f25f37feaf53acdeb02e647",
+      "reviewedChange": "2026-09-17: Android SMS is now an independently persisted capture source. Turning it off no longer disables bank-app notifications; turning it on records the SMS source before clearing the global opt-out. OS permission revocation guidance remains unchanged. 2026-11-09 QA-007: SMS enable uses shared consent; withdrawal uses ungated Settings. Reviewer and Security Reviewer cleared this exact action at HEAD 0d2a0313 plus the scoped tree; evidence: Shared/launch-review/reviewer-qa007-android-disclosure.md and wafra-qa007-security-review.md (Recheck sections)."
     },
     {
       "file": "src/app/settings.tsx",
@@ -53,19 +54,20 @@
     {
       "file": "src/app/settings-data.tsx",
       "name": "backupJson",
-      "sha256": "ab2e8b79075fb0276fdc7127f45729c0f774a7df9754ff3dbdb78d6b48ad9bd3",
-      "reviewedChange": "2026-11-07: Uses the current hydrated authoritative snapshot and a state-generation cancellation check through file sharing. The export/erase lifecycle passed 60 behavioral checks and 55 independent race/ownership checks; CSV columns and backup contents remain unchanged."
+      "sha256": "e138486e583b4e24bf9188f69964b36488019b951f850f038d441f9d10a6f83a",
+      "reviewedChange": "2026-12-11. Reviewed local export with the lock, hydration and generation checks. The unencrypted file must fit the restore byte limit. Sharing checks cancellation again."
     },
     {
       "file": "src/app/settings-data.tsx",
       "name": "restoreFromFile",
-      "sha256": "92597acdfa285c2696cf41e763751a2834e0dfe4f5a41bf6249d21a06b45eae1",
-      "reviewedChange": "2026-09-30: Reviewed browser backup fix reads the selected local File, retains explicit replacement confirmation and backup validation, and displays read/validation errors inline on web. Native file ownership and cleanup remain unchanged. Source tests and fresh light/dark download-restore-reload regressions verify success and invalid-file preservation."
+      "sha256": "13658cf1e7668342c7292741cb22746802382d8535fc9dae6eacdf7f56f2d705",
+      "reviewedChange": "2026-12-11. Reviewed single picker ownership and byte limits. The shared preview authenticates encrypted files, validates the ledger, checks local changes and requires a separate replacement action."
     },
     {
       "file": "src/app/settings-data.tsx",
       "name": "eraseAllData",
-      "sha256": "e38709acfd8da916cdc00f40fba6d7ca77b7b4a2bc6cf637e177df34dd11eba1"
+      "sha256": "af945acc9fa344486415813a124074ca6a001b4411c8425ed72600e3cf533b35",
+      "reviewedChange": "2026-11-13 #234: Erase all data now names its failing capture-cleanup step in the closed-vocabulary storage diagnostic. The iOS createIosHistoryPostEraseCleanup call adds onStepFailure, which records destroy:capture, destroy:history, destroy:message-setup or destroy:background; the Android SMS and notification cleanup records destroy:sms or destroy:notifications. Each then rethrows the same error. The steps, their order, the rethrown errors, the Alerts and the ClearAllError handling are unchanged. Reason: the simulator Erase ends in erased-cleanup with only 'destroy failed: Error (ERR_UNEXPECTED)' (Builder runs 43386874313 and 43390295865). Covered by repair/erase-step-diagnostics.test.cjs. Review: PR #234, Reviewer and Security Reviewer."
     },
     {
       "file": "src/app/settings-data.tsx",
@@ -76,8 +78,8 @@
     {
       "file": "src/app/import-sms.tsx",
       "name": "runScan",
-      "sha256": "d54ea742a5e23b18f943206acfb2ba1b27c3aa0b25fe343541b309dd46920cbf",
-      "reviewedChange": "2026-09-24: bank Messages that nearly match an already-recorded Apple Pay (Wallet) purchase are withheld by the planner and staged as source-bound possible-duplicate Review items (stageWalletNearMatches) before the scan commits, the history session is discarded, or the source is acknowledged; a full Review lane posts them instead of dropping them. Covered by repair/wallet-near-match*.test.cjs. 2026-09-25 (redesign W5): only the scan's progress callback changed. It forwards scanInbox's optional third argument (promotions counted, oldest page date, up to three just-parsed display facts; no message text) to a throttled screen reporter that also asks the native read-only inbox count; what is scanned, planned, staged, imported or committed is unchanged. Covered by repair/import-scan-progress.test.cjs. 2026-10-12: retiring canceled paste state before scanning preserves the existing permission, scan, durable Review, Wallet-near and commit flow. Independently reviewed exact action body; private-format paste/capture lifecycle tests cover source retirement."
+      "sha256": "d940ea219002b6bbbb0446ac143c06140d8aca504a232ff83eb197684b322711",
+      "reviewedChange": "2026-09-24: bank Messages that nearly match an already-recorded Apple Pay (Wallet) purchase are withheld by the planner and staged as source-bound possible-duplicate Review items (stageWalletNearMatches) before the scan commits, the history session is discarded, or the source is acknowledged; a full Review lane posts them instead of dropping them. Covered by repair/wallet-near-match*.test.cjs. 2026-09-25 (redesign W5): only the scan's progress callback changed. It forwards scanInbox's optional third argument (promotions counted, oldest page date, up to three just-parsed display facts; no message text) to a throttled screen reporter that also asks the native read-only inbox count; what is scanned, planned, staged, imported or committed is unchanged. Covered by repair/import-scan-progress.test.cjs. 2026-10-12: retiring canceled paste state before scanning preserves the existing permission, scan, durable Review, Wallet-near and commit flow. Independently reviewed exact action body; private-format paste/capture lifecycle tests cover source retirement. 2026-11-12 (PR181 strict retention): the scan never commits or advances past a source whose exact-money review was not durably kept, and stops if the ledger is replaced mid-scan. assertSameLedger (generation/mounted/hydrated) runs after the permission grant and around scanInbox; scanInbox receives the tray's known review claims; staging uses 'hold-source' admission and settleReviewStage; assertReviewRetention throws ReviewImportHold('review-capacity') on unsettled, deferred or unclaimed review sources before staging near-matches, before every commit (commitRetained) and on the pending confirm path; showReviewRetentionHold handles the hold. Permission order, read and money handling unchanged. Security Reviewer OK, 0 findings: 3dcf8009 (body e0a3162d) superseded by 2a4fb430 (body e00f4ef4). Covered by repair/manual-review-retention.test.cjs and repair/review-admission-callers.test.cjs. 2026-11-13 (Android RC 396 F1): assertReviewRetention's unresolved filter uses reviewReceiptReleasesPage instead of reviewReceiptSettled, so a source the tray REFUSED (it can never be admitted) no longer holds the whole scan; missing, deferred and unclaimed sources still throw ReviewImportHold('review-capacity'). Nothing else in the body changed (this body, d940ea21)."
     },
     {
       "file": "src/app/import-sms.tsx",
@@ -114,13 +116,14 @@
     {
       "file": "src/app/import-sms.tsx",
       "name": "applyPlan",
-      "sha256": "3bc731d9034e3211e543f3b25a854aa9f334b1f690c9a207a3d141424ac763e3",
-      "reviewedChange": "2026-09-24: bank Messages that nearly match an already-recorded Apple Pay (Wallet) purchase are withheld by the planner and staged as source-bound possible-duplicate Review items (stageWalletNearMatches) before the scan commits, the history session is discarded, or the source is acknowledged; a full Review lane posts them instead of dropping them. Covered by repair/wallet-near-match*.test.cjs."
+      "sha256": "ec0d1ac7514cb221b0a02e4f0b855aacf19994f19a0f4893024101f539970873",
+      "reviewedChange": "2026-09-24: bank Messages that nearly match an already-recorded Apple Pay (Wallet) purchase are withheld by the planner and staged as source-bound possible-duplicate Review items (stageWalletNearMatches) before the scan commits, the history session is discarded, or the source is acknowledged; a full Review lane posts them instead of dropping them. Covered by repair/wallet-near-match*.test.cjs. 2026-11-12 (PR181 strict retention): the inbox apply re-asserts pendingInboxResult.assertReviewRetention() before and after near-match staging; near-match staging uses 'hold-source' (a deferral becomes a same-batch fallback posting, never a loss); every catch shows ReviewImportHold first and returns before import, commit or acknowledgement; parserRereadComplete only for non-History imports; the History discard awaits requireHistoryRetentionBarrier before discardHistorySession. Security Reviewer OK, 0 findings: ed43eb0b. Covered by repair/manual-review-retention.test.cjs and repair/review-admission-callers.test.cjs. 2026-11-29 (1.0.2 usage counts, a3d9402b): inside the History branch only, the import and the Review staging go through countingCaptureLedger(iosHistoryUsagePath), which forwards every call unchanged and only records anonymous counts; the inbox path still stages through the plain stageReviewAlerts. Order, holds and retention are unchanged. Covered by usage-counts.test.js."
     },
     {
       "file": "src/app/import-sms.tsx",
       "name": "retrySecureSave",
-      "sha256": "a4f4b761384902cfa67df41c2b13db50a2e7a361ba1e61220cb9023d4a144bf7"
+      "sha256": "9d237631d0592cd1792d7258f839b7aac0e42ec27739e608644a44f68670db24",
+      "reviewedChange": "2026-11-12 (PR181 strict retention): the History discard awaits requireHistoryRetentionBarrier before discardHistorySession, and the scan-commit catch shows ReviewImportHold first and returns before acknowledgement. Security Reviewer OK, 0 findings: ed43eb0b."
     },
     {
       "file": "src/app/ios-setup.tsx",
@@ -131,13 +134,14 @@
     {
       "file": "src/app/ios-setup.tsx",
       "name": "runOperation",
-      "sha256": "66a54de7ae78f00c512bb732cee20071d91102f3a71025a4996f3281f338b06f"
+      "sha256": "9613f00e1d57917c212f8334bdf49b839b58912d133cd0bf9f87c388c677db5a",
+      "reviewedChange": "2026-12-11. Reviewed serialization, setup refresh invalidation and disarming a stale return check when a new action starts."
     },
     {
       "file": "src/app/ios-setup.tsx",
       "name": "installFutureShortcut",
-      "sha256": "abd220449b7a645b502bb8e1d7adc5d44eab704cda1dc826cea1096749dd7c82",
-      "reviewedChange": "2026-10-15: A new install also clears the not-found state (Shortcuts NSCocoaErrorDomain 4: missing or duplicated shortcut name), so the recovery screen cannot outlive a fresh attempt. Nothing else changed. Covered by ios-setup-ux.test.js. 2026-09-24: A bundled v3 install records a source-scoped install attempt with its start time (so setup only accepts proof recorded after it) and keeps the confirmed automation, so Home does not flip until a new check succeeds. It also arms a one-time setup check for the next return from Shortcuts. Legacy iCloud install path unchanged. Covered by onboarding-extreme-setup.test.cjs (reinstall, auto-check, v2 upgrade). 2026-09-24 (review F5): the legacy (v2) path writes the global in-progress status only when the viewed source is the recorded source, the same guard as openAutomation, so installing the SMS Shortcut while viewing it cannot rewrite a recorded notification setup. Covered by onboarding-extreme-setup.test.cjs (installing the SMS Shortcut while viewing it)."
+      "sha256": "5e989dfa4460357a7b9806c645ff618ffee85b883f67f6d4a583442ce86dc114",
+      "reviewedChange": "2026-12-11. Reviewed per-attempt Message setup proof. A failed handoff cannot trigger a check. A file dismissal alone does not verify capture."
     },
     {
       "file": "src/app/ios-setup.tsx",
@@ -148,8 +152,8 @@
     {
       "file": "src/app/ios-setup.tsx",
       "name": "openAutomation",
-      "sha256": "d16d16e7926741e72dc4aec090450fc6520f47d9a1fa43b4146dda03ef8381d4",
-      "reviewedChange": "2026-10-15 (commit 469ffb06): after Shortcuts opens without an automation-open failure, the guide moves to its first screen; a failed open keeps the manual-navigation recovery visible. Status write guard and open order unchanged. 2026-09-24: Only writes the in-progress status when the viewed source is the recorded source, so viewing SMS setup cannot rewrite another source's status. Open order unchanged. Covered by ios-setup-ux.test.js."
+      "sha256": "1ad632195f6fa9c03cdb0832bde81ca3235af00c8b12ca39f8bca22b407fa94b",
+      "reviewedChange": "2026-12-04: after Shortcuts opens without an automation-open failure, the guide also shows every remaining step and the confirmation on one card (setAllStepsVisible(true)), so the return from Shortcuts no longer needs three Next taps; a failed open is unchanged. Independent read-only review 2026-12-04. Previously: 2026-10-15 (commit 469ffb06): after Shortcuts opens without an automation-open failure, the guide moves to its first screen; a failed open keeps the manual-navigation recovery visible. Status write guard and open order unchanged. 2026-09-24: Only writes the in-progress status when the viewed source is the recorded source, so viewing SMS setup cannot rewrite another source's status. Open order unchanged. Covered by ios-setup-ux.test.js."
     },
     {
       "file": "src/app/ios-setup.tsx",
@@ -195,8 +199,8 @@
     {
       "file": "src/hooks/use-pro-checkout.ts",
       "name": "buySelectedPlan",
-      "sha256": "22bb868b4940d33a966d24b6b98093c9f6d11690226791cb4e91d967deaa4f44",
-      "reviewedChange": "2026-09-19: Wafra's own Pro screen owns checkout again. The protected native action validates legal readiness and storefront availability, refuses without a live store-supplied price, and reports the store's answer literally: a cancellation is silent, a deferred approval and a transaction the pro entitlement has not confirmed each say so instead of granting Pro. A synchronous latch closes on the first tap so a second tap in the same frame cannot start an overlapping checkout, and it is released in a finally so a throwing store call cannot strand the screen. 2026-09-26 design language E: moved verbatim (identical AST fingerprint) from src/app/pro.tsx into src/hooks/use-pro-checkout.ts, which the Pro screen and the in-context Pro sheet over Settings both use, so the sheet charges through this exact path rather than a second copy. Offers, latch, legal/storefront guards and the literal reading of the store's answer are unchanged; covered by repair/pro-sheet.test.cjs and the contracts suite."
+      "sha256": "6221df800a323e15b03ea1304c05f871925a21f7c4522bb0ae1d549af4412777",
+      "reviewedChange": "2026-09-19: Wafra's own Pro screen owns checkout again. The protected native action validates legal readiness and storefront availability, refuses without a live store-supplied price, and reports the store's answer literally: a cancellation is silent, a deferred approval and a transaction the pro entitlement has not confirmed each say so instead of granting Pro. A synchronous latch closes on the first tap so a second tap in the same frame cannot start an overlapping checkout, and it is released in a finally so a throwing store call cannot strand the screen. 2026-09-26 design language E: moved verbatim (identical AST fingerprint) from src/app/pro.tsx into src/hooks/use-pro-checkout.ts, which the Pro screen and the in-context Pro sheet over Settings both use, so the sheet charges through this exact path rather than a second copy. Offers, latch, legal/storefront guards and the literal reading of the store's answer are unchanged; covered by repair/pro-sheet.test.cjs and the contracts suite. 2026-11-13 iOS purchase fix: a `cancelled` answer is no longer silent. It sets a neutral, title-less notice (tone 'neutral', purchaseNotCompleted: \"Purchase not completed. You can try again, or restore a previous purchase.\") that the surfaces draw as one calm line under the buy button, with no alert role or error styling; every other outcome branch, the guards and the latch are unchanged. Reason: SuperwallKit answers `cancelled` with no reason, also when it declines to start a purchase, so a silent cancel hid a purchase that never started. Covered by repair/pro-sheet.test.cjs. 2026-11-26 App Store Review Guideline 2.3.10: on iOS (billingStore() === 'appStore') the purchase-unavailable notice body uses the iPhone-only key playOnlyBodyIos, which names only the App Store; Android and the web keep playOnlyBody word for word. Copy-key selection only: every guard, the latch, the store calls and the outcome branches are unchanged. Covered by repair/pro-sheet.test.cjs and repair/ios-store-neutral-copy.test.cjs. `store` joins the useCallback dependencies."
     },
     {
       "file": "src/hooks/use-pro-checkout.ts",
@@ -207,8 +211,8 @@
     {
       "file": "src/hooks/use-pro-checkout.ts",
       "name": "manage",
-      "sha256": "37b175f86b616dcfdc73de2c6f141c7e0def8b596a31b4b72dd2186fd72a1176",
-      "reviewedChange": "2026-09-19: Subscription management remains an explicit external-link action with the same failure disclosure and loading boundary; it now shares the single-flight latch so it cannot run beside a purchase or restore. 2026-09-26 design language E: moved verbatim (identical AST fingerprint) from src/app/pro.tsx into src/hooks/use-pro-checkout.ts, which the Pro screen and the in-context Pro sheet over Settings both use, so the sheet charges through this exact path rather than a second copy. Offers, latch, legal/storefront guards and the literal reading of the store's answer are unchanged; covered by repair/pro-sheet.test.cjs and the contracts suite."
+      "sha256": "ed62952bdc1f1c0819e365d215fd378409fc166b464c79b82e43d3d1b8a5e55a",
+      "reviewedChange": "2026-09-19: Subscription management remains an explicit external-link action with the same failure disclosure and loading boundary; it now shares the single-flight latch so it cannot run beside a purchase or restore. 2026-09-26 design language E: moved verbatim (identical AST fingerprint) from src/app/pro.tsx into src/hooks/use-pro-checkout.ts, which the Pro screen and the in-context Pro sheet over Settings both use, so the sheet charges through this exact path rather than a second copy. Offers, latch, legal/storefront guards and the literal reading of the store's answer are unchanged; covered by repair/pro-sheet.test.cjs and the contracts suite. 2026-11-26 App Store Review Guideline 2.3.10: on iOS (billingStore() === 'appStore') the manage-subscription failure notice body uses the iPhone-only key manageSubscriptionFailedBodyIos, which names only the App Store; Android and the web keep manageSubscriptionFailedBody word for word. Copy-key selection only: every guard, the latch, the store calls and the outcome branches are unchanged. Covered by repair/pro-sheet.test.cjs and repair/ios-store-neutral-copy.test.cjs."
     },
     {
       "file": "src/hooks/use-pro-checkout.ts",
@@ -269,7 +273,7 @@
     {
       "file": "src/app/add-transaction.tsx",
       "name": "save",
-      "sha256": "5f8b34df5868178f49485653853e132039f08b78a79e5dab83feb7ec9f0fcc86",
+      "sha256": "c595b983a7809abbd3ae3fa6f5d2cbafdb706e7aaba9986697c72202c0062ad7",
       "reviewedChange": "2026-09-10: Save now requires the durable ledger currency for first manual money and preserves exact minor-unit parsing before the transaction write. 2026-09-24: an Apple Pay review refused by the ledger as 'possible-duplicate' (same state generation, same route) opens the explicit already-recorded/keep-in-review choice instead of the generic failure toast; no write occurs on that path and every other refusal keeps the toast. 2026-09-24: the choice now opens for any review refused as 'possible-duplicate' (including a bank alert matching a recorded Apple Pay row) only when the state generation, route and review source binding are unchanged, and records the exact submitted promotion input so the sheet's explicit, confirmed 'Add as a separate purchase' can re-submit it once with a separatePurchase bound to that review's source; a stale refusal keeps the generic failure toast and nothing is written on the refusal path. 2026-09-24 (global FX): a manual entry in a currency other than the ledger's fetches one dated reference rate (Private Mode: an already-known rate only), converts with exact integer arithmetic and writes one row carrying the original amount, rate, effective date and 'reference' source; with no rate nothing is written and an explicit 'no exchange rate' toast is shown. A review refused with 'fx-rate-unavailable' shows that toast instead of the generic failure; nothing is written on that path. 2026-10-05: after each successful write (review promotion, converted entry, plain entry) and before router.back(), save calls dropCoin(), which only starts a decorative native-driver opacity/transform animation for an expense (nothing for income or under Reduce Motion); it neither awaits nor gates the write, the toast or navigation, and no failure path calls it. 2026-11-06: after locally recording an unchanged review, offer a separate consent choice guarded by current state and the ledger generation. Covers local saves before optional sharing."
     },
     {
@@ -285,8 +289,8 @@
     {
       "file": "src/components/onboarding-gate.tsx",
       "name": "connectAndroidNotifications",
-      "sha256": "389251782506987515e975bafd0f94c8d91147bf23e52b0b38af660db193f8cb",
-      "reviewedChange": "2026-09-26 (design language E): when SMS is not also on, choosing bank-app notifications records the alert answer \"notifications\" and saves the capture stage (no alert-delivery question any more), so the history-gap offer and Settings statement row stay true. Permission, persistence and readiness order unchanged. Covered by onboarding-e.test.cjs and onboarding-actions.test.cjs. 2026-09-17: Android bank-app notification setup is now an explicit onboarding source. It persists source choice before opening system Notification access and never claims ready until system access is observed."
+      "sha256": "9a8e0d4711bfaf62a6db04b0376e580f0e135d37ff3ece6fae7ee13ec70cf105",
+      "reviewedChange": "2026-09-26 (design language E): when SMS is not also on, choosing bank-app notifications records the alert answer \"notifications\" and saves the capture stage (no alert-delivery question any more), so the history-gap offer and Settings statement row stay true. Permission, persistence and readiness order unchanged. Covered by onboarding-e.test.cjs and onboarding-actions.test.cjs. 2026-09-17: Android bank-app notification setup is now an explicit onboarding source. It persists source choice before opening system Notification access and never claims ready until system access is observed. 2026-11-09 QA-007: Source and admission writes run only after consent; failure analytics and existing-access navigation remain. Reviewer and Security Reviewer cleared this exact action at HEAD 0d2a0313 plus the scoped tree; evidence: Shared/launch-review/reviewer-qa007-android-disclosure.md and wafra-qa007-security-review.md (Recheck sections)."
     },
     {
       "file": "src/components/onboarding-gate.tsx",
@@ -297,14 +301,14 @@
     {
       "file": "src/components/onboarding-gate.tsx",
       "name": "startScan",
-      "sha256": "3f107af15a83ac77fe42696582f074e997eeb61fe6d32d2eb9cdf866b11c6758",
-      "reviewedChange": "2026-11-06: on live SMS refusal, continue history without a notification permission prompt. Covered by onboarding-actions and android-review-capture. 2026-09-26 (design language E): after the SMS source and history checkpoint are persisted, records the alert answer \"sms\" and saves the capture stage before the existing durable checkpoint. Funnel payloads carry the legacy focus/tracking (null for new users). Permission order unchanged. Covered by onboarding-e.test.cjs and onboarding-actions.test.cjs. 2026-09-18: SMS onboarding still persists the SMS source and history checkpoint, and now explicitly asks for RECEIVE_SMS plus visible notification permission so live purchase alerts work while Wafra is backgrounded. Either refusal keeps READ_SMS catch-up usable and is repaired later through an explicit Enable action."
+      "sha256": "c54f457ad436c581969dbcd0c52b016f12fe34a6c73c3fd63423e73bf97dafdc",
+      "reviewedChange": "2026-11-06: on live SMS refusal, continue history without a notification permission prompt. Covered by onboarding-actions and android-review-capture. 2026-09-26 (design language E): after the SMS source and history checkpoint are persisted, records the alert answer \"sms\" and saves the capture stage before the existing durable checkpoint. Funnel payloads carry the legacy focus/tracking (null for new users). Permission order unchanged. Covered by onboarding-e.test.cjs and onboarding-actions.test.cjs. 2026-09-18: SMS onboarding still persists the SMS source and history checkpoint, and now explicitly asks for RECEIVE_SMS plus visible notification permission so live purchase alerts work while Wafra is backgrounded. Either refusal keeps READ_SMS catch-up usable and is repaired later through an explicit Enable action. 2026-11-09 QA-007: In-app refusal returns before OS-denied state or analytics; actual OS denial remains distinct. Reviewer and Security Reviewer cleared this exact action at HEAD 0d2a0313 plus the scoped tree; evidence: Shared/launch-review/reviewer-qa007-android-disclosure.md and wafra-qa007-security-review.md (Recheck sections)."
     },
     {
       "file": "src/components/onboarding-gate.tsx",
       "name": "beginCapture",
-      "sha256": "e4d5248f2866021b607ffa7e93727ce7c063fe656ed9d4119bc19e014f161077",
-      "reviewedChange": "2026-09-26 (design language E): after the durable opt-in, saves the capture stage (the alert answer is recorded from the source Shortcuts setup saved, once it returns) and marks that this gate launched Shortcuts setup, so when setup finishes onboarding the gate shows the result, pattern and paywall once without a second completion write. Covered by onboarding-extreme-navigation.test.cjs. 2026-09-10: Capture setup keeps serialized native handoff behavior, records source-free funnel state, and still requires explicit manual choice when capture is unavailable."
+      "sha256": "83bd48b5beb7ebdf5d477b9b569d5c266b83f49058c2121609f24b67a987b359",
+      "reviewedChange": "2026-12-11. Reviewed iOS bank-text entry and alternate source selection. Existing opt-in, preview and Android permission flows remain in place."
     },
     {
       "file": "src/components/onboarding-gate.tsx",
@@ -321,8 +325,8 @@
     {
       "file": "src/components/onboarding-gate.tsx",
       "name": "openWafra",
-      "sha256": "e228bba06d031142c021ec33fb9d53df167a05e167d5414dd2dcd80c4e2c9784",
-      "reviewedChange": "2026-09-26 (design language E): the iPhone notification offer moved to the Reminders step, so completion no longer pauses for it; it clears the Shortcuts-setup marker and, when landing on Home, hands the pattern to Home's header (presentation only). Durable completion before navigation unchanged. Covered by onboarding-actions.test.cjs and onboarding-extreme-navigation.test.cjs. 2026-09-19: The completion destination widens from the Pro route alone to the OnboardingExit union, so a ledger whose bank does not text can be sent to /statement-import. Destination is still only ever carried, never chosen here, and completion still waits for persistence. Covered by onboarding-actions.test.cjs and onboarding-extreme-navigation.test.cjs."
+      "sha256": "9e8bcbb8a2f572c5add05a6c5f3dcb333476b883be15598de9ca722d6832964a",
+      "reviewedChange": "2026-12-11. Reviewed durable completion before routing to a live capture in Review. Expired items fall back to Home."
     },
     {
       "file": "src/app/review-alerts.tsx",

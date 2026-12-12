@@ -1,6 +1,6 @@
 import { billsForMonth } from '@/lib/bills';
 import { categoryLabel, getCategory, isCustomCategoryId, isRegisteredCategory } from '@/lib/categories';
-import { cardPaymentRows, duePayments, dueWithStatus } from '@/lib/cards';
+import { duePayments, dueWithStatus } from '@/lib/cards';
 import { summarizeCashOutflow } from '@/lib/cash-flow';
 import { formatAED as formatLedgerMoney, getMonthStartDay, monthEndISO, toISODate } from '@/lib/format';
 import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
@@ -37,6 +37,7 @@ import {
   type Subscription,
 } from '@/lib/subscriptions';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
+import { duplicateTransactionIds } from '@/lib/transfer-activity';
 import type { Account, AppState, Bill, CategoryId, CustomCategory, Transaction } from '@/lib/types';
 
 export type AssistantTool =
@@ -74,7 +75,7 @@ export type AssistantTool =
  * but it never receives authority to calculate a financial figure itself.
  * Every amount still comes from Wafra's local ledger through this executor.
  */
-export interface AssistantFilters {
+interface AssistantFilters {
   accountIds?: string[];
   merchant?: string;
   category?: CategoryId;
@@ -1383,7 +1384,7 @@ function selectedAccountIds(state: AppState, filters: AssistantFilters): Set<str
 }
 
 function evidenceFor(state: AppState, now: Date, label: string, rows: Transaction[], period?: Period): AssistantEvidence {
-  const dates = rows.map((row) => row.date).sort();
+  const dates = period ? [] : rows.map((row) => row.date).sort();
   return {
     label,
     ...(period ? scopeDates(period, state, now) : dates.length ? { from: dates[0], to: dates[dates.length - 1] } : {}),
@@ -1396,8 +1397,13 @@ function evidenceFor(state: AppState, now: Date, label: string, rows: Transactio
 
 function observedCoverage(state: AppState, rows: Transaction[], filters: AssistantFilters, extraNotes: string[] = []): AssistantCoverage {
   const unique = [...new Map(rows.map((row) => [row.id, row])).values()];
+  return coverageForDistinctRows(state, unique, filters, extraNotes);
+}
+
+function coverageForDistinctRows(state: AppState, unique: Transaction[], filters: AssistantFilters, extraNotes: string[] = []): AssistantCoverage {
   const dates = unique.map((row) => row.date).filter(validISODate).sort();
-  const selectedAccounts = new Set(state.accounts.filter((account) => selectedAccountIds(state, filters).has(account.id)).map((account) => account.id));
+  const selected = selectedAccountIds(state, filters);
+  const selectedAccounts = new Set(state.accounts.filter((account) => selected.has(account.id)).map((account) => account.id));
   const unassignedCount = unique.filter((row) => !selectedAccounts.has(row.accountId)).length;
   const status = state.historyImport?.status;
   const importNote = status === 'complete'
@@ -1604,6 +1610,7 @@ function executeAssistantToolResult(
   request: AssistantToolRequest,
   now = new Date(),
   derived?: { detectedSubscriptions?: readonly Subscription[] },
+  cashRows?: Transaction[],
 ): AssistantAnswer {
   const period = 'period' in request ? comparisonPrimaryPeriod(request, now, state) : currentMonthPeriod(now);
   const scope = answerScope(period, now);
@@ -2301,7 +2308,9 @@ function executeAssistantToolResult(
 
     case 'cash-outflow': {
       const { internal } = ledgerScope(state);
-      const summary = summarizeCashOutflow(state, period, { live: selectedAccountIds(state, request), internal });
+      const summary = summarizeCashOutflow(state, period, {
+        live: selectedAccountIds(state, request), internal, contributions: cashRows,
+      });
       return {
         tool: request.tool,
         title: 'Cash out',
@@ -2405,8 +2414,9 @@ export function executeAssistantTool(
       return executeAssistantToolResult(state, clarification('Charge patterns need whole purchases. Ask by merchant or account without category filters.'), now, derived);
     }
   }
+  const cashRows: Transaction[] | undefined = request.tool === 'cash-outflow' ? [] : undefined;
   const answer = measureRuntimeOperation('ask-execute', () =>
-    executeAssistantToolResult(state, request, now, derived));
+    executeAssistantToolResult(state, request, now, derived, cashRows));
   if (request.tool === 'help' || request.tool === 'data-coverage' || request.tool === 'obligation-status' ||
       request.tool === 'credit-card-settlement-summary' || request.tool === 'account-inventory') return answer;
   if (request.tool === 'subscriptions' || request.tool === 'upcoming-payments') return {
@@ -2417,23 +2427,26 @@ export function executeAssistantTool(
   const evidenceStartedAt = Date.now();
   const period = comparisonPrimaryPeriod(request, now, state);
   const evidence = (label: string, rows: Transaction[], value = period) => evidenceFor(state, now, label, rows, value);
+  if (cashRows) {
+    // Cash has already been settled and scoped. Neither the spending ledger
+    // nor another id-based join can reconstruct these funding dates reliably.
+    const coverage = coverageForDistinctRows(state, cashRows, request);
+    const duplicates = cashRows.length ? duplicateTransactionIds(state.transactions) : null;
+    // Detail sheets open by id. A single ambiguous id makes a complete proof
+    // unsafe, even if the other row was outside the selected period.
+    const proof = duplicates && !cashRows.some(row => duplicates.has(row.id)) ? {
+      ...evidenceFor(state, now, 'Cash out', cashRows, period.mode === 'all' ? undefined : period),
+      effectiveDates: Object.fromEntries(cashRows.map(row => [row.id, row.date])),
+      effectiveAccountNames: Object.fromEntries(cashRows.map(row =>
+        [row.id, state.accounts.find(account => account.id === row.accountId)?.name ?? 'Unassigned'])),
+    } : null;
+    recordRuntimeOperation('ask-evidence', Date.now() - evidenceStartedAt);
+    return { ...answer, coverage, ...(proof ? { evidence: [proof] } : {}) };
+  }
   const spending = filterRows(spendingRows(state, period), request);
   const income = filterRows(incomeRows(state, period), request);
   let groups: AssistantEvidence[];
-  if (request.tool === 'cash-outflow') {
-    const { internal } = ledgerScope(state);
-    const summary = summarizeCashOutflow(state, request.period, { live: selectedAccountIds(state, request), internal });
-    const canonical = new Map(cardPaymentRows(state).map((row) => [row.id, row]));
-    const rows = state.transactions.filter((row) => summary.transactionIds.has(row.id)).map((row) => {
-      const settlement = canonical.get(row.id);
-      return settlement ? { ...settlement, accountId: settlement.cashOutAccountId ?? settlement.accountId } : row;
-    });
-    groups = [{
-      ...evidence('Cash out', rows),
-      effectiveDates: Object.fromEntries(rows.map((row) => [row.id, row.cashOutDate ?? row.date])),
-      effectiveAccountNames: Object.fromEntries(rows.map((row) => [row.id, state.accounts.find((account) => account.id === row.accountId)?.name ?? 'Unassigned'])),
-    }];
-  } else if (request.tool === 'income-total') groups = [evidence('Income', income)];
+  if (request.tool === 'income-total') groups = [evidence('Income', income)];
   else if (request.tool === 'net-income-spending') groups = [evidence('Income', income), evidence('Spending', spending)];
   else if (request.tool === 'compare-periods') {
     const previous = effectiveComparisonPeriod(request, now, state);
@@ -2488,7 +2501,7 @@ export function executeAssistantTool(
  * Execute recurrence-backed chat tools without monopolising a foreground turn.
  * All other deterministic tools retain the normal synchronous path.
  */
-export async function executeAssistantToolCooperatively(
+async function executeAssistantToolCooperatively(
   state: AppState,
   request: AssistantToolRequest,
   now = new Date(),

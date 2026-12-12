@@ -19,8 +19,9 @@ import { transactionPresentation } from '@/lib/transaction-presentation';
 import { transactionsWords } from '@/lib/transactions-copy';
 import { isTransferCandidate, transferOwnership } from '@/lib/transfer-reconciliation';
 import { transferReviewCopy } from '@/lib/transfer-review-copy';
+import { isCheckingMarker } from '@/lib/best-effort-autopost';
 
-export interface RowAccessibilityAction { name: string; label: string }
+interface RowAccessibilityAction { name: string; label: string }
 
 interface TransactionRowProps {
   transaction: Transaction;
@@ -80,7 +81,8 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   const accountShort = !accountReview && account?.last4
     ? [account.bankName, `\u2066••${account.last4}\u2069`].filter(Boolean).join(' · ') : null;
   const detailLine = meaning ?? [clock, source, accountShort].filter(Boolean).join(' · ');
-  const autoAdded = transaction.bestEffort ? t('autoAddedCheck', language) : null;
+  const autoAdded = transaction.bestEffort
+    ? t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck', language) : null;
   const label = [presentation.title, autoAdded, where, presentation.note, accountLabel, clock, source,
     `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
     .filter(Boolean).join(', ');

@@ -1,11 +1,14 @@
+import { informationalCreditReview, hasUnsettledCreditToken, mentionsCredit, mentionsRefund, hasConditionalDebitLead, creditSourceDisposition } from '@/lib/credit-settlement-guards';
 import { inspectUniversalAlert, type UniversalAlertReview } from '@/lib/alert-market-detection';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import { activeCountryDateOrder, dateOrderForCountry, getActiveCountry } from '@/lib/country';
 import {
   bestEffortAutoPostEnabled, decideBestEffortAutoPost, hasLinkFromUnregisteredSender, hasNonCompletedWording,
-  isNotAutoPostableMoney, isRegisteredAlertSender, isUnverifiedAlertSender, namesOwnInstrumentTail,
+  isLimitChangeNotice, isNotAutoPostableMoney, isSafeCardRepaymentReviewSource, isRegisteredAlertSender, isUnverifiedAlertSender, namesOwnInstrumentTail,
+  eventCorroboratesDebit, isAbsentAlertSender, isUnaccountedDebit, namesOwnDebitInstrument, namesReaderInstrument, recordCorroboratesDebit,
   refusedOnlyByShopOrPromoWording,
   sharedSymbolCurrencyForCountry,
+  type BestEffortInput,
 } from '@/lib/best-effort-autopost';
 import {
   interpretBankAlert,
@@ -19,20 +22,76 @@ import {
   pinnedLedgerCurrencyCode,
 } from '@/lib/markets';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
-import { nonPostingReason, parseSmsBatch, type ParsedSms } from '@/lib/sms-parser';
+import { completedDebitBesideCredit, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, isDestinationFreePaymentReceipt, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
 import type { CategoryId } from '@/lib/types';
 import { CURRENCY_SYMBOL_CANDIDATES, currencyMinorUnits } from '@/lib/currency-metadata';
 import { decideGulfNeighbourPosting, gulfNeighbourReadSource, isGulfNeighbourMarket } from '@/lib/gulf-neighbour-alerts';
-import { inspectUniversalBankEvent } from '@/lib/universal-parser';
+import { ambiguousReceiptSide, inspectUniversalBankEvent, receiptMaskCount, signedReceiptSide } from '@/lib/universal-parser';
+import { PACK_BOOKED_HEADING, PACK_UNSETTLED_WORDING } from '@/lib/alert-semantics';
 import { alertMarketPack } from '@/lib/alert-market-packs';
 import { normalizeAlertText } from '@/lib/alert-draft';
+import { finalMovementRefusal, completedArabicPrincipalReturnTarget, hasExplicitPersonalMoneyClaim, hasClickLinkPrompt, isIncompletePrincipal, hasSelectedCreditPredicate, hasNegatedPrincipalAssertion, isUnqualifiedCardCredit, isUnqualifiedCardRepayment, isQualifiedCardRepaymentReceipt, isUnpostedCardBalanceClaim, isCompletedCardBalanceReceipt } from '@/lib/principal-posting-guards';
+import { unqualifiedCardCreditCurrencyAliases, extractUniversalMoney, inspectUniversalMoneyDraft } from '@/lib/universal-money';
 import { isLatamOwnCardPayment, latamOwnTransferTitle, latamPolicySource, matchLatamTemplate } from '@/lib/latam-alert-templates';
 import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import type { FxQuote } from '@/lib/fx';
 import { cachedReferenceQuote, convertForeignConfirmation, quoteFitsDay } from '@/lib/fx-rates';
-import type { UniversalBankEvent, UniversalField, UniversalMoney, UniversalParseContext } from '@/lib/universal-types';
+import { missingUniversalField, type UniversalBankEvent, type UniversalField, type UniversalMoney, type UniversalParseContext } from '@/lib/universal-types';
 
 type CurrencyAliasMap = NonNullable<UniversalParseContext['currencyAliases']>;
+
+/** A note about the requested reversal, not a second movement or an income. */
+export function inspectSupplementaryReversal(source: string, sender: string): UniversalBankEvent | null {
+  const pair = completedDebitBesideCredit(source, { sender });
+  if (!pair) return null;
+  const debit = parseSms(pair.debit, undefined, { sender });
+  if (debit?.kind !== 'transaction' || debit.type !== 'expense') return null;
+  const market = detectLaunchMarketFromSender(sender);
+  const currencyAliases: CurrencyAliasMap = market === 'AE' ? { 'درهم': ['AED'], 'دراهم': ['AED'] }
+    : market === 'SA' ? { 'ريال': ['SAR'] } : {};
+  // Read money from the reversal note ONLY. The debit's amount is never
+  // borrowed to fill an unstated refund amount.
+  // The posting splitter separates commas too. An appositional own amount
+  // ("It, AED 100.00, has been refunded") still belongs to its note sentence.
+  // Recover the verbatim note for informational facts only. Exclude the
+  // selected debit span, not its entire sentence: a comma-joined note still
+  // owns its explicit money. The posting proof above remains unchanged.
+  const notes = source.split(/(?<=[.!?؟])\s+|[;؛\n]+/u).flatMap(sentence => {
+    const start = sentence.indexOf(pair.debit);
+    if (start < 0) return [sentence];
+    if (sentence.lastIndexOf(pair.debit) !== start) return [];
+    return [sentence.slice(0, start), sentence.slice(start + pair.debit.length)];
+  }).filter(sentence => sentence.split(/(?<![0-9٠-٩۰-۹])[,،]|[,،](?![0-9٠-٩۰-۹])/u).some(part =>
+      part.trim() && mentionsCredit(part) && pair.credit.includes(part.trim())));
+  const noteSource = notes.length ? notes.join(' ') : pair.credit;
+  const event = inspectUniversalBankEvent(noteSource, { sender, currencyAliases });
+  // The generic reader may select a lone fee as its principal. That fee is
+  // still not refund money: retain only this note's transaction/unknown spans,
+  // never an overlapping labelled fee, balance or statement field.
+  // Credit Review can relabel its selected field as a transaction. Recover
+  // the money reader's original roles, admitting only candidates the event
+  // already retained; identifiers/dates/references cannot re-enter here.
+  const context = { sender, currencyAliases };
+  const candidates = inspectUniversalMoneyDraft(noteSource, context).candidates;
+  const retained = event.observations.flatMap(observation => observation.field.spans);
+  const excluded = candidates.filter(candidate => !retained.some(span =>
+    span.start === candidate.span.start && span.end === candidate.span.end)).map(candidate => candidate.span);
+  const merchantSpans = event.merchant.evidence === 'explicit' ? event.merchant.spans : [];
+  const originalMoney = extractUniversalMoney(noteSource, context, merchantSpans, excluded);
+  const information = originalMoney.observations.filter(observation => observation.role !== 'transaction' && observation.role !== 'unknown');
+  const owned = originalMoney.observations.filter(observation => observation.role === 'transaction' || observation.role === 'unknown')
+    .flatMap(observation => observation.field.spans);
+  const excludedInformation = candidates.filter(candidate => !owned.some(span =>
+    span.start === candidate.span.start && span.end === candidate.span.end)).map(candidate => candidate.span);
+  const ownMoney = information.length ? extractUniversalMoney(noteSource, context, merchantSpans, excludedInformation).amount : event.amount;
+  const amount = ownMoney.evidence === 'explicit' ? ownMoney : missingUniversalField<UniversalMoney>();
+  return { ...event, decision: 'review', family: 'refund', status: 'informational', direction: 'none',
+    amount,
+    statementTotal: missingUniversalField(), minimumDue: missingUniversalField(), balance: missingUniversalField(),
+    creditLimit: missingUniversalField(), observations: amount.evidence === 'explicit'
+      ? [{ role: 'transaction', field: amount }] : [],
+    issues: [...new Set([...event.issues, 'supplementary-reversal-info'])] };
+}
 
 // Cheap supersets used only to decide whether market routing must run. The
 // parser/reviewer remains the authority; matching one of these never imports.
@@ -46,15 +105,19 @@ export const REVIEW_MONEY_HINT = /\b(?:USD|GBP|EUR|INR|QAR|KWD|BHD|OMR|EGP|JOD|C
 // before it; the digit lookbehind admits it. Still a superset gate only.
 const LAUNCH_MONEY_HINT = /(?:\b|(?<=\d))(?:AED|Dhs?\.?|SAR|SR)\b|د\.?[إا]\.?|دراهم|درهم|ر\.?\s?س\.?|ريال/iu;
 
-export const hasBankAlertMoneyHint = (source: string): boolean =>
-  REVIEW_MONEY_HINT.test(source) || LAUNCH_MONEY_HINT.test(source) ||
-  /(?<![\p{L}\p{N}])TSh\s*\d/iu.test(source) ||
-  [...source.matchAll(/(?<![A-Z])([A-Z]{3})(?![A-Z])/giu)]
-    .some((match) => currencyMinorUnits(match[1]) !== null) ||
-  // Case-insensitive only for multi-letter symbols ("Ksh" for KSh): a short
-  // one lower-cased is inside ordinary words ("users", "hours", "Sharma").
-  Object.keys(CURRENCY_SYMBOL_CANDIDATES).some((symbol) => symbol.length >= 3
-    ? source.toLowerCase().includes(symbol.toLowerCase()) : source.includes(symbol));
+export const hasBankAlertMoneyHint = (input: string): boolean => {
+  // Keep the cheap admission filter aligned with the money reader on
+  // full-width bank notifications, including ISO codes beside digits.
+  const source = /[Ａ-Ｚａ-ｚ＄￥￡￦]/u.test(input) ? normalizeAlertText(input) : input;
+  return REVIEW_MONEY_HINT.test(source) || LAUNCH_MONEY_HINT.test(source) ||
+    /(?<![\p{L}\p{N}])TSh\s*\d/iu.test(source) ||
+    [...source.matchAll(/(?<![A-Z])([A-Z]{3})(?![A-Z])/giu)]
+      .some((match) => currencyMinorUnits(match[1]) !== null) ||
+    // Case-insensitive only for multi-letter symbols ("Ksh" for KSh): a short
+    // one lower-cased is inside ordinary words ("users", "hours", "Sharma").
+    Object.keys(CURRENCY_SYMBOL_CANDIDATES).some((symbol) => symbol.length >= 3
+      ? source.toLowerCase().includes(symbol.toLowerCase()) : source.includes(symbol));
+};
 
 /**
  * Cheap evidence that a final money movement MAY have posted.
@@ -82,13 +145,18 @@ const UNIVERSAL_FIELD_LIST_HINT =
   /\bcards?\b[\s\S]{0,120}\bAED\b[^\d]{0,12}\d[\s\S]{0,120}\b(?:at|to)\b/iu;
 
 const UNIVERSAL_POSTED_STEM_HINT =
-  /(?<![\p{L}\p{N}])(?:realiz(?:aste|ó|o|ado|ada)|pag(?:aste|ó|o|ou|amento|amentos)|compra(?:ste)?|recib(?:iste|ido|ida)|recebeu|envi(?:aste|ó|o|ou)|transfiri(?:ó|o|ste)|abon(?:aron|ó|o)|retir(?:o|aste|ada|ado)|saque|giro|cargo|d[ée]bito|cr[ée]dito|tarifa|usted\s+envi|pr[ée]lev\p{L}*|retrait|achat|d[ée]p[ôo]t|envoy[ée]e?|erhalten|gutschrift|zahlungseingang|kartenzahlung|umsatz|buchung|transaktion|abbuchung|überweisung|ueberweisung|operazione|eseguit[oa]|bonifico|prelievo|versamento|accredito|betaling|k[öo]p|betal(?:t|te)|f[åa]tt|sendt|skickat|ins[äa]ttning|uttag|p[łl]atno[śs][ćc]|przelew\p{L}*|platba|p[řr][íi]choz[íi]|yap[ıi]l\p{L}*|harcama\p{L}*|g[öo]nderil\p{L}*|[öo]deme\p{L}*|gelmi[sş]\p{L}*|aktar[ıi]m\p{L}*|didebe?t\p{L}*|dikredit\p{L}*|dibayar\p{L}*|ditransfer|menerima|bayar|tarik\s+tunai|transfer\s+masuk|umetuma|kimetolewa|txn|amt|(?:credit|debit)\s+alert|thanh\s+to[áa]n|chuy[ểe]n\s+(?:kho[ảa]n|ti[ềe]n)|wusool)(?![\p{L}\p{N}])|(?:입금|출금|송금|보냈|결제|お引出し|入金|支払|受け取|利用|支出|收入|转账|轉入|轉帳|消費|消费|付款|簽賬|刷卡|薪資|工资|ถอน|โอน|ใช้จ่าย|เงินเข้า|รับโอน|जमा|استلام)/iu;
+  /(?<![\p{L}\p{N}])(?:realiz(?:aste|ó|o|ado|ada)|pag(?:aste|ó|o|ou|amento|amentos)|compra(?:ste)?|recib(?:iste|ido|ida)|recebeu|envi(?:aste|ó|o|ou)|transfiri(?:ó|o|ste)|abon(?:aron|ó|o)|retir(?:o|aste|ada|ado)|saque|giro|cargo|d[ée]bito|cr[ée]dito|tarifa|usted\s+envi|pr[ée]lev\p{L}*|retrait|achat|d[ée]p[ôo]t|envoy[ée]e?|erhalten|gutschrift|zahlungseingang|kartenzahlung|umsatz|buchung|transaktion|abbuchung|überweisung|ueberweisung|operazione|eseguit[oa]|bonifico|prelievo|versamento|accredito|betaling|k[öo]p|betal(?:t|te)|f[åa]tt|sendt|skickat|ins[äa]ttning|uttag|p[łl]atno[śs][ćc]|przelew\p{L}*|platba|p[řr][íi]choz[íi]|yap[ıi]l\p{L}*|harcama\p{L}*|g[öo]nderil\p{L}*|[öo]deme\p{L}*|gelmi[sş]\p{L}*|aktar[ıi]m\p{L}*|didebe?t\p{L}*|dikredit\p{L}*|dibayar\p{L}*|ditransfer|menerima|bayar|tarik\s+tunai|transfer\s+masuk|umetuma|kimetolewa|txn|amt|(?:credit|debit)\s+alert|thanh\s+to[áa]n|chuy[ểe]n\s+(?:kho[ảa]n|ti[ềe]n)|wusool|gesendet|abgehoben|bargeld\p{L}*|op[ée]ration|aceptada|recibo|n[óo]mina|pagato|ricevuto|gelukt|ontvangen|bijschrijving|otrzyma[łl]\p{L}*|wys[łl]a[łl]\p{L}*|wp[łl]yn\p{L}*|wyp[łl]at\p{L}*|i[sş]lem\p{L}*|[cç]ekil\p{L}*|bhej|αγορ[άα]|αν[άα]ληψη|π[ίι]στωση|χρ[έε]ωση|πληρωμ[ήη]|покупк\p{L}*|оплат\p{L}*|перевод\p{L}*|списани\p{L}*|зачислен\p{L}*|пополнени\p{L}*|поступлени\p{L}*|сняти\p{L}*|yat[ıi]r[ıi]l\p{L}*|maa[sş]\p{L}*)(?![\p{L}\p{N}])|(?:입금|출금|송금|보냈|결제|お引出し|入金|支払|受け取|利用|支出|收入|转账|轉入|轉帳|消費|消费|付款|簽賬|刷卡|薪資|工资|ถอน|โอน|ใช้จ่าย|เงินเข้า|รับโอน|जमा|استلام|إضافة|اضافة)|(?<![^\n])[ \t]*[£$€][ \t]?\d[\d,]*\.\d{2}[ \t]+at[ \t]+\p{L}/iu;
 // Statement field-list codes ("DR Amt:18,450", "CR 5,000.00"); upper-case only,
 // so the title "Dr." or the word "cr" never earns the parser.
 const UNIVERSAL_FIELD_CODE_HINT = /(?<![A-Za-z])(?:DR|CR)(?![A-Za-z])/u;
 
+// The booked headings the language packs read (alert-semantics.ts BOOKED_HEADING_*).
+const UNIVERSAL_BOOKED_HEADING_HINT =
+  /(?<![\p{L}\p{N}])(?:ingreso|abono|adeudo|retirada|levantamento|pr[ée]l[èe]vement|acquisto|addebito|kartenumsatz|zahlung|lastschrift|belastung|geldeingang|bargeldbehebung|pinbetaling|pasbetaling|afschrijving|incasso|geldopname|uznanie|obci[ąa][żz]enie|wp[łl]yw|κατ[άα]θεση|भुगतान)(?![\p{L}\p{N}])/iu;
+
 export const shouldTryUniversalPosting = (source: string, sender: string): boolean =>
   hasUniversalInstitutionSender(sender) ||
+  UNIVERSAL_BOOKED_HEADING_HINT.test(source) ||
   UNIVERSAL_POSTED_EVENT_HINT.test(source) ||
   UNIVERSAL_POSTED_STEM_HINT.test(source) ||
   UNIVERSAL_FIELD_CODE_HINT.test(source) ||
@@ -117,6 +185,21 @@ const GENERIC_BANK_CONTEXT = /\b(?:(?:credit|debit|covered|prepaid|charge)\s+car
 const MONEY_ARRIVED_CLAIM =
   /(?<!\p{L})(?:you\s+have\s+received|you\s+received|received\s+(?:from|for)|(?:is|has\s+been|was)\s+credited|credited\s+(?:to|in|into|with)|deposited|refund(?:ed)?|recebeu|recebid[oa]|creditad[oa]|estorno|recibiste|recibid[oa]|te\s+(?:envi[óo]|ha\s+enviado)|yape[óo]|abonad[oa]|acreditad[oa]|reembolso|devoluci[óo]n|re[çc]u|cr[ée]dit[ée]e?|gutgeschrieben|diterima|dikreditkan)(?!\p{L})/iu;
 /**
+ * Wording that says money LEFT the reader: "You paid", "spent", "sent to",
+ * "was debited", "withdrawal", "Cash Out"; Spanish/Portuguese "Pagaste",
+ * "Enviaste", "Pix enviado", "compra", "saque", "retiro", "cargado"; French "débité";
+ * German "abgebucht", "belastet"; Italian "addebitato"; Dutch "afgeschreven";
+ * Arabic "تم الخصم", "تم الدفع", "تم السحب"; and the completed debits the
+ * language packs post ("Vous avez envoyé", "Hai pagato", "gesendet",
+ * "overgemaakt", "zapłaciłeś", "gönderilmiştir", "списание", "χρεώθηκε",
+ * "डेबिट"), so a held one reaches Review instead of being dropped.
+ * From no sender or an unverified one, a debit that names none of the
+ * reader's own cards or accounts is not auto-added (unverified-sender); this
+ * lets it wait in Review on the same evidence terms as a credit claim.
+ */
+const MONEY_LEFT_CLAIM =
+  /(?<!\p{L})(?:you(?:\s+have|['’]ve)?\s+(?:paid|spent|sent|made)|(?:is|has\s+been|was|were)\s+(?:debited|charged|deducted|withdrawn|paid|sent)|debited|withdrawal|withdrawn|cash\s+out|(?:payment|purchase|transfer)\s+(?:of|made|successful)|(?:sent|paid)\s+to|pagaste|enviaste|realizaste|enviad[oa]|pagamento|compra|retiro|saque|cargad[oa]|d[ée]bit[ée]e?|abgebucht|belastet|addebitat[oa]|afgeschreven|envoy[ée]e?s?|gesendet|abgehoben|bezahlt|überwiesen|pagat[oa]|inviat[oa]|betaald|overgemaakt|zap[łl]aci[łl]\p{L}*|wys[łl]a[łl]\p{L}*|g[öo]nderil\p{L}*|[çc]ekil\p{L}*|списан\p{L}*|оплачен\p{L}*|переведен\p{L}*|χρε[ώω]θηκ\p{L}*|πληρ[ώω]θηκ\p{L}*|डेबिट|تم\s+(?:الخصم|خصم|الدفع|دفع|السحب|سحب|التحويل|تحويل))(?!\p{L})/iu;
+/**
  * Something only a bank or wallet writes beside such a claim: a bank name
  * ("Swedbank", "Citibank"), a wallet,
  * account or rail word ("M-PESA", "Pix", "SPEI", "UPI", "Zelle", "Interac"),
@@ -127,8 +210,23 @@ const MONEY_CLAIM_EVIDENCE =
   /(?<!\p{L})(?:\p{L}*bank|banco|banque|wallet|carteira|billetera|account|acct|a\/c|conta|cuenta|compte|konto|rekening|balance|bal|avl|saldo|solde|ref(?:erence)?|txn|trx|tid|transaction|transfer|transferencia|transfer[êe]ncia|virement|[ée]-?transfer|pix|spei|aani|sarie|yape|plin|nequi|daviplata|m-?pesa|mpesa|upi|imps|neft|rtgs|zelle|interac|gcash|maya|paytm|jazzcash|easypaisa|momo|airtel\s+money)(?!\p{L})/iu;
 const TRANSACTION_CODE = /\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8,12}\b/u;
 /** Explicit first-person chat cannot become an issuer alert through a money verb. */
-const PERSONAL_MESSAGE_PREFIX_RE = /^\s*(?:(?:hi|hey|hello)\b(?:[^\r\n.!?]{0,40}[,!:]|\s+)\s*)?(?:I(?:\s+(?:(?:have|just|already)\s+){0,2}|['’]ve\s+(?:(?:just|already)\s+)?)(?:spent|paid|bought|sent|deposited|transferred|refunded)\b|[اأ]نا\s+(?:(?:قد|لقد)\s+)?(?:صرفت|دفعت|اشتريت|حولت|حوّلت|أرسلت|ارسلت)(?=\s))/iu;
-export const hasPersonalMessagePrefix = (source: string): boolean => PERSONAL_MESSAGE_PREFIX_RE.test(source);
+export const hasPersonalMessagePrefix = (source: string, sender = ''): boolean => {
+  const text = source.replace(/^\s*Dear\s+Customer[,!:]\s*/iu, '');
+  if (hasExplicitPersonalMoneyClaim(text)) return true;
+  // Elliptical chats omit "I" and may start with a casual filler. Explicit
+  // personal wording stays refused even if a sender label names a bank.
+  if (!/^\s*(?:(?:hi|hey|hello|lol|ok|just|so)\b[\s,!:]*)*(?:paid|spent|received)\b/iu.test(text)) return false;
+  if (/\b(?:my\s+(?:account|card)|from\s+(?:me|you)|lol|remind\s+me)\b/iu.test(text)) return true;
+  // A named issuer's courtesy footer is not personal chat. Keep other uses of
+  // "thanks" personal, including on named senders, and keep absent senders strict.
+  const personalThanks = isUnaccountableLaunchSender(sender)
+    ? /\bthanks\b/iu : /\bthanks\b(?!\s+for\s+(?:banking|choosing)\b)/iu;
+  if (personalThanks.test(text)) return true;
+  const lacksBankEvidence = !GENERIC_BANK_CONTEXT.test(text) &&
+    !MONEY_CLAIM_EVIDENCE.test(text) && !TRANSACTION_CODE.test(text);
+  return lacksBankEvidence && (/\b(?:for\s+(?:lunch|dinner|breakfast|the\s+taxi)|on\s+groceries\s+today)\b/iu.test(text) ||
+    isUnaccountableLaunchSender(sender));
+};
 
 // Only a leading principal-money claim is checked here. A posted purchase
 // must survive a separate negated fee, balance update or bank-security footer.
@@ -181,6 +279,54 @@ export const hasGenericBankAlertContext = (source: string, sender = ''): boolean
 // A visible last-four may be masked or bare; a full/grouped card number fails.
 const SENDERLESS_USED_CARD_HINT = /^\s*your\s+(?:cr\.\s*)?card\s+(?:[*xX•·]{1,24}\s*)?(\d{4})(?![\p{L}\p{N}]|[ \t-]+\d)[ \t]+(?:was|has[ \t]+been)[ \t]+used[ \t]+for\b/iu;
 
+/** The payer of a bare receipt, never the reader's own account or card. */
+const NAMED_RECEIPT_PAYER = /(?<![\p{L}])من\s+(?!(?:ال)?(?:حساب|بطاق|رصيد|محفظ))\p{L}|\bfrom\s+(?!(?:your|my|the|a|an)\b)\p{L}/iu;
+// A masked tail or a local posting heading may warrant reading a senderless
+// receipt. Do not make either one generic bank context: that would also change
+// the trust policy for automatic imports. Exclude requests and challenges
+// before trying this additional, review-only path.
+function mayBeStructuredReceipt(input: string): boolean {
+  if (input.length > 4096) return false;
+  const source = /[！-～]/u.test(input) ? normalizeAlertText(input) : input;
+  const masks = receiptMaskCount(source);
+  if (masks > 1 || (!masks && !PACK_BOOKED_HEADING.test(source))) return false;
+  return hasBankAlertMoneyHint(source) && !PERSONAL_CHAT.test(source) &&
+    !/[?؟？]|(?:https?:\/\/|www\.)|\b(?:send|pay|buy|apply|claim)\s+now\b/iu.test(source) && !PACK_UNSETTLED_WORDING.test(source) &&
+    !nonPostingReason(source) && !moneyNoticeKind(source) && !isNotAutoPostableMoney(source) &&
+    !hasNonCompletedWording(source, null, '') && !hasLinkFromUnregisteredSender(source, '');
+}
+
+function structuredReceiptReview(source: string, event: UniversalBankEvent): UniversalBankEvent | null {
+  const value = event.amount.value;
+  if (event.decision !== 'review' || event.amount.evidence !== 'explicit' || !value ||
+    !/^-?[1-9]\d{0,15}$/u.test(value.minorUnits) || !Number.isSafeInteger(Number(value.minorUnits)) ||
+    event.amount.spans.length !== 1 || event.instrument.evidence === 'ambiguous' ||
+    event.issues.includes('multiple-event-adapter-required') || event.issues.includes('direction-conflict')) return null;
+  const side = signedReceiptSide(normalizeAlertText(source), event);
+  if (side) {
+    // Confirmation consumes a positive magnitude plus a direction. The signed
+    // source observation and its offsets are still available for inspection.
+    const magnitude = { ...value, minorUnits: value.minorUnits.replace(/^-/, '') };
+    return { ...event, direction: side, amount: { ...event.amount, value: magnitude },
+      issues: event.issues.filter(issue => issue !== 'direction-unresolved') };
+  }
+  // The language reader has already resolved a direction and a single
+  // principal. A heading without a completed verb needs independent bank
+  // evidence, and always waits for confirmation.
+  if (event.status !== 'posted' ||
+    !['purchase', 'cash-withdrawal', 'transfer', 'refund', 'utility', 'fee'].includes(event.family) ||
+    !event.observations.every(({ role }) => ['transaction', 'balance', 'credit-limit'].includes(role)) ||
+    event.observations.filter(({ role }) => role === 'transaction').length !== 1 ||
+    value.minorUnits.startsWith('-')) return null;
+  if (event.direction !== 'debit' && event.direction !== 'credit') return null;
+  if (ambiguousReceiptSide(source, event) || /\bfatura\b/iu.test(source)) return null;
+  const ownInstrument = namesReaderInstrument(source, event.direction, event.instrument.value?.last4);
+  if (!ownInstrument || !(receiptMaskCount(source) || event.issues.includes('booked-heading-only'))) return null;
+  // Keep this question open to the same learned-format and confirmation
+  // paths as an unrecognized text. A heading cannot establish settlement.
+  return { ...event, status: 'unknown' };
+}
+
 /**
  * Generic evidence augments misses in every country; it is always review-only.
  * `market` is passed only for an alert routed to a Gulf neighbour, so its own
@@ -192,9 +338,13 @@ export const inspectGenericBankEventForReview = (
   market?: string | null,
   sourceContext?: UniversalParseContext,
 ): UniversalBankEvent | null => {
-  if (hasPersonalMessagePrefix(source) || hasNegatedPrincipalMovement(source)) return null;
+  const creditReviewOnly = hasOnlyUnsettledCredit(source) || (mentionsCredit(source) && hasUnsettledCreditToken(source));
+  if (hasPersonalMessagePrefix(source, sender) || (hasNegatedPrincipalMovement(source) && !creditReviewOnly) ||
+    isUnpostedCardBalanceClaim(source)) return null;
   // An exact LatAm bank template is bank-alert context in its own right.
   const noContext = !hasGenericBankAlertContext(source, sender) && !matchLatamTemplate(source, { sender });
+  const informationalRefundClaim = noContext && mentionsRefund(source) &&
+    creditSourceDisposition(source) === 'review' && hasBankAlertMoneyHint(source);
   // A "money arrived" claim from a phone number, e-mail, generic header or
   // no sender has no bank context of its own. From an unverified sender the
   // best-effort policy will not auto-add it (unverified-sender); without a
@@ -207,9 +357,19 @@ export const inspectGenericBankEventForReview = (
   // ("Congrats, INR 30,000 Can Be Credited ... Check Now") or that carries a
   // link ("... is credited to 98XXXXXXXX Register now d5m.example/x") is not
   // admitted this way.
-  const claimAdmitted = noContext && (!sender.trim() || isUnverifiedAlertSender(sender)) &&
-    MONEY_ARRIVED_CLAIM.test(source) && (MONEY_CLAIM_EVIDENCE.test(source) || TRANSACTION_CODE.test(source)) && !PERSONAL_CHAT.test(source) &&
+  // A debit from the same senders that names no own card or account is held
+  // by the same policy (isUnaccountedDebit) and waits in Review; the reader
+  // below must still find one completed outgoing movement.
+  const unaccountable = noContext && (!sender.trim() || isUnverifiedAlertSender(sender)) && !PERSONAL_CHAT.test(source) &&
     !hasNonCompletedWording(source, null, sender) && !hasLinkFromUnregisteredSender(source, sender);
+  const claimAdmitted = unaccountable && MONEY_ARRIVED_CLAIM.test(source) &&
+    (MONEY_CLAIM_EVIDENCE.test(source) || TRANSACTION_CODE.test(source));
+  // Only a debit that names no own card or account is admitted here, on a
+  // stated amount; whatever refused it, the reader below must still find one
+  // completed outgoing movement. One that names a tail and was refused
+  // ("Compra aprovada no cartão final 7302 … Compra estornada") stays refused.
+  const debitClaimAdmitted = unaccountable && MONEY_LEFT_CLAIM.test(source) && hasBankAlertMoneyHint(source) &&
+    !namesOwnDebitInstrument(source);
   // A completed movement from a registered header that only advert, shop
   // notice or order-callback wording refused ("Rs.200 paid to Swiggy from
   // Paytm wallet. Order ID: 9988. Need help? Contact 24x7 Helpline") also
@@ -218,18 +378,115 @@ export const inspectGenericBankEventForReview = (
     refusedOnlyByShopOrPromoWording(source, sender);
   const senderlessCard = noContext && !sender.trim() ? SENDERLESS_USED_CARD_HINT.exec(source) : null;
   const cardAdmitted = !!senderlessCard && namesOwnInstrumentTail(source, 'debit') &&
-    !nonPostingReason(source) && !isNotAutoPostableMoney(source) &&
+    !moneyNoticeKind(source) && !nonPostingReason(source) && !isNotAutoPostableMoney(source) &&
     !hasNonCompletedWording(source, null, '') && !hasLinkFromUnregisteredSender(source, '');
-  if (noContext && !claimAdmitted && !footerAdmitted && !cardAdmitted) return null;
-  const event = isGulfNeighbourMarket(market)
-    ? inspectUniversalBankEvent(gulfNeighbourReadSource(source, market), {
-        sender, market, dateOrder: dateOrderForCountry(market) ?? undefined,
-      })
-    : inspectUniversalBankEvent(source, sourceContext
-        ? { ...sourceContext, sender }
-        : universalSourceParseContext(hasUniversalInstitutionSender(sender)
-          ? inspectUniversalAlert({ source, sender }) : null, sender, getActiveCountry()));
+  // A held Arabic credit-card receipt can lack the generic context spelling
+  // and global currency alias. Admit its exact regional money to Review only.
+  let cardCreditAliases: CurrencyAliasMap | undefined;
+  const creditSource = /[\uFB50-\uFDFF\uFE70-\uFEFF]/u.test(source) ? normalizeAlertText(source) : source;
+  const heldRepayment = isUnqualifiedCardRepayment(creditSource) || isQualifiedCardRepaymentReceipt(creditSource);
+  const cardBalanceReceipt = isCompletedCardBalanceReceipt(creditSource);
+  const safeCardBalanceReview = !nonPostingReason(source) &&
+    !hasNonCompletedWording(source, null, sender) && !hasLinkFromUnregisteredSender(source, sender) &&
+    (heldRepayment ? isSafeCardRepaymentReviewSource(source) : !isNotAutoPostableMoney(source));
+  if (cardBalanceReceipt && safeCardBalanceReview && (heldRepayment ||
+    isUnqualifiedCardCredit(creditSource, { start: 0, end: creditSource.length }))) {
+    const active = getActiveMarket().id;
+    const launch = detectLaunchMarketFromSender(sender) ??
+      (isAbsentAlertSender(sender) && (active === 'AE' || active === 'SA')
+        ? detectLaunchMarketFromAlert(source) : null);
+    if (launch) cardCreditAliases = unqualifiedCardCreditCurrencyAliases(source, launch, sourceContext?.currencyAliases);
+  }
+  const needsReceipt = noContext && !informationalRefundClaim && !claimAdmitted && !debitClaimAdmitted &&
+    !footerAdmitted && !cardAdmitted && !cardCreditAliases;
+  if (needsReceipt && !mayBeStructuredReceipt(source)) return null;
+  const context: UniversalParseContext = isGulfNeighbourMarket(market)
+    ? { sender, market, dateOrder: dateOrderForCountry(market) ?? undefined }
+    : sourceContext ? { ...sourceContext, sender }
+      : universalSourceParseContext(hasUniversalInstitutionSender(sender)
+        ? inspectUniversalAlert({ source, sender }) : null, sender, getActiveCountry());
+  // A bare receipt ("تم استلام دفعة بمبلغ 80.00 درهم") names no side. Its
+  // regional unit is read like a held credit's, and its noun "payment"
+  // (دفعة) is no debit: it waits in Review with the direction left open.
+  const bareReceipt = isDestinationFreePaymentReceipt(source);
+  const creditReviewMarket = creditReviewOnly || bareReceipt || creditSourceDisposition(source) !== 'not-credit'
+    ? detectLaunchMarketFromSender(sender) : null;
+  const creditReviewAliases: CurrencyAliasMap = creditReviewMarket === 'AE' ? { 'درهم': ['AED'], 'دراهم': ['AED'] }
+    : creditReviewMarket === 'SA' ? { 'ريال': ['SAR'] } : {};
+  // A tatweel used before a number is an amount separator. Replace it 1:1
+  // for field reading so source spans remain exact; guards see the original.
+  const moneySource = source.replace(/\u0640(?=[0-9٠-٩۰-۹])/g, ' ');
+  let event = inspectUniversalBankEvent(isGulfNeighbourMarket(market)
+    ? gulfNeighbourReadSource(moneySource, market) : moneySource, { ...context, currencyAliases: { ...creditReviewAliases, ...cardCreditAliases, ...context.currencyAliases } });
+  // The receiving account is unproved, but this completed owned return still
+  // owns its source money. Use a known issuer's literal unit only after the
+  // shared principal proof succeeds; a parser miss never supplies that proof.
+  const ownedReturnMarket = detectLaunchMarketFromSender(sender);
+  if (moneySource.includes('استرداد') && moneySource.includes('حسابك') && moneySource.includes('المبلغ') &&
+    (ownedReturnMarket === 'AE' || ownedReturnMarket === 'SA')) {
+    const ownedAliases: CurrencyAliasMap = ownedReturnMarket === 'AE'
+      ? { 'درهم': ['AED'], 'دراهم': ['AED'] } : { 'ريال': ['SAR'] };
+    const candidate = inspectUniversalBankEvent(moneySource, { ...context,
+      currencyAliases: { ...ownedAliases, ...context.currencyAliases } });
+    if (candidate.amount.evidence === 'explicit' && candidate.amount.spans.length === 1 &&
+      candidate.amount.value?.currency === (ownedReturnMarket === 'AE' ? 'AED' : 'SAR') &&
+      candidate.status === 'informational' && candidate.direction === 'credit' &&
+      completedArabicPrincipalReturnTarget(moneySource, candidate.amount.spans[0]) === 'account') event = candidate;
+  }
+  if (bareReceipt && event.direction === 'debit') {
+    // A named payer ("... من أحمد علي", "... from AHMED ALI") is the credit
+    // hint; with no one named the person picks the direction.
+    event = NAMED_RECEIPT_PAYER.test(source) ? { ...event, direction: 'credit' }
+      : { ...event, direction: 'unknown', issues: [...new Set([...event.issues, 'direction-unresolved'])] };
+  }
+  if (event.amount.spans.some(span => hasNegatedPrincipalAssertion(moneySource, span))) return null;
+  const incompletePrincipal = event.amount.spans.some(span => {
+    const leads = moneySource.slice(0, span.start).split(/(?<=[.!?])\s+|[;؛\n]/u);
+    const lead = leads[leads.length - 1] ?? '';
+    const tail = moneySource.slice(span.end).split(/(?<=[.!?])\s+|[;؛\n]/u)[0]
+      .split(/\b(?:using|with|via|at|from|to|into|on|by|for|merchant|card|account|wallet)\b/iu)[0];
+    // The same nominal receipt label can precede or follow its money field.
+    // A later refund note cannot change that selected amount's ownership.
+    const debit = /\b(?:debited|charged|deducted|spent|withdrawn|paid|purchased|used)\b/iu.test(lead + ' ' + tail) ||
+      /\b(?:purchase|payment|withdrawal|transaction)\s+(?:(?:of|for|amount|value)\s*[:=]?\s*)*$/iu.test(lead) ||
+      /^\s*(?:purchase|payment|withdrawal|transaction)\b/iu.test(tail);
+    return (debit || event.direction === 'debit') && isIncompletePrincipal(moneySource, span, true);
+  });
+  // This amount belongs to an unfinished debit, not the later refund note.
+  // Safe refusal also protects native's informational-credit preview from
+  // displaying the purchase amount as an unstated/different refund amount.
+  // A held card repayment ("we have received payment amount AED X towards
+  // your Credit Card") is no unfinished expense: its label reads as a debit
+  // lead, but the hold below already keeps it to typed, informational Review.
+  const incompleteExpense = incompletePrincipal && !(heldRepayment && safeCardBalanceReview) &&
+    !event.amount.spans.every(span => hasSelectedCreditPredicate(moneySource, span));
+  if (incompleteExpense) {
+    if (mentionsCredit(source)) return null;
+    // A structurally uncertain expense still belongs in informational Review.
+    // Keep its own facts without granting confirmation or credit authority.
+    event = { ...event, status: 'informational', direction: event.direction === 'credit' ? 'unknown' : event.direction,
+      issues: [...new Set([...event.issues, 'unsettled-credit-not-posting'])] };
+  }
+  // Unknown direction is not completion evidence. Keep the original token
+  // hold on Review authority without inventing an incoming/outgoing direction.
+  if (hasUnsettledCreditToken(source) && event.status === 'unknown' &&
+    (event.direction === 'unknown' || event.direction === 'none')) {
+    event = { ...event, status: 'informational',
+      issues: [...new Set([...event.issues, 'unsettled-credit-not-posting'])] };
+  }
+  if (!incompleteExpense && !cardCreditAliases && !(event.direction === 'debit' && event.status === 'posted') &&
+    (creditReviewOnly || (event.direction === 'credit' && hasUnsettledCreditToken(source)) ||
+    (mentionsCredit(source) && (event.direction === 'unknown' || event.direction === 'none') &&
+      (event.status === 'unknown' || event.status === 'informational')))) event = informationalCreditReview(source, event);
   if (event.decision !== 'review') return null;
+  if (cardCreditAliases) {
+    if (event.status !== 'posted' && event.status !== 'unknown') return null;
+    // The regional past-tense receipt supplies the completion proof missing
+    // from the generic reader. It authorises typed Review, never auto-add.
+    event = { ...event, status: 'posted', family: 'card-payment' };
+  } else if (heldRepayment && safeCardBalanceReview && (event.status === 'posted' || event.status === 'unknown')) {
+    event = { ...event, family: 'card-payment' };
+  }
   // A source-labelled credit limit is not a second purchase. Every other
   // extra figure remains refused: "used for X ... and Y ..." can otherwise
   // look like one explicit principal plus one unknown amount.
@@ -243,7 +500,14 @@ export const inspectGenericBankEventForReview = (
     event.instrument.value?.kind !== 'card' || event.instrument.value.last4 !== senderlessCard?.[1])) return null;
   if (hasNativeCurrencyAccountContext(source) && !hasBankAlertMoneyHint(source) &&
     (event.amount.evidence !== 'explicit' || event.amount.value?.currency !== 'ZAR')) return null;
-  if (noContext && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted) && event.direction === 'debit')) &&
+  if (needsReceipt) return structuredReceiptReview(source, event);
+  // A known sender does not change the meaning of a printed sign. Preserve
+  // existing Review facts if this is not a single signed ledger entry.
+  if (!noContext && event.status === 'unknown' && event.direction === 'unknown' &&
+    event.family === 'unknown' && mayBeStructuredReceipt(source)) {
+    event = structuredReceiptReview(source, event) ?? event;
+  }
+  if (noContext && !informationalRefundClaim && !cardCreditAliases && !((event.direction === 'credit' || ((footerAdmitted || cardAdmitted || debitClaimAdmitted) && event.direction === 'debit')) &&
     event.status === 'posted' && event.amount.evidence !== 'missing')) return null;
   const hasGroundedMoney =
     event.amount.evidence !== 'missing' ||
@@ -414,7 +678,8 @@ const universalCardPayment = (
   observedAt?: number,
 ): Omit<ParsedSms, 'raw' | 'bestEffort'> | null => {
   if (event.family !== 'card-payment' || event.decision !== 'review' ||
-    nonPostingReason(source) || isNotAutoPostableMoney(source)) return null;
+    moneyNoticeKind(source) || nonPostingReason(source) ||
+    (isNotAutoPostableMoney(source) && !isSafeCardRepaymentReviewSource(source))) return null;
   // An exact Latin American own card-bill template ("Pagaste ... en la tarjeta
   // de credito *4321 desde la cuenta *1234") names the paid card in Spanish.
   const latamCardPayment = event.family === 'card-payment' && isLatamOwnCardPayment(source);
@@ -572,7 +837,12 @@ const parseUniversalLaunchStrict = (
   };
 };
 
+/** A balance-proven settlement (best-effort-autopost BestEffortInput.settlement). */
+export type BalanceSettlement = NonNullable<BestEffortInput['settlement']>;
+
 interface UnprovenPostingContext {
+  /** See LaunchAlertSession.parseUnproven. */
+  settlement?: BalanceSettlement | null;
   enabled: boolean;
   country: string | null;
   routedMarket: string | null;
@@ -642,6 +912,16 @@ export const universalSourceParseContext = (
 };
 
 /**
+ * The local day a message arrived, so a printed "10/10/26" or "le 09/10" can
+ * be completed to that day's year (universal-dates.ts). No time, no clock.
+ */
+const messageDayContext = (observedAt: number | undefined): Pick<UniversalParseContext, 'referenceDay'> => {
+  if (observedAt === undefined || !Number.isFinite(observedAt)) return {};
+  const day = new Date(observedAt);
+  return { referenceDay: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}` };
+};
+
+/**
  * Promote only a self-proving universal event — an UNPROVEN format.
  *
  * This is the bank-agnostic production seam: no bank/sender registry is
@@ -675,7 +955,7 @@ const parseUniversalPostedEvent = (
   if (!pinnedCurrency) return null;
   const readSource = countryReadSource(source, context.country);
   const event = inspectUniversalBankEvent(readSource,
-    universalSourceParseContext(context.inspection, sender, context.country));
+    { ...universalSourceParseContext(context.inspection, sender, context.country), ...messageDayContext(observedAt) });
   // `$` resolves through the issuer's routed market first, as the policy does.
   const payment = universalCardPayment(readSource, event, pinnedCurrency, pinnedExponent,
     context.routedMarket ?? context.country, observedAt);
@@ -712,8 +992,11 @@ const parseUniversalPostedEvent = (
     observedAt,
     fxLookup,
     exactTemplate: matchLatamTemplate(readSource, { sender }) !== null,
+    ...(context.settlement ? { settlement: context.settlement, formatPrefix: 'balance' as const } : {}),
   });
   if (decision.outcome !== 'post') return null;
+  // A balance proof decided the side the words left open.
+  const direction = context.settlement?.direction ?? event.direction;
 
   const instrument = event.instrument.evidence === 'explicit' ? event.instrument.value : null;
   const card = instrument ? {
@@ -728,21 +1011,21 @@ const parseUniversalPostedEvent = (
   // for it ("Card payment", "Own account transfer"), never a payee's.
   const ownTitle = transfer ? latamOwnTransferTitle(policySource, { sender }) : null;
   const merchant = transfer
-    ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : event.direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
+    ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
     : classified.merchant
       ? classified.merchant
       : event.family === 'cash-withdrawal'
         ? 'ATM withdrawal'
         : event.family === 'refund'
           ? 'Refund'
-          : event.direction === 'credit'
+          : direction === 'credit'
             ? 'Incoming transfer'
             : 'Account debit';
   const categoryGuess: CategoryId = classified.category;
 
   return {
     kind: 'transaction',
-    type: event.direction === 'credit' ? 'income' : 'expense',
+    type: direction === 'credit' ? 'income' : 'expense',
     amountFils: decision.amountFils,
     currency: decision.currency,
     ...(decision.conversion ? decision.conversion.fields : {}),
@@ -795,37 +1078,50 @@ const sharedSenderOutsideGulf = (
 };
 
 /**
- * THE UAE/SAUDI GRAMMAR TRUSTS ITS SENDER. A blank sender (an iPhone History
- * record: iOS 26 Find Messages exposes none) or a phone number, e-mail or
- * generic word is not a bank, and the launch grammar would otherwise book
- * "Dear Customer, AED 5,000.00 has been credited to your account. Click
- * https://enbd-verify.com to confirm" or "+971…: You have received AED
- * 1,500.00 from JOHN via Aani." as income. From such a sender:
- *  - a smishing link call-to-action, a fraud prompt or not-a-new-movement
- *    wording (isNotAutoPostableMoney) never posts;
- *  - a credit must name the person's OWN account or card by its tail
+ * UAE/SAUDI sender and wording policy, after the regional grammar:
+ *  - smishing, fraud prompts and not-a-new-movement wording never post,
+ *    including when the sender label names a registered bank;
+ *  - a present unverified sender (phone, e-mail or generic header) waits
+ *    in Review, even when the body looks exactly like a bank template;
+ *  - a blank sender or Wafra transport placeholder retains the grammar, but
+ *    a credit must name the person's OWN account or card by its tail
  *    (namesOwnInstrumentTail: never a payer's "from account XXXX9876"; a
  *    field-labelled "To: **1234" counts), or it is not auto-posted: it waits
  *    in Review with its amount (heldLaunchCreditForReview, auto-import.ts).
- * The parser's own card identity is NOT evidence: it reads a payer's
- * "from card 1234" as readily as the reader's.
- * A registered header (a bank's sender ID) keeps the grammar's decision.
+ * The parser's own card identity is NOT evidence on a credit: it reads a
+ * payer's "from card 1234" as readily as the reader's. A debit without an own
+ * tail must not be an unaccounted debit (isUnaccountedDebit); a blank sender
+ * includes Wafra's own transport labels (isAbsentAlertSender).
+ * Other named headers keep the grammar's decision after the wording guard.
  */
-/** A blank sender, or a phone number, e-mail or generic word: nobody a bank registered. */
+// A credit must name the reader's own tail; a debit leaves the reader's own
+// card, so the grammar's card tail counts, and without any tail it must still
+// not be an unaccounted debit (isUnaccountedDebit, best-effort-autopost.ts).
+const launchMovementAccounted = (source: string, sender: string, parsed: ParsedSms): boolean =>
+  parsed.type === 'income' ? namesReaderInstrument(source, 'credit')
+    : !isUnaccountedDebit(source, sender, parsed.card?.last4, () => recordCorroboratesDebit(parsed) ||
+      eventCorroboratesDebit(source, inspectUniversalBankEvent(source, { sender })));
+/** No attested sender, or a phone number, e-mail or generic word. */
 export const isUnaccountableLaunchSender = (sender: string): boolean =>
-  !sender.trim() || isUnverifiedAlertSender(sender);
+  isAbsentAlertSender(sender) || isUnverifiedAlertSender(sender);
 /**
- * The credit the sender-trust rule held back (no own tail, no scam wording),
- * for the refusal path to offer in Review with its amount. Null otherwise.
+ * Credits held for an unverified sender, or an absent sender without an own
+ * tail, wait in Review with their amount. Scam wording remains refused.
  */
-export const isHeldLaunchCredit = (source: string, sender: string, parsed: ParsedSms | null): boolean =>
-  !!parsed && isUnaccountableLaunchSender(sender) && parsed.kind === 'transaction' && parsed.type === 'income' &&
-  !isNotAutoPostableMoney(source) && !namesOwnInstrumentTail(source, 'credit');
+export const isHeldLaunchMovement = (source: string, sender: string, parsed: ParsedSms | null): boolean =>
+  !!parsed && isUnaccountableLaunchSender(sender) && parsed.kind === 'transaction' &&
+  !isNotAutoPostableMoney(source) && (isUnverifiedAlertSender(sender) || !launchMovementAccounted(source, sender, parsed));
 const launchSenderAnswersFor = (source: string, sender: string, parsed: ParsedSms): boolean => {
-  if (sender.trim() && !isUnverifiedAlertSender(sender)) return true;
+  // A familiar sender label cannot make a smishing call-to-action settled
+  // money. Apply the same wording guard as the worldwide posting policy.
+  const provedSettlement = parsed.kind === 'cardPayment' && parsed.transferHint === true &&
+    parsed.card?.kind === 'credit' && /^\d{4}$/u.test(parsed.card.last4) &&
+    parsed.currency === pinnedLedgerCurrencyCode() && parsed.fxSource !== 'fallback' &&
+    isSafeCardRepaymentReviewSource(source) && !hasNonCompletedWording(source, null, sender);
+  if (isNotAutoPostableMoney(withoutUncompletedRequestNotes(source)) && !provedSettlement) return false;
+  if (!isAbsentAlertSender(sender)) return !isUnverifiedAlertSender(sender);
   if (parsed.kind !== 'transaction') return true;
-  if (isNotAutoPostableMoney(source)) return false;
-  return parsed.type !== 'income' || namesOwnInstrumentTail(source, 'credit');
+  return launchMovementAccounted(source, sender, parsed);
 };
 
 export interface LaunchAlertSession {
@@ -842,12 +1138,24 @@ export interface LaunchAlertSession {
    * channels that were review-only for non-launch senders: the result, when
    * any, carries the `bestEffort` marker; null means Review as before.
    */
+  /**
+   * `settlement`: the account's own balance proved this message settled
+   * (template-induction InductionSettlement, 'proven'). It stands in for the
+   * status and side only; every guard of the unproven path still runs.
+   */
   parseUnproven(
     source: string,
     sender: string,
     inspection?: UniversalAlertReview | null,
     observedAt?: number,
+    settlement?: BalanceSettlement | null,
   ): ParsedSms | null;
+  /**
+   * The universal reading the unproven path would judge, for a settlement
+   * proof to pick its figures from (amount, balance, the words' side). Never
+   * a posting: null where that path would not read the message at all.
+   */
+  readForSettlement(source: string, sender: string, inspection?: UniversalAlertReview | null, observedAt?: number): UniversalBankEvent | null;
   detectedMarket(): 'AE' | 'SA' | null;
 }
 
@@ -887,7 +1195,7 @@ export const createLaunchAlertSession = ({
   let detected: 'AE' | 'SA' | null = null;
 
   const inspect = (source: string, sender: string): UniversalAlertReview | null => {
-    if (hasPersonalMessagePrefix(source) || hasNegatedPrincipalMovement(source)) return null;
+    if (hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
     if (!REVIEW_MONEY_HINT.test(source)) return null;
     // A launch-tested issuer can quote any foreign transaction currency. Its
     // exact sender evidence already outranks that currency, and the universal
@@ -966,7 +1274,9 @@ export const createLaunchAlertSession = ({
     forcedMarket?: string,
     observedAt?: number,
   ): ParsedSms | null => {
-    if (hasPersonalMessagePrefix(source) || hasNegatedPrincipalMovement(source)) return null;
+    if (moneyNoticeKind(source) || hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
+    // "تم تعديل الحد اليومي … إلى 20,000.00 ريال": the new limit is not money spent.
+    if (isLimitChangeNotice(source)) return null;
     // A BNPL provider's restatement of a bank card charge (see
     // bnpl-providers.ts). The regional path already refuses it; the
     // worldwide fallback below must not resurrect it on an unpinned ledger.
@@ -1045,8 +1355,9 @@ export const createLaunchAlertSession = ({
     sender: string,
     inspection: UniversalAlertReview | null = null,
     observedAt?: number,
+    settlement: BalanceSettlement | null = null,
   ): ParsedSms | null => {
-    if (hasPersonalMessagePrefix(source) || hasNegatedPrincipalMovement(source)) return null;
+    if (moneyNoticeKind(source) || hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
     if (!bestEffort.enabled) return null;
     // Same rule as parse(): an SMS from a BNPL provider's sender ID reaches
     // this path (it is no launch-bank sender) and must not post as an
@@ -1056,7 +1367,9 @@ export const createLaunchAlertSession = ({
     // (with Nu Colombia identity) makes that money.
     if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country) &&
       !matchLatamTemplate(source, { sender })) return null;
-    if (!shouldTryUniversalPosting(source, sender)) return null;
+    // Posting words are what a settlement proof stands in for: the balance moved.
+    if (settlement?.basis === 'checking' ? !shouldTryUniversalPosting(source, sender)
+      : !settlement && !shouldTryUniversalPosting(source, sender)) return null;
     const routedMarket = inspection?.route.decision === 'single' ? inspection.route.market : null;
     // Same rule as parse(): see sharedSenderOutsideGulf.
     const namedLaunchMarket = detectLaunchMarketFromSender(sender);
@@ -1077,10 +1390,54 @@ export const createLaunchAlertSession = ({
       overrides,
       institution: routedInstitution(inspection),
       inspection,
+      settlement,
     });
   };
 
-  return { inspect, parse, parseUnproven, detectedMarket: () => detected };
+  // The event parseUniversalPostedEvent judges, read the same way, behind the
+  // same cheap gates; no posting decision is made here.
+  const readForSettlement = (
+    source: string,
+    sender: string,
+    inspection: UniversalAlertReview | null = null,
+    observedAt?: number,
+  ): UniversalBankEvent | null => {
+    if (moneyNoticeKind(source) || hasPersonalMessagePrefix(source, sender) || hasNegatedPrincipalMovement(source)) return null;
+    if (!bestEffort.enabled || !pinnedCurrency || isBnplProviderSource(sender)) return null;
+    if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country)) return null;
+    try {
+      const readSource = countryReadSource(source, bestEffort.country);
+      return inspectUniversalBankEvent(readSource,
+        { ...universalSourceParseContext(inspection, sender, bestEffort.country), ...messageDayContext(observedAt) });
+    } catch { return null; }
+  };
+
+  // All exits, including semantic reconstruction and early request-note
+  // reparsing, pass the same original-text credit veto.
+  const guard = (reader: typeof parse): typeof parse => (source, sender, inspection, forcedMarket, observedAt) => {
+    if (finalMovementRefusal(source)) return null;
+    const holdCredit = hasUnsettledCreditToken(source);
+    if (mentionsCredit(source) && hasConditionalDebitLead(source)) return null;
+    const result = reader(source, sender, inspection, forcedMarket, observedAt);
+    // Every reader, semantic reconstruction included: a separate sentence that declines or reverses this movement.
+    if (isVetoedByOwnMovementStatus(source, result)) return null;
+    if (result?.kind === 'transaction' && result.type === 'expense') return hasUnsettledPrincipal(source, result, true) ? null : result;
+    const pair = hasOwnMovementStatusSentence(source) ? null : completedDebitBesideCredit(source, { sender });
+    const reason = pair ? nonPostingReason(source) : null;
+    // The regional grammar can preserve its known debit. A clipped fragment
+    // must never upgrade an uncertified worldwide format's posting authority.
+    if (pair && (pinnedCurrency === 'AED' || pinnedCurrency === 'SAR') &&
+      (reason === null || reason === 'pending-processing' || reason === 'declined') && !hasPersonalMessagePrefix(source, sender) &&
+      !hasClickLinkPrompt(source) && !/https?:\/\/|www\./iu.test(source)) {
+      const debit = reader(pair.debit, sender, inspect(pair.debit, sender), forcedMarket, observedAt);
+      if (debit?.kind === 'transaction' && debit.type === 'expense') return { ...debit, raw: source };
+    }
+    return result?.kind === 'transaction' && result.type === 'income' && holdCredit ? null : result;
+  };
+  const guardedUnproven = (settlement: BalanceSettlement | null) => guard((source, sender, inspection, _forcedMarket, observedAt) =>
+    parseUnproven(source, sender, inspection, observedAt, settlement));
+  return { inspect, parse: guard(parse), parseUnproven: (source, sender, inspection, observedAt, settlement = null) =>
+    guardedUnproven(settlement)(source, sender, inspection, undefined, observedAt), readForSettlement, detectedMarket: () => detected };
 };
 
 /**

@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 7 November 2026_
+_Last updated: 12 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -16,13 +16,13 @@ Wafra ("the app") is a personal money manager for Android and iOS published by
   queue holds each one only until Wafra can run the same financial parser used
   by the Android app. Wafra keeps only structured results from supported bank
   alerts and discards everything else on the iPhone; processed raw text and
-  sender are deleted after durable local processing. Pending records expire
-  after 30 days. This local path uploads no Message content. Optional bank-app
+  sender are deleted after durable local processing. Pending records become eligible for deletion
+  after 30 days and are removed the next time the capture bridge runs. This local path uploads no Message content. Optional bank-app
   notification (iOS 27) and Apple Pay automations use the same protected queue.
 - **Privacy is built in:** local capture and encrypted native ledger storage
   do not require a separate mode. A local-only preference saved in an older
   version remains in effect until explicitly reviewed in Settings → Privacy
-  and data; it pauses cloud imports, reference FX and online logos and removes
+  and data; it pauses cloud imports and reference FX and removes
   retained diagnostic message text. Local capture and history import still work.
 - **iPhone history import:** on iOS 26 or later, a user-run Apple Shortcut can
   check up to 1,500 newest and 1,500 oldest retained Messages. It continues only
@@ -32,14 +32,17 @@ Wafra ("the app") is a personal money manager for Android and iOS published by
   also has a 24 MiB safety limit. Nothing from this history import is sent to
   Wafra's relay.
 - The ledger, accounts, budgets, bills, goals and settings live in encrypted
-  app storage on the device. Wafra has no ads. When enabled, Superwall processes
-  paywall and onboarding events. Google's ML Kit SDK can collect diagnostic and
-  usage data. See the SDK disclosures below.
+  app storage on the device. Wafra has no ads and does not track you. Superwall
+  provides purchase and entitlement services; optional in-app event collection
+  is disabled, but Superwall still receives device details, usage counts and
+  purchase history. Expo Updates delivers app updates and receives a random
+  install ID and, after a crash, the crash message. Google's ML Kit SDK can
+  collect diagnostic and usage data. See the SDK disclosures below.
 - **Manual entry is always available:** turn off Android SMS tracking and
   bank-app notification access, or leave iPhone automatic capture unconfigured.
 - Wafra cannot sign in to a bank, reply to a message, approve a transaction or
   move money. Automatic capture may hold raw Message content in the protected
-  local queue described below until it is processed (at most 30 days); only
+  local queue described below until processing or expiry cleanup; only
   supported structured financial activity can enter the ledger, and this local capture path does not upload raw message bodies. Separate optional
   reporting and bank-format sharing are described below.
 
@@ -139,6 +142,11 @@ uses a personal automation that the user creates in Apple's Shortcuts app:
    Records not yet handled expire 30 days after their date and are removed on
    a later queue access.
 
+On iOS 27 or later the Shortcut Wafra offers already carries this same
+automation, so the user adds the Shortcut and turns its automation on instead
+of building it. What it passes to Wafra, and what Wafra does with it, is the
+same as in the steps above.
+
 The automation can stage a new Message while Wafra is closed, but Apple controls
 when personal automations and background App Intents run. Wafra therefore does
 not promise that the ledger updates at an exact time. Opening Wafra drains any
@@ -170,6 +178,10 @@ it receives only the text the user's automation passes.
   expires 30 days after it arrived. The queue's index keeps the identifier and
   digest as described above, and a saved transaction keeps the opaque
   identifier so the same queued notification is not added twice.
+- For supported credit card repayments, Wafra compares the bank and card
+  details in the alert with saved accounts on the device. A repayment can
+  include links to both accounts, identifiers for the debit and receipt,
+  and a hash of a bank reference to recognize duplicate alerts.
 - Running the Shortcut with Wafra's setup-check phrase records only the time of
   the check.
 - Nothing from this capture path is uploaded.
@@ -178,7 +190,11 @@ it receives only the text the user's automation passes.
 
 The user can separately create an Apple Wallet **Transaction** automation for
 the cards they choose and run Wafra's Apple Pay Shortcut or its **Capture Apple
-Pay purchase** action. Wafra's action accepts only the transaction's
+Pay purchase** action. On iOS 27 or later the Shortcut Wafra offers already
+carries this automation, set to **Any Card**: once the user adds it and turns
+its automation on, a purchase with any card in Wallet reaches Wafra, until the
+user turns that automation off or removes the Shortcut. Wafra's action accepts
+only the transaction's
 **Amount** (a decimal amount with its currency code), **Merchant** name and,
 optionally, the **Card or Pass** name Wallet shows for the card used.
 
@@ -186,19 +202,38 @@ optionally, the **Card or Pass** name Wallet shows for the card used.
   with a random identifier and the time it arrived in the same protected
   queue. It does not receive the card number, Wallet history or payment
   status. Refunds and other non-positive amounts are not captured.
-- The optional Card or Pass name (up to 80 characters) is kept separately from
-  the purchase, on the device only, for the five most recent purchases and at
-  most 30 days. It is shown only on Wafra's Apple Pay setup screen and is not
-  added to the ledger, Review items or diagnostic exports. Erasing Wafra's data
-  removes it.
+- The optional Card or Pass name (up to 80 characters) stays on the device. It
+  travels with the queued purchase into that purchase's Review item, and the
+  names from the five most recent purchases are kept for at most 30 days so
+  Wafra's Apple Pay setup screen can show them. It is not written to backup
+  files or diagnostic exports. Erasing Wafra's data removes it.
+- When the user confirms a card's first captured purchase on an account, or
+  answers that the purchase is already recorded on an account, Wafra remembers
+  that Card or Pass name together with the chosen account (up to 32 cards).
+  This link is kept in the encrypted ledger on the iPhone, is not written to
+  backup files and is never uploaded. The user can forget a card on the Apple
+  Pay setup screen; deleting the account or erasing Wafra's data removes the
+  link, and a link to a hidden account is not used.
 - If the amount or currency is missing or invalid, nothing is queued; Wafra
   records only the time an incomplete event arrived. A missing or unusable
   Card or Pass name never stops a purchase from being queued.
-- Each captured purchase goes to Review. Nothing enters the ledger until the
-  user chooses an account and adds it.
-- The queued record is deleted once its Review item is saved; until then it
-  expires 30 days after it arrived. The queue's index keeps the identifier and
-  digest as described above.
+- A captured purchase from a card that has no remembered account goes to
+  Review, and nothing enters the ledger until the user chooses an account and
+  adds it. A purchase from a remembered card, in the ledger currency, is added
+  to that card's account automatically. It is not added automatically whenever
+  Wafra cannot be sure, for example when the purchase is in another currency,
+  the account is no longer available or the purchase may already be recorded:
+  it then waits for the user in Review, or stays in the protected queue while
+  Review is full (see "When Review is full").
+- When the bank's own alert for the same purchase has already been captured on
+  the remembered account (the same amount, within two minutes, and nothing
+  else like it nearby), Wafra counts the purchase once: no second transaction
+  is added, and the existing transaction keeps the Wallet event's random
+  identifier so that it cannot be matched twice. That identifier is part of
+  the transaction and is included in a backup file with it.
+- The queued record is deleted once its purchase is added, matched or saved as
+  a Review item; until then it expires 30 days after it arrived. The queue's
+  index keeps the identifier and digest as described above.
 - Nothing from this capture path is uploaded.
 
 ### When Review is full
@@ -244,6 +279,11 @@ wall-clock time. Messages already deleted by the user, removed by Messages
 retention settings or unavailable to Apple's search cannot be recovered or
 imported.
 
+Native capture expiry is checked when the capture bridge stages, reads or
+reports queue status. An expired record is removed on that access; iOS does
+not guarantee deletion exactly at the expiry time. A phone that does not run
+the bridge can retain expired protected files until its next access.
+
 ## What is stored on the device
 
 Transactions, accounts, cards, budgets, bills, goals and settings are stored in
@@ -265,24 +305,32 @@ the enrolled face, fingerprint or device credential. The operating system
 performs that check and returns success or failure. Wafra does not receive or
 store biometric templates.
 
+With App Lock on, Wafra covers app content in the iOS app switcher. On Android,
+it protects recent-apps previews and also blocks screenshots and screen recordings.
+Home Screen widget amounts are hidden by default while App Lock is on, even
+when Wafra is unlocked; you can change this in Settings. Names, counts and dates
+can remain visible. The operating system controls when an existing widget image
+refreshes.
+
 ## Other network activity
 
-- **Android logo artwork:** On Android, Wafra displays merchant and bank artwork using bundled images or local fallback icons and initials. The updated Android release does not send merchant names, bank names, or their domains to Brandfetch for logo lookups or artwork downloads. Older test builds and other platforms can use the existing logo service described in the policy.
-
-- **Automatic logos:** 112 merchant logos are bundled with the app and supported
-  launch-market banks are matched locally to fixed bank domains. For other
-  merchant or bank identities, when online features are enabled, Wafra may use
-  Brandfetch's Brand Search API. Merchant lookup first removes payment prefixes,
-  amounts, account/card tails, URLs and common terminal/location suffixes. Bank
-  lookup uses the institution name and rejects labels containing account/card
-  tails. Wafra accepts only a high-confidence name match and then loads artwork
-  from Brandfetch's image CDN. Brandfetch therefore receives the cleaned merchant
-  or institution name for those searches, the requested brand domain and the
-  device's network address. Wafra does not send the transaction amount,
-  account/card number or bank Message text as part of logo lookup. Searches and
-  misses are cached to reduce repeated requests. Older local-only opt-outs block
-  both name searches and image requests. Logo caches are removed by Erase all
-  data; image bitmap caching remains managed by the platform image library.
+- **Merchant and bank logos.** In the updated 1.0.2 release, Wafra matches
+  a merchant or bank name to a catalogue on your device. Online artwork
+  stays off until you choose **Show logos** on Home or turn on
+  **Merchant and bank logos** in Settings. When Wafra displays a match, it requests
+  the image from Brandfetch, Google’s site-icon
+  service or Apple’s image servers. They can see your network address and
+  which brand image or website domain was requested. This can identify a
+  bank you use or a merchant you paid. Wafra does not send those services
+  the transaction description, amount, balance, bank message, or card or
+  account number. An unknown name stays on your device and shows initials.
+  Your phone may cache logo images. You can turn logos off in Settings.
+  Your choice stays on this device. Restoring a backup cannot enable logos.
+  A saved local-only preference disables them. Widgets show initials.
+  Earlier test builds, including Android 430 and iPhone build 199, could
+  also send a cleaned merchant or bank name to Brandfetch to find its logo.
+  They could send a merchant name and the selected App Store region to
+  Apple’s App Store search when a match was missing.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert
@@ -314,15 +362,56 @@ store biometric templates.
   Wafra refuses layouts with digits, addresses, links or unusual words that may
   identify someone. This screening cannot recognize every possible name.
   The relay only publishes a layout after at least three different paired
-  vaults send an identical shape. Unpublished wording expires after 30 days.
-  An iPhone can use its existing capture pairing. Other phones create an
-  anonymous pairing when they first share. The relay sees the network address
-  and counts one vote per vault. **Erase all data** deletes the pairing.
-  Wording already sent cannot be withdrawn individually. Public layouts may
+  vaults send an identical shape. Shared wording and pseudonymous votes are
+  retained until removed. Pending items older than 30 days are currently
+  removed only when a later submission triggers cleanup; there is no scheduled
+  purge or guaranteed 30-day deletion. Published and blocked wording and their
+  votes have no automatic expiry.
+  An iPhone can use its existing capture pairing. Other phones create a
+  pseudonymous pairing when they first share. The relay sees the network address
+  and counts one vote per vault. **Erase all data** deletes the pairing, not
+  wording or votes already contributed. Wording already sent cannot be
+  withdrawn individually. Public layouts may
   be downloaded at most once a day, independently of the sharing preference,
   and can be cleared in Settings. Matching runs on the phone and can suggest
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
+
+- **Anonymous usage counts.** The standard release has no reporting endpoint for these counts. In test builds with reporting configured, once a day
+  Wafra can send a few numbers about the bank alerts on your phone on the
+  previous days: how many were added automatically (and how many of those were
+  marked "Checking"), later confirmed, sent to Review, ignored as not a
+  transaction, or later undone, deleted or corrected by you. The numbers are
+  grouped only by platform, app version, the country the parser assigned and
+  the capture type (Android SMS, Android notification, iPhone live capture,
+  iPhone History). They never include amounts, merchants, banks or senders,
+  message text, or any account, card, device or user identifier. Each day's
+  report carries a random code made for that day only, so a repeated upload is
+  not counted twice; it is not tied to your phone, and the server keeps it for
+  two weeks only. The counts go to Pulse, the
+  publisher's own cookie-free analytics service on Cloudflare
+  (pulse.nasidaapps.com), which keeps only totals and shows a group only when
+  at least three reports make it up. Cloudflare handles the connection,
+  including your network address; Pulse does not store it. Turn this off in
+  Settings → "Share anonymous usage counts", which also deletes counts not yet
+  sent; Private Mode stops it too. Counts that could not be sent within a week
+  are deleted from the phone, and they are never part of a backup.
+
+- **Android message patterns.** The standard release does not connect to the experimental Android pattern library. In test builds with this library enabled, sharing starts on and you can turn it off at
+  any time in Settings under "Share anonymous message patterns". Wafra can share a sealed, empty bank-message layout
+  learned on your phone. It sends no raw message, amounts, names, merchants,
+  or card or account numbers. Shared layouts carry a bank sender code,
+  country, currency, and transaction direction. Pending layouts are deleted
+  after 30 days. Play Integrity checks the app and device, and Android
+  Keystore signs each contribution with a hardware-backed key.
+  The server keeps the public key, certificate serials for checking
+  revocation, expiry and last-use dates, and keyed hashes of the contributor
+  and coarse network. It discards unused key records after 90 days. The
+  service does not retain the IP address, Integrity token, or certificate
+  chain. A layout can suggest fields in Review and can auto-add after 10
+  physically verified test phones contribute matching proofs. Private Mode
+  pauses exchange. Erase all data deletes the key on the phone. Published
+  empty layouts can remain after a device is erased.
 
 - **On-device AI (platform models):** on iPhones with Apple Intelligence
   (iOS 26 or later) Wafra can use Apple's Foundation Models, and on supported
@@ -355,53 +444,84 @@ store biometric templates.
 
 - **Complimentary access codes:** When you enter a complimentary access code, Wafra sends the code over HTTPS to its dedicated access service on Cloudflare to verify access to Pro. The app stores the code in Android secure storage and checks it again on app use while enrolled. The service stores a hash of the publisher-issued code and returns a short-lived entitlement. It receives no ledger, SMS, transaction, account, or device identifiers from the app. Cloudflare handles the connection, including the network address, to deliver the service. Private Mode pauses verification. Removing the code or erasing the app’s data clears the local credential. No account or purchase is created.
 
-- **Purchases and paywalls:** when store billing is configured, Apple or Google
-  processes payment and Superwall provides paywall/onboarding presentation,
-  subscription entitlement state and related product-flow analytics. Wafra may
-  send language, market and non-financial onboarding choices for targeting, but
-  does not send bank messages, ledger transactions, balances, bank-transaction
-  amounts, account/card identifiers or the locally stored first name to
-  Superwall. When the saved local-only preference is active, Wafra disables
-  optional Superwall event tracking and withholds those targeting attributes.
-  For Wafra Pro, the configured Google Play integration supplies purchase,
-  renewal, cancellation and refund information to Superwall to maintain
-  subscription entitlement records and billing analytics. This store reporting
-  continues independently of optional in-app Superwall event tracking.
-- **Forwarded bank email:** if the user creates a private forwarding address,
-  the relay parses the forwarded MIME, text, HTML and supported PDF, CSV, or TSV attachments
-  in memory. Raw email and attachments are not stored. Only structured rows,
-  sealed independently to the user's devices, can enter the delivery queue.
-- **PDF statement import:** a user-selected PDF of up to 5 MiB and 100 pages is
-  sent to the relay. PDF bytes and extracted text are discarded after parsing;
-  only conservative, structured debit or credit rows are sealed and queued.
-- **CSV or TSV statement import:** a user-selected UTF-8 export of up to 1 MiB
-  and 200 rows is sent to the relay. The bytes are discarded after parsing;
-  only rows with supported named fields and explicit debit or credit direction
-  are sealed and queued. Rejected-row counts contain no statement text.
+- **Purchases and paywalls (Superwall):** on iPhone and Android, Apple or
+  Google processes payment and Superwall provides products, checkout, restore
+  and subscription entitlement state. Wafra configures Superwall once when the
+  app starts, with optional SDK event collection and external data collection
+  off and a locale made of the app's display language (English or Arabic) and,
+  when the device reports one, its region, so Superwall content uses the right
+  language and region. Wafra sets no user attributes and does not send
+  market, onboarding, capture-choice or free-capture day-count targeting
+  attributes. Turning events off does not stop the SDK's own requests.
+  Superwall receives SDK-generated user and device identifiers, including an
+  install-persistent alias ID and the vendor identifier (IDFV on iPhone);
+  purchase history, meaning store transactions, Apple's app transaction ID and
+  active entitlements; device context such as device model, operating-system
+  version, network type, low-power mode, light or dark appearance, SDK version
+  and locale; usage counters such as the install date, days since install,
+  paywall views and whether this is the first app open; and the network
+  address, from which its service can derive an approximate location (country,
+  region, city and time zone). Wafra uses this for subscriptions and
+  entitlements (App Functionality), and Superwall uses it for analytics. It is
+  not used for tracking or advertising: Wafra has no ads, no advertising
+  identifier and no App Tracking Transparency prompt. Wafra sends no bank
+  messages, ledger rows, balances, bank-transaction amounts, account/card
+  identifiers or locally stored first name to Superwall. Store purchase,
+  renewal, cancellation and refund reporting can continue independently of
+  optional in-app event collection so entitlements remain accurate.
+- **App updates (Expo Updates):** when the app starts, it checks Expo's update
+  service for a newer version of Wafra's app code and downloads it if one is
+  available. Each check carries a random ID created for this installation
+  (`EAS-Client-ID`) and the app's platform and version details. If the app
+  stopped because of a fatal error, the next check also sends that error
+  message (up to 1,024 characters). This is used only to deliver working app
+  updates (App Functionality). It carries no ledger, bank-message, account or
+  purchase data. Wafra has no separate crash-reporting SDK.
+- **Relay wake-ups (iPhone):** on an iPhone paired with Wafra's relay (for
+  example by statement import, trusted devices or format sharing) that allows
+  notifications, Wafra obtains a push token from Expo's push service and
+  registers it with the relay. The relay stores it encrypted and sends pushes
+  through Expo's push service, for example to wake the app when sealed rows
+  are waiting. A registration the app does not refresh expires after 180 days.
+- **Forwarded bank email:** not available in this version; the app does not
+  create a forwarding address, so no bank email is forwarded to or processed by the relay.
+- **Statement import:** a statement file you pick is sent to the relay to be
+  read: PDF (up to 5 MiB and 100 pages), CSV or TSV (UTF-8, up to 1 MiB),
+  Excel XLSX, OFX or QFX, QIF, ISO 20022 camt XML or MT940 (each up to 2 MiB).
+  At most 200 transaction rows are accepted from one file. The file's bytes
+  and any extracted text are discarded after parsing; only conservative,
+  structured debit or credit rows with an explicit direction are sealed and
+  queued. Rejected-row counts contain no statement text. If a PDF is password
+  protected and you type its password, the password is sent with that one
+  upload only so the relay can open the file. The app does not save it, and
+  the relay uses it only to open that file and does not store it. Statement
+  import is user-initiated and paused by a saved local-only preference.
 - **Trusted devices and family:** an owner may invite up to eight devices to
   receive future captures. Each device has its own public key and credentials;
   the relay stores device labels and roles but cannot decrypt sealed rows.
   Revoking a device deletes its queued rows and credentials. Deleting the
   vault removes every device and queue.
-- **Backup and export:** the user can create a backup or export and choose where
-  to send it. The resulting file is controlled by the user.
+- **Backup and export.** From version 1.0.2, you can create a password-protected
+  backup on your device. Wafra cannot recover a lost backup password. Anyone
+  with a plain JSON backup or CSV export can read its contents. You choose
+  where to save or share these files.
 - **Feedback and parser research:** if the user deliberately sends an ordinary
   report in Wafra, the exact redacted report is shown before confirmation. It
-  is stored in Cloudflare D1 for at most 14 days and can be read by Wafra
-  maintainers; ordinary feedback is not sent to third-party AI. Internal test
+  is stored in Cloudflare D1 with a 14-day expiry and can be read by Wafra
+  maintainers; expired reports are removed by the next scheduled cleanup; ordinary feedback is not sent to third-party AI. Internal test
   builds also offer a separate parser-research tool. It keeps only likely
   financial-alert templates, masks every digit, removes timestamps, masks
   recipient and merchant spans, replaces words outside a strict financial
   grammar, and aliases unknown senders. It shows the complete result before a
   second confirmation that explicitly permits GitHub Actions and Anthropic
-  Claude to process it. Wafra deletes its Cloudflare D1 copy within 14 days;
+  Claude to process it. Wafra gives its Cloudflare D1 copy a 14-day expiry and removes it during scheduled cleanup;
   GitHub and Anthropic apply their own retention policies. Code and synthetic
   tests may be published in a public draft pull request, but the workflow is
   required not to copy the report itself into that pull request and never
   merges a change automatically. Raw message bodies are not uploaded. Reports
   contain no device, advertising, installation or push identifier.
 
-Wafra does not use financial records for advertising. Superwall and ML Kit
+Wafra does not use financial records for advertising. Superwall, Expo and ML Kit
 processing is described above.
 
 ## Website
@@ -460,23 +580,62 @@ do not upload bank-message text to this relay.
 The user can:
 
 - decline Android inbox access, live SMS tracking or bank-app notification access separately;
+- choose initials instead of online artwork in Settings under Merchant and bank logos;
 - leave iPhone automatic capture (Messages, bank-app notifications and Apple
   Pay) unconfigured, or delete those automations in Shortcuts;
 - choose whether to install or run the iPhone history Shortcut, choose its date
   range, review the results and cancel before saving;
-- decline or revoke bank-email forwarding and trusted-device sharing;
+- decline or revoke trusted-device sharing;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
+- in test builds with usage reporting, turn it off in Settings → "Share anonymous usage counts";
 - edit, export or delete local financial records; and
 - erase the iPhone relay device and queue through **Erase all data** while
   online.
 
-Acknowledged relay rows are deleted immediately. Unacknowledged structured rows
-expire within 30 days. A disconnected device registration is deleted
-immediately; an abandoned one expires after one year.
+Acknowledged relay rows are deleted by the acknowledgement operation.
+Unacknowledged structured rows become eligible for deletion after 30 days; the
+relay's half-hour cleanup job removes expired rows. Feedback has a 14-day expiry
+and is removed by the same scheduled cleanup. A failed or delayed cleanup can
+postpone physical deletion. A disconnected device registration is deleted by
+the revoke/erase operation; an inactive registration is eligible after one year
+only when it has no queued rows, and empty vaults are then removed.
+
+Shared-format wording and pseudonymous votes follow the separate retention
+rules above. Deleting a device or vault does not withdraw already shared
+wording or votes. Provider backups and copies deliberately sent to external
+research services have their own retention rules; deleting a live D1 row does
+not establish that every provider-held copy has been erased.
 
 Exported files remain wherever the user saved or shared them and must be
 deleted there separately.
+
+## Your privacy rights
+
+Wafra has no accounts, so most of what it processes stays on your device,
+where you can view, correct, export or erase it yourself. The sections above
+describe the cases in which data leaves the device or is collected by the
+website, among them the optional online features, purchases, app updates and
+push delivery, and website measurement.
+
+Where the GDPR or UK GDPR applies, we rely on these grounds: providing a
+feature you chose to use (for example statement import, trusted devices or
+feedback); your consent where a feature asks for it, which you can withdraw by
+turning that feature off; and our legitimate interests in running and securing
+the service, keeping subscriptions accurate, measuring the website and
+preventing abuse. Purchases are handled by Apple or Google under their own
+privacy terms. Some of the providers named in this policy process data outside
+your country.
+
+Depending on where you live, you may have the right to ask for access to, a
+copy of, correction of or deletion of personal data we hold about you, to
+receive it in a portable form, to object to or restrict its processing, to
+withdraw consent, and to complain to your local data protection authority.
+Because Wafra cannot identify you from the data its relay holds, the most
+reliable way to delete that data is **Settings → Data and help → Erase all
+data** while online. For anything else, email the address below. We reply
+within one month and may ask for the information needed to locate the data. We
+do not sell personal data and do not use it for advertising.
 
 ## Children
 

@@ -234,7 +234,7 @@ eq('Adapty-ready placement IDs are stable without initializing Adapty', growth.G
     eq(`every other answer names a channel Wafra can follow (${answer})`, noCapture(answer), false);
   }
   ok('and the copy for that case promises no automatic future capture',
-    !/catch everything from here|on its own/i.test(i18n.t('onboardHistoryGapManualBody', 'en')) &&
+    !/catch everything from here|from here on|on its own/i.test(i18n.t('onboardHistoryGapManualBody', 'en')) &&
       /sends nothing/i.test(i18n.t('onboardHistoryGapManualBody', 'en')));
   ok('every string that case needs is translated in both languages',
     ['onboardHistoryGapManualTitle', 'onboardHistoryGapManualBody', 'onboardAlertsReachManual',
@@ -282,7 +282,8 @@ eq('Adapty-ready placement IDs are stable without initializing Adapty', growth.G
   ok('the alert question and statement offer name no bank',
     alertCopy.every((line) => !/HSBC|Emirates NBD|FAB|ADCB|Liv|Barclays|Lloyds/i.test(line)));
   ok('the statement offer promises future capture without promising past capture',
-    /catch everything from here/i.test(i18n.t('onboardHistoryGapBody', 'en')) &&
+    /from here on, wafra adds the bank alerts it recognises/i.test(i18n.t('onboardHistoryGapBody', 'en')) &&
+      !/catch everything/i.test(i18n.t('onboardHistoryGapBody', 'en')) &&
       /import a statement/i.test(i18n.t('onboardHistoryGapBody', 'en')));
 }
 
@@ -559,7 +560,7 @@ ok(
 // the result, the pattern and the paywall once over Home, writing nothing.
 ok(
   'after iPhone setup finishes, the reveal and paywall show once without a second completion',
-  /iosSetupLaunched\.current = true;[\s\S]{0,200}router\.push\('\/ios-setup\?fromOnboarding=1'\)/.test(gateSource) &&
+  /iosSetupLaunched\.current = true;[\s\S]{0,200}router\.push\(route === 'texts' \? '\/ios-setup\?fromOnboarding=1&bankTexts=1' : '\/ios-setup\?fromOnboarding=1'\)/.test(gateSource) &&
     /if \(!state\.onboarded \|\| !iosSetupLaunched\.current \|\| previewMode\) return;[\s\S]{0,120}iosSetupLaunched\.current = false;[\s\S]{0,200}setRevealAfterSetup\(true\)/.test(gateSource) &&
     /const finishJourney = \(\) => \{\s*if \(revealAfterSetup\) \{\s*setRevealAfterSetup\(false\);\s*setHandoff\(patternInputFromState\(state\)\);\s*return;\s*\}/.test(gateSource) &&
     /const openWafra = async[\s\S]{0,300}iosSetupLaunched\.current = false;/.test(gateSource) &&
@@ -626,19 +627,17 @@ ok(
     /onboardAlertsReachFuture/.test(aliveScenesSource),
 );
 ok(
-  'Settings can replay the latest name-personalized onboarding without mutating app state',
-  /settingsViewOnboarding/.test(settingsSource) &&
-    /router\.setParams\(\{ onboarding: 'preview' \}\)/.test(settingsSource) &&
-    /const previewMode = state\.onboarded && params\.onboarding === 'preview'/.test(gateSource) &&
+  'Settings has no onboarding replay row, and the replay mode is development-only',
+  !/settingsViewOnboarding/.test(settingsSource) &&
+    !/onboarding: 'preview'/.test(settingsSource) &&
+    /const previewMode = isDevelopmentBuild\(\) && state\.onboarded && params\.onboarding === 'preview'/.test(gateSource) &&
+    /isDevelopmentBuild = \(\) => typeof __DEV__ !== 'undefined' && __DEV__ === true/.test(gateSource) &&
     /if \(previewMode\) return;[\s\S]{0,120}setOnboardingProfile/.test(gateSource) &&
     /if \(previewMode\) \{[\s\S]{0,160}setAndroidSmsReady\(true\)/.test(gateSource) &&
     /const openWafra = async[\s\S]*?if \(previewMode\) \{[\s\S]{0,120}closePreview\(\);[\s\S]{0,80}return;/.test(gateSource) &&
     /const openWafra = async[\s\S]*?setOnboarded\(\)/.test(gateSource) &&
     /if \(!previewMode\) trackGrowthEvent\(\.\.\.args\)/.test(gateSource),
 );
-eq('Settings explains onboarding replay is read-only',
-  i18n.t('settingsViewOnboardingDetail', 'en'),
-  'Replay the welcome flow without changing your data or settings');
 ok(
   // Design language E: the name is step 1 of 5, and the first tile of the pattern.
   'name personalization is step 1, saved on this device before the journey moves on',
@@ -730,8 +729,9 @@ ok(
 ok(
   'web preview offers manual tracking without a nonfunctional automatic choice',
   /\{Platform\.OS === 'android' \? <>/.test(gateSource) &&
-    /\{Platform\.OS !== 'web' && !previewMode \? <SourceRow palette=\{stepBand\} icon="upload"/.test(gateSource) &&
-    /<SourceRow palette=\{stepBand\} icon="plus" title=\{words\.addByHand\}[\s\S]{0,160}runSetupAction\(continueManually\)/.test(gateSource) &&
+    // On iOS 15 the statements row becomes step 5's primary action instead.
+    /\{Platform\.OS !== 'web' && !previewMode && \(!iosCaptureUnsupported \|\| iosImported\) \? <SourceRow palette=\{stepBand\} icon="upload"/.test(gateSource) &&
+    /<SourceRow palette=\{stepBand\} icon="plus" title=\{words\.addByHand\}[\s\S]{0,300}runSetupAction\(continueManually\)/.test(gateSource) &&
     /Platform\.OS === 'android' \? words\.captureBodyAndroid : words\.captureBodyWeb/.test(gateSource),
 );
 ok(
@@ -761,7 +761,7 @@ eq('iOS onboarding keeps the privacy summary to one line', i18n.t('onboardCaptur
 eq(
   'Learn more distinguishes 30-day logical expiry from later physical cleanup',
   i18n.t('onboardCaptureLearnMoreRetention', 'en'),
-  'Raw Message Content and Sender expire logically after 30 days. Physical deletion happens on the next capture or queue check, so protected bytes can remain longer.',
+  'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted at the next capture or queue check.',
 );
 eq(
   'Learn more warns that the older automation can keep uploading selected alerts',
@@ -808,7 +808,7 @@ ok(
   'iOS setup offers live capture with one primary action, statements and by-hand beside it, details behind How it works',
   /label=\{t\('onboardLiveAction'\)\}\s*onPress=\{\(\) => void runSetupAction\(beginCapture\)\}/.test(gateSource) &&
     /icon="upload" title=\{words\.importStatements\}[\s\S]{0,160}onPress=\{openStatementImport\}/.test(gateSource) &&
-    /icon="plus" title=\{words\.addByHand\}[\s\S]{0,160}runSetupAction\(continueManually\)/.test(gateSource) &&
+    /icon="plus" title=\{words\.addByHand\}[\s\S]{0,300}runSetupAction\(continueManually\)/.test(gateSource) &&
     /<BottomSheet[\s\S]*?visible=\{learnMoreVisible\}[\s\S]*?onboardCaptureLearnMoreTitle[\s\S]*?onboardCaptureLearnMorePrivacy/.test(gateSource) &&
     /label=\{t\('onboardHowItWorks'\)\}\s*onPress=\{\(\) => setLearnMoreVisible\(true\)\}/.test(gateSource) &&
     // The setup preview's intro step keeps its one primary and one ghost.
@@ -905,7 +905,7 @@ ok(
 );
 ok(
   'manual completion keeps the gate visible through a failed durable save',
-  /const showOverlay\s*=[\s\S]{0,240}\(!state\.onboarded \|\| finishing \|\| previewMode \|\| revealAfterSetup\)/.test(gateSource) &&
+  /const showOverlay\s*=[\s\S]{0,240}\(!state\.onboarded \|\| finishing \|\| previewMode \|\| revealAfterSetup \|\| pendingRestore !== null\)/.test(gateSource) &&
     /const openWafra = async[\s\S]*?setFinishing\(true\)[\s\S]*?await ensureDurable\(\)[\s\S]*?setFinishing\(false\)[\s\S]*?catch[\s\S]*?setFinishSaveFailed\(true\)/.test(gateSource) &&
     /finishSaveFailed \? <EButton[\s\S]{0,220}openWafra\(requestedFirstEntry\.current, requestedDestination\.current\)/.test(gateSource),
 );
@@ -926,7 +926,7 @@ ok(
 ok(
   'choosing automatic capture clears a prior durable opt-out before either platform starts',
   /const startScan = async \(\) => \{[\s\S]*?await setCaptureOptOut\(false\)[\s\S]*?await beginHistoryImport\(\)/.test(gateSource) &&
-    /const beginCapture = async \(\) => \{[\s\S]*?if \(Platform\.OS === 'ios'\)[\s\S]*?await setCaptureOptOut\(false\)[\s\S]*?router\.push\('\/ios-setup\?fromOnboarding=1'\)/.test(gateSource),
+    /const beginCapture = async \(route: 'texts' \| 'choose' = 'texts'\) => \{[\s\S]*?if \(Platform\.OS === 'ios'\)[\s\S]*?await setCaptureOptOut\(false\)[\s\S]*?router\.push\(route === 'texts' \? '\/ios-setup\?fromOnboarding=1&bankTexts=1' : '\/ios-setup\?fromOnboarding=1'\)/.test(gateSource),
 );
 ok(
   'Android stages history without inbox parsing and waits for explicit source-selection completion',

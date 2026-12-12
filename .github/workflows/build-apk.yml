@@ -16,6 +16,14 @@ on:
         description: 'Also build the Play Store bundle (.aab) — adds ~5 min'
         type: boolean
         default: false
+      submit_internal:
+        description: 'Submit the signed bundle to Google Play internal testing after release CI passes'
+        type: boolean
+        default: false
+      format_library:
+        description: 'Enable the Android shared format library for this internal Play bundle'
+        type: boolean
+        default: false
       corpus:
         description: 'Internal ARM64 APK with the temporary full-inbox parser corpus exporter'
         type: boolean
@@ -42,9 +50,13 @@ on:
 # A push during a build was already cancelling it, but only after the runner
 # had burned 15 minutes on Gradle. Making it explicit kills the superseded run
 # immediately instead.
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ inputs.submit_internal && 'play-internal' || github.ref }}
+  cancel-in-progress: ${{ !inputs.submit_internal }}
 
 jobs:
   build:
@@ -70,6 +82,7 @@ jobs:
       # fork or a renamed Worker overrides it without editing this file. Not a
       # secret: it is a public URL that ships inside the APK by definition.
       EXPO_PUBLIC_WAFRA_RELAY_URL: ${{ vars.WAFRA_RELAY_URL || 'https://wafra-relay.khanjer496.workers.dev' }}
+      EXPO_PUBLIC_FORMAT_LIBRARY_URL: ${{ inputs.bundle && inputs.format_library && 'https://wafra-format-library.khanjer496.workers.dev' || '' }}
       EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY: ${{ vars.EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY || 'pk_h206sECq-roxM9QdMvVBJ' }}
       # Both halves are required: Gradle compiles the raw native method closed,
       # while Expo inlines the public flag into the JavaScript bundle. A normal
@@ -91,6 +104,14 @@ jobs:
       EXPO_PUBLIC_WAFRA_INTERNAL_DIAGNOSTICS: '0'
     steps:
       - uses: actions/checkout@v4
+
+      # Final-pair proof is opt-in by its existing immutable ref convention.
+      # Ordinary founder/corpus APK workflows retain their existing behavior.
+      - name: Record final pair source baseline
+        if: startsWith(github.ref_name, 'android/final-')
+        env:
+          STATIC_INPUTS_JSON: ${{ toJSON(inputs) }}
+        run: python3 scripts/ci/android-static-report.py baseline --baseline "$RUNNER_TEMP/android-static-baseline.json"
 
       - name: Refuse research exports in a Play bundle
         if: inputs.bundle == true && inputs.corpus == true
@@ -131,6 +152,48 @@ jobs:
           node-version: 22.22.3
           cache: npm
 
+      - name: Require a verified release for Play internal testing
+        if: inputs.submit_internal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAFE_BUNDLE: ${{ inputs.bundle && !inputs.corpus && !inputs.auto_pro && !inputs.founder_unlock && !inputs.capture_trace && !inputs.format_library }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch && test "$SAFE_BUNDLE" = true || {
+            echo '::error::Select a bundle and disable all tester options for internal submission.'
+            exit 1
+          }
+          test "$GITHUB_REPOSITORY" = khanjer496-alt/Wafra
+          case "$GITHUB_REF" in refs/heads/main|refs/heads/release/1.0.1) ;; *) exit 1 ;; esac
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1 || { echo '::error::Dispatch a new build for a fresh Play version code.'; exit 1; }
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --json headSha,status,conclusion > "$RUNNER_TEMP/play-ci.json"
+          node -e 'if (!require(process.argv[1]).some(r => r.headSha === process.env.GITHUB_SHA &&
+            r.status === "completed" && r.conclusion === "success")) throw Error("Release CI must pass on this commit.")' "$RUNNER_TEMP/play-ci.json"
+          node -e 'if (require("./eas.json").submit.production.android.track !== "internal") process.exit(1)'
+
+      - name: Check managed Play credentials before building
+        if: inputs.submit_internal
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/ci/android-managed-submit-probe.cjs > "$RUNNER_TEMP/play-presence.json"
+          node -e 'const r = require(process.argv[1])
+            if (!r.applicationMatches) throw Error("Could not verify Expo access to the Android app.")
+            if (!r.submissionCredentialAssigned) throw Error("No Play submission credential assigned to app.wafra.android in Expo.")' "$RUNNER_TEMP/play-presence.json"
+
+      # The legacy RC comparison records only presence, never track rights.
+      - name: Read existing Android submit metadata
+        if: startsWith(github.ref_name, 'android/final-rc-')
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/android-static-report-submit"
+          node scripts/ci/android-managed-submit-probe.cjs > "$RUNNER_TEMP/android-static-report-submit/metadata.json"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -149,9 +212,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Play rejects a versionCode it has seen before, and app.json pins it at
-      # 1 forever. The run number only ever increases, so every build is
-      # uploadable without anyone remembering to bump a file.
+      - name: Install the pinned submit client
+        if: inputs.submit_internal
+        run: npm install --prefix "$RUNNER_TEMP/play-tools" eas-cli@22.4.0 --no-audit --no-fund
+
+      # A fresh workflow run gets a new Play version code.
       - name: Stamp versionCode from the run number
         run: |
           node -e "
@@ -332,10 +397,54 @@ jobs:
           fi
 
       # Only needed to upload to Play, which is not what most builds are for.
+      #
+      # The Play bundle ships ARM only (arm64-v8a, armeabi-v7a). With all four
+      # ABIs it was 113 MB (396: x86 + x86_64 libraries 20.8 MB, plus their
+      # share of the native debug symbols), over the 100 MiB browser upload
+      # limit. x86 Android phones are essentially extinct, ChromeOS on x86 runs
+      # ARM apps through translation, and arm64 meets Play's 64-bit rule. Native
+      # debug symbols stay in the bundle, so crash reports stay symbolicated.
+      # The APK step above keeps its own ABI choice (universal by default), so
+      # QA can still install on an x86_64 emulator.
       - name: Build Play Store bundle (AAB)
         if: github.event.inputs.bundle == 'true' && github.event.inputs.corpus != 'true'
         working-directory: android
-        run: ./gradlew :wafra-complimentary-transport:testReleaseUnitTest bundleRelease --no-daemon
+        run: ./gradlew :wafra-complimentary-transport:testReleaseUnitTest bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+
+      - name: Verify the Play bundle is ARM only and under the upload limit
+        # Same condition as the AAB build, in the form the update-channel steps
+        # use; sms-corpus.test.js counts the string-input form exactly twice.
+        if: inputs.bundle && !inputs.corpus
+        run: |
+          set -euo pipefail
+          aab="${WAFRA_AAB:-android/app/build/outputs/bundle/release/app-release.aab}"
+          size=$(wc -c < "$aab" | tr -d ' ')
+          echo "Play bundle size: $size bytes"
+          if [ "$size" -gt 100000000 ]; then
+            echo "::error::The Play bundle is $size bytes, over 100,000,000 (the browser upload limit is 104,857,600)."
+            exit 1
+          fi
+          entries=$(unzip -Z1 "$aab")
+          # Allow-list: every ABI directory, of native libraries in any module
+          # (<module>/lib/<abi>/, or <module>/root/lib/<abi>/, which lands at the
+          # APK root) and of the native debug symbols, must be arm64-v8a or
+          # armeabi-v7a. Anchored to the module root, so a lib/ folder inside
+          # assets or Java resources is not mistaken for an ABI.
+          abis=$(printf '%s\n' "$entries" | sed -n -E \
+            -e 's#^[^/]+/(root/)?lib/([^/]+)/.*#\2#p' \
+            -e 's#^BUNDLE-METADATA/com\.android\.tools\.build\.debugsymbols/([^/]+)/.*#\1#p' | sort -u)
+          unexpected=$(printf '%s\n' "$abis" | grep -v -x -E 'arm64-v8a|armeabi-v7a' || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::The Play bundle contains native code or symbols for $(echo $unexpected); it must ship arm64-v8a and armeabi-v7a only."
+            exit 1
+          fi
+          for abi in arm64-v8a armeabi-v7a; do
+            if ! printf '%s\n' "$entries" | grep -E "^base/lib/$abi/[^/]+\.so$" >/dev/null; then
+              echo "::error::The Play bundle has no base/lib/$abi libraries."
+              exit 1
+            fi
+          done
+          printf '%s\n' "$entries" | grep -E '^base/lib/[^/]+/' | cut -d/ -f3 | sort | uniq -c
 
       - name: Verify update channel in the packaged Play bundle
         if: inputs.bundle && !inputs.corpus
@@ -356,17 +465,148 @@ jobs:
             cp android/app/build/outputs/bundle/release/app-release.aab wafra.aab
           fi
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ github.event.inputs.corpus == 'true' && 'wafra-sms-corpus-apk' || 'wafra-apk' }}
-          path: wafra.apk
-          retention-days: 30
+      - name: Verify the format library in the internal Play bundle
+        if: inputs.bundle && inputs.format_library && !inputs.corpus
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from zipfile import ZipFile
 
-      - name: Upload Play bundle artifact
+          with ZipFile("wafra.aab") as bundle:
+              endpoint = os.environ["EXPO_PUBLIC_FORMAT_LIBRARY_URL"].encode()
+              if not endpoint or endpoint not in bundle.read("base/assets/index.android.bundle"):
+                  raise SystemExit("Format library endpoint is missing from the bundled Android JavaScript")
+              dex_files = [entry for entry in bundle.namelist() if re.fullmatch(r"base/dex/classes\d*\.dex", entry)]
+              if not any(b"WafraFormatIntegrity" in bundle.read(entry) for entry in dex_files):
+                  raise SystemExit("Play Integrity module is missing from the Android bundle")
+          PY
+
+      # The environment above already forces these off for a Play bundle. This
+      # reads what was actually COMPILED: the Founder Pro unlock, automatic
+      # tester Pro and the full-inbox SMS exporter's JavaScript gate each leave
+      # a "wafra-build-flag:<flag>=on|off" string in the Hermes bundle
+      # (src/lib/founder-pro.ts, src/lib/sms-corpus-export.ts). Any "=on", a
+      # missing marker, or both states at once fails the run before anything
+      # is sealed. The same-job APK is checked too, because it is the build App
+      # QA installs to clear this exact versionCode.
+      - name: Verify production build flags in the packaged Play bundle and APK
         if: github.event.inputs.bundle == 'true' && github.event.inputs.corpus != 'true'
+        run: |
+          set -euo pipefail
+          if [ "$WAFRA_SMS_CORPUS_EXPORT" != "0" ]; then
+            echo "::error::WAFRA_SMS_CORPUS_EXPORT is '$WAFRA_SMS_CORPUS_EXPORT'; the native exporter must be compiled closed in a Play build."
+            exit 1
+          fi
+          node scripts/android-build-flags.cjs verify-production wafra.aab
+          node scripts/android-build-flags.cjs verify-production wafra.apk
+          echo "### 🔒 Production build flags verified in the AAB and APK" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Inspect complete final pair artifacts before sealing
+        if: startsWith(github.ref_name, 'android/final-')
+        env:
+          STATIC_INPUTS_JSON: ${{ toJSON(inputs) }}
+        run: |
+          set -euo pipefail
+          python3 scripts/test/ci/android-static-report.test.py
+          tool="$RUNNER_TEMP/wafra-bundletool.jar"
+          if [ ! -f "$tool" ]; then
+            curl --fail --silent --show-error --location --retry 3 \
+              https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$tool"
+          fi
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $tool" | sha256sum --check
+          python3 scripts/ci/android-static-report.py report \
+            --baseline "$RUNNER_TEMP/android-static-baseline.json" \
+            --bundletool "$tool" --out "$RUNNER_TEMP/android-static-report/report.json"
+
+      - name: Verify Play package and keep a private copy for internal submission
+        if: inputs.submit_internal
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import os, xml.etree.ElementTree as ET
+          manifest = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "wafra-play-manifest.xml")).getroot()
+          if (manifest.get("package") != "app.wafra.android" or
+              manifest.get("{http://schemas.android.com/apk/res/android}versionCode") != os.environ["GITHUB_RUN_NUMBER"]):
+              raise SystemExit("Wrong Play package or version code.")
+          PYTHON
+          LC_ALL=C jarsigner -verify -keystore android/app/wafra-upload.jks \
+            -storepass:env ORG_GRADLE_PROJECT_wafraStorePassword wafra.aab "$ORG_GRADLE_PROJECT_wafraKeyAlias" \
+            > "$RUNNER_TEMP/play-signature.txt"
+          grep -Fq 'jar verified.' "$RUNNER_TEMP/play-signature.txt"
+          if grep -Eqi 'unsigned entries|not signed by|treated as unsigned' "$RUNNER_TEMP/play-signature.txt"; then exit 1; fi
+          install -m 600 wafra.aab "$RUNNER_TEMP/wafra-internal.aab"
+
+      # The repository is PUBLIC: any signed-in GitHub user can download any
+      # Actions artifact. Signed APKs and AABs therefore never leave the runner
+      # in plaintext. They are encrypted to .github/android-artifact-recipient.pem,
+      # whose private key exists only on the release Mac, and kept for one day:
+      # long enough to download, decrypt and hash-check with
+      # `node scripts/android-artifact-seal.cjs open` (docs/play-release.md).
+      - name: Seal outputs for the public artifact store
+        env:
+          APK_LABEL: ${{ github.event.inputs.corpus == 'true' && 'wafra-sms-corpus-apk' || 'wafra-apk' }}
+        run: |
+          set -euo pipefail
+          inputs=("$APK_LABEL=wafra.apk")
+          if [ -f wafra.aab ]; then inputs+=("wafra-aab=wafra.aab"); fi
+          node scripts/android-artifact-seal.cjs seal \
+            --recipient .github/android-artifact-recipient.pem --out sealed \
+            --meta "sourceCommit=$GITHUB_SHA" --meta "ref=$GITHUB_REF_NAME" \
+            --meta "runId=$GITHUB_RUN_ID" --meta "versionCode=$GITHUB_RUN_NUMBER" \
+            "${inputs[@]}"
+          rm -f wafra.apk wafra.aab
+          {
+            echo "### 📦 Sealed artifact"
+            echo "Encrypted to the release Mac's key; plaintext SHA-256 values are in verification.json."
+            echo '```json'
+            cat sealed/verification.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload sealed artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wafra-aab
-          path: wafra.aab
-          retention-days: 30
+          name: wafra-android-sealed-${{ github.run_number }}
+          path: |
+            sealed/*.enc
+            sealed/verification.json
+          if-no-files-found: error
+          retention-days: 1
+
+      # Only bounded allowlisted JSON is public; native binaries remain sealed.
+      - name: Upload final pair static report
+        if: startsWith(github.ref_name, 'android/final-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: wafra-android-static-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/android-static-report/report.json
+            ${{ runner.temp }}/android-static-report-submit/metadata.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Submit verified AAB to Play internal testing
+        if: inputs.submit_internal
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          unset ORG_GRADLE_PROJECT_wafraStorePassword ORG_GRADLE_PROJECT_wafraKeyPassword
+          file="$RUNNER_TEMP/wafra-internal.aab"
+          node -e 'const v = require("./sealed/verification.json")
+            const aab = v.files.find(f => f.label === "wafra-aab" && f.source === "wafra.aab")
+            const digest = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(process.argv[1])).digest("hex")
+            if (require("./eas.json").submit.production.android.track !== "internal" ||
+                v.sourceCommit !== process.env.GITHUB_SHA || String(v.versionCode) !== process.env.GITHUB_RUN_NUMBER ||
+                aab?.sha256 !== digest) throw Error("Submission does not match the verified Play artifact.")' "$file"
+          if ! "$RUNNER_TEMP/play-tools/node_modules/.bin/eas" submit --platform android --profile production \
+              --path "$file" --non-interactive --wait >"$RUNNER_TEMP/play-submit.log" 2>&1; then
+            echo '::error::EAS could not confirm the internal submission. Check the private Expo submission history before retrying.'
+            exit 1
+          fi
+          echo "EAS confirmed Play internal submission of version code $GITHUB_RUN_NUMBER." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary submission files
+        if: always() && inputs.submit_internal
+        run: rm -f "$RUNNER_TEMP/wafra-internal.aab" "$RUNNER_TEMP/play-submit.log" "$RUNNER_TEMP/play-presence.json"

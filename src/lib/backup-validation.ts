@@ -59,7 +59,7 @@ const account: Check = (value) => record(value) && required(value, {
 }) && optional(value, {
   last4: text, bankName: text, cardType: oneOf('credit', 'debit'), snapshotFils: integer,
   snapshotKind: oneOf('balance', 'limit', 'outstanding'), creditLimitFils: nonnegative,
-  snapshotTs: nonnegative, manualSnapshotTs: nonnegative, archived: boolean, renewedFrom: id,
+  snapshotTs: nonnegative, manualSnapshotTs: nonnegative, runningBalanceCheckedAt: positive, archived: boolean, renewedFrom: id,
 });
 const captureInstrument: Check = (value) => record(value) && required(value, {
   // A masked tail may be three digits (ADIB's "card ending with *482").
@@ -79,13 +79,26 @@ const billPayment: Check = (value) => record(value) &&
   Object.keys(value).every((key) => key === 'billId' || key === 'month') &&
   required(value, { billId: id, month });
 const statementOccurrences: Check = (value) => Array.isArray(value) && value.length <= 64 &&
-  value.every((claim) => record(claim) && Object.keys(claim).every((key) => ['importId', 'rowIndex', 'date', 'amountFils', 'type', 'title'].includes(key)) &&
+  value.every((claim) => record(claim) && Object.keys(claim).every((key) =>
+    ['importId', 'rowIndex', 'date', 'amountFils', 'type', 'title', 'captureInstrument', 'statedBalanceFils', 'transferEvidence'].includes(key)) &&
     typeof claim.importId === 'string' && /^[a-f0-9]{32}$/.test(claim.importId) &&
     integer(claim.rowIndex) && (claim.rowIndex as number) >= 0 && (claim.rowIndex as number) < 200 &&
-    ((claim.date === undefined && claim.amountFils === undefined && claim.type === undefined && claim.title === undefined) ||
+    ((Object.keys(claim).length === 2) ||
       (isoDate(claim.date) && positive(claim.amountFils) && oneOf('income', 'expense')(claim.type) &&
+        optional(claim, { captureInstrument, statedBalanceFils: integer,
+          transferEvidence: (v) => isTransferEvidence(v) && v.statement === true }) &&
         (claim.title === undefined || (typeof claim.title === 'string' && claim.title.trim().length > 0 && claim.title.length <= 180))))) &&
   new Set(value.map((claim) => `${claim.importId}:${claim.rowIndex}`)).size === value.length;
+const notificationId: Check = v => typeof v === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const paymentReference: Check = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+const cardPaymentNotifications: Check = v => record(v) && positive(v.amountFils) &&
+  Object.keys(v).every(key => ['amountFils', 'debit', 'receipt', 'debitRef', 'receiptRef'].includes(key)) &&
+  optional(v, { debit: notificationId, receipt: notificationId, debitRef: paymentReference, receiptRef: paymentReference }) &&
+  (v.debit !== undefined || v.receipt !== undefined) && (v.debitRef === undefined || v.debit !== undefined) &&
+  (v.receiptRef === undefined || v.receipt !== undefined) &&
+  String(v.debit).toLowerCase() !== String(v.receipt).toLowerCase();
+
 const transaction: Check = (value) => {
   if (!record(value) || !required(value, {
     id, type: oneOf('expense', 'income'), amountFils: positive, category,
@@ -95,21 +108,28 @@ const transaction: Check = (value) => {
     originalMinorUnits: positive, originalExponent: oneOf(0, 2, 3),
     fxRate: finitePositive, fxRateDate: isoDate, fxSource: oneOf('bank', 'reference', 'fallback'),
     note: text, ts: nonnegative, textClock: nonnegative, statedBalanceFils: (v) => integer(v), source: oneOf('sms', 'manual'), smsKey: text,
-    notificationObservationId: (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
+    manualStatementDueDate: isoDate,
+    notificationObservationId: notificationId, cardPaymentNotifications,
     messageObservationId: (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
     captureEventIdentity: (v) => typeof v === 'string' && /^e1:[0-9a-f]{16}:(?:[0-9a-f]{16}|-)$/.test(v),
-    viaPush: boolean, walletBound: oneOf(true), captureInstrument, cardPaymentSide: oneOf('debit', 'receipt'),
+    captureBalanceKey: (v) => typeof v === 'string' && /^b1:[0-9a-f]{16}:[0-9a-f]{16}$/.test(v),
+    viaPush: boolean, walletBound: oneOf(true),
+    applePayReceiptKey: (v) => typeof v === 'string' && /^apple_pay_review_source_[a-f0-9]{32}$/.test(v),
+    captureInstrument, cardPaymentSide: oneOf('debit', 'receipt'),
     statementImportId: (v) => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v),
     statementRowIndex: (v) => integer(v) && (v as number) >= 0 && (v as number) < 200,
     statementOccurrences,
     statementBank: (v) => typeof v === 'string' && v.length <= 240 && /^[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*$/u.test(v),
     bestEffort: bestEffortMarker,
     transferEvidence: isTransferEvidence, transferDecision: isTransferDecision, transferMatch: isTransferMatch,
+    transferAnswerLapsed: oneOf(true),
     paymentFlowSide: oneOf('funding', 'receipt'), billIdentity: text, billPayment,
     billerAccountTail: (v) => typeof v === 'string' && /^\d{4}$/.test(v),
-    paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate,
+    paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate, cashOutTs: positive,
     cashOutAccountId: id, isTransfer: boolean, userEdited: boolean, titleEdited: boolean, reviewConfirmed: boolean, raw: text,
   })) return false;
+  if (value.manualStatementDueDate !== undefined &&
+      (value.source !== 'manual' || value.type !== 'income' || value.isTransfer !== true)) return false;
   if (value.statementRowIndex !== undefined && (value.statementImportId === undefined ||
     (value.captureSource !== 'pdf' && value.captureSource !== 'csv'))) return false;
   if (value.statementBank !== undefined &&
@@ -224,7 +244,8 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
     if (statement.settledByTransactionId === undefined) continue;
     const receipt = transactionsById.get(statement.settledByTransactionId);
     if (!statement.settledAt || !receipt || receipt.source !== 'manual' ||
-        receipt.type !== 'income' || receipt.isTransfer !== true || receipt.accountId !== statement.accountId) return false;
+        receipt.type !== 'income' || receipt.isTransfer !== true || receipt.accountId !== statement.accountId ||
+        (receipt.manualStatementDueDate !== undefined && receipt.manualStatementDueDate !== statement.dueDate)) return false;
   }
   const billClaims = new Set<string>();
   for (const row of value.transactions as RecordValue[]) {
@@ -252,8 +273,9 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
     hydrationFinalizeVersion: nonnegative, bnplCategoryRepairVersion: nonnegative,
     transferNormalizationVersion: nonnegative, transferInternalIds: arrayOf(id),
     onboarded: boolean, userName: text, appLock: boolean, pro: boolean, founderPro: boolean,
+    onlineLogosEnabled: boolean, hideWidgetAmountsWhenLocked: boolean,
     privateMode: boolean, captureOptOut: boolean, dailySummary: boolean, trialStartTs: nonnegative,
-    bestEffortAutoPost: boolean, shareAlertFormats: boolean, shareAlertFormatsV1: boolean,
+    bestEffortAutoPost: boolean, shareAlertFormats: boolean, shareAlertFormatsV1: boolean, shareUsageCounts: boolean,
     // What the person asked Wafra to do: short code ids, never text or money.
     // Ids a newer build added are accepted here and dropped by the restore's
     // sanitizer, so a newer backup still restores on this build.
@@ -261,6 +283,10 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
       v.every((goal) => typeof goal === 'string' && /^[a-z][a-z-]{0,31}$/.test(goal)),
     bestEffortUndone: (v) => Array.isArray(v) && v.length <= 2000 && v.every(bestEffortUndoKey),
     androidCaptureSources: (v) => record(v) && required(v, { sms: boolean, notifications: boolean }),
+    paydayPlan: (v) => record(v) && Object.keys(v).length === 3 && required(v, {
+      day: (day) => integer(day) && (day as number) >= 1 && (day as number) <= 31,
+      reserveFils: nonnegative, currency: ledgerCurrency,
+    }) && record(value.ledgerMoney) && value.ledgerMoney.currency === v.currency,
     monthStartDay: (v) => integer(v) && (v as number) >= 1 && (v as number) <= 28,
     marketId: text, country: (v) => v === '' || (typeof v === 'string' && /^[A-Z]{2}$/.test(v)), language: oneOf('en', 'ar', ''), languagePreference: oneOf('system', 'en', 'ar'),
     knownBanks: arrayOf(text),

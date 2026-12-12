@@ -16,6 +16,7 @@ import { isAutomaticFounderProBuild } from '@/lib/founder-pro';
 import { isScopedSubscriptionKey } from '@/lib/subscriptions';
 
 import { MoneyLocaleProvider } from '@/hooks/use-ledger-money';
+import { appStoreMustBeLive, createStorePauseBoundary } from '@/lib/store-pause';
 import {
   createSelection,
   createStoreHandle,
@@ -48,16 +49,17 @@ import {
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
 import type { TransferDecisionRequest, TransferDecisionBatchRequest } from '@/lib/transfer-reconciliation-types';
-import { getMonthStartDay, monthStartISO, setMonthStartDay as applyMonthStartDay } from '@/lib/format';
+import { getMonthStartDay, monthStartISO, setMonthStartDay as applyMonthStartDay, toISODate } from '@/lib/format';
 import { setDateTimeLocale } from '@/lib/date-time-locale';
 import { getThemePreference, setThemePreference as applyThemePreference } from '@/lib/theme-preference';
-import { detectLanguage, getLanguage, setLanguage } from '@/lib/i18n';
+import { detectLanguage, getLanguage, setLanguage, t } from '@/lib/i18n';
 import {
   resolveUiLanguage,
   type LanguagePreference,
 } from '@/lib/system-language';
 import {
   countryFromDeviceRegions,
+  dateOrderForCountry,
   migrateCountryState,
   normalizeCountryCode,
   parserMarketForCountry,
@@ -65,6 +67,8 @@ import {
 } from '@/lib/country';
 import {
   canSelectMarket,
+  detectLaunchMarketFromAlert,
+  detectLaunchMarketFromSender,
   getActiveMarket,
   pinnedLedgerCurrencyCode,
   ledgerCurrencyExponent,
@@ -108,6 +112,7 @@ import {
   setDisplayMoneyLocale,
   type LedgerMoneySpec,
 } from '@/lib/ledger-money';
+import { possibleReviewAccount, reviewInstrumentFor } from '@/lib/review-account';
 import {
   planReviewPromotion,
   reviewPromotionFxNeed,
@@ -116,27 +121,41 @@ import {
   type ReviewPromotionFailure,
 } from '@/lib/review-promotion';
 import {
+  applePayAccountOfRecordedDuplicate,
   applePayCardOfReview,
+  applePayReceiptOfRecordedDuplicate,
+  currentApplePayCardLinks,
   forgetApplePayCardLink,
+  holdsApplePayReceipt,
   normalizeApplePayCardLinks,
   planLinkedApplePayPosts,
   rememberApplePayCardLink,
+  type ApplePayReceiptBinding,
   type LinkedApplePayOptions,
 } from '@/lib/apple-pay-card-links';
 import {
   admitPreparedReviewAlerts,
+  recordPossibleDuplicatesPosted,
+  recordRemovedNotificationObservations,
+  type ReviewAdmissionMode,
+  reviewRetentionReceipts,
+  reviewClaimSourceKeys,
+  type ReviewStageReceipt,
   emptyAlertReviewTray,
   normalizeAlertReviewTray,
   stripReviewShareCandidates,
   resolveReviewAlert as resolveAlertReviewItem,
   type ReviewEntry,
+  isPossibleTransactionReview,
   isUniversalReviewAlert,
+  type PossibleTransactionSource,
   type ReviewResolutionOutcome,
 } from '@/lib/alert-review-tray';
+import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { accountBalanceFils, isCapturedRow } from '@/lib/balances';
 import { applyBillEdit, type BillEdit } from '@/lib/money-places';
 import { mergeImportedCardDues } from '@/lib/cards';
-import { reconcileCaptureDuplicates } from '@/lib/dedupe';
+import { APPLE_PAY_REVIEW_SOURCE_KEY, reconcileCaptureDuplicates, withoutCaptureText } from '@/lib/dedupe';
 import { reconcilePaymentFlows } from '@/lib/payment-flow';
 import {
   applyMaterializedImportBatch,
@@ -149,6 +168,7 @@ import {
   emptyPrivateAlertFormatStore,
   isValidPrivateAlertFormatStore,
   normalizePrivateAlertFormatStore,
+  PRIVATE_ALERT_FORMAT_MAX_TEMPLATES,
   removePrivateAlertFormat,
   type PrivateAlertFormat,
   type PrivateAlertFormatStore,
@@ -158,10 +178,36 @@ import {
   canSavePrivateAlertFormat,
   erasePrivateAlertFormatKey,
   invalidatePrivateAlertFormats,
+  matchingPrivateAlertFormats,
+  prepareTaughtPrivateAlertFormat,
 } from '@/lib/private-alert-format-runtime';
+import { buildPrivateTeachingInput, privateTeachingChoices } from '@/lib/private-alert-teaching';
+import { emptyTemplateInductionStore, normalizeTemplateInductionStore } from '@/lib/template-induction';
+import {
+  activateTemplateInduction,
+  activeTemplateInduction,
+  applyTemplateInductionUpdate,
+  forgetLearnedFormats,
+  invalidateTemplateInduction,
+  labelTemplateInduction,
+  linkTaughtTemplateInduction,
+  rejectTemplateInduction,
+  setTemplateInductionPersister,
+  type TemplateInductionUpdate,
+} from '@/lib/template-induction-runtime';
+import type { UniversalMoney } from '@/lib/universal-types';
 import { activateSharedAlertFormats } from '@/lib/shared-alert-format-active';
 import { setAlertFormatSharingActive, mayPrepareSharedFormat, whileSavingFormatChoice } from '@/lib/shared-alert-format-share';
 import { eraseSharingCredential } from '@/lib/shared-alert-format-submit';
+import { demoteLibraryRows, emptyFormatLibraryStore, normalizeFormatLibraryStore } from '@/lib/format-library';
+import {
+  activateFormatLibrary, applyFormatLibrarySync, eraseFormatLibraryInstallSecret, FORMAT_LIBRARY_URL, invalidateFormatLibrary,
+  type FormatLibrarySyncResult,
+} from '@/lib/format-library-runtime';
+import {
+  applyUsageDelta, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage, stampUsageAttempt,
+  usageCountsAllowed, type UsageDelta,
+} from '@/lib/usage-counts';
 import {
   emptySharedAlertFormatState,
   normalizeSharedAlertFormatState,
@@ -175,8 +221,9 @@ import {
   recordStorageFailure,
   storageReadFailureMayRetry,
   type StorageFailure,
+  type StorageOp,
 } from '@/lib/storage-diagnostics';
-import { waitForAndroidBackgroundCaptureIdle } from '@/lib/android-live-background';
+import { waitForAndroidBackgroundCaptureIdle } from '@/lib/android-live-background-api';
 import { bankNotificationAdmissionExpiresAt } from '@/lib/trusted-bank-notification-packages';
 import { overrideAppliesTo } from '@/lib/uncategorised';
 import { applyBillAliasToTransactions, billAliasKey, validBillAlias } from '@/lib/bill-alias';
@@ -228,7 +275,9 @@ import {
   type TransactionType,
   type StatementCoverageEntry,
 } from '@/lib/types';
-import { clearWidgetSnapshot } from '../../modules/wafra-widgets';
+import { clearWidgetSnapshot, setAppPrivacy } from '../../modules/wafra-widgets';
+import { removeStoredLogoSearchResults, setLogoLookupsAllowed } from '@/lib/logo-cache-lifecycle';
+import { invalidateWidgetSnapshotSync, requestWidgetSnapshotSync } from '@/lib/widget-sync';
 
 export type { ImportBatchInput } from '@/lib/types';
 
@@ -276,6 +325,9 @@ export const HYDRATION_FINALIZE_VERSION = 2;
 
 const EMPTY_STATE: AppState = {
   privateAlertFormats: emptyPrivateAlertFormatStore(),
+  templateInduction: emptyTemplateInductionStore(),
+  usageCounts: emptyUsageCountsStore(),
+  formatLibrary: emptyFormatLibraryStore(),
   // Undefined means the user has never consented to contributing bank wording.
   sharedAlertFormats: emptySharedAlertFormatState(),
   customCategories: [],
@@ -305,6 +357,8 @@ const EMPTY_STATE: AppState = {
   onboarded: false,
   userName: 'there',
   appLock: false,
+  onlineLogosEnabled: false,
+  hideWidgetAmountsWhenLocked: true,
   monthStartDay: 1,
   themePreference: 'system',
   pro: false,
@@ -348,6 +402,34 @@ function mapTransactionsPreservingIdentity(
     const mapped = mapper(transaction);
     if (mapped !== transaction) changed = true;
     return mapped;
+  });
+  return changed ? next : transactions;
+}
+
+/**
+ * Mark each bank alert with the Apple Pay receipt it also stands for. One
+ * receipt per alert and only on a row that is still a plain bank alert: the
+ * first binding for a row wins, and a row that already holds a receipt (or
+ * is itself a Wallet row) keeps what it has. Returns the same array when
+ * nothing changes.
+ */
+function withApplePayReceipts(
+  transactions: Transaction[],
+  bindings: readonly ApplePayReceiptBinding[] | undefined,
+): Transaction[] {
+  const receipts = new Map<string, string>();
+  for (const binding of bindings ?? []) {
+    if (!receipts.has(binding.id) && APPLE_PAY_REVIEW_SOURCE_KEY.test(binding.applePayReceiptKey)) {
+      receipts.set(binding.id, binding.applePayReceiptKey);
+    }
+  }
+  if (receipts.size === 0) return transactions;
+  let changed = false;
+  const next = transactions.map((transaction) => {
+    const receipt = receipts.get(transaction.id);
+    if (!receipt || transaction.source !== 'sms' || holdsApplePayReceipt(transaction)) return transaction;
+    changed = true;
+    return { ...transaction, applePayReceiptKey: receipt };
   });
   return changed ? next : transactions;
 }
@@ -404,10 +486,26 @@ function applyTransactionEdit(transaction: Transaction, patch: Partial<Transacti
   // name must never be scored as a parser naming success, and a row whose date
   // was fixed must not be dropped from the measurement for it.
   const renamed = patch.title !== undefined && patch.title !== transaction.title;
+  // Funding comes from an independently observed debit. The editor cannot
+  // manufacture it or carry it over to a different payment.
+  const { cashOutAccountId: _funding, cashOutDate: _day, cashOutTs: _clock, cardPaymentNotifications: _observations,
+    notificationObservationId: _receipt, manualStatementDueDate: _statement, ...changes } = patch;
   // userEdited pins the row: nothing re-parsed may overwrite it later.
-  return renamed || transaction.titleEdited
-    ? { ...transaction, ...patch, userEdited: true, titleEdited: true }
-    : { ...transaction, ...patch, userEdited: true };
+  const edited = renamed || transaction.titleEdited
+    ? { ...transaction, ...changes, userEdited: true, titleEdited: true }
+    : { ...transaction, ...changes, userEdited: true };
+  if ((transaction.cashOutAccountId !== undefined || transaction.cashOutDate !== undefined ||
+       transaction.manualStatementDueDate !== undefined) &&
+      (edited.amountFils !== transaction.amountFils || edited.type !== transaction.type ||
+       edited.accountId !== transaction.accountId || edited.date !== transaction.date ||
+       edited.source !== transaction.source ||
+       Boolean(edited.isTransfer) !== Boolean(transaction.isTransfer) ||
+       edited.cardPaymentSide !== transaction.cardPaymentSide || edited.paymentFlowSide !== transaction.paymentFlowSide)) {
+    const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock,
+      manualStatementDueDate: _selectedCycle, ...detached } = edited;
+    return detached;
+  }
+  return edited;
 }
 
 /**
@@ -470,7 +568,40 @@ const PERSISTED_INCOME_ORIGINATOR_RE =
  */
 interface PersistedMigrationOptions {
   reuseCompletedReparse?: boolean;
+  /**
+   * The state is a backup whose rows were already repaired by the build that
+   * wrote it (see `backupRowsAreFinal`). A restore then gives back exactly the
+   * rows that were saved instead of re-running the parser repairs over them.
+   */
+  restoreRowsExactly?: boolean;
 }
+
+/** Drafts are never stored; a validated (Teach screen), taught (Review) or induced (balance-proven) format is. */
+const storedPrivateFormat = (format: PrivateAlertFormat): boolean =>
+  format.status === 'validated' || format.status === 'taught' || format.status === 'induced';
+
+/**
+ * "A correction or undo un-learns it": the formats that added these rows,
+ * removed from the device. Returns the same store when none did.
+ */
+const unlearnFormatsOf = (state: AppState, rows: readonly Transaction[]): PrivateAlertFormatStore | undefined => {
+  const ids = new Set(rows.flatMap((row) => row.learnedFormatId ? [row.learnedFormatId] : []));
+  const current = state.privateAlertFormats;
+  if (ids.size === 0 || !current?.templates.some((format) => ids.has(format.id))) return current;
+  return { version: 1, templates: current.templates.filter((format) => !ids.has(format.id)) };
+};
+/**
+ * The same un-learning for balance-proven templates: every template linked
+ * to those formats (taught or induced) never auto-adds again, and an induced
+ * format of the same layout goes with the taught one.
+ */
+const unlearnInductionOf = (state: AppState, rows: readonly Transaction[]): Pick<AppState, 'privateAlertFormats' | 'templateInduction' | 'formatLibrary'> => {
+  const ids = new Set(rows.flatMap((row) => row.learnedFormatId ? [row.learnedFormatId] : []));
+  return { ...forgetLearnedFormats({ privateAlertFormats: unlearnFormatsOf(state, rows), templateInduction: state.templateInduction }, ids,
+    state.privateAlertFormats),
+    // A shared-library pattern whose row was undone or corrected is demoted, and a vote is queued.
+    formatLibrary: demoteLibraryRows(state.formatLibrary, rows) };
+};
 
 export function migratePersistedState(
   parsed: Partial<Omit<AppState, 'hydrated'>>,
@@ -481,7 +612,12 @@ export function migratePersistedState(
   // "these have been rewritten under a receipt that predates them".
   const loadedTransactions = parsed.transactions;
   const privateFormats = normalizePrivateAlertFormatStore(parsed.privateAlertFormats);
-  parsed.privateAlertFormats = { ...privateFormats, templates: privateFormats.templates.filter(format => format.status === 'validated') };
+  parsed.privateAlertFormats = { ...privateFormats, templates: privateFormats.templates.filter(storedPrivateFormat) };
+  parsed.templateInduction = normalizeTemplateInductionStore(parsed.templateInduction);
+  parsed.usageCounts = normalizeUsageCountsStore(parsed.usageCounts);
+  if (typeof parsed.shareUsageCounts !== 'boolean') delete parsed.shareUsageCounts;
+  parsed.formatLibrary = normalizeFormatLibraryStore(parsed.formatLibrary);
+  if (typeof parsed.shareMessagePatterns !== 'boolean') delete parsed.shareMessagePatterns;
   if (typeof parsed.shareAlertFormatsV1 !== 'boolean') {
     delete parsed.shareAlertFormatsV1;
     if (parsed.shareAlertFormats === false) parsed.shareAlertFormatsV1 = false;
@@ -516,13 +652,14 @@ export function migratePersistedState(
   // Trust only the exact revision-2 receipt here. The compatibility logic
   // later in this function may accept an older revision-1 receipt for raw-SMS
   // reparsing, but revision 1 never promised that all row-local transforms had
-  // completed. Backup restore also deliberately bypasses this shortcut: an
-  // imported file must be normalized by the receiving build even if it carries
-  // a receipt copied from another installation.
+  // completed. Backup restore never trusts a receipt carried in the file: a
+  // backup written before Wafra 1.0.0 is normalized by the receiving build, and
+  // one written by 1.0.0 or later is restored exactly as saved because its own
+  // build already ran these repairs (`restoreRowsExactly`, issue #262).
   const grammarMarketId = parsed.marketId ?? getActiveMarket().id;
   const reparseKey = JSON.stringify([2, PARSER_BACKFILL_VERSION, grammarMarketId]);
-  const persistedRowRepairsAreCurrent =
-    options?.reuseCompletedReparse === true && parsed.hydrationReparseKey === reparseKey;
+  const persistedRowRepairsAreCurrent = options?.restoreRowsExactly === true ||
+    (options?.reuseCompletedReparse === true && parsed.hydrationReparseKey === reparseKey);
   // A merchant rule is keyed on the TITLE, and the parser renames titles.
   //
   // `normalizeServiceName` is how one shop stops arriving under six spellings,
@@ -624,6 +761,37 @@ export function migratePersistedState(
     const titleOf = (t: Transaction) => t.title.trim().toLowerCase();
     const parserOwned = (t: Transaction) =>
       t.source === 'sms' && !t.userEdited && !t.titleEdited;
+    // Every rule below asks "which rows carry this title?". Answering that by
+    // scanning the whole ledger once per rule (and lowercasing every title each
+    // time) made this launch step cost rules x rows; on a big ledger with many
+    // merchant rules that is millions of string operations before Home can
+    // render. One lowercased-title index answers each question from its own
+    // bucket, in the same row order, with identical results. Built on first use
+    // (as the old scans were), so a rule set that never reaches a lookup still
+    // never reads a title.
+    let rowsByTitle: Map<string, Transaction[]> | null = null;
+    const rowsTitled = (title: string): Transaction[] => {
+      if (rowsByTitle === null) {
+        rowsByTitle = new Map();
+        for (const t of rows) {
+          const title = titleOf(t);
+          const bucket = rowsByTitle.get(title);
+          if (bucket) bucket.push(t);
+          else rowsByTitle.set(title, [t]);
+        }
+      }
+      return rowsByTitle.get(title) ?? [];
+    };
+    const rawLower = new Map<Transaction, string>();
+    const rawContains = (t: Transaction, needle: string): boolean => {
+      if (typeof t.raw !== 'string') return false;
+      let lower = rawLower.get(t);
+      if (lower === undefined) {
+        lower = t.raw.toLowerCase();
+        rawLower.set(t, lower);
+      }
+      return lower.includes(needle);
+    };
 
     // EVERY key that would land on this canonical name votes, whether or not
     // the ledger has evidence for it. A key with no rows left behind it is not
@@ -645,19 +813,18 @@ export function migratePersistedState(
       // most recent thing they said about it, and outranks any re-key.
       if (parsed.merchantOverrides[canonicalKey] !== undefined) continue;
 
-      const under = rows.filter((t) => titleOf(t) === merchantKey && (!scope || t.type === scope));
+      const under = rowsTitled(merchantKey).filter((t) => !scope || t.type === scope);
       const evidenced =
         // The user has written this name, so it is theirs however it
         // canonicalises. Not evidence — and it still votes, because refusing
         // is cheap and a rule the user never set is not.
         !under.some((t) => !parserOwned(t)) &&
         (under.length > 0 ||
-          rows.some(
+          rowsTitled(canonicalMerchant).some(
             (t) =>
               parserOwned(t) &&
-              titleOf(t) === canonicalMerchant && (!scope || t.type === scope) &&
-              typeof t.raw === 'string' &&
-              t.raw.toLowerCase().includes(merchantKey),
+              (!scope || t.type === scope) &&
+              rawContains(t, merchantKey),
           ));
 
       const claim = claims.get(canonicalKey);
@@ -840,13 +1007,18 @@ export function migratePersistedState(
     // us skip the expensive pass. The grammar receipt is already exact, so no
     // parser/global-market mutation is needed on this path.
     markLaunchPhase('ledger-row-transforms-complete');
+    // An exactly restored backup carries no receipt of its own. Stamp this
+    // build's, or the next launch would run the repairs the restore skipped
+    // and change the restored rows after all.
+    if (options?.restoreRowsExactly === true) parsed.hydrationReparseKey = reparseKey;
   }
   markLaunchPhase('ledger-reparse-complete');
 
   // One-time category repair for rows a body-wide BNPL keyword filed as Loan.
-  // Hydration trusts its own receipt; a restored backup always runs it, since
-  // it is idempotent and the file's receipt describes another installation.
-  if (parsed.transactions && (
+  // Hydration trusts its own receipt; a restored pre-1.0.0 backup always runs
+  // it, since it is idempotent and the file's receipt describes another
+  // installation. Every 1.0.0 build already ran it before writing a backup.
+  if (parsed.transactions && options?.restoreRowsExactly !== true && (
     options?.reuseCompletedReparse !== true ||
     (parsed.bnplCategoryRepairVersion ?? 0) < BNPL_CATEGORY_REPAIR_VERSION
   )) {
@@ -916,6 +1088,42 @@ function captureMarketContext(): () => void {
   };
 }
 
+/** PARSER_BACKFILL_VERSION of Wafra 1.0.0, the first public release. Fixed on purpose. */
+const FIRST_RELEASE_PARSER_BACKFILL_VERSION = 50;
+
+/**
+ * Was this backup written by Wafra 1.0.0 or later? A restore must give back
+ * exactly what was saved (issue #262): re-running the persisted-row repairs
+ * over such a file re-filed SMS rows saved as Other by merchant name.
+ *
+ * Restore has run those repairs since the first build (942a3f2e, 9e11a787)
+ * for a real reason: a file from an older build holds rows that build never
+ * repaired — masked card numbers as titles, anonymous income in Business,
+ * stale transfer flags, BNPL rows in Loan, a narrower merchant vocabulary.
+ * The build that writes a backup has already applied every one of those
+ * repairs to its own rows at launch, and they last changed on 25 Sep 2026, so
+ * rows from a 1.0.0 or later build need none of them. What a later build adds
+ * is parser vocabulary, and a restore keeps the saved answer rather than
+ * re-filing it. Only an older file still gets the repairs. (Separately, an
+ * Android ledger whose `parserVersion` is behind this build's still starts the
+ * device's own history re-read in the reducer, which heals rows from the SMS
+ * inbox on that phone; that is the in-place upgrade path, not this migration.)
+ *
+ * Exports strip the repair receipts, so the build is read from evidence every
+ * 1.0.0 file carries:
+ *  - `onlineLogosEnabled` / `hideWidgetAmountsWhenLocked` are ledger defaults
+ *    since 9b8d47bd (9 Nov 2026), so every 1.0.0 export on either platform
+ *    writes them (restore itself ignores their values);
+ *  - an Android `parserVersion` of 50 or more proves the whole inbox was
+ *    re-read under the 1.0.0 grammar (October 2026) or a later one.
+ * A file with neither is treated as older and keeps the full migration.
+ */
+function backupRowsAreFinal(data: Partial<Omit<AppState, 'hydrated'>>): boolean {
+  return typeof data.onlineLogosEnabled === 'boolean' ||
+    typeof data.hideWidgetAmountsWhenLocked === 'boolean' ||
+    (data.parserVersion ?? 0) >= FIRST_RELEASE_PARSER_BACKFILL_VERSION;
+}
+
 /** Validate and migrate an imported backup before it reaches the reducer. */
 export function parseBackupForRestore(
   json: string,
@@ -936,7 +1144,11 @@ export function parseBackupForRestore(
     const incoming = parsed.data as Partial<Omit<AppState, 'hydrated'>>;
     // Device keys are deliberately absent from portable backups. Even this
     // phone's own old export cannot resurrect an erased local teaching rule.
-    return migratePersistedState({ ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore() });
+    return migratePersistedState(
+      { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore(),
+        usageCounts: emptyUsageCountsStore(), formatLibrary: emptyFormatLibraryStore() },
+      { restoreRowsExactly: backupRowsAreFinal(incoming) },
+    );
   } catch {
     return null;
   } finally {
@@ -945,7 +1157,8 @@ export function parseBackupForRestore(
 }
 
 type Action =
-  | { type: 'setPrivateAlertFormats'; formats: PrivateAlertFormatStore }
+  | { type: 'setPrivateAlertFormats'; formats: PrivateAlertFormatStore; forgotten?: true }
+  | { type: 'applyTemplateInduction'; update: TemplateInductionUpdate }
   | { type: 'createCustomCategory'; category: CustomCategory }
   | { type: 'resolveTransfers'; request: TransferDecisionRequest }
   | { type: 'resolveTransferBatch'; request: TransferDecisionBatchRequest }
@@ -954,8 +1167,15 @@ type Action =
   | { type: 'editTransaction'; id: string; patch: Partial<Omit<Transaction, 'id'>> }
   | { type: 'deleteTransaction'; id: string }
   | { type: 'resolveBestEffort'; id: string; outcome: 'confirm' | 'undo' }
+  | { type: 'dismissCheckingCorrections' }
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
+  | { type: 'setShareUsageCounts'; enabled: boolean }
+  | { type: 'recordUsageCounts'; delta: UsageDelta }
+  | { type: 'usageCountsAttempted'; at: number; batches: Record<string, string> }
+  | { type: 'usageCountsSent'; days: string[] }
+  | { type: 'setShareMessagePatterns'; enabled: boolean }
+  | { type: 'formatLibrarySynced'; result: FormatLibrarySyncResult; now: number }
   | { type: 'setSharedAlertFormats'; etag: string | null; fetchedAt: number; formats: SharedAlertFormat[] }
   | { type: 'touchSharedAlertFormats'; fetchedAt: number }
   | { type: 'clearSharedAlertFormats' }
@@ -997,6 +1217,7 @@ type Action =
       goals: Goal[];
     }
   | { type: 'setAppLock'; enabled: boolean }
+  | { type: 'setPrivacyPreferences'; patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'artworkConsentV1' | 'hideWidgetAmountsWhenLocked'>> }
   | { type: 'setPrivateMode'; enabled: boolean }
   | { type: 'setCaptureOptOut'; enabled: boolean }
   | { type: 'setAndroidCaptureSources'; sources: AndroidCaptureSources }
@@ -1007,6 +1228,7 @@ type Action =
   | { type: 'setDailySummary'; enabled: boolean }
   | { type: 'applyFxUpdates'; updates: FxUpdate[] }
   | { type: 'setMonthStartDay'; day: number }
+  | { type: 'setPaydayPlan'; plan: AppState['paydayPlan'] }
   | { type: 'setThemePreference'; preference: string }
   | { type: 'setPro'; pro: boolean }
   | { type: 'setComplimentaryIssuedAt'; issuedAt?: number }
@@ -1026,6 +1248,13 @@ type Action =
       sourceKeyUpdates?: { id: string; smsKey: string; viaPush?: boolean; walletBound?: true }[];
       localCaptureQualifications?: LocalCaptureQualificationReceipt[];
       learnedNotificationPackage?: string;
+      /**
+       * "Already recorded" on a captured Apple Pay purchase remembers its
+       * Wallet card's account, and the bank alert it repeats takes its
+       * receipt (applePayAccountOfRecordedDuplicate).
+       */
+      applePayCardLinks?: ApplePayCardLink[];
+      receiptBindings?: ApplePayReceiptBinding[];
     }
   | {
       type: 'promoteReviewAlert';
@@ -1038,11 +1267,17 @@ type Action =
       applePayCardLinks?: ApplePayCardLink[];
     }
   | {
-      /** Linked-card Apple Pay purchases posted without Review (apple-pay-card-links.ts). */
+      /**
+       * Linked-card Apple Pay purchases settled without Review
+       * (apple-pay-card-links.ts): `transactions` are posted; each receipt in
+       * `receiptBindings` was already in the ledger as its bank alert, which
+       * now remembers it. Either list may be empty, never both.
+       */
       type: 'postLinkedApplePay';
       transactions: Transaction[];
       reviewTray: AppState['reviewTray'];
       ledgerMoney: NonNullable<AppState['ledgerMoney']>;
+      receiptBindings?: ApplePayReceiptBinding[];
     }
   | { type: 'setApplePayCardLinks'; links: ApplePayCardLink[] }
   | { type: 'setOnboarded' }
@@ -1122,7 +1357,9 @@ export function reduceSetAccountBalance(state: AppState, id: string, fils: numbe
     // The same running figure Accounts shows (balances.ts), less the opening
     // balance it started from: what the user's own entries add up to.
     const recorded = accountBalanceFils(state, id) - account.openingFils;
-    patch = { openingFils: fils - recorded };
+    // Card payments may have been recorded on a different instrument.
+    // Keep the time this running balance was checked without freezing it.
+    patch = { openingFils: fils - recorded, ...(account.kind === 'bank' ? { runningBalanceCheckedAt: ts } : {}) };
   }
   if (fils !== 0 || (patch.openingFils ?? 0) !== 0) requireSelectedLedgerMoney(state);
   return {
@@ -1273,7 +1510,11 @@ function reducer(state: AppState, action: Action): AppState {
   const language = getLanguage();
   try {
     assertCategoryAssignments(state, action);
-    const nextState = reduceState(state, action);
+    const candidate = reduceState(state, action);
+    // A first import or manual entry can select a different currency while
+    // the ledger is empty. A saved reserve must never change denomination.
+    const nextState = candidate.paydayPlan && candidate.paydayPlan.currency !== candidate.ledgerMoney?.currency
+      ? { ...candidate, paydayPlan: undefined } : candidate;
     // A replacement ledger owns its own claims. Matching row ids across a
     // restore is not permission to revoke evidence from the incoming backup.
     const editedId = action.type === 'editTransaction' ? action.id : undefined;
@@ -1345,6 +1586,13 @@ function reducer(state: AppState, action: Action): AppState {
           transferInternalIds: [...reconciliationInternalIds(transferReconciliation)],
         }
       : normalized;
+    // Older private ledgers can have excerpts left by a re-read. First run
+    // any required decline repair and decide whether the transfer receipt
+    // is current. Removing text must not finalize a paused history import.
+    if (action.type === 'hydrate' && stamped.privateMode && stamped.transactions.some(tx => tx.raw !== undefined)) {
+      const clean = stamped.transactions.map(withoutCaptureText);
+      return syncLedgerCurrency({ ...stamped, transactions: clean });
+    }
     return syncLedgerCurrency(stamped);
   } catch (error) {
     restoreMarket();
@@ -1404,10 +1652,19 @@ function actionMayChangeTransferLinks(state: AppState, reduced: AppState, action
       return action.outcome === 'undo';
     case 'setBestEffortAutoPost':
     case 'setShareAlertFormats':
+    case 'setShareUsageCounts':
+    case 'recordUsageCounts':
+    case 'usageCountsAttempted':
+    case 'usageCountsSent':
+    case 'setShareMessagePatterns':
+    case 'formatLibrarySynced':
     case 'setSharedAlertFormats':
     case 'touchSharedAlertFormats':
     case 'clearSharedAlertFormats':
     case 'setPrivateMode':
+    case 'setPrivacyPreferences':
+    case 'setAppLock':
+    case 'setPaydayPlan':
     case 'setMonthStartDay':
       return false;
     default: {
@@ -1441,10 +1698,24 @@ function reduceState(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'setPrivateAlertFormats':
       if (!state.hydrated || !isValidPrivateAlertFormatStore(action.formats) ||
-          action.formats.templates.some(format => format.status !== 'validated')) {
+          !action.formats.templates.every(storedPrivateFormat)) {
         throw new Error('Private bank format could not be saved');
       }
+      if (action.forgotten) {
+        // The person forgot a format: its layout is never induced again, and
+        // an induced twin of it goes too.
+        // Forgetting all of them erases the device key the evidence is keyed with.
+        if (action.formats.templates.length === 0) {
+          return { ...state, privateAlertFormats: action.formats, templateInduction: emptyTemplateInductionStore() };
+        }
+        const kept = new Set(action.formats.templates.map((row) => row.id));
+        const removed = new Set((state.privateAlertFormats?.templates ?? []).flatMap((row) => kept.has(row.id) ? [] : [row.id]));
+        return { ...state, ...forgetLearnedFormats({ privateAlertFormats: action.formats, templateInduction: state.templateInduction }, removed,
+          state.privateAlertFormats) };
+      }
       return { ...state, privateAlertFormats: action.formats };
+    case 'applyTemplateInduction':
+      return state.hydrated ? { ...state, ...applyTemplateInductionUpdate(state, action.update) } : state;
     case 'createCustomCategory': {
       if (!state.hydrated) return state;
       const result = prepareCustomCategory(action.category.name, action.category.type, state.customCategories ?? [], action.category.id);
@@ -1459,11 +1730,38 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'restore': {
       // Merge over defaults so states saved by older app versions stay valid.
       const next = { ...EMPTY_STATE, ...action.state, hydrated: true };
+      // A file import is not consent to share names or expose widget amounts.
+      // Only local hydration may restore this device's explicit privacy choices.
+      if (action.type === 'restore') {
+        // Security settings and interface language belong to this device.
+        // Changing language mid-restore also remounts the navigator before durability is known.
+        next.appLock = state.appLock;
+        next.privateMode = state.privateMode;
+        next.language = state.language;
+        next.languagePreference = state.languagePreference;
+        if (next.privateMode) {
+          next.transactions = next.transactions.map(withoutCaptureText);
+          next.reviewTray = stripReviewShareCandidates(next.reviewTray);
+        }
+        next.onlineLogosEnabled = state.onlineLogosEnabled === true;
+        next.artworkConsentV1 = state.artworkConsentV1;
+        next.hideWidgetAmountsWhenLocked = state.hideWidgetAmountsWhenLocked !== false;
+      }
+
       next.privateAlertFormats = action.type === 'hydrate'
         ? normalizePrivateAlertFormatStore(next.privateAlertFormats)
         : emptyPrivateAlertFormatStore();
       next.privateAlertFormats = { ...next.privateAlertFormats,
-        templates: next.privateAlertFormats.templates.filter(format => format.status === 'validated') };
+        templates: next.privateAlertFormats.templates.filter(storedPrivateFormat) };
+      // Device-keyed evidence never travels in a file.
+      next.templateInduction = action.type === 'hydrate'
+        ? normalizeTemplateInductionStore(next.templateInduction) : emptyTemplateInductionStore();
+      // Usage counts describe this phone's own capture; a restore keeps this phone's (restoreBackup passes them in).
+      next.usageCounts = action.type === 'loadDemo' ? emptyUsageCountsStore() : normalizeUsageCountsStore(next.usageCounts);
+      if (typeof next.shareUsageCounts !== 'boolean') delete next.shareUsageCounts;
+      if (typeof next.shareMessagePatterns !== 'boolean') delete next.shareMessagePatterns;
+      // A restore keeps this phone's own (restoreBackup passes it in): its demotions must survive.
+      next.formatLibrary = action.type === 'loadDemo' ? emptyFormatLibraryStore() : normalizeFormatLibraryStore(next.formatLibrary);
       if (typeof next.shareAlertFormatsV1 !== 'boolean') delete next.shareAlertFormatsV1;
       next.sharedAlertFormats = normalizeSharedAlertFormatState(next.sharedAlertFormats);
       next.customCategories = sanitizeCustomCategoryCatalog(next.customCategories);
@@ -1569,7 +1867,9 @@ function reduceState(state: AppState, action: Action): AppState {
         ...declinesRemoved,
         transactions: finalizationReceiptCurrent
           ? declinesRemoved.transactions
-          : finalizeHydrationTransactions(declinesRemoved.transactions, next.transactions),
+          // Preserve user edits on the surviving account IDs. Pinning the
+          // pre-merge rows here would restore deleted funding references.
+          : finalizeHydrationTransactions(declinesRemoved.transactions, paymentsRepaired.transactions),
         cardDues: mergeImportedCardDues([], declinesRemoved.cardDues, declinesRemoved.accounts),
         hydrationFinalizeVersion: HYDRATION_FINALIZE_VERSION,
       };
@@ -1636,19 +1936,23 @@ function reduceState(state: AppState, action: Action): AppState {
         /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(action.learnedNotificationPackage)
         ? [...new Set([...state.trustedNotificationPackages, action.learnedNotificationPackage])].slice(-64)
         : state.trustedNotificationPackages;
+      const identified = action.sourceKeyUpdates?.length ? state.transactions.map((transaction) => {
+        const update = sourceKeyUpdates.get(transaction.id);
+        return update ? {
+          ...transaction,
+          smsKey: update.smsKey,
+          ...(update.viaPush !== undefined ? { viaPush: update.viaPush } : {}),
+          ...(update.walletBound === true ? { walletBound: true as const } : {}),
+        } : transaction;
+      }) : state.transactions;
+      const receipted = action.receiptBindings?.length
+        ? withApplePayReceipts(identified, action.receiptBindings) : identified;
       return {
         ...state,
         reviewTray: action.reviewTray,
         trustedNotificationPackages: learned,
-        ...(action.sourceKeyUpdates?.length ? { transactions: state.transactions.map((transaction) => {
-          const update = sourceKeyUpdates.get(transaction.id);
-          return update ? {
-            ...transaction,
-            smsKey: update.smsKey,
-            ...(update.viaPush !== undefined ? { viaPush: update.viaPush } : {}),
-            ...(update.walletBound === true ? { walletBound: true as const } : {}),
-          } : transaction;
-        }) } : {}),
+        ...(action.applePayCardLinks ? { applePayCardLinks: normalizeApplePayCardLinks(action.applePayCardLinks) } : {}),
+        ...(receipted !== state.transactions ? { transactions: receipted } : {}),
         ...(action.localCaptureQualifications
           ? { localCaptureQualifications: action.localCaptureQualifications }
           : {}),
@@ -1660,8 +1964,20 @@ function reduceState(state: AppState, action: Action): AppState {
       return state.iosCaptureWarning?.nativeWarningId === action.expectedWarningId
         ? { ...state, iosCaptureWarning: null }
         : state;
-    case 'postLinkedApplePay':
-      if (action.transactions.length === 0) return state;
+    case 'postLinkedApplePay': {
+      const existing = withApplePayReceipts(state.transactions, action.receiptBindings);
+      // The tray in this action already records each merged tap as counted.
+      // That is only true if its bank alert took the receipt in this same
+      // write; otherwise refuse the whole action and let every tap ask.
+      for (const binding of action.receiptBindings ?? []) {
+        if (!existing.some((row) => row.id === binding.id && row.applePayReceiptKey === binding.applePayReceiptKey)) {
+          throw new Error('Apple Pay receipt was not recorded on its bank alert');
+        }
+      }
+      // A tap whose receipt is already on its row (a restored ledger) changes
+      // only the tray, which must still be written.
+      if (action.transactions.length === 0 && existing === state.transactions &&
+        action.reviewTray === state.reviewTray) return state;
       assertImportBatchMoney(state, {
         importMoney: action.ledgerMoney, transactions: action.transactions,
         newAccounts: [], newDues: [], newBills: [], snapshots: {}, updates: [],
@@ -1670,8 +1986,9 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         ledgerMoney: action.ledgerMoney,
         reviewTray: action.reviewTray,
-        transactions: sortTxs([...action.transactions, ...state.transactions]),
+        transactions: action.transactions.length === 0 ? existing : sortTxs([...action.transactions, ...existing]),
       };
+    }
     case 'setApplePayCardLinks':
       return { ...state, applePayCardLinks: normalizeApplePayCardLinks(action.links) };
     case 'promoteReviewAlert':
@@ -1701,6 +2018,12 @@ function reduceState(state: AppState, action: Action): AppState {
       // same tick the setting is written rather than on the next launch.
       applyThemePreference(action.preference);
       return { ...state, themePreference: action.preference };
+    }
+    case 'setPaydayPlan': {
+      const { plan } = action;
+      if (!state.hydrated || (plan && (!Number.isInteger(plan.day) || plan.day < 1 || plan.day > 31 ||
+        !Number.isSafeInteger(plan.reserveFils) || plan.reserveFils < 0 || plan.currency !== state.ledgerMoney?.currency))) return state;
+      return { ...state, paydayPlan: plan };
     }
     case 'setMonthStartDay': {
       const day = Math.min(28, Math.max(1, Math.round(action.day) || 1));
@@ -1745,15 +2068,28 @@ function reduceState(state: AppState, action: Action): AppState {
       const index = state.transactions.findIndex((transaction) => transaction.id === action.id);
       if (index < 0) return state;
       const previous = state.transactions[index];
-      const edited = applyTransactionEdit(previous, action.patch);
+      let edited = applyTransactionEdit(previous, action.patch);
+      // Correcting the money a taught format read, while the row is still
+      // marked "Auto-added — check", un-learns that format.
+      const corrected = !!previous.learnedFormatId && !!previous.bestEffort &&
+        (edited.amountFils !== previous.amountFils || edited.type !== previous.type);
+      if (corrected) {
+        const { learnedFormatId: _unlearned, ...rest } = edited;
+        edited = rest;
+      }
       const transactions = state.transactions.slice();
       transactions[index] = edited;
       // The ledger is already newest-first. Replacing one row cannot disturb
       // that order unless its posting date actually changed, so do not walk the
       // complete 10k-20k array merely to prove it is still sorted after a title,
       // category, amount, account or transfer edit.
+      // A changed amount or direction on an auto-added row is the wrong-money signal (usage-counts.ts).
+      const moneyCorrected = edited.amountFils !== previous.amountFils || edited.type !== previous.type;
       return {
         ...state,
+        ...(corrected ? unlearnInductionOf(state, [previous]) : {}),
+        ...(moneyCorrected && usageCountsAllowed(state)
+          ? { usageCounts: personUsage(state.usageCounts, [previous], 'correctedOrDeleted', Date.now()) } : {}),
         transactions: edited.date !== previous.date ? sortTxs(transactions) : transactions,
       };
     }
@@ -1762,10 +2098,17 @@ function reduceState(state: AppState, action: Action): AppState {
       // history re-read of that alert must not bring it back.
       const removed = state.transactions.filter((t) => t.id === action.id);
       const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, removed, state.ledgerMoney?.currency);
+      // Deleting a row a taught format added un-learns that format too.
+      const unlearned = removed.some((t) => t.bestEffort) ? unlearnFormatsOf(state, removed) : state.privateAlertFormats;
       return {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
+        ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, removed, 'correctedOrDeleted', Date.now()) } : {}),
+        // A deleted row a shared-library pattern added demotes that pattern.
+        ...(removed.some((t) => t.bestEffort) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, removed) } : {}),
       };
     }
     case 'resolveBestEffort': {
@@ -1777,16 +2120,25 @@ function reduceState(state: AppState, action: Action): AppState {
         return {
           ...state,
           transactions: state.transactions.filter((t) => t.id !== action.id),
+          reviewTray: recordRemovedNotificationObservations(state.reviewTray, [row], Date.now()),
           bestEffortUndone: tombstonesForRemoved(state.bestEffortUndone, [row], state.ledgerMoney?.currency) ??
             state.bestEffortUndone,
+          // An undo of a row a taught format added un-learns that format.
+          ...unlearnInductionOf(state, [row]),
+          ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, [row], 'correctedOrDeleted', Date.now()) } : {}),
         };
       }
-      const { bestEffort: _checked, ...confirmed } = row;
+      // "Looks right" settles the row: its format stays learned and the row
+      // no longer links to it, so later edits are the person's own.
+      const { bestEffort: _checked, learnedFormatId: _settled, ...confirmed } = row;
       return {
         ...state,
         transactions: state.transactions.map((t) => (t.id === action.id ? confirmed : t)),
+        ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, [row], 'confirmedLater', Date.now()) } : {}),
       };
     }
+    case 'dismissCheckingCorrections':
+      return state.checkingCorrections?.length ? { ...state, checkingCorrections: undefined } : state;
     case 'setBestEffortAutoPost':
       setBestEffortAutoPostEnabled(action.enabled);
       return { ...state, bestEffortAutoPost: action.enabled };
@@ -1794,6 +2146,21 @@ function reduceState(state: AppState, action: Action): AppState {
       // undefined restores "never chose" (default on); only booleans are choices.
       return { ...state, shareAlertFormatsV1: typeof action.enabled === 'boolean' ? action.enabled : undefined,
         ...(action.enabled === false ? { reviewTray: stripReviewShareCandidates(state.reviewTray) } : {}) };
+    case 'setShareUsageCounts':
+      // Turning it off also drops what was waiting to be sent.
+      return { ...state, shareUsageCounts: action.enabled,
+        ...(action.enabled ? {} : { usageCounts: emptyUsageCountsStore() }) };
+    case 'recordUsageCounts':
+      return usageCountsAllowed(state)
+        ? { ...state, usageCounts: applyUsageDelta(state.usageCounts, action.delta) } : state;
+    case 'usageCountsAttempted':
+      return state.hydrated ? { ...state, usageCounts: stampUsageAttempt(state.usageCounts, action.at, action.batches) } : state;
+    case 'usageCountsSent':
+      return state.hydrated ? { ...state, usageCounts: dropUsageDays(state.usageCounts, action.days) } : state;
+    case 'setShareMessagePatterns':
+      return { ...state, shareMessagePatterns: action.enabled };
+    case 'formatLibrarySynced':
+      return state.hydrated ? { ...state, formatLibrary: applyFormatLibrarySync(state.formatLibrary, action.result, action.now) } : state;
     case 'setSharedAlertFormats':
       return { ...state, sharedAlertFormats: normalizeSharedAlertFormatState(
         { etag: action.etag, fetchedAt: action.fetchedAt, formats: action.formats }) };
@@ -1802,7 +2169,11 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'clearSharedAlertFormats':
       return { ...state, sharedAlertFormats: emptySharedAlertFormatState() };
     case 'importBatch': {
-      const imported = applyMaterializedImportBatch(state, action);
+      const applied = applyMaterializedImportBatch(state, action);
+      const imported = action.possibleDuplicatesPosted?.length
+        ? { ...applied, reviewTray: recordPossibleDuplicatesPosted(applied.reviewTray ?? emptyAlertReviewTray(),
+          action.possibleDuplicatesPosted, Date.now()) }
+        : applied;
       return action.localCaptureQualifications
         ? { ...imported, localCaptureQualifications: action.localCaptureQualifications }
         : imported;
@@ -1810,12 +2181,17 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'undoBatch': {
       const ids = new Set(action.ids);
       // Undoing an import also undoes its auto-added rows for good.
-      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone,
-        state.transactions.filter((t) => ids.has(t.id)), state.ledgerMoney?.currency);
+      const undone = state.transactions.filter((t) => ids.has(t.id));
+      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, undone, state.ledgerMoney?.currency);
+      const unlearned = unlearnFormatsOf(state, undone.filter((t) => t.bestEffort));
       return {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, undone, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
+        ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, undone, 'correctedOrDeleted', Date.now()) } : {}),
+        ...(undone.some((t) => t.bestEffort) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, undone) } : {}),
       };
     }
     case 'upsertBudget': {
@@ -1858,16 +2234,22 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'deleteAccount': {
       // Auto-added rows removed with the account must not come back on the
       // next rescan either.
-      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone,
-        state.transactions.filter((t) => t.accountId === action.id), state.ledgerMoney?.currency);
+      const removed = state.transactions.filter((t) => t.accountId === action.id);
+      const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, removed, state.ledgerMoney?.currency);
       return {
         ...state,
+        reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         // A Wallet card linked to this account asks in Review again.
         ...(state.applePayCardLinks?.some((link) => link.accountId === action.id)
           ? { applePayCardLinks: state.applePayCardLinks.filter((link) => link.accountId !== action.id) } : {}),
         accounts: state.accounts.filter((a) => a.id !== action.id),
-        transactions: state.transactions.filter((t) => t.accountId !== action.id),
+        transactions: state.transactions.filter((t) => t.accountId !== action.id).map((row) => {
+          if (row.cashOutAccountId !== action.id) return row;
+          // The card still owns its receipt when the bank account goes away.
+          const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...receipt } = row;
+          return receipt;
+        }),
         cardDues: state.cardDues.filter((d) => d.accountId !== action.id),
         accountHints: Object.fromEntries(
           Object.entries(state.accountHints).filter(([, v]) => v !== action.id),
@@ -1947,6 +2329,14 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'payCardDue': {
       if (action.amountFils !== 0 || action.transaction) requireSelectedLedgerMoney(state);
+      // Full payments already have a statement-owned settlement link. A
+      // partial payment needs a receipt-owned target that survives later taps.
+      const selected = state.cardDues.find(d => d.id === action.id);
+      const receipt = action.transaction;
+      const payment = !action.settledAt && selected && receipt?.source === 'manual' &&
+        receipt.type === 'income' && receipt.isTransfer === true && receipt.accountId === selected.accountId &&
+        receipt.amountFils === action.amountFils
+        ? { ...receipt, manualStatementDueDate: selected.dueDate } : receipt;
       const cardDues = state.cardDues.map((d) =>
         d.id === action.id
           ? {
@@ -1963,8 +2353,8 @@ function reduceState(state: AppState, action: Action): AppState {
             }
           : d,
       );
-      const transactions = action.transaction
-        ? sortTxs([action.transaction, ...state.transactions])
+      const transactions = payment
+        ? sortTxs([payment, ...state.transactions])
         : state.transactions;
       return { ...state, cardDues, transactions };
     }
@@ -2045,6 +2435,8 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'setAppLock':
       return { ...state, appLock: action.enabled };
+    case 'setPrivacyPreferences':
+      return { ...state, ...action.patch };
     case 'setDailySummary':
       return { ...state, dailySummary: action.enabled };
     case 'setPrivateMode':
@@ -2055,7 +2447,7 @@ function reduceState(state: AppState, action: Action): AppState {
         // The change is immediate and retroactive: no low-confidence message
         // body survives after the switch says local-only.
         transactions: action.enabled
-          ? state.transactions.map(({ raw: _discard, ...tx }) => tx)
+          ? state.transactions.map(withoutCaptureText)
           : state.transactions,
       };
     case 'setCaptureOptOut':
@@ -2110,6 +2502,10 @@ function reduceState(state: AppState, action: Action): AppState {
         // A capture preference, like the opt-out above; not ledger data.
         bestEffortAutoPost: state.bestEffortAutoPost,
         shareAlertFormatsV1: state.shareAlertFormatsV1,
+        // An opt-out of anonymous usage counts survives an erase, like the other capture choices.
+        ...(state.shareUsageCounts === false ? { shareUsageCounts: false } : {}),
+        // Message pattern sharing is on by default; an explicit opt-out survives an erase.
+        ...(state.shareMessagePatterns === false ? { shareMessagePatterns: false } : {}),
         accounts: [SEED_ACCOUNTS[2]],
       };
     case 'blockPersistence':
@@ -2126,6 +2522,23 @@ function reduceState(state: AppState, action: Action): AppState {
  */
 export type { TxHealUpdate } from '@/lib/types';
 
+
+/** The reading the person confirmed on a Possible transaction card. */
+export interface PossibleConfirmationInput {
+  expectedAccountId: string;
+  money: UniversalMoney;
+  direction: 'debit' | 'credit';
+  merchant: string | null;
+}
+
+/** What the person confirmed on a Possible transaction; see teachPossibleTransaction. */
+export interface PossibleTransactionTeaching {
+  source: PossibleTransactionSource;
+  observedAt: number;
+  amount: UniversalMoney;
+  direction: 'debit' | 'credit';
+  merchant: string | null;
+}
 
 interface StoreValue {
   state: AppState;
@@ -2175,9 +2588,23 @@ interface StoreValue {
   deleteTransaction: (id: string) => void;
   /** "Looks right" clears the Auto-added marker; "undo" removes the row for good. */
   resolveBestEffort: (id: string, outcome: 'confirm' | 'undo') => void;
+  /** The person read the "removed because the bank said it did not go through" notice. */
+  dismissCheckingCorrections: () => void;
   setBestEffortAutoPost: (enabled: boolean) => Promise<void>;
   /** Opt in or out of sharing the shape of formats this person teaches. */
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
+  /** "Share anonymous usage counts" (default on). Off also drops unsent counts. */
+  setShareUsageCounts: (enabled: boolean) => Promise<void>;
+  /** Add anonymous usage counts (usage-counts.ts); ignored while sharing is off or in Private Mode. */
+  recordUsageCounts: (delta: UsageDelta) => void;
+  /** An upload attempt started: its time and the random batch id of each day sent. */
+  markUsageCountsAttempted: (batches: Record<string, string>) => void;
+  /** Days the server took (or refused as malformed) are dropped. */
+  dropSentUsageCounts: (days: string[]) => void;
+  /** "Share anonymous message patterns" (default on). */
+  setShareMessagePatterns: (enabled: boolean) => Promise<void>;
+  /** Apply a background library sync (format-library-runtime.ts) to the current state. */
+  recordFormatLibrarySync: (result: FormatLibrarySyncResult) => void;
   /** Replace the downloaded shared-shape list (re-validated). Persisted best-effort. */
   replaceSharedAlertFormats: (etag: string | null, formats: SharedAlertFormat[]) => void;
   /** A fetch found nothing new: only restart the 24h clock. */
@@ -2191,17 +2618,32 @@ interface StoreValue {
     input: ImportBatchInput,
     qualifications?: readonly LocalCaptureDeclineQualificationMapping[],
   ) => ImportReceipt;
+  /** `mode` 'hold-source' only for a caller that keeps its source on deferral. */
   stageReviewAlerts: (
     items: ReviewEntry[],
     qualifications?: readonly LocalCaptureReviewQualificationCandidate[],
     sourceBindings?: readonly ReviewSourceBinding[],
-  ) => { admitted: number; qualificationIds: string[]; durable: Promise<void> };
-  dismissReviewAlert: (id: string, outcome: ReviewResolutionOutcome) => Promise<void>;
+    mode?: ReviewAdmissionMode,
+  ) => ReviewStageReceipt & { qualificationIds: string[] };
+  /**
+   * `recordedOnAccountId`: only with 'duplicate' on a captured Apple Pay
+   * purchase, the account the person had chosen for it. When the ledger holds
+   * the bank's alert for that purchase on the same account, the Wallet card
+   * is remembered there, so its later purchases settle on their own.
+   */
+  dismissReviewAlert: (
+    id: string,
+    outcome: ReviewResolutionOutcome,
+    options?: { recordedOnAccountId?: string },
+  ) => Promise<void>;
   promoteReviewAlert: (input: PromoteReviewAlertInput) => Promise<'added' | 'duplicate'>;
   /**
    * iPhone Apple Pay: post the captured reviews whose Wallet card is linked
    * to an account, planned against the authoritative ledger in this same
-   * synchronous turn. Everything not in `posted` belongs in Review as before.
+   * synchronous turn. A purchase the bank's own alert already recorded is
+   * resolved as counted in the same write and is not in `posted`: staging it
+   * finds that decision and adds nothing. Everything else not in `posted`
+   * belongs in Review as before.
    * Await `durable` before acknowledging the native receipts.
    */
   postLinkedApplePay: (
@@ -2216,6 +2658,21 @@ interface StoreValue {
    */
   ensureDurable: () => Promise<void>;
   addPrivateAlertFormat: (template: PrivateAlertFormat) => Promise<void>;
+  /**
+   * "Teach once": after the person added a Possible transaction, learn that
+   * sender's format from the confirmed reading (status 'taught'), replacing
+   * any stored format that read the same message differently. Resolves to
+   * whether the format is now learned; never throws for an unteachable one.
+   */
+  teachPossibleTransaction: (input: PossibleTransactionTeaching) => Promise<boolean>;
+  /**
+   * One tap on a Possible transaction: add it with the Add form's defaults,
+   * then teach its format. 'needs-details' when no account can be chosen
+   * for the person (open the Add form instead); 'learned' when the format is
+   * now remembered.
+   */
+  confirmPossibleReview: (reviewId: string, confirmation: PossibleConfirmationInput) =>
+    Promise<'added' | 'learned' | 'duplicate' | 'needs-details'>;
   removePrivateAlertFormat: (id: string) => Promise<void>;
   clearPrivateAlertFormats: () => Promise<void>;
   undoBatch: (ids: string[]) => void;
@@ -2253,7 +2710,8 @@ interface StoreValue {
   setOnboardingPlan: (plan: OnboardingPlanPreferences) => void;
   setOnboardingProfile: (profile: OnboardingProfile) => void;
   setUserName: (name: string) => void;
-  setAppLock: (enabled: boolean) => void;
+  setAppLock: (enabled: boolean) => Promise<void>;
+  setPrivacyPreferences: (patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'artworkConsentV1' | 'hideWidgetAmountsWhenLocked'>>) => Promise<void>;
   setPrivateMode: (enabled: boolean) => Promise<void>;
   setCaptureOptOut: (enabled: boolean) => Promise<void>;
   setAndroidCaptureSources: (sources: AndroidCaptureSources) => Promise<void>;
@@ -2268,6 +2726,7 @@ interface StoreValue {
   setDailySummary: (enabled: boolean) => void;
   applyFxUpdates: (updates: FxUpdate[]) => void;
   setMonthStartDay: (day: number) => void;
+  setPaydayPlan: (plan: AppState['paydayPlan']) => void;
   setThemePreference: (preference: string) => void;
   setPro: (pro: boolean) => void;
   setComplimentaryIssuedAt: (issuedAt?: number) => Promise<void>;
@@ -2289,6 +2748,12 @@ const StoreContext = createContext<StoreValue | null>(null);
 /** Stable for the provider's lifetime: consumers subscribe instead of re-rendering on every value. */
 const StoreHandleContext = createContext<StoreHandle<StoreValue> | null>(null);
 const PrivateModeContext = createContext(false);
+const OnlineLogosContext = createContext(false);
+
+/** Neither a capture permission nor a preference imported from another phone authorizes logo requests. */
+export function allowsArtwork(state: Pick<AppState, 'hydrated' | 'privateMode' | 'artworkConsentV1'>): boolean {
+  return state.hydrated && !state.privateMode && state.artworkConsentV1 === true;
+}
 
 export interface ImportReceipt {
   ids: string[];
@@ -2556,8 +3021,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (replacesLedger) {
       stateGeneration.current += 1;
     }
-    if (replacesLedger || action.type === 'blockPersistence' || action.type === 'setPrivateAlertFormats' ||
-        action.type === 'setPrivateMode' || action.type === 'setCaptureOptOut') {
+    const formatsOwnedByAction = replacesLedger || action.type === 'blockPersistence' || action.type === 'setPrivateAlertFormats' ||
+        action.type === 'setPrivateMode' || action.type === 'setCaptureOptOut';
+    // An undo, delete or correction of a learned row removed its format in
+    // the reducer: retire matches against the old store and use the new one.
+    if (!formatsOwnedByAction && next.hydrated && next.privateAlertFormats !== authoritativeState.current.privateAlertFormats) {
+      invalidatePrivateAlertFormats();
+      activatePrivateAlertFormats(next.privateAlertFormats);
+    }
+    if (formatsOwnedByAction) {
       invalidatePrivateAlertFormats();
       if (replacesLedger && action.type !== 'clearAll' && next.hydrated) {
         activatePrivateAlertFormats(next.privateAlertFormats);
@@ -2568,9 +3040,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         activatePrivateAlertFormats(next.privateAlertFormats);
       }
     }
+    // Balance-proven evidence follows the ledger it was learned on. A pass's
+    // own update is already the runtime's view; anything else replaces it.
+    if (!next.hydrated) {
+      if (authoritativeState.current.hydrated || replacesLedger) invalidateTemplateInduction();
+    } else if (replacesLedger ||
+        (next.templateInduction !== authoritativeState.current.templateInduction && next.templateInduction !== activeTemplateInduction())) {
+      activateTemplateInduction(next.templateInduction);
+    }
     if (replacesLedger ||
         ((action.type === 'setPrivateMode' || action.type === 'setCaptureOptOut') && action.enabled)) {
       cancelLocalSemanticBackgroundWork();
+    }
+    // Revoke queued artwork before subscribers can schedule another request.
+    setLogoLookupsAllowed(allowsArtwork(next));
+    // Older builds persisted Brandfetch search results; their terms forbid that. Remove once per launch.
+    if (next.hydrated && !authoritativeState.current.hydrated) void removeStoredLogoSearchResults();
+    if ((next.appLock && next.hideWidgetAmountsWhenLocked !== false) !==
+        (authoritativeState.current.appLock && authoritativeState.current.hideWidgetAmountsWhenLocked !== false) || replacesLedger) {
+      void invalidateWidgetSnapshotSync();
     }
     authoritativeState.current = next;
     if (Array.isArray(next.transferInternalIds) && (
@@ -2595,6 +3083,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return next;
   }, []);
   const getStateSnapshot = useCallback(() => authoritativeState.current, []);
+
+  // The effective widget guard last applied by THIS process; null until the first run.
+  const appliedWidgetGuard = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (!state.hydrated || Platform.OS === 'web') return;
+    let cancelled = false;
+    const guard = state.appLock && state.hideWidgetAmountsWhenLocked !== false;
+    // Apply the native guard before republishing widget amounts. A queued
+    // snapshot under the old native preference must not be cached as written.
+    void setAppPrivacy(state.appLock, state.hideWidgetAmountsWhenLocked !== false).then(async () => {
+      if (cancelled) return;
+      // Drop the native copy only when the effective guard really changed. On every
+      // other launch the native module has already purged any unredacted snapshot
+      // while configuring the guard, and clearing here would leave widgets empty
+      // until the next publish (and after an unfinished history import, for good).
+      const changed = appliedWidgetGuard.current !== null && appliedWidgetGuard.current !== guard;
+      appliedWidgetGuard.current = guard;
+      if (changed) await invalidateWidgetSnapshotSync();
+      if (cancelled) return;
+      const current = authoritativeState.current;
+      const moneySpec = current.ledgerMoney ?? ledgerMoneySpec(marketCurrencyCode(current.marketId));
+      if (!moneySpec) return;
+      void requestWidgetSnapshotSync({
+        state: current, now: new Date(), language: current.language === 'ar' ? 'ar' : 'en',
+        moneySpec,
+      }, () => authoritativeState.current === current).done;
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [state.hydrated, state.appLock, state.hideWidgetAmountsWhenLocked, state.privateMode]);
+
   const getStateGeneration = useCallback(() => stateGeneration.current, []);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [storageFailure, setStorageFailure] = useState<StorageFailure | null>(null);
@@ -2750,6 +3268,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     activateSharedAlertFormats(state.hydrated ? downloadedShapes : undefined);
   }, [state.hydrated, downloadedShapes]);
 
+  // Shared-library patterns match on this phone; proofs are recorded only
+  // while "Share anonymous message patterns" is on outside Private Mode.
+  const formatLibrary = state.formatLibrary;
+  const shareMessagePatterns = !!FORMAT_LIBRARY_URL && Platform.OS === 'android' &&
+    state.hydrated && state.shareMessagePatterns !== false && state.privateMode !== true;
+  useEffect(() => {
+    // A pass's own result is already the runtime's view; activation keeps it.
+    if (!state.hydrated) invalidateFormatLibrary();
+    else activateFormatLibrary(formatLibrary, shareMessagePatterns);
+  }, [state.hydrated, formatLibrary, shareMessagePatterns]);
+
   // Capture code reads the effective consent (never before hydration, never in Private Mode).
   useEffect(() => {
     setAlertFormatSharingActive(state.hydrated && mayPrepareSharedFormat(state));
@@ -2849,6 +3378,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       persist(authoritativeState.current);
     }, SAVE_DEBOUNCE_MS);
   }, [state, persist]);
+
+  // A capture pass's balance-proven evidence and induced formats become
+  // durable here, on this device only.
+  useEffect(() => {
+    return setTemplateInductionPersister(async (update) => {
+      if (!authoritativeState.current.hydrated) return;
+      const generation = stateGeneration.current;
+      const next = dispatch({ type: 'applyTemplateInduction', update });
+      if (generation === stateGeneration.current && next.hydrated) await persist(next);
+    });
+  }, [dispatch, persist]);
 
   useEffect(() => {
     const pending = state.onboardingPlan;
@@ -2959,6 +3499,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'deleteTransaction', id });
   }, [dispatch]);
 
+  const dismissCheckingCorrections = useCallback(() => dispatch({ type: 'dismissCheckingCorrections' }), [dispatch]);
   const resolveBestEffort = useCallback((id: string, outcome: 'confirm' | 'undo') => {
     dispatch({ type: 'resolveBestEffort', id, outcome });
   }, [dispatch]);
@@ -2996,6 +3537,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Format sharing preference could not be saved');
     }
   }), [dispatch, persist]);
+
+  const usageChoiceRevision = useRef(0);
+  const setShareUsageCounts = useCallback(async (enabled: boolean) => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const revision = ++usageChoiceRevision.current;
+    const generation = stateGeneration.current;
+    const next = dispatch({ type: 'setShareUsageCounts', enabled });
+    if (!(await persist(next).catch(() => false))) {
+      // Fail closed: an opt-out that did not save still stops counting in this session. A failed
+      // opt-in turns it off again, without undoing a later choice or crossing an erase.
+      if (enabled && revision === usageChoiceRevision.current && generation === stateGeneration.current) {
+        dispatch({ type: 'setShareUsageCounts', enabled: false });
+      }
+      throw new Error('Usage counts preference could not be saved');
+    }
+  }, [dispatch, persist]);
+
+  const recordUsageCounts = useCallback((delta: UsageDelta) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'recordUsageCounts', delta });
+  }, [dispatch]);
+
+  const markUsageCountsAttempted = useCallback((batches: Record<string, string>) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'usageCountsAttempted', at: Date.now(), batches });
+  }, [dispatch]);
+
+  const dropSentUsageCounts = useCallback((days: string[]) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'usageCountsSent', days });
+  }, [dispatch]);
+
+  const setShareMessagePatterns = useCallback(async (enabled: boolean) => {
+    const previous = authoritativeState.current.shareMessagePatterns;
+    const next = dispatch({ type: 'setShareMessagePatterns', enabled });
+    if (!(await persist(next).catch(() => false))) {
+      // Fail closed: an opt-out that did not save still stops sending in this session.
+      if (enabled) dispatch({ type: 'setShareMessagePatterns', enabled: previous !== false });
+      throw new Error('Message pattern sharing preference could not be saved');
+    }
+  }, [dispatch, persist]);
+
+  const recordFormatLibrarySync = useCallback((result: FormatLibrarySyncResult) => {
+    if (!authoritativeState.current.hydrated) return;
+    dispatch({ type: 'formatLibrarySynced', result, now: Date.now() });
+  }, [dispatch]);
 
   const replaceSharedAlertFormats = useCallback((etag: string | null, formats: SharedAlertFormat[]) => {
     if (!authoritativeState.current.hydrated) return;
@@ -3105,6 +3695,84 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
   }, [dispatch, persist]);
 
+  const teachPossibleTransaction = useCallback(async (input: PossibleTransactionTeaching): Promise<boolean> => {
+    const generation = stateGeneration.current;
+    const snapshot = authoritativeState.current;
+    if (!snapshot.hydrated) return false;
+    const text = input.source.text;
+    const sender = input.source.sender;
+    const country = snapshot.country && snapshot.country !== 'ZZ' ? snapshot.country : null;
+    const context = { country, dateOrder: dateOrderForCountry(country) ?? undefined,
+      routedMarket: detectLaunchMarketFromAlert(text, sender ?? '') ?? detectLaunchMarketFromSender(sender ?? '') };
+    const now = Date.now();
+    // UAE and Saudi alerts keep their launch parser; a format there would never auto-add.
+    if (context.routedMarket === 'AE' || context.routedMarket === 'SA') return false;
+    // The person's answer anchors (or contradicts) the balance proofs of this
+    // message's template, and through them the rest of this bank's formats.
+    try {
+      await labelTemplateInduction({ source: text, sender: sender ?? null, observedAt: input.observedAt,
+        label: { amountMinor: input.amount.minorUnits, currency: input.amount.currency, direction: input.direction } },
+      { currency: pinnedLedgerCurrencyCode() });
+    } catch { /* evidence is advisory; teaching continues */ }
+    if (generation !== stateGeneration.current || !authoritativeState.current.hydrated) return false;
+    // Every stored format that reads this message: confirmed again or corrected.
+    const readings = await matchingPrivateAlertFormats(text, sender, input.observedAt, context);
+    const disagrees = (fields: { amountMinor: number | string; currency: string; direction: string }) =>
+      String(fields.amountMinor) !== input.amount.minorUnits || fields.currency !== input.amount.currency ||
+      fields.direction !== input.direction;
+    let template: PrivateAlertFormat | null = null;
+    const choice = privateTeachingChoices(text, country, sender).money.find((row) => row.selectable && !!row.money &&
+      row.money.currency === input.amount.currency && row.money.minorUnits === input.amount.minorUnits &&
+      row.money.exponent === input.amount.exponent);
+    const merchant = input.merchant && text.indexOf(input.merchant) >= 0 &&
+      text.indexOf(input.merchant) === text.lastIndexOf(input.merchant) ? input.merchant : '';
+    if (choice && generation === stateGeneration.current) {
+      const built = buildPrivateTeachingInput({ source: text, sender: sender ?? '', choiceId: choice.id,
+        direction: input.direction, merchant, date: '', country, now });
+      const taught = built.ok ? await prepareTaughtPrivateAlertFormat(built.input) : null;
+      if (taught?.ok) template = taught.template;
+    }
+    if (generation !== stateGeneration.current || !authoritativeState.current.hydrated) return false;
+    if (template && !(await canSavePrivateAlertFormat(template))) template = null;
+    if (generation !== stateGeneration.current || !authoritativeState.current.hydrated) return false;
+    // A new taught format replaces every format reading this message. Without
+    // one (the layout cannot be taught), only a format that read it
+    // differently is un-learned: the correction. One that agreed stays.
+    const superseded = readings.filter((row) => template || disagrees(row.fields)).map((row) => row.id);
+    if (!template && superseded.length === 0) return false;
+    const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
+    const replaced = new Set([...superseded, ...(template ? [template.id] : [])]);
+    let kept = current.templates.filter((row) => !replaced.has(row.id));
+    // A full store makes room by forgetting its oldest taught format, never a
+    // format taught on the Teach screen.
+    if (template && kept.length >= PRIVATE_ALERT_FORMAT_MAX_TEMPLATES) {
+      const oldestTaught = kept.filter((row) => row.status === 'induced').sort((a, b) => a.updatedAt - b.updatedAt)[0] ??
+        kept.filter((row) => row.status === 'taught').sort((a, b) => a.updatedAt - b.updatedAt)[0];
+      if (!oldestTaught) return false;
+      kept = kept.filter((row) => row !== oldestTaught);
+    }
+    const formats: PrivateAlertFormatStore = { version: 1, templates: [...kept, ...(template ? [template] : [])] };
+    if (!isValidPrivateAlertFormatStore(formats) || !formats.templates.every(storedPrivateFormat)) return false;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    if (!(await persist(next))) {
+      if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
+        const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
+        if (rolledBack.hydrated) activatePrivateAlertFormats(current);
+      }
+      return false;
+    }
+    if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats &&
+        authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
+    // Link the taught format to its layout's template, so an undo of a row
+    // it adds blocks that template too.
+    if (template && formats.templates.some((row) => row.id === template!.id)) {
+      try { await linkTaughtTemplateInduction({ source: text, sender: sender ?? null }, template.id, { currency: pinnedLedgerCurrencyCode() }); }
+      catch { /* evidence is advisory */ }
+    }
+    return !!template && formats.templates.some((row) => row.id === template!.id);
+  }, [dispatch, persist]);
+
   const removePrivateAlertFormatAction = useCallback(async (id: string) => {
     const generation = stateGeneration.current;
     if (!authoritativeState.current.hydrated) throw new Error('Private bank format could not be removed');
@@ -3112,7 +3780,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const formats = removePrivateAlertFormat(current, id);
     if (!isValidPrivateAlertFormatStore(formats)) throw new Error('Private bank format could not be removed');
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    // "Forget" also forgets the layout's balance proofs (see the reducer).
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats, forgotten: true });
     if (!(await persist(next))) {
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
         const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
@@ -3130,7 +3799,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
     const formats = emptyPrivateAlertFormatStore();
     if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    // Induction evidence is keyed with the same device key: it goes too (reducer).
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats, forgotten: true });
     if (!(await persist(next))) {
       if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
         const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
@@ -3158,15 +3828,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     items: ReviewEntry[],
     qualifications?: readonly LocalCaptureReviewQualificationCandidate[],
     sourceBindings?: readonly ReviewSourceBinding[],
+    mode: ReviewAdmissionMode = 'bounded',
   ) => {
-    if (!authoritativeState.current.hydrated || (items.length === 0 && !sourceBindings?.length)) {
-      return { admitted: 0, qualificationIds: [], durable: ensureDurable() };
+    const generation = stateGeneration.current;
+    let persistedTray: typeof authoritativeState.current.reviewTray | null = null;
+    const retention = () => {
+      if (generation !== stateGeneration.current || !authoritativeState.current.hydrated || !persistedTray) {
+        return items.map(item => ({ sourceKey: item.sourceKey, outcome: 'deferred' as const }));
+      }
+      const now = Date.now();
+      const written = reviewRetentionReceipts(persistedTray, items, now);
+      const current = reviewRetentionReceipts(authoritativeState.current.reviewTray, items, now);
+      return written.map((entry, index) => {
+        const live = current[index];
+        if (entry.outcome === 'expired' || live.outcome === 'expired') return { ...entry, outcome: 'expired' as const };
+        if (entry.outcome === 'refused') return entry;
+        // A newer optimistic write cannot qualify this receipt. Both its own
+        // persisted snapshot and the current generation must still carry a claim.
+        if ((entry.outcome === 'pending' || entry.outcome === 'resolved') &&
+            (live.outcome === 'pending' || live.outcome === 'resolved')) return entry;
+        return { ...entry, outcome: 'deferred' as const };
+      });
+    };
+    const retainedSourceKeys = () => {
+      if (generation !== stateGeneration.current || !authoritativeState.current.hydrated || !persistedTray) return [];
+      const now = Date.now();
+      const live = new Set(reviewClaimSourceKeys(authoritativeState.current.reviewTray, now));
+      return reviewClaimSourceKeys(persistedTray, now).filter(key => live.has(key));
+    };
+    if (!authoritativeState.current.hydrated) {
+      return { admitted: 0, qualificationIds: [], durable: ensureDurable(), retention, retainedSourceKeys };
+    }
+    if (items.length === 0 && !sourceBindings?.length) {
+      // A scan may have skipped already-known Review identities. Its completion
+      // still needs its OWN persisted claims, not a later optimistic snapshot.
+      const snapshot = authoritativeState.current;
+      const durable = persist(snapshot).then(written => {
+        if (!written) throw new Error('Encrypted review-tray write failed');
+        persistedTray = snapshot.reviewTray;
+      });
+      return { admitted: 0, qualificationIds: [], durable, retention, retainedSourceKeys };
     }
     const qualificationByReviewId = reviewQualificationMap(items, qualifications);
     const now = Date.now();
     const rebound = reconcileReviewSourceBindings(authoritativeState.current, sourceBindings ?? [], now);
     // One prune for the whole batch: History staging can carry thousands.
-    const batch = admitPreparedReviewAlerts(rebound.reviewTray, items, now);
+    const batch = admitPreparedReviewAlerts(rebound.reviewTray, items, now, mode);
     const reviewTray = batch.state;
     let admitted = 0;
     const admittedQualifications: LocalCaptureQualificationCandidate[] = [];
@@ -3176,9 +3883,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const qualification = qualificationByReviewId.get(item.id);
       if (qualification) admittedQualifications.push(qualification);
     });
-    if (admitted === 0 && !rebound.changed) {
-      return { admitted, qualificationIds: [], durable: ensureDurable() };
-    }
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -3202,23 +3906,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     const durable = persist(next).then((written) => {
       if (!written) throw new Error('Encrypted review-tray write failed');
+      persistedTray = next.reviewTray;
     });
     return {
       admitted,
       qualificationIds,
       durable,
+      retention,
+      retainedSourceKeys,
     };
   }, [dispatch, ensureDurable, persist]);
 
   const dismissReviewAlert = useCallback(async (
     id: string,
     outcome: ReviewResolutionOutcome,
+    options?: { recordedOnAccountId?: string },
   ): Promise<void> => {
     // "Already recorded" on a possible Apple Pay duplicate also binds the bank
     // alert's identity to its Wallet row, in the same durable write, so a
     // rescan after the tray record expires still finds it. Identity only.
     const binding = outcome === 'duplicate'
       ? walletDuplicateBinding(authoritativeState.current, id)
+      : null;
+    // "Not a transaction" on a Possible item: its layout's balance proofs
+    // never bring it back to Review, and it never auto-adds.
+    const answered = authoritativeState.current.reviewTray.pending.find((item) => item.id === id);
+    if (outcome === 'dismissed' && answered && isPossibleTransactionReview(answered)) {
+      try {
+        await rejectTemplateInduction({ source: answered.possible.text, sender: answered.possible.sender },
+          { currency: pinnedLedgerCurrencyCode() });
+      } catch { /* evidence is advisory */ }
+    }
+    // The same answer on the Apple Pay capture itself, with the bank's alert
+    // on the chosen account, teaches which account that Wallet card pays from.
+    const learned = outcome === 'duplicate' && typeof options?.recordedOnAccountId === 'string'
+      ? applePayAccountOfRecordedDuplicate(authoritativeState.current, id, options.recordedOnAccountId)
+      : null;
+    // Whichever account was chosen, the one alert this answer can be about
+    // takes the receipt, so no later tap is folded into it.
+    const receipt = outcome === 'duplicate' && typeof options?.recordedOnAccountId === 'string'
+      ? applePayReceiptOfRecordedDuplicate(authoritativeState.current, id)
       : null;
     const reviewTray = resolveAlertReviewItem(
       authoritativeState.current.reviewTray,
@@ -3230,6 +3957,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       type: 'setReviewTray',
       reviewTray,
       ...(binding ? { sourceKeyUpdates: [binding] } : {}),
+      ...(learned ? { applePayCardLinks: rememberApplePayCardLink(
+        currentApplePayCardLinks(authoritativeState.current), learned.cardOrPass, learned.accountId, Date.now()) } : {}),
+      ...(receipt ? { receiptBindings: [receipt] } : {}),
     });
     if (!await persist(next)) throw new Error('Encrypted review dismissal write failed');
   }, [dispatch, persist]);
@@ -3282,11 +4012,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ledgerMoney: plan.ledgerMoney,
           learnedNotificationPackage: plan.learnedNotificationPackage,
           ...(walletCard ? { applePayCardLinks: rememberApplePayCardLink(
-            authoritativeState.current.applePayCardLinks, walletCard, plan.transaction.accountId, Date.now()) } : {}),
+            currentApplePayCardLinks(authoritativeState.current), walletCard, plan.transaction.accountId, Date.now()) } : {}),
         });
     if (!await persist(next)) throw new Error('Encrypted review promotion write failed');
     return plan.outcome;
   }, [dispatch, persist]);
+
+  const confirmPossibleReview = useCallback(async (
+    reviewId: string, confirmation: PossibleConfirmationInput,
+  ): Promise<'added' | 'learned' | 'duplicate' | 'needs-details'> => {
+    const snapshot = authoritativeState.current;
+    const item = snapshot.reviewTray.pending.find((row) => row.id === reviewId);
+    if (!snapshot.hydrated || !item || !isPossibleTransactionReview(item) || item.expiresAt <= Date.now()) {
+      throw new ReviewPromotionError('not-found');
+    }
+    const type: TransactionType = confirmation.direction === 'credit' ? 'income' : 'expense';
+    const merchant = confirmation.merchant?.trim().slice(0, 80) || null;
+    const event = { ...item.event, direction: confirmation.direction,
+      merchant: merchant ? { value: merchant, evidence: 'explicit' as const, spans: [], alternatives: [], issues: [] } : item.event.merchant };
+    const suggestion = suggestUniversalCategory(event, { type, overrides: snapshot.merchantOverrides });
+    const category: CategoryId = !suggestion.needsReview && categorySupportsType(suggestion.category, type)
+      ? suggestion.category : 'other';
+    const instrument = reviewInstrumentFor(item);
+    const accountId = possibleReviewAccount(snapshot.accounts, item)?.id;
+    if (!accountId || confirmation.expectedAccountId !== accountId) return 'needs-details';
+    const stated = item.event.transactionDate.evidence === 'explicit' ? item.event.transactionDate.value : null;
+    const today = toISODate(new Date());
+    const date = stated && /^\d{4}-\d{2}-\d{2}$/.test(stated) && stated <= today ? stated : toISODate(new Date(item.observedAt));
+    const family = item.event.family;
+    const title = merchant || suggestion.merchant || t(family === 'transfer' ? 'reviewAlertPossibleTransfer'
+      : family === 'cash-withdrawal' ? 'reviewAlertPossibleCash' : family === 'refund' ? 'reviewAlertPossibleRefund'
+        : family === 'fee' ? 'reviewAlertPossibleFee' : type === 'income' ? 'reviewAlertMoneyIn' : 'genericCardPayment');
+    const source = item.possible;
+    const outcome = await promoteReviewAlert({
+      reviewId, type, title, category, accountId, date, betweenOwnAccounts: false,
+      universal: { confirmed: true, postingStatus: 'posted', amount: confirmation.money,
+        expectedSourceKey: item.sourceKey, expectedObservedAt: item.observedAt, ...(instrument ? { instrument } : {}) },
+    });
+    if (outcome !== 'added') return outcome;
+    // Teaching never fails the add: an unteachable layout just stays a question next time.
+    const learned = await teachPossibleTransaction({ source, observedAt: item.observedAt, amount: confirmation.money,
+      direction: confirmation.direction, merchant: confirmation.merchant }).catch(() => false);
+    return learned ? 'learned' : 'added';
+  }, [promoteReviewAlert, teachPossibleTransaction]);
 
   const postLinkedApplePay = useCallback((
     items: readonly ReviewEntry[],
@@ -3303,7 +4071,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return { posted: [], durable: ensureDurable() };
     }
-    if (plan.postedIds.length === 0 || !plan.ledgerMoney) return { posted: [], durable: ensureDurable() };
+    if ((plan.postedIds.length === 0 && plan.mergedIds.length === 0) || !plan.ledgerMoney) {
+      return { posted: [], durable: ensureDurable() };
+    }
     let next: AppState;
     try {
       next = dispatch({
@@ -3311,6 +4081,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         transactions: plan.transactions,
         reviewTray: plan.reviewTray,
         ledgerMoney: plan.ledgerMoney,
+        ...(plan.receiptBindings.length ? { receiptBindings: plan.receiptBindings } : {}),
       });
     } catch {
       return { posted: [], durable: ensureDurable() };
@@ -3467,9 +4238,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'setOnboardingProfile', profile });
   }, [dispatch]);
 
-  const setAppLock = useCallback((enabled: boolean) => {
+  const setAppLock = useCallback(async (enabled: boolean) => {
+    // Do not show App Lock as enabled before native recents protection exists.
+    if (Platform.OS !== 'web') {
+      await setAppPrivacy(enabled, authoritativeState.current.hideWidgetAmountsWhenLocked !== false);
+    }
     dispatch({ type: 'setAppLock', enabled });
   }, [dispatch]);
+
+  const privacyPreferenceWriteTail = useRef<Promise<void>>(Promise.resolve());
+  const setPrivacyPreferences = useCallback((patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'artworkConsentV1' | 'hideWidgetAmountsWhenLocked'>>) => {
+    // A failed older write must not revert a newer privacy choice.
+    const write = privacyPreferenceWriteTail.current.then(async () => {
+      const previous = authoritativeState.current;
+      const generation = stateGeneration.current;
+      const rollback: typeof patch = {};
+      if (patch.artworkConsentV1 !== undefined) rollback.artworkConsentV1 = previous.artworkConsentV1;
+      if (patch.onlineLogosEnabled !== undefined) rollback.onlineLogosEnabled = previous.onlineLogosEnabled === true;
+      if (patch.hideWidgetAmountsWhenLocked !== undefined) rollback.hideWidgetAmountsWhenLocked = previous.hideWidgetAmountsWhenLocked !== false;
+      if (patch.hideWidgetAmountsWhenLocked !== undefined && Platform.OS !== 'web') {
+        await setAppPrivacy(previous.appLock, patch.hideWidgetAmountsWhenLocked !== false);
+      }
+      const next = dispatch({ type: 'setPrivacyPreferences', patch });
+      try {
+        if (!(await persist(next))) throw new Error('Privacy preference could not be saved');
+      } catch (error) {
+        if (generation === stateGeneration.current) {
+          // Revoke the logo generation immediately and preserve unrelated edits.
+          const restored = dispatch({ type: 'setPrivacyPreferences', patch: rollback });
+          if (patch.hideWidgetAmountsWhenLocked !== undefined && Platform.OS !== 'web') {
+            await setAppPrivacy(restored.appLock, restored.hideWidgetAmountsWhenLocked !== false);
+          }
+        }
+        throw error;
+      }
+    });
+    privacyPreferenceWriteTail.current = write.catch(() => {});
+    return write;
+  }, [dispatch, persist]);
 
   const setDailySummary = useCallback((enabled: boolean) => {
     dispatch({ type: 'setDailySummary', enabled });
@@ -3629,6 +4435,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'setThemePreference', preference });
   }, [dispatch]);
 
+  const setPaydayPlan = useCallback((plan: AppState['paydayPlan']) => {
+    dispatch({ type: 'setPaydayPlan', plan });
+  }, [dispatch]);
+
   const setMonthStartDay = useCallback((day: number) => {
     dispatch({ type: 'setMonthStartDay', day });
   }, [dispatch]);
@@ -3704,13 +4514,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Wallet card names stay on this device; a backup carries no card link.
       applePayCardLinks: _applePayCardLinks,
       privateAlertFormats: _privateAlertFormats,
+      // Balance-proven evidence is device-keyed and stays on this phone.
+      templateInduction: _templateInduction,
+      // Counts of this phone's own capture, and its row ids, stay on this phone.
+      usageCounts: _usageCounts,
+      // This phone's proofs and downloads stay on this phone.
+      formatLibrary: _formatLibrary,
+      // A notice about this phone's own capture, not ledger data.
+      checkingCorrections: _checkingCorrections,
       // Re-downloadable public data; the consent boolean travels like the other parser prefs.
       sharedAlertFormats: _sharedAlertFormats,
       hydrationReparseKey: _hydrationReparseKey,
       hydrationFinalizeVersion: _hydrationFinalizeVersion,
       bnplCategoryRepairVersion: _bnplCategoryRepairVersion,
-      ...data
+      artworkConsentV1: _artworkConsentV1,
+      // Keep onlineLogosEnabled and hideWidgetAmountsWhenLocked in the file:
+      // restore ignores their values, but they mark it as written by 1.0.0 or
+      // later, which restores its rows exactly (backupRowsAreFinal).
+      ...rest
     } = authoritativeState.current;
+    // A taught format's id is device-keyed; a backup carries no format link.
+    const data = rest.transactions.some((row) => row.learnedFormatId)
+      ? { ...rest, transactions: rest.transactions.map(({ learnedFormatId: _learned, ...row }) => row) } : rest;
     return JSON.stringify({ app: 'wafra', version: 1, exportedAt: new Date().toISOString(), data });
   }, []);
 
@@ -3734,6 +4559,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Consent belongs to this phone's owner, like the other capture prefs.
       shareAlertFormatsV1: current.shareAlertFormatsV1,
       sharedAlertFormats: current.sharedAlertFormats,
+      shareUsageCounts: current.shareUsageCounts,
+      usageCounts: current.usageCounts,
+      shareMessagePatterns: current.shareMessagePatterns,
+      formatLibrary: current.formatLibrary,
       // A backup written before goals existed keeps this phone's answers.
       wafraGoals: restored.wafraGoals ?? current.wafraGoals,
       localCaptureQualifications: current.localCaptureQualifications,
@@ -3758,20 +4587,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         founderPro: authoritativeState.current.founderPro,
         complimentaryIssuedAt: authoritativeState.current.complimentaryIssuedAt,
         trialStartTs: authoritativeState.current.trialStartTs,
+        ...(authoritativeState.current.shareUsageCounts === false ? { shareUsageCounts: false } : {}),
+        ...(authoritativeState.current.shareMessagePatterns === false ? { shareMessagePatterns: false } : {}),
       },
     });
   }, [dispatch]);
 
   const clearAll = useCallback(async (captureCleanup?: () => Promise<void>) => {
+    // The widgets show a copy of a few figures outside the app. Clear that
+    // native copy first, before any erase step that can throw or crash: on
+    // TestFlight 192 an erase that failed part-way left the Home widget showing
+    // the erased money until the next launch. It is cleared again after the
+    // erase (below) in case an in-flight snapshot write lands in between.
+    clearWidgetSnapshot();
+    // Each cleanup step records its failure under its own closed-vocabulary
+    // op before rethrowing, so a failed erase names the step. The first record
+    // of an error is the one kept, so the generic 'destroy' records below reuse it.
+    const step = async (op: StorageOp, run: () => unknown) => {
+      try {
+        await run();
+      } catch (error) {
+        recordStorageFailure(op, error);
+        throw error;
+      }
+    };
     const afterErase = async () => {
       if (Platform.OS === 'android') {
-        const { complimentaryDevice } = await import('@/lib/complimentary-device');
-        await complimentaryDevice.clear();
+        await step('destroy:complimentary', async () => {
+          const { complimentaryDevice } = await import('@/lib/complimentary-device');
+          await complimentaryDevice.clear();
+        });
       }
-      await erasePrivateAlertFormatKey();
-      await eraseSharingCredential();
-      await captureCleanup?.();
-      await cleanupGeneratedExports({ eraseAll: true });
+      await step('destroy:private-format-key', () => erasePrivateAlertFormatKey());
+      await step('destroy:sharing-credential', () => eraseSharingCredential());
+      await step('destroy:format-library-secret', () => eraseFormatLibraryInstallSecret());
+      await step('destroy:capture-queue', () => captureCleanup?.());
+      await step('destroy:exports', () => cleanupGeneratedExports({ eraseAll: true }));
       // Widgets hold a copy of a few figures; erasing the ledger erases those too.
       clearWidgetSnapshot();
     };
@@ -3872,8 +4723,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveTransferBatch,
       deleteTransaction,
       resolveBestEffort,
+      dismissCheckingCorrections,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareUsageCounts,
+      recordUsageCounts,
+      markUsageCountsAttempted,
+      dropSentUsageCounts,
+      setShareMessagePatterns,
+      recordFormatLibrarySync,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,
@@ -3881,10 +4739,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       stageReviewAlerts,
       dismissReviewAlert,
       promoteReviewAlert,
+      confirmPossibleReview,
       postLinkedApplePay,
       forgetApplePayCardLink: forgetApplePayCardLinkAction,
       ensureDurable,
       addPrivateAlertFormat,
+      teachPossibleTransaction,
       removePrivateAlertFormat: removePrivateAlertFormatAction,
       clearPrivateAlertFormats,
       undoBatch,
@@ -3916,6 +4776,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOnboardingProfile,
       setUserName,
       setAppLock,
+      setPrivacyPreferences,
       setDailySummary,
       setPrivateMode,
       setCaptureOptOut,
@@ -3927,6 +4788,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       recordStatementCoverage,
       stageStatementCoverage,
       applyFxUpdates,
+      setPaydayPlan,
       setMonthStartDay,
       setThemePreference,
       setPro,
@@ -3958,8 +4820,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveTransferBatch,
       deleteTransaction,
       resolveBestEffort,
+      dismissCheckingCorrections,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareUsageCounts,
+      recordUsageCounts,
+      markUsageCountsAttempted,
+      dropSentUsageCounts,
+      setShareMessagePatterns,
+      recordFormatLibrarySync,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,
@@ -3967,10 +4836,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       stageReviewAlerts,
       dismissReviewAlert,
       promoteReviewAlert,
+      confirmPossibleReview,
       postLinkedApplePay,
       forgetApplePayCardLinkAction,
       ensureDurable,
       addPrivateAlertFormat,
+      teachPossibleTransaction,
       removePrivateAlertFormatAction,
       clearPrivateAlertFormats,
       undoBatch,
@@ -4002,6 +4873,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOnboardingProfile,
       setUserName,
       setAppLock,
+      setPrivacyPreferences,
       setDailySummary,
       setPrivateMode,
       setCaptureOptOut,
@@ -4013,6 +4885,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       recordStatementCoverage,
       stageStatementCoverage,
       applyFxUpdates,
+      setPaydayPlan,
       setMonthStartDay,
       setThemePreference,
       setPro,
@@ -4044,11 +4917,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <MoneyLocaleProvider localeKey={moneyLocaleKey}>
+      <OnlineLogosContext.Provider value={allowsArtwork(state)}>
       <PrivateModeContext.Provider value={state.privateMode}>
         <StoreHandleContext.Provider value={handle}>
           <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
         </StoreHandleContext.Provider>
       </PrivateModeContext.Provider>
+      </OnlineLogosContext.Provider>
     </MoneyLocaleProvider>
   );
 }
@@ -4087,6 +4962,18 @@ export function useStoreSelector<T>(
   return useSyncExternalStore(handle.subscribe, snapshot, snapshot);
 }
 
+/**
+ * Pauses everything below it on the store while `paused` (store-pause.tsx).
+ * Private Mode, onboarding, hydration and an erased ledger always pass straight
+ * through (appStoreMustBeLive), so a held frame never shows amounts the user
+ * just hid or data that was just erased.
+ */
+export const StorePauseBoundary = createStorePauseBoundary<StoreValue>(
+  StoreContext,
+  StoreHandleContext,
+  appStoreMustBeLive,
+);
+
 type StoreFunctionKeys = {
   [K in keyof StoreValue]: StoreValue[K] extends (...args: never[]) => unknown ? K : never;
 }[keyof StoreValue];
@@ -4118,6 +5005,10 @@ export function useStoreActions(): StoreActions {
 }
 
 /** Narrow subscription for list-row artwork; unrelated ledger updates do not rerender every avatar. */
+export function useOnlineLogosAllowed(): boolean {
+  return useContext(OnlineLogosContext);
+}
+
 export function usePrivateMode(): boolean {
   return useContext(PrivateModeContext);
 }

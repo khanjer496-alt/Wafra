@@ -384,7 +384,9 @@ test('runAfterFirstFrames waits for two drawn frames, a settle and the foregroun
 test('Home defers through the helper and holds the lease for its entrance', () => {
   const home = read('src/screens/journal-home-screen.tsx').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(home, /InteractionManager/);
-  assert.ok((home.match(/runAfterFirstFrames\(/g) ?? []).length >= 6, 'insight, recap, recurrence, widgets, insight run, transfer queue');
+  assert.ok((home.match(/runAfterFirstFrames\(/g) ?? []).length >= 5, 'insight, recap, recurrence, insight run, transfer queue');
+  // The widget snapshot moved to the tab shell's owner, with the same deferral.
+  assert.match(read('src/hooks/use-widget-snapshot-sync.ts'), /runAfterFirstFrames\(/);
   assert.match(home, /prioritizeForegroundNavigation\(HOME_REVEAL_QUIET_MS\)/);
   assert.match(home, /const HOME_REVEAL_QUIET_MS = 1_500/);
   for (const file of ['src/app/(tabs)/bills.tsx', 'src/app/transactions.tsx', 'src/app/settings-data.tsx']) {
@@ -475,10 +477,11 @@ test('the native bridge reports a refused write; iOS (no answer) counts as store
   assert.equal(throwing.setWidgetSnapshot('{}'), false);
 });
 
-test('Home\'s widget sync follows custom category labels (the spending widget names them)', () => {
-  const home = read('src/screens/journal-home-screen.tsx');
-  const effect = home.slice(home.indexOf('requestWidgetSnapshotSync({'), home.indexOf('getStateGeneration, getStateSnapshot]);'));
-  assert.match(home, /latest\.customCategories === source\.customCategories/);
+test('the widget sync follows custom category labels (the spending widget names them)', () => {
+  // Moved from Home to the never-frozen owner (use-widget-snapshot-sync.ts).
+  const owner = read('src/hooks/use-widget-snapshot-sync.ts');
+  const effect = owner.slice(owner.indexOf('requestWidgetSnapshotSync({'), owner.indexOf('getStateGeneration, getStateSnapshot]);'));
+  assert.match(owner, /latest\.customCategories === source\.customCategories/);
   assert.match(effect, /state\.customCategories/);
 });
 
@@ -549,15 +552,17 @@ function homeProbe() {
   };
 }
 
-test('a resume on the same day rewrites no widgets, and unlocking repeats no transfer walk', () => {
+test('Home writes no widgets, and a resume or unlock repeats no transfer walk', () => {
   const p = homeProbe();
   p.render(); p.settle();
-  assert.equal(p.counts.widgets, 1, 'the first snapshot after launch');
+  // Home writes no widgets any more; CaptureOwner does (widget-snapshot-owner.test.cjs
+  // covers the same-day resume there), so Home can never double the request.
+  assert.equal(p.counts.widgets, 0, 'Home requests no widget snapshot');
   assert.equal(p.counts.walks, 1, 'the transfer queue, once');
   // Every reopen used to reset Home's clock and with it the widget sync.
   p.resume(); p.render(); p.settle();
   p.resume(); p.render(); p.settle();
-  assert.equal(p.counts.widgets, 1, 'the same day and ledger: no new snapshot, no native write');
+  assert.equal(p.counts.widgets, 0, 'still none from Home after resumes');
   // App Lock re-engages after a while away, then the person unlocks.
   p.gate = false; p.render(); p.settle();
   p.gate = true; p.render(); p.settle();
@@ -646,7 +651,7 @@ test('the foreground state: background and inactive are away; unknown counts as 
 });
 
 // ── Transactions: only the first transfer separation waits for frames ─────
-test('Transactions waits out the push for its first transfer separation, then recomputes edits on the next turn', () => {
+function transactionProbe(setup) {
   const h = createHarness({ platform: 'android' });
   let state = h.state;
   let cursor = 0;
@@ -689,14 +694,107 @@ test('Transactions waits out the push for its first transfer separation, then re
     runAfterFirstFrames: () => { scheduled.push('after-first-frames'); return { cancel() {} }; },
     runSoon: () => { scheduled.push('soon'); return { cancel() {} }; },
   };
+  setup?.(h);
   const Screen = load(path.join(root, 'src/app/transactions.tsx'), h.deps,
     { requestAnimationFrame: (callback) => { callback(); return 1; }, cancelAnimationFrame() {} }).default;
-  const render = () => { cursor = 0; Screen(); while (effects.length) effects.shift()(); };
+  const render = () => { cursor = 0; const tree = Screen(); while (effects.length) effects.shift()(); return walk(tree); };
+  return { scheduled, render, edit: () => { state = { ...state, transactions: [...state.transactions] }; } };
+}
+
+test('Transactions waits out the push for its first transfer separation, then recomputes edits on the next turn', () => {
+  const { scheduled, render, edit } = transactionProbe();
   render();
   assert.deepEqual(scheduled, ['after-first-frames'], 'opening the screen: after the push animation');
   render();
   assert.deepEqual(scheduled, ['after-first-frames'], 'a re-render with the same ledger schedules nothing');
-  state = { ...state, transactions: [...state.transactions] };
+  edit();
   render();
   assert.deepEqual(scheduled, ['after-first-frames', 'soon'], 'an edit while the screen is shown: the next turn');
+});
+
+test('a cold large list waits for exact transfer membership, cancels stale work and retries a failed build', () => {
+  const tasks = [];
+  const builds = [];
+  let dates = 0;
+  const { render, edit } = transactionProbe(h => {
+    const first = { ...h.state.transactions[1], id: 'transfer', title: 'Outgoing transfer', isTransfer: true };
+    const rest = Array.from({ length: 1500 }, (_, i) => ({ ...h.state.transactions[1], id: 'row-' + i,
+      date: '2026-09-' + String(6 - i % 5).padStart(2, '0') }));
+    Object.assign(h.state, { transactions: [first, ...rest], transferInternalIds: ['transfer'],
+      transferNormalizationVersion: h.deps['@/lib/transfer-reconciliation'].TRANSFER_NORMALIZATION_VERSION });
+    h.deps['@/lib/format'].friendlyDate = date => { dates++; return date; };
+    h.deps['@/lib/after-first-frames'] = {
+      runAfterFirstFrames(work, options) {
+        assert.equal(options.idle, false);
+        assert.equal(options.delayMs, 0);
+        tasks.push(work);
+        return { cancel() {} };
+      },
+      runSoon(work) { tasks.push(work); return { cancel() {} }; },
+    };
+    Object.assign(h.deps['@/lib/ledger'], {
+      transferReconciliationForState: () => assert.fail('no synchronous graph build on a large cold mount'),
+      transferReconciliationForStateInSlices(input, done, failed, priority) {
+        assert.equal(priority, 'visible');
+        const build = { done, failed, cancelled: false };
+        builds.push(build);
+        return { cancel() { build.cancelled = true; } };
+      },
+    });
+  });
+  const preparing = nodes => nodes.find(n => n.props?.testID === 'transactions-preparing');
+  const list = nodes => nodes.find(n => n.type === 'SectionList');
+  const first = render();
+  assert.ok(preparing(first));
+  assert.equal(list(first), undefined, 'no false empty list, partial transfers or totals');
+  assert.equal(builds.length, 0, 'nothing started on the first render');
+  tasks.shift()();
+  edit();
+  render();
+  assert.equal(builds[0].cancelled, true);
+  builds[0].done(null);
+  assert.ok(preparing(render()), 'a stale callback cannot publish rows');
+  tasks.shift()();
+  builds[1].failed(new Error('synthetic'));
+  const failed = preparing(render());
+  assert.equal(failed.props.accessibilityState.busy, false);
+  walk(failed).find(node => node.props?.onPress).props.onPress();
+  assert.ok(preparing(render()));
+  tasks.shift()();
+  builds[2].done({ byId: new Map([['transfer', { status: 'confirmed-own' }]]), pendingIds: new Set() });
+  const result = list(render());
+  assert.equal(result.props.sections.flatMap(s => s.data).length, 1500);
+  assert.ok(result.props.sections.every(s => s.key === s.date && s.data.every(t => t.date === s.key)));
+  assert.equal(dates, 0, 'off-screen headings are not formatted');
+  result.props.renderSectionHeader({ section: result.props.sections[0] });
+  assert.equal(dates, 1);
+  assert.equal(tasks.length, 0);
+});
+
+test('15k ordinary purchases show usable rows on the first render without starting a transfer build', () => {
+  let state;
+  const { render, scheduled } = transactionProbe(h => {
+    state = h.state;
+    Object.assign(h.state, {
+      transactions: Array.from({ length: 15000 }, (_, i) => ({
+        ...h.state.transactions[1], id: 'p-' + i, title: 'Cafe', type: 'expense', source: i % 2 ? 'sms' : 'manual',
+        date: i < 20 ? '2026-09-02' : '2026-08-01', amountFils: 1234,
+      })),
+      transferInternalIds: [], transferNormalizationVersion: h.deps['@/lib/transfer-reconciliation'].TRANSFER_NORMALIZATION_VERSION,
+    });
+    Object.assign(h.deps['@/lib/ledger'], {
+      transferReconciliationForState: () => assert.fail('no synchronous graph for ordinary activity'),
+      transferReconciliationForStateInSlices: () => assert.fail('no deferred graph either'),
+    });
+  });
+  const first = render();
+  const list = first.find(n => n.type === 'SectionList');
+  assert.ok(list, 'the list replaces the pending screen on the initial render');
+  assert.equal(list.props.sections[0].data.length, 20);
+  assert.equal(list.props.sections[0].totalFils, -24680);
+  assert.deepEqual(scheduled, []);
+  state.transactions = [{ ...state.transactions[0], id: 'first-transfer', isTransfer: true,
+    title: 'Outgoing transfer' }, ...state.transactions];
+  render();
+  assert.deepEqual(scheduled, ['soon'], 'the first new transfer after opening does not wait for navigation again');
 });

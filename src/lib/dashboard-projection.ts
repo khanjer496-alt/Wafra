@@ -6,13 +6,13 @@ import { summarizeForeignActivity, type ForeignActivitySummary } from '@/lib/fx-
 import { buildInsights, summarizeMonth, type Insight } from '@/lib/insights';
 import { leavingSoon, type Outgoing } from '@/lib/leaving-soon';
 import { countsInCashflowTotals, internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
-import { inPeriod, isCurrentMonth, type Period } from '@/lib/period';
+import { inPeriod, isCurrentMonth, periodScanWindow, type Period } from '@/lib/period';
 import { duplicateTransactionIds, isListedExternalTransfer } from '@/lib/transfer-activity';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 import { uncategorisedMerchants, worthPrompting, type UncategorisedSummary } from '@/lib/uncategorised';
 import type { Account, AppState, Transaction } from '@/lib/types';
 
-export interface DashboardProjectionRequest {
+interface DashboardProjectionRequest {
   state: AppState;
   period: Period;
   now: Date;
@@ -27,7 +27,7 @@ export interface DashboardProjectionRequest {
   activityLimit?: number;
 }
 
-export interface DashboardProjection {
+interface DashboardProjection {
   live: boolean;
   hero: {
     incomeFils: number; expenseFils: number; cashOutFils: number;
@@ -45,7 +45,7 @@ export interface DashboardProjection {
   uncategorised: { summary: UncategorisedSummary; shouldPrompt: boolean };
 }
 
-export interface HomeDashboardProjection extends Pick<DashboardProjection,
+interface HomeDashboardProjection extends Pick<DashboardProjection,
   'upcoming' | 'activityRows' | 'accountById' | 'internalTransactionIds' | 'uncategorised'> {
   hero: Pick<DashboardProjection['hero'], 'incomeFils' | 'expenseFils' | 'netFils'>;
   /** The period has transfer records on live accounts; Home links to Transfers. */
@@ -65,14 +65,6 @@ export interface HomeDashboardProjection extends Pick<DashboardProjection,
 const UPCOMING_WITHIN_DAYS = 9;
 /** Rows Home may read past its sixth to finish the last listed day's total. */
 const DAY_TOTAL_LOOKAHEAD = 50;
-
-/** Date-only probe; a sorted prefix is not enough to stop a day's scan early. */
-function datesAreNewestFirst(transactions: readonly Transaction[]): boolean {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1]!.date < transactions[index]!.date) return false;
-  }
-  return true;
-}
 
 /**
  * The Home insight widget needs one ranked observation, not the entire dashboard
@@ -149,7 +141,8 @@ export function projectDashboard(request: DashboardProjectionRequest): Dashboard
   // more rows. A day it cannot finish gets no total rather than a partial
   // one, and an out-of-order ledger gets none at all.
   const activityDayTotals = new Map<string, number>();
-  const dayTotals = homeOnly && datesAreNewestFirst(state.transactions);
+  const { start, end, newestFirst } = periodScanWindow(state.transactions, period);
+  const dayTotals = homeOnly && newestFirst;
   const addToDay = (transaction: Transaction) => {
     const signed = isIncome(transaction, liveAccounts, internal) ? transaction.amountFils
       : isSpending(transaction, liveAccounts, internal) ? -transaction.amountFils : 0;
@@ -157,11 +150,12 @@ export function projectDashboard(request: DashboardProjectionRequest): Dashboard
   };
   let lookahead = 0;
   let duplicates: ReadonlySet<string> | undefined;
-  for (const transaction of state.transactions) {
+  for (let i = start; i < end; i++) {
+    const transaction = state.transactions[i];
     const full = activityRows.length === activityLimit;
     if (full && (!dayTotals || transaction.date < activityRows[activityLimit - 1]!.date)) break;
     if (full && ++lookahead > DAY_TOTAL_LOOKAHEAD) { activityDayTotals.delete(activityRows[activityLimit - 1]!.date); break; }
-    if (countsInCashflowTotals(transaction, liveAccounts, internal) && inPeriod(transaction.date, period)) {
+    if (inPeriod(transaction.date, period) && countsInCashflowTotals(transaction, liveAccounts, internal)) {
       if (homeOnly && isTransferCandidate(transaction)) {
         if (!duplicates) duplicates = duplicateTransactionIds(state.transactions);
         if (isListedExternalTransfer(transaction, duplicates)) continue;
@@ -177,15 +171,22 @@ export function projectDashboard(request: DashboardProjectionRequest): Dashboard
       : leavingSoon(state, now, { withinDays: UPCOMING_WITHIN_DAYS }) };
   const accountById = new Map(state.accounts.map((account) => [account.id, account] as const));
   if (homeOnly) {
+    // Settlements and transfers can be the period's only live records even
+    // when none qualify for recent activity. Check both flags in one pass.
+    let hasPeriodRecords = activityRows.length > 0;
+    let hasPeriodTransfers = false;
+    for (let i = start; i < end; i++) {
+      const row = state.transactions[i];
+      if (!liveAccounts.has(row.accountId) || !inPeriod(row.date, period)) continue;
+      hasPeriodRecords = true;
+      if (isTransferCandidate(row)) { hasPeriodTransfers = true; break; }
+    }
     return {
       // Home answers the everyday economic question. Cash withdrawals,
       // deposits, investments and unresolved transfers remain visible as
       // account activity, but do not distort Income / Spending / Net.
       hero: { incomeFils, expenseFils, netFils: incomeFils - expenseFils },
-      hasPeriodTransfers: state.transactions.some(transaction => liveAccounts.has(transaction.accountId) &&
-        inPeriod(transaction.date, period) && isTransferCandidate(transaction)),
-      hasPeriodRecords: activityRows.length > 0 || state.transactions.some(transaction =>
-        liveAccounts.has(transaction.accountId) && inPeriod(transaction.date, period)),
+      hasPeriodTransfers, hasPeriodRecords,
       upcoming, activityRows, activityDayTotals, accountById, internalTransactionIds: internal,
       unreadFormats, uncategorised,
     };

@@ -59,6 +59,15 @@ const rows = page => page.getByTestId('home-customize-sections').locator('[data-
 const sections = page => page.locator('[data-testid^="home-section-"]').evaluateAll(nodes => nodes
   .filter(node => node.getBoundingClientRect().width > 0)
   .map(node => node.getAttribute('data-testid').replace('home-section-', '')));
+async function checkHomeTools(page, captureEnabled) {
+  check(await page.getByTestId('home-capture-health').count(), captureEnabled ? 1 : 0, 'Capture status follows capture preference');
+  for (const id of captureEnabled ? ['home-payday', 'home-capture-health'] : ['home-payday']) {
+    const button = page.getByTestId(id);
+    check(await button.isVisible(), true, `${id} is visible`);
+    check(await button.evaluate(node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1),
+      true, `${id} label fits inside its button without covering neighboring controls`);
+  }
+}
 
 async function seed(page, language, incomeFils = 50000) {
   await page.clock.setFixedTime(new Date('2026-09-27T08:00:00Z'));
@@ -125,6 +134,7 @@ try {
     try {
       const hugeIncome = scale === 3.1;
       await seed(page, language, hugeIncome ? 123456789 : 50000);
+      await checkHomeTools(page, false);
       const defaultRendered = await sections(page);
       check(defaultRendered, ['greeting', 'hero', 'activity'], 'Home v3 opens on the greeting, Spent and the transactions');
       check(await page.getByTestId('home-fill-past').count(), 0, 'the optional import prompt is off by default with capture status');
@@ -192,8 +202,14 @@ try {
       }
       check(await page.getByTestId('journal-summary').count(), 0, 'the money overview is actually hidden');
       check(await page.getByTestId('home-week').count(), 0, 'daily graph is actually hidden');
+      // Exercise both tools together independently of the optional capture widget.
+      await page.evaluate(() => {
+        const key = 'wafra/state/v1';
+        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), captureOptOut: false }));
+      });
       await page.reload({ waitUntil: 'networkidle' });
       await page.getByTestId('home-customize-link').waitFor({ state: 'visible' }); await settle(page);
+      await checkHomeTools(page, true);
       for (const id of ['overview', 'week', 'capture']) check(await page.getByTestId(`home-section-${id}`).count(), 0, `${id} stays hidden after reload`);
       check((await stored(page)).order, movedOrder, 'whole-content reorder survives reload');
       await open();

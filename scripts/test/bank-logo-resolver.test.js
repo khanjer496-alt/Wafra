@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 const root = path.resolve(__dirname, '../..');
+const APP_EXTRA = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).expo.extra;
 function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), data = new Map() } = {}) {
   const storage = {
     async getItem(k) { return data.get(k) ?? null; },
@@ -15,6 +16,8 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   function requireModule(id) {
     if (id === 'react-native') return { Platform: { OS: 'ios' } };
     if (id === '@react-native-async-storage/async-storage') return storage;
+    // The real app.json `extra`, as expo-constants exposes it on device.
+    if (id === 'expo-constants') return { __esModule: true, default: { expoConfig: { extra: APP_EXTRA } } };
     if (modules.has(id)) return modules.get(id);
     assert.ok(id.startsWith('@/lib/'), id);
     const filename = path.join(root, 'src/lib', id.slice(6) + '.ts');
@@ -26,12 +29,16 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
     modules.set(id, exports);
     vm.runInNewContext(output, {
       exports, require: requireModule, process: { env: {} }, fetch: fetchImpl,
-      AbortController, setTimeout, clearTimeout, console,
+      AbortController, setTimeout, clearTimeout, console, URL,
     }, { filename });
     return exports;
   }
+  requireModule('@/lib/logo-cache-lifecycle').setLogoLookupsAllowed(true);
+  const resolver = requireModule('@/lib/bank-logo-resolver');
   return {
-    ...requireModule('@/lib/bank-logo-resolver'),
+    ...resolver,
+    // This suite exercises the optional research client with synthetic data.
+    resolveBankLogo: (bank) => resolver.resolveBankLogo(bank, 'discovery'),
     marketBanks: requireModule('@/lib/markets').MARKETS.flatMap(market => market.banks),
     onboardingBanks: requireModule('@/lib/onboarding-bank-examples'),
     onboardingAlerts: requireModule('@/lib/onboarding-alert-examples'),
@@ -44,10 +51,12 @@ const response = rows => ({ ok: true, json: async () => rows });
 (async () => {
   const data = new Map();
   const calls = [];
+  const inits = [];
   const m = load({
     data,
-    fetchImpl: async url => {
+    fetchImpl: async (url, init) => {
       calls.push(url);
+      inits.push(init);
       if (url.includes('Bank%20of%20America')) return response([
         { name: 'Bank of America', domain: 'bankofamerica.com', claimed: true },
         { name: 'Bank of America Private Bank', domain: 'privatebank.bankofamerica.com', claimed: false },
@@ -57,6 +66,16 @@ const response = rows => ({ ok: true, json: async () => rows });
       ]);
       if (url.includes('Societe%20Generale')) return response([
         { name: 'Société Générale', domain: 'societegenerale.com', claimed: true },
+      ]);
+      // Unclaimed exact names: only a domain that spells the name is evidence of the bank.
+      if (url.includes('Qorvane%20Bank')) return response([
+        { name: 'Qorvane Bank', domain: 'qorvanebank.com', claimed: false },
+      ]);
+      if (url.includes('Tervani%20Bank')) return response([
+        { name: 'Tervani Bank', domain: 'tervani.com', claimed: false },
+      ]);
+      if (url.includes('Halvent%20Bank')) return response([
+        { name: 'Halvent Bank', domain: 'halvent-holdings.net', claimed: false },
       ]);
       if (url.includes('Chase%20Savings')) return response([
         { name: 'Chase', domain: 'chase.com', claimed: true },
@@ -69,7 +88,16 @@ const response = rows => ({ ok: true, json: async () => rows });
     const logo = await m.resolveBankLogo(name);
     assert.equal(logo.domain, domain);
     assert.equal(logo.source, 'market');
-    assert.equal(logo.logoUrl, `https://cdn.brandfetch.io/domain/${domain}?c=1idPBg9EKr252UlBUPZ`);
+    assert.equal(logo.logoUrl, `https://cdn.brandfetch.io/domain/${domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`);
+  }
+  // Market banks whose own domain has no correct logo on Brandfetch carry the bank's
+  // App Store icon; the corrected domains resolve to their real Brandfetch logos.
+  const liv = await m.resolveBankLogo('Liv');
+  assert.equal(liv?.source, 'market');
+  assert.match(liv?.logoUrl ?? '', /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\/.+\/256x256bb\.jpg$/,
+    'Liv draws its own App Store icon, not liv.ae (another company on Brandfetch)');
+  for (const [name, domain] of [['CBI', 'cbiuae.com'], ['Bank AlJazira', 'bankaljazira.com'], ['stc pay', 'stcbank.com.sa']]) {
+    assert.equal((await m.resolveBankLogo(name))?.logoUrl, `https://cdn.brandfetch.io/domain/${domain}/fallback/404?c=1idPBg9EKr252UlBUPZ`, name);
   }
   for (const bank of m.marketBanks.filter(bank => bank.domain)) {
     assert.equal((await m.resolveBankLogo(bank.name))?.domain, bank.domain, `preserve market bank ${bank.name}`);
@@ -110,6 +138,13 @@ const response = rows => ({ ok: true, json: async () => rows });
   assert.equal(boa?.domain, 'bankofamerica.com');
   assert.equal(boa?.source, 'search');
   assert.match(calls[0], /\/v2\/search\/Bank%20of%20America\?c=1idPBg9EKr252UlBUPZ$/);
+  assert.ok(inits.length > 0 && inits.every(init => init?.credentials === 'omit'),
+    'Brandfetch search sends no cookies, so no cookie can become a per-device identifier');
+  // Brandfetch's terms: the request names the requesting site, and Brand Search results are never stored.
+  assert.ok(inits.every(init => init.headers?.Referer === 'https://wafra-app-azg.pages.dev/'),
+    'every search carries the Referer of Wafra\'s public site');
+  assert.equal(new URL(APP_EXTRA.privacyPolicyUrl).origin + '/', 'https://wafra-app-azg.pages.dev/');
+  assert.deepEqual([...data.keys()], [], 'no Brand Search result is written to device storage');
 
   const lloyds = await m.resolveBankLogo('Lloyds Bank');
   assert.equal(lloyds?.domain, 'lloydsbank.com');
@@ -117,11 +152,17 @@ const response = rows => ({ ok: true, json: async () => rows });
     'accent differences do not block a confident global bank match');
   assert.equal(await m.resolveBankLogo('Chase Savings'), null,
     'a claimed bank result still cannot replace a more specific unmatched account label');
+  assert.equal((await m.resolveBankLogo('Qorvane Bank'))?.domain, 'qorvanebank.com',
+    'an unclaimed exact name is accepted when its own domain spells it');
+  assert.equal((await m.resolveBankLogo('Tervani Bank'))?.domain, 'tervani.com',
+    'the domain may spell the name without "Bank"');
+  assert.equal(await m.resolveBankLogo('Halvent Bank'), null,
+    'an unclaimed exact name on an unrelated domain keeps the letter');
 
   const afterFirstPass = calls.length;
   assert.equal((await m.resolveBankLogo('Bank of America'))?.domain, 'bankofamerica.com');
   assert.equal(await m.resolveBankLogo('Chase Savings'), null);
-  assert.equal(calls.length, afterFirstPass, 'bank search hits and misses are cached');
+  assert.equal(calls.length, afterFirstPass, 'bank search hits and misses are kept for the session');
 
   for (const name of ['Household savings 1234', 'Card **8575', 'Bank\u202e', undefined]) {
     assert.equal(await m.resolveBankLogo(name), null, `unsafe/private account label: ${name}`);
@@ -134,13 +175,15 @@ const response = rows => ({ ok: true, json: async () => rows });
       logoUrl: 'https://attacker.invalid/account', source: 'search',
     },
   };
+  let cachedSearches = 0;
   const cachedResolver = load({
     data: new Map([['wafra:bank-logo:v2:bank%20of%20america', JSON.stringify(cached)]]),
-    fetchImpl: async () => { throw new Error('cache should satisfy this lookup'); },
+    fetchImpl: async () => { cachedSearches++; return response([{ name: 'Bank of America', domain: 'bankofamerica.com', claimed: true }]); },
   });
   assert.equal((await cachedResolver.resolveBankLogo('Bank of America')).logoUrl,
-    'https://cdn.brandfetch.io/domain/bankofamerica.com?c=1idPBg9EKr252UlBUPZ',
-    'cached data cannot choose an arbitrary image host');
+    'https://cdn.brandfetch.io/domain/bankofamerica.com/fallback/404?c=1idPBg9EKr252UlBUPZ',
+    'a stored record from an older build cannot choose the image host');
+  assert.equal(cachedSearches, 1, 'a stored record from an older build is not used');
 
   let failures = 0;
   const failing = load({ fetchImpl: async () => { failures++; throw new Error('offline'); } });
@@ -156,7 +199,7 @@ const response = rows => ({ ok: true, json: async () => rows });
   assert.ok(cache.memoryEntries <= cache.memoryLimit, 'bank logo metadata cache is bounded');
   assert.equal(cache.memoryLimit, 64);
   assert.ok(cache.peakMemoryEntries <= cache.memoryLimit, 'bank logo cache never exceeds its ceiling even transiently');
-  assert.ok(cache.memoryEvictions > 0, 'older in-memory bank metadata is evicted while its durable cache remains');
+  assert.ok(cache.memoryEvictions > 0, 'older in-memory bank metadata is evicted; nothing is kept on disk');
 
   let releaseSaturated;
   const saturatedGate = new Promise(resolve => { releaseSaturated = resolve; });

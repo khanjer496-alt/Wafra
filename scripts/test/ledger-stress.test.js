@@ -234,7 +234,16 @@ ok('September 2026 is a small slice of a 15k history',
   `${septemberOnly.length} September rows`);
 
 const monthMs = timeCold((isolated) => insights.summarizeMonth(isolated.transactions, period, live, internal));
-const allMs = timeCold((isolated) => insights.summarizeMonth(isolated.transactions, 'all', live, internal));
+// A bare string is a month key. Time a real all-history walk and verify its
+// result independently so an empty period cannot pass as a fast summary.
+const allHistory = { mode: 'all' };
+const allMs = timeCold((isolated) => insights.summarizeMonth(isolated.transactions, allHistory, live, internal));
+const allTotal = insights.summarizeMonth(state.transactions, allHistory, live, internal);
+const sumEligible = predicate => state.transactions.reduce((sum, row) =>
+  sum + (predicate(row, live, internal) ? row.amountFils : 0), 0);
+ok('all-history timing includes every eligible income and expense',
+  allTotal.incomeFils === sumEligible(ledger.isIncome) && allTotal.expenseFils === sumEligible(ledger.isSpending) &&
+    allTotal.incomeFils > 0 && allTotal.expenseFils > 0);
 const monthTotal = insights.summarizeMonth(state.transactions, period, live, internal);
 const septemberTotal = insights.summarizeMonth(septemberOnly, period, live, internal);
 
@@ -373,7 +382,9 @@ ok('transfer ids with a persisted receipt stay O(1) on 15k rows',
   transferReceiptMs < 20,
   `${transferReceiptMs.toFixed(2)}ms`);
 
-const noReceipt = { ...state, transferInternalIds: undefined, transferNormalizationVersion: undefined };
+// Fresh arrays also invalidate the graph and internal-id caches warmed above.
+const noReceipt = { ...state, transactions: state.transactions.slice(), accounts: state.accounts.slice(),
+  transferInternalIds: undefined, transferNormalizationVersion: undefined };
 const transferRebuildMs = fastest(() => ledger.internalTransferIdsForState(noReceipt), 1);
 ok('rebuilding the transfer graph on 15k rows is maintenance, not a tab press',
   transferRebuildMs < 2_500,

@@ -2,37 +2,38 @@ import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
-import { Icon } from '@/components/ui/icon';
+import { MonogramAvatar } from '@/components/ui/monogram-avatar';
 import { BandPalettes, Radius } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { resolveBankLogo, type ResolvedBankLogo } from '@/lib/bank-logo-resolver';
 import type { Account } from '@/lib/types';
-import { usePrivateMode } from '@/lib/store';
+import { useOnlineLogosAllowed } from '@/lib/store';
+import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/verified-logo-identities';
 
 function BankAvatarInner({ account, size = 36 }: { account: Account; size?: number }) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
-  const privateMode = usePrivateMode();
-  // Android record names may come from bank SMS; even a cached CDN URL reveals the brand.
-  const allowRemote = Platform.OS !== 'android' && !privateMode;
-  const [logo, setLogo] = useState<ResolvedBankLogo | null>(null);
-  const [failed, setFailed] = useState(false);
+  // A local-only preference always takes priority over artwork consent.
+  const allowRemote = useOnlineLogosAllowed();
+  const [resolved, setResolved] = useState<{ bank: string; logo: ResolvedBankLogo } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loadedLogo, setLoadedLogo] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setLogo(null);
-    setFailed(false);
+    setResolved(null);
+    setAttempt(0);
     setLoadedLogo(null);
-    if (!allowRemote || !account.bankName) return () => { alive = false; };
+    const bank = account.bankName;
+    if (!allowRemote || !bank) return () => { alive = false; };
     // Wallet can render many discovered accounts at once. Artwork is optional;
     // defer its cache/network work until interaction has a chance to paint.
     const idle = requestIdleCallback(() => {
-      void resolveBankLogo(account.bankName).then(value => {
-        if (alive) setLogo(value);
+      void resolveBankLogo(bank).then(logo => {
+        if (alive && logo) setResolved({ bank, logo });
       });
-    });
+    }, { timeout: 500 });
     return () => {
       alive = false;
       cancelIdleCallback(idle);
@@ -43,32 +44,20 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
   // tile beside every credit card read as an error on each of them.
   const card = account.kind === 'card' || account.cardType !== undefined;
   const slate = BandPalettes[dark ? 'dark' : 'light'].accounts;
-  const fallbackColor = card ? slate.glyphGround : theme.primarySoft;
-  // In dark mode the card tile's ground is close to the sheet's own colour;
-  // its edge keeps the tile visible.
-  const fallbackEdge = dark && card ? { borderWidth: 1, borderColor: slate.rule } : null;
-  const fallback = <Icon
-    name={card ? 'wallet' : 'bank'}
-    size={Math.round(size * 0.5)}
-    color={card ? slate.tint : theme.primary}
-  />;
+  const letter = <MonogramAvatar name={account.bankName || account.name} size={size}
+    ground={card ? slate.glyphGround : theme.primarySoft} color={card ? slate.tint : theme.primary} />;
 
-  if (!allowRemote || !logo || failed) {
-    return <View style={[
-      styles.tile,
-      {
-        width: size,
-        height: size,
-        borderRadius: Radius.tile,
-        backgroundColor: fallbackColor,
-      },
-      fallbackEdge,
-    ]}>
-      {fallback}
-    </View>;
-  }
+  const logo = allowRemote && resolved?.bank === account.bankName ? resolved?.logo : undefined;
+  useEffect(() => {
+    if (!logo?.fallbackLogoUrl || attempt !== 0 || loadedLogo === `${logo.id}:0`) return;
+    const timer = setTimeout(() => setAttempt(1), 3000);
+    return () => clearTimeout(timer);
+  }, [logo, attempt, loadedLogo]);
+  if (!logo) return letter;
+  const uri = attempt === 0 ? logo.logoUrl : attempt === 1 ? logo.fallbackLogoUrl : undefined;
+  if (!uri) return letter;
 
-  const logoIdentity = `${account.bankName}:${logo.id}:${logo.logoUrl}`;
+  const logoIdentity = `${logo.id}:${attempt}`;
   const imageReady = loadedLogo === logoIdentity;
   const radius = size >= 40 ? Radius.control : Radius.tile;
   return <View
@@ -81,22 +70,26 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
     // radius as every avatar. Only in dark mode does a hairline edge keep a
     // dark mark readable; light mode shows the artwork alone.
     style={[styles.tile, { width: size, height: size, borderRadius: radius, overflow: 'hidden' },
-      imageReady
-        ? dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.cardBorder } : null
-        : [{ backgroundColor: fallbackColor }, fallbackEdge]]}>
-    {/* Resolution supplies a URL, not decoded artwork. Keep identity visible
-        while artwork loads instead of showing an empty tile. */}
-    {!imageReady && fallback}
+      imageReady && dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.cardBorder } : null]}>
+    {/* Resolution supplies a URL, not decoded artwork. Keep the letter
+        visible while artwork loads instead of showing an empty tile. */}
+    {!imageReady && letter}
     <Image
       key={logoIdentity}
-      source={{ uri: logo.logoUrl }}
+      // Hotlinked from Brandfetch's CDN (with the Referer its terms require) or a brand's fixed App Store icon.
+      source={logoImageSource(uri)}
+      allowDownscaling={!isSiteIconUrl(uri)}
       contentFit="contain"
       cachePolicy={Platform.OS === 'android' ? 'disk' : 'memory-disk'}
-      recyclingKey={logo.id}
+      recyclingKey={logoIdentity}
       transition={0}
       accessible={false}
-      onLoad={() => setLoadedLogo(logoIdentity)}
-      onError={() => setFailed(true)}
+      onLoad={event => {
+        const minimum = isSiteIconUrl(uri) ? MIN_SITE_ICON_PIXELS : 2;
+        if (event?.source && (event.source.width < minimum || event.source.height < minimum)) setAttempt(attempt + 1);
+        else setLoadedLogo(logoIdentity);
+      }}
+      onError={() => setAttempt(attempt + 1)}
       style={{ position: 'absolute', top: 0, start: 0, width: size, height: size, opacity: imageReady ? 1 : 0 }}
     />
   </View>;

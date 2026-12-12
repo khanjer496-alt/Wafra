@@ -19,9 +19,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- These dependencies are
  * resolved only inside iOS-gated helpers so the shared collector remains
  * import-safe on Android, web, and pure-logic test runtimes. */
+import type { ProofOutcome } from '@/lib/template-induction-runtime';
 import type { WafraLiveCaptureNativeModule } from '../../modules/wafra-live-capture';
 import {
   isSmsScanningAvailable,
+  hasSmsPermission,
   scanInbox,
   type DeclinedSms,
   type ScannedSms,
@@ -68,6 +70,8 @@ export interface CaptureResult {
    * `[]` there, which makes the sweep a no-op rather than a wrong answer.
    */
   declined: DeclinedSms[];
+  /** Earlier marked rows this collection's balances proved or contradicted (ScanResult.proofOutcomes). */
+  proofOutcomes?: ProofOutcome[];
   /** Newest message timestamp seen, for the next incremental scan. */
   newestTs: number;
   /** Rows the platform actually yielded, including safe refusals. */
@@ -392,8 +396,8 @@ function relayLaunchMarket(
 }
 
 /**
- * Collect whatever has arrived since the last scan. Assumes any permission
- * the platform needs has already been granted — the caller owns prompting,
+ * Collect whatever has arrived since the last scan. Android rechecks app
+ * disclosure acceptance and OS access; the caller owns prompting,
  * because only it knows whether this is an interactive refresh or a silent
  * background sync.
  */
@@ -410,6 +414,7 @@ export async function collectNewMessages(
 
   if (isSmsScanningAvailable()) {
     const notificationOnly = options.notificationOnly === true;
+    if (!notificationOnly && !await hasSmsPermission()) return EMPTY;
     // The routine scan reads only what arrived since last time. That is right
     // for a normal refresh and wrong after a parser change: a message is
     // imported once and can never arrive again, so every improvement would
@@ -444,6 +449,7 @@ export async function collectNewMessages(
       skippedKnownInboxReviewSourceKeys,
       reviewSourceBindings = [],
       declined = [],
+      proofOutcomes = [],
       newestTs,
       inboxScannedCount = 0,
       inboxHistoryComplete = false,
@@ -464,6 +470,8 @@ export async function collectNewMessages(
         // it just yields between 128-row provider reads.
         pageSize: 128,
         notificationOnly,
+        repaymentAccounts: state.accounts,
+        repaymentHistory: state.transactions,
         knownReviewSourceKeys: options.knownReviewSourceKeys,
         learnedNotificationPackages: state.trustedNotificationPackages },
     );
@@ -496,7 +504,7 @@ export async function collectNewMessages(
     // still advance normally; a completed reread still carries its receipt.
     const emptyScan = inboxScannedCount === 0 && scannedCount === 0 &&
       parsed.length === 0 && declined.length === 0 && reviewCandidates.length === 0 &&
-      reviewSourceBindings.length === 0;
+      reviewSourceBindings.length === 0 && proofOutcomes.length === 0;
     return {
       parsed,
       reviewCandidates,
@@ -504,6 +512,7 @@ export async function collectNewMessages(
       skippedKnownInboxReviewSourceKeys,
       reviewSourceBindings,
       declined,
+      proofOutcomes,
       // Push rows carry their own event timestamp. Never use them to skip SMS
       // that may appear later when READ_SMS is granted again.
       newestTs: notificationOnly || emptyScan ? state.lastScanTs : newestTs,
@@ -597,7 +606,8 @@ export async function collectNewMessages(
         // The setup probe is addressed to /ios-setup and to nobody else.
         // syncRelay() reports its id in BOTH `ids` and `testIds` — it does have
         // to be acknowledged eventually, but only by the screen that is polling
-        // for it. Home mounts useAutoImport(true) underneath that flow, so this
+        // for it. The tab shell's CaptureOwner mounts useAutoImport(true, false)
+        // underneath that flow, so this
         // scan runs while the user is still on step 3, and acking the whole
         // `ids` array here made "Run test" time out on a correctly configured
         // phone. The retry it offers is byte-identical, so the relay's replay

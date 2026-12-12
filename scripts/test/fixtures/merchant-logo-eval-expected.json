@@ -1,0 +1,3810 @@
+[
+ {
+  "title": "CARREFOUR MOE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "carrefour.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/carrefour.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LULU HYPERMARKET AL BARSHA",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "luluhypermarket.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/48/13/e6/4813e696-ff10-4dbd-baf5-89174f2cfb02/AppIcon-0-1x_U007epad-0-1-85-220-0.png/256x256bb.jpg"
+ },
+ {
+  "title": "TALABAT.COM DUBAI",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "talabat.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CAREEM RIDE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "careem.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/careem.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NOON.COM",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "noon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnoon.com&size=128"
+ },
+ {
+  "title": "AMAZON.AE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "amazon.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/amazon.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ADNOC 512 DUBAI",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "adnoc.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/adnoc.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ENOC 1029",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "enoc.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/enoc.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DU PREPAID RECHARGE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "du.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/du.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ETISALAT BILL PAYMENT",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "eand.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/eand.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DEWA",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "dewa.gov.ae",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/0e/ac/cb/0eaccb16-684e-4663-3ed8-85de4794843b/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "SALIK RECHARGE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "salik.ae",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/73/6f/40/736f403e-afc2-c1c1-5029-7df52166e2e0/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "SPINNEYS JUMEIRAH",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "spinneys.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/12/92/48/12924822-5449-6589-7707-1dcb1098969f/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "WAITROSE DUBAI MALL",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "waitrose.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fwaitrose.com&size=128"
+ },
+ {
+  "title": "STARBUCKS JBR",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "starbucks.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/starbucks.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TIM HORTONS DXB",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "timhortons.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/timhortons.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SHAKE SHACK MALL OF EMIRATES",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "shakeshack.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/shakeshack.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DELIVEROO.AE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "deliveroo.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/deliveroo.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "INSTASHOP DMCC",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "instashop.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Finstashop.com&size=128"
+ },
+ {
+  "title": "SHARAF DG DEIRA",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "sharafdg.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sharafdg.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UNION COOP AL WARQA",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "unioncoop.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/unioncoop.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CHOITHRAMS 14",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "choithrams.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fchoithrams.com&size=128"
+ },
+ {
+  "title": "VOX CINEMAS MOE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "voxcinemas.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/e2/80/ab/e280abf2-6828-2ba3-3a4c-32c542a32120/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "ZARA DUBAI MALL",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "zara.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zara.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "IKEA FESTIVAL CITY",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "ikea.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ikea.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HOME CENTRE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "homecentre.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/homecentre.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TABBY FZ LLC",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "tabby.ai",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tabby.ai/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EMIRATES AIRLINE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "emirates.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/emirates.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FLYDUBAI",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "flydubai.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/flydubai.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AIR ARABIA",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "airarabia.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/be/f9/79/bef979e3-f5da-b97c-137b-fc029215e95f/AppIcon-0-0-1x_U007emarketing-0-8-0-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "KFC DXB 45",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "kfc.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/kfc.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MCDONALDS 214 DUBAI",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "mcdonalds.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mcdonalds.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AL ANSARI EXCHANGE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "alansariexchange.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/alansariexchange.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LIFE PHARMACY",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "lifepharmacy.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/lifepharmacy.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NAMSHI.COM",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "namshi.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8c/98/bd/8c98bdfd-8246-47da-4a26-52aa229c57e6/AppIcon-0-0-1x_U007epad-0-1-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "RTA PARKING",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "rta.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rta.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DUBAI DUTY FREE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "dubaidutyfree.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/dubaidutyfree.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EMAX",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "emaxme.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Femaxme.com&size=128"
+ },
+ {
+  "title": "ABU DHABI COOP",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "adcoop.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1f/a9/09/1fa909b0-8670-c6c1-b4e0-24743f784196/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "KEETA",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "keeta-global.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3b/09/3c3b09d2-674a-7e37-1814-e9a145fe8231/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "KEETA DUBAI",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "keeta-global.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3c/3b/09/3c3b09d2-674a-7e37-1814-e9a145fe8231/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "SMILES BY ETISALAT",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "smiles.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/smiles.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "APPLE.COM/BILL",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "apple.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/apple.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NETFLIX.COM",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "netflix.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/netflix.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SUPERMARKET 3",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "AL NOOR CAFETERIA",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "NEW STAR SALON",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MOHAMMED AHMED",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "AL REEM BAKERY",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "DUBAI MALL",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PHARMACY 330",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "FOREVER 21 DUBAI MALL",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "forever21.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/forever21.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TRANSFER TO AHMED ALI",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PANDA 0123 RIYADH",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "panda.sa",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fpanda.sa&size=128"
+ },
+ {
+  "title": "HYPERPANDA JEDDAH",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "panda.sa",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fpanda.sa&size=128"
+ },
+ {
+  "title": "TAMIMI MARKETS",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "tamimimarkets.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tamimimarkets.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OTHAIM MARKETS 12",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "othaimmarkets.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/othaimmarkets.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DANUBE HYPERMARKET",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "danube.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/danube.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JARIR BOOKSTORE",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "jarir.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jarir.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EXTRA STORES",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "extra.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/extra.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MOBILY",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "mobily.com.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mobily.com.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HUNGERSTATION",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "hungerstation.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/hungerstation.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JAHEZ",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "jahez.net",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ec/39/61/ec396136-f4bb-da9d-8453-1fe6e45f57c4/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "MRSOOL",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "mrsool.co",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mrsool.co/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ALBAIK 33",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "albaik.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/albaik.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KUDU",
+  "country": "SA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "HERFY",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "herfy.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/herfy.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NAHDI PHARMACY",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "nahdi.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/nahdi.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AL DAWAA PHARMACY",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "al-dawaa.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/al-dawaa.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SAUDIA",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "saudia.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/saudia.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FLYNAS",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "flynas.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/flynas.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ARAMCO STATION",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "aramco.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/aramco.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SASCO",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "sasco.com.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sasco.com.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ALDREES 45",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "aldrees.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/aldrees.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SACO",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "saco.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/saco.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "STC",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "stc.com.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/stc.com.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CAREEM",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "careem.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/careem.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NOON SA",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "noon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnoon.com&size=128"
+ },
+ {
+  "title": "AMAZON.SA",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "amazon.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/amazon.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "STARBUCKS RIYADH",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "starbucks.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/starbucks.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ABDULLAH SAEED",
+  "country": "SA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MATAAM AL SHARQ",
+  "country": "SA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "BAQALA 24",
+  "country": "SA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "OOREDOO QATAR",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "ooredoo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ooredoo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "VODAFONE QATAR",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "vodafone.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/vodafone.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LULU DOHA",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "luluhypermarket.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/48/13/e6/4813e696-ff10-4dbd-baf5-89174f2cfb02/AppIcon-0-1x_U007epad-0-1-85-220-0.png/256x256bb.jpg"
+ },
+ {
+  "title": "QATAR AIRWAYS",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "qatarairways.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/qatarairways.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WOQOD",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "woqod.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/woqod.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KAHRAMAA",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "km.qa",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ba/04/b4/ba04b46d-981a-79a8-7a94-00dacfb3d39d/AppIcon-0-0-1x_U007emarketing-0-11-0-sRGB-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "SNOONU",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "snoonu.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/snoonu.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TALABAT QATAR",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "talabat.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AL MEERA",
+  "country": "QA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MOHAMMED AL THANI",
+  "country": "QA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "XCITE",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "xcite.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/xcite.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "THE SULTAN CENTER",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "sultan-center.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sultan-center.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ZAIN KUWAIT",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "zain.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zain.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OOREDOO KUWAIT",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "ooredoo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ooredoo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KUWAIT AIRWAYS",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "kuwaitairways.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/kuwaitairways.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TALABAT KWT",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "talabat.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CARIBOU COFFEE",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "cariboucoffee.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/cariboucoffee.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DELIVEROO KUWAIT",
+  "country": "KW",
+  "outcome": "correct",
+  "domain": "deliveroo.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/deliveroo.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BATELCO",
+  "country": "BH",
+  "outcome": "correct",
+  "domain": "batelco.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/batelco.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ZAIN BAHRAIN",
+  "country": "BH",
+  "outcome": "correct",
+  "domain": "zain.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zain.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GULF AIR",
+  "country": "BH",
+  "outcome": "correct",
+  "domain": "gulfair.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/gulfair.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EWA BAHRAIN",
+  "country": "BH",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "LULU BAHRAIN",
+  "country": "BH",
+  "outcome": "correct",
+  "domain": "luluhypermarket.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/48/13/e6/4813e696-ff10-4dbd-baf5-89174f2cfb02/AppIcon-0-1x_U007epad-0-1-85-220-0.png/256x256bb.jpg"
+ },
+ {
+  "title": "OMANTEL",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "omantel.om",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/omantel.om/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OOREDOO OMAN",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "ooredoo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ooredoo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OMAN AIR",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "omanair.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/omanair.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LULU MUSCAT",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "luluhypermarket.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/48/13/e6/4813e696-ff10-4dbd-baf5-89174f2cfb02/AppIcon-0-1x_U007epad-0-1-85-220-0.png/256x256bb.jpg"
+ },
+ {
+  "title": "CARREFOUR MUSCAT",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "carrefour.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/carrefour.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SHELL OMAN",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "shell.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/shell.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AHMED AL BALUSHI",
+  "country": "OM",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "VODAFONE EGYPT",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "vodafone.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/vodafone.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ORANGE EGYPT",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "orange.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/orange.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ETISALAT MISR",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "eand.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/eand.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FAWRY",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "fawry.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/fawry.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CARREFOUR EGYPT",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "carrefour.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/carrefour.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TALABAT EGYPT",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "talabat.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BREADFAST",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "breadfast.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/breadfast.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HYPERONE",
+  "country": "EG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "EL EZABY PHARMACY",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "elezabypharmacy.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/elezabypharmacy.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SEOUDI SUPERMARKET",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "seoudisupermarket.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/seoudisupermarket.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UBER EGYPT",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "uber.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/uber.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SWVL",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "swvl.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/swvl.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NOON EGYPT",
+  "country": "EG",
+  "outcome": "correct",
+  "domain": "noon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnoon.com&size=128"
+ },
+ {
+  "title": "MOHAMED HASSAN",
+  "country": "EG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "TELECOM EGYPT",
+  "country": "EG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "BANQUE MISR",
+  "country": "EG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "KOSHARY EL TAHRIR",
+  "country": "EG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "ZAIN JO",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "zain.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zain.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ORANGE JORDAN",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "orange.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/orange.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UMNIAH",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "umniah.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/umniah.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CAREEM AMMAN",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "careem.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/careem.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TALABAT JORDAN",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "talabat.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CARREFOUR AMMAN",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "carrefour.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/carrefour.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ROYAL JORDANIAN",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "royaljordanian.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/royaljordanian.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JEPCO",
+  "country": "JO",
+  "outcome": "correct",
+  "domain": "jepco.com.jo",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jepco.com.jo/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OMAR KHALED",
+  "country": "JO",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "FALAFEL AL QUDS",
+  "country": "JO",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "TESCO STORES 3021",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "tesco.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Ftesco.com&size=128"
+ },
+ {
+  "title": "SAINSBURYS S/MKTS",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "sainsburys.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sainsburys.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ASDA SUPERSTORE",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "asda.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/asda.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MORRISONS 0123",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "morrisons.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/morrisons.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WAITROSE 123",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "waitrose.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fwaitrose.com&size=128"
+ },
+ {
+  "title": "LIDL GB LONDON",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "lidl.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/lidl.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ALDI 72",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "aldi-sued.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/aldi-sued.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "M&S SIMPLY FOOD",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "marksandspencer.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/marksandspencer.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CO-OP GROUP 070",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "coop.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/coop.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BOOTS 1234",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "boots.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/boots.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SUPERDRUG",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "superdrug.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/superdrug.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GREGGS PLC",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "greggs.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/greggs.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PRET A MANGER",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "pretamanger.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/pretamanger.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "COSTA COFFEE 4321",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "costa.co.uk",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/dd/b4/9d/ddb49df5-0015-e16c-84eb-a37099542082/AppIcon-0-0-1x_U007epad-0-11-0-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "CAFFE NERO",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "caffenero.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/caffenero.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NANDOS LONDON",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "nandos.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/nandos.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DELIVEROO.CO.UK",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "deliveroo.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/deliveroo.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JUST EAT.CO.UK LTD",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "just-eat.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/just-eat.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UBER *EATS",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "uber.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/uber.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TFL TRAVEL CH",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "tfl.gov.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tfl.gov.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TRAINLINE",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "trainline.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/trainline.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AMAZON.CO.UK*2B4XY12",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "amazon.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/amazon.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ARGOS LTD",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "argos.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/argos.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CURRYS",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "currys.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/currys.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JOHN LEWIS",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PRIMARK",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "primark.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/primark.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NEXT RETAIL",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "next.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/next.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SHELL 4567",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "shell.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/shell.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BP 1234",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "bp.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bp.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ESSO",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "esso.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/esso.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EE LIMITED",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "ee.co.uk",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fee.co.uk&size=128"
+ },
+ {
+  "title": "VODAFONE UK",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "vodafone.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/vodafone.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "O2",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "o2.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/o2.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "THREE.CO.UK",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "three.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/three.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BRITISH GAS",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "britishgas.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/britishgas.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OCTOPUS ENERGY",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "octopus.energy",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/octopus.energy/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "THAMES WATER",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "thameswater.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/thameswater.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SKY DIGITAL",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "sky.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sky.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SPOTIFY UK",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "spotify.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/spotify.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PAYPAL *EBAY",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "ebay.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ebay.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ROYAL MAIL",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "royalmail.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/royalmail.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WETHERSPOON",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "jdwetherspoon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fjdwetherspoon.com&size=128"
+ },
+ {
+  "title": "MONZO",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "monzo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/monzo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BARCLAYCARD",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "barclaycard.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/barclaycard.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "THE RED LION",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "JOHN SMITH",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CORNER SHOP",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "BELLA ITALIA",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "bellaitalia.co.uk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bellaitalia.co.uk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WAL-MART #1234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "walmart.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/walmart.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WM SUPERCENTER #5432",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "walmart.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/walmart.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TARGET 00012345",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "target.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/target.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "COSTCO WHSE #0123",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "costco.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/costco.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KROGER #456",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "kroger.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/kroger.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SAFEWAY #1234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "safeway.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/safeway.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WHOLEFDS MKT 10234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "wholefoodsmarket.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/wholefoodsmarket.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TRADER JOE S #552",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "traderjoes.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/traderjoes.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CVS/PHARMACY #08123",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "cvs.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/cvs.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WALGREENS #12345",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "walgreens.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/walgreens.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "STARBUCKS STORE 12345 SEATTLE WA",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "starbucks.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/starbucks.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MCDONALD'S F12345",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "mcdonalds.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mcdonalds.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CHIPOTLE 1234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "chipotle.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/chipotle.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DOORDASH*DASHPASS",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "doordash.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/doordash.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UBER *TRIP HELP.UBER.COM",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "uber.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/uber.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LYFT *RIDE SUN 3PM",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "lyft.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/lyft.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AMZN MKTP US*2X3AB12C",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "amazon.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/amazon.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GOOGLE *YOUTUBEPREMIUM",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "google.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/google.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NETFLIX.COM 866-579-7172 CA",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "netflix.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/netflix.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SPOTIFY USA",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "spotify.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/spotify.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HULU 877-8244858 CA",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "hulu.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/hulu.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SHELL OIL 57444",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "shell.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/shell.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CHEVRON 0091234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "chevron.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/chevron.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EXXONMOBIL 4567",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "exxonmobil.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/exxonmobil.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "THE HOME DEPOT #6543",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "homedepot.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/homedepot.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LOWES #01234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "lowes.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/lowes.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BEST BUY 00012345",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "bestbuy.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bestbuy.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "VERIZON WRLS P1234-01",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "verizon.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/verizon.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AT&T*BILL PAYMENT",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "att.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/att.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "T-MOBILE *POSTPAID",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "t-mobile.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/t-mobile.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "COMCAST XFINITY",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "xfinity.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/xfinity.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "VENMO",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "venmo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/venmo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SQ *BLUE BOTTLE COFFEE",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "bluebottlecoffee.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bluebottlecoffee.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DUNKIN #345678",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "dunkindonuts.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/dunkindonuts.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TACO BELL #1234",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "tacobell.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tacobell.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PANERA BREAD #601",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "panerabread.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/panerabread.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "7-ELEVEN 34567",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "7-eleven.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/7-eleven.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ETSY.COM",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "etsy.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/etsy.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DELTA AIR LINES",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "delta.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/delta.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UNITED AIRLINES",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "united.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/united.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CHASE CREDIT CRD AUTOPAY",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "chase.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/chase.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AMEX EPAYMENT",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "americanexpress.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/americanexpress.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TST* JOES PIZZA",
+  "country": "US",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MAIN STREET DINER",
+  "country": "US",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "SMITH AND SONS PLUMBING",
+  "country": "US",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "SARAH JONES",
+  "country": "US",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "GAS STATION 12",
+  "country": "US",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MOTEL 6",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "motel6.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/motel6.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TIM HORTONS #1234",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "timhortons.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/timhortons.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LOBLAWS 1234",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "loblaws.ca",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/loblaws.ca/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SHOPPERS DRUG MART #12",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "shoppersdrugmart.ca",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/shoppersdrugmart.ca/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CANADIAN TIRE #123",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "canadiantire.ca",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/canadiantire.ca/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PETRO-CANADA 123",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "petro-canada.ca",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/petro-canada.ca/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ROGERS",
+  "country": "CA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "BELL CANADA",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "bell.ca",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bell.ca/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "METRO 123",
+  "country": "CA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "SAQ",
+  "country": "CA",
+  "outcome": "correct",
+  "domain": "saq.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/saq.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PRESTO",
+  "country": "CA",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CARREFOUR CITY PARIS",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "carrefour.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/carrefour.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MONOPRIX",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "monoprix.fr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/monoprix.fr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "E.LECLERC",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "e.leclerc",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/e.leclerc/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AUCHAN",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "auchan.fr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/auchan.fr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FNAC",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "fnac.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/fnac.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SNCF",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "sncf.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sncf.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "RATP",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "ratp.fr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ratp.fr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TOTALENERGIES",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "totalenergies.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/totalenergies.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ORANGE SA",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "orange.fr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/orange.fr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FREE MOBILE",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "free.fr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/free.fr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DECATHLON",
+  "country": "FR",
+  "outcome": "correct",
+  "domain": "decathlon.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/decathlon.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PICARD",
+  "country": "FR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "BOULANGERIE DU MARCHE",
+  "country": "FR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PIERRE DUBOIS",
+  "country": "FR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "REWE MARKT GMBH",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "rewe.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rewe.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EDEKA",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "edeka.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/edeka.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LIDL DIENSTL",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "lidl.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/lidl.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ALDI SUED",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "aldi-sued.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/aldi-sued.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DM DROGERIE MARKT",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "dm.de",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fdm.de&size=128"
+ },
+ {
+  "title": "ROSSMANN",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "rossmann.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rossmann.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DB VERTRIEB GMBH",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "bahn.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bahn.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MEDIA MARKT",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "mediamarkt.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mediamarkt.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KAUFLAND",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "kaufland.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/kaufland.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ARAL STATION",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "aral.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/aral.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TELEKOM DEUTSCHLAND",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "telekom.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/telekom.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NETTO MARKEN-DISCOUNT",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "netto-online.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/netto-online.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ZALANDO SE",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "zalando.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zalando.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LIEFERANDO",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "lieferando.de",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Flieferando.de&size=128"
+ },
+ {
+  "title": "BAECKEREI SCHMIDT",
+  "country": "DE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "THOMAS MUELLER",
+  "country": "DE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MERCADONA",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "mercadona.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mercadona.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EL CORTE INGLES",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "elcorteingles.es",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/elcorteingles.es/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DIA",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "dia.es",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/dia.es/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "RENFE",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "renfe.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/renfe.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "REPSOL",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "repsol.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/repsol.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MOVISTAR",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "movistar.es",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/movistar.es/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GLOVO",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "glovoapp.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/glovoapp.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ZARA ESPANA",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "zara.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zara.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CEPSA",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "cepsa.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/cepsa.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BAR MANOLO",
+  "country": "ES",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "JUAN GARCIA",
+  "country": "ES",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "ESSELUNGA",
+  "country": "IT",
+  "outcome": "correct",
+  "domain": "esselunga.it",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/esselunga.it/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CONAD",
+  "country": "IT",
+  "outcome": "correct",
+  "domain": "conad.it",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/conad.it/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TRENITALIA",
+  "country": "IT",
+  "outcome": "correct",
+  "domain": "trenitalia.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/trenitalia.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ENI STATION",
+  "country": "IT",
+  "outcome": "correct",
+  "domain": "eni.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/eni.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TIM",
+  "country": "IT",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "AUTOGRILL",
+  "country": "IT",
+  "outcome": "correct",
+  "domain": "autogrill.it",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/autogrill.it/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PIZZERIA DA MARIO",
+  "country": "IT",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MARCO ROSSI",
+  "country": "IT",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "ALBERT HEIJN 1234",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "albert-heijn.nl",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/albert-heijn.nl/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JUMBO",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "jumbo.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fjumbo.com&size=128"
+ },
+ {
+  "title": "NS GROEP",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "ns.nl",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ns.nl/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BOL.COM",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "bol.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bol.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HEMA",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "hema.nl",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/hema.nl/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KRUIDVAT",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "kruidvat.nl",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fkruidvat.nl&size=128"
+ },
+ {
+  "title": "THUISBEZORGD",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "thuisbezorgd.nl",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fthuisbezorgd.nl&size=128"
+ },
+ {
+  "title": "ACTION",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "action.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/action.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PLUS",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "plus.nl",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/plus.nl/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JAN DE VRIES",
+  "country": "NL",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "SWIGGY BANGALORE",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "swiggy.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/swiggy.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ZOMATO",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "zomato.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zomato.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BLINKIT",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "blinkit.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/blinkit.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ZEPTO",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "zepto.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fzepto.com&size=128"
+ },
+ {
+  "title": "BIGBASKET",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "bigbasket.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bigbasket.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DMART",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "dmart.in",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/dmart.in/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FLIPKART",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "flipkart.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/flipkart.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AMAZON PAY INDIA",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "amazonpay.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/amazonpay.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MYNTRA",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "myntra.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fmyntra.com&size=128"
+ },
+ {
+  "title": "NYKAA",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "nykaa.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnykaa.com&size=128"
+ },
+ {
+  "title": "PAYTM",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "paytm.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/paytm.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PHONEPE",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "phonepe.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/phonepe.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JIO PREPAID",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "jio.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jio.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AIRTEL",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "airtel.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/airtel.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "IRCTC",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "irctc.co.in",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/irctc.co.in/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OLA CABS",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "olacabs.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/olacabs.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "UBER INDIA",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "uber.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/uber.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "INDIAN OIL",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "iocl.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/iocl.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BPCL",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "bharatpetroleum.in",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bharatpetroleum.in/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "APOLLO PHARMACY",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "apollopharmacy.in",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/apollopharmacy.in/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TATA CLIQ",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "tatacliq.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tatacliq.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BOOKMYSHOW",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "bookmyshow.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bookmyshow.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MAKEMYTRIP",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "makemytrip.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/makemytrip.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "INDIGO",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "goindigo.in",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/goindigo.in/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DOMINOS PIZZA",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "dominos.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/dominos.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HDFC BANK CREDIT CARD",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "hdfcbank.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/hdfcbank.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SHARMA GENERAL STORE",
+  "country": "IN",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "RAMESH KUMAR",
+  "country": "IN",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PRIYA SHARMA",
+  "country": "IN",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CHAI POINT",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "chaipoint.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/chaipoint.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DARAZ",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "daraz.pk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/daraz.pk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FOODPANDA",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "foodpanda.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/foodpanda.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JAZZCASH",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "jazzcash.com.pk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jazzcash.com.pk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EASYPAISA",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "easypaisa.com.pk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/easypaisa.com.pk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JAZZ",
+  "country": "PK",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "ZONG",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "zong.com.pk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/zong.com.pk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TELENOR PAKISTAN",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "telenor.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/telenor.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "K-ELECTRIC",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "ke.com.pk",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ke.com.pk/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "IMTIAZ SUPER MARKET",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "imtiaz.com.pk",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fimtiaz.com.pk&size=128"
+ },
+ {
+  "title": "CAREEM PK",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "careem.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/careem.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ALI RAZA",
+  "country": "PK",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "GENERAL STORE",
+  "country": "PK",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "MIGROS",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "migros.com.tr",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fmigros.com.tr&size=128"
+ },
+ {
+  "title": "A101",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "a101.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/a101.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BIM",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "bim.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bim.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SOK MARKET",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "sokmarket.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sokmarket.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TRENDYOL",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "trendyol.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/trendyol.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HEPSIBURADA",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "hepsiburada.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/hepsiburada.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GETIR",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "getir.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/getir.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "YEMEKSEPETI",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "yemeksepeti.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fyemeksepeti.com&size=128"
+ },
+ {
+  "title": "TURKCELL",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "turkcell.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/turkcell.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TURK TELEKOM",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "turktelekom.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/turktelekom.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TURKISH AIRLINES",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "turkishairlines.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/turkishairlines.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OPET",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "opet.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/opet.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AHMET YILMAZ",
+  "country": "TR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "KEBAPCI ALI",
+  "country": "TR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "IFOOD",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "ifood.com.br",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fifood.com.br&size=128"
+ },
+ {
+  "title": "MERCADOLIVRE",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "mercadolivre.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mercadolivre.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PAG*JOSESILVA",
+  "country": "BR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "99APP",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "99app.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/99app.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PAO DE ACUCAR",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "paodeacucar.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/paodeacucar.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DROGASIL",
+  "country": "BR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "VIVO",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "vivo.com.br",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/vivo.com.br/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CLARO",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "claro.com.br",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/claro.com.br/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AMERICANAS",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "americanas.com.br",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/americanas.com.br/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MAGALU",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "magazineluiza.com.br",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/magazineluiza.com.br/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NETFLIX.COM",
+  "country": "BR",
+  "outcome": "correct",
+  "domain": "netflix.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/netflix.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PADARIA SAO JOAO",
+  "country": "BR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "OXXO",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "oxxo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/oxxo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WALMART MEXICO",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "walmart.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/walmart.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "SORIANA",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "soriana.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/soriana.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LIVERPOOL",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "liverpool.com.mx",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fliverpool.com.mx&size=128"
+ },
+ {
+  "title": "TELCEL",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "telcel.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/telcel.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CFE",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "cfe.mx",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/cfe.mx/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PEMEX",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "pemex.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/pemex.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "RAPPI",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "rappi.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rappi.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MERCADO PAGO",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "mercadopago.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mercadopago.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TACOS EL GUERO",
+  "country": "MX",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "EXITO",
+  "country": "CO",
+  "outcome": "correct",
+  "domain": "exito.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/exito.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "RAPPI COLOMBIA",
+  "country": "CO",
+  "outcome": "correct",
+  "domain": "rappi.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rappi.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TIENDAS D1",
+  "country": "CO",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CLARO COLOMBIA",
+  "country": "CO",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CARLOS GOMEZ",
+  "country": "CO",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PLAZA VEA",
+  "country": "PE",
+  "outcome": "correct",
+  "domain": "plazavea.com.pe",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/plazavea.com.pe/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WONG",
+  "country": "PE",
+  "outcome": "correct",
+  "domain": "wong.pe",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/wong.pe/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TOTTUS",
+  "country": "PE",
+  "outcome": "correct",
+  "domain": "tottus.com.pe",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tottus.com.pe/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "YAPE",
+  "country": "PE",
+  "outcome": "correct",
+  "domain": "yape.com.pe",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/yape.com.pe/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GRAB*RIDES",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "grab.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/grab.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NTUC FAIRPRICE",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "fairprice.com.sg",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/fairprice.com.sg/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "COLD STORAGE",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "coldstorage.com.sg",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fcoldstorage.com.sg&size=128"
+ },
+ {
+  "title": "SHOPEE SG",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "shopee.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/shopee.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LAZADA",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "lazada.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Flazada.com&size=128"
+ },
+ {
+  "title": "SINGTEL",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "singtel.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/singtel.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "FOODPANDA SG",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "foodpanda.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/foodpanda.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "GUARDIAN HEALTH",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "guardian.com.sg",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fguardian.com.sg&size=128"
+ },
+ {
+  "title": "TAN AH KOW",
+  "country": "SG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "HAWKER CENTRE",
+  "country": "SG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "WOOLWORTHS 1234",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "woolworths.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/woolworths.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "COLES 0456",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "coles.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/coles.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BUNNINGS 123",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "bunnings.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/bunnings.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "KMART AU",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "kmart.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/kmart.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JB HI-FI",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "jbhifi.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jbhifi.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TELSTRA",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "telstra.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/telstra.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OPTUS",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "optus.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/optus.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "AMPOL",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "ampol.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/ampol.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CHEMIST WAREHOUSE",
+  "country": "AU",
+  "outcome": "correct",
+  "domain": "chemistwarehouse.com.au",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/chemistwarehouse.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MYER",
+  "country": "AU",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "BOTTLE SHOP",
+  "country": "AU",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "ADNOC KHALIDIYA 579",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "adnoc.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/adnoc.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ENOC AL QUOZ 1029",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "enoc.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/enoc.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "CARREFOUR CITY CENTRE MIRDIF",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "carrefour.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/carrefour.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "LULU HYPERMARKET MUSHRIF MALL",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "luluhypermarket.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/48/13/e6/4813e696-ff10-4dbd-baf5-89174f2cfb02/AppIcon-0-1x_U007epad-0-1-85-220-0.png/256x256bb.jpg"
+ },
+ {
+  "title": "SPINNEYS UMM SUQEIM",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "spinneys.com",
+  "source": "verified",
+  "logoUrl": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/12/92/48/12924822-5449-6589-7707-1dcb1098969f/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/256x256bb.jpg"
+ },
+ {
+  "title": "UNION COOP AL TWAR",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "unioncoop.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/unioncoop.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TALABAT MART JLT",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "talabat.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NOON MINUTES BUSINESS BAY",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "noon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnoon.com&size=128"
+ },
+ {
+  "title": "CHOITHRAMS AL WASL 07",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "choithrams.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fchoithrams.com&size=128"
+ },
+ {
+  "title": "KFC MARINA MALL",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "kfc.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/kfc.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "MCDONALDS DEIRA CITY CENTRE",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "mcdonalds.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/mcdonalds.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EMIRATES NBD",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "emiratesnbd.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/emiratesnbd.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EMIRATES POST",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "APPLE CAFE",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "NOON BAKERY",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CAREEM PLUMBING",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "JUMBO ELECTRONICS",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "jumbo.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jumbo.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PANDA AL OLAYA",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "panda.sa",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fpanda.sa&size=128"
+ },
+ {
+  "title": "JARIR BOOKSTORE AL KHOBAR",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "jarir.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jarir.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "ALDREES TABUK 113",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "aldrees.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/aldrees.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "NAHDI OLAYA 22",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "nahdi.sa",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/nahdi.sa/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HUNGERSTATION JEDDAH NORTH",
+  "country": "SA",
+  "outcome": "correct",
+  "domain": "hungerstation.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/hungerstation.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WOQOD AL SADD 12",
+  "country": "QA",
+  "outcome": "correct",
+  "domain": "woqod.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/woqod.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OMANTEL QURUM",
+  "country": "OM",
+  "outcome": "correct",
+  "domain": "omantel.om",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/omantel.om/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "BATELCO SEEF MALL",
+  "country": "BH",
+  "outcome": "correct",
+  "domain": "batelco.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/batelco.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "HYPERONE SHEIKH ZAYED",
+  "country": "EG",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "LIDL GB HACKNEY",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "lidl.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/lidl.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "M&S SIMPLY FOOD KINGS CROSS",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "marksandspencer.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/marksandspencer.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "WETHERSPOON MOON UNDER WATER",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "jdwetherspoon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fjdwetherspoon.com&size=128"
+ },
+ {
+  "title": "THREE BEARS CAFE",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "WALMART SUPERCENTER ROGERS AR",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "walmart.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/walmart.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "COSTCO WHSE SAN JOSE",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "costco.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/costco.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PANDA EXPRESS",
+  "country": "US",
+  "outcome": "correct",
+  "domain": "pandaexpress.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/pandaexpress.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "REWE MARKT BERLIN MITTE",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "rewe.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rewe.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EDEKA NEUKAUF",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "edeka.de",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/edeka.de/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "DM DROGERIE MARKT ALTONA",
+  "country": "DE",
+  "outcome": "correct",
+  "domain": "dm.de",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fdm.de&size=128"
+ },
+ {
+  "title": "KRUIDVAT ROTTERDAM ZUID",
+  "country": "NL",
+  "outcome": "correct",
+  "domain": "kruidvat.nl",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fkruidvat.nl&size=128"
+ },
+ {
+  "title": "DIA CALLE MAYOR",
+  "country": "ES",
+  "outcome": "correct",
+  "domain": "dia.es",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/dia.es/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "JIO PREPAID ANDHERI",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "jio.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jio.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "INDIAN OIL KORAMANGALA",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "iocl.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/iocl.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "IMTIAZ SUPER MARKET GULSHAN",
+  "country": "PK",
+  "outcome": "correct",
+  "domain": "imtiaz.com.pk",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fimtiaz.com.pk&size=128"
+ },
+ {
+  "title": "SOK MARKET KADIKOY",
+  "country": "TR",
+  "outcome": "correct",
+  "domain": "sokmarket.com.tr",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/sokmarket.com.tr/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "OXXO REFORMA 2345",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "oxxo.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/oxxo.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PEMEX POLANCO",
+  "country": "MX",
+  "outcome": "correct",
+  "domain": "pemex.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/pemex.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "PLAZA VEA MIRAFLORES",
+  "country": "PE",
+  "outcome": "correct",
+  "domain": "plazavea.com.pe",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/plazavea.com.pe/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TIENDAS D1 CHAPINERO",
+  "country": "CO",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "NTUC FAIRPRICE TAMPINES",
+  "country": "SG",
+  "outcome": "correct",
+  "domain": "fairprice.com.sg",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/fairprice.com.sg/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "EMIRATES DRIVING COMPANY",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "EMIRATES RED CRESCENT",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "EMIRATES DRAW",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "EMIRATES HOSPITALS GROUP",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "emirateshospitals.ae",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/emirateshospitals.ae/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "APPLE PAY NOON",
+  "country": "AE",
+  "outcome": "correct",
+  "domain": "noon.com",
+  "source": "verified",
+  "logoUrl": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnoon.com&size=128"
+ },
+ {
+  "title": "PANDA WOK",
+  "country": "US",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "PANDA GARDEN",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "COSTA CRUISES",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "costacruises.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/costacruises.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "THREE TUNS",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "THREE HORSESHOES PUB",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "STEAM CAR WASH",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "SPLASH CAR WASH",
+  "country": "AE",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "CLAUDE MARTIN",
+  "country": "FR",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "APPLE TAXIS",
+  "country": "GB",
+  "outcome": "letter",
+  "domain": null,
+  "source": null,
+  "logoUrl": null
+ },
+ {
+  "title": "INDIGO PAINTS",
+  "country": "IN",
+  "outcome": "correct",
+  "domain": "indigopaints.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/indigopaints.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ },
+ {
+  "title": "TESCO BANK",
+  "country": "GB",
+  "outcome": "correct",
+  "domain": "tescobank.com",
+  "source": "verified",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tescobank.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
+ }
+]

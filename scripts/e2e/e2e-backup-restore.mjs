@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { downloadEncryptedBackup, pickBackup, previewEncryptedBackup } from './encrypted-backup.mjs';
 
 const BASE = (process.env.BASE ?? 'http://localhost:8126').replace(/\/$/, '');
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname));
@@ -46,19 +47,14 @@ async function dataScreen(page) {
   await tap(page.getByText('Data and help', { exact: true }));
   await page.getByTestId('settings-data-screen').waitFor();
 }
-async function backup(page, file) {
-  const event = page.waitForEvent('download');
-  await tap(page.getByText('Back up to a file', { exact: true }));
-  const download = await event;
+async function plainBackup(page, file) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    tap(page.getByText('Export plain JSON', { exact: true })),
+  ]);
   assert.equal(download.suggestedFilename(), 'wafra-backup.json');
   await download.saveAs(file);
   return JSON.parse(await readFile(file, 'utf8'));
-}
-async function choose(page, file) {
-  const event = page.waitForEvent('filechooser');
-  await tap(page.getByText('Restore from a backup', { exact: true }));
-  await (await event).setFiles(file);
-  await page.getByText('Restore backup?', { exact: true }).waitFor({ state: 'visible', timeout: 8000 });
 }
 // The demo contains legacy merchant labels. Backup restore intentionally runs
 // receiving-build migrations; allow these specific canonical names while
@@ -88,7 +84,7 @@ try {
     try {
       await dataScreen(page);
       const file = path.join(OUT, `${theme}-backup.json`);
-      const original = await backup(page, file);
+      const original = await downloadEncryptedBackup(page, tap, { file });
       assert.ok(original.data.transactions.length > 0, 'A real synthetic ledger was exported');
       assert.ok(original.data.accounts.length > 0);
       // Alter a disposable fixture after export so a no-op restore cannot pass.
@@ -108,22 +104,32 @@ try {
       }, { key: STATE, changed });
       await page.unroute(fixtureUrl);
       await dataScreen(page);
-      assert.equal((await backup(page, path.join(OUT, `${theme}-changed.json`))).data.userName, changed);
-      await choose(page, file);
+      const changedFile = path.join(OUT, `${theme}-changed.json`);
+      assert.equal((await plainBackup(page, changedFile)).data.userName, changed);
+      await previewEncryptedBackup(page, tap, file, original, { checkWrongPassword: true });
+      assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).userName, STATE), changed,
+        'Neither unlocking nor previewing a backup may replace the ledger');
       await page.screenshot({ path: path.join(OUT, `${theme}-confirmation.png`) });
-      await tap(page.getByText('Restore', { exact: true }));
+      await page.getByRole('button', { name: 'Replace my data', exact: true }).click();
       await page.waitForFunction(({ key, name }) => JSON.parse(localStorage.getItem(key))?.userName === name,
         { key: STATE, name: original.data.userName });
       await dataScreen(page); // Cold load verifies persisted restored content.
-      assert.deepEqual(snapshot(await backup(page, path.join(OUT, `${theme}-restored.json`))), snapshot(original));
-      await choose(page, { name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"}') });
-      await tap(page.getByText('Restore', { exact: true }));
+      assert.deepEqual(snapshot(await plainBackup(page, path.join(OUT, `${theme}-restored.json`))), snapshot(original));
+      // Legacy plain JSON goes directly to the preview. Dismissing it must
+      // retain the restored name rather than reapply the modified fixture.
+      await pickBackup(page, tap, changedFile);
+      await page.getByTestId('backup-restore-preview').waitFor();
+      await page.getByRole('button', { name: 'Keep my data', exact: true }).click();
+      await page.getByTestId('backup-sheet').waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).userName, STATE), original.data.userName);
+      await pickBackup(page, tap, { name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"}') });
       const error = page.getByTestId('settings-restore-error');
       await error.waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('backup-restore-preview').count(), 0);
       assert.match(await error.innerText(), /does not look like a Wafra backup/);
       await error.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(OUT, `${theme}-invalid-file.png`) });
-      assert.deepEqual(snapshot(await backup(page, path.join(OUT, `${theme}-after-invalid.json`))), snapshot(original),
+      assert.deepEqual(snapshot(await plainBackup(page, path.join(OUT, `${theme}-after-invalid.json`))), snapshot(original),
         'Invalid input leaves every original ledger row and amount intact');
       assert.deepEqual(errors, []);
       results.push({ theme, passed: true, transactions: original.data.transactions.length });

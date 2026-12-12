@@ -6,10 +6,12 @@
     "lib": ["es2022"],
     "types": ["@cloudflare/workers-types"],
     "strict": true,
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["../src/*"] }
+    "paths": { "@/assets/*": ["../assets/*"], "@/*": ["../src/*"] }
   },
   "include": ["src/**/*.ts"]
 }

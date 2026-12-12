@@ -1,16 +1,16 @@
 import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 
-import { CategoryAvatar } from '@/components/ui/category-avatar';
-import { merchantLogoFor } from '@/components/ui/merchant-logo-assets';
+import { MonogramAvatar } from '@/components/ui/monogram-avatar';
 import { Radius } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
-import { useTheme } from '@/hooks/use-theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
 import { resolveRemoteMerchantLogo, type RemoteMerchantLogo } from '@/lib/merchant-logo-resolver';
 import type { CategoryId } from '@/lib/types';
-import { usePrivateMode } from '@/lib/store';
+import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/verified-logo-identities';
+import { useOnlineLogosAllowed } from '@/lib/store';
 
 interface MerchantAvatarProps {
   title: string;
@@ -18,8 +18,8 @@ interface MerchantAvatarProps {
   size?: number;
   /**
    * Set on a dark band (the Spending band, Home's ink, a recap card): artwork
-   * sits on a light plate, so a black logo (Apple, Zara, Uber) or one tinted
-   * to the sheet's text is not drawn black on near-black.
+   * sits on a light plate, so a black logo (Apple, Zara, Uber) is not drawn
+   * black on near-black.
    */
   plate?: boolean;
 }
@@ -27,59 +27,86 @@ interface MerchantAvatarProps {
 /** The light plate under artwork on a dark band, in both schemes. */
 const LOGO_PLATE = '#F7F4EE';
 
-/** Bundled artwork first; only locally verified identities may use CDN artwork. */
-function MerchantAvatarInner({ title, category, size = 34, plate = false }: MerchantAvatarProps) {
-  const privateMode = usePrivateMode();
-  const ground = useBand('home').glyphGround;
-  // Android record names may come from bank SMS; even a cached CDN URL reveals the brand.
-  const allowRemote = Platform.OS !== 'android' && !privateMode;
-  const bundled = merchantLogoFor(title);
-  const [remote, setRemote] = useState<RemoteMerchantLogo | null>(null);
+/**
+ * Match names on device. Only a reviewed artwork URL can leave the phone.
+ * Local-only mode disables the image request. A miss keeps the letter.
+ */
+function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatarProps) {
+  // False until the store has hydrated, and while local-only mode is on.
+  const allowRemote = useOnlineLogosAllowed();
+  // Keyed by title: a recycled row never shows the previous merchant's logo for a frame.
+  const [remote, setRemote] = useState<{ title: string; logo: RemoteMerchantLogo } | null>(null);
 
   useEffect(() => {
     let alive = true;
     setRemote(null);
-    if (!allowRemote || bundled) return () => { alive = false; };
-    // Remote logo enrichment is presentation-only. Defer cache/network work
-    // until the JS thread is idle so virtualized rows never compete with
-    // scrolling, navigation, or opening a transaction.
+    if (!allowRemote) return () => { alive = false; };
+    // Keep row mounting cheap, but a busy list must not starve visible logos.
     const idle = requestIdleCallback(() => {
       void resolveRemoteMerchantLogo(title).then(value => {
-        if (alive) setRemote(value);
+        if (alive) setRemote(value ? { title, logo: value } : null);
       });
-    });
+    }, { timeout: 500 });
     return () => {
       alive = false;
       cancelIdleCallback(idle);
     };
-  }, [title, category, bundled, allowRemote]);
+  }, [title, allowRemote]);
 
-  if (bundled) {
-    return <LogoTile key={bundled.id} id={bundled.id} source={bundled.source} tint={bundled.tint} category={category} size={size} plate={plate} />;
+  if (allowRemote && remote?.title === title) {
+    return <LogoTile key={remote.logo.id} id={remote.logo.id} uri={remote.logo.logoUrl} fallbackUri={remote.logo.fallbackLogoUrl}
+      title={title} size={size} plate={plate} />;
   }
-  if (allowRemote && remote) {
-    return <LogoTile key={remote.id} id={remote.id} source={{ uri: remote.logoUrl }} category={category} size={size} plate={plate} />;
-  }
-  // No artwork: the category glyph on the shared glyph ground, so the row
-  // keeps a tile like its neighbours with logos.
-  return <CategoryAvatar category={category} size={size} ground={ground} />;
+  return <MerchantMonogram title={title} size={size} />;
 }
 
 export const MerchantAvatar = React.memo(MerchantAvatarInner);
 
-function LogoTile({ id, source, tint, category, size, plate = false }: {
+function MerchantMonogram({ title, size }: { title: string; size: number }) {
+  const ground = useBand('home').glyphGround;
+  return <MonogramAvatar name={title} size={size} ground={ground} />;
+}
+
+function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
   plate?: boolean;
   id: string;
-  source: number | { uri: string };
-  tint?: 'theme' | 'dark';
-  category: CategoryId;
+  uri: string;
+  fallbackUri?: string;
+  title: string;
   size: number;
 }) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
-  const ground = useBand('home').glyphGround;
-  const [failed, setFailed] = useState(false);
-  if (failed) return <CategoryAvatar category={category} size={size} ground={ground} />;
+  // The first artwork, then its fallback (Brandfetch's logo or the site's own icon), then the letter.
+  const [attempt, setAttempt] = useState(0);
+  const [loadedAttempt, setLoadedAttempt] = useState(-1);
+  const loaded = loadedAttempt === attempt;
+  const [retried, setRetried] = useState(false);
+  const current = attempt === 0 ? uri : attempt === 1 ? fallbackUri : undefined;
+  useEffect(() => {
+    // Image hosts can redirect to HTML and never send a decode event.
+    if (loaded || attempt !== 0 || !fallbackUri) return;
+    const timer = setTimeout(() => setAttempt(1), 3000);
+    return () => clearTimeout(timer);
+  }, [attempt, fallbackUri, loaded]);
+  useEffect(() => {
+    if (current || retried) return;
+    // Only mounted tiles that exhausted all sources listen for a return
+    // from the background. Never poll a missing logo while scrolling.
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      setRetried(true);
+      setLoadedAttempt(-1);
+      setAttempt(0);
+    });
+    return () => listener.remove();
+  }, [current, retried]);
+  // A logo that cannot load (offline, CDN miss) shows the same letter as an unknown merchant.
+  if (!current) return <MerchantMonogram title={title} size={size} />;
+  const next = () => {
+    setLoadedAttempt(-1);
+    setAttempt(attempt + 1);
+  };
 
   return (
     <View
@@ -91,23 +118,41 @@ function LogoTile({ id, source, tint, category, size, plate = false }: {
         styles.tile,
         { width: size, height: size, borderRadius: size >= 40 ? Radius.control : Radius.tile },
         plate && { backgroundColor: LOGO_PLATE },
+        // Off the plate, a hairline edge keeps a dark mark readable in dark mode, as on bank tiles.
+        !plate && loaded && dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.cardBorder } : null,
       ]}>
+      {/* Resolution supplies a URL, not decoded artwork. Keep the letter
+          visible while the image loads instead of showing an empty tile. */}
+      {!loaded && <View style={StyleSheet.absoluteFill}><MerchantMonogram title={title} size={size} /></View>}
       <Image
-        source={source}
+        key={current}
+        // Hotlinked from Brandfetch's CDN (with the Referer its terms require), a
+        // reviewed brand's fixed App Store icon, or the brand site's own icon.
+        source={logoImageSource(current)}
         contentFit="contain"
         // Remote logos are decorative and can have very high cardinality on a
         // long ledger. On Android keep the durable disk cache but do not grow
         // Expo Image's process-wide decoded-image memory cache as the user
-        // scrolls through new merchants. Bundled assets stay memory-backed.
-        cachePolicy={Platform.OS === 'android' && typeof source !== 'number' ? 'disk' : 'memory-disk'}
-        recyclingKey={id}
+        // scrolls through new merchants.
+        cachePolicy={Platform.OS === 'android' ? 'disk' : 'memory-disk'}
+        // Android otherwise reports the downsampled bitmap's width, and the
+        // size check below must see the site icon's own pixels.
+        allowDownscaling={!isSiteIconUrl(current)}
+        recyclingKey={`${id}:${attempt}`}
         transition={0}
-        // On the plate the artwork keeps its own (dark) colours: the plate is light in both schemes.
-        tintColor={plate ? tint === 'theme' ? '#16130F' : undefined
-          : tint === 'theme' || (tint === 'dark' && dark) ? theme.text : undefined}
         accessible={false}
-        onError={() => setFailed(true)}
-        style={plate ? { width: Math.round(size * 0.78), height: Math.round(size * 0.78) } : { width: size, height: size }}
+        // A site may only have a 16px favicon: drawn at tile size it would be a blur.
+        onLoad={event => {
+          const source = event?.source;
+          const minimum = isSiteIconUrl(current) ? MIN_SITE_ICON_PIXELS : 2;
+          if (source && (source.width < minimum || source.height < minimum)) next();
+          else setLoadedAttempt(attempt);
+        }}
+        onError={next}
+        style={[
+          plate ? { width: Math.round(size * 0.78), height: Math.round(size * 0.78) } : { width: size, height: size },
+          { opacity: loaded ? 1 : 0 },
+        ]}
       />
     </View>
   );

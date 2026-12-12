@@ -104,6 +104,8 @@ export interface Account {
    * account written before this existed, which is exactly "bank-reported".
    */
   manualSnapshotTs?: number;
+  /** Last user confirmation of a manual running bank balance. Later entries still move it. */
+  runningBalanceCheckedAt?: number;
   /** Hidden from lists (expired/unused card). Data stays; a new charge keeps it hidden until unhidden. */
   archived?: boolean;
   /**
@@ -147,6 +149,10 @@ export interface StatementOccurrence {
   amountFils?: number;
   type?: TransactionType;
   title?: string;
+  /** Facts printed by this file, which can be absent from the matched alert. */
+  captureInstrument?: CaptureInstrument;
+  statedBalanceFils?: number;
+  transferEvidence?: TransferEvidence;
 }
 
 export interface Transaction {
@@ -154,6 +160,13 @@ export interface Transaction {
   transferEvidence?: TransferEvidence;
   transferDecision?: TransferDecision;
   transferMatch?: TransferMatch;
+  /**
+   * Wafra stopped asking about this transfer: it went unanswered for 30
+   * days of bank activity (normalizeTransferLinks writes it). It still stays
+   * out of the totals until the person answers. Not an answer: any
+   * transferDecision outranks it.
+   */
+  transferAnswerLapsed?: true;
   id: string;
   type: TransactionType;
   /** Amount in fils, always positive. */
@@ -238,6 +251,15 @@ export interface Transaction {
   viaPush?: boolean;
   /** Local notification queue receipt, never a bank-event/deduplication identity. */
   notificationObservationId?: string;
+  /** One queue receipt per side of a matched card payment. No message text or bank reference. */
+  cardPaymentNotifications?: {
+    /** Original minor units for replay checks even after the person edits the amount. */
+    amountFils: number;
+    debit?: string;
+    receipt?: string;
+    debitRef?: string;
+    receiptRef?: string;
+  };
   /**
    * Opaque digest of the bank event the alert text stated to the second
    * (dedupe.ts captureEventIdentity: bank, card, direction, amount, explicit
@@ -247,6 +269,9 @@ export interface Transaction {
    * on every row imported before it existed.
    */
   captureEventIdentity?: string;
+  /** Local comparison only. Distinguishes otherwise identical alerts reporting
+   * different balances. Never a transaction identity or a balance snapshot. */
+  captureBalanceKey?: string;
   /**
    * An Apple Pay (Wallet) row the user confirmed ("Already recorded") is the
    * same purchase as a bank Message, whose identity it now carries. It stays
@@ -254,6 +279,16 @@ export interface Transaction {
    * and is never folded by amount/time heuristics.
    */
   walletBound?: true;
+  /**
+   * The Apple Pay (Wallet) receipt this bank alert's row also stands for. The
+   * tap was captured after the alert and was resolved as already recorded:
+   * automatically (same linked account and amount within two minutes), or by
+   * the person's own "Already recorded" with the alert on the account they
+   * chose, up to ten minutes away (apple-pay-card-links.ts). One row carries
+   * at most one receipt: a second tap is never folded into the same alert.
+   * The row stays an ordinary bank alert for every other rule.
+   */
+  applePayReceiptKey?: string;
   /**
    * iOS live-queue UUID of a Message captured without Apple's GUID. Never a
    * bank-event identity: it records that this row is one delivered Message,
@@ -289,6 +324,13 @@ export interface Transaction {
   captureInstrument?: CaptureInstrument;
   /** Auto-added from an unproven alert format; shown as "Auto-added — check". */
   bestEffort?: BestEffortMarker;
+  /**
+   * Added by a bank format the person taught in Review (device-keyed id, see
+   * private-alert-formats.ts). Device-only: backups drop it. While the row is
+   * still marked "Auto-added — check", undoing, deleting or correcting its
+   * amount or direction un-learns the format; "Looks right" drops the link.
+   */
+  learnedFormatId?: string;
   /**
    * A card settlement can generate two bank alerts: money leaving the current
    * account and the card acknowledging receipt. Keeping the side lets import
@@ -336,8 +378,12 @@ export interface Transaction {
    * reconciling an independently observed debit-side alert.
    */
   cashOutDate?: string;
+  /** Bank debit clock, independent of the receiving card’s acknowledgement. */
+  cashOutTs?: number;
   /** Funding account used for Cash out when the canonical row is a card receipt/manual claim. */
   cashOutAccountId?: string;
+  /** Statement selected when recording a manual card payment, including a partial payment. */
+  manualStatementDueDate?: string;
   /** Credit-card payments etc — excluded from spending/income analytics. */
   isTransfer?: boolean;
   /**
@@ -598,8 +644,8 @@ export interface OnboardingProfile {
 }
 
 export const LOCAL_CAPTURE_QUALIFICATION_VERSION = 1 as const;
-export const LOCAL_CAPTURE_QUALIFICATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-export const LOCAL_CAPTURE_QUALIFICATION_CAP = 2_000;
+const LOCAL_CAPTURE_QUALIFICATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const LOCAL_CAPTURE_QUALIFICATION_CAP = 2_000;
 
 export interface LocalCaptureQualificationCandidate {
   id: string;
@@ -831,12 +877,32 @@ export interface ApplePayCardLink {
 export interface AppState {
   /** Device-keyed source-free learned formats; only encrypted local state retains them. */
   privateAlertFormats?: import('@/lib/private-alert-formats').PrivateAlertFormatStore;
+  /**
+   * Balance-chain template induction evidence: keyed digests, proof counts and
+   * each account's last figures. Never message text; never in a backup.
+   */
+  templateInduction?: import('@/lib/template-induction').TemplateInductionStore;
   /** Legacy opt-out used only during migration. A legacy true never authorizes an upload. */
   shareAlertFormats?: boolean;
   /** Explicit response to the bank-wording disclosure. Undefined means no choice. */
   shareAlertFormatsV1?: boolean;
   /** Public bank-format shapes downloaded from the relay (re-validated on load; not backed up). */
   sharedAlertFormats?: import('@/lib/shared-alert-format-sync').SharedAlertFormatState;
+  /**
+   * Anonymous usage counts (usage-counts.ts): per-day counts waiting to be
+   * sent, and the ids of recently auto-added rows. Device only; never in a backup.
+   */
+  usageCounts?: import('@/lib/usage-counts').UsageCountsStore;
+  /** "Share anonymous usage counts". Undefined means on (the default). */
+  shareUsageCounts?: boolean;
+  /**
+   * Shared format library (docs/design/shared-format-library.md): this phone's
+   * proved public skeletons, downloaded patterns, demotions. No message text;
+   * never in a backup.
+   */
+  formatLibrary?: import('@/lib/format-library').FormatLibraryStore;
+  /** "Share anonymous message patterns". Undefined means on (the default). */
+  shareMessagePatterns?: boolean;
   /** Private, ledger-local names; IDs contain no user text. */
   customCategories?: CustomCategory[];
   hydrated: boolean;
@@ -951,8 +1017,16 @@ export interface AppState {
   onboarded: boolean;
   userName: string;
   appLock: boolean;
+  /** Device-local permission for reviewed online artwork. Absent until the user chooses. */
+  artworkConsentV1?: boolean;
+  /** Legacy backup marker. Does not authorize artwork requests. */
+  onlineLogosEnabled?: boolean;
+  /** With App Lock enabled, omit widget amounts even on the unlocked Home Screen. Missing means on. */
+  hideWidgetAmountsWhenLocked?: boolean;
   /** Day of month the reporting month begins (salary day). 1 = calendar months. */
   monthStartDay: number;
+  /** The planner never changes reporting periods or remembers hypothetical purchases. */
+  paydayPlan?: { day: number; reserveFils: number; currency: string };
   /** Cached Wafra Pro entitlement supplied by the platform stores via Superwall. */
   pro: boolean;
   /** Start of a bounded server grant, local to this installation; never imported or exported. */
@@ -985,6 +1059,8 @@ export interface AppState {
    * Bounded; rescans and history re-reads never re-add these alerts.
    */
   bestEffortUndone?: string[];
+  /** Rows removed because the bank contradicted them, until the person reads the notice. Device only, at most 20. */
+  checkingCorrections?: CheckingCorrection[];
   /**
    * Android source selection. Optional for legacy ledgers: absence means the
    * historical behavior (both sources allowed whenever captureOptOut=false).
@@ -1032,6 +1108,17 @@ export interface AppState {
  * genuinely changed are present; an absent field is left alone.
  */
 export interface TxHealUpdate {
+  /** Retain a live iOS Message identity when it corroborates a notification. */
+  messageObservationId?: string;
+  /** A source-free notification can complete an existing settlement without another ledger row. */
+  repaymentLink?: {
+    cardId: string;
+    amountFils: number;
+    notifications?: NonNullable<Transaction['cardPaymentNotifications']>;
+    cashOutAccountId?: string;
+    cashOutDate?: string;
+    cashOutTs?: number;
+  };
   /** Technical source claims; never replaces a user-facing financial field. */
   statementOccurrences?: StatementOccurrence[];
   /** Technical, appended (see Transaction.absorbedSmsKeys); applies to edited rows too. */
@@ -1071,6 +1158,8 @@ export interface TxHealUpdate {
   ts?: number;
   /** The replacing alert's own stated event clock; identity-only, like ts. */
   textClock?: number;
+  /** Replacement evidence on an authoritative re-read or a push supersession. */
+  captureBalanceKey?: string;
   smsKey?: string;
   viaPush?: boolean;
   /** Set by the strict Wallet binding: identity-only, like smsKey/ts. */
@@ -1096,6 +1185,23 @@ export interface TxHealUpdate {
   raw?: string | null;
   /** The message no longer parses as a transaction (e.g. it's a statement reminder) — drop the row. */
   remove?: boolean;
+  /**
+   * With `remove`: a row Wafra added ("Checking", or balance-proven) that a
+   * decline of the same money or a later balance contradicted. It is
+   * tombstoned so no rescan adds it again, and the person is told
+   * (AppState.checkingCorrections).
+   */
+  contradicted?: true;
+}
+
+/** A row Wafra removed by itself because the bank contradicted it, shown once in plain words. */
+export interface CheckingCorrection {
+  /** When it was removed. */
+  at: number;
+  title: string;
+  amountFils: number;
+  type: TransactionType;
+  date: string;
 }
 
 /**
@@ -1149,4 +1255,14 @@ export interface ImportBatchInput {
   historyImport?: HistoryImportProgress;
   lastScanTs: number;
   updates?: TxHealUpdate[];
+  /**
+   * Canonical source keys of possible Apple Pay duplicates this batch posts
+   * because their Review lane was full; recorded as counted tray records.
+   */
+  possibleDuplicatesPosted?: string[];
+  /**
+   * Anonymous usage counts of this capture (usage-counts.ts countingCaptureLedger),
+   * applied in the same write as the rows. Counts only; never message content.
+   */
+  usage?: import('@/lib/usage-counts').UsageDelta;
 }

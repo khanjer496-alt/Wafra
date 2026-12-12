@@ -11,15 +11,22 @@ import {
 import { singleKnownBank } from '@/lib/known-banks';
 import {
   bodyPrint,
+  CARD_PAYMENT_PAIR_MS,
   captureEventIdentity,
+  captureBalanceKey,
+  conflictingAlertBalances,
   compatibleCaptureInstrument,
+  conflictingStatementTransfers,
   duplicateGuard,
   fromDifferentStatementUploads,
   isApplePayWalletRow,
   isStatementCaptureSource,
   mergeCaptureInstrument,
+  SAME_EVENT_MS,
+  sameOrAdjacentDate,
   sameMerchantCapture,
   statementUploadOf,
+  statementOccurrence,
   statementRowKey,
   statementDescriptorsAgree,
   statedBalanceInText,
@@ -56,8 +63,9 @@ import {
   type NonPostingReason,
   type ParsedSms,
 } from '@/lib/sms-parser';
-import { bestEffortCardPaymentObservationKey, bestEffortObservationKey } from '@/lib/best-effort-autopost';
+import { bestEffortCardPaymentObservationKey, bestEffortObservationKey, isCheckingMarker } from '@/lib/best-effort-autopost';
 import type { Account, AppState, Bill, CaptureInstrument, CaptureSource, CardDue, ImportBatchInput, Transaction, TxHealUpdate } from '@/lib/types';
+import type { ProofOutcome } from '@/lib/template-induction-runtime';
 
 
 /**
@@ -79,11 +87,19 @@ export type ScannedSms = Omit<ParsedSms, 'raw'> & {
   raw?: string;
   /** Bounded bank facts retained before native history discards the body. */
   transferEvidence?: TransferEvidence;
+  /** Local iOS Messages comparison only. A difference can rule out a duplicate. */
+  captureBalanceKey?: string;
   smsTs?: number;
   sender?: string;
   channel?: CaptureChannel;
   /** Structured settlement side survives server raw-body discard on iOS. */
   cardPaymentSide?: 'debit' | 'receipt';
+  /** Verified local debit. The funding bank and receiving card resolved independently. */
+  repaymentFundingId?: string;
+  /** Bank-stated payment time, independent of delayed Message delivery. */
+  repaymentFundingTs?: number;
+  /** Local digest of an independently verified payment reference. Never the source text. */
+  repaymentReference?: string;
   /** Relay-only origin. It must never be inferred from the wake itself. */
   captureSource?: CaptureSource;
   /** Relay-assigned opaque id of the statement upload a PDF/CSV row came from. */
@@ -239,6 +255,17 @@ function billerAccountTailOf(p: ScannedSms): string | undefined {
 function liveMessageObservation(p: ScannedSms): boolean {
   return p.channel !== 'push' && p.sourceEventId === undefined && p.captureSource === undefined &&
     typeof p.messageObservationId === 'string' && OBSERVATION_UUID_RE.test(p.messageObservationId);
+}
+
+// This optional comparison belongs only to the body-free local Message
+// that produced it. A copy routed through another source loses the comparison.
+function invalidBalanceComparison(row: ScannedSms): boolean {
+  if (row.captureBalanceKey === undefined) return false;
+  const local = liveMessageObservation(row) ||
+    (typeof row.sourceEventId === 'string' && /^[a-f0-9]{64}$/.test(row.sourceEventId));
+  return !local || row.kind !== 'transaction' || row.channel !== 'inbox' || row.captureSource !== undefined ||
+    row.raw !== undefined || typeof row.captureBalanceKey !== 'string' ||
+    !/^b1:[a-f0-9]{16}:[a-f0-9]{16}$/.test(row.captureBalanceKey);
 }
 
 /**
@@ -480,12 +507,12 @@ function walletNearMatchReview(
  * never becomes a snapshot. Two otherwise identical alerts stating different
  * figures here are two movements (dedupe.ts statedBalanceFils).
  */
-function statedBalanceOf(p: ScannedSms): { statedBalanceFils?: number } {
+function statedBalanceOf(p: ScannedSms): { statedBalanceFils?: number; alertOnlyBalance?: boolean } {
   if (p.snapshotFils != null && p.snapshotKind && Number.isSafeInteger(p.snapshotFils)) {
-    return { statedBalanceFils: p.snapshotFils };
+    return { statedBalanceFils: p.snapshotFils, alertOnlyBalance: p.snapshotKind !== 'balance' || p.card?.kind === 'credit' };
   }
   const fils = statedBalanceInText(p.raw);
-  return fils !== undefined ? { statedBalanceFils: fils } : {};
+  return fils !== undefined ? { statedBalanceFils: fils, alertOnlyBalance: true } : {};
 }
 
 /**
@@ -506,6 +533,12 @@ export function buildImportPlan(
    * against an empty ledger) are correct with the default.
    */
   declined: DeclinedSms[] = [],
+  /**
+   * Earlier marked rows the scan's balances proved or contradicted
+   * (ScanResult.proofOutcomes): a "Checking" row is confirmed, or a
+   * "Checking" or balance-proven row is removed and the person told.
+   */
+  proofOutcomes: ProofOutcome[] = [],
 ): ImportPlan {
   // Source-free iOS history cannot recover a lost issuer from the sender
   // later. Resolve banks in the batch's proven money system, just as Android
@@ -515,11 +548,11 @@ export function buildImportPlan(
   if (state.hydrated && market && market !== getActiveMarket().id &&
       parsed.every((row) => row.currency === currency)) {
     const plan = withMarketPackForParsing(market, () =>
-      buildImportPlanInMarket(parsed, state, newestTs, today, declined));
+      buildImportPlanInMarket(parsed, state, newestTs, today, declined, proofOutcomes));
     if (!plan) throw new ImportMoneyError();
     return plan;
   }
-  return buildImportPlanInMarket(parsed, state, newestTs, today, declined);
+  return buildImportPlanInMarket(parsed, state, newestTs, today, declined, proofOutcomes);
 }
 
 function buildImportPlanInMarket(
@@ -528,6 +561,7 @@ function buildImportPlanInMarket(
   newestTs: number,
   today: Date,
   declined: DeclinedSms[],
+  proofOutcomes: ProofOutcome[] = [],
 ): ImportPlan {
   // An unhydrated store is not an empty ledger, it is an unknown one — and
   // every duplicate check below is a lookup against `state.transactions`.
@@ -543,7 +577,7 @@ function buildImportPlanInMarket(
 
   // An empty incremental read must not rebuild every full-history identity
   // index just to persist its watermark. There are no monetary decisions here.
-  if (parsed.length === 0 && declined.length === 0) {
+  if (parsed.length === 0 && declined.length === 0 && proofOutcomes.length === 0) {
     const plan = emptyPlan();
     plan.batch.lastScanTs = newestTs;
     return plan;
@@ -554,6 +588,20 @@ function buildImportPlanInMarket(
   if ([...parsed, ...declined].some((row) => row.sourceEventId &&
     !isUsableCaptureSourceIdentity(`h${row.sourceEventId}`, row.smsTs))) {
     throw new Error('Native message identity requires a valid original timestamp');
+  }
+  // Strip untrusted optional evidence before any matching, including the
+  // protection for user-edited rows. Keep the original batch intact for retries.
+  let originalByClean: Map<ScannedSms, ScannedSms> | undefined;
+  for (let i = 0; i < parsed.length; i++) {
+    const row = parsed[i];
+    if (!invalidBalanceComparison(row)) continue;
+    if (!originalByClean) {
+      originalByClean = new Map();
+      parsed = parsed.slice();
+    }
+    const { captureBalanceKey: _discard, ...clean } = row;
+    originalByClean.set(clean, row);
+    parsed[i] = clean;
   }
   const sourceIdentityMatchable = (row: Transaction): boolean =>
     isUsableCaptureSourceIdentity(row.smsKey, row.ts);
@@ -591,9 +639,14 @@ function buildImportPlanInMarket(
   // repair path can heal exact rows without duplicating a 10k+ ledger into
   // temporary Maps on every durable page.
   let guardCache: ReturnType<typeof duplicateGuard> | null = null;
-  const guard = (): ReturnType<typeof duplicateGuard> => {
+  const guard = (alert?: DuplicateCandidate): ReturnType<typeof duplicateGuard> => {
     if (!guardCache) {
       guardCache = duplicateGuard(matchableTransactions(), true, {
+        // This is the final candidate after overrides and account discovery.
+        // Keep the full guard for files, repayments, repairs and mixed batches.
+        singleAlert: alert && parsed.length === 1 && !declined.length && !proofOutcomes.length &&
+          alert.eventKind === 'transaction' && !isStatementCaptureSource(alert.captureSource)
+          ? alert : undefined,
         // Cross-file statement overlap needs a resolved source account; a
         // bank name or an unassigned holding cannot establish ownership.
         accountBankIdentity: (accountId) => {
@@ -663,7 +716,10 @@ function buildImportPlanInMarket(
       if (incomingRow !== priorRow) return undefined;
       const incomingType = p.kind === 'cardPayment' ? 'income' : p.type;
       if ((!prior.userEdited && (prior.date !== p.date || prior.amountFils !== p.amountFils || prior.type !== incomingType ||
-          !compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p)))) ||
+          !compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p)) ||
+          conflictingStatementTransfers(prior.transferEvidence, p.transferEvidence) ||
+          (p.snapshotKind === 'balance' && p.card?.kind !== 'credit' && p.snapshotFils != null &&
+            prior.statedBalanceFils != null && p.snapshotFils !== prior.statedBalanceFils))) ||
           (!prior.userEdited && !prior.titleEdited && !statementDescriptorsAgree(prior.title, p.merchant))) {
         throw new Error('Statement row identity conflicts with stored financial facts');
       }
@@ -701,6 +757,7 @@ function buildImportPlanInMarket(
     let bestDistance = Number.POSITIVE_INFINITY;
     for (const row of protectedEditedPushIndex.get(editedPushKey(date, p.amountFils, p.type)) ?? []) {
       if (protectedEditedPushConsumed.has(row.id)) continue;
+      if (conflictingAlertBalances(row, p)) continue;
       if (!compatibleCaptureInstrument(row.captureInstrument, incomingInstrument)) continue;
       // A user's category/account edit does not erase the alert's evidence.
       // Different stated instants are different purchases, even when their
@@ -723,26 +780,41 @@ function buildImportPlanInMarket(
    * fact must be proven and unambiguous: an outgoing card purchase with an
    * explicit card kind and issuer, exactly one compatible stored card that
    * explicitly matches both and is the account the user chose, the same
-   * normalized merchant and amount within two minutes, and exactly one
-   * unbound Wallet row satisfying all of it. Anything less stays a separate
-   * purchase; a visible duplicate is recoverable, a swallowed charge is not.
+   * amount within two minutes, and exactly one unbound Wallet row satisfying
+   * all of it. The shop text is not compared: a bank's descriptor rarely
+   * equals Wallet's merchant name, and the same card, amount and two minutes
+   * already say it is one purchase. Two Wallet rows that both fit, or
+   * anything less, is not bound: the alert asks in Review (walletNearMatchFor)
+   * or stays a separate purchase; a visible duplicate is recoverable, a
+   * swallowed charge is not.
+   *
+   * Since the shop text no longer chooses, two bank texts in the same batch
+   * that name different shops and both fit one Wallet row are one purchase
+   * too many for it: neither is bound and both ask (contestedWalletRows).
+   * Which of them is the tap's own text cannot be told, and binding whichever
+   * came first would leave the other asking about a purchase that is not its
+   * own. Texts with the same shop text keep the earlier behaviour (the first
+   * binds); they are one message delivered twice, or two purchases at one
+   * shop, and the duplicate rules above already tell those apart. Only texts
+   * that themselves fit (card kind and issuer stated, within two minutes)
+   * contest, and only within one batch: a text read in a later batch, or one
+   * 2 to 10 minutes away, finds the row bound and asks.
    * The binding moves identity only; the user's title, account, category
    * and date are preserved by promoteMatchedHistory for edited rows.
    */
   const boundWalletRows = new Set<string>();
   let walletRowsCache: Transaction[] | null = null;
-  const normalizedMerchant = (value: string | undefined): string =>
-    (value ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US');
-  const applePayWalletPriorFor = (p: ScannedSms): Transaction | undefined => {
-    if (p.channel === 'push' || p.type !== 'expense' || !Number.isFinite(p.smsTs) || p.transferHint) return undefined;
+  /** The unbound Wallet rows a bank text fits on every count but "exactly one". */
+  const walletRowsFitting = (p: ScannedSms, ignoreBound: boolean): Transaction[] => {
+    if (p.kind !== 'transaction' || p.channel === 'push' || p.type !== 'expense' || !Number.isFinite(p.smsTs) ||
+      p.transferHint) return [];
     // A statement row's clock is synthetic; it pairs through the statement rules.
-    if (isStatementCaptureSource(p.captureSource)) return undefined;
-    if (!p.card || (p.card.kind !== 'credit' && p.card.kind !== 'debit')) return undefined;
+    if (isStatementCaptureSource(p.captureSource)) return [];
+    if (!p.card || (p.card.kind !== 'credit' && p.card.kind !== 'debit')) return [];
     walletRowsCache ??= matchableTransactions().filter(isApplePayWalletRow);
-    if (walletRowsCache.length === 0) return undefined;
+    if (walletRowsCache.length === 0) return [];
     const instrument = captureInstrumentOf(p);
-    const merchant = normalizedMerchant(p.merchant);
-    if (!instrument?.bankIdentity || !merchant) return undefined;
+    if (!instrument?.bankIdentity) return [];
     const cardKind = p.card.kind;
     // Count every stored card this suffix could still be; only an explicit
     // different kind or issuer rules one out.
@@ -750,18 +822,37 @@ function buildImportPlanInMarket(
       account.kind === 'card' && account.last4 === instrument.last4 &&
       (account.cardType === undefined || account.cardType === cardKind) &&
       (account.bankName === undefined || bankIdentityForName(account.bankName) === instrument.bankIdentity));
-    if (compatibleCards.length !== 1) return undefined;
+    if (compatibleCards.length !== 1) return [];
     const card = compatibleCards[0];
-    if (card.cardType !== cardKind || card.bankName === undefined) return undefined;
-    const matches = walletRowsCache.filter((row) =>
-      !boundWalletRows.has(row.id) &&
+    if (card.cardType !== cardKind || card.bankName === undefined) return [];
+    return walletRowsCache.filter((row) =>
+      (ignoreBound || !boundWalletRows.has(row.id)) &&
       row.type === 'expense' &&
       row.accountId === card.id &&
       row.amountFils === p.amountFils &&
-      normalizedMerchant(row.title) === merchant &&
       Number.isFinite(row.ts) && Math.abs(row.ts! - p.smsTs!) <= 120_000 &&
       compatibleCaptureInstrument(row.captureInstrument, instrument));
-    return matches.length === 1 ? matches[0] : undefined;
+  };
+  let contestedWalletRowsCache: Set<string> | null = null;
+  const contestedWalletRows = (): Set<string> => {
+    if (contestedWalletRowsCache) return contestedWalletRowsCache;
+    const shopsByRow = new Map<string, Set<string>>();
+    for (const p of parsed) {
+      const fitting = walletRowsFitting(p, true);
+      if (fitting.length !== 1) continue;
+      // A text that is already a row is only being read again; it claims nothing.
+      const key = smsKeyOf(p);
+      if (key && compatiblePrior(key, p)) continue;
+      const shops = shopsByRow.get(fitting[0].id) ?? new Set<string>();
+      shops.add((p.merchant ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US'));
+      shopsByRow.set(fitting[0].id, shops);
+    }
+    contestedWalletRowsCache = new Set([...shopsByRow].filter(([, shops]) => shops.size > 1).map(([id]) => id));
+    return contestedWalletRowsCache;
+  };
+  const applePayWalletPriorFor = (p: ScannedSms): Transaction | undefined => {
+    const matches = walletRowsFitting(p, false);
+    return matches.length === 1 && !contestedWalletRows().has(matches[0].id) ? matches[0] : undefined;
   };
   /**
    * An unbound Wallet row this bank alert may describe although the strict
@@ -854,17 +945,14 @@ function buildImportPlanInMarket(
     return result;
   };
   const compatiblePrior = (key: string, p: ScannedSms): Transaction | undefined => {
+    const compatible = (t: Transaction) => key.startsWith('h') || (
+      (!p.repaymentFundingId || !t.cashOutAccountId || p.repaymentFundingId === t.cashOutAccountId) &&
+      (p.kind !== 'transaction' || isStatementCaptureSource(p.captureSource) || !conflictingAlertBalances(t, p)) &&
+      compatibleCaptureInstrument(t.captureInstrument, captureInstrumentOf(p)));
     const candidates = collidingPriorsBySmsKey.get(key);
-    if (candidates) {
-      return candidates.find((t) => key.startsWith('h') ||
-        compatibleCaptureInstrument(t.captureInstrument, captureInstrumentOf(p)));
-    }
+    if (candidates) return candidates.find(compatible);
     const prior = priorBySmsKey.get(key);
-    if (!prior) return undefined;
-    return key.startsWith('h') ||
-      compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p))
-      ? prior
-      : undefined;
+    return prior && compatible(prior) ? prior : undefined;
   };
   /**
    * Stable identity for a local SMS across parser money corrections.
@@ -920,7 +1008,22 @@ function buildImportPlanInMarket(
     const rows = rowsByTimestamp().get(p.smsTs!);
     if (!rows || rows.length !== 1) return undefined;
     const prior = rows[0];
+    if (p.repaymentFundingId && prior.cashOutAccountId && p.repaymentFundingId !== prior.cashOutAccountId) return undefined;
     if (!compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p))) return undefined;
+    if (p.kind === 'transaction' && !isStatementCaptureSource(p.captureSource) && conflictingAlertBalances(prior, p)) {
+      // The same scan can contain the authoritative provider correction
+      // and its delivery copy in either order. The stored comparison has
+      // not been updated yet. Require one provider, the exact same body
+      // and the original provider id/time, never just an amount and a clock.
+      if (!prior.smsKey || !p.raw || !p.sender || p.captureSource || androidTimestampCounts.get(p.smsTs!) !== 2 ||
+        prior.type !== p.type || prior.amountFils !== p.amountFils) return undefined;
+      const source = canonicalCaptureSourceKey(prior.smsKey, prior.ts);
+      return parsed.some(other => other.kind === 'transaction' && !other.captureSource && other.channel !== 'push' &&
+        other.smsTs === p.smsTs && other.sender === p.sender && other.type === p.type &&
+        other.amountFils === p.amountFils && other.sourceEventId && /^a\d+$/.test(other.sourceEventId) &&
+        canonicalCaptureSourceKey('h' + other.sourceEventId, other.smsTs) === source &&
+        other.raw && bodyPrint(other.raw) === bodyPrint(p.raw!)) ? prior : undefined;
+    }
     const sameBody = p.raw !== undefined && prior.raw !== undefined &&
       bodyPrint(p.raw) === bodyPrint(prior.raw);
     if (p.raw !== undefined && prior.raw !== undefined && !sameBody) return undefined;
@@ -933,10 +1036,16 @@ function buildImportPlanInMarket(
     }
     return prior;
   };
+  const claimedTransfers = new Set<string>();
+  const alreadyFiled = (p: ScannedSms) => {
+    const key = statementRowKey(p);
+    return !!key && guard().hasStatementOccurrence(key);
+  };
   /** A statement can heal one old parser-owned transfer, never arbitrary spend. */
   const statementTransferPrior = (p: ScannedSms, accountId: string): Transaction | undefined => {
     const evidence = p.transferEvidence;
-    if (!p.transferHint || evidence?.statement !== true || evidence.attribution !== 'source' || !p.date) return undefined;
+    if (!p.transferHint || evidence?.statement !== true || evidence.attribution !== 'source' || !p.date ||
+        alreadyFiled(p)) return undefined;
     const normalizedRef = (value: unknown): string | undefined => typeof value === 'string'
       ? value.replace(/[\s/-]/g, '').toUpperCase() || undefined
       : undefined;
@@ -944,6 +1053,13 @@ function buildImportPlanInMarket(
     const candidates = (transferRepairCandidates().get(
       transferRepairKey(accountId, p.type, p.amountFils, p.date),
     ) ?? []).filter((candidate) => {
+      // Files and previously claimed alerts must pass the one-to-one
+      // occurrence matcher. Their generic transfer titles are not identity.
+      if (isStatementCaptureSource(candidate.captureSource) || candidate.statementOccurrences?.length ||
+          claimedTransfers.has(candidate.id) || conflictingStatementTransfers(evidence, candidate.transferEvidence) ||
+          !compatibleCaptureInstrument(candidate.captureInstrument, captureInstrumentOf(p)) ||
+          (p.snapshotKind === 'balance' && p.snapshotFils != null && candidate.statedBalanceFils != null &&
+            p.snapshotFils !== candidate.statedBalanceFils)) return false;
       const priorRef = normalizedRef(candidate.transferEvidence?.reference);
       const sameReference = !!incomingRef && !!priorRef && incomingRef === priorRef;
       const structurallyTransferLike = candidate.isTransfer === true || STRUCTURAL_TITLES.has(candidate.title.trim()) ||
@@ -961,7 +1077,7 @@ function buildImportPlanInMarket(
     const instrument = captureInstrumentOf(p);
     if (!isStatementCaptureSource(p.captureSource) || p.kind !== 'cardPayment' ||
         p.cardPaymentSide !== 'receipt' || !p.transferHint || !p.date ||
-        instrument?.kind !== 'credit' || !instrument.bankIdentity) return undefined;
+        instrument?.kind !== 'credit' || !instrument.bankIdentity || alreadyFiled(p)) return undefined;
     const candidates = (transferRepairCandidates().get(
       transferRepairKey(accountId, 'expense', p.amountFils, p.date),
     ) ?? []).filter((row) => !consumedLegacyStatementPayments.has(row.id) &&
@@ -1044,9 +1160,12 @@ function buildImportPlanInMarket(
     if (claims.some((claim) => `${claim.importId}:${claim.rowIndex}` === key)) return;
     if (claims.length >= 64) throw new Error('Statement occurrence claim capacity exceeded');
     if (!p.date) throw new Error('Statement occurrence requires an explicit source date');
-    const next = [...claims, { importId: p.statementImportId!, rowIndex: p.statementRowIndex!,
-      date: p.date, amountFils: p.amountFils, type: p.kind === 'cardPayment' ? 'income' as const : p.type,
-      title: p.merchant.normalize('NFKC').trim().replace(/\s+/g, ' ') }];
+    const claim = statementOccurrence(p.statementImportId!, p.statementRowIndex!, p.date, p.amountFils,
+      p.kind === 'cardPayment' ? 'income' : p.type, p.merchant,
+      { captureInstrument: captureInstrumentOf(p), transferEvidence: p.transferEvidence, ...statedBalanceOf(p) });
+    const next = [...claims, claim];
+    guard().claimStatement(prior.id, claim);
+    claimedTransfers.add(prior.id);
     if (previousPatch) previousPatch.statementOccurrences = next;
     else updates.push({ id: prior.id, statementOccurrences: next });
   };
@@ -1061,14 +1180,32 @@ function buildImportPlanInMarket(
     // A hand-entered row may explain one bank alert for duplicate prevention,
     // but it is never parser-owned. Do not attach parser roles or move it to a
     // guessed account during a later inbox re-read.
-    if (!prior || prior.source !== 'sms' || prior.userEdited) return;
+    if (!prior || prior.source !== 'sms') return;
+    // Only a retained provider identity can supersede contrary evidence.
+    // A later delivery copy must see the updated comparison, even when the
+    // person has pinned the category or amount.
+    const replacementKey = smsKey?.startsWith('h') && prior.smsKey &&
+      canonicalCaptureSourceKey(prior.smsKey, prior.ts) === smsKey &&
+      p.kind === 'transaction' && !isStatementCaptureSource(p.captureSource)
+      ? p.captureBalanceKey ?? captureBalanceKey(p.raw) : undefined;
+    const balanceChanged = replacementKey !== undefined && prior.captureBalanceKey !== replacementKey;
+    if (prior.userEdited) {
+      if (balanceChanged) updates.push({ id: prior.id, captureBalanceKey: replacementKey });
+      return;
+    }
     // Older rows predate structured settlement sides. Pass the side resolved
     // from either the parser field or the Android-only raw fallback so a
     // reparse can make persisted one-to-one settlement reconciliation work.
-    const patch = healPatch(
+    let patch = healPatch(
       prior,
       cardPaymentSide ? { ...p, cardPaymentSide } : p,
     );
+    // A blocked diagnostic excerpt alone is not a financial edit. Replaying
+    // an unchanged private ledger must not schedule another full repair.
+    if (state.privateMode && typeof patch?.raw === 'string') {
+      delete patch.raw;
+      if (Object.keys(patch).length === 1) patch = null;
+    }
     const accountChanged =
       resolvedAccountId !== undefined && resolvedAccountId !== prior.accountId;
     const instrumentProven =
@@ -1086,10 +1223,11 @@ function buildImportPlanInMarket(
     // A proven reading of the alert behind an "Auto-added — check" row
     // settles it: the marker goes, the row stays.
     const clearBestEffort = !!prior.bestEffort && !p.bestEffort;
-    if (patch || accountChanged || instrumentProven || captureChanged || transferChanged || clearTransferEvidence ||
+    if (patch || balanceChanged || accountChanged || instrumentProven || captureChanged || transferChanged || clearTransferEvidence ||
       clearBestEffort) {
       updates.push({
         ...(patch ?? { id: prior.id }),
+        ...(balanceChanged ? { captureBalanceKey: replacementKey } : {}),
         ...(clearBestEffort ? { clearBestEffort: true as const } : {}),
         ...(accountChanged ? { accountId: resolvedAccountId } : {}),
         ...(instrumentProven ? { paymentInstrumentSource: 'alert' as const } : {}),
@@ -1099,6 +1237,7 @@ function buildImportPlanInMarket(
       });
     }
   };
+  const promotedPayments = new Map<string, TxHealUpdate>();
   const promoteMatchedHistory = (
     matchedId: string,
     smsKey: string,
@@ -1138,20 +1277,36 @@ function buildImportPlanInMarket(
     const clearBestEffort = !!prior.bestEffort && !p.bestEffort;
     if (!patch && !accountChanged && !identityChanged && !instrumentProven && !transferChanged && !clearTransferEvidence &&
       !clearBestEffort) return;
-    updates.push({
+    const promotedBalanceKey = identityChanged && p.kind === 'transaction' ? p.captureBalanceKey ?? captureBalanceKey(p.raw) : undefined;
+    const update: TxHealUpdate = {
       ...(patch ?? { id: matchedId }),
+      ...(promotedBalanceKey ? { captureBalanceKey: promotedBalanceKey } : {}),
       ...(clearBestEffort ? { clearBestEffort: true as const } : {}),
       ...(accountChanged ? { accountId: resolvedAccountId } : {}),
       ...(instrumentProven ? { paymentInstrumentSource: 'alert' as const } : {}),
       ...(transferChanged ? { transferEvidence } : {}),
       ...(clearTransferEvidence ? { clearTransferEvidence: true as const } : {}),
+      ...(prior.userEdited && prior.viaPush && prior.notificationObservationId && prior.cardPaymentSide &&
+        cardPaymentSide ? { cardPaymentSide } : {}),
+      ...(cardPaymentSide && liveMessageObservation(p) ? { messageObservationId: p.messageObservationId } : {}),
       smsKey,
       ts: p.smsTs,
       ...(textClockOf(p) !== undefined ? { textClock: textClockOf(p) } : {}),
       viaPush: false,
       ...(p.card ? { captureInstrument: mergeCaptureInstrument(
             captureInstrumentOf(p), prior.captureInstrument) } : {}),
-    });
+    };
+    // A GUID-less Message can be followed by its retained copy in this
+    // same page. Keep both the observation and any verified funding link.
+    if (cardPaymentSide && prior.notificationObservationId) {
+      const previous = promotedPayments.get(matchedId);
+      if (previous) {
+        Object.assign(previous, update);
+        return;
+      }
+      promotedPayments.set(matchedId, update);
+    }
+    updates.push(update);
   };
   // Text time is evidence/display only; delivery ts and source keys stay intact.
   const textClocks = new Map<ScannedSms, number | null>();
@@ -1644,6 +1799,117 @@ function buildImportPlanInMarket(
     return undefined;
   };
 
+  // A notification receipt identifies a queue delivery, not an SMS. Pair one
+  // subsequent Message with the proved credit-card settlement before resolving
+  // its bank: iOS History and live Messages can put the debit sender's name in
+  // bankHint even when the receiving card was issued by another bank.
+  let notificationPayments: Map<number, Transaction[]> | undefined;
+  const notificationPaymentFor = (
+    p: ScannedSms, side: Transaction['cardPaymentSide'], date: string, smsKey: string | undefined,
+  ): Transaction | undefined => {
+    if (!side || !smsKey || p.channel === 'push' || p.card?.kind !== 'credit' || !Number.isSafeInteger(p.smsTs) ||
+        p.bestEffort || p.originalCurrency || p.fxSource || isStatementCaptureSource(p.captureSource) ||
+        p.captureSource === 'email') return;
+    if (!notificationPayments) {
+      notificationPayments = new Map();
+      for (const row of matchableTransactions()) {
+        if (!row.notificationObservationId || !OBSERVATION_UUID_RE.test(row.notificationObservationId) ||
+            row.source !== 'sms' || !row.isTransfer || row.type !== 'income' || !row.cardPaymentSide ||
+            row.captureInstrument?.kind !== 'credit' || row.paymentFlowSide || row.transferDecision ||
+            row.originalCurrency || row.fxSource || row.bestEffort || isStatementCaptureSource(row.captureSource)) continue;
+        // A subsequent SMS can repeat the alert or corroborate the correction.
+        const original = row.userEdited ? row.cardPaymentNotifications?.amountFils : undefined;
+        for (const amount of original && original !== row.amountFils ? [original, row.amountFils] : [row.amountFils]) {
+          const rows = notificationPayments.get(amount) ?? [];
+          rows.push(row);
+          notificationPayments.set(amount, rows);
+        }
+      }
+    }
+    const rows = notificationPayments.get(p.amountFils);
+    if (!rows) return;
+    const bank = bankIdentityOfRow(p);
+    const reference = !p.captureSource && p.repaymentReference && /^[a-f0-9]{64}$/.test(p.repaymentReference)
+      ? p.repaymentReference : undefined;
+    let match: Transaction | undefined;
+    let matchedReference = false;
+    let ambiguous = false;
+    for (const row of rows) {
+      if (row.captureInstrument?.last4 !== p.card.last4) continue;
+      const account = existingAccountById.get(row.accountId);
+      if (account?.kind !== 'card' || account.cardType !== 'credit' || account.last4 !== p.card.last4) continue;
+      const issuer = bankIdentityForName(account.bankName);
+      if (row.captureInstrument.bankIdentity && row.captureInstrument.bankIdentity !== issuer) continue;
+      if (p.repaymentFundingId && row.cashOutAccountId && row.cashOutAccountId !== p.repaymentFundingId) continue;
+      if (bank && issuer !== bank) {
+        if (side !== 'debit' || p.repaymentFundingId) continue;
+        const funding = row.cashOutAccountId ? existingAccountById.get(row.cashOutAccountId) : undefined;
+        if (funding && (funding.kind !== 'bank' || bankIdentityForName(funding.bankName) !== bank)) continue;
+      }
+      // Without issuer evidence, equal tails at different banks are ambiguous.
+      if ((!bank || bank !== issuer) && accountCandidates.some(({ ref, account: other }) =>
+        ref !== row.accountId && other.kind === 'card' && other.cardType !== 'debit' && other.last4 === p.card!.last4)) continue;
+      if (row.smsKey === smsKey) return row;
+      // A delayed Message can corroborate its own bank's notification.
+      // Never extend the window using a reference from the other leg.
+      const stored = side === 'debit' ? row.cardPaymentNotifications?.debitRef : row.cardPaymentNotifications?.receiptRef;
+      if (reference && stored && reference !== stored) continue;
+      const sameReference = reference !== undefined && reference === stored;
+      const window = sameReference ? 36 * 60 * 60 * 1000
+        : side === row.cardPaymentSide ? SAME_EVENT_MS : CARD_PAYMENT_PAIR_MS;
+      const at = row.textClock ?? row.ts;
+      if (!Number.isSafeInteger(at) || Math.abs(at! - p.smsTs!) > window || !sameOrAdjacentDate(row.date, date)) continue;
+      // Bound rows can still identify the issuer on a replay. Never let a
+      // second retained Message take their identity. One matching reference
+      // outranks nearby equal instalments, but cannot break a reference tie.
+      if (matchedReference && !sameReference) continue;
+      ambiguous = match !== undefined && matchedReference === sameReference;
+      matchedReference = sameReference;
+      match = row;
+    }
+    return ambiguous ? undefined : match;
+  };
+
+  const repaymentFunding = (p: ScannedSms, accountId: string, date: string) => {
+    if (!p.repaymentFundingId || p.cardPaymentSide !== 'debit' || p.card?.kind !== 'credit' ||
+        p.notificationObservationId || p.captureSource || p.originalCurrency || p.fxSource || p.bestEffort) return;
+    const bank = existingAccountById.get(p.repaymentFundingId);
+    const card = existingAccountById.get(accountId);
+    if (bank?.kind !== 'bank' || bank.cardType || bank.archived || /^\d+$/.test(bank.id) ||
+        card?.kind !== 'card' || card.cardType !== 'credit' || card.archived || card.last4 !== p.card.last4 ||
+        !card.bankName || bankIdentityForName(card.bankName) !== bankIdentityOfRow(p)) return;
+    const cashOutTs = p.repaymentFundingTs ?? p.smsTs;
+    return {
+      cashOutAccountId: bank.id, cashOutDate: date,
+      ...(cashOutTs !== undefined && Number.isSafeInteger(cashOutTs) && cashOutTs > 0 &&
+        Number.isFinite(new Date(cashOutTs).getTime()) ? { cashOutTs } : {}),
+    };
+  };
+  // One patch per row survives batch application. Add the funding link to
+  // the identity promotion or reparse without displacing either correction.
+  const linkRepayment = (prior: Transaction, p: ScannedSms, accountId: string, date: string) => {
+    if (!p.repaymentFundingId || prior.accountId !== accountId || prior.amountFils !== p.amountFils ||
+        prior.cashOutTs !== undefined || prior.userEdited || prior.transferDecision || prior.reviewConfirmed ||
+        prior.bestEffort || prior.source !== 'sms' || !prior.cardPaymentSide || prior.paymentFlowSide ||
+        prior.type !== 'income' || !prior.isTransfer || prior.originalCurrency || prior.fxSource ||
+        isStatementCaptureSource(prior.captureSource)) return;
+    const funding = repaymentFunding(p, accountId, date);
+    if (!funding) return;
+    // The issuer may already have named a bank, without stating the debit
+    // time. Complete that link only from the same bank's own debit.
+    if (prior.cashOutAccountId && (prior.cashOutAccountId !== funding.cashOutAccountId ||
+        funding.cashOutTs === undefined ||
+        (prior.cashOutDate && prior.cashOutDate !== date &&
+          (prior.cardPaymentSide === 'debit' || prior.cardPaymentNotifications?.debit)))) return;
+    const link = { cardId: accountId, amountFils: prior.amountFils, ...funding };
+    for (let i = updates.length - 1; i >= 0; i--) {
+      if (updates[i].id !== prior.id) continue;
+      if (!updates[i].sourceDateCorrection) updates[i].repaymentLink ??= link;
+      return;
+    }
+    updates.push({ id: prior.id, repaymentLink: link });
+  };
+
   // The user's own category rules, re-applied to rows this device did not
   // parse.
   //
@@ -1716,14 +1982,19 @@ function buildImportPlanInMarket(
   // Prefer the fuller SMS when a notification and SMS for one event are in
   // the same scan. Processing a slightly-earlier push first used to leave the
   // guard with no persisted id to supersede, so both rows were appended.
+  // Seed verified debits first. A same-page issuer receipt pairing
+  // against an unsaved payment would otherwise lose the funding endpoint.
   const scanOrder = [
-    ...parsed.filter((p) => p.channel !== 'push'),
-    ...parsed.filter((p) => p.channel === 'push'),
+    ...parsed.filter((p) => p.channel !== 'push' && p.repaymentFundingId),
+    ...parsed.filter((p) => p.channel === 'push' && p.repaymentFundingId),
+    ...parsed.filter((p) => p.channel !== 'push' && !p.repaymentFundingId),
+    ...parsed.filter((p) => p.channel === 'push' && !p.repaymentFundingId),
   ];
   const ordered = scanOrder.map(applyMerchantOverride).map(applyBillAlias);
-  // Overrides may copy a row; a withheld Wallet near-match must be reported
-  // as the caller's own object so its queue record can be identified.
-  const scannedRowOf = new Map(ordered.map((row, index) => [row, scanOrder[index]] as const));
+  // Both evidence cleanup and overrides may copy a row. Wallet needs the
+  // caller's own object to acknowledge the right queue record.
+  const scannedRowOf = new Map(ordered.map((row, index) =>
+    [row, originalByClean?.get(scanOrder[index]) ?? scanOrder[index]] as const));
 
   // An auto-added row the person undid leaves a durable tombstone. A rescan,
   // parser re-read or history import of the same alert must not re-add it:
@@ -1731,7 +2002,7 @@ function buildImportPlanInMarket(
   // another best-effort reading of the same time, currency and amount.
   const undoneBestEffort = new Set(state.bestEffortUndone ?? []);
 
-  for (const p of ordered) {
+  for (let p of ordered) {
     if (undoneBestEffort.size > 0 && p.kind === 'transaction') {
       const undoKey = smsKeyOf(p);
       if ((undoKey && undoneBestEffort.has(undoKey)) ||
@@ -1901,6 +2172,11 @@ function buildImportPlanInMarket(
     }
     if (p.kind === 'cardPayment') {
       const smsKey = smsKeyOf(p);
+      const cardPaymentSide = cardPaymentSideOf(p);
+      const notified = notificationPaymentFor(p, cardPaymentSide, date, smsKey);
+      if (notified && cardPaymentSide === 'debit') {
+        p = { ...p, bankHint: existingAccountById.get(notified.accountId)?.bankName, sender: undefined };
+      }
       const exactPrior = smsKey ? sameStatementUploadOrNone(compatiblePrior(smsKey, p), p) : undefined;
       if (exactPrior) {
         // Admit a date-only correction before account discovery or snapshots;
@@ -1923,13 +2199,31 @@ function buildImportPlanInMarket(
           continue;
         }
       }
+      if (!exactPrior && notified?.viaPush && !notified.smsKey && smsKey && !promotedPayments.has(notified.id)) {
+        // Replace only the observation identity. The promotion helper keeps
+        // edits pinned and the original row retains its funding account/date
+        // and both queue receipts. Index the SMS in this batch so its other
+        // leg pairs once and distinct same-side GUIDs remain distinct.
+        if (cardPaymentSide === 'receipt' && !notified.userEdited) noteSnapshot(notified.accountId, p);
+        promoteMatchedHistory(notified.id, smsKey, p, notified.accountId, cardPaymentSide);
+        linkRepayment(notified, p, notified.accountId, date);
+        const duplicate = guard();
+        duplicate.consume(notified.id);
+        duplicate.add({
+          date, amountFils: p.amountFils, title: p.merchant, type: 'income',
+          smsKey, ts: p.smsTs, channel: p.channel, accountId: notified.accountId,
+          eventKind: 'cardPayment', cardPaymentSide, captureInstrument: notified.captureInstrument,
+          cashOutAccountId: notified.cashOutAccountId ?? repaymentFunding(p, notified.accountId, date)?.cashOutAccountId,
+          ...(liveMessageObservation(p) ? { id: notified.id, liveObservation: true } : {}),
+        });
+        continue;
+      }
       const stablePrior = exactPrior ?? sameStatementUploadOrNone(stableLocalPrior(p), p);
       const prior = stablePrior;
       const resolution = resolveAccount(p, prior?.accountId);
       const { accountId } = resolution;
       if (!accountId) continue;
       if (resolution.confident) noteSnapshot(accountId, p);
-      const cardPaymentSide = cardPaymentSideOf(p);
       if (exactPrior) {
         if (isStatementCaptureSource(p.captureSource)) {
           claimStatementOccurrence(exactPrior, p);
@@ -1945,6 +2239,7 @@ function buildImportPlanInMarket(
           cardPaymentSide,
           exactPrior,
         );
+        linkRepayment(exactPrior, p, accountId, date);
         continue;
       }
       if (!exactPrior && stablePrior) {
@@ -1955,6 +2250,7 @@ function buildImportPlanInMarket(
           cardPaymentSide,
           stablePrior,
         );
+        linkRepayment(stablePrior, p, accountId, date);
         continue;
       }
       const legacyStatementPayment = resolution.confident
@@ -1962,17 +2258,21 @@ function buildImportPlanInMarket(
       if (legacyStatementPayment) {
         consumedLegacyStatementPayments.add(legacyStatementPayment.id);
         healFromReparse(undefined, p, accountId, cardPaymentSide, legacyStatementPayment);
+        claimStatementOccurrence(legacyStatementPayment, p);
         guard().consume(legacyStatementPayment.id);
         continue;
       }
       // A card payment lands as income into the card account.
+      const funding = repaymentFunding(p, accountId, date);
       const candidate = {
         date, amountFils: p.amountFils, title: p.merchant,
         type: 'income' as const, smsKey, ts: p.smsTs, channel: p.channel, raw: p.raw,
         captureSource: p.captureSource,
         ...statementFactsOf(p),
         accountId, eventKind: 'cardPayment' as const, cardPaymentSide,
+        cashOutAccountId: funding?.cashOutAccountId,
         captureInstrument: captureInstrumentOf(p),
+        ...(liveMessageObservation(p) ? { liveObservation: true } : {}),
       };
       const duplicate = guard();
       if (duplicate.has(candidate)) {
@@ -1982,10 +2282,12 @@ function buildImportPlanInMarket(
           claimStatementOccurrence(matchedPrior, p);
           continue;
         }
+        const matchedSide = matchedId
+          ? promotedPayments.get(matchedId)?.cardPaymentSide ?? matchedPrior?.cardPaymentSide : undefined;
         const matchedOppositeSettlementSide =
-          matchedPrior?.cardPaymentSide !== undefined &&
+          matchedSide !== undefined &&
           cardPaymentSide !== undefined &&
-          matchedPrior.cardPaymentSide !== cardPaymentSide;
+          matchedSide !== cardPaymentSide;
         if (p.sourceEventId && matchedId && !matchedOppositeSettlementSide) {
           // Preserve the one-to-one live/history pairing in the actual batch.
           // Otherwise h1 is discarded here, h2 reaches the reducer alone and
@@ -1997,7 +2299,12 @@ function buildImportPlanInMarket(
             resolution.confident ? accountId : undefined,
             cardPaymentSide,
           );
-          duplicate.consumeCapture(matchedId);
+          if (matchedPrior?.notificationObservationId && !matchedPrior.smsKey?.startsWith('h')) {
+            // Retire the provisional same-side entry too. Otherwise another
+            // GUID can take the just-bound identity via a fuzzy title match.
+            duplicate.consume(matchedId);
+            duplicate.add(candidate);
+          } else duplicate.consumeCapture(matchedId);
         }
         // A row imported as a plain expense before this message was
         // recognized as a card payment becomes a transfer now.
@@ -2007,10 +2314,10 @@ function buildImportPlanInMarket(
           resolution.confident ? accountId : undefined,
           cardPaymentSide,
         );
+        if (matchedPrior) linkRepayment(matchedPrior, p, accountId, date);
         continue;
       }
-      duplicate.add(candidate);
-      transactions.push({
+      const payment: Omit<Transaction, 'id'> = {
         type: 'income', // money arriving INTO the card account
         amountFils: p.amountFils,
         category: 'other',
@@ -2026,7 +2333,11 @@ function buildImportPlanInMarket(
         cardPaymentSide,
         isTransfer: true,
         captureInstrument: captureInstrumentOf(p),
-      });
+        ...funding,
+        ...(liveMessageObservation(p) ? { messageObservationId: p.messageObservationId } : {}),
+      };
+      duplicate.add(candidate, payment);
+      transactions.push(payment);
       continue;
     }
     // Plain transaction. transferHint = the bank-side leg of a card payment /
@@ -2045,6 +2356,7 @@ function buildImportPlanInMarket(
       raw: p.raw, amountFils: p.amountFils, type: p.type, currency: p.currency,
       captureInstrument: captureInstrumentOf(p),
     });
+    const balanceKey = isStatementCaptureSource(p.captureSource) ? undefined : p.captureBalanceKey ?? captureBalanceKey(p.raw);
     const captureCandidate = {
       date, amountFils: p.amountFils, title: p.merchant,
       type: p.type, smsKey, ts: p.smsTs, channel: p.channel, raw: p.raw,
@@ -2055,6 +2367,7 @@ function buildImportPlanInMarket(
       eventKind: 'transaction' as const,
       captureInstrument: captureInstrumentOf(p),
       ...(eventIdentity ? { eventIdentity } : {}),
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       // Differing stated balances prove two movements (see dedupe.ts).
       ...statedBalanceOf(p),
       ...transferPairFactsOf(p),
@@ -2089,7 +2402,7 @@ function buildImportPlanInMarket(
     // deduped against that user-edited push. Exact retained-message identities
     // skip this entirely and stay on the lightweight history fast path.
     if (!exactPrior) {
-      const duplicate = guard();
+      const duplicate = guard(captureCandidate);
       const protectedSupersededId = duplicate.supersedes(captureCandidate);
       if (protectedSupersededId && priorById().get(protectedSupersededId)?.userEdited) {
         duplicate.consume(protectedSupersededId);
@@ -2143,8 +2456,9 @@ function buildImportPlanInMarket(
       : undefined;
     if (statementPrior) {
       healFromReparse(undefined, p, accountId, undefined, statementPrior);
+      claimedTransfers.add(statementPrior.id);
+      claimStatementOccurrence(statementPrior, p);
       duplicate.consume(statementPrior.id);
-      duplicate.add({ ...captureCandidate, accountId });
       continue;
     }
     const accountForMatchedPrior = (matched: Transaction | undefined) =>
@@ -2167,7 +2481,8 @@ function buildImportPlanInMarket(
       );
       continue;
     }
-    const candidate = { ...captureCandidate, accountId };
+    const transferEvidence = buildTransferEvidence(p, resolution.confident);
+    const candidate = { ...captureCandidate, accountId, transferEvidence: transferEvidence ?? p.transferEvidence };
     if (duplicate.has(candidate)) {
       noteAbsorbed(duplicate.takeAbsorbed(), candidate);
       const matchedId = duplicate.takeMatchedId();
@@ -2213,6 +2528,7 @@ function buildImportPlanInMarket(
         const transferEvidence = buildTransferEvidence(p, resolution.confident);
         updates.push({
           id: supersededId,
+          ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
           title: p.merchant,
           category: p.categoryGuess,
           type: p.type,
@@ -2267,7 +2583,6 @@ function buildImportPlanInMarket(
     const nearWallet = smsKey && resolutionCheckpoint && !mintedAccount
       ? walletNearMatchFor(p, accountId, smsKey) : undefined;
     const nearWalletReview = nearWallet && smsKey ? walletNearMatchReview(p, smsKey, nearWallet.id) : null;
-    duplicate.add(candidate);
     // Low-confidence rows keep their source text so the user can report
     // unrecognized bank formats from Settings → Improve accuracy.
     // Structurally-understood rows (ATM, VAT, transfers...) stay out.
@@ -2306,9 +2621,13 @@ function buildImportPlanInMarket(
       source: 'sms',
       captureInstrument: captureInstrumentOf(p),
       ...(p.bestEffort ? { bestEffort: p.bestEffort } : {}),
+      // Only a row a taught format added keeps that format's device-keyed id.
+      ...(p.bestEffort && typeof p.learnedFormatId === 'string' && /^(?:pf|lb)_[a-f0-9]{64}$/.test(p.learnedFormatId)
+        ? { learnedFormatId: p.learnedFormatId } : {}),
       smsKey,
       viaPush: p.channel === 'push' || undefined,
       ...(eventIdentity ? { captureEventIdentity: eventIdentity } : {}),
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       ...(p.channel === 'push' && p.captureSource === undefined && p.sourceEventId === undefined &&
         typeof p.notificationObservationId === 'string' &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.notificationObservationId)
@@ -2317,7 +2636,7 @@ function buildImportPlanInMarket(
       captureSource: p.captureSource,
       ...statementFactsOf(p),
       isTransfer: p.transferHint || undefined,
-      transferEvidence: buildTransferEvidence(p, resolution.confident),
+      transferEvidence,
       paymentFlowSide: p.paymentFlowSide,
       billIdentity: p.billIdentity,
       billerAccountTail: billerAccountTailOf(p),
@@ -2333,6 +2652,7 @@ function buildImportPlanInMarket(
       raw: lowConfidence && !p.bestEffort ? p.raw?.slice(0, 300) : undefined,
     };
     postingByCandidate.set(candidate, posting);
+    duplicate.add(candidate, nearWalletReview ? undefined : posting);
     // Never post a possible second copy of a Wallet purchase silently. The
     // candidate stays in the duplicate guard above, so a same-scan push copy
     // of this alert is not posted either; a distinct alert still is compared
@@ -2476,6 +2796,23 @@ function buildImportPlanInMarket(
         });
       }
     }
+  }
+
+  // Settlement proofs for rows added earlier (template-induction-runtime
+  // ProofOutcome). Only a row Wafra marked itself, still untouched by the
+  // person, at that exact observation time and money, and only one: a
+  // "Checking" row is confirmed (its mark clears); a "Checking" or
+  // balance-proven row a decline or a later balance contradicts is removed,
+  // tombstoned and reported (ledger-import applies `contradicted`).
+  const ledgerCurrency = state.ledgerMoney?.currency ?? null;
+  for (const outcome of proofOutcomes) {
+    if (!Number.isFinite(outcome.smsTs) || !/^[1-9]\d{0,15}$/u.test(outcome.amountMinor) || outcome.currency !== ledgerCurrency) continue;
+    const marked = state.transactions.filter((t) => t.source === 'sms' && t.ts === outcome.smsTs && t.amountFils === Number(outcome.amountMinor) &&
+      !t.userEdited && !t.transferDecision && !t.splits && !!t.bestEffort &&
+      (isCheckingMarker(t.bestEffort) || (outcome.outcome === 'contradict' && t.bestEffort.format.startsWith('balance:'))));
+    if (marked.length !== 1 || updates.some((u) => u.id === marked[0].id)) continue;
+    if (outcome.outcome === 'confirm') updates.push({ id: marked[0].id, clearBestEffort: true });
+    else updates.push({ id: marked[0].id, remove: true, contradicted: true });
   }
 
   // A balance may have been noted while the card kind was still unknown and

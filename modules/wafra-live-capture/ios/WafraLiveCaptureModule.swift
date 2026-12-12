@@ -128,6 +128,12 @@ public class WafraLiveCaptureModule: Module {
     Constant("queueChangeEventsSupported") { true }
     Constant("notificationCaptureSupported") { true }
     Constant("applePayCaptureSupported") { true }
+    // The setup guide may float over Shortcuts (Picture in Picture) only in a
+    // binary that declares the background mode iOS ties it to. Read from this
+    // binary's own Info.plist, so newer JS on an older binary sees false.
+    Constant("floatingGuideSupported") {
+      ((Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]) ?? []).contains("audio")
+    }
     Events("onQueueChanged")
     OnStartObserving { self.startQueueObservation() }
     OnStopObserving { self.stopQueueObservation() }
@@ -257,12 +263,53 @@ public class WafraLiveCaptureModule: Module {
       return url.absoluteString
     }
 
+    // iOS 27 keeps the Wallet automation inside the Shortcut, so this file
+    // carries its own trigger ("When Any Card is tapped") and the owner only
+    // turns it on. Earlier iOS versions ignore the trigger, so they keep the
+    // plain v1 file above.
+    AsyncFunction("getOneSwitchApplePayShortcutURL") { () -> String in
+      // The resource bundle is iOS 16+ like every Shortcut file here; the
+      // one-switch file itself is only handed out where it works, on iOS 27.
+      guard #available(iOS 16.0, *) else {
+        throw WafraLiveCaptureBridgeError.applePayShortcutUnavailable
+      }
+      guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 else {
+        throw WafraLiveCaptureBridgeError.applePayShortcutUnavailable
+      }
+      guard let url = WafraLiveCaptureResources.bundle().url(
+        forResource: "Wafra Apple Pay v2", withExtension: "shortcut"
+      ), url.isFileURL else {
+        throw WafraLiveCaptureBridgeError.applePayShortcutUnavailable
+      }
+      return url.absoluteString
+    }
+
     AsyncFunction("getMessageShortcutURL") { () -> String in
       guard #available(iOS 16.0, *) else {
         throw WafraLiveCaptureBridgeError.messageShortcutUnavailable
       }
       guard let url = WafraLiveCaptureResources.bundle().url(
         forResource: "Wafra Capture v3", withExtension: "shortcut"
+      ), url.isFileURL else {
+        throw WafraLiveCaptureBridgeError.messageShortcutUnavailable
+      }
+      return url.absoluteString
+    }
+
+    // iOS 27 keeps the Message automation inside the Shortcut, so this file
+    // carries its own trigger and the owner only turns it on. Earlier iOS
+    // versions ignore the trigger, so they keep the plain v3 file above.
+    AsyncFunction("getOneSwitchMessageShortcutURL") { () -> String in
+      // The resource bundle is iOS 16+ like every Shortcut file above; the
+      // one-switch file itself is only handed out where it works, on iOS 27.
+      guard #available(iOS 16.0, *) else {
+        throw WafraLiveCaptureBridgeError.messageShortcutUnavailable
+      }
+      guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 else {
+        throw WafraLiveCaptureBridgeError.messageShortcutUnavailable
+      }
+      guard let url = WafraLiveCaptureResources.bundle().url(
+        forResource: "Wafra Capture v4", withExtension: "shortcut"
       ), url.isFileURL else {
         throw WafraLiveCaptureBridgeError.messageShortcutUnavailable
       }

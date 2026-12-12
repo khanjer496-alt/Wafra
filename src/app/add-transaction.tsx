@@ -11,12 +11,13 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BandTextField } from '@/components/add-band-field';
-import { BandScaffold } from '@/components/ui/band-scaffold';
+import { BAND_GUTTER, BandScaffold } from '@/components/ui/band-scaffold';
 import { BandChip } from '@/components/ui/band/band-chip';
 import { BandSegmented } from '@/components/ui/band/band-segmented';
 import { EButton } from '@/components/ui/band/e-button';
@@ -32,7 +33,7 @@ import { LedgerCurrencySheet, suggestedLedgerCurrency } from '@/components/ledge
 import { ScreenScaffold } from '@/components/ui/screen-scaffold';
 import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast';
-import { Fonts, Radius, Spacing } from '@/constants/theme';
+import { Fonts, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
@@ -50,7 +51,9 @@ import { displayNumberConventions, formatMinorUnits, formatMinorUnitsForInput, l
 import { motionAndroidCopy } from '@/lib/motion-android-copy';
 import { categoryAdvisor } from '@/lib/on-device-category';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
+import { accountMatchesInstrument, matchReviewAccount, reviewInstrumentFor } from '@/lib/review-account';
 import { reviewTemplateRuleFor, type PromoteReviewAlertInput } from '@/lib/review-promotion';
+import { applePayReviewAccountDefault } from '@/lib/apple-pay-card-links';
 import { isUniversalReviewAlert, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
 import { reviewAlertCopy } from '@/lib/review-alert-copy';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
@@ -118,13 +121,14 @@ function defaultReviewTitle(item: ReviewAlert): string {
 export default function AddTransactionScreen() {
   const { categoryLabel, getCategory, expenseCategories, incomeCategories } = useCategoryCatalog();
   const theme = useTheme();
+  const { width, height, fontScale } = useWindowDimensions();
   // Design language E: adding is a capture flow and wears the green band.
   const band = useBand('flow');
   const router = useRouter();
   const toast = useToast();
   const params = useLocalSearchParams<{ reviewId?: string | string[] }>();
   const reviewId = Array.isArray(params.reviewId) ? params.reviewId[0] : params.reviewId;
-  const { state, getStateSnapshot, getStateGeneration, addTransaction, setLedgerMoney, promoteReviewAlert, dismissReviewAlert, setShareAlertFormats } = useStore();
+  const { state, getStateSnapshot, getStateGeneration, addTransaction, setLedgerMoney, promoteReviewAlert, dismissReviewAlert, setShareAlertFormats, teachPossibleTransaction } = useStore();
   const reviewItem = reviewId
     ? state.reviewTray.pending.find((item) => item.id === reviewId) ?? null
     : null;
@@ -136,7 +140,7 @@ export default function AddTransactionScreen() {
   const reviewBinding = useRef(reviewItem ? { sourceKey: reviewItem.sourceKey, observedAt: reviewItem.observedAt } : null);
   const reviewDirection = event?.direction ?? registeredItem?.direction;
   const reviewFamily = event?.family ?? registeredItem?.family;
-  const reviewInstrument = event?.instrument.evidence === 'explicit' ? event.instrument.value : registeredItem?.instrument;
+  const reviewInstrument = reviewItem ? reviewInstrumentFor(reviewItem) : null;
   const ordinaryPosting = !event || isOrdinaryUniversalPosting(event);
 
 
@@ -163,12 +167,7 @@ export default function AddTransactionScreen() {
   const reviewTitle = rememberedReview?.title?.trim() || (event
     ? explicitMerchantTitle || universalFallbackTitle
     : registeredItem ? defaultReviewTitle(registeredItem) : '');
-  const matchingAccounts = reviewInstrument?.last4 ? state.accounts.filter((account) =>
-    account.last4 === reviewInstrument.last4 &&
-    (reviewInstrument.kind === 'card' ? account.kind === 'card'
-      : reviewInstrument.kind === 'account' ? account.kind === 'bank' : account.kind !== 'card')) : [];
-  const matchedAccount = matchingAccounts.length === 1 ? matchingAccounts[0] : null;
-
+  const matchedAccount = reviewItem ? matchReviewAccount(state.accounts, reviewItem, reviewInstrument) : null;
 
   const [type, setType] = useState<TransactionType>(reviewType);
   const [directionConfirmed, setDirectionConfirmed] = useState(!event || event.direction === 'debit' || event.direction === 'credit');
@@ -191,8 +190,15 @@ export default function AddTransactionScreen() {
       // saved as Groceries whenever nobody changed it.
       ? reviewCategory && categorySupportsType(reviewCategory, reviewType) ? reviewCategory : 'other' : null,
   );
-  const [accountId, setAccountId] = useState(
-    reviewItem ? rememberedReview?.accountId ?? matchedAccount?.id ?? '' : state.accounts[0]?.id ?? '',
+  // A captured Apple Pay purchase with no other default starts on the account
+  // where the bank's alert for it already sits, or else on its card's linked
+  // account (applePayReviewAccountDefault). Only a starting choice, computed
+  // once: the picker stays visible, and confirming still asks "Already
+  // recorded?" when that alert is there.
+  const [accountId, setAccountId] = useState(() =>
+    reviewItem ? (rememberedReview?.accountId ?? matchedAccount?.id ?? '') ||
+      (applePayItem ? applePayReviewAccountDefault(state, genericItem) ?? '' : '')
+      : state.accounts[0]?.id ?? '',
   );
   const [title, setTitle] = useState(reviewTitle);
   const [dayOffset, setDayOffset] = useState(0);
@@ -397,9 +403,25 @@ export default function AddTransactionScreen() {
       conventions.decimal)
     : '0';
   const dateLabels = [tUi('today'), tUi('yesterday'), tUi('twoDaysAgo'), tUi('threeDaysAgo')];
-  // Hidden for a review whose alert already matched exactly one account with
-  // an unambiguous instrument: that would only re-confirm what is known.
-  const showAccountGroup = !reviewItem || !matchedAccount || event?.instrument.evidence === 'ambiguous';
+  // A matched account can be changed directly from the review summary.
+  const showAccountGroup = !reviewItem || !matchedAccount || event?.instrument.evidence === 'ambiguous' ||
+    matchedAccount.id !== accountId;
+  const reviewAccount = reviewItem ? state.accounts.find(account => account.id === accountId) : null;
+  const accountFact = reviewAccount && !showAccountGroup ? (
+    <Pressable testID="review-matched-account" accessibilityRole="button"
+      accessibilityLabel={`${tUi('account')}: ${accountDisplayName(reviewAccount)}`}
+      accessibilityHint={tUi('reviewAlertChooseAccount')}
+      style={[styles.reviewFact, { minHeight: 44, flexDirection: 'row', alignItems: 'center' }]} onPress={() => setAccountPickerOpen(true)}>
+      <View style={{ flex: 1 }}>
+        <ThemedText type="meta" themeColor="textSecondary">{tUi('account')}</ThemedText>
+        <ThemedText type="small">{accountDisplayName(reviewAccount)}</ThemedText>
+      </View>
+      <Icon name="chevron-down" size={16} color={theme.textSecondary} />
+    </Pressable>
+  ) : null;
+  const accountChoices = reviewItem
+    ? state.accounts.filter(account => !account.archived && accountMatchesInstrument(account, selectedInstrument))
+    : state.accounts;
   /**
    * The account picker trigger: a chip in a manual entry's detail row, a full
    * labelled field in a review. Either opens the same searchable sheet; the
@@ -410,26 +432,28 @@ export default function AddTransactionScreen() {
     const selected = state.accounts.find((a) => a.id === accountId) ?? null;
     const borderColor = accountInvalid ? theme.expense : selected ? selected.color : theme.controlBorder;
     const chip = variant === 'chip';
+    // The chip is a hand-entered transaction's; only a review is an alert.
+    const chooseAccount = chip ? copy.manualEntryChooseAccount : tUi('reviewAlertChooseAccount');
     return (
       <View
         ref={accountRef}
         collapsable={false}
         accessibilityLabel={tUi('account')}
         accessibilityLabelledBy={accountLabelId}
-        accessibilityHint={tUi('reviewAlertChooseAccount')}
+        accessibilityHint={chooseAccount}
         {...(Platform.OS === 'web' ? accountWebAriaProps : {})}
         style={chip ? styles.chipGroup : styles.fieldBlock}>
         <ThemedText type={chip ? 'meta' : 'small'} themeColor="textSecondary" nativeID={accountLabelId}>
           {tUi('account')}
         </ThemedText>
-        {state.accounts.length > 0 ? (
+        {accountChoices.length > 0 ? (
           <Pressable
             testID="account-picker-trigger"
             accessibilityRole="button"
             accessibilityLabel={selected
               ? chip ? copy.accountChipSpoken(accountDisplayName(selected)) : `${tUi('account')}: ${accountDisplayName(selected)}`
-              : tUi('reviewAlertChooseAccount')}
-            accessibilityHint={tUi('reviewAlertChooseAccount')}
+              : chooseAccount}
+            accessibilityHint={chooseAccount}
             onPress={() => setAccountPickerOpen(true)}
             style={({ pressed }) => [
               chip ? styles.chip : styles.accountTrigger,
@@ -446,7 +470,7 @@ export default function AddTransactionScreen() {
                 {accountDisplayName(selected)}
               </ThemedText>
             </> : <ThemedText type="small" themeColor="textSecondary" style={chip ? styles.chipText : styles.accountTriggerName}>
-              {chip ? copy.accountChoose : tUi('reviewAlertChooseAccount')}
+              {chip ? copy.accountChoose : chooseAccount}
             </ThemedText>}
             <Icon name="chevron-down" size={16} color={theme.textSecondary} />
           </Pressable>
@@ -461,7 +485,7 @@ export default function AddTransactionScreen() {
             {tUi('reviewAlertChooseAccount')}
           </ThemedText>
         )}
-        {!chip && state.accounts.length === 0 && (
+        {!chip && accountChoices.length === 0 && (
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/wallet', { preserveTabHistory: true })}
@@ -518,8 +542,17 @@ export default function AddTransactionScreen() {
           ...(selectedInstrument ? { instrument: selectedInstrument } : {}),
         } } : {}),
       };
+      // A Possible transaction's message, held for teaching only until the add settles.
+      const possibleSource = genericItem?.possible ?? null;
       try {
         const outcome = await promoteReviewAlert(input);
+        // "Teach once": the reading confirmed here teaches this sender's format.
+        // Never blocks or fails the save; the payee is taught only when the
+        // title is words of the message itself.
+        if (outcome === 'added' && possibleSource && selectedMoney) {
+          void teachPossibleTransaction({ source: possibleSource, observedAt: reviewItem.observedAt, amount: selectedMoney,
+            direction: type === 'income' ? 'credit' : 'debit', merchant: title.trim() || null }).catch(() => false);
+        }
         // Fire-and-forget: sharing never blocks or fails the save, and only a
         // reading confirmed unchanged is shared. Nothing is logged.
         if (outcome === 'added' && genericItem?.shareShape && selectedMoney) {
@@ -689,7 +722,11 @@ export default function AddTransactionScreen() {
       setDuplicateDismissFailed(false);
       setSaving(true);
       try {
-        await dismissReviewAlert(captured.id, 'duplicate');
+        // On the Apple Pay capture itself this also tells the ledger which
+        // account was chosen, so its Wallet card can be remembered there when
+        // the bank's own alert for the purchase is on that account.
+        await dismissReviewAlert(captured.id, 'duplicate',
+          capturedWallet ? { recordedOnAccountId: duplicateReview.input.accountId } : undefined);
         if (informationDismissActive.current && canResolveDuplicate()) router.back();
       } catch {
         if (informationDismissActive.current) setDuplicateDismissFailed(true);
@@ -852,8 +889,9 @@ export default function AddTransactionScreen() {
   }
 
   // Manual entry in design language E: the green band holds what is being
-  // written (Expense / Income, the amount as it is keyed, the merchant and
-  // the suggested categories); the sheet holds the detail chips and keypad.
+  // written (Expense / Income, the merchant and suggested categories).
+  // The amount sits beside its keypad; on a very short scaled viewport it
+  // stays with the pinned Save action while the keys can scroll.
   // A captured alert keeps its review on the sheet.
   const bandWords = everydayBandCopy(state.language);
   // The same wording as the entry sheet's "What is this?", by direction.
@@ -861,30 +899,35 @@ export default function AddTransactionScreen() {
   const ownAccountLabel = type === 'income' ? ownAccountAnswers.in.own : ownAccountAnswers.out.own;
   const arabic = state.language === 'ar';
   const entryCurrency = foreignSpec?.currency ?? state.ledgerMoney?.currency ?? '—';
+  // Accessibility text needs independent space for the keys and any error.
+  const pinKeypadAmount = !reviewItem && !typingAmount &&
+    (fontScale >= 1.6 || height / Math.max(fontScale, 1) < 220);
+  const amountError = amountInvalid ? (foreignSpec
+    ? tfUi('amountInCurrency', { currency: foreignSpec.currency }) : tUi('amountInLedgerCurrency')) : undefined;
+  const keypadAmount = !reviewItem && !typingAmount ? <View style={styles.bandAmount}>
+    {!pinKeypadAmount ? <ThemedText type="small" style={{ color: theme.textSecondary }}>{bandWords.amountLabel}</ThemedText> : null}
+    <KeypadAmountDisplay
+      // The same ref the typed field uses, so the protected
+      // focusFirstInvalid() reaches the amount in either mode.
+      ref={amountRef}
+      testID="amount-display"
+      currency={entryCurrency}
+      text={amountShown}
+      empty={keypadText === ''}
+      fadeKey={keyFade}
+      animate={!reducedMotion}
+      fitWidth={Math.max(1, Math.min(width, MaxContentWidth) - 2 * BAND_GUTTER)}
+      fontScale={fontScale}
+      invalid={amountInvalid}
+      spokenLabel={keypadText === '' ? copy.amountEmptySpoken
+        : copy.amountSpoken(foreignSpec?.currency ?? state.ledgerMoney?.currency ?? '', amountShown)}
+      errorText={pinKeypadAmount ? undefined : amountError}
+    />
+  </View> : null;
   const manualBand = reviewItem ? undefined : <View style={styles.band}>
     <BandSegmented palette={band} label={bandWords.entryType} value={type} onChange={switchType} testID="add-type"
       segments={[{ value: 'expense', label: tUi('expenseLabel'), testID: 'add-type-expense' },
         { value: 'income', label: tUi('incomeLabel'), testID: 'add-type-income' }]} />
-    {typingAmount ? null : <View style={styles.bandAmount}>
-      <ThemedText type="small" style={{ color: band.onBandSecondary }}>{bandWords.amountLabel}</ThemedText>
-      <KeypadAmountDisplay
-        // The same ref the typed field uses, so the protected
-        // focusFirstInvalid() reaches the amount in either mode.
-        ref={amountRef}
-        testID="amount-display"
-        palette={band}
-        currency={entryCurrency}
-        text={amountShown}
-        empty={keypadText === ''}
-        fadeKey={keyFade}
-        animate={!reducedMotion}
-        invalid={amountInvalid}
-        spokenLabel={keypadText === '' ? copy.amountEmptySpoken
-          : copy.amountSpoken(foreignSpec?.currency ?? state.ledgerMoney?.currency ?? '', amountShown)}
-        errorText={amountInvalid ? (foreignSpec
-          ? tfUi('amountInCurrency', { currency: foreignSpec.currency }) : tUi('amountInLedgerCurrency')) : undefined}
-      />
-    </View>}
     <View style={styles.amountTools}>
       {state.ledgerMoney ? (
         <Pressable
@@ -958,6 +1001,7 @@ export default function AddTransactionScreen() {
       bandContent={manualBand}
       footer={(
         <View>
+          {pinKeypadAmount ? <View testID="pinned-keypad-amount" style={{ paddingBottom: Spacing.two }}>{keypadAmount}</View> : null}
           {genericItem?.shareShape && sharesAlertFormats(state) ? (
             <View testID="share-format-notice" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
               gap: 6, paddingBottom: Spacing.two }}>
@@ -975,6 +1019,7 @@ export default function AddTransactionScreen() {
           ) : null}
           <EButton
             palette={band}
+            size={pinKeypadAmount ? 'compact' : 'regular'}
             label={tUi(saving ? 'savingSecurely' : genericItem ? 'genericConfirmAdd' : reviewItem ? 'reviewAlertAdd' : 'saveTransaction')}
             onPress={onSavePress}
             // save() gives the commit haptic itself.
@@ -1063,14 +1108,14 @@ export default function AddTransactionScreen() {
           </ThemedText>
           {explicitMerchantTitle ? <ThemedText type="heading">{explicitMerchantTitle}</ThemedText> : null}
         <UniversalReviewFields event={event} money={selectedMoney} onMoneyChange={setSelectedMoney}
-          instrument={selectedInstrument} onInstrumentChange={(value) => { setSelectedInstrument(value); setAccountId(''); }}
+          instrument={selectedInstrument} onInstrumentChange={(value) => {
+            setSelectedInstrument(value);
+            setAccountId(matchReviewAccount(state.accounts, genericItem, value)?.id ?? '');
+          }}
           date={reviewDate} onDateChange={setReviewDate} observedDate={toISODate(new Date(genericItem.observedAt))}
           observedDateLabel={applePayItem ? tUi('applePayReviewUseDate') : tUi(genericItem.channel === 'paste' ? 'genericUsePasteDate' : 'genericUseMessageDate')} />
           <View style={[styles.reviewFacts, { borderColor: theme.cardBorder }]}>
-            {state.accounts.find((account) => account.id === accountId) ? <View style={styles.reviewFact}>
-              <ThemedText type="meta" themeColor="textSecondary">{tUi('account')}</ThemedText>
-              <ThemedText type="small">{accountDisplayName(state.accounts.find((account) => account.id === accountId)!)}</ThemedText>
-            </View> : null}
+            {accountFact}
             {explicitReviewDate && validReviewDate(explicitReviewDate) ? <View style={styles.reviewFact}>
               <ThemedText type="meta" themeColor="textSecondary">{tUi('genericTransactionDate')}</ThemedText>
               <ThemedText type="small">{shortDate(explicitReviewDate)}</ThemedText>
@@ -1109,10 +1154,7 @@ export default function AddTransactionScreen() {
                 : registeredItem.instrument.kind === 'account' ? 'reviewAlertAccountEnding' : 'reviewAlertWalletEnding',
               { last4: registeredItem.instrument.last4 })}
             </ThemedText> : null}
-            {state.accounts.find((account) => account.id === accountId) ? <View style={styles.reviewFact}>
-              <ThemedText type="meta" themeColor="textSecondary">{tUi('account')}</ThemedText>
-              <ThemedText type="small">{accountDisplayName(state.accounts.find((account) => account.id === accountId)!)}</ThemedText>
-            </View> : null}
+            {accountFact}
             <View style={styles.reviewFact}>
               <ThemedText type="meta" themeColor="textSecondary">{tUi('reviewAlertObservedDate')}</ThemedText>
               <ThemedText type="small">{shortDate(observedReviewDate)}</ThemedText>
@@ -1167,7 +1209,7 @@ export default function AddTransactionScreen() {
           collapsable={false}
           accessibilityLabel={tUi('category')}
           accessibilityLabelledBy={categoryLabelId}
-          accessibilityHint={tUi('reviewAlertChooseCategory')}
+          accessibilityHint={copy.manualEntryChooseCategory}
           {...(Platform.OS === 'web' ? categoryWebAriaProps : {})}
           style={styles.chipGroup}>
           <ThemedText type="meta" themeColor="textSecondary" nativeID={categoryLabelId}>
@@ -1216,7 +1258,7 @@ export default function AddTransactionScreen() {
             nativeID={categoryErrorId}
             accessibilityLiveRegion="polite"
             selectable>
-            {tUi('reviewAlertChooseCategory')}
+            {copy.manualEntryChooseCategory}
           </ThemedText>
         )}
         {accountInvalid && (
@@ -1226,7 +1268,7 @@ export default function AddTransactionScreen() {
             nativeID={accountErrorId}
             accessibilityLiveRegion="polite"
             selectable>
-            {tUi('reviewAlertChooseAccount')}
+            {copy.manualEntryChooseAccount}
           </ThemedText>
         )}
         {state.accounts.length === 0 && (
@@ -1246,14 +1288,19 @@ export default function AddTransactionScreen() {
       {reviewItem && showAccountGroup ? accountGroup('field') : null}
 
       {!reviewItem && !typingAmount ? (
-        <AmountKeypad
-          palette={band}
-          exponent={entrySpec?.exponent ?? 2}
-          decimalMark={conventions.decimal}
-          disabled={!entrySpec}
-          onKey={pressKey}
-          labels={{ keypad: copy.keypadLabel, decimal: copy.keypadDecimal, backspace: copy.keypadDelete }}
-        />
+        <View testID="manual-amount-keypad" style={styles.keypadEntry}>
+          {pinKeypadAmount && amountError ? <ThemedText testID="keypad-amount-error" type="meta"
+            themeColor="expense" accessibilityRole="alert" accessibilityLiveRegion="polite">{amountError}</ThemedText> : null}
+          {!pinKeypadAmount ? keypadAmount : null}
+          <AmountKeypad
+            palette={band}
+            exponent={entrySpec?.exponent ?? 2}
+            decimalMark={conventions.decimal}
+            disabled={!entrySpec}
+            onKey={pressKey}
+            labels={{ keypad: copy.keypadLabel, decimal: copy.keypadDecimal, backspace: copy.keypadDelete }}
+          />
+        </View>
       ) : null}
 
 
@@ -1314,7 +1361,7 @@ export default function AddTransactionScreen() {
           autoCorrect={false}
         />
         <View style={styles.pickerList}>
-          {state.accounts
+          {accountChoices
             .filter((a) => {
               const needle = accountSearch.trim().toLocaleLowerCase();
               return !needle || accountDisplayName(a).toLocaleLowerCase().includes(needle);
@@ -1327,6 +1374,7 @@ export default function AddTransactionScreen() {
                   accessibilityRole="radio"
                   accessibilityLabel={accountDisplayName(a)}
                   accessibilityState={{ checked: active }}
+                  aria-checked={active}
                   onPress={() => { setAccountId(a.id); setAccountPickerOpen(false); setAccountSearch(''); }}
                   style={({ pressed }) => [
                     styles.pickerRow,
@@ -1473,6 +1521,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     justifyContent: 'center',
   },
+  keypadEntry: { gap: Spacing.three },
   amountTools: {
     flexDirection: 'row',
     alignItems: 'center',

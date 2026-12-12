@@ -1,7 +1,14 @@
+import { canReviewCreditRefusal, completedDebitBesideCredit as splitDebitBesideCredit, hasUnsettledCreditToken, mentionsCredit, informationalCreditReview } from '@/lib/credit-settlement-guards';
 import { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
-import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
+import { balanceProvenPosting, createTemplateInductionSession, proofOutcomesOf, type ProofOutcome } from '@/lib/template-induction-runtime';
+import type { InductionMessage } from '@/lib/template-induction';
+import { libraryPatternIdOf } from '@/lib/format-library';
+import { noteFormatLibraryContradiction, takeFormatLibraryOutcomes } from '@/lib/format-library-runtime';
 import { requestConsent } from '@/lib/consent-prompt';
+import { withAndroidCaptureConsent } from '@/lib/android-capture-disclosure';
 import { AppState as RNAppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
@@ -16,16 +23,22 @@ import {
   prepareUniversalReviewAlert,
   isUniversalReviewAlert,
   REVIEW_ALERT_TTL_MS,
+  type PossibleTransactionSource,
   type ReviewEntry,
   type ReviewAlert,
   type UniversalReviewAlert,
 } from '@/lib/alert-review-tray';
 import { toISODate } from '@/lib/format';
-import { bodyPrint, statedBalanceInText, type CaptureChannel } from '@/lib/dedupe';
+import { bodyPrint, CARD_PAYMENT_PAIR_MS, SAME_EVENT_MS, sameOrAdjacentDate, statedBalanceInText, type CaptureChannel } from '@/lib/dedupe';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
+import { isUnpostedCardBalanceClaim, isCompletedCardBalanceReceipt, blankWordLinkPrompts } from '@/lib/principal-posting-guards';
 import {
+  completedDebitBesideCredit,
+  debitBesideRefusedCreditNote,
+  hasOwnMovementStatusSentence,
   nonPostingReason,
+  hasOnlyUnsettledCredit,
   parseForeignAwaitingRate,
   parseSms,
   PARSER_VERSION,
@@ -34,10 +47,12 @@ import {
 } from '@/lib/sms-parser';
 import {
   createLaunchAlertSession,
+  hasPersonalMessagePrefix,
   hasBankAlertMoneyHint,
   hasGenericBankAlertContext,
   inspectGenericBankEventForReview,
-  isHeldLaunchCredit,
+  inspectSupplementaryReversal,
+  isHeldLaunchMovement,
   isUnaccountableLaunchSender,
   type LaunchAlertSession,
 } from '@/lib/launch-alert-parser';
@@ -52,10 +67,14 @@ import {
   trustedBankNotificationSender,
 } from '@/lib/trusted-bank-notification-packages';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
+import { iosRepaymentEvidence } from '@/lib/ios-repayment-evidence';
+import { resolveRepaymentAccounts } from '@/lib/ios-notification-repayments';
+import type { Account, Transaction } from '@/lib/types';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { parsedObligationReviewEvent, parsedTransactionReviewEvent } from '@/lib/parsed-review-event';
 import {
   MARKETS,
+  bankIdentityForName,
   detectLaunchMarketFromAlert,
   detectLaunchMarketFromSender,
   pinnedLedgerCurrencyCode,
@@ -63,9 +82,9 @@ import {
 } from '@/lib/markets';
 import { inspectUniversalBankEvent } from '@/lib/universal-parser';
 import { dateOrderForCountry, getActiveCountry } from '@/lib/country';
-import { bestEffortAutoPostEnabled, decideBestEffortAutoPost } from '@/lib/best-effort-autopost';
+import { bestEffortAutoPostEnabled, decideBestEffortAutoPost, isSafeCardRepaymentReviewSource, isNotAutoPostableMoney, isCheckingMarker, isUnforgeableSmsSender } from '@/lib/best-effort-autopost';
 import { suggestUniversalCategory } from '@/lib/universal-categorization';
-import type { UniversalBankEvent } from '@/lib/universal-types';
+import { missingUniversalField, type UniversalBankEvent } from '@/lib/universal-types';
 import { certifyUniversalTemplate } from '@/lib/universal-template-certification';
 import { isGulfNeighbourMarket } from '@/lib/gulf-neighbour-alerts';
 import { latamOwnTransferTitle, latamPolicySource } from '@/lib/latam-alert-templates';
@@ -81,7 +100,7 @@ const DEFAULT_PAGE_SIZE = 1_000;
 const MAX_PAGE_SIZE = 2_000;
 const MAX_REVIEW_CANDIDATES = 50;
 
-export interface AndroidNotificationImportDiagnostics {
+interface AndroidNotificationImportDiagnostics {
   attemptedAt: number;
   captured: number;
   autoParsed: number;
@@ -134,6 +153,12 @@ const verifiedFinancialAppSender = (appLabel: string): string | null => {
   if (NON_FINANCIAL_BANK_LABEL_RE.test(label)) return null;
   return FINANCIAL_APP_LABEL_RE.test(label) || KNOWN_FINTECH_LABEL_RE.test(label) ? label : null;
 };
+
+/** A capture path's settlement-proof result for one message (readProvenPosting). */
+interface ProvenNote {
+  posted: ParsedSms | null;
+  note: Partial<InductionMessage>;
+}
 
 let latestAndroidNotificationImportDiagnostics: AndroidNotificationImportDiagnostics | null = null;
 
@@ -209,7 +234,7 @@ export const CARRIER_DUPLICATE_DATETIME_RE =
  * figure counts (currency code or two decimals), and never "balance
  * transfer", so an offer footer that is identical on every alert does not.
  */
-export const CARRIER_DUPLICATE_BALANCE_RE =
+const CARRIER_DUPLICATE_BALANCE_RE =
   /\b(?:(?:avl|avail(?:able)?|current|curr|ledger|closing|remaining)\.?\s*)?bal(?:ance)?\b(?!\s*transfer)[^0-9٠-٩\n]{0,20}?(?:(?:AED|Dhs?|SAR|SR|QAR|KWD|BHD|OMR|EGP|INR|PKR|PHP|USD|EUR|GBP|CAD|AUD|JPY|CNY|CHF|TRY|GHS|د\.إ|ر\.س|درهم|ريال)\s*[0-9٠-٩][0-9٠-٩,٬]*(?:[.٫][0-9٠-٩]{1,3})?|[0-9٠-٩][0-9٠-٩,٬]*[.٫][0-9٠-٩]{2}(?![0-9٠-٩])|[0-9٠-٩][0-9٠-٩,٬]*(?:[.٫][0-9٠-٩]{1,3})?\s*(?:AED|SAR|QAR|KWD|BHD|OMR|USD|EUR|GBP|د\.إ|ر\.س|درهم|ريال))|رصيد[^0-9٠-٩\n]{0,20}?(?:(?:AED|SAR|د\.إ|ر\.س|درهم|ريال)\s*[0-9٠-٩][0-9٠-٩,٬]*(?:[.٫][0-9٠-٩]{1,3})?|[0-9٠-٩][0-9٠-٩,٬]*[.٫][0-9٠-٩]{2}(?![0-9٠-٩])|[0-9٠-٩][0-9٠-٩,٬]*\s*(?:AED|SAR|د\.إ|ر\.س|درهم|ريال))/i;
 
 /** Whether an identical copy of [body] can only be the same posting. */
@@ -380,11 +405,19 @@ export function hasBankNotificationSystemAccess(): boolean {
 }
 
 /** Open Android's Notification access screen. The user must approve this system permission. */
-export async function openBankNotificationAccessSettings(): Promise<boolean> {
-  if (Platform.OS !== 'android' || !NotificationReader ||
-    !isBankNotificationCaptureAvailable(NotificationReader.isAvailable?.() === true)) return false;
+export async function openBankNotificationAccessSettings(options: {
+  onAccepted?: () => Promise<boolean>;
+  skipSettingsIfGranted?: boolean;
+} = {}): Promise<boolean> {
+  const reader = NotificationReader;
+  if (Platform.OS !== 'android' || !reader ||
+    !isBankNotificationCaptureAvailable(reader.isAvailable?.() === true)) return false;
   try {
-    return NotificationReader.openSettings?.() === true;
+    return await withAndroidCaptureConsent('bank-notifications', async () => {
+      if (options.onAccepted && !await options.onAccepted()) return false;
+      if (options.skipSettingsIfGranted && hasBankNotificationSystemAccess()) return true;
+      return reader.openSettings?.() === true;
+    });
   } catch {
     return false;
   }
@@ -397,9 +430,23 @@ export function subscribeInboxChanges(listener: () => void): () => void {
   return () => subscription?.remove();
 }
 
-export async function hasSmsPermission(): Promise<boolean> {
+const SMS_HISTORY_DISCLOSURE_KEY = 'wafra.android.sms-history-disclosure.v1';
+const SMS_HISTORY_DISCLOSURE_VERSION = '1';
+
+/** OS permission alone is not evidence that this installation saw the disclosure. */
+async function hasSmsSystemPermission(): Promise<boolean> {
   if (!isSmsScanningAvailable()) return false;
   return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+}
+
+/** Effective app access requires both the OS grant and this disclosure version. */
+export async function hasSmsPermission(): Promise<boolean> {
+  if (!await hasSmsSystemPermission()) return false;
+  try {
+    return await SecureStore.getItemAsync(SMS_HISTORY_DISCLOSURE_KEY) === SMS_HISTORY_DISCLOSURE_VERSION;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -414,18 +461,36 @@ export async function hasSmsDeliveryPermission(): Promise<boolean> {
     PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
 }
 
-export async function requestSmsPermission(): Promise<boolean> {
+export async function requestSmsPermission(options: { onDisclosureDeclined?: () => void } = {}): Promise<boolean> {
   if (!isSmsScanningAvailable()) return false;
   if (await hasSmsPermission()) return true;
   // Foreground history and live delivery have separate consent.
-  const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS);
-  return result === PermissionsAndroid.RESULTS.GRANTED;
+  let accepted = false;
+  const granted = await withAndroidCaptureConsent('sms-history', async () => {
+    accepted = true;
+    await SecureStore.setItemAsync(SMS_HISTORY_DISCLOSURE_KEY, SMS_HISTORY_DISCLOSURE_VERSION);
+    // Upgrades/manual system grants still need the disclosure, but no redundant OS prompt.
+    if (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS)) return true;
+    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS);
+    return result === PermissionsAndroid.RESULTS.GRANTED;
+  });
+  if (!accepted) options.onDisclosureDeclined?.();
+  return granted;
 }
 
 /** Open Wafra's Android app-details page, including restricted-access controls. */
 export async function openSmsPermissionSettings(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await Linking.openSettings();
+  await withAndroidCaptureConsent('sms-history', async () => {
+    await SecureStore.setItemAsync(SMS_HISTORY_DISCLOSURE_KEY, SMS_HISTORY_DISCLOSURE_VERSION);
+    await Linking.openSettings();
+    return true;
+  });
+}
+
+/** Withdrawal never requires accepting a grant disclosure. This does not read SMS. */
+export async function openSmsRevocationSettings(): Promise<void> {
+  if (Platform.OS === 'android') await Linking.openSettings();
 }
 
 /** Stable native error boundary; never inspect or expose platform error text. */
@@ -447,6 +512,7 @@ export async function requestSmsDeliveryPermission(
   // A previous OS grant may have been revoked. Clear stale consent before any fresh choice.
   if (SmsReader.hasLiveSmsConsent?.() && !SmsReader.setLiveSmsConsent(false)) return false;
   const accepted = await requestConsent({
+    androidCapture: 'sms-live',
     question: translate('instantSmsDisclosureTitle'),
     body: translate('instantSmsDisclosureBody'),
     cancelLabel: translate('cancel'),
@@ -464,18 +530,24 @@ export type { CaptureChannel } from '@/lib/dedupe';
 export type { ScannedSms, DeclinedSms, ImportPlan } from '@/lib/import-plan';
 export { buildImportPlan } from '@/lib/import-plan';
 
-export interface InboxScanCursor {
+interface InboxScanCursor {
   beforeDateMs: number;
   beforeId: number;
 }
 
-export interface ScanInboxOptions {
+interface ScanInboxOptions {
+  /** Resolve each end of a repayment against existing, unambiguous accounts. */
+  repaymentAccounts?: readonly Account[];
+  /** Read only existing settlement evidence, and only on a qualified repayment. */
+  repaymentHistory?: readonly SavedRepayment[];
   /** Ready local formats advise Review only; parser-version repair always disables them. */
   privateFormatReview?: PrivateAlertFormatSessionOptions;
   /** Read the bank-app queue without requiring or advancing the SMS inbox. */
   notificationOnly?: boolean;
   /** Packages explicitly learned after the user confirmed a review candidate. */
   learnedNotificationPackages?: readonly string[];
+  /** A closed-app wake: template induction reads an existing device key and never creates one. */
+  headless?: boolean;
   /** Resume strictly before this lossless Android provider date/id pair. */
   cursor?: InboxScanCursor | null;
   /** Omit for the existing complete scan; history import uses one page. */
@@ -530,6 +602,13 @@ export interface ScanResult {
    * the row. See DeclinedSms in import-plan.ts for the guards on that.
    */
   declined: DeclinedSms[];
+  /**
+   * Earlier rows this pass's balances settled: a "Checking" (or still
+   * pending) row proven, or a "Checking" / balance-proven row contradicted (a
+   * decline of the same money, or a balance continuing from before it).
+   * Body-free; buildImportPlan confirms or removes the matching marked row.
+   */
+  proofOutcomes?: ProofOutcome[];
   /** Timestamp of the newest message seen, for incremental scans. */
   newestTs: number;
   /** Rows yielded specifically by Android's SMS inbox provider. */
@@ -559,7 +638,7 @@ export interface ScanResult {
 }
 
 /** One transaction a running scan has just parsed, as display facts only. */
-export interface ScanFoundPreview {
+interface ScanFoundPreview {
   merchant: string;
   category: import('@/lib/types').CategoryId;
   type: import('@/lib/types').TransactionType;
@@ -593,6 +672,7 @@ const NOOP_SCAN_COMMIT = async () => {};
 export async function countInboxMessages(sinceMs: number, atOrAfterMs = 0): Promise<number | null> {
   if (Platform.OS !== 'android' || typeof SmsReader?.getInboxCount !== 'function') return null;
   try {
+    if (!await hasSmsPermission()) return null;
     const count = await SmsReader.getInboxCount(sinceMs, atOrAfterMs);
     return Number.isSafeInteger(count) && count >= 0 ? count : null;
   } catch {
@@ -623,13 +703,28 @@ class ReviewIdentityError extends Error {
 type ExpoDigest = {
   CryptoDigestAlgorithm: { SHA256: unknown };
   digestStringAsync(algorithm: unknown, data: string): Promise<string>;
+  digest?(algorithm: unknown, data: Uint8Array): Promise<ArrayBuffer>;
 };
 
-const sha256 = (data: string): Promise<string> => {
+const sha256 = async (data: string): Promise<string> => {
   // The test harness intentionally stubs only Crypto's random-byte surface.
   // Cast at this private seam while production calls Expo SDK 55's documented
-  // digestStringAsync/CryptoDigestAlgorithm pair directly.
+  // digest/digestStringAsync/CryptoDigestAlgorithm API directly.
   const digest = Crypto as unknown as ExpoDigest;
+  // Android hashes BYTES. expo-modules-core (SDK 55) converts every String
+  // argument on Android with env->NewStringUTF(utf8.c_str()), which stops at
+  // the first NUL, and the review identity joins its fields with U+0000: on a
+  // device every Android review hashed only its constant domain prefix, so all
+  // reviews got ONE id and the tray refused all but the first (Android RC 396
+  // F1). A typed array crosses the bridge intact, and SHA-256 of the UTF-8
+  // bytes is exactly what digestStringAsync computes where strings survive, so
+  // the identity is the documented one and iOS keeps its existing path.
+  if (Platform.OS === 'android' && typeof digest.digest === 'function' && typeof TextEncoder === 'function') {
+    const bytes = new Uint8Array(await digest.digest(digest.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(data)));
+    let hex = '';
+    for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
+    return hex;
+  }
   return digest.digestStringAsync(digest.CryptoDigestAlgorithm.SHA256, data);
 };
 
@@ -720,17 +815,17 @@ async function bindProviderReviewIdentity(
   };
 }
 
-export type SourceFreeReviewCandidate =
+type SourceFreeReviewCandidate =
   | Omit<ReviewAlert, 'id' | 'sourceKey' | 'templateKey'>
   | Omit<UniversalReviewAlert, 'id' | 'sourceKey'>;
 
-export interface SourceFreeReviewIdentity {
+interface SourceFreeReviewIdentity {
   id: string;
   sourceKey: string;
   templateKey?: string;
 }
 
-export type SourceFreeRefusedAlertDecision =
+type SourceFreeRefusedAlertDecision =
   | { kind: 'declined'; reason: NonPostingReason }
   | { kind: 'review'; candidate: SourceFreeReviewCandidate }
   | { kind: 'ignored'; reason: 'promotion' | 'non-financial' | 'unrecognized' };
@@ -924,7 +1019,7 @@ function parsedUniversalPosting(
  * capture. Source and sender are consumed only while inspecting; neither can
  * appear in the returned decision.
  */
-export function inspectSourceFreeRefusedAlert(input: {
+function inspectSourceFreeRefusedAlertCore(input: {
   source: string;
   sender: string;
   observedAt: number;
@@ -933,20 +1028,98 @@ export function inspectSourceFreeRefusedAlert(input: {
   existingInspection?: UniversalAlertReview | null;
   /** Known launch-bank package identity makes worldwide fallback unnecessary. */
   skipUniversalFallback?: boolean;
+  /** Internal collector context: the primary debit is already accepted. Never authorizes it. */
+  acceptedExpense?: ParsedSms;
 }): SourceFreeRefusedAlertDecision {
+  // A footer made of link WORDS only ("If not you, tap here to block your card") names no address, so it cannot be a
+  // phishing link; the debit above it must reach Review, never be dropped. It is blanked for this inspection only:
+  // posting still refuses the original text, and a footer that names a real URL stays refused.
+  const source = blankWordLinkPrompts(input.source);
   // BNPL provider restatement (see bnpl-providers.ts): the bank's
   // card alert is the transaction, so this source never earns a Review card.
   if (isBnplProviderSource(input.sender)) return { kind: 'ignored', reason: 'non-financial' };
-  const reason = nonPostingReason(input.source);
+  // An explicit non-credit/future balance claim must not acquire actionable
+  // money through an unparsed-template fallback. This is no ledger deletion.
+  if (isUnpostedCardBalanceClaim(source)) return { kind: 'ignored', reason: 'non-financial' };
+  const reason = nonPostingReason(source);
+  // A debit whose own decline, failure, cancellation or reversal is a separate sentence did not stand. As for "… was
+  // declined" in one sentence there is nothing to review; another refusal reason keeps its own outcome.
+  if ((reason === null || reason === 'pending-processing' || reason === 'declined') && hasOwnMovementStatusSentence(input.source)) {
+    return { kind: 'declined', reason: 'declined' };
+  }
+  if ((reason === null || reason === 'pending-processing' || reason === 'declined') &&
+    completedDebitBesideCredit(input.source, { sender: input.sender }) && !/https?:\/\/|www\./iu.test(input.source)) {
+    const accepted = input.acceptedExpense?.kind === 'transaction' && input.acceptedExpense.type === 'expense';
+    const pair = completedDebitBesideCredit(input.source, { sender: input.sender })!;
+    const note = inspectSupplementaryReversal(input.source, input.sender);
+    let event = accepted ? note : note ? inspectGenericBankEventForReview(pair.debit, input.sender) : null;
+    if (!accepted && event) event = { ...event, decision: 'review', status: 'informational', direction: 'debit',
+      issues: [...new Set([...event.issues, 'unsettled-credit-not-posting'])] };
+    const review = event ? prepareUniversalReviewAlert({ id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001',
+      observedAt: input.observedAt, channel: input.channel, event }) : null;
+    if (review) {
+      const { id: _id, sourceKey: _sourceKey, ...candidate } = review;
+      return { kind: 'review', candidate };
+    }
+  }
+  // #238 (oracle D1): a purchase beside a refund note of another figure, which the pair proof above cannot read, reaches
+  // Review as that purchase (its figure and direction) instead of an amount-free credit or nothing. Retention, not
+  // authority: like the unaccepted pair above it is informational, so it is never posted, never income and never booked by
+  // one tap. UAE/Saudi: the regional parser's facts for the debit sentence; elsewhere the generic reading of it.
+  if (reason === null && !/https?:\/\/|www\./iu.test(input.source) && !hasPersonalMessagePrefix(input.source, input.sender)) {
+    const besideNoteMarket = detectLaunchMarketFromAlert(source, input.sender);
+    let debit: UniversalBankEvent | null = null;
+    if (besideNoteMarket) {
+      const parsed = withMarketPackForParsing(besideNoteMarket, () =>
+        debitBesideRefusedCreditNote(input.source, { sender: input.sender, observedAt: input.observedAt }));
+      debit = parsed ? parsedTransactionReviewEvent(parsed) : null;
+    } else {
+      const read = (clause: string) => inspectGenericBankEventForReview(clause, input.sender);
+      const postedDebit = (event: UniversalBankEvent | null) => event?.direction === 'debit' && event.status === 'posted' &&
+        event.amount.evidence === 'explicit' ? event : null;
+      const letters = (text: string) => text.replace(/[^\p{L}]/gu, '');
+      const pair = splitDebitBesideCredit(input.source, clause => !!postedDebit(read(clause)));
+      const event = pair ? postedDebit(read(pair.debit)) : null;
+      const note = pair ? read(pair.credit) : null;
+      // Every other part is the note, about other money: no dropped status sentence, no recap of this purchase.
+      if (pair && event && note?.amount.evidence === 'explicit' && note.amount.value?.minorUnits !== event.amount.value?.minorUnits &&
+        letters(input.source.replace(pair.debit, ' ')) === letters(pair.credit) &&
+        !/\b(?:this|the|your)\s+(?:transaction|purchase|payment)\b/iu.test(pair.credit)) debit = event;
+    }
+    const review = debit?.direction === 'debit' && debit.amount.evidence === 'explicit' ? prepareUniversalReviewAlert({
+      id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001', observedAt: input.observedAt, channel: input.channel,
+      event: { ...debit, decision: 'review', status: 'informational',
+        issues: [...new Set([...debit.issues, 'unsettled-credit-not-posting'])] } }) : null;
+    if (review) {
+      const { id: _id, sourceKey: _sourceKey, ...candidate } = review;
+      return { kind: 'review', candidate };
+    }
+  }
+  // An unsettled credit is financial evidence, not confirmation authority.
+  // Prefer its typed informational Review before the legacy refusal/template path.
+  if (canReviewCreditRefusal(source, reason) && hasBankAlertMoneyHint(source) &&
+    !(input.channel === 'push' && isPromotionalBankPush(source))) {
+    const event = inspectGenericBankEventForReview(input.source, input.sender);
+    const heldMoney = event?.issues.includes('unsettled-credit-not-posting') || hasOnlyUnsettledCredit(input.source) ||
+      hasUnsettledCreditToken(input.source) || mentionsCredit(input.source);
+    const review = heldMoney && event?.decision === 'review' && event.status === 'informational' ? prepareUniversalReviewAlert({
+      id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001',
+      observedAt: input.observedAt, channel: input.channel, event,
+    }) : null;
+    if (review) {
+      const { id: _id, sourceKey: _sourceKey, ...candidate } = review;
+      return { kind: 'review', candidate };
+    }
+  }
   if (reason) return { kind: 'declined', reason };
   // A generic amount detector can read "Get AED 50 cashback on your next
   // purchase" as a posted purchase. The launch parser already refused it;
   // never turn a bank-app offer into an actionable spending review.
-  if (input.channel === 'push' && isPromotionalBankPush(input.source)) {
+  if (input.channel === 'push' && isPromotionalBankPush(source)) {
     return { kind: 'ignored', reason: 'promotion' };
   }
-  if (!hasBankAlertMoneyHint(input.source) &&
-    !hasGenericBankAlertContext(input.source, input.sender)) {
+  if (!hasBankAlertMoneyHint(source) &&
+    !hasGenericBankAlertContext(source, input.sender)) {
     return { kind: 'ignored', reason: 'non-financial' };
   }
 
@@ -954,9 +1127,9 @@ export function inspectSourceFreeRefusedAlert(input: {
   // (NGN, ISK, UZS ...) waits in Review in its own currency until a dated
   // rate converts it at promotion. It is never dropped, even when the
   // worldwide fallback below is skipped or cannot read the template.
-  const launchMarket = detectLaunchMarketFromAlert(input.source, input.sender);
+  const launchMarket = detectLaunchMarketFromAlert(source, input.sender);
   const awaitingRate = launchMarket
-    ? withMarketPackForParsing(launchMarket, () => parseForeignAwaitingRate(input.source, undefined, {
+    ? withMarketPackForParsing(launchMarket, () => parseForeignAwaitingRate(source, undefined, {
         sender: input.sender, observedAt: input.observedAt,
       }))
     : null;
@@ -966,22 +1139,36 @@ export function inspectSourceFreeRefusedAlert(input: {
     if (candidate) return { kind: 'review', candidate: { ...candidate, channel: input.channel } };
   }
 
-  // A UAE/Saudi credit the sender-trust rule held back (blank, phone, e-mail
-  // or generic sender; no own account or card tail; no scam wording) waits in
-  // Review with its amount filled in. It is never dropped: a genuine incoming
+  // A UAE/Saudi credit held for a phone, e-mail or generic sender, or a blank
+  // sender without an own tail, waits in Review with its amount filled in.
+  // Scam wording is still refused. It is never dropped: a genuine incoming
   // transfer read from iPhone History has no sender at all.
   if (launchMarket && isUnaccountableLaunchSender(input.sender)) {
-    const credit = withMarketPackForParsing(launchMarket, () => parseSms(input.source, undefined, {
+    const credit = withMarketPackForParsing(launchMarket, () => parseSms(source, undefined, {
       sender: input.sender, observedAt: input.observedAt,
     }));
-    if (credit && isHeldLaunchCredit(input.source, input.sender, credit)) {
+    if (credit && isHeldLaunchMovement(source, input.sender, credit)) {
       const { raw: _raw, ...facts } = credit;
       const candidate = parsedFinancialCandidateReview(facts, input.observedAt);
       if (candidate) return { kind: 'review', candidate: { ...candidate, channel: input.channel } };
     }
   }
 
-  const inspection = input.existingInspection ?? input.session.inspect(input.source, input.sender);
+  // Prefer typed settlement Review over a generic purchase/income draft. No
+  // amount, direction or card identity is invented; missing fields stay open.
+  if (isSafeCardRepaymentReviewSource(source) ||
+    (isCompletedCardBalanceReceipt(source) && !isNotAutoPostableMoney(source))) {
+    const event = inspectGenericBankEventForReview(source, input.sender);
+    const review = event?.family === 'card-payment' && (event.status === 'posted' || event.status === 'unknown') ? prepareUniversalReviewAlert({
+      id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001',
+      observedAt: input.observedAt, channel: input.channel, event,
+    }) : null;
+    if (review) {
+      const { id: _id, sourceKey: _sourceKey, ...candidate } = review;
+      return { kind: 'review', candidate };
+    }
+  }
+  const inspection = input.existingInspection ?? input.session.inspect(source, input.sender);
   const prepared = inspection
     ? prepareReviewAlert({
         id: 'capture_probe_id_0001',
@@ -994,7 +1181,7 @@ export function inspectSourceFreeRefusedAlert(input: {
   // A globally routed or ambiguous result has already been judged by the
   // global inspector. The launch fallback is only for alerts with no route.
   const launchReview = inspection === null
-    ? inspectUnparsedLaunchAlert(input.source, input.sender)
+    ? inspectUnparsedLaunchAlert(source, input.sender)
     : null;
   const reviewPrepared = prepared ?? (launchReview?.outcome === 'review'
     ? prepareLaunchReviewAlert({
@@ -1013,11 +1200,11 @@ export function inspectSourceFreeRefusedAlert(input: {
     // Leave the encrypted row unresolved for a future parser instead.
     if (input.skipUniversalFallback) return { kind: 'ignored', reason: 'unrecognized' };
     // A Gulf-neighbour route reads its own currency spellings for the amount.
-    const event = inspectGenericBankEventForReview(input.source, input.sender,
+    const event = inspectGenericBankEventForReview(source, input.sender,
       inspection?.route.decision === 'single' ? inspection.route.market : null);
     // The only place the text and the generic reading meet: keep a value-free
     // shape (never the text) so confirming the reading unchanged can share it.
-    const share = event ? buildCandidateShareShape(input.source, input.sender, event) : null;
+    const share = event ? buildCandidateShareShape(source, input.sender, event) : null;
     const universal = event ? prepareUniversalReviewAlert({
       id: 'capture_probe_id_0001',
       sourceKey: 'capture_probe_key_001',
@@ -1037,6 +1224,37 @@ export function inspectSourceFreeRefusedAlert(input: {
     ...candidate
   } = reviewPrepared;
   return { kind: 'review', candidate };
+}
+
+/** Last-line authority guard also covers registered templates and enrichment. */
+function guardIncomingReview(source: string, decision: SourceFreeRefusedAlertDecision, hold: boolean): SourceFreeRefusedAlertDecision {
+  if (decision.kind !== 'review' || !hold) return decision;
+  const candidate = decision.candidate;
+  if (candidate.kind === 'universal') {
+    if (candidate.event.direction !== 'credit' && !(candidate.event.direction === 'unknown' && mentionsCredit(source))) return decision;
+    return { kind: 'review', candidate: { ...candidate, event: informationalCreditReview(source, candidate.event) } };
+  }
+  if (candidate.direction !== 'credit') return decision;
+  const amount = { value: candidate.amount, evidence: 'explicit' as const, spans: [], alternatives: [], issues: [] };
+  const event: UniversalBankEvent = { version: 1, decision: 'review', family: candidate.family,
+    status: 'informational', direction: 'credit', amount,
+    statementTotal: missingUniversalField(), minimumDue: missingUniversalField(), balance: missingUniversalField(),
+    creditLimit: missingUniversalField(), merchant: missingUniversalField(), transactionDate: missingUniversalField(),
+    dueDate: missingUniversalField(), statementDate: missingUniversalField(), instrument: candidate.instrument
+      ? { value: candidate.instrument, evidence: 'explicit', spans: [], alternatives: [], issues: [] } : missingUniversalField(),
+    observations: [{ role: 'transaction', field: amount }], issues: ['unsettled-credit-not-posting'] };
+  const prepared = prepareUniversalReviewAlert({ id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001',
+    observedAt: candidate.observedAt, channel: candidate.channel, event });
+  if (!prepared) return { kind: 'ignored', reason: 'unrecognized' };
+  const { id: _id, sourceKey: _sourceKey, ...free } = prepared;
+  return { kind: 'review', candidate: free };
+}
+
+export function inspectSourceFreeRefusedAlert(
+  input: Parameters<typeof inspectSourceFreeRefusedAlertCore>[0],
+): SourceFreeRefusedAlertDecision {
+  const hold = hasUnsettledCreditToken(input.source) || hasOnlyUnsettledCredit(input.source);
+  return guardIncomingReview(input.source, inspectSourceFreeRefusedAlertCore(input), hold);
 }
 
 /** Attach an opaque identity only after review admission has removed source. */
@@ -1059,6 +1277,124 @@ export function identifySourceFreeReviewAlert(
 export const shouldReviewParsedIncome = (parsedAlert: ParsedSms): boolean =>
   parsedAlert.type === 'income' && !parsedAlert.transferHint &&
   parsedAlert.categoryGuess === 'other' && !parsedAlert.categoryDeliberate;
+
+type AndroidRepayment = {
+  row: ParsedSms & { repaymentFundingId?: string; repaymentFundingTs?: number };
+  review: boolean;
+  cardId?: string;
+};
+type SavedRepayment = Pick<Transaction, 'source' | 'accountId' | 'cardPaymentSide' | 'captureInstrument' |
+  'cashOutAccountId' | 'amountFils' | 'date' | 'ts' | 'smsKey' | 'userEdited' | 'captureSource'>;
+const REPAYMENT_MIDNIGHT_WINDOW_MS = 2 * 60 * 60_000;
+
+/**
+ * A bank app can re-post with a new clock after Android's native suppression
+ * period. Hold uncertain copies beyond the planner's pairing windows, even
+ * when the alert arrived shortly before midnight and the copy after it.
+ */
+function androidRepaymentReplay(history: readonly SavedRepayment[], scanned: readonly ScannedSms[]) {
+  let saved: SavedRepayment[] | undefined;
+  let provisional: SavedRepayment[] | undefined;
+  let providerKeys: Set<string> | undefined;
+  let read = 0;
+  const earlier: ScannedSms[] = [];
+  return (payment: AndroidRepayment, at: number, channel: CaptureChannel, sourceEventId?: string) => {
+    const { row, cardId } = payment;
+    const day = row.date ?? toISODate(new Date(at));
+    const recent = (date?: string | null, ts?: number) => date === day ||
+      (!!date && ts !== undefined && Math.abs(at - ts) <= REPAYMENT_MIDNIGHT_WINDOW_MS && sameOrAdjacentDate(date, day));
+    const outsideWindow = (side?: Transaction['cardPaymentSide'], ts?: number) =>
+      ts === undefined || Math.abs(at - ts) > (side === row.cardPaymentSide ? SAME_EVENT_MS : CARD_PAYMENT_PAIR_MS);
+    saved ??= history.filter(item => item.source === 'sms' && item.cardPaymentSide);
+    let candidates = saved;
+    if (channel !== 'push') {
+      // Android notifications have a provisional s{time}-{amount} key.
+      // Two different retained SMS identities are independent occurrences.
+      provisional ??= saved.filter(item => !item.captureSource && /^s\d+-\d+$/.test(item.smsKey ?? ''));
+      if (!provisional.length) return false;
+      if (sourceEventId) {
+        providerKeys ??= new Set(saved.flatMap(item => item.smsKey?.startsWith('h') ? [item.smsKey] : []));
+        if (providerKeys.has(canonicalCaptureSourceKey(`h${sourceEventId}`, at))) return false;
+      }
+      candidates = provisional;
+    }
+    for (const prior of candidates) {
+      if (prior.accountId !== cardId && !(prior.userEdited &&
+          prior.captureInstrument?.last4 === row.card?.last4)) continue;
+      // The original Android capture key survives an amount or date edit.
+      const original = prior.userEdited ? /^s(\d{10,13})-(\d+)$/.exec(prior.smsKey ?? '') : null;
+      if (prior.amountFils !== row.amountFils && Number(original?.[2]) !== row.amountFils) continue;
+      if (!recent(prior.date, prior.ts) &&
+          (!original || !recent(toISODate(new Date(Number(original[1]))), Number(original[1])))) continue;
+      if (prior.userEdited) return true;
+      if (prior.cashOutAccountId && row.repaymentFundingId && prior.cashOutAccountId !== row.repaymentFundingId) continue;
+      if (outsideWindow(prior.cardPaymentSide, prior.ts)) return true;
+    }
+    if (channel !== 'push') return false;
+    // SMS is read first. Check both those rows and earlier notifications in
+    // the current page before any of them has a persistent transaction ID.
+    for (; read < scanned.length; read++) {
+      if (scanned[read].kind === 'cardPayment') earlier.push(scanned[read]);
+    }
+    return earlier.some(prior => prior.amountFils === row.amountFils && recent(prior.date, prior.smsTs) &&
+      prior.card?.last4 === row.card?.last4 &&
+      (!prior.bankHint || bankIdentityForName(prior.bankHint) === bankIdentityForName(row.bankHint)) &&
+      (!prior.repaymentFundingId || !row.repaymentFundingId || prior.repaymentFundingId === row.repaymentFundingId) &&
+      outsideWindow(prior.cardPaymentSide, prior.smsTs));
+  };
+}
+
+/**
+ * Keep the native package or SMS sender as independent evidence. A bank name
+ * in notification copy cannot promote a finance app, change banks, or turn
+ * the bank funding a payment into the issuer of the receiving card.
+ */
+function androidRepayment(
+  parsed: ParsedSms | null, text: string, sender: string, at: number,
+  accounts: readonly Account[] | undefined, push?: { title: string; trusted: boolean },
+): AndroidRepayment | null {
+  const bankTransfer = parsed?.kind === 'transaction' && parsed.transferHint && parsed.type === 'expense' &&
+    (parsed.merchant === 'Card payment' || parsed.cardPaymentSide === 'debit');
+  if (!parsed || (!bankTransfer && parsed.kind !== 'cardPayment')) return null;
+  // A provider-backed receipt is resolved here only for checking a prior
+  // notification. Preserve ordinary SMS admission and its provider identity.
+  if (!push && (!accounts || parsed.bestEffort || (!bankTransfer && !parsed.cardPaymentSide))) return null;
+  const row: ParsedSms = bankTransfer ? { ...parsed, kind: 'cardPayment', cardPaymentSide: 'debit' } : parsed;
+  const hold = !push && row.cardPaymentSide === 'receipt' ? null : { row, review: true };
+  if (push && (!push.trusted || !accounts || parsed.bestEffort)) return hold;
+  const title = push?.title.trim() ?? '';
+  const plainTitle = /^(?:bank alert|payment received|(?:credit )?card (?:payment|repayment)|debit alert)$/i;
+  // Preserve every word of the alert unless the title is precisely a known
+  // label. In particular, never strip a pending/failed status or second sum.
+  const source = title && !plainTitle.test(title) ? `${title}\n${text}` : text;
+  const evidence = iosRepaymentEvidence(source, parsed, at) ??
+    iosRepaymentEvidence(`${sender}: ${source}`, parsed, at);
+  if (!evidence) {
+    // A confirmed SMS payment instruction may omit the funding account. It
+    // can keep its established card-only path, without gaining a bank link.
+    return push || bankTransfer || /\b(?:debited|deducted) from\b/i.test(text) ? hold : null;
+  }
+  if ((/^payment received$/i.test(title) && evidence.side !== 'receipt') ||
+      (/^debit alert$/i.test(title) && evidence.side !== 'debit')) return hold;
+  const reportingBank = evidence.side === 'debit' ? evidence.fundingBank : evidence.issuer;
+  const known = MARKETS.find(market => market.currency.code === parsed.currency)?.banks
+    .find(bank => bank.name === reportingBank);
+  if (!known || !(known.name.toLowerCase() === sender.toLowerCase() ||
+      new RegExp(`^(?:${known.re.source})$`, 'i').test(sender))) return hold;
+  const endpoints = resolveRepaymentAccounts(evidence, accounts ?? []);
+  if (!endpoints?.card.bankName) return hold;
+  if (evidence.side === 'receipt') {
+    return { row: push ? { ...row, bankHint: endpoints.card.bankName } : row, review: false, cardId: endpoints.card.id };
+  }
+  if (!endpoints.bank) return hold;
+  return { review: false, cardId: endpoints.card.id, row: {
+    ...row, bankHint: endpoints.card.bankName, repaymentFundingId: endpoints.bank.id,
+    ...(evidence.eventTs === undefined ? {} : { repaymentFundingTs: evidence.eventTs }),
+    merchant: `Card •${evidence.cardLast4} payment`,
+    // This balance belongs to the bank, never to the card.
+    snapshotKind: null, snapshotFils: null,
+  } };
+}
 
 /**
  * Reads the inbox from `sinceMs` to now in pages (full history when sinceMs = 0)
@@ -1091,10 +1427,58 @@ export async function scanInbox(
     sourceEventId?: string;
   })[] = [];
   const reviewCandidates: ReviewEntry[] = [];
+  const replay = androidRepaymentReplay(options.repaymentHistory ?? [], parsed);
   const aiReviewSession = createAiAlertReviewSession(options.historyRepair ? { enabled: false } : {});
   const privateFormatSession = createPrivateAlertFormatSession({ ...options.privateFormatReview, historyRepair: options.historyRepair });
+  // Balance-chain template induction (template-induction.ts): every bank
+  // message this pass reads is noted in memory; at the end the pass replays
+  // them in time order and the balances may prove a format. It never posts
+  // here: an induced format auto-adds only through readLearnedPosting, and
+  // only messages received after it was made.
+  const inductionSession = createTemplateInductionSession({ enabled: !options.historyRepair,
+    currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), createKey: !options.headless });
+  const noteInduction = (body: string, sender: string, observedAt: number, booked: ParsedSms | null,
+    proven: ProvenNote | null = null) => {
+    if (options.historyRepair || !hasBankAlertMoneyHint(body)) return;
+    // A balance-proven or "Checking" row is not a rule's label: it never anchors induction.
+    // Nor is a row a shared-library pattern added: another phone's claim must not become this phone's evidence.
+    const ruled = booked && !proven?.posted && !libraryPatternIdOf(booked.learnedFormatId) ? booked : null;
+    const label = ruled?.kind === 'transaction' && Number.isSafeInteger(ruled.amountFils) && ruled.amountFils > 0
+      ? { amountMinor: String(ruled.amountFils), currency: ruled.currency, direction: ruled.type === 'income' ? 'credit' as const : 'debit' as const }
+      : null;
+    inductionSession.note({ source: body, sender: sender || null, observedAt, label, ...(proven?.note ?? {}) });
+  };
+  /**
+   * Settlement from structure, and add first, check after, for a message no
+   * rule and no learned format added (template-induction-runtime
+   * balanceProvenPosting). `strong`: an OS-verified bank-app package, or a
+   * sender ID only a registered business can use in this country. A message
+   * the person already answered in Review keeps that answer.
+   */
+  const readProvenPosting = async (body: string, ts: number, sender: string, channel: CaptureChannel,
+    inspection: UniversalAlertReview | null, strong: boolean, sourceEventId?: string): Promise<ProvenNote | null> => {
+    if (options.historyRepair || !hasBankAlertMoneyHint(body)) return null;
+    const proven = await balanceProvenPosting({ session: launchSession, induction: inductionSession, source: body, sender,
+      observedAt: ts, inspection, strong, ledgerCurrency: pinnedLedgerCurrencyCode() });
+    const note: Partial<InductionMessage> = {
+      ...(proven.reading ? { reading: proven.reading } : {}),
+      ...(strong ? { strong: true } : {}),
+      ...(proven.settleable ? {} : { settleable: false }),
+      ...(proven.declines ? { declines: proven.declines } : {}),
+    };
+    let posted = proven.parsed;
+    if (posted) {
+      const legacy = await identifyCapture(body, sender, ts, channel);
+      const identity = legacy ? await bindProviderReviewIdentity(legacy, sourceEventId) : null;
+      if (!identity || knownReviewSourceKeys.has(canonicalCaptureSourceKey(identity.sourceKey, ts)) ||
+        knownReviewSourceKeys.has(canonicalCaptureSourceKey(legacy!.sourceKey, ts))) posted = null;
+    }
+    return { posted, note: { ...note, ...(posted && proven.checking ? { checking: true } : {}) } };
+  };
   let deferredInboxReviews = false;
   const reviewSourceBindings: ReviewSourceBinding[] = [];
+  // Balance proofs and "Checking" outcomes this pass found for earlier rows.
+  const proofOutcomes: ProofOutcome[] = [];
   const requestedLegacySources = new Set((options.legacyReviewSourceKeys ?? [])
     .filter((value) => /^arc1_[0-9a-f]{64}$/.test(value)));
   const bindingPairs = new Set<string>();
@@ -1184,7 +1568,9 @@ export async function scanInbox(
     notificationId?: string,
     /** The parser read an obligation that this transport may only review. */
     preferParsedFallback = false,
+    acceptedExpense?: ParsedSms,
   ): Promise<SourceFreeRefusedAlertDecision> => {
+    const holdIncomingOriginal = hasUnsettledCreditToken(body) || hasOnlyUnsettledCredit(body);
     let decision = inspectSourceFreeRefusedAlert({
       source: body,
       sender,
@@ -1193,6 +1579,7 @@ export async function scanInbox(
       session: launchSession,
       existingInspection,
       skipUniversalFallback,
+      acceptedExpense,
     });
     if (preferParsedFallback && parsedFallback && decision.kind === 'review') {
       decision = { kind: 'review', candidate: parsedFallback };
@@ -1200,6 +1587,15 @@ export async function scanInbox(
     if (decision.kind === 'ignored' && decision.reason === 'unrecognized' && parsedFallback) {
       decision = { kind: 'review', candidate: parsedFallback };
     }
+    // "Never miss": a message no parser read (`aiEligible`) that the rules
+    // dropped, or left as a Review question without its amount, direction or
+    // status, may still be a Possible transaction. Decided before the AI and
+    // learned-format prefill below, which may then only fill it in.
+    const possibleEligible = aiEligible && !skipUniversalFallback && (!parsedFallback ||
+      ('kind' in parsedFallback && parsedFallback.kind === 'universal' && isIncompleteReviewEvent(parsedFallback.event))) &&
+      ((decision.kind === 'ignored' && decision.reason !== 'promotion') ||
+        (decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal' &&
+          isIncompleteReviewEvent(decision.candidate.event)));
     // Enrich unfamiliar generic Review while source is still available. The
     // shared session bounds actual inference to one attempt per whole scan.
     const eligibleUniversalFallback = parsedFallback && 'kind' in parsedFallback &&
@@ -1226,6 +1622,29 @@ export async function scanInbox(
         } else decision = { kind: 'review', candidate: aiCandidate };
       }
     }
+    let possibleSource: PossibleTransactionSource | null = null;
+    if (possibleEligible && !(decision.kind === 'review' && 'kind' in decision.candidate &&
+        decision.candidate.kind === 'universal' && !isIncompleteReviewEvent(decision.candidate.event) &&
+        !decision.candidate.event.issues.includes('ai-proposed') && !decision.candidate.event.issues.includes('learned-format'))) {
+      const country = getActiveCountry();
+      const proven = await inductionSession.read(body, sender || null);
+      const reading = admitPossibleTransaction(body, sender || null, { ledgerCurrency: pinnedLedgerCurrencyCode(), country,
+        channel, financeApp: pushSource?.sourceClass === 'trusted-bank' || pushSource?.sourceClass === 'play-finance',
+        balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
+      const prior = decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal'
+        ? decision.candidate.event : null;
+      let possible: SourceFreeReviewCandidate | null = null;
+      try { possible = reading ? universalEventReviewCandidate(possibleTransactionEvent(reading, prior), ts, channel) : null; }
+      catch { possible = null; }
+      if (possible) {
+        decision = { kind: 'review', candidate: possible };
+        possibleSource = { v: 1, text: body, sender: sender || null };
+      }
+    }
+    decision = guardIncomingReview(body, decision, holdIncomingOriginal);
+    // A held credit is information, never a question the person can add.
+    if (possibleSource && !(decision.kind === 'review' && 'kind' in decision.candidate &&
+      decision.candidate.kind === 'universal' && decision.candidate.event.status === 'unknown')) possibleSource = null;
     // Counted, not classified: a text already set aside that reads as an
     // offer (the same wording test the bank-app path uses to skip them) and
     // came from a business sender ID. Letters in the sender mark an
@@ -1267,6 +1686,8 @@ export async function scanInbox(
       // Discovery is now even when this full scan finds an old Message.
       // Keep event time and its stable identity; only review retention moves.
       expiresAt: Math.max(identified.expiresAt, reviewDiscoveredAt + REVIEW_ALERT_TTL_MS),
+      // Encrypted in the tray, on this device only; see UniversalReviewAlert.possible.
+      ...(universal && possibleSource ? { possible: possibleSource } : {}),
     };
     if (notificationId) notificationReviewSources.set(notificationId, sourceIdentity.sourceKey);
     if (knownReviewSourceKeys.has(canonicalCaptureSourceKey(sourceIdentity.sourceKey, ts))) {
@@ -1299,6 +1720,38 @@ export async function scanInbox(
       if (omitted.some(item => item.channel !== 'push')) deferredInboxReviews = true;
     }
     return decision;
+  };
+  /**
+   * "Teach once": a message no parser read that exactly matches a format the
+   * person taught in Review is added, marked "Auto-added — check". Validated
+   * (Teach screen) and community shapes, and every model reading, stay in
+   * Review; see privateAlertFormatPosting.
+   */
+  const readLearnedPosting = async (body: string, ts: number, sender: string, channel: CaptureChannel,
+    sourceEventId?: string): Promise<ParsedSms | null> => {
+    if (options.historyRepair) return null;
+    const country = getActiveCountry();
+    const formatContext = { country, dateOrder: dateOrderForCountry(country) ?? undefined,
+      routedMarket: detectLaunchMarketFromAlert(body, sender) ?? detectLaunchMarketFromSender(sender) };
+    const match = await privateFormatSession.read(body, sender, ts, formatContext);
+    if (!match?.autoAdd) return null;
+    const posting = privateAlertFormatPosting(body, sender, ts, match, { ...formatContext, overrides });
+    if (!posting) return null;
+    // Balances that contradict this template (it reads both ways, or this
+    // balance did not move) keep the message in Review, taught or induced.
+    if (await inductionSession.vetoes(body, sender || null, ts, match.induced, match.fields)) {
+      // A shared-library pattern this phone's own balances contradict is demoted here at once.
+      noteFormatLibraryContradiction(match.templateId);
+      return null;
+    }
+    // A message the person already answered in Review ("Not a transaction"),
+    // or one still waiting there, keeps that answer: it is never auto-added.
+    const legacy = await identifyCapture(body, sender, ts, channel);
+    if (!legacy) return null;
+    const identity = await bindProviderReviewIdentity(legacy, sourceEventId);
+    if (knownReviewSourceKeys.has(canonicalCaptureSourceKey(identity.sourceKey, ts)) ||
+      knownReviewSourceKeys.has(canonicalCaptureSourceKey(legacy.sourceKey, ts))) return null;
+    return posting;
   };
   /** Bodies already taken from the inbox, so the delivery buffer cannot re-add them. */
   const inboxBodies = new Set<string>();
@@ -1428,6 +1881,7 @@ export async function scanInbox(
       // the bank's own savings pot rather than a shop, and money moving to the
       // bank's own brand name is moving inside your own bank.
       const worldwide = inspectWorldwide(sms.body, sms.address);
+      let provenNote: ProvenNote | null = null;
       // Global SMS sender IDs stay review-first. Sender strings are useful
       // issuer evidence, but unlike an Android package identity they are not a
       // device-installed trust anchor. UAE/Saudi retain their mature automatic
@@ -1435,9 +1889,13 @@ export async function scanInbox(
       // Other senders stay review-first unless the one unproven-format policy
       // (best-effort-autopost.ts) proves a completed movement; such a row is
       // marked "Auto-added — check". It never runs for AE/SA senders/routes.
-      const p = launchSenderMarket
+      const reading = launchSenderMarket
         ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
         : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
+      const repayment = launchSenderMarket
+        ? androidRepayment(reading, sms.body, sms.address, sms.date, options.repaymentAccounts) : null;
+      const holdRepayment = repayment && (repayment.review || replay(repayment, sms.date, 'inbox', sourceEventId));
+      const p = repayment?.row ?? reading;
       // Local-AI shadow evaluation over SMS history: the deterministic
       // universal fact is built only for money-bearing bodies and its redacted
       // window is queued for later scoring, so the scan never waits on the
@@ -1447,12 +1905,16 @@ export async function scanInbox(
         const shadowInspection = inspectGenericBankEventForReview(sms.body, sms.address);
         if (shadowInspection) queueLocalSemanticParserShadow(sms.body, shadowInspection);
       }
-      const reviewDecision = p && shouldReviewParsedIncome(p)
+      const supplementary = p?.kind === 'transaction' && p.type === 'expense' && !!completedDebitBesideCredit(sms.body, { sender: sms.address });
+      const paymentReview = holdRepayment ? parsedFinancialCandidateReview(repayment.row, sms.date) : null;
+      const reviewDecision = p && (holdRepayment || shouldReviewParsedIncome(p) || supplementary)
         ? await inspectRefused(
             sms.body, sms.date, sms.address, 'inbox', worldwide, sourceEventId,
+            undefined, paymentReview ? { ...paymentReview, channel: 'inbox' } : undefined, false, false,
+            undefined, !!holdRepayment, supplementary ? p : undefined,
           )
         : null;
-      const reviewed = reviewDecision?.kind === 'review';
+      const reviewed = holdRepayment || (!supplementary && reviewDecision?.kind === 'review');
       if (p && !reviewed) {
         // A parser improvement can turn an old review into a normal parsed
         // row. Attest its old identity before planning, but do no extra source
@@ -1473,19 +1935,29 @@ export async function scanInbox(
           sourceEventId,
         });
       } else if (!p) {
-        await inspectRefused(
-          sms.body,
-          sms.date,
-          sms.address,
-          'inbox',
-          worldwide,
-          sourceEventId,
-          undefined,
-          undefined,
-          false,
-          true,
-        );
+        const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'inbox', sourceEventId);
+        provenNote = learned ? null : await readProvenPosting(sms.body, sms.date, sms.address, 'inbox', worldwide,
+          isUnforgeableSmsSender(sms.address, getActiveCountry()), sourceEventId);
+        const posting = learned ?? provenNote?.posted ?? null;
+        if (posting) {
+          parsed.push({ ...posting, date: posting.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
+            sender: sms.address, channel: 'inbox', sourceEventId });
+        } else {
+          await inspectRefused(
+            sms.body,
+            sms.date,
+            sms.address,
+            'inbox',
+            worldwide,
+            sourceEventId,
+            undefined,
+            undefined,
+            false,
+            true,
+          );
+        }
       }
+      noteInduction(sms.body, sms.address, sms.date, p && !reviewed ? p : provenNote?.posted ?? null, provenNote);
       // The native inbox query is already asynchronous; the expensive part is
       // the regex grammar above after the 1,000 bodies cross the bridge. A
       // timer turn lets React Native present pending frames and input events.
@@ -1555,20 +2027,26 @@ export async function scanInbox(
         // body is the one thing both copies agree on exactly.
         if (!inboxBodies.has(bodyPrint(sms.body)) && !isUaeAdvertisingSender(sms.address)) {
           const worldwide = inspectWorldwide(sms.body, sms.address);
+          let provenNote: ProvenNote | null = null;
           const launchSenderMarket = detectLaunchMarketFromSender(sms.address);
-          const p = launchSenderMarket
+          const reading = launchSenderMarket
             ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
             : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
+          const repayment = launchSenderMarket
+            ? androidRepayment(reading, sms.body, sms.address, sms.date, options.repaymentAccounts) : null;
+          const p = repayment?.row ?? reading;
           // Retired delivery buffers carry no provider identity. Preserve an
           // unverified repayment's parsed facts in Review, as with bank pushes.
-          const heldPayment = p?.kind === 'cardPayment' && p.bestEffort ? p : null;
+          const heldPayment = p?.kind === 'cardPayment' && (p.bestEffort ||
+            (repayment && (repayment.review || replay(repayment, sms.date, 'delivery')))) ? p : null;
           const obligation = heldPayment ? parsedFinancialCandidateReview(heldPayment, sms.date) : null;
           const deliveryFallback = obligation ? { ...obligation, channel: 'delivery' as const } : null;
-          const reviewDecision = p && (heldPayment || shouldReviewParsedIncome(p))
+          const supplementary = p?.kind === 'transaction' && p.type === 'expense' && !!completedDebitBesideCredit(sms.body, { sender: sms.address });
+          const reviewDecision = p && (heldPayment || shouldReviewParsedIncome(p) || supplementary)
             ? await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide,
-                undefined, undefined, deliveryFallback, false, false, undefined, !!heldPayment)
+                undefined, undefined, deliveryFallback, false, false, undefined, !!heldPayment, supplementary ? p : undefined)
             : null;
-          const reviewed = reviewDecision?.kind === 'review';
+          const reviewed = !supplementary && reviewDecision?.kind === 'review';
           if (p && !reviewed && !heldPayment) {
             parsed.push({
               ...p,
@@ -1578,8 +2056,18 @@ export async function scanInbox(
               channel: 'delivery',
             });
           } else if (!p) {
-            await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide, undefined, undefined, undefined, false, true);
+            const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'delivery');
+            provenNote = learned ? null : await readProvenPosting(sms.body, sms.date, sms.address, 'delivery', worldwide,
+              isUnforgeableSmsSender(sms.address, getActiveCountry()));
+            const posting = learned ?? provenNote?.posted ?? null;
+            if (posting) {
+              parsed.push({ ...posting, date: posting.date ?? toISODate(new Date(sms.date)), smsTs: sms.date,
+                sender: sms.address, channel: 'delivery' });
+            } else {
+              await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide, undefined, undefined, undefined, false, true);
+            }
           }
+          noteInduction(sms.body, sms.address, sms.date, p && !reviewed && !heldPayment ? p : provenNote?.posted ?? null, provenNote);
         }
         if (parseYieldDue(deliveryYield, i + 1 < received.length)) {
           await yieldToUi();
@@ -1815,14 +2303,17 @@ export async function scanInbox(
         // A bank-app notification has no exact Message/provider identity.
         // Unverified settlements stay typed Review; its weak observation
         // cannot safely support payment Undo or settlement replay matching.
-        const heldPayment = launchParsed?.kind === 'cardPayment' && launchParsed.bestEffort
-          ? launchParsed : null;
+        const repayment = androidRepayment(launchParsed, n.text, sender, n.ts, options.repaymentAccounts,
+          { title: n.title, trusted: knownLaunchBank && nativeSourceClass === 'trusted-bank' });
+        const heldPayment = repayment && (repayment.review || (requiredCurrency && requiredCurrency !== repayment.row.currency) ||
+          replay(repayment, n.ts, 'push'))
+          ? repayment.row : null;
         // A certified template is a PROVEN format: the universal reading of
         // the same alert is not "best effort" and must not carry the marker.
         const launchCandidate = launchParsed?.bestEffort && certification?.decision === 'automatic' &&
           !gulfNeighbourOwned
           ? (({ bestEffort: _marker, ...proven }) => proven)(launchParsed)
-          : launchParsed;
+          : repayment?.row ?? launchParsed;
         const parsedCandidate = heldPayment ? null : launchCandidate ?? universalParsed;
         // Parser success is not admission to the ledger. A trusted bank-app
         // package may auto-post globally, but only in the ledger's established
@@ -1840,15 +2331,18 @@ export async function scanInbox(
           ? universalEventReviewCandidate(universalEvent, n.ts)
           : null;
         const reviewFallback = parsedCandidateFallback ?? universalCandidateFallback;
-        let refusal: SourceFreeRefusedAlertDecision | null = p && (shouldReviewParsedIncome(p) || !autoAuthorized)
+        const supplementary = p?.kind === 'transaction' && p.type === 'expense' && autoAuthorized && !!completedDebitBesideCredit(source, { sender });
+        let refusal: SourceFreeRefusedAlertDecision | null = p && (shouldReviewParsedIncome(p) || !autoAuthorized || supplementary)
           ? await inspectRefused(
               source, n.ts, sender, 'push', worldwide, undefined, pushSource,
               reviewFallback, skipKnownLaunchUniversal,
-              false, n.id,
+              false, n.id, false, supplementary ? p : undefined,
             )
           : null;
-        const reviewed = refusal?.kind === 'review';
+        const reviewed = !supplementary && refusal?.kind === 'review';
         let handled = false;
+        let learnedPush: ParsedSms | null = null;
+        let provenNote: ProvenNote | null = null;
         if (p && autoAuthorized && !reviewed) {
           parsed.push({
             ...p,
@@ -1857,6 +2351,18 @@ export async function scanInbox(
             sender,
             channel: 'push',
           });
+          if (notificationImportStats) notificationImportStats.autoParsed += 1;
+          handled = true;
+        } else if (!p && !heldPayment && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
+          parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
+          if (notificationImportStats) notificationImportStats.autoParsed += 1;
+          handled = true;
+        } else if (!p && !heldPayment && autoAuthorized && sender && !gulfNeighbourOwned &&
+          // The OS names a verified bank app's package: the source cannot be forged.
+          // A finance app counts only when its verified identity is a known institution.
+          (provenNote = await readProvenPosting(source, n.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized))?.posted) {
+          const posted = provenNote.posted!;
+          parsed.push({ ...posted, date: posted.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
         } else if (!p) {
@@ -1900,6 +2406,7 @@ export async function scanInbox(
         // vanish and leaving diagnostics at queued=0. Keep unrecognized rows in
         // the encrypted queue so parser fixes/diagnostics can retry them.
         if (handled) notificationIds.add(n.id);
+        noteInduction(source, sender, n.ts, p && autoAuthorized && !reviewed ? p : provenNote?.posted ?? null, provenNote);
         if (parseYieldDue(notificationYield, i + 1 < captured.length)) {
           await yieldToUi();
           resetParseYieldState(notificationYield);
@@ -1926,6 +2433,20 @@ export async function scanInbox(
     notificationImportStats.acknowledgementPlanned = notificationIds.size;
     latestAndroidNotificationImportDiagnostics = { ...notificationImportStats };
   }
+  // Advisory: a failed or retired pass only skips learning; capture is unchanged.
+  try {
+    const { resolved, contradicted } = await inductionSession.finish();
+    // A "Checking" row of this very pass is still in `parsed`: settle it here.
+    // The rest is the planner's, against the ledger.
+    // Rows little-proven library patterns added as "Checking", settled by this phone's own evidence.
+    for (const outcome of [...proofOutcomesOf(resolved, contradicted), ...takeFormatLibraryOutcomes()]) {
+      const index = parsed.findIndex((row) => row.smsTs === outcome.smsTs && row.kind === 'transaction' &&
+        String(row.amountFils) === outcome.amountMinor && row.currency === outcome.currency && isCheckingMarker(row.bestEffort));
+      if (index < 0) { proofOutcomes.push(outcome); continue; }
+      if (outcome.outcome === 'contradict') parsed.splice(index, 1);
+      else { const { bestEffort: _confirmed, ...row } = parsed[index]; parsed[index] = row; }
+    }
+  } catch { /* evidence is advisory */ }
   captureTrace('inbox:done', scannedCount, tracing ? Date.now() - traceStarted : 0, pagesRead);
   return {
     parsed,
@@ -1934,6 +2455,7 @@ export async function scanInbox(
     skippedKnownInboxReviewSourceKeys: [...skippedKnownInboxReviewSourceKeys],
     reviewSourceBindings,
     declined,
+    proofOutcomes,
     newestTs,
     inboxScannedCount,
     inboxHistoryComplete,

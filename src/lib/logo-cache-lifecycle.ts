@@ -1,11 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 
 // These namespaces include old cache versions, even if a resolver has not
 // loaded this session. Do not clear unrelated AsyncStorage keys or image caches.
 const CACHE_PREFIXES = ['wafra:merchant-logo:', 'wafra:bank-logo:'];
 const resetters = new Set<() => void>();
 let generation = 0;
+let lookupsAllowed = false;
+
+/** Off until the store has hydrated, and whenever local-only (private) mode is on. */
+export function setLogoLookupsAllowed(allowed: boolean): void {
+  if (lookupsAllowed === allowed) return;
+  lookupsAllowed = allowed;
+  generation += 1;
+  for (const reset of resetters) reset();
+}
 let erasesInProgress = 0;
 let mutationQueue: Promise<unknown> = Promise.resolve();
 
@@ -20,24 +28,28 @@ export function registerLogoCacheReset(reset: () => void): void {
   resetters.add(reset);
 }
 
-/** Android financial records may originate in SMS. Skip cache, search and CDN resolution entirely. */
+/** Both platforms skip cache, search and CDN resolution while lookups are not allowed. */
 export function logoCacheGeneration(): number | null {
-  return Platform.OS === 'android' || erasesInProgress > 0 ? null : generation;
+  return !lookupsAllowed || erasesInProgress > 0 ? null : generation;
 }
 
 export function isLogoCacheGenerationCurrent(started: number): boolean {
-  return erasesInProgress === 0 && started === generation;
+  return lookupsAllowed && erasesInProgress === 0 && started === generation;
+}
+
+async function removeOwnedKeys(): Promise<void> {
+  const keys = await AsyncStorage.getAllKeys();
+  const owned = keys.filter(key => CACHE_PREFIXES.some(prefix => key.startsWith(prefix)));
+  if (owned.length > 0) await AsyncStorage.multiRemove(owned);
 }
 
 /**
- * Queue persistent mutations so erase also waits for writes already handed to
- * AsyncStorage. Checking an epoch before setItem alone cannot stop such writes
- * from landing after multiRemove has finished.
+ * Brandfetch's terms forbid storing Brand Search results, and 1.0.2 keeps them
+ * in memory only. Builds before 1.0 persisted them under these prefixes; the
+ * store calls this once per launch after hydration to delete any left behind.
  */
-export async function mutateLogoCache(started: number, task: () => Promise<void>): Promise<void> {
-  await serialiseMutation(async () => {
-    if (isLogoCacheGenerationCurrent(started)) await task();
-  });
+export async function removeStoredLogoSearchResults(): Promise<void> {
+  await serialiseMutation(removeOwnedKeys).catch(() => undefined);
 }
 
 /**
@@ -51,11 +63,7 @@ export async function withLogoCacheErase<T>(eraseLedger: () => Promise<T>): Prom
   erasesInProgress += 1;
   for (const reset of resetters) reset();
   try {
-    await serialiseMutation(async () => {
-      const keys = await AsyncStorage.getAllKeys();
-      const owned = keys.filter(key => CACHE_PREFIXES.some(prefix => key.startsWith(prefix)));
-      if (owned.length > 0) await AsyncStorage.multiRemove(owned);
-    });
+    await serialiseMutation(removeOwnedKeys);
     return await eraseLedger();
   } finally {
     erasesInProgress -= 1;

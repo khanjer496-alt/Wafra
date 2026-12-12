@@ -196,10 +196,9 @@ const quoted = (s) => [...s.matchAll(/'([^']+)'/g)].map((m) => m[1]);
       smsOnCreate.includes('legacyDeliveryBufferCleanupPending = try') &&
       smsOnCreate.includes('staleCorpusCleanupPending = try') &&
       smsOnCreate.includes('return@OnCreate') &&
-      /AsyncFunction\("getReceived"\)[\s\S]*?if \(!clearLegacyDeliveryBuffer\(context\)\) \{\s*throw/.test(nativeModule) &&
-      code(read('src/lib/android-tester-diagnostics.ts')).includes('getStartupCleanupDiagnostics?.()'));
+      /AsyncFunction\("getReceived"\)[\s\S]*?if \(!clearLegacyDeliveryBuffer\(context\)\) \{\s*throw/.test(nativeModule));
   ok('history and optional live SMS have separate permission requests',
-    /requestSmsPermission\(\)[\s\S]*PermissionsAndroid\.request\(PermissionsAndroid\.PERMISSIONS\.READ_SMS\)/
+    /requestSmsPermission\([\s\S]*PermissionsAndroid\.request\(PermissionsAndroid\.PERMISSIONS\.READ_SMS\)/
       .test(scanner) &&
       /requestSmsDeliveryPermission\([\s\S]*PermissionsAndroid\.PERMISSIONS\.RECEIVE_SMS/
         .test(scanner) &&
@@ -446,7 +445,7 @@ function ktSources(dir) {
       /localizedPrice/.test(read('src/lib/purchases.ts')) &&
       !/localizedPrice\s*\?\?\s*['"`]/.test(read('src/lib/purchases.ts')));
   ok('an unconfigured Superwall build explains itself instead of disabling both actions',
-    /const checkoutReady = billing\.available && billing\.configured/.test(pro) &&
+    /const checkoutReady = sellable && billing\.available && billing\.configured/.test(pro) &&
       !/disabled=\{billingAction !== null \|\| !checkoutReady\}/.test(pro));
   ok('the purchase contract keeps store subscription management reachable',
     /manageSubscription/.test(pro) && /subscriptionManagementUrl/.test(pro));
@@ -576,15 +575,20 @@ function ktSources(dir) {
       /'stay-ahead'/.test(provider) && /'build-buffer'/.test(provider) &&
       /stage: 'remote-handoff'/.test(provider) && /await ensureDurable\(\)/.test(provider));
   ok('the local first name is never sent to Superwall',
-    !/userName/.test(provider) && /user's name/.test(provider));
+    !/userName|setUserAttributes/.test(provider) &&
+      /eventTrackingBehavior: 'none'/.test(provider) &&
+      // The ONE allowed placement param is the app language ("en" | "ar").
+      (provider.match(/params:/g) ?? []).length === 2 &&
+      (provider.match(/params: \{ language: placementLanguage \}/g) ?? []).length === 2 &&
+      /const placementLanguage: 'en' \| 'ar' = state\.language === 'ar' \? 'ar' : 'en';/.test(provider));
   ok('unknown storefront state preserves the cached Pro flag',
     /status\.status === 'UNKNOWN'\) return null/.test(sdk) &&
       /if \(!snapshot\) return/.test(provider));
   ok('resolved entitlements are re-checked and mirrored on launch/foreground',
     /entitlementSnapshot\(\s*subscriptionStatus,\s*customerInfo,/.test(provider) &&
       /AppState\.addEventListener\('change'/.test(provider) &&
-      /await getUserAttributes\(\)/.test(provider) &&
-      /setPro\(snapshot\.active\)/.test(provider));
+      /await getCustomerInfo\(\)/.test(provider) &&
+      /setPro\(stamped\.active\)/.test(provider));
   ok('foreground refresh never synthesizes inactive from an empty entitlement fetch',
     !/const resolved: SubscriptionStatus = entitlements\.active/.test(
       provider.match(/const refresh = useCallback[\s\S]*?\n  \}, \[[^\]]*\]\);/)?.[0] ?? '',
@@ -631,26 +635,65 @@ function ktSources(dir) {
   ok('native SQLite is built with SQLCipher', sqlite?.[1]?.useSQLCipher === true);
   ok('Android does not cloud-backup the encrypted database', config.android?.allowBackup === false);
 
+  const accessedApis = config.ios?.privacyManifests?.NSPrivacyAccessedAPITypes ?? [];
+  // App-private settings/files, App Group widget snapshots, and the parser
+  // deadline use first-party APIs; SDK manifests do not replace our declaration.
+  const expectedApiReasons = {
+    NSPrivacyAccessedAPICategoryUserDefaults: ['1C8F.1', 'CA92.1'],
+    NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+    NSPrivacyAccessedAPICategoryFileTimestamp: ['C617.1'],
+  };
+  ok('first-party required-reason APIs declare app settings, files, App Group and timer use',
+    accessedApis.length === Object.keys(expectedApiReasons).length &&
+      JSON.stringify(Object.fromEntries(accessedApis.map((entry) =>
+        [entry.NSPrivacyAccessedAPIType, [...entry.NSPrivacyAccessedAPITypeReasons].sort()])
+        .sort(([a], [b]) => a.localeCompare(b)))) ===
+      JSON.stringify(Object.fromEntries(Object.entries(expectedApiReasons)
+        .sort(([a], [b]) => a.localeCompare(b)))));
+
+  const widgetPrivacy = read('targets/widget/PrivacyInfo.xcprivacy');
+  ok('the widget executable has its own App Group defaults reason',
+    /<key>NSPrivacyAccessedAPIType<\/key>\s*<string>NSPrivacyAccessedAPICategoryUserDefaults<\/string>/.test(widgetPrivacy) &&
+      /<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>\s*<string>1C8F\.1<\/string>\s*<\/array>/.test(widgetPrivacy) &&
+      /<key>NSPrivacyTracking<\/key>\s*<false\s*\/>/.test(widgetPrivacy));
+
   const collectedData = config.ios?.privacyManifests?.NSPrivacyCollectedDataTypes ?? [];
   const collectedTypes = new Set(collectedData.map((entry) => entry.NSPrivacyCollectedDataType));
-  const expectedCollectedTypes = [
-    'NSPrivacyCollectedDataTypeOtherFinancialInfo',
-    'NSPrivacyCollectedDataTypePurchaseHistory',
-    'NSPrivacyCollectedDataTypeDeviceID',
-    'NSPrivacyCollectedDataTypeCustomerSupport',
-    'NSPrivacyCollectedDataTypeOtherUserContent',
-  ];
-  ok('the iOS config declares the data retained by Wafra services',
-    expectedCollectedTypes.every((type) => collectedTypes.has(type)) &&
+  // Matches docs/store-compliance/app-privacy-answers.md and the CEO's 13–14 Nov
+  // decisions. Emails or Text Messages is excluded only after legacy /v1/ingest
+  // is disabled: that server-side submission gate remains mandatory.
+  const AF = 'NSPrivacyCollectedDataTypePurposeAppFunctionality';
+  const AN = 'NSPrivacyCollectedDataTypePurposeAnalytics';
+  const expectedPurposes = {
+    NSPrivacyCollectedDataTypePurchaseHistory: [AF, AN].sort(),
+    NSPrivacyCollectedDataTypeDeviceID: [AF],
+    NSPrivacyCollectedDataTypeUserID: [AF],
+    NSPrivacyCollectedDataTypeCrashData: [AF],
+    NSPrivacyCollectedDataTypeOtherDiagnosticData: [AF, AN].sort(),
+    NSPrivacyCollectedDataTypeProductInteraction: [AF, AN].sort(),
+    NSPrivacyCollectedDataTypeCoarseLocation: [AF, AN].sort(),
+    NSPrivacyCollectedDataTypeOtherFinancialInfo: [AF],
+    NSPrivacyCollectedDataTypeCustomerSupport: [AF],
+    NSPrivacyCollectedDataTypeOtherUserContent: [AF],
+  };
+  const expectedCollectedTypes = Object.keys(expectedPurposes);
+  ok('the iOS config declares exactly the approved data types with no tracking',
+    collectedData.length === expectedCollectedTypes.length &&
+      !collectedTypes.has('NSPrivacyCollectedDataTypeEmailsOrTextMessages') &&
+      config.ios?.privacyManifests?.NSPrivacyTracking === false &&
+      expectedCollectedTypes.every((type) => collectedTypes.has(type)) &&
       collectedData.every((entry) =>
-        typeof entry.NSPrivacyCollectedDataTypeLinked === 'boolean' &&
-        entry.NSPrivacyCollectedDataTypeTracking === false &&
-        entry.NSPrivacyCollectedDataTypePurposes?.includes(
-          'NSPrivacyCollectedDataTypePurposeAppFunctionality',
-        )));
+        entry.NSPrivacyCollectedDataTypeTracking === false));
+  ok('pseudonymous data is linked, with only unlinked customer support excepted',
+    collectedData.every((entry) => entry.NSPrivacyCollectedDataTypeLinked ===
+      (entry.NSPrivacyCollectedDataType !== 'NSPrivacyCollectedDataTypeCustomerSupport')));
+  ok('each declared data type carries exactly its approved purposes',
+    JSON.stringify(Object.fromEntries(collectedData.map((entry) =>
+      [entry.NSPrivacyCollectedDataType, [...entry.NSPrivacyCollectedDataTypePurposes].sort()]).sort(([a], [b]) => a.localeCompare(b)))) ===
+    JSON.stringify(Object.fromEntries(Object.entries(expectedPurposes).sort(([a], [b]) => a.localeCompare(b)))));
   const purchaseHistory = collectedData.find((entry) =>
     entry.NSPrivacyCollectedDataType === 'NSPrivacyCollectedDataTypePurchaseHistory');
-  ok('RevenueCat purchase history declares both entitlement and dashboard use',
+  ok('Superwall purchase history declares both entitlement and analytics use',
     purchaseHistory?.NSPrivacyCollectedDataTypePurposes?.includes(
       'NSPrivacyCollectedDataTypePurposeAnalytics',
     ));
@@ -684,7 +727,8 @@ function ktSources(dir) {
 
   ok('Private Mode is persisted as part of app state', /privateMode: boolean/.test(types));
   ok('Private Mode strips retained and newly imported raw text',
-    /transactions: action\.enabled[\s\S]*raw: _discard/.test(store) &&
+    /transactions: action\.enabled\s*\? state\.transactions\.map\(withoutCaptureText\)/.test(store) &&
+      /function withoutCaptureText[\s\S]*?const \{ raw, \.\.\.clean \} = tx;[\s\S]*?return clean;/.test(read('src/lib/dedupe.ts')) &&
       /raw: state\.privateMode \? undefined : transaction\.raw/.test(ledgerImport) &&
       /materializeImportBatch\(input, base, makeId\)/.test(store));
   ok('capture opt-out is durable and stops every source before it can read messages',
@@ -801,7 +845,7 @@ function ktSources(dir) {
   const relay = read('src/lib/relay.ts');
   const hook = read('src/hooks/use-auto-import.ts');
   const capture = read('src/lib/capture.ts');
-  const home = read('src/screens/ledger-home-screen.tsx');
+  const home = read('src/screens/journal-home-screen.tsx');
 
   ok('a 401 from sync records the refusal rather than only throwing',
     /res\.status === 401/.test(relay) && /markRelayRevoked\(cfg\.syncToken\)/.test(relay));
@@ -931,11 +975,14 @@ function ktSources(dir) {
   ok('the installed Shortcut uses Message input and a separate no-input setup proof',
     /accepts only Messages/.test(shortcutSpec) &&
       /run with no input invokes the native setup-proof action/.test(shortcutSpec));
-  ok('iOS setup discloses the unfiltered trigger, queue retention and raw Message deletion',
-    /runs with an empty Sender for every new message/.test(copy) &&
+  ok('iOS setup explains the space trigger, personal texts, queue deletion and Review retention',
+    /default automation leaves Sender empty/.test(copy) &&
+      /passes new messages containing a space, including personal texts/.test(copy) &&
       !/Apple requires a bank sender you select|alerts only from bank senders you select/.test(copy) &&
       /protected queue on this iPhone/.test(copy) &&
-      /After a durable local result, Wafra deletes the raw Message/.test(copy) &&
+      /Once a result is saved, the queue deletes the original/.test(copy) &&
+      /Review can keep its text and sender for up to 30 days/.test(copy) &&
+      /Unprocessed messages expire after 30 days and are removed on the next capture or queue check/.test(copy) &&
       /uploads no Message data/.test(copy));
   ok('local setup has no relay proof, test-limit, or captured-merchant state',
     !/(?:captured \|\| captureOn|iosTestLimit|refresh-proof|relay)/.test(
@@ -968,8 +1015,10 @@ function ktSources(dir) {
       /iosLocalAutomationAdded:[\s\S]{0,80}ar: 'فعّلتها'/.test(copy) &&
       /جهات الاتصال فقط/.test(copy) &&
       /معرّفات رسائل البنوك ليست جهات اتصال/.test(copy) &&
-      /صف وفرة المحمي/.test(copy) &&
-      /يحذف وفرة الرسالة الخام/.test(copy));
+      /تحتوي على مسافة، بما فيها الرسائل الشخصية/.test(copy) &&
+      /قائمة محمية على هذا الآيفون/.test(copy) &&
+      /بعد حفظ نتيجة محلية بشكل دائم تُحذف الرسالة من القائمة/.test(copy) &&
+      /في المراجعة حتى ٣٠ يوماً/.test(copy));
   ok('the next production build rejects every exact retired Capture Shortcut snapshot',
     /03d2ab22a33f4fef9d503142575a70fb/.test(releaseCheck) &&
     /85bd1e080e5849b591049eccffb9a3a1/.test(releaseCheck) &&
@@ -989,6 +1038,9 @@ function ktSources(dir) {
     EXPO_PUBLIC_WAFRA_SMS_CORPUS_EXPORT: '0',
     WAFRA_SMS_CORPUS_EXPORT: '0',
     EXPO_PUBLIC_WAFRA_RELAY_URL: 'https://wafra-relay.khanjer496.workers.dev',
+    EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION: '1',
+    EXPO_PUBLIC_SUPERWALL_IOS_API_KEY: 'contract-test-ios-public-key',
+    EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY: 'contract-test-android-public-key',
   };
   const otaStatus = (captureUrl, historyUrl) => spawnSync(
     process.execPath,
@@ -1009,6 +1061,24 @@ function ktSources(dir) {
     otaStatus(captureUrl, historyUrl) === 0);
   ok('OTA accepts no History link: the app installs its bundled History Shortcut',
     otaStatus(captureUrl, undefined) === 0);
+  /* An update is bundled from the hosted environment, not from eas.json. One
+   * published without a billing key could not sell or restore Pro. */
+  const otaWithout = (name, value) => {
+    const env = { ...otaEnv, EXPO_PUBLIC_WAFRA_SHORTCUT_URL: captureUrl };
+    if (value === undefined) delete env[name]; else env[name] = value;
+    return spawnSync(process.execPath, ['scripts/check-update-config.mjs', '--environment', 'production'],
+      { cwd: ROOT, env, encoding: 'utf8' });
+  };
+  for (const name of ['EXPO_PUBLIC_SUPERWALL_IOS_API_KEY', 'EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY']) {
+    const missing = otaWithout(name, undefined);
+    ok(`OTA refuses a hosted environment with no ${name}`,
+      missing.status !== 0 && missing.stderr.includes(name) && /cannot sell or restore Wafra Pro/.test(missing.stderr));
+    ok(`OTA refuses a placeholder ${name}`, otaWithout(name, 'YOUR_SUPERWALL_KEY_HERE').status !== 0);
+    ok(`OTA refuses a blank ${name}`, otaWithout(name, '   ').status !== 0);
+  }
+  ok('OTA refuses a hosted environment that would drop the setup connection test',
+    otaWithout('EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION', undefined).status !== 0 &&
+      otaWithout('EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION', '0').status !== 0);
   ok('OTA rejects a History link into the private repository',
     otaStatus(
       captureUrl,
@@ -1111,7 +1181,7 @@ function ktSources(dir) {
   // The tabs shell keeps the mount + foreground watch regardless of which tab
   // Android restores after an update. Home separately owns the visible status
   // query, so a tab switch does not start another parser migration.
-  const home = read('src/screens/ledger-home-screen.tsx');
+  const home = read('src/screens/journal-home-screen.tsx');
   const tabsLayout = read('src/components/app-tabs-layout.tsx');
   ok('the tabs shell owns parser migrations independent of the active tab',
     /function CaptureOwner/.test(tabsLayout) &&
@@ -1253,7 +1323,7 @@ function ktSources(dir) {
   const capture = code(read('src/lib/capture.ts'));
   const types = read('src/lib/types.ts');
   const store = code(read('src/lib/store.tsx'));
-  const home = read('src/screens/ledger-home-screen.tsx');
+  const home = read('src/screens/journal-home-screen.tsx');
   const settingsSource = settingsSurface();
   const settings = code(settingsSource);
   const recovery = code(read('src/components/storage-recovery.tsx'));
@@ -1386,41 +1456,6 @@ function ktSources(dir) {
     /needs-automation/.test(home) && /waiting-for-alert/.test(home) &&
       /first-alert-captured/.test(home) && /queue-warning/.test(home) &&
       /migration-retry/.test(home) && !/pipe-ready|needs-test|revoked/.test(code(home)));
-  const queueWarningDetail = copy.match(
-    /captureIosQueueWarningDetail:\s*\{[\s\S]*?\n\s*\},\n\s*captureIosQueueCounts:/,
-  )?.[0] || '';
-  ok('Home queue warning distinguishes source-free warning counts from protected pending source records',
-    /status === 'queue-warning'[\s\S]*?t\('captureIosQueueWarningDetail'\)/.test(home) &&
-      /status shows only source-free counts/.test(queueWarningDetail) &&
-      /pending records may keep Message text and sender/.test(queueWarningDetail) &&
-      /protected and encrypted on this iPhone/.test(queueWarningDetail) &&
-      /expire after 30 days/.test(queueWarningDetail) &&
-      /removed the next time capture runs or Wafra checks the queue/.test(queueWarningDetail) &&
-      /نص الرسالة/.test(queueWarningDetail) && /اسم المرسل/.test(queueWarningDetail) &&
-      /(?:30|٣٠)[^\n]*يوماً/.test(queueWarningDetail));
-  const localPrivacyDetail = copy.match(
-    /captureIosLocalPrivacy:\s*\{[\s\S]*?\n\s*\},\n\s*captureIosQueueWarningDetail:/,
-  )?.[0] || '';
-  ok('Home waiting state qualifies local no-upload truth against the old uploading automation',
-    /active[\s\S]*?Platform\.OS === 'ios' \? t\('captureIosLocalPrivacy'\)/.test(home) &&
-      /new bank-message capture path/.test(localPrivacyDetail) &&
-      /does not upload/.test(localPrivacyDetail) &&
-      /old Wafra Capture automation may still upload/.test(localPrivacyDetail) &&
-      /until removed or retired/.test(localPrivacyDetail) &&
-      /مسار الالتقاط الجديد رسائل البنك/.test(localPrivacyDetail) &&
-      /Wafra Capture/.test(localPrivacyDetail) &&
-      /تستمر[^\n]*في الرفع/.test(localPrivacyDetail));
-  const migrationRetryDetail = copy.match(
-    /captureIosMigrationRetryDetail:\s*\{[\s\S]*?\n\s*\},\n\s*captureIosNeedsTest:/,
-  )?.[0] || '';
-  ok('Home migration warning distinguishes the local new path from the uploading old automation',
-    /status === 'migration-retry'[\s\S]*?t\('captureIosMigrationRetryDetail'\)/.test(home) &&
-      /new capture path stays local/.test(migrationRetryDetail) &&
-      /old Shortcut automation may keep uploading/.test(migrationRetryDetail) &&
-      /until cleanup succeeds or you remove it/.test(migrationRetryDetail) &&
-      /مسار الالتقاط الجديد/.test(migrationRetryDetail) &&
-      /أتمتة الاختصار القديمة/.test(migrationRetryDetail) &&
-      /تستمر في الرفع/.test(migrationRetryDetail));
   ok('Settings capture truth is the same closed local status and Private Mode is not off',
     /useAutoImport\(false, true\)/.test(settings) &&
       /captureState/.test(settings) &&
@@ -1449,7 +1484,10 @@ function ktSources(dir) {
     /privacyRetentionExact:\s*\{[\s\S]*?\n\s*\},\n\s*privacySecurityExact:/,
   )?.[0] || '';
   const privacySecurity = copy.match(
-    /privacySecurityExact:\s*\{[\s\S]*?\n\s*\},\n\s*country:/,
+    /privacySecurityExact:\s*\{[\s\S]*?\n\s*\},\n\s*privacySecurityExactIos:/,
+  )?.[0] || '';
+  const privacySecurityIos = copy.match(
+    /privacySecurityExactIos:\s*\{[\s\S]*?\n\s*\},\n\s*country:/,
   )?.[0] || '';
   ok('privacy copy separates source-free UI counts from encrypted pending Message records',
     /capture status and warning/.test(privacyRetention) &&
@@ -1468,6 +1506,14 @@ function ktSources(dir) {
       /remove it or Wafra confirms retirement/.test(privacySecurity) &&
       /أتمتة[^\n]*الاختصار[^\n]*القديمة/.test(privacySecurity) &&
       /رفع[^\n]*إلى أن/.test(privacySecurity));
+  ok('the iPhone privacy copy keeps the legacy Shortcut disclosure without naming Android',
+    /old Wafra Shortcut automation/.test(privacySecurityIos) &&
+      /continue uploading/.test(privacySecurityIos) &&
+      /remove it or Wafra confirms retirement/.test(privacySecurityIos) &&
+      /never uploads SMS content/.test(privacySecurityIos) &&
+      /أتمتة[^\n]*الاختصار[^\n]*القديمة/.test(privacySecurityIos) &&
+      /رفع[^\n]*إلى أن/.test(privacySecurityIos) &&
+      !/Android|Google|أندرويد/.test(privacySecurityIos));
 
   const accuracyScreen = read('src/app/accuracy.tsx');
   const settingsAccuracyRow = copy.match(
@@ -2066,9 +2112,14 @@ ok('the spoken label matches the visible repayment exception and direction',
       /missingPlans/.test(code(pro)) &&
       !/\.filter\(\(offer\): offer is ProPlanOffer => offer != null\)/.test(pro));
   ok('a cancelled purchase and a deferred one are not reported as failures',
-    /outcome === 'cancelled'\) return;/.test(code(pro)) &&
+    // A cancel is answered with one calm neutral line (no title, no alert box), never with the purchaseFailed notice.
+    /outcome === 'cancelled'\) \{\s*setNotice\(\{ title: '', body: t\('purchaseNotCompleted'\), tone: 'neutral' \}\);\s*return;\s*\}/.test(code(pro)) &&
+      !/outcome === 'cancelled'[^\n]*purchaseFailed/.test(code(pro)) &&
       /purchasePendingTitle/.test(pro) &&
       /result\.type === 'pending'\) return 'pending'/.test(code(provider)));
+  ok('the neutral cancel line is English and Arabic and promises nothing about charges',
+    /purchaseNotCompleted: \{\s*en: '[^']+',\s*ar: '[^']*[\u0600-\u06FF][^']*',/.test(strings) &&
+      !/purchaseNotCompleted: \{[^}]*(charged|refund|free of charge|خصم|مجان)/i.test(strings));
   ok('an unconfirmed entitlement never guarantees that the store charged nothing',
     !/Nothing has been charged/.test(strings) && !/لم يتم خصم أي مبلغ/.test(strings));
   ok('the paywall exposes one live announcement path instead of announcing twice',
@@ -2122,6 +2173,25 @@ ok('the spoken label matches the visible repayment exception and direction',
   ok('the declared background mode matches how the app actually wakes',
     modes.includes('remote-notification') && /registerTaskAsync/.test(src),
     'the relay wake is a remote-notification task; that is the mode it needs');
+
+  // `audio` is the mode iOS ties Picture in Picture to. It may be declared
+  // only for the setup guide that floats over Shortcuts, and that guide floats
+  // only in a binary that declares it (WafraLiveCaptureModule reads the
+  // declaration back natively). It is not declared today: the guide has not
+  // been seen floating on a device, and a mode for a feature a reviewer cannot
+  // reach is the 2.5.4 version of the rejection above. Declare it here, in
+  // infoPlist, where this test can see it; a plugin option would hide it.
+  const floatingGuide = fs.readFileSync(
+    path.join(__dirname, '../../src/components/ios-floating-guide-player.tsx'), 'utf8');
+  const captureBridge = fs.readFileSync(
+    path.join(__dirname, '../../modules/wafra-live-capture/ios/WafraLiveCaptureModule.swift'), 'utf8');
+  ok('`audio` is declared only for the floating setup guide, which reads the declaration back natively',
+    !modes.includes('audio') ||
+      (/allowsPictureInPicture/.test(floatingGuide) && /Constant\("floatingGuideSupported"\)/.test(captureBridge)));
+  ok('no plugin option adds a background mode this test cannot see',
+    !(app.expo?.plugins ?? []).some((entry) => Array.isArray(entry) && entry[0] === 'expo-video' &&
+      (entry[1]?.supportsPictureInPicture === true || entry[1]?.supportsBackgroundPlayback === true)),
+    'declare `audio` in ios.infoPlist.UIBackgroundModes instead');
 }
 
 /* ── the one line without which neither platform can be built ───────────────
@@ -2369,9 +2439,6 @@ ok('the spoken label matches the visible repayment exception and direction',
     // them with typed placeholders before anything is embedded; it is a
     // redactor, and its own contract below keeps it away from ledger writers.
     'local-semantic-model.ts',
-    // Type-only: the AI gate's country-scoped currency aliases share the
-    // draft's alias-map type. Neither module writes the ledger.
-    'ai-alert-cues.ts',
     // Per-user learned formats ground the confirmed amount on a draft money
     // token; they store slot types and anchors only, never message text.
     'learned-alert-formats.ts',
@@ -2438,18 +2505,28 @@ ok('the spoken label matches the visible repayment exception and direction',
     // Any ISO purchase currency is read at its own exponent; outside the
     // offline table it converts only with a dated rate or waits in Review.
     'sms-parser.ts',
-    // The AI-reading gate checks a grounded amount's exponent; the cue module
-    // types its country-scoped aliases; learned formats re-check exponents.
-    'ai-alert-extractor.ts',
-    'ai-alert-cues.ts',
+    // A refund headline's money subject recognizes ISO currency tokens.
+    'credit-settlement-guards.ts',
+    // Completion proof locates stated price/FX boundaries without choosing,
+    // converting or changing the selected amount or its currency.
+    'principal-posting-guards.ts',
+    // Learned formats re-check exponents.
     'learned-alert-formats.ts',
     // Gulf-neighbour posting checks the launch grammar's original amount is
     // at its own currency's exponent (KWD/BHD/OMR three, QAR two).
     'gulf-neighbour-alerts.ts',
     'private-alert-formats.ts',
+    // Balance-chain induction reads each figure at its currency's exponent
+    // to close b(n) = b(n-1) ± a(n) exactly; it never writes the ledger.
+    'template-induction.ts',
     // Shared shapes only check a downloaded currency code has a known exponent;
     // they carry no amount and never write the ledger.
     'shared-alert-formats.ts',
+    // Library patterns check a currency code has a known exponent and read the
+    // amount figure at it; matching only proposes, posting is privateAlertFormatPosting's.
+    'format-library.ts',
+    // Logo lookup strips "AED 55.00"-style amount text from a merchant name; it reads codes only, never money.
+    'merchant-logo-resolver.ts',
   ]);
   ok('ISO metadata is confined to currency routing, exact money and transfer evidence validation',
     metadataConsumers.length === extraMetadataConsumers.size && metadataConsumers.every((file) => extraMetadataConsumers.has(path.basename(file))),
@@ -2457,8 +2534,10 @@ ok('the spoken label matches the visible repayment exception and direction',
   // The universal extractor reads market packs to inspect alerts; template
   // certification reads them only to refuse a market-inconsistent currency;
   // the money extractor reads only a routed pack's own transaction labels.
+  // Best-effort posting reads a pack's unsettled wording and its pays-into-reader
+  // labels only to refuse or hold a row; posting stays the caller's.
   // None may write the ledger or reach the network.
-  const marketReviewModules = new Set(['universal-parser.ts', 'universal-template-certification.ts', 'universal-money.ts', 'launch-alert-parser.ts']);
+  const marketReviewModules = new Set(['universal-parser.ts', 'universal-template-certification.ts', 'universal-money.ts', 'launch-alert-parser.ts', 'best-effort-autopost.ts']);
   const directWriterOrTransport = /(?:fetch\s*\(|XMLHttpRequest|WebSocket|(?:from\s+|require\(\s*|import\(\s*)['"][^'"]*(?:store|import-plan|ledger-import))/;
   ok('global review semantics have no direct ledger writer or network transport',
     marketReviewConsumers.length === marketReviewModules.size &&

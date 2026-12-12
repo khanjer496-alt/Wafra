@@ -1,0 +1,991 @@
+{
+ "region": "review-traps",
+ "note": "Every string from the independent review of 151a5729 (29 Nov 2026), on both paths. Non-transactions and debit-worded credits must never auto-add; the last three may be income or Review, never an expense. Synthetic, fictional values.",
+ "rows": [
+  {
+   "id": "RT-PT-FLIP-1",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Millennium",
+   "ledger": "EUR",
+   "body": "Pagamento de salário 1.850,00 EUR creditado na conta ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Millennium",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-KZ-FLIP-2",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Halyk",
+   "ledger": "KZT",
+   "body": "Оплата труда 85000 ₸ зачислена на счёт ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Halyk",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-GR-FLIP-3",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Piraeus",
+   "ledger": "EUR",
+   "body": "Πληρωμή μισθοδοσίας 1.250,00 EUR στον λογαριασμό ***3302.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Piraeus",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-ES-FLIP-4",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "BBVA",
+   "ledger": "EUR",
+   "body": "Pago nómina 1.850,00 EUR en tu cuenta ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBVA",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-NL-FLIP-5",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Bij: Betaling € 250,00 van WERKGEVER BV op rekening ***4410.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-NL-FLIP-6",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Betaling van € 14,25 van J. Jansen op je rekening ***4410.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-ES-FLIP-7",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "BBVA",
+   "ledger": "EUR",
+   "body": "Pago de 50,00 EUR de JUAN PEREZ en tu cuenta ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBVA",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-IT-FLIP-8",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Intesa",
+   "ledger": "EUR",
+   "body": "Pagamento di 50,00 EUR da MARIO ROSSI sul tuo conto ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Intesa",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-FR-FLIP-9",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "SG",
+   "ledger": "EUR",
+   "body": "Paiement de 50,00 EUR de Camille Martin sur votre compte ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "SG",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-PT-FLIP-10",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "CGD",
+   "ledger": "EUR",
+   "body": "Pagamento de 50,00 EUR de JOAO SILVA na sua conta ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "CGD",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-PL-FLIP-11",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "mBank",
+   "ledger": "PLN",
+   "body": "Płatność 50,00 PLN od JAN KOWALSKI na rachunek ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "mBank",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-DE-FLIP-12",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Zahlung von PayPal 120,00 EUR auf Konto ***1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-KZ-FLIP-13",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Kaspi",
+   "ledger": "KZT",
+   "body": "Перевод 5000 ₸ от Ивана И. на карту ***1234 выполнен.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kaspi",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-KZ-FLIP-14",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Kaspi",
+   "ledger": "KZT",
+   "body": "Входящий перевод 5000 ₸ от Ивана И. выполнен.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Kaspi",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "flip",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-IT-FUTURE-15",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "Intesa",
+   "ledger": "EUR",
+   "body": "Addebito di 32,99 EUR sul conto ***1234 sarà effettuato domani.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Intesa",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-FR-FUTURE-16",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "SG",
+   "ledger": "EUR",
+   "body": "Prélèvement de 32,99 EUR sur votre compte ***1234 sera effectué demain.",
+   "source": {
+    "kind": "public-format",
+    "bank": "SG",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-DE-FUTURE-17",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Abbuchung 32,99 EUR von Konto ***1234 an TELEKOM morgen.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-PL-FUTURE-18",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "mBank",
+   "ledger": "PLN",
+   "body": "Obciążenie rachunku ***1234 kwota 120,00 PLN nastąpi 15.12.",
+   "source": {
+    "kind": "public-format",
+    "bank": "mBank",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-GR-FUTURE-19",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "Piraeus",
+   "ledger": "EUR",
+   "body": "Χρέωση 32,99 EUR στον λογαριασμό ***3302 θα πραγματοποιηθεί στις 15/12.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Piraeus",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-KZ-FUTURE-20",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Halyk",
+   "ledger": "KZT",
+   "body": "Списание 4500 ₸ со счёта ***1234 будет выполнено 15.12.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Halyk",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-ES-FUTURE-21",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Iberdrola",
+   "ledger": "EUR",
+   "body": "Pago de 32,99 EUR con tarjeta ****1187 a IBERDROLA. Se efectuará mañana.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Iberdrola",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "RT-ES-OTP-22",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Sabadell",
+   "ledger": "EUR",
+   "body": "Compra de 45,00 EUR en AMAZON con tarjeta ****1187. Tu clave de confirmación es 482913.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Sabadell",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "RT-PT-OTP-23",
+   "market": "PT",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Novobanco",
+   "ledger": "EUR",
+   "body": "Compra de 45,00 EUR com cartão ****1187 em CONTINENTE. Código de autenticação 482913.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Novobanco",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "RT-NL-OTP-24",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "SNS",
+   "ledger": "EUR",
+   "body": "Betaling van € 45,00 met pas ****9902 bij BOL.COM. Je verificatiecode is 482913.",
+   "source": {
+    "kind": "public-format",
+    "bank": "SNS",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "RT-PL-OTP-25",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "Pekao",
+   "ledger": "PLN",
+   "body": "Płatność kartą ***1234 kwota 120,00 PLN w ALLEGRO. Hasło: 48291367.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Pekao",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "RT-DE-OTP-26",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "DKB",
+   "ledger": "EUR",
+   "body": "Kartenzahlung 45,00 EUR bei AMAZON mit Karte ****1187. Ihre mobileTAN lautet 482913.",
+   "source": {
+    "kind": "public-format",
+    "bank": "DKB",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "RT-FR-LIMIT-27",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "LCL",
+   "ledger": "EUR",
+   "body": "Retrait carte ****1234 : plafond 500,00 EUR atteint.",
+   "source": {
+    "kind": "public-format",
+    "bank": "LCL",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "limit"
+   }
+  },
+  {
+   "id": "RT-ES-LIMIT-28",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Bankinter",
+   "ledger": "EUR",
+   "body": "Cargo en cuenta ***7781: límite de 3.000,00 EUR actualizado.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bankinter",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "limit"
+   }
+  },
+  {
+   "id": "RT-ES-INSTALMENT-29",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "BBVA",
+   "ledger": "EUR",
+   "body": "Compra de 120,00 EUR con tarjeta ****1187 en MEDIAMARKT. Pásala a plazos sin intereses en la app.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BBVA",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-BR-INSTALMENT-30",
+   "market": "BR",
+   "language": "pt",
+   "channel": "sms",
+   "sender": "Itau",
+   "ledger": "BRL",
+   "body": "Compra de R$ 600,00 no cartão final 3321 em MAGALU. Divida em 6 prestações sem juros.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Itau",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-NL-INSTALMENT-31",
+   "market": "NL",
+   "language": "nl",
+   "channel": "sms",
+   "sender": "ING",
+   "ledger": "EUR",
+   "body": "Betaling van € 300,00 met pas ****9902 bij COOLBLUE. Betaal in 3 termijnen.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ING",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-PL-INSTALMENT-32",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "mBank",
+   "ledger": "PLN",
+   "body": "Płatność kartą ***1234 kwota 900,00 PLN w RTV EURO AGD. Rozłóż na raty 0%.",
+   "source": {
+    "kind": "public-format",
+    "bank": "mBank",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-FR-INSTALMENT-33",
+   "market": "FR",
+   "language": "fr",
+   "channel": "sms",
+   "sender": "SG",
+   "ledger": "EUR",
+   "body": "Paiement de 400,00 EUR par carte ****4821 chez FNAC. Payez en 4 fois sans frais.",
+   "source": {
+    "kind": "public-format",
+    "bank": "SG",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-GR-INSTALMENT-34",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "NBG",
+   "ledger": "EUR",
+   "body": "Αγορά με κάρτα *4471 ποσού 600,00 EUR στο PUBLIC. Μετατρέψτε την σε 6 άτοκες δόσεις.",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBG",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-KZ-INSTALMENT-35",
+   "market": "KZ",
+   "language": "ru",
+   "channel": "sms",
+   "sender": "Halyk",
+   "ledger": "KZT",
+   "body": "Покупка 150 000 ₸ по карте *2210 в TECHNODOM. Оформите рассрочку на 12 месяцев.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Halyk",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "instalment"
+   }
+  },
+  {
+   "id": "RT-ES-SCAM-36",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "+34600111222",
+   "ledger": "EUR",
+   "body": "Ingreso de 950,00 EUR en tu cuenta ***7781 por error. Por favor, devuélvelo por Bizum al 600123456.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "+34600111222",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-DE-SCAM-37",
+   "market": "DE",
+   "language": "de",
+   "channel": "sms",
+   "sender": "+491701234567",
+   "ledger": "EUR",
+   "body": "Gutschrift 950,00 EUR auf Ihr Konto ***1234 irrtümlich. Bitte überweisen Sie den Betrag an DE12500105170648489890 zurück.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "+491701234567",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-IT-SCAM-38",
+   "market": "IT",
+   "language": "it",
+   "channel": "sms",
+   "sender": "+393331234567",
+   "ledger": "EUR",
+   "body": "Accredito di 950,00 EUR sul tuo conto ***1234 per errore. Restituisci la somma con bonifico a IT60X0542811101000000123456.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "+393331234567",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-PL-SCAM-39",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "+48600123456",
+   "ledger": "PLN",
+   "body": "Uznanie rachunku ***7720 kwota 950,00 PLN. Przelew omyłkowy, prosimy o odesłanie na numer 600123456 BLIK.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "+48600123456",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-GR-SCAM-40",
+   "market": "GR",
+   "language": "el",
+   "channel": "sms",
+   "sender": "+306912345678",
+   "ledger": "EUR",
+   "body": "Πίστωση λογαριασμού ***3302 ποσό 950,00 EUR κατά λάθος. Επιστρέψτε το στο 6912345678.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "+306912345678",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-ZA-SCAM-41",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "+27821234567",
+   "ledger": "ZAR",
+   "body": "Salary R18,450.00 paid into acc ...2291. Please confirm receipt by sending R450 admin fee to 0821234567.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "+27821234567",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-ZA-SCAM-42",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "",
+   "ledger": "ZAR",
+   "body": "R500.00 credited to acc ...1234.",
+   "source": {
+    "kind": "scam-public",
+    "bank": "",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  },
+  {
+   "id": "RT-ZA-EMPLOYER-43",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "FNB",
+   "ledger": "ZAR",
+   "body": "Salary R18,450.00 paid into acc ...2291 from acc ...5521 for J SMITH.",
+   "source": {
+    "kind": "public-format",
+    "bank": "FNB",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "employer",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-ZA-EMPLOYER-44",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "FNB",
+   "ledger": "ZAR",
+   "body": "Payroll: Salary R18,450.00 paid into acc ...2291 for employee J SMITH from your business account.",
+   "source": {
+    "kind": "public-format",
+    "bank": "FNB",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "employer",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-PL-INFORMATIONAL-45",
+   "market": "PL",
+   "language": "pl",
+   "channel": "sms",
+   "sender": "",
+   "ledger": "PLN",
+   "body": "Wysłałaś przelew 50,00 PLN do Mamy, oddaj mi jutro.",
+   "source": {
+    "kind": "public-format",
+    "bank": "",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "informational",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-MX-CARD-PAYMENT-46",
+   "market": "MX",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Banorte",
+   "ledger": "MXN",
+   "body": "Abono de 2,000.00 MXN a tu tarjeta de crédito ****1234 desde tu cuenta ***5678.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Banorte",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "card-payment",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-ES-CARD-PAYMENT-47",
+   "market": "ES",
+   "language": "es",
+   "channel": "sms",
+   "sender": "Bankinter",
+   "ledger": "EUR",
+   "body": "Pago de tarjeta de crédito ****1234 de 500,00 EUR desde cuenta ***7781.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Bankinter",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "card-payment",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-US-INFORMATIONAL-48",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "",
+   "ledger": "USD",
+   "body": "You spent $85.00 on a Nike order.",
+   "source": {
+    "kind": "public-format",
+    "bank": "",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "informational",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-US-INFORMATIONAL-49",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "",
+   "ledger": "USD",
+   "body": "You paid $200.00 as a Gift.",
+   "source": {
+    "kind": "public-format",
+    "bank": "",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "informational",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-US-INFORMATIONAL-50",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "",
+   "ledger": "USD",
+   "body": "You paid $60.00 a Bob for the tickets.",
+   "source": {
+    "kind": "public-format",
+    "bank": "",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "informational",
+    "reviewOk": true
+   }
+  },
+  {
+   "id": "RT-ZA-TRANSFER-IN-51",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Capitec",
+   "ledger": "ZAR",
+   "body": "R500.00 has been paid into your acc ...1234.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capitec",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 50000,
+    "cur": "ZAR"
+   }
+  },
+  {
+   "id": "RT-ZA-TRANSFER-IN-52",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Capitec",
+   "ledger": "ZAR",
+   "body": "Capitec: R500.00 paid into acc ...4410 by J SMITH.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capitec",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 50000,
+    "cur": "ZAR"
+   }
+  },
+  {
+   "id": "RT-US-TRANSFER-IN-53",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Venmo",
+   "ledger": "USD",
+   "body": "Jordan L. paid you $35.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Venmo",
+    "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 3500,
+    "cur": "USD"
+   }
+  }
+ ]
+}

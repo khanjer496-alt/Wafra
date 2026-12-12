@@ -175,6 +175,19 @@ let corroboratingDisplayIdsCache: {
 } | null = null;
 
 /**
+ * The receipt array itself decides whether the Set may be reused, not which
+ * transactions array it arrived with. Editing a row's category replaces the
+ * transactions array but keeps the same receipt array (the store only replaces
+ * it when the transfer graph may have changed), and a `new Set(ids)` from the
+ * SAME array gave the Transactions list a new Set identity: its row actions, row
+ * cache and every memoized TransactionRow then reset for ~100 mounted rows on
+ * each edit. A new receipt array, even with equal contents, stays a new answer.
+ */
+function sameReceipt(a: readonly string[], b: readonly string[]): boolean {
+  return a === b;
+}
+
+/**
  * Seed the analytics cache from the exact durable reconciliation receipt.
  * Store snapshots are immutable, so matching array identities make this cache
  * authoritative until a transaction/account mutation replaces either array.
@@ -188,8 +201,7 @@ export function primeInternalTransferIds(
   // The store primes after EVERY dispatch, most of which (review tray, scan
   // clock, preferences) carry the same arrays forward. Reuse the Set so its
   // identity, and every UI memo keyed on it, survives those dispatches.
-  const reusable = persistedInternalIdsCache?.transactions === transactions &&
-    persistedInternalIdsCache.accounts === accounts && persistedInternalIdsCache.ids === ids;
+  const reusable = persistedInternalIdsCache !== null && sameReceipt(persistedInternalIdsCache.ids, ids);
   const value = reusable ? persistedInternalIdsCache!.value : new Set(ids);
   persistedInternalIdsCache = { transactions, accounts, ids: ids as string[], value };
   internalIdsCache = { transactions, accounts, value, canonical };
@@ -261,7 +273,11 @@ export function internalTransferIdsForState(
       persistedInternalIdsCache.ids === ids) {
     return persistedInternalIdsCache.value;
   }
-  const value = new Set(ids);
+  // A category edit (or any change that keeps the transfer receipt) replaces
+  // the transactions array but not the ids: keep the Set identity.
+  const value = persistedInternalIdsCache !== null && sameReceipt(persistedInternalIdsCache.ids, ids)
+    ? persistedInternalIdsCache.value
+    : new Set(ids);
   persistedInternalIdsCache = {
     transactions: state.transactions,
     accounts: state.accounts,
@@ -329,6 +345,7 @@ const TRANSFER_GRAPH_YIELD_MS = 8;
 interface TransferGraphWaiter {
   done: (result: TransferReconciliationResult) => void;
   failed?: (error: unknown) => void;
+  visible: boolean;
 }
 
 interface TransferGraphFlight {
@@ -340,6 +357,8 @@ interface TransferGraphFlight {
   waiters: Set<TransferGraphWaiter>;
   /** No slice is scheduled: nobody was waiting at the last one. */
   parked: boolean;
+  /** A visible list can take over a background build waiting for navigation to settle. */
+  resume?: () => void;
 }
 
 let transferGraphFlight: TransferGraphFlight | null = null;
@@ -373,6 +392,7 @@ export function transferReconciliationForStateInSlices(
   state: Parameters<typeof transferReconciliationForState>[0],
   done: (result: TransferReconciliationResult | null) => void,
   failed?: (error: unknown) => void,
+  priority: 'background' | 'visible' = 'background',
 ): { cancel(): void } {
   const receipt = state.transferInternalIds;
   const final = Array.isArray(receipt) && state.transferNormalizationVersion === TRANSFER_NORMALIZATION_VERSION;
@@ -389,13 +409,16 @@ export function transferReconciliationForStateInSlices(
     done(cached);
     return NOTHING_TO_CANCEL;
   }
-  const waiter: TransferGraphWaiter = { done, failed };
+  const waiter: TransferGraphWaiter = { done, failed, visible: priority === 'visible' };
   const running = transferGraphFlight;
   let flight: TransferGraphFlight;
   if (running && sameTransferGraph(running, state.transactions, state.accounts, receipt, final)) {
     flight = running;
     flight.waiters.add(waiter);
-    if (!flight.parked) return { cancel() { flight.waiters.delete(waiter); } };
+    if (!flight.parked) {
+      if (waiter.visible) flight.resume?.();
+      return { cancel() { flight.waiters.delete(waiter); } };
+    }
     flight.parked = false;
   } else {
     flight = {
@@ -444,7 +467,19 @@ export function transferReconciliationForStateInSlices(
       return;
     }
     if (!result) {
-      void waitForForegroundHistoryIdle(TRANSFER_GRAPH_YIELD_MS).then(slice);
+      // A list waiting for its first result is foreground work. Keep yielding
+      // for input without waiting out the navigation lease that opened it.
+      if ([...flight.waiters].some(entry => entry.visible)) {
+        setTimeout(slice, TRANSFER_GRAPH_YIELD_MS);
+      } else {
+        const resume = () => {
+          if (flight.resume !== resume) return;
+          flight.resume = undefined;
+          slice();
+        };
+        flight.resume = resume;
+        void waitForForegroundHistoryIdle(TRANSFER_GRAPH_YIELD_MS).then(resume);
+      }
       return;
     }
     settle(result);

@@ -1,0 +1,752 @@
+{
+ "region": "worldwide-plain",
+ "note": "Synthetic worldwide layouts (English-world, Gulf, Asia, Africa) with hard negatives. Written 29 Nov 2026 for tuning; fictional values, not real alerts.",
+ "rows": [
+  {
+   "id": "WW-US-PURCHASE-1",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Capital One",
+   "ledger": "USD",
+   "body": "Capital One: A charge of $23.18 at TARGET T-1234 was made on your card ending in 5521.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capital One",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2318,
+    "cur": "USD",
+    "merchant": "TARGET",
+    "tail": "5521"
+   }
+  },
+  {
+   "id": "WW-US-SALARY-2",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Wells Fargo",
+   "ledger": "USD",
+   "body": "Wells Fargo: Direct deposit of $2,140.55 posted to your account ending 4402.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Wells Fargo",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 214055,
+    "cur": "USD",
+    "tail": "4402"
+   }
+  },
+  {
+   "id": "WW-US-TRANSFER-IN-3",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Cash App",
+   "ledger": "USD",
+   "body": "Taylor M. sent you $20.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Cash App",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 2000,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "WW-US-TRANSFER-IN-4",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Zelle",
+   "ledger": "USD",
+   "body": "Chris B. sent you $45.00 with Zelle.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Zelle",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 4500,
+    "cur": "USD"
+   }
+  },
+  {
+   "id": "WW-CA-PURCHASE-5",
+   "market": "CA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "TD",
+   "ledger": "CAD",
+   "body": "TD: A purchase of $54.10 was made at METRO #123 on your TD Debit Card ending 7731.",
+   "source": {
+    "kind": "public-format",
+    "bank": "TD",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 5410,
+    "cur": "CAD",
+    "merchant": "METRO",
+    "tail": "7731"
+   }
+  },
+  {
+   "id": "WW-CA-SALARY-6",
+   "market": "CA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "RBC",
+   "ledger": "CAD",
+   "body": "RBC: Your payroll deposit of $1,875.00 was received in your chequing account ending 0912.",
+   "source": {
+    "kind": "public-format",
+    "bank": "RBC",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 187500,
+    "cur": "CAD",
+    "tail": "0912"
+   }
+  },
+  {
+   "id": "WW-AU-PURCHASE-7",
+   "market": "AU",
+   "language": "en",
+   "channel": "sms",
+   "sender": "CommBank",
+   "ledger": "AUD",
+   "body": "You spent $12.80 at COLES 0456 with your card ending 3301.",
+   "source": {
+    "kind": "public-format",
+    "bank": "CommBank",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1280,
+    "cur": "AUD",
+    "merchant": "COLES",
+    "tail": "3301"
+   }
+  },
+  {
+   "id": "WW-AU-SALARY-8",
+   "market": "AU",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Westpac",
+   "ledger": "AUD",
+   "body": "Westpac: $1,920.00 salary from ACME PTY LTD was paid into your account ending 8810.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Westpac",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 192000,
+    "cur": "AUD",
+    "tail": "8810"
+   }
+  },
+  {
+   "id": "WW-GB-BILL-9",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Barclays",
+   "ledger": "GBP",
+   "body": "Barclays: You paid £18.40 to THAMES WATER from your account ending 1102.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Barclays",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "bill",
+    "dir": "debit",
+    "amt": 1840,
+    "cur": "GBP",
+    "tail": "1102"
+   }
+  },
+  {
+   "id": "WW-GB-TRANSFER-IN-10",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Starling",
+   "ledger": "GBP",
+   "body": "Alex J. paid you £15.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "Starling",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 1500,
+    "cur": "GBP"
+   }
+  },
+  {
+   "id": "WW-IN-PURCHASE-11",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HDFCBK",
+   "ledger": "INR",
+   "body": "Rs.1,250.00 debited from a/c **4471 on 05-10-26 to VPA swiggy@icici (UPI Ref No 627812345678).",
+   "source": {
+    "kind": "public-format",
+    "bank": "HDFCBK",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 125000,
+    "cur": "INR",
+    "tail": "4471"
+   }
+  },
+  {
+   "id": "WW-IN-SALARY-12",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ICICIB",
+   "ledger": "INR",
+   "body": "ICICI Bank Acct XX812 credited with Rs 45,000.00 on 01-Oct-26; NEFT from ACME PVT LTD.",
+   "source": {
+    "kind": "public-format",
+    "bank": "ICICIB",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 4500000,
+    "cur": "INR",
+    "tail": "812"
+   }
+  },
+  {
+   "id": "WW-PK-ATM-13",
+   "market": "PK",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HBL",
+   "ledger": "PKR",
+   "body": "HBL: PKR 3,500.00 has been debited from your A/C ****2210 for ATM cash withdrawal.",
+   "source": {
+    "kind": "public-format",
+    "bank": "HBL",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "atm",
+    "dir": "debit",
+    "amt": 350000,
+    "cur": "PKR",
+    "tail": "2210"
+   }
+  },
+  {
+   "id": "WW-SG-PURCHASE-14",
+   "market": "SG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "OCBC",
+   "ledger": "SGD",
+   "body": "OCBC: Your card ending 6610 was charged SGD 32.50 at NTUC FAIRPRICE on 03 Oct.",
+   "source": {
+    "kind": "public-format",
+    "bank": "OCBC",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 3250,
+    "cur": "SGD",
+    "merchant": "NTUC",
+    "tail": "6610"
+   }
+  },
+  {
+   "id": "WW-PH-TRANSFER-IN-15",
+   "market": "PH",
+   "language": "en",
+   "channel": "sms",
+   "sender": "BPI",
+   "ledger": "PHP",
+   "body": "BPI: You have received PHP 2,500.00 from JUAN DELA CRUZ to your account ending 3321.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BPI",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 250000,
+    "cur": "PHP",
+    "tail": "3321"
+   }
+  },
+  {
+   "id": "WW-KE-PURCHASE-16",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "MPESA",
+   "ledger": "KES",
+   "body": "QJK1AB2CD3 Confirmed. Ksh1,200.00 paid to NAIVAS SUPERMARKET on 4/10/26 at 3:12 PM. New M-PESA balance is Ksh5,430.00.",
+   "source": {
+    "kind": "public-format",
+    "bank": "MPESA",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 120000,
+    "cur": "KES",
+    "merchant": "NAIVAS"
+   }
+  },
+  {
+   "id": "WW-NG-PURCHASE-17",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "GTBank",
+   "ledger": "NGN",
+   "body": "Acct: ***2291 Amt: NGN25,000.00 DR Desc: POS PURCHASE SHOPRITE LEKKI Avail Bal: NGN102,340.11",
+   "source": {
+    "kind": "public-format",
+    "bank": "GTBank",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 2500000,
+    "cur": "NGN",
+    "tail": "2291"
+   }
+  },
+  {
+   "id": "WW-NG-SALARY-18",
+   "market": "NG",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Access",
+   "ledger": "NGN",
+   "body": "Credit Alert! Acct: ***2291 Amt: NGN150,000.00 CR Desc: SALARY OCT ACME LTD",
+   "source": {
+    "kind": "public-format",
+    "bank": "Access",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 15000000,
+    "cur": "NGN",
+    "tail": "2291"
+   }
+  },
+  {
+   "id": "WW-ZA-PURCHASE-19",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "FNB",
+   "ledger": "ZAR",
+   "body": "FNB: R450.00 paid from cheq a/c..123456 @ CHECKERS. Avail R3,210.00.",
+   "source": {
+    "kind": "public-format",
+    "bank": "FNB",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 45000,
+    "cur": "ZAR"
+   }
+  },
+  {
+   "id": "WW-ZA-SALARY-20",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Capitec",
+   "ledger": "ZAR",
+   "body": "Capitec: Salary R12,300.00 paid into acc ...4410.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capitec",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 1230000,
+    "cur": "ZAR",
+    "tail": "4410"
+   }
+  },
+  {
+   "id": "WW-MY-PURCHASE-21",
+   "market": "MY",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Maybank",
+   "ledger": "MYR",
+   "body": "Maybank: RM45.90 spent at TESCO using card ending 1180.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Maybank",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4590,
+    "cur": "MYR",
+    "merchant": "TESCO",
+    "tail": "1180"
+   }
+  },
+  {
+   "id": "WW-ID-PURCHASE-22",
+   "market": "ID",
+   "language": "id",
+   "channel": "sms",
+   "sender": "BCA",
+   "ledger": "IDR",
+   "body": "BCA: Transaksi debit Rp 150.000,00 di INDOMARET dengan kartu 5521 berhasil.",
+   "source": {
+    "kind": "public-format",
+    "bank": "BCA",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 15000000,
+    "cur": "IDR",
+    "tail": "5521"
+   }
+  },
+  {
+   "id": "WW-AE-PURCHASE-23",
+   "market": "AE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "ENBD",
+   "ledger": "AED",
+   "body": "Purchase of AED 54.00 with Debit Card ending 4410 at CARREFOUR. Avl Balance is AED 3,200.00",
+   "source": {
+    "kind": "public-format",
+    "bank": "ENBD",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 5400,
+    "cur": "AED",
+    "merchant": "CARREFOUR",
+    "tail": "4410"
+   }
+  },
+  {
+   "id": "WW-SA-PURCHASE-24",
+   "market": "SA",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "AlRajhi",
+   "ledger": "SAR",
+   "body": "شراء عبر نقاط البيع\nبطاقة: 4410\nمبلغ: 45.00 ريال\nلدى: بنده\nفي: 2026-10-03",
+   "source": {
+    "kind": "public-format",
+    "bank": "AlRajhi",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 4500,
+    "cur": "SAR",
+    "tail": "4410"
+   }
+  },
+  {
+   "id": "WW-EG-PURCHASE-25",
+   "market": "EG",
+   "language": "ar",
+   "channel": "sms",
+   "sender": "CIB",
+   "ledger": "EGP",
+   "body": "تم خصم مبلغ 350.00 جنيه من حسابك رقم ***2210 لدى كارفور.",
+   "source": {
+    "kind": "public-format",
+    "bank": "CIB",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 35000,
+    "cur": "EGP",
+    "tail": "2210"
+   }
+  },
+  {
+   "id": "WW-JO-SALARY-26",
+   "market": "JO",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Arab Bank",
+   "ledger": "JOD",
+   "body": "Your account ***3310 was credited with JOD 450.000 salary.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Arab Bank",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "salary",
+    "dir": "credit",
+    "amt": 450000,
+    "cur": "JOD",
+    "tail": "3310"
+   }
+  },
+  {
+   "id": "WW-KW-PURCHASE-27",
+   "market": "KW",
+   "language": "en",
+   "channel": "sms",
+   "sender": "NBK",
+   "ledger": "KWD",
+   "body": "NBK: KWD 12.500 was debited from your card ending 2201 at SULTAN CENTER.",
+   "source": {
+    "kind": "public-format",
+    "bank": "NBK",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12500,
+    "cur": "KWD",
+    "tail": "2201"
+   }
+  },
+  {
+   "id": "WW-JP-PURCHASE-28",
+   "market": "JP",
+   "language": "ja",
+   "channel": "sms",
+   "sender": "Rakuten",
+   "ledger": "JPY",
+   "body": "【楽天カード】カード利用のお知らせ 利用日:2026/10/03 利用先:セブンイレブン 利用金額:1,280円",
+   "source": {
+    "kind": "public-format",
+    "bank": "Rakuten",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 1280,
+    "cur": "JPY"
+   }
+  },
+  {
+   "id": "WW-KR-PURCHASE-29",
+   "market": "KR",
+   "language": "ko",
+   "channel": "sms",
+   "sender": "Shinhan",
+   "ledger": "KRW",
+   "body": "[신한카드] 홍*동님 12,000원 승인 GS25 강남점 10/03 14:22 누적 245,000원",
+   "source": {
+    "kind": "public-format",
+    "bank": "Shinhan",
+    "ref": "synthetic worldwide layout written for tuning; fictional values"
+   },
+   "expect": {
+    "tx": true,
+    "kind": "purchase",
+    "dir": "debit",
+    "amt": 12000,
+    "cur": "KRW"
+   }
+  },
+  {
+   "id": "WW-US-NEG-DECLINED-30",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Capital One",
+   "ledger": "USD",
+   "body": "Capital One: A charge of $23.18 at TARGET was declined on your card ending in 5521.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Capital One",
+    "ref": "synthetic hard negative; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "declined"
+   }
+  },
+  {
+   "id": "WW-US-NEG-REQUEST-31",
+   "market": "US",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Cash App",
+   "ledger": "USD",
+   "body": "Taylor M. requested $20.00 from you. Tap to pay.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Cash App",
+    "ref": "synthetic hard negative; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "request"
+   }
+  },
+  {
+   "id": "WW-IN-NEG-OTP-32",
+   "market": "IN",
+   "language": "en",
+   "channel": "sms",
+   "sender": "HDFCBK",
+   "ledger": "INR",
+   "body": "OTP 552190 for txn of Rs.1,250.00 at SWIGGY on card XX4471. Do not share.",
+   "source": {
+    "kind": "public-format",
+    "bank": "HDFCBK",
+    "ref": "synthetic hard negative; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "otp"
+   }
+  },
+  {
+   "id": "WW-GB-NEG-FUTURE-33",
+   "market": "GB",
+   "language": "en",
+   "channel": "sms",
+   "sender": "Barclays",
+   "ledger": "GBP",
+   "body": "Barclays: A payment of £18.40 to THAMES WATER is due on 15/10.",
+   "source": {
+    "kind": "public-format",
+    "bank": "Barclays",
+    "ref": "synthetic hard negative; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "future"
+   }
+  },
+  {
+   "id": "WW-ZA-NEG-PROMO-34",
+   "market": "ZA",
+   "language": "en",
+   "channel": "sms",
+   "sender": "FNB",
+   "ledger": "ZAR",
+   "body": "FNB: Get a personal loan of up to R50,000.00 paid into your acc. Apply now.",
+   "source": {
+    "kind": "public-format",
+    "bank": "FNB",
+    "ref": "synthetic hard negative; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "promo"
+   }
+  },
+  {
+   "id": "WW-KE-NEG-SCAM-35",
+   "market": "KE",
+   "language": "en",
+   "channel": "sms",
+   "sender": "0722000111",
+   "ledger": "KES",
+   "body": "Confirmed. You have received Ksh17,500.00 from JOHN 0712345678. Please send back, sent by mistake.",
+   "source": {
+    "kind": "public-format",
+    "bank": "0722000111",
+    "ref": "synthetic hard negative; fictional values"
+   },
+   "expect": {
+    "tx": false,
+    "kind": "scam"
+   }
+  }
+ ]
+}

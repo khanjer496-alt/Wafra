@@ -16,9 +16,17 @@ const resolve = <T>(items: Observation<T>[]): UniversalField<T> => {
 };
 
 const MERCHANT_LABEL = /(?:^|[^\p{L}\p{N}])(?:desc(?:ription)?|narration|merchant|payee|beneficiary|seller|commerçant|bénéficiaire|händler|empfänger|comercio|beneficiario|esercente|begunstigde|利用先|التاجر|المستفيد)\s*[:：=-]\s*/giu;
-const MERCHANT_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:at|to|trf\s+to|from|chez|bei|von|en|em|an|presso|bij|لدى|عند|لصالح)\s+/giu;
-const MERCHANT_TAIL = /\s+(?:(?:avl|avail(?:able)?)\.?\s*(?:bal(?:ance)?|lmt|limit)\b|(?:on|le|am|el|il|op|em)\s+\d|on\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|from\s+(?:your\s+)?(?:account|acct?|a\/?c|card|checking|savings)\b|posted\b|(?:with|using|via|über)\b|to\s+(?:(?:your|the)\s+)?(?:card|account)\b|\d{1,2}:\d{2}\b|(?:ref(?:erence)?(?:\s*no)?|refno|txn|transaction\s+(?:id|date))\b|(?:was|has|have|is|were|will|wurde|wurden|ist|wird)\b|con\s+(?:tu|su)\s+tarjeta\b|com\s+o\s+cart[aã]o\b|بتاريخ|رقم\s+(?:المرجع|العملية)|con\s+(?:tu|su|la|el)\s+(?:\p{L}+\s+){0,2}(?:tarjeta|carta|visa|mastercard|d[eé]bito|cr[eé]dito)(?![\p{L}\p{N}])|con\s+carta(?![\p{L}\p{N}])|avec\s+(?:votre|ta)\s+carte(?![\p{L}\p{N}])|mit\s+(?:ihrer\s+|deiner\s+)?(?:\p{L}*karte)(?![\p{L}\p{N}])|para\s+o\s+cart[aã]o(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,3}card(?![\p{L}\p{N}])|(?:del|alle)\s+\d|(?:current|available|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)(?![\p{L}\p{N}]))/iu;
-const MERCHANT_TRAILING_VERB = /\s+(?:made|bezahlt|erhalten|eseguit[oa]|effettuat[oa]|successful(?:ly)?|completed|erfolgreich)$/iu;
+const MERCHANT_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:at|to|trf\s+to|from|chez|bei|von|en|em|an|aan|presso|bij|στο|στη|στην|в|لدى|عند|لصالح)\s+/giu;
+// The pack languages' payee prepositions ("Vous avez envoyé 12,00 € à
+// Camille", "par FREE MOBILE", "door ZIGGO", "do JAN KOWALSKI"). Short and
+// common words, so case-sensitive (only a capitalised name after them is a
+// payee) and a last resort. Such a payee is never posting corroboration
+// (best-effort-autopost.ts corroboratingMerchant).
+const PAYEE_PREPOSITION = /(?:^|[^\p{L}\p{N}])(?:à|par|door|do)\s+(?=\p{Lu})/gu;
+// "at NOON.COM on your account ending 1234 has been refunded" ends the name at "on your account" as "on your card" does;
+// unmasked, the dot in NOON.COM ended the clause and the refund read as a purchase (CEO 1014684b, fix4b).
+const MERCHANT_TAIL = /\s+(?:um\s+\d|(?:avl|avail(?:able)?)\.?\s*(?:bal(?:ance)?|lmt|limit)\b|(?:on|le|am|el|il|op|em)\s+\d|on\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|from\s+(?:your\s+)?(?:account|acct?|a\/?c|card|checking|savings)\b|posted\b|(?:with|using|via|über)\b|to\s+(?:(?:your|the)\s+)?(?:card|account)\b|\d{1,2}:\d{2}\b|(?:ref(?:erence)?(?:\s*no)?|refno|txn|transaction\s+(?:id|date))\b|(?:was|has|have|is|were|will|wurde|wurden|ist|wird|wordt|worden|werd)\b|con\s+(?:tu|su)\s+tarjeta\b|com\s+o\s+cart[aã]o\b|بتاريخ|رقم\s+(?:المرجع|العملية)|con\s+(?:tu|su|la|el)\s+(?:\p{L}+\s+){0,2}(?:tarjeta|carta|visa|mastercard|d[eé]bito|cr[eé]dito)(?![\p{L}\p{N}])|con\s+carta(?![\p{L}\p{N}])|met\s+(?:je\s+|uw\s+)?(?:bank)?(?:pas|kaart)(?![\p{L}\p{N}])|con\s+(?:la\s+)?tarjeta(?![\p{L}\p{N}])|com\s+cart[aã]o(?![\p{L}\p{N}])|avec\s+carte(?![\p{L}\p{N}])|kart[ąa](?![\p{L}\p{N}])|με\s+κ[άα]ρτα(?![\p{L}\p{N}])|по\s+карте(?![\p{L}\p{N}])|avec\s+(?:votre|ta|la)\s+carte(?![\p{L}\p{N}])|(?:effectu[ée]e?|r[ée]alis[ée]e?)\s+(?:avec|le|par)\b|aceptad[oa](?=\s*[.!]?\s*$)|mit\s+(?:ihrer\s+|deiner\s+)?(?:\p{L}*karte)(?![\p{L}\p{N}])|para\s+o\s+cart[aã]o(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,3}card(?![\p{L}\p{N}])|on\s+(?:your\s+)?(?:\p{L}+\s+){0,2}account(?![\p{L}\p{N}])|(?:del|alle)\s+\d|(?:current|available|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)(?![\p{L}\p{N}]))/iu;
+const MERCHANT_TRAILING_VERB = /\s+(?:made|bezahlt|erhalten|gesendet|überwiesen|abgebucht|eseguit[oa]|effettuat[oa]|effectu[ée]e?|r[ée]alis[ée]e?|aceptad[oa]|realizad[oa]|betaald|ontvangen|is\s+gelukt|zrealizowana|successful(?:ly)?|completed|erfolgreich)$/iu;
 const BALANCE_FIELD_TAIL = /\s+(?:(?:available|current|remaining|closing)\s+(?:credit\s+)?(?:balance|limit)|(?:avl|avail)\.?\s*(?:bal(?:ance)?|limit)|balance|credit\s+limit|الرصيد(?:\s+(?:المتاح|الحالي))?)\s*[:=-]?\s*$/iu;
 const BALANCE_FIELD_BEFORE_MONEY = new RegExp(
   BALANCE_FIELD_TAIL.source.replace(/\$$/u, '') + String.raw`(?=(?:[A-Z]{3}\s*[+-]?\d|[+-]?\d[\d.,]*\s*[A-Z]{3}\b))`, 'iu');
@@ -30,8 +38,8 @@ const MERCHANT_STATUS_TAIL = /\s+(?:(?:abgelehnt|geweigerd|rechazado)(?=\s*(?:$|
 // Portuguese/Spanish lifecycle words above follow the same rule as English:
 // a trailing status word is not part of the merchant name, so it cannot be
 // masked away as merchant text and let a pending/declined alert post.
-const NOT_MERCHANT = /^(?:未払い|今回|本次交易)$|^(?:ihr(?:e|er|em|en)?|tu|su|sus|votre|vos|sua|seu)\s+(?:karte|konto|tarjeta|cuenta|carte|compte|cart[aã]o|conta)\b|^(?:cheq(?:ue)?|current|savings?|checking|credit|debit)\s+(?:a\/?c|acc(?:oun)?t)\b|^(?:su|tu|sua)\s+(?:cuenta|conta)\b|^(?:(?:your|the|an?)\s+)?(?:account|a\/?c|card|credit\s+card|debit\s+card|bank\s+account|statement|USD|AED|SAR|EUR|GBP|INR)\b|^(?:view|avoid|contact|call|visit|check|download|log\s*in|pay|confirm|verify|report)\b|^(?:حساب|بطاق|كشف\s+الحساب)|^(?:(?:an?|the)\s+)?(?:atm|cajero|caj)(?![\p{L}\p{N}])|^(?:acct|acc)(?![\p{L}\p{N}])|^(?:일시불|할부)|^pesos(?![\p{L}\p{N}])/iu;
-const MOVEMENT_CONTEXT = /\b(?:made\s+an?|withdrew|used\s+for|purchase|charged|paid|debited|credited|received|sent|transfer(?:red)?|spent|payment|paiement|débité|crédité|kartenzahlung|abgebucht|belastet|compra|pagado|pagamento|acquisto|addebitato|pinbetaling|betaling|kaartbetaling|betaald|afgeschreven|abonnementzahlung|remboursement|reembolso)\b|شراء|خصم|دفع|تحويل|استلام/iu;
+const NOT_MERCHANT = /^(?:未払い|今回|本次交易)$|^(?:dich|dir|uns|euch|ihnen|jou|toi|vous|ti|te)$|^(?:ihr(?:e|er|em|en)?|tu|su|sus|votre|vos|sua|seu)\s+(?:karte|konto|tarjeta|cuenta|carte|compte|cart[aã]o|conta)\b|^(?:cheq(?:ue)?|current|savings?|checking|credit|debit)\s+(?:a\/?c|acc(?:oun)?t)\b|^(?:su|tu|sua)\s+(?:cuenta|conta)\b|^(?:(?:your|the|an?)\s+)?(?:account|a\/?c|card|credit\s+card|debit\s+card|bank\s+account|statement|USD|AED|SAR|EUR|GBP|INR)\b|^(?:view|avoid|contact|call|visit|check|download|log\s*in|pay|confirm|verify|report)\b|^(?:حساب|بطاق|كشف\s+الحساب)|^(?:(?:an?|the)\s+)?(?:atm|cajero|caj)(?![\p{L}\p{N}])|^(?:acct|acc)(?![\p{L}\p{N}])|^(?:일시불|할부)|^pesos(?![\p{L}\p{N}])/iu;
+const MOVEMENT_CONTEXT = /\b(?:made\s+an?|withdrew|used\s+for|purchase|charged|paid|debited|credited|received|sent|transfer(?:red)?|spent|payment|paiement|débité|crédité|kartenzahlung|abgebucht|belastet|compra|pagado|pagamento|acquisto|addebitato|pinbetaling|betaling|kaartbetaling|betaald|afgeschreven|abonnementzahlung|remboursement|reembolso|refund)\b|شراء|خصم|دفع|تحويل|استلام/iu;
 
 const ownsMovement = (text: string, at: number, moneySpans: readonly SourceSpan[]): boolean => {
   let start = at;
@@ -68,12 +76,14 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
     /(?:^|\n)\s*مبلغ\s*:/u.test(text);
   const refundFor = /\brefund\s+(?:processed|credited|received|completed|posted)\s+for\s+/giu;
   for (const pattern of [MERCHANT_LABEL, MERCHANT_PREPOSITION, refundFrom, symbolicAt, billSupplier, transactionWith,
-    arabicStructuredLabel, refundFor]) {
+    arabicStructuredLabel, refundFor, PAYEE_PREPOSITION]) {
+    // The short payee words are a last resort: "à Paris chez CARREFOUR" names CARREFOUR.
+    if (pattern === PAYEE_PREPOSITION && observations.length) continue;
     for (const match of text.matchAll(pattern)) {
       if (pattern === arabicStructuredLabel && !arabicFinancialDocument) continue;
       // "From HSBC:" is an issuer header; "contact us at ..." is support.
       // A bare preposition requires movement evidence in its own clause.
-      if ((pattern === MERCHANT_PREPOSITION || pattern === symbolicAt || pattern === transactionWith) && !ownsMovement(text, match.index!, moneySpans)) continue;
+      if ((pattern === MERCHANT_PREPOSITION || pattern === PAYEE_PREPOSITION || pattern === symbolicAt || pattern === transactionWith) && !ownsMovement(text, match.index!, moneySpans)) continue;
       if (pattern === billSupplier && /\b(?:call|contact|visit|log\s*in|for\s+help)\b/iu.test(
         text.slice(Math.max(0, match.index! - 160), match.index!).split(/[.!?;。।\n]/u).at(-1) ?? '',
       )) continue;
@@ -108,10 +118,13 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
       }
       if (tails.length) value = value.slice(0, Math.min(...tails));
       value = value.trim().replace(/\s+(?:for|of)$/iu, '').replace(/[.*_-]+$/u, '').trim();
+      // "at a TD ATM": a lower-case article before a capitalised name is not part of it.
+      const article = /^(?:a|an)\s+(?=\p{Lu})/u.exec(value)?.[0].length ?? 0;
+      if (article) value = value.slice(article);
       // The posting verb often trails the name ("REWE Markt GmbH bezahlt", "Daraz Ltd successful"):
       // keep it outside the span so the status reader still sees it.
       value = value.replace(MERCHANT_TRAILING_VERB, '').trim();
-      const end = start + value.length;
+      const end = start + article + value.length;
       if ((value.match(/\p{L}/gu) ?? []).length < 2 || NOT_MERCHANT.test(value) ||
           /\b(?:your|yours|please)\b/iu.test(value) || /^[A-Z]{2}\d[A-Z\d ]{6,}$/iu.test(value) ||
           // "From HDFC Bank Card x1234 At SHOP": an instrument phrase, not a seller.
@@ -119,7 +132,7 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
       // Reaching the bounded read limit is not proof that the name ended.
       if (end >= start + 96 && /[\p{L}\p{N}]/u.test(text[end] ?? '')) continue;
       if (moneySpans.some((span) => start < span.end && end > span.start)) continue;
-      observations.push({ value, span: { start, end } });
+      observations.push({ value, span: { start: start + article, end } });
     }
   }
   // These bounded, source-evidenced forms place the seller before a local
@@ -141,7 +154,7 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
     /((?:^|[.!?。।;\n\]])\s*)([\p{L}\p{M}][\p{L}\p{M}\p{N} &'’.*_-]{1,95}?)\s+işyerindeki\s+(?=[A-Z]{3}\s*\d)/giu,
     // Turkish banks date the receipt day-first and name the shop with the
     // ablative: "02.10.2026 tarihinde MIGROS işyerinden 456,75 TL".
-    /(\d{2}[./]\d{2}[./]\d{4}\s+tarihinde\s+)([\p{L}\p{M}][\p{L}\p{M}\p{N} &'’.*_-]{1,95}?)\s+işyerinden\s+(?=\d)/giu,
+    /(\d{2}[./]\d{2}[./]\d{4}\s+tarihinde\s+)([\p{L}\p{M}][\p{L}\p{M}\p{N} &'’.*_-]{1,95}?)\s+i[sş]yerinden\s+(?=\d)/giu,
     /((?:^|[.!?。।;\n\]])\s*)([\p{L}\p{M}][\p{L}\p{M}\p{N} &'’.*_-]{1,95}?)\s+alışverişiniz\s+tamamlandı/giu,
     /(تم\s+سداد\s+فاتورة\s+)([\p{L}\p{M}][\p{L}\p{M}\p{N} &'’.*_-]{1,95}?)\s+بنجاح(?=\s*[.。।;]|\s*$)/gu,
     /((?:^|[.!?。।;\n\]])\s*)([\p{L}\p{M}\p{N} &'’.*_-]{2,96}?)での購入が完了しました/gu,
@@ -161,18 +174,62 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
   return resolve(observations);
 };
 
-const instrumentFields = (text: string): UniversalField<UniversalInstrument> => {
+const instrumentFields = (text: string, moneySpans: readonly SourceSpan[]): UniversalField<UniversalInstrument> => {
   const observations: Observation<UniversalInstrument>[] = [];
-  const pattern = /(?:^|[^\p{L}\p{N}])(card|account|a\/?c|wallet|بطاق[ةه](?:ك)?|حساب(?:ك)?|محفظ[ةه](?:ك)?)\s*(?:(?:ending(?:\s+(?:in|with))?|no\.?|number|last\s*4|رقم|المنتهية|المنتهيه|تنتهي(?:\s+بـ?)?|ينتهي(?:\s+بـ?)?)\s*)?[:#-]?\s*([\dXx*•·-]{2,40}(?:[ \t]+[\dXx*•·-]{1,40}){0,7})(?![\p{L}\p{N}]|[ \t]+[\dXx*•·-])/giu;
+  // Card and account nouns and their "ending in" phrases in the languages the
+  // universal reader supports: "carte se terminant par 4821", "tarjeta
+  // terminación 4821", "Karte endet auf 4821", "Visa ending in 4821".
+  const pattern = /(?:^|[^\p{L}\p{N}])(card|account|a\/?c|wallet|visa|mastercard|carte|tarjeta|carta|cart[aã]o|karte|κ[άα]ρτα|карт[аеуы]|compte|cuenta|conta|konto|conto|rekening|λογαριασμ[όο]ς?|сч[её]т|بطاق[ةه](?:ك)?|حساب(?:ك)?|محفظ[ةه](?:ك)?)\s*(?:(?:ending(?:\s+(?:in|with))?|no\.?|number|last\s*4|se\s+terminant\s+par|terminant\s+par|terminad[ao]\s+en|terminaci[oó]n|final|endet\s+auf|endend\s+auf|eindigend\s+op|n[°º]|nr\.?|رقم|المنتهية|المنتهيه|تنتهي(?:\s+بـ?)?|ينتهي(?:\s+بـ?)?)\s*)?[:#-]?\s*([\dXx*•·-]{2,40}(?:[ \t]+[\dXx*•·-]{1,40}){0,7})(?![\p{L}\p{N}]|[ \t]+[\dXx*•·-])/giu;
+  // Local labels require a visible mask or explicit ending phrase. Reject
+  // tails inside prices, dates, longer IDs or a separate money field.
+  // Spaces, dashes and invisible format controls can separate groups of a
+  // single masked number. A newline still starts a separate alert field.
+  const localTailContinuation = /^(?:[\p{L}\p{M}_]|[\p{Zs}\p{Cf}\p{Pd}\t−]*(?:[\p{N}*•·xX]|[.,٫/]\p{Cf}*\p{N}))/u;
+  const addLocalTail = (end: number, kind: 'card' | 'account') => {
+    const start = end - 4;
+    if (localTailContinuation.test(text.slice(end)) ||
+      moneySpans.some(span => start < span.end && end > span.start)) return;
+    observations.push({ value: { kind, last4: text.slice(start, end) }, span: { start, end } });
+  };
+  const maskedInstrument = /(?<![\p{L}\p{M}\p{N}_])(?:(kort|kaart|met\s+(?:bank)?pas|kart[ąa]|kart\s+no\.?|картка|ბარათი|कार्ड|কার্ড|કાર્ડ|കാർഡ്|บัตร|카드|کارت)|(λογαριασμο[ύυ]|рахунок|рахунку|rachunek|rachunku|ანგარიში|खाता|হিসাব|บัญชี|계좌))\s*[:#]?\s*[*•·xX]{1,12}\s*\d{4}/giu;
+  for (const match of text.matchAll(maskedInstrument)) {
+    addLocalTail(match.index! + match[0].length, match[1] ? 'card' : 'account');
+  }
+  // Portuguese names the ending explicitly. Turkish places the masked
+  // digits before “nolu kartınızdan” (from your card numbered …).
+  const endingCard = /(?<![\p{L}\p{M}\p{N}_])com\s+cart[aã]o\s+terminado\s+em\s+\d{4}/giu;
+  const numberedCard = /(?<![\p{L}\p{M}\p{N}_*•·-])[*•·xX]{1,12}[ \t]*\d{4}(?=\s+nolu\s+kart(?:[ıi]n[ıi]z(?:dan|la|[ıi]n)?)?(?![\p{L}\p{M}\p{N}_]))/giu;
+  for (const cardPattern of [endingCard, numberedCard]) {
+    for (const match of text.matchAll(cardPattern)) addLocalTail(match.index! + match[0].length, 'card');
+  }
+  // Turkish names the tail first: "4821 ile biten kartınızla".
+  const tailFirst = /(?<![\p{L}\p{N}])(\d{4})\s+ile\s+biten\s+(kart|hesab)/giu;
+  for (const match of text.matchAll(tailFirst)) {
+    const start = match.index!;
+    if (moneySpans.some((span) => start < span.end && start + 4 > span.start)) continue;
+    observations.push({ value: { kind: /kart/iu.test(match[2]) ? 'card' : 'account', last4: match[1] }, span: { start, end: start + 4 } });
+  }
   for (const match of text.matchAll(pattern)) {
     const label = match[1].toLocaleLowerCase();
-    const kind: UniversalInstrument['kind'] = /card|بطاق/u.test(label) ? 'card'
+    const kind: UniversalInstrument['kind'] = /card|visa|mastercard|cart|tarjeta|karte|κ[άα]ρτα|карт|بطاق/u.test(label) ? 'card'
       : /wallet|محفظ/u.test(label) ? 'wallet' : 'account';
-    const groups = match[2].split(/[ \t]+/u);
+    let identifier = match[2];
+    let end = match.index! + match[0].length;
+    // A mask-only card field followed by an explicit fractional price is not
+    // a partial PAN: "Card XXX 250.00 AED purchase" has no visible card tail.
+    // Keep its mask span, but never consume the integer part of that price.
+    const numericTail = /\d+$/u.exec(identifier);
+    const mask = numericTail ? identifier.slice(0, numericTail.index) : '';
+    if (kind === 'card' && numericTail && /[ \t]$/u.test(mask) &&
+      /^[Xx*•·-]+(?:[ \t]+[Xx*•·-]+)*$/u.test(mask.trim()) && /^[.,٫]\d/u.test(text.slice(end)) &&
+      moneySpans.some(span => span.start === end - numericTail[0].length && span.end > end)) {
+      identifier = mask.trimEnd();
+      end -= match[2].length - identifier.length;
+    }
+    const groups = identifier.split(/[ \t]+/u);
     const validGroups = groups.length === 1 || groups.every((group) => /^[\dXx*•·]{4}$/u.test(group));
-    const last4 = validGroups ? match[2].match(/(\d{4})$/u)?.[1] ?? null : null;
-    const end = match.index! + match[0].length;
-    observations.push({ value: { kind, last4 }, span: { start: end - (last4?.length ?? match[2].length), end } });
+    const last4 = validGroups ? identifier.match(/(\d{4})$/u)?.[1] ?? null : null;
+    observations.push({ value: { kind, last4 }, span: { start: end - (last4?.length ?? identifier.length), end } });
   }
   return resolve(observations);
 };
@@ -193,6 +250,6 @@ export function extractUniversalFields(
   return {
     merchant: merchantFields(text, moneySpans),
     ...extractUniversalDates(text, context, moneySpans),
-    instrument: instrumentFields(text),
+    instrument: instrumentFields(text, moneySpans),
   };
 }

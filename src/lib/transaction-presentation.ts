@@ -1,6 +1,6 @@
 import { structuralTitleLabel } from '@/lib/i18n';
-import type { Transaction } from '@/lib/types';
-import { isTransfer } from '@/lib/ledger';
+import type { Account, Transaction } from '@/lib/types';
+import { accountDisplayName, isTransfer } from '@/lib/ledger';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 
 const en = {
@@ -32,6 +32,38 @@ export function maskLedgerIdentifiers(value: string): string {
     .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi, match => `••${match.slice(-4)}`)
     .replace(/(?<![\d٠-٩۰-۹])(?:[\d٠-٩۰-۹][\s-]*){11,33}[\d٠-٩۰-۹](?![\d٠-٩۰-۹])/g,
       match => `••${match.replace(/[\s-]/g, '').slice(-4)}`);
+}
+
+/** Describe only a saved bank-to-card link. A matching amount or issuer cannot establish one. */
+export function cardRepaymentLabel(
+  row: Transaction, accounts: readonly Account[], language: string, formatDate: (iso: string) => string,
+): string | null {
+  if (!row.cashOutAccountId || row.cashOutAccountId === row.accountId || row.type !== 'income' ||
+    !row.isTransfer || (row.cardPaymentSide !== 'debit' && row.cardPaymentSide !== 'receipt') ||
+    row.paymentFlowSide || row.transferDecision || row.userEdited) return null;
+  const funding = accounts.filter(a => a.id === row.cashOutAccountId);
+  const receiving = accounts.filter(a => a.id === row.accountId);
+  const bank = funding[0], card = receiving[0];
+  if (funding.length !== 1 || !bank || bank.archived || bank.kind !== 'bank' || bank.cardType ||
+    receiving.length !== 1 || !card || card.archived || card.kind !== 'card' || card.cardType !== 'credit' ||
+    (row.captureInstrument?.kind === 'credit' && card.last4 && row.captureInstrument.last4 !== card.last4) ||
+    (row.captureInstrument?.kind === 'account' && bank.last4 && row.captureInstrument.last4 !== bank.last4)) return null;
+
+  const label = (account: Account) => {
+    if (account.last4 && !/^\d{3,4}$/.test(account.last4)) return '';
+    const name = (account.last4 && account.bankName?.trim()) || account.name?.trim();
+    if (!name) return '';
+    const text = maskLedgerIdentifiers(accountDisplayName({ name, last4: account.last4 })).trim();
+    return /(?:\p{Nd}[\s-]*){5}/u.test(text) ? '' : text;
+  };
+  const from = label(bank), to = label(card);
+  if (!from || !to || accounts.some(a => !a.archived && (
+    (a !== bank && a.kind === 'bank' && label(a) === from) ||
+    (a !== card && a.cardType === 'credit' && label(a) === to)))) return null;
+  const debitDay = row.cashOutDate && row.cashOutDate !== row.date ? formatDate(row.cashOutDate) : '';
+  return language === 'ar'
+    ? `من \u2068${from}\u2069 إلى \u2068${to}\u2069${debitDay ? ` · خُصم في ${debitDay}` : ''}`
+    : `From \u2068${from}\u2069 to \u2068${to}\u2069${debitDay ? ` · Debited ${debitDay}` : ''}`;
 }
 
 const ACRONYMS = new Set(['AE', 'UAE', 'LLC', 'FZE', 'FZCO', 'BR', 'RTA', 'KFC', 'HSBC', 'ADCB', 'ENBD', 'FAB', 'ENOC', 'ADNOC', 'DEWA', 'NMC', 'ATM']);

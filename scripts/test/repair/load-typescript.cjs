@@ -48,10 +48,18 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         return { ...dependencies[name], useMoneyLocaleKey: () => '' };
       }
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
-      // Date presentation is real shipping logic, not a formatter stub. Load
-      // its pure country data from current source too; explicit fixture
-      // overrides above still win and custom Intl globals follow the module.
-      if (name === '@/lib/date-time-locale' || name === '@/lib/country-names') {
+      if (['@/lib/comparison-copy', '@/lib/statement-reconciliation', '@/lib/refund-comparison', '@/lib/payday-copy', '@/lib/payday-input',
+        '@/lib/backup-file', '@/components/backup-sheet', '@/components/statement-reconciliation',
+        '@/components/refund-comparison'].includes(name)) {
+        const suffix = name.startsWith('@/components/') ? '.tsx' : '.ts';
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + suffix), dependencies, globals);
+      }
+      if (['@noble/ciphers/aes.js', '@noble/hashes/scrypt.js', '@noble/hashes/utils.js', '@scure/base'].includes(name)) return require(name);
+      if (name === '@/lib/review-account') return require('../build/review-account.js');
+      // Pure source policies run as shipped, including the card-receipt
+      // guards imported by capture. Explicit fixture overrides above still
+      // win, and custom globals follow the module.
+      if (name === '@/lib/date-time-locale' || name === '@/lib/transaction-search-date' || name === '@/lib/country-names' || name === '@/lib/import-processing-disclosure' || name === '@/lib/principal-posting-guards') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + '.ts'), dependencies, globals);
       }
       if (name === '@/lib/complimentary-access' || name === '@/lib/complimentary-copy' || name === '@/lib/complimentary-clock') return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + '.ts'));
@@ -81,6 +89,14 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === './ios-setup-availability' || name === '@/lib/ios-setup-availability') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ios-setup-availability.ts'));
       }
+      // Pure copy for the Pro surfaces and the Settings Pro card.
+      if (name === '@/lib/pro-copy') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/pro-copy.ts'));
+      }
+      // Pure rules for "back from adding the Shortcut"; the screens pass their own clock.
+      if (name === '@/lib/ios-handover-return') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ios-handover-return.ts'));
+      }
       // Pure production policies used by capture and backup validation.
       if (name === '@/lib/alert-review-tray') return require('../build/alert-review-tray.js');
       if (name === '@/lib/capture-source-identity') return require('../build/capture-source-identity.js');
@@ -91,10 +107,25 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       // The pure "Open in Wafra" URL rules and one-time token store.
       if (name === '@/lib/incoming-statement-file') return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/incoming-statement-file.ts'));
       if (name === '@/lib/subscriptions') return require('../build/subscriptions.js');
+      // The marker-derived Founder Pro build gates (Home's logo unlock); pure,
+      // no imports. They read process.env, so they run from source with the
+      // harness's own globals (a harness can switch the unlock on), not Node's.
+      // A test's explicit stub above still wins.
+      if (name === '@/lib/founder-pro') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/founder-pro.ts'), {}, globals);
+      }
+      // The parser-research build marker reads process.env, so it runs from
+      // source with the harness's own globals (its process.env), not Node's.
+      if (name === '@/lib/parser-research-flag') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/parser-research-flag.ts'), {}, globals);
+      }
+      // The iOS tab gate is a navigation boundary: screen harnesses execute the
+      // real screen, and ios-tab-gate.test.cjs covers the gate itself.
+      if (name === '@/components/ios-tab-gate') return { withIosTabGate: (Screen) => Screen };
       // Setup videos are an opaque presentation child in route harnesses;
       // their optional native player/lifecycle has its own behavioral suite.
       if (name === '@/components/ios-setup-video-card') {
-        return { IosSetupVideoCard: () => null };
+        return { IosSetupVideoCard: () => null, IosCaptureGuide: () => null };
       }
       // Display labels execute from current source; accounting predicates stay real.
       if (name === '@/lib/transaction-presentation') {
@@ -123,6 +154,15 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       // Pure selection helpers used by screens; always the real source.
       if (name === '@/lib/store-selection') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/store-selection.ts'));
+      }
+      // The store's pause-boundary factory and pass-through rule (store.tsx and
+      // ios-tab-gate import it). A .tsx, so never in build/; always the real
+      // source, with the harness's own React when it supplies one.
+      if (name === '@/lib/store-pause') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/store-pause.tsx'), {
+          react: dependencies.react ?? require('react'),
+          'react/jsx-runtime': dependencies['react/jsx-runtime'] ?? require('react/jsx-runtime'),
+        }, globals);
       }
       // The shared per-snapshot row index (entry sheet, Transfers); pure.
       if (name === '@/lib/rows-by-id') {
@@ -187,6 +227,16 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
           measureRuntimeOperationAsync: async (_tag, work) => work(),
         };
       }
+      // The OS rating prompt is a native boundary. Screen harnesses that load
+      // statement import, Recap or the root never ask the OS; the module's own
+      // rules and call sites are covered from source in store-review.test.cjs.
+      if (name === '@/lib/store-review') {
+        return {
+          requestStoreReviewIfDue: async () => false,
+          startStoreReviewUseDays: () => () => {},
+          recapWentWell: () => false,
+        };
+      }
       // Recap discovery is a Home presentation enhancement. Unless a recap
       // test supplies the real module, unrelated repair harnesses keep it
       // dormant so they can continue isolating their own screen behavior.
@@ -218,8 +268,21 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/lib/best-effort-autopost') {
         return require('../build/best-effort-autopost.js');
       }
+      if (name === '@/lib/ui-money-text') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/ui-money-text.ts'), dependencies, globals);
+      }
+      if (name === '@/lib/free-capture-copy' || name === '@/lib/money-code-run') {
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
       if (name === '@/lib/country') {
         return require('../build/country.js');
+      }
+      // Onboarding's country-to-currency suggestion is pure data checked
+      // against the shipping ISO metadata, so harnesses run the real table.
+      if (name === '@/lib/country-currency') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/country-currency.ts'), {
+          '@/lib/ledger-money': require('../build/ledger-money.js'),
+        });
       }
       // BNPL provider identity is a pure sender/package registry consulted by
       // the parser, the launch session and the capture scanner. Harnesses that
@@ -360,6 +423,15 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
           '@/lib/wafra-assistant': require('../build/wafra-assistant.js'),
         });
       }
+      if (name === '@/lib/android-capture-disclosure') {
+        // Execute the shared consent policy, never an implicit affirmative
+        // stub. Without an explicitly registered presenter it fails closed.
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/android-capture-disclosure.ts'), {
+          '@/lib/i18n': require('../build/i18n.js'),
+          '@/lib/onboarding-copy': require('../build/onboarding-copy.js'),
+          ...dependencies,
+        }, globals);
+      }
       if (name === '@/lib/consent-prompt') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/consent-prompt.ts'), dependencies, globals);
       }
@@ -384,10 +456,35 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // adapter; explicit teaching-runtime harness overrides above still win.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/lib/format-library' || name === '@/lib/format-library-runtime') {
+        // The shared format library: the real compiled modules. With no
+        // downloaded patterns nothing matches, and no library URL is configured.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/lib/template-induction' || name === '@/lib/template-induction-runtime') {
+        // Balance-chain template induction: the real compiled modules. With no
+        // hydrated evidence a session is inert, so journeys need no device key.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/lib/usage-counts') {
+        // Anonymous usage counts: the real compiled module. Its ledger wrapper
+        // forwards every call; journeys see their own adapter's behaviour.
+        return require('../build/usage-counts.js');
+      }
+      if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization') {
+        // "Never miss, teach once": the pure catch-all gate and the category
+        // suggestion the store's one-tap confirm uses.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
+      if (name === '@/components/possible-transaction-card') {
+        // The real Possible-transaction card, resolved through this same harness.
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/components/possible-transaction-card.tsx'), dependencies, globals);
+      }
       if (name === '@/lib/private-alert-format-copy') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/private-alert-format-copy.ts'));
       }
-      if (name === '@/lib/auto-import' || name === '@/lib/local-message-record') {
+      if (name === '@/lib/ledger-money' || name === '@/lib/ios-repayment-evidence' || name === '@/lib/ios-notification-repayments' ||
+          name === '@/lib/auto-import' || name === '@/lib/local-message-record' || name === '@/lib/credit-settlement-guards' || name === '@/lib/universal-types' || name === '@/lib/currency-metadata' || name === '@/lib/brand-categories' || name === '@/lib/alert-institution-grammars') {
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
       if (name === '@/lib/local-semantic-runtime') {

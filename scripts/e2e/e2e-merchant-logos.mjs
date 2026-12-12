@@ -3,145 +3,129 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
+// Exercise the real on-device choice and image lifecycle. This deterministic
+// suite intercepts every logo request, including the alternate image hosts.
 const base = process.env.BASE || 'http://127.0.0.1:8126';
 const out = path.resolve(process.env.LOGO_EVIDENCE || 'artifacts/e2e-merchant-logos');
 await mkdir(out, { recursive: true });
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {});
 const results = [];
-const browser = await chromium.launch();
-const externalImages = [];
 const errors = [];
-const selector = '[data-testid^="merchant-logo-"]';
+const searches = [];
+const cdnRequests = [];
+// Fixed App Store icons for reviewed brands (Apple's artwork CDN).
+const iconRequests = [];
+const otherLogoHosts = [];
+// Opaque, two-colour artwork. A transparent pixel used to pass as a logo.
+const artwork = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#043"/><circle cx="32" cy="32" r="20" fill="#fff"/></svg>';
+const loaded = img => img.complete && img.naturalWidth >= 48 && img.naturalHeight >= 48 &&
+  img.getBoundingClientRect().width > 0 && img.checkVisibility({ checkOpacity: true });
+const logoTiles = '[data-testid^="merchant-logo-"], [data-testid^="bank-logo-"]';
+
+async function open(mode, patch, { primaryFails = false, imageFails = false } = {}) {
+  const before = cdnRequests.length + iconRequests.length;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: mode, reducedMotion: 'reduce' });
+  await context.route('**/*', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (['api.brandfetch.io', 'itunes.apple.com'].includes(url.hostname)) {
+      searches.push(url.hostname);
+      return route.abort();
+    }
+    const primary = url.hostname === 'cdn.brandfetch.io';
+    if (primary || ['is1-ssl.mzstatic.com', 't3.gstatic.com'].includes(url.hostname)) {
+      (primary ? cdnRequests : iconRequests).push(url.hostname);
+      return imageFails || (primaryFails && primary)
+        ? route.fulfill({ status: 404, body: '' })
+        : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: artwork });
+    }
+    if (/(?:logo\.clearbit\.com|logo\.dev|logos\.world|google\.com\/s2)/i.test(url.hostname)) otherLogoHosts.push(url.hostname);
+    const local = url.origin === new URL(base).origin || ['data:', 'blob:'].includes(url.protocol);
+    return local ? route.continue() : route.abort();
+  });
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.goto(base + '/', { waitUntil: 'networkidle' });
+  await page.getByTestId('reference-home-summary').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => localStorage.getItem('wafra/state/v1') !== null);
+  if (patch) {
+    await page.evaluate(values => {
+      const key = 'wafra/state/v1';
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), ...values }));
+    }, patch);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByTestId('reference-home-summary').waitFor({ state: 'visible' });
+  }
+  assert.equal(cdnRequests.length + iconRequests.length, before, 'no images before informed choice');
+  if (!patch?.privateMode) await page.getByTestId('home-logo-allow').click();
+  return { context, page };
+}
 
 async function check(name, action) {
   await action();
   results.push({ name, passed: true });
   console.log('PASS ' + name);
 }
-async function decoded(scope) {
-  const images = scope.locator(selector + ' img');
-  // Tab content mounts after the press resolves. Wait for a real image rather
-  // than sampling count() on the preceding React commit.
-  await images.first().waitFor({ state: 'attached' });
-  assert.ok(await images.count() > 0, 'Expected at least one real merchant logo');
-  await images.first().evaluate(image => image.decode());
-  const sources = await images.evaluateAll(nodes => nodes.map(node => ({
-    url: node.currentSrc || node.src, width: node.naturalWidth, height: node.naturalHeight,
-  })));
-  for (const image of sources) {
-    assert.equal(new URL(image.url).origin, new URL(base).origin, 'Logo is a bundled same-origin asset');
-    // Decode every image, including rows outside the viewport, before checking.
-  }
-  await images.evaluateAll(nodes => Promise.all(nodes.map(node => node.decode())));
-  assert.ok(await images.evaluateAll(nodes => nodes.every(node => node.naturalWidth === 128 && node.naturalHeight === 128)));
-}
 
 try {
-  // Build the normal demo fixture once with every external request blocked,
-  // then exercise bundled/offline artwork with the saved local-only preference.
-  // Online BankAvatar requests are intentional and belong to separate coverage.
-  const bootstrap = await browser.newContext();
-  await bootstrap.route('**/*', route => route.request().url().startsWith(base + '/')
-    ? route.continue() : route.abort());
-  const seedPage = await bootstrap.newPage();
-  await seedPage.goto(base + '/', { waitUntil: 'networkidle' });
-  await seedPage.getByTestId('reference-home-summary').waitFor({ state: 'visible' });
-  await seedPage.waitForFunction(() => localStorage.getItem('wafra/state/v1') !== null);
-  const localOnlySeed = await seedPage.evaluate(() => {
-    const stateKey = 'wafra/state/v1';
-    const state = JSON.parse(localStorage.getItem(stateKey));
-    if (!state?.onboarded) throw new Error('Expected a persisted synthetic demo before setting local-only mode');
-    localStorage.setItem(stateKey, JSON.stringify({ ...state, privateMode: true }));
-    return Object.entries(localStorage);
-  });
-  await bootstrap.close();
   for (const mode of ['light', 'dark']) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: mode, reducedMotion: 'reduce' });
-    await context.addInitScript(entries => {
-      for (const [key, value] of entries) localStorage.setItem(key, value);
-    }, localOnlySeed);
-    const page = await context.newPage();
-    page.setDefaultTimeout(12000);
-    page.on('pageerror', error => errors.push(String(error)));
-    // The demo stays local. In particular, no logo provider may receive a request.
-    await context.route('**/*', route => {
-      const request = route.request();
-      const url = request.url();
-      const local = url.startsWith(base + '/') || url.startsWith('data:') || url.startsWith('blob:');
-      if (!local && request.resourceType() === 'image') externalImages.push(url);
-      return local ? route.continue() : route.abort();
+    // Upgrades: a pre-1.0 saved opt-in value, either way, no longer matters.
+    for (const onlineLogosEnabled of [undefined, false, true]) {
+      const { context, page } = await open(mode, onlineLogosEnabled === undefined ? null : { onlineLogosEnabled, privateMode: false });
+      await check(`${mode}, old preference ${onlineLogosEnabled}: online logos load after approval`, async () => {
+        await page.locator(logoTiles).first().waitFor({ state: 'attached' });
+        const image = page.locator('[data-testid^="merchant-logo-brandfetch"] img').first();
+        await image.waitFor({ state: 'visible' });
+        await page.waitForFunction(loaded, await image.elementHandle());
+        assert.match(await image.getAttribute('src'), /^https:\/\/cdn\.brandfetch\.io\/domain\//);
+      });
+      await page.screenshot({ path: path.join(out, `home-${mode}-${onlineLogosEnabled}.png`) });
+      await context.close();
+    }
+    const privateRun = await open(mode, { privateMode: true });
+    const before = searches.length + cdnRequests.length + iconRequests.length;
+    await check(`${mode}: saved local-only preference keeps letters and sends nothing`, async () => {
+      for (const tab of ['Spending', 'Accounts', 'Bills', 'Home']) {
+        await privateRun.page.getByRole('tab', { name: tab, exact: true }).click();
+        await privateRun.page.waitForTimeout(300);
+        assert.equal(await privateRun.page.locator(logoTiles).count(), 0, `${tab}: no remote logo tiles`);
+      }
+      assert.ok(await privateRun.page.getByTestId('monogram-avatar').count() > 0, 'letters render');
+      assert.equal(searches.length + cdnRequests.length + iconRequests.length, before, 'no Brandfetch search, CDN or App Store icon request in local-only mode');
     });
-    await page.goto(base + '/', { waitUntil: 'networkidle' });
-    await page.getByTestId('reference-home-summary').waitFor({ state: 'visible' });
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('wafra/state/v1')).privateMode), true,
-      'Bundled/offline logo verification uses the saved local-only preference');
-    await check(`Home ${mode}: bundled logos decode`, () => decoded(page));
-    await page.screenshot({ path: path.join(out, `home-${mode}.png`) });
+    await privateRun.context.close();
 
-    await page.getByRole('tab', { name: 'Spending', exact: true }).click();
-    await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
-    const activity = page.getByTestId('spending-activity');
-    await activity.waitFor({ state: 'visible' });
-    await check(`Activity ${mode}: real logos replace category icons`, () => decoded(activity));
-    const tile = activity.locator(selector).first();
-    const identity = await tile.getAttribute('data-testid');
-    const row = tile.locator('xpath=ancestor::*[@data-testid="merchant-transaction-row"]').getByTestId('transaction-details-link');
-    const merchant = (await row.getAttribute('aria-label')).split(', ')[0];
-    const search = page.getByRole('textbox', { name: 'Search spending', exact: true });
-    await search.fill(merchant);
-    await activity.getByTestId(identity).first().waitFor({ state: 'visible' });
-    await page.screenshot({ path: path.join(out, `activity-${mode}.png`) });
-    await activity.getByTestId(identity).first().locator('xpath=ancestor::*[@data-testid="merchant-transaction-row"]').getByTestId('transaction-details-link').click();
-    const dialog = page.locator('[role="dialog"]:visible').last();
-    await dialog.waitFor({ state: 'visible' });
-    await check(`Detail ${mode}: same identity as its transaction row`, async () => {
-      await dialog.getByTestId(identity).waitFor({ state: 'visible' });
-      await decoded(dialog);
-      const size = await dialog.getByTestId(identity).boundingBox();
-      // The compact transaction sheet draws the merchant tile at 44pt.
-      assert.equal(size.width, 44); assert.equal(size.height, 44);
+    const failing = await open(mode, null, { primaryFails: true });
+    await check(`${mode}: a failed primary image yields a visible site icon`, async () => {
+      const image = failing.page.locator('[data-testid^="merchant-logo-brandfetch"] img[src^="https://t3.gstatic.com/"]').first();
+      await image.waitFor({ state: 'visible' });
+      await failing.page.waitForFunction(loaded, await image.elementHandle());
+      assert.equal(searches.length, 0);
+      await failing.page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await failing.page.getByTestId('settings-privacy').waitFor();
     });
-    await page.screenshot({ path: path.join(out, `detail-${mode}.png`) });
-    await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    await search.fill('');
+    await failing.context.close();
 
-    await page.getByRole('tab', { name: 'Compare', exact: true }).click();
-    const trends = page.getByTestId('spending-trends');
-    await trends.waitFor({ state: 'visible' });
-    await check(`Trends ${mode}: top merchants have logos`, () => decoded(trends));
-    await trends.locator(selector).first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(out, `trends-${mode}.png`) });
-
-    await page.getByRole('tab', { name: 'Bills', exact: true }).click();
-    const agenda = page.getByTestId('payment-agenda');
-    await agenda.first().waitFor({ state: 'visible' });
-    await check(`Bills ${mode}: payment agenda has logos`, () => decoded(agenda));
-    await page.getByRole('tab', { name: 'All', exact: true }).click();
-    await check(`Bills ${mode}: newly added subscription logo decodes`, async () => {
-      // Fitness First is a recurring subscription in every demo month. Salik
-      // is transport, so it need not be classified into the payment agenda.
-      const logo = agenda.getByTestId('merchant-logo-fitnessfirst').first();
-      await logo.waitFor({ state: 'attached' });
-      await logo.locator('img').evaluate(image => image.decode());
-      assert.equal(await logo.locator('img').evaluate(image => image.naturalWidth), 128);
+    const cdnBefore = cdnRequests.length;
+    const broken = await open(mode, null, { imageFails: true });
+    await check(`${mode}: a logo image that fails to load falls back to letters`, async () => {
+      for (let i = 0; i < 50 && cdnRequests.length === cdnBefore; i++) await broken.page.waitForTimeout(100);
+      assert.ok(cdnRequests.length > cdnBefore, 'logo images were requested');
+      await broken.page.waitForLoadState('networkidle');
+      assert.equal(await broken.page.locator('[data-testid^="merchant-logo-"] img:visible').count(), 0, 'no broken image tiles');
+      assert.ok(await broken.page.getByTestId('monogram-avatar').count() > 0);
     });
-    await page.screenshot({ path: path.join(out, `bills-${mode}.png`) });
-    await context.setOffline(true);
-    await page.getByRole('tab', { name: 'Spending', exact: true }).click();
-    await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
-    await check(`Offline ${mode}: previously displayed logos remain available`, () => decoded(activity));
-    await context.close();
+    await broken.context.close();
   }
-  await check('No external image requests', async () => assert.deepEqual(externalImages, []));
+  await check('No merchant or bank name searches', async () => assert.deepEqual(searches, []));
+  await check('No other logo provider is contacted', async () => assert.deepEqual(otherLogoHosts, []));
   await check('No JavaScript page errors', async () => assert.deepEqual(errors, []));
+  console.log('PASS web export: reviewed images after opt-in, local-only blocks them, failures show letters');
 } catch (error) {
   results.push({ name: 'Run failure', passed: false, error: String(error) });
-  for (const context of browser.contexts()) {
-    for (const page of context.pages()) await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => {});
-  }
   process.exitCode = 1;
   console.error(error);
 } finally {
   await browser.close();
-  await writeFile(path.join(out, 'results.json'), JSON.stringify({ results, externalImages, errors }, null, 2) + '\n');
+  await writeFile(path.join(out, 'results.json'), JSON.stringify({ results, searches, cdnRequests, otherLogoHosts, errors }, null, 2) + '\n');
 }

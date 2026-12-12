@@ -316,6 +316,29 @@ const reload = async () => {
 
 await reload();
 
+// These buttons are mutually exclusive and the answer survives navigation.
+// Exercise both on independent ledgers before enumerating the remaining controls.
+async function chooseArtwork(target, enabled) {
+  const choice = target.getByTestId(enabled ? 'home-logo-allow' : 'home-logo-decline');
+  await choice.click();
+  await target.getByTestId('home-logo-choice').waitFor({ state: 'hidden' });
+  await target.waitForFunction(value =>
+    JSON.parse(localStorage.getItem('wafra/state/v1') || '{}').artworkConsentV1 === value, enabled);
+  await target.reload({ waitUntil: 'networkidle' });
+  await target.getByTestId('home-widget-activity').waitFor({ state: 'visible' });
+  ok(`home: ${enabled ? 'show logos' : 'keep initials'} persists without another prompt`,
+    await target.getByTestId('home-logo-choice').count() === 0);
+}
+const artworkPage = await browser.newPage({ viewport: page.viewportSize(), reducedMotion: 'reduce' });
+try {
+  await artworkPage.route('**/*', route => route.request().url().startsWith(BASE + '/') ? route.continue() : route.abort());
+  await artworkPage.goto(BASE);
+  await chooseArtwork(artworkPage, true);
+} finally {
+  await artworkPage.close();
+}
+await chooseArtwork(page, false);
+
 /* ── 1. Press everything ──────────────────────────────────────────────── */
 
 /**
@@ -468,6 +491,17 @@ const categoryDetails = async (name) => {
   await page.getByTestId('category-history').waitFor();
 };
 
+// The two shortcuts above the transactions must lead to their own screens
+// even with the optional Home widgets switched off.
+for (const [id, route, screen] of [
+  ['home-payday', '/payday', 'payday-screen'],
+  ['home-capture-health', '/capture-health', 'capture-health'],
+]) {
+  await home();
+  await page.getByTestId(id).click();
+  await page.getByTestId(screen).waitFor({ state: 'visible' });
+  ok(`${id} opens ${route}`, new URL(page.url()).pathname === route);
+}
 await pressEverything('home', home);
 await pressEverything('spending categories', flow);
 await pressEverything('spending activity', () => spendingView('Calendar'));
@@ -492,8 +526,10 @@ for (const section of ['Capture', 'Notifications', 'Appearance', 'Country and cu
   ok(`settings: ${section} section is reachable`, !!(await waitForReachable(page, section)));
 }
 const settingsSweep = await pressEverything('settings', settings, { fullScroll: true });
+// This fresh, unsubscribed fixture is inside its free-capture period. Paid
+// and expired states are covered by the billing/smoke cases separately.
 for (const control of [
-  'Wafra Pro', 'Add bank statements', 'Daily spend summary', 'Theme',
+  'Free automatic capture', 'Add bank statements', 'Daily spend summary', 'Theme',
   'Language', 'Customize Home', 'App lock', 'Privacy and data', 'Data and help',
 ]) {
   ok(`settings: complete sweep includes ${control}`, settingsSweep.controls.some(key => key === control || key.startsWith(control)));
@@ -505,7 +541,7 @@ for (const section of ['Your data', 'Help Wafra get better', 'About', 'Danger zo
 const dataSweep = await pressEverything('data and help', settingsData,
   { skip: ['Erase all data'], fullScroll: true });
 for (const control of [
-  'Improve categories', 'Unread alerts', 'Back up to a file', 'Restore from a backup',
+  'Improve categories', 'Unread alerts', 'Create encrypted backup', 'Export plain JSON', 'Restore from a backup',
   'Export transactions (CSV)', 'Expense report (PDF)', 'Send feedback', 'Erase all data',
 ]) {
   ok(`data and help: complete sweep includes ${control}`, dataSweep.controls.some(key => key === control || key.startsWith(control)));
@@ -598,11 +634,11 @@ await goesTo('Data and help feedback', settingsData, 'Send feedback', /^\/feedba
 /* ── 3. Search, manual entry, cancellation and filter clearing ────────── */
 {
   await home(); await tapKey(page, 'See all'); await page.waitForURL(/\/transactions/);
-  const search = page.getByPlaceholder('Merchant or category', { exact: true }).last();
+  const search = page.getByPlaceholder('Name, amount, date', { exact: true }).last();
   await search.waitFor({ state: 'visible' });
   ok('Transactions exposes its real merchant search field', await search.isEditable());
   ok('Transactions search preserves its complete accessible name',
-    await search.getAttribute('aria-label') === 'Search merchants or categories');
+    await search.getAttribute('aria-label') === 'Search transactions by name, amount, date, account, category or transfer');
   const added = await tapKey(page, 'Add transaction', 5000);
   await page.waitForTimeout(500);
   ok('Add transaction opens the form', added === true && /^\/add-transaction/.test(await url(page)));
@@ -918,27 +954,34 @@ for (const [name, enter] of [
       ink: text ? getComputedStyle(text).color : null };
   });
 
+  // Media query changes and React's repaint can land on different frames.
+  // Wait for both colors and keep the last sample for diagnostics on timeout.
+  const switchTo = async (colorScheme, matches) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const deadline = Date.now() + 4000;
+    let palette = await sample();
+    while (!matches(palette) && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      palette = await sample();
+    }
+    return palette;
+  };
+  await page.bringToFront();
   await reload();
   await tapTab(page, 'Spending');
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const dark = await sample();
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(900);
-  const light = await sample();
-
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const back = await sample();
+  const painted = ({ card, ink }) => !!card && !!ink;
+  const dark = await switchTo('dark', painted);
+  const changed = p => painted(p) && p.card !== dark.card && p.ink !== dark.ink;
+  const restored = p => painted(p) && p.card === dark.card && p.ink === dark.ink;
+  const light = await switchTo('light', changed);
+  const back = await switchTo('dark', restored);
 
   ok('the palette follows a live OS theme change, without a reload',
-    !!dark.card && dark.card !== light.card && dark.ink !== light.ink,
+    painted(dark) && changed(light),
     `dark ${dark.card}/${dark.ink} vs light ${light.card}/${light.ink}`);
   ok('and follows it back again',
-    back.card === dark.card && back.ink === dark.ink,
+    restored(back),
     `${back.card}/${back.ink}`);
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 }
 
 ok('no page errors across the sweep', errors.length === 0, errors.slice(0, 2).join(' | '));

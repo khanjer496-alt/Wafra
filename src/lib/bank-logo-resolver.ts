@@ -1,14 +1,13 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import { bankBrandForName } from '@/lib/markets';
-import { isLogoCacheGenerationCurrent, logoCacheGeneration, mutateLogoCache, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
-import { brandfetchSearchUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
+import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
+import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
 
 export interface ResolvedBankLogo {
   readonly id: string;
   readonly domain: string;
   readonly canonicalName: string;
   readonly logoUrl: string;
+  readonly fallbackLogoUrl?: string;
   readonly source: 'market' | 'search';
 }
 
@@ -53,7 +52,7 @@ function safeBankName(value: string): string | null {
   if (typeof value !== 'string' || !value.trim() || value.length > 120) return null;
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(value)) return null;
   const clean = value.normalize('NFKC').trim().replace(/\s+/g, ' ');
-  if (/\d{4,}/u.test(clean) || /\b(?:account|acct|card)\s*(?:x+|\*+)?\d{2,16}\b/iu.test(clean)) return null;
+  if (/\p{Nd}{4,}/u.test(clean) || /\b(?:account|acct|card)\s*(?:x+|\*+)?\d{2,16}\b/iu.test(clean)) return null;
   const key = normalized(clean);
   if (key.length < 2 || /^\d+$/.test(key)) return null;
   return clean;
@@ -63,64 +62,25 @@ function cacheKey(name: string): string {
   return CACHE_PREFIX + encodeURIComponent(normalized(name));
 }
 
-function safeCachedValue(value: unknown): ResolvedBankLogo | null | undefined {
-  if (value === null) return null;
-  if (!value || typeof value !== 'object') return undefined;
-  const candidate = value as Partial<ResolvedBankLogo>;
-  if (candidate.source !== 'search' || typeof candidate.domain !== 'string' ||
-      typeof candidate.canonicalName !== 'string' || candidate.canonicalName.length > 160 ||
-      /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(candidate.canonicalName)) return undefined;
-  const logoUrl = verifiedLogoUrl(candidate.domain);
-  if (!logoUrl) return undefined;
-  return Object.freeze({
-    id: `bank:${candidate.domain}`,
-    domain: candidate.domain,
-    canonicalName: candidate.canonicalName,
-    logoUrl,
-    source: 'search' as const,
-  });
-}
-
-async function readCached(candidate: string, generation: number): Promise<ResolvedBankLogo | null | undefined> {
-  const query = normalized(candidate);
+/** Session memory only: Brandfetch's terms forbid storing Brand Search results. */
+function readCached(candidate: string): ResolvedBankLogo | null | undefined {
   const key = cacheKey(candidate);
   const hot = memory.get(key);
-  if (hot && hot.expiresAt > Date.now() && hot.query === query) {
+  if (hot && hot.expiresAt > Date.now() && hot.query === normalized(candidate)) {
     remember(key, hot);
-    return safeCachedValue(hot.value);
+    return hot.value;
   }
   if (hot) memory.delete(key);
-  try {
-    const raw = await AsyncStorage.getItem(key);
-    if (!isLogoCacheGenerationCurrent(generation) || !raw) return undefined;
-    const record = JSON.parse(raw) as CacheRecord;
-    const safe = record && record.query === query && record.expiresAt > Date.now()
-      ? safeCachedValue(record.value) : undefined;
-    if (safe === undefined) {
-      await mutateLogoCache(generation, () => AsyncStorage.removeItem(key)).catch(() => undefined);
-      return undefined;
-    }
-    remember(key, { query, value: safe, expiresAt: record.expiresAt });
-    return safe;
-  } catch {
-    return undefined;
-  }
+  return undefined;
 }
 
-async function writeCached(candidate: string, value: ResolvedBankLogo | null, generation: number): Promise<void> {
-  const record: CacheRecord = {
+function writeCached(candidate: string, value: ResolvedBankLogo | null, generation: number): void {
+  if (!isLogoCacheGenerationCurrent(generation)) return;
+  remember(cacheKey(candidate), {
     query: normalized(candidate),
     value,
     expiresAt: Date.now() + (value ? POSITIVE_TTL_MS : NEGATIVE_TTL_MS),
-  };
-  try {
-    await mutateLogoCache(generation, async () => {
-      remember(cacheKey(candidate), record);
-      await AsyncStorage.setItem(cacheKey(candidate), JSON.stringify(record));
-    });
-  } catch {
-    // Optional artwork must not block the ledger when storage is unavailable.
-  }
+  });
 }
 
 function bankNameCore(value: string): string {
@@ -138,11 +98,17 @@ function scoredSearchResult(candidate: string, result: BrandfetchSearchResult): 
   const name = normalized(result.name);
   if (!query || !name) return null;
   const exact = query === name;
-  const compact = query.replace(/\s/g, '') === name.replace(/\s/g, '');
+  const compactQuery = query.replace(/\s/g, '');
+  const compact = compactQuery === name.replace(/\s/g, '');
   const core = bankNameCore(candidate);
   const resultCore = bankNameCore(result.name);
   const claimed = result.claimed === true;
-  let score = exact ? 100 : compact && claimed ? 94 : core && core === resultCore && claimed ? 90 : 0;
+  // An unclaimed exact match counts only when the bank's own domain spells the
+  // name, with or without "Bank" (arabbank.com, qnb.com), as the merchant
+  // resolver requires.
+  const exactBrand = exact && (claimed || domainSpellsName(compactQuery, result.domain)
+    || (!!core && domainSpellsName(core.replace(/\s/g, ''), result.domain)));
+  let score = exactBrand ? 100 : compact && claimed ? 94 : core && core === resultCore && claimed ? 90 : 0;
   if (!score) return null;
   if (claimed) score += 4;
   return {
@@ -164,7 +130,7 @@ async function searchBrandfetch(candidate: string, generation: number): Promise<
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { method: 'GET', signal: controller.signal });
+    const response = await fetch(url, { method: 'GET', credentials: 'omit', headers: brandfetchRequestHeaders(), signal: controller.signal });
     if (!response.ok || !isLogoCacheGenerationCurrent(generation)) return undefined;
     const raw = await response.json();
     if (!Array.isArray(raw)) return undefined;
@@ -180,8 +146,12 @@ async function searchBrandfetch(candidate: string, generation: number): Promise<
   }
 }
 
-/** Resolve known banks locally, then use Brandfetch Search for other institution names. */
-export async function resolveBankLogo(bankName: string | undefined): Promise<ResolvedBankLogo | null> {
+// A free-form account name can be personal. Only the catalogue research
+// tools can enable name discovery with explicit, public sample data.
+export async function resolveBankLogo(
+  bankName: string | undefined,
+  mode: 'catalogue' | 'discovery' = 'catalogue',
+): Promise<ResolvedBankLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null || !bankName) return null;
   const candidate = safeBankName(bankName);
@@ -190,11 +160,15 @@ export async function resolveBankLogo(bankName: string | undefined): Promise<Res
   // Bank names learned by the launch parser are canonical. Keep those on the
   // no-search fast path; a loose substring match still does not authorize it.
   if (known?.domain && normalized(known.name) === normalized(candidate)) {
-    const logoUrl = verifiedLogoUrl(known.domain);
+    const identity = { domain: known.domain, logoUrl: known.logoUrl };
+    const logoUrl = identityLogoUrl(identity);
+    const fallback = fallbackLogoUrl(identity);
     return logoUrl ? Object.freeze({
       id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
+      ...(fallback ? { fallbackLogoUrl: fallback } : {}),
     }) : null;
   }
+  if (mode !== 'discovery') return null;
   const key = cacheKey(candidate);
   const active = pending.get(key);
   if (active) return active;
@@ -203,12 +177,11 @@ export async function resolveBankLogo(bankName: string | undefined): Promise<Res
     return null;
   }
   const request = (async () => {
-    const cached = await readCached(candidate, generation);
-    if (!isLogoCacheGenerationCurrent(generation)) return null;
+    const cached = readCached(candidate);
     if (cached !== undefined) return cached;
     const found = await searchBrandfetch(candidate, generation);
     if (!isLogoCacheGenerationCurrent(generation)) return null;
-    if (found !== undefined) await writeCached(candidate, found, generation);
+    if (found !== undefined) writeCached(candidate, found, generation);
     return isLogoCacheGenerationCurrent(generation) ? found ?? null : null;
   })().finally(() => {
     if (pending.get(key) === request) pending.delete(key);
@@ -232,7 +205,7 @@ export function getBankLogoCacheDiagnostics() {
   };
 }
 
-export function clearBankLogoMemoryCache(): void {
+function clearBankLogoMemoryCache(): void {
   memory.clear();
   pending.clear();
   peakMemoryEntries = 0;

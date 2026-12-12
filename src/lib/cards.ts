@@ -6,9 +6,9 @@ import { bankIdentityForName } from '@/lib/markets';
 import { isTransferCandidate, reconcileTransfers } from '@/lib/transfer-reconciliation';
 import type { Account, AppState, CardDue, Transaction } from '@/lib/types';
 
-export type DueStatus = 'overdue' | 'urgent' | 'upcoming' | 'settled';
+type DueStatus = 'overdue' | 'urgent' | 'upcoming' | 'settled';
 
-export interface DueWithStatus {
+interface DueWithStatus {
   due: CardDue;
   status: DueStatus;
   /** Days until dueDate; negative when overdue. */
@@ -44,7 +44,7 @@ export interface DueWithStatus {
  * change one and the estimate stops matching the thing that decides whether
  * to trust it.
  */
-export const ESTIMATED_MINIMUM_RATE = 0.05;
+const ESTIMATED_MINIMUM_RATE = 0.05;
 
 /* ── Memoisation ─────────────────────────────────────────────────────────
  *
@@ -112,9 +112,13 @@ let paymentsCache: {
   byKey: Map<string, Transaction[]>;
   /** Rows that could be a card payment for SOME card; see cardPaymentsOf. */
   candidates: Transaction[];
-  byId: Map<string, Transaction>;
+  /** A bank leg may represent an explicitly marked payment after collapse. */
+  manualByPayment: WeakMap<Transaction, Transaction>;
 } | null = null;
-let allocationCache: (CardInputs & { byAccount: Map<string, Map<string, Allocation>> }) | null = null;
+let allocationCache: (CardInputs & {
+  byAccount: Map<string, Map<string, Allocation>>;
+  manualClaims: ReadonlyMap<string, CardDue | null>;
+}) | null = null;
 let activityCache: { transactions: Transaction[]; byAccount: Map<string, string> } | null = null;
 let reissueCache: {
   transactions: Transaction[];
@@ -329,7 +333,7 @@ function cardPaymentsOf(state: CardState, ids: Set<string>): Transaction[] {
       transactions: state.transactions,
       accounts: state.accounts,
       byKey: new Map(),
-      byId: new Map(),
+      manualByPayment: new WeakMap(),
       // Narrow the ledger ONCE per ledger, not once per card. Both conditions
       // below are `isCardPayment`'s own, and neither reads the id set, so a row
       // failing them cannot be a payment toward any card — which makes this a
@@ -343,7 +347,6 @@ function cardPaymentsOf(state: CardState, ids: Set<string>): Transaction[] {
         !((t.source === 'sms' || t.smsKey || t.transferEvidence || declinesOwnTransfer(t)) &&
           isTransferCandidate(t))),
     };
-    for (const row of paymentsCache.candidates) paymentsCache.byId.set(row.id, row);
   }
   const hit = paymentsCache.byKey.get(key);
   if (hit) return hit;
@@ -385,7 +388,7 @@ function cardPaymentsOf(state: CardState, ids: Set<string>): Transaction[] {
    * The one dated exception is an income-side unsided row beside a debit leg
    * that has no receipt of its own; see `unsidedReceiptsOfDebits`.
    */
-  const value = canonicalCardPayments(matched);
+  const value = canonicalCardPaymentsWithEvidence(matched, paymentsCache.manualByPayment).rows;
   paymentsCache.byKey.set(key, value);
   return value;
 }
@@ -410,6 +413,7 @@ function compatibleExternalCardPayment(
   receipt: Transaction,
   account: Account | undefined,
 ): boolean {
+  if (receipt.cashOutAccountId && receipt.cashOutAccountId !== debit.accountId) return false;
   type Hint = { last4?: string; kind?: string; bankIdentity?: string };
   const compatible = (a: Hint, b: Hint): boolean =>
     (!a.last4 || !b.last4 || a.last4 === b.last4) &&
@@ -593,7 +597,9 @@ export function cardPaymentRows(state: CardState): Transaction[] {
       const entry = canonicalEntries[i];
       const debitId = debitByReceipt.get(entry.receipt?.id ?? entry.row.id);
       const debit = debitId ? byId.get(debitId) : undefined;
-      if (debit) canonical[i] = { ...canonical[i], cashOutAccountId: debit.accountId, cashOutDate: debit.date };
+      if (debit && (!canonical[i].cashOutAccountId || canonical[i].cashOutAccountId === debit.accountId)) {
+        canonical[i] = { ...canonical[i], cashOutAccountId: debit.accountId, cashOutDate: debit.date };
+      }
     }
   }
 
@@ -610,10 +616,6 @@ export function cardPaymentRows(state: CardState): Transaction[] {
   return canonical;
 }
 
-function canonicalCardPayments(rows: Transaction[]): Transaction[] {
-  return canonicalCardPaymentsWithEvidence(rows).rows;
-}
-
 interface CanonicalCardPaymentEvidence {
   rows: Transaction[];
   /**
@@ -625,7 +627,9 @@ interface CanonicalCardPaymentEvidence {
   receiptByCanonicalId: ReadonlyMap<string, Transaction>;
 }
 
-function canonicalCardPaymentsWithEvidence(rows: Transaction[]): CanonicalCardPaymentEvidence {
+function canonicalCardPaymentsWithEvidence(
+  rows: Transaction[], manualByPayment?: WeakMap<Transaction, Transaction>,
+): CanonicalCardPaymentEvidence {
   // Older ledgers can contain one unsided compatibility copy beside the newer
   // explicit debit/receipt evidence. Consume at most one compat copy per
   // explicit movement; a Set-based filter used to erase every same-key row,
@@ -654,6 +658,7 @@ function canonicalCardPaymentsWithEvidence(rows: Transaction[]): CanonicalCardPa
   const absorbed = unsidedReceiptsOfDebits(retained, consumedByKey);
   return collapseSettlementLegsWithEvidence(
     absorbed.size ? retained.filter((row) => !absorbed.has(row.id)) : retained,
+    manualByPayment,
   );
 }
 
@@ -944,6 +949,15 @@ function preferredDatedPairs(
   return pairs;
 }
 
+/** A close date cannot reconcile two identified funding banks or unrelated bank references. */
+function compatiblePaymentEvidence(a: Transaction, b: Transaction): boolean {
+  if (a.cashOutAccountId && b.cashOutAccountId && a.cashOutAccountId !== b.cashOutAccountId) return false;
+  const x = a.cardPaymentNotifications;
+  const y = b.cardPaymentNotifications;
+  if (!x || !y || !(x.debitRef || x.receiptRef) || !(y.debitRef || y.receiptRef)) return true;
+  return [x.debitRef, x.receiptRef].some(ref => ref && (ref === y.debitRef || ref === y.receiptRef));
+}
+
 /**
  * Pair two chronological observation streams without letting a locally-nearest
  * choice strand a later valid pair. The score mirrors the manual matcher:
@@ -961,6 +975,7 @@ function preferredObservedPairs(
     RECEIPT_LAG_DAYS,
     (left, right) =>
       observedLegsFit(isoDay(debits[left].date), isoDay(receipts[right].date)) &&
+      compatiblePaymentEvidence(debits[left], receipts[right]) &&
       (!compatible || compatible(debits[left], receipts[right])),
   );
 }
@@ -1064,7 +1079,9 @@ function preferredManualMatches(rows: Transaction[]): ReadonlyMap<string, string
   return result;
 }
 
-function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardPaymentEvidence {
+function collapseSettlementLegsWithEvidence(
+  rows: Transaction[], manualByPayment?: WeakMap<Transaction, Transaction>,
+): CanonicalCardPaymentEvidence {
   const ordered = rows
     .slice()
     .sort(
@@ -1098,6 +1115,8 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
     });
     const fits = (s: OpenSettlement) => {
       if (s.leg === leg || s.leg === 'unsided' || s.absorbed.has(leg)) return false;
+      const opposite = oppositeObserved(s);
+      if (opposite && !compatiblePaymentEvidence(row, opposite)) return false;
       // A manual claim explains bank alerts; two bank alerts explain each
       // other. Two manual rows are two deliberate taps, not one movement.
       if (s.leg === 'manual' && leg === 'manual') return false;
@@ -1112,7 +1131,6 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
       // one observed side is attached, the opposite side may arrive the next
       // day and must join that evidence rather than be measured again from the
       // older manual date.
-      const opposite = oppositeObserved(s);
       return opposite !== undefined && opposite.date >= shiftISO(row.date, -observedSpan);
     };
     const fitting = bucket.filter(fits);
@@ -1166,10 +1184,13 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
       const explicitMovementDate = partner.row.cashOutDate ?? row.cashOutDate;
       const debit = partner.leg === 'debit' ? partner.row : leg === 'debit' ? row : undefined;
       const manual = partner.leg === 'manual' ? partner.row : leg === 'manual' ? row : undefined;
+      // The representative can be cloned again when the third leg arrives.
+      // Carry the tap's identity across either order without changing cash flow.
+      const claim = manual ?? manualByPayment?.get(partner.row);
       // A bank debit is the evidence for when cash actually left. It must
       // replace the provisional date inherited from an earlier manual claim.
       const cashOutDate = debit?.cashOutDate ?? debit?.date ?? explicitMovementDate ?? manual?.date;
-      const cashOutAccountId = debit?.cashOutAccountId ?? debit?.accountId;
+      const cashOutAccountId = debit?.cashOutAccountId ?? partner.row.cashOutAccountId ?? row.cashOutAccountId ?? debit?.accountId;
       if (
         (cashOutDate && partner.row.cashOutDate !== cashOutDate) ||
         (cashOutAccountId && partner.row.cashOutAccountId !== cashOutAccountId)
@@ -1177,6 +1198,7 @@ function collapseSettlementLegsWithEvidence(rows: Transaction[]): CanonicalCardP
         partner.row = { ...partner.row, cashOutDate, cashOutAccountId };
         kept[partner.keptIndex] = partner.row;
       }
+      if (claim) manualByPayment?.set(partner.row, claim);
       open.set(row.amountFils, bucket);
       continue;
     }
@@ -1309,6 +1331,39 @@ interface Allocation {
   payments: Transaction[];
 }
 
+/** Only an unambiguous, existing manual receipt can override a date boundary. */
+function uniqueManualClaims(state: CardState): ReadonlyMap<string, CardDue | null> {
+  const claims = new Map<string, CardDue | null>();
+  const cycles = new Map<string, CardDue>();
+  const claim = (id: string, due: CardDue | undefined) => {
+    const prior = claims.get(id);
+    if (!due || (prior && (prior.accountId !== due.accountId || prior.dueDate !== due.dueDate))) claims.set(id, null);
+    else if (prior === undefined) claims.set(id, due);
+  };
+  for (const due of state.cardDues) {
+    cycles.set(`${due.accountId}|${due.dueDate}`, due);
+    if (due.settledByTransactionId) claim(due.settledByTransactionId, due.settledAt ? due : undefined);
+  }
+  // A minimum or custom amount does not settle the cycle. The receipt
+  // remembers the selected statement independently of the final payment.
+  for (const row of state.transactions) {
+    if (row.manualStatementDueDate === undefined) continue;
+    claim(row.id, cycles.get(`${row.accountId}|${row.manualStatementDueDate}`));
+  }
+  if (claims.size) {
+    // Validate only the claimed ids, once per snapshot across all cards.
+    const seen = new Set<string>();
+    for (const row of state.transactions) {
+      const due = claims.get(row.id);
+      if (!due) continue;
+      if (seen.has(row.id) || row.source !== 'manual' || row.type !== 'income' ||
+          row.isTransfer !== true || row.accountId !== due.accountId) claims.set(row.id, null);
+      seen.add(row.id);
+    }
+  }
+  return claims;
+}
+
 /**
  * Payments spread across a card's statements, each payment counted once.
  *
@@ -1353,6 +1408,7 @@ interface Allocation {
 function computePaymentAllocations(
   state: CardState,
   accountId: string,
+  manualClaims: ReadonlyMap<string, CardDue | null>,
   /** Included even when absent from state — callers may hold a due directly. */
   target?: CardDue,
 ): Map<string, Allocation> {
@@ -1366,13 +1422,9 @@ function computePaymentAllocations(
     const s = byDate.get(d.dueDate);
     const statementDate = validStatementDate(d) ?? null;
     const observedAt = validObservedAt(d) ?? null;
-    const owner = d.settledByTransactionId ? paymentsCache?.byId.get(d.settledByTransactionId) : undefined;
-    // An ISO timestamp is UTC; the ledger payment day is the bank/user's local
-    // calendar day. Use the linked receipt so a just-after-midnight payment
-    // cannot be allocated to the next statement instead of the chosen one.
-    const settledOn = !d.settledAt ? null : d.settledByTransactionId
-      ? owner?.source === 'manual' && owner.type === 'income' && ids.has(owner.accountId) ? owner.date : null
-      : d.settledAt.slice(0, 10);
+    // A linked tap owns its receipt alone. Only legacy, unlinked marks extend
+    // the generic allocation window for other payments.
+    const settledOn = !d.settledByTransactionId && d.settledAt ? d.settledAt.slice(0, 10) : null;
     if (!s) {
       byDate.set(d.dueDate, {
         dueDate: d.dueDate,
@@ -1399,6 +1451,22 @@ function computePaymentAllocations(
   const statements = [...byDate.values()].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
   for (const payment of payments) {
+    // The user paid the statement they were viewing. Unlike a bank-only
+    // observation on its issue day, this can only happen after it appeared.
+    // Use the local day of the actual movement, never the UTC tap timestamp.
+    const manual = paymentsCache?.manualByPayment.get(payment) ?? payment;
+    const owner = manualClaims.get(manual.id);
+    const chosen = owner && owner.accountId === payment.accountId ? byDate.get(owner.dueDate) : undefined;
+    const dated = manual.date === payment.date ? manual : payment;
+    if (chosen && (chosen.statementDate ? dated.date >= chosen.statementDate
+      : paymentCanReduce(chosen, dated, undefined))) {
+      const credited = Math.min(chosen.totalFils - chosen.paidFils, payment.amountFils);
+      if (credited > 0) {
+        chosen.paidFils += credited;
+        chosen.rows.push(payment);
+      }
+      continue;
+    }
     let left = payment.amountFils;
     for (let i = 0; i < statements.length && left > 0; i++) {
       const s = statements[i];
@@ -1448,7 +1516,7 @@ function allocatePayments(
   // out-of-store target is deliberately excluded: callers holding a synthetic
   // or not-yet-persisted due need that target folded into their private answer.
   const cacheable = target === undefined || state.cardDues.includes(target);
-  if (!cacheable) return computePaymentAllocations(state, accountId, target);
+  if (!cacheable) return computePaymentAllocations(state, accountId, uniqueManualClaims(state), target);
 
   if (!allocationCache || !sameInputs(allocationCache, state)) {
     allocationCache = {
@@ -1456,11 +1524,12 @@ function allocatePayments(
       transactions: state.transactions,
       cardDues: state.cardDues,
       byAccount: new Map(),
+      manualClaims: uniqueManualClaims(state),
     };
   }
   const hit = allocationCache.byAccount.get(accountId);
   if (hit) return hit;
-  const value = computePaymentAllocations(state, accountId);
+  const value = computePaymentAllocations(state, accountId, allocationCache.manualClaims);
   allocationCache.byAccount.set(accountId, value);
   return value;
 }
@@ -1587,6 +1656,17 @@ export function openDues(state: CardState, today: Date): DueWithStatus[] {
   return value.slice();
 }
 
+/** Copies share the same paid amount. Display it against the full obligation. */
+function fullestStatements(rows: readonly CardDue[]): CardDue[] {
+  const statements = new Map<string, CardDue>();
+  for (const row of rows) {
+    const key = `${row.accountId}|${row.dueDate}`;
+    const prior = statements.get(key);
+    if (!prior || row.totalDueFils > prior.totalDueFils) statements.set(key, row);
+  }
+  return [...statements.values()];
+}
+
 /** Most recent settled statement per live credit card, for Bills history. */
 export function recentlySettledDues(
   state: CardState,
@@ -1605,8 +1685,8 @@ export function recentlySettledDues(
       .map((account) => account.id),
   );
   const newest = new Map<string, DueWithStatus>();
-  for (const due of state.cardDues) {
-    if (!creditIds.has(due.accountId) || due.dueDate < cutoff) continue;
+  for (const due of fullestStatements(state.cardDues)) {
+    if (!creditIds.has(due.accountId) || due.dueDate < cutoff || due.totalDueFils <= 0) continue;
     const status = dueWithStatus(state, due, today);
     if (status.status !== 'settled') continue;
     const prior = newest.get(due.accountId);
@@ -1708,7 +1788,7 @@ function computeOpenDues(state: CardState, today: Date): DueWithStatus[] {
  * reached by opening that very card, and answering 0 there is how a balance
  * disappears with nothing anywhere saying it was dropped.
  */
-export interface CardStatementView {
+interface CardStatementView {
   /** Every statement on this physical card, newest due date first. */
   statements: CardDue[];
   /** Payments onto the card, newest first. */
@@ -1737,9 +1817,7 @@ export function cardStatementView(state: CardState, accountId: string): CardStat
   const keyOf = cardIdentity(state.accounts);
   const cardKey = keyOf(accountId);
 
-  const statements = state.cardDues
-    .filter((d) => keyOf(d.accountId) === cardKey)
-    .slice()
+  const statements = fullestStatements(state.cardDues.filter((d) => keyOf(d.accountId) === cardKey))
     .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
 
   // Same eligibility rule `duePaidFils`/`allocatePayments` use to decide what
@@ -1760,21 +1838,8 @@ export function cardStatementView(state: CardState, accountId: string): CardStat
 
   const paidByDueId = new Map(statements.map((d) => [d.id, duePaidFils(state, d)] as const));
 
-  const newestDueDate = statements[0]?.dueDate;
-  const open = statements
-    .filter(
-      (d) =>
-        d.dueDate === newestDueDate && (paidByDueId.get(d.id) ?? 0) < d.totalDueFils,
-    )
-    // Two records agreeing on the card and the date are one statement stored
-    // twice; the copy still owing more is the one quoting the fuller total.
-    .sort(
-      (a, b) =>
-        b.totalDueFils -
-        (paidByDueId.get(b.id) ?? 0) -
-        (a.totalDueFils - (paidByDueId.get(a.id) ?? 0)),
-    )
-    .slice(0, 1);
+  const latest = statements[0];
+  const open = latest && (paidByDueId.get(latest.id) ?? 0) < latest.totalDueFils ? [latest] : [];
 
   return {
     statements,
@@ -1884,7 +1949,7 @@ export { bankFromSender } from '@/lib/markets';
  * sat under credit, including Liv/ENBD issuer aliases. None is proof. This only
  * suggests; merging two real cards corrupts the ledger invisibly.
  */
-export interface ReissueSuggestion {
+interface ReissueSuggestion {
   /** The row holding the statement and nothing else. */
   newAccountId: string;
   /** The row holding the history, best candidate first. */
@@ -1973,9 +2038,9 @@ export function reissueSuggestions(state: CardState, today: Date): ReissueSugges
  * quote. A debit card leads with its balance. Spending belongs on the second
  * line, where it reads as context rather than as money you have.
  */
-export type CardFigureKind = 'owed' | 'balance' | 'unknown';
+type CardFigureKind = 'owed' | 'balance' | 'unknown';
 
-export interface CardFigure {
+interface CardFigure {
   kind: CardFigureKind;
   /** Null when nothing authoritative is known — never a guess. */
   fils: number | null;
@@ -2007,7 +2072,7 @@ export function cardFigure(state: CardState, account: Account, today: Date): Car
  * app had failed to recognise. Under a FAB heading, six FAB cards are
  * obviously six FAB cards — and if that is wrong, it is obviously wrong.
  */
-export interface BankGroup {
+interface BankGroup {
   bank: string;
   accounts: Account[];
 }
