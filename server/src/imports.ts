@@ -67,9 +67,12 @@ const ENGLISH_MONTH_NAME = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|a
 const NAMED_DAY_FIRST = String.raw`\d{1,2}(?:er|\.)?[\s-]${MONTH_NAME}\.?[\s-]\d{2,4}`;
 const NAMED_DE = String.raw`\d{1,2}\s+de\s+${MONTH_NAME}\.?\s+(?:de\s+)?\d{4}`;
 const NAMED_MONTH_FIRST = String.raw`${ENGLISH_MONTH_NAME}\.?\s+\d{1,2},?\s+\d{4}`;
-// ISO, numeric day/month with `/`, `-` or `.` (order inferred per file, see
-// inferDateOrder), and the named forms above.
-const DATE_TOKEN = `(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/.-]\\d{1,2}[\\/.-]\\d{2,4}|${NAMED_DE}|${NAMED_DAY_FIRST}|${NAMED_MONTH_FIRST})`;
+// Keep this non-capturing. The row matchers index the groups that follow it.
+// Explicit year/month/day never needs a locale hint. Compact 8-digit dates
+// remain exclusive to named date cells (a reference can lead a text line).
+const YEAR_FIRST = String.raw`\d{4}(?:(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)\d{1,2}|年\d{1,2}月\d{1,2}日|년 ?\d{1,2}월 ?\d{1,2}일)`;
+const NON_ISO_YEAR_FIRST_LINE = new RegExp(String.raw`^(?!\d{4}-\d{2}-\d{2}\s)${YEAR_FIRST}\s`);
+const DATE_TOKEN = `(?:${YEAR_FIRST}|\\d{1,2}[\\/.-]\\d{1,2}[\\/.-]\\d{2,4}|${NAMED_DE}|${NAMED_DAY_FIRST}|${NAMED_MONTH_FIRST})`;
 const DATE_LED_LINE = new RegExp(`^${DATE_TOKEN}\\s`, 'i');
 // Statement money follows the ledger's ISO exponent (0, 2 or 3), not a Gulf
 // hard-code. This permissive row lexer is narrowed again by amountMinor(),
@@ -84,7 +87,7 @@ const ROW_MIDDLE_DIRECTION = new RegExp(
   'i',
 );
 const ROW_DATE_PREFIX = new RegExp(`^(${DATE_TOKEN})\\s+(.+)$`, 'i');
-const DOTTED_DATE = /^\d{1,2}\.\d{1,2}\.\d{2,4}$/;
+const DOTTED_DATE = /^\d{1,4}\.\d{1,2}\.\d{1,4}$/;
 // The column branch (parseColumnTail) insists on a decimal point: a bare
 // integer at the end of a flattened PDF row is as likely a cheque or reference
 // number as money. One decimal place is still money — real statements print
@@ -101,7 +104,7 @@ const LOOKS_LIKE_MONEY_LINE = new RegExp(`\\d\\.\\d{1,3}(?:\\D|$)|\\d,\\d{1,2}(?
 // the description so a merchant merely containing the word is untouched.
 // "Total" only counts when a figure, a colon or a totals word follows it;
 // "TOTAL ENERGIES FUEL 120.00" is a merchant.
-const SUMMARY_DESCRIPTION = /^(?:(?:opening|closing|new|previous|prev|beginning|ending|starting|start|end)\s+balance\b|(?:opening|closing)\s+bal\b|balance\s+(?:b\/?f|c\/?f|brought|carried|outstanding)\b|[bc]\/f(?=\s|$)|(?:brought|carried)\s+forward\b|الرصيد السابق|(?:sub)?totals?(?=\s*(?:$|:|(?:[A-Z]{3})?\s*[\d,]+(?:\.\d{1,3})?\b)|\s+(?:debits?|credits?|amounts?|for|of)\b)|الرصيد الافتتاحي|الرصيد الختامي|الإجمالي|المجموع|(?:saldo|solde)\s+(?:iniziale|finale|inicial|final|initial|précédent|precedent|anterior|anteriore|contabile)\b|(?:ancien|nouveau)\s+solde\b|(?:anfangs|end|schluss)saldo\b|(?:alter|neuer)\s+kontostand\b|(?:begin|eind)saldo\b|(?:açılış|acilis|kapanış|kapanis|devir)\s+bakiyes?i?\b|saldo\s+(?:awal|akhir)\b)/iu;
+const SUMMARY_DESCRIPTION = /^(?:(?:opening|closing|new|previous|prev|beginning|ending|starting|start|end)\s+balance\b|(?:opening|closing)\s+bal\b|balance\s+(?:b\/?f|c\/?f|brought|carried|outstanding)\b|[bc]\/f(?=\s|$)|(?:brought|carried)\s+forward\b|الرصيد السابق|(?:sub)?totals?(?=\s*(?:$|:|(?:[A-Z]{3})?\s*[\d,]+(?:\.\d{1,3})?\b)|\s+(?:debits?|credits?|amounts?|for|of)\b)|الرصيد الافتتاحي|الرصيد الختامي|الإجمالي|المجموع|(?:saldo|solde)\s+(?:iniziale|finale|inicial|final|initial|précédent|precedent|anterior|anteriore|contabile)\b|(?:ancien|nouveau)\s+solde\b|(?:anfangs|end|schluss)saldo\b|(?:alter|neuer)\s+kontostand\b|(?:begin|eind)saldo\b|(?:açılış|acilis|kapanış|kapanis|devir)\s+bakiyes?i?\b|saldo\s+(?:awal|akhir)\b|(?:期[初末](?:余额|餘額)|(?:出金|入金|交易|支出|收入)?[合小][计計](?:金[额額])?|繰越残高|前月繰越|前日繰越|次月繰越|이월잔액|(?:입금|출금)?합계)(?=$|[：:]|\s+[-+\d¥￥₩]))/iu;
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&', apos: "'", gt: '>', lt: '<', nbsp: ' ', quot: '"',
 };
@@ -201,6 +204,41 @@ export interface StatementCsvResult {
   ambiguousDateRows: number;
 }
 
+// Exact labels only. A generic card can be debit or prepaid, so the label
+// alone never makes it a credit card. For account columns, only names that
+// specify the source are safe (a plain account may be the counterparty).
+const CREDIT_NUMBER_LABELS = ['credit card number', 'رقم البطاقة الائتمانية', 'kreditkartennummer',
+  'numéro de carte de crédit', 'número de tarjeta de crédito', 'número do cartão de crédito',
+  '信用卡卡号', '信用卡卡號', 'クレジットカード番号', '신용카드번호'];
+const CARD_NUMBER_LABELS = ['رقم البطاقة', 'kartennummer', 'numéro de carte', 'número de tarjeta',
+  'número do cartão', 'numero carta', 'kart numarası', '卡号', '卡號', 'カード番号', '카드번호'];
+const ACCOUNT_NUMBER_LABELS = ['رقم الحساب', 'kontonummer', 'numéro de compte', 'número de cuenta',
+  'número da conta', 'numero conto', 'hesap numarası', '账号', '帳號', '口座番号', '계좌번호'];
+const CREDIT_TITLES = new Set(['credit card statement', 'credit card account statement',
+  'kreditkartenabrechnung', 'relevé de carte de crédit', 'estado de cuenta de tarjeta de crédito',
+  'extracto de tarjeta de crédito', 'fatura do cartão de crédito', 'estratto conto carta di credito',
+  'kredi kartı ekstresi', '信用卡对账单', '信用卡账单', '信用卡對帳單', '信用卡帳單',
+  'クレジットカードご利用明細書', '신용카드 이용대금명세서']);
+const DEPOSIT_TITLES = new Set(['checking account statement', 'current account statement', 'savings account statement',
+  'deposit account statement', 'bank account statement', 'كشف حساب جاري', 'كشف حساب توفير',
+  'kontoauszug', 'relevé de compte courant', 'extracto de cuenta corriente', 'extrato de conta corrente',
+  'estratto conto corrente', '银行对账单', '銀行對帳單', '普通預金取引明細書', '입출금 거래내역서']);
+
+// Exact labels shared by table exports and flattened PDF headers. Only names for
+// explicit inflow and outflow columns, never a generic card charge amount.
+const EAST_ASIAN_COLUMNS = {
+  date: ['取引日', 'お取引日', '取引年月日', '日付', '交易日期', '交易日', '记账日期', '記帳日期', '日期', '거래일자', '거래일', '거래일시'],
+  description: ['摘要', 'お取引内容', '取引内容', '交易摘要', '交易说明', '交易說明', '거래내용', '적요'],
+  debit: ['支払金額', 'お支払金額', 'お引出し金額', '出金額', '出金', '支出金额', '支出金額', '借方金额', '借方金額', '支出', '출금액', '출금금액'],
+  credit: ['お預り金額', 'お預かり金額', '入金額', '入金', '預入金額', '收入金额', '收入金額', '贷方金额', '貸方金額', '收入', '입금액', '입금금액'],
+  status: ['交易状态', '交易狀態', '状态', '狀態', '取引状態', '取引状況', '거래상태', '처리상태'],
+  currency: ['币种', '幣種', '币别', '幣別', '通貨', '通貨コード', '통화', '통화코드',
+    '账户币种', '账户币别', '帳戶幣種', '帳戶幣別', '口座通貨', '계좌통화'],
+  balance: ['残高', 'お取引後残高', '余额', '餘額', '账户余额', '帳戶餘額', '잔액', '거래후잔액'],
+};
+
+const LINKED_CARD_LABEL = /\b(?:debit|mada|linked(?:\s+credit)?)\s+card\b|بطاقة\s+(?:ال)?(?:خصم|صراف|مدى)/iu;
+
 /**
  * Column names a statement export may use, per role. English and Arabic came
  * from the launch fixtures; the other languages are the exact header text of
@@ -237,6 +275,7 @@ const HEADER_ALIASES = {
     'uitvoeringsdatum', 'date d exécution', 'date d execution', 'posted transactions date',
     'date completed utc', 'date completed', 'datum des abschlusses', 'data di completamento',
     'fecha de finalización', 'fecha de finalizacion', 'date de fin',
+    ...EAST_ASIAN_COLUMNS.date,
     // … and only then value dates, which name the date column only when a
     // file has nothing else. Dutch and Italian `Valuta` is a currency column
     // beside a `Datum`/`Data`, so it must never outrank one.
@@ -267,6 +306,7 @@ const HEADER_ALIASES = {
     'beskrivning', 'text', 'tekst', 'rubrik', 'mededeling', 'naam tegenpartij bevat', 'tegenpartij',
     'contrepartie', 'communication', 'libelle operation', 'libellé opération', 'libelle simplifie',
     'causale', 'işlem', 'islem', 'description1', 'counterparty name', 'counterparty', 'merchant name',
+    ...EAST_ASIAN_COLUMNS.description,
     // Barclays exports name the payee only in "Memo".
     'memo',
     // Last: a bare Name may be the account holder's, so any column above wins.
@@ -276,13 +316,13 @@ const HEADER_ALIASES = {
     'debit amount', 'amount debited', 'withdrawal amount', 'withdrawal amt', 'withdrawals', 'withdrawal',
     'paid out', 'funds out', 'outflow', 'debits', 'debit', 'dr', 'مبلغ مدين', 'المسحوبات', 'مدين', 'خصم',
     'soll', 'débit', 'débito', 'debito', 'cargo', 'cargos', 'addebiti', 'uscite', 'debet', 'borç', 'borc',
-    'belastung', 'belastungen', 'zahlungsausgang',
+    'belastung', 'belastungen', 'zahlungsausgang', ...EAST_ASIAN_COLUMNS.debit,
   ],
   credit: [
     'credit amount', 'amount credited', 'deposit amount', 'deposit amt', 'deposits', 'deposit',
     'paid in', 'funds in', 'inflow', 'credits', 'credit', 'cr', 'مبلغ دائن', 'الإيداعات', 'دائن', 'إيداع',
     'haben', 'crédit', 'crédito', 'credito', 'abono', 'abonos', 'accrediti', 'entrate', 'kredit', 'alacak',
-    'gutschrift', 'gutschriften', 'zahlungseingang',
+    'gutschrift', 'gutschriften', 'zahlungseingang', ...EAST_ASIAN_COLUMNS.credit,
   ],
   amount: [
     'transaction amount', 'amount', 'مبلغ العملية', 'المبلغ',
@@ -310,11 +350,13 @@ const HEADER_ALIASES = {
   ],
   status: [
     'transaction status', 'status', 'state', 'stato', 'stato operazione', 'contabilizzazione', 'estat',
+    ...EAST_ASIAN_COLUMNS.status,
   ],
   currency: [
     'currency code', 'transaction currency', 'currency', 'ccy', 'curr', 'العملة',
     'währung', 'waehrung', 'buchungswährung', 'buchungswaehrung', 'munt', 'devise', 'divisa',
     'moeda', 'para birimi', 'mata uang',
+    ...EAST_ASIAN_COLUMNS.currency,
   ],
   sourceAccount: [
     'source account number', 'source account no', 'from account number', 'from account no',
@@ -325,8 +367,8 @@ const HEADER_ALIASES = {
     'auftragskonto', 'iban kontoinhaber', 'iban auftraggeberkonto', 'rekening', 'iban bban',
   ],
   sourceCard: [
-    'source card number', 'source card no', 'credit card number', 'card number', 'card no',
-    'card no.', 'masked card number', 'رقم البطاقة',
+    'source card number', 'source card no', 'card number', 'card no',
+    'card no.', 'masked card number', ...CREDIT_NUMBER_LABELS, ...CARD_NUMBER_LABELS,
   ],
   reference: [
     'transaction reference', 'transaction ref', 'transaction id', 'txn reference', 'txn ref',
@@ -349,17 +391,17 @@ const OWN_ACCOUNT_HEADERS = new Set(['auftragskonto', 'iban kontoinhaber', 'iban
 const STATUS_WORD = /^(?:posted|completed|cleared|settled|booked|pending|reverted|declined|failed|cancelled|canceled|authori[sz]ed)$/;
 
 /** Status cells that establish a completed posting (Gebucht, Contabilizzato, Liquidat …). */
-const POSTED_STATUS = /^(?:posted|completed|cleared|settled|booked|gebucht|geboekt|contabilizzato|liquidat|liquidado|comptabilisé|comptabilise|udført|udfort|utført|utfort|utförd|utford|genomförd|genomford|bokförd|bokford|zaksięgowana|zaksiegowana|zrealizowana|gerçekleşti|gerceklesti|tamamlandı|tamamlandi|abgeschlossen|completato|completada|terminé|termine)$/u;
+const POSTED_STATUS = /^(?:posted|completed|cleared|settled|booked|gebucht|geboekt|contabilizzato|liquidat|liquidado|comptabilisé|comptabilise|udført|udfort|utført|utfort|utförd|utford|genomförd|genomford|bokförd|bokford|zaksięgowana|zaksiegowana|zrealizowana|gerçekleşti|gerceklesti|tamamlandı|tamamlandi|abgeschlossen|completato|completada|terminé|termine|已入账|已入帳|已記帳|已记账|処理済|計上済|처리완료|거래완료)$/u;
 
 /** Header names that only a card export carries. */
-const CARD_EXPORT_HEADERS = ['credit card number', 'card member', 'card holder name', 'cardholder name',
+const CARD_EXPORT_HEADERS = [...CREDIT_NUMBER_LABELS, 'card member', 'card holder name', 'cardholder name',
   // The cardholder column of continental card exports (Amex DE/FR/ES/IT/NL).
   'karteninhaber', 'karteninhaber in', 'titulaire de la carte', 'titular de la tarjeta', 'titolare della carta', 'kaarthouder'];
 
 /** A running-balance column, in any of the supported languages. */
 const BALANCE_HEADER = /(?:^|\s)(?:balance|bal|saldo|solde|kontostand|bakiye|disponible)(?:\s|$)|الرصيد/u;
 /** A fee or tax column of its own (normalized header text). */
-const FEE_HEADER = /^(?:(?:total\s+)?fees?(?:\s+amount)?|tax(?:es)?|withholding\s+tax|geb(?:u|ue|ü)hr(?:en)?|steuern?|commissions?|frais|comisi[oó]n(?:es)?|commissione?|provisie|kosten)$/u;
+const FEE_HEADER = /^(?:(?:total\s+)?fees?(?:\s+amount)?|tax(?:es)?|withholding\s+tax|geb(?:u|ue|ü)hr(?:en)?|steuern?|commissions?|frais|comisi[oó]n(?:es)?|commissione?|provisie|kosten|手数料|手续费|手續費|수수료)$/u;
 
 function normalizedHeader(value: string): string {
   return value
@@ -466,12 +508,15 @@ function csvDelimiter(text: string): string | null {
   return candidates[0].count > 0 ? candidates[0].delimiter : null;
 }
 
+// Arabic, Persian, Devanagari, Bengali, Thai and full-width decimal digits.
+// Fold these explicitly rather than NFKC-folding whole PDF text (which
+// would also turn e.g. circled footnote numbers into ASCII figures).
+const STATEMENT_DIGITS = ['٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹', '०१२३४५६७८९', '০১২৩৪৫৬৭৮৯', '๐๑๒๓๔๕๖๗๘๙', '０１２３４５６７８９'].join('');
+const STATEMENT_DIGIT = new RegExp(`[${STATEMENT_DIGITS}]`, 'g');
+
 function normalizeDigits(value: string): string {
-  const arabic = '٠١٢٣٤٥٦٧٨٩';
-  const persian = '۰۱۲۳۴۵۶۷۸۹';
   return value
-    .replace(/[\u0660-\u0669]/g, (digit) => String(arabic.indexOf(digit)))
-    .replace(/[\u06f0-\u06f9]/g, (digit) => String(persian.indexOf(digit)))
+    .replace(STATEMENT_DIGIT, (digit) => String(STATEMENT_DIGITS.indexOf(digit) % 10))
     .replace(/\u066b/g, '.')
     .replace(/\u066c/g, ',');
 }
@@ -488,15 +533,50 @@ function maskedTail(value: string): string | null {
 
 type StatementInstrument = NonNullable<ParsedSms['card']>;
 
+/** Translate metadata for identity checks only. Never rewrite a transaction. */
+function statementMetadataLine(line: string, index = 0, lines: string[] = []): string {
+  if (line.length > 128) return line;
+  let value = normalizeDigits(line).normalize('NFKC').trim();
+  const key = normalizedHeader(value);
+  if (CREDIT_TITLES.has(key) || CREDIT_CARD_TITLE_AR.test(key)) return 'Credit Card Statement';
+  if (DEPOSIT_TITLES.has(key)) return 'Bank Account Statement';
+  // A label can stand over its number on the next PDF line. Include it in
+  // the section check too, or a second account silently inherits the first.
+  if (lines[index + 1] && (/^(?:credit card|account|card|a c) (?:number|no)$/.test(key) ||
+      CARD_NUMBER_LABELS.includes(key) || ACCOUNT_NUMBER_LABELS.includes(key) || CREDIT_NUMBER_LABELS.includes(key))) {
+    const below = normalizeDigits(lines[index + 1]).normalize('NFKC').trim();
+    if (/^[*xX•\d][*xX•\d -]{2,46}\d$/.test(below) && !DATE_LED_LINE.test(below + ' ')) value += ' ' + below;
+  }
+  const pair = /^([^\d:*•]{2,64}?)\s*[:#-]?\s*([*xX•\d][*xX•\d -]{2,46}\d)(?:\s+(?:\([^\d()]+\)|[A-Z]{3}|-\s*[\p{L} ]+))?$/u.exec(value);
+  if (!pair) return line;
+  const label = normalizedHeader(pair[1]);
+  if (CREDIT_NUMBER_LABELS.includes(label)) return 'Credit Card Number ' + pair[2];
+  if (CARD_NUMBER_LABELS.includes(label)) return 'Card Number ' + pair[2];
+  if (ACCOUNT_NUMBER_LABELS.includes(label)) return 'Account Number ' + pair[2];
+  return value;
+}
+
+// A recognized label survives untranslated when its value isn't safe to
+// read. It can be left unassigned in the header, but never silently skipped
+// between transactions belonging to potentially different instruments.
+function unreadableSectionLabel(line: string): boolean {
+  const label = /^([^:#：]{2,64})[:#：]\s*[*xX•\p{Nd}]/u.exec(line)?.[1];
+  if (!label) return false;
+  const key = normalizedHeader(label);
+  return CARD_NUMBER_LABELS.includes(key) || ACCOUNT_NUMBER_LABELS.includes(key) ||
+    (key !== 'credit card number' && CREDIT_NUMBER_LABELS.includes(key));
+}
+
 /**
- * The document's header: the lines above its first date-led row. Labels
- * added after launch (Arabic card/account labels, IBANs) are read only here,
- * because transaction narrations print them too ("شراء رقم البطاقة 4321").
+ * The document's header: transaction narrations also name cards and bank
+ * accounts, but those are payees, never the source of every row in a file.
  */
 function documentHeader(text: string): string {
   const header: string[] = [];
   for (const line of text.split(/\n+/)) {
-    if (DATE_LED_LINE.test(line.replace(/\s+/g, ' ').trim())) break;
+    const compact = line.replace(/\s+/g, ' ').trim();
+    if (DATE_LED_LINE.test(compact) ||
+        (yearlessLead(compact) && !STATEMENT_PERIOD_LINE.test(compact) && LOOKS_LIKE_MONEY_LINE.test(compact))) break;
     header.push(line);
   }
   return header.join('\n');
@@ -513,7 +593,7 @@ function statementInstrument(text: string, options: { iban?: boolean } = {}): St
   const labelled = (
     kind: StatementInstrument['kind'],
     pattern: RegExp,
-    source = normalized,
+    source = header,
   ): StatementInstrument | null => {
     const match = pattern.exec(source);
     if (!match?.[1]) return null;
@@ -635,7 +715,7 @@ function statementBankHint(text: string): string | undefined {
   if (best) return best.name;
   // The launch rule, kept for the issuer it was written for: HSBC prints its
   // name in page footers below the table as well as above it.
-  if (/\bHSBC\b/i.test(text)) return 'HSBC';
+  if (/^\s*HSBC(?:\s+Bank\b|\s+Middle East\b|\s*$)/im.test(text)) return 'HSBC';
   return undefined;
 }
 
@@ -829,7 +909,8 @@ function statementCardSettlement(
   }
   const toThisHsbcCard = isHsbcStatementRepayment(text, source, hsbcRepaymentCard);
   if (cardEvidence && type === 'income' &&
-      (toThisHsbcCard || typeSaysPayment || CARD_SIDE_SETTLEMENT.test(text)) && !PAYMENT_COMPANY.test(text)) {
+      (toThisHsbcCard || typeSaysPayment || CARD_SIDE_SETTLEMENT.test(text) || PAYMENT_RECEIVED.test(text)) &&
+      !PAYMENT_COMPANY.test(text)) {
     // A card statement's own number is a credit card's: debit cards receive
     // no payments. An account-labelled number is not a card at all.
     const last4 = source && (source.kind === 'credit' || source.kind === 'unknown') ? source.last4 : null;
@@ -1210,10 +1291,16 @@ function statementCurrency(value: string): StatementCurrency | null {
   return /^[A-Z]{3}$/.test(normalized) && ledgerMoneySpec(normalized) ? normalized : null;
 }
 
+// A flattened preamble may separate a currency label and its value with
+// a full-width colon, or just the whitespace between two worksheet cells.
+const CURRENCY_METADATA = new RegExp(
+  String.raw`^\s*(?:(?:(?:account|statement)\s+)?currency|${EAST_ASIAN_COLUMNS.currency.join('|')})(?:\s*[:=-]\s*|\s+)([A-Z]{3})\b`, 'i',
+);
+
 /** Only document metadata labels establish a statement-wide currency. */
 function assertStatementCurrency(text: string, currency: StatementCurrency): void {
   for (const line of text.split(/\n+/)) {
-    const labelled = /^\s*(?:(?:account|statement)\s+)?currency(?:\s*[:=-]\s*|\s+)([A-Z]{3})\b/i.exec(line);
+    const labelled = CURRENCY_METADATA.exec(line.normalize('NFKC'));
     if (!labelled) continue;
     const stated = statementCurrency(labelled[1]);
     if (stated && stated !== currency) throw new Error('statement_currency_mismatch');
@@ -1324,10 +1411,10 @@ function cellFigure(value: string): string {
     .replace(/[^\d.,'’ ]/g, '').trim();
 }
 
-/** The ledger currencies each money symbol can stand for. */
+/** Apply the header's currency check to cell symbols too, retaining the
+ * narrower set of dollar ledgers historically accepted in amount cells. */
 const CURRENCY_SYMBOLS: Record<string, readonly string[]> = {
-  '£': ['GBP'],
-  '€': ['EUR'],
+  ...HEADER_SYMBOL_CURRENCIES,
   '$': ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD'],
 };
 
@@ -1366,14 +1453,14 @@ function amountMinor(
   // requested ledger denomination.
   // A currency SYMBOL (`£23.40`, `-€5.00`, `$84.12`) is evidence like a code:
   // accepted only when it can name the ledger's own currency.
-  const symbol = /^([£€$])\s*/.exec(normalized);
+  const symbol = /^(\p{Sc})\s*/u.exec(normalized);
   if (symbol) {
     if (!(CURRENCY_SYMBOLS[symbol[1]] ?? []).includes(currency)) return null;
     normalized = normalized.slice(symbol[0].length).trim();
     takeSign();
   } else {
     // `-10,80 €` (DKB): the symbol after the figure, as continental exports print it.
-    const trailing = /\s*([£€$])$/.exec(normalized);
+    const trailing = /\s*(\p{Sc})$/u.exec(normalized);
     if (trailing) {
       if (!(CURRENCY_SYMBOLS[trailing[1]] ?? []).includes(currency)) return null;
       normalized = normalized.slice(0, normalized.length - trailing[0].length).trim();
@@ -1913,7 +2000,43 @@ export function parseStatementRecords(
     const stated = index >= 0 ? headerCells[index].currencies : null;
     if (stated && !stated.includes(defaultCurrency)) throw new Error('statement_currency_mismatch');
   }
+  // Card exports carry their identity, when they carry it at all, in the
+  // preamble above the table or in a card-number column name. A signed amount
+  // column is then only a direction when the preamble says what a minus means.
+  const preambleLines = records.slice(0, headerRow).map((record) =>
+    record.filter(cell => cell.trim()).join(' ')).map(statementMetadataLine);
+  const preamble = preambleLines.join('\n');
+  const { creditTitle, depositTitle, cardStatement, header: identityHeader } = statementHeaderKind(preamble);
+  if (creditTitle && preambleLines.includes('Bank Account Statement')) throw new Error('multiple_statement_accounts');
+  assertStatementCurrency(preamble, defaultCurrency);
+  // The statement's own account/card, from a labelled preamble line
+  // ("Card Number,4567XXXXXXXX1234", "رقم الحساب,XXXX4455", an IBAN) when no
+  // instrument column says it. Without it every row landed on the unassigned
+  // holding and never met the same charge from an SMS, PDF or re-export.
+  // Labelled numbers first; an IBAN only when nothing else names the account.
+  const preambleIdentity = (iban: boolean): NonNullable<ParsedSms['card']> | null => {
+    const found = new Map<string, NonNullable<ParsedSms['card']>>();
+    for (const line of identityHeader.split('\n')) {
+      const instrument = statementInstrument(line, { iban }) ?? statementHeaderInstrument(line);
+      if (instrument) found.set(`${instrument.kind === 'account' ? 'account' : 'card'}:${instrument.last4}`, instrument);
+    }
+    return found.size === 1 ? [...found.values()][0] : null;
+  };
+  const preambleInstrument = preambleIdentity(false) ?? (creditTitle ? null : preambleIdentity(true));
+  // A second source heading may precede an identical table header. Check
+  // the identity before dropping repeated headers or counting transactions.
   dataRecords = dataRecords.filter((record) => {
+    const cells = record.filter(cell => cell.trim());
+    if (cells.length <= 2) {
+      const line = statementMetadataLine(cells.join(' '));
+      if (unreadableSectionLabel(line)) throw new Error('multiple_statement_accounts');
+      if (/^(?:credit card|account|card|a\/c) (?:number|no\.?|ending)\b/i.test(line)) {
+        const section = statementInstrument(line);
+        if (!section || !preambleInstrument || section.kind !== preambleInstrument.kind ||
+            section.last4 !== preambleInstrument.last4) throw new Error('multiple_statement_accounts');
+        return false;
+      }
+    }
     if (record.length !== headers.length) return true;
     const candidate = record.map((cell) => headerKey(cell).key);
     if (candidate.every((cell, index) => cell === headers[index])) return false;
@@ -1929,7 +2052,7 @@ export function parseStatementRecords(
   // A source instrument column is useful only when the whole export identifies
   // one statement account/card. A varying column is transaction metadata, not
   // authority to route every row to a different local account.
-  const columnInstrument = sourceAccountIndex >= 0 && sourceCardIndex >= 0
+  const columnInstrument = !depositTitle && sourceAccountIndex >= 0 && sourceCardIndex >= 0
     ? null
     : sourceAccountIndex >= 0
       ? uniqueColumnInstrument(dataRecords, sourceAccountIndex, 'account')
@@ -1941,28 +2064,11 @@ export function parseStatementRecords(
       .map((index) => cellFigure(record[index] ?? ''))),
     defaultCurrency,
   );
-  // Card exports carry their identity, when they carry it at all, in the
-  // preamble above the table or in a card-number column name. A signed amount
-  // column is then only a direction when the preamble says what a minus means.
-  const preamble = records.slice(0, headerRow).map((record) => record.join(' ')).join('\n');
-  assertStatementCurrency(preamble, defaultCurrency);
-  // The statement's own account/card, from a labelled preamble line
-  // ("Card Number,4567XXXXXXXX1234", "رقم الحساب,XXXX4455", an IBAN) when no
-  // instrument column says it. Without it every row landed on the unassigned
-  // holding and never met the same charge from an SMS, PDF or re-export.
-  // Labelled numbers first; an IBAN only when nothing else names the account.
-  const preambleIdentity = (iban: boolean): NonNullable<ParsedSms['card']> | null => {
-    const found = new Map<string, NonNullable<ParsedSms['card']>>();
-    for (const record of records.slice(0, headerRow)) {
-      const line = record.filter((cell) => cell.trim()).join(' ');
-      const instrument = statementInstrument(line, { iban }) ?? statementHeaderInstrument(line);
-      if (instrument) found.set(`${instrument.kind === 'account' ? 'account' : 'card'}:${instrument.last4}`, instrument);
-    }
-    return found.size === 1 ? [...found.values()][0] : null;
-  };
-  const preambleInstrument = preambleIdentity(false) ?? preambleIdentity(true);
-  const statedInstrument = columnInstrument ??
-    (sourceAccountIndex < 0 && sourceCardIndex < 0 ? preambleInstrument : null);
+  // A checking-account export may include the card used for each purchase.
+  // Its debit card is a payment method, not the statement account.
+  const statedInstrument = depositTitle && sourceAccountIndex < 0
+    ? (preambleInstrument?.kind === 'account' ? preambleInstrument : null)
+    : columnInstrument ?? (sourceAccountIndex < 0 && sourceCardIndex < 0 ? preambleInstrument : null);
   const bankHint = statementBankHint(preamble);
   const creditMarker = CARD_STATEMENT_MARKER.test(preamble);
   // Card-side payment wording in the rows themselves ("PAYMENT RECEIVED -
@@ -1972,9 +2078,9 @@ export function parseStatementRecords(
     CARD_PAYMENT_PHRASE.test(normalizeDigits(record[descriptionIndex] ?? '').normalize('NFKC')));
   const cardColumnOnly = sourceCardIndex >= 0 && sourceAccountIndex < 0;
   const cardHeader = CARD_EXPORT_HEADERS.some((name) => headers.includes(name));
-  let cardEvidence = isCardStatement(preamble) || cardHeader ||
-    (cardColumnOnly && (creditMarker || cardPaymentRows));
-  const signEvidence = cardEvidence || (sourceAccountIndex < 0 && creditMarker);
+  let cardEvidence = cardStatement || creditTitle || statedInstrument?.kind === 'credit' ||
+    (!depositTitle && (cardHeader || (cardColumnOnly && (creditMarker || cardPaymentRows))));
+  const signEvidence = cardEvidence || (!depositTitle && sourceAccountIndex < 0 && creditMarker);
   let convention = signConvention(signEvidence, preamble);
   // A payment-wallet export (PayPal, and its translations) prints Gross, Fee
   // and Net: money out carries a minus and money in is a plain figure.
@@ -1989,7 +2095,7 @@ export function parseStatementRecords(
     const inferred = inferCsvSignConvention(dataRecords, {
       amountIndex, descriptionIndex, directionIndex, headers, currency: defaultCurrency, decimal,
       cardStatement: signEvidence,
-      accountLabelled: sourceAccountIndex >= 0 || statedInstrument?.kind === 'account',
+      accountLabelled: depositTitle || (!creditTitle && (sourceAccountIndex >= 0 || statedInstrument?.kind === 'account')),
       ownAccountColumn: columnInstrument?.kind === 'account' && OWN_ACCOUNT_HEADERS.has(headers[sourceAccountIndex]) &&
         dataRecords.every((record) => record.length !== headers.length || maskedTail(record[sourceAccountIndex] ?? '') !== null),
     });
@@ -2009,8 +2115,8 @@ export function parseStatementRecords(
     cardHeader || convention === 'minus-credit' || convention === 'minus-debit');
   // A card export's own header or preamble (a cardholder column, "credit card
   // statement") proves its "Account Number" is the CARD account's number.
-  const provenCardFile = isCardStatement(preamble) ||
-    (cardHeader && (creditMarker || cardPaymentRows || convention === 'minus-credit' || convention === 'minus-debit'));
+  const provenCardFile = cardStatement || creditTitle ||
+    (!depositTitle && cardHeader && (creditMarker || cardPaymentRows || convention === 'minus-credit' || convention === 'minus-debit'));
   const asCredit = (instrument: ParsedSms['card']): ParsedSms['card'] =>
     instrument?.kind === 'unknown' && creditCard ? { last4: instrument.last4, kind: 'credit' }
       : instrument?.kind === 'account' && provenCardFile
@@ -2204,7 +2310,7 @@ export function parseStatementRecords(
       ? safeStatementReference(record[referenceIndex] ?? '')
       : referenceFromDescription(merchant);
     const rowAccountTail = sourceAccountIndex >= 0 ? maskedTail(record[sourceAccountIndex] ?? '') : null;
-    const rowCardTail = sourceCardIndex >= 0 ? maskedTail(record[sourceCardIndex] ?? '') : null;
+    const rowCardTail = !depositTitle && sourceCardIndex >= 0 ? maskedTail(record[sourceCardIndex] ?? '') : null;
     const rowInstrument: ParsedSms['card'] = rowCardTail
       ? asCredit({ last4: rowCardTail, kind: 'unknown' })
       : rowAccountTail
@@ -2369,8 +2475,10 @@ function isoDate(value: string, order: DateOrder = 'day-first'): string | null {
   // Year-first is unambiguous in any country: ISO, `2026/09/01` and
   // `2026.09.01` (South African, Al Rajhi, Colombian exports), and the
   // compact `20260901` Dutch exports print (checked as a real date below).
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) ??
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value) ??
     /^(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})$/.exec(value) ??
+    /^((?:20\d{2}|2100))年(\d{1,2})月(\d{1,2})日$/.exec(value) ??
+    /^((?:20\d{2}|2100))년 ?(\d{1,2})월 ?(\d{1,2})일$/.exec(value) ??
     /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(value);
   const named = NAMED_DAY_FIRST_DATE.exec(value) ?? NAMED_DE_DATE.exec(value);
   const monthFirstNamed = named ? null : NAMED_MONTH_FIRST_DATE.exec(value);
@@ -2690,14 +2798,10 @@ type ColumnOrder = 'debit-first' | 'credit-first' | 'unknown';
  * statements print Debit before Credit almost without exception; the header
  * line is checked anyway so the rare Credit | Debit layout is not read inverted.
  */
-function statementColumnOrder(text: string): ColumnOrder {
-  const orders = columnOrderEvidence(text);
-  return orders.size > 1 ? 'unknown' : [...orders][0] ?? 'debit-first';
-}
-
-/** The column orders the document's own table headers state (empty when none does). */
-function columnOrderEvidence(text: string): Set<ColumnOrder> {
+function statementColumnOrder(text: string) {
   const orders = new Set<ColumnOrder>();
+  let needsExplicitOrder = false;
+  let unsupportedLocalizedTable = false;
   for (const original of text.split(/\n+/)) {
     const line = original.replace(/\s+/g, ' ').trim();
     // Only a table header counts. A header is a short run of column names —
@@ -2707,7 +2811,38 @@ function columnOrderEvidence(text: string): Set<ColumnOrder> {
     // all three words too, and reading it as the header would invert every
     // sign in the file, so anything sentence-length or missing a fourth
     // column name is skipped and the Gulf default stands.
-    if (!line || line.length > 120 || line.split(' ').length > 12 || DATE_LED_LINE.test(line)) continue;
+    if (NON_ISO_YEAR_FIRST_LINE.test(line)) needsExplicitOrder = true;
+    if (!line || DATE_LED_LINE.test(line)) continue;
+    const labels = line.split(' ');
+    // The date label can follow an index or reference column. Flattening
+    // loses cell boundaries, so only the exact split layout is safe. A
+    // status, fee or currency column must block even DR/CR-labelled rows.
+    const columns = EAST_ASIAN_COLUMNS;
+    const tokens = line.split(/[ |｜]+/);
+    const has = (names: string[]) => tokens.some(label => names.includes(label));
+    const localDate = has(columns.date);
+    const localMoney = has(columns.debit) || has(columns.credit) || has(columns.currency) ||
+      has(columns.status) || has(columns.balance) || tokens.some(label => /^(?:手数料|手续费|手續費|수수료)$/.test(label));
+    const localDescription = has(columns.description);
+    // An unfamiliar date label cannot make a localized credit-first table
+    // fall through to the implicit debit-first order used by older layouts.
+    if ((localDate && (localMoney || localDescription || tokens.length >= 3)) ||
+        ((localMoney || localDescription) && /\bdate\b/i.test(line)) ||
+        (localMoney && localDescription) || (has(columns.debit) && has(columns.credit))) {
+      const [date, description, first, second, balance, extra] = labels;
+      if (!columns.date.includes(date) || !columns.description.includes(description) ||
+          extra || (balance && !columns.balance.includes(balance))) {
+        unsupportedLocalizedTable = true;
+      } else if (columns.debit.includes(first) && columns.credit.includes(second)) {
+        orders.add('debit-first');
+      } else if (columns.credit.includes(first) && columns.debit.includes(second)) {
+        orders.add('credit-first');
+      } else {
+        unsupportedLocalizedTable = true;
+      }
+      continue;
+    }
+    if (line.length > 120 || labels.length > 12) continue;
     if (!/\bdate\b|تاريخ/iu.test(line) || /\b(?:credit|debit)\s+card\b|\bdirect\s+debit\b/i.test(line)) continue;
     if (!/\b(?:balance|description|details|particulars|narration|narrative|amount|reference)\b|الرصيد|البيان|التفاصيل|الوصف/iu.test(line)) continue;
     const debit = line.search(/\b(?:debits?|withdrawals?|paid out)\b|مدين|سحب/iu);
@@ -2715,7 +2850,11 @@ function columnOrderEvidence(text: string): Set<ColumnOrder> {
     if (debit < 0 || credit < 0) continue;
     orders.add(credit < debit ? 'credit-first' : 'debit-first');
   }
-  return orders;
+  // Never infer a Gulf column order for a newly supported year-first
+  // layout. Explicit DR/CR markers still work independently of column order.
+  if (orders.size === 0 && needsExplicitOrder) orders.add('unknown');
+  const columnOrder: ColumnOrder = orders.size > 1 ? 'unknown' : [...orders][0] ?? 'debit-first';
+  return { columnOrder, columnOrderAssumed: orders.size === 0, unsupportedLocalizedTable };
 }
 
 type MoneyToken =
@@ -2754,6 +2893,7 @@ function classifyMoneyToken(token: string, currency: StatementCurrency): MoneyTo
  * is not on the first money token, a currency that is not the statement's —
  * is left for the caller to count as rejected rather than read a direction in.
  */
+
 /**
  * Whether this is a credit-card statement rather than an account statement.
  *
@@ -2766,8 +2906,21 @@ function classifyMoneyToken(token: string, currency: StatementCurrency): MoneyTo
  * Two independent markers are required so that an account statement mentioning
  * a credit-card payment is not mistaken for one.
  */
-function isCardStatement(text: string): boolean {
-  const header = text.split(/\n+/).slice(0, 60).join('\n');
+function statementHeaderKind(text: string) {
+  const lines = documentHeader(text).split(/\n+/).slice(0, 60).map(statementMetadataLine);
+  const creditTitle = lines.some(line => line === 'Credit Card Statement');
+  // ADCB also prints "Statement of account" above a credit card summary.
+  // A dedicated card title or a labelled minimum beside its own card number
+  // distinguishes it from an overdraft, or a debit card listed on an account.
+  const header = lines.filter(line => !LINKED_CARD_LABEL.test(line) &&
+    // On card statements a bank account is often the biller's pay-to
+    // account. Only a standalone account label may be the card's own.
+    !(creditTitle && /\b(?:iban|account|acct|a\/c)\b/i.test(line) &&
+      !/^(?:account|acct|a\/c)\b/i.test(line))).join('\n');
+  const creditSummary = /\bcard\s*(?:no\.?|number)\b/i.test(header) &&
+    lines.some((line, i) => creditOnlyLabel(line, lines[i + 1]));
+  const depositTitle = !creditTitle && !creditSummary && lines.some(line =>
+    /^(?:(?:current|checking|savings?|deposit|bank)\s+)?account statement$|^statement of account$|^كشف حساب (?:جاري|توفير)$/iu.test(normalizedHeader(line)));
   const markers = [
     /\bcredit\s+card\s+statement\b/i,
     /\bminimum\s+(?:amount|payment)\s+due\b/i,
@@ -2776,7 +2929,8 @@ function isCardStatement(text: string): boolean {
     /\bbalance\s+outstanding\b/i,
     /\bstatement\s+(?:period|date)\b/i,
   ];
-  return markers.filter((marker) => marker.test(header)).length >= 2;
+  const cardStatement = !depositTitle && markers.filter(marker => marker.test(header)).length >= 2;
+  return { cardStatement, creditTitle, depositTitle, header };
 }
 
 /**
@@ -3839,7 +3993,7 @@ export type StatementReconciliation =
  * Statement`. A sentence that mentions the words (`Tip: view your credit card
  * statement in the app`) or a linked card's line in an account's relationship
  * summary (`Linked Credit Card 4111 XXXX XXXX 1234 Minimum Payment Due 300.00`)
- * says nothing about what THIS statement is. With `arabic`, the Arabic labels
+ * says nothing about what THIS statement is. Arabic labels
  * count too (`الحد الأدنى للدفع 100.00`, a title `كشف حساب البطاقة الائتمانية`).
  * A credit limit is not among them: an overdraft prints one.
  */
@@ -3849,7 +4003,7 @@ const CREDIT_CARD_TITLE_AR = /^كشف\s+(?:ال)?(?:حساب\s+)?(?:البطاق
 /** A figure standing as a label's value. */
 const LABEL_VALUE = /^[-+(]?(?:[$£€]\s?)?\d[\d,.]*\)?(?:DR|CR)?$/i;
 
-function creditOnlyLabel(line: string, next: string | undefined, arabic: boolean): boolean {
+function creditOnlyLabel(line: string, next: string | undefined): boolean {
   if (!line || line.length > 120 || DATE_LED_LINE.test(line)) return false;
   // Another card's number on the line: a linked or supplementary card's.
   if (/[xX*•]{4}|\b\d{4}\s+\d{4}\b/.test(line)) return false;
@@ -3870,7 +4024,6 @@ function creditOnlyLabel(line: string, next: string | undefined, arabic: boolean
   const english = MINIMUM_DUE_LABEL.exec(latin);
   if (english && !/\b(?:card|linked|supplementary)\b/i.test(latin.slice(0, english.index)) &&
       labelValue(latin.slice(english.index + english[0].length))) return true;
-  if (!arabic) return false;
   if (CREDIT_CARD_TITLE_AR.test(line.replace(/[^\p{Script=Arabic}\s]+/gu, ' ').replace(/\s+/g, ' ').trim())) return true;
   // An Arabic label's figure may come out of the PDF before it or after it,
   // so the whole line with its Arabic taken off is the value.
@@ -4146,7 +4299,7 @@ export function statementLayoutFingerprint(
   // The text the parser reads (digits and figures normalized), through the
   // same coalescer, so a shape reported here is the shape it was handed.
   text = normalizeStatementFigures(normalizeDigits(text).normalize('NFC'), currency);
-  const cardStatement = isCardStatement(text);
+  const { cardStatement } = statementHeaderKind(text);
   const cardTotalAmountTable = hasCardTotalAmountTable(text, cardStatement);
   const { lines } = statementLines(text, currency, cardTotalAmountTable);
   const counts = new Map<string, number>();
@@ -4423,9 +4576,10 @@ export function parseStatementLines(
   // They hold no rows, so they are left out of the account checks and the
   // statement's identity below, and only there.
   const trailingLines = trailingInformationLines(pages, rawLines);
-  const accountText = trailingLines > 0
+  const accountText = (trailingLines > 0
     ? rawLines.filter(Boolean).slice(0, -trailingLines).join('\n')
-    : text;
+    : text).split(/\n+/).map(statementMetadataLine).join('\n');
+  const { cardStatement, creditTitle, depositTitle, header: identityHeader } = statementHeaderKind(accountText);
   // A flattened document has no safe table-to-account mapping. Repeated page
   // headers are fine; distinct labelled statement accounts must be split before
   // import instead of silently routing every section to the first account.
@@ -4437,18 +4591,24 @@ export function parseStatementLines(
   // It needs a positive single-account signal, not just agreeing dates: one
   // top-level card number in the whole file, the one its header prints. Two
   // card numbers, or two different ACCOUNT numbers, still refuse.
-  const singleCardAccount = isCardStatement(accountText) && singleStatementSummary(accountText)
+  const singleCardAccount = cardStatement && singleStatementSummary(accountText)
     ? soleStatementCard(accountText)
     : null;
   const sectionInstruments = new Set<string>();
   const accountLines = accountText.split(/\n+/).map((line) => line.replace(/\s+/g, ' ').trim());
+  if (accountLines.includes('Credit Card Statement') && accountLines.includes('Bank Account Statement')) {
+    throw new Error('multiple_statement_accounts');
+  }
   // Lines of the single card account's own card numbers (its header and its
   // cardholder sections), and of an account number beside it that is not the
   // card's last four.
   const cardLines = new Set<number>();
   const otherAccountLines: number[] = [];
   const otherAccountLast4 = new Map<number, string>();
+  let sawTransaction = false;
   accountLines.forEach((line, index) => {
+    if (DATE_LED_LINE.test(line)) sawTransaction = true;
+    if (sawTransaction && unreadableSectionLabel(line)) throw new Error('multiple_statement_accounts');
     if (!/^\s*(?:credit\s+card|card|account|a\/c)\s+(?:number|no\.?|ending)\b/i.test(line) &&
         !/^\s*(?:account|acct|a\/c|iban|card)\s*[:#-]?\s*[*xX•·\d]/i.test(line) &&
         !/^\s*number\s+card\s+credit\b/i.test(line)) return;
@@ -4518,21 +4678,20 @@ export function parseStatementLines(
   // Every row of a single card account goes to the statement's own card, never
   // to whichever cardholder section happens to come first.
   const statedInstrument = identity.card ?? singleCardAccount ??
-    statementInstrument(accountText) ?? statementHeaderInstrument(accountText);
+    statementInstrument(identityHeader, { iban: !creditTitle }) ?? statementHeaderInstrument(identityHeader);
   const bankHint = identity.bankHint ?? statementBankHint(text);
   const hsbcRepaymentCard = hsbcStatementRepaymentCard(text);
-  const cardStatement = isCardStatement(text);
   // Refusing a bare sign needs less proof than reading every plain figure as
   // a charge does: one strong marker, or a header card explicitly labelled a
   // credit card, is enough to stop the account convention being assumed.
   // Two proofs, for two jobs. Reading a row as a card SETTLEMENT or switching
-  // off the balance chain needs the card statement proved (two markers, or a
-  // header number labelled credit card). Refusing a bare sign needs less —
+  // off the balance chain needs two markers, a credit-card title or a header
+  // number labelled credit card. Refusing a bare sign needs less —
   // one strong marker — but never on a statement labelled with an ACCOUNT
   // number: "Available Credit Limit" on an overdrawn current account is not a
   // card statement.
-  const cardEvidence = cardStatement || statedInstrument?.kind === 'credit';
-  const creditMarker = CARD_STATEMENT_MARKER.test(rawLines.slice(0, 60).join('\n'));
+  const cardEvidence = cardStatement || creditTitle || statedInstrument?.kind === 'credit';
+  const creditMarker = CARD_STATEMENT_MARKER.test(identityHeader);
   // Except for the two markers no current account prints as a label of its
   // own: a minimum payment due stated with its figure, or a title line that is
   // nothing but "Credit Card Statement" (see creditOnlyLabel). US issuers label
@@ -4542,10 +4701,8 @@ export function parseStatementLines(
   // on a linked card's line in an account's relationship summary are not this
   // statement's label, and refused every signed row of an account `main`
   // reads right.
-  const headerLines = rawLines.slice(0, 60);
-  const cardOnlyMarker = headerLines.some((line, index) => creditOnlyLabel(line, headerLines[index + 1], false));
-  // The same, in English or Arabic, for the reconciliation's card arithmetic.
-  const creditOnly = headerLines.some((line, index) => creditOnlyLabel(line, headerLines[index + 1], true));
+  const headerLines = identityHeader.split('\n');
+  const creditOnly = headerLines.some((line, index) => creditOnlyLabel(line, headerLines[index + 1]));
   // What an ACCOUNT statement that happens to print two card markers says
   // about itself in its header: an account number or IBAN, a debit or mada
   // card, an overdraft, a deposit account's title. Only weighs against a card
@@ -4555,13 +4712,14 @@ export function parseStatementLines(
   // wording: US issuers print a card's own number that way.
   const accountSide = depositAccount || statedInstrument?.kind === 'account' || statedInstrument?.kind === 'debit' ||
     accountLines.slice(0, 60).some((line) => statementInstrument(line, { iban: false })?.kind === 'account');
-  const signEvidence = cardEvidence || (statedInstrument?.kind !== 'account' && creditMarker) || cardOnlyMarker;
+  const signEvidence = cardEvidence || (!depositTitle && statedInstrument?.kind !== 'account' && creditMarker) || creditOnly;
   // A proven card statement that also carries a credit-only marker (a credit
   // limit, a minimum due, "credit card statement") is a CREDIT card's, even
   // when its number is labelled just "Card Number". Without this the card's
   // account was created as a card of unknown type, and a month with no
   // payment row never got marked credit at all.
-  const sourceInstrument: ParsedSms['card'] = statedInstrument?.kind === 'unknown' && cardEvidence && creditMarker
+  const sourceInstrument: ParsedSms['card'] = (statedInstrument?.kind === 'unknown' && cardEvidence && creditMarker) ||
+    (statedInstrument?.kind === 'account' && creditTitle && !identity.card)
     ? { last4: statedInstrument.last4, kind: 'credit' }
     : statedInstrument;
   const convention = signConvention(signEvidence, text);
@@ -4593,10 +4751,7 @@ export function parseStatementLines(
     new RegExp(String.raw`\bamount\s*(?:in\s+${currency}|\(\s*${currency}\s*\))$`, 'i').test(english);
   let ledgerAmountColumn = false;
   let ambiguousDateRows = 0;
-  const columnOrder = statementColumnOrder(text);
-  // No header names the debit and credit columns: the order is the Gulf
-  // Debit-first default, which only the running balance can check.
-  const columnOrderAssumed = columnOrderEvidence(text).size === 0;
+  const { columnOrder, columnOrderAssumed, unsupportedLocalizedTable } = statementColumnOrder(text);
   const trailingBalanceHeader = rawLines.some((line) => line.length <= 120 &&
     line.split(' ').length <= 12 && !DATE_LED_LINE.test(line) &&
     /\bdate\b/i.test(line) && /\b(?:description|details|particulars|narration)\b/i.test(line) &&
@@ -4750,7 +4905,7 @@ export function parseStatementLines(
       LOOKS_LIKE_MONEY_LINE.test(DOTTED_DATE.test(prefixed[1]) ? prefixed[2] : line) ||
       (ledgerMoneySpec(currency)?.exponent === 0 && /\s[\d,]+$/.test(prefixed[2]))
     );
-    if (line.length > 400) {
+    if (unsupportedLocalizedTable || line.length > 400) {
       if (countable) rejectedRows += 1;
       if (prefixed) previousBalance = null;
       continue;
@@ -5051,7 +5206,7 @@ export function looksLikeStatementBody(text: string): boolean {
     if (LOOKS_LIKE_MONEY_LINE.test(prefixed[2])) dated += 1;
   }
   if (dated < 2) return false;
-  return dated >= 3 || isCardStatement(text) ||
+  return dated >= 3 || statementHeaderKind(text).cardStatement ||
     /\b(?:account|card|bank)\s+statement\b|\bstatement\s+(?:period|date)\b|\bopening\s+balance\b|\btransaction\s+date\b|كشف\s+(?:ال)?حساب/iu.test(text);
 }
 

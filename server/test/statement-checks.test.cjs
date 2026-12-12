@@ -11,8 +11,10 @@ const {
   extractPdfStatementRows,
   parseStatementCsv,
   parseStatementLines,
+  parseStatementXlsx,
   statementLayoutFingerprint,
 } = require('../.test-build/imports.cjs');
+const { buildXlsx } = require('./fixtures.cjs');
 
 let passed = 0;
 let failed = 0;
@@ -59,6 +61,127 @@ const brief = (rows) => JSON.stringify(rows.map((row) => [row.date, row.kind, ro
 const refusal = (run) => { try { run(); return 'accepted'; } catch (error) { return error.message; } };
 
 (async () => {
+  // Document identity comes from the header, never from what a row paid.
+  const payRows = [
+    '2026-09-04 PAYMENT TO CREDIT CARD NUMBER XXXX8888 123.00 DR',
+    '2026-09-05 PAYMENT RECEIVED 500.00 CR',
+  ];
+  const accountPage = ['Statement of Account', 'Account Number XXXX1234',
+    'Debit Card Number XXXX5678', 'Statement Date 2026-09-20', ...payRows];
+  for (const [name, read] of [
+    ['text', parseStatementLines(accountPage.join('\n'), 'AED')],
+    ['PDF', await extractPdfStatementRows(pagedPdf([accountPage]), 'AED')],
+  ]) {
+    ok(name + ' uses the bank account despite a debit card label and a payment to another card',
+      read.rows.length === 2 && read.rows.every(row => row.card?.kind === 'account' && row.card.last4 === '1234') &&
+      read.rows[0].transferHint && read.rows[1].kind === 'transaction' && !read.rows[1].transferHint, brief(read.rows));
+  }
+  const noIdentity = parseStatementLines(['Statement of Account', ...payRows].join('\n'), 'AED');
+  ok('an account without a number cannot inherit any part of a payment reference or amount',
+    noIdentity.rows.length === 2 && noIdentity.rows.every(row => row.card === null));
+  const movements = ['2026-09-02 MARKET 40.00 DR', '2026-09-05 PAYMENT RECEIVED 500.00 CR'];
+  const creditRows = (read) => read.rows.length === 2 &&
+    read.rows.every(row => row.card?.last4 === '4321' && row.card.kind === 'credit') &&
+    read.rows[0].type === 'expense' && read.rows[1].kind === 'cardPayment' && read.rows[1].cardPaymentSide === 'receipt';
+  for (const [title, label] of [
+    ['Credit Card Statement', 'Account Number: XXXX4321'],
+    ['كشف حساب البطاقة الائتمانية', 'رقم البطاقة: XXXX٤٣٢١'],
+    ['Kreditkartenabrechnung', 'Kartennummer: XXXX4321'],
+    ['Relevé de carte de crédit', 'Numéro de carte : XXXX4321'],
+    ['Estado de cuenta de tarjeta de crédito', 'Número de tarjeta: XXXX4321'],
+    ['Fatura do cartão de crédito', 'Número do cartão: XXXX4321'],
+    ['信用卡对账单', '卡号：XXXX4321'],
+    ['クレジットカードご利用明細書', 'カード番号：XXXX4321'],
+    ['신용카드 이용대금명세서', '카드번호: XXXX4321'],
+  ]) {
+    const result = parseStatementLines([title, label, ...movements].join('\n'), 'EUR');
+    ok(title + ' identifies a credit card and treats payment received as a transfer', creditRows(result), brief(result.rows));
+  }
+  const numberFirst = await extractPdfStatementRows(pagedPdf([['Credit Card Statement', 'Account Number: XXXX4321',
+    ...movements]]), 'USD');
+  ok('a credit card PDF with an account-labelled number uses card identity', creditRows(numberFirst));
+  const mixedLabels = ['Kreditkartenabrechnung', 'Kartennummer: XXXX4321', ...movements,
+    'Kartennummer: XXXX5432', ...movements];
+  ok('localized headings on later pages protect against merging different cards',
+    refusal(() => parseStatementLines(mixedLabels.join('\n'), 'EUR')) === 'multiple_statement_accounts');
+  for (const heading of ['Kartennummer: XXXX-2222 (Zweitkarte)', 'Kartennummer: XXXX2222 EUR',
+    'Kartennummer: XXXX-2222 - COMPANY', 'Kartennummer: XXXX2222 — JOINT', 'Kartennummer: XXXX-XXXX']) {
+    const sections = ['Kreditkartenabrechnung', 'Kartennummer: XXXX4321', ...movements,
+      'Kreditkartenabrechnung', heading, ...movements];
+    ok('a second card with an annotated or hidden tail cannot inherit the first identity: ' + heading,
+      refusal(() => parseStatementLines(sections.join('\n'), 'EUR')) === 'multiple_statement_accounts');
+  }
+  for (const label of ['Account Number', 'رقم الحساب', 'Numéro de compte']) {
+    ok(label + ' split across lines still protects against merging different accounts',
+      refusal(() => parseStatementLines([label, 'XXXX1111', ...movements,
+        label, 'XXXX2222', ...movements].join('\n'), 'EUR')) === 'multiple_statement_accounts');
+  }
+  ok('a later checking statement with the same visible account digits is not part of the credit card statement',
+    refusal(() => parseStatementLines(['Credit Card Statement', 'Account Number XXXX4321', ...movements,
+      'Checking Account Statement', 'Account Number XXXX4321', ...movements].join('\n'), 'USD')) === 'multiple_statement_accounts');
+  const paymentToNamedBank = parseStatementLines('Current Account Statement\nAccount Number XXXX1234\n' +
+    '2026-09-04 HSBC PAYMENT 200.00 DR', 'GBP');
+  ok('the bank named only in a payment is not the issuer', paymentToNamedBank.rows[0]?.bankHint === undefined);
+  const localizedAccount = parseStatementLines(['Kontoauszug', 'Kontonummer: XXXX1234', ...movements].join('\n'), 'EUR');
+  ok('a deposit account label scopes receipts to the account',
+    localizedAccount.rows.length === 2 && localizedAccount.rows.every(row => row.card?.kind === 'account' &&
+      row.card.last4 === '1234' && !row.transferHint));
+  const localizedReceipt = parseStatementLines(['Extracto de tarjeta de crédito', 'Número de tarjeta XXXX4321',
+    movements[0], '2026-09-05 PAGO RECIBIDO 500.00 CR'].join('\n'), 'EUR');
+  ok('a Spanish payment receipt on an identified credit card is a settlement', creditRows(localizedReceipt));
+  const maskedPayee = parseStatementLines(['Credit Card Statement', 'IBAN: XXXX0001', ...movements].join('\n'), 'EUR');
+  ok('a masked payment IBAN is not the card number', maskedPayee.rows.length === 2 && maskedPayee.rows.every(row => row.card === null));
+  for (const label of ['Pay to Account Number', 'Payment Account Number', 'Destination Account Number']) {
+    const lines = parseStatementLines(['Credit Card Statement', label + ': XXXX4321', ...movements].join('\n'), 'USD');
+    const csv = parseStatementCsv('Credit Card Statement\n' + label + ',XXXX4321\nDate,Description,Debit,Credit\n' +
+      '2026-09-02,SHOP,40.00,', 'USD');
+    ok(label + ' is never the credit card, in text or CSV', lines.rows.length === 2 && csv.rows.length === 1 &&
+      [...lines.rows, ...csv.rows].every(row => row.card === null));
+  }
+  const noYearPayment = parseStatementLines(['Account Number XXXX5555',
+    '09/15 PAYMENT TO CREDIT CARD NUMBER XXXX8888 123.00 DR', ...movements].join('\n'), 'USD');
+  ok('a yearless transaction cannot supply the statement identity',
+    noYearPayment.rows.length >= 2 && noYearPayment.rows.every(row => row.card?.last4 === '5555'));
+  const bothColumns = parseStatementCsv('Current Account Statement\nDate,Description,Debit,Credit,Source Account Number,Card Number\n' +
+    '2026-09-02,SHOP,40.00,,XXXX5555,XXXX9988', 'GBP');
+  ok('a deposit statement uses its source account column ahead of its debit card',
+    bothColumns.rows[0]?.card?.kind === 'account' && bothColumns.rows[0].card.last4 === '5555');
+  const mixedCsv = ['Account Number,XXXX1234', 'Date,Description,Debit,Credit', '2026-09-02,SHOP,40.00,',
+    'Account Number,XXXX5678', 'Date,Description,Debit,Credit', '2026-09-05,MARKET,15.00,'];
+  ok('an identical repeated CSV header cannot merge two account sections',
+    refusal(() => parseStatementCsv(mixedCsv.join('\n'), 'GBP')) === 'multiple_statement_accounts');
+  ok('a repeated heading for the same account is safe',
+    parseStatementCsv(mixedCsv.join('\n').replace('5678', '1234'), 'GBP').rows.length === 2);
+  ok('contradictory deposit and credit titles cannot label one CSV account',
+    refusal(() => parseStatementCsv('Credit Card Statement\nBank Account Statement\nDate,Description,Debit,Credit,Account Number\n' +
+      '2026-09-02,SHOP,40.00,,XXXX4321', 'USD')) === 'multiple_statement_accounts');
+  const cardWithoutTail = parseStatementLines(['Credit Card Statement', 'IBAN DE89 **** **** **** **30 00',
+    ...movements].join('\n'), 'EUR');
+  ok('a card with only a payment IBAN never routes purchases onto that bank account or invents card digits',
+    cardWithoutTail.rows.length === 2 && cardWithoutTail.rows.every(row => row.card === null) &&
+    cardWithoutTail.rows[1].transferHint === true);
+  const cardSheet = [
+    ['Fatura do cartão de crédito'], ['Date', 'Description', 'Debit', 'Credit', 'Número do cartão'],
+    ['2026-09-02', 'MARKET', '40.00', '', 'XXXX4321'], ['2026-09-05', 'PAYMENT RECEIVED', '', '500.00', 'XXXX4321'],
+  ];
+  ok('localized CSV title and card column reach the same credit account',
+    creditRows(parseStatementCsv(cardSheet.map(row => row.join(',')).join('\n'), 'BRL')));
+  ok('localized XLSX title and card column reach the same credit account',
+    creditRows(await parseStatementXlsx(buildXlsx(cardSheet), 'BRL')));
+  const csvAccountCard = parseStatementCsv('Credit Card Statement\nDate,Description,Amount,Account Number\n' +
+    '2026-09-02,MARKET,40.00,XXXX4321\n2026-09-05,PAYMENT RECEIVED,-500.00,XXXX4321', 'USD');
+  ok('a card CSV explicitly titled as such cannot post its negative repayment as account spending',
+    creditRows(csvAccountCard), brief(csvAccountCard.rows));
+  const ambiguousTitle = parseStatementLines('Kreditkartenabrechnung\nKartennummer: XXXX4321\n2026-09-05 MARKET -40.00', 'EUR');
+  ok('recognizing a card title does not choose a sign convention',
+    ambiguousTitle.rows.length === 0 && ambiguousTitle.ambiguousCardSignRows === 1);
+  const bankWithCard = parseStatementCsv('Current Account Statement\nAccount Number,XXXX1234\n' +
+    'Date,Description,Debit,Credit,Card Number\n2026-09-02,MARKET,40.00,,XXXX4321\n' +
+    '2026-09-05,PAYMENT RECEIVED,,500.00,XXXX4321', 'GBP');
+  ok('an account export with a debit card column does not treat regular receipts as card repayments',
+    bankWithCard.rows.length === 2 && bankWithCard.rows.every(row => row.card?.kind === 'account' &&
+      row.card.last4 === '1234' && !row.transferHint));
+
   /* ── 1. A marked amount beside a marked running balance ─────────────── */
   //
   // ROW_END_DIRECTION read the LAST figure and its label, which on these rows

@@ -14,6 +14,7 @@ import {
   CARD_PAYMENT_PAIR_MS,
   captureEventIdentity,
   compatibleCaptureInstrument,
+  conflictingStatementTransfers,
   duplicateGuard,
   fromDifferentStatementUploads,
   isApplePayWalletRow,
@@ -23,6 +24,7 @@ import {
   sameOrAdjacentDate,
   sameMerchantCapture,
   statementUploadOf,
+  statementOccurrence,
   statementRowKey,
   statementDescriptorsAgree,
   statedBalanceInText,
@@ -490,12 +492,12 @@ function walletNearMatchReview(
  * never becomes a snapshot. Two otherwise identical alerts stating different
  * figures here are two movements (dedupe.ts statedBalanceFils).
  */
-function statedBalanceOf(p: ScannedSms): { statedBalanceFils?: number } {
+function statedBalanceOf(p: ScannedSms): { statedBalanceFils?: number; alertOnlyBalance?: boolean } {
   if (p.snapshotFils != null && p.snapshotKind && Number.isSafeInteger(p.snapshotFils)) {
-    return { statedBalanceFils: p.snapshotFils };
+    return { statedBalanceFils: p.snapshotFils, alertOnlyBalance: p.snapshotKind !== 'balance' || p.card?.kind === 'credit' };
   }
   const fils = statedBalanceInText(p.raw);
-  return fils !== undefined ? { statedBalanceFils: fils } : {};
+  return fils !== undefined ? { statedBalanceFils: fils, alertOnlyBalance: true } : {};
 }
 
 /**
@@ -680,7 +682,10 @@ function buildImportPlanInMarket(
       if (incomingRow !== priorRow) return undefined;
       const incomingType = p.kind === 'cardPayment' ? 'income' : p.type;
       if ((!prior.userEdited && (prior.date !== p.date || prior.amountFils !== p.amountFils || prior.type !== incomingType ||
-          !compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p)))) ||
+          !compatibleCaptureInstrument(prior.captureInstrument, captureInstrumentOf(p)) ||
+          conflictingStatementTransfers(prior.transferEvidence, p.transferEvidence) ||
+          (p.snapshotKind === 'balance' && p.card?.kind !== 'credit' && p.snapshotFils != null &&
+            prior.statedBalanceFils != null && p.snapshotFils !== prior.statedBalanceFils))) ||
           (!prior.userEdited && !prior.titleEdited && !statementDescriptorsAgree(prior.title, p.merchant))) {
         throw new Error('Statement row identity conflicts with stored financial facts');
       }
@@ -981,10 +986,16 @@ function buildImportPlanInMarket(
     }
     return prior;
   };
+  const claimedTransfers = new Set<string>();
+  const alreadyFiled = (p: ScannedSms) => {
+    const key = statementRowKey(p);
+    return !!key && guard().hasStatementOccurrence(key);
+  };
   /** A statement can heal one old parser-owned transfer, never arbitrary spend. */
   const statementTransferPrior = (p: ScannedSms, accountId: string): Transaction | undefined => {
     const evidence = p.transferEvidence;
-    if (!p.transferHint || evidence?.statement !== true || evidence.attribution !== 'source' || !p.date) return undefined;
+    if (!p.transferHint || evidence?.statement !== true || evidence.attribution !== 'source' || !p.date ||
+        alreadyFiled(p)) return undefined;
     const normalizedRef = (value: unknown): string | undefined => typeof value === 'string'
       ? value.replace(/[\s/-]/g, '').toUpperCase() || undefined
       : undefined;
@@ -992,6 +1003,13 @@ function buildImportPlanInMarket(
     const candidates = (transferRepairCandidates().get(
       transferRepairKey(accountId, p.type, p.amountFils, p.date),
     ) ?? []).filter((candidate) => {
+      // Files and previously claimed alerts must pass the one-to-one
+      // occurrence matcher. Their generic transfer titles are not identity.
+      if (isStatementCaptureSource(candidate.captureSource) || candidate.statementOccurrences?.length ||
+          claimedTransfers.has(candidate.id) || conflictingStatementTransfers(evidence, candidate.transferEvidence) ||
+          !compatibleCaptureInstrument(candidate.captureInstrument, captureInstrumentOf(p)) ||
+          (p.snapshotKind === 'balance' && p.snapshotFils != null && candidate.statedBalanceFils != null &&
+            p.snapshotFils !== candidate.statedBalanceFils)) return false;
       const priorRef = normalizedRef(candidate.transferEvidence?.reference);
       const sameReference = !!incomingRef && !!priorRef && incomingRef === priorRef;
       const structurallyTransferLike = candidate.isTransfer === true || STRUCTURAL_TITLES.has(candidate.title.trim()) ||
@@ -1009,7 +1027,7 @@ function buildImportPlanInMarket(
     const instrument = captureInstrumentOf(p);
     if (!isStatementCaptureSource(p.captureSource) || p.kind !== 'cardPayment' ||
         p.cardPaymentSide !== 'receipt' || !p.transferHint || !p.date ||
-        instrument?.kind !== 'credit' || !instrument.bankIdentity) return undefined;
+        instrument?.kind !== 'credit' || !instrument.bankIdentity || alreadyFiled(p)) return undefined;
     const candidates = (transferRepairCandidates().get(
       transferRepairKey(accountId, 'expense', p.amountFils, p.date),
     ) ?? []).filter((row) => !consumedLegacyStatementPayments.has(row.id) &&
@@ -1092,9 +1110,12 @@ function buildImportPlanInMarket(
     if (claims.some((claim) => `${claim.importId}:${claim.rowIndex}` === key)) return;
     if (claims.length >= 64) throw new Error('Statement occurrence claim capacity exceeded');
     if (!p.date) throw new Error('Statement occurrence requires an explicit source date');
-    const next = [...claims, { importId: p.statementImportId!, rowIndex: p.statementRowIndex!,
-      date: p.date, amountFils: p.amountFils, type: p.kind === 'cardPayment' ? 'income' as const : p.type,
-      title: p.merchant.normalize('NFKC').trim().replace(/\s+/g, ' ') }];
+    const claim = statementOccurrence(p.statementImportId!, p.statementRowIndex!, p.date, p.amountFils,
+      p.kind === 'cardPayment' ? 'income' : p.type, p.merchant,
+      { captureInstrument: captureInstrumentOf(p), transferEvidence: p.transferEvidence, ...statedBalanceOf(p) });
+    const next = [...claims, claim];
+    guard().claimStatement(prior.id, claim);
+    claimedTransfers.add(prior.id);
     if (previousPatch) previousPatch.statementOccurrences = next;
     else updates.push({ id: prior.id, statementOccurrences: next });
   };
@@ -2165,6 +2186,7 @@ function buildImportPlanInMarket(
       if (legacyStatementPayment) {
         consumedLegacyStatementPayments.add(legacyStatementPayment.id);
         healFromReparse(undefined, p, accountId, cardPaymentSide, legacyStatementPayment);
+        claimStatementOccurrence(legacyStatementPayment, p);
         guard().consume(legacyStatementPayment.id);
         continue;
       }
@@ -2223,8 +2245,7 @@ function buildImportPlanInMarket(
         if (matchedPrior) linkRepayment(matchedPrior, p, accountId, date);
         continue;
       }
-      duplicate.add(candidate);
-      transactions.push({
+      const payment: Omit<Transaction, 'id'> = {
         type: 'income', // money arriving INTO the card account
         amountFils: p.amountFils,
         category: 'other',
@@ -2242,7 +2263,9 @@ function buildImportPlanInMarket(
         captureInstrument: captureInstrumentOf(p),
         ...funding,
         ...(liveMessageObservation(p) ? { messageObservationId: p.messageObservationId } : {}),
-      });
+      };
+      duplicate.add(candidate, payment);
+      transactions.push(payment);
       continue;
     }
     // Plain transaction. transferHint = the bank-side leg of a card payment /
@@ -2359,8 +2382,9 @@ function buildImportPlanInMarket(
       : undefined;
     if (statementPrior) {
       healFromReparse(undefined, p, accountId, undefined, statementPrior);
+      claimedTransfers.add(statementPrior.id);
+      claimStatementOccurrence(statementPrior, p);
       duplicate.consume(statementPrior.id);
-      duplicate.add({ ...captureCandidate, accountId });
       continue;
     }
     const accountForMatchedPrior = (matched: Transaction | undefined) =>
@@ -2383,7 +2407,8 @@ function buildImportPlanInMarket(
       );
       continue;
     }
-    const candidate = { ...captureCandidate, accountId };
+    const transferEvidence = buildTransferEvidence(p, resolution.confident);
+    const candidate = { ...captureCandidate, accountId, transferEvidence: transferEvidence ?? p.transferEvidence };
     if (duplicate.has(candidate)) {
       noteAbsorbed(duplicate.takeAbsorbed(), candidate);
       const matchedId = duplicate.takeMatchedId();
@@ -2483,7 +2508,6 @@ function buildImportPlanInMarket(
     const nearWallet = smsKey && resolutionCheckpoint && !mintedAccount
       ? walletNearMatchFor(p, accountId, smsKey) : undefined;
     const nearWalletReview = nearWallet && smsKey ? walletNearMatchReview(p, smsKey, nearWallet.id) : null;
-    duplicate.add(candidate);
     // Low-confidence rows keep their source text so the user can report
     // unrecognized bank formats from Settings → Improve accuracy.
     // Structurally-understood rows (ATM, VAT, transfers...) stay out.
@@ -2536,7 +2560,7 @@ function buildImportPlanInMarket(
       captureSource: p.captureSource,
       ...statementFactsOf(p),
       isTransfer: p.transferHint || undefined,
-      transferEvidence: buildTransferEvidence(p, resolution.confident),
+      transferEvidence,
       paymentFlowSide: p.paymentFlowSide,
       billIdentity: p.billIdentity,
       billerAccountTail: billerAccountTailOf(p),
@@ -2552,6 +2576,7 @@ function buildImportPlanInMarket(
       raw: lowConfidence && !p.bestEffort ? p.raw?.slice(0, 300) : undefined,
     };
     postingByCandidate.set(candidate, posting);
+    duplicate.add(candidate, nearWalletReview ? undefined : posting);
     // Never post a possible second copy of a Wallet purchase silently. The
     // candidate stays in the duplicate guard above, so a same-scan push copy
     // of this alert is not posted either; a distinct alert still is compared

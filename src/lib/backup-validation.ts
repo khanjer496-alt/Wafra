@@ -79,11 +79,14 @@ const billPayment: Check = (value) => record(value) &&
   Object.keys(value).every((key) => key === 'billId' || key === 'month') &&
   required(value, { billId: id, month });
 const statementOccurrences: Check = (value) => Array.isArray(value) && value.length <= 64 &&
-  value.every((claim) => record(claim) && Object.keys(claim).every((key) => ['importId', 'rowIndex', 'date', 'amountFils', 'type', 'title'].includes(key)) &&
+  value.every((claim) => record(claim) && Object.keys(claim).every((key) =>
+    ['importId', 'rowIndex', 'date', 'amountFils', 'type', 'title', 'captureInstrument', 'statedBalanceFils', 'transferEvidence'].includes(key)) &&
     typeof claim.importId === 'string' && /^[a-f0-9]{32}$/.test(claim.importId) &&
     integer(claim.rowIndex) && (claim.rowIndex as number) >= 0 && (claim.rowIndex as number) < 200 &&
-    ((claim.date === undefined && claim.amountFils === undefined && claim.type === undefined && claim.title === undefined) ||
+    ((Object.keys(claim).length === 2) ||
       (isoDate(claim.date) && positive(claim.amountFils) && oneOf('income', 'expense')(claim.type) &&
+        optional(claim, { captureInstrument, statedBalanceFils: integer,
+          transferEvidence: (v) => isTransferEvidence(v) && v.statement === true }) &&
         (claim.title === undefined || (typeof claim.title === 'string' && claim.title.trim().length > 0 && claim.title.length <= 180))))) &&
   new Set(value.map((claim) => `${claim.importId}:${claim.rowIndex}`)).size === value.length;
 const notificationId: Check = v => typeof v === 'string' &&

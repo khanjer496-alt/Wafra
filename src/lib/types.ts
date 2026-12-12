@@ -141,7 +141,7 @@ export interface BestEffortMarker {
   market: string;
 }
 
-interface StatementOccurrence {
+export interface StatementOccurrence {
   importId: string;
   rowIndex: number;
   /** Original statement facts may differ from the live alert's posting facts. */
@@ -149,6 +149,10 @@ interface StatementOccurrence {
   amountFils?: number;
   type?: TransactionType;
   title?: string;
+  /** Facts printed by this file, which can be absent from the matched alert. */
+  captureInstrument?: CaptureInstrument;
+  statedBalanceFils?: number;
+  transferEvidence?: TransferEvidence;
 }
 
 export interface Transaction {
