@@ -345,6 +345,7 @@ const TRANSFER_GRAPH_YIELD_MS = 8;
 interface TransferGraphWaiter {
   done: (result: TransferReconciliationResult) => void;
   failed?: (error: unknown) => void;
+  visible: boolean;
 }
 
 interface TransferGraphFlight {
@@ -356,6 +357,8 @@ interface TransferGraphFlight {
   waiters: Set<TransferGraphWaiter>;
   /** No slice is scheduled: nobody was waiting at the last one. */
   parked: boolean;
+  /** A visible list can take over a background build waiting for navigation to settle. */
+  resume?: () => void;
 }
 
 let transferGraphFlight: TransferGraphFlight | null = null;
@@ -389,6 +392,7 @@ export function transferReconciliationForStateInSlices(
   state: Parameters<typeof transferReconciliationForState>[0],
   done: (result: TransferReconciliationResult | null) => void,
   failed?: (error: unknown) => void,
+  priority: 'background' | 'visible' = 'background',
 ): { cancel(): void } {
   const receipt = state.transferInternalIds;
   const final = Array.isArray(receipt) && state.transferNormalizationVersion === TRANSFER_NORMALIZATION_VERSION;
@@ -405,13 +409,16 @@ export function transferReconciliationForStateInSlices(
     done(cached);
     return NOTHING_TO_CANCEL;
   }
-  const waiter: TransferGraphWaiter = { done, failed };
+  const waiter: TransferGraphWaiter = { done, failed, visible: priority === 'visible' };
   const running = transferGraphFlight;
   let flight: TransferGraphFlight;
   if (running && sameTransferGraph(running, state.transactions, state.accounts, receipt, final)) {
     flight = running;
     flight.waiters.add(waiter);
-    if (!flight.parked) return { cancel() { flight.waiters.delete(waiter); } };
+    if (!flight.parked) {
+      if (waiter.visible) flight.resume?.();
+      return { cancel() { flight.waiters.delete(waiter); } };
+    }
     flight.parked = false;
   } else {
     flight = {
@@ -460,7 +467,19 @@ export function transferReconciliationForStateInSlices(
       return;
     }
     if (!result) {
-      void waitForForegroundHistoryIdle(TRANSFER_GRAPH_YIELD_MS).then(slice);
+      // A list waiting for its first result is foreground work. Keep yielding
+      // for input without waiting out the navigation lease that opened it.
+      if ([...flight.waiters].some(entry => entry.visible)) {
+        setTimeout(slice, TRANSFER_GRAPH_YIELD_MS);
+      } else {
+        const resume = () => {
+          if (flight.resume !== resume) return;
+          flight.resume = undefined;
+          slice();
+        };
+        flight.resume = resume;
+        void waitForForegroundHistoryIdle(TRANSFER_GRAPH_YIELD_MS).then(resume);
+      }
       return;
     }
     settle(result);

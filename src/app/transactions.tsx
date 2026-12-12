@@ -3,6 +3,7 @@ import { useRouter } from '@/hooks/use-app-router';
 import { runAfterFirstFrames, runSoon } from '@/lib/after-first-frames';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Keyboard,
   Platform,
   Pressable,
@@ -31,14 +32,17 @@ import { TextField } from '@/components/ui/text-field';
 import { Fonts, Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useTheme } from '@/hooks/use-theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { isRegisteredCategory } from '@/lib/categories';
-import { formatAED, formatAmount, friendlyDate, monthKey, toISODate } from '@/lib/format';
+import { formatAED, formatAmount, friendlyDate, monthKey, shortDateWithYear, toISODate } from '@/lib/format';
 import { periodLabel, periodRange } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
+import { displayNumberConventions } from '@/lib/ledger-money';
 import {
   accountDisplayName,
+  cachedTransferReconciliationForState,
   corroboratingTransferIdsForState,
   internalTransferIdsForState,
   isTransfer as isLedgerTransfer,
@@ -49,13 +53,13 @@ import {
   UNASSIGNED_INCOME_ACCOUNT_ID,
   UNASSIGNED_TRANSACTION_ACCOUNT_ID,
 } from '@/lib/ledger';
-import { createTransactionFilterIndex, projectTransactionFilter, type TransactionFilters as Filters } from '@/lib/transaction-filter';
+import { createTransactionFilterIndex, projectTransactionFilter, transactionSearchAccounts, type TransactionFilters as Filters } from '@/lib/transaction-filter';
 import { TRANSACTION_SOURCE_KINDS, transactionSource, type TransactionSourceKind } from '@/lib/transaction-source';
 import { transactionsWords } from '@/lib/transactions-copy';
 import { getTransferActivity, transferPartnerIds } from '@/lib/transfer-activity';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { keepEqualSeparation, type TransferSeparation } from '@/lib/transfer-separation';
-import { isTransferCandidate, transferDeclined, transferOwnership, withTransferRowCache } from '@/lib/transfer-reconciliation';
+import { isTransferCandidate, transferDeclined, transferOwnership, TRANSFER_NORMALIZATION_VERSION, withTransferRowCache } from '@/lib/transfer-reconciliation';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { historyStatusOnly } from '@/lib/store-selection';
 import type { Account, CategoryId, Transaction } from '@/lib/types';
@@ -76,6 +80,7 @@ const DEFAULT_FILTERS: Filters = {
   sources: new Set<TransactionSourceKind>(),
   kind: null,
 };
+const SEARCH_FILTERS: Filters = { ...DEFAULT_FILTERS, datePreset: 'all' };
 
 type TypeChip = 'all' | 'spending' | 'income' | 'transfers' | 'review';
 const TYPE_CHIPS: readonly TypeChip[] = ['all', 'spending', 'income', 'transfers', 'review'];
@@ -90,7 +95,8 @@ const withChip = (filters: Filters, chip: TypeChip): Filters => ({
 });
 
 interface DaySection {
-  title: string;
+  key: string;
+  date?: string;
   totalFils: number;
   data: Transaction[];
 }
@@ -102,17 +108,20 @@ const transactionKey = (transaction: Transaction) => transaction.id;
  * light text, the search glyph at its start and a clear control at its end.
  * The label is spoken; the placeholder names what it matches.
  */
-function BandSearchField({ palette, value, onChangeText, label, placeholder, clearLabel, arabic }: {
+function BandSearchField({ palette, value, onChangeText, onSubmit, busy, label, placeholder, clearLabel, arabic }: {
   palette: BandPalette;
   value: string;
   onChangeText: (value: string) => void;
+  onSubmit: () => void;
+  busy: boolean;
   label: string;
   placeholder: string;
   clearLabel: string;
   arabic: boolean;
 }) {
   return <View style={[styles.bandSearch, { backgroundColor: palette.tile }]}>
-    <Icon name="search" size={18} color={palette.onBandSecondary} strokeWidth={2} />
+    {busy ? <ActivityIndicator size="small" color={palette.onBandSecondary} style={styles.searchProgress} />
+      : <Icon name="search" size={18} color={palette.onBandSecondary} strokeWidth={2} />}
     <TextInput
       accessibilityLabel={label}
       value={value}
@@ -122,7 +131,8 @@ function BandSearchField({ palette, value, onChangeText, label, placeholder, cle
       placeholder={placeholder}
       placeholderTextColor={palette.onBandSecondary}
       selectionColor={palette.onBand}
-      onSubmitEditing={() => Keyboard.dismiss()}
+      autoCorrect={false}
+      onSubmitEditing={onSubmit}
       style={[styles.bandSearchInput, { color: palette.onBand, fontFamily: arabic ? Fonts.arabic : Fonts.sans,
         textAlign: arabic ? 'right' : 'left' }]}
     />
@@ -152,7 +162,15 @@ let separateTransferCache: {
   transactions: Transaction[]; accounts: Account[]; reconciliation: unknown; value: TransferSeparation;
 } | null = null;
 
-function computeSeparateTransferIds(state: TransferSeparationState): TransferSeparation {
+// A long, cold graph can block the push for several frames. The internal-id
+// receipt alone cannot tell us which rows belong on the Transfers screen.
+// Keep the results pending until the shared sliced build has the exact answer.
+function computeSeparateTransferIds(state: TransferSeparationState): TransferSeparation | null {
+  if (state.transactions.length >= 1000 && Array.isArray(state.transferInternalIds) &&
+    state.transferNormalizationVersion === TRANSFER_NORMALIZATION_VERSION) {
+    const cached = cachedTransferReconciliationForState(state);
+    return cached ? separationFor(state, cached) : null;
+  }
   return separationFor(state, transferReconciliationForState(state));
 }
 
@@ -181,15 +199,18 @@ function separationFor(
   return value;
 }
 
-function useSeparateTransferIds(state: TransferSeparationState): TransferSeparation {
+function useSeparateTransferIds(state: TransferSeparationState) {
   const { transactions, accounts, transferInternalIds, transferNormalizationVersion, historyImport } = state;
   const [separation, setSeparation] = useState(() => computeSeparateTransferIds(state));
+  const [failed, setFailed] = useState(false);
+  const waitingForFirst = useRef(separation === null);
   const importing = historyImport?.status === 'running';
   const scheduled = useRef(false);
   useEffect(() => {
     // A running history import replaces its page within moments; the page
     // that ends the run (complete, paused or failed) triggers the recompute.
-    if (importing) return;
+    const visible = waitingForFirst.current;
+    if (failed || (importing && !visible)) return;
     let cancelled = false;
     let graph: ReturnType<typeof transferReconciliationForStateInSlices> | null = null;
     const recompute = () => {
@@ -199,18 +220,22 @@ function useSeparateTransferIds(state: TransferSeparationState): TransferSeparat
       graph = transferReconciliationForStateInSlices(input, (reconciliation) => {
         if (cancelled) return;
         const next = separationFor(input, reconciliation);
+        waitingForFirst.current = false;
         // Equal contents keep the same object, and React skips an identical state.
         setSeparation((previous) => keepEqualSeparation(previous, next));
-      });
+      }, () => {
+        if (visible && !cancelled) setFailed(true);
+      }, visible ? 'visible' : 'background');
     };
     // The first one waits out the push animation's first frames; a later
     // ledger change (an entry edited here) updates sections and day totals
     // on the next turn, as before.
-    const task = scheduled.current ? runSoon(recompute) : runAfterFirstFrames(recompute);
+    const task = scheduled.current ? runSoon(recompute)
+      : runAfterFirstFrames(recompute, visible ? { idle: false, delayMs: 0 } : undefined);
     scheduled.current = true;
     return () => { cancelled = true; task.cancel(); graph?.cancel(); };
-  }, [transactions, accounts, transferInternalIds, transferNormalizationVersion, historyImport, importing]);
-  return separation;
+  }, [transactions, accounts, transferInternalIds, transferNormalizationVersion, historyImport, importing, failed]);
+  return { separation, failed, retry: () => setFailed(false) };
 }
 
 export default function TransactionsScreen() {
@@ -222,6 +247,8 @@ export default function TransactionsScreen() {
   // Give the search field the full width before its placeholder gets clipped.
   const narrowSearch = width / Math.max(fontScale, 1) < 360;
   const language = useLanguage();
+  useMoneyLocaleKey();
+  const decimalMark = displayNumberConventions().decimal;
   const transferWords = transferActivityCopy(language);
   const words = transactionsWords(language);
   const tr = useCallback((key: StringKey) => t(key, language), [language]);
@@ -276,6 +303,7 @@ export default function TransactionsScreen() {
    */
   const [appliedQuery, setAppliedQuery] = useState(query);
   useEffect(() => {
+    if (!query.trim()) { setAppliedQuery(''); return; }
     const id = setTimeout(() => setAppliedQuery(query), 140);
     return () => clearTimeout(id);
   }, [query]);
@@ -334,6 +362,11 @@ export default function TransactionsScreen() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [entryMode, setEntryMode] = useState<EntryDetailMode>('read');
   const [deleting, setDeleting] = useState<Transaction | null>(null);
+  // A drill-down must still reconcile to the figure tapped on the previous
+  // screen. A search started from the ordinary list can look beyond it.
+  const [periodPin, setPeriodPin] = useState<'link' | 'explicit' | null>(() =>
+    typeParam || merchantParam || categoryParam || source === 'sms' ? 'link' : null);
+  const resultsRef = useRef<SectionList<Transaction, DaySection>>(null);
   // A later account link (same screen, new param) scopes to that account.
   useEffect(() => {
     if (!accountFromLink) return;
@@ -362,14 +395,31 @@ export default function TransactionsScreen() {
     (smsOnly ? 1 : 0) +
     (autoAddedActive ? 1 : 0);
 
-  const appliedFilters = useDeferredValue(filters);
+  const searching = appliedQuery.trim().length > 0;
+  const deferredFilters = useDeferredValue(filters);
+  // Review and its chip count unchecked entries across the ledger. Widen
+  // temporarily, keeping an explicit date choice and every non-date filter.
+  const canWiden = period.mode !== 'all' && (!periodPin || (autoAddedActive && periodPin === 'link'));
+  const allDates = (searching || autoAddedActive) && canWiden && deferredFilters.datePreset === 'selected';
+  const appliedFilters = useMemo<Filters>(() => allDates
+    ? { ...deferredFilters, datePreset: 'all' } : deferredFilters, [deferredFilters, allDates]);
+  // Filters can open before the typing debounce ends. Preview the field as
+  // typed without forcing the list underneath to re-render on the tap.
+  const sheetSearching = query.trim().length > 0;
+  const sheetAllDates = (sheetSearching || autoAddedActive) && canWiden && filters.datePreset === 'selected';
+  // A search can start after scrolling thousands of rows. The first match
+  // belongs at the top even when the new result set is still long.
+  useEffect(() => {
+    resultsRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  }, [appliedQuery, autoAddedActive]);
+  const { separation, failed, retry } = useSeparateTransferIds(state);
   // Search also matches the account a row belongs to.
-  const accountNames = useMemo(() => new Map(state.accounts.map((account) => [account.id,
-    [account.name, account.bankName].filter(Boolean).join(' ')] as const)), [state.accounts]);
-  const filterIndex = useMemo(() => createTransactionFilterIndex(state.transactions, language, accountNames, state.customCategories),
+  const accountNames = useMemo(() => transactionSearchAccounts(state.accounts), [state.accounts]);
+  const ready = separation !== null;
+  const filterIndex = useMemo(() => createTransactionFilterIndex(ready ? state.transactions : [], language, accountNames, state.customCategories),
     // monthKey follows the current stored salary-day boundary.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.transactions, language, state.monthStartDay, accountNames, state.customCategories]);
+    [ready, state.transactions, language, state.monthStartDay, accountNames, state.customCategories]);
   const hasUnassignedIncome = useMemo(() => state.transactions.some(tx => tx.accountId === UNASSIGNED_INCOME_ACCOUNT_ID), [state.transactions]);
   // Only the sources this ledger actually has, in display order.
   const sourceKinds = useMemo(() => {
@@ -386,12 +436,12 @@ export default function TransactionsScreen() {
   // and stays empty while a history import only has a provisional receipt.
   // Unlike `internal` it may lag one ledger change behind: it recomputes after
   // interactions settle and holds its last answer during a running import.
-  const { separateTransferIds, reviewTransferIds, pendingTransferIds, separatedPartnerIds } = useSeparateTransferIds(state);
+  const { separateTransferIds, reviewTransferIds, pendingTransferIds, separatedPartnerIds } = separation ?? NO_SEPARATION;
   // The Transfers and Needs review chips, from the predicates the rows and
   // the review screens already use: one pass over the ledger. Only those two chips read the
   // answer (projectTransactionFilter's `kind` checks), so the pass is skipped for every other
   // view; on a 15k-row ledger it was ~40-60 ms of every edit's recompute for nothing.
-  const kindNeedsIds = appliedFilters.kind === 'transfers' || appliedFilters.kind === 'review';
+  const kindNeedsIds = ready && (appliedFilters.kind === 'transfers' || appliedFilters.kind === 'review');
   const { transferIds, reviewIds } = useMemo(() => !kindNeedsIds ? { transferIds: NO_IDS, reviewIds: NO_IDS } : withTransferRowCache(() => {
     const transfers = new Set<string>();
     const review = new Set<string>();
@@ -491,12 +541,17 @@ export default function TransactionsScreen() {
     [accountById, openEntry, band.rule, band.sheet, internal, actionsFor],
   );
 
+  // A search lists matching transfers inline. Keep the ledger's internal and
+  // corroborating sets intact so that finding the row never changes its value.
   const filterOptions = useMemo(() => ({ query: appliedQuery, merchant: merchantFilter, smsOnly,
     bestEffortOnly: autoAddedActive, currentKey, period,
-    live: liveAccounts, internal, corroborating, separateTransferIds, reviewTransferIds, separatedPartnerIds, transferIds, reviewIds,
-    amountExponent: state.ledgerMoney?.exponent ?? 2 }),
-  [appliedQuery, merchantFilter, smsOnly, autoAddedActive, currentKey, period, liveAccounts, internal, corroborating,
-    separateTransferIds, reviewTransferIds, separatedPartnerIds, transferIds, reviewIds, state.ledgerMoney?.exponent]);
+    live: liveAccounts, internal, corroborating, separatedPartnerIds, transferIds, reviewIds,
+    separateTransferIds: searching ? NO_IDS : separateTransferIds,
+    reviewTransferIds: searching ? NO_IDS : reviewTransferIds,
+    searchTransferIds: separateTransferIds, todayISO, decimalMark,
+    amountCurrency: state.ledgerMoney?.currency, amountExponent: state.ledgerMoney?.exponent ?? 2 }),
+  [appliedQuery, searching, merchantFilter, smsOnly, autoAddedActive, currentKey, period, liveAccounts, internal, corroborating,
+    separateTransferIds, reviewTransferIds, separatedPartnerIds, transferIds, reviewIds, todayISO, decimalMark, state.ledgerMoney]);
   // One memoized transfer verdict per row for the whole projection, instead of one per question asked of it.
   const projection = useMemo(() => withTransferRowCache(() => projectTransactionFilter(filterIndex, appliedFilters, filterOptions)),
     [filterIndex, appliedFilters, filterOptions]);
@@ -513,20 +568,27 @@ export default function TransactionsScreen() {
   const singleRow = filtered.length === 1 ? filtered[0] : null;
   const showResultTotal = transferContributes || filtered.length > 1 ||
     (singleRow !== null && Math.abs(totalShown) !== singleRow.amountFils);
-  const resultsPending = appliedFilters !== filters || appliedQuery !== query;
+  const resultsPending = deferredFilters !== filters || appliedQuery.trim() !== query.trim();
+  const submitSearch = () => {
+    setAppliedQuery(query);
+    Keyboard.dismiss();
+  };
+  // SectionList prefixes row keys with the section key. A day keeps its rows
+  // mounted when a search removes earlier days. Format only visible headers.
   const sections = useMemo<DaySection[]>(() => appliedFilters.sort === 'largest'
-    ? [{ title: tr('largestFirst'), totalFils: totalShown, data: filtered }]
-    : projection.days.map(day => ({ title: friendlyDate(day.date, todayISO), totalFils: day.totalFils, data: day.data })),
-  [projection, appliedFilters.sort, filtered, todayISO, totalShown, tr]);
+    ? [{ key: 'largest', totalFils: totalShown, data: filtered }]
+    : projection.days.map(day => ({ ...day, key: day.date })),
+  [projection, appliedFilters.sort, filtered, totalShown]);
 
   const clearFilters = useCallback(() => {
+    setPeriodPin(null);
     setMerchantFilter(null);
     setSmsOnly(false);
     setAutoAddedOnly(false);
     setFilters({ ...DEFAULT_FILTERS, categories: new Set() });
   }, []);
 
-  const applyFilters = useCallback((nextFilters: Filters, resetScope: boolean) => {
+  const applyFilters = useCallback((nextFilters: Filters, resetScope: boolean, dateEdited: boolean) => {
     // Closing an Android Modal and projecting a 10k+ row ledger in the same
     // press made the date-filter button feel as if it had not registered. Let
     // the sheet disappear and Android present that frame first. The exact
@@ -536,12 +598,16 @@ export default function TransactionsScreen() {
     const commit = () => {
       pendingFilterFrame.current = null;
       if (resetScope) { setMerchantFilter(null); setSmsOnly(false); setAutoAddedOnly(false); }
-      setFilters(nextFilters);
+      // Automatic widening lasts only as long as the search. A date picked
+      // in Filters stays selected, even if it is the dashboard period.
+      const automatic = !dateEdited && (sheetAllDates || (resetScope && sheetSearching)) && nextFilters.datePreset === 'all';
+      if (dateEdited || resetScope) setPeriodPin(dateEdited && nextFilters.datePreset === 'selected' ? 'explicit' : null);
+      setFilters(automatic ? { ...nextFilters, datePreset: 'selected' } : nextFilters);
     };
     if (Platform.OS !== 'android') { commit(); return; }
     if (pendingFilterFrame.current !== null) cancelAnimationFrame(pendingFilterFrame.current);
     pendingFilterFrame.current = requestAnimationFrame(commit);
-  }, []);
+  }, [sheetAllDates, sheetSearching]);
 
   // At the default sizes the search field, filter button and type chips sit
   // on the ink band above the sheet. At the accessibility text sizes they fill
@@ -549,7 +615,7 @@ export default function TransactionsScreen() {
   // 44pt strip to scroll in, so there they move onto the sheet and scroll away
   // with the list as its first cell.
   const onBand = !largeText;
-  const filterActive = activeFilterCount > 0;
+  const filterActive = activeFilterCount > 0 || (searching && periodPin !== null && period.mode !== 'all');
   // What the empty list says depends on why it is empty.
   const narrowing = activeFilterCount > 0 || appliedQuery.trim().length > 0;
   const ledgerEmpty = state.transactions.length === 0;
@@ -557,7 +623,8 @@ export default function TransactionsScreen() {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={tr('filtersButton')}
-      accessibilityState={{ selected: filterActive }}
+      disabled={!ready}
+      accessibilityState={{ selected: filterActive, disabled: !ready }}
       hitSlop={6}
       testID="transactions-filter-button"
       onPress={() => { Keyboard.dismiss(); setSheetVisible(true); }}
@@ -591,17 +658,20 @@ export default function TransactionsScreen() {
       <View testID="transaction-search-toolbar" style={[styles.searchToolbar, (largeText || narrowSearch) && styles.searchToolbarLarge]}>
         <View style={largeText || narrowSearch ? styles.searchFieldLarge : styles.searchField}>
           {onBand ? <BandSearchField palette={band} value={query} onChangeText={setQuery}
-            label={tr('searchMerchants')} placeholder={tr('transactionSearchPlaceholder')}
+            onSubmit={submitSearch} busy={resultsPending}
+            label={words.searchLabel} placeholder={words.searchHint}
             clearLabel={tr('clearSearch')} arabic={language === 'ar'} /> : <TextField
             label={tr('transactionSearchLabel')}
-            accessibilityLabel={tr('searchMerchants')}
+            accessibilityLabel={words.searchLabel}
             value={query}
             onChangeText={setQuery}
             inputMode="search"
             returnKeyType="search"
-            placeholder={tr('transactionSearchPlaceholder')}
-            onSubmitEditing={() => Keyboard.dismiss()}
-            leading={<Icon name="search" size={17} color={theme.textSecondary} />}
+            placeholder={words.searchHint}
+            autoCorrect={false}
+            onSubmitEditing={submitSearch}
+            leading={resultsPending ? <ActivityIndicator size="small" color={theme.textSecondary} style={styles.searchProgress} />
+              : <Icon name="search" size={17} color={theme.textSecondary} />}
             trailing={query.length > 0 ? (
               <ActionIconButton
                 icon="close"
@@ -623,8 +693,6 @@ export default function TransactionsScreen() {
         keyboardShouldPersistTaps="handled" accessibilityLabel={words.types} testID="transactions-type-chips">
         {TYPE_CHIPS.map(typeChip)}
       </ScrollView>}
-      {resultsPending && <ThemedText type="meta" accessibilityLiveRegion="polite"
-        style={{ color: onBand ? band.onBandSecondary : band.textSecondary }}>{tr('filterUpdating')}</ThemedText>}
     </View>
   );
   const scrollingSearchControls = largeText ? searchControls : null;
@@ -632,6 +700,7 @@ export default function TransactionsScreen() {
   const transactionResults = useMemo(() => (
         <GestureHandlerRootView style={styles.gestureRoot}>
         <SectionList
+          ref={resultsRef}
           sections={sections}
           keyExtractor={transactionKey}
           stickySectionHeadersEnabled={false}
@@ -734,7 +803,9 @@ export default function TransactionsScreen() {
                 count: filtered.length,
                 s: filtered.length === 1 ? '' : 's',
               })}
-              {filters.datePreset === 'selected' && period.mode !== 'all'
+              {(searching || autoAddedActive) && (appliedFilters.datePreset === 'all' || (appliedFilters.datePreset === 'selected' && period.mode === 'all'))
+                ? ` · ${tr('allTime')}`
+                : appliedFilters.datePreset === 'selected' && period.mode !== 'all'
                 ? // The dates too, when the month is not a calendar month. A
                   // salary month called "Jun 2026" is 25 Jun – 24 Jul, so
                   // every row under that heading is dated JULY. A user read
@@ -827,7 +898,9 @@ export default function TransactionsScreen() {
           renderSectionHeader={({ section }) => (
             <View style={[styles.sectionHeader, largeText && styles.sectionHeaderLarge]}>
               <ThemedText type="smallBold" accessibilityRole="header" style={styles.sectionTitle}>
-                {section.title}
+                {section.date === undefined ? tr('largestFirst')
+                  : (searching || autoAddedActive) && section.date.slice(0, 4) !== todayISO.slice(0, 4)
+                    ? shortDateWithYear(section.date) : friendlyDate(section.date, todayISO)}
               </ThemedText>
               {sections.length > 1 && section.data.length > 1 && <View testID="transaction-day-total"
                 style={[styles.summaryValue, largeText && styles.summaryValueLarge]}>
@@ -853,6 +926,8 @@ export default function TransactionsScreen() {
               <ThemedText type="small" themeColor="textSecondary">
                 {separatedTransfers.count > 0 ? transferWords.strip.listed(separatedTransfers.count) : tr('nothingMatches')}
               </ThemedText>
+              {searching && filterActive && !ledgerEmpty &&
+                <EButton palette={band} size="compact" label={words.searchAll} onPress={clearFilters} />}
             </View> : <View style={styles.empty} testID={ledgerEmpty ? 'transactions-empty-ledger' : 'transactions-empty-period'}>
               <View style={[styles.emptyIcon, { backgroundColor: band.glyphGround }]}>
                 <Icon name={ledgerEmpty ? 'receipt' : 'calendar'} size={24} color={theme.textSecondary} strokeWidth={1.7} />
@@ -871,8 +946,8 @@ export default function TransactionsScreen() {
           }
         />
         </GestureHandlerRootView>
-  ), [sections, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
-    filters.datePreset, filters.accountId, period, activeFilterCount, totalShown, showResultTotal, excluded, clearFilters, renderRow,
+  ), [sections, todayISO, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
+    appliedFilters.datePreset, searching, filterActive, filters.accountId, period, activeFilterCount, totalShown, showResultTotal, excluded, clearFilters, renderRow,
     separatedTransfers, stripDetail, transferWords, scrollingSearchControls, words, accountLabelFor, narrowing, ledgerEmpty,
     state.checkingCorrections, state.ledgerMoney?.currency, dismissCheckingCorrections]);
 
@@ -899,11 +974,21 @@ export default function TransactionsScreen() {
           }],
         }}
         bandContent={onBand ? searchControls : undefined}>
-        {transactionResults}
+        {ready ? transactionResults : <View testID="transactions-preparing" style={styles.empty}
+          accessibilityState={{ busy: !failed }} accessibilityLiveRegion="polite">
+          <ThemedText type="small" themeColor="textSecondary">
+            {failed ? words.loadFailed : tr('filterUpdating')}
+          </ThemedText>
+          {failed && <EButton palette={band} size="compact" label={tr('historyTryAgain')} onPress={retry} />}
+        </View>}
       </BandScaffold>
 
-      {sheetVisible && <TransactionFilterSheet initialFilters={filters} resetFilters={DEFAULT_FILTERS}
-        accounts={state.accounts} hasUnassignedIncome={hasUnassignedIncome} index={filterIndex} options={filterOptions}
+      {sheetVisible && <TransactionFilterSheet initialFilters={sheetAllDates ? { ...filters, datePreset: 'all' } : filters}
+        resetFilters={sheetSearching ? SEARCH_FILTERS : DEFAULT_FILTERS}
+        accounts={state.accounts} hasUnassignedIncome={hasUnassignedIncome} index={filterIndex}
+        options={query === appliedQuery ? filterOptions : { ...filterOptions, query,
+          separateTransferIds: sheetSearching ? NO_IDS : separateTransferIds,
+          reviewTransferIds: sheetSearching ? NO_IDS : reviewTransferIds }}
         sourceKinds={sourceKinds}
         onClose={() => setSheetVisible(false)} onApply={applyFilters} />}
 
@@ -930,6 +1015,7 @@ const styles = StyleSheet.create({
   // Screen sections have a gap; virtualized header/row/footer cells must not.
   listContent: { gap: 0 },
   searchContainer: { gap: 12 },
+  searchProgress: { width: 18, height: 18 },
   // On the sheet at large text: the list header already carries the gutter.
   searchContainerInList: { paddingTop: Spacing.two },
   bandSearch: { minHeight: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 10, paddingStart: 16, paddingEnd: 6 },

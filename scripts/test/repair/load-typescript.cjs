@@ -59,7 +59,7 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       // Pure source policies run as shipped, including the card-receipt
       // guards imported by capture. Explicit fixture overrides above still
       // win, and custom globals follow the module.
-      if (name === '@/lib/date-time-locale' || name === '@/lib/country-names' || name === '@/lib/import-processing-disclosure' || name === '@/lib/principal-posting-guards') {
+      if (name === '@/lib/date-time-locale' || name === '@/lib/transaction-search-date' || name === '@/lib/country-names' || name === '@/lib/import-processing-disclosure' || name === '@/lib/principal-posting-guards') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + '.ts'), dependencies, globals);
       }
       if (name === '@/lib/complimentary-access' || name === '@/lib/complimentary-copy' || name === '@/lib/complimentary-clock') return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + '.ts'));
@@ -483,7 +483,7 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/lib/private-alert-format-copy') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/private-alert-format-copy.ts'));
       }
-      if (name === '@/lib/ios-repayment-evidence' || name === '@/lib/ios-notification-repayments' ||
+      if (name === '@/lib/ledger-money' || name === '@/lib/ios-repayment-evidence' || name === '@/lib/ios-notification-repayments' ||
           name === '@/lib/auto-import' || name === '@/lib/local-message-record' || name === '@/lib/credit-settlement-guards' || name === '@/lib/universal-types' || name === '@/lib/currency-metadata' || name === '@/lib/brand-categories' || name === '@/lib/alert-institution-grammars') {
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }

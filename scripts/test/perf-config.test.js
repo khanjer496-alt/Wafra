@@ -1214,13 +1214,16 @@ function bodyOf(source, header) {
   const insightSource = stripComments(read('src/lib/insights.ts'));
   const flow = stripComments(read('src/app/(tabs)/flow.tsx'));
   const wallet = stripComments(read('src/app/(tabs)/wallet.tsx'));
-  ok('month summaries stop after leaving a newest-first bounded period',
-    /if \(seenInPeriod && newestFirst && !unbounded\) break/.test(insightSource),
+  const periodSource = stripComments(read('src/lib/period.ts'));
+  ok('month summaries scan only the selected window of a newest-first ledger',
+    /const \{ start, end \} = periodScanWindow\(transactions, period\);\s*for \(let i = start; i < end; i\+\+\)/.test(
+      insightSource.slice(insightSource.indexOf('export function summarizeMonth'), insightSource.indexOf('export function spentInMonthForCategory'))),
     'a 14k-row history must not walk 2019 just to total this month');
 
   ok('month early-exit requires the whole ledger to be newest-first, not a sorted prefix',
-    /function datesAreNewestFirst/.test(insightSource) &&
-      /const newestFirst = datesAreNewestFirst\(transactions\)/.test(insightSource),
+    /i < transactions\.length; i\+\+\)[\s\S]*?date > previous\) \{ newestFirst = false; break; \}/.test(periodSource) &&
+      /const \{ newestFirst, orderedMonths \} = dateOrder\(transactions\)/.test(periodSource) &&
+      /if \(!newestFirst \|\| !orderedMonths \|\| period\.mode === 'all'\) return \{ start: 0, end: transactions\.length, newestFirst \}/.test(periodSource),
     'a newest-first prefix with later in-period rows would undercount money if we stopped at the first inversion');
 
   ok('Wallet reissue suggestions are cached on the immutable ledger snapshot',

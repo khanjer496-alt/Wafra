@@ -494,11 +494,11 @@ await tapTab(page, 'Home');
 await tapText(page, 'See all', 1600);
 ok('activity opens scoped to the period', !!(await visibleText(page, /\d+ transactions? ·/i)));
 // Keep the visible wording concise without making search inaccessible.
-const activitySearch = page.getByPlaceholder('Merchant or category', { exact: true });
+const activitySearch = page.getByPlaceholder('Name, amount, date', { exact: true });
 ok('activity offers a visible and editable search field',
   await activitySearch.count() === 1 && await activitySearch.isVisible() && await activitySearch.isEditable());
 ok('activity search retains its full accessible name',
-  await activitySearch.getAttribute('aria-label') === 'Search merchants or categories');
+  await activitySearch.getAttribute('aria-label') === 'Search transactions by name, amount, date, account, category or transfer');
 await tapLabel(page, 'Back', 1200);
 
 // ── Settings ──────────────────────────────────────────────────────────

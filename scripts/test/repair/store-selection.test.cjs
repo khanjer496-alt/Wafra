@@ -68,7 +68,9 @@ function subscriptions(screen, size) {
   };
   const file = screen === 'transactions' ? 'src/app/transactions.tsx'
     : screen === 'home' ? 'src/screens/journal-home-screen.tsx' : `src/app/(tabs)/${screen}.tsx`;
-  load(path.join(root, file), h.deps, {}).default();
+  if (screen === 'closed-sheet') h.renderDetail(null);
+  else if (screen === 'open-sheet') h.renderDetail(state.transactions[1]);
+  else load(path.join(root, file), h.deps, {}).default();
   const selects = selectors.map(({ equal }) => selection.createSelection(equal));
   const snapshot = () => selectors.map(({ selector }, i) => selects[i]({ ...store, state }, selector));
   let previous = snapshot();
@@ -89,6 +91,17 @@ function subscriptions(screen, size) {
 
 const statusUpdate = (i) => ({ historyImport: { status: 'running', scanned: i * 100, found: i },
   reviewTray: { pending: [] }, dailySummary: i % 2 === 0, lastScanTs: i });
+
+test('entry sheets ignore scan progress and only an open sheet follows ledger changes', () => {
+  for (const screen of ['closed-sheet', 'open-sheet']) {
+    const s = subscriptions(screen, 5000);
+    assert.equal(s.wholeStoreReads, 0);
+    for (let i = 1; i <= 200; i++) assert.equal(s.update(statusUpdate(i)), false);
+    assert.equal(s.update({ transactions: [...s.state.transactions] }), screen === 'open-sheet');
+    assert.equal(s.update({ accounts: [...s.state.accounts] }), screen === 'open-sheet');
+    assert.equal(s.update({ transferInternalIds: [] }), screen === 'open-sheet');
+  }
+});
 
 for (const size of [5000, 20000]) {
   for (const screen of ['flow', 'bills', 'transactions', 'wallet']) {

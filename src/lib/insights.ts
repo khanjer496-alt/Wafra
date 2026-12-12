@@ -14,6 +14,7 @@ import {
   inPeriod,
   isCurrentMonth,
   periodLabel,
+  periodScanWindow,
   previousPeriod,
   toPeriod,
   type PeriodLike,
@@ -50,14 +51,6 @@ const summaryPeriodKey = (periodLike: PeriodLike): string => {
   if (period.mode === 'range') return `range:${period.from}:${period.to}`;
   return 'all';
 };
-
-/** Cheap date-only probe. A prefix can look sorted; the whole ledger must be. */
-function datesAreNewestFirst(transactions: readonly Transaction[]): boolean {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) return false;
-  }
-  return true;
-}
 
 /** Beyond five slices the ramp stops being readable, so the tail is pooled. */
 const MAX_COMPOSITION_SLICES = 5;
@@ -123,19 +116,10 @@ export function summarizeMonth(
   let incomeFils = 0;
   let expenseFils = 0;
   const catTotals = new Map<CategoryId, number>();
-  const unbounded = toPeriod(period).mode === 'all';
-  const newestFirst = datesAreNewestFirst(transactions);
-  let seenInPeriod = false;
-
-  for (const t of transactions) {
-    const inside = inPeriod(t.date, period);
-    if (!inside) {
-      // Only a fully newest-first ledger can stop after leaving the window.
-      // A sorted prefix with later in-period rows would undercount money.
-      if (seenInPeriod && newestFirst && !unbounded) break;
-      continue;
-    }
-    seenInPeriod = true;
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
+    if (!inPeriod(t.date, period)) continue;
     // One definition of spending and income, shared with every other screen
     // that adds money up. See ledger.ts for what these exclude and why.
     if (isIncome(t, live, internal)) {
@@ -414,21 +398,10 @@ export function buildInsights(
   // headline read "Biggest purchase — AED 19,000, Outgoing Transfer" over a
   // month whose Out was 3,000.
   let largest: Transaction | null = null;
-  let largestPreviousDate: string | null = null;
-  let largestNewestFirst = true;
-  let largestSeenInPeriod = false;
-  const largestUnbounded = period.mode === 'all';
-  for (const t of transactions) {
-    if (largestNewestFirst && largestPreviousDate !== null && t.date > largestPreviousDate) {
-      largestNewestFirst = false;
-    }
-    largestPreviousDate = t.date;
-    const inside = inPeriod(t.date, period);
-    if (!inside) {
-      if (largestSeenInPeriod && largestNewestFirst && !largestUnbounded) break;
-      continue;
-    }
-    largestSeenInPeriod = true;
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
+    if (!inPeriod(t.date, period)) continue;
     if (!isSpending(t, liveAccounts, internalTransfers) || isFixedCommitment(t.category)) continue;
     if (!largest || t.amountFils > largest.amountFils) largest = t;
   }

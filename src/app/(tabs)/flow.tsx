@@ -28,6 +28,7 @@ import { Money } from '@/components/ui/money';
 import { TextField } from '@/components/ui/text-field';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { categoryMovers, categoryTrend, comparableSpend, dayOfWeekSpend, monthComparison, spendingThroughDay, topMerchants } from '@/lib/analytics';
 import { assistantCopy } from '@/lib/assistant-copy';
@@ -38,8 +39,9 @@ import { summarizeForeignActivity } from '@/lib/fx-summary';
 import { tapped } from '@/lib/haptics';
 import { summarizeMonth } from '@/lib/insights';
 import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
+import { displayNumberConventions } from '@/lib/ledger-money';
 import { ledgerCurrencyCode } from '@/lib/markets';
-import { comparablePreviousPeriod, inPeriod, isCurrentMonth, periodLabel, periodRange, previousPeriod } from '@/lib/period';
+import { comparablePreviousPeriod, inPeriod, isCurrentMonth, periodLabel, periodRange, periodScanWindow, previousPeriod } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
 import { periodDayProgress } from '@/lib/period-pace';
 import { spendingTrendsCopy } from '@/lib/reference-copy';
@@ -48,6 +50,7 @@ import { spendingCategoryRows, spendingShare, spendingShareLabel } from '@/lib/r
 import { useStoreSelector } from '@/lib/store';
 import { historyStatusOnly } from '@/lib/store-selection';
 import { t, tf } from '@/lib/i18n';
+import { createPreviewSearch } from '@/lib/transaction-filter';
 import { merchantSpendingHref } from '@/lib/merchant-spending';
 import type { CategoryId, Transaction } from '@/lib/types';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
@@ -69,7 +72,9 @@ const ACTIVITY_PREVIEW_LIMIT = 8;
 const shortMonthLabel = (key: string) => monthLabel(key, true).replace(/\s+\d{4}$/, '');
 
 function FlowScreen() {
-  const { categoryLabel } = useCategoryCatalog();
+  const { categoryLabel, catalog } = useCategoryCatalog();
+  useMoneyLocaleKey();
+  const decimalMark = displayNumberConventions().decimal;
   // Design language E: Spending wears the clay band in both schemes.
   const band = useBand('spending'); const language = useLanguage(); const router = useRouter();
   const largeText = useLargeTextLayout();
@@ -118,10 +123,15 @@ function FlowScreen() {
   // and matches getTransferActivity membership exactly for spending rows.
   const hasTransferSpending = useMemo(() => {
     if (view !== 'calendar') return false;
-    const duplicates = duplicateTransactionIds(state.transactions);
-    return state.transactions.some(transaction => inPeriod(transaction.date, period) &&
-      isTransferCandidate(transaction) && isSpending(transaction, live, internal) &&
-      isListedExternalTransfer(transaction, duplicates));
+    let duplicates: ReadonlySet<string> | undefined;
+    const { start, end } = periodScanWindow(state.transactions, period);
+    for (let i = start; i < end; i++) {
+      const tx = state.transactions[i];
+      if (!inPeriod(tx.date, period) || !isTransferCandidate(tx) || !isSpending(tx, live, internal)) continue;
+      duplicates ??= duplicateTransactionIds(state.transactions);
+      if (isListedExternalTransfer(tx, duplicates)) return true;
+    }
+    return false;
   }, [view, state.transactions, live, internal, period]);
   const summary = useMemo(() => summarizeMonth(state.transactions, period, live, internal), [state.transactions, period, live, internal]);
   const foreign = useMemo(() => view === 'categories'
@@ -211,28 +221,26 @@ function FlowScreen() {
     }, { todayISO, monthKey: calendarMonth });
   }, [view, period, state.transactions, live, internal, todayISO, calendarMonth]);
   const calendarDays = dailyView?.days ?? [];
+  const searchingCalendar = view === 'calendar' && !!appliedQuery.trim();
+  const previewSearch = useMemo(() => searchingCalendar
+    ? createPreviewSearch(language, state.accounts, catalog) : null,
+    [searchingCalendar, language, state.accounts, catalog]);
 
   // Detailed analysis and activity sorting run only in the view that needs them.
-  // Store order is newest-first: stop after leaving this period rather than
-  // copying years of spending just to paint eight preview rows.
+  // A selected day or a calendar page narrows the scan. Keep the row checks
+  // below for snapshots where the full ledger isn't in newest-first order.
   const sortedActivity = useMemo(() => {
     if (view !== 'calendar') return [];
-    const needle = appliedQuery.trim().toLocaleLowerCase();
+    const matches = previewSearch?.({ query: appliedQuery, todayISO, decimalMark,
+      amountCurrency: state.ledgerMoney?.currency, amountExponent: state.ledgerMoney?.exponent });
     const out: Transaction[] = [];
-    const unbounded = period.mode === 'all';
-    let previousDate: string | null = null;
-    let newestFirst = true;
-    let seenInPeriod = false;
+    const { start, end } = periodScanWindow(state.transactions, calendarDay !== null
+      ? { mode: 'range', from: calendarDay, to: calendarDay }
+      : dailyView?.paged ? { mode: 'range', from: dailyView.from, to: dailyView.to } : period);
     let duplicates: ReadonlySet<string> | undefined;
-    for (const tx of state.transactions) {
-      if (newestFirst && previousDate !== null && tx.date > previousDate) newestFirst = false;
-      previousDate = tx.date;
-      const inside = inPeriod(tx.date, period);
-      if (!inside) {
-        if (seenInPeriod && newestFirst && !unbounded) break;
-        continue;
-      }
-      seenInPeriod = true;
+    for (let i = start; i < end; i++) {
+      const tx = state.transactions[i];
+      if (!inPeriod(tx.date, period)) continue;
       if (dailyView?.paged && calendarDay === null && (tx.date < dailyView.from || tx.date > dailyView.to)) continue;
       if (!isSpending(tx, live, internal)) continue;
       if (isTransferCandidate(tx)) {
@@ -240,28 +248,23 @@ function FlowScreen() {
         if (isListedExternalTransfer(tx, duplicates)) continue;
       }
       if (calendarDay !== null && tx.date !== calendarDay) continue;
-      if (needle) {
-        const haystack = `${tx.title} ${accountById.get(tx.accountId)?.name ?? ''}`.toLocaleLowerCase();
-        if (!haystack.includes(needle)) continue;
-      }
+      if (matches && !matches(tx)) continue;
       out.push(tx);
-      if (!needle && out.length >= ACTIVITY_PREVIEW_LIMIT) break;
+      if (out.length >= ACTIVITY_PREVIEW_LIMIT) break;
     }
     return out;
-  }, [view, state.transactions, live, internal, period, appliedQuery, accountById, calendarDay, dailyView]);
+  }, [view, state.transactions, live, internal, period, appliedQuery, previewSearch, todayISO,
+    decimalMark, state.ledgerMoney, calendarDay, dailyView]);
   const activity = sortedActivity;
   const analysis = useMemo(() => {
     if (view !== 'compare') return null;
     const keys = Array.from({ length: 6 }, (_, i) => shiftMonthKey(trendWindowAnchorKey, i - 5));
     const buckets = new Map(keys.map((key) => [key, { key, incomeFils: 0, expenseFils: 0 }]));
-    const oldestKey = keys[0]!;
-    let previousDate: string | null = null;
-    let newestFirst = true;
-    for (const tx of state.transactions) {
-      if (newestFirst && previousDate !== null && tx.date > previousDate) newestFirst = false;
-      previousDate = tx.date;
+    const { start } = periodScanWindow(state.transactions, keys[keys.length - 1]!);
+    const { end } = periodScanWindow(state.transactions, keys[0]!);
+    for (let i = start; i < end; i++) {
+      const tx = state.transactions[i];
       const txMonth = monthKey(tx.date);
-      if (newestFirst && txMonth < oldestKey) break;
       const bucket = buckets.get(txMonth); if (!bucket) continue;
       if (isIncome(tx, live, internal)) bucket.incomeFils += tx.amountFils;
       else if (isSpending(tx, live, internal)) bucket.expenseFils += tx.amountFils;

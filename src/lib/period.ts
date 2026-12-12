@@ -135,6 +135,63 @@ function yearBounds(year: number): { from: string; to: string } {
   return { from: monthStartISO(`${year}-01`), to: monthEndISO(`${year}-12`) };
 }
 
+// Store snapshots are immutable. Only remember the order, which is independent
+// of the selected period and salary day. A sorted prefix alone proves nothing.
+type DateOrder = { newestFirst: boolean; orderedMonths: boolean };
+const orderCache = new WeakMap<readonly Transaction[], DateOrder>();
+function dateOrder(transactions: readonly Transaction[]): DateOrder {
+  const cached = orderCache.get(transactions);
+  if (cached) return cached;
+  let newestFirst = true;
+  let orderedMonths = true;
+  let previous: string | undefined;
+  const shape = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/;
+  for (let i = 0; i < transactions.length; i++) {
+    const date = transactions[i].date;
+    if (date === previous) continue;
+    if (previous !== undefined && date > previous) { newestFirst = false; break; }
+    // A malformed month or a salary boundary that rolls January 1000 into
+    // the three-digit year 999 breaks lexical month order. Fall back to a scan.
+    if (date < '1001-' || !shape.test(date)) orderedMonths = false;
+    previous = date;
+  }
+  const order = { newestFirst, orderedMonths };
+  orderCache.set(transactions, order);
+  return order;
+}
+
+/**
+ * Half-open scan limits for a reporting period. Callers still check inPeriod
+ * on the rows they visit, including the entire array for unsorted snapshots.
+ * Reporting includes future dates in the period, so don't use periodEndISO's
+ * point-in-time clamp to today.
+ */
+export function periodScanWindow(transactions: readonly Transaction[], p: PeriodLike) {
+  const { newestFirst, orderedMonths } = dateOrder(transactions);
+  const period = toPeriod(p);
+  if (!newestFirst || !orderedMonths || period.mode === 'all') return { start: 0, end: transactions.length, newestFirst };
+  // Compare the same keys as inPeriod. An older manual edit can contain
+  // 2026-02-31, which still belongs to February with a calendar-month start.
+  const { from, to } = period.mode === 'month' ? { from: period.key, to: period.key }
+    : period.mode === 'year' ? { from: String(period.year), to: String(period.year) } : period;
+  // Find the first row on or before the final date, then the first strictly
+  // before the initial date. Equal dates at either boundary stay together.
+  const firstBefore = (date: string, inclusive: boolean) => {
+    let low = 0;
+    let high = transactions.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const iso = transactions[mid].date;
+      const current = period.mode === 'range' ? iso
+        : period.mode === 'month' ? monthKey(iso) : monthKey(iso).slice(0, 4);
+      if (current < date || (inclusive && current === date)) high = mid;
+      else low = mid + 1;
+    }
+    return low;
+  };
+  return { start: firstBefore(to, true), end: firstBefore(from, false), newestFirst };
+}
+
 /**
  * How long the period is in total, elapsed or not — the denominator for "how
  * far through it are we".

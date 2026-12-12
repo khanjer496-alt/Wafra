@@ -2,7 +2,7 @@ import type { DailySpend } from '@/lib/analytics';
 import { isFixedCommitment } from '@/lib/categories';
 import { monthEndISO, monthStartISO, shiftMonthKey, toISODate } from '@/lib/format';
 import { isSpending } from '@/lib/ledger';
-import { toPeriod, type PeriodLike } from '@/lib/period';
+import { periodScanWindow, toPeriod, type PeriodLike } from '@/lib/period';
 import { allocationsOf } from '@/lib/splits';
 import type { Transaction } from '@/lib/types';
 
@@ -52,10 +52,25 @@ export function spendingDailyView(
   } else {
     scopeFrom = `${today.slice(0, 7)}-01`;
     scopeTo = calendarMonthEnd(today.slice(0, 7));
-    for (const transaction of transactions) {
-      if (!validDate(transaction.date) || !isSpending(transaction, live, internal) || !include(transaction)) continue;
-      if (transaction.date < scopeFrom) scopeFrom = transaction.date;
-      if (transaction.date > scopeTo) scopeTo = transaction.date;
+    // Today’s month is always available. On a verified newest-first ledger,
+    // the first eligible row from either end gives that paging boundary.
+    const eligible = (tx: Transaction) => validDate(tx.date) && isSpending(tx, live, internal) && include(tx);
+    if (periodScanWindow(transactions, period).newestFirst) {
+      for (const tx of transactions) {
+        if (tx.date <= scopeTo) break;
+        if (eligible(tx)) { scopeTo = tx.date; break; }
+      }
+      for (let i = transactions.length - 1; i >= 0; i--) {
+        const tx = transactions[i];
+        if (tx.date >= scopeFrom) break;
+        if (eligible(tx)) { scopeFrom = tx.date; break; }
+      }
+    } else {
+      for (const tx of transactions) {
+        if (!eligible(tx)) continue;
+        if (tx.date < scopeFrom) scopeFrom = tx.date;
+        if (tx.date > scopeTo) scopeTo = tx.date;
+      }
     }
   }
   const empty: SpendingDailyView = { days: [], from: '', to: '', paged: false,
@@ -80,7 +95,9 @@ export function spendingDailyView(
     days.push(value); byDate.set(dateISO, value);
     day.setUTCDate(day.getUTCDate() + 1);
   }
-  for (const transaction of transactions) {
+  const { start, end } = periodScanWindow(transactions, { mode: 'range', from, to });
+  for (let i = start; i < end; i++) {
+    const transaction = transactions[i];
     const target = byDate.get(transaction.date);
     if (!target || !isSpending(transaction, live, internal) || !include(transaction)) continue;
     for (const allocation of allocationsOf(transaction)) {

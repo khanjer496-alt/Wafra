@@ -44,6 +44,7 @@ function controlledSlices(clockTickMs) {
   }, { Date: SliceClock });
   const budgets = [];
   const yields = [];
+  const visibleYields = [];
   const sourceLedger = load(source('ledger'), {
     '@/lib/markets': markets,
     '@/lib/history-import': lib('history-import'),
@@ -60,8 +61,11 @@ function controlledSlices(clockTickMs) {
         return new Promise((resolve) => yields.push(resolve));
       },
     },
-  }, { Date: SliceClock });
-  return { ledger: sourceLedger, tr: sourceTr, budgets, yields, clockReads: () => clockReads };
+  }, { Date: SliceClock, setTimeout(work, ms) {
+    assert.equal(ms, 8, 'even a visible list yields between slices');
+    visibleYields.push(work);
+  } });
+  return { ledger: sourceLedger, tr: sourceTr, budgets, yields, visibleYields, clockReads: () => clockReads };
 }
 
 const graphSnapshot = (result) => JSON.stringify(result, (_key, value) =>
@@ -153,6 +157,40 @@ test('callers asking about one ledger share one build', async () => {
   const second = settled({ ...state });
   const [a, b] = await Promise.all([first, second]);
   assert.equal(a, b);
+});
+
+test('a visible list joins a paused background build and yields without waiting for navigation', async () => {
+  const { ledger, budgets, yields, visibleYields } = controlledSlices(6);
+  const state = stored(300, 60);
+  const answers = [];
+  ledger.transferReconciliationForStateInSlices(state, result => answers.push(result));
+  assert.equal(yields.length, 1);
+  ledger.transferReconciliationForStateInSlices(state, result => answers.push(result), assert.fail, 'visible');
+  assert.equal(visibleYields.length, 1);
+  assert.equal(answers.length, 0);
+  for (let i = 0; visibleYields.length && i < 512; i++) visibleYields.shift()();
+  assert.equal(answers.length, 2);
+  assert.equal(answers[0], answers[1]);
+  assert.equal(ledger.cachedTransferReconciliationForState(state), answers[0]);
+  const slices = budgets.length;
+  assert.ok(slices > 1 && budgets.every(ms => ms === 6));
+  yields.shift()();
+  await Promise.resolve();
+  assert.equal(budgets.length, slices, 'the old background continuation is inert');
+  assert.equal(answers.length, 2);
+});
+
+test('closing a visible list restores normal background scheduling', () => {
+  const { ledger, yields, visibleYields } = controlledSlices(6);
+  const state = stored(300, 60);
+  const list = ledger.transferReconciliationForStateInSlices(state, assert.fail, assert.fail, 'visible');
+  const home = ledger.transferReconciliationForStateInSlices(state, assert.fail);
+  list.cancel();
+  visibleYields.shift()();
+  assert.equal(visibleYields.length, 0);
+  assert.equal(yields.length, 1);
+  assert.equal(ledger.cachedTransferReconciliationForState(state), null);
+  home.cancel();
 });
 
 test('a build every caller cancelled stops and caches nothing; the next request starts over', async () => {
