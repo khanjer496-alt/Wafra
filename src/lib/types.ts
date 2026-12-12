@@ -269,6 +269,9 @@ export interface Transaction {
    * on every row imported before it existed.
    */
   captureEventIdentity?: string;
+  /** Local comparison only. Distinguishes otherwise identical alerts reporting
+   * different balances. Never a transaction identity or a balance snapshot. */
+  captureBalanceKey?: string;
   /**
    * An Apple Pay (Wallet) row the user confirmed ("Already recorded") is the
    * same purchase as a bank Message, whose identity it now carries. It stays
@@ -379,6 +382,8 @@ export interface Transaction {
   cashOutTs?: number;
   /** Funding account used for Cash out when the canonical row is a card receipt/manual claim. */
   cashOutAccountId?: string;
+  /** Statement selected when recording a manual card payment, including a partial payment. */
+  manualStatementDueDate?: string;
   /** Credit-card payments etc — excluded from spending/income analytics. */
   isTransfer?: boolean;
   /**
@@ -1153,6 +1158,8 @@ export interface TxHealUpdate {
   ts?: number;
   /** The replacing alert's own stated event clock; identity-only, like ts. */
   textClock?: number;
+  /** Replacement evidence on an authoritative re-read or a push supersession. */
+  captureBalanceKey?: string;
   smsKey?: string;
   viaPush?: boolean;
   /** Set by the strict Wallet binding: identity-only, like smsKey/ts. */

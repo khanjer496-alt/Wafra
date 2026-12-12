@@ -108,9 +108,11 @@ const transaction: Check = (value) => {
     originalMinorUnits: positive, originalExponent: oneOf(0, 2, 3),
     fxRate: finitePositive, fxRateDate: isoDate, fxSource: oneOf('bank', 'reference', 'fallback'),
     note: text, ts: nonnegative, textClock: nonnegative, statedBalanceFils: (v) => integer(v), source: oneOf('sms', 'manual'), smsKey: text,
+    manualStatementDueDate: isoDate,
     notificationObservationId: notificationId, cardPaymentNotifications,
     messageObservationId: (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
     captureEventIdentity: (v) => typeof v === 'string' && /^e1:[0-9a-f]{16}:(?:[0-9a-f]{16}|-)$/.test(v),
+    captureBalanceKey: (v) => typeof v === 'string' && /^b1:[0-9a-f]{16}:[0-9a-f]{16}$/.test(v),
     viaPush: boolean, walletBound: oneOf(true),
     applePayReceiptKey: (v) => typeof v === 'string' && /^apple_pay_review_source_[a-f0-9]{32}$/.test(v),
     captureInstrument, cardPaymentSide: oneOf('debit', 'receipt'),
@@ -126,6 +128,8 @@ const transaction: Check = (value) => {
     paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate, cashOutTs: positive,
     cashOutAccountId: id, isTransfer: boolean, userEdited: boolean, titleEdited: boolean, reviewConfirmed: boolean, raw: text,
   })) return false;
+  if (value.manualStatementDueDate !== undefined &&
+      (value.source !== 'manual' || value.type !== 'income' || value.isTransfer !== true)) return false;
   if (value.statementRowIndex !== undefined && (value.statementImportId === undefined ||
     (value.captureSource !== 'pdf' && value.captureSource !== 'csv'))) return false;
   if (value.statementBank !== undefined &&
@@ -240,7 +244,8 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
     if (statement.settledByTransactionId === undefined) continue;
     const receipt = transactionsById.get(statement.settledByTransactionId);
     if (!statement.settledAt || !receipt || receipt.source !== 'manual' ||
-        receipt.type !== 'income' || receipt.isTransfer !== true || receipt.accountId !== statement.accountId) return false;
+        receipt.type !== 'income' || receipt.isTransfer !== true || receipt.accountId !== statement.accountId ||
+        (receipt.manualStatementDueDate !== undefined && receipt.manualStatementDueDate !== statement.dueDate)) return false;
   }
   const billClaims = new Set<string>();
   for (const row of value.transactions as RecordValue[]) {
