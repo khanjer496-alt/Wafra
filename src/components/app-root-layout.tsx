@@ -18,7 +18,7 @@ import { LedgerMoneyProvider } from '@/hooks/use-ledger-money';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { startMotionPreference } from '@/hooks/use-reduced-motion';
 import { PeriodProvider } from '@/lib/period-context';
-import { StoreProvider, useStore } from '@/lib/store';
+import { StoreProvider, useStoreSelector } from '@/lib/store';
 import { freezeCoveredScreens } from '@/lib/covered-screen-freeze';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { marketCurrencyCode } from '@/lib/markets';
@@ -65,7 +65,9 @@ installFeedbackTransport();
  * smaller thing to be wrong than every screen being laid out backwards.
  */
 function Direction({ children }: { children: React.ReactNode }) {
-  const { state } = useStore();
+  const state = useStoreSelector(({ state: s }) => ({
+    hydrated: s.hydrated, language: s.language, ledgerMoney: s.ledgerMoney, marketId: s.marketId,
+  }));
   useEffect(() => {
     if (Platform.OS === 'web') return;
     if (!LOCAL_SEMANTIC_E5_ENABLED && state.hydrated) {

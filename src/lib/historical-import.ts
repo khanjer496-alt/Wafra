@@ -1,4 +1,5 @@
 import { toISODate } from '@/lib/format';
+import { captureBalanceKey } from '@/lib/dedupe';
 import { completedDebitBesideCredit } from '@/lib/sms-parser';
 import {
   identifySourceFreeReviewAlert,
@@ -365,6 +366,7 @@ export function parseHistoricalMessageRecords(
     // Never spread `raw` across this boundary: historical source text is more
     // sensitive than an ordinary Android scan and is not needed after parse.
     const { raw: _raw, ...structured } = result;
+    const balanceKey = result.kind === 'transaction' ? captureBalanceKey(_raw) : undefined;
     // Retain the same bounded bank/account facts the Android planner reads
     // from its ephemeral body. Resolve them in the parsed money's market,
     // which may differ from the user's initial device preference.
@@ -383,6 +385,7 @@ export function parseHistoricalMessageRecords(
     parsed.push({
       ...structured,
       ...facts,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       ...(market ? { market } : {}),
       // Receipt time dates a transaction, never an unstated card deadline.
       date: structured.kind === 'cardStatement' ? structured.date : structured.date ?? toISODate(new Date(timestamp)),

@@ -3011,7 +3011,9 @@ function sentenceSettlement(s: SettlementSentence, after: string): CreditSettlem
 }
 /** The body's sentences, folded (one character to one, so `start` indexes the original too), with their credit clauses. */
 function settlementSentences(original: string): SettlementSentence[] {
-  const body = foldOrthography(original).replace(/[^.!?;\n]+\n/g, text =>
+  let body = foldOrthography(original);
+  // Without a newline this unanchored expression retries every suffix of a long sentence.
+  if (body.includes('\n')) body = body.replace(/[^.!?;\n]+\n/g, text =>
     creditAmounts(text).length === 0 && (hasCreditCondition(text) || /\b(?:if|unless|until|whether)\b|(?<![ء-ي])(?:ان|اذا|بشرط|شريطه|في\s+حال)(?![ء-ي])/i.test(text))
       ? text.replace(/\n/g, ' ') : text);
   const spans: { start: number; text: string; raw: string }[] = [];
@@ -10151,14 +10153,17 @@ export function hasUnsettledPrincipal(message: string, parsed: ParsedSms, expens
 
 /** One completed-expense proof, including the original principal aspect, for every caller. */
 export function completedDebitBesideCredit(message: string, options?: ParseOptions): { debit: string; credit: string } | null {
-  let wholeChecked = false;
-  let whole: ParsedSms | null = null;
+  return proveDebitBesideCredit(message, options);
+}
+
+// Only the current parse can supply its whole-message result. Null is a checked refusal.
+function proveDebitBesideCredit(message: string, options?: ParseOptions, whole?: ParsedSms | null): { debit: string; credit: string } | null {
   const prove = (clause: string, wholeRequired: boolean): boolean => {
-    if (!wholeChecked) {
-      whole = parseSmsCore(message, undefined, options);
-      wholeChecked = true;
-    }
+    if (whole === undefined) whole = parseSmsCore(message, undefined, options);
     if (whole && whole.kind !== 'transaction') return false;
+    // The nominal exception below requires a null whole. An income cannot prove
+    // this split. Preserve the original reads when a custom rate lookup can run.
+    if (wholeRequired && whole && whole.type !== 'expense' && !options?.fxLookup) return false;
     const parsed = parseSmsCore(clause, undefined, options);
     if (parsed?.kind !== 'transaction' || parsed.type !== 'expense') return false;
     // This verbatim source clause owns the selected debit, even if an equal
@@ -10208,7 +10213,9 @@ const STATED_MONEY_RE = /(?:\b[a-z]{3}|[$€£])\s?\d|\d[\d,]*\.\d{2}\b|\d\s*(?:
 const USED_CARD_RE = /\b(?:was|has\s+been)\s+used\b|\bused\s+(?:at|for)\b/iu;
 function ownMovementStatus(message: string): { expense: boolean; income: boolean } {
   // Questions are help lines, and a line break ends a sentence in the usual Gulf layout.
-  const text = message.slice(0, 4000).replace(/[^\n.!?؟]*[?؟]/gu, ' ').replace(/\s*\n+\s*/g, '. ');
+  let text = message.slice(0, 4000);
+  if (/[?؟]/u.test(text)) text = text.replace(/[^\n.!?؟]*[?؟]/gu, ' ');
+  if (text.includes('\n')) text = text.replace(/\s*\n+\s*/g, '. ');
   const sentences = normalizeCreditText(text).split('||').map((part) => part.replace(/^[\s|]+/u, '').trim()).filter(Boolean);
   const isStatus = (sentence: string) => {
     const bare = sentence.replace(STATUS_DATE_OR_REFERENCE_RE, ' ').replace(/[\s|()]+$/u, '').trim();
@@ -10272,9 +10279,13 @@ export function parseSms(
   const parsed = parseSmsCore(message, overrides, options);
   // A debit whose own decline, failure, cancellation or reversal is stated in a separate sentence moved no money: no
   // expense (read whole or recovered beside a credit note) and no income read from its reversal.
-  if (isVetoedByOwnMovementStatus(message, parsed)) return null;
+  const status = ownMovementStatus(message);
+  if (parsed?.kind === 'transaction' && status[parsed.type]) return null;
   if (parsed?.kind === 'transaction' && parsed.type === 'expense') return parsed;
-  const pair = hasOwnMovementStatusSentence(message) ? null : completedDebitBesideCredit(message, options);
+  // The split proof uses the unoverridden reader. Reuse only an identical,
+  // callback-free read, keeping clause and original principal checks intact.
+  const whole = overrides === undefined && options?.fxLookup === undefined ? parsed : undefined;
+  const pair = status.expense ? null : proveDebitBesideCredit(message, options, whole);
   const reason = pair ? nonPostingReason(message) : null;
   if (pair && (reason === null || reason === 'pending-processing' || reason === 'declined') && !hasActionableRefundRequest(message) &&
     !hasClickLinkPrompt(message) && !hasExplicitPersonalMoneyClaim(message) && !isBnplProviderSource(options?.sender)) {

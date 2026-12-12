@@ -727,7 +727,8 @@ function ktSources(dir) {
 
   ok('Private Mode is persisted as part of app state', /privateMode: boolean/.test(types));
   ok('Private Mode strips retained and newly imported raw text',
-    /transactions: action\.enabled[\s\S]*raw: _discard/.test(store) &&
+    /transactions: action\.enabled\s*\? state\.transactions\.map\(withoutCaptureText\)/.test(store) &&
+      /function withoutCaptureText[\s\S]*?const \{ raw, \.\.\.clean \} = tx;[\s\S]*?return clean;/.test(read('src/lib/dedupe.ts')) &&
       /raw: state\.privateMode \? undefined : transaction\.raw/.test(ledgerImport) &&
       /materializeImportBatch\(input, base, makeId\)/.test(store));
   ok('capture opt-out is durable and stops every source before it can read messages',

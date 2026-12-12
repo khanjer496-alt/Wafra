@@ -6,7 +6,7 @@ import {
 import type { Transaction, TxHealUpdate } from '@/lib/types';
 import { isCompletedCashbackCredit } from '@/lib/bank-alert-semantic-rules';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
-import { MAX_ABSORBED_SOURCE_KEYS, validAbsorbedSourceKeys } from '@/lib/dedupe';
+import { MAX_ABSORBED_SOURCE_KEYS, validAbsorbedSourceKeys, withoutCaptureText } from '@/lib/dedupe';
 
 /** Recheck source-owned facts at application time; a date alone is not proof. */
 export function canApplySourceDateCorrection(
@@ -311,6 +311,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
     if (
       (patch.ts === undefined || patch.ts === tx.ts) &&
       (patch.textClock === undefined || patch.textClock === tx.textClock) &&
+      (patch.captureBalanceKey === undefined || patch.captureBalanceKey === tx.captureBalanceKey) &&
       (patch.smsKey === undefined || patch.smsKey === tx.smsKey) &&
       (patch.captureInstrument === undefined ||
         JSON.stringify(patch.captureInstrument) === JSON.stringify(tx.captureInstrument)) &&
@@ -327,6 +328,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
     if (patch.walletBound === true) identified.walletBound = true;
     if (patch.ts !== undefined) identified.ts = patch.ts;
     if (patch.textClock !== undefined) identified.textClock = patch.textClock;
+    if (patch.captureBalanceKey !== undefined) identified.captureBalanceKey = patch.captureBalanceKey;
     if (patch.smsKey !== undefined) identified.smsKey = patch.smsKey;
     if (patch.captureInstrument !== undefined) identified.captureInstrument = patch.captureInstrument;
     if (patch.viaPush !== undefined) identified.viaPush = nextViaPush;
@@ -349,6 +351,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.accountId !== undefined) next.accountId = patch.accountId;
   if (patch.ts !== undefined) next.ts = patch.ts;
   if (patch.textClock !== undefined) next.textClock = patch.textClock;
+  if (patch.captureBalanceKey !== undefined) next.captureBalanceKey = patch.captureBalanceKey;
   if (patch.smsKey !== undefined) next.smsKey = patch.smsKey;
   if (patch.messageObservationId !== undefined) next.messageObservationId = patch.messageObservationId;
   if (patch.captureInstrument !== undefined) next.captureInstrument = patch.captureInstrument;
@@ -394,7 +397,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (absorbedChanged) next.absorbedSmsKeys = absorbed;
   if (patch.clearBestEffort) delete next.bestEffort;
   if (patch.raw !== undefined) {
-    if (patch.raw === null) delete next.raw;
+    if (patch.raw === null) return withoutCaptureText(next);
     else next.raw = patch.raw;
   }
   return next;

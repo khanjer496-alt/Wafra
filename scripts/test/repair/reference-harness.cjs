@@ -60,6 +60,7 @@ function createHarness(options = {}) {
     Easing:{bezier:()=>null}};
   const period=options.period??{mode:'month',key:'2026-09'};
   const periodModule={inPeriod:(date,p)=>typeof p==='string'?date.slice(0,7)===p:p.mode==='month'?date.slice(0,7)===p.key:true,
+    periodScanWindow:load(path.join(root,'src/lib/period.ts'),{'@/lib/format':format,'@/lib/i18n':i18n}).periodScanWindow,
     periodRange:()=>'',periodLabel:p=>p.mode==='month'?format.monthLabel(p.key,true):p.mode==='year'?String(p.year):p.mode==='range'?`${format.shortDate(p.from)} – ${format.shortDate(p.to)}`:'All time',toPeriod:p=>typeof p==='string'?{mode:'month',key:p}:p,
     comparablePreviousPeriod:p=>p.mode==='month'?{mode:'month',key:format.shiftMonthKey(p.key,-1)}:null,
     previousPeriod:p=>p.mode==='month'?{mode:'month',key:format.shiftMonthKey(p.key,-1)}:null,isCurrentMonth:p=>typeof p==='object'&&p.mode==='month'&&p.key==='2026-09'};

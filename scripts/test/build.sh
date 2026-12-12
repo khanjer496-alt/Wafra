@@ -69,7 +69,7 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          transfer-reconciliation-types transfer-reconciliation transfer-activity transfer-evidence transfer-review-copy \
          insights seed subscriptions cards cash-flow payment-flow ledger-import launch-alert-parser ios-background-alert-parser ios-background-parser-source.generated ios-native-parser-context analytics growth-funnel period complimentary-clock complimentary-access purchases country-names country markets known-banks i18n system-language balances \
           leaving-soon accounts heal bnpl-category-repair accuracy onboarding onboarding-bank-examples reminders reminder-schedule app-lock auto-import android-capture-sources \
-         history-import foreground-history-priority transaction-source transaction-presentation transaction-filter capture-trace \
+         history-import foreground-history-priority transaction-source transaction-presentation transaction-search-date transaction-filter capture-trace \
          launch-performance launch-benchmark runtime-performance dashboard-projection \
          relay-protocol trusted-device-contract cloud-import-contract statement-coverage statement-batch statement-import-flow reimbursement-report fx fx-rates \
          fx-summary splits db-schema storage-diagnostics daily-summary charge-alert \

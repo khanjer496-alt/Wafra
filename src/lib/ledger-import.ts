@@ -80,6 +80,11 @@ const nextRecentReread = (state: AppState, batch: MaterializedImportBatch): numb
 const resolveAccountRef = (ref: string, accounts: Account[]): string =>
   /^\d+$/.test(ref) && Number(ref) < accounts.length ? accounts[Number(ref)].id : ref;
 
+// An update can bring back a low-confidence excerpt on a re-read even
+// though initial posting discarded it. Keep explicit removal instructions.
+const privateUpdate = (update: TxHealUpdate): TxHealUpdate =>
+  typeof update.raw === 'string' ? { ...update, raw: null } : update;
+
 export const materializeImportBatch = (
   input: ImportBatchInput,
   state: Pick<AppState, 'privateMode'>,
@@ -129,7 +134,7 @@ export const materializeImportBatch = (
     lastScanTs: input.lastScanTs,
     ...(input.usage ? { usage: input.usage } : {}),
     updates: (input.updates ?? []).map((update) => ({
-      ...update,
+      ...(state.privateMode ? privateUpdate(update) : update),
       accountId: update.accountId ? resolve(update.accountId) : undefined,
     })),
   };
@@ -269,6 +274,14 @@ export const applyMaterializedImportBatch = (
   batch: MaterializedImportBatch,
 ): AppState => {
   assertImportBatchMoney(state, batch);
+  // The privacy setting may have changed after the import was prepared.
+  if (state.privateMode && (batch.transactions.some(tx => tx.raw !== undefined) ||
+    batch.updates.some(update => typeof update.raw === 'string'))) {
+    batch = { ...batch,
+      transactions: batch.transactions.map(({ raw: _discard, ...tx }) => tx),
+      updates: batch.updates.map(privateUpdate),
+    };
+  }
   // An empty final provider page is still the boundary that must replace the
   // provisional history receipt with canonical reconciliation of every row.
   const finishingHistory = batch.parserRereadComplete || batch.historyImport?.status === 'complete';

@@ -199,6 +199,15 @@ test('the window runs on bank activity: a live transfer lapses once a month of n
     'nor a bank row whose date was edited or misread: the clock is when the alert arrived');
   assert.deepEqual(lapsed([...rows, { ...purchase('clock', '2026-10-20'), ts: Date.parse('2027-12-01T09:00:00Z') }]), [],
     'nor one received on a phone whose clock was a year ahead: held to its own date');
+  const wrongClock = purchase('future-clock', '2026-10-20', { ts: Date.parse('2027-12-01T09:00:00Z') });
+  assert.deepEqual(lapsed([wrongClock, ...rows, purchase('latest', '2026-11-01')]), ['t'],
+    'a clamped clock cannot hide a newer valid alert at the unsorted tail');
+  let reads = 0;
+  const older = Array.from({ length: 1000 }, (_, i) => ({
+    ...purchase('p-' + i, '2026-10-05'), get date() { reads++; return '2026-10-05'; },
+  }));
+  assert.equal(core.transferAnswersLapseWith([rows[1], ...older], [purchase('past', '2026-10-10')]), false);
+  assert.equal(reads, 0, 'a clock already behind the newest valid one needs no date parse');
   const once = core.normalizeTransferLinks([...rows, purchase('p2', '2026-11-01')], accounts);
   assert.equal(core.normalizeTransferLinks(once, accounts), once, 'a second pass changes nothing');
 });

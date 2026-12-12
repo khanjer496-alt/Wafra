@@ -1668,7 +1668,7 @@ export function isParsedRelayRow(
 ): value is ParsedRelayRow {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
-  if ('raw' in row) return false;
+  if ('raw' in row || 'captureBalanceKey' in row) return false;
   if (
     row.kind !== 'transaction' &&
     row.kind !== 'billDue' &&

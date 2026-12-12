@@ -1395,6 +1395,8 @@ async function queueItem(id, row, publicKey) {
     !relay.isParsedRelayRow({ ...row, raw: 'full bank SMS' }) &&
       !relay.isParsedRelayRow({ ...row, raw: '' }) &&
       !relay.isParsedRelayRow({ ...row, raw: undefined }));
+  ok('row: a relay cannot supply local balance comparison evidence',
+    !relay.isParsedRelayRow({ ...row, captureBalanceKey: 'b1:0123456789abcdef:0123456789abcdef' }));
   ok('row: every required parser field must be present',
     [
       'kind', 'type', 'amountFils', 'currency', 'merchant', 'date', 'dueDay',

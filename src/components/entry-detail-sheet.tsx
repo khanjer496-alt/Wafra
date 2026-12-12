@@ -34,7 +34,7 @@ import { clockTime, formatAmount, formatAmountForInput, friendlyDate, fullDateTi
 import { formatOriginalCurrency, originalMoneyOf } from '@/lib/fx';
 import { ledgerCurrencyCode } from '@/lib/markets';
 import { overrideFitsDirection } from '@/lib/sms-parser';
-import { useStore } from '@/lib/store';
+import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { overrideAppliesTo } from '@/lib/uncategorised';
 import { entryDetailCopy } from '@/lib/reference-copy';
 import { transactionSource } from '@/lib/transaction-source';
@@ -43,6 +43,8 @@ import { billAliasAppliesTo } from '@/lib/bill-alias';
 import type { CategoryId, Transaction, TransactionType } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
 import { isCheckingMarker } from '@/lib/best-effort-autopost';
+
+const NO_RELATED_ROWS: ReadonlyMap<string, Transaction> = new Map();
 
 /**
  * Which state the sheet opens in: reading the entry, or choosing its category
@@ -92,7 +94,11 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const language = useLanguage();
   const extra = entryDetailCopy[language === 'ar' ? 'ar' : 'en'];
   const largeText = useLargeTextLayout();
-  const { state, editTransaction, deleteTransaction, resolveBestEffort, setMerchantOverride, setBillAlias } = useStore();
+  const state = useStoreSelector(({ state: s }) => transaction ? {
+    transactions: s.transactions, accounts: s.accounts, language: s.language,
+    transferInternalIds: s.transferInternalIds, transferNormalizationVersion: s.transferNormalizationVersion,
+  } : null);
+  const { editTransaction, deleteTransaction, resolveBestEffort, setMerchantOverride, setBillAlias } = useStoreActions();
   // Transactions and Transfers pass the assessment from the reconciliation they
   // already hold. Every other sheet (account, Flow, Home, card, merchant, ...)
   // reads the one already cached for the stored transfer receipt, so a confirmed
@@ -100,7 +106,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   // cache read, and only while an entry is shown: opening an entry must never
   // walk the ledger's transfer graph. Without a cached result (a provisional
   // import receipt, a restored ledger with none) the row answers for itself.
-  const transferAssessment = passedAssessment ?? (transaction
+  const transferAssessment = passedAssessment ?? (transaction && state
     ? cachedTransferReconciliationForState(state)?.byId.get(transaction.id) : undefined);
   const [editing, setEditing] = useState(false);
 
@@ -143,9 +149,11 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const { answer, undo, busy } = transferAnswers ?? ownAnswers;
   const activityWords = transferActivityCopy(language);
   const answerWords = activityWords.answers;
-  // Shared per ledger snapshot: a closed sheet on every host screen no longer
-  // rebuilds its own index of the whole ledger on each change.
-  const rowsById = rowsByIdFor(state.transactions);
+  // Most screens mount this sheet closed. Only a link, suggestion or undo
+  // needs a second row, even when a purchase is open during a capture.
+  const rowsById = state && transaction && (transferAssessment?.counterpartId ||
+    transferAssessment?.candidateIds?.length || transaction.transferDecision?.counterpartId)
+    ? rowsByIdFor(state.transactions) : NO_RELATED_ROWS;
   const opensOnPicker = () => startWithAccountPicker && !!transaction &&
     ownCandidates(transaction, transferAssessment, rowsById).length > 1;
   const [picking, setPicking] = useState(opensOnPicker);
@@ -197,7 +205,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
    * update N entries"; its own category is already applied by the edit.
    */
   const countMerchantMatches = (merchant: string, nextCategory: CategoryId) => {
-    if (!transaction) return 0;
+    if (!transaction || !state) return 0;
     const key = merchant.trim().toLowerCase();
     if (key.length < 3) return 0;
     // Count the same direction and exclusions the rule will actually update.
@@ -207,7 +215,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
     ).length;
   };
 
-  if (!transaction) return null;
+  if (!transaction || !state) return null;
 
   const meta = getCategory(transaction.category);
   const sourceKind = transactionSource(transaction);

@@ -162,8 +162,8 @@ assert.match(task3Transactions, /<SectionList[\s\S]*?ListHeaderComponent=/);
 assert.match(task3Transactions, /contentContainerStyle=\{\[styles\.listContent, \{ paddingBottom: listBottom \}\]\}/);
 assert.match(task3Transactions, /listContent: \{ gap: 0 \}/);
 assert.match(task3Transactions, /scrollIndicatorInsets=\{\{ top: 0, bottom: listBottom \}\}/);
-assert.match(task3Transactions, /<BandSearchField[\s\S]*?label=\{tr\('searchMerchants'\)\}[\s\S]*?clearLabel=\{tr\('clearSearch'\)\}/);
-assert.match(task3Transactions, /<TextField[\s\S]*?label=\{tr\('transactionSearchLabel'\)\}[\s\S]*?accessibilityLabel=\{tr\('searchMerchants'\)\}/);
+assert.match(task3Transactions, /<BandSearchField[\s\S]*?label=\{words\.searchLabel\}[\s\S]*?clearLabel=\{tr\('clearSearch'\)\}/);
+assert.match(task3Transactions, /<TextField[\s\S]*?label=\{tr\('transactionSearchLabel'\)\}[\s\S]*?accessibilityLabel=\{words\.searchLabel\}/);
 assert.match(task3Transactions, /<ActionIconButton[\s\S]*?label=\{tr\('clearSearch'\)\}[\s\S]*?variant="plain"/);
 assert.match(task3Transactions, /const clearFilters[\s\S]*?setSmsOnly\(false\)/);
 

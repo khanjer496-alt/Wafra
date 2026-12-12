@@ -193,9 +193,8 @@ function transferCandidateUncached(tx: Transaction): boolean {
   // The person's choice remains authoritative after a parser/category edit,
   // and must stay reachable so they can undo it from the same review surface.
   if (decisionOf(row)) return true;
-  if (excludedFromTransfers(tx)) return false;
-  if (manual(tx)) return tx.isTransfer === true || decisionOf(row) !== undefined;
-  return evidenceOf(row) !== undefined || decisionOf(row) !== undefined || STRUCTURAL.test(tx.title.trim());
+  const possible = manual(tx) ? tx.isTransfer === true : evidenceOf(row) !== undefined || STRUCTURAL.test(tx.title.trim());
+  return possible && !excludedFromTransfers(tx);
 }
 
 /**
@@ -435,6 +434,7 @@ function* knownTransferCounterpartiesSteps(
       sourceTime(tx) === undefined ? undefined : `clock:${sourceTime(tx)}`;
   for (const tx of rows.values()) {
     if (++steps % YIELD_EVERY === 0) yield;
+    if (observations.get(tx.accountId)?.size === 2) continue;
     const account = byId.get(tx.accountId), capture = tx.captureInstrument;
     const evidence = evidenceOf(tx), source = sourceOf(tx);
     if (duplicateIds.has(tx.id) || tx.userEdited || manual(tx) || !source || !account ||
@@ -451,7 +451,7 @@ function* knownTransferCounterpartiesSteps(
           (evidence.sourceBank && bankKey(evidence.sourceBank) !== bankKey(capture.bankIdentity)))) ||
         !minor(tx.amountFils)) continue;
     const sources = observations.get(account.id) ?? new Set<string>();
-    if (sources.size < 2) sources.add(source);
+    sources.add(source);
     observations.set(account.id, sources);
   }
   const result = new Map<string, Account>();
@@ -545,8 +545,9 @@ function* contextSteps(transactions: Transaction[], accounts: Account[]): Genera
     if (duplicateIds.has(tx.id) || tx.userEdited || (tx.source !== 'sms' && !tx.smsKey)) continue;
     const account = accountById.get(tx.accountId);
     const capture = tx.captureInstrument;
+    if (account?.kind !== 'bank' || capture?.kind !== 'account') continue;
     const key = instrumentKey(capture);
-    if (account?.kind === 'bank' && capture?.kind === 'account' && key === accountKeys.get(account.id)) {
+    if (key === accountKeys.get(account.id)) {
       observedBankAccounts.add(key!);
     }
   }
@@ -776,6 +777,7 @@ function uniqueObservedPairs(
 }
 
 function* observedCardRepaymentsSteps(ctx: Context, pending: Set<string>, secondary: Set<string>): Generator<void, Map<string, string>, void> {
+  if (!pending.size) return new Map();
   let steps = 0;
   const rows: ObservedRow[] = [];
   const receipts: ObservedRow[] = [];
@@ -896,6 +898,7 @@ function* observedOwnedTransferPairsSteps(
   secondary: Set<string>,
   cardPairs: Map<string, string>,
 ): Generator<void, Map<string, string>, void> {
+  if (!pending.size) return new Map();
   let steps = 0;
   const pairedReceipts = new Set(cardPairs.values());
   const rows: OwnedTransferObservation[] = [];
@@ -950,6 +953,22 @@ function* observedOwnedTransferPairsSteps(
 const BALANCE_PAIR_WINDOW_MS = 3 * 60_000;
 const BALANCE_PAIR_DEBIT_TITLE = /^(?:account debit|outgoing transfer|own account transfer)$/i;
 const BALANCE_PAIR_CREDIT_TITLE = /^(?:incoming transfer|account credit|own account transfer)$/i;
+
+// An empty internal-id receipt alone does not rule out external transfers or
+// pending suggestions. Even a non-candidate can pair via its balance trail.
+const possibleActivity = new WeakMap<readonly Transaction[], boolean>();
+export function mayHaveTransferActivity(transactions: readonly Transaction[]): boolean {
+  const cached = possibleActivity.get(transactions);
+  if (cached !== undefined) return cached;
+  const possible = transactions.some(tx => {
+    if (tx.isTransfer || tx.transferEvidence || tx.transferDecision || tx.transferMatch || isTransferCandidate(tx)) return true;
+    if (manual(tx) || (tx.statedBalanceFils === undefined && typeof tx.raw !== 'string')) return false;
+    return (tx.type === 'expense' ? BALANCE_PAIR_DEBIT_TITLE : BALANCE_PAIR_CREDIT_TITLE).test(tx.title.trim());
+  });
+  possibleActivity.set(transactions, possible);
+  return possible;
+}
+
 const STATED_ACCOUNT_BALANCE =
   /\b(?:avl|avail|available)\.?\s+(?:account\s+|a\/c\s+)?bal(?:ance)?\.?\s*(?:is|:)?\s*(?:[A-Z]{3}\.?\s*)?(-?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?!\d)/i;
 // "debited from your account" / "credited to your account" are the legs
@@ -973,8 +992,9 @@ function* balanceProvenOwnPairsSteps(ctx: Context, taken: (id: string) => boolea
     if (ctx.duplicateIds.has(tx.id) || (tx.source !== 'sms' && !tx.smsKey) || !minor(tx.amountFils)) continue;
     const balance = Number.isSafeInteger(tx.statedBalanceFils) ? tx.statedBalanceFils
       : statedAccountBalance((tx as TransferRow & { raw?: unknown }).raw);
+    if (balance === undefined) continue;
     const at = sourceTime(tx);
-    if (balance === undefined || at === undefined) continue;
+    if (at === undefined) continue;
     const list = trail.get(tx.accountId) ?? [];
     list.push({ tx, at, balance });
     trail.set(tx.accountId, list);
@@ -1043,6 +1063,7 @@ function* balanceProvenOwnPairsSteps(ctx: Context, taken: (id: string) => boolea
 
 function* suggestObservedPairsSteps(ctx: Context, pending: Set<string>, internal: Set<string>, secondary: Set<string>,
   cardPairs: Map<string, string>, byId: Map<string, TransferAssessment>): Generator<void, void, void> {
+  if (!pending.size) return;
   let steps = 0;
   const pairedReceipts = new Set(cardPairs.values());
   const rows: ObservedRow[] = [];
@@ -1158,7 +1179,7 @@ function* reconcileSteps(ctx: Context): Generator<void, TransferReconciliationRe
   // accounts are in the user's ledger, the amount/currency signature matches,
   // and the timestamps must be within five minutes. Ambiguity leaves every row
   // untouched and reviewable by stronger evidence later.
-  {
+  if (internalIds.size && unresolvedIds.size) {
     const ownRows: TransferRow[] = [];
     const unresolvedRows: TransferRow[] = [];
     const movementTime = (tx: Transaction): number | undefined => {
@@ -1175,6 +1196,7 @@ function* reconcileSteps(ctx: Context): Generator<void, TransferReconciliationRe
     ]);
     for (const tx of ctx.rows.values()) {
       if (++steps % YIELD_EVERY === 0) yield;
+      if (!internalIds.has(tx.id) && !unresolvedIds.has(tx.id)) continue;
       if (!minor(tx.amountFils) || movementTime(tx) === undefined ||
           !eligibleAccount(ctx.accounts.get(tx.accountId))) continue;
       // Only row-local explicit ownership may seed this automatic absorption.
@@ -1512,8 +1534,13 @@ function remember(transactions: Transaction[], accounts: Account[], result: Tran
   previous = { transactions, accounts, result };
   previousWrites += 1;
 }
+/** Read a graph already built during normalization without starting a new one. */
+export function cachedTransferGraph(transactions: Transaction[], accounts: Account[]): TransferReconciliationResult | undefined {
+  return previous?.transactions === transactions && previous.accounts === accounts ? previous.result : undefined;
+}
 function memoizedReconcile(transactions: Transaction[], accounts: Account[], ctx?: Context): TransferReconciliationResult {
-  if (previous?.transactions === transactions && previous.accounts === accounts) return previous.result;
+  const cached = cachedTransferGraph(transactions, accounts);
+  if (cached) return cached;
   const result = withPassCache(() => reconcile(ctx ?? context(transactions, accounts)));
   remember(transactions, accounts, result);
   return result;
@@ -1544,8 +1571,7 @@ interface SlicedTransferReconciliation {
  * throws fails the build: every later step throws the same error.
  */
 export function beginTransferReconciliation(transactions: Transaction[], accounts: Account[]): SlicedTransferReconciliation {
-  const memoised = (): TransferReconciliationResult | undefined =>
-    previous?.transactions === transactions && previous.accounts === accounts ? previous.result : undefined;
+  const memoised = () => cachedTransferGraph(transactions, accounts);
   const known = memoised();
   if (known) return { step: () => known };
   const writesAtStart = previousWrites;
@@ -1634,9 +1660,13 @@ function transferAnswerCutoff(transactions: readonly Transaction[]): string | un
   for (const tx of transactions) {
     if (manual(tx)) continue;
     const received = sourceTime(tx);
-    const day = typeof tx.date === 'string' ? Date.parse(`${tx.date}T00:00:00Z`) : NaN;
-    const at = received === undefined || !Number.isFinite(day) ? received : Math.min(received, day + 2 * 86_400_000);
-    if (at !== undefined && (newest === undefined || at > newest)) newest = at;
+    // Clamping can only lower this clock. A later row can still be newer,
+    // even if its posting date is earlier, so keep checking every clock.
+    if (received === undefined || (newest !== undefined && received <= newest)) continue;
+    const date = tx.date;
+    const day = typeof date === 'string' ? Date.parse(`${date}T00:00:00Z`) : NaN;
+    const at = Number.isFinite(day) ? Math.min(received, day + 2 * 86_400_000) : received;
+    if (newest === undefined || at > newest) newest = at;
   }
   return newest === undefined ? undefined : new Date(newest - TRANSFER_ANSWER_WINDOW_MS).toISOString().slice(0, 10);
 }

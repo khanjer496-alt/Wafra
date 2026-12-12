@@ -7,7 +7,7 @@ import {
   shouldReviewParsedIncome,
   type CarrierCopyFacts,
 } from '@/lib/auto-import';
-import { statedBalanceInText } from '@/lib/dedupe';
+import { captureBalanceKey, statedBalanceInText } from '@/lib/dedupe';
 import {
   appleMessageReviewIdentity,
   isUniversalReviewAlert,
@@ -780,11 +780,13 @@ function unprovenMessageRow(
     sender === envelope.sender ? inspection : session.inspect(envelope.text, sender), observedAt);
   if (!parsed || !parsed.bestEffort || parsed.kind !== 'transaction' || shouldReviewParsedIncome(parsed)) return null;
   const { raw: _raw, sender: _sender, ...structured } = parsed as ParsedSms & { sender?: unknown };
+  const balanceKey = captureBalanceKey(_raw);
   return {
     kind: 'parsed',
     market: null,
     row: {
       ...structured,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       transferEvidence: buildTransferEvidence({ ...parsed, sender }, true),
       date: structured.date ?? toISODate(new Date(observedAt)),
       smsTs: observedAt,
@@ -940,8 +942,11 @@ export function parseLocalMessageRecord(
       return item ? { kind: 'review', market: expectedMarket, item, milestone: 'none' } :
         sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection);
     }
+    const balanceKey = !isNotification && !repaymentDebit && parsed.kind === 'transaction'
+      ? captureBalanceKey(_raw) : undefined;
     const row: ScannedSms = {
       ...structured,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       // Capture only masked endpoints/reference before the body is discarded.
       // Import planning downgrades this if local source routing is ambiguous.
       transferEvidence: buildTransferEvidence({ ...parsed, bankHint, sender: envelope.sender }, !isNotification),

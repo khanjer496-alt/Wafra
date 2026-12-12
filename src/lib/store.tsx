@@ -155,7 +155,7 @@ import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { accountBalanceFils, isCapturedRow } from '@/lib/balances';
 import { applyBillEdit, type BillEdit } from '@/lib/money-places';
 import { mergeImportedCardDues } from '@/lib/cards';
-import { APPLE_PAY_REVIEW_SOURCE_KEY, reconcileCaptureDuplicates } from '@/lib/dedupe';
+import { APPLE_PAY_REVIEW_SOURCE_KEY, reconcileCaptureDuplicates, withoutCaptureText } from '@/lib/dedupe';
 import { reconcilePaymentFlows } from '@/lib/payment-flow';
 import {
   applyMaterializedImportBatch,
@@ -489,17 +489,20 @@ function applyTransactionEdit(transaction: Transaction, patch: Partial<Transacti
   // Funding comes from an independently observed debit. The editor cannot
   // manufacture it or carry it over to a different payment.
   const { cashOutAccountId: _funding, cashOutDate: _day, cashOutTs: _clock, cardPaymentNotifications: _observations,
-    notificationObservationId: _receipt, ...changes } = patch;
+    notificationObservationId: _receipt, manualStatementDueDate: _statement, ...changes } = patch;
   // userEdited pins the row: nothing re-parsed may overwrite it later.
   const edited = renamed || transaction.titleEdited
     ? { ...transaction, ...changes, userEdited: true, titleEdited: true }
     : { ...transaction, ...changes, userEdited: true };
-  if ((transaction.cashOutAccountId !== undefined || transaction.cashOutDate !== undefined) &&
+  if ((transaction.cashOutAccountId !== undefined || transaction.cashOutDate !== undefined ||
+       transaction.manualStatementDueDate !== undefined) &&
       (edited.amountFils !== transaction.amountFils || edited.type !== transaction.type ||
        edited.accountId !== transaction.accountId || edited.date !== transaction.date ||
+       edited.source !== transaction.source ||
        Boolean(edited.isTransfer) !== Boolean(transaction.isTransfer) ||
        edited.cardPaymentSide !== transaction.cardPaymentSide || edited.paymentFlowSide !== transaction.paymentFlowSide)) {
-    const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock, ...detached } = edited;
+    const { cashOutAccountId: _account, cashOutDate: _date, cashOutTs: _debitClock,
+      manualStatementDueDate: _selectedCycle, ...detached } = edited;
     return detached;
   }
   return edited;
@@ -1583,6 +1586,13 @@ function reducer(state: AppState, action: Action): AppState {
           transferInternalIds: [...reconciliationInternalIds(transferReconciliation)],
         }
       : normalized;
+    // Older private ledgers can have excerpts left by a re-read. First run
+    // any required decline repair and decide whether the transfer receipt
+    // is current. Removing text must not finalize a paused history import.
+    if (action.type === 'hydrate' && stamped.privateMode && stamped.transactions.some(tx => tx.raw !== undefined)) {
+      const clean = stamped.transactions.map(withoutCaptureText);
+      return syncLedgerCurrency({ ...stamped, transactions: clean });
+    }
     return syncLedgerCurrency(stamped);
   } catch (error) {
     restoreMarket();
@@ -1730,7 +1740,7 @@ function reduceState(state: AppState, action: Action): AppState {
         next.language = state.language;
         next.languagePreference = state.languagePreference;
         if (next.privateMode) {
-          next.transactions = next.transactions.map(({ raw: _discard, ...row }) => row);
+          next.transactions = next.transactions.map(withoutCaptureText);
           next.reviewTray = stripReviewShareCandidates(next.reviewTray);
         }
         next.onlineLogosEnabled = state.onlineLogosEnabled === true;
@@ -2319,6 +2329,14 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'payCardDue': {
       if (action.amountFils !== 0 || action.transaction) requireSelectedLedgerMoney(state);
+      // Full payments already have a statement-owned settlement link. A
+      // partial payment needs a receipt-owned target that survives later taps.
+      const selected = state.cardDues.find(d => d.id === action.id);
+      const receipt = action.transaction;
+      const payment = !action.settledAt && selected && receipt?.source === 'manual' &&
+        receipt.type === 'income' && receipt.isTransfer === true && receipt.accountId === selected.accountId &&
+        receipt.amountFils === action.amountFils
+        ? { ...receipt, manualStatementDueDate: selected.dueDate } : receipt;
       const cardDues = state.cardDues.map((d) =>
         d.id === action.id
           ? {
@@ -2335,8 +2353,8 @@ function reduceState(state: AppState, action: Action): AppState {
             }
           : d,
       );
-      const transactions = action.transaction
-        ? sortTxs([action.transaction, ...state.transactions])
+      const transactions = payment
+        ? sortTxs([payment, ...state.transactions])
         : state.transactions;
       return { ...state, cardDues, transactions };
     }
@@ -2429,7 +2447,7 @@ function reduceState(state: AppState, action: Action): AppState {
         // The change is immediate and retroactive: no low-confidence message
         // body survives after the switch says local-only.
         transactions: action.enabled
-          ? state.transactions.map(({ raw: _discard, ...tx }) => tx)
+          ? state.transactions.map(withoutCaptureText)
           : state.transactions,
       };
     case 'setCaptureOptOut':

@@ -67,7 +67,7 @@ test('a nested pass reuses the outer one and the cache is gone after an exceptio
 
 test('the Transactions screen runs both whole-ledger passes inside the row cache', () => {
   const screen = fs.readFileSync(path.join(root, 'src/app/transactions.tsx'), 'utf8');
-  assert.match(screen, /const kindNeedsIds = appliedFilters\.kind === 'transfers' \|\| appliedFilters\.kind === 'review';/);
+  assert.match(screen, /const kindNeedsIds = ready && \(appliedFilters\.kind === 'transfers' \|\| appliedFilters\.kind === 'review'\);/);
   assert.match(screen, /const \{ transferIds, reviewIds \} = useMemo\(\(\) => !kindNeedsIds \? \{ transferIds: NO_IDS, reviewIds: NO_IDS \} : withTransferRowCache\(\(\) => \{/);
   assert.match(screen, /\}\), \[kindNeedsIds, state\.transactions, internal, separateTransferIds, pendingTransferIds\]\);/);
   assert.match(screen, /const projection = useMemo\(\(\) => withTransferRowCache\(\(\) => projectTransactionFilter\(filterIndex, appliedFilters, filterOptions\)\)/);
