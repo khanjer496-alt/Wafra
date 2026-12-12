@@ -87,6 +87,8 @@ export type ScannedSms = Omit<ParsedSms, 'raw'> & {
   raw?: string;
   /** Bounded bank facts retained before native history discards the body. */
   transferEvidence?: TransferEvidence;
+  /** Local iOS Messages comparison only. A difference can rule out a duplicate. */
+  captureBalanceKey?: string;
   smsTs?: number;
   sender?: string;
   channel?: CaptureChannel;
@@ -576,6 +578,13 @@ function buildImportPlanInMarket(
     !isUsableCaptureSourceIdentity(`h${row.sourceEventId}`, row.smsTs))) {
     throw new Error('Native message identity requires a valid original timestamp');
   }
+  // Only the local Messages reader can supply a precomputed comparison. Check
+  // it before any matching, including the protection for user-edited rows.
+  if (parsed.some(row => row.captureBalanceKey !== undefined && (
+    row.kind !== 'transaction' || row.channel !== 'inbox' || row.captureSource !== undefined || row.raw !== undefined ||
+    !(liveMessageObservation(row) || (typeof row.sourceEventId === 'string' && /^[a-f0-9]{64}$/.test(row.sourceEventId))) ||
+    typeof row.captureBalanceKey !== 'string' || !/^b1:[a-f0-9]{16}:[a-f0-9]{16}$/.test(row.captureBalanceKey)
+  ))) throw new Error('Invalid local message comparison');
   const sourceIdentityMatchable = (row: Transaction): boolean =>
     isUsableCaptureSourceIdentity(row.smsKey, row.ts);
   let matchableTransactionsCache: Transaction[] | null = null;
@@ -1160,7 +1169,7 @@ function buildImportPlanInMarket(
     const replacementKey = smsKey?.startsWith('h') && prior.smsKey &&
       canonicalCaptureSourceKey(prior.smsKey, prior.ts) === smsKey &&
       p.kind === 'transaction' && !isStatementCaptureSource(p.captureSource)
-      ? captureBalanceKey(p.raw) : undefined;
+      ? p.captureBalanceKey ?? captureBalanceKey(p.raw) : undefined;
     const balanceChanged = replacementKey !== undefined && prior.captureBalanceKey !== replacementKey;
     if (prior.userEdited) {
       if (balanceChanged) updates.push({ id: prior.id, captureBalanceKey: replacementKey });
@@ -1250,7 +1259,7 @@ function buildImportPlanInMarket(
     const clearBestEffort = !!prior.bestEffort && !p.bestEffort;
     if (!patch && !accountChanged && !identityChanged && !instrumentProven && !transferChanged && !clearTransferEvidence &&
       !clearBestEffort) return;
-    const promotedBalanceKey = identityChanged && p.kind === 'transaction' ? captureBalanceKey(p.raw) : undefined;
+    const promotedBalanceKey = identityChanged && p.kind === 'transaction' ? p.captureBalanceKey ?? captureBalanceKey(p.raw) : undefined;
     const update: TxHealUpdate = {
       ...(patch ?? { id: matchedId }),
       ...(promotedBalanceKey ? { captureBalanceKey: promotedBalanceKey } : {}),
@@ -2328,7 +2337,7 @@ function buildImportPlanInMarket(
       raw: p.raw, amountFils: p.amountFils, type: p.type, currency: p.currency,
       captureInstrument: captureInstrumentOf(p),
     });
-    const balanceKey = isStatementCaptureSource(p.captureSource) ? undefined : captureBalanceKey(p.raw);
+    const balanceKey = isStatementCaptureSource(p.captureSource) ? undefined : p.captureBalanceKey ?? captureBalanceKey(p.raw);
     const captureCandidate = {
       date, amountFils: p.amountFils, title: p.merchant,
       type: p.type, smsKey, ts: p.smsTs, channel: p.channel, raw: p.raw,

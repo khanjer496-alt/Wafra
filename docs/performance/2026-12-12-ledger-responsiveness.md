@@ -200,6 +200,12 @@ provider identity can seed missing evidence. A timestamp or equal amount
 alone cannot supply it. These checks do not recreate already discarded
 alerts or restore old message text.
 
+For iOS History and live Messages, the reader derives the balance comparison
+from the parser's temporary text before discarding it. The comparison can
+rule out a duplicate when balances differ. It cannot establish a match or
+set an account balance. The relay rejects this local field. UAE and Saudi
+history checks compare the full ledger evidence across iOS and Android.
+
 ## Regression checks
 
 Run the tests on the same machine without competing builds when comparing
@@ -213,6 +219,7 @@ node scripts/test/ledger-stress.test.js
 WAFRA_HOT_PATH_REPORT=1 node --test scripts/test/repair/ledger-hot-path-budget.test.cjs
 node --test --test-concurrency=1 scripts/test/repair/{period-provider-performance,home-period-performance,dashboard-cost,category-catalog-harness,store-selection,transaction-search-work,transaction-ui-regression,launch-resume-performance,transfer-graph-slices}.test.cjs
 node --test --test-concurrency=1 scripts/test/repair/{capture-balance-roundtrip,restore-privacy,import-plan-index-performance,cash-flow-performance,card-settlement-claim-lifecycle,card-statement-visibility,spending-scan-performance,transaction-search-scope}.test.cjs
+node --test --test-concurrency=1 scripts/test/repair/{ios-live-uuid-history-dedupe,history-platform-parity,history-receipt-date-context,sms-parser-work}.test.cjs
 ```
 
 For device acceptance, compare cold and warm opens, fast tab switching,
