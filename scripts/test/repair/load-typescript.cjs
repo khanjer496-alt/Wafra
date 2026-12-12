@@ -48,6 +48,9 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         return { ...dependencies[name], useMoneyLocaleKey: () => '' };
       }
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
+      if (name === '@/lib/transaction-order') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/transaction-order.ts'));
+      }
       // Date presentation is real shipping logic, not a formatter stub. Load
       // its pure country data from current source too; explicit fixture
       // overrides above still win and custom Intl globals follow the module.

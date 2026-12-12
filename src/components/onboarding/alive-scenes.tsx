@@ -16,19 +16,14 @@ import Animated, {
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { WafraMark } from '@/components/wafra-logo';
-import { Colors, Fonts, Radius } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 import { tapped } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
 import { onboardingAlertExamples, type OnboardingAlertExample } from '@/lib/onboarding-alert-examples';
 import { onboardingBankRegion, type OnboardingBankExample } from '@/lib/onboarding-bank-examples';
 import { verifiedLogoUrl } from '@/lib/verified-logo-identities';
 import { ALERT_DELIVERY_PRESETS, onboardingHistoryGap, onboardingNoAutomaticCapture } from '@/lib/onboarding';
-import type {
-  OnboardingAlertDelivery,
-  OnboardingFocus,
-  OnboardingIntention,
-  OnboardingTracking,
-} from '@/lib/types';
+import type { OnboardingAlertDelivery } from '@/lib/types';
 
 const night = Colors.dark;
 /**
@@ -39,14 +34,14 @@ const night = Colors.dark;
 export const onboardingDeviceRegion = (): string | null => {
   try { return getLocales()[0]?.regionCode ?? null; } catch { return null; }
 };
-const deviceRegion = onboardingDeviceRegion;
+
 /**
  * A country the user confirmed outranks the device Region, which is only ever
  * a guess — and for an expatriate routinely the wrong one. Every scene below
  * resolves its examples through here so one correction on the first screen
  * carries through the whole of setup.
  */
-const previewRegion = (country?: string | null): string | null => country ?? deviceRegion();
+const previewRegion = (country?: string | null): string | null => country ?? onboardingDeviceRegion();
 
 /** Quiet, full-screen ground shared by every onboarding step. */
 export function OnboardingAtmosphere() {
@@ -237,159 +232,6 @@ export function WelcomeMoneyScene({ marketId, country, reducedMotion }: { market
   </View>;
 }
 
-/* ------------------------------------------------------------------ */
-/* The real screens, small                                             */
-/* ------------------------------------------------------------------ */
-
-function focusTitle(focus: OnboardingFocus): string {
-  return focus === 'bills' ? t('onboardFocusBills') : focus === 'cashflow' ? t('onboardFocusCashflow') : focus === 'spending' ? t('onboardFocusSpending') : t('onboardFocusOverview');
-}
-
-function MiniRow({ lead, label, pill, amount, tone }: { lead?: string; label: string; pill?: string; amount: string; tone?: 'income' | 'expense' }) {
-  return <View style={styles.miniRow}>
-    {lead ? <ThemedText style={styles.miniLead} tabular>{lead}</ThemedText> : null}
-    <ThemedText style={styles.miniLabel}>{label}</ThemedText>
-    {pill ? <View style={styles.miniPill}><ThemedText style={styles.miniPillText}>{pill}</ThemedText></View> : null}
-    <ThemedText style={[styles.miniAmount, tone === 'income' && { color: night.income }, tone === 'expense' && { color: night.expense }]} tabular>{amount}</ThemedText>
-  </View>;
-}
-
-/** A faithful miniature of the view the user is choosing, drawn from the same vocabulary as the real screen. */
-export function FocusPreviewCard({ focus, currency }: { focus: OnboardingFocus; currency: string }) {
-  const money = (value: string): string => (currency ? `${currency} ${value}` : value);
-  return <View style={styles.miniCard} testID="onboarding-product-preview">
-    <View style={styles.miniHead}>
-      <ThemedText style={styles.miniTitle}>{focusTitle(focus)}</ThemedText>
-      <ThemedText type="micro" style={styles.kicker}>{t('onboardSceneThisMonth')}</ThemedText>
-    </View>
-    {focus === 'bills' ? <>
-      <View style={styles.miniBigLine}><ThemedText style={styles.miniBig} tabular>{money('3,507')}</ThemedText><ThemedText style={styles.miniBigNote}>{t('onboardSceneDueBills')}</ThemedText></View>
-      <MiniRow lead="7" label={t('onboardSceneElectricity')} pill={t('onboardSceneUtilities')} amount="318.00" />
-      <MiniRow lead="12" label={t('onboardSceneCardDue')} pill={t('onboardSceneStatement')} amount="2,800.00" />
-      <MiniRow lead="18" label={t('onboardSceneInternet')} pill={t('onboardSceneTelecom')} amount="389.00" />
-    </> : focus === 'spending' ? <>
-      <View style={styles.miniBigLine}><ThemedText style={styles.miniBig} tabular>{money('3,240')}</ThemedText><ThemedText style={styles.miniBigNote}>{t('onboardSceneSpent')}</ThemedText></View>
-      <MiniRow label={t('onboardSceneGroceries')} amount="1,120.00" />
-      <MiniRow label={t('onboardSceneDining')} amount="860.50" />
-      <MiniRow label={t('onboardSceneTransport')} amount="410.00" />
-    </> : focus === 'cashflow' ? <>
-      <View style={styles.miniBigLine}><ThemedText style={[styles.miniBig, { color: night.income }]} tabular>+{money('2,340')}</ThemedText><ThemedText style={styles.miniBigNote}>{t('onboardSceneNet')}</ThemedText></View>
-      <MiniRow label={t('onboardSceneIncome')} amount="+7,500.00" tone="income" />
-      <MiniRow label={t('onboardSceneSpent')} amount="−5,160.00" tone="expense" />
-    </> : <>
-      <View style={styles.miniTrio}>
-        {[[t('onboardSceneSpent'), money('3,240')], [t('onboardSceneBills'), '6'], [t('onboardSceneAccounts'), '3']].map(([label, value]) => <View key={label} style={styles.miniStat}>
-          <ThemedText type="micro" style={styles.kicker}>{label}</ThemedText><ThemedText style={styles.miniStatValue} tabular>{value}</ThemedText>
-        </View>)}
-      </View>
-    </>}
-  </View>;
-}
-
-/* ------------------------------------------------------------------ */
-/* Choosers                                                            */
-/* ------------------------------------------------------------------ */
-
-function OptionTab({ label, selected, onPress }: { label: string; selected: boolean; onPress(): void }) {
-  return <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={label}
-    onPress={() => { tapped(); onPress(); }}
-    style={({ pressed }) => [styles.optionTab, selected && styles.optionTabSelected, { opacity: pressed ? 0.7 : 1 }]}>
-    <ThemedText style={[styles.optionText, selected && styles.optionTextSelected]}>{label}</ThemedText>
-    {selected && <Icon name="check" size={13} color={night.primary} />}
-  </Pressable>;
-}
-
-/** The chosen view drawn small, with the four choices as quiet tabs underneath. */
-export function FocusChooser({ value, onChange, marketId, country, reducedMotion = false }: {
-  value: OnboardingFocus | null; onChange(value: OnboardingFocus): void; marketId?: string | null; country?: string | null; reducedMotion?: boolean;
-}) {
-  const region = useMemo(() => onboardingBankRegion(marketId ?? null, previewRegion(country)), [marketId, country]);
-  const current: OnboardingFocus = value ?? 'spending';
-  const options: { id: OnboardingFocus; title: string }[] = [
-    { id: 'spending', title: t('onboardFocusSpending') },
-    { id: 'bills', title: t('onboardFocusBills') },
-    { id: 'cashflow', title: t('onboardFocusCashflow') },
-    { id: 'overview', title: t('onboardFocusOverview') },
-  ];
-  return <View style={styles.chooser} testID="onboarding-focus-options">
-    <Animated.View key={current} entering={reducedMotion ? undefined : FadeIn.duration(180)} accessibilityLiveRegion="polite">
-      <FocusPreviewCard focus={current} currency={region?.currency ?? ''} />
-    </Animated.View>
-    <View style={styles.optionGrid}>
-      {options.map(option => <View key={option.id} style={styles.optionCell}>
-        <OptionTab label={option.title} selected={value === option.id} onPress={() => onChange(option.id)} />
-      </View>)}
-    </View>
-  </View>;
-}
-
-export function TrackingChooser({ value, onChange, marketId, country, reducedMotion = false }: {
-  value: OnboardingTracking | null; onChange(value: OnboardingTracking): void; marketId: string; country?: string | null; reducedMotion?: boolean;
-}) {
-  const region = useMemo(() => onboardingBankRegion(marketId, previewRegion(country)), [marketId, country]);
-  const banks = region?.banks ?? [];
-  const options: { id: OnboardingTracking; label: string; icon: IconName; outcome: string }[] = [
-    { id: 'bank-apps', label: t('onboardTrackingBankApps'), icon: 'bank', outcome: t('onboardTrackingOneView') },
-    { id: 'spreadsheet', label: t('onboardTrackingSpreadsheet'), icon: 'chart', outcome: t('onboardTrackingSpreadsheetScene') },
-    { id: 'finance-app', label: t('onboardTrackingFinanceApp'), icon: 'phone', outcome: t('onboardTrackingFinanceScene') },
-    { id: 'none', label: t('onboardTrackingNone'), icon: 'spark', outcome: t('onboardTrackingFreshSceneBody') },
-  ];
-  const current = options.find(option => option.id === value) ?? null;
-  return <View style={styles.chooser} testID="onboarding-tracking-options">
-    {current && <Animated.View key={current.id} entering={reducedMotion ? undefined : FadeIn.duration(180)}
-      style={styles.trackingScene} accessibilityLiveRegion="polite">
-      {current.id === 'bank-apps' ? <View style={styles.bankRow}>
-        {[0, 1, 2].map(i => <View key={i} style={styles.bankItem}>
-          <BankLogo bank={banks[i] ?? null} size={40} />
-          <ThemedText style={styles.bankName}>{banks[i]?.name ?? t('onboardRegionalBankGeneric')}</ThemedText>
-        </View>)}
-      </View> : current.id === 'spreadsheet' ? <View style={styles.trackingSheet}>
-        <View style={styles.trackingSheetRow}>
-          <ThemedText style={styles.trackingSheetKey}>{t('onboardSceneGroceries')}</ThemedText>
-          <ThemedText style={styles.trackingSheetValue} tabular>1,120</ThemedText>
-        </View>
-        <View style={styles.trackingSheetRow}>
-          <ThemedText style={styles.trackingSheetKey}>{t('onboardSceneElectricity')}</ThemedText>
-          <ThemedText style={styles.trackingSheetValue} tabular>318</ThemedText>
-        </View>
-        <View style={styles.trackingSheetRow}>
-          <ThemedText style={styles.trackingSheetKey}>{t('onboardSceneIncome')}</ThemedText>
-          <ThemedText style={[styles.trackingSheetValue, { color: night.income }]} tabular>+7,500</ThemedText>
-        </View>
-      </View> : current.id === 'finance-app' ? <View style={styles.trackingPhone}>
-        <View style={styles.trackingPhoneTop}>
-          <Icon name="phone" size={15} color={night.primary} />
-          <ThemedText style={styles.trackingPhoneTitle}>{t('onboardTrackingFinanceApp')}</ThemedText>
-        </View>
-        <MiniRow label={t('onboardSceneGroceries')} amount="1,120" />
-        <MiniRow label={t('onboardSceneInternet')} amount="389" />
-      </View> : <View style={styles.trackingFresh}>
-        <WafraTile size={44} />
-        <View style={styles.grow}>
-          <ThemedText style={styles.trackingFreshTitle}>{t('onboardTrackingFreshSceneTitle')}</ThemedText>
-          <ThemedText style={styles.trackingFreshBody}>{t('onboardTrackingFreshSceneBody')}</ThemedText>
-        </View>
-      </View>}
-      <View style={styles.outcome}>
-        <Icon name="check" size={14} color={night.primary} />
-        <ThemedText style={styles.outcomeText}>{current.outcome}</ThemedText>
-      </View>
-    </Animated.View>}
-    <View style={styles.optionList}>
-      {options.map(option => {
-        const selected = value === option.id;
-        return <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={option.label}
-          onPress={() => { tapped(); onChange(option.id); }}
-          style={({ pressed }) => [styles.optionRow, selected && styles.optionRowSelected, { opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name={option.icon} size={17} color={selected ? night.primary : night.textTertiary} />
-          <ThemedText style={[styles.optionText, selected && styles.optionTextSelected]}>{option.label}</ThemedText>
-          {selected && <Icon name="check" size={14} color={night.primary} />}
-        </Pressable>;
-      })}
-    </View>
-  </View>;
-}
-
 /**
  * The answer's consequence, drawn as reach rather than as a promise.
  *
@@ -471,110 +313,6 @@ export function AlertDeliveryChooser({ value, onChange, reducedMotion = false }:
   </View>;
 }
 
-function IntentionVisual({ intention, currency }: { intention: OnboardingIntention; currency: string }) {
-  const focus: OnboardingFocus = intention === 'spend-intentionally' ? 'spending'
-    : intention === 'stay-ahead' ? 'bills'
-      : intention === 'build-buffer' ? 'cashflow' : 'overview';
-  const copy = intention === 'spend-intentionally' ? t('onboardIntentionSpendScene')
-    : intention === 'stay-ahead' ? t('onboardIntentionAheadScene')
-      : intention === 'build-buffer' ? t('onboardIntentionBufferScene')
-        : t('onboardIntentionControlScene');
-  return <View style={styles.intentionScene}>
-    <FocusPreviewCard focus={focus} currency={currency} />
-    <View style={styles.intentionSceneLine}>
-      <Icon name="check" size={14} color={night.primary} />
-      <ThemedText style={styles.intentionSceneCopy}>{copy}</ThemedText>
-    </View>
-  </View>;
-}
-
-export function IntentionChooser({ value, onChange, marketId, country, reducedMotion = false }: {
-  value: OnboardingIntention | null;
-  onChange(value: OnboardingIntention): void;
-  marketId?: string | null;
-  country?: string | null;
-  reducedMotion?: boolean;
-}) {
-  const region = useMemo(() => onboardingBankRegion(marketId ?? null, previewRegion(country)), [marketId, country]);
-  const options: { id: OnboardingIntention; label: string; icon: IconName }[] = [
-    { id: 'control', label: t('onboardIntentionControl'), icon: 'spark' },
-    { id: 'spend-intentionally', label: t('onboardIntentionSpend'), icon: 'chart' },
-    { id: 'stay-ahead', label: t('onboardIntentionAhead'), icon: 'receipt' },
-    { id: 'build-buffer', label: t('onboardIntentionBuffer'), icon: 'wallet' },
-  ];
-  const current = value ?? 'control';
-  return <View style={styles.chooser} testID="onboarding-intention-options">
-    <Animated.View key={current} entering={reducedMotion ? undefined : FadeIn.duration(180)} accessibilityLiveRegion="polite">
-      <IntentionVisual intention={current} currency={region?.currency ?? ''} />
-    </Animated.View>
-    <View style={styles.optionList}>
-      {options.map(option => {
-        const selected = value === option.id;
-        return <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: selected }} aria-checked={selected} accessibilityLabel={option.label}
-          onPress={() => { tapped(); onChange(option.id); }}
-          style={({ pressed }) => [styles.optionRow, selected && styles.optionRowSelected, { opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name={option.icon} size={17} color={selected ? night.primary : night.textTertiary} />
-          <ThemedText style={[styles.optionText, selected && styles.optionTextSelected]}>{option.label}</ThemedText>
-          {selected && <Icon name="check" size={14} color={night.primary} />}
-        </Pressable>;
-      })}
-    </View>
-  </View>;
-}
-
-function trackingTitle(tracking: OnboardingTracking | null): string {
-  if (tracking === 'spreadsheet') return t('onboardTrackingSpreadsheet');
-  if (tracking === 'finance-app') return t('onboardTrackingFinanceApp');
-  if (tracking === 'none') return t('onboardTrackingNone');
-  return t('onboardTrackingBankApps');
-}
-
-function intentionResult(intention: OnboardingIntention | null): string {
-  if (intention === 'spend-intentionally') return t('onboardIntentionSpendScene');
-  if (intention === 'stay-ahead') return t('onboardIntentionAheadScene');
-  if (intention === 'build-buffer') return t('onboardIntentionBufferScene');
-  return t('onboardIntentionControlScene');
-}
-
-/** The preview step: the user's old money habit visibly resolves into the Wafra view they chose. */
-export function PersonalizedProductPreview({ focus, tracking, intention, marketId, country, reducedMotion = false }: {
-  focus: OnboardingFocus | null;
-  tracking: OnboardingTracking | null;
-  intention: OnboardingIntention | null;
-  marketId?: string | null;
-  country?: string | null;
-  reducedMotion?: boolean;
-}) {
-  const region = useMemo(() => onboardingBankRegion(marketId ?? null, previewRegion(country)), [marketId, country]);
-  const current = focus ?? 'overview';
-  const sourceIcon: IconName = tracking === 'spreadsheet' ? 'chart'
-    : tracking === 'finance-app' ? 'phone'
-      : tracking === 'none' ? 'spark' : 'bank';
-  const sourceDetail = tracking === 'bank-apps' && region?.banks?.length
-    ? region.banks.slice(0, 3).map(bank => bank.name).join(' · ')
-    : tracking === 'spreadsheet' ? t('onboardTrackingSpreadsheetScene')
-      : tracking === 'finance-app' ? t('onboardTrackingFinanceScene')
-        : t('onboardTrackingFreshSceneBody');
-
-  return <View style={styles.previewStep} testID="onboarding-product-preview">
-    <View style={styles.previewContext}>
-      <View style={styles.previewContextIcon}><Icon name={sourceIcon} size={18} color={night.primary} /></View>
-      <View style={styles.grow}>
-        <ThemedText type="micro" style={styles.kicker}>{t('onboardPreviewFrom')}</ThemedText>
-        <ThemedText style={styles.previewContextTitle}>{trackingTitle(tracking)}</ThemedText>
-        <ThemedText numberOfLines={2} style={styles.previewContextDetail}>{sourceDetail}</ThemedText>
-      </View>
-    </View>
-    <Rise delay={120} reducedMotion={reducedMotion}>
-      <FocusPreviewCard focus={current} currency={region?.currency ?? ''} />
-    </Rise>
-    <Rise delay={220} reducedMotion={reducedMotion} style={styles.previewOutcome}>
-      <Icon name="check" size={14} color={night.primary} />
-      <ThemedText style={styles.previewOutcomeText}>{intentionResult(intention)}</ThemedText>
-    </Rise>
-  </View>;
-}
-
 /* ------------------------------------------------------------------ */
 /* Capture: which banks this phone will read                           */
 /* ------------------------------------------------------------------ */
@@ -604,7 +342,6 @@ export function CaptureMarketScene({ marketId, country }: { marketId: string; co
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
-  kicker: { color: night.textTertiary, fontFamily: Fonts.monoMedium, letterSpacing: 0.9 },
   atmosphereWash: { position: 'absolute', top: -80, start: -40, end: -40, height: 330 },
   wafraTile: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 9, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
   logo: {
@@ -634,67 +371,24 @@ const styles = StyleSheet.create({
   posterNetNote: { color: night.textSecondary, fontSize: 12 },
   posterFootnoteRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   posterFootnote: { color: night.textTertiary, fontSize: 11, lineHeight: 15 },
-  miniCard: { borderWidth: 1, borderColor: night.cardBorderStrong, borderRadius: 18, padding: 12, backgroundColor: night.backgroundElement, gap: 6 },
-  miniHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
-  miniTitle: { color: night.text, fontFamily: Fonts.sansSemi, fontSize: 15 },
-  miniBigLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', paddingBottom: 2 },
-  miniBig: { color: night.text, fontFamily: Fonts.monoSemi, fontSize: 28, letterSpacing: -0.5, writingDirection: 'ltr' },
-  miniBigNote: { color: night.textSecondary, fontSize: 12 },
-  miniRow: { minHeight: 36, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: night.cardBorder },
-  miniLead: { minWidth: 22, flexShrink: 0, color: night.warning, fontFamily: Fonts.monoMedium, fontSize: 13 },
-  miniLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 80, minWidth: 80, color: night.textSecondary, fontSize: 13 },
-  miniPill: { maxWidth: '100%', paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.full, borderWidth: 1, borderColor: night.cardBorderStrong },
-  miniPillText: { color: night.textTertiary, fontSize: 10 },
-  miniAmount: { marginStart: 'auto', maxWidth: '100%', color: night.text, fontFamily: Fonts.monoMedium, fontSize: 13, writingDirection: 'ltr' },
-  miniTrio: { flexDirection: 'row', gap: 8 },
-  miniStat: { flex: 1, gap: 4, paddingVertical: 8, borderTopWidth: 1, borderColor: night.cardBorderStrong },
-  miniStatValue: { color: night.text, fontFamily: Fonts.monoSemi, fontSize: 18, writingDirection: 'ltr' },
 
   chooser: { gap: 10 },
-  optionGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 },
-  optionCell: { width: '50%', paddingHorizontal: 6 },
-  optionTab: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 2, borderBottomWidth: 1, borderColor: night.cardBorderStrong },
-  optionTabSelected: { borderBottomWidth: 2, borderColor: night.primary },
   optionText: { flex: 1, minWidth: 0, color: night.textTertiary, fontFamily: Fonts.sansMedium, fontSize: 14, lineHeight: 19 },
   optionTextSelected: { color: night.text },
   optionList: { gap: 0 },
   optionRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: night.cardBorder },
   optionRowSelected: { borderBottomWidth: 1, borderColor: night.primary },
   trackingScene: { gap: 8, paddingVertical: 9, borderTopWidth: 1, borderBottomWidth: 1, borderColor: night.cardBorderStrong },
-  trackingSheet: { borderWidth: 1, borderColor: night.cardBorderStrong, borderRadius: 14, overflow: 'hidden', backgroundColor: night.backgroundElement },
-  trackingSheetRow: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: night.cardBorder },
-  trackingSheetKey: { flex: 1, color: night.textSecondary, fontSize: 12 },
-  trackingSheetValue: { color: night.text, fontFamily: Fonts.monoMedium, fontSize: 12, writingDirection: 'ltr' },
-  trackingPhone: { borderWidth: 1, borderColor: night.cardBorderStrong, borderRadius: 16, paddingHorizontal: 12, backgroundColor: night.backgroundElement },
-  trackingPhoneTop: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  trackingPhoneTitle: { color: night.text, fontFamily: Fonts.sansSemi, fontSize: 13 },
-  trackingFresh: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  trackingFreshTitle: { color: night.text, fontFamily: Fonts.sansSemi, fontSize: 14, lineHeight: 19 },
-  trackingFreshBody: { color: night.textTertiary, fontSize: 12, lineHeight: 17, paddingTop: 2 },
   alertReach: { minHeight: 70, justifyContent: 'center', gap: 4 },
   alertReachRow: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 9 },
   alertReachLabel: { flexShrink: 1, color: night.text, fontFamily: Fonts.sansMedium, fontSize: 13, lineHeight: 18 },
   alertReachDetail: { marginStart: 'auto', flexShrink: 1, color: night.textTertiary, fontSize: 12, lineHeight: 17 },
   alertReachDetailCovered: { color: night.textSecondary },
-  intentionScene: { gap: 7 },
-  intentionSceneLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingHorizontal: 2 },
-  intentionSceneCopy: { flex: 1, color: night.textSecondary, fontFamily: Fonts.sansMedium, fontSize: 12, lineHeight: 18 },
   bankRow: { flexDirection: 'row', gap: 12 },
   bankItem: { flex: 1, minWidth: 0, alignItems: 'center', gap: 7 },
   bankName: { color: night.textSecondary, fontSize: 10, textAlign: 'center', maxWidth: '100%' },
   outcome: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   outcomeText: { flexShrink: 1, color: night.textSecondary, fontFamily: Fonts.sansMedium, fontSize: 12, lineHeight: 18, textAlign: 'center' },
-
-  previewStep: { gap: 10 },
-  previewContext: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  previewContextIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: night.primarySoft },
-  previewContextTitle: { color: night.text, fontFamily: Fonts.sansSemi, fontSize: 14, lineHeight: 19 },
-  previewContextDetail: { color: night.textTertiary, fontSize: 11, lineHeight: 15, paddingTop: 1 },
-  previewOutcome: { minHeight: 34, flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingHorizontal: 2 },
-  previewOutcomeText: { flex: 1, color: night.textSecondary, fontFamily: Fonts.sansMedium, fontSize: 12, lineHeight: 18 },
-  nextList: { gap: 2 },
-  nextItem: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: night.cardBorder },
-  nextItemText: { flex: 1, color: night.textSecondary, fontSize: 13, lineHeight: 18 },
 
   captureScene: { gap: 8, marginTop: 6, paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: night.cardBorderStrong },
   captureLedgerLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },

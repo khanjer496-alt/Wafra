@@ -21,6 +21,20 @@ function transactions(options = {}) {
   return { ...h, tree, list: walk(tree).find(n => n.type === 'SectionList') };
 }
 for (const language of ['en', 'ar']) {
+  test(`${language} editing an entry changes the draft account and closes the filtered picker`, () => {
+    // Edit mode, original account, open account picker and current search.
+    const h = createHarness({ language, states: { 0: true, 4: 'enbd', 8: true, 9: '8310' } });
+    const sheet = walk(h.renderDetail()).find(n => n.props?.testID === 'entry-detail-account-picker');
+    assert.ok(sheet);
+    const radios = walk(sheet).filter(n => n.props?.accessibilityRole === 'radio');
+    assert.equal(radios.length, 1);
+    assert.match(radios[0].props.accessibilityLabel, /ADCB.*8310/);
+    assert.equal(radios[0].props.accessibilityState.checked, false);
+    assert.equal(radios[0].props['aria-checked'], false);
+    h.events.length = 0;
+    radios[0].props.onPress();
+    assert.deepEqual(h.events, [['state', 4, 'adcb'], ['state', 8, false], ['state', 9, '']]);
+  });
   for (const largeText of [false, true]) {
     test(`${language}/${largeText}: search keeps short visible copy and full accessible instructions`, () => {
       const h = transactions({ language, largeText });

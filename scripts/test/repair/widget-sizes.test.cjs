@@ -43,6 +43,26 @@ const fixture = (patch = {}) => ({
   leftInBudgetsMinor: 36000, perDayMinor: 1200, budgetsOver: 0, bills: [], ...patch,
 });
 
+test('all three Android launcher receivers refresh on updates, resize and Wafra broadcasts', () => {
+  const source = read(`${kotlinDir}/WafraWidgetProvider.kt`);
+  assert.match(source, /abstract class WafraWidgetProvider : AppWidgetProvider\(\)/);
+  assert.match(source, /override fun onUpdate\([^)]*\)\s*\{\s*WafraWidgets\.refreshAll\(context\)/);
+  assert.match(source, /override fun onAppWidgetOptionsChanged\([^)]*\)\s*\{\s*WafraWidgets\.refreshAll\(context\)/);
+  assert.match(source, /override fun onReceive\([^)]*\)\s*\{\s*if \(WafraWidgets\.isRefreshAction\(intent\.action\)\) \{\s*WafraWidgets\.refreshAll\(context\)\s*\} else \{\s*super\.onReceive\(context, intent\)/);
+
+  const manifest = read('modules/wafra-widgets/android/src/main/AndroidManifest.xml');
+  const receivers = manifest.match(/<receiver\b[\s\S]*?<\/receiver>/g) ?? [];
+  for (const name of ['Today', 'Upcoming', 'Spending']) {
+    const provider = `${name}WidgetProvider`;
+    assert.ok(source.includes(`class ${provider} : WafraWidgetProvider()`), `${provider} inherits the shared callbacks`);
+    const receiver = receivers.find((entry) => entry.includes(`android:name="expo.modules.wafrawidgets.${provider}"`));
+    assert.ok(receiver, `${provider} stays registered under its launcher component name`);
+    assert.match(receiver, /android:exported="true"/);
+    assert.match(receiver, /android\.appwidget\.action\.APPWIDGET_UPDATE/);
+    assert.ok(receiver.includes(`@xml/wafra_widget_${name.toLowerCase()}_info`));
+  }
+});
+
 test('Android breakpoints: Today drops the week total below 152dp; Coming up lists 3, 2 or 1 bills', () => {
   assert.equal(constant('TODAY_FULL_MIN_HEIGHT_DP'), 152);
   assert.equal(constant('UPCOMING_TWO_ROWS_MIN_HEIGHT_DP'), 130);
@@ -58,10 +78,6 @@ test('Android breakpoints: Today drops the week total below 152dp; Coming up lis
   assert.match(kotlin, /getAppWidgetOptions\(appWidgetId\)\?\.getInt\(AppWidgetManager\.OPTION_APPWIDGET_MIN_HEIGHT, 0\)/);
   assert.match(kotlin, /setViewVisibility\(R\.id\.wafra_today_week, if \(compact\) View\.GONE else View\.VISIBLE\)/);
   assert.match(kotlin, /take\(maxRows\.coerceIn\(1, BILL_ROWS\.size\)\)/);
-  for (const provider of ['TodayWidgetProvider', 'UpcomingWidgetProvider']) {
-    assert.match(read(`${kotlinDir}/${provider}.kt`), /override fun onAppWidgetOptionsChanged\([\s\S]{0,200}WafraWidgets\.refreshAll\(context\)/,
-      `${provider} re-renders on resize`);
-  }
   const upcoming = read(`${res}/xml/wafra_widget_upcoming_info.xml`);
   assert.match(upcoming, /android:minHeight="170dp"/, 'Coming up is placed tall enough for three bills');
   assert.match(upcoming, /android:minResizeWidth="250dp"/, 'Coming up never narrows past its amounts');

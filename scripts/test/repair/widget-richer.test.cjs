@@ -147,10 +147,7 @@ test('Android draws the shapes as tinted masks so night mode recolours them, and
   assert.match(week, /@drawable\/wafra_widget_pattern_today/);
   assert.match(kotlin, /if \(!compact\) \{[\s\S]{0,900}setImageViewBitmap\(R\.id\.wafra_today_bars_today/);
   assert.match(kotlin, /val over = snapshot\.budgetsOver > 0/);
-  // Spending: provider, receiver, info, preview.
-  assert.match(read(`${kotlinDir}/SpendingWidgetProvider.kt`), /class SpendingWidgetProvider : AppWidgetProvider\(\)[\s\S]*onAppWidgetOptionsChanged/);
-  assert.match(read('modules/wafra-widgets/android/src/main/AndroidManifest.xml'),
-    /android:name="expo\.modules\.wafrawidgets\.SpendingWidgetProvider"[\s\S]{0,700}@xml\/wafra_widget_spending_info/);
+  // Spending preview and rendering. widget-sizes verifies all three receivers.
   assert.match(read(`${res}/xml/wafra_widget_spending_info.xml`), /android:previewLayout="@layout\/wafra_widget_spending_preview"/);
   assert.match(kotlin, /SpendingWidgetProvider::class\.java/);
   assert.match(kotlin, /snapshot\?\.spending\?\.takeIf \{ snapshot\.isFresh\(now\) \}/, 'no month (older snapshot) asks to open Wafra');

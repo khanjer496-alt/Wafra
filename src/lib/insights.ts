@@ -26,6 +26,7 @@ import {
   trueSubscriptions,
   withoutCancelled,
 } from '@/lib/subscriptions';
+import { datesAreNewestFirst } from '@/lib/transaction-order';
 import type { CustomCategory, Budget, CategoryId, Transaction } from '@/lib/types';
 
 export interface MonthSummary {
@@ -50,14 +51,6 @@ const summaryPeriodKey = (periodLike: PeriodLike): string => {
   if (period.mode === 'range') return `range:${period.from}:${period.to}`;
   return 'all';
 };
-
-/** Cheap date-only probe. A prefix can look sorted; the whole ledger must be. */
-function datesAreNewestFirst(transactions: readonly Transaction[]): boolean {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) return false;
-  }
-  return true;
-}
 
 /** Beyond five slices the ramp stops being readable, so the tail is pooled. */
 export const MAX_COMPOSITION_SLICES = 5;

@@ -60,12 +60,6 @@ const safeAgeMs = (timestamp: number | null | undefined, now: number): number | 
 const safeVersion = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-const countBy = (values: readonly string[]): Record<string, number> => {
-  const result: Record<string, number> = {};
-  for (const value of values) result[value] = (result[value] ?? 0) + 1;
-  return result;
-};
-
 function ledgerSourceDiagnostics(state: AppState) {
   const sourceIdentityCounts = new Map<string, number>();
   const categoryCounts: Record<string, number> = {};

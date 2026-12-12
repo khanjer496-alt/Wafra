@@ -25,8 +25,7 @@ function renderCards(options = {}) {
   deps['@/components/card-detail-sheet'] = { CardDetailSheet: (p) => jsx('CardDetailSheet', p) };
   deps['@/components/ui/choice-sheet'] ??= { ChoiceSheet: (p) => jsx('ChoiceSheet', p) };
   deps['@/components/ui/confirm-sheet'] ??= { ConfirmSheet: (p) => jsx('ConfirmSheet', p) };
-  deps['@/components/ui/layout'] ??= { Row: (p) => jsx('Row', p), Section: (p) => jsx('Section', p),
-    SectionHeader: (p) => jsx('SectionHeader', p) };
+  deps['@/components/ui/layout'] ??= { Row: (p) => jsx('Row', p), Section: (p) => jsx('Section', p) };
   const store = deps['@/lib/store'];
   deps['@/lib/store'] = { ...store, reliableBalanceFils: (_state, account) =>
     account.snapshotKind === 'outstanding' ? -account.snapshotFils : null };

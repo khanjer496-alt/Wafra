@@ -47,6 +47,7 @@ import {
   transferFingerprint,
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
+import { datesAreNewestFirst, sortTransactionsIfNeeded as sortTxs } from '@/lib/transaction-order';
 import type { TransferDecisionRequest, TransferDecisionBatchRequest } from '@/lib/transfer-reconciliation-types';
 import { getMonthStartDay, monthStartISO, setMonthStartDay as applyMonthStartDay } from '@/lib/format';
 import { setDateTimeLocale } from '@/lib/date-time-locale';
@@ -352,19 +353,6 @@ function mapTransactionsPreservingIdentity(
   return changed ? next : transactions;
 }
 
-function sortTxs(transactions: Transaction[]): Transaction[] {
-  let alreadySorted = true;
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) {
-      alreadySorted = false;
-      break;
-    }
-  }
-  return alreadySorted
-    ? transactions
-    : [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-}
-
 /**
  * Insert one row into a newest-first ledger with exactly the result of
  * `sortTxs([row, ...transactions])`, without re-sorting 10k-20k rows.
@@ -381,9 +369,7 @@ function insertSortedTransaction(row: Transaction, transactions: Transaction[]):
   if (typeof row.date !== 'string' || transactions.some((transaction) => typeof transaction.date !== 'string')) {
     return sortTxs([row, ...transactions]);
   }
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) return sortTxs([row, ...transactions]);
-  }
+  if (!datesAreNewestFirst(transactions)) return sortTxs([row, ...transactions]);
   let low = 0;
   let high = transactions.length;
   while (low < high) {

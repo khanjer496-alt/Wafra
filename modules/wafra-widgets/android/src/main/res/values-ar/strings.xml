@@ -9,7 +9,6 @@
   <string name="wafra_widget_upcoming">القادم</string>
   <string name="wafra_widget_left_in_budgets">المتبقي في الميزانيات %1$s</string>
   <string name="wafra_widget_over_budgets">تجاوز الميزانيات %1$s</string>
-  <string name="wafra_widget_last_7_days">الإنفاق خلال آخر 7 أيام</string>
   <string name="wafra_widget_amount_hidden">المبلغ مخفي</string>
   <string name="wafra_widget_no_bills">لا مدفوعات مستحقة خلال 30 يومًا</string>
   <string name="wafra_widget_open_to_update">افتح وفرة للتحديث</string>

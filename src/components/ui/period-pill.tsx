@@ -1,9 +1,7 @@
 import { StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
-import { Icon, type IconName } from '@/components/ui/icon';
-import { SectionHeader as CanonicalSectionHeader } from '@/components/ui/section-header';
+import { Icon } from '@/components/ui/icon';
 import { SpringPressable } from '@/components/ui/spring-pressable';
 import { Radius, Spacing } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
@@ -46,80 +44,6 @@ export function PeriodPill({ onPress }: { onPress: () => void }) {
       <Icon name="chevron-down" size={12} color={theme.textTertiary} />
     </SpringPressable>
   );
-}
-
-/**
- * A labelled pill that goes somewhere — the pill's navigation counterpart.
- *
- * Labelled, not a glyph. The one destination this exists for, `/stats`, is the
- * long form of the Flow tab, and the only icon that would say so is `chart` —
- * which is the Flow tab's own glyph, sitting in the bar at the bottom of the
- * same screen. A word cannot be mistaken for the tab you are already on.
- *
- * `label` is already-translated text: this file must not hold an English
- * string, because contracts.test.js scans src/components for them. Callers pass
- * t('…'), which also keeps the accessibility label in the reader's language.
- */
-export function LinkPill({ label, onPress }: { label: string; onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <SpringPressable
-      // Same tapped() as PeriodPill and IconButton. A pill that navigates
-      // without the tick feels dead next to the two beside it in the header.
-      onPress={() => {
-        tapped();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={6}
-      style={[
-        styles.pill,
-        {
-          backgroundColor: theme.backgroundElement,
-          borderColor: theme.primaryBorder,
-        },
-      ]}>
-      <ThemedText type="meta" themeColor="primary" style={styles.label}>
-        {label}
-      </ThemedText>
-      <Icon name="chevron-right" size={12} color={theme.primary} />
-    </SpringPressable>
-  );
-}
-
-/** @deprecated Import ActionIconButton from ui/action-icon-button. */
-export function IconButton({
-  name,
-  onPress,
-  label,
-}: {
-  name: IconName;
-  onPress: () => void;
-  label: string;
-}) {
-  return <ActionIconButton icon={name} label={label} onPress={onPress} />;
-}
-
-/** @deprecated Import SectionHeader from ui/section-header. */
-export function SectionHeader({
-  title,
-  right,
-  onPressRight,
-}: {
-  title: string;
-  right?: string;
-  onPressRight?: () => void;
-}) {
-  if (right !== undefined && onPressRight) {
-    return (
-      <CanonicalSectionHeader title={title} action={{ label: right, onPress: onPressRight }} />
-    );
-  }
-  if (right !== undefined) {
-    return <CanonicalSectionHeader title={title} value={right} />;
-  }
-  return <CanonicalSectionHeader title={title} />;
 }
 
 const styles = StyleSheet.create({

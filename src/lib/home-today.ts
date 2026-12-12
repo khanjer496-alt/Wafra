@@ -1,3 +1,4 @@
+import { datesAreNewestFirst } from '@/lib/transaction-order';
 import type { Budget, CategoryId, Transaction } from '@/lib/types';
 
 /**
@@ -6,8 +7,7 @@ import type { Budget, CategoryId, Transaction } from '@/lib/types';
  * Every amount uses the caller's spending predicate, which must be the shared
  * `isSpending` definition with the same live-account and internal-transfer sets
  * the dashboard uses. This module adds up and never decides what counts as
- * spending. It has no other app imports, so Home's test harness can load it
- * as-is.
+ * spending.
  */
 export interface HomeWeekDay {
   /** Local calendar date, YYYY-MM-DD. */
@@ -89,10 +89,7 @@ const newestFirstCache = new WeakMap<readonly Transaction[], boolean>();
 function isNewestFirst(transactions: readonly Transaction[]): boolean {
   const cached = newestFirstCache.get(transactions);
   if (cached !== undefined) return cached;
-  let ordered = true;
-  for (let i = 1; i < transactions.length; i += 1) {
-    if (transactions[i]!.date > transactions[i - 1]!.date) { ordered = false; break; }
-  }
+  const ordered = datesAreNewestFirst(transactions);
   newestFirstCache.set(transactions, ordered);
   return ordered;
 }

@@ -514,6 +514,7 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     '@/lib/bill-alias': require('./build/bill-alias'),
     '@/lib/dedupe': dedupe,
     '@/lib/payment-flow': require('./build/payment-flow'),
+    '@/lib/transaction-order': require('./build/transaction-order'),
     '@/lib/ledger-import': execute('src/lib/ledger-import.ts', (id) => require(id.replace('@/lib/', './build/'))),
     '@/lib/ledger-persistence': {
       createLedgerPersistence: () => ({ load: async () => null, save: async () => true }),

@@ -21,17 +21,11 @@
 import { formatAED, monthKey } from '@/lib/format';
 import { tf } from '@/lib/i18n';
 import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
+import { datesAreNewestFirst } from '@/lib/transaction-order';
 import type { AppState, Transaction } from '@/lib/types';
 
 /** Rows named individually before the rest collapse into "+N more". */
 export const SUMMARY_ROWS = 5;
-
-function datesAreNewestFirst(transactions: readonly Transaction[]): boolean {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) return false;
-  }
-  return true;
-}
 
 function forEachInDateWindow(
   transactions: readonly Transaction[],

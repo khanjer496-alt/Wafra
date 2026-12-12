@@ -3755,11 +3755,12 @@ const DECLINE_SMS = [{
 }
 
 
+// Plan on each statement's arrival date so the 45-day cutoff stays independent of the test clock.
 /* ── "Cr Limit" beside a total is not a credit balance ─────────────────── */
 {
   const t = Date.parse('2026-10-05T09:00:00Z');
   const scanned = scan([{ body: 'Your Credit Card XX4321 statement: Total Due AED 1,500.00 Cr Limit AED 20,000.00 Min Due AED 75.00 Due Date 25/10/2026', ts: t }]);
-  const plan = buildImportPlan(scanned.parsed, BASE, scanned.newestTs);
+  const plan = buildImportPlan(scanned.parsed, BASE, scanned.newestTs, new Date(t));
   ok('a credit LIMIT beside the total keeps the statement owed',
     plan.batch.newDues.length === 1 && plan.batch.newDues[0].totalDueFils === 150000,
     plan.batch.newDues.map((d) => d.totalDueFils));
@@ -3774,7 +3775,7 @@ const DECLINE_SMS = [{
   const state = { ...BASE, accounts: [card],
     cardDues: [{ id: 'd1', accountId: 'cc', totalDueFils: 15000, minDueFils: 750, dueDate: '2026-10-25', paidFils: 0 }] };
   const scanned = scan([{ body: 'Your Credit Card ending 4321 statement: Total Amount Due AED 150.00 CR. Minimum Amount Due AED 0.00. Payment Due Date 25/10/2026.', ts: t, sender: 'EmiratesNBD' }]);
-  const plan = buildImportPlan(scanned.parsed, state, scanned.newestTs);
+  const plan = buildImportPlan(scanned.parsed, state, scanned.newestTs, new Date(t));
   const merged = mergeImportedCardDues(state.cardDues, plan.batch.newDues.map((d, i) => ({ ...d, id: `n${i}`, accountId: 'cc' })), state.accounts);
   ok('a CR re-read of a stored positive due leaves nothing owed',
     merged.length === 1 && merged[0].totalDueFils === 0 && merged[0].minDueFils === 0 && !('creditBalance' in merged[0]),

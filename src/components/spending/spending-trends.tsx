@@ -312,7 +312,6 @@ const styles = StyleSheet.create({
   barOut: { borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   monthLabel: { alignItems: 'center', gap: 2 },
   nowTick: { width: 12, height: 2, borderRadius: 1 },
-  month: { textAlign: 'center', fontSize: 12, lineHeight: 18 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 }, legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   selected: { paddingVertical: 10, paddingHorizontal: 12, gap: 8, borderWidth: 1, borderRadius: 12 },
@@ -327,8 +326,7 @@ const styles = StyleSheet.create({
   // At the accessibility sizes the avatar sits above the name and the figure
   // below it, so a long merchant name gets the row's full width.
   rowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
-  growStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' }, change: { alignItems: 'flex-end', gap: 4 },
-  changeStacked: { alignItems: 'flex-start' },
+  growStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   sectionTitle: { fontSize: 17, lineHeight: 24 },
   compareGroup: { gap: 2, paddingTop: 10 },
   compareRow: { paddingVertical: 12, gap: 6 },

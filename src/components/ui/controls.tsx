@@ -8,12 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { Icon, type IconName } from '@/components/ui/icon';
-import {
-  SegmentedControl,
-  type Segment as CanonicalSegment,
-} from '@/components/ui/segmented-control';
 import { EASE, Motion, Radius, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
@@ -213,40 +208,6 @@ export function Chip({
       </ThemedText>
     </Pressable>
   );
-}
-
-/* ── Segmented control ───────────────────────────────────────────────── */
-
-export type { Segment } from '@/components/ui/segmented-control';
-
-/** @deprecated Import SegmentedControl from ui/segmented-control. */
-export function Segmented<T extends string>({
-  segments,
-  value,
-  onChange,
-  label,
-}: {
-  segments: CanonicalSegment<T>[];
-  value: T;
-  onChange: (next: T) => void;
-  label: string;
-}) {
-  return <SegmentedControl segments={segments} value={value} onChange={onChange} label={label} />;
-}
-
-/* ── Icon button ─────────────────────────────────────────────────────── */
-
-/** @deprecated Import ActionIconButton from ui/action-icon-button. */
-export function IconButton({
-  icon,
-  onPress,
-  label,
-}: {
-  icon: IconName;
-  onPress: () => void;
-  label: string;
-}) {
-  return <ActionIconButton icon={icon} label={label} onPress={onPress} />;
 }
 
 const styles = StyleSheet.create({

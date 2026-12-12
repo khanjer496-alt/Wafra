@@ -2949,7 +2949,7 @@ export function latestAssistantContext(requests: AssistantToolRequest[]): Assist
   return undefined;
 }
 
-export function suggestedAssistantQuestions(state: AppState, period = currentMonthPeriod(), now = new Date()): string[] {
+export function suggestedAssistantQuestions(state: AppState, period = currentMonthPeriod()): string[] {
   const rows = spendingRows(state, period);
   const topCategory = groupedCategoryTotals(rows)[0]?.key;
   const suggestions = ['How much did I spend?', 'Anything unusual?', 'What are my largest purchases?'];

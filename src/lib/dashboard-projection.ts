@@ -10,6 +10,7 @@ import { inPeriod, isCurrentMonth, type Period } from '@/lib/period';
 import { duplicateTransactionIds, isListedExternalTransfer } from '@/lib/transfer-activity';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 import { uncategorisedMerchants, worthPrompting, type UncategorisedSummary } from '@/lib/uncategorised';
+import { datesAreNewestFirst } from '@/lib/transaction-order';
 import type { Account, AppState, Transaction } from '@/lib/types';
 
 export interface DashboardProjectionRequest {
@@ -65,14 +66,6 @@ export interface HomeDashboardProjection extends Pick<DashboardProjection,
 const UPCOMING_WITHIN_DAYS = 9;
 /** Rows Home may read past its sixth to finish the last listed day's total. */
 const DAY_TOTAL_LOOKAHEAD = 50;
-
-/** Date-only probe; a sorted prefix is not enough to stop a day's scan early. */
-function datesAreNewestFirst(transactions: readonly Transaction[]): boolean {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1]!.date < transactions[index]!.date) return false;
-  }
-  return true;
-}
 
 /**
  * The Home insight widget needs one ranked observation, not the entire dashboard

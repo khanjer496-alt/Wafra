@@ -51,7 +51,7 @@ for (const count of [15000, 30000]) {
       index => transactions.projectTransactionFilter(index, { ...filters, sort: 'oldest' }, options)),
     measure('merchant-detail', state, s => merchant.projectMerchantSpending(s.transactions, 'Sample merchant 1', period, live, internal)),
     measure('card-payment-rows', state, s => cards.cardPaymentRows(s)),
-    measure('ask-suggestions', state, s => assistant.suggestedAssistantQuestions(s, period, now)),
+    measure('ask-suggestions', state, s => assistant.suggestedAssistantQuestions(s, period)),
   ];
   results.push({ count, cases });
 }

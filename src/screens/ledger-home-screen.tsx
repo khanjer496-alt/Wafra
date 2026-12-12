@@ -21,7 +21,8 @@ import { MotionReveal } from '@/components/ui/motion-reveal';
 import { SpringPressable } from '@/components/ui/spring-pressable';
 import { useToast } from '@/components/ui/toast';
 import { usePrivacyGateCleared } from '@/components/lock-gate';
-import { PeriodPill, SectionHeader } from '@/components/ui/period-pill';
+import { PeriodPill } from '@/components/ui/period-pill';
+import { SectionHeader } from '@/components/ui/section-header';
 import { ScreenScaffold } from '@/components/ui/screen-scaffold';
 import type { ScreenHeaderProps } from '@/components/ui/screen-header';
 import { EmptyMonth, SkeletonRows } from '@/components/ui/states';
@@ -377,9 +378,7 @@ function LeavingSoon({
 
   return (
     <View style={styles.section}>
-      <SectionHeader
-        title={title}
-      />
+      <SectionHeader title={title} />
       {shown.map((x, i) => {
         const alarming = x.overdue || x.urgent;
         return (
@@ -853,8 +852,7 @@ export default function LedgerHomeScreen() {
                 <MotionReveal key={widgetId} delay={delay} distance={18} scaleFrom={0.97} style={styles.section}>
                   <SectionHeader
                     title={dashboard.live ? t('recentActivity') : periodLabel(period)}
-                    right={t('allActivity')}
-                    onPressRight={() => router.push('/transactions')}
+                    action={{ label: t('allActivity'), onPress: () => router.push('/transactions') }}
                   />
                   {dashboard.activityRows.map((tx, i) => (
                     <View
@@ -957,7 +955,6 @@ const styles = StyleSheet.create({
   heroLabel: { flex: 1, minWidth: 100 },
   heroCompare: { marginTop: 12 },
   heroAmount: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1, minWidth: 0 },
-  aed: { fontSize: 15, lineHeight: 20 },
   split: { flexDirection: 'row', marginTop: Spacing.three },
   splitLarge: { flexDirection: 'column' },
   splitCell: {
@@ -973,22 +970,6 @@ const styles = StyleSheet.create({
   splitTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   splitFigure: { fontSize: 22, lineHeight: 28 },
   dot: { width: 5, height: 5, borderRadius: 3 },
-  currencyPreview: {
-    marginTop: Spacing.three,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Radius.sheet,
-    padding: 12,
-    gap: Spacing.two,
-  },
-  currencyPreviewTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  currencyPreviewHeading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  currencyRows: { gap: 5, marginTop: Spacing.one },
-  currencyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  currencyOriginal: { flex: 1 },
 
   section: { marginTop: 18 },
 
@@ -1018,15 +999,4 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   leaveText: { flex: 1, gap: 1 },
-
-  empty: {
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderRadius: Radius.sheet + 2,
-    padding: 18,
-    gap: 6,
-    alignItems: 'flex-start',
-  },
-  emptyFigure: { opacity: 0.35, marginBottom: Spacing.two },
-  emptyBody: { maxWidth: 320 },
 });

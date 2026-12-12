@@ -1358,7 +1358,7 @@ export async function scanInbox(
     if (previousInboxSms && batch.length > 0 && isExactProviderDuplicate(previousInboxSms, batch[0])) {
       exactProviderCopies.add(0);
     }
-    const carrierCandidates = batch.flatMap((row, index) => exactProviderCopies.has(index) ? [] : [index]);
+    const carrierCandidates = batch.flatMap((_, index) => exactProviderCopies.has(index) ? [] : [index]);
     const carrierCopies = new Set([...carrierRedeliveryIndexes(carrierCandidates.map((index) => batch[index]))]
       .map((position) => carrierCandidates[position]));
     const pageStarted = tracing ? Date.now() : 0;

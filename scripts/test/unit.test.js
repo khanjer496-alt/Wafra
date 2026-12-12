@@ -264,6 +264,21 @@ const txs = [
   { id: '2', type: 'expense', amountFils: 300000, category: 'groceries', accountId: 'a', title: 'Carrefour', date: '2026-07-05' },
   { id: '3', type: 'expense', amountFils: 100000, category: 'dining', accountId: 'a', title: 'Talabat', date: '2026-07-10' },
 ];
+{
+  const { datesAreNewestFirst, sortTransactionsIfNeeded } = require('./build/transaction-order');
+  const sameDay = { ...txs[2], id: '4', amountFils: 25 };
+  const ordered = Object.freeze([txs[2], sameDay, txs[1]]);
+  ok('empty and single-row ledgers are ordered', datesAreNewestFirst([]) && datesAreNewestFirst([txs[0]]));
+  ok('same-day rows preserve the ordered snapshot', sortTransactionsIfNeeded(ordered) === ordered);
+  const shuffled = Object.freeze([txs[1], txs[2], sameDay]);
+  eq('reordering keeps ties stable without mutating the source', sortTransactionsIfNeeded(shuffled), ordered);
+
+  const older = Array.from({ length: 250 }, (_, id) => ({ ...txs[1], id: 'old-' + id, date: '2026-06-01' }));
+  const latePayment = [txs[2], ...older, txs[1]];
+  ok('the last row can invalidate a sorted prefix', !datesAreNewestFirst(latePayment));
+  eq('month totals include a payment after a long block of older rows',
+    insights.summarizeMonth(latePayment, '2026-07').expenseFils, 400000);
+}
 const sum = insights.summarizeMonth(txs, '2026-07');
 eq('summarize income', sum.incomeFils, 1000000);
 eq('summarize expense', sum.expenseFils, 400000);

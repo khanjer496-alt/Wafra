@@ -2,6 +2,7 @@ import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { AccountPickerSheet, useAccountPicker } from '@/components/account-picker-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { MerchantSpendingLink } from '@/components/merchant-spending-link';
 import { accountDisplayName, isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome, cachedTransferReconciliationForState } from '@/lib/ledger';
@@ -22,7 +23,6 @@ import { Icon } from '@/components/ui/icon';
 import { LabelTable } from '@/components/ui/layout';
 import { Money } from '@/components/ui/money';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
-import { TextField } from '@/components/ui/text-field';
 import { BandLayout, Fonts, Radius, Spacing, type BandId } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -110,8 +110,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingUndo, setConfirmingUndo] = useState(false);
-  const [accountPickerOpen, setAccountPickerOpen] = useState(false);
-  const [accountSearch, setAccountSearch] = useState('');
+  const accountPicker = useAccountPicker();
   /**
    * The merchant-rule question, frozen at the moment Save was pressed.
    *
@@ -711,7 +710,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={selected ? `${t('account')}: ${accountDisplayName(selected)}` : t('account')}
-                  onPress={() => setAccountPickerOpen(true)}
+                  onPress={accountPicker.open}
                   style={({ pressed }) => [
                     styles.accountTrigger,
                     {
@@ -886,50 +885,13 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           )}
         />
       )}
-      <BottomSheet
-        visible={accountPickerOpen}
-        onClose={() => { setAccountPickerOpen(false); setAccountSearch(''); }}
-        title={t('account')}
-        testID="entry-detail-account-picker">
-        <View style={styles.pickerContent}>
-          <TextField
-            label={t('searchLabel')}
-            value={accountSearch}
-            onChangeText={setAccountSearch}
-            placeholder={t('searchAccounts')}
-            autoCorrect={false}
-          />
-          <View style={styles.pickerList}>
-            {state.accounts
-              .filter((a) => {
-                const needle = accountSearch.trim().toLocaleLowerCase();
-                return !needle || accountDisplayName(a).toLocaleLowerCase().includes(needle);
-              })
-              .map((a) => {
-                const active = accountId === a.id;
-                return (
-                  <Pressable
-                    key={a.id}
-                    accessibilityRole="radio"
-                    accessibilityLabel={accountDisplayName(a)}
-                    accessibilityState={{ checked: active }}
-                    onPress={() => { setAccountId(a.id); setAccountPickerOpen(false); setAccountSearch(''); }}
-                    style={({ pressed }) => [
-                      styles.pickerRow,
-                      {
-                        borderColor: theme.cardBorder,
-                        backgroundColor: active ? `${a.color}22` : pressed ? theme.backgroundSelected : 'transparent',
-                      },
-                    ]}>
-                    <View style={[styles.accountDot, { backgroundColor: a.color }]} />
-                    <ThemedText type="small" style={styles.pickerRowName} numberOfLines={2}>{accountDisplayName(a)}</ThemedText>
-                    {active && <Icon name="check" size={18} color={theme.primary} strokeWidth={2.4} />}
-                  </Pressable>
-                );
-              })}
-          </View>
-        </View>
-      </BottomSheet>
+      <AccountPickerSheet
+        picker={accountPicker}
+        accounts={state.accounts}
+        selectedId={accountId}
+        onSelect={setAccountId}
+        testID="entry-detail-account-picker"
+      />
     </BottomSheet>
   );
 }
@@ -975,10 +937,6 @@ const styles = StyleSheet.create({
   mono: {
     fontVariant: ['tabular-nums'],
   },
-  chipRow: {
-    gap: Spacing.two,
-    paddingEnd: Spacing.three,
-  },
   transferQuestion: { gap: Spacing.two },
   questionHead: { gap: 2 },
   clearAnswer: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
@@ -1022,16 +980,4 @@ const styles = StyleSheet.create({
   },
   accountTriggerName: { flex: 1, minWidth: 0 },
   accountDot: { width: 10, height: 10, borderRadius: 5 },
-  pickerContent: { gap: Spacing.three - 2, maxHeight: 480 },
-  pickerList: { gap: 0 },
-  pickerRow: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three - 4,
-    paddingHorizontal: Spacing.three - 4,
-    paddingVertical: Spacing.two + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  pickerRowName: { flex: 1, minWidth: 0 },
 });

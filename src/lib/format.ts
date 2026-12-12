@@ -10,7 +10,6 @@ import {
   type LedgerMoneySpec,
   parseLocalizedMajorToMinor,
   roundToNiceMinor,
-  roundToWholeMajorMinor,
   storedLedgerMoneySpec,
   typicalMinorAmount,
   wholeMajorUnits,
@@ -75,14 +74,6 @@ export function formatAmountForInput(fils: number, opts?: { decimals?: boolean }
  */
 export function totalAsShown(values: number[]): number {
   return checkedMinorSum(values);
-}
-
-/**
- * Explicitly round to a whole major currency unit. This legacy utility is not
- * the display policy: formatAmount and totalAsShown preserve minor units.
- */
-export function toWholeDirhamFils(fils: number): number {
-  return roundToWholeMajorMinor(fils, activeMoneySpec());
 }
 
 /**
@@ -373,13 +364,6 @@ export function weekdayShort(index: number): string {
 export function cardTitle(name: string): string {
   return name.replace(/\s*[•·*]+\s*\d{3,4}\s*$/, '').trim() || name;
 }
-
-export function greetingForHour(hour: number): string {
-  if (hour < 12) return t('goodMorning');
-  if (hour < 17) return t('goodAfternoon');
-  return t('goodEvening');
-}
-
 
 /**
  * When a transaction happened, to the minute, or null if unknown.

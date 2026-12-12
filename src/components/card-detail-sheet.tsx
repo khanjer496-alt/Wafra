@@ -7,7 +7,7 @@ import { BandFigure } from '@/components/ui/band/band-figure';
 import { EButton } from '@/components/ui/band/e-button';
 import { StatusBar } from '@/components/ui/band/status-bar';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { ProgressBar } from '@/components/ui/charts';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { Money } from '@/components/ui/money';
 import { AccountTile } from '@/components/ui/tile';
 import { Spacing } from '@/constants/theme';

@@ -1276,7 +1276,7 @@ function bodyOf(source, header) {
     'a 14k-row history must not walk 2019 just to total this month');
 
   ok('month early-exit requires the whole ledger to be newest-first, not a sorted prefix',
-    /function datesAreNewestFirst/.test(insightSource) &&
+    /import \{ datesAreNewestFirst \} from '@\/lib\/transaction-order'/.test(insightSource) &&
       /const newestFirst = datesAreNewestFirst\(transactions\)/.test(insightSource),
     'a newest-first prefix with later in-period rows would undercount money if we stopped at the first inversion');
 

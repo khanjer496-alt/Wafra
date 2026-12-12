@@ -913,42 +913,6 @@ const styles = StyleSheet.create({
   section: {
     gap: Spacing.two,
   },
-  institutionGroup: { gap: Spacing.two },
-  institutionHeader: {
-    minHeight: 46,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-  },
-  institutionBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: Radius.tile,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  institutionName: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sourceCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.sheet, padding: Spacing.three, gap: Spacing.three },
-  sourceIdentity: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  sourceFigure: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two, gap: Spacing.two },
-  sourceCaption: { flexShrink: 1 },
-  sourceMoney: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: Spacing.one },
-  moreSources: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    borderRadius: Radius.control,
-    marginTop: Spacing.one,
-  },
-  chevronExpanded: {
-    transform: [{ rotate: '180deg' }],
-  },
   sectionHeader: {
     minHeight: 48,
     gap: Spacing.two,
@@ -956,60 +920,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  dueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two + 2,
-    paddingVertical: Spacing.three,
-  },
-  dueMarker: {
-    width: 3,
-    alignSelf: 'stretch',
-    borderRadius: 2,
-  },
-  dueInfo: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  dueRight: {
-    flexShrink: 0,
-    maxWidth: '42%',
-    alignItems: 'flex-end',
-    gap: Spacing.one + 2,
-  },
-  compactMoney: { flexDirection: 'row', alignItems: 'baseline', gap: 4, flexShrink: 0 },
-  payBtn: {
-    paddingHorizontal: Spacing.two + 2,
-    paddingVertical: Spacing.one + 3,
-    borderRadius: Radius.full,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   accountRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two + 2,
     paddingVertical: Spacing.two + 3,
   },
-  accountBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: Radius.sm + 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accountBadgeEmoji: {
-    fontSize: 19,
-  },
   accountInfo: {
     flex: 1,
     minWidth: 0,
     gap: 1,
-  },
-  accountRight: {
-    flexShrink: 0,
-    alignItems: 'flex-end',
-    marginStart: Spacing.two,
   },
   inactiveRow: {
     opacity: 0.55,
@@ -1031,13 +951,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderStyle: 'dashed',
   },
-  goalEmptyIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   goalTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1045,50 +958,7 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   goalTopStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: Spacing.one },
-  goalTitle: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, minWidth: 0 },
   goalTitleText: { flexShrink: 1 },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.two + 3,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-  },
-  about: {
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingVertical: Spacing.three,
-  },
-  aboutText: {
-    textAlign: 'center',
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(7, 15, 12, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.four,
-    paddingBottom: Spacing.five,
-    gap: Spacing.three,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    marginTop: -Spacing.two,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   kindRow: {
     flexDirection: 'row',
     gap: Spacing.two,
@@ -1132,13 +1002,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-  },
-  emojiText: {
-    fontSize: 20,
-  },
-  saveBtn: {
-    borderRadius: Radius.md,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
   },
 });

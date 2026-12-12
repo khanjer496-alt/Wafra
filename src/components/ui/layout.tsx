@@ -4,7 +4,6 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
-import { SectionHeader as CanonicalSectionHeader } from '@/components/ui/section-header';
 import { SpringPressable } from '@/components/ui/spring-pressable';
 import { Motion, Radius, Spacing } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -62,27 +61,6 @@ export function Section({
       {children}
     </Animated.View>
   );
-}
-
-/** @deprecated Import SectionHeader from ui/section-header. */
-export function SectionHeader({
-  title,
-  action,
-  onAction,
-  trailing,
-}: {
-  title: string;
-  action?: string;
-  onAction?: () => void;
-  trailing?: React.ReactNode;
-}) {
-  if (action && onAction) {
-    return <CanonicalSectionHeader title={title} action={{ label: action, onPress: onAction }} />;
-  }
-  if (trailing !== undefined) {
-    return <CanonicalSectionHeader title={title} trailing={trailing} />;
-  }
-  return <CanonicalSectionHeader title={title} />;
 }
 
 /**

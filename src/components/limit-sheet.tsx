@@ -12,7 +12,7 @@ import { GlyphTile } from '@/components/ui/band/glyph-tile';
 import { LimitStatusBar, limitStatusColor } from '@/components/ui/band/status-bar';
 import { ghostTone } from '@/components/ui/coins/coin-disc';
 import { CoinStack } from '@/components/ui/coins/coin-stack';
-import { SectionHeader } from '@/components/ui/period-pill';
+import { SectionHeader } from '@/components/ui/section-header';
 import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';

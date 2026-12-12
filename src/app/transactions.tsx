@@ -969,7 +969,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one + 1,
     borderRadius: Radius.full,
   },
-  compactTransferNote: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, flexWrap: 'wrap' },
   sectionHeaderLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   sectionTitle: { fontSize: 16, lineHeight: 22 },
   sectionHeader: {

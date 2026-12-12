@@ -138,6 +138,40 @@ test('category, date and account share one chip row; date opens a choice sheet',
   assert.equal(added.date, yesterday.toISOString().slice(0, 10));
 });
 
+for (const language of ['en', 'ar']) {
+  test(language + ' account picker filters by name and card digits and clears search on close', () => {
+    const h = harness({ language });
+    const name = language === 'ar' ? 'بطاقة' : 'Bank card';
+    h.state.accounts.push({ id: 'card', name, last4: '4321', kind: 'card', openingFils: 0, color: '#166CA2' });
+    const open = () => byId(h.render(), 'account-picker-trigger').props.onPress();
+    const sheet = () => byId(h.render(), 'account-picker-sheet');
+    const search = () => byType(sheet(), 'TextInput');
+    const options = () => walk(sheet()).filter(node => node.props?.accessibilityRole === 'radio');
+
+    open();
+    assert.equal(options().length, 2);
+    search().props.onChangeText('  ' + name.toUpperCase() + '  ');
+    assert.equal(options().length, 1);
+    assert.equal(options()[0].props.accessibilityLabel, name + ' ·4321');
+    sheet().props.onClose();
+    open();
+    assert.equal(search().props.value, '');
+    assert.equal(options()[0].props.accessibilityState.checked, true);
+    search().props.onChangeText('4321');
+    assert.equal(options().length, 1);
+    options()[0].props.onPress();
+    assert.equal(sheet(), undefined);
+    open();
+    assert.equal(search().props.value, '');
+    assert.equal(options()[1].props.accessibilityState.checked, true);
+    assert.deepEqual(options().map(row => row.props['aria-checked']), [false, true]);
+    sheet().props.onClose();
+    h.press('5');
+    h.save();
+    assert.equal(h.events.find(event => event[0] === 'add')[1].accountId, 'card');
+  });
+}
+
 test('the Add form offers no Transfer type', () => {
   const h = harness();
   const labels = walk(h.render()).filter((node) => node.props?.accessibilityRole === 'tab')

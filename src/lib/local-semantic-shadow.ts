@@ -246,7 +246,7 @@ const hybridPrediction = (embedding: ArrayLike<number>) => {
     return prototype ? dot(embedding, prototype.vector) : -1;
   });
   const canonicalProbabilities = softmax(canonicalScores.map((score) => score / 0.035));
-  const learnedLogits = LOCAL_PUBLIC_PARSER_HEAD.classes.map((family, classIndex) =>
+  const learnedLogits = LOCAL_PUBLIC_PARSER_HEAD.classes.map((_, classIndex) =>
     dot(embedding, LOCAL_PUBLIC_PARSER_HEAD.weights[classIndex]) + LOCAL_PUBLIC_PARSER_HEAD.intercept[classIndex]);
   const learnedClassProbabilities = softmax(learnedLogits);
   const learnedByFamily = new Map<LocalParserFamily, number>();

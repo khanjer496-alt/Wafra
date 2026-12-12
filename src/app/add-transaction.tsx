@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { AccountPickerSheet, useAccountPicker } from '@/components/account-picker-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { BandTextField } from '@/components/add-band-field';
 import { BandScaffold } from '@/components/ui/band-scaffold';
@@ -209,8 +210,7 @@ export default function AddTransactionScreen() {
   const reviewDirectionKnown = reviewDirection === 'credit' || reviewDirection === 'debit';
   const [saving, setSaving] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
-  const [accountPickerOpen, setAccountPickerOpen] = useState(false);
-  const [accountSearch, setAccountSearch] = useState('');
+  const accountPicker = useAccountPicker();
   const amountRef = useRef<TextInput>(null);
   const categoryRef = useRef<View>(null);
   const accountRef = useRef<View>(null);
@@ -430,7 +430,7 @@ export default function AddTransactionScreen() {
               ? chip ? copy.accountChipSpoken(accountDisplayName(selected)) : `${tUi('account')}: ${accountDisplayName(selected)}`
               : tUi('reviewAlertChooseAccount')}
             accessibilityHint={tUi('reviewAlertChooseAccount')}
-            onPress={() => setAccountPickerOpen(true)}
+            onPress={accountPicker.open}
             style={({ pressed }) => [
               chip ? styles.chip : styles.accountTrigger,
               {
@@ -1300,50 +1300,15 @@ export default function AddTransactionScreen() {
         />
       </View>
     </BottomSheet>
-    <BottomSheet
-      visible={accountPickerOpen}
-      onClose={() => { setAccountPickerOpen(false); setAccountSearch(''); }}
-      title={tUi('account')}
-      testID="account-picker-sheet">
-      <View accessibilityRole="radiogroup" accessibilityLabel={tUi('account')} style={styles.pickerContent}>
-        <TextField
-          label={tUi('searchLabel')}
-          value={accountSearch}
-          onChangeText={setAccountSearch}
-          placeholder={tUi('searchAccounts')}
-          autoCorrect={false}
-        />
-        <View style={styles.pickerList}>
-          {state.accounts
-            .filter((a) => {
-              const needle = accountSearch.trim().toLocaleLowerCase();
-              return !needle || accountDisplayName(a).toLocaleLowerCase().includes(needle);
-            })
-            .map((a) => {
-              const active = accountId === a.id;
-              return (
-                <Pressable
-                  key={a.id}
-                  accessibilityRole="radio"
-                  accessibilityLabel={accountDisplayName(a)}
-                  accessibilityState={{ checked: active }}
-                  onPress={() => { setAccountId(a.id); setAccountPickerOpen(false); setAccountSearch(''); }}
-                  style={({ pressed }) => [
-                    styles.pickerRow,
-                    {
-                      borderColor: theme.cardBorder,
-                      backgroundColor: active ? `${a.color}22` : pressed ? theme.backgroundSelected : 'transparent',
-                    },
-                  ]}>
-                  <View style={[styles.accountDot, { backgroundColor: a.color }]} />
-                  <ThemedText type="small" style={styles.pickerRowName} numberOfLines={2}>{accountDisplayName(a)}</ThemedText>
-                  {active && <Icon name="check" size={18} color={theme.primary} strokeWidth={2.4} />}
-                </Pressable>
-              );
-            })}
-        </View>
-      </View>
-    </BottomSheet>
+    <AccountPickerSheet
+      picker={accountPicker}
+      accounts={state.accounts}
+      selectedId={accountId}
+      onSelect={setAccountId}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={tUi('account')}
+      testID="account-picker-sheet"
+    />
     </>
   );
 }
@@ -1456,18 +1421,6 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
   },
-  pickerContent: { gap: Spacing.three - 2, maxHeight: 480 },
-  pickerList: { gap: 0 },
-  pickerRow: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three - 4,
-    paddingHorizontal: Spacing.three - 4,
-    paddingVertical: Spacing.two + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  pickerRowName: { flex: 1, minWidth: 0 },
   emptyAccountAction: {
     minHeight: 44,
     alignSelf: 'flex-start',
@@ -1503,10 +1456,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   chipText: { flexShrink: 1 },
-  footer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.two,
-  },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',

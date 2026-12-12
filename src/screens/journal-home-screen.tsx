@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/coins/coin-motion';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
-import { Fonts } from '@/constants/theme';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -1365,20 +1364,12 @@ const styles = StyleSheet.create({
   // not squeezed into breaking mid-word beside the figure.
   paymentAmountStacked: { flexBasis: '100%' },
   section: { paddingTop: 2, paddingBottom: 0 },
-  activityHeading: { flex: 1, minWidth: 0, gap: 4 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 2 },
   sectionTitle: { fontSize: 20, lineHeight: 26 },
   smallAction: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   cardGroup: { overflow: 'hidden' },
-  dateLabel: { flexDirection: 'row', gap: 8, alignItems: 'center', paddingTop: 12, paddingBottom: 0 },
-  dateDot: { height: 4, width: 4, borderRadius: 2 },
-  dateRule: { height: StyleSheet.hairlineWidth, flex: 1 },
-  importNotice: { borderStartWidth: 3, paddingStart: 14, paddingVertical: 10, marginBottom: 4, flexDirection: 'row', gap: 12, alignItems: 'center' },
   paymentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, minHeight: 74, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  paymentDate: { width: 38, height: 38, borderWidth: 0, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  paymentAmount: { flexShrink: 1 },
   paymentMoney: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 4, marginStart: 'auto' },
-  inlineAction: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
   captureFooter: { borderRadius: 22, padding: 16, gap: 8 },
   captureRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12 },
   footerAction: { minHeight: 48, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
@@ -1390,20 +1381,14 @@ const styles = StyleSheet.create({
   readyCard: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 12 },
   pastRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  assistantCard: { minHeight: 76, borderRadius: 22, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  widgetCard: { borderRadius: 24, padding: 20, gap: 12 },
   utilityGlyph: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   utilityCopy: { gap: 4 },
   transferAction: { marginTop: 14 },
   transfersBlock: { gap: 4 },
   utilityTitle: { fontSize: 17, lineHeight: 23 },
-  insightHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  insightTitle: { fontSize: 24, lineHeight: 30, letterSpacing: -0.6 },
   // Home v2: Ask Wafra, the insight and Transfers are plain rows, not cards.
   utilityRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   rowGlyph: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  dayHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingTop: 12 },
-  dayTitle: { fontFamily: Fonts.sansSemi },
   // Over the arriving row's logo tile, at its top end corner.
   arrivalCoin: { position: 'absolute', top: 0, start: 24, pointerEvents: 'none' },
   customizeAction: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },

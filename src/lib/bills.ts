@@ -1,5 +1,6 @@
 import { daysBetweenISO, getMonthStartDay, monthEndISO, monthKey, monthStartISO, toISODate } from '@/lib/format';
 import { isSpending } from '@/lib/ledger';
+import { datesAreNewestFirst } from '@/lib/transaction-order';
 import type { Bill, Transaction } from '@/lib/types';
 
 function isLeapYear(y: number): boolean {
@@ -457,13 +458,6 @@ function candidatePayments(
  * behind us. Unsorted callers still get a full scan — a sorted prefix is not
  * enough, or a later in-month payment after an older row would be missed.
  */
-function datesAreNewestFirst(transactions: readonly Transaction[]): boolean {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) return false;
-  }
-  return true;
-}
-
 function spendingInMonth(
   transactions: Transaction[],
   key: string,

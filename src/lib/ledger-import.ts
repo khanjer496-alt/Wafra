@@ -30,6 +30,7 @@ import {
   reconciliationInternalIds,
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
+import { sortTransactions, sortTransactionsIfNeeded } from '@/lib/transaction-order';
 import { PARSER_BACKFILL_VERSION } from '@/lib/sms-parser';
 import type {
   Account,
@@ -127,17 +128,6 @@ export const materializeImportBatch = (
   };
 };
 
-const sortTransactions = (transactions: Transaction[]): Transaction[] =>
-  [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-
-/** Keep the reconciliation memo valid when finalization has not changed order. */
-const sortTransactionsIfNeeded = (transactions: Transaction[]): Transaction[] => {
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) return sortTransactions(transactions);
-  }
-  return transactions;
-};
-
 /**
  * The persisted ledger is already newest-first. A live capture normally adds
  * one row, so sorting all 10k+ historical rows again is needless foreground
@@ -149,8 +139,8 @@ const mergeSortedTransactions = (
   existing: readonly Transaction[],
 ): Transaction[] => {
   if (incoming.length === 0) return existing as Transaction[];
-  if (existing.length === 0) return sortTransactions([...incoming]);
-  const fresh = sortTransactions([...incoming]);
+  const fresh = sortTransactions(incoming);
+  if (existing.length === 0) return fresh;
   const merged: Transaction[] = [];
   let freshIndex = 0;
   let existingIndex = 0;
