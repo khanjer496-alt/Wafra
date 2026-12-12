@@ -33,7 +33,8 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
     version = tuple(map(int, match.groups()))
     for d in devices:
         if d["name"].startswith("iPhone ") and d["state"] == "Shutdown":
-            phones.append((version == sdk, version <= sdk, "Pro" in d["name"], version, d["name"], d["udid"]))
+            phones.append(("Duo" not in d["name"], version == sdk, version <= sdk,
+                           "Pro" in d["name"], version, d["name"], d["udid"]))
 if not phones:
     sys.exit("No available iOS 27+ iPhone simulator")
 version, name, udid = max(phones)[-3:]
@@ -41,6 +42,22 @@ print(name, version, file=sys.stderr)
 print(udid)
 ' "$sdk")"
 trap 'xcrun simctl shutdown "$udid" || true' EXIT
+
+capture_screen() {
+  # On iPhone Duo the display numbers are assigned at runtime. simctl lists
+  # both "(primary-1)" and "(primary)" when it cannot choose one itself.
+  local message display
+  if message=$(xcrun simctl io "$udid" screenshot "$1" 2>&1); then
+    return 0
+  fi
+  display=$(printf '%s\n' "$message" | sed -En 's/^[[:space:]]*--display=([0-9]+)[[:space:]].*\(primary\).*/\1/p')
+  if ! [[ "$display" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "$message" >&2
+    return 1
+  fi
+  xcrun simctl io "$udid" screenshot --display="$display" "$1"
+}
+
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$app"
 for pass in first relaunch; do
@@ -48,7 +65,7 @@ for pass in first relaunch; do
   pid="${launch##* }"
   [[ "$pid" =~ ^[1-9][0-9]*$ ]]
   sleep 15
-  xcrun simctl io "$udid" screenshot "$out/$pass.png"
+  capture_screen "$out/$pass.png"
   if ! kill -0 "$pid" 2>/dev/null; then
     echo "::error::Wafra exited during $pass launch"
     exit 1
