@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: a0d643674b5dfcf3d757eb46f3445364dc712062baacd671e510f08b5b361826
+// Generated from normal shipping TypeScript. Source SHA-256: 55dd246a31d681f8fbee190071353e06c7d94897d5be516a84b89920e2821cd6
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -11961,6 +11961,7 @@ function isUnqualifiedCardCredit(source, span) {
     return CARD_CREDIT_TARGET.test(clause) && CARD_CREDIT_MOVEMENT.test(clause);
 }
 const LINK = String.raw `(?:https?:\/\/|www\.)([^\s/?#]+)[^\s]*|\b([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,12})\/[^\s]*`;
+const LINK_MARKER = /https?:\/\/|www\.|\.[a-z]{2,12}\//iu;
 const STRONG_ACTION = String.raw `dispute|verify|validate|confirm|cancel|claim|collect|unlock|unblock|reactivate|restore|redeem|reverse|accept`;
 const WEAK_ACTION = String.raw `update|log\s?in|sign\s?in|receive|get`;
 const LINK_ACTION = `${STRONG_ACTION}|${WEAK_ACTION}`;
@@ -12002,6 +12003,8 @@ const DENIAL_CONTEXT = /\bnot\s+you\b|\bwasn['’]t\s+you\b|\bwas\s+not\s+you\b|
 const ANY_LINK = new RegExp(LINK, 'giu');
 const FOOTER_SERVICE = /\breport\s+dispute\b|\b(?:cancel|stop|unsubscribe\s+from)\s+(?:these\s+|all\s+|text\s+|sms\s+|account\s+)?alerts?\b/giu;
 const hasLinkCallToAction = (source) => {
+    if (!LINK_MARKER.test(source))
+        return false;
     const text = source.replace(FOOTER_SERVICE, (phrase) => ' '.repeat(phrase.length));
     const brand = headerBrand(source);
     for (const match of text.matchAll(ACTION_THEN_LINK)) {
@@ -12873,8 +12876,10 @@ function sentenceSettlement(s, after) {
         verdicts[0];
 }
 function settlementSentences(original) {
-    const body = foldOrthography(original).replace(/[^.!?;\n]+\n/g, text => creditAmounts(text).length === 0 && ((0, credit_settlement_guards_1.hasCreditCondition)(text) || /\b(?:if|unless|until|whether)\b|(?<![ء-ي])(?:ان|اذا|بشرط|شريطه|في\s+حال)(?![ء-ي])/i.test(text))
-        ? text.replace(/\n/g, ' ') : text);
+    let body = foldOrthography(original);
+    if (body.includes('\n'))
+        body = body.replace(/[^.!?;\n]+\n/g, text => creditAmounts(text).length === 0 && ((0, credit_settlement_guards_1.hasCreditCondition)(text) || /\b(?:if|unless|until|whether)\b|(?<![ء-ي])(?:ان|اذا|بشرط|شريطه|في\s+حال)(?![ء-ي])/i.test(text))
+            ? text.replace(/\n/g, ' ') : text);
     const spans = [];
     let start = 0;
     for (const end of [...[...body.matchAll(REFUND_SENTENCE_BREAK_RE)].map((match) => match.index + match[0].length), body.length]) {
@@ -16421,14 +16426,15 @@ function hasUnsettledPrincipal(message, parsed, expensePredicateOnly = false) {
     return context ? hasUnsettledPrincipalInContext(context, parsed) : false;
 }
 function completedDebitBesideCredit(message, options) {
-    let wholeChecked = false;
-    let whole = null;
+    return proveDebitBesideCredit(message, options);
+}
+function proveDebitBesideCredit(message, options, whole) {
     const prove = (clause, wholeRequired) => {
-        if (!wholeChecked) {
+        if (whole === undefined)
             whole = parseSmsCore(message, undefined, options);
-            wholeChecked = true;
-        }
         if (whole && whole.kind !== 'transaction')
+            return false;
+        if (wholeRequired && whole && whole.type !== 'expense' && !options?.fxLookup)
             return false;
         const parsed = parseSmsCore(clause, undefined, options);
         if (parsed?.kind !== 'transaction' || parsed.type !== 'expense')
@@ -16460,7 +16466,11 @@ const CREDITED_SENTENCE_RE = /\b(?:credited|refunded|returned|reverted|deposited
 const STATED_MONEY_RE = /(?:\b[a-z]{3}|[$€£])\s?\d|\d[\d,]*\.\d{2}\b|\d\s*(?:درهم|دراهم|ريال)/iu;
 const USED_CARD_RE = /\b(?:was|has\s+been)\s+used\b|\bused\s+(?:at|for)\b/iu;
 function ownMovementStatus(message) {
-    const text = message.slice(0, 4000).replace(/[^\n.!?؟]*[?؟]/gu, ' ').replace(/\s*\n+\s*/g, '. ');
+    let text = message.slice(0, 4000);
+    if (/[?؟]/u.test(text))
+        text = text.replace(/[^\n.!?؟]*[?؟]/gu, ' ');
+    if (text.includes('\n'))
+        text = text.replace(/\s*\n+\s*/g, '. ');
     const sentences = (0, credit_settlement_guards_1.normalizeCreditText)(text).split('||').map((part) => part.replace(/^[\s|]+/u, '').trim()).filter(Boolean);
     const isStatus = (sentence) => {
         const bare = sentence.replace(STATUS_DATE_OR_REFERENCE_RE, ' ').replace(/[\s|()]+$/u, '').trim();
@@ -16508,11 +16518,13 @@ function parseSms(message, overrides, options) {
     if ((0, credit_settlement_guards_1.mentionsCredit)(message) && (0, credit_settlement_guards_1.hasConditionalDebitLead)(message))
         return null;
     const parsed = parseSmsCore(message, overrides, options);
-    if (isVetoedByOwnMovementStatus(message, parsed))
+    const status = ownMovementStatus(message);
+    if (parsed?.kind === 'transaction' && status[parsed.type])
         return null;
     if (parsed?.kind === 'transaction' && parsed.type === 'expense')
         return parsed;
-    const pair = (0, exports.hasOwnMovementStatusSentence)(message) ? null : completedDebitBesideCredit(message, options);
+    const whole = overrides === undefined && options?.fxLookup === undefined ? parsed : undefined;
+    const pair = status.expense ? null : proveDebitBesideCredit(message, options, whole);
     const reason = pair ? nonPostingReason(message) : null;
     if (pair && (reason === null || reason === 'pending-processing' || reason === 'declined') && !hasActionableRefundRequest(message) &&
         !(0, principal_posting_guards_1.hasClickLinkPrompt)(message) && !(0, principal_posting_guards_1.hasExplicitPersonalMoneyClaim)(message) && !(0, bnpl_providers_1.isBnplProviderSource)(options?.sender)) {

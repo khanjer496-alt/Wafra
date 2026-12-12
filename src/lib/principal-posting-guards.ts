@@ -1227,6 +1227,8 @@ export function isUnqualifiedCardCredit(source: string, span: PrincipalSpan | un
  * merchant name is not a link). Group 1 is the host.
  */
 const LINK = String.raw`(?:https?:\/\/|www\.)([^\s/?#]+)[^\s]*|\b([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,12})\/[^\s]*`;
+// Every LINK contains a scheme, a www prefix, or a bare domain followed by a slash.
+const LINK_MARKER = /https?:\/\/|www\.|\.[a-z]{2,12}\//iu;
 /**
  * What a smishing text asks the reader to do at its link. The weak verbs
  * (update, log in, sign in, receive, get) are ordinary bank-footer verbs ("Log
@@ -1307,6 +1309,7 @@ const FOOTER_SERVICE = /\breport\s+dispute\b|\b(?:cancel|stop|unsubscribe\s+from
  * alerts" and "Not you? Visit chase.com/fraud" are not.
  */
 export const hasLinkCallToAction = (source: string): boolean => {
+  if (!LINK_MARKER.test(source)) return false;
   const text = source.replace(FOOTER_SERVICE, (phrase) => ' '.repeat(phrase.length));
   const brand = headerBrand(source);
   for (const match of text.matchAll(ACTION_THEN_LINK)) {

@@ -153,7 +153,9 @@ export function spentInMonthForCategory(
   internal?: Set<string>,
 ): number {
   let total = 0;
-  for (const t of transactions) {
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const t = transactions[i];
     // amountInCategory does the category match itself, and counts each part of
     // a split row separately — so the row's headline category is not consulted.
     if (inPeriod(t.date, period) && isSpending(t, live, internal)) {

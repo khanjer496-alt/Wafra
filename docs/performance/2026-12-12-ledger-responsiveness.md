@@ -15,7 +15,9 @@ use synthetic data and Node 22.23.4 on a Mac. Phone frame times remain unverifie
   reporting predicate within it. Unsorted history and dates that can
   break month ordering retain a full scan.
 - For at least 1,000 transactions and a current transfer receipt, opening
-  Transactions uses the cached graph if available. Otherwise the screen
+  Transactions skips reconciliation when the receipt is empty and no row
+  could require transfer handling, including balance-only suggestions.
+  Other ledgers use the cached graph if available. Otherwise the screen
   paints first and requests the existing sliced reconciliation. It shows
   progress until row membership and totals are ready. A visible request
   can resume a waiting background build and still yields between slices.
@@ -134,7 +136,7 @@ output equality for the synthetic purchase. Other builds were running.
 | Apply that alert | 156.88 → 98.84 ms | 145.20 → 173.00 ms |
 | Reopen Cash out for September | 16.61 → 0.20 ms | 10.43 → 0.17 ms |
 
-Application time remains inconsistent. A captured instrument can change
+Application time varied in that round. A captured instrument can change
 transfer ownership, so the full reconciliation still runs. All ten large
 ledger budget tests passed. In three further stress runs the unchanged
 timing gates passed 26, 29 and 28 of 29 checks. The misses involved the
@@ -144,6 +146,44 @@ On the 15,000-row web fixture, tapping See all until a transaction was
 visible and passed a pointer hit test took 762, 406, 342, 204 and 219 ms.
 This includes browser automation and two paint frames. The first visit
 still deserves profiling on a release phone.
+
+## Follow-up against `16914fd8`
+
+The capture comparison again used a single synthetic ADCB credit card
+purchase on a normalized ledger. A new instrument still triggers full
+matching. The matching pass stops collecting account evidence once it has
+the two distinct observations it needs, checks clocks before parsing dates
+and avoids pairing passes with no eligible rows. Duplicate checking reuses
+source keys and allocates lists only for repeated identities.
+
+Each cell shows the median of 11 alternating comparisons after three
+warmups, with new transaction and receipt arrays each time. Full resulting
+states matched in every pair.
+
+| Rows | First run, prior → revised | Second run, prior → revised |
+| ---: | ---: | ---: |
+| 14,607 | 42.74 → 28.07 ms | 37.23 → 25.38 ms |
+| 29,216 | 89.07 → 55.89 ms | 85.14 → 56.86 ms |
+
+The stress test had supplied a month key called `all`. It now requests
+`{ mode: 'all' }`, checks totals against every eligible posting and gives
+the cold transfer rebuild fresh arrays. All timing limits stayed in place.
+With six competing CPU processes on an eight-core Mac, the revised source
+passed 30/30 in three consecutive runs. The prior source on the same
+corrected test passed 29, 30 and 30. Median times for parsing 128 and
+1,000 alerts fell from 121 to 100 ms and from 1,047 to 693 ms respectively.
+The parser reuses a result only inside the current call, with no override
+or FX callback. Differential checks across 1,507 inputs found no change.
+
+On fresh 15,000-row web sessions, the median first tap on See all to a
+visible row that passed a pointer hit test fell from 640 to 502 ms for
+ordinary activity and from 981 to 545 ms with one own-account transfer.
+These were three visits per build and scenario, alternating builds. The
+times include browser automation, navigation and two paint frames. The
+host was busy and individual samples varied, especially for transfers
+(637–1,171 ms before, 536–639 ms after). The render regression separately
+checks that a transfer-free ledger shows correct rows and totals on its
+first render and never schedules a graph.
 
 ## Final release review
 

@@ -2098,15 +2098,18 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
   // pair: scanning a fingerprint's list for one bucket yields precisely the
   // rows, in precisely the order, the composite keys did, without building and
   // hashing a string per probe.
-  const bySmsKey = new Map<string, number[]>();
+  // Source identities usually occur only once. Keep the first index inline,
+  // promoting to an insertion-ordered list only when another row shares it.
+  type IdentityIndex = Map<string, number | number[]>;
+  const bySmsKey: IdentityIndex = new Map();
   /** crossChannelKey -> [crossBucket, laggedBucket, index, ...]. */
   const byCross = new Map<string, number[]>();
   /** dedupeKey -> [titleBucket, index, ...]. */
   const byTitle = new Map<string, number[]>();
   /** amount|account -> [cardPaymentBucket, index, ...]. */
   const byCardPayment = new Map<string, number[]>();
-  /** captureEventIdentity core -> [index, ...], for rows whose alert stated its clock to the second. */
-  const byEventIdentity = new Map<string, number[]>();
+  /** captureEventIdentity core for rows whose alert stated its clock to the second. */
+  const byEventIdentity: IdentityIndex = new Map();
   const eventIdentityCore = (t: Transaction): string | undefined =>
     typeof t.captureEventIdentity === 'string' && CAPTURE_EVENT_IDENTITY.test(t.captureEventIdentity)
       ? t.captureEventIdentity.slice(0, 20) : undefined;
@@ -2117,10 +2120,11 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
   const timeOf = (t: Transaction): number | null =>
     Number.isFinite(t.ts) ? t.ts! : keyTime(t.smsKey);
 
-  const pushIndex = (map: Map<string, number[]>, key: string, index: number) => {
+  const pushIndex = (map: IdentityIndex, key: string, index: number) => {
     const rows = map.get(key);
-    if (rows) rows.push(index);
-    else map.set(key, [index]);
+    if (rows === undefined) map.set(key, index);
+    else if (typeof rows === 'number') map.set(key, [rows, index]);
+    else rows.push(index);
   };
   const pushPair = (map: Map<string, number[]>, key: string, slot: number, index: number) => {
     const rows = map.get(key);
@@ -2133,13 +2137,16 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     else map.set(key, [slot, lagged, index]);
   };
   const bucket = (ts: number, width: number) => Math.floor(ts / width);
-  /** `keys` are this row's own fingerprints when the caller already built them. */
+  // Unchanged rows can reuse the source key even for unique amounts. A merged
+  // row must recompute all its keys, since the preferred capture can change.
+  type TimeKeys = { cross: string; title: string };
   const noteAt = (
     row: Transaction,
     index: number,
-    keys?: { source: string | undefined; cross: string; title: string },
+    sourceKey?: string,
+    keys?: TimeKeys,
   ) => {
-    if (row.smsKey) pushIndex(bySmsKey, keys?.source ?? canonicalCaptureSourceKey(row.smsKey, row.ts), index);
+    if (row.smsKey) pushIndex(bySmsKey, sourceKey ?? canonicalCaptureSourceKey(row.smsKey, row.ts), index);
     if (row.source === 'sms') {
       const core = eventIdentityCore(row);
       if (core !== undefined) pushIndex(byEventIdentity, core, index);
@@ -2163,6 +2170,10 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     if (seenCandidates.has(index)) return;
     seenCandidates.add(index);
     candidates.push(index);
+  };
+  const addIdentity = (rows: number | number[] | undefined) => {
+    if (typeof rows === 'number') addCandidate(rows);
+    else if (rows) for (const index of rows) addCandidate(index);
   };
   const addLagged = (index: number) => {
     if (seenLagged.has(index)) return;
@@ -2195,22 +2206,21 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       continue;
     }
     const rowTime = timeOf(row);
-    candidates.length = 0;
-    seenCandidates.clear();
-    laggedCandidates.length = 0;
-    seenLagged.clear();
+    if (candidates.length > 0) {
+      candidates.length = 0;
+      seenCandidates.clear();
+    }
+    if (laggedCandidates.length > 0) {
+      laggedCandidates.length = 0;
+      seenLagged.clear();
+    }
     const rowSourceKey = row.smsKey ? canonicalCaptureSourceKey(row.smsKey, row.ts) : undefined;
-    if (rowSourceKey !== undefined) {
-      for (const index of bySmsKey.get(rowSourceKey) ?? []) addCandidate(index);
-    }
+    if (rowSourceKey !== undefined) addIdentity(bySmsKey.get(rowSourceKey));
     const rowEventCore = eventIdentityCore(row);
-    if (rowEventCore !== undefined) {
-      for (const index of byEventIdentity.get(rowEventCore) ?? []) addCandidate(index);
-    }
-    let rowKeys: { source: string | undefined; cross: string; title: string } | undefined;
+    if (rowEventCore !== undefined) addIdentity(byEventIdentity.get(rowEventCore));
+    let rowKeys: TimeKeys | undefined;
     if (rowTime !== null && repeatedAmount.get(row.amountFils)) {
       rowKeys = {
-        source: rowSourceKey,
         cross: crossChannelKey(row.date, row.amountFils, row.type),
         title: dedupeKey(row.date, row.amountFils, row.title),
       };
@@ -2244,7 +2254,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
         }
       }
     }
-    const primaryAt = candidates.find((index) => {
+    const primaryAt = candidates.length === 0 ? undefined : candidates.find((index) => {
       const prior = kept[index];
       if (prior.source !== 'sms') return false;
       // Import already matched statement uploads one-to-one; a shared midday
@@ -2353,7 +2363,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     // window, nearest first and one-to-one. Neither row may be edited, so no
     // user decision is ever folded by this rule.
     let laggedAt: number | undefined;
-    if (primaryAt === undefined && rowTime !== null && !row.userEdited && !row.transferDecision &&
+    if (laggedCandidates.length > 0 && primaryAt === undefined && rowTime !== null && !row.userEdited && !row.transferDecision &&
       !isApplePayWalletRow(row) && row.walletBound !== true) {
       for (const index of laggedCandidates) {
         const prior = kept[index];
@@ -2376,7 +2386,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     const duplicateAt = primaryAt ?? laggedAt;
     if (duplicateAt === undefined) {
       kept.push(row);
-      noteAt(row, kept.length - 1, rowKeys);
+      noteAt(row, kept.length - 1, rowSourceKey, rowKeys);
       continue;
     }
 

@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const load = require('../../universal-test/load-ts.cjs').createLoader();
 const analytics = load('@/lib/analytics');
+const { spentInMonthForCategory } = load('@/lib/insights');
 const { spendingDailyView } = load('@/lib/spending-daily');
 const { setMonthStartDay } = load('@/lib/format');
 const { periodScanWindow } = load('@/lib/period');
@@ -19,6 +20,7 @@ function compare(rows, period) {
     spend: analytics.comparableSpend(rows, period, live, internal, today),
     weekdays: analytics.dayOfWeekSpend(rows, period, live, internal),
     comparison: analytics.periodComparison(rows, period, live, internal, today),
+    budget: spentInMonthForCategory(rows, period, 'dining', live, internal),
   };
 }
 
@@ -68,6 +70,7 @@ test('Compare and calendar skip unrelated years after order verification', () =>
   periodScanWindow(rows, '2026-09');
   dateReads = 0;
   const result = compare(rows, '2026-09');
+  assert.equal(result.budget, 60000);
   assert.equal(result.spend.currentFils, 60000);
   assert.equal(result.spend.previousFils, 60000);
   assert.equal(analytics.spendingThroughDay(rows, ['2026-08', '2026-09'], 15).get('2026-09'), 60000);

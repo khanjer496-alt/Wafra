@@ -59,7 +59,7 @@ import { transactionsWords } from '@/lib/transactions-copy';
 import { getTransferActivity, transferPartnerIds } from '@/lib/transfer-activity';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { keepEqualSeparation, type TransferSeparation } from '@/lib/transfer-separation';
-import { isTransferCandidate, transferDeclined, transferOwnership, TRANSFER_NORMALIZATION_VERSION, withTransferRowCache } from '@/lib/transfer-reconciliation';
+import { cachedTransferGraph, isTransferCandidate, mayHaveTransferActivity, transferDeclined, transferOwnership, TRANSFER_NORMALIZATION_VERSION, withTransferRowCache } from '@/lib/transfer-reconciliation';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { historyStatusOnly } from '@/lib/store-selection';
 import type { Account, CategoryId, Transaction } from '@/lib/types';
@@ -168,7 +168,7 @@ let separateTransferCache: {
 function computeSeparateTransferIds(state: TransferSeparationState): TransferSeparation | null {
   if (state.transactions.length >= 1000 && Array.isArray(state.transferInternalIds) &&
     state.transferNormalizationVersion === TRANSFER_NORMALIZATION_VERSION) {
-    const cached = cachedTransferReconciliationForState(state);
+    const cached = cachedTransferReconciliationForState(state) ?? cachedTransferGraph(state.transactions, state.accounts);
     return cached ? separationFor(state, cached) : null;
   }
   return separationFor(state, transferReconciliationForState(state));
@@ -201,12 +201,22 @@ function separationFor(
 
 function useSeparateTransferIds(state: TransferSeparationState) {
   const { transactions, accounts, transferInternalIds, transferNormalizationVersion, historyImport } = state;
-  const [separation, setSeparation] = useState(() => computeSeparateTransferIds(state));
+  const noTransfers = useMemo(() => transactions.length >= 1000 && Array.isArray(transferInternalIds) &&
+    transferInternalIds.length === 0 && transferNormalizationVersion === TRANSFER_NORMALIZATION_VERSION &&
+    !mayHaveTransferActivity(transactions), [transactions, transferInternalIds, transferNormalizationVersion]);
+  const [separation, setSeparation] = useState(() => noTransfers ? NO_SEPARATION : computeSeparateTransferIds(state));
   const [failed, setFailed] = useState(false);
   const waitingForFirst = useRef(separation === null);
   const importing = historyImport?.status === 'running';
   const scheduled = useRef(false);
   useEffect(() => {
+    if (noTransfers) {
+      waitingForFirst.current = false;
+      scheduled.current = true;
+      setSeparation(NO_SEPARATION);
+      setFailed(false);
+      return;
+    }
     // A running history import replaces its page within moments; the page
     // that ends the run (complete, paused or failed) triggers the recompute.
     const visible = waitingForFirst.current;
@@ -234,8 +244,8 @@ function useSeparateTransferIds(state: TransferSeparationState) {
       : runAfterFirstFrames(recompute, visible ? { idle: false, delayMs: 0 } : undefined);
     scheduled.current = true;
     return () => { cancelled = true; task.cancel(); graph?.cancel(); };
-  }, [transactions, accounts, transferInternalIds, transferNormalizationVersion, historyImport, importing, failed]);
-  return { separation, failed, retry: () => setFailed(false) };
+  }, [transactions, accounts, transferInternalIds, transferNormalizationVersion, historyImport, importing, failed, noTransfers]);
+  return { separation: noTransfers ? NO_SEPARATION : separation, noTransfers, failed, retry: () => setFailed(false) };
 }
 
 export default function TransactionsScreen() {
@@ -412,7 +422,7 @@ export default function TransactionsScreen() {
   useEffect(() => {
     resultsRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
   }, [appliedQuery, autoAddedActive]);
-  const { separation, failed, retry } = useSeparateTransferIds(state);
+  const { separation, noTransfers, failed, retry } = useSeparateTransferIds(state);
   // Search also matches the account a row belongs to.
   const accountNames = useMemo(() => transactionSearchAccounts(state.accounts), [state.accounts]);
   const ready = separation !== null;
@@ -954,7 +964,7 @@ export default function TransactionsScreen() {
   // The open entry's transfer assessment, from the reconciliation the screen
   // already shares (cached per stored receipt; null while a history import
   // holds a provisional one). Only looked up while the sheet is open.
-  const sheetAssessment = editing ? transferReconciliationForState(state)?.byId.get(editing.id) : undefined;
+  const sheetAssessment = editing && !noTransfers ? transferReconciliationForState(state)?.byId.get(editing.id) : undefined;
 
   return (
     <>

@@ -770,3 +770,31 @@ test('a cold large list waits for exact transfer membership, cancels stale work 
   assert.equal(dates, 1);
   assert.equal(tasks.length, 0);
 });
+
+test('15k ordinary purchases show usable rows on the first render without starting a transfer build', () => {
+  let state;
+  const { render, scheduled } = transactionProbe(h => {
+    state = h.state;
+    Object.assign(h.state, {
+      transactions: Array.from({ length: 15000 }, (_, i) => ({
+        ...h.state.transactions[1], id: 'p-' + i, title: 'Cafe', type: 'expense', source: i % 2 ? 'sms' : 'manual',
+        date: i < 20 ? '2026-09-02' : '2026-08-01', amountFils: 1234,
+      })),
+      transferInternalIds: [], transferNormalizationVersion: h.deps['@/lib/transfer-reconciliation'].TRANSFER_NORMALIZATION_VERSION,
+    });
+    Object.assign(h.deps['@/lib/ledger'], {
+      transferReconciliationForState: () => assert.fail('no synchronous graph for ordinary activity'),
+      transferReconciliationForStateInSlices: () => assert.fail('no deferred graph either'),
+    });
+  });
+  const first = render();
+  const list = first.find(n => n.type === 'SectionList');
+  assert.ok(list, 'the list replaces the pending screen on the initial render');
+  assert.equal(list.props.sections[0].data.length, 20);
+  assert.equal(list.props.sections[0].totalFils, -24680);
+  assert.deepEqual(scheduled, []);
+  state.transactions = [{ ...state.transactions[0], id: 'first-transfer', isTransfer: true,
+    title: 'Outgoing transfer' }, ...state.transactions];
+  render();
+  assert.deepEqual(scheduled, ['soon'], 'the first new transfer after opening does not wait for navigation again');
+});

@@ -29,6 +29,29 @@ function stored(count = 15000, candidates = 3000) {
 }
 const settled = (state) => new Promise((resolve) => ledger.transferReconciliationForStateInSlices(state, resolve));
 
+test('a normalized graph can only be reused with both of its original arrays', () => {
+  const state = stored(1200, 150);
+  const { transactions, accounts } = state;
+  assert.equal(tr.cachedTransferGraph(transactions, accounts), undefined);
+  const graph = tr.reconcileTransfers(transactions, accounts);
+  assert.equal(tr.cachedTransferGraph(transactions, accounts), graph);
+  assert.equal(tr.cachedTransferGraph(transactions.slice(), accounts), undefined);
+  assert.equal(tr.cachedTransferGraph(transactions, accounts.slice()), undefined);
+  assert.equal(ledger.cachedTransferReconciliationForState(state), null, 'no receipt is fabricated');
+});
+
+test('ordinary activity shortcut keeps external transfers, user choices and balance-only suggestions', () => {
+  const row = { source: 'sms', type: 'expense', title: 'Cafe', amountFils: 2500, accountId: 'a' };
+  const ordinary = [row];
+  assert.equal(tr.mayHaveTransferActivity(ordinary), false);
+  for (const extra of [
+    { title: 'Outgoing transfer' }, { source: 'manual', isTransfer: true },
+    { transferDecision: { ownership: 'external' } },
+    { title: 'Account debit', statedBalanceFils: 0 },
+    { title: 'Account credit', type: 'income', raw: 'Avl Bal: AED 25.00' },
+  ]) assert.equal(tr.mayHaveTransferActivity([...ordinary, { ...row, ...extra }]), true);
+});
+
 /** Exercise actual source with only the elapsed clock and foreground yield controlled. */
 function controlledSlices(clockTickMs) {
   let clockReads = 0;
