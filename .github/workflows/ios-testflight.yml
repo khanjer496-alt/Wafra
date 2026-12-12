@@ -848,7 +848,7 @@ jobs:
   local-build:
     needs: validate-request
     if: inputs.build_host == 'github-macos' && inputs.submit_build_id == ''
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -893,15 +893,35 @@ jobs:
           node-version: 22.22.3
           cache: npm
 
-      - name: Select stable Xcode 26.2 or newer
+      # Use the image's stable default. Sorting installed app names can pick
+      # a prerelease or a symlink to an older toolchain.
+      - name: Require stable Xcode 27 and iPhoneOS SDK 27 or newer
+        id: toolchain
         run: |
-          BEST=$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -1)
-          test -n "$BEST"
-          sudo xcode-select -s "$BEST/Contents/Developer"
-          xcodebuild -version > "$RUNNER_TEMP/xcode-version.txt"
-          cat "$RUNNER_TEMP/xcode-version.txt"
-          VER=$(sed -n '1s/^Xcode //p' "$RUNNER_TEMP/xcode-version.txt")
-          node -e 'const [major,minor]=process.argv[1].split(".").map(Number); if (!(major>26 || (major===26 && minor>=2))) process.exit(1)' "$VER"
+          DEVELOPER_DIR=$(xcode-select -p)
+          export DEVELOPER_DIR
+          XCODE_INFO=$(xcodebuild -version)
+          IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          export XCODE_INFO IOS_SDK
+          python3 <<'PY'
+          import os, pathlib, re
+          developer = os.environ['DEVELOPER_DIR']
+          path = pathlib.Path(developer)
+          version = re.fullmatch(r'Xcode ([0-9]+(?:\.[0-9]+){0,2})\nBuild version ([0-9]+[A-Z][0-9]+[a-z]?)', os.environ['XCODE_INFO'])
+          sdk = os.environ['IOS_SDK']
+          if not path.is_absolute() or re.search(r'beta|preview|release[ _-]?candidate|[ _-]rc\d*\.|[\r\n]', developer + str(path.resolve()), re.I):
+              raise SystemExit('The runner must select a stable Xcode installation')
+          # Xcode 27's preview reported a plain version but a beta build
+          # (27A5218g). A letter suffix alone also occurs on stable 27A266a.
+          if not version or int(version[1].split('.')[0]) < 27 or re.fullmatch(r'[0-9]+[A-Z]5[0-9]{3}[a-z]', version[2]):
+              raise SystemExit('A stable Xcode 27 or newer is required for submission')
+          if not re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?', sdk) or int(sdk.split('.')[0]) < 27:
+              raise SystemExit('The selected iPhoneOS SDK must be 27 or newer')
+          print(f'Xcode {version[1]} ({version[2]}), iPhoneOS SDK {sdk}')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              print(f'DEVELOPER_DIR={developer}', file=env)
+              print(f'WAFRA_XCODE_BUILD={version[2]}', file=env)
+          PY
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -1001,6 +1021,20 @@ jobs:
             node scripts/check-ios-paging-metadata.mjs "$APP/Metadata.appintents/extract.actionsdata"
           fi
           export APP
+          # Check the archive independently of the runner selection. A local
+          # build tool can override the SDK or select a different Xcode.
+          python3 <<'PY'
+          import os, pathlib, plistlib, re
+          app = pathlib.Path(os.environ['APP'])
+          for product in [app, *sorted((app/'PlugIns').glob('*.appex'))]:
+              info = plistlib.loads((product/'Info.plist').read_bytes())
+              sdk = re.fullmatch(r'iphoneos([0-9]+)\.[0-9]+(?:\.[0-9]+)?', info.get('DTSDKName', ''))
+              xcode = info.get('DTXcode', '')
+              if not sdk or int(sdk[1]) < 27:
+                  raise SystemExit(f'{product.name} was not built with iPhoneOS SDK 27 or newer')
+              if not re.fullmatch(r'[0-9]{4}', xcode) or int(xcode) < 2700 or info.get('DTXcodeBuild') != os.environ['WAFRA_XCODE_BUILD']:
+                  raise SystemExit(f'{product.name} was not built with the verified Xcode 27+ toolchain')
+          PY
           python3 <<'PY'
           import hashlib,json,os,pathlib,plistlib,shutil
           temp=pathlib.Path(os.environ['RUNNER_TEMP']); app=pathlib.Path(os.environ['APP'])
@@ -1023,6 +1057,7 @@ jobs:
           shutil.copyfile(source,target)
           report={'sourceCommit':os.environ['SOURCE_COMMIT'],'buildHost':'github-macos','profile':os.environ.get('BUILD_PROFILE','history-beta'),
               'version':version,'buildNumber':number,'bundleIdentifier':info['CFBundleIdentifier'],
+              'sdkName':info['DTSDKName'],'xcode':info['DTXcode'],'xcodeBuild':info['DTXcodeBuild'],
               'sha256':hashlib.file_digest(target.open('rb'),'sha256').hexdigest(),'bytes':target.stat().st_size,
               'intentCount':len(actions),'storeSigningVerified':True,'physicalCaptureVerified':False,
               'nativeParser':{key:parser_meta[key] for key in ('parserVersion','sourceHash','bundleSha256','moduleCount')}}
@@ -1045,7 +1080,9 @@ jobs:
       - name: Require successful exact-source CI before TestFlight submission
         if: inputs.submit
         run: |
-          for attempt in $(seq 1 30); do
+          # The Release simulator launch and web suites can outlast the archive.
+          # Keep the verified IPA on the runner while the same revision finishes.
+          for attempt in $(seq 1 105); do
             gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SOURCE_COMMIT" \
               --limit 10 --json status,conclusion > "$RUNNER_TEMP/wafra-source-ci.json"
             if node -e 'const r=require(process.argv[1]); process.exit(r.some(x=>x.status==="completed"&&x.conclusion==="success")?0:1)' "$RUNNER_TEMP/wafra-source-ci.json"; then

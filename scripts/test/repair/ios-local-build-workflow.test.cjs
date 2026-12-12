@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const YAML = require('yaml');
@@ -17,7 +18,7 @@ test('local build accepts only the explicit supported store profiles without cha
   assert.deepEqual(workflow.on.workflow_dispatch.inputs.build_host.options, ['eas', 'github-macos']);
   assert.match(job.if, /build_host == 'github-macos'/);
   assert.match(workflow.jobs.build.if, /build_host != 'github-macos'/);
-  assert.equal(job['runs-on'], 'macos-26');
+  assert.equal(job['runs-on'], 'xcode-27');
   const guard = steps.find(s => s.name === 'Validate the local build request').run;
   const run = (profile, commit) => spawnSync('bash', ['-eu', '-o', 'pipefail', '-c', guard], {
     encoding: 'utf8', env: { ...process.env, PROFILE: profile, SOURCE_COMMIT: commit, EXPO_TOKEN: 'synthetic-not-a-token' },
@@ -31,6 +32,67 @@ test('local build accepts only the explicit supported store profiles without cha
     assert.notEqual(run('history-beta', bad), 0);
   }
   assert.ok(!/billing:subscribe|credentials:update|create.*certificate/.test(job.steps.map(s => s.run || '').join('\n')));
+});
+
+test('signed builds require a stable default Xcode and iPhoneOS SDK of at least 27', t => {
+  const preflight = steps.find(s => s.id === 'toolchain');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wafra-toolchain-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const envFile = path.join(dir, 'env');
+  assert.ok(preflight && steps.indexOf(preflight) < steps.findIndex(s => s.name === 'Install local build toolchain'));
+  assert.doesNotMatch(preflight.run, /sudo|xcode-select\s+(-s|--switch)|sort -V/);
+  const mocks = `
+    xcode-select() { [[ "$*" == "-p" ]] && printf '%s\\n' "$TEST_PATH"; }
+    xcodebuild() { [[ "$*" == "-version" ]] && printf 'Xcode %s\\nBuild version %s\\n' "$TEST_XCODE" "$TEST_BUILD"; }
+    xcrun() { [[ "$*" == "--sdk iphoneos --show-sdk-version" ]] && printf '%s\\n' "$TEST_SDK"; }
+  `;
+  const run = (xcode, sdk, developer = '/Applications/Xcode.app/Contents/Developer', build = '27A9275') =>
+    spawnSync('bash', ['-eu', '-o', 'pipefail', '-c', mocks + preflight.run], {
+      encoding: 'utf8', env: { ...process.env, DEVELOPER_DIR: '', GITHUB_ENV: envFile,
+        TEST_PATH: developer, TEST_XCODE: xcode, TEST_SDK: sdk, TEST_BUILD: build },
+    });
+  const stable = run('27.1', '27.1');
+  assert.equal(stable.status, 0, stable.stderr);
+  assert.match(fs.readFileSync(envFile, 'utf8'), /WAFRA_XCODE_BUILD=27A9275/);
+  assert.equal(run('27.0', '27.0', undefined, '27A266a').status, 0);
+  assert.equal(run('28.0', '28.0', undefined, '28A100').status, 0);
+  for (const args of [['26.6', '27.1'], ['27.1', '26.6'], ['27.1', ''], ['27.1', '27beta'],
+    ['27.1 beta', '27.1'], ['27.1', '27.1', '/Applications/Xcode-beta.app/Contents/Developer'],
+    ['27.0', '27.0', undefined, '27A5218g'], ['27.1', '27.1', undefined, '']]) {
+    assert.notEqual(run(...args).status, 0, JSON.stringify(args));
+  }
+});
+
+test('the signed host and every extension must report the release device SDK and selected Xcode', () => {
+  const verify = steps.find(s => s.id === 'ipa').run;
+  const gate = [...verify.matchAll(/python3 <<'PY'\n([\s\S]*?)\nPY(?:\n|$)/g)]
+    .map(m => m[1]).find(s => s.includes('DTSDKName') && s.includes('*.appex'));
+  assert.ok(gate, 'verify SDKs inside the signed archive');
+  assert.match(verify, /'sdkName':info\['DTSDKName'\]/);
+  assert.match(verify, /'xcode':info\['DTXcode'\]/);
+  const fixture = `
+import os, pathlib, plistlib, json, sys, tempfile
+with tempfile.TemporaryDirectory() as root:
+    app = pathlib.Path(root)/'Wafra.app'
+    os.environ['APP'] = str(app)
+    for folder, fields in zip([app, app/'PlugIns'/'A.appex', app/'PlugIns'/'B.appex'], json.loads(sys.argv[1])):
+        folder.mkdir(parents=True)
+        (folder/'Info.plist').write_bytes(plistlib.dumps(fields, fmt=plistlib.FMT_BINARY))
+    exec(sys.stdin.read())
+`;
+  const good = { DTSDKName: 'iphoneos27.1', DTXcode: '2710', DTXcodeBuild: '27A9275' };
+  const check = (...plists) => spawnSync(process.platform === 'darwin' ? '/usr/bin/python3' : 'python3',
+    ['-c', fixture, JSON.stringify(plists)], { input: gate, encoding: 'utf8',
+      env: { ...process.env, WAFRA_XCODE_BUILD: '27A9275' } });
+  const valid = check(good, good, good);
+  assert.equal(valid.status, 0, valid.stderr);
+  for (const invalid of [{ DTSDKName: 'iphoneos26.6' }, { DTSDKName: 'iphonesimulator27.1' },
+    { DTSDKName: 'iphoneos27.1beta' }, { DTSDKName: undefined }, { DTXcode: '2660' },
+    { DTXcode: '27' }, { DTXcode: undefined }, { DTXcodeBuild: '27A5218g' }]) {
+    const bad = { ...good, ...invalid };
+    assert.notEqual(check(bad, good, good).status, 0, JSON.stringify(invalid));
+    assert.notEqual(check(good, good, bad).status, 0, JSON.stringify(invalid));
+  }
 });
 
 test('source and signing are pinned, and only a verified exact-source build may reach TestFlight', () => {

@@ -566,15 +566,23 @@ if ! command -v xcodebuild >/dev/null 2>&1; then
   exit 1
 fi
 
+# Reuse CI's native build for a standalone launch without a Metro server.
+configuration=Debug
+signing=NO
+if [ -n "${WAFRA_IOS_LAUNCH_PROOF:-}" ]; then
+  configuration=Release
+  # Xcode ad-hoc signs simulator builds locally, including Keychain entitlements.
+  signing=YES
+fi
 xcode_log="$test_dir/xcodebuild.log"
 if ! xcodebuild \
   -workspace ios/Wafra.xcworkspace \
   -scheme Wafra \
-  -configuration Debug \
+  -configuration "$configuration" \
   -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath "$test_dir/DerivedData" \
-  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_ALLOWED="$signing" \
   ONLY_ACTIVE_ARCH=YES \
   ARCHS=arm64 \
   build >"$xcode_log" 2>&1; then
@@ -616,3 +624,6 @@ node scripts/check-ios-capture-v3-metadata.mjs "$metadata_file"
 verify_history_resources "$app_bundle" "$resource_bundle"
 
 echo "✓ generated App Intents are in Sources and both built bundles resolve Arabic resources"
+if [ -n "${WAFRA_IOS_LAUNCH_PROOF:-}" ]; then
+  bash scripts/test/ios-scene-launch.sh "$app_bundle" "$WAFRA_IOS_LAUNCH_PROOF"
+fi

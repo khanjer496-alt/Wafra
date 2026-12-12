@@ -96,7 +96,7 @@ test('CI typechecks the iOS privacy cover on the macOS native job, and widget ch
   const ci = YAML.parse(fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/ci.yml'), 'utf8'));
   const step = ci.jobs['native-ios'].steps.find((s) => s.run === 'bash scripts/test/native-app-privacy-typecheck.sh');
   assert.ok(step, 'native-ios runs native-app-privacy-typecheck.sh');
-  assert.match(ci.jobs['native-ios']['runs-on'], /^macos/);
+  assert.equal(ci.jobs['native-ios']['runs-on'], 'xcode-27');
   const filter = ci.jobs['native-paths'].steps.find((s) => s.id === 'filter').with.filters;
   assert.match(filter, /- 'modules\/wafra-widgets\/ios\/\*\*'/);
   assert.match(filter, /- 'scripts\/test\/native-app-privacy-typecheck\.sh'/);
