@@ -65,6 +65,8 @@ jobs:
               - 'app.config.js'
               - 'modules/wafra-ios-scene/**'
               - 'modules/wafra-ios-pods/**'
+              - 'scripts/patch-react-native-screens.cjs'
+              - 'scripts/test/repair/ios-router-subtitle.test.cjs'
               - 'scripts/test/repair/ios-pod-targets.test.cjs'
               - 'scripts/test/ios-scene-launch.sh'
               - 'scripts/test/repair/ios-scene.test.cjs'

@@ -586,6 +586,8 @@ if ! xcodebuild \
   ONLY_ACTIVE_ARCH=YES \
   ARCHS=arm64 \
   build >"$xcode_log" 2>&1; then
+  # A parallel compiler can push the actual error beyond the final 120 lines.
+  grep -E '\.(swift|h|mm|m|cpp):[0-9]+(:[0-9]+)?: (fatal )?error:' "$xcode_log" | cut -c1-400 | tail -25 >&2 || true
   tail -n 120 "$xcode_log" >&2
   exit 1
 fi
