@@ -1,5 +1,6 @@
 import { useRouter } from '@/hooks/use-app-router';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 
 import { BandCount } from '@/components/capture/band-count';
@@ -13,6 +14,8 @@ import { BankAvatar } from '@/components/ui/bank-avatar';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { resolvedAndroidCaptureSources } from '@/lib/android-capture-sources';
+import { hasBankNotificationAccess, hasBankNotificationSystemAccess, hasSmsDeliveryPermission, hasSmsPermission } from '@/lib/auto-import';
 import { getIosCaptureNativeModule, subscribeIosCaptureStatusRefresh } from '@/lib/capture';
 import { handledTimeParts } from '@/lib/capture-band';
 import { activityCopy, captureBandCopy } from '@/lib/capture-band-copy';
@@ -21,11 +24,13 @@ import { regionalCivilDate } from '@/lib/date-time-locale';
 import { detailsWords } from '@/lib/details-copy';
 import { toISODate } from '@/lib/format';
 import { formatCaptureReceipt, iosCaptureHealthCopy, readIosCaptureHealth, type IosCaptureHealth } from '@/lib/ios-capture-health';
+import { isProActive } from '@/lib/purchases';
 import { useStore } from '@/lib/store';
 import { iosSupportsApplePayAutomation } from '@/lib/ios-setup-availability';
 import type { Account } from '@/lib/types';
 
-type Load = { state: 'loading' } | { state: 'ready'; health: IosCaptureHealth | null };
+type AndroidAccess = { inbox: boolean; delivery: boolean; notifications: boolean };
+type Load = { state: 'loading' } | { state: 'ready'; health: IosCaptureHealth | null; android?: AndroidAccess };
 
 /** Queue activity, financial evidence and pending decisions have independent sources. */
 export default function CaptureHealthScreen() {
@@ -39,31 +44,49 @@ export default function CaptureHealthScreen() {
   const copy = activityCopy[language === 'ar' ? 'ar' : 'en'];
   const { state } = useStore();
   const ios = Platform.OS === 'ios';
+  const android = Platform.OS === 'android';
+  const sources = resolvedAndroidCaptureSources(state);
+  const selected = android && (sources.sms || sources.notifications);
+  const entitled = selected && isProActive(state);
+  const smsEnabled = entitled && sources.sms;
+  const notificationsEnabled = entitled && sources.notifications;
+  const accessCopy = d.capture.android;
   const applePaySetupAvailable = ios && iosSupportsApplePayAutomation(Platform.Version) &&
     getIosCaptureNativeModule()?.applePayCaptureSupported === true;
-  const [load, setLoad] = useState<Load>(ios ? { state: 'loading' } : { state: 'ready', health: null });
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
   const alive = useRef(true);
   const sequence = useRef(0);
 
   const refresh = useCallback(async () => {
-    if (!ios) return;
     const run = ++sequence.current;
     try {
+      if (android) {
+        // Read access only. An inbox permission alone cannot prove live delivery.
+        setLoad({ state: 'loading' });
+        const inbox = smsEnabled && await hasSmsPermission();
+        const delivery = inbox && await hasSmsDeliveryPermission();
+        const notifications = notificationsEnabled && hasBankNotificationSystemAccess() && hasBankNotificationAccess();
+        if (alive.current && run === sequence.current) {
+          setLoad({ state: 'ready', health: null, android: { inbox, delivery, notifications } });
+        }
+        return;
+      }
+      if (!ios) return;
       const native = getIosCaptureNativeModule();
       const health = native ? readIosCaptureHealth(await native.getCaptureStatus()) : null;
       if (alive.current && run === sequence.current) setLoad({ state: 'ready', health });
     } catch {
       if (alive.current && run === sequence.current) setLoad({ state: 'ready', health: null });
     }
-  }, [ios]);
+  }, [ios, android, smsEnabled, notificationsEnabled]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     alive.current = true;
     void refresh();
     const listener = AppState.addEventListener('change', (value) => { if (value === 'active') void refresh(); });
-    const unsubscribe = subscribeIosCaptureStatusRefresh(() => { void refresh(); });
-    return () => { alive.current = false; listener.remove(); unsubscribe(); };
-  }, [refresh]);
+    const unsubscribe = ios ? subscribeIosCaptureStatusRefresh(() => { void refresh(); }) : undefined;
+    return () => { alive.current = false; listener.remove(); unsubscribe?.(); };
+  }, [ios, refresh]));
 
   const now = Date.now();
   const health = load.state === 'ready' ? load.health : null;
@@ -79,7 +102,11 @@ export default function CaptureHealthScreen() {
   [banks, state.accounts]);
 
   const queueActive = status.kind === 'working' || status.kind === 'quiet' || status.kind === 'never';
-  const headline = !ios ? d.capture.notIphone
+  const access = load.state === 'ready' ? load.android : undefined;
+  const androidHeadline = !selected ? accessCopy.off : !entitled ? accessCopy.paused
+    : load.state === 'loading' ? accessCopy.checking : !access ? accessCopy.unavailable
+    : (smsEnabled && access.inbox) || (notificationsEnabled && access.notifications) ? accessCopy.allowed : copy.access;
+  const headline = android ? androidHeadline : !ios ? copy.activity
     : load.state === 'loading' ? healthCopy.unknown
     : queueActive && health?.pending ? copy.waiting
     : status.kind === 'working' ? copy.processed
@@ -114,10 +141,10 @@ export default function CaptureHealthScreen() {
       {detail ? <ThemedText type="small" style={{ color: band.onBandSecondary }}>{detail}</ThemedText> : null}
     </View>
     <View testID="capture-health-counters" style={[styles.tiles, largeText && styles.tilesStacked]}>
-      <StatTile testID="capture-health-queue" palette={band} label={d.capture.queue} style={styles.tile}
+      {ios ? <StatTile testID="capture-health-queue" palette={band} label={d.capture.queue} style={styles.tile}
         accessibilityLabel={`${queue} ${d.capture.queue}`}>
         <BandCount value={queue} color={tile.fg} />
-      </StatTile>
+      </StatTile> : null}
       <StatTile testID="capture-health-review" palette={band} label={words.inReview} style={styles.tile}
         accessibilityLabel={`${reviewWaiting} ${d.capture.review}. ${d.capture.openReview}`}
         onPress={() => router.push('/review-alerts')}>
@@ -135,8 +162,14 @@ export default function CaptureHealthScreen() {
       nav={{ back: () => router.canGoBack() ? router.back() : router.replace('/settings'), title: d.capture.title }}
       bandContent={bandContent}
       scrollProps={{ showsVerticalScrollIndicator: false }}>
-      {ios ? <View testID="capture-health-activity" style={styles.section}>
+      {ios || android ? <View testID="capture-health-activity" style={styles.section}>
         <SheetSectionTitle title={copy.activity} palette={band} />
+        {android && access && (!selected || entitled) ? <>
+          {evidence('capture-health-sms', accessCopy.sms, !smsEnabled || !access.inbox ? accessCopy.disabled
+            : access.delivery ? accessCopy.delivery : accessCopy.inbox)}
+          {evidence('capture-health-notifications', accessCopy.notifications,
+            notificationsEnabled && access.notifications ? accessCopy.on : accessCopy.disabled)}
+        </> : null}
         {health ? evidence('capture-health-delivery', copy.received, formatCaptureReceipt(health.lastReceivedAt, language)) : null}
         {health?.firstCapturedAt != null
           ? evidence('capture-health-first', copy.first, formatCaptureReceipt(health.firstCapturedAt, language)) : null}
@@ -146,14 +179,19 @@ export default function CaptureHealthScreen() {
         {health?.corrupt ? <ThemedText type="smallBold" style={{ color: band.text }}>{healthCopy.corrupt}</ThemedText> : null}
         {reviewWaiting > 0 ? <SheetLinkRow testID="capture-health-open-review" icon="receipt" palette={band}
           title={d.capture.openReview} body={copy.review} onPress={() => router.push('/review-alerts')} /> : null}
-        {warning || status.kind === 'off' ? <SheetLinkRow testID="capture-health-settings" icon="gear" palette={band}
+        {android ? (selected && !entitled
+          ? <SheetLinkRow testID="capture-health-access" icon="lock" palette={band}
+              title={copy.access} onPress={() => router.push('/pro')} last />
+          : <SheetLinkRow testID="capture-health-settings" icon="gear" palette={band} title={copy.recovery}
+              onPress={() => router.push('/settings?section=imports')} last />)
+          : warning || status.kind === 'off' ? <SheetLinkRow testID="capture-health-settings" icon="gear" palette={band}
           title={copy.recovery} body={warning ? copy.recover : copy.off} onPress={() => router.push('/settings')} last />
           : status.kind === 'paused' ? <SheetLinkRow testID="capture-health-access" icon="lock" palette={band}
             title={copy.access} onPress={() => router.push('/pro')} last />
           : <SheetLinkRow testID="capture-health-setup" icon="sliders" palette={band} title={d.capture.trouble}
             body={copy.setup} onPress={() => router.push('/ios-setup')} last />}
         <EButton testID="capture-health-refresh" palette={band} variant="quiet" label={d.capture.refresh} onPress={() => void refresh()} />
-        <ThemedText type="meta" style={{ color: band.textSecondary }}>{healthCopy.receiptHelp}</ThemedText>
+        {ios ? <ThemedText type="meta" style={{ color: band.textSecondary }}>{healthCopy.receiptHelp}</ThemedText> : null}
       </View> : null}
 
       <View testID="capture-health-banks" style={styles.section}>

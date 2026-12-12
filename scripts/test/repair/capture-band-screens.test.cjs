@@ -26,8 +26,9 @@ const summary = load(path.join(root, 'src/lib/capture-health-summary.ts'), {
 });
 
 function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupported = false, language = 'en',
-  status = null, largeText = false, state = {} } = {}) {
+  status = null, largeText = false, state = {}, permissions = {} } = {}) {
   const slots = []; let cursor = 0; const routes = []; const effects = [];
+  let focus, blur, onAppState;
   const slot = (create) => slots[cursor++] ?? (slots[cursor - 1] = create());
   const react = {
     useRef: (value) => slot(() => ({ current: value })),
@@ -39,12 +40,13 @@ function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupp
   const jsx = (type, props = {}) => typeof type === 'function' ? type(props) : { type, props };
   const boundary = (name) => (props) => ({ type: name, props });
   const band = (id) => themes.BandPalettes.light[id];
-  const ledger = { reviewTray: { pending: [] }, transactions: [], accounts: [], monthStartDay: 1, ...state };
+  const ledger = { reviewTray: { pending: [] }, transactions: [], accounts: [], monthStartDay: 1, pro: true, ...state };
   const Screen = load(path.join(root, 'src/app/capture-health.tsx'), {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: platform, Version: version },
+    'react-native': { AppState: { addEventListener: (_, fn) => { onAppState = fn; return { remove() { onAppState = null; } }; } }, Platform: { OS: platform, Version: version },
       StyleSheet: { create: (s) => s, hairlineWidth: 1 }, View: 'View' },
-    'expo-router': { useRouter: () => ({ push: (r) => routes.push(r), back() {}, canGoBack: () => true, replace() {} }) },
+    'expo-router': { useFocusEffect: fn => { focus = fn; },
+      useRouter: () => ({ push: (r) => routes.push(r), back() {}, canGoBack: () => true, replace() {} }) },
     '@/components/capture/band-count': { BandCount: boundary('BandCount') },
     '@/components/capture/sheet-link-row': { SheetLinkRow: boundary('SheetLinkRow'), SheetSectionTitle: boundary('SheetSectionTitle') },
     '@/components/themed-text': { ThemedText: boundary('Text') },
@@ -56,6 +58,14 @@ function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupp
     '@/hooks/use-band': { useBand: band },
     '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => largeText },
+    '@/lib/android-capture-sources': load(path.join(root, 'src/lib/android-capture-sources.ts')),
+    '@/lib/auto-import': {
+      hasSmsPermission: async () => !!permissions.inbox,
+      hasSmsDeliveryPermission: async () => !!permissions.delivery,
+      hasBankNotificationAccess: () => !!permissions.notifications,
+      hasBankNotificationSystemAccess: () => !!permissions.system,
+    },
+    '@/lib/purchases': { isProActive: s => s.pro },
     '@/lib/capture': { getIosCaptureNativeModule: () => status ? { getCaptureStatus: async () => status, applePayCaptureSupported } : null,
       subscribeIosCaptureStatusRefresh: () => () => {} },
     '@/lib/capture-band': captureBand,
@@ -69,7 +79,10 @@ function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupp
   let tree;
   const render = () => { cursor = 0; tree = Screen(); };
   render();
+  blur = focus();
   return { routes, band, get tree() { return tree; },
+    refocus() { blur(); blur = focus(); },
+    resume() { onAppState('active'); },
     async settle() { effects.splice(0).forEach((fn) => fn()); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); render(); } };
 }
 
@@ -225,8 +238,57 @@ test('Capture status: Android shows no iPhone-only links and stacks tiles at lar
   assert.equal(byId(sheet, 'capture-health-apple-pay'), undefined);
   assert.equal(byId(sheet, 'capture-health-setup'), undefined);
   assert.ok(byId(sheet, 'capture-health-statements'));
+  assert.equal(byId(h.tree, 'capture-health-queue'), undefined);
+  assert.doesNotMatch(byId(h.tree, 'capture-health-status').props.accessibilityLabel, /iPhone/i);
+  assert.ok(byId(h.tree, 'capture-health-review'));
+  assert.ok(byId(h.tree, 'capture-health-added'));
+  byId(sheet, 'capture-health-settings').props.onPress();
+  assert.deepEqual(h.routes, ['/settings?section=imports']);
   const tiles = byId(h.tree.props.bandContent, 'capture-health-counters');
   assert.ok([tiles.props.style].flat().some((s) => s && s.flexDirection === 'column'));
+});
+
+test('Android capture reflects source choices, SMS delivery and notification permission independently', async () => {
+  const permissions = { inbox: true, delivery: false, notifications: true, system: false };
+  const h = captureHealth({ platform: 'android', permissions });
+  const label = key => byId(h.tree, 'capture-health-' + key).props.accessibilityLabel;
+  await h.settle();
+  assert.match(label('sms'), /Inbox only/);
+  assert.match(label('notifications'), /Off/);
+  permissions.system = permissions.delivery = true;
+  await byId(h.tree, 'capture-health-refresh').props.onPress();
+  await h.settle();
+  assert.match(label('sms'), /Inbox and new messages/);
+  assert.match(label('notifications'), /On/);
+  permissions.system = permissions.inbox = false;
+  h.refocus();
+  await h.settle();
+  assert.match(label('sms'), /Off/);
+  assert.match(label('notifications'), /Off/);
+  assert.doesNotMatch(label('status'), /enabled/);
+  permissions.system = permissions.inbox = true;
+  h.resume();
+  await h.settle();
+  assert.match(label('notifications'), /On/);
+  const pushOnly = captureHealth({ platform: 'android', permissions,
+    state: { androidCaptureSources: { sms: false, notifications: true } } });
+  await pushOnly.settle();
+  assert.match(byId(pushOnly.tree, 'capture-health-sms').props.accessibilityLabel, /Off/);
+  assert.match(byId(pushOnly.tree, 'capture-health-notifications').props.accessibilityLabel, /On/);
+});
+
+test('Android capture honors opt-out and expired access, including in Arabic', async () => {
+  for (const [state, language, expected] of [[{ captureOptOut: true }, 'en', /off/i],
+    [{ pro: false }, 'en', /paused/i], [{ captureOptOut: true }, 'ar', /متوقف/]]) {
+    const h = captureHealth({ platform: 'android', language, state,
+      permissions: { inbox: true, delivery: true, notifications: true, system: true } });
+    await h.settle();
+    const header = byId(h.tree, 'capture-health-status').props.accessibilityLabel;
+    assert.match(header, expected);
+    assert.doesNotMatch(header, /iPhone|آيفون|ايفون|Shortcuts/i);
+    assert.equal(byId(h.tree, 'capture-health-queue'), undefined);
+    assert.equal(byId(h.tree, 'capture-health-setup'), undefined);
+  }
 });
 
 /* ── Statement import ─────────────────────────────────────────────────── */
