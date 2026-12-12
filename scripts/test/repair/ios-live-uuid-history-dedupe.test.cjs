@@ -118,8 +118,14 @@ test('only a local body-free Message can supply a valid precomputed balance comp
   const [row] = historyRows([['guid-1', alert('250.00'), '2026-07-12T10:30:00.000Z']]);
   for (const patch of [
     { captureBalanceKey: alert('250.00') }, { channel: 'push' }, { sourceEventId: undefined },
-    { raw: alert('250.00') }, { captureSource: 'shortcut' }, { sourceEventId: 'a123' },
-  ]) assert.throws(() => apply([{ ...row, ...patch }], base()), /Invalid local message comparison/);
+    { raw: 'no balance' }, { captureSource: 'shortcut' }, { sourceEventId: 'a123' },
+    { channel: undefined, captureSource: 'shortcut', sourceEventId: undefined },
+  ]) {
+    const copy = Object.freeze({ ...row, ...patch });
+    const imported = apply([copy], base());
+    assert.equal(imported.transactions.length, 1);
+    assert.equal(imported.transactions[0].captureBalanceKey, undefined);
+  }
   const first = apply([row], base());
   const [corrected] = historyRows([['guid-1', alert('250.00').replace('8,240.00', '7,990.00'), '2026-07-12T10:30:00.000Z']]);
   const updated = apply([corrected], first);

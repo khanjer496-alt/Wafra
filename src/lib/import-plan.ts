@@ -257,6 +257,17 @@ function liveMessageObservation(p: ScannedSms): boolean {
     typeof p.messageObservationId === 'string' && OBSERVATION_UUID_RE.test(p.messageObservationId);
 }
 
+// This optional comparison belongs only to the body-free local Message
+// that produced it. A copy routed through another source loses the comparison.
+function invalidBalanceComparison(row: ScannedSms): boolean {
+  if (row.captureBalanceKey === undefined) return false;
+  const local = liveMessageObservation(row) ||
+    (typeof row.sourceEventId === 'string' && /^[a-f0-9]{64}$/.test(row.sourceEventId));
+  return !local || row.kind !== 'transaction' || row.channel !== 'inbox' || row.captureSource !== undefined ||
+    row.raw !== undefined || typeof row.captureBalanceKey !== 'string' ||
+    !/^b1:[a-f0-9]{16}:[a-f0-9]{16}$/.test(row.captureBalanceKey);
+}
+
 /**
  * How far past the message a yearless due date may resolve. A statement is
  * due within a cycle of being announced; anything further is a misread.
@@ -578,13 +589,20 @@ function buildImportPlanInMarket(
     !isUsableCaptureSourceIdentity(`h${row.sourceEventId}`, row.smsTs))) {
     throw new Error('Native message identity requires a valid original timestamp');
   }
-  // Only the local Messages reader can supply a precomputed comparison. Check
-  // it before any matching, including the protection for user-edited rows.
-  if (parsed.some(row => row.captureBalanceKey !== undefined && (
-    row.kind !== 'transaction' || row.channel !== 'inbox' || row.captureSource !== undefined || row.raw !== undefined ||
-    !(liveMessageObservation(row) || (typeof row.sourceEventId === 'string' && /^[a-f0-9]{64}$/.test(row.sourceEventId))) ||
-    typeof row.captureBalanceKey !== 'string' || !/^b1:[a-f0-9]{16}:[a-f0-9]{16}$/.test(row.captureBalanceKey)
-  ))) throw new Error('Invalid local message comparison');
+  // Strip untrusted optional evidence before any matching, including the
+  // protection for user-edited rows. Keep the original batch intact for retries.
+  let originalByClean: Map<ScannedSms, ScannedSms> | undefined;
+  for (let i = 0; i < parsed.length; i++) {
+    const row = parsed[i];
+    if (!invalidBalanceComparison(row)) continue;
+    if (!originalByClean) {
+      originalByClean = new Map();
+      parsed = parsed.slice();
+    }
+    const { captureBalanceKey: _discard, ...clean } = row;
+    originalByClean.set(clean, row);
+    parsed[i] = clean;
+  }
   const sourceIdentityMatchable = (row: Transaction): boolean =>
     isUsableCaptureSourceIdentity(row.smsKey, row.ts);
   let matchableTransactionsCache: Transaction[] | null = null;
@@ -1973,9 +1991,10 @@ function buildImportPlanInMarket(
     ...parsed.filter((p) => p.channel === 'push' && !p.repaymentFundingId),
   ];
   const ordered = scanOrder.map(applyMerchantOverride).map(applyBillAlias);
-  // Overrides may copy a row; a withheld Wallet near-match must be reported
-  // as the caller's own object so its queue record can be identified.
-  const scannedRowOf = new Map(ordered.map((row, index) => [row, scanOrder[index]] as const));
+  // Both evidence cleanup and overrides may copy a row. Wallet needs the
+  // caller's own object to acknowledge the right queue record.
+  const scannedRowOf = new Map(ordered.map((row, index) =>
+    [row, originalByClean?.get(scanOrder[index]) ?? scanOrder[index]] as const));
 
   // An auto-added row the person undid leaves a durable tombstone. A rescan,
   // parser re-read or history import of the same alert must not re-add it:

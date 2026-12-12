@@ -92,6 +92,14 @@ test('Wallet posted, then a bank SMS with another descriptor 5 minutes later: Re
   }
 });
 
+test('discarding invalid balance evidence keeps the original Wallet queue record', () => {
+  const copied = Object.freeze(sms({ captureBalanceKey: 'invalid comparison' }));
+  const result = plan([sms({ amountFils: 1200, sourceEventId: 'c'.repeat(64) }), copied]);
+  assert.equal(result.walletNearMatches.length, 1);
+  assert.equal(result.walletNearMatches[0].row, copied);
+  assert.equal(result.walletNearMatches[0].transaction.captureBalanceKey, undefined);
+});
+
 test('the same batch push copy of a withheld SMS does not post either', () => {
   const result = plan([sms(), sms({ channel: 'push', smsTs: at + 5 * MIN + 400, sourceEventId: undefined })]);
   assert.equal(result.txCount, 0);
