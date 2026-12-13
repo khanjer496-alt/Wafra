@@ -2,11 +2,11 @@
  * Sends the anonymous usage counts (src/lib/usage-counts.ts): finished days
  * only, batched in one request, at most one attempt a day, started when the
  * app is foregrounded and fully in the background of the UI. Off with "Share
- * anonymous usage counts" off, in Private Mode, while USAGE_COUNTS_URL is
+ * anonymous usage counts" off, in Private Mode, if USAGE_COUNTS_URL is
  * empty, or in a development or tester build (usage-counts.ts
  * usageCountsBuild: those record nothing either), so they never add to the
- * store releases' counts. Every failure is silent; unsent days wait for the next day's attempt
- * and are dropped after a week.
+ * store releases' counts. Every failure is silent; unsent days wait for the
+ * next day's attempt and are dropped after a week.
  */
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';

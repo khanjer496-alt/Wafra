@@ -7,8 +7,8 @@
  *     undid, deleted or corrected (once per row), per path and market.
  *  2. The report never contains message text, amounts, merchants, senders,
  *     account, card, row or device identifiers: only the closed vocabulary.
- *  3. Nothing is recorded with the switch off or in Private Mode, and nothing
- *     is sent while USAGE_COUNTS_URL is empty.
+ *  3. Nothing is recorded with the switch off or in Private Mode; the report
+ *     goes to Pulse's app-counts endpoint, and an empty URL sends nothing.
  *  4. Days: only finished days are sent, at most one attempt a day, a random
  *     id per day that a retry reuses, and nothing older than a week.
  *  5. Activity: the day's opens, onboarding steps, entries, statements and
@@ -227,18 +227,19 @@ const reviewItem = (id, channel = 'inbox') => ({
   ok('a counting failure never stops the capture', !threw && holder.current.transactions.length === 1);
 }
 
-// ── 3b. nothing is sent while the URL is empty ─────────────────────────
+// ── 3b. where the report goes; an empty URL sends nothing ──────────────
 (async () => {
-  ok('USAGE_COUNTS_URL is empty on this branch: no build sends anything', usage.USAGE_COUNTS_URL === '');
+  ok('USAGE_COUNTS_URL is Pulse\'s app-counts endpoint, over HTTPS', usage.USAGE_COUNTS_URL === 'https://pulse.nasidaapps.com/app-counts');
   const report = usage.validateUsageReport({ v: 1, site: 'wafra', platform: 'ios', version: '1.0.2',
     days: [{ day: '2026-11-28', batch: 'c'.repeat(32), rows: [{ market: 'AE', path: 'ios-history', ignored: 2 }] }] });
   let calls = 0;
-  const empty = await usage.sendUsageReport(usage.USAGE_COUNTS_URL, report, { fetch: async () => { calls += 1; return { ok: true, status: 202 }; } });
+  const empty = await usage.sendUsageReport('', report, { fetch: async () => { calls += 1; return { ok: true, status: 202 }; } });
   ok('an empty URL makes no request', empty === 'failed' && calls === 0);
   let seen = null;
-  const sent = await usage.sendUsageReport('https://pulse.example', report, {
+  const sent = await usage.sendUsageReport(usage.USAGE_COUNTS_URL, report, {
     fetch: async (url, init) => { seen = { url, init }; return { ok: true, status: 202 }; } });
-  ok('a configured URL posts the validated report only, without credentials', sent === 'sent' && seen.url === 'https://pulse.example/app-counts' &&
+  ok('the report is posted to that URL as is: the validated report only, without credentials', sent === 'sent' &&
+    seen.url === 'https://pulse.nasidaapps.com/app-counts' &&
     seen.init.method === 'POST' && seen.init.credentials === 'omit' && seen.init.body === JSON.stringify(report) &&
     Object.keys(seen.init.headers).join(',') === 'content-type');
   ok('a malformed-payload refusal drops the days; a server error keeps them',

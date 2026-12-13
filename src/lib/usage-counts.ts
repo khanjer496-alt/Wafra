@@ -37,7 +37,8 @@
  * phone, is never in a backup, and Erase all data removes it with the ledger.
  *
  * Nothing is recorded or sent while "Share anonymous usage counts" is off or
- * Private Mode is on, and nothing is sent while USAGE_COUNTS_URL is empty.
+ * Private Mode is on, or in a development or tester build (usageCountsBuild);
+ * nothing is sent if USAGE_COUNTS_URL is empty.
  */
 import { isCheckingMarker } from '@/lib/best-effort-autopost';
 import type { CaptureLedgerAdapter } from '@/lib/capture-executor';
@@ -48,10 +49,11 @@ import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 import type { ReviewEntry } from '@/lib/alert-review-tray';
 
 /**
- * Pulse's app-counts endpoint. Empty until the endpoint is deployed: no build
- * sends anything while it is empty (same guard as the shared format library).
+ * Pulse's app-counts endpoint (the publisher's own analytics Worker), the full
+ * URL the report is posted to. Emptying it stops every build from sending
+ * (same guard as the shared format library).
  */
-export const USAGE_COUNTS_URL: string = '';
+export const USAGE_COUNTS_URL: string = 'https://pulse.nasidaapps.com/app-counts';
 
 export const USAGE_PATHS = ['android-sms', 'android-notification', 'ios-live', 'ios-history'] as const;
 export type UsagePath = (typeof USAGE_PATHS)[number];
@@ -829,17 +831,17 @@ const USAGE_TIMEOUT_MS = 15_000;
  * `failed`: offline, slow or down; the days stay for the next attempt.
  */
 export async function sendUsageReport(
-  baseUrl: string | null | undefined,
+  url: string | null | undefined,
   report: UsageReport,
   options: { fetch?: UsageTransport; timeoutMs?: number } = {},
 ): Promise<'sent' | 'rejected' | 'failed'> {
   try {
     const checked = validateUsageReport(report);
-    if (!baseUrl || !checked) return 'failed';
+    if (!url || !checked) return 'failed';
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? USAGE_TIMEOUT_MS);
     try {
-      const res = await (options.fetch ?? defaultTransport)(`${baseUrl.replace(/\/+$/, '')}/app-counts`, {
+      const res = await (options.fetch ?? defaultTransport)(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         // No cookies or credentials: the request carries nothing but the report.
