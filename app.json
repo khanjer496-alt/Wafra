@@ -354,13 +354,17 @@
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 24
+            "minSdkVersion": 24,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# Wafra: release CI (scripts/ci/android-static-report.py) requires this class name in the packaged dex.\n-keepnames class expo.modules.wafraplaybilling.WafraPlayBillingModule\n# expo-notifications stores scheduled reminders with Java serialization (SharedPreferencesNotificationsStore); its proguard-rules.pro is not wired as consumer rules, so apply it here.\n-keep class expo.modules.notifications.** { *; }\n"
           },
           "ios": {
             "deploymentTarget": "15.1"
           }
         }
       ],
+      "./modules/wafra-android-resource-keep/plugin",
       "./modules/wafra-message-history/plugin",
       "./modules/wafra-live-capture/plugin",
       [
