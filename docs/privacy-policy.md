@@ -377,14 +377,19 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
-- **Anonymous usage counts.** The standard release has no reporting endpoint for these counts. In test builds with reporting configured, once a day
+- **Anonymous usage counts.** The standard release has no reporting endpoint for these counts yet, and internal tester builds never send them. In a build with reporting configured, once a day
   Wafra can send a few numbers about the bank alerts on your phone on the
   previous days: how many were added automatically (and how many of those were
   marked "Checking"), later confirmed, sent to Review, ignored as not a
   transaction, or later undone, deleted or corrected by you. The numbers are
   grouped only by platform, app version, the country the parser assigned and
   the capture type (Android SMS, Android notification, iPhone live capture,
-  iPhone History). They never include amounts, merchants, banks or senders,
+  iPhone History). The same report says, for the phone as a whole, whether
+  the app was opened that day and roughly how long ago it was first opened
+  (for example "2 to 7 days"), which setup steps were reached, and how many
+  entries, statement files (with their file type and a row-count range such
+  as "11 to 100") and budgets were added. These are daily totals only. They
+  never include amounts, merchants, banks or senders,
   message text, or any account, card, device or user identifier. Each day's
   report carries a random code made for that day only, so a repeated upload is
   not counted twice; it is not tied to your phone, and the server keeps it for
@@ -588,7 +593,7 @@ The user can:
 - decline or revoke trusted-device sharing;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
-- in test builds with usage reporting, turn it off in Settings → "Share anonymous usage counts";
+- in a build with usage reporting, turn it off in Settings → "Share anonymous usage counts";
 - edit, export or delete local financial records; and
 - erase the iPhone relay device and queue through **Erase all data** while
   online.

@@ -23,6 +23,14 @@
  * `validateUsageReport` is the last gate: it rebuilds the payload from the
  * closed vocabulary, so nothing a caller adds by mistake can leave the phone.
  *
+ * Activity, per local day and for the phone as a whole (no market, no path):
+ * whether the app was opened that day with a coarse install age, the
+ * onboarding funnel steps reached, transactions the person added (by hand,
+ * from Review, or Apple Pay on a linked card; bank alerts that post on their
+ * own are already `autoAdded` above), statement files imported (with a
+ * row-count range and the file type), and budgets created or updated. Whole
+ * numbers only, from the closed list in USAGE_ACTIVITY_COUNTERS.
+ *
  * Device-only bookkeeping (`rows`): the random local ids of rows this phone
  * auto-added in the last 35 days, with their path and market, so a later
  * correction is attributed to the path that made the row. It never leaves the
@@ -34,6 +42,7 @@
 import { isCheckingMarker } from '@/lib/best-effort-autopost';
 import type { CaptureLedgerAdapter } from '@/lib/capture-executor';
 import { toISODate } from '@/lib/format';
+import { transactionSource } from '@/lib/transaction-source';
 import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 import type { ReviewEntry } from '@/lib/alert-review-tray';
 
@@ -54,6 +63,33 @@ export type UsageCounts = Partial<Record<UsageMetric, number>>;
 
 export interface UsageEvent { path: UsagePath; market: string; metric: UsageMetric }
 
+/** The onboarding funnel (growth-funnel.ts), counted per day. */
+export const USAGE_FUNNEL_STEPS = [
+  'onboarding_started', 'onboarding_focus_selected', 'onboarding_tracking_selected', 'onboarding_alerts_selected',
+  'onboarding_history_gap_import_opened', 'onboarding_value_previewed', 'onboarding_privacy_seen',
+  'capture_setup_started', 'capture_permission_granted', 'capture_permission_denied', 'capture_setup_failed',
+  'manual_tracking_selected', 'onboarding_completed', 'post_import_pro_opened',
+] as const;
+export type UsageFunnelStep = (typeof USAGE_FUNNEL_STEPS)[number];
+
+/** Whole-number activity counters of one day. `opened` is 0 or 1. */
+export const USAGE_ACTIVITY_COUNTERS = [
+  'opened',
+  ...USAGE_FUNNEL_STEPS,
+  'tx_manual', 'tx_sms', 'tx_bank_notification', 'tx_shortcut', 'tx_apple_pay', 'tx_other',
+  'statements_imported', 'statement_rows_1_10', 'statement_rows_11_100', 'statement_rows_101_1000',
+  'statement_rows_1000_plus', 'statement_csv', 'statement_pdf', 'statement_xlsx', 'statement_ofx', 'statement_other',
+  'budgets_created', 'budgets_updated',
+] as const;
+export type UsageActivityCounter = (typeof USAGE_ACTIVITY_COUNTERS)[number];
+
+/** Days between the first open and the open being counted, as a range. */
+export const USAGE_INSTALL_AGES = ['d0', 'd1', 'd2_7', 'd8_30', 'd31_90', 'd90_plus'] as const;
+export type UsageInstallAge = (typeof USAGE_INSTALL_AGES)[number];
+
+/** One day's activity. `installAge` is present exactly when `opened` is 1. */
+export type UsageActivity = Partial<Record<UsageActivityCounter, number>> & { installAge?: UsageInstallAge };
+
 /** One recording: events of one local day, plus auto-added rows to remember (device only). */
 export interface UsageDelta {
   day: string;
@@ -62,6 +98,8 @@ export interface UsageDelta {
   addedRows?: ({ path: UsagePath; market: string; pending: boolean } | null)[];
   /** Remembered rows whose mark was settled here (counted once as confirmed). */
   settledRows?: string[];
+  /** Activity counters to add to the day (opened: set once per day). */
+  activity?: UsageActivity;
 }
 
 interface UsageRowMemo {
@@ -79,6 +117,10 @@ export interface UsageCountsStore {
   v: 1;
   /** Local day -> `${path}|${market}` -> counts. Unsent days only. */
   days: Record<string, Record<string, UsageCounts>>;
+  /** Local day -> activity counters. Unsent days only. */
+  activity: Record<string, UsageActivity>;
+  /** `onboarding_started` was counted on this phone: it counts installs, not launches. */
+  onboardingStarted?: true;
   /** Device only, never sent: local row id -> where it came from. */
   rows: Record<string, UsageRowMemo>;
   /** Random report id per day, drawn on the first send attempt and reused on retry. */
@@ -95,6 +137,12 @@ const MAX_ROWS_KEPT = 2000;
 const ROW_MEMO_DAYS = 35;
 const MAX_COUNT = 1_000_000;
 const MAX_BUCKETS_PER_DAY = 64;
+/** Pulse refuses an activity counter above this. */
+const MAX_ACTIVITY_COUNT = 10_000;
+/** A batch adding more rows than this is a bulk read, not rows added one by one. */
+const MAX_COUNTED_BATCH_ROWS = 25;
+/** A Review row confirmed later than this after its alert is a catch-up, not a live capture. */
+const LIVE_REVIEW_MAX_AGE_MS = 3 * 86_400_000;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MARKET_RE = /^[A-Z]{2}$/;
@@ -102,10 +150,12 @@ const BATCH_RE = /^[a-f0-9]{32}$/;
 const VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const ROW_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export const emptyUsageCountsStore = (): UsageCountsStore => ({ v: 1, days: {}, rows: {}, batches: {}, lastAttemptAt: null });
+export const emptyUsageCountsStore = (): UsageCountsStore =>
+  ({ v: 1, days: {}, activity: {}, rows: {}, batches: {}, lastAttemptAt: null });
 
 const isPath = (value: unknown): value is UsagePath => (USAGE_PATHS as readonly unknown[]).includes(value);
 const isMetric = (value: unknown): value is UsageMetric => (USAGE_METRICS as readonly unknown[]).includes(value);
+const isInstallAge = (value: unknown): value is UsageInstallAge => (USAGE_INSTALL_AGES as readonly unknown[]).includes(value);
 const validDay = (value: unknown): value is string =>
   typeof value === 'string' && DAY_RE.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -181,7 +231,9 @@ export function applyUsageDelta(
   // A proof's confirmation counts only for a row still marked now: "Looks right" may have come first.
   const settled = [...new Set(delta.settledRows ?? [])].filter((id) => typeof id === 'string' && base.rows[id]?.c);
   for (const id of settled) events.push({ path: base.rows[id].p, market: base.rows[id].m, metric: 'confirmedLater' });
-  if (events.length === 0 && added.length === 0) return base;
+  const activity = addActivity(base, delta.day, delta.activity);
+  if (events.length === 0 && added.length === 0 && !activity) return base;
+  if (events.length === 0 && added.length === 0) return { ...base, ...activity };
   const day = { ...(base.days[delta.day] ?? {}) };
   for (const event of events) {
     const key = bucketKey(event.path, usageMarket(event.market));
@@ -197,9 +249,62 @@ export function applyUsageDelta(
   }
   return {
     ...base,
+    ...activity,
     days: pruneDays({ ...base.days, ...(events.length ? { [delta.day]: day } : {}) }),
     rows: added.length ? pruneRows(rows, delta.day) : settled.length ? rows : base.rows,
   };
+}
+
+/**
+ * The activity a delta adds to its day, or null when it adds nothing. `opened`
+ * is set once per day with its install age; `onboarding_started` counts once
+ * per phone.
+ */
+function addActivity(
+  base: UsageCountsStore, day: string, added: UsageActivity | undefined,
+): Pick<UsageCountsStore, 'activity' | 'onboardingStarted'> | null {
+  if (!added) return null;
+  const current: UsageActivity = { ...(base.activity?.[day] ?? {}) };
+  let changed = false;
+  let onboardingStarted = base.onboardingStarted;
+  for (const key of USAGE_ACTIVITY_COUNTERS) {
+    const n = count(added[key]);
+    if (!n) continue;
+    if (key === 'opened') {
+      if (current.opened === 1 || !isInstallAge(added.installAge)) continue;
+      current.opened = 1;
+      current.installAge = added.installAge;
+    } else {
+      if (key === 'onboarding_started') {
+        if (onboardingStarted) continue;
+        onboardingStarted = true;
+      }
+      current[key] = Math.min(MAX_ACTIVITY_COUNT, (current[key] ?? 0) + n);
+    }
+    changed = true;
+  }
+  if (!changed) return null;
+  return {
+    activity: pruneDays({ ...(base.activity ?? {}), [day]: current }),
+    ...(onboardingStarted ? { onboardingStarted } : {}),
+  };
+}
+
+/**
+ * The counts after one recording, or null when nothing may be recorded: the
+ * switch is off, Private Mode is on, the ledger is not loaded, or there is no
+ * recording. Never throws.
+ */
+export function recordedUsage(
+  state: Pick<AppState, 'hydrated' | 'privateMode' | 'shareUsageCounts' | 'usageCounts'>,
+  delta: UsageDelta | null | undefined,
+): UsageCountsStore | null {
+  if (!delta || !usageCountsAllowed(state)) return null;
+  try {
+    return applyUsageDelta(state.usageCounts, delta);
+  } catch {
+    return null;
+  }
 }
 
 /** Merge two recordings of the same day (callers record "now", so days agree). */
@@ -209,7 +314,17 @@ const mergeDeltas = (a: UsageDelta | undefined, b: UsageDelta): UsageDelta =>
     events: [...a.events, ...b.events],
     ...(a.addedRows || b.addedRows ? { addedRows: b.addedRows ?? a.addedRows } : {}),
     ...(a.settledRows || b.settledRows ? { settledRows: [...(a.settledRows ?? []), ...(b.settledRows ?? [])] } : {}),
+    ...(a.activity || b.activity ? { activity: sumActivity(a.activity, b.activity) } : {}),
   };
+
+const sumActivity = (a: UsageActivity | undefined, b: UsageActivity | undefined): UsageActivity => {
+  const sum: UsageActivity = { ...a };
+  for (const key of USAGE_ACTIVITY_COUNTERS) {
+    if (b?.[key]) sum[key] = key === 'opened' ? 1 : (sum[key] ?? 0) + (b[key] ?? 0);
+  }
+  if (b?.installAge) sum.installAge = b.installAge;
+  return sum;
+};
 
 const isAlertRow = (row: Pick<Transaction, 'source' | 'captureSource'>): boolean =>
   row.source === 'sms' && row.captureSource !== 'pdf' && row.captureSource !== 'csv' && row.captureSource !== 'email';
@@ -366,6 +481,145 @@ function wrapCountingLedger<T extends CaptureLedgerAdapter>(
   };
 }
 
+/* ── activity ────────────────────────────────────────────────────────── */
+
+const activityDelta = (activity: UsageActivity, now: number): UsageDelta =>
+  ({ day: usageDay(now), events: [], activity });
+
+/**
+ * Whole local calendar days between the first open (`trialStartTs`) and now,
+ * as a range. The date itself is never sent; an unknown or future first open
+ * counts as today.
+ */
+export function usageInstallAge(firstOpenedAt: number | undefined, now: number): UsageInstallAge {
+  const at = typeof firstOpenedAt === 'number' && Number.isFinite(firstOpenedAt) && firstOpenedAt > 0 &&
+    firstOpenedAt <= now ? firstOpenedAt : now;
+  const first = new Date(at);
+  const today = new Date(now);
+  const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
+    Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())) / 86_400_000);
+  if (days <= 0) return 'd0';
+  if (days === 1) return 'd1';
+  if (days <= 7) return 'd2_7';
+  if (days <= 30) return 'd8_30';
+  if (days <= 90) return 'd31_90';
+  return 'd90_plus';
+}
+
+/** The app was opened today (counted once per local day). */
+export const openedUsage = (firstOpenedAt: number | undefined, now: number): UsageDelta =>
+  activityDelta({ opened: 1, installAge: usageInstallAge(firstOpenedAt, now) }, now);
+
+/** One onboarding funnel step; null for any other name. */
+export const funnelUsage = (step: string, now: number): UsageDelta | null =>
+  (USAGE_FUNNEL_STEPS as readonly string[]).includes(step)
+    ? activityDelta({ [step as UsageFunnelStep]: 1 }, now) : null;
+
+type SourceFields = Pick<Transaction, 'source' | 'viaPush' | 'captureSource' | 'smsKey' | 'walletBound'>;
+
+/** The counter of one added row; statement rows are counted per file instead. */
+export function transactionCounter(row: SourceFields): UsageActivityCounter | null {
+  if (row.captureSource === 'shortcut') return 'tx_shortcut';
+  switch (transactionSource(row)) {
+    case 'manual': return 'tx_manual';
+    case 'bank-text': return 'tx_sms';
+    case 'notification': return 'tx_bank_notification';
+    case 'apple-pay': return 'tx_apple_pay';
+    case 'statement': return null;
+    default: return 'tx_other';
+  }
+}
+
+/**
+ * Rows the person added (by hand, or Apple Pay on a linked card). A batch of
+ * more than MAX_COUNTED_BATCH_ROWS rows is a bulk read and is not counted.
+ */
+export function transactionsUsage(rows: readonly SourceFields[], now: number): UsageDelta | null {
+  if (rows.length === 0 || rows.length > MAX_COUNTED_BATCH_ROWS) return null;
+  const activity: UsageActivity = {};
+  for (const row of rows) {
+    const counter = transactionCounter(row);
+    if (counter) activity[counter] = (activity[counter] ?? 0) + 1;
+  }
+  return Object.keys(activity).length ? activityDelta(activity, now) : null;
+}
+
+/**
+ * A Review row the person confirmed, counted only as a live capture: it came
+ * by SMS delivery, an app notification or a Shortcut, and its alert is at most
+ * three days old. Inbox and History reads, email, statement and pasted rows
+ * are not counted.
+ */
+export function reviewPromotionUsage(
+  review: Pick<ReviewEntry, 'channel' | 'observedAt'> | undefined,
+  row: SourceFields,
+  now: number,
+): UsageDelta | null {
+  if (!review || (review.channel !== 'delivery' && review.channel !== 'push' && review.channel !== 'shortcut')) return null;
+  if (!(now - review.observedAt <= LIVE_REVIEW_MAX_AGE_MS)) return null;
+  return transactionsUsage([row], now);
+}
+
+const statementFormat = (fileName: string): 'csv' | 'pdf' | 'xlsx' | 'ofx' | 'other' => {
+  const extension = /\.([a-z0-9]+)$/i.exec(fileName.trim())?.[1]?.toLowerCase() ?? '';
+  if (extension === 'pdf') return 'pdf';
+  if (extension === 'csv' || extension === 'tsv') return 'csv';
+  if (extension === 'xlsx') return 'xlsx';
+  if (extension === 'ofx' || extension === 'qfx') return 'ofx';
+  return 'other';
+};
+
+const statementRows = (rows: number): UsageActivityCounter =>
+  rows <= 10 ? 'statement_rows_1_10' : rows <= 100 ? 'statement_rows_11_100'
+    : rows <= 1000 ? 'statement_rows_101_1000' : 'statement_rows_1000_plus';
+
+/**
+ * Statement files whose rows were filed: one per file, with its row-count
+ * range and type from the extension. The file name itself is never kept.
+ */
+export function statementsUsage(files: readonly { name: string; rows: number }[], now: number): UsageDelta | null {
+  const activity: UsageActivity = {};
+  const add = (key: UsageActivityCounter) => { activity[key] = (activity[key] ?? 0) + 1; };
+  for (const file of files) {
+    if (!Number.isFinite(file.rows) || file.rows < 1) continue;
+    add('statements_imported');
+    add(statementRows(file.rows));
+    add(`statement_${statementFormat(file.name)}`);
+  }
+  return Object.keys(activity).length ? activityDelta(activity, now) : null;
+}
+
+/** A budget saved. */
+export const budgetUsage = (created: boolean, now: number): UsageDelta =>
+  activityDelta({ [created ? 'budgets_created' : 'budgets_updated']: 1 }, now);
+
+/**
+ * Activity rebuilt from the closed list. `strict` (a report) refuses a bad
+ * value for a known key; otherwise (a persisted store) it is dropped. Unknown
+ * keys are always dropped, and so are zeros. Returns null when refused.
+ */
+function cleanActivity(value: unknown, strict: boolean): UsageActivity | null {
+  const raw = record(value);
+  if (!raw) return strict ? null : {};
+  const clean: UsageActivity = {};
+  for (const key of USAGE_ACTIVITY_COUNTERS) {
+    if (raw[key] === undefined) continue;
+    const n = count(raw[key]);
+    if (n === null || n > MAX_ACTIVITY_COUNT || (key === 'opened' && n > 1)) {
+      if (strict) return null;
+      continue;
+    }
+    if (n > 0) clean[key] = n;
+  }
+  const age = raw.installAge;
+  if (clean.opened === 1 && isInstallAge(age)) clean.installAge = age;
+  else if (clean.opened === 1 || age !== undefined) {
+    if (strict) return null;
+    delete clean.opened;
+  }
+  return clean;
+}
+
 /* ── persisted state ─────────────────────────────────────────────────── */
 
 /** Re-validate a persisted value. Anything malformed is dropped; never throws. */
@@ -389,6 +643,11 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
       }
       if (Object.keys(kept).length) days[day] = kept;
     }
+    const activity: UsageCountsStore['activity'] = {};
+    for (const [day, counters] of Object.entries(record(raw.activity) ?? {})) {
+      const clean = validDay(day) ? cleanActivity(counters, false) : null;
+      if (clean && Object.keys(clean).length) activity[day] = clean;
+    }
     const rows: UsageCountsStore['rows'] = {};
     for (const [id, memo] of Object.entries(record(raw.rows) ?? {}).slice(0, MAX_ROWS_KEPT)) {
       const row = record(memo);
@@ -403,6 +662,8 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
     return {
       v: 1,
       days: pruneDays(days),
+      activity: pruneDays(activity),
+      ...(raw.onboardingStarted === true ? { onboardingStarted: true as const } : {}),
       rows,
       batches: pruneDays(batches),
       lastAttemptAt: typeof at === 'number' && Number.isFinite(at) && at >= 0 ? at : null,
@@ -418,7 +679,8 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
 export const dueUsageDays = (store: UsageCountsStore | undefined, now: number): string[] => {
   const today = usageDay(now);
   const oldest = usageDay(now - MAX_DAYS_KEPT * 86_400_000);
-  return Object.keys(store?.days ?? {}).filter((day) => day < today && day >= oldest).sort();
+  const days = new Set([...Object.keys(store?.days ?? {}), ...Object.keys(store?.activity ?? {})]);
+  return [...days].filter((day) => day < today && day >= oldest).sort();
 };
 
 /** An attempt is due: there is a finished day to send and the last attempt is a day old (or in the future). */
@@ -443,11 +705,11 @@ export const dropUsageDays = (store: UsageCountsStore | undefined, days: readonl
   const base = store ?? emptyUsageCountsStore();
   const gone = new Set(days);
   const keep = <T>(map: Record<string, T>) => Object.fromEntries(Object.entries(map).filter(([day]) => !gone.has(day)));
-  return { ...base, days: keep(base.days), batches: keep(base.batches) };
+  return { ...base, days: keep(base.days), activity: keep(base.activity ?? {}), batches: keep(base.batches) };
 };
 
 export interface UsageReportRow extends Record<UsageMetric, number> { market: string; path: UsagePath }
-export interface UsageReportDay { day: string; batch: string; rows: UsageReportRow[] }
+export interface UsageReportDay { day: string; batch: string; rows: UsageReportRow[]; activity?: UsageActivity }
 export interface UsageReport {
   v: 1;
   site: 'wafra';
@@ -473,7 +735,12 @@ export function validateUsageReport(value: unknown): UsageReport | null {
   for (const entry of raw.days) {
     const day = record(entry);
     if (!day || !validDay(day.day) || typeof day.batch !== 'string' || !BATCH_RE.test(day.batch)) return null;
-    if (!Array.isArray(day.rows) || day.rows.length === 0 || day.rows.length > MAX_BUCKETS_PER_DAY) return null;
+    if (!Array.isArray(day.rows) || day.rows.length > MAX_BUCKETS_PER_DAY) return null;
+    const activity = day.activity === undefined ? {} : cleanActivity(day.activity, true);
+    if (!activity) return null;
+    const active = Object.keys(activity).length > 0;
+    // A day carries at least one non-zero row or some activity.
+    if (day.rows.length === 0 && !active) return null;
     const rows: UsageReportRow[] = [];
     for (const item of day.rows) {
       const row = record(item);
@@ -488,7 +755,7 @@ export function validateUsageReport(value: unknown): UsageReport | null {
       if (USAGE_METRICS.every((metric) => clean[metric] === 0)) return null;
       rows.push(clean);
     }
-    days.push({ day: day.day, batch: day.batch, rows });
+    days.push({ day: day.day, batch: day.batch, rows, ...(active ? { activity } : {}) });
   }
   return { v: 1, site: 'wafra', platform, version: raw.version, days };
 }
@@ -502,8 +769,10 @@ export function buildUsageReport(
 ): UsageReport | null {
   const entries = days.flatMap((day): UsageReportDay[] => {
     const batch = store?.batches[day];
-    const buckets = store?.days[day];
-    if (!batch || !buckets) return [];
+    const buckets = store?.days[day] ?? {};
+    const activity = store?.activity?.[day];
+    const active = !!activity && Object.keys(activity).length > 0;
+    if (!batch) return [];
     const rows = Object.entries(buckets).flatMap(([key, counts]): UsageReportRow[] => {
       const [path, market] = key.split('|');
       if (!isPath(path) || pathPlatform(path) !== platform) return [];
@@ -511,7 +780,7 @@ export function buildUsageReport(
       for (const metric of USAGE_METRICS) row[metric] = counts[metric] ?? 0;
       return USAGE_METRICS.some((metric) => row[metric] > 0) ? [row] : [];
     });
-    return rows.length ? [{ day, batch, rows }] : [];
+    return rows.length || active ? [{ day, batch, rows, ...(active ? { activity } : {}) }] : [];
   });
   if (entries.length === 0) return null;
   return validateUsageReport({ v: 1, site: 'wafra', platform, version, days: entries });

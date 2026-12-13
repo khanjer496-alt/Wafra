@@ -1099,16 +1099,19 @@ export default function SettingsScreen() {
             false,
             'bank',
           )}
-          {switchRow(
-            t('usageCountsSettingTitle'),
-            t('usageCountsSettingBody'),
-            state.shareUsageCounts !== false,
-            (next) => {
+          {/* Private Mode stops usage counts: the switch shows off and cannot change until it is turned off. */}
+          <SettingsSwitchRow
+            title={t('usageCountsSettingTitle')}
+            subtitle={state.privateMode ? t('usageCountsPrivateModeNote') : t('usageCountsSettingBody')}
+            value={state.shareUsageCounts !== false && !state.privateMode}
+            disabled={state.privateMode}
+            onChange={(next) => {
               setShareUsageCounts(next).catch(() => Alert.alert(t('usageCountsSettingTitle'), t('usageCountsSaveFailed')));
-            },
-            false,
-            'chart',
-          )}
+            }}
+            icon="chart"
+            testID="settings-usage-counts"
+            palette={band}
+          />
           {Platform.OS === 'android' && !!process.env.EXPO_PUBLIC_FORMAT_LIBRARY_URL && switchRow(
             t('messagePatternsSettingTitle'),
             t('messagePatternsSettingBody'),

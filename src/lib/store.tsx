@@ -205,8 +205,8 @@ import {
   type FormatLibrarySyncResult,
 } from '@/lib/format-library-runtime';
 import {
-  applyUsageDelta, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage, stampUsageAttempt,
-  usageCountsAllowed, type UsageDelta,
+  applyUsageDelta, budgetUsage, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage,
+  recordedUsage, reviewPromotionUsage, stampUsageAttempt, transactionsUsage, usageCountsAllowed, type UsageDelta,
 } from '@/lib/usage-counts';
 import {
   emptySharedAlertFormatState,
@@ -1265,6 +1265,8 @@ type Action =
       learnedNotificationPackage?: string;
       /** A confirmed Apple Pay review remembers its Wallet card's account. */
       applePayCardLinks?: ApplePayCardLink[];
+      /** Anonymous usage counts of this confirmation (usage-counts.ts), written with the row. */
+      usage?: UsageDelta | null;
     }
   | {
       /**
@@ -1502,6 +1504,16 @@ function assertCategoryAssignments(state: AppState, action: Action): void {
     default: break;
   }
 }
+
+/**
+ * Anonymous usage counts (usage-counts.ts) written in the same state, and so
+ * the same encrypted write, as the change they count; gated by the switch and
+ * Private Mode at that moment. Counting never fails the action.
+ */
+const withUsage = (state: AppState, delta: UsageDelta | null | undefined): Pick<AppState, 'usageCounts'> | Record<string, never> => {
+  const usageCounts = recordedUsage(state, delta);
+  return usageCounts ? { usageCounts } : {};
+};
 
 function reducer(state: AppState, action: Action): AppState {
   const restoreMarket = captureMarketContext();
@@ -1987,6 +1999,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ledgerMoney: action.ledgerMoney,
         reviewTray: action.reviewTray,
         transactions: action.transactions.length === 0 ? existing : sortTxs([...action.transactions, ...existing]),
+        ...withUsage(state, transactionsUsage(action.transactions, Date.now())),
       };
     }
     case 'setApplePayCardLinks':
@@ -2005,6 +2018,7 @@ function reduceState(state: AppState, action: Action): AppState {
           /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(action.learnedNotificationPackage)
           ? [...new Set([...state.trustedNotificationPackages, action.learnedNotificationPackage])].slice(-64)
           : state.trustedNotificationPackages,
+        ...withUsage(state, action.usage),
         transactions: sortTxs([
           action.transaction,
           ...state.transactions.map((transaction) =>
@@ -2062,6 +2076,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         ...(requestedMoney && !ledgerStateHasMoney(state) ? { ledgerMoney: requestedMoney } : {}),
         transactions: insertSortedTransaction(action.transaction, state.transactions),
+        ...withUsage(state, transactionsUsage([action.transaction], Date.now())),
       };
     }
     case 'editTransaction': {
@@ -2197,7 +2212,8 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'upsertBudget': {
       if (action.budget.limitFils !== 0) requireSelectedLedgerMoney(state);
       const others = state.budgets.filter((b) => b.category !== action.budget.category);
-      return { ...state, budgets: [...others, action.budget] };
+      return { ...state, budgets: [...others, action.budget],
+        ...withUsage(state, budgetUsage(others.length === state.budgets.length, Date.now())) };
     }
     case 'deleteBudget':
       return { ...state, budgets: state.budgets.filter((b) => b.category !== action.category) };
@@ -3998,9 +4014,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     // Confirming a captured Apple Pay purchase on an account remembers that
     // Wallet card's account, so its later purchases post on their own.
+    const reviewed = authoritativeState.current.reviewTray.pending.find((item) => item.id === input.reviewId);
     const walletCard = plan.outcome === 'added' && plan.transaction.type === 'expense' &&
-      !input.betweenOwnAccounts ? applePayCardOfReview(
-      authoritativeState.current.reviewTray.pending.find((item) => item.id === input.reviewId)) : null;
+      !input.betweenOwnAccounts ? applePayCardOfReview(reviewed) : null;
     const next = plan.outcome === 'duplicate'
       ? dispatch({ type: 'setReviewTray', reviewTray: plan.reviewTray,
           learnedNotificationPackage: plan.learnedNotificationPackage })
@@ -4011,6 +4027,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           reviewTray: plan.reviewTray,
           ledgerMoney: plan.ledgerMoney,
           learnedNotificationPackage: plan.learnedNotificationPackage,
+          // Counted only as a live capture (usage-counts.ts reviewPromotionUsage).
+          usage: reviewPromotionUsage(reviewed, plan.transaction, Date.now()),
           ...(walletCard ? { applePayCardLinks: rememberApplePayCardLink(
             currentApplePayCardLinks(authoritativeState.current), walletCard, plan.transaction.accountId, Date.now()) } : {}),
         });

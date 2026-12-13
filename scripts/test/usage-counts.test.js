@@ -11,7 +11,9 @@
  *     is sent while USAGE_COUNTS_URL is empty.
  *  4. Days: only finished days are sent, at most one attempt a day, a random
  *     id per day that a retry reuses, and nothing older than a week.
- *  5. Wiring: every capture path counts through the same ledger wrapper, the
+ *  5. Activity: the day's opens, onboarding steps, entries, statements and
+ *     budgets, from a closed list of whole numbers with no market or path.
+ *  6. Wiring: every capture path counts through the same ledger wrapper, the
  *     switch and its copy exist in English and Arabic, and counts never
  *     travel in a backup.
  */
@@ -262,7 +264,7 @@ const reviewItem = (id, channel = 'inbox') => ({
     'ios-live|Dubai': { review: 1 }, 'x|AE': { review: 1 } } }, rows: { 'tx-1': { p: 'ios-live', m: 'AE', d: '2026-11-28', title: MERCHANT } },
     batches: { '2026-11-28': 'not-hex' }, lastAttemptAt: 'yesterday' });
   ok('a persisted store is re-validated field by field', JSON.stringify(normalized) === JSON.stringify({ v: 1,
-    days: { '2026-11-28': { 'ios-live|AE': { review: 2 } } }, rows: { 'tx-1': { p: 'ios-live', m: 'AE', d: '2026-11-28' } },
+    days: { '2026-11-28': { 'ios-live|AE': { review: 2 } } }, activity: {}, rows: { 'tx-1': { p: 'ios-live', m: 'AE', d: '2026-11-28' } },
     batches: {}, lastAttemptAt: null }), JSON.stringify(normalized));
   ok('garbage becomes the empty store', JSON.stringify(usage.normalizeUsageCountsStore('x')) === JSON.stringify(usage.emptyUsageCountsStore()));
 
@@ -299,6 +301,148 @@ const reviewItem = (id, channel = 'inbox') => ({
   ok('the batch id is fresh randomness, not derived from the phone', hook.includes('Crypto.getRandomValues(new Uint8Array(16))') &&
     !/installationId|deviceId|getIosIdForVendor|androidId/.test(hook));
 
+
+  // ── 6. activity ──────────────────────────────────────────────────────
+  {
+    const day1 = usage.usageDay(DAY1);
+    const batch = 'a'.repeat(32);
+    const report = (activity, rows = []) => usage.validateUsageReport({ v: 1, site: 'wafra', platform: 'ios', version: '1.0.2',
+      days: [{ day: day1, batch, rows, ...(activity === undefined ? {} : { activity }) }] });
+    const clean = report({ opened: 1, installAge: 'd2_7', tx_manual: 2, budgets_created: 0, merchant: 'X', amount: 45, statement_pdf: 1 });
+    ok('activity is rebuilt from the closed list: unknown keys and zeros are dropped',
+      JSON.stringify(clean?.days[0]) === JSON.stringify({ day: day1, batch, rows: [],
+        activity: { opened: 1, tx_manual: 2, statement_pdf: 1, installAge: 'd2_7' } }), JSON.stringify(clean));
+    ok('a day may carry activity with no rows, but not nothing at all',
+      !!report({ onboarding_started: 1 }) && report({}) === null && report(undefined) === null && report({ tx_manual: 0 }) === null);
+    ok('a bad activity value refuses the report', [
+      { tx_manual: -1 }, { tx_manual: 1.5 }, { tx_manual: 10_001 }, { tx_manual: '3' }, { opened: 2, installAge: 'd0' },
+      { opened: 1 }, { opened: 1, installAge: 'd3' }, { installAge: 'd0' }, { opened: 0, installAge: 'd0' }, 'opened', [1],
+    ].every((bad) => report(bad) === null));
+    ok('activity carries no market and no path', !JSON.stringify(report({ tx_sms: 1, market: 'AE', path: 'ios-live' })).match(/market|path/));
+    const withRows = report({ budgets_updated: 1 }, [{ market: 'AE', path: 'ios-live', autoAdded: 1 }]);
+    ok('rows and activity travel together in one day', withRows?.days[0].rows.length === 1 && withRows.days[0].activity.budgets_updated === 1);
+
+    const ages = [[0, 'd0'], [1, 'd1'], [2, 'd2_7'], [7, 'd2_7'], [8, 'd8_30'], [30, 'd8_30'], [31, 'd31_90'], [90, 'd31_90'], [91, 'd90_plus']]
+      .map(([days, want]) => usage.usageInstallAge(new Date(2026, 10, 28 - days, 23, 0).getTime(), DAY1) === want);
+    ok('install age is whole local days since the first open, as a range', ages.every(Boolean), JSON.stringify(ages));
+    ok('an unknown or future first open counts as today',
+      usage.usageInstallAge(0, DAY1) === 'd0' && usage.usageInstallAge(DAY1 + 86_400_000, DAY1) === 'd0');
+
+    let store = usage.emptyUsageCountsStore();
+    store = usage.applyUsageDelta(store, usage.openedUsage(new Date(2026, 10, 20).getTime(), DAY1));
+    store = usage.applyUsageDelta(store, usage.openedUsage(new Date(2026, 10, 20).getTime(), DAY1 + 3_600_000));
+    ok('opened counts once per local day, with the install age of that first open',
+      JSON.stringify(store.activity[day1]) === JSON.stringify({ opened: 1, installAge: 'd8_30' }));
+    store = usage.applyUsageDelta(store, usage.openedUsage(new Date(2026, 10, 20).getTime(), NEXT_DAY));
+    ok('the next day counts its own open', store.activity[usage.usageDay(NEXT_DAY)]?.opened === 1);
+
+    for (const step of ['onboarding_started', 'onboarding_started', 'onboarding_focus_selected', 'not_a_step']) {
+      const delta = usage.funnelUsage(step, DAY1);
+      if (delta) store = usage.applyUsageDelta(store, delta);
+    }
+    ok('funnel steps are counted per day; onboarding_started once per phone; other names are not',
+      store.activity[day1].onboarding_started === 1 && store.activity[day1].onboarding_focus_selected === 1 &&
+      usage.funnelUsage('not_a_step', DAY1) === null && store.onboardingStarted === true);
+    const again = usage.applyUsageDelta(store, usage.funnelUsage('onboarding_started', NEXT_DAY));
+    ok('a later launch during onboarding does not count onboarding_started again', !again.activity[usage.usageDay(NEXT_DAY)]?.onboarding_started);
+
+    const entries = usage.transactionsUsage([{ source: 'manual' }, {}, { source: 'sms', captureSource: 'shortcut' },
+      { source: 'sms', smsKey: `apple_pay_review_source_${'b'.repeat(32)}` }, { source: 'sms', captureSource: 'pdf' },
+      { source: 'sms', captureSource: 'email' }], DAY1);
+    ok('added rows count by how they came; statement rows are left to statements',
+      JSON.stringify(entries.activity) === JSON.stringify({ tx_manual: 2, tx_shortcut: 1, tx_apple_pay: 1, tx_other: 1 }), JSON.stringify(entries));
+    ok('a bulk batch of more than 25 rows is not counted row by row',
+      usage.transactionsUsage(Array.from({ length: 26 }, () => ({ source: 'manual' })), DAY1) === null);
+
+    const hour = 3_600_000;
+    const promoted = [
+      [{ channel: 'delivery', observedAt: DAY1 - hour }, { source: 'sms' }],
+      [{ channel: 'push', observedAt: DAY1 - hour }, { source: 'sms', viaPush: true }],
+      [{ channel: 'shortcut', observedAt: DAY1 - 2 * 24 * hour }, { source: 'sms', captureSource: 'shortcut' }],
+      [{ channel: 'inbox', observedAt: DAY1 - hour }, { source: 'sms' }],
+      [{ channel: 'delivery', observedAt: DAY1 - 4 * 24 * hour }, { source: 'sms' }],
+      [{ channel: 'paste', observedAt: DAY1 - hour }, { source: 'sms' }],
+      [{ channel: 'delivery', observedAt: DAY1 - hour }, { source: 'sms', captureSource: 'csv' }],
+      [undefined, { source: 'sms' }],
+    ].map(([review, row]) => usage.reviewPromotionUsage(review, row, DAY1)?.activity ?? null);
+    ok('a Review confirmation counts only as a live capture: live channel, recent alert, not a statement row',
+      JSON.stringify(promoted) === JSON.stringify([{ tx_sms: 1 }, { tx_bank_notification: 1 }, { tx_shortcut: 1 }, null, null, null, null, null]),
+      JSON.stringify(promoted));
+
+    const statements = usage.statementsUsage([{ name: 'March.PDF', rows: 42 }, { name: 'april.csv', rows: 3 },
+      { name: 'x.qfx', rows: 1500 }, { name: 'empty.xlsx', rows: 0 }], DAY1);
+    ok('a statement file counts once, with its row range and type from the extension only',
+      JSON.stringify(statements.activity) === JSON.stringify({ statements_imported: 3, statement_rows_11_100: 1, statement_pdf: 1,
+        statement_rows_1_10: 1, statement_csv: 1, statement_rows_1000_plus: 1, statement_ofx: 1 }), JSON.stringify(statements.activity));
+    ok('budgets count as created or updated',
+      usage.budgetUsage(true, DAY1).activity.budgets_created === 1 && usage.budgetUsage(false, DAY1).activity.budgets_updated === 1);
+
+    let capped = usage.emptyUsageCountsStore();
+    capped = usage.applyUsageDelta(capped, { day: day1, events: [], activity: { tx_manual: 9_999 } });
+    capped = usage.applyUsageDelta(capped, { day: day1, events: [], activity: { tx_manual: 5 } });
+    ok('an activity counter stops at 10000', capped.activity[day1].tx_manual === 10_000);
+
+    // Sending: activity-only days are due, built and dropped like counted ones.
+    const activityOnly = usage.applyUsageDelta(usage.emptyUsageCountsStore(), usage.budgetUsage(true, DAY1));
+    ok('a day with only activity is due once finished', usage.dueUsageDays(activityOnly, NEXT_DAY).join() === day1);
+    const built = usage.buildUsageReport({ ...activityOnly, batches: { [day1]: batch } }, [day1], 'android', '1.0.2');
+    ok('it is reported with empty rows', JSON.stringify(built?.days) === JSON.stringify([{ day: day1, batch, rows: [], activity: { budgets_created: 1 } }]));
+    ok('a sent day drops its activity too', !usage.dropUsageDays(activityOnly, [day1]).activity[day1]);
+    const mixed = usage.applyUsageDelta(usage.applyUsageDelta(undefined,
+      { day: day1, events: [{ path: 'ios-live', market: 'AE', metric: 'autoAdded' }] }), usage.budgetUsage(false, DAY1));
+    const androidReport = usage.buildUsageReport({ ...mixed, batches: { [day1]: batch } }, [day1], 'android', '1.0.2');
+    ok('rows of another platform are left out; the phone\'s own activity stays',
+      androidReport?.days[0].rows.length === 0 && androidReport.days[0].activity.budgets_updated === 1);
+
+    const persisted = usage.normalizeUsageCountsStore({ v: 1, days: {}, rows: {}, batches: {}, lastAttemptAt: null, onboardingStarted: true,
+      activity: { [day1]: { opened: 1, installAge: 'd1', tx_manual: 3, merchant: 'X', tx_sms: -2 }, bad: { tx_manual: 1 },
+        '2026-11-27': { opened: 1 } } });
+    ok('persisted activity is re-validated: bad values, keys and days are dropped',
+      JSON.stringify(persisted.activity) === JSON.stringify({ [day1]: { opened: 1, tx_manual: 3, installAge: 'd1' } }) &&
+      persisted.onboardingStarted === true, JSON.stringify(persisted));
+    ok('a store saved before activity existed loads with none',
+      JSON.stringify(usage.normalizeUsageCountsStore({ v: 1, days: {}, rows: {}, batches: {}, lastAttemptAt: null }).activity) === '{}');
+    ok('a sending report carries no identifier, name or text beyond the closed list',
+      !/merchant|title|name|\.pdf|amount|deviceId|installId/i.test(JSON.stringify(built)));
+
+    const live = { hydrated: true, privateMode: false, usageCounts: usage.emptyUsageCountsStore() };
+    const opened = usage.openedUsage(DAY1, DAY1);
+    ok('activity is recorded only with the switch on, Private Mode off and the ledger loaded',
+      usage.recordedUsage(live, opened)?.activity[day1]?.opened === 1 &&
+      usage.recordedUsage({ ...live, shareUsageCounts: false }, opened) === null &&
+      usage.recordedUsage({ ...live, privateMode: true }, opened) === null &&
+      usage.recordedUsage({ ...live, hydrated: false }, opened) === null && usage.recordedUsage(live, null) === null);
+    const clearAllSrc = storeSrc.slice(storeSrc.indexOf("case 'clearAll':"), storeSrc.indexOf("case 'clearAll':") + 2500);
+    ok('Erase all data deletes the counts and their activity, and keeps an opt-out',
+      /usageCounts: emptyUsageCountsStore\(\)/.test(storeSrc) && /shareUsageCounts === false \? \{ shareUsageCounts: false \}/.test(clearAllSrc) &&
+      !/usageCounts: state\.usageCounts/.test(clearAllSrc));
+
+    // Wiring.
+    const growth = read('src/lib/growth-funnel.ts');
+    const union = [...growth.slice(growth.indexOf('type GrowthEvent ='), growth.indexOf(';', growth.indexOf('type GrowthEvent =')))
+      .matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    ok('the funnel steps are exactly the onboarding funnel\'s events', JSON.stringify([...usage.USAGE_FUNNEL_STEPS].sort()) === JSON.stringify(union.sort()));
+    ok('every activity count point is written with its change and gated like the other counters',
+      /const withUsage = [\s\S]{0,200}const usageCounts = recordedUsage\(state, delta\);/.test(storeSrc) &&
+      /insertSortedTransaction\(action\.transaction, state\.transactions\),\n\s*\.\.\.withUsage\(state, transactionsUsage\(\[action\.transaction\], Date\.now\(\)\)\)/.test(storeSrc) &&
+      /budgets: \[\.\.\.others, action\.budget\],\n\s*\.\.\.withUsage\(state, budgetUsage\(others\.length === state\.budgets\.length, Date\.now\(\)\)\)/.test(storeSrc) &&
+      /\.\.\.withUsage\(state, transactionsUsage\(action\.transactions, Date\.now\(\)\)\)/.test(storeSrc) &&
+      /\.\.\.withUsage\(state, action\.usage\)/.test(storeSrc) &&
+      /usage: reviewPromotionUsage\(reviewed, plan\.transaction, Date\.now\(\)\)/.test(storeSrc));
+    ok('statement files are counted once, when their filing is durable, never in the design preview',
+/await ensureDurable\(\);[\s\S]{0,400}queuedRetryContextRef\.current = null;\n(?:\s*\/\/[^\n]*\n)+\s*try \{\n\s*const usage = preview \? null : statementsUsage\(readFiles, Date\.now\(\)\);\n\s*if \(usage\) recordUsageCounts\(usage\);\n\s*\} catch \{/
+        .test(read('src/components/supplement-imports.tsx')));
+    ok('opens and funnel steps are recorded from the app root, so onboarding is covered',
+      /setGrowthEventSink\(\(step\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\)\);\s*if \(delta\) recordUsageCounts\(delta\);/.test(hook) &&
+      /if \(!active \|\| !allowed\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, Date\.now\(\)\)\);/.test(hook) &&
+      /<UsageActivityOwner \/>\s*<LockGate>/.test(read('src/components/app-root-layout.tsx')));
+    ok('tester builds never send (the founder-unlock build marker)', hook.includes('!USAGE_COUNTS_URL || isFounderUnlockBuild()'));
+    ok('no second background counter: Android background capture counts only through the ledger wrapper',
+      !/AsyncStorage/.test(read('src/lib/usage-counts.ts')) && !read('src/lib/android-live-background.ts').includes('recordBackground'));
+    ok('Private Mode shows the switch off and disabled, with a note',
+      /subtitle=\{state\.privateMode \? t\('usageCountsPrivateModeNote'\) : t\('usageCountsSettingBody'\)\}\s*value=\{state\.shareUsageCounts !== false && !state\.privateMode\}\s*disabled=\{state\.privateMode\}/.test(settings) &&
+      settings.includes('testID="settings-usage-counts"') && /usageCountsPrivateModeNote: \{\s*en: 'Off while Private Mode is on\.',\s*ar: '[^']+'/.test(i18n));
+  }
   console.log(`\nusage-counts: ${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })().catch((error) => { console.error(error); process.exit(1); });

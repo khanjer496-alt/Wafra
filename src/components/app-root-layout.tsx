@@ -16,6 +16,7 @@ import { FontScaleProvider } from '@/hooks/use-font-scale';
 import { LanguageProvider } from '@/hooks/use-language';
 import { LedgerMoneyProvider } from '@/hooks/use-ledger-money';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useUsageActivity } from '@/hooks/use-usage-counts';
 import { startMotionPreference } from '@/hooks/use-reduced-motion';
 import { PeriodProvider } from '@/lib/period-context';
 import { StoreProvider, useStoreSelector } from '@/lib/store';
@@ -145,6 +146,16 @@ function Direction({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Anonymous usage counts of the day's activity (use-usage-counts.ts). Mounted
+ * at the root because onboarding, whose steps it counts, runs before the tab
+ * shell that sends the counts.
+ */
+function UsageActivityOwner() {
+  useUsageActivity();
+  return null;
+}
+
 // Held until the faces are in memory. A money screen that paints in the system
 // font and then reflows into Geist Mono moves every figure sideways, which
 // reads as a glitch on the one screen that most needs to look exact.
@@ -246,6 +257,7 @@ export default function RootLayout() {
       <PeriodProvider>
       <ThemeProvider value={navTheme}>
         <StatusBar style={dark ? 'light' : 'dark'} />
+        <UsageActivityOwner />
         <LockGate>
           <ConsentPromptHost />
           <SuperwallOnboarding>

@@ -72,12 +72,16 @@ const S = {
     ar: 'مشاركة أعداد استخدام مجهولة الهوية',
   },
   usageCountsSettingBody: {
-    en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
-    ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+    en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type; and whether the app was opened, which setup steps were reached, and how many entries, statements and budgets were added. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
+    ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط؛ وهل فُتح التطبيق، وأي خطوات الإعداد اكتملت، وكم عملية وكشف حساب وميزانية أُضيفت. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
   },
   usageCountsSaveFailed: {
     en: 'The usage counts choice could not be saved. Try again.',
     ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
+  },
+  usageCountsPrivateModeNote: {
+    en: 'Off while Private Mode is on.',
+    ar: 'متوقف ما دام الوضع الخاص مفعّلاً.',
   },
   messagePatternsSettingTitle: {
     en: 'Share anonymous message patterns',

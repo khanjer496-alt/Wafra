@@ -71,7 +71,7 @@ function finishHarness(results, { fromSetup = false } = {}) {
  const ts = require('typescript'), vm = require('node:vm');
  const source = fs.readFileSync(path.join(root, 'src/components/supplement-imports.tsx'), 'utf8');
  const body = source.slice(source.indexOf('  const finishQueuedImport = useCallback('), source.indexOf('\n  useEffect(() => {', source.indexOf('  const finishQueuedImport = useCallback(')));
- let generation = 1, summary = null; const events = [];
+ let generation = 1, summary = null; const events = []; const usageCounted = [];
  const context = { useCallback: f => f, getStateGeneration: () => generation, aliveRef: {current:true},
   queuedRetryNeededRef:{current:false},queuedRetryContextRef:{current:null},
   setStatus: v => events.push(['status',v]),setError: v=>events.push(['error',v]),
@@ -83,6 +83,9 @@ function finishHarness(results, { fromSetup = false } = {}) {
   alreadyInWafra: load(path.join(root, 'src/lib/statement-batch.ts')).alreadyInWafra,
   // The OS rating prompt's "this import added rows" mark (store-review.test.cjs).
   fromSetup, importAddedRowsRef: { current: false },
+  // Anonymous usage counts (usage-counts.ts): the files each durable filing counts.
+  preview: undefined, usageCounted, statementsUsage: files => (files.length ? { files: files.map(f => ({ ...f })) } : null),
+  recordUsageCounts: delta => usageCounted.push(...delta.files),
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.finish = finishQueuedImport;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText, context);
  return {context,events,get summary(){return summary},finish:context.finish,replace(){generation++}};
@@ -97,6 +100,21 @@ test('component completion records ranges only after a completed queue and durab
  assert.equal(h.summary.added,3);assert.equal(h.summary.skipped,1);
  assert.equal(h.events.find(e=>e[0]==='batch')[1].rejected,1);
  assert.deepEqual(h.events.filter(e=>['coverage','durable','committed'].includes(e[0])).map(e=>e[0]),['coverage','durable','committed']);
+});
+test('statement files are counted once, when a retry files the batch their first filing could not', async () => {
+ const h=finishHarness([{complete:false,reason:'review',imported:2,review:1},{complete:true,imported:1,review:0},{complete:true,imported:1,review:0}]);
+ const read=[{name:'march.pdf',rows:3}];
+ assert.equal(await h.finish(1,3,0,1,0,[coverage],1,0,0,false,0,read),false);
+ assert.equal(JSON.stringify(h.context.usageCounted),'[]');
+ const c=h.context.queuedRetryContextRef.current;
+ assert.equal(JSON.stringify(c.readFiles),JSON.stringify(read));
+ assert.equal(await h.finish(c.files,c.accepted,c.rejected,c.pages,c.alreadyProcessed,c.ranges,c.generation,c.reportedImported,
+  c.totalRejected,true,c.reportedOther??0,c.readFiles??[]),true);
+ assert.equal(JSON.stringify(h.context.usageCounted),JSON.stringify(read));
+ assert.equal(h.context.queuedRetryContextRef.current,null);
+ // A later batch on its own carries only its own files.
+ assert.equal(await h.finish(1,1,0,1,0,[coverage],1,0,0,false,0,[{name:'april.csv',rows:1}]),true);
+ assert.equal(JSON.stringify(h.context.usageCounted),JSON.stringify([...read,{name:'april.csv',rows:1}]));
 });
 test('only a completed import that added rows, outside first-run setup, marks a rating moment', async () => {
  const added=finishHarness([{complete:true,imported:2,review:0}]);
@@ -166,7 +184,7 @@ test('protected retry checks current privacy before uploading bytes and current 
  const ts=require('typescript'),vm=require('node:vm');
  const source=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  const body=source.slice(source.indexOf('  const retryProtectedPdf ='),source.indexOf('  const cancelProtectedPdf ='));
- let privateMode=true; const uploads=[];
+ let privateMode=true; const uploads=[]; const filings=[];
  const pending={asset:{uri:'file:///locked.pdf',name:'locked.pdf'},file:{exists:true,delete(){}}};
  const currentMoney={currency:'USD',exponent:2};
  const ctx={cfg:{},capabilities:{},pendingPdf:pending,pdfPassword:'test-only',busy:null,
@@ -174,13 +192,15 @@ test('protected retry checks current privacy before uploading bytes and current 
   getStateSnapshot:()=>({hydrated:true,privateMode,ledgerMoney:currentMoney}),getStateGeneration:()=>1,
   aliveRef:{current:true},dateOrder:null,newStatementRange:()=>null,inFlightPickerUris:new Set(),setBusy(){},setError(){},setPdfPassword(){},
   uploadPdfStatement:async(...args)=>{uploads.push(args);return {acceptedRows:1,rejectedRows:0,pages:1,alreadyProcessed:false}},
-  setFileResults(){},fileImportedDetail:()=>'',finishQueuedImport:async()=>true,setPendingPdfs(){},
+  setFileResults(){},fileImportedDetail:()=>'',finishQueuedImport:async(...args)=>{filings.push(args);return true},setPendingPdfs(){},
   setCurrencySheetVisible(){},copy:{fileLocked:'locked'},failed(){},CloudImportError:contract.CloudImportError,errorText:()=>'',
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.retry = retryProtectedPdf;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
  await ctx.retry();assert.equal(uploads.length,0);
  privateMode=false;await ctx.retry();assert.equal(uploads.length,1);assert.equal(uploads[0][3],currentMoney);
  assert.equal(ctx.inFlightPickerUris.size,0);
+ // Anonymous usage counts: the unlocked file travels with its filing, which counts it once filed.
+ assert.equal(filings.length,1);assert.equal(JSON.stringify(filings[0].at(-1)),JSON.stringify([{name:'locked.pdf',rows:1}]));
 });
 test('a queue-full upload still drains accepted rows even when no file returned success', async () => {
  const ts=require('typescript'),vm=require('node:vm');
