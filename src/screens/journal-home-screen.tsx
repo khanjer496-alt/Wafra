@@ -45,7 +45,7 @@ import type { Insight } from '@/lib/insights';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
 import { openSmsPermissionSettings } from '@/lib/auto-import';
 import { buildReferenceFxUpdates } from '@/lib/fx';
-import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey } from '@/lib/format';
+import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, toISODate } from '@/lib/format';
 import { daysPhrase, leavingSoon, type Outgoing } from '@/lib/leaving-soon';
 import { markLaunchPhase } from '@/lib/launch-performance';
 import { ledgerCurrencyCode, marketCurrencyCode } from '@/lib/markets';
@@ -76,6 +76,7 @@ import { homeWidgetVisible, loadHomeWidgetPreferences, peekHomeWidgetPreferences
 import { repairGoalOrderedHomeOnce } from '@/lib/home-goal-order-repair';
 import { defaultHomeWidgetPreferences, withNeededHomeSections } from '@/lib/home-widget-preferences';
 import { hasRecapActivity, recapCandidates, type RecapDescriptor } from '@/lib/recap';
+import { captureWentWell, limitsKeptLastMonth, requestStoreReviewIfDue } from '@/lib/store-review';
 import { loadViewedRecaps } from '@/lib/recap-view-state';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { getTransferActivity, unaskedPendingIds } from '@/lib/transfer-activity';
@@ -1053,6 +1054,52 @@ export default function JournalHomeScreen() {
     hint={homeWords.needHint[need.kind]} icon={need.kind === 'transfers' ? 'repeat' : need.kind === 'card' ? 'calendar' : 'alert'}
     warning={need.kind === 'tracking' || need.kind === 'card'} dismissLabel={homeWords.dismiss} inline={pillInline}
     onPress={() => openNeed(need)} onDismiss={() => dismissNeed(need.key)} band={band} hold={!revealReady} /> : null;
+  // Something going well on Home, once it has settled with nothing that needs
+  // the person (nothing a Needs you pill would name, dismissed or not; no
+  // sheet, first-days card or history import; the transfer queue known):
+  // automatic capture plainly working this week, or last month closed within
+  // every limit set. A good moment for the OS rating prompt; store-review.ts
+  // holds every other rule. Looked at once a day at most, and dropped if Home
+  // is left or covered before it settles. A day Home first shows something
+  // that needs the person (tracking paused or off, a late card, transfer
+  // questions, a limit over) is skipped, so the prompt never follows the
+  // paywall or an answered queue back to Home.
+  const firstDays = moneyPicture !== null || history !== null || offerPast;
+  const needsPerson = trackingNeed !== null || earliestOverdueCard(payments) !== null
+    || (pendingTransfers?.questions ?? 0) > 0 || limitsOver > 0;
+  const homeSettled = revealReady && state.hydrated && state.onboarded && !firstDays && pendingTransfers !== null
+    && !needsPerson && entry === null && cardDue === null && recurring === null && !periodOpen && !budgetSheetOpen;
+  const reviewMomentDay = useRef<string | null>(null);
+  const homeNeedsPerson = revealReady && state.hydrated && state.onboarded && needsPerson;
+  useEffect(() => {
+    if (homeNeedsPerson) reviewMomentDay.current = projectionDay;
+  }, [homeNeedsPerson, projectionDay]);
+  useFocusEffect(useCallback(() => {
+    if (!homeSettled || reviewMomentDay.current === projectionDay) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const task = runAfterFirstFrames(() => {
+      timer = setTimeout(() => {
+        reviewMomentDay.current = projectionDay;
+        const limitsKept = () => {
+          if (!state.budgets.some((budget) => budget.limitFils > 0)) return false;
+          const closed = summarizeMonth(state.transactions, { mode: 'month', key: shiftMonthKey(runningMonth, -1) },
+            liveAccounts as Set<string>, heroInternal);
+          return limitsKeptLastMonth(spendingCategoryRows(closed, state.budgets, true), {
+            firstUseISO: toISODate(new Date(state.trialStartTs)), closedStartISO: monthStartISO(shiftMonthKey(runningMonth, -1)),
+            startISO: monthStartISO(runningMonth), todayISO: projectionDay,
+          });
+        };
+        if (!captureWentWell({ captureSetUp, captureStopped, captureTimes, nowMs: Date.now() }) && !limitsKept()) return;
+        const ledger = getStateSnapshot();
+        void requestStoreReviewIfDue({ onboarded: ledger.onboarded, ledgerRows: ledger.transactions.length, privacyGateCleared });
+      }, 4_000);
+    });
+    return () => {
+      task.cancel();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [homeSettled, projectionDay, state.budgets, state.transactions, state.trialStartTs, runningMonth, liveAccounts, heroInternal,
+    captureSetUp, captureStopped, captureTimes, getStateSnapshot, privacyGateCleared]));
   // Capture shows by itself while it needs the person and the person can act
   // on it (tracking off, or stopped arriving), and in the first week's
   // progress, even when switched off in Customize Home; it goes again once it

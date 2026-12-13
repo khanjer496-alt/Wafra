@@ -26,6 +26,9 @@ function installHomeV3(deps, { load, jsx, language = 'en', events = [], options 
   deps['@/lib/home-needs-you'] = require(path.join(build, 'home-needs-you.js'));
   deps['@/lib/home-pace-nudge'] = { loadPaceMemory: async () => options.paceMemory ?? null,
     savePaceMemory: async (memory) => { events.push(['pace', memory]); } };
+  // The rating prompt is a boundary here; store-review.test.cjs covers its rules and Home's moment.
+  deps['@/lib/store-review'] = { captureWentWell: () => false, limitsKeptLastMonth: () => false,
+    requestStoreReviewIfDue: async () => { events.push(['store-review']); return false; } };
   deps['@/lib/haptics'] = { ...(deps['@/lib/haptics'] ?? {}), tapped: deps['@/lib/haptics']?.tapped ?? (() => {}),
     captured: () => events.push(['haptic', 'nudge']) };
   if (!deps['@/lib/reference-presentation']) deps['@/lib/reference-presentation'] = load(path.join(root, 'src/lib/reference-presentation.ts'), deps);

@@ -1,6 +1,8 @@
 'use strict';
 // The OS rating prompt (Google Play In-App Review, the App Store review
-// request) through expo-store-review. Asked only after a good moment, from
+// request) through expo-store-review. Asked only after a good moment (a
+// statement import that added rows, a recap that went well, or Home settled
+// while capture works or last month's limits held), from
 // someone who has used the app on three separate days and has ten rows;
 // at most once per app version, once every 120 days and three times in all;
 // never behind App Lock, in the background, without the native prompt, or from
@@ -40,7 +42,8 @@ function harness({ platform = 'android', appState = 'active', version = '1.0.1',
     } },
     'expo-constants': { __esModule: true, default: { expoConfig: { version } } },
     'react-native': { AppState: appStateModule, Platform: { OS: platform } },
-    '@/lib/format': { toISODate: isoDate },
+    // The real day arithmetic (format.ts), from the suite's compiled build.
+    '@/lib/format': { toISODate: isoDate, daysBetweenISO: require('../build/format.js').daysBetweenISO },
     get 'expo-store-review'() {
       if (importFails) throw new Error("Cannot find native module 'ExpoStoreReview'");
       return storeReview;
@@ -127,6 +130,53 @@ test('a recap is a good moment only for a closed period that cost less than the 
   assert.equal(pure.recapWentWell({ ...closed, previousSpendFils: null, spendChangeFils: null }, '2026-11-27'), false);
 });
 
+test('capture is a good moment only while it is set up, not stopped, and recorded three entries this week', () => {
+  const now = Date.UTC(2026, 11, 13, 9);
+  const week = [now - 1 * DAY, now - 3 * DAY, now - 6 * DAY];
+  const ok = { captureSetUp: true, captureStopped: false, captureTimes: week, nowMs: now };
+  assert.equal(pure.STORE_REVIEW_MIN_RECENT_CAPTURES, 3);
+  assert.equal(pure.STORE_REVIEW_CAPTURE_WINDOW_DAYS, 7);
+  assert.equal(pure.captureWentWell(ok), true);
+  for (const [patch, why] of [
+    [{ captureSetUp: false }, 'capture not set up (off, paused, iPhone automation missing)'],
+    [{ captureStopped: true }, 'Home says capture stopped'],
+    [{ captureTimes: week.slice(0, 2) }, 'two captures this week'],
+    [{ captureTimes: [now - DAY, now - 2 * DAY, now - 8 * DAY] }, 'the third is older than a week'],
+    [{ captureTimes: [] }, 'nothing captured'],
+    [{ captureTimes: [now + 2 * DAY, now + 3 * DAY, now - DAY] }, 'a clock skewed into the future is not evidence'],
+    [{ nowMs: Number.NaN }, 'no clock'],
+  ]) assert.equal(pure.captureWentWell({ ...ok, ...patch }), false, why);
+  // A row with no clock counts at noon of its local date, later today.
+  assert.equal(pure.captureWentWell({ ...ok, captureTimes: [now + 3 * 3_600_000, now - DAY, now - 2 * DAY] }), true);
+});
+
+test('a closed month is a good moment only when every limit held, with spending, in the first week after it, for someone who had Wafra all month', () => {
+  const rows = [
+    { category: 'dining', spentFils: 400_00, limitFils: 500_00 },
+    { category: 'shopping', spentFils: 500_00, limitFils: 500_00 },
+    { category: 'rent', spentFils: 5_000_00, limitFils: null },
+  ];
+  const dec = { firstUseISO: '2026-10-20', closedStartISO: '2026-11-01', startISO: '2026-12-01', todayISO: '2026-12-01' };
+  const kept = (dates, list = rows) => pure.limitsKeptLastMonth(list, { ...dec, ...dates });
+  assert.equal(pure.STORE_REVIEW_LIMITS_FRESH_DAYS, 7);
+  assert.equal(kept({}), true, 'the day the month closed');
+  assert.equal(kept({ todayISO: '2026-12-07' }), true);
+  assert.equal(kept({ todayISO: '2026-12-08' }), false, 'old news after a week');
+  assert.equal(kept({ startISO: '2026-12-25', todayISO: '2026-12-24' }), false, 'the new month has not started');
+  assert.equal(kept({ closedStartISO: '2026-10-25', startISO: '2026-11-25', todayISO: '2026-12-01' }), true, 'a salary-day month');
+  assert.equal(kept({ closedStartISO: '2026-11-28', startISO: '2026-12-28', todayISO: '2027-01-03' }), true, 'across a year end');
+  assert.equal(kept({ firstUseISO: '2026-11-01' }), true, 'Wafra from the month’s first day');
+  assert.equal(kept({ firstUseISO: '2026-11-28' }), false, 'installed at the end of the month: it saw three days of it');
+  assert.equal(kept({}, [...rows, { category: 'transport', spentFils: 300_01, limitFils: 300_00 }]), false, 'one limit over');
+  assert.equal(kept({}, [rows[2]]), false, 'no limits set');
+  assert.equal(kept({}, rows.map((row) => ({ ...row, spentFils: 0 }))), false,
+    'nothing spent under a limit is not a month that went well');
+  for (const key of ['firstUseISO', 'closedStartISO', 'startISO', 'todayISO']) {
+    assert.equal(kept({ [key]: 'x' }), false, `malformed ${key}`);
+    assert.equal(kept({ [key]: '' }), false, `empty ${key}`);
+  }
+});
+
 // ── The request itself ────────────────────────────────────────────────────
 test('a due request asks the OS once, is counted before it is made, and is not repeated in the same version', async () => {
   const h = harness({ stored: ready });
@@ -200,12 +250,13 @@ function sourceFiles(dir) {
   });
 }
 
-test('the prompt is reachable only from statement import and the finished recap, never from an excluded screen', () => {
+test('the prompt is reachable only from statement import, the finished recap and settled Home, never from an excluded screen', () => {
   const files = [...sourceFiles('src'), ...sourceFiles('modules')];
   const importers = files.filter((rel) => /from '@\/lib\/store-review'/.test(read(rel))).sort();
-  assert.deepEqual(importers, ['src/app/recap.tsx', 'src/components/app-root-layout.tsx', 'src/components/supplement-imports.tsx']);
+  assert.deepEqual(importers, ['src/app/recap.tsx', 'src/components/app-root-layout.tsx', 'src/components/supplement-imports.tsx',
+    'src/screens/journal-home-screen.tsx']);
   const requesters = files.filter((rel) => rel !== 'src/lib/store-review.ts' && /requestStoreReviewIfDue\(/.test(read(rel))).sort();
-  assert.deepEqual(requesters, ['src/app/recap.tsx', 'src/components/supplement-imports.tsx']);
+  assert.deepEqual(requesters, ['src/app/recap.tsx', 'src/components/supplement-imports.tsx', 'src/screens/journal-home-screen.tsx']);
   assert.doesNotMatch(read('src/components/app-root-layout.tsx'), /requestStoreReviewIfDue/, 'the root only counts days of use');
   const native = files.filter((rel) => /expo-store-review/.test(read(rel)));
   assert.deepEqual(native, ['src/lib/store-review.ts'], 'expo-store-review is used through the one module');
@@ -237,6 +288,22 @@ test('the recap asks only from Done on the last card, for a period that went wel
   assert.match(story, /onClose, onDone = onClose \}/);
   assert.match(story, /<FinaleScene \{\.\.\.props\} onDone=\{onDone\} \/>/);
   assert.match(story, /action=\{\{ icon: 'close', label: w\.close, onPress: onClose,/);
+});
+
+test('Home asks only once settled with nothing that needs the person, and only for capture working or limits kept', () => {
+  const screen = read('src/screens/journal-home-screen.tsx');
+  assert.match(screen, /const firstDays = moneyPicture !== null \|\| history !== null \|\| offerPast;/);
+  assert.match(screen, /const needsPerson = trackingNeed !== null \|\| earliestOverdueCard\(payments\) !== null\n\s+\|\| \(pendingTransfers\?\.questions \?\? 0\) > 0 \|\| limitsOver > 0;/,
+    'the facts a Needs you pill names, whether or not the pill was dismissed');
+  assert.match(screen, /const homeSettled = revealReady && state\.hydrated && state\.onboarded && !firstDays && pendingTransfers !== null\n\s+&& !needsPerson && entry === null && cardDue === null && recurring === null && !periodOpen && !budgetSheetOpen;/,
+    'never behind App Lock, the splash or in the background (revealReady), in the first days or a history import, or with a sheet open');
+  assert.match(screen, /const homeNeedsPerson = revealReady && state\.hydrated && state\.onboarded && needsPerson;\n\s+useEffect\(\(\) => \{\n\s+if \(homeNeedsPerson\) reviewMomentDay\.current = projectionDay;/,
+    'a day Home showed something needing the person (the paywall\'s paused capture, transfer questions) is skipped');
+  const effect = /useFocusEffect\(useCallback\(\(\) => \{\n\s+if \(!homeSettled \|\| reviewMomentDay\.current === projectionDay\) return;\n\s+let timer[^\n]+\n\s+const task = runAfterFirstFrames\(\(\) => \{\n\s+timer = setTimeout\(\(\) => \{\n\s+reviewMomentDay\.current = projectionDay;[\s\S]*?if \(!captureWentWell\(\{ captureSetUp, captureStopped, captureTimes, nowMs: Date\.now\(\) \}\) && !limitsKept\(\)\) return;\n\s+const ledger = getStateSnapshot\(\);\n\s+void requestStoreReviewIfDue\(\{ onboarded: ledger\.onboarded, ledgerRows: ledger\.transactions\.length, privacyGateCleared \}\);\n\s+\}, 4_000\);\n\s+\}\);\n\s+return \(\) => \{\n\s+task\.cancel\(\);\n\s+if \(timer !== null\) clearTimeout\(timer\);/;
+  assert.match(screen, effect, 'settled for a moment, once a day, cancelled when Home is left or stops being settled');
+  assert.match(screen, /limitsKeptLastMonth\(spendingCategoryRows\(closed, state\.budgets, true\), \{\n\s+firstUseISO: toISODate\(new Date\(state\.trialStartTs\)\), closedStartISO: monthStartISO\(shiftMonthKey\(runningMonth, -1\)\),\n\s+startISO: monthStartISO\(runningMonth\), todayISO: projectionDay,/);
+  assert.match(screen, /key: shiftMonthKey\(runningMonth, -1\)/, 'the month that just closed');
+  assert.equal((screen.match(/requestStoreReviewIfDue\(/g) ?? []).length, 1);
 });
 
 test('no Wafra dialog, copy, reward, analytics or network call comes with the prompt', () => {
