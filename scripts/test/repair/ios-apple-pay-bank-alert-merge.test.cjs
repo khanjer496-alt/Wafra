@@ -224,9 +224,11 @@ const reduceState = (() => {
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
   new Function('module', 'exports', 'APPLE_PAY_REVIEW_SOURCE_KEY', 'holdsApplePayReceipt', 'assertImportBatchMoney',
-    'sortTxs', 'normalizeApplePayCardLinks', js)(module, module.exports, dedupe.APPLE_PAY_REVIEW_SOURCE_KEY,
+    'sortTxs', 'normalizeApplePayCardLinks', 'withUsage', 'transactionsUsage', js)(module, module.exports, dedupe.APPLE_PAY_REVIEW_SOURCE_KEY,
     links.holdsApplePayReceipt, (_state, batch) => { moneyChecks.push(batch.transactions.length); },
-    rows => [...rows].sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)), links.normalizeApplePayCardLinks);
+    rows => [...rows].sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)), links.normalizeApplePayCardLinks,
+    // Anonymous usage counts (usage-counts.test.js covers them): nothing recorded here.
+    () => ({}), () => null);
   return module.exports;
 })();
 

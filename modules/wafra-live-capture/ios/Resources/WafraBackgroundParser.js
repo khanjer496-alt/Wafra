@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 55dd246a31d681f8fbee190071353e06c7d94897d5be516a84b89920e2821cd6
+// Generated from normal shipping TypeScript. Source SHA-256: 552d53578ca9acc098db5ef016d3a547b4ece97f5015e98807f460b5e9d7afa8
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -5411,12 +5411,16 @@ const S = {
         ar: 'مشاركة أعداد استخدام مجهولة الهوية',
     },
     usageCountsSettingBody: {
-        en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
-        ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+        en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type; and whether the app was opened that day (with a range of how long ago it was first opened, such as 2 to 7 days), which setup steps were reached, and how many entries and statement files were added and budgets created or changed. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
+        ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط؛ وهل فُتح التطبيق في ذلك اليوم (مع مدة تقريبية منذ أول فتح له، مثل ٢ إلى ٧ أيام)، وأي خطوات الإعداد اكتملت، وكم عملية وكشف حساب أُضيفت وكم ميزانية أُنشئت أو عُدّلت. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
     },
     usageCountsSaveFailed: {
         en: 'The usage counts choice could not be saved. Try again.',
         ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
+    },
+    usageCountsPrivateModeNote: {
+        en: 'Off while Private Mode is on.',
+        ar: 'متوقف ما دام الوضع الخاص مفعّلاً.',
     },
     messagePatternsSettingTitle: {
         en: 'Share anonymous message patterns',

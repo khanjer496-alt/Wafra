@@ -44,10 +44,22 @@ interface GrowthEventPayload {
 type GrowthEventSink = (event: GrowthEvent, payload: GrowthEventPayload) => void;
 
 let sink: GrowthEventSink | null = null;
+const sinks = new Set<GrowthEventSink>();
 
 /** Future analytics/Adapty adapter hook. Null by default = zero network traffic. */
 export function setGrowthEventSink(next: GrowthEventSink | null): void {
   sink = next;
+}
+
+/**
+ * Add a sink beside the one `setGrowthEventSink` sets, so one consumer can
+ * never silently replace another (usage counts use this). Returns its removal.
+ */
+export function addGrowthEventSink(next: GrowthEventSink): () => void {
+  sinks.add(next);
+  return () => {
+    sinks.delete(next);
+  };
 }
 
 function growthPlatform(): GrowthEventPayload['platform'] {
@@ -56,10 +68,15 @@ function growthPlatform(): GrowthEventPayload['platform'] {
 }
 
 export function trackGrowthEvent(event: GrowthEvent, payload: GrowthEventPayload = {}): void {
-  if (!sink) return;
-  try {
-    sink(event, { ...payload, platform: payload.platform ?? growthPlatform() });
-  } catch {
-    // Analytics can never block money, onboarding, permissions, or navigation.
+  if (!sink && sinks.size === 0) return;
+  const full = { ...payload, platform: payload.platform ?? growthPlatform() };
+  for (const next of [sink, ...sinks]) {
+    if (!next) continue;
+    try {
+      next(event, full);
+    } catch {
+      // Analytics can never block money, onboarding, permissions, or navigation;
+      // one failing sink never stops the others.
+    }
   }
 }
