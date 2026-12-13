@@ -80,9 +80,9 @@ export function useUsageCounts(): void {
  * age. The store drops both while sharing is off or in Private Mode.
  */
 export function useUsageActivity(): void {
-  const { recordUsageCounts, allowed, firstOpenedAt, openedToday } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
+  const { recordUsageCounts, allowed, firstOpenedAt, activity } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
     recordUsageCounts: record, allowed: usageCountsAllowed(state), firstOpenedAt: state.trialStartTs,
-    openedToday: state.usageCounts?.activity?.[usageDay(Date.now())]?.opened === 1,
+    activity: state.usageCounts?.activity,
   }));
   const active = useAppActive();
 
@@ -94,9 +94,11 @@ export function useUsageActivity(): void {
 
   // Counted at most once per local day. An open already counted today is not
   // dispatched at all (Face ID, permission sheets and Control Center all
-  // foreground the app); the store would keep the same state anyway.
+  // foreground the app); the store would keep the same state anyway. "Today"
+  // is read when the app comes forward, so an app left overnight still counts.
   useEffect(() => {
-    if (!active || !allowed || openedToday) return;
-    recordUsageCounts(openedUsage(firstOpenedAt, Date.now()));
-  }, [active, allowed, firstOpenedAt, openedToday, recordUsageCounts]);
+    const now = Date.now();
+    if (!active || !allowed || activity?.[usageDay(now)]?.opened === 1) return;
+    recordUsageCounts(openedUsage(firstOpenedAt, now));
+  }, [active, activity, allowed, firstOpenedAt, recordUsageCounts]);
 }

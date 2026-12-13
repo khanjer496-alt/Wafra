@@ -447,8 +447,8 @@ const reviewItem = (id, channel = 'inbox') => ({
     ok('opens and funnel steps are recorded from the app root, so onboarding is covered',
       /useEffect\(\(\) => addGrowthEventSink\(\(step\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\)\);\s*if \(delta\) recordUsageCounts\(delta\);\s*\}\), \[recordUsageCounts\]\);/.test(hook) &&
       !hook.includes('setGrowthEventSink') &&
-      /if \(!active \|\| !allowed \|\| openedToday\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, Date\.now\(\)\)\);/.test(hook) &&
-      /openedToday: state\.usageCounts\?\.activity\?\.\[usageDay\(Date\.now\(\)\)\]\?\.opened === 1/.test(hook) &&
+      /const now = Date\.now\(\);\s*if \(!active \|\| !allowed \|\| activity\?\.\[usageDay\(now\)\]\?\.opened === 1\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, now\)\);/.test(hook) &&
+      /activity: state\.usageCounts\?\.activity,/.test(hook) &&
       /<UsageActivityOwner \/>\s*<LockGate>/.test(read('src/components/app-root-layout.tsx')));
     ok('development and tester builds never send', hook.includes('!USAGE_COUNTS_URL || !usageCountsBuild()') &&
       /export const usageCountsAllowed = [\s\S]{0,200}&& usageCountsBuild\(\);/.test(read('src/lib/usage-counts.ts')) &&
