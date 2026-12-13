@@ -639,15 +639,27 @@ function ktSources(dir) {
     'NSPrivacyCollectedDataTypeDeviceID',
     'NSPrivacyCollectedDataTypeCustomerSupport',
     'NSPrivacyCollectedDataTypeOtherUserContent',
+    'NSPrivacyCollectedDataTypeProductInteraction',
   ];
+  // Anonymous usage counts (docs/product-analytics.md) are the one entry
+  // collected for Analytics alone; every other type serves app functionality.
+  const analyticsOnly = new Set(['NSPrivacyCollectedDataTypeProductInteraction']);
   ok('the iOS config declares the data retained by Wafra services',
     expectedCollectedTypes.every((type) => collectedTypes.has(type)) &&
       collectedData.every((entry) =>
         typeof entry.NSPrivacyCollectedDataTypeLinked === 'boolean' &&
         entry.NSPrivacyCollectedDataTypeTracking === false &&
         entry.NSPrivacyCollectedDataTypePurposes?.includes(
-          'NSPrivacyCollectedDataTypePurposeAppFunctionality',
+          analyticsOnly.has(entry.NSPrivacyCollectedDataType)
+            ? 'NSPrivacyCollectedDataTypePurposeAnalytics'
+            : 'NSPrivacyCollectedDataTypePurposeAppFunctionality',
         )));
+  const productInteraction = collectedData.find((entry) =>
+    entry.NSPrivacyCollectedDataType === 'NSPrivacyCollectedDataTypeProductInteraction');
+  ok('anonymous usage counts are declared not linked, not tracking, Analytics only',
+    productInteraction?.NSPrivacyCollectedDataTypeLinked === false &&
+      JSON.stringify(productInteraction.NSPrivacyCollectedDataTypePurposes) ===
+        JSON.stringify(['NSPrivacyCollectedDataTypePurposeAnalytics']));
   const purchaseHistory = collectedData.find((entry) =>
     entry.NSPrivacyCollectedDataType === 'NSPrivacyCollectedDataTypePurchaseHistory');
   ok('RevenueCat purchase history declares both entitlement and dashboard use',

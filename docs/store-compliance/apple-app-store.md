@@ -15,6 +15,13 @@ only when the user explicitly submits feedback, and any identifier/purchase data
 Superwall documents for the shipping SDK version. The main ledger itself is
 stored in encrypted app storage on the device and is not a Wafra account/profile.
 
+Wafra's own anonymous usage counts (`docs/product-analytics.md`) must be
+declared as **Usage Data → Product Interaction**: collected, **not linked** to
+the user's identity, **not used for tracking**, purpose **Analytics** only. They
+are on by default with an off switch in Settings → Privacy, carry no identifier
+and go only to Wafra's relay. The iOS privacy manifest in `app.json` declares
+the same entry (`NSPrivacyCollectedDataTypeProductInteraction`).
+
 The current iPhone automatic-capture path is user-configured Apple Message
 automation invoking Wafra's local App Intent on the same iPhone. Do not say that
 Wafra reads the iPhone Messages inbox. Optional relay-backed email, PDF/CSV and

@@ -21,6 +21,7 @@ import {
   androidNotificationCaptureEnabled,
   androidSmsCaptureEnabled,
 } from '@/lib/android-capture-sources';
+import { recordBackgroundTransactions } from '@/lib/app-events';
 import { scanInbox } from '@/lib/auto-import';
 import { createCaptureExecutor, type CaptureLedgerAdapter } from '@/lib/capture-executor';
 import type { CaptureResult } from '@/lib/capture';
@@ -156,6 +157,10 @@ function diskLedgerAdapter(holder: MutableLedger): CaptureLedgerAdapter {
         ids: materialized.transactions.map((transaction) => transaction.id),
         durable: diskPersistence.save(next).then((written) => {
           if (!written) throw new Error('Encrypted background ledger write was blocked');
+          // Anonymous usage counts: no store is mounted to queue events, so
+          // the rows are added to small per-source counts that the next
+          // foreground start sends (or clears, if counts are off).
+          void recordBackgroundTransactions(input, materialized.transactions, next);
         }),
       };
     },

@@ -44,10 +44,20 @@ export interface GrowthEventPayload {
 export type GrowthEventSink = (event: GrowthEvent, payload: GrowthEventPayload) => void;
 
 let sink: GrowthEventSink | null = null;
+/** Further sinks, alongside the one above: anonymous usage counts (app-events.ts). */
+const extraSinks = new Set<GrowthEventSink>();
 
 /** Future analytics/Adapty adapter hook. Null by default = zero network traffic. */
 export function setGrowthEventSink(next: GrowthEventSink | null): void {
   sink = next;
+}
+
+/** Add a sink next to the one `setGrowthEventSink` replaces. Returns its removal. */
+export function addGrowthEventSink(next: GrowthEventSink): () => void {
+  extraSinks.add(next);
+  return () => {
+    extraSinks.delete(next);
+  };
 }
 
 export function growthPlatform(): GrowthEventPayload['platform'] {
@@ -56,10 +66,13 @@ export function growthPlatform(): GrowthEventPayload['platform'] {
 }
 
 export function trackGrowthEvent(event: GrowthEvent, payload: GrowthEventPayload = {}): void {
-  if (!sink) return;
-  try {
-    sink(event, { ...payload, platform: payload.platform ?? growthPlatform() });
-  } catch {
-    // Analytics can never block money, onboarding, permissions, or navigation.
+  if (!sink && extraSinks.size === 0) return;
+  for (const target of [sink, ...extraSinks]) {
+    if (!target) continue;
+    try {
+      target(event, { ...payload, platform: payload.platform ?? growthPlatform() });
+    } catch {
+      // Analytics can never block money, onboarding, permissions, or navigation.
+    }
   }
 }

@@ -157,6 +157,7 @@ export default function SettingsScreen() {
     setCaptureOptOut,
     setBestEffortAutoPost,
     setShareAlertFormats,
+    setShareUsageCounts,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
     beginHistoryImport,
@@ -1249,6 +1250,22 @@ export default function SettingsScreen() {
             copy.trustedDetail,
             () => router.push('/trusted-devices'),
             { icon: 'phone', testID: 'settings-trusted-devices' },
+          )}
+          {/* Usage counts are sent only from the iPhone and Android apps, and
+              never while the saved Private Mode preference is on. */}
+          {Platform.OS !== 'web' && (
+            <SettingsSwitchRow
+              title={t('usageCountsSettingTitle')}
+              subtitle={state.privateMode ? t('usageCountsPrivateModeNote') : t('usageCountsSettingBody')}
+              value={state.shareUsageCounts !== false && !state.privateMode}
+              disabled={state.privateMode}
+              onChange={(next) => {
+                setShareUsageCounts(next).catch(() => Alert.alert(t('usageCountsSettingTitle'), t('usageCountsSaveFailed')));
+              }}
+              icon="chart"
+              testID="settings-usage-counts"
+              palette={band}
+            />
           )}
           {linkRow(t('messagesPrivacy'), t('privacyBuiltInDetail'), () => setPrivacyDetailsVisible(true), { last: true, icon: 'lock' })}
           {(legacyChargeAlertsAvailable || relay === undefined) && (

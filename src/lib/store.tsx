@@ -160,6 +160,13 @@ import {
   invalidatePrivateAlertFormats,
 } from '@/lib/private-alert-format-runtime';
 import { activateSharedAlertFormats } from '@/lib/shared-alert-format-active';
+import {
+  noteImportedTransactions,
+  noteReviewPromoted,
+  noteTransactionsAdded,
+  setAppEventsConsent,
+  trackAppEvent,
+} from '@/lib/app-events';
 import { setAlertFormatSharingActive, mayPrepareSharedFormat, whileSavingFormatChoice } from '@/lib/shared-alert-format-share';
 import { eraseSharingCredential } from '@/lib/shared-alert-format-submit';
 import {
@@ -956,6 +963,7 @@ type Action =
   | { type: 'resolveBestEffort'; id: string; outcome: 'confirm' | 'undo' }
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
+  | { type: 'setShareUsageCounts'; enabled: boolean }
   | { type: 'setSharedAlertFormats'; etag: string | null; fetchedAt: number; formats: SharedAlertFormat[] }
   | { type: 'touchSharedAlertFormats'; fetchedAt: number }
   | { type: 'clearSharedAlertFormats' }
@@ -1465,6 +1473,8 @@ function reduceState(state: AppState, action: Action): AppState {
       next.privateAlertFormats = { ...next.privateAlertFormats,
         templates: next.privateAlertFormats.templates.filter(format => format.status === 'validated') };
       if (typeof next.shareAlertFormatsV1 !== 'boolean') delete next.shareAlertFormatsV1;
+      // Undefined means on (the default); only a boolean is a choice.
+      if (typeof next.shareUsageCounts !== 'boolean') delete next.shareUsageCounts;
       next.sharedAlertFormats = normalizeSharedAlertFormatState(next.sharedAlertFormats);
       next.customCategories = sanitizeCustomCategoryCatalog(next.customCategories);
       // Orphan money keeps its opaque category for honest history. Orphan
@@ -1794,6 +1804,8 @@ function reduceState(state: AppState, action: Action): AppState {
       // undefined restores "never chose" (default on); only booleans are choices.
       return { ...state, shareAlertFormatsV1: typeof action.enabled === 'boolean' ? action.enabled : undefined,
         ...(action.enabled === false ? { reviewTray: stripReviewShareCandidates(state.reviewTray) } : {}) };
+    case 'setShareUsageCounts':
+      return { ...state, shareUsageCounts: action.enabled };
     case 'setSharedAlertFormats':
       return { ...state, sharedAlertFormats: normalizeSharedAlertFormatState(
         { etag: action.etag, fetchedAt: action.fetchedAt, formats: action.formats }) };
@@ -2110,6 +2122,9 @@ function reduceState(state: AppState, action: Action): AppState {
         // A capture preference, like the opt-out above; not ledger data.
         bestEffortAutoPost: state.bestEffortAutoPost,
         shareAlertFormatsV1: state.shareAlertFormatsV1,
+        // An opt-out of anonymous usage counts survives an erase, like the
+        // other privacy choices above.
+        shareUsageCounts: state.shareUsageCounts,
         accounts: [SEED_ACCOUNTS[2]],
       };
     case 'blockPersistence':
@@ -2178,6 +2193,8 @@ interface StoreValue {
   setBestEffortAutoPost: (enabled: boolean) => Promise<void>;
   /** Opt in or out of sharing the shape of formats this person teaches. */
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
+  /** "Share anonymous usage counts" (app-events.ts). On unless turned off. */
+  setShareUsageCounts: (enabled: boolean) => Promise<void>;
   /** Replace the downloaded shared-shape list (re-validated). Persisted best-effort. */
   replaceSharedAlertFormats: (etag: string | null, formats: SharedAlertFormat[]) => void;
   /** A fetch found nothing new: only restart the 24h clock. */
@@ -2755,6 +2772,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAlertFormatSharingActive(state.hydrated && mayPrepareSharedFormat(state));
   }, [state.hydrated, state.shareAlertFormatsV1, state.privateMode]);
 
+  // Anonymous usage counts: on by default, never in Private Mode, and
+  // `unknown` (events held in memory, nothing sent) until the ledger, and with
+  // it any opt-out, has been read.
+  useEffect(() => {
+    setAppEventsConsent({
+      consent: !state.hydrated || hydrationFailed
+        ? 'unknown'
+        : state.shareUsageCounts !== false && state.privateMode !== true ? 'allowed' : 'denied',
+      firstOpenedAt: state.trialStartTs,
+    });
+  }, [hydrationFailed, state.hydrated, state.shareUsageCounts, state.privateMode, state.trialStartTs]);
+
   useEffect(() => {
     void hydrate();
     // Bumping the run counter supersedes the in-flight read rather than
@@ -2820,6 +2849,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * FAILED explicit save still leaves this behind and gets its retry.
    */
   const persistedRevision = useRef(-1);
+  /**
+   * Usage counts for writes that ride the debounced save (a manual entry, a
+   * budget): each is sent only once a save holding its revision commits. An
+   * erase or restore in between drops it.
+   */
+  const usageAfterSave = useRef<{ revision: number; generation: number; send: () => void }[]>([]);
+  const countAfterSave = useCallback((send: () => void) => {
+    usageAfterSave.current.push({
+      revision: authoritativeRevision.current,
+      generation: stateGeneration.current,
+      send,
+    });
+  }, []);
   /** Persist through the deep module; React owns only debounce and UI state. */
   const persist = useCallback((snapshot: AppState): Promise<boolean> => {
     // Captured before the write: a dispatch can land while it is in flight,
@@ -2830,6 +2872,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const commit = (ok: boolean): boolean => {
       if (ok && revision >= 0) {
         persistedRevision.current = Math.max(persistedRevision.current, revision);
+        const saved = usageAfterSave.current.filter((entry) => entry.revision <= revision);
+        usageAfterSave.current = usageAfterSave.current.filter((entry) => entry.revision > revision);
+        for (const entry of saved) {
+          if (entry.generation !== stateGeneration.current) continue;
+          try {
+            entry.send();
+          } catch {
+            // Counting never turns a committed save into a failed one.
+          }
+        }
       }
       return ok;
     };
@@ -2913,8 +2965,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!ledgerStateHasMoney(current) && !current.ledgerMoney && !ledgerMoney) {
       throw new Error('Choose a ledger currency before recording the first manual transaction');
     }
-    dispatch({ type: 'addTransaction', transaction: { ...t, id: makeId('tx') }, ledgerMoney });
-  }, [dispatch]);
+    const id = makeId('tx');
+    const next = dispatch({ type: 'addTransaction', transaction: { ...t, id }, ledgerMoney });
+    const added = next.transactions.find((row) => row.id === id);
+    if (added) countAfterSave(() => noteTransactionsAdded([added]));
+  }, [countAfterSave, dispatch]);
 
   const editTransaction = useCallback((id: string, patch: Partial<Omit<Transaction, 'id'>>) => {
     dispatch({ type: 'editTransaction', id, patch });
@@ -2997,6 +3052,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }), [dispatch, persist]);
 
+  const setShareUsageCounts = useCallback(async (enabled: boolean) => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const previous = authoritativeState.current.shareUsageCounts;
+    const generation = stateGeneration.current;
+    const next = dispatch({ type: 'setShareUsageCounts', enabled });
+    if (!(await persist(next).catch(() => false))) {
+      // Fail closed: an opt-out that did not save still stops sending in this
+      // session; an opt-in that did not save goes back to what was stored.
+      if (enabled && generation === stateGeneration.current &&
+          authoritativeState.current.shareUsageCounts === true) {
+        dispatch({ type: 'setShareUsageCounts', enabled: previous !== false });
+      }
+      throw new Error('Usage counts preference could not be saved');
+    }
+  }, [dispatch, persist]);
+
   const replaceSharedAlertFormats = useCallback((etag: string | null, formats: SharedAlertFormat[]) => {
     if (!authoritativeState.current.hydrated) return;
     dispatch({ type: 'setSharedAlertFormats', etag, fetchedAt: Date.now(), formats });
@@ -3070,6 +3144,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const next = dispatch(action);
     const durable = persist(next).then((written) => {
       if (!written) throw new Error('Encrypted ledger write failed');
+      noteImportedTransactions(input, action.transactions);
     });
     return {
       ids: action.transactions.map((t) => t.id),
@@ -3268,9 +3343,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     // Confirming a captured Apple Pay purchase on an account remembers that
     // Wallet card's account, so its later purchases post on their own.
+    const reviewed = authoritativeState.current.reviewTray.pending.find((item) => item.id === input.reviewId);
     const walletCard = plan.outcome === 'added' && plan.transaction.type === 'expense' &&
-      !input.betweenOwnAccounts ? applePayCardOfReview(
-      authoritativeState.current.reviewTray.pending.find((item) => item.id === input.reviewId)) : null;
+      !input.betweenOwnAccounts ? applePayCardOfReview(reviewed) : null;
     const next = plan.outcome === 'duplicate'
       ? dispatch({ type: 'setReviewTray', reviewTray: plan.reviewTray,
           learnedNotificationPackage: plan.learnedNotificationPackage })
@@ -3285,6 +3360,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             authoritativeState.current.applePayCardLinks, walletCard, plan.transaction.accountId, Date.now()) } : {}),
         });
     if (!await persist(next)) throw new Error('Encrypted review promotion write failed');
+    // Counted only as a live capture (live channel, recent alert), never a history row.
+    if (plan.outcome === 'added') noteReviewPromoted(reviewed, plan.transaction);
     return plan.outcome;
   }, [dispatch, persist]);
 
@@ -3321,6 +3398,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     const durable = persist(next).then((written) => {
       if (!written) throw new Error('Encrypted Apple Pay write failed');
+      noteTransactionsAdded(plan.transactions);
     });
     return { posted: plan.postedIds, durable };
   }, [dispatch, ensureDurable, persist]);
@@ -3341,8 +3419,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [dispatch]);
 
   const upsertBudget = useCallback((budget: Budget) => {
-    dispatch({ type: 'upsertBudget', budget });
-  }, [dispatch]);
+    const kind = authoritativeState.current.budgets.some((row) => row.category === budget.category)
+      ? 'updated' : 'created';
+    const next = dispatch({ type: 'upsertBudget', budget });
+    if (next.budgets.some((row) => row.category === budget.category && row.limitFils === budget.limitFils)) {
+      countAfterSave(() => trackAppEvent('budget_saved', { kind }));
+    }
+  }, [countAfterSave, dispatch]);
 
   const deleteBudget = useCallback((category: Budget['category']) => {
     dispatch({ type: 'deleteBudget', category });
@@ -3706,6 +3789,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       privateAlertFormats: _privateAlertFormats,
       // Re-downloadable public data; the consent boolean travels like the other parser prefs.
       sharedAlertFormats: _sharedAlertFormats,
+      // This phone's usage-counts choice is not ledger data.
+      shareUsageCounts: _shareUsageCounts,
       hydrationReparseKey: _hydrationReparseKey,
       hydrationFinalizeVersion: _hydrationFinalizeVersion,
       bnplCategoryRepairVersion: _bnplCategoryRepairVersion,
@@ -3734,6 +3819,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Consent belongs to this phone's owner, like the other capture prefs.
       shareAlertFormatsV1: current.shareAlertFormatsV1,
       sharedAlertFormats: current.sharedAlertFormats,
+      // This phone's usage-counts choice, whatever an older or edited file says.
+      shareUsageCounts: current.shareUsageCounts,
       // A backup written before goals existed keeps this phone's answers.
       wafraGoals: restored.wafraGoals ?? current.wafraGoals,
       localCaptureQualifications: current.localCaptureQualifications,
@@ -3758,6 +3845,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         founderPro: authoritativeState.current.founderPro,
         complimentaryIssuedAt: authoritativeState.current.complimentaryIssuedAt,
         trialStartTs: authoritativeState.current.trialStartTs,
+        // Sample data is not a reason to undo an opt-out of usage counts.
+        shareUsageCounts: authoritativeState.current.shareUsageCounts,
       },
     });
   }, [dispatch]);
@@ -3874,6 +3963,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveBestEffort,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareUsageCounts,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,
@@ -3960,6 +4050,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resolveBestEffort,
       setBestEffortAutoPost,
       setShareAlertFormats,
+      setShareUsageCounts,
       replaceSharedAlertFormats,
       touchSharedAlertFormats,
       clearSharedAlertFormats,

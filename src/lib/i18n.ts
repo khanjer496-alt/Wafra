@@ -66,6 +66,22 @@ const S = {
     en: 'The sharing choice could not be saved. Try again.',
     ar: 'تعذّر حفظ خيار المشاركة. حاول مرة أخرى.',
   },
+  usageCountsSettingTitle: {
+    en: 'Share anonymous usage counts',
+    ar: 'مشاركة أعداد استخدام مجهولة الهوية',
+  },
+  usageCountsSettingBody: {
+    en: 'Helps improve Wafra by counting app opens, setup steps and how entries are added. Never amounts, merchants, messages, or anything that identifies you or this phone. Off in Private Mode.',
+    ar: 'يساعد في تحسين وفرة بعدّ مرات فتح التطبيق وخطوات الإعداد وطريقة إضافة القيود. لا مبالغ ولا تجار ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+  },
+  usageCountsPrivateModeNote: {
+    en: 'Off while Private Mode is on.',
+    ar: 'متوقف ما دام الوضع الخاص مفعّلاً.',
+  },
+  usageCountsSaveFailed: {
+    en: 'The usage counts choice could not be saved. Try again.',
+    ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
+  },
   sharedFormatsCount: {
     en: 'Formats shared by other users: {count}',
     ar: 'الصيغ المشاركة من مستخدمين آخرين: {count}',

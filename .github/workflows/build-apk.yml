@@ -89,6 +89,12 @@ jobs:
       EXPO_PUBLIC_WAFRA_AUTO_FOUNDER_PRO: ${{ (github.event.inputs.auto_pro == 'true' && github.event.inputs.bundle != 'true' && github.event.inputs.founder_unlock != 'false') && '1' || '0' }}
       EXPO_PUBLIC_WAFRA_CAPTURE_TRACE: ${{ github.event.inputs.capture_trace == 'true' && '1' || '0' }}
       EXPO_PUBLIC_WAFRA_INTERNAL_DIAGNOSTICS: '0'
+      # Anonymous usage counts (docs/product-analytics.md) come only from the
+      # Play release: a tester APK must not add to production counts. Metro
+      # inlines this into whichever artifacts the same job builds, so a
+      # `bundle` run's companion APK sends too, like the Founder gesture rule.
+      # A corpus build is internal and never counts.
+      EXPO_PUBLIC_APP_EVENTS: ${{ github.event.inputs.corpus == 'true' && '0' || github.event.inputs.bundle == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 

@@ -145,7 +145,8 @@
         "WAFRA_SMS_CORPUS_EXPORT": "0",
         "EXPO_PUBLIC_SUPERWALL_IOS_API_KEY": "pk_xwC_I1SLdNOLaL2r2zxx3",
         "EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY": "pk_h206sECq-roxM9QdMvVBJ",
-        "EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION": "1"
+        "EXPO_PUBLIC_WAFRA_SHORTCUT_SETUP_CHECK_VERSION": "1",
+        "EXPO_PUBLIC_APP_EVENTS": "1"
       }
     },
     "production-candidate": {
@@ -154,7 +155,8 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_WAFRA_SMS_CORPUS_EXPORT": "0",
-        "WAFRA_SMS_CORPUS_EXPORT": "0"
+        "WAFRA_SMS_CORPUS_EXPORT": "0",
+        "EXPO_PUBLIC_APP_EVENTS": "0"
       }
     }
   },

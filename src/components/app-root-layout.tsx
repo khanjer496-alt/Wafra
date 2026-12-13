@@ -26,6 +26,7 @@ import { marketCurrencyCode } from '@/lib/markets';
 // directly by a development or test harness.
 import '@/lib/background-relay';
 import '@/lib/android-live-background';
+import { installAppEventsTransport } from '@/lib/app-events-transport';
 import { installFeedbackTransport } from '@/lib/feedback-transport';
 import { loadHomeWidgetPreferences } from '@/lib/home-widgets';
 import { markLaunchPhase } from '@/lib/launch-performance';
@@ -42,6 +43,9 @@ import { startRuntimePerformanceMonitor } from '@/lib/runtime-performance';
 // capture module keeps its promise of holding no network by taking delivery
 // through a setter; this is the one call that fills it in.
 installFeedbackTransport();
+// Anonymous usage counts: sends only once the store reports the person's
+// choice (see setAppEventsConsent in store.tsx) and never on web or in dev.
+installAppEventsTransport();
 
 /**
  * Mirrors the whole app left-to-right or right-to-left, live.

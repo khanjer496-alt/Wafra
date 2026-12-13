@@ -76,6 +76,12 @@ import {
 } from './imports';
 import { relaySender } from './ingest-row';
 import {
+  MAX_APP_EVENTS_BODY_BYTES,
+  parseAppEvents,
+  recordAppEvents,
+  type AppEventsDataset,
+} from './events';
+import {
   MAX_SUBMIT_BYTES as MAX_FORMAT_SUBMIT_BYTES,
   adminAuthorized as formatsAdminAuthorized,
   blockShape as blockSharedFormat,
@@ -125,6 +131,10 @@ export interface Env extends PushEnv {
   AUTH_RATE_LIMITER?: RateLimitBinding;
   /** Tighter guard for CPU-heavy statement parsing. */
   IMPORT_RATE_LIMITER?: RateLimitBinding;
+  /** Per-address guard for anonymous usage counts (POST /v1/events). */
+  EVENTS_RATE_LIMITER?: RateLimitBinding;
+  /** Workers Analytics Engine dataset for anonymous usage counts. Absent = nothing recorded. */
+  APP_EVENTS?: AppEventsDataset;
   /** Optional Cloudflare Email Service binding for final-test diagnostic copies. */
   DIAGNOSTIC_EMAIL?: DiagnosticEmailBinding;
   /** Verified destination mailbox that receives tester diagnostic attachments. */
@@ -394,7 +404,7 @@ function publicRateLimitKey(req: Request, route: string): string {
 
 function authenticatedTrafficScope(method: string, pathname: string): string | null {
   if (!pathname.startsWith('/v1/')) return null;
-  if (['/v1/pair', '/v1/join', '/v1/feedback', '/v1/health', '/v1/formats/published'].includes(pathname)) return null;
+  if (['/v1/pair', '/v1/join', '/v1/feedback', '/v1/events', '/v1/health', '/v1/formats/published'].includes(pathname)) return null;
   if (/^\/v1\/feedback\/[^/]+$/.test(pathname)) return `${method}:feedback-item`;
   if (/^\/v1\/devices\/[^/]+$/.test(pathname)) return `${method}:device-item`;
   return `${method}:${pathname}`;
@@ -1868,6 +1878,13 @@ export default {
         publicRateLimitKey(req, url.pathname),
       )
     ) return json({ error: 'rate_limited' }, 429);
+    // Usage counts: phones behind one carrier NAT share an address, so this
+    // route has its own, wider per-address window.
+    if (
+      req.method === 'POST' &&
+      url.pathname === '/v1/events' &&
+      await rateLimitExceeded(env.EVENTS_RATE_LIMITER, publicRateLimitKey(req, url.pathname))
+    ) return json({ error: 'rate_limited' }, 429);
     if (
       req.method === 'GET' &&
       url.pathname === '/v1/health' &&
@@ -1889,6 +1906,23 @@ export default {
         `${authTrafficScope}:${await hashToken(presentedBearer)}`,
       )
     ) return json({ error: 'rate_limited' }, 429);
+
+    // ── Anonymous usage counts: no token, no D1, no identifier ──
+    //
+    // Every event is rebuilt from the app's own allowlist (events.ts) and
+    // written to Analytics Engine as one counted data point with no address,
+    // country or user agent; the address above was only the rate-limit key.
+    // Nothing here is logged, and a missing dataset binding still answers 204.
+    if (req.method === 'POST' && url.pathname === '/v1/events') {
+      const contentType = (req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      if (contentType !== 'application/json') return json({ error: 'unsupported_media_type' }, 415);
+      const incoming = await readBody(req, MAX_APP_EVENTS_BODY_BYTES);
+      if (incoming.tooLarge) return json({ error: 'too_large' }, 413);
+      const events = parseAppEvents(incoming.text);
+      if (!events) return json({ error: 'invalid' }, 400);
+      recordAppEvents(env.APP_EVENTS, events);
+      return empty(204);
+    }
 
     // ── Pairing: the app posts its X25519 public key, gets a bearer token ──
     //

@@ -42,6 +42,9 @@ scan → transactions appearing.
   reflected in the final Play Data safety form; do not submit the old blanket
   “No data collected” answer without verifying the configured SDK.
 - User financial records stay local unless the user exports them.
+- Wafra's own anonymous usage counts are collected: declare App activity →
+  App interactions (not shared, not ephemeral, optional, purpose Analytics).
+  See `docs/product-analytics.md` and `docs/store-compliance/google-play.md`.
 
 ## Store listing (draft)
 
@@ -127,7 +130,7 @@ as examples of what **not** to submit:
 
 | Question | Answer |
 | --- | --- |
-| Does your app collect or share any of the required user data types? | **Verify Superwall's current disclosure; Android bank-alert content itself is not uploaded** |
+| Does your app collect or share any of the required user data types? | **Yes: App activity → App interactions (anonymous usage counts, optional, Analytics). Also verify Superwall's current disclosure; Android bank-alert content itself is not uploaded** |
 | Is all user data encrypted in transit? | Yes for configured purchase traffic |
 | Do you provide a way for users to request data deletion? | Yes — uninstall, or clear data in Settings |
 

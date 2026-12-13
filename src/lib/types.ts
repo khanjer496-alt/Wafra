@@ -835,6 +835,11 @@ export interface AppState {
   shareAlertFormats?: boolean;
   /** Explicit response to the bank-wording disclosure. Undefined means no choice. */
   shareAlertFormatsV1?: boolean;
+  /**
+   * "Share anonymous usage counts" (app-events.ts). Undefined means on, the
+   * default. This phone's choice: never in a backup, kept by Erase all data.
+   */
+  shareUsageCounts?: boolean;
   /** Public bank-format shapes downloaded from the relay (re-validated on load; not backed up). */
   sharedAlertFormats?: import('@/lib/shared-alert-format-sync').SharedAlertFormatState;
   /** Private, ledger-local names; IDs contain no user text. */

@@ -91,9 +91,12 @@ automation that invokes Wafra's local App Intent on the same iPhone. Optional
 email/PDF/trusted-device features use the relay separately when chosen.
 
 App Store privacy answers must describe the union of Wafra and embedded SDK
-behavior, including Superwall when production billing is enabled. Apple
-requires a public privacy-policy URL and disclosure of third-party SDK data
-practices:
+behavior, including Superwall when production billing is enabled. They must
+also include Wafra's own anonymous usage counts: Apple **Usage Data → Product
+Interaction** (not linked, not tracking, Analytics) and Play **App activity →
+App interactions** (collected, not shared, optional, Analytics); see
+`docs/product-analytics.md`. Apple requires a public privacy-policy URL and
+disclosure of third-party SDK data practices:
 
 https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy
 

@@ -571,6 +571,14 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     // The real one-time BNPL category repair (it reads the real parser).
     '@/lib/bnpl-category-repair': require('./build/bnpl-category-repair'),
     '@/lib/subscriptions': require('./build/subscriptions'),
+    // Anonymous usage counts: a fire-and-forget boundary (app-events.test.js runs it).
+    '@/lib/app-events': {
+      noteImportedTransactions: () => {},
+      noteReviewPromoted: () => {},
+      noteTransactionsAdded: () => {},
+      setAppEventsConsent: () => {},
+      trackAppEvent: () => {},
+    },
     './balances': {},
     ...realModules,
   };

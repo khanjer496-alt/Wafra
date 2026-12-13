@@ -150,7 +150,7 @@ test('protected retry checks current privacy before uploading bytes and current 
  const ts=require('typescript'),vm=require('node:vm');
  const source=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  const body=source.slice(source.indexOf('  const retryProtectedPdf ='),source.indexOf('  const cancelProtectedPdf ='));
- let privateMode=true; const uploads=[];
+ let privateMode=true; const uploads=[]; const filings=[];
  const pending={asset:{uri:'file:///locked.pdf',name:'locked.pdf'},file:{exists:true,delete(){}}};
  const currentMoney={currency:'USD',exponent:2};
  const ctx={cfg:{},capabilities:{},pendingPdf:pending,pdfPassword:'test-only',busy:null,
@@ -158,13 +158,15 @@ test('protected retry checks current privacy before uploading bytes and current 
   getStateSnapshot:()=>({hydrated:true,privateMode,ledgerMoney:currentMoney}),getStateGeneration:()=>1,
   aliveRef:{current:true},dateOrder:null,newStatementRange:()=>null,inFlightPickerUris:new Set(),setBusy(){},setError(){},setPdfPassword(){},
   uploadPdfStatement:async(...args)=>{uploads.push(args);return {acceptedRows:1,rejectedRows:0,pages:1,alreadyProcessed:false}},
-  setFileResults(){},fileImportedDetail:()=>'',finishQueuedImport:async()=>true,setPendingPdfs(){},
+  setFileResults(){},fileImportedDetail:()=>'',finishQueuedImport:async(...args)=>{filings.push(args);return true},setPendingPdfs(){},
   setCurrencySheetVisible(){},copy:{fileLocked:'locked'},failed(){},CloudImportError:contract.CloudImportError,errorText:()=>'',
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.retry = retryProtectedPdf;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
  await ctx.retry();assert.equal(uploads.length,0);
  privateMode=false;await ctx.retry();assert.equal(uploads.length,1);assert.equal(uploads[0][3],currentMoney);
  assert.equal(ctx.inFlightPickerUris.size,0);
+ // Anonymous usage counts: the unlocked file travels with its filing, which counts it once filed.
+ assert.equal(filings.length,1);assert.equal(JSON.stringify(filings[0].at(-1)),JSON.stringify([{name:'locked.pdf',rows:1}]));
 });
 test('a queue-full upload still drains accepted rows even when no file returned success', async () => {
  const ts=require('typescript'),vm=require('node:vm');

@@ -128,6 +128,19 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/lib/rows-by-id') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/rows-by-id.ts'));
       }
+      // Anonymous usage counts are a fire-and-forget boundary for screen
+      // harnesses; app-events.test.js runs the shipping module itself.
+      if (name === '@/lib/app-events') {
+        return {
+          noteStatementImported() {},
+          noteTransactionsAdded() {},
+          noteImportedTransactions() {},
+          noteReviewPromoted() {},
+          recordBackgroundTransactions: async () => {},
+          trackAppEvent() {},
+          setAppEventsConsent() {},
+        };
+      }
       // The pull-to-refresh scan control is an opaque child boundary for
       // screen harnesses, like the other capture surfaces.
       if (name === '@/components/capture-refresh-control') {

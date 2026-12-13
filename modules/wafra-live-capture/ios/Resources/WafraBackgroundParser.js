@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: bdc7eb68238cd5e422c33c454f59bbf3c73704c26b51eaa0707635b3c13f1f54
+// Generated from normal shipping TypeScript. Source SHA-256: 966dcc0a7db16eb9f2ebaba763425b669a39042b08c39c56fcb294171ab80a1b
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -4945,6 +4945,22 @@ const S = {
     shareFormatsSaveFailed: {
         en: 'The sharing choice could not be saved. Try again.',
         ar: 'تعذّر حفظ خيار المشاركة. حاول مرة أخرى.',
+    },
+    usageCountsSettingTitle: {
+        en: 'Share anonymous usage counts',
+        ar: 'مشاركة أعداد استخدام مجهولة الهوية',
+    },
+    usageCountsSettingBody: {
+        en: 'Helps improve Wafra by counting app opens, setup steps and how entries are added. Never amounts, merchants, messages, or anything that identifies you or this phone. Off in Private Mode.',
+        ar: 'يساعد في تحسين وفرة بعدّ مرات فتح التطبيق وخطوات الإعداد وطريقة إضافة القيود. لا مبالغ ولا تجار ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+    },
+    usageCountsPrivateModeNote: {
+        en: 'Off while Private Mode is on.',
+        ar: 'متوقف ما دام الوضع الخاص مفعّلاً.',
+    },
+    usageCountsSaveFailed: {
+        en: 'The usage counts choice could not be saved. Try again.',
+        ar: 'تعذّر حفظ خيار أعداد الاستخدام. حاول مرة أخرى.',
     },
     sharedFormatsCount: {
         en: 'Formats shared by other users: {count}',

@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 7 November 2026_
+_Last updated: 13 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -35,6 +35,10 @@ Wafra ("the app") is a personal money manager for Android and iOS published by
   app storage on the device. Wafra has no ads. When enabled, Superwall processes
   paywall and onboarding events. Google's ML Kit SDK can collect diagnostic and
   usage data. See the SDK disclosures below.
+- **Anonymous usage counts:** the Android and iPhone apps send Wafra's own relay
+  counts of app opens, setup steps and how entries are added, with no amount,
+  merchant, message or identifier. They are on by default and can be turned off
+  in Settings → Privacy; see "Anonymous usage counts" below.
 - **Manual entry is always available:** turn off Android SMS tracking and
   bank-app notification access, or leave iPhone automatic capture unconfigured.
 - Wafra cannot sign in to a bank, reply to a message, approve a transaction or
@@ -404,6 +408,49 @@ store biometric templates.
 Wafra does not use financial records for advertising. Superwall and ML Kit
 processing is described above.
 
+## Anonymous usage counts
+
+The Android and iPhone apps send Wafra a small set of counts so we can see
+which parts of the app work and where setup is hard to finish. They go only to
+Wafra's own relay on Cloudflare Workers; no analytics company is involved.
+
+- **What is counted:** that the app was opened today (at most once per local
+  day, with how long ago it was first opened as a range such as "2 to 7
+  days"); the setup and onboarding steps a person reaches and the options they
+  pick from fixed lists (for example "bills" as a focus, or whether alerts come
+  by SMS or notification); that a transaction was added and how (manual, bank
+  SMS, bank notification, Shortcut, Apple Pay, statement or other); that a
+  statement file was imported, with its file type and a row-count range such as
+  "11 to 100"; and that a budget was created or updated.
+- **What is sent with every count:** the platform (iOS or Android) and the app
+  version. Nothing else, not even a country.
+- **What is never sent:** amounts, balances, merchants, categories, account or
+  card numbers, Message or notification text, file names, dates, names, or any
+  device, installation, advertising or user identifier. Counts that the app
+  sends together in one request (up to about a minute's worth) arrive
+  together; nothing links one request to another, and Wafra reads only daily
+  totals.
+- **Network address and logs:** the stored counts contain no IP address, user
+  agent or other request detail. The connection's IP address is used only to
+  rate-limit the request. Like any web request, it may appear in the relay's
+  general request logs, which Cloudflare samples (about one request in ten)
+  and keeps only briefly.
+- **Retention:** counts are stored in Cloudflare Workers Analytics Engine,
+  which keeps data for about three months.
+- **On the phone:** the app keeps the day it last counted an app open, whether
+  it has counted the start of setup, and, on Android, small per-type tallies of
+  entries that background capture added while the app was closed, until the
+  app next opens. These stay on the phone and are never sent as they are.
+- **Your choice:** counts are on by default. Turn off **Share anonymous usage
+  counts** in Settings → Privacy to stop them on that phone; turning it off
+  also discards anything waiting to be sent. They are also off while the older
+  local-only preference is in effect, and the switch shows that. **Erase all
+  data** keeps your choice. The setting is not included in backups. Counts
+  waiting to be sent are held only in memory and are dropped if they cannot be
+  sent.
+- **Web, development, preview and tester builds** send nothing. Only the
+  App Store and Google Play releases do.
+
 ## Website
 
 Wafra's public website is hosted on Cloudflare Pages. The server counts
@@ -465,6 +512,7 @@ The user can:
 - choose whether to install or run the iPhone history Shortcut, choose its date
   range, review the results and cancel before saving;
 - decline or revoke bank-email forwarding and trusted-device sharing;
+- turn off **Share anonymous usage counts** in Settings → Privacy;
 - review a previously saved local-only preference in Settings → Privacy and
   data before resuming optional online features;
 - edit, export or delete local financial records; and

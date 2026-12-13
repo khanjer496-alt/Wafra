@@ -48,10 +48,13 @@ import { displayRegion } from '@/lib/ledger-money';
 import { summarizeCoverage } from '@/lib/statement-coverage';
 import { alreadyInWafra, countPhrase, nextUploadDelay } from '@/lib/statement-batch';
 import { drainStatementQueue, holdsStatementRows, newStatementRange } from '@/lib/statement-import-flow';
+import { noteStatementImported } from '@/lib/app-events';
 import { t } from '@/lib/i18n';
 import { committed, failed } from '@/lib/haptics';
 
 type CoverageRange = { item: StatementImportCoverage | null; format: 'pdf' | 'csv' };
+/** A statement file read afresh: its name (for the format only) and rows read. */
+type StatementFileRead = { name: string; rows: number };
 
 type Busy = 'connect' | 'capabilities' | 'statement' | null;
 
@@ -246,6 +249,8 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     totalRejected: number;
     /** Rows already filed for Review, or as a new due or bill, on earlier attempts. */
     reportedOther?: number;
+    /** Files read afresh and not yet counted for usage counts; counted once, when filed. */
+    readFiles?: readonly StatementFileRead[];
   } | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
   const [dateOrder, setDateOrder] = useState<StatementDateOrder>(null);
@@ -488,10 +493,11 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     files: number, accepted: number, rejected: number, pages: number,
     alreadyProcessed = 0, ranges: readonly CoverageRange[] = [],
     generation = getStateGeneration(), reportedImported = 0, totalRejected = rejected, isRetry = false,
-    reportedOther = 0,
+    reportedOther = 0, readFiles: readonly StatementFileRead[] = [],
   ): Promise<boolean> => {
     const pending = queuedRetryContextRef.current;
     if (!isRetry && pending && pending.generation === generation) {
+      readFiles = [...(pending.readFiles ?? []), ...readFiles];
       files += pending.files;
       accepted += pending.accepted;
       pages += pending.pages;
@@ -531,6 +537,10 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
         setError(null);
         setStatus(files > 0 ? batchSummary({ files, accepted, rejected: totalRejected, alreadyProcessed, already }, imported) : copy.queueFiled);
         committed();
+        // Anonymous usage counts: one per file, once its rows are durably
+        // filed. The context that carried them is cleared above, so a file is
+        // never counted twice.
+        for (const file of readFiles) noteStatementImported(file.name, file.rows);
         return true;
       } catch (error) {
         result.error = error;
@@ -542,7 +552,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     queuedRetryNeededRef.current = true;
     // Counts already shown are not added again on the next attempt.
     queuedRetryContextRef.current = { files, accepted, rejected: 0, pages,
-      alreadyProcessed, ranges, generation, reportedImported: imported, totalRejected, reportedOther: other };
+      alreadyProcessed, ranges, generation, reportedImported: imported, totalRejected, reportedOther: other, readFiles };
     failed();
     return false;
   }, [batchSummary, copy, ensureDurable, getStateGeneration, rememberCoverage, syncFailureReason, syncQueued]);
@@ -557,7 +567,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
       try {
         await finishQueuedImport(context.files, context.accepted, context.rejected, context.pages,
           context.alreadyProcessed, context.ranges, context.generation, context.reportedImported, context.totalRejected, true,
-          context.reportedOther ?? 0);
+          context.reportedOther ?? 0, context.readFiles ?? []);
       } finally {
         queuedRetryInFlightRef.current = false;
       }
@@ -684,6 +694,8 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
       let alreadyProcessedFiles = 0;
       const total = picked.assets.length;
       const fileResults: FileResult[] = [];
+      // Files read afresh in this batch, counted only once the batch is filed.
+      const readFiles: StatementFileRead[] = [];
       const coverage: { item: StatementImportCoverage | null; format: 'pdf' | 'csv' }[] = [];
       // The relay rate-limits each format separately; pace each below it.
       const starts: Record<'pdf' | 'csv', number[]> = { pdf: [], csv: [] };
@@ -772,6 +784,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
           rejectedRows += accepted.rejectedRows;
           uploadedFiles += 1;
           if (accepted.alreadyProcessed) alreadyProcessedFiles += 1;
+          else readFiles.push({ name: asset.name, rows: accepted.acceptedRows });
           if ('pages' in accepted && typeof accepted.pages === 'number') pages += accepted.pages;
           coverage.push({ item: newStatementRange(accepted, getStateSnapshot().transactions), format });
           fileResults.push({ name: asset.name, ok: true, detail: fileImportedDetail(accepted) });
@@ -836,7 +849,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
       }
       if (uploadedFiles > 0) {
         await finishQueuedImport(uploadedFiles, acceptedRows, rejectedRows, pages, alreadyProcessedFiles, coverage, generation,
-          recoveredImported, undefined, false, recoveredOther);
+          recoveredImported, undefined, false, recoveredOther, readFiles);
       } else {
         // A file that was tried and failed is reported as a failure even
         // when Stop ended the rest of the batch.
@@ -1053,6 +1066,8 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
       await finishQueuedImport(
         1, accepted.acceptedRows, accepted.rejectedRows, accepted.pages, accepted.alreadyProcessed ? 1 : 0,
         [{ item: newStatementRange(accepted, getStateSnapshot().transactions), format: 'pdf' }], generation,
+        undefined, undefined, false, 0,
+        accepted.alreadyProcessed ? [] : [{ name: unlockedName, rows: accepted.acceptedRows }],
       );
       try { if (pendingPdf.file?.exists) pendingPdf.file.delete(); } catch { /* best effort */ }
       setPendingPdfs((current) => current[0]?.asset.uri === pendingPdf.asset.uri

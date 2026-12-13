@@ -59,6 +59,14 @@ and optional network features in the submitted AAB.
   is processed transiently and structured results are device-sealed.
 - Wafra has no ads. Its Superwall and ML Kit integrations can process
   diagnostic or analytics data as described above and below.
+- Wafra's own anonymous usage counts (`docs/product-analytics.md`): declare
+  **App activity → App interactions** as **collected**, **not shared**, **not
+  processed ephemerally**, **optional** (users can turn it off in Settings →
+  Privacy) and purpose **Analytics**. Counts carry only an event name, fixed
+  enum values, platform and app version; no identifier, amount, merchant or
+  message text. They go to Wafra's relay (Cloudflare Workers Analytics Engine,
+  about three months), and nothing is sent from web, development, preview or
+  internal builds.
 - ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt`, Gemini Nano via
   AICore) runs inference on the device; Wafra sends it only an Ask question or
   an unclassified merchant name and makes no network request of its own for
