@@ -368,6 +368,17 @@ const reviewItem = (id, channel = 'inbox') => ({
     ok('a Review confirmation counts only as a live capture: live channel, recent alert, not a statement row',
       JSON.stringify(promoted) === JSON.stringify([{ tx_sms: 1 }, { tx_bank_notification: 1 }, { tx_shortcut: 1 }, null, null, null, null, null]),
       JSON.stringify(promoted));
+    // A promoted Review row is posted as a plain bank text (source 'sms', no
+    // captureSource, no viaPush): the Review channel says how it came.
+    const asPosted = [
+      [{ channel: 'shortcut', observedAt: DAY1 - hour, sourceKey: 'h'.repeat(64) }, { source: 'sms' }],
+      [{ channel: 'push', observedAt: DAY1 - hour, sourceKey: `local_review_source_${'a'.repeat(32)}` }, { source: 'sms' }],
+      [{ channel: 'push', observedAt: DAY1 - hour, sourceKey: `apple_pay_review_source_${'c'.repeat(32)}` }, { source: 'sms' }],
+      [{ channel: 'delivery', observedAt: DAY1 - hour, sourceKey: 'h'.repeat(64) }, { source: 'sms' }],
+    ].map(([review, row]) => usage.reviewPromotionUsage(review, row, DAY1)?.activity ?? null);
+    ok('a confirmed Shortcut alert is tx_shortcut and an app notification tx_bank_notification, though both post as bank texts',
+      JSON.stringify(asPosted) === JSON.stringify([{ tx_shortcut: 1 }, { tx_bank_notification: 1 }, { tx_apple_pay: 1 }, { tx_sms: 1 }]),
+      JSON.stringify(asPosted));
 
     const statements = usage.statementsUsage([{ name: 'March.PDF', rows: 42 }, { name: 'april.csv', rows: 3 },
       { name: 'x.qfx', rows: 1500 }, { name: 'empty.xlsx', rows: 0 }], DAY1);
@@ -425,7 +436,7 @@ const reviewItem = (id, channel = 'inbox') => ({
     ok('every activity count point is written with its change and gated like the other counters',
       /const withUsage = [\s\S]{0,200}const usageCounts = recordedUsage\(state, delta\);/.test(storeSrc) &&
       /insertSortedTransaction\(action\.transaction, state\.transactions\),\n\s*\.\.\.withUsage\(state, transactionsUsage\(\[action\.transaction\], Date\.now\(\)\)\)/.test(storeSrc) &&
-      /budgets: \[\.\.\.others, action\.budget\],\n\s*\.\.\.withUsage\(state, budgetUsage\(others\.length === state\.budgets\.length, Date\.now\(\)\)\)/.test(storeSrc) &&
+      /budgets: \[\.\.\.others, action\.budget\],\n\s*\.\.\.\(previous\?\.limitFils === action\.budget\.limitFils \? \{\} : withUsage\(state, budgetUsage\(!previous, Date\.now\(\)\)\)\)/.test(storeSrc) &&
       /\.\.\.withUsage\(state, transactionsUsage\(action\.transactions, Date\.now\(\)\)\)/.test(storeSrc) &&
       /\.\.\.withUsage\(state, action\.usage\)/.test(storeSrc) &&
       /usage: reviewPromotionUsage\(reviewed, plan\.transaction, Date\.now\(\)\)/.test(storeSrc));
@@ -433,10 +444,92 @@ const reviewItem = (id, channel = 'inbox') => ({
 /await ensureDurable\(\);[\s\S]{0,400}queuedRetryContextRef\.current = null;\n(?:\s*\/\/[^\n]*\n)+\s*try \{\n\s*const usage = preview \? null : statementsUsage\(readFiles, Date\.now\(\)\);\n\s*if \(usage\) recordUsageCounts\(usage\);\n\s*\} catch \{/
         .test(read('src/components/supplement-imports.tsx')));
     ok('opens and funnel steps are recorded from the app root, so onboarding is covered',
-      /setGrowthEventSink\(\(step\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\)\);\s*if \(delta\) recordUsageCounts\(delta\);/.test(hook) &&
-      /if \(!active \|\| !allowed\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, Date\.now\(\)\)\);/.test(hook) &&
+      /useEffect\(\(\) => addGrowthEventSink\(\(step\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\)\);\s*if \(delta\) recordUsageCounts\(delta\);\s*\}\), \[recordUsageCounts\]\);/.test(hook) &&
+      !hook.includes('setGrowthEventSink') &&
+      /if \(!active \|\| !allowed \|\| openedToday\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, Date\.now\(\)\)\);/.test(hook) &&
+      /openedToday: state\.usageCounts\?\.activity\?\.\[usageDay\(Date\.now\(\)\)\]\?\.opened === 1/.test(hook) &&
       /<UsageActivityOwner \/>\s*<LockGate>/.test(read('src/components/app-root-layout.tsx')));
-    ok('tester builds never send (the founder-unlock build marker)', hook.includes('!USAGE_COUNTS_URL || isFounderUnlockBuild()'));
+    ok('development and tester builds never send', hook.includes('!USAGE_COUNTS_URL || !usageCountsBuild()') &&
+      /export const usageCountsAllowed = [\s\S]{0,200}&& usageCountsBuild\(\);/.test(read('src/lib/usage-counts.ts')) &&
+      /typeof __DEV__ !== 'undefined' && __DEV__ === true\) && !isFounderUnlockBuild\(\)/.test(read('src/lib/usage-counts.ts')));
+
+    // Development and tester builds record nothing, so a store build installed
+    // over one has no tester counts to send.
+    const live2 = { hydrated: true, privateMode: false, usageCounts: usage.emptyUsageCountsStore() };
+    global.__DEV__ = true;
+    const devRecorded = usage.recordedUsage(live2, usage.openedUsage(DAY1, DAY1));
+    const devAllowed = usage.usageCountsAllowed(live2);
+    global.__DEV__ = false;
+    const releaseRecorded = usage.recordedUsage(live2, usage.openedUsage(DAY1, DAY1));
+    delete global.__DEV__;
+    ok('a development build (__DEV__) records nothing; a release build does',
+      devRecorded === null && devAllowed === false && releaseRecorded?.activity[day1]?.opened === 1);
+    const testerUsage = (() => {
+      const names = ['founder-pro', 'usage-counts'].map((name) => require.resolve(path.join(BUILD, name)));
+      const saved = names.map((name) => require.cache[name]);
+      const env = process.env.EXPO_PUBLIC_WAFRA_FOUNDER_UNLOCK;
+      try {
+        names.forEach((name) => { delete require.cache[name]; });
+        process.env.EXPO_PUBLIC_WAFRA_FOUNDER_UNLOCK = '1';
+        return req('usage-counts');
+      } finally {
+        if (env === undefined) delete process.env.EXPO_PUBLIC_WAFRA_FOUNDER_UNLOCK; else process.env.EXPO_PUBLIC_WAFRA_FOUNDER_UNLOCK = env;
+        names.forEach((name, i) => { if (saved[i]) require.cache[name] = saved[i]; else delete require.cache[name]; });
+      }
+    })();
+    const testerHolder = memoryLedger({ ...EMPTY });
+    const testerLedger = testerUsage.countingCaptureLedger(testerHolder.adapter, testerUsage.androidUsagePath,
+      record(testerHolder.holder), () => DAY1);
+    testerLedger.importBatch(buildImportPlan([scanned(TEXT, DAY1 - 60_000)], testerHolder.holder.current, DAY1, new Date(DAY1)).batch);
+    ok('a tester build (the founder-unlock marker) records nothing: no activity, no capture counts',
+      testerUsage.usageCountsBuild() === false && testerUsage.usageCountsAllowed(live2) === false &&
+      testerUsage.recordedUsage(live2, testerUsage.openedUsage(DAY1, DAY1)) === null &&
+      Object.keys(testerHolder.holder.current.usageCounts?.days ?? {}).length === 0 &&
+      testerHolder.holder.current.transactions.length === 1 && usage.usageCountsBuild() === true);
+
+    // The store's reducer, as written: a recording that changes nothing keeps the state.
+    const ts = require('typescript');
+    const storeAst = ts.createSourceFile('store.tsx', storeSrc, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const storeDecl = (name) => storeAst.statements.find((node) => (ts.isFunctionDeclaration(node) && node.name?.text === name) ||
+      (ts.isVariableStatement(node) && node.declarationList.declarations.some((d) => d.name.getText(storeAst) === name))).getText(storeAst);
+    const reduceState = (() => {
+      const js = ts.transpileModule(`${storeDecl('withUsage')}\n${storeDecl('reduceState')}\nmodule.exports = reduceState;`,
+        { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+      const mod = { exports: {} };
+      new Function('module', 'exports', 'recordedUsage', 'budgetUsage', 'requireSelectedLedgerMoney', js)(mod, mod.exports,
+        usage.recordedUsage, usage.budgetUsage, () => {});
+      return mod.exports;
+    })();
+    const appState = { hydrated: true, privateMode: false, trialStartTs: DAY1, budgets: [], usageCounts: usage.emptyUsageCountsStore() };
+    const firstOpen = reduceState(appState, { type: 'recordUsageCounts', delta: usage.openedUsage(DAY1, Date.now()) });
+    const secondOpen = reduceState(firstOpen, { type: 'recordUsageCounts', delta: usage.openedUsage(DAY1, Date.now()) });
+    ok('a second open the same day returns the identical state object (no re-render, no ledger write)',
+      firstOpen !== appState && firstOpen.usageCounts.activity[usage.usageDay(Date.now())]?.opened === 1 && secondOpen === firstOpen);
+    ok('a recording while counting is off returns the identical state object',
+      reduceState({ ...appState, shareUsageCounts: false }, { type: 'recordUsageCounts', delta: usage.openedUsage(DAY1, Date.now()) }).usageCounts ===
+        appState.usageCounts);
+    const today = usage.usageDay(Date.now());
+    const created = reduceState(appState, { type: 'upsertBudget', budget: { category: 'dining', limitFils: 50_000 } });
+    const resaved = reduceState(created, { type: 'upsertBudget', budget: { category: 'dining', limitFils: 50_000 } });
+    const changed = reduceState(resaved, { type: 'upsertBudget', budget: { category: 'dining', limitFils: 60_000 } });
+    ok('a budget counts as created, then updated only when its limit changes',
+      created.usageCounts.activity[today]?.budgets_created === 1 && !created.usageCounts.activity[today]?.budgets_updated &&
+      resaved.usageCounts === created.usageCounts && changed.usageCounts.activity[today]?.budgets_updated === 1 &&
+      changed.budgets.length === 1 && changed.budgets[0].limitFils === 60_000, JSON.stringify(changed.usageCounts.activity));
+
+    // The funnel fans out: a later consumer cannot replace the usage counter.
+    const funnel = req('growth-funnel');
+    const heard = [];
+    const offA = funnel.addGrowthEventSink((step) => { heard.push(`a:${step}`); });
+    funnel.addGrowthEventSink(() => { throw new Error('broken sink'); });
+    funnel.setGrowthEventSink((step) => { heard.push(`legacy:${step}`); });
+    funnel.setGrowthEventSink((step) => { heard.push(`legacy2:${step}`); });
+    funnel.trackGrowthEvent('onboarding_started');
+    offA();
+    funnel.setGrowthEventSink(null);
+    funnel.trackGrowthEvent('onboarding_completed');
+    ok('growth events reach every added sink and the one set sink; a failing sink stops none; removal is per sink',
+      JSON.stringify(heard) === JSON.stringify(['legacy2:onboarding_started', 'a:onboarding_started']), JSON.stringify(heard));
     ok('no second background counter: Android background capture counts only through the ledger wrapper',
       !/AsyncStorage/.test(read('src/lib/usage-counts.ts')) && !read('src/lib/android-live-background.ts').includes('recordBackground'));
     ok('Private Mode shows the switch off and disabled, with a note',

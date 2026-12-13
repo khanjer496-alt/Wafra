@@ -377,8 +377,11 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
-- **Anonymous usage counts.** The standard release has no reporting endpoint for these counts yet, and internal tester builds never send them. In a build with reporting configured, once a day
-  Wafra can send a few numbers about the bank alerts on your phone on the
+- **Anonymous usage counts.** The standard release has no reporting endpoint
+  for these counts yet. Once reporting is configured, only App Store and Google
+  Play release builds and TestFlight release candidates count and send them;
+  development builds and internal tester builds never count or send them.
+  Then, once a day Wafra can send a few numbers about the bank alerts on your phone on the
   previous days: how many were added automatically (and how many of those were
   marked "Checking"), later confirmed, sent to Review, ignored as not a
   transaction, or later undone, deleted or corrected by you. The numbers are
@@ -386,9 +389,11 @@ refreshes.
   the capture type (Android SMS, Android notification, iPhone live capture,
   iPhone History). The same report says, for the phone as a whole, whether
   the app was opened that day and roughly how long ago it was first opened
-  (for example "2 to 7 days"), which setup steps were reached, and how many
-  entries, statement files (with their file type and a row-count range such
-  as "11 to 100") and budgets were added. These are daily totals only. They
+  (a range such as "2 to 7 days"), which setup steps were reached, how many
+  entries and statement files (with their file type and a row-count range
+  such as "11 to 100") were added, and how many budgets were created or had
+  their limit changed.
+  These are daily totals only. They
   never include amounts, merchants, banks or senders,
   message text, or any account, card, device or user identifier. Each day's
   report carries a random code made for that day only, so a repeated upload is

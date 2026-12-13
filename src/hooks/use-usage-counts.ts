@@ -3,9 +3,9 @@
  * only, batched in one request, at most one attempt a day, started when the
  * app is foregrounded and fully in the background of the UI. Off with "Share
  * anonymous usage counts" off, in Private Mode, while USAGE_COUNTS_URL is
- * empty, or in a tester build (development, preview and beta profiles, and
- * Android APKs that are not the Play bundle: the founder-unlock build marker),
- * so they never add to the store releases' counts. Every failure is silent; unsent days wait for the next day's attempt
+ * empty, or in a development or tester build (usage-counts.ts
+ * usageCountsBuild: those record nothing either), so they never add to the
+ * store releases' counts. Every failure is silent; unsent days wait for the next day's attempt
  * and are dropped after a week.
  */
 import Constants from 'expo-constants';
@@ -15,8 +15,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { useAppActive } from '@/hooks/use-app-active';
-import { isFounderUnlockBuild } from '@/lib/founder-pro';
-import { setGrowthEventSink } from '@/lib/growth-funnel';
+import { addGrowthEventSink } from '@/lib/growth-funnel';
 import { useStore, useStoreSelector } from '@/lib/store';
 import {
   buildUsageReport,
@@ -26,7 +25,9 @@ import {
   sendUsageReport,
   USAGE_COUNTS_URL,
   usageCountsAllowed,
+  usageCountsBuild,
   usageCountsDue,
+  usageDay,
 } from '@/lib/usage-counts';
 
 /** A fresh random id for one day's report (never derived from the phone or the day). */
@@ -45,7 +46,8 @@ export function useUsageCounts(): void {
 
   useEffect(() => {
     const platform = Platform.OS;
-    if (!active || !allowed || !USAGE_COUNTS_URL || isFounderUnlockBuild() || inFlight.current) return;
+    // usageCountsAllowed already holds the build gate; named here so the send path reads complete.
+    if (!active || !allowed || !USAGE_COUNTS_URL || !usageCountsBuild() || inFlight.current) return;
     if (platform !== 'android' && platform !== 'ios') return;
     const now = Date.now();
     if (!usageCountsDue(counts, now)) return;
@@ -78,22 +80,23 @@ export function useUsageCounts(): void {
  * age. The store drops both while sharing is off or in Private Mode.
  */
 export function useUsageActivity(): void {
-  const { recordUsageCounts, allowed, firstOpenedAt } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
+  const { recordUsageCounts, allowed, firstOpenedAt, openedToday } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
     recordUsageCounts: record, allowed: usageCountsAllowed(state), firstOpenedAt: state.trialStartTs,
+    openedToday: state.usageCounts?.activity?.[usageDay(Date.now())]?.opened === 1,
   }));
   const active = useAppActive();
 
-  useEffect(() => {
-    setGrowthEventSink((step) => {
-      const delta = funnelUsage(step, Date.now());
-      if (delta) recordUsageCounts(delta);
-    });
-    return () => setGrowthEventSink(null);
-  }, [recordUsageCounts]);
+  // Its own sink beside any other (growth-funnel.ts), so no later consumer replaces it.
+  useEffect(() => addGrowthEventSink((step) => {
+    const delta = funnelUsage(step, Date.now());
+    if (delta) recordUsageCounts(delta);
+  }), [recordUsageCounts]);
 
-  // Counted at most once per local day (usage-counts.ts keeps `opened` at 1).
+  // Counted at most once per local day. An open already counted today is not
+  // dispatched at all (Face ID, permission sheets and Control Center all
+  // foreground the app); the store would keep the same state anyway.
   useEffect(() => {
-    if (!active || !allowed) return;
+    if (!active || !allowed || openedToday) return;
     recordUsageCounts(openedUsage(firstOpenedAt, Date.now()));
-  }, [active, allowed, firstOpenedAt, recordUsageCounts]);
+  }, [active, allowed, firstOpenedAt, openedToday, recordUsageCounts]);
 }

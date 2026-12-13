@@ -205,7 +205,7 @@ import {
   type FormatLibrarySyncResult,
 } from '@/lib/format-library-runtime';
 import {
-  applyUsageDelta, budgetUsage, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage,
+  budgetUsage, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage,
   recordedUsage, reviewPromotionUsage, stampUsageAttempt, transactionsUsage, usageCountsAllowed, type UsageDelta,
 } from '@/lib/usage-counts';
 import {
@@ -2165,9 +2165,12 @@ function reduceState(state: AppState, action: Action): AppState {
       // Turning it off also drops what was waiting to be sent.
       return { ...state, shareUsageCounts: action.enabled,
         ...(action.enabled ? {} : { usageCounts: emptyUsageCountsStore() }) };
-    case 'recordUsageCounts':
-      return usageCountsAllowed(state)
-        ? { ...state, usageCounts: applyUsageDelta(state.usageCounts, action.delta) } : state;
+    case 'recordUsageCounts': {
+      // A recording that changes nothing (a second open the same day) keeps the
+      // same state: no re-render and no ledger write.
+      const usageCounts = recordedUsage(state, action.delta);
+      return usageCounts && usageCounts !== state.usageCounts ? { ...state, usageCounts } : state;
+    }
     case 'usageCountsAttempted':
       return state.hydrated ? { ...state, usageCounts: stampUsageAttempt(state.usageCounts, action.at, action.batches) } : state;
     case 'usageCountsSent':
@@ -2212,8 +2215,10 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'upsertBudget': {
       if (action.budget.limitFils !== 0) requireSelectedLedgerMoney(state);
       const others = state.budgets.filter((b) => b.category !== action.budget.category);
+      const previous = state.budgets.find((b) => b.category === action.budget.category);
+      // Usage counts: a new budget, or a changed limit; saving the same limit again is not an update.
       return { ...state, budgets: [...others, action.budget],
-        ...withUsage(state, budgetUsage(others.length === state.budgets.length, Date.now())) };
+        ...(previous?.limitFils === action.budget.limitFils ? {} : withUsage(state, budgetUsage(!previous, Date.now()))) };
     }
     case 'deleteBudget':
       return { ...state, budgets: state.budgets.filter((b) => b.category !== action.category) };

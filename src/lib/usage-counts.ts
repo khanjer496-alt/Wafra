@@ -42,7 +42,8 @@
 import { isCheckingMarker } from '@/lib/best-effort-autopost';
 import type { CaptureLedgerAdapter } from '@/lib/capture-executor';
 import { toISODate } from '@/lib/format';
-import { transactionSource } from '@/lib/transaction-source';
+import { isFounderUnlockBuild } from '@/lib/founder-pro';
+import { APPLE_PAY_SOURCE_KEY, transactionSource } from '@/lib/transaction-source';
 import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 import type { ReviewEntry } from '@/lib/alert-review-tray';
 
@@ -172,9 +173,24 @@ export const usageMarket = (value: unknown): string => {
 /** Local calendar day of an instant. */
 export const usageDay = (now: number): string => toISODate(new Date(now));
 
-/** Recording and sending are allowed: the switch is on (default) and Private Mode is off. */
+/**
+ * React Native defines this global; the host test harness does not. Declared
+ * as possibly undefined so the `typeof` guard below means the same in both.
+ */
+declare const __DEV__: boolean | undefined;
+
+/**
+ * This build may count at all: not a development build and not a tester
+ * build (the founder-unlock build marker: development, preview and beta
+ * profiles, and Android APKs that are not the Play bundle). A tester build
+ * records nothing, so its counts can never be sent later by a store build.
+ */
+export const usageCountsBuild = (): boolean =>
+  !(typeof __DEV__ !== 'undefined' && __DEV__ === true) && !isFounderUnlockBuild();
+
+/** Recording and sending are allowed: a counting build, the switch on (default) and Private Mode off. */
 export const usageCountsAllowed = (state: Pick<AppState, 'hydrated' | 'privateMode' | 'shareUsageCounts'>): boolean =>
-  state.hydrated === true && state.privateMode !== true && state.shareUsageCounts !== false;
+  state.hydrated === true && state.privateMode !== true && state.shareUsageCounts !== false && usageCountsBuild();
 
 /** The market the parser routed a row to: its marker's, else the ledger's launch pack, else the country. */
 export const usageMarketOf = (
@@ -551,13 +567,21 @@ export function transactionsUsage(rows: readonly SourceFields[], now: number): U
  * are not counted.
  */
 export function reviewPromotionUsage(
-  review: Pick<ReviewEntry, 'channel' | 'observedAt'> | undefined,
+  review: Pick<ReviewEntry, 'channel' | 'observedAt' | 'sourceKey'> | undefined,
   row: SourceFields,
   now: number,
 ): UsageDelta | null {
   if (!review || (review.channel !== 'delivery' && review.channel !== 'push' && review.channel !== 'shortcut')) return null;
   if (!(now - review.observedAt <= LIVE_REVIEW_MAX_AGE_MS)) return null;
-  return transactionsUsage([row], now);
+  const counter = transactionCounter(row);
+  if (!counter) return null;
+  // A confirmed row is posted as a bank text whatever brought it, so the
+  // Review channel says how it came: a Shortcut, an app notification, an SMS.
+  const applePay = counter === 'tx_apple_pay' || APPLE_PAY_SOURCE_KEY.test(review.sourceKey ?? '');
+  const key: UsageActivityCounter = applePay ? 'tx_apple_pay'
+    : review.channel === 'shortcut' ? 'tx_shortcut'
+      : review.channel === 'push' ? 'tx_bank_notification' : 'tx_sms';
+  return activityDelta({ [key]: 1 }, now);
 }
 
 const statementFormat = (fileName: string): 'csv' | 'pdf' | 'xlsx' | 'ofx' | 'other' => {
