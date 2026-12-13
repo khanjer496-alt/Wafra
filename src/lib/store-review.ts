@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { AppState, Platform } from 'react-native';
 
-import { toISODate } from '@/lib/format';
+import { daysBetweenISO, toISODate } from '@/lib/format';
 
 /**
  * The platform's own rating prompt: Google Play In-App Review on Android,
@@ -10,7 +10,9 @@ import { toISODate } from '@/lib/format';
  * expo-store-review.
  *
  * It is asked for only right after something went well (a statement import
- * that added rows, a closed month that cost less than the one before), and
+ * that added rows, a closed month that cost less than the one before, and on
+ * Home, settled with nothing that needs the person: automatic capture plainly
+ * working this week, or last month closed within every limit set), and
  * only from someone who has lived with the app: onboarded, at least
  * STORE_REVIEW_MIN_USE_DAYS separate days of use and STORE_REVIEW_MIN_ROWS
  * rows in the ledger. Never on first launch, never behind App Lock or in the
@@ -35,6 +37,11 @@ export const STORE_REVIEW_MIN_USE_DAYS = 3;
 export const STORE_REVIEW_MIN_ROWS = 10;
 export const STORE_REVIEW_MIN_GAP_DAYS = 120;
 export const STORE_REVIEW_MAX_REQUESTS = 3;
+/** Home's capture moment: live captures needed within the last week. */
+export const STORE_REVIEW_MIN_RECENT_CAPTURES = 3;
+export const STORE_REVIEW_CAPTURE_WINDOW_DAYS = 7;
+/** Home's limits moment: days into the new month that the closed one is still news. */
+export const STORE_REVIEW_LIMITS_FRESH_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 export interface StoreReviewRequest {
@@ -117,6 +124,50 @@ export function recapWentWell(
 ): boolean {
   return snapshot.to < todayISO && (snapshot.previousSpendFils ?? 0) > 0 &&
     snapshot.spendChangeFils !== null && snapshot.spendChangeFils < 0;
+}
+
+/**
+ * Home's capture moment: automatic capture is set up, Home is not saying it
+ * stopped, and at least STORE_REVIEW_MIN_RECENT_CAPTURES entries arrived on
+ * their own (bank text, app alert, Apple Pay) in the last week. A clock
+ * skewed into the future is not evidence of a recent capture.
+ */
+export function captureWentWell(input: {
+  captureSetUp: boolean;
+  captureStopped: boolean;
+  /** Epoch ms of live captures, any order (home-today.ts liveCaptureTimes). */
+  captureTimes: readonly number[];
+  nowMs: number;
+}): boolean {
+  if (!input.captureSetUp || input.captureStopped || !Number.isFinite(input.nowMs)) return false;
+  const floor = input.nowMs - STORE_REVIEW_CAPTURE_WINDOW_DAYS * DAY_MS;
+  // Rows without a clock count at noon of their local date: allow that day.
+  const ceiling = input.nowMs + DAY_MS;
+  let recent = 0;
+  for (const at of input.captureTimes) if (at >= floor && at <= ceiling) recent += 1;
+  return recent >= STORE_REVIEW_MIN_RECENT_CAPTURES;
+}
+
+/**
+ * Home's limits moment: the month that just closed kept every category with a
+ * limit within it, with spending in at least one of them, while that is still
+ * news (the first STORE_REVIEW_LIMITS_FRESH_DAYS days of the next month), and
+ * the person had Wafra before that month began (a month the app saw only the
+ * end of proves nothing). Limits have no history, so they are the ones set
+ * today. `rows` are that month's spendingCategoryRows; a row without a limit
+ * is not a promise kept or broken.
+ */
+export function limitsKeptLastMonth(
+  rows: readonly { spentFils: number; limitFils: number | null }[],
+  dates: { firstUseISO: string; closedStartISO: string; startISO: string; todayISO: string },
+): boolean {
+  const { firstUseISO, closedStartISO, startISO, todayISO } = dates;
+  if (![firstUseISO, closedStartISO, startISO, todayISO].every((iso) => ISO_DAY.test(iso))) return false;
+  if (firstUseISO > closedStartISO) return false;
+  const days = daysBetweenISO(startISO, todayISO);
+  if (!Number.isFinite(days) || days < 0 || days >= STORE_REVIEW_LIMITS_FRESH_DAYS) return false;
+  const limited = rows.filter((row) => row.limitFils !== null && row.limitFils > 0);
+  return limited.some((row) => row.spentFils > 0) && limited.every((row) => row.spentFils <= row.limitFils!);
 }
 
 async function loadMemory(): Promise<StoreReviewMemory | null> {
