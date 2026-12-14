@@ -14,7 +14,6 @@
   <string name="wafra_widget_spending_name">Spending this month</string>
   <string name="wafra_widget_spending_description">This month’s spending and the categories that take most of it.</string>
   <string name="wafra_widget_spending_empty">No spending yet this month</string>
-  <string name="wafra_widget_last_7_days">Spending over the last 7 days</string>
   <string name="wafra_widget_amount_hidden">Amount hidden</string>
   <string name="wafra_widget_no_bills">All clear for the next 30 days</string>
   <string name="wafra_widget_open_to_update">Open Wafra to update</string>

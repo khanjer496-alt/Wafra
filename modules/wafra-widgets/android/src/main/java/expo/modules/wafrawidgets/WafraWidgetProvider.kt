@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 
-/** "Today" widget (2x2). Rendering lives in [WafraWidgets]. */
-class TodayWidgetProvider : AppWidgetProvider() {
+/** Each launcher component renders the same snapshot through [WafraWidgets]. */
+abstract class WafraWidgetProvider : AppWidgetProvider() {
   override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
     WafraWidgets.refreshAll(context)
   }
@@ -30,3 +30,8 @@ class TodayWidgetProvider : AppWidgetProvider() {
     }
   }
 }
+
+// The launcher identifies pinned widgets by these manifest class names.
+class TodayWidgetProvider : WafraWidgetProvider()
+class UpcomingWidgetProvider : WafraWidgetProvider()
+class SpendingWidgetProvider : WafraWidgetProvider()

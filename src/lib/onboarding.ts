@@ -9,7 +9,6 @@ import type {
   OnboardingJourneyStage,
   OnboardingPlanPreferences,
   OnboardingProfile,
-  OnboardingTracking,
   Transaction,
 } from '@/lib/types';
 
@@ -33,74 +32,6 @@ export function normalizePreferredName(value: string): string | null {
   if (!cleaned) return null;
   return Array.from(cleaned).slice(0, MAX_PREFERRED_NAME_LENGTH).join('');
 }
-
-export interface OnboardingFocusPreset {
-  id: OnboardingFocus;
-  titleKey: StringKey;
-  detailKey: StringKey;
-  icon: 'chart' | 'receipt' | 'trend' | 'wallet';
-}
-
-export interface OnboardingTrackingPreset {
-  id: OnboardingTracking;
-  titleKey: StringKey;
-  detailKey: StringKey;
-  icon: 'spark' | 'bank' | 'chart' | 'phone';
-}
-
-export const FOCUS_PRESETS: readonly OnboardingFocusPreset[] = [
-  {
-    id: 'spending',
-    titleKey: 'onboardFocusSpending',
-    detailKey: 'onboardFocusSpendingDetail',
-    icon: 'chart',
-  },
-  {
-    id: 'bills',
-    titleKey: 'onboardFocusBills',
-    detailKey: 'onboardFocusBillsDetail',
-    icon: 'receipt',
-  },
-  {
-    id: 'cashflow',
-    titleKey: 'onboardFocusCashflow',
-    detailKey: 'onboardFocusCashflowDetail',
-    icon: 'trend',
-  },
-  {
-    id: 'overview',
-    titleKey: 'onboardFocusOverview',
-    detailKey: 'onboardFocusOverviewDetail',
-    icon: 'wallet',
-  },
-] as const;
-
-export const TRACKING_PRESETS: readonly OnboardingTrackingPreset[] = [
-  {
-    id: 'none',
-    titleKey: 'onboardTrackingNone',
-    detailKey: 'onboardTrackingNoneDetail',
-    icon: 'spark',
-  },
-  {
-    id: 'bank-apps',
-    titleKey: 'onboardTrackingBankApps',
-    detailKey: 'onboardTrackingBankAppsDetail',
-    icon: 'bank',
-  },
-  {
-    id: 'spreadsheet',
-    titleKey: 'onboardTrackingSpreadsheet',
-    detailKey: 'onboardTrackingSpreadsheetDetail',
-    icon: 'chart',
-  },
-  {
-    id: 'finance-app',
-    titleKey: 'onboardTrackingFinanceApp',
-    detailKey: 'onboardTrackingFinanceAppDetail',
-    icon: 'phone',
-  },
-] as const;
 
 export interface OnboardingAlertDeliveryPreset {
   id: OnboardingAlertDelivery;
@@ -161,13 +92,6 @@ export function onboardingHistoryGap(
 }
 
 /**
- * Should first-run capture setup lead with bank notifications rather than SMS?
- *
- * Answering "notifications" is the user telling us the SMS inbox will be
- * close to empty for their main bank. The capture step still offers both —
- * a second bank may well text — but the recommendation follows the answer.
- */
-/**
  * Does this answer mean Wafra has NO automatic input from that bank at all?
  *
  * "Neither" is not a softer version of the notification answer: a bank that
@@ -181,25 +105,13 @@ export function onboardingNoAutomaticCapture(
   return alerts === 'neither';
 }
 
+/** Lead with notifications for banks that send them. Other banks may still text. */
 export function onboardingPrefersNotificationCapture(
   alerts: OnboardingAlertDelivery | null | undefined,
 ): boolean {
   return alerts === 'notifications';
 }
 
-/**
- * Set the alert-delivery answer on a ledger that may never have been asked.
- *
- * The person this question was written for is already onboarded: his import
- * finished months of SMS and still missed the bank that only pushes
- * notifications. Reaching him means letting the answer be given — and changed
- * — after setup, which in turn means tolerating a profile that does not exist
- * yet, because ledgers created before the profile did carry none.
- *
- * A profile invented here is stamped `complete`, never `welcome`: this ledger
- * finished onboarding long ago, and a resumable stage would send its owner
- * back through a questionnaire they already answered.
- */
 /**
  * Move a profile to a stage while keeping every answer it already holds.
  *
@@ -221,6 +133,10 @@ export function onboardingProfileAtStage(
   };
 }
 
+/**
+ * Users can add or change their alert preference after setup. Older ledgers
+ * may lack a profile, so mark a new one complete to avoid restarting setup.
+ */
 export function onboardingProfileWithAlerts(
   profile: OnboardingProfile | null | undefined,
   alerts: OnboardingAlertDelivery,
@@ -422,13 +338,6 @@ const GOAL_INCOME_MULTIPLIERS: Readonly<Record<OnboardingGoalId, number>> = {
 };
 
 export const MONEY_MONTH_DAYS = [1, 25, 27, 28] as const;
-
-export const DEFAULT_ONBOARDING_ANSWERS: OnboardingAnswers = {
-  marketId: 'AE',
-  goalIds: ['emergency'],
-  budgetId: 'balanced',
-  monthStartDay: 1,
-};
 
 export const DEFAULT_ONBOARDING_PLAN: OnboardingPlanPreferences = {
   goalIds: ['emergency'],

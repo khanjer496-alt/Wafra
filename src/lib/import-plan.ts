@@ -1364,8 +1364,10 @@ function buildImportPlanInMarket(
   const newBills: Omit<Bill, 'id' | 'paidMonths'>[] = [];
   const billDues: ScannedSms[] = [];
   const fallbackAccountId = state.accounts[0]?.id ?? '';
+  type AccountMatchFields = Pick<Account, 'kind' | 'cardType' | 'last4' | 'bankName' | 'name'>;
+  type AccountCandidate = { ref: string; account: AccountMatchFields };
   const existingAccountById = new Map(state.accounts.map((account) => [account.id, account] as const));
-  const accountCandidates: Array<{ ref: string; account: Pick<Account, 'kind' | 'cardType' | 'last4' | 'bankName' | 'name'> }> =
+  const accountCandidates: AccountCandidate[] =
     state.accounts.map((account) => ({ ref: account.id, account }));
 
   // Bank identity per account, learned from SMS sender IDs (existing accounts
@@ -1389,9 +1391,7 @@ function buildImportPlanInMarket(
     kind: ResolvedCardKind,
   ): string =>
     `__unassigned-card__:${bankName ? bankIdentityForName(bankName) : 'unknown'}:${kind}:${last4}`;
-  const accountAtRef = (
-    ref: string,
-  ): Pick<Account, 'kind' | 'cardType' | 'last4' | 'bankName' | 'name'> | undefined => {
+  const accountAtRef = (ref: string): AccountMatchFields | undefined => {
     if (/^\d+$/.test(ref)) return newAccounts[Number(ref)];
     return existingAccountById.get(ref);
   };
@@ -1431,7 +1431,7 @@ function buildImportPlanInMarket(
   };
   const isGeneratedUnknownHolding = (
     ref: string,
-    account: Pick<Account, 'kind' | 'cardType' | 'last4' | 'bankName' | 'name'>,
+    account: AccountMatchFields,
     last4: string,
   ): boolean => {
     if (account.kind !== 'card' || effectiveCardType(ref, account) !== undefined) return false;
@@ -1464,7 +1464,7 @@ function buildImportPlanInMarket(
   const realCardEvidence = (
     last4: string,
     bankIdentity: string,
-    candidates: Array<{ ref: string; account: Pick<Account, 'kind' | 'cardType' | 'last4' | 'bankName' | 'name'> }>,
+    candidates: AccountCandidate[],
   ): boolean => {
     const cards = candidates.filter(({ account }) => account.kind === 'card');
     const memoKey = `${bankIdentity}|${last4}|${cards.map(({ ref }) => ref).join(',')}`;
