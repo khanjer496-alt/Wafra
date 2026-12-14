@@ -9,11 +9,14 @@ prompt, opt-in or Settings switch. Only a saved local-only preference turns
 them off. Play build 1.0.2 (431) shipped a Home prompt and a Settings switch
 by mistake; later builds ignore any answer given there.
 
-Merchant and bank names match a catalogue on the phone. The app requests
-only reviewed image URLs from Brandfetch, Google's site-icon service or
-Apple's image CDN. These services can see the brand requested and the
-network address. The name-discovery code is for explicit catalogue research
-on public samples. Ledger rows never request name discovery.
+Every merchant and bank gets a logo attempt. A name that matches the
+reviewed catalogue on the phone uses its reviewed artwork with no search.
+Any other cleaned merchant or bank name (never an amount, card or account
+number, or message text) goes to Brandfetch Search, then, for a merchant
+with no confident match, to Apple's App Store search. Images come from
+Brandfetch, Google's site-icon service or Apple's image CDN. These services
+can see the name or brand requested and the network address. Search results
+stay in session memory only.
 
 Images use normal expo-image caching. A failed or stalled primary with
 a reviewed alternate switches to that alternate. An unknown brand or

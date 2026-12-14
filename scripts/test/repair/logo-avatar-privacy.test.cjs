@@ -261,14 +261,19 @@ test('Settings has no logo switch and explains the lookup in the privacy sheet',
   assert.match(settings, /t\('privacyLogosBody'\)/);
   const strings = fs.readFileSync(path.join(root, 'src/lib/i18n.ts'), 'utf8');
   const body = strings.slice(strings.indexOf('privacyLogosBody:'), strings.indexOf('privacyLegacyTitle:'));
-  assert.match(body, /matches merchant and bank names on your device/);
-  assert.match(body, /تطابق وفرة أسماء التجّار والبنوك على جهازك/);
+  assert.match(body, /en: 'Merchant and bank logos load online\./);
+  assert.match(body, /ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت\./);
+  // To find a logo only a cleaned name leaves the phone: Brandfetch, then Apple's App Store search.
+  assert.match(body, /sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch/);
+  assert.match(body, /ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch/);
+  assert.match(body, /Apple’s App Store search/);
+  assert.match(body, /بحث App Store لدى Apple/);
+  assert.match(body, /Brandfetch and Apple can see that name and your network address/);
   assert.match(body, /network address/);
   assert.match(body, /عنوان اتصالك بالشبكة/);
   for (const host of ['Brandfetch', 'Apple', 'Google']) {
     assert.ok(body.split(host).length >= 3, host + ' appears in both languages');
   }
-  assert.doesNotMatch(body, /App Store search|cleaned merchant|الاسم المنظّف/);
   assert.doesNotMatch(body, /in Settings|في الإعدادات|off by default|متوقفة افتراضياً/);
 });
 

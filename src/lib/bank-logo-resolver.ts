@@ -146,12 +146,8 @@ async function searchBrandfetch(candidate: string, generation: number): Promise<
   }
 }
 
-// A free-form account name can be personal. Only the catalogue research
-// tools can enable name discovery with explicit, public sample data.
-export async function resolveBankLogo(
-  bankName: string | undefined,
-  mode: 'catalogue' | 'discovery' = 'catalogue',
-): Promise<ResolvedBankLogo | null> {
+/** Resolve known banks locally, then use Brandfetch Search for other institution names. */
+export async function resolveBankLogo(bankName: string | undefined): Promise<ResolvedBankLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null || !bankName) return null;
   const candidate = safeBankName(bankName);
@@ -168,7 +164,6 @@ export async function resolveBankLogo(
       ...(fallback ? { fallbackLogoUrl: fallback } : {}),
     }) : null;
   }
-  if (mode !== 'discovery') return null;
   const key = cacheKey(candidate);
   const active = pending.get(key);
   if (active) return active;

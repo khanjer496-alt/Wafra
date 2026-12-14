@@ -41,10 +41,13 @@ Data that stays on the iPhone is not "collected". Every claim cites the code at 
 **Online artwork in the updated 1.0.2 client**
 
 Logos are on by default with no prompt or switch. A local-only preference blocks them.
-The phone matches names locally. Brandfetch, Google or Apple can see which
-brand image or domain was requested, the network address and the usual
-image-request metadata. No transaction text is needed to choose the image
-on those services. Earlier test builds could also send name searches.
+The phone first matches names to a reviewed list. For any other name, the
+cleaned merchant or bank name (never amounts, card or account numbers, or
+message text) goes to Brandfetch Search and, for a merchant with no
+confident match, to Apple's App Store search with the chosen App Store
+region (`src/lib/merchant-logo-resolver.ts`, `src/lib/bank-logo-resolver.ts`).
+Brandfetch, Google or Apple can see that name, the brand image or domain
+requested, the network address and the usual image-request metadata.
 
 Keep Purchase History and Other Financial Info for App Functionality and
 retain their linkage from the other flows. Logo requests do not implement

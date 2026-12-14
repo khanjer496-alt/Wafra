@@ -1,6 +1,8 @@
 'use strict';
-// Owner rule (28 Nov 2026): merchant and bank logos are on by default on iOS
+// Owner rule (28 Nov 2026, restated 14 Dec: "never have without logos"):
+// every merchant and bank gets an online logo attempt, on by default on iOS
 // and Android. There is no consent prompt, no opt-in and no Settings switch.
+// A reviewed on-device identity wins; any other name is searched online.
 // Only a saved local-only (private) preference turns them off. Build 1.0.2
 // (431) shipped a Home prompt and a Settings switch that kept logos off until
 // the user chose; this guard keeps that from coming back unnoticed.
@@ -85,6 +87,54 @@ test('Settings has no logo switch on either platform', () => {
       for (const node of switches) {
         assert.doesNotMatch(String(node.props.accessibilityLabel ?? ''), /logo|شعار/i, `${platform}/${language}`);
       }
+    }
+  }
+});
+
+test('a merchant outside the reviewed catalogue is still searched online, and never in private mode', async () => {
+  // The real resolver graph; only storage, the network and the env are stubbed.
+  const ts = require('typescript');
+  const vm = require('node:vm');
+  const requests = [];
+  const fetch = async url => {
+    requests.push(String(url));
+    return String(url).startsWith('https://itunes.apple.com/')
+      ? { ok: true, json: async () => ({ resultCount: 0, results: [] }) }
+      : { ok: true, json: async () => [] };
+  };
+  const storage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {},
+    getAllKeys: async () => [], multiRemove: async () => {} };
+  const modules = new Map();
+  const requireModule = id => {
+    if (id === 'react-native') return { Platform: { OS: 'android' } };
+    if (id === '@react-native-async-storage/async-storage') return storage;
+    if (id === 'expo-constants') return { __esModule: true, default: { expoConfig: { extra: {} } } };
+    if (modules.has(id)) return modules.get(id);
+    assert.ok(id.startsWith('@/lib/'), id);
+    const filename = path.join(root, 'src/lib', id.slice(6) + '.ts');
+    const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { fileName: filename,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+    const exports = {};
+    modules.set(id, exports);
+    vm.runInNewContext(output, { exports, require: requireModule, process: { env: { EXPO_PUBLIC_WAFRA_BRANDFETCH_CLIENT_ID: 'fixture' } },
+      fetch, AbortController, setTimeout, clearTimeout, Date, console, URL }, { filename });
+    return exports;
+  };
+  const { setLogoLookupsAllowed } = requireModule('@/lib/logo-cache-lifecycle');
+  const deps = { '@/lib/merchant-logo-resolver': requireModule('@/lib/merchant-logo-resolver') };
+  const { resolveRemoteMerchantLogo } = deps['@/lib/merchant-logo-resolver'];
+  const unknown = 'Zorvilo Kitchen';
+
+  // The hydrated store with local-only mode on: nothing leaves the phone.
+  for (const privateMode of [true, false]) {
+    setLogoLookupsAllowed(store.allowsArtwork(hydrate({ privateMode })));
+    requests.length = 0;
+    await resolveRemoteMerchantLogo(`${unknown} ${privateMode ? 'A' : 'B'}`);
+    if (privateMode) assert.deepEqual(requests, [], 'private mode sends no search');
+    else {
+      assert.ok(requests.some(url => url.startsWith('https://api.brandfetch.io/') && decodeURIComponent(url).includes(unknown)),
+        `an unknown merchant is searched on Brandfetch: ${requests.join(' ')}`);
+      assert.ok(requests.some(url => url.startsWith('https://itunes.apple.com/')), 'then on the App Store after a Brandfetch miss');
     }
   }
 });

@@ -74,8 +74,6 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   const resolver = requireModule('@/lib/merchant-logo-resolver');
   return {
     ...resolver,
-    // This suite exercises the optional research client with synthetic data.
-    resolveRemoteMerchantLogo: (title, signal) => resolver.resolveRemoteMerchantLogo(title, signal, 'discovery'),
     identities: requireModule('@/lib/verified-logo-identities'),
     country: requireModule('@/lib/country'),
     now: () => clock.Date.now(),
