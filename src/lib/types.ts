@@ -1017,7 +1017,7 @@ export interface AppState {
   onboarded: boolean;
   userName: string;
   appLock: boolean;
-  /** Device-local permission for reviewed online artwork. Absent until the user chooses. */
+  /** Legacy answer from the 1.0.2 (431) logo prompt. Kept so old states parse; never read: logos are on by default. */
   artworkConsentV1?: boolean;
   /** Legacy backup marker. Does not authorize artwork requests. */
   onlineLogosEnabled?: boolean;

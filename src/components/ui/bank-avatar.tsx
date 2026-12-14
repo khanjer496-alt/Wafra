@@ -14,7 +14,7 @@ import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/veri
 function BankAvatarInner({ account, size = 36 }: { account: Account; size?: number }) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
-  // A local-only preference always takes priority over artwork consent.
+  // On by default on every platform; false until hydration and in local-only mode.
   const allowRemote = useOnlineLogosAllowed();
   const [resolved, setResolved] = useState<{ bank: string; logo: ResolvedBankLogo } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -33,7 +33,7 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
       void resolveBankLogo(bank).then(logo => {
         if (alive && logo) setResolved({ bank, logo });
       });
-    }, { timeout: 500 });
+    });
     return () => {
       alive = false;
       cancelIdleCallback(idle);

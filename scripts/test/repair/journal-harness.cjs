@@ -110,7 +110,6 @@ function harness(options = {}) {
     '@/lib/purchases': { isProActive: () => options.pro ?? true },
     '@/lib/onboarding': { normalizePreferredName: (value) => typeof value === 'string' && value.trim() ? value.trim() : null },
     '@/lib/store': { useStore: () => ({ state, getStateSnapshot: () => state, applyFxUpdates() {},
-      setPrivacyPreferences: async (patch) => events.push(['privacy', patch.artworkConsentV1]),
       setCaptureOptOut: async (value) => events.push(['optOut', value]), beginHistoryImport: async () => events.push(['resume']),
       unlockFounderPro: async () => { state.founderPro = true; events.push(['founder']); } }) },
   };

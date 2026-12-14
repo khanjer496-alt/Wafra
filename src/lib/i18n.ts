@@ -1169,19 +1169,12 @@ const S = {
     en: 'Privacy is built into Wafra. Your ledger is encrypted on this iPhone. Local bank-message capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
     ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على هذا الآيفون، ويعمل الالتقاط المحلي لرسائل البنك دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
   },
-  onlineLogosTitle: { en: 'Merchant and bank logos', ar: 'شعارات التجّار والبنوك' },
-  onlineLogosDetail: {
-    en: 'Wafra matches names on your phone. When a logo loads, Brandfetch, Google or Apple can see the brand and your network address.',
-    ar: 'تطابق وفرة الأسماء على هاتفك. عند تحميل الشعار، قد ترى Brandfetch أو Google أو Apple العلامة وعنوان اتصالك بالشبكة.',
-  },
-  showMerchantLogos: { en: 'Show logos', ar: 'عرض الشعارات' },
-  keepMerchantInitials: { en: 'Keep initials', ar: 'استخدام الأحرف' },
   onlineLogosPaused: { en: 'Paused by your local-only preference.', ar: 'متوقفة بسبب تفضيل المعالجة المحلية.' },
   hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
   hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
   privacyLogosBody: {
-    en: 'Wafra matches merchant and bank names on your device. For logos, Brandfetch, Google or Apple can see the brand requested and your network address. Wafra does not send them your transaction text, amount or account number. Your phone may cache the image. Choose logos or initials in Settings. A saved local-only preference stops online logos.',
-    ar: 'تطابق وفرة أسماء التجّار والبنوك على جهازك. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة. لا ترسل وفرة إليهم نص العملية أو المبلغ أو رقم الحساب. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. اختر الشعارات أو الأحرف الأولى في الإعدادات. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
+    en: 'Wafra matches merchant and bank names on your device. For logos, Brandfetch, Google or Apple can see the brand requested and your network address. Wafra does not send them your transaction text, amount or account number. Your phone may cache the image. A saved local-only preference stops online logos.',
+    ar: 'تطابق وفرة أسماء التجّار والبنوك على جهازك. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة. لا ترسل وفرة إليهم نص العملية أو المبلغ أو رقم الحساب. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
   },
   privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
   privacyLegacyBody: {

@@ -3,8 +3,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-// Exercise the real on-device choice and image lifecycle. This deterministic
-// suite intercepts every logo request, including the alternate image hosts.
+// Merchant and bank logos are on by default with no prompt, opt-in or switch;
+// only a saved local-only preference stops them. This deterministic suite
+// exercises the real image lifecycle and intercepts every logo request,
+// including the alternate image hosts.
 const base = process.env.BASE || 'http://127.0.0.1:8126';
 const out = path.resolve(process.env.LOGO_EVIDENCE || 'artifacts/e2e-merchant-logos');
 await mkdir(out, { recursive: true });
@@ -23,7 +25,6 @@ const loaded = img => img.complete && img.naturalWidth >= 48 && img.naturalHeigh
 const logoTiles = '[data-testid^="merchant-logo-"], [data-testid^="bank-logo-"]';
 
 async function open(mode, patch, { primaryFails = false, imageFails = false } = {}) {
-  const before = cdnRequests.length + iconRequests.length;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: mode, reducedMotion: 'reduce' });
   await context.route('**/*', route => {
     const request = route.request();
@@ -56,8 +57,7 @@ async function open(mode, patch, { primaryFails = false, imageFails = false } = 
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByTestId('reference-home-summary').waitFor({ state: 'visible' });
   }
-  assert.equal(cdnRequests.length + iconRequests.length, before, 'no images before informed choice');
-  if (!patch?.privateMode) await page.getByTestId('home-logo-allow').click();
+  assert.equal(await page.getByTestId('home-logo-choice').count(), 0, 'no logo prompt on Home');
   return { context, page };
 }
 
@@ -69,17 +69,19 @@ async function check(name, action) {
 
 try {
   for (const mode of ['light', 'dark']) {
-    // Upgrades: a pre-1.0 saved opt-in value, either way, no longer matters.
-    for (const onlineLogosEnabled of [undefined, false, true]) {
-      const { context, page } = await open(mode, onlineLogosEnabled === undefined ? null : { onlineLogosEnabled, privateMode: false });
-      await check(`${mode}, old preference ${onlineLogosEnabled}: online logos load after approval`, async () => {
+    // Upgrades: a pre-1.0 saved opt-in value, or a "Keep initials" answer from
+    // the 1.0.2 (431) prompt, no longer matters: logos load by default.
+    for (const [label, patch] of [['fresh', null], ['old opt-in false', { onlineLogosEnabled: false, privateMode: false }],
+      ['old opt-in true', { onlineLogosEnabled: true, privateMode: false }], ['1.0.2 initials', { artworkConsentV1: false, privateMode: false }]]) {
+      const { context, page } = await open(mode, patch);
+      await check(`${mode}, ${label}: online logos load by default`, async () => {
         await page.locator(logoTiles).first().waitFor({ state: 'attached' });
         const image = page.locator('[data-testid^="merchant-logo-brandfetch"] img').first();
         await image.waitFor({ state: 'visible' });
         await page.waitForFunction(loaded, await image.elementHandle());
         assert.match(await image.getAttribute('src'), /^https:\/\/cdn\.brandfetch\.io\/domain\//);
       });
-      await page.screenshot({ path: path.join(out, `home-${mode}-${onlineLogosEnabled}.png`) });
+      await page.screenshot({ path: path.join(out, `home-${mode}-${label.replace(/[^a-z0-9.]+/gi, '-')}.png`) });
       await context.close();
     }
     const privateRun = await open(mode, { privateMode: true });

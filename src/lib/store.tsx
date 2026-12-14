@@ -1217,7 +1217,7 @@ type Action =
       goals: Goal[];
     }
   | { type: 'setAppLock'; enabled: boolean }
-  | { type: 'setPrivacyPreferences'; patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'artworkConsentV1' | 'hideWidgetAmountsWhenLocked'>> }
+  | { type: 'setPrivacyPreferences'; patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'hideWidgetAmountsWhenLocked'>> }
   | { type: 'setPrivateMode'; enabled: boolean }
   | { type: 'setCaptureOptOut'; enabled: boolean }
   | { type: 'setAndroidCaptureSources'; sources: AndroidCaptureSources }
@@ -2732,7 +2732,7 @@ interface StoreValue {
   setOnboardingProfile: (profile: OnboardingProfile) => void;
   setUserName: (name: string) => void;
   setAppLock: (enabled: boolean) => Promise<void>;
-  setPrivacyPreferences: (patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'artworkConsentV1' | 'hideWidgetAmountsWhenLocked'>>) => Promise<void>;
+  setPrivacyPreferences: (patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'hideWidgetAmountsWhenLocked'>>) => Promise<void>;
   setPrivateMode: (enabled: boolean) => Promise<void>;
   setCaptureOptOut: (enabled: boolean) => Promise<void>;
   setAndroidCaptureSources: (sources: AndroidCaptureSources) => Promise<void>;
@@ -2771,9 +2771,14 @@ const StoreHandleContext = createContext<StoreHandle<StoreValue> | null>(null);
 const PrivateModeContext = createContext(false);
 const OnlineLogosContext = createContext(false);
 
-/** Neither a capture permission nor a preference imported from another phone authorizes logo requests. */
-export function allowsArtwork(state: Pick<AppState, 'hydrated' | 'privateMode' | 'artworkConsentV1'>): boolean {
-  return state.hydrated && !state.privateMode && state.artworkConsentV1 === true;
+/**
+ * Merchant and bank logos are on by default on every platform, with no prompt,
+ * opt-in or switch (owner rule, 28 Nov 2026). Only a saved local-only
+ * preference, or a store that has not hydrated yet, stops them. The 1.0.2
+ * (431) artworkConsentV1 answer is ignored. Guarded by logos-on-by-default.test.cjs.
+ */
+export function allowsArtwork(state: Pick<AppState, 'hydrated' | 'privateMode'>): boolean {
+  return state.hydrated && !state.privateMode;
 }
 
 export interface ImportReceipt {
@@ -3073,7 +3078,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ((action.type === 'setPrivateMode' || action.type === 'setCaptureOptOut') && action.enabled)) {
       cancelLocalSemanticBackgroundWork();
     }
-    // Revoke queued artwork before subscribers can schedule another request.
+    // Online logos are on by default on every platform; local-only mode stops
+    // them. Revoke queued logo work before subscribers can schedule another request.
     setLogoLookupsAllowed(allowsArtwork(next));
     // Older builds persisted Brandfetch search results; their terms forbid that. Remove once per launch.
     if (next.hydrated && !authoritativeState.current.hydrated) void removeStoredLogoSearchResults();
@@ -4270,13 +4276,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [dispatch]);
 
   const privacyPreferenceWriteTail = useRef<Promise<void>>(Promise.resolve());
-  const setPrivacyPreferences = useCallback((patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'artworkConsentV1' | 'hideWidgetAmountsWhenLocked'>>) => {
+  const setPrivacyPreferences = useCallback((patch: Partial<Pick<AppState, 'onlineLogosEnabled' | 'hideWidgetAmountsWhenLocked'>>) => {
     // A failed older write must not revert a newer privacy choice.
     const write = privacyPreferenceWriteTail.current.then(async () => {
       const previous = authoritativeState.current;
       const generation = stateGeneration.current;
       const rollback: typeof patch = {};
-      if (patch.artworkConsentV1 !== undefined) rollback.artworkConsentV1 = previous.artworkConsentV1;
       if (patch.onlineLogosEnabled !== undefined) rollback.onlineLogosEnabled = previous.onlineLogosEnabled === true;
       if (patch.hideWidgetAmountsWhenLocked !== undefined) rollback.hideWidgetAmountsWhenLocked = previous.hideWidgetAmountsWhenLocked !== false;
       if (patch.hideWidgetAmountsWhenLocked !== undefined && Platform.OS !== 'web') {

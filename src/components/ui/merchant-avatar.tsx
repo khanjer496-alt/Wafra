@@ -28,8 +28,10 @@ interface MerchantAvatarProps {
 const LOGO_PLATE = '#F7F4EE';
 
 /**
- * Match names on device. Only a reviewed artwork URL can leave the phone.
- * Local-only mode disables the image request. A miss keeps the letter.
+ * Online logos on every platform, on by default with no switch or consent
+ * step. Names are matched on device; only a reviewed artwork URL leaves the
+ * phone. Local-only mode turns lookups off. A miss, an error or no network
+ * leaves the letter in place.
  */
 function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatarProps) {
   // False until the store has hydrated, and while local-only mode is on.
@@ -41,14 +43,19 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
     let alive = true;
     setRemote(null);
     if (!allowRemote) return () => { alive = false; };
-    // Keep row mounting cheap, but a busy list must not starve visible logos.
+    // Remote logo enrichment is presentation-only. Defer cache/network work
+    // until the JS thread is idle so virtualized rows never compete with
+    // scrolling, navigation, or opening a transaction. A row that unmounts
+    // aborts, so a lookup for a row already scrolled away is dropped.
+    const controller = new AbortController();
     const idle = requestIdleCallback(() => {
-      void resolveRemoteMerchantLogo(title).then(value => {
+      void resolveRemoteMerchantLogo(title, controller.signal).then(value => {
         if (alive) setRemote(value ? { title, logo: value } : null);
       });
-    }, { timeout: 500 });
+    });
     return () => {
       alive = false;
+      controller.abort();
       cancelIdleCallback(idle);
     };
   }, [title, allowRemote]);

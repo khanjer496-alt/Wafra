@@ -9,7 +9,11 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const REFERER = Object.freeze({ Referer: 'https://wafra-app-azg.pages.dev/' });
 
-// The isolated avatar harness starts after affirmative consent. The real store gate is tested below.
+// Merchant and bank logos are on by default on iOS and Android, with no
+// switch and no consent step. Only a saved local-only preference (or a store
+// that has not hydrated yet) stops them. A miss, an error or no network leaves
+// the letter avatar. The store gate itself is pinned in logos-on-by-default.test.cjs.
+//
 // Executes the real component's state/effect lifecycle while replacing only
 // React/native rendering and the resolver boundary. No device data or network.
 function harness(kind, { platform = 'ios', privateMode = false, hydrated = true } = {}) {
@@ -113,7 +117,7 @@ const letters = node => find(node, n => n.type === 'Monogram');
 const images = node => find(node, n => n.type === 'Image');
 
 for (const platform of ['ios', 'android']) for (const kind of ['merchant', 'bank']) {
-  test(`${platform} ${kind}: a permitted online logo loads on an idle turn`, async () => {
+  test(`${platform} ${kind}: online logo is on by default and loads on an idle turn`, async () => {
     const h = harness(kind, { platform });
     h.render(); h.flush(); await turn();
     assert.equal(h.calls, 1, 'one lookup for the visible row');
@@ -221,37 +225,39 @@ test('merchant: a new title on a mounted row never shows the previous merchant\'
   assert.equal(h.calls, 2, 'the new title is looked up');
 });
 
-test('ledger artwork requires this device’s choice and local-only mode always vetoes it', () => {
+test('ledger artwork is on by default: only hydration and local-only mode gate it', () => {
   const { store } = require('../../perf/load-store.cjs').loadStore();
   for (const hydrated of [true, false]) for (const privateMode of [true, false]) {
     for (const artworkConsentV1 of [undefined, false, true]) for (const onlineLogosEnabled of [true, false]) {
       assert.equal(store.allowsArtwork({ hydrated, privateMode, artworkConsentV1, onlineLogosEnabled }),
-        hydrated && !privateMode && artworkConsentV1 === true);
+        hydrated && !privateMode);
     }
   }
 });
 
-test('Home asks once, without changing SMS capture, and offers both choices', () => {
-  const { harness, walk } = require('./journal-harness.cjs');
-  for (const language of ['en', 'ar']) {
-    const row = (h, id) => walk(h.tree).find(n => n.props?.testID === id);
-    for (const allow of [true, false]) {
-      const h = harness({ language, privateMode: false });
-      const id = allow ? 'home-logo-allow' : 'home-logo-decline';
-      assert.ok(row(h, id));
-      assert.equal(h.events.some(e => e[0] === 'privacy'), false);
-      row(h, id).props.onPress();
-      assert.ok(h.events.some(e => e[0] === 'privacy' && e[1] === allow));
-      assert.equal(row(harness({ privateMode: false, artworkConsentV1: allow }), id), undefined);
-      assert.equal(row(harness({ privateMode: true }), id), undefined);
-      assert.equal(row(harness({ empty: true, accounts: [], privateMode: false }), id), undefined);
-    }
+for (const kind of ['merchant', 'bank']) {
+  test(`${kind}: scrolling a row away cancels its lookup instead of forcing it to finish`, async () => {
+    const h = harness(kind);
+    const signals = [];
+    h.setResolve((...args) => { signals.push(args.find(arg => arg && typeof arg === 'object' && 'aborted' in arg)); return deferred().promise; });
+    h.render(); h.flush();
+    h.state.privateMode = true; h.render(); h.flush();
+    assert.equal(h.idle.cancelled, 1, 'a queued idle job is cancelled when the row goes away');
+    if (kind === 'merchant') assert.equal(signals[0]?.aborted, true, 'the in-flight merchant lookup is aborted');
+  });
+}
+
+test('idle logo work waits for a truly idle turn, with no forced deadline while scrolling', () => {
+  for (const kind of ['merchant', 'bank']) {
+    const source = fs.readFileSync(path.join(root, `src/components/ui/${kind}-avatar.tsx`), 'utf8');
+    assert.match(source, /requestIdleCallback\(/);
+    assert.doesNotMatch(source, /requestIdleCallback\([\s\S]*?\},\s*\{\s*timeout/, `${kind}: no timeout option`);
   }
 });
 
-test('Settings explains and controls the artwork choice', () => {
+test('Settings has no logo switch and explains the lookup in the privacy sheet', () => {
   const settings = fs.readFileSync(path.join(root, 'src/app/settings.tsx'), 'utf8');
-  assert.match(settings, /settings-online-logos/);
+  assert.doesNotMatch(settings, /settings-online-logos|onlineLogosTitle|artworkConsentV1/);
   assert.match(settings, /t\('privacyLogosBody'\)/);
   const strings = fs.readFileSync(path.join(root, 'src/lib/i18n.ts'), 'utf8');
   const body = strings.slice(strings.indexOf('privacyLogosBody:'), strings.indexOf('privacyLegacyTitle:'));
@@ -263,6 +269,7 @@ test('Settings explains and controls the artwork choice', () => {
     assert.ok(body.split(host).length >= 3, host + ' appears in both languages');
   }
   assert.doesNotMatch(body, /App Store search|cleaned merchant|الاسم المنظّف/);
+  assert.doesNotMatch(body, /in Settings|في الإعدادات|off by default|متوقفة افتراضياً/);
 });
 
 test('a merchant whose artwork failed offline can recover once on return to the app', async () => {

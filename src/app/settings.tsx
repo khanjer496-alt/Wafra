@@ -1276,15 +1276,6 @@ export default function SettingsScreen() {
             palette={band}
             glyph={<BiometricGlyph kind={biometricKind} size={18} color={band.text} />}
           />
-          {!state.privateMode && <SettingsSwitchRow
-            title={t('onlineLogosTitle')}
-            subtitle={t('onlineLogosDetail')}
-            value={state.artworkConsentV1 === true}
-            onChange={enabled => { void setPrivacyPreferences({ artworkConsentV1: enabled })
-              .catch(() => Alert.alert(t('notAvailable'), t('privacyPreferenceFailed'))); }}
-            testID="settings-online-logos"
-            palette={band}
-          />}
           <SettingsSwitchRow
             title={t('hideLockedWidgetAmountsTitle')}
             subtitle={t('hideLockedWidgetAmountsDetail')}
