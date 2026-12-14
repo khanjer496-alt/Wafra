@@ -37,8 +37,6 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   const resolver = requireModule('@/lib/bank-logo-resolver');
   return {
     ...resolver,
-    // This suite exercises the optional research client with synthetic data.
-    resolveBankLogo: (bank) => resolver.resolveBankLogo(bank, 'discovery'),
     marketBanks: requireModule('@/lib/markets').MARKETS.flatMap(market => market.banks),
     onboardingBanks: requireModule('@/lib/onboarding-bank-examples'),
     onboardingAlerts: requireModule('@/lib/onboarding-alert-examples'),

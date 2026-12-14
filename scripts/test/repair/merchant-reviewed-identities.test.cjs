@@ -51,7 +51,8 @@ test('ambiguous store names are bounded by the customer country and PRESTO canno
 test('a bank name hidden inside an unrelated word never identifies the issuer', async () => {
   const rows = ['Olive Bank', 'Olive Garden Visa Card', 'Business account for delivery', 'Carrefour للمقاولات']
     .map(title => ({ country: 'AE', title, accepted: null }));
-  const { results, used } = await evaluate(rows, { live: false });
+  const { results } = await evaluate(rows, { live: false });
+  // Not resolved on the phone as the issuer. Like any unknown name they may be
+  // searched (logos for every merchant); with no recorded answer they keep the letter.
   assert.deepEqual(results.filter(r => r.domain).map(r => r.title), []);
-  assert.equal(used.brandfetch.size + used.appStore.size, 0);
 });

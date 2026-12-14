@@ -80,7 +80,6 @@ function harness() {
     '@/hooks/use-color-scheme': { useColorScheme: () => 'light' },
     '@/lib/haptics': { tapped: () => {} },
     '@/components/ui/category-avatar': { CategoryAvatar: 'CategoryAvatar' },
-    '@/components/ui/charts': { useRamp: () => [] },
     '@/components/ui/bank-avatar': { BankAvatar: 'BankAvatar' },
     '@/components/ui/merchant-avatar': { MerchantAvatar: 'MerchantAvatar' },
     '@/components/ui/progress-bar': { ProgressBar: 'ProgressBar' },

@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 12 December 2026_
+_Last updated: 14 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -314,23 +314,24 @@ refreshes.
 
 ## Other network activity
 
-- **Merchant and bank logos.** In the updated 1.0.2 release, Wafra matches
-  a merchant or bank name to a catalogue on your device. Online artwork
-  stays off until you choose **Show logos** on Home or turn on
-  **Merchant and bank logos** in Settings. When Wafra displays a match, it requests
-  the image from Brandfetch, Google’s site-icon
-  service or Apple’s image servers. They can see your network address and
-  which brand image or website domain was requested. This can identify a
-  bank you use or a merchant you paid. Wafra does not send those services
-  the transaction description, amount, balance, bank message, or card or
-  account number. An unknown name stays on your device and shows initials.
-  Your phone may cache logo images. You can turn logos off in Settings.
-  Your choice stays on this device. Restoring a backup cannot enable logos.
-  A saved local-only preference disables them. Widgets show initials.
-  Earlier test builds, including Android 430 and iPhone build 199, could
-  also send a cleaned merchant or bank name to Brandfetch to find its logo.
-  They could send a merchant name and the selected App Store region to
-  Apple’s App Store search when a match was missing.
+- **Merchant and bank logos.** From version 1.0.2, Wafra shows a logo for
+  merchants and banks, on by default on iPhone and Android. Wafra first
+  matches the name to a reviewed list on your device. For any other name, to
+  find a logo Wafra sends only a cleaned merchant or bank name, never the
+  amount, balance, card or account number, or bank message, to Brandfetch,
+  a logo service. When Brandfetch has no confident match for a merchant,
+  Wafra sends the same cleaned name, with the App Store region of the
+  country you chose in Wafra, to Apple’s App Store search to find the
+  brand’s website. Brandfetch and Apple can see that name and your network
+  address; no account, device or user identifier is sent to either. Wafra
+  does not store the search results: they are kept only while the app is
+  open. Logo images load from Brandfetch, Google’s site-icon service (by the
+  brand’s web address only) or Apple’s image servers, which can see which
+  brand image or website was requested and your network address. This can
+  identify a bank you use or a merchant you paid. Your phone may cache logo
+  images. If no logo is found or you are offline, Wafra shows the name’s
+  first letter. A saved local-only preference turns online logos off.
+  Widgets show initials.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert
@@ -587,7 +588,6 @@ do not upload bank-message text to this relay.
 The user can:
 
 - decline Android inbox access, live SMS tracking or bank-app notification access separately;
-- choose initials instead of online artwork in Settings under Merchant and bank logos;
 - leave iPhone automatic capture (Messages, bank-app notifications and Apple
   Pay) unconfigured, or delete those automations in Shortcuts;
 - choose whether to install or run the iPhone history Shortcut, choose its date

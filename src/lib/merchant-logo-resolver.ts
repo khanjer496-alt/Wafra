@@ -617,15 +617,13 @@ function lookupCountry(): string | null {
 }
 
 /**
- * Ledger rows can contain personal names, payment references or amounts in
- * any script. Resolve those on device. Only the catalogue research tools may
- * explicitly request name discovery for public sample data.
+ * Resolve reviewed identities on device without a search, then enrich a
+ * sanitized merchant name through Brandfetch Search, then Apple's App Store
+ * search. Only the cleaned name leaves the phone, never an amount, card or
+ * account number, or message text. `signal` is the row's: once it scrolls
+ * away, a lookup still waiting for an App Store turn is dropped.
  */
-export async function resolveRemoteMerchantLogo(
-  title: string,
-  signal?: AbortSignal,
-  mode: 'catalogue' | 'discovery' = 'catalogue',
-): Promise<RemoteMerchantLogo | null> {
+export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSignal): Promise<RemoteMerchantLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null) return null;
   const candidate = merchantBrandCandidate(title);
@@ -643,7 +641,7 @@ export async function resolveRemoteMerchantLogo(
   const identity = verifiedMerchantIdentity(candidate, country)
     ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
     ?? (issuer ? null : reviewedBrandPrefix(candidate, country));
-  if (!identity && (mode !== 'discovery' || hasNoReliableLogo(candidate))) return null;
+  if (!identity && hasNoReliableLogo(candidate)) return null;
   if (identity) {
     const logoUrl = identityLogoUrl(identity);
     const fallback = fallbackLogoUrl(identity);

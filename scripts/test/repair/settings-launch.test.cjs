@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createWorkflowHarness, walk, text } = require('../workflows/workflow-harness.cjs');
 
 for (const platform of ['ios', 'android']) for (const language of ['en', 'ar']) {
-  test(`${platform}/${language}: logo sharing starts off and locked-widget privacy starts on`, () => {
+  test(`${platform}/${language}: there is no logo switch and locked-widget privacy starts on`, () => {
     const h = createWorkflowHarness({ platform, language, state: { privateMode: false } });
     const changes = [];
     h.deps['@/lib/store'].useStore().setPrivacyPreferences = async patch => changes.push(JSON.parse(JSON.stringify(patch)));
@@ -14,11 +14,8 @@ for (const platform of ['ios', 'android']) for (const language of ['en', 'ar']) 
     const widgets = row('settings-hide-widget-amounts');
     const widgetSwitch = walk(widgets).find(node => node.props?.accessibilityRole === 'switch');
     assert.equal(widgetSwitch.props.accessibilityState.checked, true);
-    const logoSwitch = walk(logo).find(node => node.props?.accessibilityRole === 'switch');
-    assert.equal(logoSwitch.props.accessibilityState.checked, false);
+    assert.equal(logo, undefined, 'logos are on by default: no online-logo switch on either platform');
     assert.deepEqual(changes, [], 'reading Settings changes no privacy setting');
-    logoSwitch.props.onPress();
-    assert.deepEqual(changes.pop(), { artworkConsentV1: true });
     widgetSwitch.props.onPress();
     assert.deepEqual(changes, [{ hideWidgetAmountsWhenLocked: false }]);
   });

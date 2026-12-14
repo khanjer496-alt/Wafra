@@ -88,6 +88,15 @@ requested.
   keys, legal URLs, store configuration, device evidence, or keyword-volume
   data.
 
+Merchant and bank logos are on by default on iOS and Android, with no consent
+prompt, opt-in or Settings switch, and every merchant and bank gets an online
+logo attempt: the reviewed on-device catalogue first, then a cleaned-name
+search. Only a saved local-only (private) preference turns them off; a miss or
+no network shows the letter. Never remove, hide or
+gate a user-visible feature unless the owner explicitly asks for it.
+`scripts/test/repair/logos-on-by-default.test.cjs` guards this rule and must
+stay green.
+
 # Review and verification
 
 After a non-trivial change, obtain an independent read-only review when a
