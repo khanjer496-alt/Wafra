@@ -1,5 +1,6 @@
 import { countsInTotals, isIncome, isSpending } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
+import { narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import { inPeriod, type Period } from '@/lib/period';
 import type { Transaction } from '@/lib/types';
 
@@ -23,8 +24,10 @@ export function projectMerchantSpending(
   const totalFils = checkedMinorSum(spending.map(tx => tx.amountFils));
   const receivedFils = checkedMinorSum(received.map(tx => tx.amountFils));
   const excludedCount = activity.filter(tx => !countsInTotals(tx, live, internal)).length;
+  // The name is searched only when every row under it is a purchase from a merchant.
+  const logoScope = activity.reduce<MerchantLogoLookup>(narrowLogoScope, activity.length > 0 ? 'search' : 'on-device');
   return {
-    activity, spending, received, totalFils, receivedFils, excludedCount,
+    activity, spending, received, totalFils, receivedFils, excludedCount, logoScope,
     averageFils: spending.length ? Math.round(totalFils / spending.length) : null,
     averageApproximate: spending.length > 0 && totalFils % spending.length !== 0,
     averageReceivedFils: received.length ? Math.round(receivedFils / received.length) : null,

@@ -135,6 +135,7 @@ import { collectLegacyReviewSourceKeys } from '@/lib/review-source-bindings';
 import { buildTrackedBillBatch, ImportMoneyError } from '@/lib/import-plan';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { detectLaunchMarketFromAlert, ledgerCurrencyCode } from '@/lib/markets';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { pasteSampleForLedger } from '@/lib/paste-sample';
 import { useStore } from '@/lib/store';
 import { countingCaptureLedger, iosHistoryUsagePath } from '@/lib/usage-counts';
@@ -1879,7 +1880,8 @@ export default function ImportSmsScreen() {
                       key={`${row.merchant}-${row.amountMinor}-${row.type}-${i}`}
                       entering={reducedMotion ? undefined : FadeInDown.duration(Motion.change)}>
                       <Row last={i === scanDetail.recentFound.length - 1}>
-                        <MerchantAvatar title={row.merchant} category={row.category} size={36} />
+                        <MerchantAvatar title={row.merchant} category={row.category} size={36}
+                          lookup={merchantLogoScope({ type: row.type, title: row.merchant, category: row.category })} />
                         <View style={styles.rowText}>
                           <ThemedText type="small" numberOfLines={1}>{row.merchant}</ThemedText>
                           <ThemedText type="meta" themeColor="textSecondary" numberOfLines={1}>

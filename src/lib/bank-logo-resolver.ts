@@ -2,7 +2,7 @@ import { bankBrandForName } from '@/lib/markets';
 import {
   isLogoCacheGenerationCurrent, logoCacheGeneration, logoLookupCallers, registerLogoCacheReset, type LogoLookupCallers,
 } from '@/lib/logo-cache-lifecycle';
-import { namesAPerson } from '@/lib/merchant-logo-resolver';
+import { namesAPerson } from '@/lib/person-name';
 import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
 
 export interface ResolvedBankLogo {
@@ -58,9 +58,6 @@ function safeBankName(value: string): string | null {
   if (/\p{Nd}{4,}/u.test(clean) || /\b(?:account|acct|card)\s*(?:x+|\*+)?\d{2,16}\b/iu.test(clean)) return null;
   const key = normalized(clean);
   if (key.length < 2 || /^\d+$/.test(key)) return null;
-  // An account the person named for someone or for a pot ("Savings for family",
-  // "Dad account", "Ahmed personal") is not a bank's name.
-  if (namesAPerson(clean)) return null;
   return clean;
 }
 
@@ -178,6 +175,10 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
       ...(fallback ? { fallbackLogoUrl: fallback } : {}),
     }) : null;
   }
+  // Any other name is searched only when it is not a person's or a pot's: an
+  // account named "Savings for family", "Dad account" or "Ahmed personal" is
+  // not a bank's name. A known bank ("stc pay") matched above, on the phone.
+  if (namesAPerson(candidate)) return null;
   const key = cacheKey(candidate);
   const active = pending.get(key);
   if (active && !active.callers.gone.aborted) {

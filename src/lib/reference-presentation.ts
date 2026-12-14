@@ -1,5 +1,6 @@
 /** Read-only presentation projections. Never changes a transaction or its classification. */
 import type { MonthSummary } from '@/lib/insights';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import type { Budget, CategoryId } from '@/lib/types';
 
 /**
@@ -105,6 +106,8 @@ export interface PaymentAgendaItem {
   accountName?: string;
   /** A later time a repeating payment falls due inside a window: the id of the row it repeats. */
   repeatOf?: string;
+  /** From billLogoScope or subscriptionLogoScope; absent means the on-device catalogue only. */
+  logoScope?: MerchantLogoLookup;
 }
 
 export function paymentGroupFor(item: Pick<PaymentAgendaItem, 'kind' | 'category' | 'group'>): PaymentGroup {

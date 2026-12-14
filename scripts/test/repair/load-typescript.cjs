@@ -127,6 +127,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/components/ios-setup-video-card') {
         return { IosSetupVideoCard: () => null, IosCaptureGuide: () => null };
       }
+      // Where a logo may come from: the one shipping rule (pure; real ledger and
+      // transfer predicates), so a screen harness never decides it differently.
+      if (name === '@/lib/merchant-logo-scope' || name === '@/lib/person-name') {
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
       // Display labels execute from current source; accounting predicates stay real.
       if (name === '@/lib/transaction-presentation') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/transaction-presentation.ts'), {

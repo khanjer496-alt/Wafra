@@ -121,6 +121,8 @@ try {
     await broken.context.close();
   }
   await check('Name searches carry only a cleaned name', async () => {
+    // Logos stay on by default: a purchase from an unreviewed merchant is still searched.
+    assert.ok(searches.length > 0, 'at least one merchant purchase is searched');
     for (const href of searches) {
       const url = new URL(href);
       const query = url.hostname === 'itunes.apple.com' ? url.searchParams.get('term') || '' : decodeURIComponent(url.pathname.split('/').pop() || '');

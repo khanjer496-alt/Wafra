@@ -1197,7 +1197,7 @@ export default function JournalHomeScreen() {
           accessibilityLabel={`${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}. ${item.kind !== 'card' ? `${paymentWords.estimate} ` : ''}${formatMoneyText(item.amountFils, moneySpec, { decimals: true })}`}
           onPress={() => openPayment(item)} style={[styles.paymentRow, { borderBottomColor: theme.cardBorder }]}>
           {/* Every payee row keeps its logo tile; the category glyph is only the fallback. */}
-          <MerchantAvatar title={item.title} category={item.subscription?.category ?? 'other'} size={40} />
+          <MerchantAvatar title={item.title} category={item.subscription?.category ?? 'other'} lookup={item.logoScope} size={40} />
           <View style={styles.grow}><ThemedText type="smallBold">{item.displayLabel ?? item.title}</ThemedText><ThemedText type="meta" themeColor="textSecondary">{daysPhrase(item.daysLeft)}</ThemedText></View>
           <View style={[styles.paymentMoney, largeText && styles.paymentAmountStacked]}>
             {item.kind !== 'card' ? <ThemedText type="meta" style={{ color: band.textSecondary }}>≈</ThemedText> : null}

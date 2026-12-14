@@ -4,6 +4,8 @@ import {
 import { COUNTRY_UNKNOWN, getActiveCountry } from '@/lib/country';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 import { bankBrandForName, countryForDomain, merchantCountryNames, merchantPlaceWords } from '@/lib/markets';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
+import { namesAPerson } from '@/lib/person-name';
 import {
   appStoreSearchUrl, brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, hasNoReliableLogo,
   identityLogoUrl, siteIconUrl, verifiedBranchIdentity,
@@ -104,49 +106,8 @@ const TERMINAL_TAIL = /\s+(?:stores?|branch|shop|terminal|kiosk|pos|superstore|s
 const CURRENCY_CODES = Object.keys(CURRENCY_MINOR_UNITS).join('|');
 const AMOUNT = new RegExp(`(?:\\b(?:${CURRENCY_CODES})\\s*)?(?<![\\p{L}\\p{N}])\\d[\\d,.]*[.,]\\d{1,3}(?![\\p{L}\\p{N}])(?:\\s*(?:${CURRENCY_CODES})\\b)?|\\b(?:${CURRENCY_CODES})\\s*\\d[\\d,.]*`, 'giu');
 const CARD_TAIL = /(?:[•·∙*]+|\bx+)\s*\d{2,8}\b|\b(?:card|acct|account|a\/c)\s*(?:no\.?\s*)?(?:x+|\*+)?\d{2,16}\b/giu;
-// A transfer to or from someone, money sent or received, or a gift names a
-// person, not a merchant: never searched.
-const PERSON_ROW = /^(?:(?:incoming|outgoing|bank|internal|instant|local|international)\s+)?(?:transfer|trf|tfr|remittance|payment|money|salary|refund)\s+(?:to|from|by|for)\b|^(?:sent|send|sending|received|receive|receiving|sender|receiver|beneficiary|recipient|payee|gift(?:ed)?\s+(?:to|for|from)|(?:money|cash|funds)\s+(?:sent|received)|venmo|zelle|p2p|paid\s+to\s+(?:mr|mrs|ms|miss|dr)|to|from)(?:\s|$)/iu;
-// The same in Arabic: a transfer, remittance, money sent or received, or a gift,
-// with or without "to"/"from" after it ("حوالة إلى أحمد", "تحويل من خالد").
-// Read on the normalized name, where أ/إ/آ are ا and ى is ي.
-const ARABIC_PERSON_ROW = /^(?:حوال[ةه]|تحويل|ارسال|ارسلت|مرسل[ةه]?|استلام|استلمت|مستلم[ةه]?|هدي[ةه]|[اإ]لي|من)(?:\s|$)/u;
-// Words that, before a name, say it was paid, sent or referenced ("Paid 75 Sara", "Ref 123 Ahmed").
-const PAYEE_LEAD = /^(?:(?:paid|pay|payment|sent|send|ref|reference)\s+)+/iu;
 // Words a bank or card message adds that name no brand: they never leave the phone.
 const NOISE_WORD = /^(?:pos|iban|ref|reference|txn|trx|rrn|utr|stan|x{3,}|[*•·∙]+)$/iu;
-// Common given names. A name made only of these, with Arabic family particles
-// ("bin", "Al ..."), is a person. Names that also front a well-known brand on
-// their own (Zain, Lulu, Noor, Huda, Reem, Max) are left out; reviewed brands
-// are matched before this.
-const GIVEN_NAMES = new Set([
-  'ahmed', 'ahmad', 'mohammed', 'mohammad', 'mohamed', 'muhammad', 'mohd', 'ali', 'khalid', 'khaled', 'omar', 'umar',
-  'yousef', 'yousif', 'youssef', 'yusuf', 'hassan', 'hasan', 'hussain', 'hussein', 'husain', 'ibrahim', 'abdullah',
-  'abdulla', 'abdulrahman', 'abdulaziz', 'saeed', 'sultan', 'rashid', 'rashed', 'hamdan', 'mansoor', 'mansour',
-  'nasser', 'naser', 'faisal', 'majid', 'majed', 'salem', 'saleh', 'saud', 'fahad', 'fahd', 'tariq', 'tarek',
-  'waleed', 'walid', 'hamad', 'hamed', 'mustafa', 'mostafa', 'mahmoud', 'ziad', 'zaid', 'zayed', 'sara', 'sarah',
-  'fatima', 'fatma', 'aisha', 'ayesha', 'maryam', 'mariam', 'noura', 'nora', 'layla', 'laila', 'leila', 'hind',
-  'amna', 'asma', 'hessa', 'shaikha', 'mona', 'latifa',
-  'احمد', 'محمد', 'علي', 'خالد', 'عمر', 'يوسف', 'حسن', 'حسين', 'ابراهيم', 'عبدالله', 'عبدالرحمن', 'عبدالعزيز',
-  'سعيد', 'سلطان', 'راشد', 'حمدان', 'منصور', 'ناصر', 'فيصل', 'ماجد', 'سالم', 'صالح', 'فهد', 'طارق', 'وليد', 'حمد',
-  'مصطفي', 'محمود', 'زياد', 'زايد', 'ساره', 'سارة', 'فاطمه', 'فاطمة', 'عائشه', 'عائشة', 'مريم', 'نوره', 'نورة',
-  'ليلي', 'هند', 'امنه', 'امنة', 'اسماء', 'حصه', 'حصة', 'شيخه', 'شيخة', 'مني', 'لطيفه', 'لطيفة',
-].map(word => normalized(word)));
-const NAME_PARTICLES = new Set(['al', 'el', 'bin', 'bint', 'ibn', 'abu', 'abdul', 'abdel', 'بن', 'بنت', 'ابن', 'ابو', 'عبد'].map(word => normalized(word)));
-// A family member, or a personal or private pot: "Loan from dad", "Savings for family", "Ahmed personal".
-// Every word list is compared in normalized form (أ and ئ lose their hamza).
-const RELATION_WORDS = new Set([
-  'dad', 'daddy', 'mom', 'mommy', 'mum', 'mummy', 'mother', 'father', 'brother', 'sister', 'wife', 'husband', 'son',
-  'daughter', 'uncle', 'aunt', 'auntie', 'cousin', 'grandma', 'grandpa', 'grandmother', 'grandfather', 'friend', 'family',
-  'ابي', 'امي', 'اخي', 'اختي', 'زوجي', 'زوجتي', 'ابني', 'بنتي', 'ابنتي', 'والدي', 'والدتي', 'الوالد', 'الوالده', 'الوالدة',
-  'صديقي', 'خالي', 'عمي', 'خالتي', 'عمتي', 'اهلي', 'لاهلي', 'للاهل', 'الاهل', 'عائلتي', 'لعائلتي', 'عائله', 'عائلة',
-  'العائله', 'العائلة', 'للعائله', 'للعائلة',
-].map(word => normalized(word)));
-const PRIVATE_WORDS = new Set(['personal', 'private', 'شخصي', 'خاص'].map(word => normalized(word)));
-const POT_WORDS = new Set([
-  'my', 'our', 'own', 'for', 'to', 'from', 'of', 'the', 'and', 'account', 'acct', 'savings', 'saving', 'loan', 'gift', 'money',
-  'transfer', 'allowance', 'support', 'expenses', 'fund', 'pocket', 'الي', 'من', 'حساب', 'توفير', 'مصروف', 'هديه', 'هدية', 'قرض',
-].map(word => normalized(word)));
 // A name that is only this after a country is dropped is not a brand ("TELECOM EGYPT", "BANQUE MISR").
 const COUNTRY_HEAD_WORDS = new Set(['telecom', 'telecoms', 'banque', 'banco', 'bank', 'visit', 'air', 'post', 'national', 'royal', 'radio', 'taco', 'pizza', 'bella', 'café', 'cafe', 'gulf', 'air lines']);
 const FUNCTION_WORD_END = /\s(?:of|de|do|da|du|del|della|di|the|and|r|y|e)$/iu;
@@ -162,6 +123,16 @@ const PHONE_NUMBER = /\s*(?:\+?\d{1,3}[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\
 const PAYMENT_PREFIX = /^(?:(?:pos|purchase|card purchase|debit card purchase|credit card purchase|payment|paid to|spent at|transaction at|visa|mastercard|mada|apple pay|google pay|samsung pay|gpay)(?=[\s:*\-])\s*[:*\-]?\s*)+/iu;
 // Payment facilitators that print their own name before the merchant's.
 const PROCESSOR_PREFIX = /^(?:paypal|pp|stripe|square|sq|sumup|zettle|iz|izettle|adyen|opn|2c2p|tst|sp|pag|pagseguro|mp|dlo|cko|paddle\.net|fs|2co\.com)\s*[*:/-]\s*/iu;
+// A facilitator people also pay each other through: one word after it ("PAYPAL *JOHNSMITH")
+// is as likely an account holder as a shop, so it is never searched.
+const PERSON_TO_PERSON_PREFIX = /^(?:paypal|pp)\s*[*:/-]\s*/iu;
+// What a bank message leaves behind when it names no one: "Card ending", a bare "AED" or "درهم".
+const LEFTOVER_WORDS = new Set([
+  'card', 'ending', 'ended', 'ends', 'in', 'with', 'no', 'number', 'account', 'acct', 'debit', 'credit', 'balance',
+  'amount', 'available', 'avl', 'bal', ...Object.keys(CURRENCY_MINOR_UNITS),
+  'dirham', 'dirhams', 'riyal', 'riyals', 'rial', 'rials', 'dinar', 'dinars', 'rupee', 'rupees', 'rs', 'euro', 'euros',
+  'dollar', 'dollars', 'pound', 'pounds', 'درهم', 'دراهم', 'ريال', 'دينار', 'دولار', 'جنيه', 'روبيه',
+].map(word => normalized(word)));
 const BANK_ROW = /\b(?:card|account|acct|bank|loan|savings|current|credit|debit|covered)\b/iu;
 const GENERIC_ONLY = /^(?:shop|store|market|restaurant|cafe|coffee|payment|purchase|merchant|online|retail|supermarket|grocery|food|services?|trading|general trading|general store|grocery store|corner shop|coffee shop|bottle shop|mini ?market|food court|gas station|petrol station|fuel station|car wash|parking|taxi|bakery|juice)$/iu;
 const NON_MERCHANT_ONLY = /^(?:(?:incoming|outgoing|bank|own|internal)?\s*(?:money\s+)?transfer|(?:atm|cash)\s+withdrawal|(?:credit\s+)?card\s+payment|payment\s+(?:received|sent)|salary|cash\s+deposit|refund|reversal)$/iu;
@@ -208,39 +179,6 @@ function normalized(value: string): string {
     .replace(/&/g, ' and ')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .replace(/\s+/g, ' ').trim();
-}
-
-/**
- * Whether a merchant title or an account's bank name names a person, a family
- * member or a personal pot rather than a business: "حوالة إلى أحمد", "Received
- * Ahmed Ali", "Gift to Sara", "Paid 75 Sara", "Mohammed Al Mansouri", "Private
- * Family Shop", "Savings for family", "Dad account", "Ahmed personal". Such a
- * name is never searched online. A reviewed brand is matched before this is asked.
- */
-export function namesAPerson(title: string): boolean {
-  const raw = title.normalize('NFKC').trim();
-  if (PERSON_ROW.test(raw)) return true;
-  const key = normalized(raw);
-  if (ARABIC_PERSON_ROW.test(key)) return true;
-  const words = key.split(' ').filter(word => word && !/\p{N}/u.test(word));
-  if (words.length === 0) return false;
-  // A relative or a private pot: every word says so ("Loan from dad"), or a private
-  // or personal word sits beside a relative or a name ("Private Family Shop").
-  const personal = words.some(word => RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word));
-  if (personal && words.every(word => RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word) || POT_WORDS.has(word) || GIVEN_NAMES.has(word))) return true;
-  if (words.some(word => PRIVATE_WORDS.has(word)) && words.some(word => RELATION_WORDS.has(word) || GIVEN_NAMES.has(word))) return true;
-  return personNameOnly(normalized(raw.replace(PAYEE_LEAD, '')).split(' ').filter(word => word && !/\p{N}/u.test(word)));
-}
-
-/**
- * A given name, then only given names and Arabic family names ("Ahmed Ali",
- * "Sara bin Rashid", "Mohammed Al Mansouri", "احمد المنصوري"). A Western
- * surname is not guessed: "John Lewis" and "Paul Smith" are shops.
- */
-function personNameOnly(words: readonly string[]): boolean {
-  if (words.length === 0 || words.length > 5 || !GIVEN_NAMES.has(words[0])) return false;
-  return words.every((word, index) => index === 0 || GIVEN_NAMES.has(word) || NAME_PARTICLES.has(word)
-    || NAME_PARTICLES.has(words[index - 1]) || /^ال\p{Script=Arabic}{2,}$/u.test(word));
 }
 
 /**
@@ -310,7 +248,9 @@ export function merchantBrandCandidate(title: string): string | null {
     .replace(/https?:\/\/\S+/giu, ' ')
     .replace(/\s+/g, ' ').trim()
     .replace(/^(?:purchase|payment)\s+of\s+(?:at\s+)?/iu, '')
-    .replace(PAYMENT_PREFIX, '')
+    .replace(PAYMENT_PREFIX, '');
+  const personToPerson = PERSON_TO_PERSON_PREFIX.test(value);
+  value = value
     .replace(PROCESSOR_PREFIX, '')
     .replace(/^at\s+/iu, '')
     .trim();
@@ -335,6 +275,8 @@ export function merchantBrandCandidate(title: string): string | null {
   if (value.length < 2 || GENERIC_ONLY.test(value) || (!isReviewedAlias(value) && namesAPerson(value))) return null;
   const key = normalized(value);
   if (key.length < 2 || /^\d+$/.test(key) || NON_MERCHANT_ONLY.test(key)) return null;
+  if (key.split(' ').every(word => LEFTOVER_WORDS.has(word))) return null;
+  if (personToPerson && !isReviewedAlias(value) && !key.includes(' ')) return null;
   // A bare place-type word ("Pharmacy", "Clinic", "Gym") names no brand: a search for it
   // would pick an arbitrary company's logo, so it keeps its letter. So does a bare
   // place ("Dubai Mall"): a location is not a merchant.
@@ -739,13 +681,6 @@ function lookupCountry(): string | null {
   const country = getActiveCountry();
   return country && country !== COUNTRY_UNKNOWN ? country : null;
 }
-
-/**
- * 'search' for a merchant row; 'on-device' for a row whose name is a person,
- * a payer or an account (a transfer, income, cash or money moved to
- * investments): only the reviewed catalogue on the phone is used.
- */
-export type MerchantLogoLookup = 'search' | 'on-device';
 
 /**
  * Resolve reviewed identities on device without a search, then enrich a

@@ -33,6 +33,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { clockTime, formatAmount, formatAmountForInput, friendlyDate, fullDateTime, parseAmountToFils, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { formatOriginalCurrency, originalMoneyOf } from '@/lib/fx';
 import { ledgerCurrencyCode } from '@/lib/markets';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { overrideFitsDirection } from '@/lib/sms-parser';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { overrideAppliesTo } from '@/lib/uncategorised';
@@ -487,7 +488,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
             answer stays in view with its question and actions below it. */}
         <View style={styles.headRow}>
           <MerchantAvatar title={transaction.title} category={transaction.category} size={44}
-            lookup={confirmedTransfer || transferReview ? 'on-device' : 'search'} />
+            lookup={merchantLogoScope(transaction)} />
           <View style={styles.headText}>
             <ThemedText type="heading" style={styles.headTitle}>{presentation.title}</ThemedText>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>

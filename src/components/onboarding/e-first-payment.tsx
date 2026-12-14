@@ -34,6 +34,7 @@ import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { filledCoins, shareOf } from '@/lib/coin-math';
 import { tapped } from '@/lib/haptics';
 import { type LedgerMoneySpec } from '@/lib/ledger-money';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { formatMoneyText } from '@/lib/ui-money-text';
 import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { amountInCategory } from '@/lib/splits';
@@ -154,7 +155,7 @@ export function ArrivedCard({ transaction, money, watch, palette }: {
     <View style={[styles.card, { backgroundColor: palette.sheet }]}>
       <View style={[styles.row, largeText && styles.rowStacked]} accessible
         accessibilityLabel={[transaction.title, category, amount].filter(Boolean).join(', ')}>
-        <MerchantAvatar title={transaction.title} category={transaction.category} size={40} />
+        <MerchantAvatar title={transaction.title} category={transaction.category} lookup={merchantLogoScope(transaction)} size={40} />
         <View style={styles.grow}>
           <ThemedText type="smallBold" style={{ color: palette.text }}>{transaction.title}</ThemedText>
           <ThemedText type="meta" style={{ color: palette.textSecondary }}>{category}</ThemedText>

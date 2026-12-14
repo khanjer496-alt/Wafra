@@ -119,7 +119,10 @@ function sourceLabel(item: ReviewEntry): string | null {
   return null;
 }
 
-/** Logo tile only for a merchant the alert named; otherwise the family glyph on the sheet's one glyph ground. */
+/**
+ * Logo tile only for a merchant the alert named; otherwise the family glyph on the sheet's one glyph ground.
+ * An unconfirmed alert may name a person, so its logo comes from the on-device catalogue only.
+ */
 function ReviewTile({ item, merchant, palette, size = 40 }: { item: ReviewEntry; merchant: string | null; palette: BandPalette; size?: number }) {
   if (merchant) return <View testID="review-merchant-tile"><MerchantAvatar title={merchant} category="other" size={size} /></View>;
   const icon = isUniversalReviewAlert(item) ? 'receipt' : FAMILY_COPY[item.family].icon;

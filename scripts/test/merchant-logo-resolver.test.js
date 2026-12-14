@@ -56,6 +56,8 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
     // The real app.json `extra`, as expo-constants exposes it on device.
     if (id === 'expo-constants') return { __esModule: true, default: { expoConfig: { extra: APP_EXTRA } } };
     if (modules.has(id)) return modules.get(id);
+    // The transfer rules' hashing, for the logo scope rule below.
+    if (id.startsWith('@noble/')) return require(id);
     assert.ok(id.startsWith('@/lib/'), id);
     const filename = path.join(root, 'src/lib', id.slice(6) + '.ts');
     const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -75,6 +77,7 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   return {
     ...resolver,
     identities: requireModule('@/lib/verified-logo-identities'),
+    scope: requireModule('@/lib/merchant-logo-scope'),
     country: requireModule('@/lib/country'),
     now: () => clock.Date.now(),
   };
@@ -609,7 +612,14 @@ async function countryAndAppStore() {
   for (const title of ['حوالة إلى أحمد', 'تحويل من خالد', 'ارسال الى سارة', 'استلام من محمد', 'Ahmed Ali', 'Received Ahmed Ali',
     'Gift to Sara', 'Sent money to Ali', 'Paid 75 Sara', 'To Ahmed Ali', 'Mohammed Al Mansouri', 'Sara bin Rashid', 'احمد المنصوري',
     'Ref 123 Ahmed', 'Sender 1234', 'Venmo John', 'IBAN AE07 0331 2345 6789 0123 456', 'Private Family Shop', 'Savings for family',
-    'Loan from dad', 'Dad account', 'Ahmed personal']) {
+    'Loan from dad', 'Dad account', 'Ahmed personal',
+    // A name anywhere after "to", "from", "for" or "by", a transfer or remittance rail anywhere, a form of
+    // address, South Asian and Persian names (ی ک ہ folded to their Arabic letters), a handle or an address.
+    'Raju Kumar', 'Ahmed Khan', 'Mr John Smith', 'Syed Ahmed Hussain', 'علی رضایی', 'محمد رضا', 'Transfer JOHN SMITH',
+    'FT JOHN SMITH', 'Western Union to JOHN SMITH', 'Instant transfer JOHN SMITH', 'IPP JOHN SMITH', 'Aani John Smith',
+    'Wise John Smith', 'STC Pay Ahmed', 'Apple Cash John', 'Cash from Raju', 'Zelle JOHN SMITH', 'UPI/raju kumar/123',
+    'UPI raju@okaxis', 'john@gmail.com', 'www.johnsmith.com', 'https://pay.me/john', 'لأحمد علي', 'لـ أحمد', 'حوالہ احمد',
+    'واریز به علی', 'PAYPAL *JOHNSMITH', 'PP*RAJUKUMAR', 'Maid Priya', 'Driver salary Raju', 'Card ending', 'درهم', 'AED']) {
     assert.equal(await people.resolveRemoteMerchantLogo(title), null, title);
   }
   assert.deepEqual(personal, [], 'no person, family row or account fragment is sent to Brandfetch or Apple');
@@ -619,7 +629,10 @@ async function countryAndAppStore() {
   assert.deepEqual(personal, []);
   // Every other merchant is still searched, by its cleaned name with no digit in it.
   for (const [title, query] of [['Zorvilo Kitchen', 'Zorvilo Kitchen'], ['Salik Auto', 'Salik Auto'], ['du Home Internet', 'du Home Internet'],
-    ['POS 482 BRAVELLO', 'BRAVELLO'], ['Quintaro 77 Kitchen', 'Quintaro Kitchen'], ['Ostravia Bistro AED 55.00', 'Ostravia Bistro']]) {
+    ['POS 482 BRAVELLO', 'BRAVELLO'], ['POS 482 ZORVILO', 'ZORVILO'], ['Quintaro 77 Kitchen', 'Quintaro Kitchen'],
+    ['Ostravia Bistro AED 55.00', 'Ostravia Bistro'],
+    // A Western name is not guessed: these are shops, and a row passes 'search' only for a card purchase.
+    ['John Lewis', 'John Lewis'], ['Paul Smith', 'Paul Smith']]) {
     personal.length = 0;
     await people.resolveRemoteMerchantLogo(title);
     assert.ok(personal.some(url => url.startsWith(`https://api.brandfetch.io/v2/search/${query}?`)), `${title}: Brandfetch is asked for "${query}"`);
@@ -645,4 +658,33 @@ async function countryAndAppStore() {
     'CARREFOUR •١٢٣٤', 'CARREFOUR ١٢٣٫٤٥ AED']) {
     assert.equal(merchantBrandCandidate(title), 'CARREFOUR', title);
   }
+}
+
+{
+  // Rows as the screens pass them: the one scope rule decides, then the resolver
+  // looks up. A transfer of any answer, income of any category and a reminder the
+  // person typed for help at home never leave the phone; a card purchase does.
+  (async () => {
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const row = overrides => ({ id: 'r', type: 'expense', title: 'Raju Kumar', category: 'other', amountFils: 50_000,
+      date: '2026-12-01', accountId: 'bank', source: 'sms', smsKey: 'k', ...overrides });
+    const answered = ownership => ({ isTransfer: true, transferDecision: { version: 1, ownership, decidedAt: 1 } });
+    for (const [label, title, lookup] of [
+      ['external transfer after "someone else"', 'Raju Kumar', m.scope.merchantLogoScope(row(answered('external')))],
+      ['declined transfer', 'Raju Kumar', m.scope.merchantLogoScope(row(answered('none')))],
+      ['income filed under other', 'Zorvilo Kitchen', m.scope.merchantLogoScope(row({ type: 'income', title: 'Zorvilo Kitchen' }))],
+      ['income from John Smith', 'John Smith', m.scope.merchantLogoScope(row({ type: 'income', title: 'John Smith' }))],
+      ['typed reminder "Maid Priya"', 'Maid Priya', m.scope.billLogoScope({ title: 'Maid Priya', category: 'home-services' })],
+    ]) {
+      assert.equal(lookup, 'on-device', label);
+      assert.equal(await m.resolveRemoteMerchantLogo(title, undefined, lookup), null, label);
+    }
+    assert.deepEqual(sent, [], 'none of these rows is searched');
+    const purchase = m.scope.merchantLogoScope(row({ title: 'Paul Smith', category: 'shopping' }));
+    assert.equal(purchase, 'search');
+    await m.resolveRemoteMerchantLogo('Paul Smith', undefined, purchase);
+    assert.ok(sent.some(url => url.startsWith('https://api.brandfetch.io/v2/search/Paul Smith?')), 'a card purchase is searched');
+    console.log('✓ transfers, income and typed reminders are never searched; a card purchase is');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
 }

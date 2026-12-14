@@ -12,6 +12,7 @@ import { daysBetweenISO } from '@/lib/format';
 import { limitStatus, type LimitStatus } from '@/lib/limit-status';
 import type { CardUsage } from '@/lib/money-places';
 import type { PaymentAgendaItem } from '@/lib/reference-presentation';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import type { Account, CategoryId } from '@/lib/types';
 
 /** What the Bills band says: the open total, how many payments, and how many are estimates. */
@@ -70,6 +71,7 @@ interface BillsPin {
   category: CategoryId;
   amountFils: number;
   estimated: boolean;
+  logoScope?: MerchantLogoLookup;
 }
 
 /**
@@ -89,6 +91,7 @@ export function billsTimelinePins(items: readonly PaymentAgendaItem[], todayISO:
       key: item.id, dayOffset, title: item.title,
       ...(item.displayLabel ? { displayLabel: item.displayLabel } : {}), category: item.category,
       amountFils: item.amountFils, estimated: item.estimated,
+      ...(item.logoScope ? { logoScope: item.logoScope } : {}),
     });
   }
   return pins.sort((a, b) => a.dayOffset - b.dayOffset || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));

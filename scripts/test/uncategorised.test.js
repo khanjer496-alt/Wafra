@@ -139,6 +139,8 @@ ok('nothing on an empty list is worth prompting for', !worthPrompting(uncategori
     count: 2,
     totalFils: 90000,
     lastDate: '2026-07-01',
+    // Purchases from a merchant: its name may be searched for a logo.
+    logoScope: 'search',
   });
   eq('the summary totals every row on the list', [out.rowCount, out.totalFils], [9, 96300]);
   ok('three merchants clears the prompt floor', worthPrompting(out));
