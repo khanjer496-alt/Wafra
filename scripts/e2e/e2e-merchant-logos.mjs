@@ -30,7 +30,9 @@ async function open(mode, patch, { primaryFails = false, imageFails = false } = 
     const request = route.request();
     const url = new URL(request.url());
     if (['api.brandfetch.io', 'itunes.apple.com'].includes(url.hostname)) {
-      searches.push(url.hostname);
+      // Unknown merchants and banks are searched by cleaned name; the search
+      // itself is aborted so the run stays deterministic.
+      searches.push(url.href);
       return route.abort();
     }
     const primary = url.hostname === 'cdn.brandfetch.io';
@@ -102,7 +104,6 @@ try {
       const image = failing.page.locator('[data-testid^="merchant-logo-brandfetch"] img[src^="https://t3.gstatic.com/"]').first();
       await image.waitFor({ state: 'visible' });
       await failing.page.waitForFunction(loaded, await image.elementHandle());
-      assert.equal(searches.length, 0);
       await failing.page.getByRole('button', { name: 'Settings', exact: true }).click();
       await failing.page.getByTestId('settings-privacy').waitFor();
     });
@@ -119,10 +120,17 @@ try {
     });
     await broken.context.close();
   }
-  await check('No merchant or bank name searches', async () => assert.deepEqual(searches, []));
+  await check('Name searches carry only a cleaned name', async () => {
+    for (const href of searches) {
+      const url = new URL(href);
+      const query = url.hostname === 'itunes.apple.com' ? url.searchParams.get('term') || '' : decodeURIComponent(url.pathname.split('/').pop() || '');
+      assert.ok(query.trim().length > 0, `empty search: ${href}`);
+      assert.doesNotMatch(query, /\d{3,}/, `amount or card digits in search: ${href}`);
+    }
+  });
   await check('No other logo provider is contacted', async () => assert.deepEqual(otherLogoHosts, []));
   await check('No JavaScript page errors', async () => assert.deepEqual(errors, []));
-  console.log('PASS web export: reviewed images after opt-in, local-only blocks them, failures show letters');
+  console.log('PASS web export: logos by default, local-only blocks every lookup, failures show letters');
 } catch (error) {
   results.push({ name: 'Run failure', passed: false, error: String(error) });
   process.exitCode = 1;
