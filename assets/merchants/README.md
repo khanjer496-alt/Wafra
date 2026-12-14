@@ -4,9 +4,10 @@ No third-party merchant or bank artwork ships inside Wafra, on iOS, Android,
 web or widgets. This keeps the 1.0 trademark position: Wafra does not
 redistribute brand marks it has no documented right to bundle.
 
-The updated 1.0.2 client asks once on Home before loading artwork. Settings
-can change this choice. A local-only preference always overrides it. The
-legacy online-logo flag and restored backups cannot grant permission.
+Merchant and bank logos are on by default on iPhone and Android, with no
+prompt, opt-in or Settings switch. Only a saved local-only preference turns
+them off. Play build 1.0.2 (431) shipped a Home prompt and a Settings switch
+by mistake; later builds ignore any answer given there.
 
 Merchant and bank names match a catalogue on the phone. The app requests
 only reviewed image URLs from Brandfetch, Google's site-icon service or

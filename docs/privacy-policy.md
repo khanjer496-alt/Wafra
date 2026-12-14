@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 12 December 2026_
+_Last updated: 14 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -315,18 +315,16 @@ refreshes.
 ## Other network activity
 
 - **Merchant and bank logos.** In the updated 1.0.2 release, Wafra matches
-  a merchant or bank name to a catalogue on your device. Online artwork
-  stays off until you choose **Show logos** on Home or turn on
-  **Merchant and bank logos** in Settings. When Wafra displays a match, it requests
+  a merchant or bank name to a catalogue on your device. Online logos are on
+  by default on iPhone and Android. When Wafra displays a match, it requests
   the image from Brandfetch, Google’s site-icon
   service or Apple’s image servers. They can see your network address and
   which brand image or website domain was requested. This can identify a
   bank you use or a merchant you paid. Wafra does not send those services
   the transaction description, amount, balance, bank message, or card or
   account number. An unknown name stays on your device and shows initials.
-  Your phone may cache logo images. You can turn logos off in Settings.
-  Your choice stays on this device. Restoring a backup cannot enable logos.
-  A saved local-only preference disables them. Widgets show initials.
+  Your phone may cache logo images. A saved local-only preference disables
+  them. Widgets show initials.
   Earlier test builds, including Android 430 and iPhone build 199, could
   also send a cleaned merchant or bank name to Brandfetch to find its logo.
   They could send a merchant name and the selected App Store region to
@@ -587,7 +585,6 @@ do not upload bank-message text to this relay.
 The user can:
 
 - decline Android inbox access, live SMS tracking or bank-app notification access separately;
-- choose initials instead of online artwork in Settings under Merchant and bank logos;
 - leave iPhone automatic capture (Messages, bank-app notifications and Apple
   Pay) unconfigured, or delete those automations in Shortcuts;
 - choose whether to install or run the iPhone history Shortcut, choose its date
