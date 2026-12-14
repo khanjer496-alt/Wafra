@@ -29,13 +29,16 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
     if (!allowRemote || !bank) return () => { alive = false; };
     // Wallet can render many discovered accounts at once. Artwork is optional;
     // defer its cache/network work until interaction has a chance to paint.
+    // A tile that unmounts aborts, so its search is cancelled.
+    const controller = new AbortController();
     const idle = requestIdleCallback(() => {
-      void resolveBankLogo(bank).then(logo => {
+      void resolveBankLogo(bank, controller.signal).then(logo => {
         if (alive && logo) setResolved({ bank, logo });
       });
     });
     return () => {
       alive = false;
+      controller.abort();
       cancelIdleCallback(idle);
     };
   }, [account.bankName, allowRemote]);

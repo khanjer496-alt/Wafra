@@ -1,4 +1,6 @@
-import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
+import {
+  isLogoCacheGenerationCurrent, logoCacheGeneration, logoLookupCallers, registerLogoCacheReset, type LogoLookupCallers,
+} from '@/lib/logo-cache-lifecycle';
 import { COUNTRY_UNKNOWN, getActiveCountry } from '@/lib/country';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 import { bankBrandForName, countryForDomain, merchantCountryNames, merchantPlaceWords } from '@/lib/markets';
@@ -46,21 +48,20 @@ const MAX_CONCURRENT_SEARCHES = 3;
 // keeping every one of them alive in JS indefinitely turns a presentation
 // feature into process-lifetime memory growth.
 const MAX_MEMORY_CACHE_ENTRIES = 128;
-// A virtualized list can move much faster than a 4s network timeout. Bound the
-// number of unresolved logo jobs as well as the number actively fetching, so
-// fast scrolling cannot build an arbitrarily large queue of stale artwork work.
-const MAX_PENDING_RESOLUTIONS = 24;
+// A virtualized list can move much faster than a 4s network timeout. Lookups
+// wait in one first-come line for MAX_CONCURRENT_SEARCHES slots, and a lookup
+// whose rows have all scrolled away leaves the line (or cancels its request),
+// so unresolved work is bounded by the rows on screen, and every row still on
+// screen gets its turn instead of being dropped.
 const memory = new Map<string, CacheRecord>();
-const pending = new Map<string, Promise<RemoteMerchantLogo | null>>();
-// The rows waiting on each pending lookup: a row's AbortSignal, or null for a caller without one.
-const pendingCallers = new Map<string, Set<AbortSignal | null>>();
+const pending = new Map<string, { request: Promise<RemoteMerchantLogo | null>; callers: LogoLookupCallers }>();
 let activeSearches = 0;
 const searchWaiters: (() => void)[] = [];
 let peakMemoryEntries = 0;
 let peakPendingEntries = 0;
 let peakQueuedSearches = 0;
 let memoryEvictions = 0;
-let saturatedResolutionDrops = 0;
+let abandonedLookups = 0;
 // Apple: "approximately 20 calls per minute". Kept below it, process-wide: an
 // erase does not reset the window, since Apple counts calls, not ledgers.
 const APP_STORE_CALLS_PER_MINUTE = 15;
@@ -103,8 +104,49 @@ const TERMINAL_TAIL = /\s+(?:stores?|branch|shop|terminal|kiosk|pos|superstore|s
 const CURRENCY_CODES = Object.keys(CURRENCY_MINOR_UNITS).join('|');
 const AMOUNT = new RegExp(`(?:\\b(?:${CURRENCY_CODES})\\s*)?(?<![\\p{L}\\p{N}])\\d[\\d,.]*[.,]\\d{1,3}(?![\\p{L}\\p{N}])(?:\\s*(?:${CURRENCY_CODES})\\b)?|\\b(?:${CURRENCY_CODES})\\s*\\d[\\d,.]*`, 'giu');
 const CARD_TAIL = /(?:[•·∙*]+|\bx+)\s*\d{2,8}\b|\b(?:card|acct|account|a\/c)\s*(?:no\.?\s*)?(?:x+|\*+)?\d{2,16}\b/giu;
-// A transfer to or from someone names a person, not a merchant: never searched.
-const PERSON_ROW = /^(?:(?:incoming|outgoing|bank|internal|instant|local|international)\s+)?(?:transfer|trf|tfr|remittance|payment|money|salary|refund)\s+(?:to|from|by|for)\b|^(?:sent\s+to|received\s+from|paid\s+to\s+mr|from)\s/iu;
+// A transfer to or from someone, money sent or received, or a gift names a
+// person, not a merchant: never searched.
+const PERSON_ROW = /^(?:(?:incoming|outgoing|bank|internal|instant|local|international)\s+)?(?:transfer|trf|tfr|remittance|payment|money|salary|refund)\s+(?:to|from|by|for)\b|^(?:sent|send|sending|received|receive|receiving|sender|receiver|beneficiary|recipient|payee|gift(?:ed)?\s+(?:to|for|from)|(?:money|cash|funds)\s+(?:sent|received)|venmo|zelle|p2p|paid\s+to\s+(?:mr|mrs|ms|miss|dr)|to|from)(?:\s|$)/iu;
+// The same in Arabic: a transfer, remittance, money sent or received, or a gift,
+// with or without "to"/"from" after it ("حوالة إلى أحمد", "تحويل من خالد").
+// Read on the normalized name, where أ/إ/آ are ا and ى is ي.
+const ARABIC_PERSON_ROW = /^(?:حوال[ةه]|تحويل|ارسال|ارسلت|مرسل[ةه]?|استلام|استلمت|مستلم[ةه]?|هدي[ةه]|[اإ]لي|من)(?:\s|$)/u;
+// Words that, before a name, say it was paid, sent or referenced ("Paid 75 Sara", "Ref 123 Ahmed").
+const PAYEE_LEAD = /^(?:(?:paid|pay|payment|sent|send|ref|reference)\s+)+/iu;
+// Words a bank or card message adds that name no brand: they never leave the phone.
+const NOISE_WORD = /^(?:pos|iban|ref|reference|txn|trx|rrn|utr|stan|x{3,}|[*•·∙]+)$/iu;
+// Common given names. A name made only of these, with Arabic family particles
+// ("bin", "Al ..."), is a person. Names that also front a well-known brand on
+// their own (Zain, Lulu, Noor, Huda, Reem, Max) are left out; reviewed brands
+// are matched before this.
+const GIVEN_NAMES = new Set([
+  'ahmed', 'ahmad', 'mohammed', 'mohammad', 'mohamed', 'muhammad', 'mohd', 'ali', 'khalid', 'khaled', 'omar', 'umar',
+  'yousef', 'yousif', 'youssef', 'yusuf', 'hassan', 'hasan', 'hussain', 'hussein', 'husain', 'ibrahim', 'abdullah',
+  'abdulla', 'abdulrahman', 'abdulaziz', 'saeed', 'sultan', 'rashid', 'rashed', 'hamdan', 'mansoor', 'mansour',
+  'nasser', 'naser', 'faisal', 'majid', 'majed', 'salem', 'saleh', 'saud', 'fahad', 'fahd', 'tariq', 'tarek',
+  'waleed', 'walid', 'hamad', 'hamed', 'mustafa', 'mostafa', 'mahmoud', 'ziad', 'zaid', 'zayed', 'sara', 'sarah',
+  'fatima', 'fatma', 'aisha', 'ayesha', 'maryam', 'mariam', 'noura', 'nora', 'layla', 'laila', 'leila', 'hind',
+  'amna', 'asma', 'hessa', 'shaikha', 'mona', 'latifa',
+  'احمد', 'محمد', 'علي', 'خالد', 'عمر', 'يوسف', 'حسن', 'حسين', 'ابراهيم', 'عبدالله', 'عبدالرحمن', 'عبدالعزيز',
+  'سعيد', 'سلطان', 'راشد', 'حمدان', 'منصور', 'ناصر', 'فيصل', 'ماجد', 'سالم', 'صالح', 'فهد', 'طارق', 'وليد', 'حمد',
+  'مصطفي', 'محمود', 'زياد', 'زايد', 'ساره', 'سارة', 'فاطمه', 'فاطمة', 'عائشه', 'عائشة', 'مريم', 'نوره', 'نورة',
+  'ليلي', 'هند', 'امنه', 'امنة', 'اسماء', 'حصه', 'حصة', 'شيخه', 'شيخة', 'مني', 'لطيفه', 'لطيفة',
+].map(word => normalized(word)));
+const NAME_PARTICLES = new Set(['al', 'el', 'bin', 'bint', 'ibn', 'abu', 'abdul', 'abdel', 'بن', 'بنت', 'ابن', 'ابو', 'عبد'].map(word => normalized(word)));
+// A family member, or a personal or private pot: "Loan from dad", "Savings for family", "Ahmed personal".
+// Every word list is compared in normalized form (أ and ئ lose their hamza).
+const RELATION_WORDS = new Set([
+  'dad', 'daddy', 'mom', 'mommy', 'mum', 'mummy', 'mother', 'father', 'brother', 'sister', 'wife', 'husband', 'son',
+  'daughter', 'uncle', 'aunt', 'auntie', 'cousin', 'grandma', 'grandpa', 'grandmother', 'grandfather', 'friend', 'family',
+  'ابي', 'امي', 'اخي', 'اختي', 'زوجي', 'زوجتي', 'ابني', 'بنتي', 'ابنتي', 'والدي', 'والدتي', 'الوالد', 'الوالده', 'الوالدة',
+  'صديقي', 'خالي', 'عمي', 'خالتي', 'عمتي', 'اهلي', 'لاهلي', 'للاهل', 'الاهل', 'عائلتي', 'لعائلتي', 'عائله', 'عائلة',
+  'العائله', 'العائلة', 'للعائله', 'للعائلة',
+].map(word => normalized(word)));
+const PRIVATE_WORDS = new Set(['personal', 'private', 'شخصي', 'خاص'].map(word => normalized(word)));
+const POT_WORDS = new Set([
+  'my', 'our', 'own', 'for', 'to', 'from', 'of', 'the', 'and', 'account', 'acct', 'savings', 'saving', 'loan', 'gift', 'money',
+  'transfer', 'allowance', 'support', 'expenses', 'fund', 'pocket', 'الي', 'من', 'حساب', 'توفير', 'مصروف', 'هديه', 'هدية', 'قرض',
+].map(word => normalized(word)));
 // A name that is only this after a country is dropped is not a brand ("TELECOM EGYPT", "BANQUE MISR").
 const COUNTRY_HEAD_WORDS = new Set(['telecom', 'telecoms', 'banque', 'banco', 'bank', 'visit', 'air', 'post', 'national', 'royal', 'radio', 'taco', 'pizza', 'bella', 'café', 'cafe', 'gulf', 'air lines']);
 const FUNCTION_WORD_END = /\s(?:of|de|do|da|du|del|della|di|the|and|r|y|e)$/iu;
@@ -168,6 +210,56 @@ function normalized(value: string): string {
     .replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Whether a merchant title or an account's bank name names a person, a family
+ * member or a personal pot rather than a business: "حوالة إلى أحمد", "Received
+ * Ahmed Ali", "Gift to Sara", "Paid 75 Sara", "Mohammed Al Mansouri", "Private
+ * Family Shop", "Savings for family", "Dad account", "Ahmed personal". Such a
+ * name is never searched online. A reviewed brand is matched before this is asked.
+ */
+export function namesAPerson(title: string): boolean {
+  const raw = title.normalize('NFKC').trim();
+  if (PERSON_ROW.test(raw)) return true;
+  const key = normalized(raw);
+  if (ARABIC_PERSON_ROW.test(key)) return true;
+  const words = key.split(' ').filter(word => word && !/\p{N}/u.test(word));
+  if (words.length === 0) return false;
+  // A relative or a private pot: every word says so ("Loan from dad"), or a private
+  // or personal word sits beside a relative or a name ("Private Family Shop").
+  const personal = words.some(word => RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word));
+  if (personal && words.every(word => RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word) || POT_WORDS.has(word) || GIVEN_NAMES.has(word))) return true;
+  if (words.some(word => PRIVATE_WORDS.has(word)) && words.some(word => RELATION_WORDS.has(word) || GIVEN_NAMES.has(word))) return true;
+  return personNameOnly(normalized(raw.replace(PAYEE_LEAD, '')).split(' ').filter(word => word && !/\p{N}/u.test(word)));
+}
+
+/**
+ * A given name, then only given names and Arabic family names ("Ahmed Ali",
+ * "Sara bin Rashid", "Mohammed Al Mansouri", "احمد المنصوري"). A Western
+ * surname is not guessed: "John Lewis" and "Paul Smith" are shops.
+ */
+function personNameOnly(words: readonly string[]): boolean {
+  if (words.length === 0 || words.length > 5 || !GIVEN_NAMES.has(words[0])) return false;
+  return words.every((word, index) => index === 0 || GIVEN_NAMES.has(word) || NAME_PARTICLES.has(word)
+    || NAME_PARTICLES.has(words[index - 1]) || /^ال\p{Script=Arabic}{2,}$/u.test(word));
+}
+
+/**
+ * Every word holding a digit, and every transaction-noise word (POS, IBAN, a
+ * reference, a card mask), removed: no figure, reference or account fragment
+ * can leave the phone. A reviewed brand keeps its own digits ("7-Eleven",
+ * "Forever 21"): it is matched on the phone and never searched.
+ */
+function withoutDigitWords(value: string): string {
+  if (isReviewedAlias(value)) return value;
+  const words = value.split(' ');
+  let brand = 0;
+  for (let n = words.length - 1; n >= 1 && brand === 0; n--) {
+    if (/\p{N}/u.test(words.slice(0, n).join(' ')) && isReviewedAlias(words.slice(0, n).join(' '))) brand = n;
+  }
+  return [...words.slice(0, brand), ...words.slice(brand).filter(word => !/\p{N}/u.test(word) && !NOISE_WORD.test(word))]
+    .join(' ').trim();
+}
+
 /** Drop a trailing order code or product after "*" ("UBER *TRIP", "AMAZON.CO.UK*2B4XY12"). */
 function withoutStarSuffix(value: string): string {
   const star = value.indexOf('*');
@@ -205,7 +297,9 @@ export function merchantBrandCandidate(title: string): string | null {
   if (typeof title !== 'string' || !title.trim() || title.length > 160) return null;
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(title)) return null;
 
-  if (PERSON_ROW.test(title.trim())) return null;
+  // A person is never searched. A reviewed brand is checked first, so a brand
+  // that reads like a name still matches the catalogue.
+  if (!isReviewedAlias(title) && namesAPerson(title)) return null;
   // Normalize digits before removing amounts and masks, including Arabic
   // and Persian terminal numbers in otherwise Latin descriptors.
   let value = title.normalize('NFKC').trim()
@@ -234,8 +328,11 @@ export function merchantBrandCandidate(title: string): string | null {
   }
 
   if (value.length < 2 || value.length > 80 || GENERIC_ONLY.test(value)) return null;
-  // Whatever cleanup missed, a figure or a long digit run never leaves the phone.
+  // Whatever cleanup missed, a figure or a long digit run never leaves the phone,
+  // and no other word with a digit in it does either ("POS 482 NOON" is "NOON").
   if (/\d{4,}|\d[.,]\d{2}\b/u.test(value)) return null;
+  value = withoutDigitWords(value);
+  if (value.length < 2 || GENERIC_ONLY.test(value) || (!isReviewedAlias(value) && namesAPerson(value))) return null;
   const key = normalized(value);
   if (key.length < 2 || /^\d+$/.test(key) || NON_MERCHANT_ONLY.test(key)) return null;
   // A bare place-type word ("Pharmacy", "Clinic", "Gym") names no brand: a search for it
@@ -428,25 +525,45 @@ function countryNameStripped(name: string, country: string | null): string {
   return name;
 }
 
-async function withSearchSlot<T>(task: () => Promise<T>): Promise<T> {
-  if (activeSearches >= MAX_CONCURRENT_SEARCHES) {
-    await new Promise<void>(resolve => {
-      searchWaiters.push(resolve);
-      notePending();
-    });
+/**
+ * Wait in first-come order for one of the search slots. False, with the place
+ * in line given up, once every row that wanted the lookup has gone.
+ */
+function takeSearchSlot(gone: AbortSignal): Promise<boolean> {
+  if (gone.aborted) return Promise.resolve(false);
+  if (activeSearches < MAX_CONCURRENT_SEARCHES) {
+    activeSearches += 1;
+    return Promise.resolve(true);
   }
-  activeSearches += 1;
-  try {
-    return await task();
-  } finally {
-    activeSearches -= 1;
-    searchWaiters.shift()?.();
-  }
+  return new Promise(resolve => {
+    const start = () => {
+      gone.removeEventListener('abort', leave);
+      activeSearches += 1;
+      resolve(true);
+    };
+    const leave = () => {
+      const index = searchWaiters.indexOf(start);
+      if (index >= 0) searchWaiters.splice(index, 1);
+      resolve(false);
+    };
+    searchWaiters.push(start);
+    gone.addEventListener('abort', leave, { once: true });
+    notePending();
+  });
 }
 
-async function fetchJson(url: string, headers: Readonly<Record<string, string>>): Promise<{ ok: boolean; status: number; body: unknown } | undefined> {
+function releaseSearchSlot(): void {
+  activeSearches -= 1;
+  searchWaiters.shift()?.();
+}
+
+/** `gone` cancels the request once no row wants its answer, as the timeout does. */
+async function fetchJson(url: string, headers: Readonly<Record<string, string>>, gone: AbortSignal): Promise<{ ok: boolean; status: number; body: unknown } | undefined> {
+  if (gone.aborted) return undefined;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, SEARCH_TIMEOUT_MS);
+  gone.addEventListener('abort', cancel, { once: true });
   try {
     const response = await fetch(url, { method: 'GET', credentials: 'omit', headers, signal: controller.signal });
     return { ok: response.ok, status: response.status, body: response.ok ? await response.json() : null };
@@ -454,17 +571,25 @@ async function fetchJson(url: string, headers: Readonly<Record<string, string>>)
     return undefined;
   } finally {
     clearTimeout(timer);
+    gone.removeEventListener('abort', cancel);
   }
 }
 
-/** null = a successful search with no confident match; undefined = transient lookup failure. */
-async function searchBrandfetch(candidate: string, country: string | null, generation: number): Promise<RemoteMerchantLogo | null | undefined> {
+/** null = a successful search with no confident match; undefined = transient lookup failure or nobody left to show it. */
+async function searchBrandfetch(
+  candidate: string,
+  country: string | null,
+  generation: number,
+  gone: AbortSignal,
+): Promise<RemoteMerchantLogo | null | undefined> {
   const url = brandfetchSearchUrl(candidate);
-  if (!url || !isLogoCacheGenerationCurrent(generation)) return undefined;
-  return withSearchSlot(async () => {
-    if (!isLogoCacheGenerationCurrent(generation)) return undefined;
-    const response = await fetchJson(url, brandfetchRequestHeaders());
-    if (!response?.ok || !isLogoCacheGenerationCurrent(generation)) return undefined;
+  if (!url || gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
+  if (!(await takeSearchSlot(gone))) return undefined;
+  try {
+    // The row may have scrolled away while this lookup waited for its turn.
+    if (gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
+    const response = await fetchJson(url, brandfetchRequestHeaders(), gone);
+    if (!response?.ok || gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
     if (!Array.isArray(response.body)) return undefined;
     const ranked = response.body
       .map((result, index) => result && typeof result === 'object'
@@ -472,7 +597,9 @@ async function searchBrandfetch(candidate: string, country: string | null, gener
       .filter((value): value is { value: RemoteMerchantLogo; score: number } => value !== null)
       .sort((a, b) => b.score - a.score);
     return ranked[0]?.value ?? null;
-  });
+  } finally {
+    releaseSearchSlot();
+  }
 }
 
 /**
@@ -485,7 +612,7 @@ async function searchBrandfetch(candidate: string, country: string | null, gener
 async function withAppStoreSlot<T>(
   task: () => Promise<T>,
   stillWanted: () => boolean,
-  signals: readonly AbortSignal[],
+  gone: AbortSignal,
 ): Promise<T | undefined> {
   if (appStoreWaiting >= MAX_APP_STORE_WAITING) return undefined;
   appStoreWaiting += 1;
@@ -495,7 +622,7 @@ async function withAppStoreSlot<T>(
       while (appStoreCalls.length > 0 && appStoreCalls[0] <= now - 60_000) appStoreCalls.shift();
       if (appStoreCalls.length < APP_STORE_CALLS_PER_MINUTE) break;
       if (!stillWanted()) return undefined;
-      await waitUnlessUnwanted(appStoreCalls[0] + 60_000 - now, stillWanted, signals);
+      await waitUnlessGone(appStoreCalls[0] + 60_000 - now, gone);
     }
   } finally {
     appStoreWaiting -= 1;
@@ -506,16 +633,15 @@ async function withAppStoreSlot<T>(
 }
 
 /** Sleep until a turn is due, or until every row that wanted it has gone, so its place in line is freed. */
-function waitUnlessUnwanted(ms: number, stillWanted: () => boolean, signals: readonly AbortSignal[]): Promise<void> {
+function waitUnlessGone(ms: number, gone: AbortSignal): Promise<void> {
   return new Promise(resolve => {
     const done = () => {
       clearTimeout(timer);
-      for (const signal of signals) signal.removeEventListener('abort', onAbort);
+      gone.removeEventListener('abort', done);
       resolve();
     };
-    const onAbort = () => { if (!stillWanted()) done(); };
     const timer = setTimeout(done, ms);
-    for (const signal of signals) signal.addEventListener('abort', onAbort);
+    gone.addEventListener('abort', done, { once: true });
   });
 }
 
@@ -569,16 +695,14 @@ async function searchAppStore(
   candidate: string,
   country: string | null,
   generation: number,
-  callers: ReadonlySet<AbortSignal | null>,
+  gone: AbortSignal,
 ): Promise<RemoteMerchantLogo | null | undefined> {
   const url = appStoreSearchUrl(candidate, country);
   if (!url) return null;
   // Wanted while any row asking for this merchant is still mounted.
-  const stillWanted = () => isLogoCacheGenerationCurrent(generation)
-    && [...callers].some(signal => signal === null || !signal.aborted);
-  const signals = [...callers].filter((signal): signal is AbortSignal => signal !== null);
-  const response = await withAppStoreSlot(() => fetchJson(url, {}), stillWanted, signals);
-  if (!response || !isLogoCacheGenerationCurrent(generation)) return undefined;
+  const stillWanted = () => isLogoCacheGenerationCurrent(generation) && !gone.aborted;
+  const response = await withAppStoreSlot(() => fetchJson(url, {}, gone), stillWanted, gone);
+  if (!response || !stillWanted()) return undefined;
   // Apple answers 400 for a storefront it does not have: a stable "no app". Anything
   // else (403 and 429 are how a rate limit shows, 5xx an outage) is transient.
   if (response.status === 400 || response.status === 404) return null;
@@ -617,13 +741,25 @@ function lookupCountry(): string | null {
 }
 
 /**
+ * 'search' for a merchant row; 'on-device' for a row whose name is a person,
+ * a payer or an account (a transfer, income, cash or money moved to
+ * investments): only the reviewed catalogue on the phone is used.
+ */
+export type MerchantLogoLookup = 'search' | 'on-device';
+
+/**
  * Resolve reviewed identities on device without a search, then enrich a
  * sanitized merchant name through Brandfetch Search, then Apple's App Store
- * search. Only the cleaned name leaves the phone, never an amount, card or
- * account number, or message text. `signal` is the row's: once it scrolls
- * away, a lookup still waiting for an App Store turn is dropped.
+ * search. Only the cleaned name leaves the phone, never an amount, a digit,
+ * a card or account number, or message text. `signal` is the row's: once
+ * every row showing the merchant has scrolled away, its lookup leaves the
+ * line and any request in flight is cancelled.
  */
-export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSignal): Promise<RemoteMerchantLogo | null> {
+export async function resolveRemoteMerchantLogo(
+  title: string,
+  signal?: AbortSignal,
+  lookup: MerchantLogoLookup = 'search',
+): Promise<RemoteMerchantLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null) return null;
   const candidate = merchantBrandCandidate(title);
@@ -641,7 +777,7 @@ export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSig
   const identity = verifiedMerchantIdentity(candidate, country)
     ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
     ?? (issuer ? null : reviewedBrandPrefix(candidate, country));
-  if (!identity && hasNoReliableLogo(candidate)) return null;
+  if (!identity && (lookup === 'on-device' || hasNoReliableLogo(candidate))) return null;
   if (identity) {
     const logoUrl = identityLogoUrl(identity);
     const fallback = fallbackLogoUrl(identity);
@@ -653,19 +789,20 @@ export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSig
       confidence: 1, source: 'verified',
     }) : null;
   }
+  // The cleaned name has no digit by now; a reviewed brand's own digits are
+  // matched above and never searched.
+  if (/\p{N}/u.test(candidate)) return null;
   const key = cacheKey(candidate, country);
   const active = pending.get(key);
-  if (active) {
-    pendingCallers.get(key)?.add(signal ?? null);
-    return active;
+  // A lookup every earlier row has left is finishing for nobody: start afresh.
+  if (active && !active.callers.gone.aborted) {
+    active.callers.join(signal);
+    return active.request;
   }
-  // Presentation enrichment is optional. Prefer an immediate letter fallback
-  // to retaining dozens/hundreds of off-screen promises after a fast scroll.
-  if (pending.size >= MAX_PENDING_RESOLUTIONS) {
-    saturatedResolutionDrops += 1;
-    return null;
-  }
-  const callers = new Set<AbortSignal | null>([signal ?? null]);
+  const callers = logoLookupCallers();
+  callers.join(signal);
+  if (callers.gone.aborted) return null;
+  const { gone } = callers;
   // A bank or card row's name is a bank's: it goes to Brandfetch only, never to Apple.
   const appStoreAllowed = !BANK_ROW.test(title);
   const request = (async () => {
@@ -673,22 +810,23 @@ export async function resolveRemoteMerchantLogo(title: string, signal?: AbortSig
     if (cached !== undefined) return cached;
     // A Brandfetch miss is remembered on its own, so a row whose App Store turn
     // was dropped does not search Brandfetch again when it comes back.
-    let found = brandfetchMissed(candidate, country) ? null : await searchBrandfetch(candidate, country, generation);
+    let found = brandfetchMissed(candidate, country) ? null : await searchBrandfetch(candidate, country, generation, gone);
     if (found === null && appStoreAllowed) {
       rememberBrandfetchMiss(candidate, country, generation);
-      found = await searchAppStore(candidate, country, generation, callers);
+      found = await searchAppStore(candidate, country, generation, gone);
     }
     if (!isLogoCacheGenerationCurrent(generation)) return null;
+    // Nobody is left to show it: neither an answer nor a miss is remembered.
+    if (gone.aborted) {
+      abandonedLookups += 1;
+      return null;
+    }
     if (found !== undefined) writeCached(candidate, country, found, generation);
     return isLogoCacheGenerationCurrent(generation) ? found ?? null : null;
   })().finally(() => {
-    if (pending.get(key) === request) {
-      pending.delete(key);
-      pendingCallers.delete(key);
-    }
+    if (pending.get(key)?.request === request) pending.delete(key);
   });
-  pending.set(key, request);
-  pendingCallers.set(key, callers);
+  pending.set(key, { request, callers });
   notePending();
   return request;
 }
@@ -700,24 +838,25 @@ export function getMerchantLogoCacheDiagnostics() {
     memoryLimit: MAX_MEMORY_CACHE_ENTRIES,
     peakMemoryEntries,
     pendingEntries: pending.size,
-    pendingLimit: MAX_PENDING_RESOLUTIONS,
     peakPendingEntries,
     queuedSearches: searchWaiters.length,
     peakQueuedSearches,
+    searchLimit: MAX_CONCURRENT_SEARCHES,
     memoryEvictions,
-    saturatedResolutionDrops,
+    abandonedLookups,
   };
 }
 
 function clearMerchantLogoMemoryCache(): void {
+  // Lookups started before an erase or a switch to local-only mode leave the line.
+  for (const { callers } of pending.values()) callers.abandon();
   memory.clear();
   pending.clear();
-  pendingCallers.clear();
   peakMemoryEntries = 0;
   peakPendingEntries = 0;
   peakQueuedSearches = 0;
   memoryEvictions = 0;
-  saturatedResolutionDrops = 0;
+  abandonedLookups = 0;
 }
 
 registerLogoCacheReset(clearMerchantLogoMemoryCache);

@@ -49,7 +49,8 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     memo: component => component,
   };
   const jsx = (type, props, key) => ({ type, props, key });
-  const resolve = (...args) => { calls++; return resolveLogo(...args); };
+  const lookups = [];
+  const resolve = (...args) => { calls++; lookups.push(args); return resolveLogo(...args); };
   const deps = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { AppState, View: 'View', Platform: { OS: platform }, StyleSheet: { create: v => v, absoluteFill: {}, hairlineWidth: 1 } },
@@ -65,6 +66,9 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     '@/components/ui/monogram-avatar': { MonogramAvatar: 'Monogram' },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: resolve },
     '@/lib/bank-logo-resolver': { resolveBankLogo: resolve },
+    // The category catalogue's income/expense split, and the ledger's money-movement categories.
+    '@/lib/categories': { getCategory: id => ({ type: ['salary', 'business'].includes(id) || String(id).startsWith('custom:income:') ? 'income' : 'expense' }) },
+    '@/lib/ledger': { isMoneyMovementCategory: id => id === 'cash-withdrawal' || id === 'investing' },
     '@/lib/verified-logo-identities': {
       logoImageSource: uri => ({ uri, headers: REFERER }),
       isSiteIconUrl: uri => uri.startsWith('https://t3.gstatic.com/'), MIN_SITE_ICON_PIXELS: 48,
@@ -101,7 +105,7 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   return {
     expire: () => { for (const fn of [...timers]) { timers.delete(fn); fn(); } },
     foreground: () => { for (const fn of listeners) fn('active'); },
-    state, identity, idle, props, get calls() { return calls; }, setResolve: fn => { resolveLogo = fn; },
+    state, identity, idle, props, lookups, get calls() { return calls; }, setResolve: fn => { resolveLogo = fn; },
     render: () => { frame = rootFrame; rootFrame.cursor = 0; return expand(Component(props)); },
     flush: () => { const pending = effects; effects = []; pending.forEach(run => run()); },
   };
@@ -243,9 +247,34 @@ for (const kind of ['merchant', 'bank']) {
     h.render(); h.flush();
     h.state.privateMode = true; h.render(); h.flush();
     assert.equal(h.idle.cancelled, 1, 'a queued idle job is cancelled when the row goes away');
-    if (kind === 'merchant') assert.equal(signals[0]?.aborted, true, 'the in-flight merchant lookup is aborted');
+    assert.equal(signals[0]?.aborted, true, `the in-flight ${kind} lookup is aborted`);
   });
 }
+
+test('merchant: only spending at a merchant is searched online; transfers, income and money movement use the catalogue', async () => {
+  const scopeFor = async (props) => {
+    const h = harness('merchant');
+    Object.assign(h.props, props);
+    h.render(); h.flush(); await turn();
+    assert.equal(h.calls, 1, 'every row still gets its on-device catalogue match');
+    return h.lookups[0][2];
+  };
+  assert.equal(await scopeFor({ category: 'groceries' }), 'search', 'a purchase is searched online');
+  assert.equal(await scopeFor({ category: 'other' }), 'search', 'an unsorted purchase too');
+  // The row says it is a transfer, or the category names a payer or no shop at all.
+  assert.equal(await scopeFor({ category: 'other', lookup: 'on-device' }), 'on-device', 'a transfer row');
+  for (const category of ['salary', 'business', 'custom:income:0123456789abcdef0123456789abcdef', 'cash-withdrawal', 'investing']) {
+    assert.equal(await scopeFor({ category }), 'on-device', category);
+  }
+});
+
+test('transfer rows and the entry sheet ask for the catalogue only', () => {
+  const row = fs.readFileSync(path.join(root, 'src/components/transaction-row.tsx'), 'utf8');
+  assert.match(row, /const logoLookup = isTransfer \|\| pending \? 'on-device' : 'search';/);
+  assert.equal(row.match(/<MerchantAvatar [^>]*lookup=\{logoLookup\}/g)?.length, 2, 'both row layouts pass it');
+  const sheet = fs.readFileSync(path.join(root, 'src/components/entry-detail-sheet.tsx'), 'utf8');
+  assert.match(sheet, /<MerchantAvatar[^>]*\s+lookup=\{confirmedTransfer \|\| transferReview \? 'on-device' : 'search'\}/);
+});
 
 test('idle logo work waits for a truly idle turn, with no forced deadline while scrolling', () => {
   for (const kind of ['merchant', 'bank']) {

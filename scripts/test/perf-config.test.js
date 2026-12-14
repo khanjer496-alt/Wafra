@@ -704,10 +704,10 @@ function fastest(fn, runs = 7) {
 
   ok('remote merchant artwork has bounded JS metadata and unresolved work',
     /MAX_MEMORY_CACHE_ENTRIES\s*=\s*128/.test(merchantLogoResolver) &&
-      /MAX_PENDING_RESOLUTIONS\s*=\s*24/.test(merchantLogoResolver) &&
-      /pending\.size >= MAX_PENDING_RESOLUTIONS/.test(merchantLogoResolver) &&
+      /MAX_CONCURRENT_SEARCHES\s*=\s*3/.test(merchantLogoResolver) &&
+      /gone\.addEventListener\('abort', leave, \{ once: true \}\)/.test(merchantLogoResolver) &&
       /while \(memory\.size > MAX_MEMORY_CACHE_ENTRIES\)/.test(merchantLogoResolver),
-    'a long transaction history can expose thousands of unique merchant strings; presentation enrichment must not become a process-lifetime Map/promise backlog');
+    'a long transaction history can expose thousands of unique merchant strings; lookups wait in a bounded first-come line that a scrolled-away row leaves, so presentation enrichment never becomes a process-lifetime Map/promise backlog');
 
   ok('remote bank artwork has bounded JS metadata and unresolved work',
     /MAX_MEMORY_CACHE_ENTRIES\s*=\s*64/.test(bankLogoResolver) &&

@@ -367,20 +367,81 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   assert.ok(cache.peakMemoryEntries <= cache.memoryLimit, 'merchant logo cache never exceeds its ceiling even transiently');
   assert.ok(cache.memoryEvictions > 0, 'older in-memory merchant metadata is evicted; nothing is kept on disk');
 
+  // Fast scrolling: lookups wait in one first-come line for three search slots.
+  // A row still on screen is never dropped; a row that scrolls away leaves the
+  // line without sending anything.
   let releaseSaturated;
   const saturatedGate = new Promise(resolve => { releaseSaturated = resolve; });
-  const saturated = load({ fetchImpl: async url => { await saturatedGate; return empty(url); } });
-  const saturatedJobs = Array.from({ length: 40 }, (_, i) =>
-    saturated.resolveRemoteMerchantLogo(`Queued ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Merchant`));
+  const saturatedSearches = [];
+  let inFlight = 0;
+  let peakInFlight = 0;
+  const saturated = load({ fetchImpl: async url => {
+    if (!url.startsWith('https://api.brandfetch.io/')) return empty(url);
+    saturatedSearches.push(decodeURIComponent(new URL(url).pathname.split('/').pop()));
+    peakInFlight = Math.max(peakInFlight, ++inFlight);
+    await saturatedGate;
+    inFlight--;
+    return empty(url);
+  } });
+  const queuedName = i => `Queued ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Merchant`;
+  const queuedRows = Array.from({ length: 40 }, () => new AbortController());
+  const saturatedJobs = queuedRows.map((row, i) => saturated.resolveRemoteMerchantLogo(queuedName(i), row.signal));
   await new Promise(resolve => setImmediate(resolve));
   const duringSaturation = saturated.getMerchantLogoCacheDiagnostics();
-  assert.equal(duringSaturation.pendingEntries, duringSaturation.pendingLimit,
-    'fast scrolling cannot retain more unresolved merchant jobs than the ceiling');
-  assert.equal(duringSaturation.pendingLimit, 24);
-  assert.ok(duringSaturation.saturatedResolutionDrops > 0,
-    'off-screen enrichment falls back instead of creating an unbounded network backlog');
+  assert.equal(duringSaturation.pendingEntries, 40, 'every row on screen keeps its lookup; none is dropped');
+  assert.equal(duringSaturation.searchLimit, 3);
+  assert.equal(saturatedSearches.length, 3, 'at most three searches at once');
+  assert.equal(duringSaturation.queuedSearches, 37, 'the rest wait their turn');
+  for (let i = 10; i < 20; i++) queuedRows[i].abort();
+  assert.equal(saturated.getMerchantLogoCacheDiagnostics().queuedSearches, 27, 'rows that scroll away leave the line at once');
   releaseSaturated();
-  await Promise.all(saturatedJobs);
+  const saturatedResults = await Promise.all(saturatedJobs);
+  assert.ok(saturatedResults.every(value => value === null));
+  assert.ok(peakInFlight <= 3, 'never more than three searches in flight');
+  assert.deepEqual(saturatedSearches, queuedRows.map((_, i) => queuedName(i)).filter((_, i) => i < 10 || i >= 20),
+    'every row still on screen is searched, first come first served; no row that left is');
+  const afterSaturation = saturated.getMerchantLogoCacheDiagnostics();
+  assert.equal(afterSaturation.pendingEntries, 0, 'no unresolved work is retained');
+  assert.equal(afterSaturation.abandonedLookups, 10);
+
+  // A row that scrolls away while its lookup waits for a slot sends nothing; a
+  // row whose search is already in flight cancels the request.
+  let releaseBusy;
+  const busyGate = new Promise(resolve => { releaseBusy = resolve; });
+  const busySent = [];
+  const busy = load({ fetchImpl: async (url, init) => {
+    busySent.push({ url: decodeURIComponent(url), signal: init.signal });
+    if (url.startsWith('https://api.brandfetch.io/')) await busyGate;
+    return empty(url);
+  } });
+  const busyRows = [0, 1, 2].map(() => new AbortController());
+  const busyJobs = busyRows.map((row, i) => busy.resolveRemoteMerchantLogo(`Busy ${'abc'[i]} Merchant`, row.signal));
+  const waitingRow = new AbortController();
+  const waitingJob = busy.resolveRemoteMerchantLogo('Waiting Zorvilo Merchant', waitingRow.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(busySent.length, 3, 'three searches fill the slots; the fourth row waits');
+  waitingRow.abort();
+  busyRows[0].abort();
+  assert.equal(busySent[0].signal.aborted, true, "the in-flight request of a row that scrolled away is cancelled");
+  assert.equal(busySent[1].signal.aborted, false, 'the other rows\' requests are not');
+  releaseBusy();
+  assert.equal(await waitingJob, null);
+  await Promise.all(busyJobs);
+  assert.ok(!busySent.some(({ url }) => url.includes('Waiting Zorvilo')), 'a row gone before its turn never reaches Brandfetch or Apple');
+  assert.ok(!busySent.some(({ url }) => url.startsWith('https://itunes.apple.com/') && url.includes('Busy a')),
+    'a cancelled lookup does not go on to Apple');
+  assert.equal(busySent.filter(({ url }) => url.startsWith('https://itunes.apple.com/')).length, 2, 'the rows still shown do');
+
+  // A row that comes back right after scrolling away starts afresh instead of
+  // sharing the abandoned lookup's empty answer.
+  const returning = load({ fetchImpl: async url => (url.includes('/search/Zorvilo%20Returns?')
+    ? response([{ name: 'Zorvilo Returns', domain: 'zorviloreturns.com', claimed: true }]) : empty(url)) });
+  const leftRow = new AbortController();
+  const left = returning.resolveRemoteMerchantLogo('Zorvilo Returns', leftRow.signal);
+  leftRow.abort();
+  const back = returning.resolveRemoteMerchantLogo('Zorvilo Returns', new AbortController().signal);
+  assert.equal(await left, null);
+  assert.equal((await back)?.domain, 'zorviloreturns.com', 'the remounted row gets the logo');
 
   console.log('✓ merchant logos search globally from cleaned names, reject ambiguous/non-merchant matches, keep results for the session only, and draw only reviewed artwork hosts');
 })()
@@ -535,9 +596,41 @@ async function countryAndAppStore() {
     await probe.resolveRemoteMerchantLogo(title);
   }
   for (const url of urls) {
-    const query = url.replace(/[?&]c=[^&]*/, '').replace(/&(?:entity|country|limit)=[^&]*/g, '');
-    assert.doesNotMatch(query, /\d{2}|Ahmed|John/, `no amount, card digits or person in ${url}`);
+    // The name sent: Brandfetch's search path, or Apple's term.
+    const query = url.startsWith('https://itunes.apple.com/') ? new URL(url).searchParams.get('term')
+      : url.replace(/^https:\/\/api\.brandfetch\.io\/v2\/search\//, '').replace(/\?.*$/, '');
+    assert.doesNotMatch(query, /\p{N}|Ahmed|John/u, `no digit, amount, card number or person in ${url}`);
   }
+
+  // A person, a family member or a personal pot is never searched, in either
+  // language, and no digit of an amount, a reference or an IBAN leaves the phone.
+  const personal = [];
+  const people = load({ fetchImpl: async url => { personal.push(decodeURIComponent(url)); return empty(url); } });
+  for (const title of ['حوالة إلى أحمد', 'تحويل من خالد', 'ارسال الى سارة', 'استلام من محمد', 'Ahmed Ali', 'Received Ahmed Ali',
+    'Gift to Sara', 'Sent money to Ali', 'Paid 75 Sara', 'To Ahmed Ali', 'Mohammed Al Mansouri', 'Sara bin Rashid', 'احمد المنصوري',
+    'Ref 123 Ahmed', 'Sender 1234', 'Venmo John', 'IBAN AE07 0331 2345 6789 0123 456', 'Private Family Shop', 'Savings for family',
+    'Loan from dad', 'Dad account', 'Ahmed personal']) {
+    assert.equal(await people.resolveRemoteMerchantLogo(title), null, title);
+  }
+  assert.deepEqual(personal, [], 'no person, family row or account fragment is sent to Brandfetch or Apple');
+  // The reviewed catalogue still answers on the phone, and its brands are never searched.
+  assert.equal((await people.resolveRemoteMerchantLogo('POS 482 NOON'))?.source, 'verified', '"POS 482 NOON" is noon');
+  assert.equal((await people.resolveRemoteMerchantLogo('Carrefour Mall of Emirates'))?.domain, 'carrefour.com');
+  assert.deepEqual(personal, []);
+  // Every other merchant is still searched, by its cleaned name with no digit in it.
+  for (const [title, query] of [['Zorvilo Kitchen', 'Zorvilo Kitchen'], ['Salik Auto', 'Salik Auto'], ['du Home Internet', 'du Home Internet'],
+    ['POS 482 BRAVELLO', 'BRAVELLO'], ['Quintaro 77 Kitchen', 'Quintaro Kitchen'], ['Ostravia Bistro AED 55.00', 'Ostravia Bistro']]) {
+    personal.length = 0;
+    await people.resolveRemoteMerchantLogo(title);
+    assert.ok(personal.some(url => url.startsWith(`https://api.brandfetch.io/v2/search/${query}?`)), `${title}: Brandfetch is asked for "${query}"`);
+    assert.ok(personal.some(url => url.startsWith(`https://itunes.apple.com/search?term=${query}&`)), `${title}: then Apple`);
+  }
+
+  // A row the app knows is a transfer, income or money movement asks the phone's catalogue only.
+  personal.length = 0;
+  assert.equal(await people.resolveRemoteMerchantLogo('Zorvilo Lounge', undefined, 'on-device'), null);
+  assert.equal((await people.resolveRemoteMerchantLogo('كارفور', undefined, 'on-device'))?.domain, 'carrefour.com');
+  assert.deepEqual(personal, [], 'an on-device lookup never leaves the phone');
   assert.ok(!urls.some(url => url.startsWith('https://itunes.apple.com/') && /Chase|Monzo/.test(url)),
     'a bank or card row never goes to Apple');
   console.log('✓ merchant logos prefer the user\'s country, distrust foreign look-alikes, and use the App Store within Apple\'s limit');

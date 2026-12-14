@@ -1,5 +1,8 @@
 import { bankBrandForName } from '@/lib/markets';
-import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
+import {
+  isLogoCacheGenerationCurrent, logoCacheGeneration, logoLookupCallers, registerLogoCacheReset, type LogoLookupCallers,
+} from '@/lib/logo-cache-lifecycle';
+import { namesAPerson } from '@/lib/merchant-logo-resolver';
 import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
 
 export interface ResolvedBankLogo {
@@ -20,7 +23,7 @@ const SEARCH_TIMEOUT_MS = 4_000;
 const MAX_MEMORY_CACHE_ENTRIES = 64;
 const MAX_PENDING_RESOLUTIONS = 8;
 const memory = new Map<string, CacheRecord>();
-const pending = new Map<string, Promise<ResolvedBankLogo | null>>();
+const pending = new Map<string, { request: Promise<ResolvedBankLogo | null>; callers: LogoLookupCallers }>();
 let peakMemoryEntries = 0;
 let peakPendingEntries = 0;
 let memoryEvictions = 0;
@@ -55,6 +58,9 @@ function safeBankName(value: string): string | null {
   if (/\p{Nd}{4,}/u.test(clean) || /\b(?:account|acct|card)\s*(?:x+|\*+)?\d{2,16}\b/iu.test(clean)) return null;
   const key = normalized(clean);
   if (key.length < 2 || /^\d+$/.test(key)) return null;
+  // An account the person named for someone or for a pot ("Savings for family",
+  // "Dad account", "Ahmed personal") is not a bank's name.
+  if (namesAPerson(clean)) return null;
   return clean;
 }
 
@@ -123,15 +129,18 @@ function scoredSearchResult(candidate: string, result: BrandfetchSearchResult): 
   };
 }
 
-/** null = a successful search with no confident match; undefined = transient lookup failure. */
-async function searchBrandfetch(candidate: string, generation: number): Promise<ResolvedBankLogo | null | undefined> {
+/** null = a successful search with no confident match; undefined = transient lookup failure or nobody left to show it. */
+async function searchBrandfetch(candidate: string, generation: number, gone: AbortSignal): Promise<ResolvedBankLogo | null | undefined> {
   const url = brandfetchSearchUrl(candidate);
-  if (!url || !isLogoCacheGenerationCurrent(generation)) return undefined;
+  if (!url || gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, SEARCH_TIMEOUT_MS);
+  // The account's tile left the screen: the request is cancelled, as on a timeout.
+  gone.addEventListener('abort', cancel, { once: true });
   try {
     const response = await fetch(url, { method: 'GET', credentials: 'omit', headers: brandfetchRequestHeaders(), signal: controller.signal });
-    if (!response.ok || !isLogoCacheGenerationCurrent(generation)) return undefined;
+    if (!response.ok || gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
     const raw = await response.json();
     if (!Array.isArray(raw)) return undefined;
     const ranked = raw
@@ -143,11 +152,16 @@ async function searchBrandfetch(candidate: string, generation: number): Promise<
     return undefined;
   } finally {
     clearTimeout(timer);
+    gone.removeEventListener('abort', cancel);
   }
 }
 
-/** Resolve known banks locally, then use Brandfetch Search for other institution names. */
-export async function resolveBankLogo(bankName: string | undefined): Promise<ResolvedBankLogo | null> {
+/**
+ * Resolve known banks locally, then use Brandfetch Search for other institution
+ * names. `signal` is the tile's: once every tile showing the bank has
+ * unmounted, a search not yet answered is cancelled.
+ */
+export async function resolveBankLogo(bankName: string | undefined, signal?: AbortSignal): Promise<ResolvedBankLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null || !bankName) return null;
   const candidate = safeBankName(bankName);
@@ -166,22 +180,28 @@ export async function resolveBankLogo(bankName: string | undefined): Promise<Res
   }
   const key = cacheKey(candidate);
   const active = pending.get(key);
-  if (active) return active;
+  if (active && !active.callers.gone.aborted) {
+    active.callers.join(signal);
+    return active.request;
+  }
+  if (signal?.aborted) return null;
   if (pending.size >= MAX_PENDING_RESOLUTIONS) {
     saturatedResolutionDrops += 1;
     return null;
   }
+  const callers = logoLookupCallers();
+  callers.join(signal);
   const request = (async () => {
     const cached = readCached(candidate);
     if (cached !== undefined) return cached;
-    const found = await searchBrandfetch(candidate, generation);
-    if (!isLogoCacheGenerationCurrent(generation)) return null;
+    const found = await searchBrandfetch(candidate, generation, callers.gone);
+    if (!isLogoCacheGenerationCurrent(generation) || callers.gone.aborted) return null;
     if (found !== undefined) writeCached(candidate, found, generation);
     return isLogoCacheGenerationCurrent(generation) ? found ?? null : null;
   })().finally(() => {
-    if (pending.get(key) === request) pending.delete(key);
+    if (pending.get(key)?.request === request) pending.delete(key);
   });
-  pending.set(key, request);
+  pending.set(key, { request, callers });
   peakPendingEntries = Math.max(peakPendingEntries, pending.size);
   return request;
 }
@@ -201,6 +221,7 @@ export function getBankLogoCacheDiagnostics() {
 }
 
 function clearBankLogoMemoryCache(): void {
+  for (const { callers } of pending.values()) callers.abandon();
   memory.clear();
   pending.clear();
   peakMemoryEntries = 0;

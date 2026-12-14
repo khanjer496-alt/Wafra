@@ -265,14 +265,24 @@ for (const platform of ['ios', 'android', 'web']) {
     const known = await logos.resolveRemoteMerchantLogo('كارفور');
     assert.equal(known.domain, 'carrefour.com');
     assert.equal(h.fetchCalls, 0, 'a catalogue hit is resolved on the phone');
-    // A transfer to a person is never a brand and never leaves the phone.
-    assert.equal(await logos.resolveRemoteMerchantLogo('Transfer to Ahmed'), null);
+    // A transfer to a person, a family row or a private pot is never a brand and never leaves the phone.
+    for (const title of ['Transfer to Ahmed', 'Private Family Shop', 'حوالة إلى أحمد', 'تحويل من خالد', 'Ahmed Ali',
+      'Received Ahmed Ali', 'Gift to Sara', 'Sent money to Ali', 'Paid 75 Sara', 'Sender 1234', 'IBAN AE07 0331 2345 6789 0123 456']) {
+      assert.equal(await logos.resolveRemoteMerchantLogo(title), null, title);
+    }
+    assert.equal(await h.load('@/lib/bank-logo-resolver').resolveBankLogo('Savings for family'), null);
     assert.equal(h.fetchCalls, 0);
     // Every merchant gets a logo attempt: an unknown name goes to Brandfetch,
-    // then the App Store, without its amount or card digits.
+    // then the App Store, without its amount, card digits or any other digit.
     await logos.resolveRemoteMerchantLogo('ZORVILO STORE •١٢٣٤ AED ١٢٣٫٤٥');
+    await logos.resolveRemoteMerchantLogo('POS 482 QUINTARO');
     assert.ok(h.requests.some(url => url.startsWith('https://api.brandfetch.io/')), 'Brandfetch search');
     assert.ok(h.requests.some(url => url.startsWith('https://itunes.apple.com/')), 'App Store search after a Brandfetch miss');
-    for (const url of h.requests) assert.doesNotMatch(decodeURIComponent(url), /[0-9٠-٩]{3,}|AED/, url);
+    assert.ok(h.requests.some(url => decodeURIComponent(url).includes('/search/QUINTARO?')), '"POS 482 QUINTARO" is searched as QUINTARO');
+    for (const url of h.requests) {
+      const name = url.startsWith('https://itunes.apple.com/') ? new URL(url).searchParams.get('term')
+        : decodeURIComponent(new URL(url).pathname.replace(/^\/v2\/search\//, ''));
+      assert.doesNotMatch(name, /\p{N}|AED|POS/u, url);
+    }
   });
 }

@@ -486,7 +486,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
         {/* Who and when beside a 44pt logo, then the figure: the sheet's
             answer stays in view with its question and actions below it. */}
         <View style={styles.headRow}>
-          <MerchantAvatar title={transaction.title} category={transaction.category} size={44} />
+          <MerchantAvatar title={transaction.title} category={transaction.category} size={44}
+            lookup={confirmedTransfer || transferReview ? 'on-device' : 'search'} />
           <View style={styles.headText}>
             <ThemedText type="heading" style={styles.headTitle}>{presentation.title}</ThemedText>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>

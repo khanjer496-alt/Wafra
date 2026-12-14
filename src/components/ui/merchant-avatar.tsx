@@ -7,7 +7,9 @@ import { Radius } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
-import { resolveRemoteMerchantLogo, type RemoteMerchantLogo } from '@/lib/merchant-logo-resolver';
+import { getCategory } from '@/lib/categories';
+import { isMoneyMovementCategory } from '@/lib/ledger';
+import { resolveRemoteMerchantLogo, type MerchantLogoLookup, type RemoteMerchantLogo } from '@/lib/merchant-logo-resolver';
 import type { CategoryId } from '@/lib/types';
 import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/verified-logo-identities';
 import { useOnlineLogosAllowed } from '@/lib/store';
@@ -22,18 +24,35 @@ interface MerchantAvatarProps {
    * black on near-black.
    */
   plate?: boolean;
+  /**
+   * 'on-device' for a row that is not a purchase from this name: a transfer,
+   * or one still being asked about. Income and money-movement categories are
+   * on-device whatever this says.
+   */
+  lookup?: MerchantLogoLookup;
 }
 
 /** The light plate under artwork on a dark band, in both schemes. */
 const LOGO_PLATE = '#F7F4EE';
 
 /**
- * Online logos on every platform, on by default with no switch or consent
- * step. Names are matched on device; only a reviewed artwork URL leaves the
- * phone. Local-only mode turns lookups off. A miss, an error or no network
- * leaves the letter in place.
+ * A name is searched online only for spending at a merchant. An income
+ * category names a payer (an employer, a client, a person), and cash or money
+ * moved to investments names no shop: those use the reviewed catalogue only.
  */
-function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatarProps) {
+function lookupFor(category: CategoryId, lookup: MerchantLogoLookup): MerchantLogoLookup {
+  return lookup === 'on-device' || isMoneyMovementCategory(category) || getCategory(category).type === 'income'
+    ? 'on-device' : 'search';
+}
+
+/**
+ * Online logos on every platform, on by default with no switch or consent
+ * step. A reviewed brand is matched on device; any other merchant's cleaned
+ * name is searched online. Local-only mode turns lookups off. A miss, an
+ * error or no network leaves the letter in place.
+ */
+function MerchantAvatarInner({ title, category, size = 34, plate = false, lookup = 'search' }: MerchantAvatarProps) {
+  const scope = lookupFor(category, lookup);
   // False until the store has hydrated, and while local-only mode is on.
   const allowRemote = useOnlineLogosAllowed();
   // Keyed by title: a recycled row never shows the previous merchant's logo for a frame.
@@ -49,7 +68,7 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
     // aborts, so a lookup for a row already scrolled away is dropped.
     const controller = new AbortController();
     const idle = requestIdleCallback(() => {
-      void resolveRemoteMerchantLogo(title, controller.signal).then(value => {
+      void resolveRemoteMerchantLogo(title, controller.signal, scope).then(value => {
         if (alive) setRemote(value ? { title, logo: value } : null);
       });
     });
@@ -58,7 +77,7 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
       controller.abort();
       cancelIdleCallback(idle);
     };
-  }, [title, allowRemote]);
+  }, [title, allowRemote, scope]);
 
   if (allowRemote && remote?.title === title) {
     return <LogoTile key={remote.logo.id} id={remote.logo.id} uri={remote.logo.logoUrl} fallbackUri={remote.logo.fallbackLogoUrl}

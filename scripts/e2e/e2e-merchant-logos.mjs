@@ -125,7 +125,7 @@ try {
       const url = new URL(href);
       const query = url.hostname === 'itunes.apple.com' ? url.searchParams.get('term') || '' : decodeURIComponent(url.pathname.split('/').pop() || '');
       assert.ok(query.trim().length > 0, `empty search: ${href}`);
-      assert.doesNotMatch(query, /\d{3,}/, `amount or card digits in search: ${href}`);
+      assert.doesNotMatch(query, /\p{N}/u, `a digit (amount, card, reference) in search: ${href}`);
     }
   });
   await check('No other logo provider is contacted', async () => assert.deepEqual(otherLogoHosts, []));

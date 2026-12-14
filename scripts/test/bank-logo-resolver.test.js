@@ -212,6 +212,34 @@ const response = rows => ({ ok: true, json: async () => rows });
   releaseSaturated();
   await Promise.all(saturatedJobs);
 
+  // An account named for a person or a pot is not a bank: never searched.
+  const named = [];
+  const personal = load({ fetchImpl: async url => { named.push(url); return response([]); } });
+  for (const bankName of ['Savings for family', 'Dad account', 'Ahmed personal', 'Mohammed Al Mansouri', 'حساب عائلتي', 'Private Family']) {
+    assert.equal(await personal.resolveBankLogo(bankName), null, bankName);
+  }
+  assert.deepEqual(named, [], 'no person or family pot leaves the phone');
+  await personal.resolveBankLogo('Faisal Islamic Bank');
+  assert.equal(named.length, 1, 'a bank named after a person is still a bank');
+
+  // A tile that unmounts cancels its bank's search; one gone before it starts sends nothing.
+  let releaseTile;
+  const tileGate = new Promise(resolve => { releaseTile = resolve; });
+  const tileSent = [];
+  const tiles = load({ fetchImpl: async (url, init) => { tileSent.push(init.signal); await tileGate; return response([]); } });
+  const tile = new AbortController();
+  const shown = tiles.resolveBankLogo('Unmounting Bank', tile.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tileSent.length, 1);
+  tile.abort();
+  assert.equal(tileSent[0].aborted, true, 'the request of a tile that left the screen is cancelled');
+  releaseTile();
+  assert.equal(await shown, null);
+  const gone = new AbortController();
+  gone.abort();
+  assert.equal(await tiles.resolveBankLogo('Never Shown Bank', gone.signal), null);
+  assert.equal(tileSent.length, 1, 'a tile already gone sends nothing');
+
   const bankAvatarSource = fs.readFileSync(path.join(root, 'src/components/ui/bank-avatar.tsx'), 'utf8');
   assert.match(bankAvatarSource, /cachePolicy=\{Platform\.OS === 'android' \? 'disk' : 'memory-disk'\}/,
     'Android remote bank artwork stays off the process-wide decoded-image memory cache');

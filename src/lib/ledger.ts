@@ -1,4 +1,4 @@
-import type { Account, AppState, Transaction } from '@/lib/types';
+import type { Account, AppState, CategoryId, Transaction } from '@/lib/types';
 import type { TransferReconciliationResult } from '@/lib/transfer-reconciliation-types';
 import { bankIdentityForName } from '@/lib/markets';
 import { historyImportIncomplete } from '@/lib/history-import';
@@ -56,13 +56,18 @@ export function isTransfer(transaction: Transaction): boolean {
   return ownership === 'own' || (ownership === null && transaction.isTransfer === true);
 }
 
+/** Cash taken out, or money moved into investments: a category that is never spending. */
+export function isMoneyMovementCategory(category: CategoryId): boolean {
+  return category === 'cash-withdrawal' || category === 'investing';
+}
+
 /**
  * Money that changed location or form without representing consumption or
  * earned income. Keep these rows in Activity/account cash-flow views, but do
  * not let them inflate Spending, Income, merchant analytics, or Net.
  */
 export function isMoneyMovementOnly(transaction: Transaction): boolean {
-  if (transaction.category === 'cash-withdrawal' || transaction.category === 'investing') return true;
+  if (isMoneyMovementCategory(transaction.category)) return true;
   return transaction.type === 'income' && transaction.title?.trim().toLowerCase() === 'cash deposit';
 }
 
