@@ -627,7 +627,12 @@ async function countryAndAppStore() {
     // A kunya and a name, a family name last, and the parser's person-to-person title.
     'Abu Omar', 'Abo Alo', 'Umm Ahmed', 'ابو عمر', 'أم احمد', 'Anoop Kumar', 'Imran Khan', 'Arjun Nair', 'Priyanka Menon',
     'Maria Santos', 'Juan Dela Cruz', 'Kitchen by Sara', 'Food for mom', 'Rent for Sara', 'Transfer to Test Person',
-    'Transfer to Priyanka Menon', 'Transfer to محمد سالم']) {
+    'Transfer to Priyanka Menon', 'Transfer to محمد سالم',
+    // A four- or five-part Gulf name, a trade or a wallet before a name, and a Western name in any order.
+    'Mohammed Ahmed Ali Alsh', 'Fatima Ahmed Mohd Alzaa', 'Saad Abdullah M Alqahta', 'Khalid Saeed Salem Alma',
+    'Mohammed Abdullah Saad Alqahtani', 'Saadalqahtani', 'Coach Saad Alqahtani', 'Teacher Fatima Hassan', 'Barber Ahmed Ali',
+    'Benefit Pay John Smith', 'Gcash John Smith', 'Al Ansari John Smith', 'Network Intl John Smith', 'Smith John', 'J Smith',
+    'John Smith Jr', 'Kofi Mensah', 'الحربي محمد', 'محمد عبدالله سعد القحطاني مبلغ', 'عبدالرح']) {
     assert.equal(await people.resolveRemoteMerchantLogo(title), null, title);
   }
   assert.deepEqual(personal, [], 'no person, family row or account fragment is sent to Brandfetch or Apple');
@@ -913,6 +918,22 @@ async function countryAndAppStore() {
       assert.ok(sub, `${title} is detected`);
       assert.equal(m.scope.subscriptionLogoScope(sub), 'on-device', `${title} ${JSON.stringify(extra)}`);
     }
+    // A plan paid to a person is not searched, nor is the reminder made from it.
+    const [named] = detectSubscriptions(monthly('Mohammed Abdullah Saad Alqahtani', 'utilities', { cardPurchase: true }), [],
+      new Date('2026-06-20'));
+    assert.equal(named.logoScope, 'on-device', 'a plan paid to a person');
+    const billsSource = fs.readFileSync(path.join(root, 'src/app/(tabs)/bills.tsx'), 'utf8');
+    assert.match(billsSource, /sub\.logoScope === 'search' \? \{\} : \{ logoScope: 'on-device' as const \}/,
+      'a reminder made from a plan whose name may not be searched is marked');
+    const reminder = { title: 'Mohammed Abdullah Saad Alqahtani', category: 'utilities', importIdentity: 'consumer:2222' };
+    assert.equal(m.scope.billLogoScope({ ...reminder, logoScope: 'on-device' }), 'on-device', 'a marked reminder keeps its identity, not search');
+    assert.equal(m.scope.billLogoScope({ ...reminder, title: 'Zorvilo Power', logoScope: 'on-device' }), 'on-device');
+    assert.equal(m.scope.billLogoScope({ ...reminder, title: 'Zorvilo Power' }), 'search', "a bank notice's biller is searched");
+    const { mergeImportedBills } = require('./build/bills.js');
+    const [refreshed] = mergeImportedBills(
+      [{ id: 'b', ...reminder, title: 'Zorvilo Power', amountFils: 100, dueDay: 5, paidMonths: [], autoDetected: true, logoScope: 'on-device' }],
+      [{ id: 'n', ...reminder, title: 'Zorvilo Power', amountFils: 120, dueDay: 5, paidMonths: [], autoDetected: true }]);
+    assert.equal(refreshed.logoScope, undefined, "the bank's own notice for that biller lifts the mark");
     const [plan] = detectSubscriptions(monthly('Zorvilo Cloud', 'software', { cardPurchase: true }), [], new Date('2026-06-20'));
     assert.equal(m.scope.subscriptionLogoScope(plan), 'search', 'a plan of proven card purchases is searched');
     console.log('✓ gateway payees, named people, payee accounts, person-paid categories and plans of such rows never leave the phone');

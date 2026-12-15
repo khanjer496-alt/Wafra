@@ -172,7 +172,9 @@ export function mergeImportedBills(existing: Bill[], incoming: Bill[]): Bill[] {
     claimed.add(index);
     const prior = merged[index];
     if (!canRefreshNotice(prior, bill)) continue;
-    const { statedDueDate: _priorDeadline, noticeObservedAt: _priorObservedAt, ...priorFields } = prior;
+    // A bank notice that names the biller is what a reminder made from detected
+    // charges lacked (Bill.logoScope).
+    const { statedDueDate: _priorDeadline, noticeObservedAt: _priorObservedAt, logoScope: _priorScope, ...priorFields } = prior;
     const observedAt = noticeObservedAt(bill) ??
       (bill.statedDueDate === prior.statedDueDate ? noticeObservedAt(prior) : undefined);
     // A manual claim covered the prior expected total. When an accepted bank

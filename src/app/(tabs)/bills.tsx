@@ -813,6 +813,9 @@ function BillsScreen() {
   const billFromSubscription = (sub: Subscription): Omit<Bill, 'id' | 'paidMonths'> => ({
     title: sub.title,
     ...(sub.billIdentity ? { importIdentity: sub.billIdentity } : {}),
+    // A plan whose own charges may not be searched makes a reminder that may
+    // not be either, identity or not: "Kofi Mensah" stays a letter avatar.
+    ...(sub.logoScope === 'search' ? {} : { logoScope: 'on-device' as const }),
     category: sub.category,
     amountFils: sub.lastAmountFils,
     dueDay: Number(sub.nextExpectedISO.slice(8)),

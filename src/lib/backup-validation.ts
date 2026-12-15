@@ -163,7 +163,7 @@ const bill: Check = (value) => record(value) && required(value, {
   paidMonths: arrayOf(month),
 }) && optional(value, {
   importIdentity: text, yearlyOnISO: isoDate, statedDueDate: isoDate, noticeObservedAt: nonnegative,
-  accountId: id, autoDetected: boolean,
+  accountId: id, autoDetected: boolean, logoScope: oneOf('on-device'),
 }) && (value.statedDueDate === undefined ||
   (value.autoDetected === true && Number((value.statedDueDate as string).slice(8)) === value.dueDay));
 const billAlias: Check = (value) => record(value) &&

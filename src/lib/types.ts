@@ -479,6 +479,14 @@ export interface Bill {
    * transaction reference) and keeps two accounts at one utility distinct.
    */
   importIdentity?: string;
+  /**
+   * 'on-device': a reminder made from detected charges that could not be
+   * searched themselves (paid to a person, typed or renamed). It keeps the
+   * identity above for matching, but its name never leaves the phone. Absent —
+   * every reminder written before this field existed — leaves it to
+   * `importIdentity` (see billLogoScope).
+   */
+  logoScope?: 'on-device';
   /** Expected amount in fils. */
   amountFils: number;
   /** A notice stated this total for this due date; other cycles remain estimates. */

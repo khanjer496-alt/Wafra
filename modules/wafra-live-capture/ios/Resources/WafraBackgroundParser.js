@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: f5c093e06f271403889c68c47dd7b508657e7095e805dfa8c8e14c6345ae3338
+// Generated from normal shipping TypeScript. Source SHA-256: f138e9113bef2749b0462b8d7130ac85156dd12e635fbc9128bcd4c070442a5c
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -13467,14 +13467,16 @@ function processorOf(text) {
 }
 const CARD_PURCHASE_RE = /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?:[^.\n]|\.\d){0,80}?\b(?:used|charged|paid)\b|\b(?:used|charged)\b(?:[^.\n]|\.\d){0,40}?\bcard\b|\b(?:using|with)\s+(?:your\s+)?(?:(?:credit|debit|prepaid)\s+)?card\b|\bdebited\b(?:[^.\n]|\.\d){0,60}?\bat\s+[A-Za-z]|(?<![ء-ي])(?:شراء|مشتريات|نقاط\s+البيع|باستخدام\s+(?:ال)?بطاق)/i;
 const PEER_MONEY_RE = /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
-const PAYMENT_SERVICE_RE = /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash)\b/i;
-const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&]*\s?\*\s?[A-Za-z]/;
+const PAYMENT_SERVICE_RE = /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash|benefit\s*pay|gcash|(?<!\bal[\s-])maya|wechat\s*pay|alipay|paytm|phonepe|urpay|remitly|payoneer|skrill|careem\s*pay|revolut|monzo|geidea|razorpay|tabby|tamara|al\s*ansari)\b/i;
+const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
 const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}/i;
-function isCardPurchaseMessage(raw) {
+const EXCHANGE_HOUSE_RE = /\bexchange\b/i;
+function isCardPurchaseMessage(raw, payees) {
     const prose = maskMerchantNames(raw);
     return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw) &&
         !STARRED_DESCRIPTOR_RE.test(raw) && !/\S@\S/.test(raw) &&
-        !merchantDescriptors(raw).some((descriptor) => PAYEE_DETAIL_RE.test(descriptor));
+        ![...merchantDescriptors(raw), ...payees]
+            .some((descriptor) => PAYEE_DETAIL_RE.test(descriptor) || EXCHANGE_HOUSE_RE.test(descriptor));
 }
 const BNPL_PAYEE_RE = /^(?:www\.)?(?:tabby|tamara|postpay|cashew)(?:\.(?:ai|com|co|ae|sa))?(?:[\s,]+(?:fz[\s-]*llc|fzco|fze|llc|l\.l\.c\.?|finance|financing|company|co\.?|technologies|payments?|uae|ae|are|ksa|sa|sau|dubai|abu\s+dhabi|sharjah|riyadh|jeddah))*$/i;
 function isBnplPayee(name) {
@@ -15976,6 +15978,7 @@ function parseSmsInner(message, overrides, options) {
         (explicitOwnAccountMove || TRANSFER_HINT_RE.test(raw) ||
             ownedDestinationMove || arabicOwnAccountOutgoing);
     descriptor = merchant;
+    let payeeAsWritten = merchant;
     merchant = cleanDescriptor(merchant);
     if (/^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/i.test(merchant)) {
         merchant = normalizeServiceName(raw) ?? '';
@@ -15984,6 +15987,8 @@ function parseSmsInner(message, overrides, options) {
         const hsbc = raw.match(/from hsbc:\s*\d{1,2}[a-z]{3}\d{2,4}\s+(.{3,40}?)\s+purchase from/i);
         if (hsbc)
             merchant = hsbc[1].trim();
+        if (hsbc)
+            payeeAsWritten = hsbc[1];
     }
     if (!merchant && !isBillDue && type === 'expense' && !transferHint) {
         const lineMerchant = merchantFromLines(raw);
@@ -16157,7 +16162,7 @@ function parseSmsInner(message, overrides, options) {
     const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
         ? processorOf(raw) : undefined;
     const cardPurchase = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint && !peerPaymentTitle &&
-        !viaProcessor && isCardPurchaseMessage(raw);
+        !viaProcessor && isCardPurchaseMessage(raw, [payeeAsWritten, merchant]);
     const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
     return {
         kind: isBillDue ? 'billDue' : 'transaction',

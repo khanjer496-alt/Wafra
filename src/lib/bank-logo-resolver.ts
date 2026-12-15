@@ -72,6 +72,32 @@ function withoutBankWords(name: string): string {
   return name.replace(BANK_LABEL_WORDS, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * A person's name anywhere in a bank label: the whole label or what is left of
+ * it without bank words ("Sara's Bank", "Ahmed bank"), a part set apart by
+ * brackets or a dash ("Kids bank (Omar)", "Bank - Fatima"), or a name that
+ * ends it ("Savings bank Mona", "Rent bank Priya"). "Faisal Islamic Bank" is
+ * still a bank's name.
+ */
+function namesAPersonInLabel(label: string): boolean {
+  const rest = withoutBankWords(label);
+  const words = normalized(rest).split(' ').filter(Boolean);
+  return namesAPerson(label) || namesAPerson(rest)
+    || rest.split(/[()[\]\-–—,/|:]+/u).some(part => part.trim() !== '' && part.trim() !== rest && namesAPerson(part.trim()))
+    || (words.length > 1 && namesAPerson(words[words.length - 1]));
+}
+
+function marketBankLogo(known: { name: string; domain?: string; logoUrl?: string }): ResolvedBankLogo | null {
+  if (!known.domain) return null;
+  const identity = { domain: known.domain, logoUrl: known.logoUrl };
+  const logoUrl = identityLogoUrl(identity);
+  const fallback = fallbackLogoUrl(identity);
+  return logoUrl ? Object.freeze({
+    id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
+    ...(fallback ? { fallbackLogoUrl: fallback } : {}),
+  }) : null;
+}
+
 function cacheKey(name: string): string {
   return CACHE_PREFIX + encodeURIComponent(normalized(name));
 }
@@ -177,15 +203,7 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
   const known = bankBrandForName(candidate);
   // Bank names learned by the launch parser are canonical. Keep those on the
   // no-search fast path; a loose substring match still does not authorize it.
-  if (known?.domain && normalized(known.name) === normalized(candidate)) {
-    const identity = { domain: known.domain, logoUrl: known.logoUrl };
-    const logoUrl = identityLogoUrl(identity);
-    const fallback = fallbackLogoUrl(identity);
-    return logoUrl ? Object.freeze({
-      id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
-      ...(fallback ? { fallbackLogoUrl: fallback } : {}),
-    }) : null;
-  }
+  if (known?.domain && normalized(known.name) === normalized(candidate)) return marketBankLogo(known);
   // Any other name is searched only when it reads as a bank's: it contains a
   // known bank's whole name, or it says "bank" or "credit union". A restored
   // backup can hold any label ("Joint account with wife"), and a person's or a
@@ -193,10 +211,15 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
   // A known bank ("stc pay") matched above, on the phone.
   const namesKnownBank = known !== null && known !== undefined
     && ` ${normalized(candidate)} `.includes(` ${normalized(known.name)} `);
+  // A known bank's name and something more ("Emirates NBD Sara", "Al Rajhi
+  // Bank - Nayef"): the rest may be the owner's name, so only the known bank
+  // is shown, from the phone.
+  if (namesKnownBank && withoutBankWords(` ${normalized(candidate)} `.replace(` ${normalized(known.name)} `, ' '))) {
+    return marketBankLogo(known);
+  }
   // A digit is never searched: a known bank's own ("D360") matched above, a
   // label's ("My Bank 123") may be an account number.
-  if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || /\p{N}/u.test(candidate)
-    || namesAPerson(candidate) || namesAPerson(withoutBankWords(candidate))) {
+  if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || /\p{N}/u.test(candidate) || namesAPersonInLabel(candidate)) {
     return null;
   }
   const key = cacheKey(candidate);

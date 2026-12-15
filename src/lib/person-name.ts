@@ -82,7 +82,7 @@ const GIVEN_NAMES = keyed([
   'ahmed', 'ahmad', 'mohammed', 'mohammad', 'mohamed', 'muhammad', 'mohd', 'ali', 'khalid', 'khaled', 'omar', 'umar',
   'yousef', 'yousif', 'youssef', 'yusuf', 'hassan', 'hasan', 'hussain', 'hussein', 'husain', 'ibrahim', 'abdullah',
   'abdulla', 'abdulrahman', 'abdulaziz', 'saeed', 'sultan', 'rashid', 'rashed', 'hamdan', 'mansoor', 'mansour',
-  'nasser', 'naser', 'faisal', 'majid', 'majed', 'salem', 'saleh', 'saud', 'fahad', 'fahd', 'tariq', 'tarek',
+  'nasser', 'naser', 'faisal', 'majid', 'majed', 'salem', 'salim', 'saleem', 'saleh', 'saud', 'fahad', 'fahd', 'tariq', 'tarek',
   'waleed', 'walid', 'hamad', 'hamed', 'mustafa', 'mostafa', 'mahmoud', 'ziad', 'zaid', 'zayed', 'sara', 'sarah',
   'fatima', 'fatma', 'aisha', 'ayesha', 'maryam', 'mariam', 'noura', 'nora', 'layla', 'laila', 'leila', 'hind',
   'amna', 'asma', 'hessa', 'shaikha', 'mona', 'latifa',
@@ -105,6 +105,9 @@ const GIVEN_NAMES = keyed([
   // Filipino given names common in the Gulf.
   'jose', 'juan', 'maricel', 'marites', 'rowena', 'rosalie', 'jocelyn', 'analyn', 'rodel', 'arnel', 'jomar', 'mylene',
   'lorna', 'emily',
+  // West African given names common among the Gulf's residents.
+  'kofi', 'kwame', 'kwaku', 'kojo', 'kwabena', 'akosua', 'abena', 'chinedu', 'emeka', 'ngozi', 'chioma', 'oluwaseun',
+  'tunde', 'adebayo',
   'احمد', 'محمد', 'علي', 'خالد', 'عمر', 'يوسف', 'حسن', 'حسين', 'ابراهيم', 'عبدالله', 'عبدالرحمن', 'عبدالعزيز',
   'سعيد', 'سلطان', 'راشد', 'حمدان', 'منصور', 'ناصر', 'فيصل', 'ماجد', 'سالم', 'صالح', 'فهد', 'طارق', 'وليد', 'حمد',
   'مصطفي', 'محمود', 'زياد', 'زايد', 'ساره', 'سارة', 'فاطمه', 'فاطمة', 'عائشه', 'عائشة', 'مريم', 'نوره', 'نورة',
@@ -133,7 +136,8 @@ const FAMILY_NAMES = keyed([
   'mirza', 'rahman', 'rehman', 'hosseini', 'rezaei', 'mohammadi', 'ahmadi', 'karimi', 'rahimi', 'moradi', 'jafari',
   'abbasi', 'sadeghi', 'shah', 'das', 'patel', 'hussain', 'hussein', 'malik', 'ansari', 'sheikh', 'chowdhury', 'islam',
   'uddin', 'ullah', 'awan', 'joshi', 'desai', 'mehta', 'bhatt', 'naidu', 'nambiar', 'kurian', 'varghese', 'fernandes',
-  'dsouza', 'santos', 'reyes', 'cruz', 'mendoza', 'bautista', 'villanueva', 'aquino', 'gonzales',
+  'dsouza', 'santos', 'reyes', 'cruz', 'mendoza', 'bautista', 'villanueva', 'aquino', 'gonzales', 'mensah', 'owusu',
+  'boateng', 'asante', 'adeyemi', 'okafor', 'okonkwo',
   'خان', 'رضایی', 'حسینی', 'محمدی', 'احمدی', 'کریمی', 'رحیمی', 'عباسی',
 ]);
 // A kunya or a mother's name before a name: "Abu Omar", "Umm Ahmed", "ابو عمر", "ام احمد".
@@ -145,7 +149,7 @@ const KUNYA_PLACES = keyed([
 const NAME_PARTICLES = keyed(['al', 'el', 'bin', 'bint', 'ibn', 'abu', 'abdul', 'abdel', 'بن', 'بنت', 'ابن', 'ابو', 'عبد']);
 // A family member, or a personal or private pot: "Loan from dad", "Savings for family", "Ahmed personal".
 const RELATION_WORDS = keyed([
-  'dad', 'daddy', 'mom', 'mommy', 'mum', 'mummy', 'mother', 'father', 'brother', 'sister', 'wife', 'husband', 'son',
+  'dad', 'daddy', 'mom', 'mommy', 'hubby', 'wifey', 'mum', 'mummy', 'mother', 'father', 'brother', 'sister', 'wife', 'husband', 'son',
   'daughter', 'uncle', 'aunt', 'auntie', 'cousin', 'grandma', 'grandpa', 'grandmother', 'grandfather', 'friend', 'family',
   'ابي', 'امي', 'اخي', 'اختي', 'زوجي', 'زوجتي', 'ابني', 'بنتي', 'ابنتي', 'والدي', 'والدتي', 'الوالد', 'الوالده', 'الوالدة',
   'صديقي', 'خالي', 'عمي', 'خالتي', 'عمتي', 'اهلي', 'لاهلي', 'للاهل', 'الاهل', 'عائلتي', 'لعائلتي', 'عائله', 'عائلة',
@@ -163,7 +167,16 @@ const POT_WORDS = keyed([
   'هدية', 'قرض', 'بنك',
 ]);
 
-const isName = (word: string): boolean => GIVEN_NAMES.has(word) || FAMILY_NAMES.has(word);
+// "عبدالرحمن", "عبداللطيف", or one cut short by the card network ("عبدالرح"):
+// "عبد" before a word is how a man's name is built, never a shop's.
+const isName = (word: string): boolean => GIVEN_NAMES.has(word) || FAMILY_NAMES.has(word)
+  || /^عبد\p{Script=Arabic}{2,}$/u.test(word);
+// A Latin "Al…" family name written as one word: "Alqahtani", "Alshamsi", or one
+// cut short by the card network ("Alsh").
+const isLatinFamilyName = (word: string): boolean => /^al\p{Script=Latin}{2,}$/u.test(word);
+// What a bank's layout leaves after the name ("مبلغ", amount), and a name's
+// generation suffix ("John Smith Jr"): neither is part of who was paid.
+const NOT_A_NAME_PART = keyed(['مبلغ', 'jr', 'sr', 'ii', 'iii']);
 const isBusinessWord = (word: string): boolean => BUSINESS_WORDS.has(word) || BUSINESS_WORDS.has(word.replace(/(?:e?s)$/u, ''));
 
 // Asked again for every row and every render of the same title: remember the
@@ -194,7 +207,7 @@ function decide(title: string): boolean {
   if (CONTACT.test(raw) || PERSON_ROW.test(raw)) return true;
   const key = personKey(raw);
   if (ARABIC_PERSON_ROW.test(key) || TRANSFER_PHRASE.test(key)) return true;
-  const words = key.split(' ').filter(word => word && !/\p{N}/u.test(word));
+  const words = key.split(' ').filter(word => word && !/\p{N}/u.test(word) && !NOT_A_NAME_PART.has(word));
   if (words.length === 0) return false;
   // Who the money went to, or a transfer rail, anywhere in the title; or "لأحمد"
   // ("for Ahmed") written as one word.
@@ -213,9 +226,19 @@ function decide(title: string): boolean {
   const personal = words.some(personalWord);
   if (personal && words.every(word => personalWord(word) || POT_WORDS.has(word) || isName(word))) return true;
   if (words.some(word => PRIVATE_WORDS.has(word)) && words.some(word => RELATION_WORDS.has(word) || isName(word))) return true;
-  const named = personKey(raw.replace(PAYEE_LEAD, '')).split(' ').filter(word => word && !/\p{N}/u.test(word));
-  return personNameOnly(named) || kunyaName(named) || familyNameLast(named) || givenNameFirst(named)
-    || westernName(named) || arabicFamilyNameLast(named) || familyNameFirst(named) || gluedName(named);
+  const named = personKey(raw.replace(PAYEE_LEAD, '')).split(' ')
+    .filter(word => word && !/\p{N}/u.test(word) && !NOT_A_NAME_PART.has(word));
+  if (personNameOnly(named) || kunyaName(named) || familyNameLast(named) || givenNameFirst(named)
+    || westernName(named) || arabicFamilyNameLast(named) || arabicFamilyNameFirst(named) || familyNameFirst(named)
+    || gluedName(named)) return true;
+  // A trade or a payment app before a person's name: "Coach Saad Alqahtani",
+  // "Benefit Pay John Smith", "Barber Ahmed Ali". The name is the last two to
+  // four words, and none of them names a trade.
+  for (let size = 2; size <= 4 && size < named.length; size++) {
+    const tail = named.slice(-size);
+    if (!tail.some(isBusinessWord) && (givenNameFirst(tail) || westernName(tail) || personNameOnly(tail))) return true;
+  }
+  return false;
 }
 
 /**
@@ -239,7 +262,8 @@ function personalWord(word: string): boolean {
 function personNameOnly(words: readonly string[]): boolean {
   if (words.length === 0 || words.length > 5 || !isName(words[0])) return false;
   return words.every((word, index) => index === 0 || isName(word) || NAME_PARTICLES.has(word)
-    || NAME_PARTICLES.has(words[index - 1]) || /^ال\p{Script=Arabic}{2,}$/u.test(word));
+    || NAME_PARTICLES.has(words[index - 1]) || /^ال\p{Script=Arabic}{2,}$/u.test(word)
+    || (index === words.length - 1 && isLatinFamilyName(word)));
 }
 
 /**
@@ -264,18 +288,28 @@ function familyNameLast(words: readonly string[]): boolean {
 
 /**
  * A given name and one or two words that name no trade: "Saad Alqahtani",
- * "Usman Tariq", "Emily Clarke", "Jose Rizal". "Ahmed Bakery" and "Hamza
- * Mobiles" say what they sell.
+ * "Usman Tariq", "Emily Clarke", "Jose Rizal". A Gulf name runs to four or five
+ * words when two of them are given names: "Mohammed Abdullah Saad Alqahtani",
+ * "Saad Abdullah M Alqahta". "Ahmed Bakery" and "Hamza Mobiles" say what they sell.
  */
 function givenNameFirst(words: readonly string[]): boolean {
-  if (words.length < 2 || words.length > 3 || !GIVEN_NAMES.has(words[0])) return false;
-  return !words.some(isBusinessWord);
+  if (words.length < 2 || words.length > 5 || !GIVEN_NAMES.has(words[0]) || words.some(isBusinessWord)) return false;
+  return words.length <= 3 || words.filter(word => GIVEN_NAMES.has(word)).length >= 2;
 }
 
-/** "John Smith", "Jane Doe", "Thomas": a Western given name alone or with a Western family name. */
+/**
+ * "John Smith", "Jane Doe", "Thomas": a Western given name alone or with a
+ * Western family name; the family name first ("Smith John"), or after an
+ * initial ("J Smith").
+ */
 function westernName(words: readonly string[]): boolean {
-  if (words.length === 0 || words.length > 3 || !WESTERN_GIVEN_NAMES.has(words[0])) return false;
-  return words.length === 1 || WESTERN_FAMILY_NAMES.has(words[words.length - 1])
+  if (words.length === 0 || words.length > 3) return false;
+  const last = words[words.length - 1];
+  if (words.length === 2 && WESTERN_FAMILY_NAMES.has(words[0])
+    && (WESTERN_GIVEN_NAMES.has(last) || /^\p{L}$/u.test(last))) return true;
+  if (words.length === 2 && /^\p{L}$/u.test(words[0]) && WESTERN_FAMILY_NAMES.has(last)) return true;
+  if (!WESTERN_GIVEN_NAMES.has(words[0])) return false;
+  return words.length === 1 || WESTERN_FAMILY_NAMES.has(last)
     && words.slice(1, -1).every(word => /^\p{L}$/u.test(word) || WESTERN_GIVEN_NAMES.has(word));
 }
 
@@ -300,7 +334,9 @@ function gluedName(words: readonly string[]): boolean {
     const given = word.slice(0, cut);
     const family = word.slice(cut);
     if ((GIVEN_NAMES.has(given) || WESTERN_GIVEN_NAMES.has(given))
-      && (FAMILY_NAMES.has(family) || WESTERN_FAMILY_NAMES.has(family))) return true;
+      && (FAMILY_NAMES.has(family) || WESTERN_FAMILY_NAMES.has(family) || (family.length >= 5 && isLatinFamilyName(family)))) {
+      return true;
+    }
   }
   return false;
 }
@@ -312,6 +348,13 @@ function gluedName(words: readonly string[]): boolean {
 function arabicFamilyNameLast(words: readonly string[]): boolean {
   if (words.length < 2 || words.length > 3 || !/^ال\p{Script=Arabic}{2,}$/u.test(words[words.length - 1])) return false;
   return words.every(word => /^\p{Script=Arabic}+$/u.test(word)) && !words.some(isBusinessWord)
+    && !words.some(word => KUNYA_PLACES.has(word) || ARABIC_PLACES.has(word));
+}
+
+/** The "ال…" family name first, then one or two given names: "الحربي محمد", "القحطاني سعد علي". */
+function arabicFamilyNameFirst(words: readonly string[]): boolean {
+  if (words.length < 2 || words.length > 3 || !/^ال\p{Script=Arabic}{2,}$/u.test(words[0])) return false;
+  return words.slice(1).every(word => GIVEN_NAMES.has(word)) && !words.some(isBusinessWord)
     && !words.some(word => KUNYA_PLACES.has(word) || ARABIC_PLACES.has(word));
 }
 

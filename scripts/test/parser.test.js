@@ -330,6 +330,40 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
   }
   ok('an email in the descriptor is not a searchable purchase',
     parseSms('Your Card ending 1234 was used for AED 50.00 at JOHN.SMITH@GMAIL.COM.', undefined, { sender: 'ENBD' })?.cardPurchase === undefined);
+  // A four- or five-part Gulf name keeps its card-purchase mark (the title is a
+  // person, see person-name), but a payee's phone the bank writes before the
+  // purchase wording, a wallet or an exchange house before the name does not.
+  for (const name of ['MOHAMMED AHMED ALI ALSH', 'FATIMA AHMED MOHD ALZAA', 'SAAD ABDULLAH M ALQAHTA', 'KHALID SAEED SALEM ALMA',
+    'MOHAMMED ABDULLAH SAAD ALQAHTANI']) {
+    const title = name.toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase());
+    for (const [sender, body] of [
+      ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${name},DUBAI-AE.`],
+      ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`],
+      ['ALRAJHI', `مشتريات نقاط البيع\nبطاقة: **4567;مدى\nمن: xx005\nمبلغ: 34.00 SAR\nلدى: ${name}\nدولة: السعودية\nفي: 2019/05/07 01:29`],
+      ['HSBC', `From HSBC: 24JAN24 ${name} Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20`],
+    ]) {
+      const p = parseSms(body, undefined, { sender });
+      ok(`${sender} "${name}" keeps the name as its title`, p?.type === 'expense' && p.merchant === title, JSON.stringify(p && { m: p.merchant }));
+    }
+  }
+  for (const [sender, body] of [
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 0501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH A/C 4521 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 BENEFIT PAY KOFI Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ...['BENEFIT PAY JOHN SMITH', 'BENEFITPAY JOHN SMITH', 'GCASH JOHN SMITH', 'MAYA JOHN SMITH', 'WECHAT PAY JOHN SMITH', 'ALIPAY JOHN SMITH',
+      'PAYTM JOHN SMITH', 'PHONEPE JOHN SMITH', 'URPAY JOHN SMITH', 'REMITLY JOHN SMITH', 'PAYONEER JOHN SMITH', 'SKRILL JOHN SMITH',
+      'CAREEM PAY JOHN SMITH', 'REVOLUT JOHN SMITH', 'MONZO JOHN SMITH', 'GEIDEA JOHN SMITH', 'RAZORPAY JOHN SMITH', 'TABBY JOHN SMITH',
+      'TAMARA JOHN SMITH', 'AL ANSARI JOHN SMITH', 'LULU EXCHANGE JOHN SMITH', 'UAE EXCHANGE JOHN SMITH', 'NETWORK*محمد عبدالله',
+      'ZETTLE_*JOHN SMITH'].map(descriptor => ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${descriptor}.`]),
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`not a searchable purchase: ${body.slice(0, 70)}`, p?.type === 'expense' && p.cardPurchase === undefined,
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  ok('Al Maya is a supermarket, not the Maya wallet',
+    parseSms('Your Card ending 1234 was used for AED 50.00 at AL MAYA SUPERMARKET.', undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  ok('an exchange rate is not an exchange house', parseSms(
+    'Your Card ending 1234 was used for USD 50.00 at ZORVILO KITCHEN, NEW YORK. Exchange rate applies.', undefined, { sender: 'ENBD' })?.cardPurchase === true);
   ok('a pharmacy abbreviation is not a phone number', parseSms('Purchase of AED 13.00 with Debit Card ending 1354 at AL KHABEER AL AWAL PH, SHARJAH. Avl Balance is AED 27,163.52.',
     undefined, { sender: 'ENBD' })?.cardPurchase === true);
   // The person-to-person phrasings keep the bank's bare payee, as 1.0.2 did.

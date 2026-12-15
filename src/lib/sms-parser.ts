@@ -4594,29 +4594,37 @@ const CARD_PURCHASE_RE =
 // including money charged or paid TO someone ("charged USD 10.50 to Jane Doe").
 const PEER_MONEY_RE =
   /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
-// A payment service whose payee is as often a person as a shop, with or
-// without its star: "PAYPAL *X", "PAYPAL INST XFER", "PP JOHNSMITH", "ZIINA X",
-// "MAMO PAY X", "SQ X" (Square), "CASH APP*X", "STCPAY*X".
+// A payment service or wallet whose payee is as often a person as a shop,
+// with or without its star: "PAYPAL *X", "PAYPAL INST XFER", "PP JOHNSMITH",
+// "ZIINA X", "MAMO PAY X", "SQ X" (Square), "CASH APP*X", "STCPAY*X",
+// "BENEFIT PAY X", "GCASH X", "REVOLUT X". "Al Maya" is a supermarket.
 const PAYMENT_SERVICE_RE =
-  /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash)\b/i;
+  /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash|benefit\s*pay|gcash|(?<!\bal[\s-])maya|wechat\s*pay|alipay|paytm|phonepe|urpay|remitly|payoneer|skrill|careem\s*pay|revolut|monzo|geidea|razorpay|tabby|tamara|al\s*ansari)\b/i;
 // Any gateway's name and its star before the payee ("PAYBY*JOHN SMITH",
-// "NETWORK*X"), or after it ("JOHN SMITH*PAYPAL"): cleanDescriptor peels
-// such a prefix from every title, so what follows the star may be a person.
-const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&]*\s?\*\s?[A-Za-z]/;
+// "NETWORK*محمد", "ZETTLE_*X"), or after it ("JOHN SMITH*PAYPAL"):
+// cleanDescriptor peels such a prefix from every title, so what follows the
+// star may be a person.
+const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
 // A payee's account, phone or address inside the shop's descriptor:
 // "JOHN SMITH A/C 4521", "JOHN SMITH MOB 050...", "IBAN AE07...", an email.
 const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}/i;
+// An exchange house, which pays people: "LULU EXCHANGE X", "UAE EXCHANGE X".
+// Read in the payee's name only, since a purchase may state its exchange rate.
+const EXCHANGE_HOUSE_RE = /\bexchange\b/i;
 
 /**
  * A card or point-of-sale purchase and nothing else: purchase wording, no
  * transfer or payee wording anywhere outside the shop's name, and no payment
- * service. Transaction.cardPurchase; the only rows whose name may be searched.
+ * service. `payees` are the payee's name as the bank wrote it, before cleanup:
+ * a phone or an account there ("KOFI MENSAH 0501234567") is a person's.
+ * Transaction.cardPurchase; the only rows whose name may be searched.
  */
-function isCardPurchaseMessage(raw: string): boolean {
+function isCardPurchaseMessage(raw: string, payees: readonly string[]): boolean {
   const prose = maskMerchantNames(raw);
   return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw) &&
     !STARRED_DESCRIPTOR_RE.test(raw) && !/\S@\S/.test(raw) &&
-    !merchantDescriptors(raw).some((descriptor) => PAYEE_DETAIL_RE.test(descriptor));
+    ![...merchantDescriptors(raw), ...payees]
+      .some((descriptor) => PAYEE_DETAIL_RE.test(descriptor) || EXCHANGE_HOUSE_RE.test(descriptor));
 }
 
 /**
@@ -9485,6 +9493,8 @@ function parseSmsInner(
     (explicitOwnAccountMove || TRANSFER_HINT_RE.test(raw) ||
       ownedDestinationMove || arabicOwnAccountOutgoing);
   descriptor = merchant;
+  /** The payee as the bank wrote it, before any cleanup (see isCardPurchaseMessage). */
+  let payeeAsWritten = merchant;
   merchant = cleanDescriptor(merchant);
   // A billing period is not a merchant. Some provider confirmations say
   // "...for August" before naming e& elsewhere in the body; the generic payee
@@ -9499,6 +9509,7 @@ function parseSmsInner(
   if (!merchant) {
     const hsbc = raw.match(/from hsbc:\s*\d{1,2}[a-z]{3}\d{2,4}\s+(.{3,40}?)\s+purchase from/i);
     if (hsbc) merchant = hsbc[1].trim();
+    if (hsbc) payeeAsWritten = hsbc[1];
   }
   // Multi-line formats: the merchant sits on its own line after the amount.
   if (!merchant && !isBillDue && type === 'expense' && !transferHint) {
@@ -9809,7 +9820,7 @@ function parseSmsInner(
   const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
     ? processorOf(raw) : undefined;
   const cardPurchase = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint && !peerPaymentTitle &&
-    !viaProcessor && isCardPurchaseMessage(raw);
+    !viaProcessor && isCardPurchaseMessage(raw, [payeeAsWritten, merchant]);
   const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
 
   return {

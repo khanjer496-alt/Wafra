@@ -83,8 +83,8 @@ function payeeLogoScope(title: string, category: CategoryId, merchantPayee: bool
  * from detected charges (whose rows may have been paid to a person), stay on
  * the device.
  */
-export function billLogoScope(bill: Pick<Bill, 'title' | 'category' | 'importIdentity'>): MerchantLogoLookup {
-  return payeeLogoScope(bill.title, bill.category, bill.importIdentity !== undefined);
+export function billLogoScope(bill: Pick<Bill, 'title' | 'category' | 'importIdentity' | 'logoScope'>): MerchantLogoLookup {
+  return payeeLogoScope(bill.title, bill.category, bill.importIdentity !== undefined && bill.logoScope !== 'on-device');
 }
 
 /**
