@@ -93,7 +93,7 @@ test('the Reminders second tap cannot open statements, start capture or choose b
   await h.advance(320);
   await h.press('onboardLiveAction');
   assert.deepEqual(writes(h).map(event => event[1]), [false]);
-  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1']]);
+  assert.deepEqual(h.routes, [['push', '/ios-setup?fromOnboarding=1&bankTexts=1']]);
 });
 
 test('transition timer is cleared on unmount and is not inherited by a fresh gate', async t => {

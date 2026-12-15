@@ -56,8 +56,9 @@ test('search prepares only eligible rows and reuses text while queries change', 
   const filters = { ...defaults, accountId: 'bank' };
   const find = query => h.projectTransactionFilter(index, filters, { ...options, query });
   assert.deepEqual(Array.from(find('coffee').filtered, row => row.id), ['a']);
-  assert.equal(h.calls(), 2, 'historical and other-account rows need no search labels');
+  assert.equal(h.calls(), 1, 'a direct title match and excluded rows need no search labels');
   assert.deepEqual(Array.from(find('everyday').filtered, row => row.id), ['a', 'b']);
+  assert.equal(h.calls(), 2, 'both eligible rows are indexed when searching by account');
   assert.deepEqual(Array.from(find('12.34').filtered, row => row.id), ['a', 'b']);
   assert.equal(h.calls(), 2, 'typing must not reformat previously searched rows');
   assert.equal(find('coffee').totalShown, -1234);
@@ -70,6 +71,114 @@ const family = `custom:expense:${'b'.repeat(32)}`;
 const transaction = (id, category, amountFils, extra = {}) => Object.freeze({
   id, title: `Synthetic merchant ${id}`, date: '2026-09-23', type: 'expense',
   source: 'manual', accountId: 'bank', category, amountFils, ...extra,
+});
+
+test('search finds compact bank labels and all terms across a single entry in either language', () => {
+  const h = harness();
+  const rows = [
+    transaction('cafe', 'dining', 1250, { title: 'CAFÉ*NOIR   DUBAI' }),
+    transaction('coffee', 'dining', 400, { title: 'Joe’s Coffee' }),
+    transaction('shop', 'shopping', 700, { title: 'أَبُو ظبـي ١٢٣', accountId: 'card' }),
+    transaction('other', 'other', 700, { title: 'Example', raw: 'hidden receipt 92181', smsKey: 'private-identifier' }),
+  ];
+  const accounts = new Map([['bank', 'Everyday Account'], ['card', 'Business ••3456']]);
+  for (const language of ['en', 'ar']) {
+    const index = h.createTransactionFilterIndex(rows, language, accounts);
+    const find = query => Array.from(h.projectTransactionFilter(index, defaults, { ...options, query }).filtered, tx => tx.id);
+    assert.deepEqual(find('cafe noir'), ['cafe']);
+    assert.deepEqual(find('Noir   everyday Dubai'), ['cafe']);
+    assert.deepEqual(find("JOE'S coffee"), ['coffee']);
+    assert.deepEqual(find('joes المطاعم'), ['coffee']);
+    assert.deepEqual(find('ابو ظبي 123'), ['shop']);
+    assert.deepEqual(find('٣٤٥٦ shopping'), ['shop']);
+    assert.deepEqual(find('التسوق'), ['shop']);
+    assert.deepEqual(find('coffee business'), []);
+    assert.deepEqual(find('hidden receipt'), []);
+    assert.deepEqual(find('private-identifier'), []);
+    assert.deepEqual(find('???'), []);
+  }
+});
+
+test('search finds transfers by counterparty and transfer labels while retaining the account filter', () => {
+  const h = harness();
+  const rows = [
+    transaction('sent', 'other', 9100, { title: 'Bank debit', transferEvidence: { counterpartyName: 'Café Nora' } }),
+    transaction('other', 'other', 9100, { title: 'Bank debit', accountId: 'card' }),
+  ];
+  const index = h.createTransactionFilterIndex(rows, 'en');
+  const find = (query, filters = defaults) => Array.from(h.projectTransactionFilter(index, filters,
+    { ...options, query, searchTransferIds: new Set(['sent']) }).filtered, tx => tx.id);
+  for (const query of ['transfers', 'transfer', 'تحويل', 'التحويلات', 'Nora', 'transfer cafe', 'Nora تحويل']) {
+    assert.deepEqual(find(query), ['sent'], query);
+  }
+  assert.deepEqual(find('transfer', { ...defaults, accountId: 'card' }), []);
+});
+
+test('separate number terms do not match fragments of other accounts or unrelated merchant numbers', () => {
+  const h = harness();
+  const rows = [transaction('zero', 'dining', 2400, { title: 'Shop 123', accountId: 'card-0' }),
+    transaction('one', 'dining', 2400, { title: 'Shop 120', accountId: 'card-1' })];
+  const index = h.createTransactionFilterIndex(rows, 'en', new Map([
+    ['card-0', 'Credit card 0 ••4100'], ['card-1', 'Credit card 1 ••4101'],
+  ]));
+  const find = query => Array.from(h.projectTransactionFilter(index, defaults, { ...options, query }).filtered, tx => tx.id);
+  assert.deepEqual(find('Credit card 0'), ['zero']);
+  assert.deepEqual(find('4101 dining'), ['one']);
+  assert.deepEqual(find('Shop 12'), ['zero', 'one'], 'a literal title substring is still searchable');
+});
+
+test('amount search accepts ledger currency, grouping, direction and digits without changing the stored amount', () => {
+  const h = harness();
+  const rows = [transaction('out', 'other', 123450), transaction('in', 'other', 123450, { type: 'income' }),
+    transaction('larger', 'other', 1234500), transaction('named', 'other', 9, { title: 'Receipt 1234' })];
+  const index = h.createTransactionFilterIndex(rows, 'en');
+  const find = (query, amountExponent = 2, amountCurrency = 'AED') => Array.from(h.projectTransactionFilter(index,
+    defaults, { ...options, query, amountCurrency, amountExponent }).filtered, tx => tx.id);
+  for (const query of ['AED 1,234.50', '1234.5 aed', '١٬٢٣٤٫٥٠ د.إ', 'AED1234', '١٢٣٤٫٥']) {
+    assert.deepEqual(find(query), ['out', 'in'], query);
+  }
+  assert.deepEqual(find('−1,234.50 AED'), ['out']);
+  assert.deepEqual(find('AED +۱٬۲۳۴٫۵'), ['in']);
+  assert.deepEqual(find('USD 1,234.50'), []);
+  assert.deepEqual(find('1234'), ['out', 'in', 'named']);
+  assert.deepEqual(find('1234.501'), []);
+  assert.deepEqual(find('KWD 123.450', 3, 'KWD'), ['out', 'in']);
+  assert.deepEqual(find('JPY 123450', 0, 'JPY'), ['out', 'in']);
+  assert.deepEqual(find('JPY 123450.00', 0, 'JPY'), []);
+});
+
+test('Arabic direction marks preserve the sign and another currency cannot match through text tokens', () => {
+  const h = harness();
+  const index = h.createTransactionFilterIndex([
+    transaction('out', 'dining', 4500), transaction('in', 'dining', 4500, { type: 'income' }),
+    transaction('merchant', 'dining', 700, { title: 'USD Store 45' }),
+  ], 'en');
+  const find = query => Array.from(h.projectTransactionFilter(index, defaults,
+    { ...options, amountCurrency: 'AED', query }).filtered, tx => tx.id);
+  assert.deepEqual(find('\u061c-٤٥'), ['out']);
+  assert.deepEqual(find('USD 45'), []);
+  assert.deepEqual(find('45 USD'), []);
+  for (const malformed of ['--45', '+ -45', '-AED -45', 'AED 45,50']) {
+    assert.deepEqual(find(malformed), [], malformed);
+  }
+  assert.deepEqual(find('USD Store 45'), ['merchant']);
+});
+
+test('a currency amount query skips all presentation work and keeps exact typed prefixes at each exponent', () => {
+  const h = harness();
+  const amounts = [1, 9, 10, 101, 120, 999, 1000, 1234, 12345, 123456, 1234567, Number.MAX_SAFE_INTEGER];
+  const rows = amounts.map((amount, i) => transaction(String(i), 'other', amount));
+  const index = h.createTransactionFilterIndex(rows, 'en');
+  for (const [amountExponent, amountCurrency] of [[0, 'JPY'], [2, 'SAR'], [3, 'KWD']]) {
+    for (const numeric of ['0', '00.0', '0.01', '1', '1.2', '001.23', '12.', '1234.567', '9007199254740991', '9007199254740999']) {
+      const result = h.projectTransactionFilter(index, defaults, { ...options, amountExponent, amountCurrency,
+        query: `\u2066${amountCurrency} ${numeric}\u2069` });
+      const expected = amounts.filter(value => h.amountMatches(value, numeric, amountExponent));
+      assert.deepEqual(Array.from(result.filtered, tx => tx.amountFils), expected, `${amountCurrency} ${numeric}`);
+    }
+  }
+  assert.equal(h.calls(), 0);
+  assert.deepEqual(h.categoryCalls(), { lookups: 0, labels: 0 });
 });
 
 for (const language of ['en', 'ar']) {

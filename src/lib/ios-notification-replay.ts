@@ -1,10 +1,9 @@
 import { identifySourceFreeReviewAlert, parsedFinancialCandidateReview } from '@/lib/auto-import';
+import { iosNotificationSourceKey, iosNotificationSourceKeys } from '@/lib/alert-review-tray';
 import { duplicateGuard, type DuplicateCandidate } from '@/lib/dedupe';
 import type { LocalMessageParseOutcome } from '@/lib/local-message-record';
 import { bankIdentityForName } from '@/lib/markets';
 import type { Transaction } from '@/lib/types';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * iOS notification observations have no stable provider event identity. A
@@ -21,22 +20,17 @@ export function createIosNotificationReplayGuard(
   // through fuzzy matching could undo user edits made since the first save.
   // Never feed this receipt into the bank-event duplicate indexes above.
   // SMS healing can clear viaPush while retaining this receipt.
-  const savedObservations = new Set(transactions.flatMap((row) =>
-    row.source === 'sms' && typeof row.notificationObservationId === 'string' &&
-      UUID_RE.test(row.notificationObservationId) ? [row.notificationObservationId.toLowerCase()] : []));
-  const savedReviews = new Set(retainedReviewSourceKeys);
+  const savedObservations = iosNotificationSourceKeys(transactions);
+  // Includes deletion tombstones for already-posted notification rows.
+  for (const sourceKey of retainedReviewSourceKeys) savedObservations.add(sourceKey);
   return (outcome, observationId) => {
     const isNotification = outcome.kind === 'parsed' || outcome.kind === 'declined'
       ? outcome.row.channel === 'push' : outcome.kind === 'review' && outcome.item.channel === 'push';
-    if (outcome.kind !== 'invalid' && isNotification && UUID_RE.test(observationId) && savedReviews.has(
-      `local_review_source_${observationId.replace(/-/g, '').toLowerCase()}`,
-    )) {
+    const sourceKey = isNotification ? iosNotificationSourceKey(observationId) : null;
+    if (outcome.kind !== 'invalid' && sourceKey && savedObservations.has(sourceKey)) {
       return { kind: 'ignored', market: outcome.market, milestone: 'none' };
     }
     if (outcome.kind !== 'parsed' || outcome.row.kind !== 'transaction') return outcome;
-    if (outcome.row.channel === 'push' && savedObservations.has(observationId.toLowerCase())) {
-      return { kind: 'ignored', market: outcome.market, milestone: 'none' };
-    }
     const { row } = outcome;
     const bankIdentity = row.bankHint ? bankIdentityForName(row.bankHint) : undefined;
     const candidate: DuplicateCandidate = {
@@ -66,10 +60,9 @@ export function createIosNotificationReplayGuard(
     }
     const reviewCandidate = Number.isFinite(row.smsTs)
       ? parsedFinancialCandidateReview(row, row.smsTs!) : null;
-    const opaque = UUID_RE.test(observationId) ? observationId.replace(/-/g, '').toLowerCase() : null;
-    const item = reviewCandidate && opaque ? identifySourceFreeReviewAlert(reviewCandidate, {
-      id: `local_review_id_${opaque}`,
-      sourceKey: `local_review_source_${opaque}`,
+    const item = reviewCandidate && sourceKey ? identifySourceFreeReviewAlert(reviewCandidate, {
+      id: sourceKey.replace('local_review_source_', 'local_review_id_'),
+      sourceKey,
     }) : null;
     // A match that cannot be described for Review must neither post nor be
     // dropped. Hold it in the native queue (never acknowledged) so the drain

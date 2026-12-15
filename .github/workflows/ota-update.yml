@@ -119,6 +119,12 @@ jobs:
           npm run lint
           npm test
 
+      # The links setup opens live in the JavaScript an update replaces. A
+      # candidate must still point at the Shortcut files the binaries bundle.
+      - name: Check Apple's links still serve the bundled one-switch Shortcuts
+        if: github.event.inputs.operation == 'publish-candidate'
+        run: node scripts/release/check-ios-one-switch-link.mjs
+
       - name: Publish production-equivalent candidate
         if: github.event.inputs.operation == 'publish-candidate'
         run: |

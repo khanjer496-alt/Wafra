@@ -4,8 +4,9 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { MerchantSpendingLink } from '@/components/merchant-spending-link';
+import { RefundComparison } from '@/components/refund-comparison';
 import { accountDisplayName, isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome, cachedTransferReconciliationForState } from '@/lib/ledger';
-import { canMarkOwnTransfer, isTransferCandidate, transferOwnership, type TransferAssessment } from '@/lib/transfer-reconciliation';
+import { canMarkOwnTransfer, isTransferCandidate, transferAnswerLapsed, transferAwaitsAnswer, transferOwnership, type TransferAssessment } from '@/lib/transfer-reconciliation';
 import { currentAnswer, ownCandidates, transferFingerprintsOf, type TransferAnswer } from '@/lib/transfer-answer';
 import { rowsByIdFor } from '@/lib/rows-by-id';
 import { transferActivityCopy, transferMetaLine, unbroken } from '@/lib/transfer-activity-copy';
@@ -32,15 +33,19 @@ import { useTheme } from '@/hooks/use-theme';
 import { clockTime, formatAmount, formatAmountForInput, friendlyDate, fullDateTime, parseAmountToFils, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { formatOriginalCurrency, originalMoneyOf } from '@/lib/fx';
 import { ledgerCurrencyCode } from '@/lib/markets';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { overrideFitsDirection } from '@/lib/sms-parser';
-import { useStore } from '@/lib/store';
+import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { overrideAppliesTo } from '@/lib/uncategorised';
 import { entryDetailCopy } from '@/lib/reference-copy';
 import { transactionSource } from '@/lib/transaction-source';
-import { maskLedgerIdentifiers, transactionPresentation, transactionPresentationWords } from '@/lib/transaction-presentation';
+import { cardRepaymentLabel, maskLedgerIdentifiers, transactionPresentation, transactionPresentationWords } from '@/lib/transaction-presentation';
 import { billAliasAppliesTo } from '@/lib/bill-alias';
 import type { CategoryId, Transaction, TransactionType } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
+import { isCheckingMarker } from '@/lib/best-effort-autopost';
+
+const NO_RELATED_ROWS: ReadonlyMap<string, Transaction> = new Map();
 
 /**
  * Which state the sheet opens in: reading the entry, or choosing its category
@@ -90,7 +95,11 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const language = useLanguage();
   const extra = entryDetailCopy[language === 'ar' ? 'ar' : 'en'];
   const largeText = useLargeTextLayout();
-  const { state, editTransaction, deleteTransaction, resolveBestEffort, setMerchantOverride, setBillAlias } = useStore();
+  const state = useStoreSelector(({ state: s }) => transaction ? {
+    transactions: s.transactions, accounts: s.accounts, language: s.language,
+    transferInternalIds: s.transferInternalIds, transferNormalizationVersion: s.transferNormalizationVersion,
+  } : null);
+  const { editTransaction, deleteTransaction, resolveBestEffort, setMerchantOverride, setBillAlias } = useStoreActions();
   // Transactions and Transfers pass the assessment from the reconciliation they
   // already hold. Every other sheet (account, Flow, Home, card, merchant, ...)
   // reads the one already cached for the stored transfer receipt, so a confirmed
@@ -98,7 +107,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   // cache read, and only while an entry is shown: opening an entry must never
   // walk the ledger's transfer graph. Without a cached result (a provisional
   // import receipt, a restored ledger with none) the row answers for itself.
-  const transferAssessment = passedAssessment ?? (transaction
+  const transferAssessment = passedAssessment ?? (transaction && state
     ? cachedTransferReconciliationForState(state)?.byId.get(transaction.id) : undefined);
   const [editing, setEditing] = useState(false);
 
@@ -141,9 +150,11 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const { answer, undo, busy } = transferAnswers ?? ownAnswers;
   const activityWords = transferActivityCopy(language);
   const answerWords = activityWords.answers;
-  // Shared per ledger snapshot: a closed sheet on every host screen no longer
-  // rebuilds its own index of the whole ledger on each change.
-  const rowsById = rowsByIdFor(state.transactions);
+  // Most screens mount this sheet closed. Only a link, suggestion or undo
+  // needs a second row, even when a purchase is open during a capture.
+  const rowsById = state && transaction && (transferAssessment?.counterpartId ||
+    transferAssessment?.candidateIds?.length || transaction.transferDecision?.counterpartId)
+    ? rowsByIdFor(state.transactions) : NO_RELATED_ROWS;
   const opensOnPicker = () => startWithAccountPicker && !!transaction &&
     ownCandidates(transaction, transferAssessment, rowsById).length > 1;
   const [picking, setPicking] = useState(opensOnPicker);
@@ -195,7 +206,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
    * update N entries"; its own category is already applied by the edit.
    */
   const countMerchantMatches = (merchant: string, nextCategory: CategoryId) => {
-    if (!transaction) return 0;
+    if (!transaction || !state) return 0;
     const key = merchant.trim().toLowerCase();
     if (key.length < 3) return 0;
     // Count the same direction and exclusions the rule will actually update.
@@ -205,7 +216,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
     ).length;
   };
 
-  if (!transaction) return null;
+  if (!transaction || !state) return null;
 
   const meta = getCategory(transaction.category);
   const sourceKind = transactionSource(transaction);
@@ -218,7 +229,10 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
   const confirmedOwnTransfer = ownership === 'own';
   const presentation = transactionPresentation(transaction, language, confirmedOwnTransfer);
   const presentationWords = transactionPresentationWords(language);
-  const pendingTransfer = !confirmedTransfer && isTransferCandidate(transaction) && ownership === 'unknown';
+  const pendingTransfer = !confirmedTransfer && ownership === 'unknown' && transferAwaitsAnswer(transaction);
+  // Unanswered for 30 days: no longer asked about, still not counted; the question below still answers it. `ownership`
+  // here comes from the assessment too, so a row the reconciler settled is not called lapsed.
+  const lapsedTransfer = ownership === 'unknown' && transferAnswerLapsed(transaction);
   // A confirmed transfer has no spending category to edit.
   const isTransfer = isLedgerTransfer(transaction);
   const transferCandidate = isTransferCandidate(transaction);
@@ -246,6 +260,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
     return found ? accountDisplayName(found) : activityWords.accountUnknown;
   };
   const account = state.accounts.find((a) => a.id === transaction.accountId);
+  const repaymentRoute = presentation.repayment
+    ? cardRepaymentLabel(transaction, state.accounts, language, shortDateWithYear) : null;
   const income = transaction.type === 'income';
   const categories = income ? incomeCategories : expenseCategories;
 
@@ -471,7 +487,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
         {/* Who and when beside a 44pt logo, then the figure: the sheet's
             answer stays in view with its question and actions below it. */}
         <View style={styles.headRow}>
-          <MerchantAvatar title={transaction.title} category={transaction.category} size={44} />
+          <MerchantAvatar title={transaction.title} category={transaction.category} size={44}
+            lookup={merchantLogoScope(transaction)} />
           <View style={styles.headText}>
             <ThemedText type="heading" style={styles.headTitle}>{presentation.title}</ThemedText>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
@@ -533,6 +550,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
       {!editing && presentation.explanation ? <View testID="entry-purpose-explainer"
         style={[styles.transferMeaning, { borderColor: band.rule, backgroundColor: band.card }]}>
         <ThemedText type="smallBold">{presentation.note}</ThemedText>
+        {repaymentRoute && <ThemedText type="small" testID="entry-payment-route">{repaymentRoute}</ThemedText>}
         <ThemedText type="small" themeColor="textSecondary">{presentation.explanation}</ThemedText>
       </View> : null}
 
@@ -549,8 +567,10 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
         <View
           testID="best-effort-check"
           style={[styles.transferMeaning, { borderColor: band.rule, backgroundColor: band.card }]}>
-          <ThemedText type="smallBold">{t('autoAddedCheck')}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{t('autoAddedExplain')}</ThemedText>
+          <ThemedText type="smallBold">{t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck')}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {t(isCheckingMarker(transaction.bestEffort) ? 'checkingExplain' : 'autoAddedExplain')}
+          </ThemedText>
           <View style={[styles.actions, largeText && styles.actionsLarge]}>
             <EButton palette={band} size="compact" label={t('autoAddedLooksRight')} style={styles.action}
               onPress={() => resolveBestEffort(transaction.id, 'confirm')} />
@@ -569,6 +589,9 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           {pendingTransfer ? <ThemedText testID="pending-transfer-explainer" type="meta" themeColor="textSecondary">
             <ThemedText type="meta" style={{ color: band.text, fontFamily: Fonts.sansSemi }}>{`${transferWords.ownershipUnknown}. `}</ThemedText>
             {transferWords.pendingBody}
+          </ThemedText> : null}
+          {lapsedTransfer ? <ThemedText testID="lapsed-transfer-explainer" type="meta" themeColor="textSecondary">
+            {transferWords.lapsedBody}
           </ThemedText> : null}
         </View>
         {/* Why Wafra already treats it as the person's own money, when other bank alerts say so.
@@ -623,6 +646,9 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           <ThemedText type="small" style={{ color: band.tint }}>{answerWords.clear}</ThemedText>
         </Pressable> : null}
       </View>}
+      {!editing && !transferReview && !confirmedTransfer && !isMoneyMovementOnly(transaction) && account &&
+        <RefundComparison key={transaction.id} transaction={transaction} transactions={state.transactions}
+          account={account} language={language} palette={band} onEdit={() => setEditing(true)} />}
       {!editing && showMerchantLink && !presentation.purposeUnclear && !confirmedTransfer && !pendingTransfer && !isMoneyMovementOnly(transaction) && transaction.title.trim() &&
         <MerchantSpendingLink merchant={transaction.title} displayName={presentation.title} type={transaction.type} onClose={onClose} />}
       {isUnassignedIncome(transaction) && <ThemedText type="small" themeColor="textSecondary" testID="income-account-review">
@@ -789,7 +815,8 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
           visible
           onClose={() => setConfirmingUndo(false)}
           question={t('autoAddedUndoConfirm')}
-          body={`${presentation.title} · ${formatAmount(transaction.amountFils)}. ${t('autoAddedUndoHint')}`}
+          body={`${presentation.title} · ${formatAmount(transaction.amountFils)}. ${t('autoAddedUndoHint')}${
+            transaction.learnedFormatId ? ` ${t('possibleTxUnlearned')}` : ''}`}
           confirmLabel={t('autoAddedUndo')}
           destructive
           onConfirm={() => { resolveBestEffort(transaction.id, 'undo'); onClose(); }}

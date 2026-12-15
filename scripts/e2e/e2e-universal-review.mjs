@@ -147,11 +147,19 @@ try {
   await scenario('known purchase facts stay compact and save exactly once', 'purchase', async (page, fixture) => {
     await openReview(page);
     await visible(page.getByText('AED 89.50', { exact: true }));
-    assert.equal(await page.getByText('AED 1000.00', { exact: true }).count(), 0,
+    assert.equal(await page.getByText('AED 1,000.00', { exact: true }).count(), 0,
       'secondary balance evidence stays out of the compact posting form');
     assert.equal(await field(page, TITLE_LABEL).count(), 0, 'known merchant is not re-confirmed');
     assert.equal(await field(page, DATE_LABEL).count(), 0, 'known transaction date is not re-confirmed');
     assert.equal(await page.getByTestId('account-picker-trigger').count(), 0, 'uniquely matched card is not re-confirmed');
+    const matched = await visible(page.getByTestId('review-matched-account'));
+    assert.match(await matched.getAttribute('aria-label'), /QA Review Card ·4844$/);
+    await matched.click();
+    const choice = await visible(page.getByRole('radio', { name: 'QA Review Card ·4844', exact: true }));
+    assert.equal(await choice.getAttribute('aria-checked'), 'true', 'a screen reader can identify the automatically matched account');
+    assert.equal(await page.getByRole('radio', { name: 'QA Refund Card ·7214', exact: true }).count(), 0,
+      'the picker excludes cards that conflict with the alert ending');
+    await choice.click();
     assert.equal(await button(page, 'Dining').count(), 0, 'known category is not re-confirmed');
     await click(page, CONFIRM);
     const saved = await waitForLedger(page, 1, 0);
@@ -260,7 +268,8 @@ try {
       'secondary balance evidence stays out of the posting form');
     assert.equal(await field(page, TITLE_LABEL).count(), 0, 'known merchant stays compact');
     assert.equal(await field(page, DATE_LABEL).count(), 0, 'known date stays compact');
-    await chooseAccount(page, 'QA Current Account');
+    // The only account matching "Carte terminant par 7316" is chosen for the person.
+    await visible(page.getByText('QA French Card', { exact: false }).first());
     await click(page, CONFIRM);
     const saved = await waitForLedger(page, 1, 0);
     assert.equal(saved.transactions[0].amountFils, 1240);
@@ -275,7 +284,7 @@ try {
 
   await scenario('Japanese held-out purchase uses the observed date and preserves zero-decimal yen', 'japanesePurchase', async (page, fixture) => {
     await openReview(page);
-    await visible(page.getByText('JPY 2786', { exact: true }));
+    await visible(page.getByText('JPY 2,786', { exact: true }));
     assert.equal(await field(page, TITLE_LABEL).count(), 0, 'known merchant stays compact');
     assert.equal(await field(page, DATE_LABEL).count(), 0, 'missing transaction date falls back to the observed alert date');
     await chooseAccount(page, 'QA Current Account');
@@ -296,7 +305,7 @@ try {
 
   await scenario('Spanish statement keeps total minimum and due date out of transactions', 'spanishStatement', async (page) => {
     await openReview(page);
-    for (const text of ['Statement total', 'MXN 2450.60', 'Minimum payment', 'MXN 180.00', 'Due date', '2026-09-18']) {
+    for (const text of ['Statement total', 'MXN 2,450.60', 'Minimum payment', 'MXN 180.00', 'Due date', '2026-09-18']) {
       await visible(page.getByText(text, { exact: true }));
     }
     assert.equal(await button(page, CONFIRM).count(), 0);
@@ -307,8 +316,8 @@ try {
 
   await scenario('ambiguous JOD statement displays both interpretations without posting', 'jordanStatement', async (page) => {
     await openReview(page);
-    await visible(page.getByText('JOD 180.250 / JOD 180250.000', { exact: true }));
-    await visible(page.getByText('JOD 10.000 / JOD 10000.000', { exact: true }));
+    await visible(page.getByText('JOD 180.250 / JOD 180,250.000', { exact: true }));
+    await visible(page.getByText('JOD 10.000 / JOD 10,000.000', { exact: true }));
     await visible(page.getByText('2026-09-19', { exact: true }));
     assert.equal(await button(page, CONFIRM).count(), 0);
     await remainsPending(page);

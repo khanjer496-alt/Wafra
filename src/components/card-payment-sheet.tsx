@@ -14,12 +14,13 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { dueWithStatus, duePaidFils, duePayments } from '@/lib/cards';
-import { formatAED, formatAmount, monthKey, parseAmountWithMoneySpec, shortDate, toISODate } from '@/lib/format';
+import { formatAED, formatAmount, monthKey, parseAmountWithMoneySpec, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { internalTransferIdsForState, isSpending } from '@/lib/ledger';
 import { cardPaymentOptions, resolveCardPayment, type CardPaymentChoice } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { requestNotificationPermission, syncPaymentReminders } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
+import { cardRepaymentLabel } from '@/lib/transaction-presentation';
 import type { CardDue } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
 
@@ -118,10 +119,16 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
     // What the allocator actually credited to THIS statement. Counting every
     // income-side transfer on the account instead read "6 payments matched"
     // beside a statement one payment had settled.
-    const payments = duePayments(state, live).length;
+    const matched = duePayments(state, live);
+    // A single payment may have covered multiple statements. Its date and
+    // route apply to each, while the amount credited here is shown above.
+    const routes = matched.flatMap(payment => {
+      const value = cardRepaymentLabel(payment, state.accounts, language, shortDateWithYear);
+      return value ? [{ key: payment.id, label: shortDateWithYear(payment.date), value, testID: 'matched-payment-route' }] : [];
+    });
 
-    return { live, status, paid, account, options, monthFils, charges, payments };
-  }, [due, state, now]);
+    return { live, status, paid, account, options, monthFils, charges, payments: matched.length, routes };
+  }, [due, state, now, language]);
 
   if (!due || !data) return null;
 
@@ -345,6 +352,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                   s: payments === 1 ? '' : 's',
                 }),
           },
+          ...data.routes,
         ]}
       />
       {/* Nested inside this sheet rather than beside it: a Modal presented

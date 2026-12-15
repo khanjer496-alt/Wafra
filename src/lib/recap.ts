@@ -1,35 +1,38 @@
 import { categoryLabel } from '@/lib/categories';
 import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, transactionTime } from '@/lib/format';
 import { accountDisplayName, internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
+import { merchantLogoScope, narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import { merchantSpendingKey } from '@/lib/merchant-spending';
 import { inPeriod, previousPeriod, type Period } from '@/lib/period';
 import { allocationsOf, dominantCategory } from '@/lib/splits';
 import type { Account, AppState, CategoryId, Transaction } from '@/lib/types';
 
 export type RecapKind = 'month' | 'year';
-export type RecapTimeBucket = 'morning' | 'afternoon' | 'evening' | 'night';
+type RecapTimeBucket = 'morning' | 'afternoon' | 'evening' | 'night';
 export const RECAP_TIME_BUCKETS: readonly RecapTimeBucket[] = ['morning', 'afternoon', 'evening', 'night'];
 
 export type RecapDescriptor =
   | { id: string; kind: 'month'; key: string; period: Period; label: string }
   | { id: string; kind: 'year'; year: number; period: Period; label: string };
 
-export interface RecapMerchant {
+interface RecapMerchant {
   key: string;
   title: string;
   category: CategoryId;
   spendFils: number;
   count: number;
+  /** 'search' only when every row counted here is a purchase from a merchant. */
+  logoScope: MerchantLogoLookup;
 }
 
-export interface RecapCategory {
+interface RecapCategory {
   category: CategoryId;
   label: string;
   spendFils: number;
   percent: number;
 }
 
-export interface RecapAccount {
+interface RecapAccount {
   account: Account;
   label: string;
   spendFils: number;
@@ -50,7 +53,7 @@ export interface RecapSnapshot {
   topMerchants: RecapMerchant[];
   topCategories: RecapCategory[];
   mostUsedAccount: RecapAccount | null;
-  largestPurchase: { title: string; category: CategoryId; amountFils: number; date: string } | null;
+  largestPurchase: { title: string; category: CategoryId; amountFils: number; date: string; logoScope: MerchantLogoLookup } | null;
   busiestWeekday: { day: number; spendFils: number; count: number } | null;
   favoriteTime: { bucket: RecapTimeBucket; count: number } | null;
   /**
@@ -157,6 +160,7 @@ type MerchantAccumulator = {
   spendFils: number;
   count: number;
   categories: Map<CategoryId, number>;
+  logoScope: MerchantLogoLookup;
 };
 
 type AccountAccumulator = { account: Account; spendFils: number; count: number };
@@ -234,9 +238,10 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
     if (merchantKey) {
       let merchant = merchants.get(merchantKey);
       if (!merchant) {
-        merchant = { title: transaction.title.trim(), spendFils: 0, count: 0, categories: new Map() };
+        merchant = { title: transaction.title.trim(), spendFils: 0, count: 0, categories: new Map(), logoScope: 'search' };
         merchants.set(merchantKey, merchant);
       }
+      merchant.logoScope = narrowLogoScope(merchant.logoScope, transaction);
       merchant.spendFils += transaction.amountFils;
       merchant.count += 1;
       for (const allocation of allocationsOf(transaction)) {
@@ -274,6 +279,7 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
       category: top(merchant.categories.entries(), (entry) => entry[1], 1)[0]?.[0] ?? 'other',
       spendFils: merchant.spendFils,
       count: merchant.count,
+      logoScope: merchant.logoScope,
     }));
 
   const usedAccounts = [...accounts.values()];
@@ -320,6 +326,7 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
       category: dominantCategory(largest),
       amountFils: largest.amountFils,
       date: largest.date,
+      logoScope: merchantLogoScope(largest),
     } : null,
     busiestWeekday,
     favoriteTime: favorite ? { bucket: favorite[0], count: favorite[1] } : null,

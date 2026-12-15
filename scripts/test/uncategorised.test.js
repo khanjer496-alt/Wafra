@@ -123,8 +123,9 @@ ok('nothing on an empty list is worth prompting for', !worthPrompting(uncategori
 {
   const rows = [
     ...Array.from({ length: 6 }, () => tx({ title: 'Parking Barrier', amountFils: 300 })),
-    tx({ title: 'Al Noor Clinic', amountFils: 60000 }),
-    tx({ title: 'Al Noor Clinic', amountFils: 30000 }),
+    // A proven card purchase (Transaction.cardPurchase).
+    tx({ title: 'Al Noor Clinic', amountFils: 60000, cardPurchase: true }),
+    tx({ title: 'Al Noor Clinic', amountFils: 30000, cardPurchase: true }),
     tx({ title: 'Al Bait Alhamawi Sup', amountFils: 4500 }),
   ];
   const out = uncategorisedMerchants(state(rows));
@@ -139,7 +140,11 @@ ok('nothing on an empty list is worth prompting for', !worthPrompting(uncategori
     count: 2,
     totalFils: 90000,
     lastDate: '2026-07-01',
+    // Purchases from a merchant: its name may be searched for a logo.
+    logoScope: 'search',
   });
+  // A row with no marker (1.0.2, a statement, typed by hand) stays on the phone.
+  eq('an unmarked row is not searched', out.merchants[1].logoScope, 'on-device');
   eq('the summary totals every row on the list', [out.rowCount, out.totalFils], [9, 96300]);
   ok('three merchants clears the prompt floor', worthPrompting(out));
 }

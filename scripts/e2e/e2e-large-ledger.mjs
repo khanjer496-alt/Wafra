@@ -27,9 +27,15 @@ const browser = await chromium.launch({
 const report = { scope: 'Synthetic production-web UI; action times include browser automation and are not phone latency.', rows: 15000, results: [], errors: [] };
 try {
   const { transactions, ...state } = performanceLedger(report.rows);
+  // Both targets are months outside the selected September. A positive
+  // result must identify the actual older row, not just a nonzero count.
+  const older = transactions[5001];
+  older.title = 'Hillside Café';
+  const move = transactions[5002];
+  Object.assign(move, { title: 'Own account transfer', isTransfer: true, category: 'other' });
   const meta = { ...JSON.parse(createWebSeed(null, now.getTime())[0][1]), ...state,
     parserVersion: PARSER_VERSION, transferNormalizationVersion: TRANSFER_NORMALIZATION_VERSION,
-    transferInternalIds: [], txChunks: Math.ceil(transactions.length / 500), txChunkOrder: 'newest-first' };
+    transferInternalIds: [move.id], txChunks: Math.ceil(transactions.length / 500), txChunkOrder: 'newest-first' };
   const context = await browser.newContext({ viewport: { width: 412, height: 915 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
     ? route.continue() : route.abort());
@@ -84,6 +90,42 @@ try {
   await check('transactions-15000', async () => {
     await page.goto(`${base}/transactions`, { waitUntil: 'domcontentloaded' });
     await page.getByText('Sample merchant 1', { exact: true }).first().waitFor({ state: 'visible', timeout: 30000 });
+  });
+  const field = page.getByPlaceholder('Name, amount, date', { exact: true });
+  const summary = page.getByTestId('transactions-summary-line');
+  const initial = await summary.innerText();
+  const originalNet = await page.getByTestId('transactions-net-total').innerText();
+  const result = row => page.getByTestId('transaction-swipe-' + row.id);
+  const untilCount = async pattern => {
+    await summary.filter({ hasText: pattern }).waitFor({ state: 'visible', timeout: 10000 });
+  };
+  await check('historical-search-15000', async () => {
+    await page.mouse.move(200, 640);
+    await page.mouse.wheel(0, 2600);
+    await field.fill('hillside cafe');
+    await untilCount(/^1 transaction · All time/);
+    await result(older).waitFor({ state: 'visible' });
+    assert.ok((await result(older).boundingBox()).y < 915, 'search returns to the first match');
+    await page.getByTestId('transactions-filter-button').click();
+    await page.getByText(/^This month ·/).click();
+    await page.getByTestId('transaction-filter-apply').click();
+    await page.getByRole('button', { name: 'Search all transactions', exact: true }).click();
+    await result(older).waitFor({ state: 'visible' });
+    assert.equal(await field.inputValue(), 'hillside cafe');
+  });
+  await check('date-amount-transfer-search-15000', async () => {
+    await field.fill(older.date);
+    await untilCount(/^40 transactions · All time/);
+    await result(older).waitFor({ state: 'visible' });
+    await field.fill('−AED 60.02');
+    await untilCount(/^1 transaction · All time/);
+    await result(move).waitFor({ state: 'visible' });
+    assert.match(await page.getByTestId('transactions-net-total').innerText(), /AED\s+0\b/);
+    await field.fill('not-in-this-ledger');
+    await page.getByTestId('transactions-empty-filtered').waitFor({ state: 'visible' });
+    await field.fill('');
+    await untilCount(initial);
+    assert.equal(await page.getByTestId('transactions-net-total').innerText(), originalNet);
   });
   await check('ask-15000', async () => {
     await page.goto(`${base}/assistant`, { waitUntil: 'domcontentloaded' });

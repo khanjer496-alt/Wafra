@@ -95,6 +95,45 @@ test('History import first, then the live UUID copy of the same Message is one t
   assert.equal(after.transactions.length, 1);
 });
 
+test('balance evidence survives body removal and separates equal purchases in either import order', () => {
+  const body = alert('250.00');
+  const live = liveRow(body, '2026-07-12T10:30:05.000Z');
+  const history = historyRows([['other-guid', body.replace('8,240.00', '7,990.00'), '2026-07-12T10:30:00.000Z']]);
+  for (const row of [live, ...history]) {
+    assert.equal(Object.hasOwn(row, 'raw'), false);
+    assert.equal(Object.hasOwn(row, 'sender'), false);
+    assert.match(row.captureBalanceKey, /^b1:[0-9a-f]{16}:[0-9a-f]{16}$/);
+  }
+  for (const [first, second] of [[[live], history], [history, [live]]]) {
+    const state = apply(second, plainLedger(apply(first, base())));
+    assert.equal(state.transactions.length, 2);
+    assert.equal(new Set(state.transactions.map(row => row.captureBalanceKey)).size, 2);
+    assert.ok(state.transactions.every(row => !row.raw && row.statedBalanceFils === undefined));
+    assert.equal(apply(history, plainLedger(state)).transactions.length, 2, 'exact history replay stays idempotent');
+  }
+  function plainLedger(state) { return JSON.parse(JSON.stringify(state)); }
+});
+
+test('only a local body-free Message can supply a valid precomputed balance comparison', () => {
+  const [row] = historyRows([['guid-1', alert('250.00'), '2026-07-12T10:30:00.000Z']]);
+  for (const patch of [
+    { captureBalanceKey: alert('250.00') }, { channel: 'push' }, { sourceEventId: undefined },
+    { raw: 'no balance' }, { captureSource: 'shortcut' }, { sourceEventId: 'a123' },
+    { channel: undefined, captureSource: 'shortcut', sourceEventId: undefined },
+  ]) {
+    const copy = Object.freeze({ ...row, ...patch });
+    const imported = apply([copy], base());
+    assert.equal(imported.transactions.length, 1);
+    assert.equal(imported.transactions[0].captureBalanceKey, undefined);
+  }
+  const first = apply([row], base());
+  const [corrected] = historyRows([['guid-1', alert('250.00').replace('8,240.00', '7,990.00'), '2026-07-12T10:30:00.000Z']]);
+  const updated = apply([corrected], first);
+  assert.equal(updated.transactions.length, 1);
+  assert.notEqual(row.captureBalanceKey, corrected.captureBalanceKey);
+  assert.equal(updated.transactions[0].captureBalanceKey, corrected.captureBalanceKey);
+});
+
 test('two genuine same-amount purchases minutes apart stay two', () => {
   const live = apply([liveRow(alert('250.00'), '2026-07-12T10:30:05.000Z')], base());
   const second = apply([liveRow(alert('250.00'), '2026-07-12T10:36:05.000Z',

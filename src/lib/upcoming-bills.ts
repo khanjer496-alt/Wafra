@@ -1,6 +1,7 @@
 import { billsForMonth, type BillWithStatus } from '@/lib/bills';
 import { daysBetweenISO, monthKey, monthStartISO, shiftMonthKey, shiftISO, toISODate } from '@/lib/format';
 import type { Bill, Transaction } from '@/lib/types';
+import { billLogoScope } from '@/lib/merchant-logo-scope';
 import type { PaymentAgendaItem } from '@/lib/reference-presentation';
 
 /**
@@ -21,7 +22,7 @@ export function futureAnnualBillAgendaItems(
     const at = new Date(`${monthStartISO(key)}T12:00:00`);
     for (const { bill, dueISO, status } of billsForMonth(bills, transactions, at, live, internal)) {
       if (!bill.yearlyOnISO || dueISO < todayISO || dueISO > endISO) continue;
-      items.push({ id: `bill-${bill.id}`, kind: 'bill', title: bill.title, category: bill.category,
+      items.push({ id: `bill-${bill.id}`, kind: 'bill', title: bill.title, category: bill.category, logoScope: billLogoScope(bill),
         dateISO: dueISO, daysLeft: daysBetweenISO(todayISO, dueISO), amountFils: bill.amountFils,
         estimated: false, paid: status === 'paid' });
     }

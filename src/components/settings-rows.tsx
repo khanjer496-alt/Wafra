@@ -25,7 +25,7 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { tapped } from '@/lib/haptics';
 
 /** The row tile's size: the boards draw 36pt tiles on 60pt rows. */
-export const SETTINGS_TILE = 36;
+const SETTINGS_TILE = 36;
 
 /** Sheet palette for these rows. Every band shares the sheet tokens. */
 function useRowPalette(palette?: BandPalette): BandPalette {
@@ -164,6 +164,7 @@ export function SettingsSwitchRow({
   last = false,
   testID,
   palette,
+  disabled = false,
 }: {
   title: string;
   subtitle?: string | null;
@@ -176,6 +177,8 @@ export function SettingsSwitchRow({
   last?: boolean;
   testID?: string;
   palette?: BandPalette;
+  /** Shown but not changeable; the subtitle says why. */
+  disabled?: boolean;
 }) {
   const band = useRowPalette(palette);
   return (
@@ -189,7 +192,8 @@ export function SettingsSwitchRow({
             tapped();
             if (onTextPress) onTextPress();
             else onChange(!value);
-          }}>
+          }}
+          {...(disabled ? { disabled: true } : {})}>
           <ThemedText type="smallBold" style={[styles.title, { color: band.text }]}>{title}</ThemedText>
           {subtitle ? (
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
@@ -197,7 +201,7 @@ export function SettingsSwitchRow({
             </ThemedText>
           ) : null}
         </Pressable>
-        <Toggle value={value} onChange={onChange} label={title} />
+        <Toggle value={value} onChange={onChange} label={title} {...(disabled ? { disabled: true } : {})} />
       </View>
     </View>
   );

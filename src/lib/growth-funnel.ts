@@ -14,7 +14,7 @@ export const GROWTH_PLACEMENTS = {
   settingsPro: 'settings_pro',
 } as const;
 
-export type GrowthEvent =
+type GrowthEvent =
   | 'onboarding_started'
   | 'onboarding_focus_selected'
   | 'onboarding_tracking_selected'
@@ -30,7 +30,7 @@ export type GrowthEvent =
   | 'onboarding_completed'
   | 'post_import_pro_opened';
 
-export interface GrowthEventPayload {
+interface GrowthEventPayload {
   focus?: OnboardingFocus | null;
   tracking?: OnboardingTracking | null;
   /** How the bank delivers alerts. A channel, never a provider identity. */
@@ -41,25 +41,42 @@ export interface GrowthEventPayload {
   source?: 'sms' | 'bank-notifications';
 }
 
-export type GrowthEventSink = (event: GrowthEvent, payload: GrowthEventPayload) => void;
+type GrowthEventSink = (event: GrowthEvent, payload: GrowthEventPayload) => void;
 
 let sink: GrowthEventSink | null = null;
+const sinks = new Set<GrowthEventSink>();
 
 /** Future analytics/Adapty adapter hook. Null by default = zero network traffic. */
 export function setGrowthEventSink(next: GrowthEventSink | null): void {
   sink = next;
 }
 
-export function growthPlatform(): GrowthEventPayload['platform'] {
+/**
+ * Add a sink beside the one `setGrowthEventSink` sets, so one consumer can
+ * never silently replace another (usage counts use this). Returns its removal.
+ */
+export function addGrowthEventSink(next: GrowthEventSink): () => void {
+  sinks.add(next);
+  return () => {
+    sinks.delete(next);
+  };
+}
+
+function growthPlatform(): GrowthEventPayload['platform'] {
   if (Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'web') return Platform.OS;
   return 'other';
 }
 
 export function trackGrowthEvent(event: GrowthEvent, payload: GrowthEventPayload = {}): void {
-  if (!sink) return;
-  try {
-    sink(event, { ...payload, platform: payload.platform ?? growthPlatform() });
-  } catch {
-    // Analytics can never block money, onboarding, permissions, or navigation.
+  if (!sink && sinks.size === 0) return;
+  const full = { ...payload, platform: payload.platform ?? growthPlatform() };
+  for (const next of [sink, ...sinks]) {
+    if (!next) continue;
+    try {
+      next(event, full);
+    } catch {
+      // Analytics can never block money, onboarding, permissions, or navigation;
+      // one failing sink never stops the others.
+    }
   }
 }

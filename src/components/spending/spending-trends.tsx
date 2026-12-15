@@ -1,3 +1,4 @@
+import { formatMoneyText } from '@/lib/ui-money-text';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { spendingTrendsCopy as copy } from '@/lib/reference-copy';
 import React, { useState } from 'react';
@@ -18,7 +19,6 @@ import { formatAED, ledgerWholeMajor, monthLabel, weekdayShort } from '@/lib/for
 import { tapped } from '@/lib/haptics';
 import {
   displayNumberConventions,
-  formatMinorUnits,
   type LedgerMoneySpec,
   wholeMajorUnits,
 } from '@/lib/ledger-money';
@@ -40,7 +40,7 @@ function shortAmount(fils: number, spec: LedgerMoneySpec | null): string {
   return `${value}`;
 }
 
-export type MonthFlow = { key: string; incomeFils: number; expenseFils: number };
+type MonthFlow = { key: string; incomeFils: number; expenseFils: number };
 type Props = {
   months: readonly MonthFlow[];
   selectedKey: string;
@@ -75,7 +75,7 @@ export function SpendingTrends(p: Props) {
   const theme = useTheme(); const band = useBand('spending'); const lang = useLanguage(); const large = useLargeTextLayout();
   const moneySpec = useLedgerMoney();
   const moneyLabel = (fils: number) => moneySpec
-    ? `${moneySpec.currency} ${formatMinorUnits(Math.round(fils), moneySpec)}` : formatAED(fils);
+    ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
   const { width, fontScale } = useWindowDimensions();
   // Keep compact chart labels only when they fit. The visible detail list
   // below always names every month and both exact amounts.
@@ -265,7 +265,7 @@ export function SpendingTrends(p: Props) {
           accessibilityLabel={`${m.title}, ${moneyLabel(m.totalFils)}, ${m.count} ${w.records}`}
           onPress={() => p.onMerchant(m.title)} style={({ pressed }) => [styles.row, large && styles.rowStacked, styles.rule,
             { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
-          <MerchantAvatar title={m.title} category={m.category} size={36} />
+          <MerchantAvatar title={m.title} category={m.category} lookup={m.logoScope} size={36} />
           <View style={[styles.grow, large && styles.growStacked]}><ThemedText type="smallBold">{m.title}</ThemedText>
             <ThemedText type="meta" themeColor="textSecondary">{m.count} {w.records}</ThemedText></View>
           <Money fils={m.totalFils} type="smallBold" />

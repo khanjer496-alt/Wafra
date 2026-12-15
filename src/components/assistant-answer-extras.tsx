@@ -15,7 +15,8 @@ import { Spacing, type BandPalette } from '@/constants/theme';
 import { assistantScreenCopy } from '@/lib/assistant-screen-copy';
 
 import { structuralTitleLabel } from '@/lib/i18n';
-import { formatMinorUnits, formatMoneyText, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { formatMoneyText } from '@/lib/ui-money-text';
 import type { AssistantMonthTotal, AssistantPaymentRow } from '@/lib/wafra-assistant';
 
 function shortDate(iso: string, language: 'en' | 'ar'): string {
@@ -68,7 +69,7 @@ export function AssistantPaymentRows({ payments, money, language, palette }: {
             accessible
             accessibilityLabel={`${title}, ${detail}, ${amount}`}
             style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.rule }]}>
-            <MerchantAvatar title={payment.title} category={payment.category} size={32} />
+            <MerchantAvatar title={payment.title} category={payment.category} lookup={payment.logoScope} size={32} />
             <View style={styles.rowText}>
               <ThemedText type="small" numberOfLines={1} style={{ color: palette.text }}>{title}</ThemedText>
               <ThemedText type="meta" numberOfLines={1} style={{ color: palette.textSecondary }}>{detail}</ThemedText>

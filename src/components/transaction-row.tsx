@@ -12,6 +12,7 @@ import { clockTime, formatAmount } from '@/lib/format';
 import { ledgerCurrencyCode } from '@/lib/markets';
 import type { Account, Transaction } from '@/lib/types';
 import { t } from '@/lib/i18n';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { merchantSpendingCopy } from '@/lib/merchant-spending-copy';
 import { isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome, UNASSIGNED_TRANSACTION_ACCOUNT_ID } from '@/lib/ledger';
 import { transactionSource } from '@/lib/transaction-source';
@@ -19,8 +20,9 @@ import { transactionPresentation } from '@/lib/transaction-presentation';
 import { transactionsWords } from '@/lib/transactions-copy';
 import { isTransferCandidate, transferOwnership } from '@/lib/transfer-reconciliation';
 import { transferReviewCopy } from '@/lib/transfer-review-copy';
+import { isCheckingMarker } from '@/lib/best-effort-autopost';
 
-export interface RowAccessibilityAction { name: string; label: string }
+interface RowAccessibilityAction { name: string; label: string }
 
 interface TransactionRowProps {
   transaction: Transaction;
@@ -70,6 +72,9 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
       ? t('registeredBillPayment', language)
       : categoryLabel(meta, language));
   const tag = presentation.tag ?? (isTransfer || pending ? words.transferTag : where);
+  // Only spending at a merchant is searched; a transfer of any kind, income or
+  // a person's name uses the phone's catalogue only. One rule, shared with the entry sheet.
+  const logoLookup = internal === true ? 'on-device' : merchantLogoScope(transaction);
   const source = words.source[sourceKind];
   const meaningTestID = ownTransfer ? 'own-transfer-meaning' : pending ? 'pending-transfer-meaning' : undefined;
   const accountReview = isUnassignedIncome(transaction) || transaction.accountId === UNASSIGNED_TRANSACTION_ACCOUNT_ID
@@ -80,7 +85,8 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   const accountShort = !accountReview && account?.last4
     ? [account.bankName, `\u2066••${account.last4}\u2069`].filter(Boolean).join(' · ') : null;
   const detailLine = meaning ?? [clock, source, accountShort].filter(Boolean).join(' · ');
-  const autoAdded = transaction.bestEffort ? t('autoAddedCheck', language) : null;
+  const autoAdded = transaction.bestEffort
+    ? t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck', language) : null;
   const label = [presentation.title, autoAdded, where, presentation.note, accountLabel, clock, source,
     `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
     .filter(Boolean).join(', ');
@@ -116,7 +122,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
         android_ripple={{ color: theme.backgroundSelected }}
         style={({ pressed }) => [styles.merchantTarget, largeText && styles.merchantTargetLarge,
           pressed && { backgroundColor: theme.backgroundSelected }]}>
-        <MerchantAvatar title={transaction.title} category={transaction.category} size={36} />
+        <MerchantAvatar title={transaction.title} category={transaction.category} lookup={logoLookup} size={36} />
         <View style={styles.content}>
           <ThemedText type="smallBold">{presentation.title}</ThemedText>
           {secondary}
@@ -138,7 +144,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
     android_ripple={{ color: theme.backgroundSelected }}
     {...(onPress ? a11yActions : {})}
     style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.backgroundSelected }]}>
-    <MerchantAvatar title={transaction.title} category={transaction.category} size={36} />
+    <MerchantAvatar title={transaction.title} category={transaction.category} lookup={logoLookup} size={36} />
     <View style={[styles.headline, largeText && styles.headlineLarge]}>
       <View style={[styles.content, styles.merchant, largeText && styles.merchantLarge]}>
         <ThemedText type="smallBold">{presentation.title}</ThemedText>

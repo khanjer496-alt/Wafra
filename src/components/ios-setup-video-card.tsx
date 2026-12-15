@@ -12,6 +12,9 @@ import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { getIosSetupVideo, iosSetupVideoCopy, isIosSetupVideoSupported, type IosSetupVideoKind } from '@/lib/ios-setup-video';
 import type { IosSetupVideoPlayerProps } from '@/components/ios-setup-video-player';
+import type { IosFloatingGuideHandle, IosFloatingGuidePlayerProps } from '@/components/ios-floating-guide-player';
+
+export type { IosFloatingGuideHandle } from '@/components/ios-floating-guide-player';
 
 let closeCurrentGuide: (() => void) | null = null;
 
@@ -120,7 +123,57 @@ export function IosSetupVideoCard({ kind, language: explicitLanguage, compact = 
   </>;
 }
 
+/**
+ * The guide for the Message automation steps. Where this iPhone can float a
+ * video (the recording's iOS version, in a binary that declares Picture in
+ * Picture and has the video module) it is a small inline video plus a line
+ * saying it will float over Shortcuts;
+ * the setup screen starts it through `handle` just before opening Shortcuts.
+ * Everywhere else it is the ordinary watch card. Presentation only.
+ */
+export function IosCaptureGuide({ language, disabled = false, floats = true, handle, caption, accessibilityLabel }: {
+  /** Named for readers and tests; this guide is always the capture recording. */
+  kind: 'capture';
+  language: string;
+  disabled?: boolean;
+  /** False once iOS declined to float the video here: the watch card is shown instead. */
+  floats?: boolean;
+  handle: { current: IosFloatingGuideHandle | null };
+  caption: string;
+  accessibilityLabel: string;
+}) {
+  const supported = Platform.OS === 'ios' && isIosSetupVideoSupported(Platform.Version, 'capture');
+  const video = supported ? getIosSetupVideo('capture', language) : null;
+  const recorded = video?.recording ?? null;
+  // Old installed binaries can receive JS that names expo-video. Never
+  // evaluate its native binding until the optional module is present. And
+  // never promise a floating video in a binary that does not declare Picture
+  // in Picture: that flag is read natively from the binary's own Info.plist.
+  const [Floating] = useState<ComponentType<IosFloatingGuidePlayerProps> | null>(() => {
+    if (!recorded) return null;
+    try {
+      const capture = requireOptionalNativeModule<{ floatingGuideSupported?: boolean }>('WafraLiveCapture');
+      if (capture?.floatingGuideSupported === true && requireOptionalNativeModule('ExpoVideo')) {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        return require('@/components/ios-floating-guide-player').IosFloatingGuidePlayer as ComponentType<IosFloatingGuidePlayerProps>;
+      }
+    } catch { /* The watch card below still offers the written steps. */ }
+    return null;
+  });
+  const fallback = <IosSetupVideoCard kind="capture" language={language} compact disabled={disabled} />;
+  if (!video || !recorded || !Floating || !floats) return fallback;
+  return (
+    <PlayerBoundary fallback={fallback}>
+      <View testID="ios-floating-guide" style={styles.floating}>
+        <Floating video={video} handle={handle} accessibilityLabel={accessibilityLabel} />
+        <ThemedText type="small" themeColor="textSecondary" style={styles.flexText}>{caption}</ThemedText>
+      </View>
+    </PlayerBoundary>
+  );
+}
+
 const styles = StyleSheet.create({
+  floating: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, overflow: 'hidden', gap: 12, padding: 14 },
   compact: { flexDirection: 'row', alignItems: 'center' },
   poster: { width: '100%', height: 160 }, smallPoster: { width: 48, height: 64, borderRadius: 6 },

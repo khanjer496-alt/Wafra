@@ -19,8 +19,9 @@ const DAY_NAMED = new RegExp(`^(\\d{1,2})[-\\s]*(${MONTH_WORD})(?:[-\\s]*(\\d{2,
 const MONTH_NAMED = new RegExp(`^(${MONTH_WORD})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{2,4}))?$`, 'iu');
 const DATE_TOKENS = new RegExp(
   `(?:(?<![\\p{L}\\p{N}/.-])|(?<=于))(?:\\d{1,4}(?:[/.-]\\d{1,4}){1,7}` +
-  `|\\d{1,2}[-\\s]*(?:${MONTH_WORD})(?:[-\\s]*\\d{2,4})?` +
-  `|(?:${MONTH_WORD})\\.?\\s+\\d{1,2}(?:,?\\s+\\d{2,4})?)(?:(?![\\p{L}\\p{N}]|[/.-]\\d)|(?=在|存入))`, 'giu');
+  // A clock after a day and month ("10 OCT 14:22") is not a two-digit year.
+  `|\\d{1,2}[-\\s]*(?:${MONTH_WORD})(?:[-\\s]*\\d{2,4}(?![:\\d]))?` +
+  `|(?:${MONTH_WORD})\\.?\\s+\\d{1,2}(?:,?\\s+\\d{2,4}(?![:\\d]))?)(?:(?![\\p{L}\\p{N}]|[/.-]\\d)|(?=在|存入))`, 'giu');
 
 const calendarDate = (year: number, month: number, day: number): string | null => {
   if (!Number.isInteger(year) || year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1) return null;
@@ -28,28 +29,73 @@ const calendarDate = (year: number, month: number, day: number): string | null =
   return day <= days ? `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null;
 };
 
-const valuesFor = (token: string, order: UniversalParseContext['dateOrder']): Pick<DateObservation, 'values' | 'issues'> => {
+/**
+ * A short year ("10/10/26", "09Oct26") or none ("le 09/10", "10 OCT") read
+ * against the day the message arrived. Only a day within the year before it,
+ * or up to six months after it, is kept: "31/12" received on 2 January is the
+ * previous 31 December, "30/10" received on 12 October stays a future 30
+ * October (which the posting policy refuses), and a far-off year
+ * ("10/10/14") is never invented.
+ */
+const completeYear = (
+  referenceDay: string | undefined,
+  yearText: string | undefined,
+  build: (year: number) => (string | null)[],
+): (string | null)[] | null => {
+  const reference = referenceDay?.match(/^(\d{4})-\d{2}-\d{2}$/u);
+  if (!reference || (yearText !== undefined && yearText.length !== 2)) return null;
+  const referenceYear = Number(reference[1]);
+  const day = (value: string) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
+  const offset = (value: string) => (day(value) - day(referenceDay!)) / 86_400_000;
+  // A date up to six months ahead is a stated future date (the posting policy
+  // refuses it); one further ahead without a year is last year's.
+  const plausible = (value: string | null): value is string => value !== null && offset(value) > -366 && offset(value) <= 183;
+  if (yearText !== undefined) {
+    const kept = build(2000 + Number(yearText)).filter(plausible);
+    return kept.length ? kept : null;
+  }
+  const kept = build(referenceYear).map((value) => value !== null && offset(value) > 183
+    ? build(referenceYear - 1).find((earlier) => earlier?.slice(5) === value.slice(5)) ?? null : value).filter(plausible);
+  return kept.length ? kept : null;
+};
+
+const valuesFor = (
+  token: string,
+  order: UniversalParseContext['dateOrder'],
+  referenceDay?: string,
+): Pick<DateObservation, 'values' | 'issues'> => {
   let values: (string | null)[] = [];
   const iso = token.match(/^(\d{4})([/.-])(\d{1,2})\2(\d{1,2})$/u);
   if (iso) values = [calendarDate(Number(iso[1]), Number(iso[3]), Number(iso[4]))];
   else {
     const numeric = token.match(/^(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{2,4}))?$/u);
     if (numeric) {
-      if (numeric[4]?.length !== 4) return { values: [], issues: ['missing-four-digit-year'] };
-      const a = Number(numeric[1]), b = Number(numeric[3]), year = Number(numeric[4]);
-      if (order === 'YMD') return { values: [], issues: ['date-order-conflict'] };
-      values = order === 'DMY' ? [calendarDate(year, b, a)]
+      const a = Number(numeric[1]), b = Number(numeric[3]);
+      const ordered = (year: number) => order === 'DMY' ? [calendarDate(year, b, a)]
         : order === 'MDY' ? [calendarDate(year, a, b)]
           : [calendarDate(year, b, a), calendarDate(year, a, b)];
+      if (numeric[4]?.length !== 4) {
+        // A bare "12.50" or "3/4" is not a date without a known order.
+        const completed = order && order !== 'YMD' ? completeYear(referenceDay, numeric[4], ordered) : null;
+        if (!completed) return { values: [], issues: ['missing-four-digit-year'] };
+        values = completed;
+      } else {
+        if (order === 'YMD') return { values: [], issues: ['date-order-conflict'] };
+        values = ordered(Number(numeric[4]));
+      }
     } else {
       if (/^[\d/.-]+$/u.test(token)) return { values: [], issues: ['invalid-date'] };
       const dayFirst = token.match(DAY_NAMED);
       const monthFirst = token.match(MONTH_NAMED);
       const yearText = dayFirst?.[3] ?? monthFirst?.[3];
-      if (yearText?.length !== 4) return { values: [], issues: ['missing-four-digit-year'] };
       const monthWord = dayFirst?.[2] ?? monthFirst?.[1] ?? '';
       const day = Number(dayFirst?.[1] ?? monthFirst?.[2]);
-      values = [calendarDate(Number(yearText), MONTHS[monthWord.toLocaleLowerCase()], day)];
+      const named = (year: number) => [calendarDate(year, MONTHS[monthWord.toLocaleLowerCase()], day)];
+      if (yearText?.length !== 4) {
+        const completed = completeYear(referenceDay, yearText, named);
+        if (!completed) return { values: [], issues: ['missing-four-digit-year'] };
+        values = completed;
+      } else values = named(Number(yearText));
     }
   }
   const valid = [...new Set(values.filter((value): value is string => value !== null))];
@@ -116,7 +162,10 @@ export function extractUniversalDates(
     const span = { start: match.index!, end: match.index! + match[0].length };
     if (moneySpans.some((money) => span.start < money.end && span.end > money.start)) continue;
     const role = dateRole(normalizedText, span.start, span.end);
-    if (role) observations[role].push({ span, ...valuesFor(match[0], context.dateOrder) });
+    // Only a transaction date is completed from the message's own day; a due
+    // or statement date can lie ahead of it and stays as printed.
+    const referenceDay = role === 'transactionDate' ? context.referenceDay : undefined;
+    if (role) observations[role].push({ span, ...valuesFor(match[0], context.dateOrder, referenceDay) });
   }
   return {
     transactionDate: fieldFrom(observations.transactionDate),

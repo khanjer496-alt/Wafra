@@ -13,6 +13,17 @@ interface DetailsSheetProps {
   onClose(): void;
   section: 'future' | 'history';
   source?: 'message' | 'notification' | 'apple-pay';
+  /**
+   * iOS 27: the Shortcut carries its automation, so the trigger settings are
+   * not the owner's to type. This already-localized line replaces them.
+   */
+  oneSwitchHelp?: string;
+  /**
+   * Already-localized advice for "Reinstall Shortcut". It matches the add
+   * card (keep the installed copy with Cancel); the older catalog line said
+   * to choose Replace, which leaves two copies with one name.
+   */
+  reinstallHelp?: string;
   fromOnboarding?: boolean;
   actions?: { label: string; onPress(): void }[];
   privacyExpanded: boolean;
@@ -20,13 +31,15 @@ interface DetailsSheetProps {
 }
 
 export const DetailsSheet = ({
-  visible, onClose, section, source = 'message', language = 'en', fromOnboarding, actions = [], privacyExpanded, onTogglePrivacy,
+  visible, onClose, section, source = 'message', oneSwitchHelp, reinstallHelp, language = 'en', fromOnboarding, actions = [], privacyExpanded, onTogglePrivacy,
 }: DetailsSheetProps) => {
+  const lineText = (key: StringKey) => key === 'iosMessageHelpReinstall' && reinstallHelp ? reinstallHelp : t(key);
   const walletHelp = t('iosApplePayWalletHelp', language === 'ar' ? 'ar' : 'en');
   const canReinstall = actions.some(action => action.label === t('iosMessageAddAgain'));
   const lines: StringKey[] = section === 'future'
     ? source === 'apple-pay' ? [] : source === 'notification' ? ['iosNotificationSetupSummary', 'iosNotificationHelpInput', 'iosNotificationHelpStatus']
-    : ['iosMessageHelpLocal', ...(canReinstall ? ['iosMessageHelpReinstall' as const] : []), 'iosMessageGuideSender', 'iosMessageGuideNoFilter',
+    : ['iosMessageHelpLocal', ...(oneSwitchHelp ? []
+      : [...(canReinstall ? ['iosMessageHelpReinstall' as const] : []), 'iosMessageGuideSender' as const, 'iosMessageGuideNoFilter' as const]),
       'iosMessagePermissionBody', 'iosMessagePermissionLocked',
       'iosMessageHelpProof', 'iosMessageSenderUnavailable']
     : ['iosMessageHelpReadable', 'iosMessageHelpCoverage', 'historyReadyCompact',
@@ -42,10 +55,16 @@ export const DetailsSheet = ({
         ))}
         <View style={styles.section}>
           {section === 'future' && source === 'apple-pay' && <ThemedText type="small" themeColor="textSecondary">{walletHelp}</ThemedText>}
+          {section === 'future' && source === 'message' && oneSwitchHelp ? (
+            <View style={styles.line}>
+              <ThemedText type="small" themeColor="textSecondary" accessible={false}>·</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.lineText}>{oneSwitchHelp}</ThemedText>
+            </View>
+          ) : null}
           {lines.map((key) => (
             <View key={key} style={styles.line}>
               <ThemedText type="small" themeColor="textSecondary" accessible={false}>·</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.lineText}>{t(key)}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.lineText}>{lineText(key)}</ThemedText>
             </View>
           ))}
         </View>

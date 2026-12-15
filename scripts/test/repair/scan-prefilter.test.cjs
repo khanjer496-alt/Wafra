@@ -3,12 +3,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const load = require('./load-typescript.cjs');
+const loadPure = require('../../universal-test/load-ts.cjs').createLoader();
 const root = path.resolve(__dirname, '../../..');
 
 function harness({ pinnedCurrency = 'AED', activeMarket = 'AE' } = {}) {
   let interpreterCalls = 0;
   let universalCalls = 0;
   const module = load(path.join(root, 'src/lib/launch-alert-parser.ts'), {
+    '@/lib/alert-semantics': loadPure('@/lib/alert-semantics'),
+    '@/lib/principal-posting-guards': loadPure('@/lib/principal-posting-guards'),
+    '@/lib/universal-money': loadPure('@/lib/universal-money'),
     '@/lib/alert-market-detection': { inspectUniversalAlert: () => null },
     '@/lib/alert-institution-grammars': {
       hasUniversalInstitutionSender: sender => sender === 'CHASE',
@@ -27,7 +31,7 @@ function harness({ pinnedCurrency = 'AED', activeMarket = 'AE' } = {}) {
       pinnedLedgerCurrencyCode: () => 'AED',
       ledgerCurrencyExponent: () => 2,
     },
-    '@/lib/sms-parser': { parseSmsBatch: () => [] },
+    '@/lib/sms-parser': { ...loadPure('@/lib/sms-parser'), parseSmsBatch: () => [], moneyNoticeKind: () => null },
     '@/lib/currency-metadata': {
       CURRENCY_SYMBOL_CANDIDATES: { '$': ['USD'] },
       currencyMinorUnits: code => code === 'AED' || code === 'USD' ? 2 : null,
@@ -35,7 +39,7 @@ function harness({ pinnedCurrency = 'AED', activeMarket = 'AE' } = {}) {
     '@/lib/universal-categorization': {
       suggestUniversalCategory: () => ({ merchant: '', category: 'other', source: 'unresolved', reason: 'fixture', needsReview: true }),
     },
-    '@/lib/universal-parser': { inspectUniversalBankEvent: () => {
+    '@/lib/universal-parser': { ...loadPure('@/lib/universal-parser'), inspectUniversalBankEvent: () => {
       universalCalls += 1;
       return { decision: 'ignored' };
     } },

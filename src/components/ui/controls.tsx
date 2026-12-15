@@ -114,10 +114,13 @@ export function Toggle({
   value,
   onChange,
   label,
+  disabled = false,
 }: {
   value: boolean;
   onChange: (next: boolean) => void;
   label?: string;
+  /** Shown but not changeable (another setting decides it). */
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
@@ -140,7 +143,9 @@ export function Toggle({
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      accessibilityState={disabled ? { checked: value, disabled: true } : { checked: value }}
+      aria-checked={value}
+      {...(disabled ? { disabled: true, 'aria-disabled': true } : {})}
       hitSlop={10}
       onPress={() => {
         tapped();
@@ -152,6 +157,7 @@ export function Toggle({
           backgroundColor: value ? theme.primary : theme.track,
           borderColor: value ? theme.primary : theme.controlBorder,
         },
+        ...(disabled ? [{ opacity: 0.5 }] : []),
       ]}>
       <Animated.View style={[styles.thumb, { backgroundColor: value ? '#FFFFFF' : theme.backgroundElement }, thumb]} />
     </Pressable>

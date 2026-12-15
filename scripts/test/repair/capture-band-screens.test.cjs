@@ -25,9 +25,10 @@ const summary = load(path.join(root, 'src/lib/capture-health-summary.ts'), {
   '@/lib/format': build('format'), '@/lib/ios-capture-health': health,
 });
 
-function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupported = false,
-  status = null, largeText = false, state = {} } = {}) {
+function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupported = false, language = 'en',
+  status = null, largeText = false, state = {}, permissions = {} } = {}) {
   const slots = []; let cursor = 0; const routes = []; const effects = [];
+  let focus, blur, onAppState;
   const slot = (create) => slots[cursor++] ?? (slots[cursor - 1] = create());
   const react = {
     useRef: (value) => slot(() => ({ current: value })),
@@ -39,12 +40,13 @@ function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupp
   const jsx = (type, props = {}) => typeof type === 'function' ? type(props) : { type, props };
   const boundary = (name) => (props) => ({ type: name, props });
   const band = (id) => themes.BandPalettes.light[id];
-  const ledger = { reviewTray: { pending: [] }, transactions: [], accounts: [], monthStartDay: 1, ...state };
+  const ledger = { reviewTray: { pending: [] }, transactions: [], accounts: [], monthStartDay: 1, pro: true, ...state };
   const Screen = load(path.join(root, 'src/app/capture-health.tsx'), {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: platform, Version: version },
+    'react-native': { AppState: { addEventListener: (_, fn) => { onAppState = fn; return { remove() { onAppState = null; } }; } }, Platform: { OS: platform, Version: version },
       StyleSheet: { create: (s) => s, hairlineWidth: 1 }, View: 'View' },
-    'expo-router': { useRouter: () => ({ push: (r) => routes.push(r), back() {}, canGoBack: () => true, replace() {} }) },
+    'expo-router': { useFocusEffect: fn => { focus = fn; },
+      useRouter: () => ({ push: (r) => routes.push(r), back() {}, canGoBack: () => true, replace() {} }) },
     '@/components/capture/band-count': { BandCount: boundary('BandCount') },
     '@/components/capture/sheet-link-row': { SheetLinkRow: boundary('SheetLinkRow'), SheetSectionTitle: boundary('SheetSectionTitle') },
     '@/components/themed-text': { ThemedText: boundary('Text') },
@@ -54,28 +56,40 @@ function captureHealth({ platform = 'ios', version = '26.6', applePayCaptureSupp
     '@/components/ui/band/stat-tile': { StatTile: boundary('StatTile'), statTileColors: () => ({ fg: 'fg', bg: 'bg', fgSecondary: 'fg2' }) },
     '@/components/ui/bank-avatar': { BankAvatar: boundary('BankAvatar') },
     '@/hooks/use-band': { useBand: band },
-    '@/hooks/use-language': { useLanguage: () => 'en' },
+    '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => largeText },
+    '@/lib/android-capture-sources': load(path.join(root, 'src/lib/android-capture-sources.ts')),
+    '@/lib/auto-import': {
+      hasSmsPermission: async () => !!permissions.inbox,
+      hasSmsDeliveryPermission: async () => !!permissions.delivery,
+      hasBankNotificationAccess: () => !!permissions.notifications,
+      hasBankNotificationSystemAccess: () => !!permissions.system,
+    },
+    '@/lib/purchases': { isProActive: s => s.pro },
     '@/lib/capture': { getIosCaptureNativeModule: () => status ? { getCaptureStatus: async () => status, applePayCaptureSupported } : null,
       subscribeIosCaptureStatusRefresh: () => () => {} },
     '@/lib/capture-band': captureBand,
     '@/lib/capture-band-copy': copy,
     '@/lib/capture-health-summary': summary,
     '@/lib/details-copy': details,
+    '@/lib/format': build('format'),
     '@/lib/ios-capture-health': health,
     '@/lib/store': { useStore: () => ({ state: ledger }) },
   }).default;
   let tree;
   const render = () => { cursor = 0; tree = Screen(); };
   render();
+  blur = focus();
   return { routes, band, get tree() { return tree; },
+    refocus() { blur(); blur = focus(); },
+    resume() { onAppState('active'); },
     async settle() { effects.splice(0).forEach((fn) => fn()); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); render(); } };
 }
 
 const receipt = (over = {}) => ({ enabled: true, entitled: true, pending: 2, dropped: 0, corrupt: false,
   setupProofVersion: 1, firstCapturedAt: 1, lastReceivedAt: null, lastHandledAt: null, ...over });
 
-test('Capture status: green band, status and the handled time as the figure, real counters in band tiles', async () => {
+test('Capture status: show the pending queue separately from processing and actual ledger counts', async () => {
   const handledAt = Date.now() - 60_000;
   const tx = (over) => ({ id: Math.random().toString(36), type: 'expense', amountFils: 100, category: 'other', accountId: 'a',
     title: 'Shop', date: new Date().toISOString().slice(0, 10), source: 'sms', ...over });
@@ -91,7 +105,7 @@ test('Capture status: green band, status and the handled time as the figure, rea
   assert.equal(scaffold.props.nav.title, 'Automatic capture');
   const band = scaffold.props.bandContent;
   const status = byId(band, 'capture-health-status');
-  assert.match(status.props.accessibilityLabel, /^Working\. Last message handled, (Today|Yesterday) \d\d:\d\d$/);
+  assert.match(status.props.accessibilityLabel, /^Waiting to process\. Last item processed, (Today|Yesterday) \d\d:\d\d/);
   const figure = walk(byId(band, 'capture-health-last-handled')).find((node) => node.type === 'BandCount');
   assert.equal(figure.props.size, 'hero');
   assert.match(figure.props.value, /^\d\d:\d\d$/);
@@ -110,6 +124,76 @@ test('Capture status: green band, status and the handled time as the figure, rea
   byId(sheet, 'capture-health-apple-pay').props.onPress();
   byId(sheet, 'capture-health-statements').props.onPress();
   assert.deepEqual(h.routes.slice(1), ['/ios-apple-pay-setup', '/statement-import']);
+});
+
+test('Capture status: ordinary processing alone never certifies financial capture, in either language', async () => {
+  for (const language of ['en', 'ar']) {
+    const lastReceivedAt = Date.now() - 3600_000;
+    const h = captureHealth({ language, status: receipt({ pending: 0, firstCapturedAt: null, lastReceivedAt,
+      lastHandledAt: Date.now() - 60_000 }), state: { reviewTray: { pending: [{ expiresAt: 1 }] } } });
+    await h.settle();
+    const label = (id) => byId(h.tree, 'capture-health-' + id)?.props.accessibilityLabel;
+    assert.doesNotMatch(label('status'), /Working|يعمل/);
+    assert.match(label('status'), language === 'ar' ? /الرسائل العادية والمكررة/ : /ordinary messages and duplicates/);
+    assert.ok(label('delivery').endsWith(health.formatCaptureReceipt(lastReceivedAt, language)));
+    assert.match(label('latest'), language === 'ar' ? /لم تُسجّل/ : /No entries from alerts yet/);
+    assert.equal(byId(h.tree, 'capture-health-first'), undefined);
+    assert.equal(byId(h.tree, 'capture-health-open-review'), undefined);
+    byId(h.tree, 'capture-health-setup').props.onPress();
+    assert.deepEqual(h.routes, ['/ios-setup']);
+  }
+});
+
+test('Capture status: a queue delivery alone shows its own receipt, with no implied processing or entry', async () => {
+  const h = captureHealth({ largeText: true, status: receipt({ lastReceivedAt: Date.now(), firstCapturedAt: null }) });
+  await h.settle();
+  assert.match(byId(h.tree, 'capture-health-status').props.accessibilityLabel, /^Waiting to process$/);
+  const delivery = byId(h.tree, 'capture-health-delivery');
+  assert.match(delivery.props.accessibilityLabel, /^Last delivery to Wafra,/);
+  assert.ok(delivery.props.style.some((s) => s && s.flexDirection === 'column'));
+  assert.equal(byId(h.tree, 'capture-health-last-handled'), undefined);
+  assert.equal(byId(h.tree, 'capture-health-first'), undefined);
+  assert.match(byId(h.tree, 'capture-health-latest').props.accessibilityLabel, /No entries from alerts yet/);
+});
+
+test('Capture status: ledger dates, first qualifying receipt and pending Review decisions stay separate', async () => {
+  const firstCapturedAt = Date.parse('2025-01-05T10:00:00Z');
+  const transactions = [
+    { source: 'sms', date: '2025-03-04', title: 'Private merchant', amountFils: 555555 },
+    { source: 'sms', date: '2025-01-01' },
+    { source: 'manual', date: '2026-01-02' },
+    { source: 'sms', captureSource: 'pdf', date: '2026-01-03' },
+    { source: 'sms', captureSource: 'csv', date: '2026-01-04' },
+    { source: 'sms', statementImportId: 'abc', date: '2026-01-05' },
+  ];
+  const activity = summary.captureLedgerActivity(transactions, '2025-03');
+  assert.equal(activity.latestEntryDate, '2025-03-04');
+  assert.equal(activity.thisMonth, 1);
+  const h = captureHealth({ status: receipt({ firstCapturedAt, pending: 0 }), state: { transactions,
+    reviewTray: { pending: [{ expiresAt: Date.now() + 1e6, possible: { text: 'Private text' } }] } } });
+  await h.settle();
+  assert.ok(byId(h.tree, 'capture-health-first').props.accessibilityLabel.endsWith(health.formatCaptureReceipt(firstCapturedAt, 'en')));
+  assert.match(byId(h.tree, 'capture-health-latest').props.accessibilityLabel, /2025/);
+  assert.match(byId(h.tree, 'capture-health-delivery').props.accessibilityLabel, /No receipt recorded/);
+  assert.doesNotMatch(JSON.stringify(h.tree), /Private merchant|555555|Private text/);
+  byId(h.tree, 'capture-health-open-review').props.onPress();
+  assert.deepEqual(h.routes, ['/review-alerts']);
+});
+
+test('Capture status: recovery, opt-in and access actions respect native state even with recent processing', async () => {
+  for (const [over, link, path, label] of [
+    [{ corrupt: true, dropped: 3 }, 'settings', '/settings', /attention/],
+    [{ enabled: false }, 'settings', '/settings', /off/],
+    [{ entitled: false }, 'access', '/pro', /paused/],
+  ]) {
+    const h = captureHealth({ status: receipt({ ...over, lastHandledAt: Date.now() - 60_000 }) });
+    await h.settle();
+    assert.match(byId(h.tree, 'capture-health-status').props.accessibilityLabel, label);
+    assert.ok(byId(h.tree, 'capture-health-last-handled'));
+    if (over.dropped) assert.match(byId(h.tree, 'capture-health-dropped').props.accessibilityLabel, /3$/);
+    byId(h.tree, 'capture-health-' + link).props.onPress();
+    assert.deepEqual(h.routes, [path]);
+  }
 });
 
 test('Capture status: Apple Pay requires iOS 17 Wallet automations and native support; statements remain usable', async () => {
@@ -132,7 +216,7 @@ test('Capture status: Apple Pay requires iOS 17 Wallet automations and native su
 });
 
 test('Capture status: no receipt means no figure, and Working is never claimed', async () => {
-  for (const status of [null, receipt(), receipt({ lastHandledAt: Date.now() - 80 * 3600_000 }), receipt({ enabled: false })]) {
+  for (const status of [null, receipt(), receipt({ pending: 0, lastHandledAt: Date.now() - 80 * 3600_000 }), receipt({ enabled: false })]) {
     const h = captureHealth({ status });
     await h.settle();
     const band = h.tree.props.bandContent;
@@ -140,8 +224,7 @@ test('Capture status: no receipt means no figure, and Working is never claimed',
     const handled = byId(band, 'capture-health-last-handled');
     if (status?.lastHandledAt) {
       assert.ok(handled, 'a quiet queue still shows when it last ran');
-      assert.match(byId(band, 'capture-health-status').props.accessibilityLabel, /^No recent activity\. .*Nothing has been handled for a while/,
-        'the quiet explanation is spoken too');
+      assert.match(byId(band, 'capture-health-status').props.accessibilityLabel, /^No recent processing\. Last item processed,/);
     }
     else assert.equal(handled, undefined);
     if (!status) assert.equal(walk(byId(band, 'capture-health-queue')).find((n) => n.type === 'BandCount').props.value, '—');
@@ -155,8 +238,57 @@ test('Capture status: Android shows no iPhone-only links and stacks tiles at lar
   assert.equal(byId(sheet, 'capture-health-apple-pay'), undefined);
   assert.equal(byId(sheet, 'capture-health-setup'), undefined);
   assert.ok(byId(sheet, 'capture-health-statements'));
+  assert.equal(byId(h.tree, 'capture-health-queue'), undefined);
+  assert.doesNotMatch(byId(h.tree, 'capture-health-status').props.accessibilityLabel, /iPhone/i);
+  assert.ok(byId(h.tree, 'capture-health-review'));
+  assert.ok(byId(h.tree, 'capture-health-added'));
+  byId(sheet, 'capture-health-settings').props.onPress();
+  assert.deepEqual(h.routes, ['/settings?section=imports']);
   const tiles = byId(h.tree.props.bandContent, 'capture-health-counters');
   assert.ok([tiles.props.style].flat().some((s) => s && s.flexDirection === 'column'));
+});
+
+test('Android capture reflects source choices, SMS delivery and notification permission independently', async () => {
+  const permissions = { inbox: true, delivery: false, notifications: true, system: false };
+  const h = captureHealth({ platform: 'android', permissions });
+  const label = key => byId(h.tree, 'capture-health-' + key).props.accessibilityLabel;
+  await h.settle();
+  assert.match(label('sms'), /Inbox only/);
+  assert.match(label('notifications'), /Off/);
+  permissions.system = permissions.delivery = true;
+  await byId(h.tree, 'capture-health-refresh').props.onPress();
+  await h.settle();
+  assert.match(label('sms'), /Inbox and new messages/);
+  assert.match(label('notifications'), /On/);
+  permissions.system = permissions.inbox = false;
+  h.refocus();
+  await h.settle();
+  assert.match(label('sms'), /Off/);
+  assert.match(label('notifications'), /Off/);
+  assert.doesNotMatch(label('status'), /enabled/);
+  permissions.system = permissions.inbox = true;
+  h.resume();
+  await h.settle();
+  assert.match(label('notifications'), /On/);
+  const pushOnly = captureHealth({ platform: 'android', permissions,
+    state: { androidCaptureSources: { sms: false, notifications: true } } });
+  await pushOnly.settle();
+  assert.match(byId(pushOnly.tree, 'capture-health-sms').props.accessibilityLabel, /Off/);
+  assert.match(byId(pushOnly.tree, 'capture-health-notifications').props.accessibilityLabel, /On/);
+});
+
+test('Android capture honors opt-out and expired access, including in Arabic', async () => {
+  for (const [state, language, expected] of [[{ captureOptOut: true }, 'en', /off/i],
+    [{ pro: false }, 'en', /paused/i], [{ captureOptOut: true }, 'ar', /متوقف/]]) {
+    const h = captureHealth({ platform: 'android', language, state,
+      permissions: { inbox: true, delivery: true, notifications: true, system: true } });
+    await h.settle();
+    const header = byId(h.tree, 'capture-health-status').props.accessibilityLabel;
+    assert.match(header, expected);
+    assert.doesNotMatch(header, /iPhone|آيفون|ايفون|Shortcuts/i);
+    assert.equal(byId(h.tree, 'capture-health-queue'), undefined);
+    assert.equal(byId(h.tree, 'capture-health-setup'), undefined);
+  }
 });
 
 /* ── Statement import ─────────────────────────────────────────────────── */
@@ -193,7 +325,7 @@ test('Statement import: sand band with the title, the true privacy line above th
   assert.match(text(band), /Add bank statements/);
   const [privacy, choose] = idOrder(band, ['statement-privacy', 'statement-choose']);
   assert.ok(privacy >= 0 && choose > privacy, 'the upload disclosure is read before the control');
-  assert.match(text(byId(band, 'statement-privacy')), /Wafra’s import service\. The file is read, then deleted\./);
+  assert.match(text(byId(band, 'statement-privacy')), /Statements are sent to Wafra’s import service, read, then deleted\./);
   assert.doesNotMatch(text(tree), /read on this phone/i);
   const control = byId(band, 'statement-choose');
   assert.equal(control.props.accessibilityRole, 'button');
@@ -271,6 +403,7 @@ function importBand(name, input) {
     band: flow, bandTile: { fg: flow.onBand }, mintTile: { fg: flow.onAccent }, scanCopy,
     t: (key) => key, tf: (key, values) => `${key}:${JSON.stringify(values)}`,
     formatCount: (value) => value.toLocaleString('en-US'), reducedMotion: false, largeText: false,
+    Platform: { OS: 'android' },
     history: undefined, showManual: false, runScan() {}, setShowManual() {}, isSmsScanningAvailable: () => true,
     ...input,
   });
@@ -313,7 +446,9 @@ test('Past bank texts: the band leads with the true line and the read; paste-onl
   assert.match(text(android), /scanBankAlertsPrivacy/);
   assert.ok(byId(android, 'import-find-alerts'));
   assert.ok(byId(android, 'import-paste-toggle'));
-  const iphone = importBand('introBand', { isSmsScanningAvailable: () => false });
-  assert.match(text(iphone), /pasteHint[\s\S]*featPasteFreeText/);
+  const iphone = importBand('introBand', { Platform: { OS: 'ios' }, isSmsScanningAvailable: () => false });
+  assert.match(text(iphone), /pasteHintIos[\s\S]*featPasteFreeText/);
   assert.equal(byId(iphone, 'import-find-alerts'), undefined);
+  const web = importBand('introBand', { Platform: { OS: 'web' }, isSmsScanningAvailable: () => false });
+  assert.match(text(web), /pasteHintWeb[\s\S]*featPasteFreeText/);
 });

@@ -86,10 +86,19 @@ test('every iOS profile installs the bundled History Shortcut and retains the na
     EXPO_PUBLIC_WAFRA_HISTORY_SHORTCUT_URL: 'https://github.com/khanjer496-alt/Wafra/releases/download/ios-history-v6-20260919/Wafra-History-v6.signed.shortcut',
   } } });
   assert.equal(retired.PAGED_HISTORY_INSTALL_URL, null);
-  const base = { name: 'Wafra', plugins: ['original'] };
+  const base = { name: 'Wafra', ios: { buildNumber: '1' }, plugins: ['original'] };
   const factory = require(path.join(root, 'app.config.js'));
-  assert.deepEqual(factory({ config: base }).plugins,
+  const plugins = factory({ config: base }).plugins;
+  assert.deepEqual(plugins.slice(0, 3),
     ['original', './modules/wafra-message-history/plugin/paged', './modules/wafra-high-refresh/plugin']);
+  // The scene and Pods plugins must run before the final release cleanup.
+  // Keep this ordered list independent of the build profile for expo-updates.
+  assert.deepEqual(plugins.slice(3), [
+    'expo-dev-client',
+    './modules/wafra-ios-scene/plugin',
+    './modules/wafra-ios-pods/plugin',
+    './modules/wafra-release-metadata/plugin',
+  ]);
 });
 test('normal setup routes to bounded history without retiring the published original', () => {
   const screen = fs.readFileSync(path.join(root, 'src/app/ios-setup.tsx'), 'utf8');

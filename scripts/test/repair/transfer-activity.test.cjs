@@ -26,7 +26,7 @@ const ids = value => Array.from(value).sort();
 
 test('primary tabs use stored receipts without forcing canonical reconciliation on first render', () => {
   for (const receipt of [
-    { transferInternalIds: [], transferNormalizationVersion: 2, historyImport: null },
+    { transferInternalIds: [], transferNormalizationVersion: core.TRANSFER_NORMALIZATION_VERSION, historyImport: null },
     { transferInternalIds: [], transferNormalizationVersion: undefined, historyImport: { status: 'running', scanned: 10, found: 2 } },
   ]) {
     const h = createHarness({ state: receipt });

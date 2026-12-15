@@ -53,7 +53,7 @@ const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, onO
     <ThemedText type="smallBold" tabular style={[styles.rank, { color: palette.textSecondary }]} testID="merchant-rank">
       {String(item.rank)}
     </ThemedText>
-    <MerchantAvatar title={item.title} category={item.category} size={40} />
+    <MerchantAvatar title={item.title} category={item.category} lookup={item.logoScope} size={40} />
     <View style={[styles.words, largeText && styles.wordsStacked]}>
       <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 2} style={{ color: palette.text }}>{item.title}</ThemedText>
       <ThemedText type="meta" style={{ color: palette.textSecondary }}>{meta}</ThemedText></View>

@@ -102,8 +102,8 @@ answer `404` when the secret is unset or the token is wrong.
 
 ## Required Worker secrets (names only)
 
-- `FORMATS_SALT` keys the vault pseudonym HMAC. Production must set it; without
-  it a fixed fallback constant is used.
+- `FORMATS_SALT` keys the vault pseudonym HMAC. Without a configured secret,
+  the relay returns 503 for authenticated submissions before reading the body.
 - `FORMATS_ADMIN_TOKEN` authorises the admin routes.
 
 Set them with `wrangler secret put`; see `server/DEPLOY.md`. Never commit values.

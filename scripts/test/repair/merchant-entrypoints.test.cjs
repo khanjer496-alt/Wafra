@@ -109,6 +109,12 @@ test('an unresolved transfer is visibly excluded while it waits for review', () 
   assert.match(String(meaning.props.children), /Needs an answer · not counted yet/);
   assert.match(tree.props.accessibilityLabel, /Needs an answer · not counted yet/);
 });
+test('a lapsed transfer still reads as not counted: lapsing only stops the question', () => {
+  const h = rowFixture();
+  const tree = h.render({ title: 'Bank transfer', source: 'sms', transferAnswerLapsed: true,
+    transferEvidence: { version: 1, currency: 'AED', attribution: 'fallback' } });
+  assert.match(String(byId(tree, 'pending-transfer-meaning').props.children), /not counted yet/);
+});
 test('merchant previews can disable their own merchant link without losing transaction details', () => {
   const h = rowFixture(); const tree = h.render({}, { merchantLinks: false });
   assert.equal(byId(tree, 'transaction-merchant-link'), undefined);

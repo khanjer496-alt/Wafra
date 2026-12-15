@@ -983,6 +983,251 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
     ok('an older re-read receipt can never replace a newer one', older.recentRereadParserVersion === 54);
   }
 
+  {
+    // PARSER_VERSION 72 (#190 guard port). Android 1.0.0 may already be installed on
+    // parser 71 with a ledger that parser wrote. The first scan after the
+    // update re-reads the last 14 days through the normal pipeline. It must
+    // (a) add a completed spend that 70 wrongly refused, once; (b) not add
+    // again a spend the ledger already holds; and (c) neither delete nor
+    // duplicate a row the new guards would now refuse (a "was not paid" row
+    // 71 booked): a re-read only adds, matches by source identity, and removes
+    // nothing that is not a proven decline.
+    const { buildImportPlan } = require('./build/import-plan.js');
+    const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
+    const day = Date.UTC(2026, 10, 1, 9, 0, 0);
+    const nowAt = new Date(day + 6 * 60 * 60 * 1000);
+    const floor = day - 14 * 24 * 60 * 60 * 1000;
+    let ids = 0;
+    const commit = (state, batch) => applyMaterializedImportBatch(state,
+      materializeImportBatch(batch, state, (prefix) => `${prefix}-v72-${ids++}`));
+    const normal = 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 01/11/2026';
+    // A spend the 71-era ledger does not hold (the fixture leaves it out); a wave 3 shape, the "Unauthorised?" footer.
+    const refusedBefore = 'AED 75.00 spent on Mashreq card ending 1234 at TEST MART on 01-NOV-2026 Unauthorised? Call 04 4244444';
+    const notPaid = 'Your payment of AED 12.00 to SAMPLE RIDES was not paid.';
+    const asV71Wrote = [
+      { id: 71_001, address: 'ADCB', body: normal, date: day },
+      // What parser 71 booked from the "not paid" text (an AED 12 expense).
+      { id: 71_003, address: 'ADCB', body: normal.replace('50.00', '12.00').replace('CARREFOUR', 'SAMPLE RIDES'), date: day + 2 * 60 * 60 * 1000 },
+    ];
+    inboxRows = asV71Wrote;
+    const wrote = await scanInbox(0, {}, undefined, 'en-AE');
+    let ledger = commit(baseLedgerState(), buildImportPlan(wrote.parsed, baseLedgerState(), wrote.newestTs).batch);
+    ledger = { ...ledger, parserVersion: 71, recentRereadParserVersion: 71 };
+    const rowKey = (row) => `${row.smsTs ?? ''}:${row.amountFils}:${row.merchant}`;
+    const before = ledger.transactions.map(rowKey).sort();
+    ok('v72 fixture: the 71-era ledger holds the purchase and the AED 12 row, not the AED 75 spend',
+      ledger.transactions.length === 2 && ledger.transactions.some((t) => t.amountFils === 1200) &&
+        !ledger.transactions.some((t) => t.amountFils === 7500), JSON.stringify(before));
+
+    inboxRows = [
+      { id: 71_001, address: 'ADCB', body: normal, date: day },
+      { id: 71_002, address: 'Mashreq', body: refusedBefore, date: day + 60 * 60 * 1000 },
+      { id: 71_003, address: 'ADCB', body: notPaid, date: day + 2 * 60 * 60 * 1000 },
+    ];
+    const reread = await scanInbox(floor, {}, undefined, 'en-AE');
+    ok('v72 re-read: the refused-before spend is read, the not-paid text is not',
+      reread.parsed.some((row) => row.amountFils === 7500) && !reread.parsed.some((row) => row.amountFils === 1200),
+      JSON.stringify(reread.parsed.map((row) => [row.amountFils, row.merchant])));
+    const plan = buildImportPlan(reread.parsed, ledger, reread.newestTs, nowAt, reread.declined);
+    ok('v72 re-read adds exactly the one missing spend',
+      plan.txCount === 1 && plan.batch.transactions[0]?.amountFils === 7500 && plan.batch.transactions[0]?.type === 'expense',
+      JSON.stringify(plan.batch.transactions.map((t) => [t.amountFils, t.merchant])));
+    ok('v72 re-read removes or rewrites nothing the ledger holds',
+      !plan.batch.updates.some((update) => update.remove) && plan.batch.updates.length === 0 &&
+        reread.declined.length === 0,
+      JSON.stringify({ updates: plan.batch.updates, declined: reread.declined }));
+    const after = commit(ledger, { ...plan.batch, recentRereadParserVersion: 72 });
+    const afterKeys = after.transactions.map(rowKey).sort();
+    ok('v72 ledger: every 71-era row survives once (no duplicate, no delete) and the new spend is added',
+      after.transactions.length === 3 && before.every((key) => afterKeys.filter((k) => k === key).length === 1) &&
+        after.recentRereadParserVersion === 72,
+      JSON.stringify(afterKeys));
+    const again = await scanInbox(floor, {}, undefined, 'en-AE');
+    const second = buildImportPlan(again.parsed, after, again.newestTs, nowAt, again.declined);
+    ok('v72 re-reading the same window again changes nothing',
+      second.txCount === 0 && second.batch.updates.length === 0 && !second.batch.updates.some((update) => update.remove),
+      JSON.stringify({ tx: second.batch.transactions, updates: second.batch.updates }));
+    const rereadReview = reread.reviewCandidates.length;
+    ok('v72 re-read leaves no second copy of a booked spend in Review',
+      rereadReview === 0 || reread.reviewCandidates.every((candidate) => !JSON.stringify(candidate).includes('"minorUnits":"5000"')),
+      JSON.stringify(reread.reviewCandidates.map((c) => c.kind ?? c.family)));
+  }
+
+  {
+    // PARSER_VERSION 73 (predicate PR 1, CEO 40f47cb9). Build 193 ships parser 72, which books some conditional or
+    // pending refund notes as income. The first scan after the update re-reads the last 14 days with 73. It must
+    // (a) not read such a note as income again; (b) add nothing and remove or rewrite nothing: a re-read only adds and
+    // removes nothing that is not a proven decline, so an income row 72 already booked STAYS (a repair of stored rows
+    // would need PARSER_BACKFILL_VERSION, which stays 50); and (c) record the 73 receipt once.
+    const { PARSER_VERSION } = require('./build/sms-parser.js');
+    ok('PARSER_VERSION is at least 73 (predicate PR 1)', PARSER_VERSION >= 73, String(PARSER_VERSION));
+    const { buildImportPlan } = require('./build/import-plan.js');
+    const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
+    const day = Date.UTC(2026, 10, 2, 9, 0, 0);
+    const nowAt = new Date(day + 6 * 60 * 60 * 1000);
+    const floor = day - 14 * 24 * 60 * 60 * 1000;
+    let ids = 0;
+    const commit = (state, batch) => applyMaterializedImportBatch(state,
+      materializeImportBatch(batch, state, (prefix) => `${prefix}-v73-${ids++}`));
+    const normal = 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 02/11/2026';
+    const conditional = 'If AED 250.00 has been refunded to your card, you will receive an SMS.';
+    const asV72Wrote = [
+      { id: 72_001, address: 'ADCB', body: normal, date: day },
+      // What parser 72 booked from the conditional note (an AED 250 income).
+      { id: 72_002, address: 'ADCB', body: 'AED 250.00 has been refunded to your card.', date: day + 60 * 60 * 1000 },
+    ];
+    inboxRows = asV72Wrote;
+    const wrote = await scanInbox(0, {}, undefined, 'en-AE');
+    let ledger = commit(baseLedgerState(), buildImportPlan(wrote.parsed, baseLedgerState(), wrote.newestTs).batch);
+    ledger = { ...ledger, parserVersion: 72, recentRereadParserVersion: 72 };
+    const rowKey = (row) => `${row.smsTs ?? ''}:${row.type}:${row.amountFils}`;
+    const before = ledger.transactions.map(rowKey).sort();
+    ok('v73 fixture: the 72-era ledger holds the purchase and the AED 250 income',
+      ledger.transactions.length === 2 && ledger.transactions.some((t) => t.amountFils === 25000 && t.type === 'income'),
+      JSON.stringify(before));
+
+    inboxRows = [
+      { id: 72_001, address: 'ADCB', body: normal, date: day },
+      { id: 72_002, address: 'ADCB', body: conditional, date: day + 60 * 60 * 1000 },
+    ];
+    const reread = await scanInbox(floor, {}, undefined, 'en-AE');
+    ok('v73 re-read: the conditional refund note is not read as income',
+      !reread.parsed.some((row) => row.amountFils === 25000 && row.type === 'income'),
+      JSON.stringify(reread.parsed.map((row) => [row.type, row.amountFils])));
+    const plan = buildImportPlan(reread.parsed, ledger, reread.newestTs, nowAt, reread.declined);
+    ok('v73 re-read adds, removes and rewrites nothing',
+      plan.txCount === 0 && plan.batch.updates.length === 0 && reread.declined.length === 0,
+      JSON.stringify({ tx: plan.batch.transactions, updates: plan.batch.updates, declined: reread.declined }));
+    const after = commit(ledger, { ...plan.batch, recentRereadParserVersion: 73 });
+    const afterKeys = after.transactions.map(rowKey).sort();
+    ok('v73 ledger: every 72-era row survives once, including the income 72 booked, and the receipt is 73',
+      after.recentRereadParserVersion === 73 && JSON.stringify(afterKeys) === JSON.stringify(before),
+      JSON.stringify(afterKeys));
+    const again = await scanInbox(floor, {}, undefined, 'en-AE');
+    const second = buildImportPlan(again.parsed, after, again.newestTs, nowAt, again.declined);
+    ok('v73 re-reading the same window again changes nothing',
+      second.txCount === 0 && second.batch.updates.length === 0,
+      JSON.stringify({ tx: second.batch.transactions, updates: second.batch.updates }));
+  }
+
+  {
+    // PARSER_VERSION 74 (predicate PR 2, the Arabic table). The same bounded, add-only re-read on a 73-era ledger: an
+    // Arabic pending note ("جاري إيداع …") that 73 booked as income is not read as income again, nothing is added,
+    // removed or rewritten, so that income row stays (PARSER_BACKFILL_VERSION stays 50; issue #228), and the receipt is 74.
+    const { PARSER_VERSION } = require('./build/sms-parser.js');
+    ok('PARSER_VERSION is 76 (person-to-person titles, payment-link payees)', PARSER_VERSION === 76, String(PARSER_VERSION));
+    const { buildImportPlan } = require('./build/import-plan.js');
+    const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
+    const day = Date.UTC(2026, 10, 3, 9, 0, 0);
+    const nowAt = new Date(day + 6 * 60 * 60 * 1000);
+    const floor = day - 14 * 24 * 60 * 60 * 1000;
+    let ids = 0;
+    const commit = (state, batch) => applyMaterializedImportBatch(state,
+      materializeImportBatch(batch, state, (prefix) => `${prefix}-v74-${ids++}`));
+    const normal = 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 03/11/2026';
+    const pending = 'جاري إيداع مبلغ 250.00 درهم إلى حسابك.';
+    inboxRows = [
+      { id: 73_001, address: 'ADCB', body: normal, date: day },
+      // What parser 73 booked from the pending note (an AED 250 income).
+      { id: 73_002, address: 'ADCB', body: 'تم إيداع مبلغ 250.00 درهم إلى حسابك.', date: day + 60 * 60 * 1000 },
+    ];
+    const wrote = await scanInbox(0, {}, undefined, 'en-AE');
+    let ledger = commit(baseLedgerState(), buildImportPlan(wrote.parsed, baseLedgerState(), wrote.newestTs).batch);
+    ledger = { ...ledger, parserVersion: 73, recentRereadParserVersion: 73 };
+    const rowKey = (row) => `${row.smsTs ?? ''}:${row.type}:${row.amountFils}`;
+    const before = ledger.transactions.map(rowKey).sort();
+    ok('v74 fixture: the 73-era ledger holds the purchase and the AED 250 income',
+      ledger.transactions.length === 2 && ledger.transactions.some((t) => t.amountFils === 25000 && t.type === 'income'),
+      JSON.stringify(before));
+    inboxRows = [
+      { id: 73_001, address: 'ADCB', body: normal, date: day },
+      { id: 73_002, address: 'ADCB', body: pending, date: day + 60 * 60 * 1000 },
+    ];
+    const reread = await scanInbox(floor, {}, undefined, 'en-AE');
+    ok('v74 re-read: the Arabic pending note is not read as income',
+      !reread.parsed.some((row) => row.amountFils === 25000 && row.type === 'income'),
+      JSON.stringify(reread.parsed.map((row) => [row.type, row.amountFils])));
+    const plan = buildImportPlan(reread.parsed, ledger, reread.newestTs, nowAt, reread.declined);
+    ok('v74 re-read adds, removes and rewrites nothing',
+      plan.txCount === 0 && plan.batch.updates.length === 0 && reread.declined.length === 0,
+      JSON.stringify({ tx: plan.batch.transactions, updates: plan.batch.updates, declined: reread.declined }));
+    const after = commit(ledger, { ...plan.batch, recentRereadParserVersion: 74 });
+    ok('v74 ledger: every 73-era row survives once, including the income 73 booked, and the receipt is 74',
+      after.recentRereadParserVersion === 74 && JSON.stringify(after.transactions.map(rowKey).sort()) === JSON.stringify(before),
+      JSON.stringify(after.transactions.map(rowKey)));
+  }
+
+  {
+    // PARSER_VERSION 76. The bounded re-read of a 1.0.2 (parser 75) ledger only ADDS the logo markers: a card
+    // purchase gains cardPurchase, a PayPal payee gains viaProcessor, a person-to-person transfer gains nothing.
+    // Rows are found by their message, never added, and no title, category, amount, date or account changes;
+    // a row the person edited is left exactly as it is.
+    const { buildImportPlan } = require('./build/import-plan.js');
+    const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
+    const { merchantLogoScope } = require('./build/merchant-logo-scope.js');
+    const day = Date.UTC(2026, 10, 3, 9, 0, 0);
+    const nowAt = new Date(day + 6 * 60 * 60 * 1000);
+    const floor = day - 14 * 24 * 60 * 60 * 1000;
+    let ids = 0;
+    const commit = (state, batch) => applyMaterializedImportBatch(state,
+      materializeImportBatch(batch, state, (prefix) => `${prefix}-v76-${ids++}`));
+    inboxRows = [
+      { id: 76_001, address: 'ADCB', body: 'Your Cr.Card XXX7720 was used for AED99.18 on 01/11/2026 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', date: day },
+      { id: 76_002, address: 'ADCB', body: 'AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 01/11/2026. Available balance AED 1,000.00', date: day + 60_000 },
+      { id: 76_003, address: 'ADCB', body: 'Your Cr.Card XXX7720 was used for AED42.00 on 02/11/2026 12:00:00 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4280.45', date: day + 120_000 },
+      { id: 76_004, address: 'ADCB', body: 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 03/11/2026', date: day + 180_000 },
+      { id: 76_005, address: 'ADCB', body: 'Your Cr.Card XXX7720 was used for AED18.00 on 03/11/2026 13:00:00 at BLOOMFIELD TREATS,DUBAI-AE. Avl. Cr.limit is AED4262.45', date: day + 240_000 },
+    ];
+    const wrote = await scanInbox(0, {}, undefined, 'en-AE');
+    const fresh = commit(baseLedgerState(), buildImportPlan(wrote.parsed, baseLedgerState(), wrote.newestTs).batch);
+    // The same rows as parser 75 left them; the person since renamed one purchase and edited another.
+    const legacy = (t) => {
+      const { viaProcessor: _via, cardPurchase: _card, ...row } = t;
+      if (/zorvilo/i.test(row.title)) return { ...row, title: 'Lunch with Kofi', userEdited: true, titleEdited: true };
+      if (/carrefour/i.test(row.title)) return { ...row, amountFils: 4_000, category: 'dining', userEdited: true };
+      return row;
+    };
+    const ledger = { ...fresh, transactions: fresh.transactions.map(legacy), parserVersion: 75, recentRereadParserVersion: 75 };
+    ok('v76 fixture: the 75-era ledger carries no marker and nothing is searched',
+      ledger.transactions.length === 5 && ledger.transactions.every((t) => !t.viaProcessor && !t.cardPurchase) &&
+        ledger.transactions.every((t) => merchantLogoScope(t) === 'on-device'),
+      JSON.stringify(ledger.transactions.map((t) => [t.title, t.category])));
+    const facts = (t) => `${t.id}:${t.type}:${t.amountFils}:${t.date}:${t.ts}:${t.accountId}:${t.title}:${t.category}`;
+    const before = ledger.transactions.map(facts).sort();
+    const reread = await scanInbox(floor, {}, undefined, 'en-AE');
+    const plan = buildImportPlan(reread.parsed, ledger, reread.newestTs, nowAt, reread.declined);
+    ok('v76 re-read adds nothing and only updates rows it found by their message',
+      plan.txCount === 0 && plan.batch.transactions.length === 0 &&
+        plan.batch.updates.every((u) => ledger.transactions.some((t) => t.id === u.id)),
+      JSON.stringify({ tx: plan.batch.transactions, updates: plan.batch.updates }));
+    ok('v76 re-read never writes a title or a category',
+      plan.batch.updates.every((u) => u.title === undefined && u.category === undefined), JSON.stringify(plan.batch.updates));
+    const after = commit(ledger, { ...plan.batch, recentRereadParserVersion: 76 });
+    const bySms = (body) => after.transactions.find((t) => t.smsKey === ledger.transactions.find((r) => r.title === body)?.smsKey);
+    ok('v76 ledger: the same rows, titles, categories, amounts, dates and accounts, and the receipt is 76',
+      after.recentRereadParserVersion === 76 &&
+        JSON.stringify(after.transactions.map(facts).sort()) === JSON.stringify(before),
+      JSON.stringify(after.transactions.map(facts)));
+    const paypal = bySms('Farhanausma');
+    ok('v76 ledger: the PayPal payee gains viaProcessor and stays on the phone',
+      paypal?.viaProcessor === 'paypal' && !paypal.cardPurchase && merchantLogoScope(paypal) === 'on-device', JSON.stringify(paypal));
+    const peer = bySms('Priyanka Menon');
+    ok('v76 ledger: the person-to-person payment keeps its title, gains no marker and stays on the phone',
+      peer && !peer.cardPurchase && !peer.viaProcessor && merchantLogoScope(peer) === 'on-device', JSON.stringify(peer));
+    const shop = after.transactions.find((t) => /bloomfield/i.test(t.title));
+    ok('v76 ledger: an unedited card purchase gains cardPurchase and may be searched',
+      shop?.cardPurchase === true && merchantLogoScope(shop) === 'search', JSON.stringify(shop));
+    const renamed = bySms('Lunch with Kofi');
+    const edited = after.transactions.find((t) => t.userEdited && t.category === 'dining' && t.amountFils === 4_000);
+    ok('v76 ledger: the person\'s renamed and edited purchases are untouched and unmarked',
+      renamed?.title === 'Lunch with Kofi' && !renamed.cardPurchase && merchantLogoScope(renamed) === 'on-device' &&
+        edited && !edited.cardPurchase, JSON.stringify({ renamed, edited }));
+    const again = buildImportPlan((await scanInbox(floor, {}, undefined, 'en-AE')).parsed, after, reread.newestTs, nowAt, []);
+    ok('v76 re-read a second time changes nothing', again.txCount === 0 && again.batch.updates.length === 0,
+      JSON.stringify(again.batch.updates));
+  }
+
+
   inboxRows = [
     { address: 'BNPPARIBAS', body: france, date: NOW + 1_000 },
     { address: 'ADCB', body: uae, date: NOW + 2_000 },

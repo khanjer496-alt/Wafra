@@ -29,8 +29,37 @@ export const captureBandCopyTables = {
   },
 };
 
-export type CaptureBandCopy = (typeof captureBandCopyTables)['en'];
+type CaptureBandCopy = (typeof captureBandCopyTables)['en'];
 
 export function captureBandCopy(language: string): CaptureBandCopy {
   return language === 'ar' ? captureBandCopyTables.ar : captureBandCopyTables.en;
 }
+
+export const activityCopy = {
+  en: {
+    processed: 'Recent processing', handled: 'Last item processed', waiting: 'Waiting to process',
+    noReceipt: 'No processing receipt yet', quiet: 'No recent processing',
+    caution: 'Wafra also processes ordinary messages and duplicates.',
+    activity: 'Capture activity', received: 'Last delivery to Wafra', first: 'First financial message detected',
+    latest: 'Latest transaction from an alert', none: 'No entries from alerts yet', monthly: 'alert entries this month',
+    review: 'Check these alerts before adding them to your transactions.',
+    recovery: 'Open capture settings', off: 'Turn on automatic capture in Settings.',
+    recover: 'Choose Process & recover in Settings. Add missing entries manually.',
+    access: 'Check capture access', setup: 'Check the automation in Shortcuts if an alert is missing.',
+    banksEmpty: 'No bank names found in saved alerts yet.',
+    banksNote: 'This list reflects saved entries. There is no per-bank switch here.',
+  },
+  ar: {
+    processed: 'تمت المعالجة مؤخراً', handled: 'آخر عنصر تمت معالجته', waiting: 'بانتظار المعالجة',
+    noReceipt: 'لا يوجد سجل معالجة بعد', quiet: 'لا توجد معالجة حديثة',
+    caution: 'تعالج وفرة أيضاً الرسائل العادية والمكررة.',
+    activity: 'نشاط الالتقاط', received: 'آخر ما وصل إلى وفرة', first: 'أول رسالة مالية تعرّفت عليها وفرة',
+    latest: 'أحدث عملية من تنبيه', none: 'لم تُسجّل أي عملية من التنبيهات بعد', monthly: 'عمليات من التنبيهات هذا الشهر',
+    review: 'راجع هذه التنبيهات قبل إضافتها إلى عملياتك.',
+    recovery: 'فتح إعدادات الالتقاط', off: 'فعّل الالتقاط التلقائي من الإعدادات.',
+    recover: 'اختر «عالج واسترد» في الإعدادات. أضف العمليات الناقصة يدوياً.',
+    access: 'تحقّق من صلاحية الالتقاط', setup: 'إذا غاب تنبيه، فتحقّق من الأتمتة في تطبيق الاختصارات.',
+    banksEmpty: 'لم يظهر اسم أي بنك في التنبيهات المسجّلة بعد.',
+    banksNote: 'تعكس هذه القائمة العمليات المسجّلة. لا يوجد هنا مفتاح لكل بنك.',
+  },
+} as const;

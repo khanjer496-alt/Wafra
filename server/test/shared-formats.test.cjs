@@ -126,9 +126,18 @@ const canonical = (value) => Array.isArray(value)
 const rows = (env, sql, ...params) => ({ results: env.DB.handle.prepare(sql).all(...params) });
 
 (async () => {
+  for (const salt of [undefined, '', '   ']) {
+    const env = { DB: makeDb(), FORMATS_SALT: salt };
+    const me = await pair(env);
+    const result = await submit(env, me, { shape: shape() });
+    ok('unconfigured shared formats cannot store an unkeyed vote', result.status === 503 &&
+      rows(env, 'SELECT * FROM shared_format_votes').results.length === 0 &&
+      rows(env, 'SELECT * FROM shared_format_shapes').results.length === 0);
+  }
+
   /* ─────────────────────────── validation ─────────────────────────── */
   {
-    const env = { DB: makeDb() };
+    const env = { DB: makeDb(), FORMATS_SALT: webcrypto.randomUUID() };
     const me = await pair(env);
     const reject = async (name, bad) => {
       const res = await submit(env, me, { shape: bad });
@@ -156,7 +165,7 @@ const rows = (env, sql, ...params) => ({ results: env.DB.handle.prepare(sql).all
 
   /* ─────────────────────────── auth ─────────────────────────── */
   {
-    const env = { DB: makeDb() };
+    const env = { DB: makeDb(), FORMATS_SALT: webcrypto.randomUUID() };
     const me = await pair(env);
     const anon = await call(env, 'POST', '/v1/formats/submit', { body: { shape: shape() } });
     ok('unauthenticated submit is 401', anon.status === 401);
@@ -168,7 +177,7 @@ const rows = (env, sql, ...params) => ({ results: env.DB.handle.prepare(sql).all
 
   /* ─────────────── k = 3 distinct vaults, hash, privacy ─────────────── */
   {
-    const env = { DB: makeDb() };
+    const env = { DB: makeDb(), FORMATS_SALT: webcrypto.randomUUID() };
     const a = await pair(env);
     const a2 = await joinSameVault(env, a);
     const b = await pair(env);
@@ -250,7 +259,7 @@ const rows = (env, sql, ...params) => ({ results: env.DB.handle.prepare(sql).all
 
   /* ─────────────────────────── rate limit ─────────────────────────── */
   {
-    const env = { DB: makeDb() };
+    const env = { DB: makeDb(), FORMATS_SALT: webcrypto.randomUUID() };
     const me = await pair(env);
     let last;
     for (let i = 0; i < 20; i += 1) {
@@ -267,7 +276,7 @@ const rows = (env, sql, ...params) => ({ results: env.DB.handle.prepare(sql).all
 
   /* ─────────────── review fixes: vault age, names, expiry, weak ETag, sender ─────────────── */
   {
-    const env = { DB: makeDb() };
+    const env = { DB: makeDb(), FORMATS_SALT: webcrypto.randomUUID() };
     const fresh = [await pair(env, { fresh: true }), await pair(env, { fresh: true }), await pair(env, { fresh: true })];
     for (const who of fresh) await submit(env, who, { shape: shape() });
     ok('three vaults paired today cannot publish a shape',

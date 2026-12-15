@@ -287,7 +287,7 @@ function WhereWhenScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
     <Animated.View testID="recap-top-merchant" entering={enter(FadeInUp.duration(420))} accessible accessibilityRole="text"
       accessibilityLabel={`${w.merchant}: ${top.title}. ${meta}`} style={styles.merchantFeature}>
       <View style={styles.merchantIdentity}>
-        <MerchantAvatar title={top.title} category={top.category} size={compact || large ? 52 : 64} plate={palette.statusBar === 'light'} />
+        <MerchantAvatar title={top.title} category={top.category} lookup={top.logoScope} size={compact || large ? 52 : 64} plate={palette.statusBar === 'light'} />
         <View style={styles.flex}>
           <CardLabel text={w.merchant} palette={palette} />
           <ThemedText maxFontSizeMultiplier={STORY_TITLE_SMALL_MAX} numberOfLines={2}
@@ -303,7 +303,7 @@ function WhereWhenScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
         <Animated.View key={merchant.key} entering={enter(FadeInUp.delay(120 + index * 50).duration(320))}
           style={[styles.merchantRow, { borderTopColor: palette.bandRule }]}>
           <ThemedText type="smallBold" style={[styles.runnerRank, styles.tabularSans, { color: palette.onBandSecondary }]}>{index + 2}</ThemedText>
-          <MerchantAvatar title={merchant.title} category={merchant.category} size={timed || compact ? 32 : 40} plate={palette.statusBar === 'light'} />
+          <MerchantAvatar title={merchant.title} category={merchant.category} lookup={merchant.logoScope} size={timed || compact ? 32 : 40} plate={palette.statusBar === 'light'} />
           <View style={styles.flex}>
             <ThemedText type="smallBold" numberOfLines={1} style={{ color: palette.onBand }}>{merchant.title}</ThemedText>
             <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{w.paymentsCount(merchant.count)}</ThemedText>
@@ -449,7 +449,7 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
     <CardLabel text={w.biggest} palette={palette} />
     <Animated.View entering={enter(FadeInUp.duration(420))} style={styles.bigPurchase}>
       <View style={styles.bigPurchaseTop}>
-        <MerchantAvatar title={purchase.title} category={purchase.category} size={compact || large ? 56 : 72} plate={palette.statusBar === 'light'} />
+        <MerchantAvatar title={purchase.title} category={purchase.category} lookup={purchase.logoScope} size={compact || large ? 56 : 72} plate={palette.statusBar === 'light'} />
         <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{shortDate(purchase.date)}</ThemedText>
       </View>
       <ThemedText maxFontSizeMultiplier={STORY_TITLE_MAX} numberOfLines={2}
@@ -490,12 +490,14 @@ function FinaleScene({ snapshot, moneySpec, palette, w, onDone }: SceneProps & {
   </View>;
 }
 
-export function RecapStory({ snapshot, moneySpec, name = null, onClose }: {
+export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone = onClose }: {
   snapshot: RecapSnapshot;
   moneySpec: LedgerMoneySpec;
   /** The person's own name for the cover; null when the ledger has none. */
   name?: string | null;
   onClose: () => void;
+  /** Done on the last card: the story was watched to its end. Closes like `onClose` unless given. */
+  onDone?: () => void;
 }) {
   const language = useLanguage();
   const w = recapWords(language);
@@ -554,7 +556,7 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose }: {
         : current === 'account' ? <AccountScene {...props} />
           : current === 'rhythm' ? <RhythmScene {...props} />
             : current === 'highlight' ? <HighlightScene {...props} />
-              : <FinaleScene {...props} onDone={onClose} />;
+              : <FinaleScene {...props} onDone={onDone} />;
 
   return <Animated.View testID="recap-story" style={[styles.root, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 12) }, bandStyle]}>
     <StatusBar style={palette.statusBar} />

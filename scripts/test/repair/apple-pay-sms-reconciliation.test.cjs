@@ -54,13 +54,31 @@ test('Wallet reviewed before its SMS binds identity once while preserving the ex
   }
 });
 
-test('different merchant, different account, unknown instrument and late alerts never bind automatically', () => {
-  // Same amount on a compatible card within ten minutes: never bound, never
+test('the shop text is not compared: another descriptor, or none, still binds the one Wallet row', () => {
+  // Owner decision 2026-12-05: the same card and amount within two minutes
+  // is one purchase, whatever each side calls the shop. Identity moves; the
+  // Wallet row keeps the title, account and category the person saw.
+  for (const patch of [{ merchant: 'COSTA COFFEE' }, { merchant: '' }, { merchant: 'CARREFOUR MOE DXB' },
+    { merchant: 'Card purchase' }, { merchant: 'COSTA COFFEE', smsTs: at + 120_000 }]) {
+    const result = plan(sms(patch));
+    assert.equal(result.txCount, 0, JSON.stringify(patch));
+    assert.equal(result.walletNearMatches.length, 0, JSON.stringify(patch));
+    const update = result.batch.updates.find(x => x.id === 'wallet-confirmed');
+    assert.ok(update, JSON.stringify(patch));
+    assert.equal(update.walletBound, true);
+    assert.equal(update.title, undefined); assert.equal(update.accountId, undefined); assert.equal(update.category, undefined);
+    assert.equal({ ...wallet(), ...update }.title, 'CARREFOUR');
+  }
+});
+
+test('different account, unknown instrument and late alerts never bind automatically', () => {
+  // Same amount on a compatible card within ten minutes, but the card kind,
+  // the issuer or the two-minute clock is not proven: never bound, never
   // posted silently either. The alert goes to Review as a possible duplicate
   // (wallet-near-match.test.cjs covers that contract end to end).
   for (const patch of [
-    { merchant: 'COSTA COFFEE' }, { merchant: '' }, { card: { kind: 'unknown', last4: '4417' } },
-    { smsTs: at + 120_001 }, { bankHint: undefined, sender: undefined },
+    { card: { kind: 'unknown', last4: '4417' } }, { merchant: 'COSTA COFFEE', card: { kind: 'unknown', last4: '4417' } },
+    { smsTs: at + 120_001 }, { merchant: 'COSTA COFFEE', smsTs: at + 120_001 }, { bankHint: undefined, sender: undefined },
   ]) {
     const result = plan(sms(patch));
     assert.equal(result.txCount, 0, JSON.stringify(patch));
@@ -119,11 +137,13 @@ test('a bound Wallet row cannot swallow the next equal purchase and ambiguous Wa
   assert.equal(ambiguousPlan.walletNearMatches.length, 1);
 });
 
-test('realistic bank descriptors and late SMS never merge automatically into a Wallet row', () => {
-  // Automatic binding writes without asking, so it stays exact. Wallet-side
-  // promotion asks the user about these pairs instead (ios-apple-pay-promotion).
-  // Nor does the planner post them as a silent second row: they go to Review.
-  for (const patch of [{ merchant: 'CARREFOUR MOE DXB' }, { smsTs: at + 5 * 60_000 }]) {
+test('a late SMS never merges automatically into a Wallet row, whatever it calls the shop', () => {
+  // Automatic binding writes without asking, so its clock stays exact: two
+  // minutes. Wallet-side promotion asks the user about later pairs instead
+  // (ios-apple-pay-promotion). Nor does the planner post them as a silent
+  // second row: they go to Review.
+  for (const patch of [{ smsTs: at + 5 * 60_000 }, { merchant: 'CARREFOUR MOE DXB', smsTs: at + 5 * 60_000 },
+    { smsTs: at - 121_000 }]) {
     const result = plan(sms(patch));
     assert.equal(result.txCount, 0, JSON.stringify(patch));
     assert.equal(result.walletNearMatches.length, 1, JSON.stringify(patch));

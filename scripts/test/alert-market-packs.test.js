@@ -726,5 +726,295 @@ for (const [label, market, text, family] of [
   }
 }
 
+// European, Turkish, Russian, Greek, Polish, Arabic-wallet and minimal-wallet
+// grammar (feat/1.0.2-parser-languages). Each completed shape is paired with
+// the decline, pending, question, request and future forms that must never
+// post, and every posting is checked end to end through the launch session.
+{
+  const { inspectUniversalBankEvent } = require('./build/universal-parser.js');
+  const { createLaunchAlertSession } = require('./build/launch-alert-parser.js');
+  const markets = require('./build/markets.js');
+  const country = require('./build/country.js');
+  const OBSERVED = new Date(2026, 9, 12, 12, 0, 0).getTime();
+  const capture = (body, sender, cc, ledger) => {
+    markets.setActiveMarket('ZZ');
+    markets.setLedgerCurrency(ledger, ledger === 'KWD' || ledger === 'BHD' ? 3 : 2);
+    country.setActiveCountry(cc);
+    try {
+      const s = createLaunchAlertSession({ overrides: {}, regionHint: cc, pinnedCurrency: ledger, fxLookup: () => null,
+        activeMarket: 'ZZ', bestEffort: { enabled: true, country: cc } });
+      return s.parseUnproven(body, sender, s.inspect(body, sender), OBSERVED);
+    } finally {
+      markets.setLedgerCurrency(null); country.setActiveCountry(null); markets.setActiveMarket('AE');
+    }
+  };
+  const posts = [
+    ['DE', 'EUR', 'N26', 'Du hast 12,49 € bei REWE bezahlt.', 'expense', 1249],
+    ['DE', 'EUR', 'N26', 'Du hast 450,00 € von Max Mustermann erhalten.', 'income', 45000],
+    ['DE', 'EUR', 'ING', 'Lastschrift: -59,99 € an Vodafone GmbH wurde von Ihrem Girokonto abgebucht.', 'expense', 5999],
+    ['DE', 'EUR', 'DKB', 'Zahlungseingang: 3.215,40 EUR von ACME GMBH, Verwendungszweck: Gehalt Oktober 2026', 'income', 321540],
+    ['FR', 'EUR', 'SG', 'SG : Paiement CB de 23,40 EUR le 10/10/26 chez CARREFOUR MARKET avec la carte ****4821.', 'expense', 2340],
+    ['FR', 'EUR', 'Boursorama', 'Nouvelle opération : -8,90 € NETFLIX.COM', 'expense', 890],
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821 de 34,15 € en MERCADONA aceptada.', 'expense', 3415],
+    ['ES', 'EUR', 'Santander', 'Santander: Abono de nómina de 1.985,30 EUR en tu cuenta ***4821.', 'income', 198530],
+    ['IT', 'EUR', 'Intesa Sanpaolo', 'Pagamento di 27,80 EUR con carta *4821 presso ESSELUNGA il 10/10/2026 alle 18:22.', 'expense', 2780],
+    ['NL', 'EUR', 'ING', 'Betaling van € 18,45 aan Albert Heijn 1234 is gelukt.', 'expense', 1845],
+    ['NL', 'EUR', 'Tikkie', 'Sanne heeft je Tikkie van € 12,50 betaald!', 'income', 1250],
+    ['TR', 'TRY', 'GARANTI BBVA', '4821 ile biten kartinizla 10.10.2026 tarihinde MIGROS isyerinden 245,50 TL tutarinda islem yapilmistir.', 'expense', 24550],
+    ['TR', 'TRY', 'ZIRAATBANK', "09.10.2026 14:12 tarihinde ATM'den 2.000,00 TL para cekilmistir. Kart: ****4821", 'expense', 200000],
+    ['PL', 'PLN', 'mBank', 'Otrzymałeś przelew BLIK na telefon: 100,00 PLN od ANNA NOWAK.', 'income', 10000],
+    ['KZ', 'KZT', 'Kaspi', 'Перевод 15 000 ₸ от Айгерим С. зачислен на Kaspi Gold', 'income', 1500000],
+    ['GR', 'EUR', 'NBG', 'Αγορά 32,50 EUR με κάρτα ****4821 στο AB VASILOPOULOS στις 10/10/2026.', 'expense', 3250],
+    ['EG', 'EGP', 'InstaPay', 'تم تحويل 600 جنيه إلى ahmed.samir@instapay بنجاح. رقم المرجع 2026101012345', 'expense', 60000],
+    ['IN', 'INR', 'AD-SBIINB', 'आपके खाते XX4821 से रु.750.00 डेबिट किए गए हैं दिनांक 10-10-26 को।', 'expense', 75000],
+    ['GB', 'GBP', 'Monzo', '£4.35 at Pret A Manger\n☕ Coffee', 'expense', 435],
+    ['GB', 'GBP', 'Revolut', 'Refund from Amazon\n+£19.99', 'income', 1999],
+    ['US', 'USD', '24273', 'Chase: A $54.12 debit card transaction to WHOLE FOODS MARKET on 10/09/2026 exceeded your $0.00 set alert. Card ending 4821.', 'expense', 5412],
+  ];
+  for (const [cc, ledger, sender, body, type, minor] of posts) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} completed alert posts with exact money and direction: ${body.slice(0, 48)}`,
+      parsed?.kind === 'transaction' && parsed.type === type && parsed.amountFils === minor && parsed.currency === ledger &&
+        !!parsed.bestEffort, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils, currency: parsed.currency }));
+  }
+  const never = [
+    ['DE', 'EUR', 'N26', 'Du hast einen Gutschein über 20,00 € erhalten! Jetzt einlösen.'],
+    ['DE', 'EUR', 'N26', 'Hast du 12,49 € bei REWE bezahlt? Wenn nicht, sperre deine Karte.'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei EDEKA abgelehnt: Limit erreicht.'],
+    ['DE', 'EUR', 'DKB', 'Bargeldauszahlung bis 200,00 EUR am Geldautomaten ist mit deiner Karte möglich.'],
+    ['DE', 'EUR', 'ING', 'Lastschrift: -59,99 € an Vodafone GmbH wurde zurückgegeben.'],
+    ['FR', 'EUR', 'SG', 'Paiement CB de 23,40 EUR chez CARREFOUR en attente de validation.'],
+    ['FR', 'EUR', 'Boursorama', 'Nouvelle opération : -8,90 € NETFLIX.COM a été annulée.'],
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821 de 34,15 € en MERCADONA denegada.'],
+    ['ES', 'EUR', 'Santander', 'Abono de nómina de 1.985,30 EUR previsto para el 30/10.'],
+    ['IT', 'EUR', 'Satispay', 'Hai pagato 3,20 € a Bar Centrale? Se non sei stato tu contattaci.'],
+    ['IT', 'EUR', 'Intesa', 'Accredito di 300,00 € previsto per domani.'],
+    ['NL', 'EUR', 'bunq', 'Je hebt € 10,00 bonus ontvangen! Nodig een vriend uit.'],
+    ['NL', 'EUR', 'Tikkie', 'Daan stuurt je een Tikkie van € 7,00 voor pizza. Betaal via de link.'],
+    ['PL', 'PLN', 'PKO BP', 'Płatność kartą 4821 na kwotę 54,20 PLN w BIEDRONKA nie została zrealizowana.'],
+    ['PL', 'PLN', 'mBank', 'mBank: Kod do potwierdzenia płatności 249,00 PLN w ALLEGRO: 33018822. Nie podawaj go nikomu.'],
+    ['TR', 'TRY', 'GARANTI BBVA', 'TRENDYOL isyerinde 899,90 TL tutarli islem icin dogrulama kodunuz: 552019.'],
+    ['TR', 'TRY', 'Akbank', 'Maaşınız 30.10.2026 tarihinde hesabınıza yatırılacaktır: 42.350,00 TL'],
+    ['KZ', 'KZT', 'Kaspi', 'Покупка 4 590 ₸ в MAGNUM. Код подтверждения 4821. Никому не сообщайте.'],
+    ['KZ', 'KZT', 'Kaspi', 'Покупка 4 590 ₸ в MAGNUM отклонена. Недостаточно средств.'],
+    ['GR', 'EUR', 'NBG', 'Αγορά 32,50 EUR με κάρτα ****4821 στο AB VASILOPOULOS απορρίφθηκε.'],
+    ['GR', 'EUR', 'NBG', 'Αγορά 32,50 EUR με κάρτα ****4821 στο AB VASILOPOULOS σε εκκρεμότητα.'],
+    ['EG', 'EGP', 'InstaPay', 'هل قمت بتحويل 600 جنيه إلى ahmed.samir@instapay بنجاح؟'],
+    ['EG', 'EGP', 'VF-Cash', 'تم تحويل 500 جنيه إلى رصيد محفظتك بنجاح'],
+    ['GB', 'GBP', 'Monzo', '£5.00 at Pret A Manger\nYour first coffee is on us'],
+    ['GB', 'GBP', 'Monzo', '£5 off at Pret this week with Monzo Perks'],
+    ['GB', 'GBP', 'Revolut', 'Refund from Amazon\n+£19.99 pending'],
+    ['US', 'USD', '24273', 'Chase: A $54.12 debit card transaction to WHOLE FOODS was declined. It exceeded your $50.00 set alert.'],
+    ['PK', 'PKR', '8558', 'Agar aap ne Rs. 1,200 Ahmed Khan ko bhej diye hain to TID check karein.'],
+    ['PK', 'PKR', '8558', 'Aap ne Rs. 1,200 Ahmed Khan ko bhej diye. Transaction nakam rahi.'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei ZALANDO wurde erstattet'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei EDEKA. Bitte in der App freigeben.'],
+    ['DE', 'EUR', 'N26', 'Du hast eine Rechnung über 49,99 € von Telekom erhalten.'],
+    ['NL', 'EUR', 'ING', 'Je hebt een factuur van € 49,99 ontvangen van KPN.'],
+    ['NL', 'EUR', 'Tikkie', 'Je hebt een Tikkie van € 12,50 ontvangen van Sanne.'],
+    ['IT', 'EUR', 'Intesa', 'Il prelievo di 250,00 € non è stato effettuato.'],
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *1234 de 50,00 € no aceptada en AMAZON.'],
+    ['FR', 'EUR', 'SG', 'Paiement CB de 49,00 € chez FNAC non abouti.'],
+    ['GR', 'EUR', 'NBG', 'Αγορά 25,00 € με κάρτα ****1234 στο ΣΚΛΑΒΕΝΙΤΗΣ δεν πραγματοποιήθηκε.'],
+    ['PL', 'PLN', 'mBank', 'Jeśli otrzymałeś przelew 500,00 PLN od nieznajomego, zgłoś to bankowi.'],
+    ['KZ', 'KZT', 'Kaspi', 'Перевод 15 000 ₸ от Айгерим С. не зачислен'],
+    ['KZ', 'KZT', 'Kaspi', 'Напоминание: оплата 500 ₸ за интернет завтра'],
+    ['KZ', 'KZT', 'Kaspi', 'Счёт выставлен:\nОплата 1 200 ₸ до 15.11'],
+    ['GB', 'GBP', 'Monzo', '£300.00 at risk\nBudget alert'],
+    ['GB', 'GBP', 'Monzo', '$5.00 at Starbucks\nHold'],
+  ];
+  // The reader's own payment stated with an inverted subject, or money sent to
+  // the reader's own number, is never read in the opposite direction.
+  for (const [cc, ledger, sender, body, wrong] of [
+    ['NL', 'EUR', 'ING', 'Vandaag heeft u € 50,00 betaald bij Albert Heijn.', 'income'],
+    ['DE', 'EUR', 'N26', 'Lisa und Tom: Sie haben 20 € an dich gesendet.', 'expense'],
+    ['EG', 'EGP', 'VF-Cash', 'تم تحويل مبلغ 500 جنيه من 01012345678 إلى رقمك بنجاح', 'expense'],
+    ['EG', 'EGP', 'VF-Cash', 'تم تحويل مبلغ 500 جنيه لرقمك من 01012345678 بنجاح', 'expense'],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} direction is never inverted: ${body.slice(0, 48)}`, parsed?.type !== wrong, JSON.stringify(parsed?.type));
+  }
+  for (const [cc, ledger, sender, body] of never) {
+    ok(`${cc} non-completed alert never posts: ${body.slice(0, 48)}`, capture(body, sender, cc, ledger) === null);
+  }
+  // A threshold is never the amount, and a printed sign keeps its exact value.
+  const chase = inspectUniversalBankEvent('Chase: A $54.12 debit card transaction to WHOLE FOODS MARKET on 10/09/2026 exceeded your $0.00 set alert.');
+  ok('an exceeded alert threshold is not a competing principal',
+    chase.observations.filter((row) => row.role === 'transaction').length === 1 &&
+      chase.observations.some((row) => row.field.issues.includes('aggregate-money-field')), JSON.stringify(chase.observations));
+  const signed = inspectUniversalBankEvent('Lastschrift: -59,99 € an Vodafone GmbH wurde von Ihrem Girokonto abgebucht.');
+  ok('a signed debit keeps its signed amount and reads as a debit',
+    signed.amount.value?.minorUnits === '-5999' && signed.direction === 'debit', JSON.stringify(signed.amount));
+  const contradicted = inspectUniversalBankEvent('Gutschrift: -59,99 € von Vodafone GmbH');
+  ok('a minus sign against credit wording leaves the direction to the person',
+    contradicted.direction !== 'credit', contradicted.direction);
+  // Tails in other languages, and short-year or yearless dates read against the message day.
+  for (const [text, last4] of [
+    ['Achat de 23,75 $ chez METRO avec votre carte se terminant par 4821.', '4821'],
+    ['Retiro en cajero por $1,000.00 MXN con tarjeta terminacion 4821 el 09/10/2026.', '4821'],
+    ['A purchase of $42.18 was made at LOBLAWS on your RBC Visa ending in 4821.', '4821'],
+    ['Zahlung mit Karte endet auf 4821 über 12,00 EUR', '4821'],
+    ['4821 ile biten kartinizla 245,50 TL harcama yapilmistir.', '4821'],
+  ]) {
+    const event = inspectUniversalBankEvent(text);
+    ok(`card tail in its own language: ${text.slice(0, 40)}`, event.instrument.value?.last4 === last4, JSON.stringify(event.instrument));
+  }
+  for (const [text, order, day, want] of [
+    ['Paiement CB de 23,40 EUR le 10/10/26 chez CARREFOUR', 'DMY', '2026-10-12', '2026-10-10'],
+    ['retrait DAB de 60,00 EUR le 09/10 avec votre carte', 'DMY', '2026-10-12', '2026-10-09'],
+    ['a transaction of SGD 18.40 was made on 10 OCT 14:22 at GRAB', 'DMY', '2026-10-12', '2026-10-10'],
+    ['retrait DAB de 60,00 EUR le 31/12 avec votre carte', 'DMY', '2027-01-02', '2026-12-31'],
+    ['Paiement CB de 23,40 EUR le 10/10/14 chez CARREFOUR', 'DMY', '2026-10-12', null],
+    ['Paiement CB de 23,40 EUR le 10/10/26 chez CARREFOUR', 'DMY', undefined, null],
+  ]) {
+    const event = inspectUniversalBankEvent(text, { dateOrder: order, ...(day ? { referenceDay: day } : {}) });
+    ok(`short-year date against ${day ?? 'no message day'}: ${text.slice(0, 40)}`,
+      event.transactionDate.value === want, JSON.stringify(event.transactionDate));
+  }
+  const ahead = inspectUniversalBankEvent('Abono de nómina de 1.985,30 EUR el 30/10', { dateOrder: 'DMY', referenceDay: '2026-10-12' });
+  ok('a yearless date a few weeks ahead stays in the future (never last year)',
+    ahead.transactionDate.value === null || ahead.transactionDate.value === '2026-10-30', JSON.stringify(ahead.transactionDate));
+  for (const [text, merchant] of [
+    ['Compra con tarjeta *4821 de 34,15 € en MERCADONA aceptada.', 'MERCADONA'],
+    ['A withdrawal of $200.00 was made from your account ending 4821 at a TD ATM on Oct 9.', 'TD ATM'],
+    ['Achat de 23,75 $ chez METRO PLUS effectué avec votre carte se terminant par 4821.', 'METRO PLUS'],
+    ['Sie haben eine Zahlung über 34,90 € an Zalando SE gesendet.', 'Zalando SE'],
+  ]) {
+    const event = inspectUniversalBankEvent(text);
+    ok(`merchant is trimmed of status words: ${merchant}`, event.merchant.value === merchant, event.merchant.value);
+  }
+}
+
+// Booked headings (feat/1.0.2-autoadd): the ledger noun a bank prints first,
+// closed in the same clause by the reader's own card or account. They are
+// Review evidence only: the draft is pre-filled, and nothing is auto-added
+// until the person teaches the format or its balance chain proves it. Every
+// one beside the decline, future, request, code and advert twins.
+{
+  const { createLaunchAlertSession } = require('./build/launch-alert-parser.js');
+  const { inspectUniversalBankEvent } = require('./build/universal-parser.js');
+  const markets = require('./build/markets.js');
+  const country = require('./build/country.js');
+  const OBSERVED = new Date(2026, 9, 12, 12, 0, 0).getTime();
+  const capture = (body, sender, cc, ledger) => {
+    markets.setActiveMarket('ZZ');
+    markets.setLedgerCurrency(ledger, 2);
+    country.setActiveCountry(cc);
+    try {
+      const s = createLaunchAlertSession({ overrides: {}, regionHint: cc, pinnedCurrency: ledger, fxLookup: () => null,
+        activeMarket: 'ZZ', bestEffort: { enabled: true, country: cc } });
+      return s.parseUnproven(body, sender, s.inspect(body, sender), OBSERVED);
+    } finally {
+      markets.setLedgerCurrency(null); country.setActiveCountry(null); markets.setActiveMarket('AE');
+    }
+  };
+  for (const [cc, ledger, sender, body, type, minor] of [
+    ['ES', 'EUR', 'Sabadell', 'Sabadell: Compra de 18,35 EUR en MERCADONA con tu tarjeta ****1187.', 'expense', 1835],
+    ['ES', 'EUR', 'Bankinter', 'Cargo de 54,20 EUR en tu cuenta ***7781: IBERDROLA CLIENTES.', 'expense', 5420],
+    ['ES', 'EUR', 'Abanca', 'Ingreso de 1.250,00 EUR en tu cuenta ***7781 de CONSTRUCCIONES PEREZ SL.', 'income', 125000],
+    ['PT', 'EUR', 'Santander PT', 'Levantamento de 60,00 EUR com o cartao 4471 no Multibanco.', 'expense', 6000],
+    ['IT', 'EUR', 'BPER', 'Acquisto di 32,80 EUR presso ESSELUNGA MILANO con carta *7740.', 'expense', 3280],
+    ['FR', 'EUR', 'Credit Mutuel', 'Prélèvement de 32,99 EUR SFR sur votre compte ***1145.', 'expense', 3299],
+    ['DE', 'EUR', 'Commerzbank', 'Commerzbank: Kartenumsatz 19,95 EUR bei EDEKA HAMBURG mit Karte ****3318.', 'expense', 1995],
+    ['NL', 'EUR', 'SNS', 'Betaling van € 14,25 aan ALBERT HEIJN 1234 met pas ****9902.', 'expense', 1425],
+    ['NL', 'EUR', 'Triodos', 'Bijschrijving van € 640,00 op rekening ***4410 van GEMEENTE UTRECHT.', 'income', 64000],
+    ['PL', 'PLN', 'Millennium', 'Uznanie rachunku ***7720 kwota 2 400,00 PLN od FIRMA XYZ.', 'income', 240000],
+    ['GR', 'EUR', 'Attica', 'Πίστωση λογαριασμού ***3302 με 950,00 EUR από ΕΤΑΙΡΕΙΑ ΑΕ.', 'income', 95000],
+    // Direction: an initial in the payer's name and an income noun "paid into" an account are money in.
+    ['US', 'USD', 'Venmo', 'Sam K. paid you $12.00', 'income', 1200],
+    ['ZA', 'ZAR', 'Capitec', 'Capitec: Salary R9,100.00 paid into acc ...4410.', 'income', 910000],
+    ['ZA', 'ZAR', 'Capitec', 'You paid R500.00 into acc ...1234 for JOHN', 'expense', 50000],
+    ['ZA', 'ZAR', 'FNB', 'Wages R2,450.00 paid into acc ***2291', 'income', 245000],
+    // The reader's own masked card after "da"/"от" is where the payment came from, not a payer.
+    ['IT', 'EUR', 'Intesa', 'Pagamento di 45,60 EUR da carta ***1234 presso ENEL sul conto ENEL ***9912.', 'expense', 4560],
+    ['KZ', 'KZT', 'Kaspi', 'Оплата 4500 ₸ от карты ***1234 на счёт ЖКХ ***9912.', 'expense', 450000],
+    // A transaction reference is not a code challenge.
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821 de 34,15 € en MERCADONA aceptada. Código de operación 12345678.', 'expense', 3415],
+    ['IT', 'EUR', 'Intesa', 'Pagamento di 27,80 EUR con carta *4821 presso ESSELUNGA il 10/10/2026. Codice operazione 123456.', 'expense', 2780],
+    ['US', 'USD', 'Chase', 'A $54.12 purchase was made at AMAZON on card ending 4821. Your available credit limit is $2,945.88.', 'expense', 5412],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    const event = inspectUniversalBankEvent(body, { sender, dateOrder: 'DMY' });
+    if (event.issues.includes('booked-heading-only')) {
+      // A pack-language heading is Review evidence only: the draft carries the
+      // exact money and the side, and nothing is added until a format is proven.
+      ok(`${cc} booked heading reaches Review pre-filled, never auto-added: ${body.slice(0, 48)}`,
+        parsed === null && event.amount.value?.minorUnits === String(minor) && event.amount.value?.currency === ledger &&
+          event.direction === (type === 'income' ? 'credit' : 'debit'),
+        JSON.stringify({ parsed: parsed && parsed.amountFils, amount: event.amount.value, direction: event.direction }));
+    } else {
+      ok(`${cc} completed alert posts with exact money and direction: ${body.slice(0, 48)}`,
+        parsed?.kind === 'transaction' && parsed.type === type && parsed.amountFils === minor && parsed.currency === ledger &&
+          !!parsed.bestEffort, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils, currency: parsed.currency }));
+    }
+  }
+  for (const [cc, ledger, sender, body] of [
+    ['ES', 'EUR', 'Sabadell', 'Compra de 18,35 EUR en MERCADONA con tarjeta ****1187 denegada por saldo insuficiente.'],
+    ['ES', 'EUR', 'Bankinter', 'Cargo de 54,20 EUR previsto en tu cuenta ***7781 el 15/10.'],
+    ['ES', 'EUR', 'Abanca', 'Haz un ingreso de 1.000 EUR en tu cuenta y llévate 50 EUR de regalo.'],
+    ['ES', 'EUR', 'Kutxabank', 'Código 482913 para confirmar el pago de 9,99 EUR en SPOTIFY con la tarjeta *4402.'],
+    ['ES', 'EUR', 'Sabadell', 'Compra de 18,35 EUR en MERCADONA.'],
+    // A payee name alone never closes a heading: it waits in Review.
+    ['DE', 'EUR', 'Revolut', 'Zahlung von 3,10 € an BAECKEREI'],
+    ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR an Telekom geplatzt.'],
+    ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan uw rekening ***4821 door Jan.'],
+    ['FR', 'EUR', 'SG', 'Paiement de 32,99 EUR à votre compte ****4821 par Camille.'],
+    ['DE', 'EUR', '', 'Gutschrift 100,00 EUR. Auftraggeber: Max Mustermann. Konto ***1234.'],
+    ['ES', 'EUR', '', 'Ingreso de 200,00 EUR de JUAN PEREZ. Cuenta ***1234.'],
+    ['MX', 'MXN', 'Banorte', 'Promoción: compra a meses sin intereses con tu tarjeta desde MXN 250.00'],
+    ['FR', 'EUR', 'LCL', 'Achat de 42,35 € chez METRO PLUS aujourd’hui seulement, profitez de nos offres'],
+    ['FR', 'EUR', 'Credit Mutuel', 'Prélèvement de 32,99 EUR prévu le 20/10 sur votre compte ***1145.'],
+    ['DE', 'EUR', 'Volksbank', 'Zahlung von 7,80 EUR an DB VERTRIEB mit Karte *6611 abgelehnt.'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung angefragt: EUR 12,50 bei CAFE BLAU.'],
+    ['DE', 'EUR', 'Postbank', 'Zahlung erhalten: 64,00 EUR von KLAUS WEBER.'],
+    ['IT', 'EUR', 'Fineco', 'Pagamento di EUR 12,00 presso TRENITALIA con carta ****1203 in attesa di conferma.'],
+    ['IT', 'EUR', 'Intesa', 'Pagamento con carta richiesto: EUR 12,50 presso CAFFE BLU.'],
+    ['NL', 'EUR', 'ASN', 'Afschrijving van € 21,00 door ENECO wordt verwacht op 25-10.'],
+    ['NL', 'EUR', 'SNS', 'Betaling van € 14,25 aan ALBERT HEIJN met pas ****9902 is mislukt.'],
+    ['PL', 'PLN', 'Pekao', 'Platnosc karta ****5530 na kwote 48,20 PLN w BIEDRONKA odrzucona.'],
+    ['GR', 'EUR', 'Piraeus', 'Αγορά με κάρτα *4471 ποσού 25,60 EUR απορρίφθηκε.'],
+    ['BR', 'BRL', 'Itau', 'JOAO recebeu R$ 50,00 de você'],
+    // Returned, refused, scheduled, in-process, code, click and instalment twins (independent review).
+    ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR von Telekom zurückgebucht.'],
+    ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR an Telekom angekündigt für den 15.10.'],
+    ['DE', 'EUR', 'ING', 'Zahlung von 7,80 EUR an Max Mustermann zurückgewiesen.'],
+    ['DE', 'EUR', 'ING', 'Zahlung von 7,80 EUR an Max Mustermann in Bearbeitung.'],
+    ['DE', 'EUR', 'ING', 'Zahlung 20,00 € an Max Mustermann. Ihre TAN: 482913'],
+    ['DE', 'EUR', 'ING', 'Zahlung von 20,00 € an dich von Max Mustermann.'],
+    ['DE', 'EUR', 'ING', 'Zahlung 20,00 € an Ihr Konto ***4821 von Max Mustermann.'],
+    ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan jou door Jan.'],
+    ['NL', 'EUR', 'ING', 'Incasso van € 45,00 door ZIGGO gestorneerd.'],
+    ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan Jan - klik hier om te betalen.'],
+    ['NL', 'EUR', 'ING', 'Er wordt € 1.980,00 bijgeschreven op je rekening.'],
+    ['FR', 'EUR', 'SG', 'Prélèvement de 32,99 EUR par FREE MOBILE rejeté pour solde insuffisant.'],
+    ['IT', 'EUR', 'Intesa', 'Addebito di 22,00 EUR presso ESSELUNGA stornato.'],
+    ['IT', 'EUR', 'Intesa', 'Accredito di 45,00 EUR da MARIO ROSSI in lavorazione.'],
+    ['ES', 'EUR', 'BBVA', 'Ingreso de 200,00 EUR de JUAN PEREZ en trámite.'],
+    ['ES', 'EUR', 'BBVA', 'Ingreso de 200,00 EUR de JUAN PEREZ. Confírmalo con el código 482913.'],
+    ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821: paga 18,35 EUR en 3 plazos sin intereses.'],
+    ['PL', 'PLN', 'mBank', 'Obciążenie rachunku ***4821 kwota 100,00 PLN w BIEDRONKA zwrócone.'],
+    ['KZ', 'KZT', 'Kaspi', 'Перевод 500 ₸ вам от Ивана И. выполнен.'],
+    ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN od JAN KOWALSKI.'],
+    ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN z rachunku ***1234.'],
+    ['DE', 'EUR', '', 'Geldeingang 100,00 EUR von Max Mustermann, Konto ***1234.'],
+    // The main event is the first sentence with a money figure, not a reference or a card tail.
+    ['IE', 'EUR', 'AIB', 'AIB Ref 4821.\nSpread the cost of your €1,450.00 purchase at HARVEY NORMAN over 12 months.'],
+    // The employer's side of payroll, and a verification code beside a booking.
+    ['US', 'USD', 'Gusto', 'Payroll deposit of $1,875.00 sent to 12 employees.'],
+    ['US', 'USD', 'Chase', 'Payroll deposit of $1,875.00 to JOHN SMITH completed.'],
+    ['ZA', 'ZAR', 'FNB', 'Wages R2,450.00 paid into acc ***2291 - Ref: Domestic worker Oct'],
+    ['ZA', 'ZAR', 'FNB', 'Salary R18,450.00 paid into acc ***2291 (THABO M.)'],
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 45,00 EUR bei AMAZON mit Karte ****1187. Ihre mobileTAN lautet 482913.'],
+    // Senderless credits wait in Review.
+    ['IT', 'EUR', '', 'Accredito di 45,00 EUR sul conto ***3317 da MARCO ROSSI.'],
+    ['DE', 'EUR', '', 'Geldeingang von 220,00 EUR auf Konto ***9031 von KLAUS WEBER.'],
+    ['IT', 'EUR', '', 'Accredito di 45,00 EUR da MARCO ROSSI.'],
+    ['NL', 'EUR', '', 'Bijschrijving van € 640,00 van GEMEENTE UTRECHT.'],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} booked-heading twin never posts: ${body.slice(0, 56)}`, parsed === null, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils }));
+  }
+}
+
 console.log(`\nalert-market-packs: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

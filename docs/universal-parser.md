@@ -55,10 +55,73 @@ Separating transaction, statement and payment-due facts also follows the
 structured financial-data approach in the [OFX banking specification](https://financialdataexchange.org/common/Uploaded%20files/OFX%20files/OFX%20Banking%20Specification%20v2.3.pdf).
 This module does not claim to be an OFX importer.
 
+## Reading a receipt without recognizing the language
+
+Consider a notification with these three lines.
+
+```text
+Kort ••4588
+−125,50 SEK
+Saldo 4 050,10 SEK
+```
+
+The signed entry suggests a debit of SEK 125.50. The balance belongs to a
+separate field. The sign can appear next to the number or before the currency.
+The suggestion requires one exact principal, one masked instrument and either
+a separately labelled balance or an identified instrument in a structured
+layout. Two candidate instruments, competing amounts, conflicting directions
+or a shared currency symbol can leave the entry unresolved. A known sender
+does not change the sign. A heading alone cannot prove settlement.
+
+The parser preserves the original character offsets while reading decimal
+digits from the Unicode Basic Multilingual Plane, full-width currency codes,
+and common grouping spaces. It refuses numeric fragments split by unsupported
+digits or hidden formatting controls. A verification challenge that includes
+a purchase amount must stay out of spending.
+
+When a wallet formats both the transaction and its new balance as
+`Ksh6, 250` and `Ksh11, 700`, the Possible transaction card can check both
+readings with the grouping spaces removed. The two readings must agree
+on the transaction and balance roles, exact values, currency and original
+text ranges. Only the transaction is selectable. This fallback leaves the
+regular posting grammar unchanged.
+
+The shared structured Review path can now retain this evidence even without
+a sender. It keeps the posting status unknown. Automatic entries still need
+their existing evidence. Verification of a new format can use the existing
+on-device confirmation and learning paths. The tests in
+`scripts/test/repair/structured-alert-review.test.cjs` and
+`scripts/test/repair/universal-world-money.test.cjs` exercise synthetic
+examples. They cannot establish coverage for every bank or language.
+
+## Matching an account in Review
+
+A card or account ending with four digits can select a compatible account.
+Registered alerts use the identified institution. Possible transactions can
+also use a known sender or a bank named in a supported header. These checks
+run on the phone. The matcher does not store message text or guess a bank
+from the user's nickname for an account.
+
+Matching the same digits on two cards requires positive bank evidence that
+separates them. An archived card still counts in a collision, but never
+becomes the automatic selection. Resolving an ambiguous instrument updates
+the account choice. A remembered template cannot override different digits.
+A Possible transaction without an ending may still suggest the sole active
+non-cash account when it is the only saved account and compatible. Review
+shows the account before confirmation and limits group actions to that account.
+An account match by itself never authorizes a payment to enter the ledger.
+
+See `scripts/test/repair/review-account.test.cjs` for account matching cases
+and `scripts/test/repair/review-instrument-labels.test.cjs` for localized
+labels and examples of invalid or incomplete endings.
+
 ## Host integration contract
 
-The application integration task owns the existing capture/store/UI paths.
-This new module set is tested but is not itself wired into those paths.
+The shared launch parser calls the universal reader for live alerts and
+history. A structured Review item and the separate Possible transaction
+flow have different retention rules. The contract below describes a
+structured item. Possible transaction may retain the original text and
+sender locally for up to 30 days so the person can check the suggestion.
 
 1. Extract while the source is available in memory, then retain the normal
    discard/Private Mode policy. Reconstruct a whitelist of safe review fields;

@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
 const load = require('./load-typescript.cjs');
+const period = load(path.resolve(__dirname, '../../../src/lib/period.ts'), {
+  '@/lib/format': {}, '@/lib/i18n': {},
+});
+const oneDay = { mode: 'range', from: '2026-09-06', to: '2026-09-06' };
 
 const counts = (row, live, internal) => !row.isTransfer && live.has(row.accountId) && !internal.has(row.id);
 function harness(rows = [], options = {}) {
@@ -29,10 +33,10 @@ function harness(rows = [], options = {}) {
     '@/lib/leaving-soon': { leavingSoon: (_state, _now, opts) => { calls.upcomingKinds.push(opts.kinds);
       return ['card', 'bill', 'subscription'].filter(kind => !opts.kinds || opts.kinds.includes(kind)).map(kind => ({ kind })); } },
     '@/lib/ledger': { countsInTotals: counts, isIncome: (row, live, internal) => row.type === 'income' && counts(row, live, internal), isSpending: (row, live, internal) => row.type !== 'income' && counts(row, live, internal), countsInCashflowTotals: (row, live, internal) => !row.isTransfer && live.has(row.accountId) && !internal.has(row.id), liveAccountIds: () => new Set(['bank']), internalTransferIds: () => new Set(['internal']), internalTransferIdsForState: () => new Set(['internal']) },
-    '@/lib/period': { inPeriod: (date) => { periodChecks += 1; return date === '2026-09-06'; }, isCurrentMonth: () => true },
+    '@/lib/period': { ...period, inPeriod: (date, scope) => { periodChecks += 1; return period.inPeriod(date, scope); }, isCurrentMonth: () => true },
     '@/lib/uncategorised': { uncategorisedMerchants: () => ({ merchants: [], paymentPurposes: [], rowCount: 0, totalFils: 0 }), worthPrompting: () => !!options.needsCategory },
   });
-  return { project: (extra = {}) => projectDashboard({ state, period: {}, now: new Date(), ...extra }),
+  return { project: (extra = {}) => projectDashboard({ state, period: oneDay, now: new Date(), ...extra }),
     counts: () => ({ insightCalls, periodChecks, ...calls }) };
 }
 

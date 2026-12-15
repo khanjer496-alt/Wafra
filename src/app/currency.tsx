@@ -26,6 +26,7 @@ import { fxRowSource, summarizeForeignActivity, type CurrencyActivity } from '@/
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { ledgerStateHasMoney } from '@/lib/ledger-money';
 import { ledgerCurrencyCode } from '@/lib/markets';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { alignEnd, t, tf } from '@/lib/i18n';
 
 import { inPeriod, periodLabel } from '@/lib/period';
@@ -214,7 +215,7 @@ export default function CurrencyScreen() {
           pressed ? { backgroundColor: band.card } : undefined,
           largeText && styles.transactionRowLarge,
         ]}>
-        <MerchantAvatar title={item.title} category={item.category} size={40} />
+        <MerchantAvatar title={item.title} category={item.category} lookup={merchantLogoScope(item)} size={40} />
         <View style={styles.transactionCopy}>
           <ThemedText type="smallBold" style={{ color: band.text }}>{item.title}</ThemedText>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>{rate}</ThemedText>

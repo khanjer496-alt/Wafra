@@ -12,7 +12,7 @@ function local(name) {
   const file = path.resolve(__dirname, '../../../src/lib', name + '.ts');
   const dependencies = new Proxy({}, {
     getOwnPropertyDescriptor(_target, key) {
-      return typeof key === 'string' && (key.startsWith('@/lib/') || key.startsWith('@noble/hashes/'))
+      return typeof key === 'string' && (key.startsWith('@/lib/') || key.startsWith('@noble/hashes/') || key.startsWith('@noble/ciphers/'))
         ? { configurable: true, enumerable: true, value: true } : undefined;
     },
     get(_target, key) { return key.startsWith('@/lib/') ? local(key.slice('@/lib/'.length)) : require(key); },

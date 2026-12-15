@@ -64,6 +64,8 @@ function ensureKnownRegion(project, localization) {
   if (!found) project.knownRegions.push(localization);
 }
 
+// Xcode 27 rejects even an explicit .main in App Intent metadata.
+// LocalizedStringResource defaults to the host's main bundle.
 const intentSource = `import AppIntents
 import Foundation
 internal import WafraLiveCapture
@@ -118,8 +120,7 @@ private enum WafraLiveCaptureIntentError: LocalizedError, CustomLocalizedStringR
 struct RecordWafraCaptureSetupProofIntent: AppIntent {
   static let title = LocalizedStringResource(
     "live.setup_proof.title",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   )
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
@@ -143,8 +144,7 @@ extension RecordWafraCaptureSetupProofIntent {
 struct RecordWafraCaptureV3SetupProofIntent: AppIntent {
   static let title = LocalizedStringResource(
     "live.setup_v3.title",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   )
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
@@ -169,16 +169,14 @@ extension RecordWafraCaptureV3SetupProofIntent {
 struct ProbeWafraAutomationInputIntent: AppIntent {
   static let title = LocalizedStringResource(
     "live.automation_input_probe.title",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   )
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
 
   @Parameter(title: LocalizedStringResource(
     "live.automation_input_probe.message.parameter",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   ), inputConnectionBehavior: .connectToPreviousIntentResult)
   var message: String
 
@@ -205,37 +203,32 @@ extension ProbeWafraAutomationInputIntent {
 struct StageWafraLiveMessageIntent: AppIntent {
   static let title = LocalizedStringResource(
     "live.stage.title",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   )
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
 
   @Parameter(title: LocalizedStringResource(
     "live.stage.sender.parameter",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   ))
   var sender: String?
 
   @Parameter(title: LocalizedStringResource(
     "live.stage.message.parameter",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   ))
   var body: String?
 
   @Parameter(title: LocalizedStringResource(
     "live.stage.event_id.parameter",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   ))
   var eventId: String?
 
   @Parameter(title: LocalizedStringResource(
     "live.stage.observed_at.parameter",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   ))
   var observedAt: Date?
 
@@ -292,8 +285,7 @@ extension StageWafraLiveMessageIntent {
 struct StageWafraLiveTextIntent: AppIntent {
   static let title = LocalizedStringResource(
     "live.stage_text.title",
-    table: "WafraIntents",
-    bundle: .main
+    table: "WafraIntents"
   )
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
@@ -301,8 +293,7 @@ struct StageWafraLiveTextIntent: AppIntent {
   @Parameter(
     title: LocalizedStringResource(
       "live.stage_text.message.parameter",
-      table: "WafraIntents",
-      bundle: .main
+      table: "WafraIntents"
     ),
     inputConnectionBehavior: .connectToPreviousIntentResult
   )
@@ -348,14 +339,14 @@ extension StageWafraLiveTextIntent {
 @available(iOS 16.0, *)
 struct CaptureWafraNotificationIntent: AppIntent {
   static let title = LocalizedStringResource(
-    "live.notification.title", table: "WafraIntents", bundle: .main
+    "live.notification.title", table: "WafraIntents"
   )
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
 
   @Parameter(
     title: LocalizedStringResource(
-      "live.notification.text.parameter", table: "WafraIntents", bundle: .main
+      "live.notification.text.parameter", table: "WafraIntents"
     ),
     inputConnectionBehavior: .connectToPreviousIntentResult
   )
@@ -402,19 +393,19 @@ extension CaptureWafraNotificationIntent {
 /// The Wallet Amount value carries a Decimal and currency together; never use Double.
 @available(iOS 16.0, *)
 struct CaptureWafraApplePayIntent: AppIntent {
-  static let title = LocalizedStringResource("live.apple_pay.title", table: "WafraIntents", bundle: .main)
+  static let title = LocalizedStringResource("live.apple_pay.title", table: "WafraIntents")
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
 
-  @Parameter(title: LocalizedStringResource("live.apple_pay.amount.parameter", table: "WafraIntents", bundle: .main))
+  @Parameter(title: LocalizedStringResource("live.apple_pay.amount.parameter", table: "WafraIntents"))
   var amount: IntentCurrencyAmount?
-  @Parameter(title: LocalizedStringResource("live.apple_pay.merchant.parameter", table: "WafraIntents", bundle: .main))
+  @Parameter(title: LocalizedStringResource("live.apple_pay.merchant.parameter", table: "WafraIntents"))
   var merchant: String?
   /// Optional Wallet "Card or Pass" text. Kept on this device in the queued
   /// record so a card the user linked to an account once can post on its
   /// own. Graphs that do not bind it (Apple Pay v1 as first shipped) leave it
   /// nil and record the payment exactly as before. Never logged.
-  @Parameter(title: LocalizedStringResource("live.apple_pay.card_or_pass.parameter", table: "WafraIntents", bundle: .main))
+  @Parameter(title: LocalizedStringResource("live.apple_pay.card_or_pass.parameter", table: "WafraIntents"))
   var cardOrPass: String?
 
   func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
@@ -453,7 +444,7 @@ extension CaptureWafraApplePayIntent {
 
 @available(iOS 16.0, *)
 struct RecordWafraApplePaySetupProofIntent: AppIntent {
-  static let title = LocalizedStringResource("live.apple_pay.setup.title", table: "WafraIntents", bundle: .main)
+  static let title = LocalizedStringResource("live.apple_pay.setup.title", table: "WafraIntents")
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
   static let openAppWhenRun = false
 

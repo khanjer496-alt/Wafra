@@ -65,7 +65,13 @@ export interface IosMessageSetupProgress {
 
 export type IosMessageSetupEvent =
   | { type: 'active-section-changed'; section: IosMessageSetupSection }
-  | { type: 'future-shortcut-install-started'; version?: 3; source?: IosCaptureSource; at?: number }
+  | { type: 'future-shortcut-install-started'; version?: 3; source?: IosCaptureSource; at?: number;
+      /**
+       * The Shortcut being added carries its own automation (iOS 27), and a
+       * newly added copy arrives with it turned off. A confirmed automation
+       * must therefore be checked again after the next successful test.
+       */
+      relink?: true }
   | { type: 'future-check-started'; at: number; source?: IosCaptureSource }
   | { type: 'future-shortcut-duplicate-found'; source?: IosCaptureSource }
   | { type: 'future-shortcut-confirmed'; version?: 3; source?: IosCaptureSource }
@@ -318,7 +324,7 @@ export function reduceIosMessageSetup(
         delete next.shortcutVersion;
         if (event.version) next.shortcutVersion = event.version;
         if (event.at !== undefined) next.attemptStartedAt = event.at;
-        if (upgrading) next.automationRelink = true;
+        if (upgrading || (event.relink === true && value.automationConfirmed)) next.automationRelink = true;
         return next;
       });
     case 'future-check-started':
@@ -427,7 +433,15 @@ export const dispatchIosMessageSetup = async (
     return next;
   });
 
+// Same key as IOS_ONE_SWITCH_INSTALLED_KEY (ios-setup-availability.ts): which
+// Shortcut this iPhone was set up with is part of the setup being erased.
+const IOS_ONE_SWITCH_INSTALLED_KEY = 'wafra/ios-one-switch-capture/v1';
+
 export const clearIosMessageSetupProgress = async (
   storage: IosMessageSetupStorage = AsyncStorage,
 ): Promise<void> =>
-  enqueue(() => storage.removeItem(IOS_MESSAGE_SETUP_PROGRESS_KEY));
+  enqueue(async () => {
+    await storage.removeItem(IOS_MESSAGE_SETUP_PROGRESS_KEY);
+    await storage.removeItem(IOS_ONE_SWITCH_INSTALLED_KEY);
+    await storage.removeItem('wafra/ios-apple-pay-one-switch/v1'); // IOS_APPLE_PAY_ONE_SWITCH_INSTALLED_KEY (ios-apple-pay-setup.ts)
+  });

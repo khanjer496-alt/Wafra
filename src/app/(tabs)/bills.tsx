@@ -59,6 +59,7 @@ import {
 import { runAfterFirstFrames, type DeferredWork } from '@/lib/after-first-frames';
 import { historyImportIncomplete } from '@/lib/history-import';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
+import { billLogoScope, subscriptionLogoScope } from '@/lib/merchant-logo-scope';
 import { openAgendaSummary, windowAgendaSummary } from '@/lib/money-places-band';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { measureRuntimeOperation, recordRuntimeOperation } from '@/lib/runtime-performance';
@@ -92,6 +93,7 @@ import { historyStatusOnly } from '@/lib/store-selection';
 import type { Account, Bill, CategoryId, Transaction } from '@/lib/types';
 import { tapped } from '@/lib/haptics';
 import { t, tf } from '@/lib/i18n';
+import { withIosTabGate } from '@/components/ios-tab-gate';
 
 
 /**
@@ -305,7 +307,7 @@ const RecurringRow = React.memo(function RecurringRow({
           pressed && { backgroundColor: theme.backgroundSelected },
         ]}>
         <View style={[styles.recurringIdentity, largeText && styles.rowIdentityLarge]}>
-          <MerchantAvatar title={sub.title} category={sub.category} size={32} />
+          <MerchantAvatar title={sub.title} category={sub.category} lookup={subscriptionLogoScope(sub)} size={32} />
           <View style={styles.rowInfo}>
             <View style={styles.rowTitleLine}>
               <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 1} style={styles.rowTitle}>
@@ -349,7 +351,7 @@ const RecurringRow = React.memo(function RecurringRow({
   );
 });
 
-export default function BillsScreen() {
+function BillsScreen() {
   const theme = useTheme();
   const largeText = useLargeTextLayout();
   const language = useLanguage();
@@ -691,7 +693,7 @@ export default function BillsScreen() {
     });
     for (const { bill, status, dueISO, daysLeft } of rows) items.push({
       id: `bill-${bill.id}`, title: bill.title, displayLabel: subscriptionLabel({ title: bill.title, billIdentity: bill.importIdentity }),
-      category: bill.category, kind: 'bill', dateISO: dueISO,
+      category: bill.category, kind: 'bill', dateISO: dueISO, logoScope: billLogoScope(bill),
       group: subs.some((sub) => subscriptionMatchesBill(sub, bill))
         ? 'subscriptions' : undefined,
       daysLeft, amountFils: bill.amountFils, estimated: false, paid: status === 'paid',
@@ -702,7 +704,7 @@ export default function BillsScreen() {
       // An observed past charge is not proof the next one is payable or late.
       const charge = recurringChargePresentation(sub);
       items.push({ id: `sub-${subscriptionKey(sub)}`, title: sub.title, displayLabel: subscriptionLabel(sub), category: sub.category,
-        kind: 'recurring', dateISO: sub.nextExpectedISO, daysLeft: daysUntilNext(sub, now),
+        kind: 'recurring', dateISO: sub.nextExpectedISO, daysLeft: daysUntilNext(sub, now), logoScope: subscriptionLogoScope(sub),
         group: sub.group === 'subscription' ? 'subscriptions' : undefined,
         amountFils: charge.amountFils, estimated: true, paid: false });
     }
@@ -811,6 +813,9 @@ export default function BillsScreen() {
   const billFromSubscription = (sub: Subscription): Omit<Bill, 'id' | 'paidMonths'> => ({
     title: sub.title,
     ...(sub.billIdentity ? { importIdentity: sub.billIdentity } : {}),
+    // A plan whose own charges may not be searched makes a reminder that may
+    // not be either, identity or not: "Kofi Mensah" stays a letter avatar.
+    ...(sub.logoScope === 'search' ? {} : { logoScope: 'on-device' as const }),
     category: sub.category,
     amountFils: sub.lastAmountFils,
     dueDay: Number(sub.nextExpectedISO.slice(8)),
@@ -975,7 +980,7 @@ export default function BillsScreen() {
         accessibilityLabel={`${subscriptionLabel(sub)}. ${w.likelyStopped}. ${w.lastChargedOn(shortDate(sub.lastChargedISO))}`}
         onPress={() => setDetail(sub)}
         style={[styles.recurringIdentity, largeText && styles.rowIdentityLarge]}>
-        <MerchantAvatar title={sub.title} category={sub.category} size={40} />
+        <MerchantAvatar title={sub.title} category={sub.category} lookup={subscriptionLogoScope(sub)} size={40} />
         <View style={styles.rowInfo}>
           <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 1}>{subscriptionLabel(sub)}</ThemedText>
           <ThemedText type="meta" themeColor="textSecondary">
@@ -1124,7 +1129,7 @@ export default function BillsScreen() {
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule }]}>
                     <Pressable accessibilityRole="button" accessibilityLabel={`${subscriptionLabel(sub)}. ${w.cancelledByYou}`}
                       onPress={() => setDetail(sub)} style={[styles.recurringIdentity, largeText && styles.rowIdentityLarge]}>
-                      <MerchantAvatar title={sub.title} category={sub.category} size={32} />
+                      <MerchantAvatar title={sub.title} category={sub.category} lookup={subscriptionLogoScope(sub)} size={32} />
                       <View style={styles.rowInfo}>
                         <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 1}>{subscriptionLabel(sub)}</ThemedText>
                         {on && <ThemedText type="meta" themeColor="textSecondary">{w.cancelledOn(shortDate(on))}</ThemedText>}
@@ -1416,3 +1421,6 @@ const styles = StyleSheet.create({
   detailQuiet: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', paddingHorizontal: Spacing.three },
   detailPrimary: { flexGrow: 2, flexShrink: 1, flexBasis: 'auto', alignSelf: 'auto', maxWidth: '100%' },
 });
+
+// iOS: NativeTabs mounts every tab at launch and never freezes them; see ios-tab-gate.tsx.
+export default withIosTabGate(BillsScreen);
