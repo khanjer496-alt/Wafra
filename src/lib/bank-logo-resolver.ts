@@ -217,6 +217,9 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
   if (namesKnownBank && withoutBankWords(` ${normalized(candidate)} `.replace(` ${normalized(known.name)} `, ' '))) {
     return marketBankLogo(known);
   }
+  // A restored label can append a free-form account holder or note. The
+  // local bank match above is still safe. Never search the annotated label.
+  if (/[()[\]|:–—,،\/]|\s-|-\s/u.test(candidate)) return null;
   // A digit is never searched: a known bank's own ("D360") matched above, a
   // label's ("My Bank 123") may be an account number.
   if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || /\p{N}/u.test(candidate) || namesAPersonInLabel(candidate)) {

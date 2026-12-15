@@ -254,9 +254,16 @@ function cleanedBrandCandidate(title: string): string | null {
 
   // Normalize digits before removing amounts and masks, including Arabic
   // and Persian terminal numbers in otherwise Latin descriptors.
-  let value = title.normalize('NFKC').trim()
+  const descriptor = title.normalize('NFKC').trim()
     .replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15))
-    .replace(/٫/g, '.').replace(/٬/g, ',')
+    .replace(/٫/g, '.').replace(/٬/g, ',');
+  // Check the suffix before card-mask cleanup consumes "*1234" and
+  // leaves a payee name behind. Yango Play is also a separate app.
+  if (descriptor.includes('*')) {
+    const ride = /(?:^|[\s*:/-])(?:yango(?:\s+(?:rides?|taxi))?|يانغو|يانجو)\s*\*(.*)$/iu.exec(descriptor);
+    if (ride && !/^(?:rides?|trip|taxi)?[#\d\s*-]*$/i.test(shorterTail(ride[1].trim()))) return null;
+  }
+  let value = descriptor
     .replace(AMOUNT, ' ')
     .replace(CARD_TAIL, ' ')
     .replace(/https?:\/\/\S+/giu, ' ')

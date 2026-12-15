@@ -237,6 +237,8 @@ const response = rows => ({ ok: true, json: async () => rows });
   assert.equal(named.length, 1, 'none of those labels leaves the phone');
   // A known bank and a name: only the known bank, from the phone. Any bank word and a name: nothing.
   for (const label of ['Emirates NBD Sara', 'Al Rajhi Bank - Nayef', 'Emirates Islamic Bank (Maryam)', 'Kids bank (Omar)',
+    'Bank of America - Alice Smith', 'Unknown Bank (Alice Smith)', 'Example Bank | Li Wei',
+    'Bank of America / Alice Smith', 'Unknown Bank, Alice Smith', 'Unknown Bank، Alice Smith',
     'Savings bank Mona', 'Rent bank Priya', 'Bank Kofi', 'Kofi Bank', "Hubby's bank", 'Bank Muscat - Salim', 'Salim Bank Muscat',
     'Alqahtani Bank', 'Bank (S. Alqahtani)', 'Rashid K Almarri bank']) {
     const found = await personal.resolveBankLogo(label);

@@ -233,6 +233,26 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   const livCard = await m.resolveRemoteMerchantLogo('Liv Credit Card');
   assert.match(livCard?.logoUrl ?? '', /^https:\/\/is1-ssl\.mzstatic\.com\//, "a Liv card row draws the bank's App Store icon");
   assert.equal(livCard?.id, 'official:liv.me');
+  // Old transactions have no card-purchase marker. Both paths must use
+  // the same verified app icon even with all name searches unavailable.
+  const beforeYango = [calls.length, appStoreCalls.length];
+  for (const title of ['Yango', 'YANGO RIDES DUBAI', 'Yango Ride', 'Yango Taxi', 'YANGO*TRIP', 'YANGO*RIDES DUBAI',
+    'Yango *12345', 'يانغو', 'يانجو']) {
+    const logo = await m.resolveWithDefaultLookup(title);
+    assert.equal(logo?.id, 'official:yango.com', title);
+    assert.equal(logo.source, 'verified');
+    assert.ok(logo.logoUrl.includes('/8a5315a2-d61b-7019-582f-582d9d4c7020/'), 'the verified Yango ride app icon');
+    assert.deepEqual(await m.resolveRemoteMerchantLogo(title), logo);
+  }
+  for (const title of ['Yango Play', 'Yango Car Repair', 'Yango Trading', 'يانغو للخياطة']) {
+    assert.equal(await m.resolveWithDefaultLookup(title), null, title);
+  }
+  for (const title of ['YANGO*PLAY', 'Yango *Play', 'يانغو*للخياطة', 'Yango Rides*Play', 'Yango Taxi*Alice',
+    'YANGO*1234 Alice Smith', 'Yango * 12 Bob', 'PAYPAL *YANGO*1234 Alice Smith', 'يانجو*١٢٣٤ علي']) {
+    assert.equal(await m.resolveWithDefaultLookup(title), null, title);
+    assert.equal(await m.resolveRemoteMerchantLogo(title), null, title);
+  }
+  assert.deepEqual([calls.length, appStoreCalls.length], beforeYango, 'no search for reviewed rides or unverified payees');
   // Brandfetch's only "Keeta" (keeta.com) is another company and it has nothing for
   // Keeta's own domains, so Keeta draws its official App Store icon instead.
   for (const title of ['Keeta', 'KEETA', 'Keeta Food', 'Keeta Dubai']) {
@@ -810,6 +830,12 @@ async function countryAndAppStore() {
     ];
     const leaks = [
       ...uaeNames.flatMap(gulf),
+      ...['ALICE SMITH', 'DANIEL WONG', 'FARAH ALI', 'LI WEI', 'VISHAL KAPOOR', 'MARIA GONZALEZ',
+        'ALICE-SMITH', 'EVA_RODRIGUEZ', 'ALICESMITH'].map(name =>
+        ['ENBD', `Purchase of AED 120.00 with Debit Card ending 1234 at ${name}, DUBAI. Avl Balance is AED 1,000.00`]),
+      ...['PAYMENT LINK EMMA HART', 'PAYLINK DAVID WONG TAXI', 'QR PAY ALEXA BROWN', 'PAY_LINK EMMA HART',
+        'YANGO*12 ALICE SMITH', 'YANGO* 12 ERIK BAUER'].map(name =>
+        ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`]),
       ['BOFA', 'BofA: You sent $250.00 to JOHN SMITH with Zelle(R). Ref# ABC123.'],
       ['BOFA', 'Bank of America: Zelle payment USD 95.00 to SAMPLE PERSON is paid.'],
       ['SCB', 'PKR 1,250.00 sent to HAMZA ALI via Raast from your A/C ****4410 on 06-Oct-26.'],
@@ -850,6 +876,7 @@ async function countryAndAppStore() {
     for (const [sender, body, title] of [
       ['ADCB', 'Your Cr.Card XXX7720 was used for AED42.00 on 02/11/2026 12:00:00 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4280.45', 'Zorvilo Kitchen'],
       ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at BLOOMFIELD TREATS, DUBAI.', 'Bloomfield Treats'],
+      ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at CITI TAXI, DUBAI.', 'Citi Taxi'],
     ]) {
       const p = parseSms(body, undefined, { sender });
       const lookup = m.scope.merchantLogoScope(asRow(p));

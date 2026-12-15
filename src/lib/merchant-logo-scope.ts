@@ -38,7 +38,9 @@ export function merchantLogoScope(row: LogoScopeRow): MerchantLogoLookup {
     && tx.paymentFlowSide === undefined && tx.cardPaymentSide === undefined && tx.viaProcessor === undefined
     && !isMoneyMovementCategory(tx.category)
     && paidToABusiness(tx.title, tx.category)
-    && !PAYEE_ACCOUNT_IN_TITLE.test(tx.title)
+    && !PAYEE_ACCOUNT_IN_TITLE.test(tx.title) && !PAYMENT_LINK.test(tx.title)
+    // A processor can leave just an order number followed by a name.
+    && !/^\s*\p{N}+\s+/u.test(tx.title)
     && !isAnyTransfer(tx)
     && !namesAPerson(tx.title) ? 'search' : 'on-device';
 }
@@ -46,6 +48,8 @@ export function merchantLogoScope(row: LogoScopeRow): MerchantLogoLookup {
 // A payee's account, phone or address left in a title: "John Smith IBAN AE07…",
 // "John Smith A/C 4521", "John Smith Mob", "John Smith 050 123", an email.
 const PAYEE_ACCOUNT_IN_TITLE = /\b(?:iban|a\/c|acct|mob)\b|@|\b0\d{2}[\s-]?\d{3}\b/iu;
+// The name following a payment link or QR payment can be its recipient.
+const PAYMENT_LINK = /(?:^|[^\p{L}])(?:pay(?:ment)?[\s_-]*link|qr[\s_-]*pay(?:ment)?)(?!\p{L})/iu;
 
 /** A group of rows is searched only when every row in it may be. */
 export function narrowLogoScope(scope: MerchantLogoLookup, row: LogoScopeRow): MerchantLogoLookup {
@@ -67,7 +71,9 @@ const MERCHANT_BILL_CATEGORIES: ReadonlySet<CategoryId> = new Set<CategoryId>([
  * person by card. Education only when the name says it is a school or a centre.
  */
 function paidToABusiness(title: string, category: CategoryId): boolean {
-  if (category === 'other') return true;
+  // An uncategorized card charge can be a person's full name. A reviewed
+  // logo still matches locally even when the title is unsuitable for search.
+  if (category === 'other') return namesABusinessKind(title);
   if (!MERCHANT_BILL_CATEGORIES.has(category)) return false;
   return category !== 'education' || namesABusinessKind(title);
 }
