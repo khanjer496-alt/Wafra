@@ -1,5 +1,6 @@
 import { isMoneyMovementCategory, isTransfer } from '@/lib/ledger';
 import { namesAPerson } from '@/lib/person-name';
+import { processorOf } from '@/lib/sms-parser';
 import type { Subscription } from '@/lib/subscriptions';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 import type { Bill, CategoryId, Transaction } from '@/lib/types';
@@ -24,17 +25,22 @@ export function isAnyTransfer(row: LogoScopeRow): boolean {
  * Where a row's logo may come from. 'search' only for spending at a merchant:
  * an expense that is not a transfer, not a payment-flow or card-payment side,
  * not cash or investing, not paid through a payment service that names its
- * payee after a star (PayPal, Ziina, Mamo: as often a person as a shop), and
- * whose title names no person. Everything else uses the reviewed on-device
- * catalogue only. The one rule every logo surface asks.
+ * payee after a star (PayPal, Ziina, Mamo: as often a person as a shop; the
+ * parser's `viaProcessor`, or the star still in a statement title or a kept
+ * excerpt), not filed under Other unless a parser that checks for those payees
+ * read it (`payeeChecked`: an older, hand-entered or statement row there may
+ * be a person), and whose title names no person. Everything else uses the
+ * reviewed on-device catalogue only. The one rule every logo surface asks.
  */
 export function merchantLogoScope(row: LogoScopeRow): MerchantLogoLookup {
   const tx = row as Transaction;
   return tx.type === 'expense'
     && tx.paymentFlowSide === undefined && tx.cardPaymentSide === undefined && tx.viaProcessor === undefined
+    && (tx.category !== 'other' || tx.payeeChecked === true)
     && !isMoneyMovementCategory(tx.category)
     && !isAnyTransfer(tx)
-    && !namesAPerson(tx.title) ? 'search' : 'on-device';
+    && !namesAPerson(tx.title)
+    && processorOf(tx.title) === undefined && (!tx.raw || processorOf(tx.raw) === undefined) ? 'search' : 'on-device';
 }
 
 /** A group of rows is searched only when every row in it may be. */

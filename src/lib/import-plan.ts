@@ -258,6 +258,12 @@ function viaProcessorOf(p: ScannedSms): Pick<Transaction, 'viaProcessor'> {
     ? { viaProcessor: p.viaProcessor } : {};
 }
 
+/** Transaction.payeeChecked, only on the expense under Other the parser marked. */
+function payeeCheckedOf(p: ScannedSms): Pick<Transaction, 'payeeChecked'> {
+  return p.payeeChecked === true && p.type === 'expense' && p.categoryGuess === 'other'
+    ? { payeeChecked: true } : {};
+}
+
 function liveMessageObservation(p: ScannedSms): boolean {
   return p.channel !== 'push' && p.sourceEventId === undefined && p.captureSource === undefined &&
     typeof p.messageObservationId === 'string' && OBSERVATION_UUID_RE.test(p.messageObservationId);
@@ -2553,6 +2559,7 @@ function buildImportPlanInMarket(
           billIdentity: p.billIdentity,
           billerAccountTail: billerAccountTailOf(p),
           ...viaProcessorOf(p),
+          ...payeeCheckedOf(p),
           paymentInstrumentSource:
             resolution.confident && p.paymentFlowSide === 'receipt' && p.card
               ? 'alert'
@@ -2648,6 +2655,7 @@ function buildImportPlanInMarket(
       billIdentity: p.billIdentity,
       billerAccountTail: billerAccountTailOf(p),
       ...viaProcessorOf(p),
+      ...payeeCheckedOf(p),
       paymentInstrumentSource:
         resolution.confident && p.paymentFlowSide === 'receipt' && p.card
           ? 'alert'

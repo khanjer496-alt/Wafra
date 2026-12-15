@@ -715,13 +715,74 @@ async function countryAndAppStore() {
     assert.equal(paypalSpotify, 'on-device');
     assert.equal((await m.resolveRemoteMerchantLogo('Spotify', undefined, paypalSpotify))?.domain, 'spotify.com');
     assert.deepEqual(sent, []);
-    // A purchase filed under "other" is still searched when it names no person.
-    const other = m.scope.merchantLogoScope(row({ title: 'Zorvilo Kitchen', category: 'other' }));
+    // A purchase filed under "other" is still searched when the parser that read
+    // it checked its payee and it names no person.
+    const other = m.scope.merchantLogoScope(row({ title: 'Zorvilo Kitchen', category: 'other', payeeChecked: true }));
     assert.equal(other, 'search');
+    // A row from before that check (1.0.2), typed by hand or from a statement
+    // stays on the phone under "other": "FARHANAUSMA" lost its PayPal star.
+    for (const [label, overrides] of [
+      ['1.0.2-era PayPal payee', { title: 'Farhanausma' }],
+      ['1.0.2-era transfer payee', { title: 'Priyanka Menon' }],
+      ['hand-entered', { title: 'Zorvilo Kitchen', source: 'manual', smsKey: undefined }],
+    ]) assert.equal(m.scope.merchantLogoScope(row(overrides)), 'on-device', label);
+    // The star still in a statement title, or in a kept excerpt, is evidence whatever the category.
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'PAYPAL *FARHANAUSMA', category: 'shopping', payeeChecked: undefined })),
+      'on-device', 'a statement title with the PayPal star');
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Farhanausma', category: 'personal-care',
+      raw: 'Your Cr.Card XXX7720 was used for AED99.18 at PAYPAL *FARHANAUSMA,9001-GB.' })), 'on-device',
+    'a pinned 1.0.2 row whose excerpt names PayPal');
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Paypal', category: 'other', payeeChecked: true })), 'search',
+      'the word PayPal alone is a brand, not a payee star');
     const purchase = m.scope.merchantLogoScope(row({ title: 'Paul Smith', category: 'shopping' }));
     assert.equal(purchase, 'search');
     await m.resolveRemoteMerchantLogo('Paul Smith', undefined, purchase);
     assert.ok(sent.some(url => url.startsWith('https://api.brandfetch.io/v2/search/Paul Smith?')), 'a card purchase is searched');
     console.log('✓ transfers, income and typed reminders are never searched; a card purchase is');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+{
+  // A backup written by Wafra 1.0.2 (parser 75, catalogue-only logos): no row carries viaProcessor or
+  // payeeChecked, and a restore keeps its rows exactly. Upgrading must not start searching its payees.
+  (async () => {
+    const { isValidBackupState } = require('./build/backup-validation.js');
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const row = (id, overrides) => ({ id, type: 'expense', amountFils: 9_918, accountId: 'bank', date: '2026-06-15',
+      ts: Date.UTC(2026, 5, 15, 13), source: 'sms', smsKey: `s-${id}`, ...overrides });
+    const backup = JSON.parse(JSON.stringify({ transactions: [
+      // PAYPAL *FARHANAUSMA as parser 75 stored it, with and without the low-confidence excerpt.
+      row('a', { title: 'Farhanausma', category: 'other' }),
+      row('b', { title: 'Farhanausma', category: 'other',
+        raw: 'Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB.' }),
+      // The same payee after the person pinned a category with a merchant rule (the excerpt is kept).
+      row('c', { title: 'Farhanausma', category: 'personal-care',
+        raw: 'Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB.' }),
+      row('d', { title: 'Johnsmith', category: 'other' }),
+      // A person-to-person transfer parser 75 titled with the payee's bare name.
+      row('e', { title: 'Priyanka Menon', category: 'other', amountFils: 50_000 }),
+      row('f', { title: 'Sample Person', category: 'other', amountFils: 50_000 }),
+      // A statement line keeps the star; a hand-entered payment under Other has only what was typed.
+      row('g', { title: 'PAYPAL *ZORVILO TAILOR', category: 'shopping', captureSource: 'pdf', smsKey: undefined }),
+      row('h', { title: 'Farhan cleaning', category: 'other', source: 'manual', smsKey: undefined }),
+      // A reviewed brand still shows its catalogue logo, and a categorised purchase is still searched.
+      row('i', { title: 'Carrefour', category: 'groceries' }),
+      row('j', { title: 'Zorvilo Kitchen', category: 'dining' }),
+    ] }));
+    assert.equal(isValidBackupState(backup), true, 'the 1.0.2 backup validates');
+    const lookups = backup.transactions.map(tx => [tx.title, m.scope.merchantLogoScope(tx)]);
+    assert.deepEqual(lookups.filter(([, lookup]) => lookup === 'search').map(([title]) => title), ['Carrefour', 'Zorvilo Kitchen'],
+      JSON.stringify(lookups));
+    const logos = [];
+    for (const [title, lookup] of lookups) logos.push([title, (await m.resolveRemoteMerchantLogo(title, undefined, lookup))?.domain]);
+    assert.ok(sent.length > 0 && sent.every(url => url.includes('Zorvilo Kitchen')) &&
+      !sent.some(url => /farhan|johnsmith|priyanka|sample person|tailor/i.test(url)),
+    `only the categorised purchase leaves the phone: ${JSON.stringify(sent)}`);
+    assert.equal(Object.fromEntries(logos).Carrefour, 'carrefour.com', 'the catalogue answers on the phone');
+    // A row the 76 parser marks may be searched again; the restore itself marks nothing.
+    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], payeeChecked: true }] }), true);
+    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], payeeChecked: 'yes' }] }), false);
+    console.log('✓ a 1.0.2 backup restored into this build searches none of its payees');
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

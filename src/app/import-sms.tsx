@@ -1881,7 +1881,8 @@ export default function ImportSmsScreen() {
                       entering={reducedMotion ? undefined : FadeInDown.duration(Motion.change)}>
                       <Row last={i === scanDetail.recentFound.length - 1}>
                         <MerchantAvatar title={row.merchant} category={row.category} size={36}
-                          lookup={merchantLogoScope({ type: row.type, title: row.merchant, category: row.category })} />
+                          lookup={merchantLogoScope({ type: row.type, title: row.merchant, category: row.category,
+                            isTransfer: row.isTransfer, viaProcessor: row.viaProcessor, payeeChecked: row.payeeChecked })} />
                         <View style={styles.rowText}>
                           <ThemedText type="small" numberOfLines={1}>{row.merchant}</ThemedText>
                           <ThemedText type="meta" themeColor="textSecondary" numberOfLines={1}>

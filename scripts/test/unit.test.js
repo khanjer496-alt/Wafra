@@ -2809,6 +2809,30 @@ ok('stale: a stale statement that gets paid leaves openDues',
     acc.removeDeclinedTransactions(swept) === swept);
 }
 
+// PARSER_VERSION 76 re-reads a 1.0.2 row: the payee the parser now names is
+// marked, a row whose title the person or a generic reading still owns is not.
+{
+  const heal = require('./build/heal');
+  const parser = require('./build/sms-parser');
+  const paypal = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const peer = parser.parseSms('AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00', undefined, { sender: 'ADCB' });
+  const old = (title, extra = {}) => ({ id: 'v76', type: 'expense', amountFils: 9918, category: 'other', accountId: 'cc',
+    title, date: '2024-06-15', source: 'sms', smsKey: 's1-v76', ...extra });
+  const paypalHealed = heal.applyHealPatch(old('Farhanausma'), heal.healPatch(old('Farhanausma'), paypal));
+  ok('v76 heal: a PayPal payee gains viaProcessor and payeeChecked, keeping title, amount and date',
+    paypalHealed.viaProcessor === 'paypal' && paypalHealed.payeeChecked === true && paypalHealed.title === 'Farhanausma' &&
+      paypalHealed.amountFils === 9918 && paypalHealed.date === '2024-06-15', JSON.stringify(paypalHealed));
+  const peerHealed = heal.applyHealPatch(old('Priyanka Menon'), heal.healPatch(old('Priyanka Menon'), peer));
+  ok('v76 heal: a bare transfer payee is retitled "Transfer to <name>" and marked',
+    peerHealed.title === 'Transfer to Priyanka Menon' && peerHealed.payeeChecked === true, JSON.stringify(peerHealed));
+  ok('v76 heal: a row the person edited is not touched',
+    heal.healPatch(old('Rent share', { userEdited: true, titleEdited: true }), peer) === null);
+  ok('v76 heal: a title the re-read did not produce is not vouched for',
+    heal.healPatch(old('Priyanka Menon', { category: 'other' }), { ...peer, merchant: 'Card purchase' })?.payeeChecked === undefined);
+  ok('v76 heal: an already-marked row needs no patch',
+    heal.healPatch(paypalHealed, paypal) === null);
+}
+
 // ── a paid card stops saying it is overdue ──
 //
 // The whole chain, because every link of it was broken at some point: the SMS

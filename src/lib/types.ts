@@ -372,6 +372,15 @@ export interface Transaction {
    */
   viaProcessor?: PaymentProcessor;
   /**
+   * An expense filed under Other, read by a parser (PARSER_VERSION 76+) that
+   * titles person-to-person transfers "Transfer to <name>" and sets
+   * `viaProcessor`. Only such a row under Other may search for a logo: an
+   * older row there ("FARHANAUSMA" paid through PayPal, a bare payee name), a
+   * hand-entered one or a statement line could be a person, and nothing left on
+   * the phone says otherwise. Set by the parser and by a re-read; never cleared.
+   */
+  payeeChecked?: true;
+  /**
    * Why the account shown for a named biller receipt is trustworthy.
    *
    * Receipt alerts that omit a card still need a ledger account, so import
@@ -1183,6 +1192,8 @@ export interface TxHealUpdate {
   billerAccountTail?: string;
   /** See Transaction.viaProcessor. */
   viaProcessor?: PaymentProcessor;
+  /** See Transaction.payeeChecked. */
+  payeeChecked?: true;
   paymentInstrumentSource?: 'alert' | 'user';
   /** A source-proven ordinary credit was previously misclassified as a card payment. */
   clearCardPaymentRole?: true;

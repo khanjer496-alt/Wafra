@@ -326,6 +326,19 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
     ok(`"${descriptor}" names no payee after a payment service's star`, p?.type === 'expense' && p.viaProcessor === undefined,
       JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
   }
+  // payeeChecked: only an expense this parser filed under Other says its payee was checked.
+  for (const [label, sender, body, checked] of [
+    ['a person-to-person transfer', 'ADCB', 'AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00', true],
+    ['a PayPal payee', 'ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', true],
+    ['an unknown shop under Other', 'ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at XPOWERPLUS,DUBAI-AE. Avl. Cr.limit is AED4322.45', true],
+    ['a categorised purchase', 'ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at CARREFOUR MOE,DUBAI-AE. Avl. Cr.limit is AED4322.45', false],
+    ['income', 'ADCB', 'AED 500.00 has been credited to your account XXX1234 from SAMPLE PERSON on 05/10/2026.', false],
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`${label}: payeeChecked is ${checked}`, p?.kind === 'transaction' && (p.payeeChecked === true) === checked &&
+      (!checked || (p.type === 'expense' && p.categoryGuess === 'other')),
+    JSON.stringify(p && { m: p.merchant, t: p.type, c: p.categoryGuess, k: p.payeeChecked }));
+  }
 }
 // Careem Pay to a PERSON is a person payment, not a ride. Liv shapes from a
 // real inbox, payee names and values replaced; paired with Careem's own

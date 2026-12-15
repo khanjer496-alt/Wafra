@@ -126,6 +126,7 @@ const transaction: Check = (value) => {
     paymentFlowSide: oneOf('funding', 'receipt'), billIdentity: text, billPayment,
     billerAccountTail: (v) => typeof v === 'string' && /^\d{4}$/.test(v),
     viaProcessor: oneOf('paypal', 'ziina', 'mamo'),
+    payeeChecked: oneOf(true),
     paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate, cashOutTs: positive,
     cashOutAccountId: id, isTransfer: boolean, userEdited: boolean, titleEdited: boolean, reviewConfirmed: boolean, raw: text,
   })) return false;

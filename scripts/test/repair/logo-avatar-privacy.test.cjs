@@ -272,7 +272,7 @@ const decided = ownership => ({ version: 1, ownership, decidedAt: 1 });
 test('merchantLogoScope: only a purchase from a merchant is searched', () => {
   for (const [label, row] of [
     ['a card purchase', purchase()],
-    ['an unsorted purchase', purchase({ category: 'other' })],
+    ['an unsorted purchase the parser checked for a payee', purchase({ category: 'other', payeeChecked: true })],
     ['a purchase at a shop named for someone ("Paul Smith")', purchase({ title: 'Paul Smith', category: 'shopping' })],
     ['a parsed preview row carrying only type, title and category', { type: 'expense', title: 'Salik Auto', category: 'transport' }],
   ]) assert.equal(scope.merchantLogoScope(row), 'search', label);
@@ -299,6 +299,12 @@ test('merchantLogoScope: only a purchase from a merchant is searched', () => {
     ['a kunya', purchase({ title: 'Abo Alo', category: 'other' })],
     ['a family name last', purchase({ title: 'Imran Khan', category: 'shopping' })],
     ['a person-to-person payment the parser titled', purchase({ title: 'Transfer to Test Person', category: 'other' })],
+    // Nothing on these says whether the name is a shop or a person.
+    ['an unsorted purchase from before the payee check (1.0.2)', purchase({ title: 'Farhanausma', category: 'other' })],
+    ['a hand-entered payment under Other', purchase({ title: 'Zorvilo Kitchen', category: 'other', source: 'manual', smsKey: undefined })],
+    ['a statement line with PayPal\'s star', purchase({ title: 'PAYPAL *ZORVILO', category: 'shopping', captureSource: 'pdf' })],
+    ['a kept excerpt with Ziina\'s star', purchase({ category: 'shopping', raw: 'AED 50.00 at ZIINA*JOHN SMITH,DUBAI' })],
+    ['a parsed preview under Other without the check', { type: 'expense', title: 'Zorvilo Kitchen', category: 'other' }],
   ]) assert.equal(scope.merchantLogoScope(row), 'on-device', label);
 });
 

@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: f30d12b95daed117446343a9b863d7699598e01662bc80fb9060bddf2fa78031
+// Generated from normal shipping TypeScript. Source SHA-256: 63bc8df219e59c3ba1a4c52168f67af2357b84ad493fe3faaf80345cd6dba0d2
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -12057,6 +12057,7 @@ exports.creditSettlement = creditSettlement;
 exports.hasOnlyUnsettledCredit = hasOnlyUnsettledCredit;
 exports.creditNoteBesideDebit = creditNoteBesideDebit;
 exports.hasMalformedBankAmount = hasMalformedBankAmount;
+exports.processorOf = processorOf;
 exports.isBnplPayee = isBnplPayee;
 exports.overrideFitsDirection = overrideFitsDirection;
 exports.guessCategory = guessCategory;
@@ -12125,7 +12126,7 @@ function normalizeArabic(s) {
 }
 const ARABIC_RE = /[\u0600-\u06FF]/;
 const AR_LETTER = '\\u0621-\\u064A';
-exports.PARSER_VERSION = 75;
+exports.PARSER_VERSION = 76;
 exports.PARSER_BACKFILL_VERSION = 50;
 const BANK_PROFILES = {
     'Emirates NBD': { brand: /\benbd\b|emirates\s*nbd|\bliv\b/i, ownPot: /\b(?:liv\s+)?goals?\b|\bsavings?\s+pot\b/i },
@@ -16171,6 +16172,7 @@ function parseSmsInner(message, overrides, options) {
         card: billerOwnsCard ? null : card,
         ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
         ...(viaProcessor ? { viaProcessor } : {}),
+        ...(!isBillDue && type === 'expense' && cat.id === 'other' ? { payeeChecked: true } : {}),
         transferHint,
         snapshotFils: fundingBalance ? null : snapshotFils,
         snapshotKind: fundingBalance ? null : snapshotKind,

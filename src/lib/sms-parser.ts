@@ -681,8 +681,16 @@ export interface ParsedCard {
  * layouts. A localized or grouped verification code also refuses a quoted
  * purchase across the regional and universal paths. Future captures and the
  * bounded recent reread only. PARSER_BACKFILL_VERSION stays 50.
+ *
+ * 76: a named person-to-person transfer is titled "Transfer to <name>", a
+ * card charge paid through a payment link (PAYPAL *, ZIINA*, MAMO*) keeps the
+ * service as `viaProcessor`, and an expense filed under Other says the payee
+ * was checked (`payeeChecked`). All three keep a person's name off logo search.
+ * Future captures and the bounded recent re-read, which retitles and marks rows
+ * already stored; older rows under Other stay on the on-device catalogue.
+ * PARSER_BACKFILL_VERSION stays 50.
  */
-export const PARSER_VERSION = 75;
+export const PARSER_VERSION = 76;
 /**
  * Historical-repair contract for already-saved data.
  *
@@ -782,6 +790,8 @@ export interface ParsedSms {
   billerAccountTail?: string;
   /** See Transaction.viaProcessor. */
   viaProcessor?: PaymentProcessor;
+  /** See Transaction.payeeChecked. */
+  payeeChecked?: true;
   /** Bank-side leg of a card payment / own-account transfer: money moved, not spent. */
   transferHint: boolean;
   /**
@@ -4568,7 +4578,8 @@ const TRANSFER_HINT_RE =
  */
 const PROCESSOR_PAYEE_RE = /(?:^|[^a-z0-9])(paypal|pp|ziina|mamo)\s*\*\s*[a-z0-9]/i;
 
-function processorOf(text: string): PaymentProcessor | undefined {
+/** The payment service a descriptor names before the payee's star, if any. */
+export function processorOf(text: string): PaymentProcessor | undefined {
   const name = PROCESSOR_PAYEE_RE.exec(text)?.[1].toLowerCase();
   if (name === undefined) return undefined;
   return name === 'pp' ? 'paypal' : (name as PaymentProcessor);
@@ -9801,6 +9812,7 @@ function parseSmsInner(
     card: billerOwnsCard ? null : card,
     ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
     ...(viaProcessor ? { viaProcessor } : {}),
+    ...(!isBillDue && type === 'expense' && cat.id === 'other' ? { payeeChecked: true as const } : {}),
     transferHint,
     snapshotFils: fundingBalance ? null : snapshotFils,
     snapshotKind: fundingBalance ? null : snapshotKind,
