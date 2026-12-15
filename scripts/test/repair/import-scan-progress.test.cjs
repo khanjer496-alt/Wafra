@@ -66,7 +66,8 @@ test('a watched scan reports promotions skipped, the oldest page date and the ro
   assert.equal(last.detail.oldestInboxDateMs, NOW + 500);
   assert.equal(last.detail.recentFound.length, 1);
   const [found] = last.detail.recentFound;
-  assert.deepEqual(Object.keys(found).sort(), ['amountMinor', 'category', 'currency', 'merchant', 'type']);
+  assert.deepEqual(Object.keys(found).sort(), ['amountMinor', 'cardPurchase', 'category', 'currency', 'merchant', 'type']);
+  assert.equal(found.cardPurchase, true, 'the card purchase carries its logo marker, nothing more');
   assert.equal(found.amountMinor, 5000);
   assert.equal(found.currency, 'AED');
   assert.equal(found.type, 'expense');

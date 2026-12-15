@@ -9,7 +9,11 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const REFERER = Object.freeze({ Referer: 'https://wafra-app-azg.pages.dev/' });
 
-// The isolated avatar harness starts after affirmative consent. The real store gate is tested below.
+// Merchant and bank logos are on by default on iOS and Android, with no
+// switch and no consent step. Only a saved local-only preference (or a store
+// that has not hydrated yet) stops them. A miss, an error or no network leaves
+// the letter avatar. The store gate itself is pinned in logos-on-by-default.test.cjs.
+//
 // Executes the real component's state/effect lifecycle while replacing only
 // React/native rendering and the resolver boundary. No device data or network.
 function harness(kind, { platform = 'ios', privateMode = false, hydrated = true } = {}) {
@@ -45,7 +49,8 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     memo: component => component,
   };
   const jsx = (type, props, key) => ({ type, props, key });
-  const resolve = (...args) => { calls++; return resolveLogo(...args); };
+  const lookups = [];
+  const resolve = (...args) => { calls++; lookups.push(args); return resolveLogo(...args); };
   const deps = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { AppState, View: 'View', Platform: { OS: platform }, StyleSheet: { create: v => v, absoluteFill: {}, hairlineWidth: 1 } },
@@ -97,7 +102,7 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   return {
     expire: () => { for (const fn of [...timers]) { timers.delete(fn); fn(); } },
     foreground: () => { for (const fn of listeners) fn('active'); },
-    state, identity, idle, props, get calls() { return calls; }, setResolve: fn => { resolveLogo = fn; },
+    state, identity, idle, props, lookups, get calls() { return calls; }, setResolve: fn => { resolveLogo = fn; },
     render: () => { frame = rootFrame; rootFrame.cursor = 0; return expand(Component(props)); },
     flush: () => { const pending = effects; effects = []; pending.forEach(run => run()); },
   };
@@ -113,7 +118,7 @@ const letters = node => find(node, n => n.type === 'Monogram');
 const images = node => find(node, n => n.type === 'Image');
 
 for (const platform of ['ios', 'android']) for (const kind of ['merchant', 'bank']) {
-  test(`${platform} ${kind}: a permitted online logo loads on an idle turn`, async () => {
+  test(`${platform} ${kind}: online logo is on by default and loads on an idle turn`, async () => {
     const h = harness(kind, { platform });
     h.render(); h.flush(); await turn();
     assert.equal(h.calls, 1, 'one lookup for the visible row');
@@ -221,48 +226,211 @@ test('merchant: a new title on a mounted row never shows the previous merchant\'
   assert.equal(h.calls, 2, 'the new title is looked up');
 });
 
-test('ledger artwork requires this device’s choice and local-only mode always vetoes it', () => {
+test('ledger artwork is on by default: only hydration and local-only mode gate it', () => {
   const { store } = require('../../perf/load-store.cjs').loadStore();
   for (const hydrated of [true, false]) for (const privateMode of [true, false]) {
     for (const artworkConsentV1 of [undefined, false, true]) for (const onlineLogosEnabled of [true, false]) {
       assert.equal(store.allowsArtwork({ hydrated, privateMode, artworkConsentV1, onlineLogosEnabled }),
-        hydrated && !privateMode && artworkConsentV1 === true);
+        hydrated && !privateMode);
     }
   }
 });
 
-test('Home asks once, without changing SMS capture, and offers both choices', () => {
-  const { harness, walk } = require('./journal-harness.cjs');
-  for (const language of ['en', 'ar']) {
-    const row = (h, id) => walk(h.tree).find(n => n.props?.testID === id);
-    for (const allow of [true, false]) {
-      const h = harness({ language, privateMode: false });
-      const id = allow ? 'home-logo-allow' : 'home-logo-decline';
-      assert.ok(row(h, id));
-      assert.equal(h.events.some(e => e[0] === 'privacy'), false);
-      row(h, id).props.onPress();
-      assert.ok(h.events.some(e => e[0] === 'privacy' && e[1] === allow));
-      assert.equal(row(harness({ privateMode: false, artworkConsentV1: allow }), id), undefined);
-      assert.equal(row(harness({ privateMode: true }), id), undefined);
-      assert.equal(row(harness({ empty: true, accounts: [], privateMode: false }), id), undefined);
+for (const kind of ['merchant', 'bank']) {
+  test(`${kind}: scrolling a row away cancels its lookup instead of forcing it to finish`, async () => {
+    const h = harness(kind);
+    const signals = [];
+    h.setResolve((...args) => { signals.push(args.find(arg => arg && typeof arg === 'object' && 'aborted' in arg)); return deferred().promise; });
+    h.render(); h.flush();
+    h.state.privateMode = true; h.render(); h.flush();
+    assert.equal(h.idle.cancelled, 1, 'a queued idle job is cancelled when the row goes away');
+    assert.equal(signals[0]?.aborted, true, `the in-flight ${kind} lookup is aborted`);
+  });
+}
+
+test('merchant: the avatar asks the on-device catalogue only, unless the caller passes a purchase scope', async () => {
+  const scopeFor = async (props) => {
+    const h = harness('merchant');
+    Object.assign(h.props, props);
+    h.render(); h.flush(); await turn();
+    assert.equal(h.calls, 1, 'every row still gets its on-device catalogue match');
+    return h.lookups[0][2];
+  };
+  assert.equal(await scopeFor({}), 'on-device', 'no scope passed: the catalogue only');
+  assert.equal(await scopeFor({ lookup: 'search' }), 'search', 'a purchase scope from merchantLogoScope');
+  assert.equal(await scopeFor({ lookup: 'on-device' }), 'on-device');
+});
+
+// The one rule every logo surface asks (src/lib/merchant-logo-scope.ts).
+const scope = require('../build/merchant-logo-scope.js');
+const purchase = (overrides = {}) => ({
+  id: 'p1', type: 'expense', title: 'Zorvilo Kitchen', category: 'dining', amountFils: 4_500, date: '2026-07-15',
+  accountId: 'bank', source: 'sms', smsKey: 'k1', cardPurchase: true, ...overrides,
+});
+const decided = ownership => ({ version: 1, ownership, decidedAt: 1 });
+
+test('merchantLogoScope: only a purchase from a merchant is searched', () => {
+  for (const [label, row] of [
+    ['a card purchase', purchase()],
+    ['a card purchase filed under other', purchase({ category: 'other' })],
+    ['a purchase at a shop named for someone ("Paul Smith")', purchase({ title: 'Paul Smith', category: 'shopping' })],
+    ['a parsed preview row the parser marked', { type: 'expense', title: 'Salik Auto', category: 'transport', cardPurchase: true }],
+  ]) assert.equal(scope.merchantLogoScope(row), 'search', label);
+  for (const [label, row] of [
+    ['income of any category', purchase({ type: 'income', category: 'other' })],
+    ['salary', purchase({ type: 'income', category: 'salary' })],
+    ['cash withdrawal', purchase({ category: 'cash-withdrawal' })],
+    ['money moved to investments', purchase({ category: 'investing' })],
+    ['a flagged transfer', purchase({ isTransfer: true })],
+    ['an external transfer after the person answered "someone else"',
+      purchase({ title: 'Raju Kumar', category: 'other', isTransfer: true, transferDecision: decided('external') })],
+    ['a transfer the person declined', purchase({ title: 'Raju Kumar', category: 'other', isTransfer: true, transferDecision: decided('none') })],
+    ['their own transfer', purchase({ title: 'Raju Kumar', isTransfer: true, transferDecision: decided('own') })],
+    ['an unanswered transfer', purchase({ title: 'Outgoing transfer', category: 'other' })],
+    ['a matched transfer half', purchase({ transferMatch: { version: 1, counterpartId: 'x' } })],
+    ['a payment-flow side', purchase({ paymentFlowSide: 'funding' })],
+    ['a card-payment side', purchase({ cardPaymentSide: 'debit' })],
+    ['a person named on a purchase row', purchase({ title: 'Raju Kumar', category: 'other' })],
+    ['a remittance', purchase({ title: 'Western Union to JOHN SMITH', category: 'other' })],
+    ['a UPI handle', purchase({ title: 'UPI raju@okaxis', category: 'other' })],
+    ['a payee after PayPal\'s star', purchase({ title: 'Farhanausma', category: 'other', viaProcessor: 'paypal' })],
+    ['a payee after Ziina\'s star', purchase({ title: 'John Smith', category: 'other', viaProcessor: 'ziina' })],
+    ['a shop after Mamo\'s star', purchase({ title: 'Zorvilo Kitchen', category: 'dining', viaProcessor: 'mamo' })],
+    ['a kunya', purchase({ title: 'Abo Alo', category: 'other' })],
+    ['a family name last', purchase({ title: 'Imran Khan', category: 'shopping' })],
+    ['a person-to-person payment the parser titled', purchase({ title: 'Transfer to Test Person', category: 'other' })],
+    // Not proven to be a card purchase: the catalogue only, as in 1.0.2.
+    ['a row from before the marker (1.0.2)', purchase({ title: 'Farhanausma', category: 'other', cardPurchase: undefined })],
+    ['an unmarked purchase in a real category', purchase({ cardPurchase: undefined })],
+    ['a statement line', purchase({ title: 'PAYPAL *ZORVILO', category: 'shopping', captureSource: 'pdf', cardPurchase: undefined })],
+    ['a hand-entered payment', purchase({ title: 'Lunch with Kofi', source: 'manual', smsKey: undefined })],
+    ['a purchase the person renamed', purchase({ title: 'Lunch with Kofi', userEdited: true, titleEdited: true })],
+    ['a parsed preview row with no marker', { type: 'expense', title: 'Zorvilo Kitchen', category: 'dining' }],
+  ]) assert.equal(scope.merchantLogoScope(row), 'on-device', label);
+});
+
+test('bills and plans are searched only for a linked business payee', () => {
+  for (const [label, bill] of [
+    ['a typed reminder for help at home', { title: 'Maid Priya', category: 'home-services' }],
+    ['a typed driver salary', { title: 'Driver salary Raju', category: 'transport', autoDetected: true }],
+    ['a typed utility the person named themselves', { title: 'du Home Internet', category: 'telecom' }],
+    ['a linked bill filed under other', { title: 'Zorvilo Supplies', category: 'other', autoDetected: true }],
+    ['rent', { title: 'Al Noor Properties', category: 'rent', importIdentity: 'account:•4021' }],
+    ['a linked bill named for a person', { title: 'Raju Kumar', category: 'utilities', importIdentity: 'account:•4021' }],
+    // A reminder made from detected charges: its rows may have been paid to a person.
+    ['a reminder made from a detected plan', { title: 'du Home Internet', category: 'telecom', autoDetected: true }],
+  ]) assert.equal(scope.billLogoScope(bill), 'on-device', label);
+  assert.equal(scope.billLogoScope({ title: 'DEWA', category: 'utilities', importIdentity: 'account:•4021' }), 'search');
+  assert.equal(scope.billLogoScope({ title: 'du Home Internet', category: 'telecom', autoDetected: true,
+    importIdentity: 'account:•4021' }), 'search');
+  assert.equal(scope.subscriptionLogoScope({ title: 'Zorvilo Plus', category: 'entertainment', group: 'subscription',
+    logoScope: 'search' }), 'search');
+  assert.equal(scope.subscriptionLogoScope({ title: 'Etisalat Postpaid', category: 'telecom', group: 'utility',
+    logoScope: 'search' }), 'search');
+  for (const group of ['commitment', 'housing']) {
+    assert.equal(scope.subscriptionLogoScope({ title: 'Raju Kumar', category: 'other', group, logoScope: 'search' }),
+      'on-device', group);
+  }
+  // A plan inherits its charges: one row that may not be searched keeps it on the phone.
+  assert.equal(scope.subscriptionLogoScope({ title: 'Zorvilo Plus', category: 'entertainment', group: 'subscription',
+    logoScope: 'on-device' }), 'on-device');
+});
+
+test('a merchant aggregate is searched only when every row under it is a purchase', () => {
+  const analytics = require('../build/analytics.js');
+  const live = new Set(['bank']);
+  const external = purchase({ id: 'p2', title: 'Zorvilo Kitchen', category: 'other', isTransfer: true, transferDecision: decided('external') });
+  const [mixed] = analytics.topMerchants([purchase(), external], '2026-07', 5, live, new Set());
+  assert.equal(mixed.count, 2, 'an external transfer counts as spending');
+  assert.equal(mixed.logoScope, 'on-device', 'one transfer under the name keeps the whole entry on the phone');
+  const [plain] = analytics.topMerchants([purchase(), purchase({ id: 'p3' })], '2026-07', 5, live, new Set());
+  assert.equal(plain.logoScope, 'search');
+  const projection = load(path.join(root, 'src/lib/merchant-spending.ts'), {
+    '@/lib/ledger': require('../build/ledger.js'), '@/lib/ledger-money': require('../build/ledger-money.js'),
+    '@/lib/period': require('../build/period.js'),
+  });
+  const period = { mode: 'month', key: '2026-07' };
+  assert.equal(projection.projectMerchantSpending([purchase(), external], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
+  assert.equal(projection.projectMerchantSpending([purchase()], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'search');
+  assert.equal(projection.projectMerchantSpending([], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
+  // Money received from the merchant (a refund) does not decide; a transfer of any direction does.
+  const refund = purchase({ id: 'r1', type: 'income', category: 'other' });
+  assert.equal(projection.projectMerchantSpending([purchase(), refund], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'search');
+  assert.equal(projection.projectMerchantSpending([refund], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
+  const incoming = purchase({ id: 'r2', type: 'income', category: 'other', isTransfer: true, transferDecision: decided('external') });
+  assert.equal(projection.projectMerchantSpending([purchase(), incoming], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
+});
+
+test('every merchant logo on screen either asks the catalogue only or passes a scope from the one rule', () => {
+  const files = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.tsx$/.test(entry.name) && !full.endsWith('merchant-avatar.tsx')) files.push(full);
     }
+  };
+  walk(path.join(root, 'src'));
+  const allowed = /^(?:merchantLogoScope\(.+\)|(?:bill|subscription)LogoScope\(\w+\)|[\w.]+\.logoScope|'on-device')$/;
+  let avatars = 0;
+  for (const file of files) {
+    const source = fs.readFileSync(file, 'utf8');
+    // Every use is a self-closing tag this test can read: no element built another way.
+    assert.equal(source.match(/<MerchantAvatar\b/g)?.length ?? 0, [...source.matchAll(/<MerchantAvatar\b([^>]*?)\/>/gs)].length,
+      `${path.relative(root, file)}: every MerchantAvatar is a self-closing tag with no ">" inside`);
+    assert.doesNotMatch(source, /createElement\(\s*MerchantAvatar\b/, `${path.relative(root, file)}: no createElement`);
+    for (const match of source.matchAll(/<MerchantAvatar\b([^>]*?)\/>/gs)) {
+      avatars++;
+      // A spread could carry any lookup past this check.
+      assert.doesNotMatch(match[1], /\{\s*\.\.\./, `${path.relative(root, file)}: no {...props} spread onto MerchantAvatar`);
+      const lookup = /\blookup=\{((?:[^{}]|\{[^{}]*\})*)\}/s.exec(match[1])?.[1].replace(/\s+/g, ' ').trim();
+      if (lookup === undefined) continue;
+      const where = `${path.relative(root, file)}: lookup={${lookup}}`;
+      assert.doesNotMatch(lookup, /'search'/, `${where} never decides 'search' itself`);
+      // A local name must be set from the rule in the same file, or handed down
+      // as a prop from an aggregate's own scope ("logoScope={pin.logoScope}").
+      const named = /^\w+$/.test(lookup) ? new RegExp(`const ${lookup} = (.+);`).exec(source)?.[1]
+        ?? new RegExp(`\\b${lookup}=\\{([\\w.]+\\.logoScope)\\}`).exec(source)?.[1] : null;
+      // A choice between two answers ("internal === true ? 'on-device' : merchantLogoScope(transaction)").
+      const parts = (named ?? lookup).split(/ \? | : /).filter(part => !/^\w+ === true$|^item\.kind === 'merchant'$/.test(part));
+      for (const part of parts) assert.match(part, allowed, where);
+    }
+  }
+  assert.ok(avatars >= 20, `found ${avatars} MerchantAvatar call sites`);
+  const row = fs.readFileSync(path.join(root, 'src/components/transaction-row.tsx'), 'utf8');
+  assert.equal(row.match(/<MerchantAvatar [^>]*lookup=\{logoLookup\}/g)?.length, 2, 'both row layouts pass it');
+  const sheet = fs.readFileSync(path.join(root, 'src/components/entry-detail-sheet.tsx'), 'utf8');
+  assert.match(sheet, /<MerchantAvatar[^>]*\s+lookup=\{merchantLogoScope\(transaction\)\}/, 'the row and its sheet ask the same rule');
+});
+
+test('idle logo work waits for a truly idle turn, with no forced deadline while scrolling', () => {
+  for (const kind of ['merchant', 'bank']) {
+    const source = fs.readFileSync(path.join(root, `src/components/ui/${kind}-avatar.tsx`), 'utf8');
+    assert.match(source, /requestIdleCallback\(/);
+    assert.doesNotMatch(source, /requestIdleCallback\([\s\S]*?\},\s*\{\s*timeout/, `${kind}: no timeout option`);
   }
 });
 
-test('Settings explains and controls the artwork choice', () => {
+test('Settings has no logo switch and explains the lookup in the privacy sheet', () => {
   const settings = fs.readFileSync(path.join(root, 'src/app/settings.tsx'), 'utf8');
-  assert.match(settings, /settings-online-logos/);
+  assert.doesNotMatch(settings, /settings-online-logos|onlineLogosTitle|artworkConsentV1/);
   assert.match(settings, /t\('privacyLogosBody'\)/);
   const strings = fs.readFileSync(path.join(root, 'src/lib/i18n.ts'), 'utf8');
   const body = strings.slice(strings.indexOf('privacyLogosBody:'), strings.indexOf('privacyLegacyTitle:'));
-  assert.match(body, /matches merchant and bank names on your device/);
-  assert.match(body, /تطابق وفرة أسماء التجّار والبنوك على جهازك/);
+  assert.match(body, /en: 'Merchant and bank logos load online\./);
+  assert.match(body, /ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت\./);
+  // To find a logo only a cleaned name leaves the phone: Brandfetch, then Apple's App Store search.
+  assert.match(body, /sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch/);
+  assert.match(body, /ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch/);
+  assert.match(body, /Apple’s App Store search/);
+  assert.match(body, /بحث App Store لدى Apple/);
+  assert.match(body, /Brandfetch and Apple can see that name and your network address/);
   assert.match(body, /network address/);
   assert.match(body, /عنوان اتصالك بالشبكة/);
   for (const host of ['Brandfetch', 'Apple', 'Google']) {
     assert.ok(body.split(host).length >= 3, host + ' appears in both languages');
   }
-  assert.doesNotMatch(body, /App Store search|cleaned merchant|الاسم المنظّف/);
+  assert.doesNotMatch(body, /in Settings|في الإعدادات|off by default|متوقفة افتراضياً/);
 });
 
 test('a merchant whose artwork failed offline can recover once on return to the app', async () => {

@@ -86,7 +86,7 @@ export function BillsTimeline({ items, todayISO, palette }: {
         accessible accessibilityRole="text"
         accessibilityLabel={`${pin.displayLabel ?? pin.title}. ${date}. ${words.dueIn(pin.dayOffset)}. ${pin.spokenAmount}`}
         style={styles.pin}>
-        <TimelineLogo pinKey={pin.key} title={pin.title} category={pin.category} index={index}
+        <TimelineLogo pinKey={pin.key} title={pin.title} category={pin.category} logoScope={pin.logoScope} index={index}
           selected={index === selected} dimmed={selected >= 0 && index !== selected}
           appear={!revealed.current} ready={motion.ready} reducedMotion={motion.reducedMotion}
           onPress={() => select(pin.key)} />
@@ -122,10 +122,11 @@ export function BillsTimeline({ items, todayISO, palette }: {
  * One payee's logo: it drops onto its date on first paint, and pops up over a
  * glow when tapped. Paint only (opacity and transform on the native driver).
  */
-function TimelineLogo({ pinKey, title, category, index, selected, dimmed, appear, ready, reducedMotion, onPress }: {
+function TimelineLogo({ pinKey, title, category, logoScope, index, selected, dimmed, appear, ready, reducedMotion, onPress }: {
   pinKey: string;
   title: string;
   category: PaymentAgendaItem['category'];
+  logoScope: PaymentAgendaItem['logoScope'];
   index: number;
   selected: boolean;
   dimmed: boolean;
@@ -222,7 +223,7 @@ function TimelineLogo({ pinKey, title, category, index, selected, dimmed, appear
     <Animated.View testID={`bills-timeline-glow-${pinKey}`}
       style={[styles.glow, { boxShadow: `0 0 12px 3px ${CoinColors.shine}` }, glowMotion]} />
     <Animated.View testID={`bills-timeline-paint-${pinKey}`} style={[styles.inert, logoMotion]}>
-      <MerchantAvatar title={title} category={category} size={LOGO} />
+      <MerchantAvatar title={title} category={category} lookup={logoScope} size={LOGO} />
     </Animated.View>
     <Pressable testID={`bills-timeline-tap-${pinKey}`} onPress={onPress} focusable={false} accessible={false}
       importantForAccessibility="no" style={StyleSheet.absoluteFill} hitSlop={{ top: LIFT + 4, bottom: 4, left: 7, right: 7 }} />

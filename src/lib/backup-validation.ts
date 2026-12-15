@@ -125,6 +125,8 @@ const transaction: Check = (value) => {
     transferAnswerLapsed: oneOf(true),
     paymentFlowSide: oneOf('funding', 'receipt'), billIdentity: text, billPayment,
     billerAccountTail: (v) => typeof v === 'string' && /^\d{4}$/.test(v),
+    viaProcessor: oneOf('paypal', 'ziina', 'mamo'),
+    cardPurchase: oneOf(true),
     paymentInstrumentSource: oneOf('alert', 'user'), cashOutDate: isoDate, cashOutTs: positive,
     cashOutAccountId: id, isTransfer: boolean, userEdited: boolean, titleEdited: boolean, reviewConfirmed: boolean, raw: text,
   })) return false;
@@ -161,7 +163,7 @@ const bill: Check = (value) => record(value) && required(value, {
   paidMonths: arrayOf(month),
 }) && optional(value, {
   importIdentity: text, yearlyOnISO: isoDate, statedDueDate: isoDate, noticeObservedAt: nonnegative,
-  accountId: id, autoDetected: boolean,
+  accountId: id, autoDetected: boolean, logoScope: oneOf('on-device'),
 }) && (value.statedDueDate === undefined ||
   (value.autoDetected === true && Number((value.statedDueDate as string).slice(8)) === value.dueDay));
 const billAlias: Check = (value) => record(value) &&

@@ -7,6 +7,7 @@ import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } fro
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { leavingSoon, outgoingTotalFils } from '@/lib/leaving-soon';
 import { bankBrandForName } from '@/lib/markets';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import {
   measureRuntimeOperation,
   measureRuntimeOperationAsync,
@@ -195,6 +196,8 @@ export interface AssistantPaymentRow {
   dateISO: string;
   daysLeft: number;
   amountFils: number;
+  /** From the payment's billLogoScope or subscriptionLogoScope; absent means the on-device catalogue only. */
+  logoScope?: MerchantLogoLookup;
 }
 
 export interface AssistantMonthTotal {
@@ -2301,6 +2304,7 @@ function executeAssistantToolResult(
           dateISO: item.dateISO,
           daysLeft: item.daysLeft,
           amountFils: item.amountFils,
+          ...(item.logoScope ? { logoScope: item.logoScope } : {}),
         })),
         data: { withinDays, paymentCount: items.length, totalFils: amount },
       };

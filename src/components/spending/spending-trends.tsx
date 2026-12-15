@@ -265,7 +265,7 @@ export function SpendingTrends(p: Props) {
           accessibilityLabel={`${m.title}, ${moneyLabel(m.totalFils)}, ${m.count} ${w.records}`}
           onPress={() => p.onMerchant(m.title)} style={({ pressed }) => [styles.row, large && styles.rowStacked, styles.rule,
             { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
-          <MerchantAvatar title={m.title} category={m.category} size={36} />
+          <MerchantAvatar title={m.title} category={m.category} lookup={m.logoScope} size={36} />
           <View style={[styles.grow, large && styles.growStacked]}><ThemedText type="smallBold">{m.title}</ThemedText>
             <ThemedText type="meta" themeColor="textSecondary">{m.count} {w.records}</ThemedText></View>
           <Money fils={m.totalFils} type="smallBold" />

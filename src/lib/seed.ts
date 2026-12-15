@@ -127,6 +127,8 @@ interface RecurringDef {
    */
   day: number;
   aed: number;
+  /** Paid by debit card from the bank account, so its message reads as a card purchase. */
+  byDebitCard?: true;
   /**
    * Price after the rise, applied from `raisedMonthsBack` months ago onward.
    * Relative to today, not to the calendar: the demo is a rolling window, and
@@ -167,7 +169,7 @@ const RECURRING: RecurringDef[] = [
   // hot summer never trips the "price up" badge — that badge is reserved for
   // the one real price rise in the demo, and two of them is one too many.
   { title: 'DEWA Bill', category: 'utilities', accountId: BANK, day: 23, aed: 452, varyAED: 20 },
-  { title: 'Salik Auto Recharge', category: 'transport', accountId: BANK, day: 12, aed: 100 },
+  { title: 'Salik Auto Recharge', category: 'transport', accountId: BANK, day: 12, aed: 100, byDebitCard: true },
 ];
 
 /**
@@ -365,6 +367,8 @@ export function generateSeedTransactions(now: Date): Transaction[] {
         title: r.title,
         date: dateOn(r.day),
         source: r.accountId === CASH ? 'manual' : 'sms',
+        // A card charge reads as a card purchase; a direct debit does not.
+        ...(r.accountId === CARD || r.byDebitCard ? { cardPurchase: true as const } : {}),
       });
     }
 
@@ -380,6 +384,7 @@ export function generateSeedTransactions(now: Date): Transaction[] {
           title: m.title,
           date: dateOn(1 + Math.floor(rand() * daysTotal)),
           source: m.accountId === CASH ? 'manual' : 'sms',
+          ...(m.accountId === CARD ? { cardPurchase: true as const } : {}),
         });
       }
     }
@@ -402,6 +407,7 @@ export function generateSeedTransactions(now: Date): Transaction[] {
       title: fx.title,
       date: fxDate,
       source: 'sms',
+      cardPurchase: true,
     });
   }
 

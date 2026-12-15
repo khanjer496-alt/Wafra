@@ -37,8 +37,6 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   const resolver = requireModule('@/lib/bank-logo-resolver');
   return {
     ...resolver,
-    // This suite exercises the optional research client with synthetic data.
-    resolveBankLogo: (bank) => resolver.resolveBankLogo(bank, 'discovery'),
     marketBanks: requireModule('@/lib/markets').MARKETS.flatMap(market => market.banks),
     onboardingBanks: requireModule('@/lib/onboarding-bank-examples'),
     onboardingAlerts: requireModule('@/lib/onboarding-alert-examples'),
@@ -148,8 +146,12 @@ const response = rows => ({ ok: true, json: async () => rows });
 
   const lloyds = await m.resolveBankLogo('Lloyds Bank');
   assert.equal(lloyds?.domain, 'lloydsbank.com');
-  assert.equal((await m.resolveBankLogo('Societe Generale'))?.domain, 'societegenerale.com',
+  assert.equal((await m.resolveBankLogo('Societe Generale Bank'))?.domain, 'societegenerale.com',
     'accent differences do not block a confident global bank match');
+  const beforeUnlisted = calls.length;
+  assert.equal(await m.resolveBankLogo('Societe Generale'), null,
+    'a name the market table does not know and that does not say "bank" stays on the phone');
+  assert.equal(calls.length, beforeUnlisted);
   assert.equal(await m.resolveBankLogo('Chase Savings'), null,
     'a claimed bank result still cannot replace a more specific unmatched account label');
   assert.equal((await m.resolveBankLogo('Qorvane Bank'))?.domain, 'qorvanebank.com',
@@ -193,7 +195,9 @@ const response = rows => ({ ok: true, json: async () => rows });
 
   const bounded = load({ fetchImpl: async () => response([]) });
   for (let i = 0; i < 90; i++) {
-    await bounded.resolveBankLogo(`Synthetic Bank ${i}`);
+    // Letters only: a name with a digit is never searched.
+    const word = i.toString(26).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 26)));
+    await bounded.resolveBankLogo(`Synthetic ${word} Bank`);
   }
   const cache = bounded.getBankLogoCacheDiagnostics();
   assert.ok(cache.memoryEntries <= cache.memoryLimit, 'bank logo metadata cache is bounded');
@@ -204,7 +208,7 @@ const response = rows => ({ ok: true, json: async () => rows });
   let releaseSaturated;
   const saturatedGate = new Promise(resolve => { releaseSaturated = resolve; });
   const saturated = load({ fetchImpl: async () => { await saturatedGate; return response([]); } });
-  const saturatedJobs = Array.from({ length: 20 }, (_, i) => saturated.resolveBankLogo(`Queued Bank ${i}`));
+  const saturatedJobs = Array.from({ length: 20 }, (_, i) => saturated.resolveBankLogo(`Queued ${String.fromCharCode(97 + i)} Bank`));
   await new Promise(resolve => setImmediate(resolve));
   const duringSaturation = saturated.getBankLogoCacheDiagnostics();
   assert.equal(duringSaturation.pendingEntries, duringSaturation.pendingLimit,
@@ -213,6 +217,54 @@ const response = rows => ({ ok: true, json: async () => rows });
   assert.ok(duringSaturation.saturatedResolutionDrops > 0);
   releaseSaturated();
   await Promise.all(saturatedJobs);
+
+  // An account named for a person or a pot is not a bank: never searched.
+  const named = [];
+  const personal = load({ fetchImpl: async url => { named.push(url); return response([]); } });
+  for (const bankName of ['Savings for family', 'Dad account', 'Ahmed personal', 'Mohammed Al Mansouri', 'حساب عائلتي', 'Private Family',
+    // A restored backup can hold any label: only a name that reads as a bank's is searched.
+    'Joint account with wife', 'Holiday pot', 'Emergency fund', 'Wife bank', 'Olivia savings']) {
+    assert.equal(await personal.resolveBankLogo(bankName), null, bankName);
+  }
+  assert.deepEqual(named, [], 'no person or family pot leaves the phone');
+  await personal.resolveBankLogo('Faisal Islamic Bank');
+  assert.equal(named.length, 1, 'a bank named after a person is still a bank');
+  // A label that is a person's name and a bank word, or that holds a digit, is not a bank's name.
+  for (const label of ["Sara's Bank", 'John Smith Bank', 'Raju Credit Union', 'Saad Financial Services', 'My Bank 123',
+    'Bank 482 John', 'Ahmed bank', 'Priya Financial', 'Emily bank account']) {
+    assert.equal(await personal.resolveBankLogo(label), null, label);
+  }
+  assert.equal(named.length, 1, 'none of those labels leaves the phone');
+  // A known bank and a name: only the known bank, from the phone. Any bank word and a name: nothing.
+  for (const label of ['Emirates NBD Sara', 'Al Rajhi Bank - Nayef', 'Emirates Islamic Bank (Maryam)', 'Kids bank (Omar)',
+    'Bank of America - Alice Smith', 'Unknown Bank (Alice Smith)', 'Example Bank | Li Wei',
+    'Bank of America / Alice Smith', 'Unknown Bank, Alice Smith', 'Unknown Bank، Alice Smith',
+    'Savings bank Mona', 'Rent bank Priya', 'Bank Kofi', 'Kofi Bank', "Hubby's bank", 'Bank Muscat - Salim', 'Salim Bank Muscat',
+    'Alqahtani Bank', 'Bank (S. Alqahtani)', 'Rashid K Almarri bank']) {
+    const found = await personal.resolveBankLogo(label);
+    assert.ok(found === null || found.source === 'market', label);
+  }
+  assert.equal(named.length, 1, 'no bank label with a person in it leaves the phone');
+  await personal.resolveBankLogo('Alinma Bank');
+  assert.equal(named.length, 2, 'an "Al…" word alone is a bank\'s name, not a person\'s');
+
+  // A tile that unmounts cancels its bank's search; one gone before it starts sends nothing.
+  let releaseTile;
+  const tileGate = new Promise(resolve => { releaseTile = resolve; });
+  const tileSent = [];
+  const tiles = load({ fetchImpl: async (url, init) => { tileSent.push(init.signal); await tileGate; return response([]); } });
+  const tile = new AbortController();
+  const shown = tiles.resolveBankLogo('Unmounting Bank', tile.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tileSent.length, 1);
+  tile.abort();
+  assert.equal(tileSent[0].aborted, true, 'the request of a tile that left the screen is cancelled');
+  releaseTile();
+  assert.equal(await shown, null);
+  const gone = new AbortController();
+  gone.abort();
+  assert.equal(await tiles.resolveBankLogo('Never Shown Bank', gone.signal), null);
+  assert.equal(tileSent.length, 1, 'a tile already gone sends nothing');
 
   const bankAvatarSource = fs.readFileSync(path.join(root, 'src/components/ui/bank-avatar.tsx'), 'utf8');
   assert.match(bankAvatarSource, /cachePolicy=\{Platform\.OS === 'android' \? 'disk' : 'memory-disk'\}/,

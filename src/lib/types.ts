@@ -155,6 +155,9 @@ export interface StatementOccurrence {
   transferEvidence?: TransferEvidence;
 }
 
+/** A payment service that charges a card on behalf of the payee named after its star. */
+export type PaymentProcessor = 'paypal' | 'ziina' | 'mamo';
+
 export interface Transaction {
   /** Bounded bank evidence and explicit user choices, persisted with the encrypted row. */
   transferEvidence?: TransferEvidence;
@@ -361,6 +364,23 @@ export interface Transaction {
    */
   billerAccountTail?: string;
   /**
+   * The payment service the card was charged through when its descriptor put
+   * the payee after a star ("PAYPAL *FARHANAUSMA", "ZIINA*JOHN SMITH"). The
+   * service's prefix is removed from the title, and what is left is as often
+   * a person as a shop, so such a row's logo comes from the reviewed catalogue
+   * on the phone only, never from a search.
+   */
+  viaProcessor?: PaymentProcessor;
+  /**
+   * The bank's message was a card or point-of-sale purchase and nothing else
+   * (PARSER_VERSION 76+): purchase wording, no transfer or payee wording, no
+   * payment service. Only such a row's name may be searched for a logo; every
+   * other row (an older one, a hand-entered one, a statement line, a transfer)
+   * uses the reviewed on-device catalogue, as 1.0.2 did. Set by the parser and
+   * by a re-read, never cleared; ignored once the person retitles the row.
+   */
+  cardPurchase?: true;
+  /**
    * Why the account shown for a named biller receipt is trustworthy.
    *
    * Receipt alerts that omit a card still need a ledger account, so import
@@ -459,6 +479,14 @@ export interface Bill {
    * transaction reference) and keeps two accounts at one utility distinct.
    */
   importIdentity?: string;
+  /**
+   * 'on-device': a reminder made from detected charges that could not be
+   * searched themselves (paid to a person, typed or renamed). It keeps the
+   * identity above for matching, but its name never leaves the phone. Absent —
+   * every reminder written before this field existed — leaves it to
+   * `importIdentity` (see billLogoScope).
+   */
+  logoScope?: 'on-device';
   /** Expected amount in fils. */
   amountFils: number;
   /** A notice stated this total for this due date; other cycles remain estimates. */
@@ -1017,7 +1045,7 @@ export interface AppState {
   onboarded: boolean;
   userName: string;
   appLock: boolean;
-  /** Device-local permission for reviewed online artwork. Absent until the user chooses. */
+  /** Legacy answer from the 1.0.2 (431) logo prompt. Kept so old states parse; never read: logos are on by default. */
   artworkConsentV1?: boolean;
   /** Legacy backup marker. Does not authorize artwork requests. */
   onlineLogosEnabled?: boolean;
@@ -1135,6 +1163,12 @@ export interface TxHealUpdate {
   };
   transferEvidence?: TransferEvidence;
   clearTransferEvidence?: true;
+  /**
+   * A newer reading of the same charge replaced the row: its logo markers
+   * (viaProcessor, cardPurchase) are exactly that reading's, so drop the old
+   * ones before this patch's own are applied.
+   */
+  clearLogoMarkers?: true;
   /** A proven reading of the same alert replaced the best-effort one. */
   clearBestEffort?: true;
   id: string;
@@ -1170,6 +1204,10 @@ export interface TxHealUpdate {
   billIdentity?: string;
   /** Fold guard only; see Transaction.billerAccountTail. */
   billerAccountTail?: string;
+  /** See Transaction.viaProcessor. */
+  viaProcessor?: PaymentProcessor;
+  /** See Transaction.cardPurchase. */
+  cardPurchase?: true;
   paymentInstrumentSource?: 'alert' | 'user';
   /** A source-proven ordinary credit was previously misclassified as a card payment. */
   clearCardPaymentRole?: true;

@@ -51,6 +51,10 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Deliveroo', domain: 'deliveroo.co.uk', aliases: ['deliveroo', 'deliveroo.ae', 'roofoods', 'deliveroo.co.uk', 'ديليفرو', 'ديليفيرو'] },
   { canonicalName: 'Careem', domain: 'careem.com', aliases: ['careem', 'careem ride', 'careem rides', 'careem food', 'careem now', 'careem quik', 'careem plus', 'careem pay', 'careem hala', 'careem bike', 'careem networks', 'كريم فود', 'كريم باي', 'كريم بلس', 'كريم كويك'] },
   { canonicalName: 'Uber', domain: 'uber.com', aliases: ['uber', 'uber trip', 'uber *trip', 'uber eats', 'uber *eats', 'ubereats', 'uber bv', 'uber b.v.', 'ubertrip', 'أوبر', 'اوبر', 'أوبر إيتس', 'اوبر ايتس'] },
+  // Yango rides (UAE App Store 1437157286). The domain artwork is the group wordmark.
+  { canonicalName: 'Yango', domain: 'yango.com',
+    logoUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/8a/53/15/8a5315a2-d61b-7019-582f-582d9d4c7020/AppIcon-0-0-1x_U007emarketing-0-6-0-0-85-220.png/256x256bb.jpg',
+    aliases: ['yango', 'yango ride', 'yango rides', 'yango taxi', 'يانغو', 'يانجو'] },
   { canonicalName: 'noon', domain: 'noon.com', branches: true, icon: 'site', aliases: ['noon', 'noon.com', 'noon minutes', 'noon food', 'noon daily', 'noon e commerce', 'noon ecommerce', 'noon payments', 'noon one', 'نون', 'نون فود', 'نون مينتس', 'نون دوت كوم'] },
   { canonicalName: 'Amazon', domain: 'amazon.com', aliases: ['amazon', 'amazon.ae', 'amazon.com', 'amazon.sa', 'amazon prime', 'amzn mktp', 'amazon marketplace', 'amazon mktplace',
     'amazon.co.uk', 'amazon.de', 'amazon.fr', 'amazon.es', 'amazon.it', 'amazon.nl', 'amazon.in', 'amazon.eg', 'amazon.com.tr', 'amazon.com.br',
@@ -119,7 +123,7 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Aldrees', domain: 'aldrees.com', branches: true, aliases: ['aldrees', 'aldrees petroleum'] },
 
   // Telecoms, utilities, tolls and transit
-  { canonicalName: 'Etisalat', domain: 'eand.com', aliases: ['etisalat', 'e&', 'e and', 'etisalat.ae', 'etisalat mobile app', 'اتصالات الإمارات', 'اتصالات الامارات'] },
+  { canonicalName: 'Etisalat', domain: 'eand.com', aliases: ['etisalat', 'e&', 'e and', 'etisalat by e&', 'etisalat by e and', 'etisalat.ae', 'etisalat mobile app', 'اتصالات الإمارات', 'اتصالات الامارات'] },
   { canonicalName: 'du', domain: 'du.ae', aliases: ['du', 'du.ae', 'du telecom', 'du mobile', 'du prepaid', 'du postpaid', 'emirates integrated telecom', 'emirates integrated telecommunications'] },
   // Brandfetch has no logo for virginmobile.ae (App Store 1198503948).
   { canonicalName: 'Virgin Mobile', domain: 'virginmobile.ae',

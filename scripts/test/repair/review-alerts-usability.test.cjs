@@ -435,11 +435,13 @@ for (const language of ['en', 'ar']) {
 
 for (const language of ['en', 'ar']) {
   test(language + ': Possible shows the account, groups only its alerts and asks when two cards fit', async () => {
-    const make = (id, last4) => ({
+    // The newest alert drives the account picker, independent of how long the fixtures take to construct.
+    const newest = Date.now() - 60_000;
+    const make = (id, last4, age) => ({
       ...pending('purchase', { amount: field(money()), instrument: field({ kind: 'card', last4 }) }),
-      id, possible: { v: 1, sender: null, text: 'Card ****' + last4 + ' charged AED 123.45.' },
+      id, observedAt: newest - age, possible: { v: 1, sender: null, text: 'Card ****' + last4 + ' charged AED 123.45.' },
     });
-    const items = [make('first','4821'), make('second','4821'), make('third','2202')];
+    const items = [make('first', '4821', 0), make('second', '4821', 1000), make('third', '2202', 2000)];
     const accounts = [{ id: 'a', kind: 'card', name: 'Everyday', last4: '4821' },
       { id: 'b', kind: 'card', name: 'Joint', last4: '2202' }];
     const h = createWorkflowHarness({ language, state: { accounts, reviewTray: { pending: items } } });

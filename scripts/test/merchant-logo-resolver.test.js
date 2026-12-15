@@ -56,6 +56,8 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
     // The real app.json `extra`, as expo-constants exposes it on device.
     if (id === 'expo-constants') return { __esModule: true, default: { expoConfig: { extra: APP_EXTRA } } };
     if (modules.has(id)) return modules.get(id);
+    // The transfer rules' hashing, for the logo scope rule below.
+    if (id.startsWith('@noble/')) return require(id);
     assert.ok(id.startsWith('@/lib/'), id);
     const filename = path.join(root, 'src/lib', id.slice(6) + '.ts');
     const output = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -74,9 +76,12 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   const resolver = requireModule('@/lib/merchant-logo-resolver');
   return {
     ...resolver,
-    // This suite exercises the optional research client with synthetic data.
-    resolveRemoteMerchantLogo: (title, signal) => resolver.resolveRemoteMerchantLogo(title, signal, 'discovery'),
+    // The app passes merchantLogoScope's answer; these tests exercise the search
+    // path unless they say otherwise. The resolver's own default is on-device.
+    resolveRemoteMerchantLogo: (title, signal, lookup = 'search') => resolver.resolveRemoteMerchantLogo(title, signal, lookup),
+    resolveWithDefaultLookup: resolver.resolveRemoteMerchantLogo,
     identities: requireModule('@/lib/verified-logo-identities'),
+    scope: requireModule('@/lib/merchant-logo-scope'),
     country: requireModule('@/lib/country'),
     now: () => clock.Date.now(),
   };
@@ -228,6 +233,26 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   const livCard = await m.resolveRemoteMerchantLogo('Liv Credit Card');
   assert.match(livCard?.logoUrl ?? '', /^https:\/\/is1-ssl\.mzstatic\.com\//, "a Liv card row draws the bank's App Store icon");
   assert.equal(livCard?.id, 'official:liv.me');
+  // Old transactions have no card-purchase marker. Both paths must use
+  // the same verified app icon even with all name searches unavailable.
+  const beforeYango = [calls.length, appStoreCalls.length];
+  for (const title of ['Yango', 'YANGO RIDES DUBAI', 'Yango Ride', 'Yango Taxi', 'YANGO*TRIP', 'YANGO*RIDES DUBAI',
+    'Yango *12345', 'يانغو', 'يانجو']) {
+    const logo = await m.resolveWithDefaultLookup(title);
+    assert.equal(logo?.id, 'official:yango.com', title);
+    assert.equal(logo.source, 'verified');
+    assert.ok(logo.logoUrl.includes('/8a5315a2-d61b-7019-582f-582d9d4c7020/'), 'the verified Yango ride app icon');
+    assert.deepEqual(await m.resolveRemoteMerchantLogo(title), logo);
+  }
+  for (const title of ['Yango Play', 'Yango Car Repair', 'Yango Trading', 'يانغو للخياطة']) {
+    assert.equal(await m.resolveWithDefaultLookup(title), null, title);
+  }
+  for (const title of ['YANGO*PLAY', 'Yango *Play', 'يانغو*للخياطة', 'Yango Rides*Play', 'Yango Taxi*Alice',
+    'YANGO*1234 Alice Smith', 'Yango * 12 Bob', 'PAYPAL *YANGO*1234 Alice Smith', 'يانجو*١٢٣٤ علي']) {
+    assert.equal(await m.resolveWithDefaultLookup(title), null, title);
+    assert.equal(await m.resolveRemoteMerchantLogo(title), null, title);
+  }
+  assert.deepEqual([calls.length, appStoreCalls.length], beforeYango, 'no search for reviewed rides or unverified payees');
   // Brandfetch's only "Keeta" (keeta.com) is another company and it has nothing for
   // Keeta's own domains, so Keeta draws its official App Store icon instead.
   for (const title of ['Keeta', 'KEETA', 'Keeta Food', 'Keeta Dubai']) {
@@ -357,7 +382,7 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   assert.equal(failures, 2, 'transient network failures are not cached as a 24-hour no-logo result');
 
   const bounded = load({ fetchImpl: async url => empty(url) });
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 600; i++) {
     // A letters-only varying word: cleanup intentionally removes store numbers
     // and everything after one, so a digit would collapse the names.
     const word = i.toString(26).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 26)));
@@ -365,24 +390,85 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   }
   const cache = bounded.getMerchantLogoCacheDiagnostics();
   assert.ok(cache.memoryEntries <= cache.memoryLimit, 'merchant logo metadata cache is bounded');
-  assert.equal(cache.memoryLimit, 128);
+  assert.equal(cache.memoryLimit, 512);
   assert.ok(cache.peakMemoryEntries <= cache.memoryLimit, 'merchant logo cache never exceeds its ceiling even transiently');
   assert.ok(cache.memoryEvictions > 0, 'older in-memory merchant metadata is evicted; nothing is kept on disk');
 
+  // Fast scrolling: lookups wait in one first-come line for three search slots.
+  // A row still on screen is never dropped; a row that scrolls away leaves the
+  // line without sending anything.
   let releaseSaturated;
   const saturatedGate = new Promise(resolve => { releaseSaturated = resolve; });
-  const saturated = load({ fetchImpl: async url => { await saturatedGate; return empty(url); } });
-  const saturatedJobs = Array.from({ length: 40 }, (_, i) =>
-    saturated.resolveRemoteMerchantLogo(`Queued ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Merchant`));
+  const saturatedSearches = [];
+  let inFlight = 0;
+  let peakInFlight = 0;
+  const saturated = load({ fetchImpl: async url => {
+    if (!url.startsWith('https://api.brandfetch.io/')) return empty(url);
+    saturatedSearches.push(decodeURIComponent(new URL(url).pathname.split('/').pop()));
+    peakInFlight = Math.max(peakInFlight, ++inFlight);
+    await saturatedGate;
+    inFlight--;
+    return empty(url);
+  } });
+  const queuedName = i => `Queued ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Merchant`;
+  const queuedRows = Array.from({ length: 40 }, () => new AbortController());
+  const saturatedJobs = queuedRows.map((row, i) => saturated.resolveRemoteMerchantLogo(queuedName(i), row.signal));
   await new Promise(resolve => setImmediate(resolve));
   const duringSaturation = saturated.getMerchantLogoCacheDiagnostics();
-  assert.equal(duringSaturation.pendingEntries, duringSaturation.pendingLimit,
-    'fast scrolling cannot retain more unresolved merchant jobs than the ceiling');
-  assert.equal(duringSaturation.pendingLimit, 24);
-  assert.ok(duringSaturation.saturatedResolutionDrops > 0,
-    'off-screen enrichment falls back instead of creating an unbounded network backlog');
+  assert.equal(duringSaturation.pendingEntries, 40, 'every row on screen keeps its lookup; none is dropped');
+  assert.equal(duringSaturation.searchLimit, 3);
+  assert.equal(saturatedSearches.length, 3, 'at most three searches at once');
+  assert.equal(duringSaturation.queuedSearches, 37, 'the rest wait their turn');
+  for (let i = 10; i < 20; i++) queuedRows[i].abort();
+  assert.equal(saturated.getMerchantLogoCacheDiagnostics().queuedSearches, 27, 'rows that scroll away leave the line at once');
   releaseSaturated();
-  await Promise.all(saturatedJobs);
+  const saturatedResults = await Promise.all(saturatedJobs);
+  assert.ok(saturatedResults.every(value => value === null));
+  assert.ok(peakInFlight <= 3, 'never more than three searches in flight');
+  assert.deepEqual(saturatedSearches, queuedRows.map((_, i) => queuedName(i)).filter((_, i) => i < 10 || i >= 20),
+    'every row still on screen is searched, first come first served; no row that left is');
+  const afterSaturation = saturated.getMerchantLogoCacheDiagnostics();
+  assert.equal(afterSaturation.pendingEntries, 0, 'no unresolved work is retained');
+  assert.equal(afterSaturation.abandonedLookups, 10);
+
+  // A row that scrolls away while its lookup waits for a slot sends nothing; a
+  // row whose search is already in flight cancels the request.
+  let releaseBusy;
+  const busyGate = new Promise(resolve => { releaseBusy = resolve; });
+  const busySent = [];
+  const busy = load({ fetchImpl: async (url, init) => {
+    busySent.push({ url: decodeURIComponent(url), signal: init.signal });
+    if (url.startsWith('https://api.brandfetch.io/')) await busyGate;
+    return empty(url);
+  } });
+  const busyRows = [0, 1, 2].map(() => new AbortController());
+  const busyJobs = busyRows.map((row, i) => busy.resolveRemoteMerchantLogo(`Busy ${'abc'[i]} Merchant`, row.signal));
+  const waitingRow = new AbortController();
+  const waitingJob = busy.resolveRemoteMerchantLogo('Waiting Zorvilo Merchant', waitingRow.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(busySent.length, 3, 'three searches fill the slots; the fourth row waits');
+  waitingRow.abort();
+  busyRows[0].abort();
+  assert.equal(busySent[0].signal.aborted, true, "the in-flight request of a row that scrolled away is cancelled");
+  assert.equal(busySent[1].signal.aborted, false, 'the other rows\' requests are not');
+  releaseBusy();
+  assert.equal(await waitingJob, null);
+  await Promise.all(busyJobs);
+  assert.ok(!busySent.some(({ url }) => url.includes('Waiting Zorvilo')), 'a row gone before its turn never reaches Brandfetch or Apple');
+  assert.ok(!busySent.some(({ url }) => url.startsWith('https://itunes.apple.com/') && url.includes('Busy a')),
+    'a cancelled lookup does not go on to Apple');
+  assert.equal(busySent.filter(({ url }) => url.startsWith('https://itunes.apple.com/')).length, 2, 'the rows still shown do');
+
+  // A row that comes back right after scrolling away starts afresh instead of
+  // sharing the abandoned lookup's empty answer.
+  const returning = load({ fetchImpl: async url => (url.includes('/search/Zorvilo%20Returns?')
+    ? response([{ name: 'Zorvilo Returns', domain: 'zorviloreturns.com', claimed: true }]) : empty(url)) });
+  const leftRow = new AbortController();
+  const left = returning.resolveRemoteMerchantLogo('Zorvilo Returns', leftRow.signal);
+  leftRow.abort();
+  const back = returning.resolveRemoteMerchantLogo('Zorvilo Returns', new AbortController().signal);
+  assert.equal(await left, null);
+  assert.equal((await back)?.domain, 'zorviloreturns.com', 'the remounted row gets the logo');
 
   console.log('✓ merchant logos search globally from cleaned names, reject ambiguous/non-merchant matches, keep results for the session only, and draw only reviewed artwork hosts');
 })()
@@ -537,9 +623,81 @@ async function countryAndAppStore() {
     await probe.resolveRemoteMerchantLogo(title);
   }
   for (const url of urls) {
-    const query = url.replace(/[?&]c=[^&]*/, '').replace(/&(?:entity|country|limit)=[^&]*/g, '');
-    assert.doesNotMatch(query, /\d{2}|Ahmed|John/, `no amount, card digits or person in ${url}`);
+    // The name sent: Brandfetch's search path, or Apple's term.
+    const query = url.startsWith('https://itunes.apple.com/') ? new URL(url).searchParams.get('term')
+      : url.replace(/^https:\/\/api\.brandfetch\.io\/v2\/search\//, '').replace(/\?.*$/, '');
+    assert.doesNotMatch(query, /\p{N}|Ahmed|John/u, `no digit, amount, card number or person in ${url}`);
   }
+
+  // A person, a family member or a personal pot is never searched, in either
+  // language, and no digit of an amount, a reference or an IBAN leaves the phone.
+  const personal = [];
+  const people = load({ fetchImpl: async url => { personal.push(decodeURIComponent(url)); return empty(url); } });
+  for (const title of ['حوالة إلى أحمد', 'تحويل من خالد', 'ارسال الى سارة', 'استلام من محمد', 'Ahmed Ali', 'Received Ahmed Ali',
+    'Gift to Sara', 'Sent money to Ali', 'Paid 75 Sara', 'To Ahmed Ali', 'Mohammed Al Mansouri', 'Sara bin Rashid', 'احمد المنصوري',
+    'Ref 123 Ahmed', 'Sender 1234', 'Venmo John', 'IBAN AE07 0331 2345 6789 0123 456', 'Private Family Shop', 'Savings for family',
+    'Loan from dad', 'Dad account', 'Ahmed personal',
+    // A name anywhere after "to", "from", "for" or "by", a transfer or remittance rail anywhere, a form of
+    // address, South Asian and Persian names (ی ک ہ folded to their Arabic letters), a handle or an address.
+    'Raju Kumar', 'Ahmed Khan', 'Mr John Smith', 'Syed Ahmed Hussain', 'علی رضایی', 'محمد رضا', 'Transfer JOHN SMITH',
+    'FT JOHN SMITH', 'Western Union to JOHN SMITH', 'Instant transfer JOHN SMITH', 'IPP JOHN SMITH', 'Aani John Smith',
+    'Wise John Smith', 'STC Pay Ahmed', 'Apple Cash John', 'Cash from Raju', 'Zelle JOHN SMITH', 'UPI/raju kumar/123',
+    'UPI raju@okaxis', 'john@gmail.com', 'www.johnsmith.com', 'https://pay.me/john', 'لأحمد علي', 'لـ أحمد', 'حوالہ احمد',
+    'واریز به علی', 'PAYPAL *JOHNSMITH', 'PP*RAJUKUMAR', 'Maid Priya', 'Driver salary Raju', 'Card ending', 'درهم', 'AED',
+    // A kunya and a name, a family name last, and the parser's person-to-person title.
+    'Abu Omar', 'Abo Alo', 'Umm Ahmed', 'ابو عمر', 'أم احمد', 'Anoop Kumar', 'Imran Khan', 'Arjun Nair', 'Priyanka Menon',
+    'Maria Santos', 'Juan Dela Cruz', 'Kitchen by Sara', 'Food for mom', 'Rent for Sara', 'Transfer to Test Person',
+    'Transfer to Priyanka Menon', 'Transfer to محمد سالم',
+    // A four- or five-part Gulf name, a trade or a wallet before a name, and a Western name in any order.
+    'Mohammed Ahmed Ali Alsh', 'Fatima Ahmed Mohd Alzaa', 'Saad Abdullah M Alqahta', 'Khalid Saeed Salem Alma',
+    'Mohammed Abdullah Saad Alqahtani', 'Saadalqahtani', 'Coach Saad Alqahtani', 'Teacher Fatima Hassan', 'Barber Ahmed Ali',
+    'Benefit Pay John Smith', 'Gcash John Smith', 'Al Ansari John Smith', 'Network Intl John Smith', 'Smith John', 'J Smith',
+    'John Smith Jr', 'Kofi Mensah', 'الحربي محمد', 'محمد عبدالله سعد القحطاني مبلغ', 'عبدالرح',
+    // Middle initials, a family name cut short, and the "Al…" family name first or after an initial.
+    'Rashid K Almarri Alshamsi', 'Saeed R Almazrouei Alk', 'Fatima A Alzaabi Alm', 'Alqahtani Saad', 'M Alqahtani',
+    'Coach M Alqahtani']) {
+    assert.equal(await people.resolveRemoteMerchantLogo(title), null, title);
+  }
+  assert.deepEqual(personal, [], 'no person, family row or account fragment is sent to Brandfetch or Apple');
+  // The reviewed catalogue still answers on the phone, and its brands are never searched.
+  assert.equal((await people.resolveRemoteMerchantLogo('POS 482 NOON'))?.source, 'verified', '"POS 482 NOON" is noon');
+  assert.equal((await people.resolveRemoteMerchantLogo('Carrefour Mall of Emirates'))?.domain, 'carrefour.com');
+  // ...before any person check, on either lookup: "by", "for" and "from" after a brand are not a payee.
+  for (const [title, domain] of [['Carrefour by Majid Al Futtaim', 'carrefour.com'], ['Talabat for Business', 'talabat.com'],
+    ['Spinneys by Waitrose', 'spinneys.com'], ['Starbucks from Noon', 'starbucks.com'], ['Etisalat by e&', 'eand.com']]) {
+    for (const lookup of ['search', 'on-device']) {
+      assert.equal((await people.resolveRemoteMerchantLogo(title, undefined, lookup))?.domain, domain, `${title} (${lookup})`);
+    }
+  }
+  assert.deepEqual(personal, []);
+  // Every other merchant is still searched, by its cleaned name with no digit in it.
+  for (const [title, query] of [['Zorvilo Kitchen', 'Zorvilo Kitchen'], ['Salik Auto', 'Salik Auto'], ['du Home Internet', 'du Home Internet'],
+    ['POS 482 BRAVELLO', 'BRAVELLO'], ['POS 482 ZORVILO', 'ZORVILO'], ['Quintaro 77 Kitchen', 'Quintaro Kitchen'],
+    ['Ostravia Bistro AED 55.00', 'Ostravia Bistro'],
+    // A Western name is not guessed: these are shops, and a row passes 'search' only for a card purchase.
+    ['John Lewis', 'John Lewis'], ['Paul Smith', 'Paul Smith'],
+    // "by", "for" and "from" after the kind of shop it is, and a form of address before a trade.
+    ['Brands For Less', 'Brands For Less'], ['Food for Thought', 'Food for Thought'], ['Pay by phone', 'Pay by phone'],
+    ['Mr Baker', 'Mr Baker'], ['Mr Tailor', 'Mr Tailor'], ['Abu Ahmed Grocery', 'Abu Ahmed Grocery'],
+    // A shop's name before its branch's road, even a road named after a ruler; and "Al…" brands.
+    ['Zorvilo Hamdan St', 'Zorvilo Hamdan St'], ['Zorvilo Sheikh Zayed Rd', 'Zorvilo Sheikh Zayed Rd'],
+    ['Zorvilo Khalid Bin Waleed', 'Zorvilo Khalid Bin Waleed'], ['Omar Alshamsi Trading', 'Omar Alshamsi Trading'],
+    ['Ali Express', 'Ali Express']]) {
+    personal.length = 0;
+    await people.resolveRemoteMerchantLogo(title);
+    assert.ok(personal.some(url => url.startsWith(`https://api.brandfetch.io/v2/search/${query}?`)), `${title}: Brandfetch is asked for "${query}"`);
+    assert.ok(personal.some(url => url.startsWith(`https://itunes.apple.com/search?term=${query}&`)), `${title}: then Apple`);
+  }
+
+  // A row the app knows is a transfer, income or money movement asks the phone's catalogue only.
+  personal.length = 0;
+  assert.equal(await people.resolveRemoteMerchantLogo('Zorvilo Lounge', undefined, 'on-device'), null);
+  assert.equal((await people.resolveRemoteMerchantLogo('كارفور', undefined, 'on-device'))?.domain, 'carrefour.com');
+  assert.deepEqual(personal, [], 'an on-device lookup never leaves the phone');
+  // A caller that does not say gets the phone's catalogue only.
+  assert.equal(await people.resolveWithDefaultLookup('Zorvilo Lounge'), null);
+  assert.equal((await people.resolveWithDefaultLookup('Starbucks'))?.domain, 'starbucks.com');
+  assert.deepEqual(personal, [], 'the default lookup is on-device');
   assert.ok(!urls.some(url => url.startsWith('https://itunes.apple.com/') && /Chase|Monzo/.test(url)),
     'a bank or card row never goes to Apple');
   console.log('✓ merchant logos prefer the user\'s country, distrust foreign look-alikes, and use the App Store within Apple\'s limit');
@@ -554,4 +712,264 @@ async function countryAndAppStore() {
     'CARREFOUR •١٢٣٤', 'CARREFOUR ١٢٣٫٤٥ AED']) {
     assert.equal(merchantBrandCandidate(title), 'CARREFOUR', title);
   }
+}
+
+{
+  // Rows as the screens pass them: the one scope rule decides, then the resolver
+  // looks up. A transfer of any answer, income of any category and a reminder the
+  // person typed for help at home never leave the phone; a card purchase does.
+  (async () => {
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    // Marked a card purchase, so every case below is kept on the phone by its own rule.
+    const row = overrides => ({ id: 'r', type: 'expense', title: 'Raju Kumar', category: 'other', amountFils: 50_000,
+      date: '2026-12-01', accountId: 'bank', source: 'sms', smsKey: 'k', cardPurchase: true, ...overrides });
+    const answered = ownership => ({ isTransfer: true, transferDecision: { version: 1, ownership, decidedAt: 1 } });
+    for (const [label, title, lookup] of [
+      ['external transfer after "someone else"', 'Raju Kumar', m.scope.merchantLogoScope(row(answered('external')))],
+      ['declined transfer', 'Raju Kumar', m.scope.merchantLogoScope(row(answered('none')))],
+      ['income filed under other', 'Zorvilo Kitchen', m.scope.merchantLogoScope(row({ type: 'income', title: 'Zorvilo Kitchen' }))],
+      ['income from John Smith', 'John Smith', m.scope.merchantLogoScope(row({ type: 'income', title: 'John Smith' }))],
+      ['typed reminder "Maid Priya"', 'Maid Priya', m.scope.billLogoScope({ title: 'Maid Priya', category: 'home-services' })],
+      // The payee after PayPal's, Ziina's or Mamo's star is as often a person as a shop.
+      ['PAYPAL *FARHANAUSMA', 'Farhanausma', m.scope.merchantLogoScope(row({ title: 'Farhanausma', viaProcessor: 'paypal' }))],
+      ['ZIINA*JOHN SMITH', 'John Smith', m.scope.merchantLogoScope(row({ title: 'John Smith', viaProcessor: 'ziina' }))],
+      ['MAMO*ZORVILO', 'Zorvilo', m.scope.merchantLogoScope(row({ title: 'Zorvilo', category: 'shopping', viaProcessor: 'mamo' }))],
+      ['a person-to-person payment the parser titled', 'Transfer to Priyanka Menon',
+        m.scope.merchantLogoScope(row({ title: 'Transfer to Priyanka Menon' }))],
+      ['a family name last, filed under other', 'Anoop Kumar', m.scope.merchantLogoScope(row({ title: 'Anoop Kumar' }))],
+    ]) {
+      assert.equal(lookup, 'on-device', label);
+      assert.equal(await m.resolveRemoteMerchantLogo(title, undefined, lookup), null, label);
+    }
+    assert.deepEqual(sent, [], 'none of these rows is searched');
+    // A reviewed brand behind a processor still shows its catalogue logo, on the phone.
+    const paypalSpotify = m.scope.merchantLogoScope(row({ title: 'Spotify', category: 'entertainment', viaProcessor: 'paypal' }));
+    assert.equal(paypalSpotify, 'on-device');
+    assert.equal((await m.resolveRemoteMerchantLogo('Spotify', undefined, paypalSpotify))?.domain, 'spotify.com');
+    assert.deepEqual(sent, []);
+    // Only a row proven to be a card purchase is searched. No marker (1.0.2,
+    // a statement line), typed by hand, or renamed by the person: on the phone.
+    for (const [label, overrides] of [
+      ['1.0.2-era PayPal payee', { title: 'Farhanausma', cardPurchase: undefined }],
+      ['1.0.2-era transfer payee', { title: 'Priyanka Menon', cardPurchase: undefined }],
+      ['a statement line', { title: 'PAYPAL *ZORVILO', category: 'shopping', cardPurchase: undefined, captureSource: 'pdf' }],
+      ['an unmarked purchase in a real category', { title: 'Zorvilo Kitchen', category: 'dining', cardPurchase: undefined }],
+      ['hand-entered', { title: 'Lunch with Kofi', category: 'dining', source: 'manual', smsKey: undefined }],
+      ['renamed by the person', { title: 'Lunch with Kofi', category: 'dining', userEdited: true, titleEdited: true }],
+    ]) assert.equal(m.scope.merchantLogoScope(row(overrides)), 'on-device', label);
+    // Category does not matter to a proven card purchase.
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Zorvilo Kitchen', category: 'other' })), 'search');
+    const purchase = m.scope.merchantLogoScope(row({ title: 'Paul Smith', category: 'shopping' }));
+    assert.equal(purchase, 'search');
+    await m.resolveRemoteMerchantLogo('Paul Smith', undefined, purchase);
+    assert.ok(sent.some(url => url.startsWith('https://api.brandfetch.io/v2/search/Paul Smith?')), 'a card purchase is searched');
+    console.log('✓ transfers, income and typed reminders are never searched; a card purchase is');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+{
+  // A backup written by Wafra 1.0.2 (parser 75, catalogue-only logos): no row carries cardPurchase or
+  // viaProcessor, and a restore keeps its rows exactly. Upgrading must search none of them, as 1.0.2 did,
+  // while every reviewed brand keeps its catalogue logo.
+  (async () => {
+    const { isValidBackupState } = require('./build/backup-validation.js');
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const row = (id, overrides) => ({ id, type: 'expense', amountFils: 9_918, accountId: 'bank', date: '2026-06-15',
+      ts: Date.UTC(2026, 5, 15, 13), source: 'sms', smsKey: `s-${id}`, ...overrides });
+    const backup = JSON.parse(JSON.stringify({ transactions: [
+      row('a', { title: 'Farhanausma', category: 'other' }),
+      row('b', { title: 'Farhanausma', category: 'other',
+        raw: 'Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB.' }),
+      row('c', { title: 'Farhanausma', category: 'personal-care' }),
+      row('d', { title: 'Johnsmith', category: 'other' }),
+      row('e', { title: 'Priyanka Menon', category: 'home-services', amountFils: 50_000 }),
+      row('f', { title: 'Sample Person', category: 'other', amountFils: 50_000 }),
+      row('g', { title: 'PAYPAL *ZORVILO TAILOR', category: 'shopping', captureSource: 'pdf', smsKey: undefined }),
+      row('h', { title: 'Lunch with Kofi', category: 'dining', source: 'manual', smsKey: undefined }),
+      row('i', { title: 'Carrefour', category: 'groceries' }),
+      row('j', { title: 'Starbucks', category: 'dining' }),
+      row('k', { title: 'Zorvilo Kitchen', category: 'dining' }),
+    ] }));
+    assert.equal(isValidBackupState(backup), true, 'the 1.0.2 backup validates');
+    const lookups = backup.transactions.map(tx => [tx.title, m.scope.merchantLogoScope(tx)]);
+    assert.deepEqual(lookups.filter(([, lookup]) => lookup === 'search'), [], JSON.stringify(lookups));
+    const logos = {};
+    for (const [title, lookup] of lookups) logos[title] = (await m.resolveRemoteMerchantLogo(title, undefined, lookup))?.domain;
+    assert.deepEqual(sent, [], 'nothing from the 1.0.2 backup leaves the phone');
+    assert.equal(logos.Carrefour, 'carrefour.com', 'the catalogue answers on the phone');
+    assert.equal(logos.Starbucks, 'starbucks.com');
+    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], cardPurchase: true }] }), true);
+    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], cardPurchase: 'yes' }] }), false);
+    console.log('✓ a 1.0.2 backup restored into this build searches none of its rows and keeps catalogue logos');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+{
+  // Messages as the parser reads them, through the one scope rule, to the resolver. Every transfer to a person,
+  // payment-service payee and person-named row stays on the phone; a card purchase at a shop is searched.
+  (async () => {
+    const { parseSms } = require('./build/sms-parser.js');
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const asRow = (p) => ({ id: 'x', type: p.type, title: p.merchant, category: p.categoryGuess, amountFils: p.amountFils,
+      date: '2026-10-05', accountId: 'bank', source: 'sms', smsKey: 'k',
+      ...(p.transferHint ? { isTransfer: true } : {}), ...(p.paymentFlowSide ? { paymentFlowSide: p.paymentFlowSide } : {}),
+      ...(p.cardPaymentSide ? { cardPaymentSide: p.cardPaymentSide } : {}),
+      ...(p.viaProcessor ? { viaProcessor: p.viaProcessor } : {}), ...(p.cardPurchase ? { cardPurchase: true } : {}) });
+    const uaeNames = ['ROHAN DSILVA', 'PRIYANKA MENON', 'AYESHA KHAN', 'JOHN SMITH', 'MARIA SANTOS'];
+    const gulf = name => [
+      ['ENBD', `AED 1,000.00 sent to ${name}.`],
+      ['ENBD', `AED 1,000.00 sent to ${name} on 05/10/2026 from account XXX1234.`],
+      ['ENBD', `Your transfer of AED 1,000.00 to ${name} has been completed. Ref 123456`],
+      ['CBQ', `QAR 500.00 has been debited from your account XX1234 for a transfer to ${name} on 05/10/2026. Avl Bal QAR 4,500.00`],
+      ['ADCB', `AED 500.00 transferred from your account XXX1234 to ${name} on 05/10/2026. Available balance AED 1,000.00`],
+      ['Mashreq', `AED 300.00 sent to ${name} via Aani on 05/10/2026 from a/c XXX1234.`],
+      ['ENBD', `Your fund transfer of AED 500.00 to ${name} from account XXX1234 was successful.`],
+    ];
+    const leaks = [
+      ...uaeNames.flatMap(gulf),
+      ...['ALICE SMITH', 'DANIEL WONG', 'FARAH ALI', 'LI WEI', 'VISHAL KAPOOR', 'MARIA GONZALEZ',
+        'ALICE-SMITH', 'EVA_RODRIGUEZ', 'ALICESMITH'].map(name =>
+        ['ENBD', `Purchase of AED 120.00 with Debit Card ending 1234 at ${name}, DUBAI. Avl Balance is AED 1,000.00`]),
+      ...['PAYMENT LINK EMMA HART', 'PAYLINK DAVID WONG TAXI', 'QR PAY ALEXA BROWN', 'PAY_LINK EMMA HART',
+        'YANGO*12 ALICE SMITH', 'YANGO* 12 ERIK BAUER'].map(name =>
+        ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`]),
+      ['BOFA', 'BofA: You sent $250.00 to JOHN SMITH with Zelle(R). Ref# ABC123.'],
+      ['BOFA', 'Bank of America: Zelle payment USD 95.00 to SAMPLE PERSON is paid.'],
+      ['SCB', 'PKR 1,250.00 sent to HAMZA ALI via Raast from your A/C ****4410 on 06-Oct-26.'],
+      ['SCB', 'Raast: PKR 4,750.00 sent to AYESHA KHAN MEEZAN A/C ***8821 from your SCB PK A/C ****4410 on 06-Oct-26. TID 61822'],
+      ['DBS', 'DBS Bank: PayNow transfer SGD 88.00 to SAMPLE PAYEE was debited from your account.'],
+      ['DBS', 'DBS Bank: PayNow outgoing SGD 88.00 to SAMPLE PAYEE.'],
+      ['ADIB', 'تم تحويل مبلغ 500.00 درهم من حسابك رقم XXX1234 الى المستفيد SAMPLE PERSON بتاريخ 05/10/2026'],
+      ['ADCB', 'تم تحويل 500 درهم من حسابك 1234 إلى عائشة سالم'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL FARHANAUSMA,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL INST XFER,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ZIINA JOHN SMITH,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at MAMO PAY QASR AL ZAIN,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+      ['CHASE', 'Chase: Your card ending 9912 was charged USD 12.10 at SQ *SAMPLE PERSON on 09/21/2026. Available balance USD 12.40.'],
+      ['BANK', 'Sample Bank: Your card ending 1234 was charged USD 10.50 to Jane Doe on 2026-09-08. Available balance USD 900.00.'],
+    ];
+    let rows = 0;
+    for (const [sender, body] of leaks) {
+      const p = parseSms(body, undefined, { sender });
+      if (!p || p.kind !== 'transaction') continue;
+      rows++;
+      const lookup = m.scope.merchantLogoScope(asRow(p));
+      assert.equal(lookup, 'on-device', `${body} -> ${p.merchant}`);
+      await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+    }
+    // Typed by hand, and a purchase the person renamed: on the phone too.
+    for (const tx of [
+      { id: 'm', type: 'expense', title: 'Lunch with Kofi', category: 'dining', amountFils: 4_000, date: '2026-10-05', accountId: 'cash', source: 'manual' },
+      { id: 'r', type: 'expense', title: 'Kofi Mensah', category: 'dining', amountFils: 4_000, date: '2026-10-05', accountId: 'bank',
+        source: 'sms', cardPurchase: true, userEdited: true, titleEdited: true },
+    ]) {
+      const lookup = m.scope.merchantLogoScope(tx);
+      assert.equal(lookup, 'on-device', tx.title);
+      await m.resolveRemoteMerchantLogo(tx.title, undefined, lookup);
+    }
+    assert.ok(rows >= leaks.length - 4, `most leak messages parse to a row (${rows}/${leaks.length})`);
+    assert.deepEqual(sent, [], 'no transfer, payee or typed row leaves the phone');
+    for (const [sender, body, title] of [
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED42.00 on 02/11/2026 12:00:00 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4280.45', 'Zorvilo Kitchen'],
+      ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at BLOOMFIELD TREATS, DUBAI.', 'Bloomfield Treats'],
+      ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at CITI TAXI, DUBAI.', 'Citi Taxi'],
+    ]) {
+      const p = parseSms(body, undefined, { sender });
+      const lookup = m.scope.merchantLogoScope(asRow(p));
+      assert.equal(lookup, 'search', body);
+      await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+      assert.ok(sent.some(url => url.includes(title)), `${title} is searched`);
+    }
+    console.log('✓ transfers to people, payment-service payees, typed and renamed rows never leave the phone; card purchases do');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+{
+  // Round 6: any gateway star, a payee's account or phone in the descriptor, a person-paid category, more
+  // given names and Arabic family names, a parser status title, and plans built from such rows: none is searched.
+  (async () => {
+    const { parseSms } = require('./build/sms-parser.js');
+    const { detectSubscriptions } = require('./build/subscriptions.js');
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const asRow = (p) => ({ id: 'x', type: p.type, title: p.merchant, category: p.categoryGuess, amountFils: p.amountFils,
+      date: '2026-10-05', accountId: 'bank', source: 'sms', smsKey: 'k',
+      ...(p.transferHint ? { isTransfer: true } : {}), ...(p.viaProcessor ? { viaProcessor: p.viaProcessor } : {}),
+      ...(p.cardPurchase ? { cardPurchase: true } : {}) });
+    const adcb = d => ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${d},DUBAI-AE. Avl. Cr.limit is AED4322.45`];
+    const enbd = d => ['ENBD', `Purchase of AED 120.00 with Debit Card ending 1234 at ${d}, DUBAI. Avl Balance is AED 1,000.00`];
+    const card = d => ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${d}.`];
+    const rajhi = d => ['ALRAJHI', `شراء عبر نقاط البيع\nبطاقة مدى: 1234\nلدى: ${d}\nمبلغ: 50 SAR`];
+    const leaks = [
+      ...['PAYBY*JOHN SMITH', 'BOTIM PAY*JOHN SMITH', 'PAYIT*JOHN SMITH', 'NETWORK*JOHN SMITH', 'STRIPE*JOHN SMITH',
+        'SUMUP *JOHN SMITH', 'SQ JOHN SMITH', 'SQUARE *JOHN SMITH', 'IZ *JANE DOE', 'CASH APP*JANE DOE', 'VENMO *JOHN SMITH',
+        'WISE*JOHN SMITH', 'PYPL*JOHNSMITH', 'PP JOHNSMITH', 'TABBY*JOHN SMITH', 'NOON PAY*JOHN SMITH',
+        'APPLE CASH*JOHN SMITH', 'STCPAY*ABDULLAH SAAD', 'URPAY*FAISAL', 'JOHN SMITH*PAYPAL'].map(adcb),
+      ...['JOHN SMITH', 'SAAD ALQAHTANI', 'JOSE RIZAL', 'EMILY CLARKE', 'DR JOHN SMITH', 'MRS JANE DOE', 'ANAND', 'SHAJI',
+        'SIMRAN', 'HAMZA', 'BILAL AHMAD', 'USMAN TARIQ', 'ZAINAB', 'ARJUN', 'DEEPA', 'THOMAS', 'NAYEF'].map(enbd),
+      ...['JOHN SMITH for rent', 'JOHN SMITH IBAN AE070331234567890123456', 'JOHN SMITH 050 123 4567',
+        'JOHN SMITH MOB 0501234567', 'JOHN.SMITH@GMAIL.COM', 'JOHN SMITH A/C 4521', 'JOHN SMITH ACCT ****4521'].map(card),
+      ...['سعد القحطاني', 'نايف الشمري'].map(rajhi),
+    ];
+    for (const [sender, body] of leaks) {
+      const p = parseSms(body, undefined, { sender });
+      if (!p || p.kind !== 'transaction') continue;
+      const lookup = m.scope.merchantLogoScope(asRow(p));
+      await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+    }
+    assert.deepEqual(sent, [], 'no gateway payee, named person or payee account leaves the phone');
+    // A card purchase under a category often paid to a person, or a title holding a payee's details.
+    const row = o => ({ id: 'r', type: 'expense', title: 'Zorvilo Kitchen', category: 'dining', amountFils: 500, date: '2026-10-05',
+      accountId: 'bank', source: 'sms', cardPurchase: true, ...o });
+    for (const category of ['rent', 'home-services', 'personal-care', 'charity', 'loan']) {
+      assert.equal(m.scope.merchantLogoScope(row({ category })), 'on-device', category);
+    }
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Piano Lessons', category: 'education' })), 'on-device');
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Bright Minds Academy', category: 'education' })), 'search');
+    for (const title of ['Zorvilo Kitchen IBAN AE07', 'Zorvilo A/C', 'Zorvilo Acct', 'Zorvilo Mob', 'zorvilo@example.com']) {
+      assert.equal(m.scope.merchantLogoScope(row({ title })), 'on-device', title);
+    }
+    assert.equal(m.scope.merchantLogoScope(row({})), 'search', 'a card purchase at a shop is still searched');
+    // The parser's own titles are never searched, whatever the scope says.
+    for (const title of ['Card purchase', 'Account debit', 'Pending Auth', 'Wallet Temp', 'Target Completed', 'Gift']) {
+      assert.equal(await m.resolveRemoteMerchantLogo(title, undefined, 'search'), null, title);
+    }
+    assert.deepEqual(sent, [], 'no structural title is searched');
+    // A plan inherits the scope of the charges it was found in.
+    const monthly = (title, category, extra) => Array.from({ length: 6 }, (_, i) => ({ id: `${title}-${i}`, type: 'expense', title,
+      category, amountFils: 50_000, date: `2026-0${i + 1}-05`, accountId: 'a', source: 'sms', ...extra })).reverse();
+    for (const [title, category, extra] of [
+      ['Emily Clarke', 'software', { source: 'manual' }],
+      ['John Smith', 'software', { viaProcessor: 'paypal' }],
+      ['John Smith', 'utilities', { titleEdited: true, userEdited: true, cardPurchase: true }],
+      ['Zorvilo Cloud', 'software', {}],
+    ]) {
+      const [sub] = detectSubscriptions(monthly(title, category, extra), [], new Date('2026-06-20'));
+      assert.ok(sub, `${title} is detected`);
+      assert.equal(m.scope.subscriptionLogoScope(sub), 'on-device', `${title} ${JSON.stringify(extra)}`);
+    }
+    // A plan paid to a person is not searched, nor is the reminder made from it.
+    const [named] = detectSubscriptions(monthly('Mohammed Abdullah Saad Alqahtani', 'utilities', { cardPurchase: true }), [],
+      new Date('2026-06-20'));
+    assert.equal(named.logoScope, 'on-device', 'a plan paid to a person');
+    const billsSource = fs.readFileSync(path.join(root, 'src/app/(tabs)/bills.tsx'), 'utf8');
+    assert.match(billsSource, /sub\.logoScope === 'search' \? \{\} : \{ logoScope: 'on-device' as const \}/,
+      'a reminder made from a plan whose name may not be searched is marked');
+    const reminder = { title: 'Mohammed Abdullah Saad Alqahtani', category: 'utilities', importIdentity: 'consumer:2222' };
+    assert.equal(m.scope.billLogoScope({ ...reminder, logoScope: 'on-device' }), 'on-device', 'a marked reminder keeps its identity, not search');
+    assert.equal(m.scope.billLogoScope({ ...reminder, title: 'Zorvilo Power', logoScope: 'on-device' }), 'on-device');
+    assert.equal(m.scope.billLogoScope({ ...reminder, title: 'Zorvilo Power' }), 'search', "a bank notice's biller is searched");
+    const { mergeImportedBills } = require('./build/bills.js');
+    const [refreshed] = mergeImportedBills(
+      [{ id: 'b', ...reminder, title: 'Zorvilo Power', amountFils: 100, dueDay: 5, paidMonths: [], autoDetected: true, logoScope: 'on-device' }],
+      [{ id: 'n', ...reminder, title: 'Zorvilo Power', amountFils: 120, dueDay: 5, paidMonths: [], autoDetected: true }]);
+    assert.equal(refreshed.logoScope, undefined, "the bank's own notice for that biller lifts the mark");
+    const [plan] = detectSubscriptions(monthly('Zorvilo Cloud', 'software', { cardPurchase: true }), [], new Date('2026-06-20'));
+    assert.equal(m.scope.subscriptionLogoScope(plan), 'search', 'a plan of proven card purchases is searched');
+    console.log('✓ gateway payees, named people, payee accounts, person-paid categories and plans of such rows never leave the phone');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
 }

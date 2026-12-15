@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 12 December 2026_
+_Last updated: 15 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -314,23 +314,30 @@ refreshes.
 
 ## Other network activity
 
-- **Merchant and bank logos.** In the updated 1.0.2 release, Wafra matches
-  a merchant or bank name to a catalogue on your device. Online artwork
-  stays off until you choose **Show logos** on Home or turn on
-  **Merchant and bank logos** in Settings. When Wafra displays a match, it requests
-  the image from Brandfetch, Google’s site-icon
-  service or Apple’s image servers. They can see your network address and
-  which brand image or website domain was requested. This can identify a
-  bank you use or a merchant you paid. Wafra does not send those services
-  the transaction description, amount, balance, bank message, or card or
-  account number. An unknown name stays on your device and shows initials.
-  Your phone may cache logo images. You can turn logos off in Settings.
-  Your choice stays on this device. Restoring a backup cannot enable logos.
-  A saved local-only preference disables them. Widgets show initials.
-  Earlier test builds, including Android 430 and iPhone build 199, could
-  also send a cleaned merchant or bank name to Brandfetch to find its logo.
-  They could send a merchant name and the selected App Store region to
-  Apple’s App Store search when a match was missing.
+- **Merchant and bank logos.** In updated 1.0.2 builds, logos are on by
+  default on iPhone and Android. Earlier builds with a Show logos choice
+  use only the reviewed list and need that choice enabled. The updated
+  builds no longer use the Show logos or Keep initials choice. A saved
+  local-only preference still blocks all online artwork.
+  Wafra first checks the reviewed list on your device. A match needs no
+  name search. For transfers, income and names you typed or edited, Wafra
+  limits merchant matching to that list. For eligible card purchases,
+  business bills, subscriptions and bank names that do not match the list,
+  Wafra can send a cleaned merchant or bank name to Brandfetch to find a logo.
+  The request excludes amounts, balances, card and account numbers, and
+  bank messages. When Brandfetch has no confident match for a merchant,
+  Wafra sends the same cleaned name, with the App Store region of the
+  country you chose in Wafra, to Apple’s App Store search to find the
+  brand’s website. Brandfetch and Apple can see that name and your network
+  address; no account, device or user identifier is sent to either. Wafra
+  does not store the search results: they are kept only while the app is
+  open. Logo images load from Brandfetch, Google’s site-icon service (by the
+  brand’s web address only) or Apple’s image servers, which can see which
+  brand image or website was requested and your network address. This can
+  identify a bank you use or a merchant you paid. Your phone may cache logo
+  images. If no logo is found or you are offline, Wafra shows the name’s
+  first letter.
+  Widgets show initials.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert
@@ -377,10 +384,11 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
-- **Anonymous usage counts.** Unless you turn it off, the standard release
-  (App Store and Google Play builds, and TestFlight release candidates) sends
-  a few numbers once a day; development builds and internal tester builds
-  never count or send them. The numbers cover the bank alerts on your phone on
+- **Anonymous usage counts.** In builds that include Share anonymous usage
+  counts, the standard release (including TestFlight release candidates)
+  sends a few numbers once a day unless you turn this off. Development
+  builds and builds that include the founder unlock do not
+  send counts. The numbers cover the bank alerts on your phone on
   the previous days: how many were added automatically (and how many of those
   were marked "Checking"), later confirmed, sent to Review, ignored as not a
   transaction, or later undone, deleted or corrected by you. The numbers are
@@ -587,7 +595,6 @@ do not upload bank-message text to this relay.
 The user can:
 
 - decline Android inbox access, live SMS tracking or bank-app notification access separately;
-- choose initials instead of online artwork in Settings under Merchant and bank logos;
 - leave iPhone automatic capture (Messages, bank-app notifications and Apple
   Pay) unconfigured, or delete those automations in Shortcuts;
 - choose whether to install or run the iPhone history Shortcut, choose its date

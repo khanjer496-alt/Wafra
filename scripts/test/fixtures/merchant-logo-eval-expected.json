@@ -1314,10 +1314,10 @@
  {
   "title": "JOHN LEWIS",
   "country": "GB",
-  "outcome": "letter",
-  "domain": null,
-  "source": null,
-  "logoUrl": null
+  "outcome": "correct",
+  "domain": "johnlewis.com",
+  "source": "search",
+  "logoUrl": "https://cdn.brandfetch.io/domain/johnlewis.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
  },
  {
   "title": "PRIMARK",
@@ -1930,10 +1930,10 @@
  {
   "title": "ROGERS",
   "country": "CA",
-  "outcome": "letter",
-  "domain": null,
-  "source": null,
-  "logoUrl": null
+  "outcome": "correct",
+  "domain": "rogers.com",
+  "source": "search",
+  "logoUrl": "https://cdn.brandfetch.io/domain/rogers.com/fallback/404?c=1idPBg9EKr252UlBUPZ"
  },
  {
   "title": "BELL CANADA",
@@ -1946,10 +1946,10 @@
  {
   "title": "METRO 123",
   "country": "CA",
-  "outcome": "letter",
-  "domain": null,
-  "source": null,
-  "logoUrl": null
+  "outcome": "correct",
+  "domain": "metro.ca",
+  "source": "search",
+  "logoUrl": "https://cdn.brandfetch.io/domain/metro.ca/fallback/404?c=1idPBg9EKr252UlBUPZ"
  },
  {
   "title": "SAQ",
@@ -2330,10 +2330,10 @@
  {
   "title": "TIM",
   "country": "IT",
-  "outcome": "letter",
-  "domain": null,
-  "source": null,
-  "logoUrl": null
+  "outcome": "correct",
+  "domain": "tim.it",
+  "source": "search",
+  "logoUrl": "https://cdn.brandfetch.io/domain/tim.it/fallback/404?c=1idPBg9EKr252UlBUPZ"
  },
  {
   "title": "AUTOGRILL",
@@ -2714,10 +2714,10 @@
  {
   "title": "JAZZ",
   "country": "PK",
-  "outcome": "letter",
-  "domain": null,
-  "source": null,
-  "logoUrl": null
+  "outcome": "correct",
+  "domain": "jazz.com.pk",
+  "source": "search",
+  "logoUrl": "https://cdn.brandfetch.io/domain/jazz.com.pk/fallback/404?c=1idPBg9EKr252UlBUPZ"
  },
  {
   "title": "ZONG",
@@ -3290,10 +3290,10 @@
  {
   "title": "MYER",
   "country": "AU",
-  "outcome": "letter",
-  "domain": null,
-  "source": null,
-  "logoUrl": null
+  "outcome": "correct",
+  "domain": "myer.com.au",
+  "source": "search",
+  "logoUrl": "https://cdn.brandfetch.io/domain/myer.com.au/fallback/404?c=1idPBg9EKr252UlBUPZ"
  },
  {
   "title": "BOTTLE SHOP",

@@ -38,6 +38,7 @@ import {
 } from '@/lib/format';
 import { daysPhrase } from '@/lib/leaving-soon';
 import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
+import { billLogoScope, subscriptionLogoScope } from '@/lib/merchant-logo-scope';
 import { applyBillEdit } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { requestNotificationPermission, syncPaymentReminders } from '@/lib/notifications';
@@ -297,7 +298,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     return (
       <BottomSheet visible onClose={onClose} title={t('recurringDetected')} footer={footer ?? defaultFooter}>
         <View style={styles.head} testID="bill-detail-head">
-          <MerchantAvatar title={subscription.title} category={subscription.category} size={48} />
+          <MerchantAvatar title={subscription.title} category={subscription.category} lookup={subscriptionLogoScope(subscription)} size={48} />
           <View style={styles.headText}>
             <ThemedText type="heading" accessibilityRole="header">{subscriptionLabel(subscription)}</ThemedText>
             <ThemedText type="meta" themeColor="textSecondary">
@@ -489,7 +490,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   return (
     <BottomSheet visible onClose={onClose} title={w.billTitle} footer={footer}>
       <View style={styles.head} testID="bill-detail-head">
-        <MerchantAvatar title={reminder.title} category={reminder.category} size={48} />
+        <MerchantAvatar title={reminder.title} category={reminder.category} lookup={billLogoScope(reminder)} size={48} />
         <View style={styles.headText}>
           <ThemedText type="heading" accessibilityRole="header">{subscriptionLabel({ title: reminder.title, billIdentity: reminder.importIdentity })}</ThemedText>
           <ThemedText type="meta" themeColor="textSecondary">

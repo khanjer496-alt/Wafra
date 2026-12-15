@@ -29,7 +29,7 @@ const en = {
   restoreReadFailed: 'Couldn’t read that file. Choose the backup file again.',
   // Android SMS explainer, shown before the system prompt
   smsExplainerTitle: 'Read bank messages',
-  smsExplainerBody: 'Wafra checks the SMS inbox on this phone for bank alerts and uses supported payments to update your ledger or Review. For logos, Brandfetch, Google or Apple can see the brand requested and your network address.',
+  smsExplainerBody: 'Wafra checks the SMS inbox on this phone for bank alerts and uses supported payments to update your ledger or Review. For logos, Wafra sends only a cleaned merchant or bank name to Brandfetch and, if needed, Apple’s App Store search; they and Google can see the brand and your network address.',
   smsExplainerSystemName: 'Android calls this permission “send and view SMS messages”.',
   smsExplainerNever: 'Wafra never sends or replies to messages, and it skips one-time codes. Your SMS are not uploaded unless you choose to send a report.',
   smsExplainerContinue: 'Continue',
@@ -60,7 +60,7 @@ const ar: OnboardingCopy = {
   checklistToDo: 'لم يكتمل بعد',
   restoreReadFailed: 'تعذّرت قراءة هذا الملف. اختر ملف النسخة الاحتياطية مجددًا.',
   smsExplainerTitle: 'قراءة رسائل البنك',
-  smsExplainerBody: 'يفحص وفرة صندوق الرسائل على هذا الهاتف بحثًا عن تنبيهات البنك، ويستخدم الدفعات المدعومة لتحديث سجلك أو عرضها للمراجعة. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة.',
+  smsExplainerBody: 'يفحص وفرة صندوق الرسائل على هذا الهاتف بحثًا عن تنبيهات البنك، ويستخدم الدفعات المدعومة لتحديث سجلك أو عرضها للمراجعة. لعرض الشعارات، ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط إلى Brandfetch، وعند الحاجة إلى بحث App Store لدى Apple، ويمكنها مع Google رؤية العلامة وعنوان اتصالك بالشبكة.',
   smsExplainerSystemName: 'يسمّي أندرويد هذا الإذن «إرسال رسائل SMS وعرضها».',
   smsExplainerNever: 'لا يرسل وفرة أي رسالة ولا يرد عليها، ويتجاوز رموز التحقق. لا تُرفع رسائلك إلا إذا اخترت إرسال تقرير.',
   smsExplainerContinue: 'متابعة',

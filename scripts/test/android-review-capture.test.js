@@ -1115,7 +1115,7 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
     // Arabic pending note ("جاري إيداع …") that 73 booked as income is not read as income again, nothing is added,
     // removed or rewritten, so that income row stays (PARSER_BACKFILL_VERSION stays 50; issue #228), and the receipt is 74.
     const { PARSER_VERSION } = require('./build/sms-parser.js');
-    ok('PARSER_VERSION is 75 (worldwide alerts)', PARSER_VERSION === 75, String(PARSER_VERSION));
+    ok('PARSER_VERSION is 76 (person-to-person titles, payment-link payees)', PARSER_VERSION === 76, String(PARSER_VERSION));
     const { buildImportPlan } = require('./build/import-plan.js');
     const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
     const day = Date.UTC(2026, 10, 3, 9, 0, 0);
@@ -1155,6 +1155,76 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
     ok('v74 ledger: every 73-era row survives once, including the income 73 booked, and the receipt is 74',
       after.recentRereadParserVersion === 74 && JSON.stringify(after.transactions.map(rowKey).sort()) === JSON.stringify(before),
       JSON.stringify(after.transactions.map(rowKey)));
+  }
+
+  {
+    // PARSER_VERSION 76. The bounded re-read of a 1.0.2 (parser 75) ledger only ADDS the logo markers: a card
+    // purchase gains cardPurchase, a PayPal payee gains viaProcessor, a person-to-person transfer gains nothing.
+    // Rows are found by their message, never added, and no title, category, amount, date or account changes;
+    // a row the person edited is left exactly as it is.
+    const { buildImportPlan } = require('./build/import-plan.js');
+    const { materializeImportBatch, applyMaterializedImportBatch } = require('./build/ledger-import.js');
+    const { merchantLogoScope } = require('./build/merchant-logo-scope.js');
+    const day = Date.UTC(2026, 10, 3, 9, 0, 0);
+    const nowAt = new Date(day + 6 * 60 * 60 * 1000);
+    const floor = day - 14 * 24 * 60 * 60 * 1000;
+    let ids = 0;
+    const commit = (state, batch) => applyMaterializedImportBatch(state,
+      materializeImportBatch(batch, state, (prefix) => `${prefix}-v76-${ids++}`));
+    inboxRows = [
+      { id: 76_001, address: 'ADCB', body: 'Your Cr.Card XXX7720 was used for AED99.18 on 01/11/2026 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', date: day },
+      { id: 76_002, address: 'ADCB', body: 'AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 01/11/2026. Available balance AED 1,000.00', date: day + 60_000 },
+      { id: 76_003, address: 'ADCB', body: 'Your Cr.Card XXX7720 was used for AED42.00 on 02/11/2026 12:00:00 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4280.45', date: day + 120_000 },
+      { id: 76_004, address: 'ADCB', body: 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 03/11/2026', date: day + 180_000 },
+      { id: 76_005, address: 'ADCB', body: 'Your Cr.Card XXX7720 was used for AED18.00 on 03/11/2026 13:00:00 at BLOOMFIELD TREATS,DUBAI-AE. Avl. Cr.limit is AED4262.45', date: day + 240_000 },
+    ];
+    const wrote = await scanInbox(0, {}, undefined, 'en-AE');
+    const fresh = commit(baseLedgerState(), buildImportPlan(wrote.parsed, baseLedgerState(), wrote.newestTs).batch);
+    // The same rows as parser 75 left them; the person since renamed one purchase and edited another.
+    const legacy = (t) => {
+      const { viaProcessor: _via, cardPurchase: _card, ...row } = t;
+      if (/zorvilo/i.test(row.title)) return { ...row, title: 'Lunch with Kofi', userEdited: true, titleEdited: true };
+      if (/carrefour/i.test(row.title)) return { ...row, amountFils: 4_000, category: 'dining', userEdited: true };
+      return row;
+    };
+    const ledger = { ...fresh, transactions: fresh.transactions.map(legacy), parserVersion: 75, recentRereadParserVersion: 75 };
+    ok('v76 fixture: the 75-era ledger carries no marker and nothing is searched',
+      ledger.transactions.length === 5 && ledger.transactions.every((t) => !t.viaProcessor && !t.cardPurchase) &&
+        ledger.transactions.every((t) => merchantLogoScope(t) === 'on-device'),
+      JSON.stringify(ledger.transactions.map((t) => [t.title, t.category])));
+    const facts = (t) => `${t.id}:${t.type}:${t.amountFils}:${t.date}:${t.ts}:${t.accountId}:${t.title}:${t.category}`;
+    const before = ledger.transactions.map(facts).sort();
+    const reread = await scanInbox(floor, {}, undefined, 'en-AE');
+    const plan = buildImportPlan(reread.parsed, ledger, reread.newestTs, nowAt, reread.declined);
+    ok('v76 re-read adds nothing and only updates rows it found by their message',
+      plan.txCount === 0 && plan.batch.transactions.length === 0 &&
+        plan.batch.updates.every((u) => ledger.transactions.some((t) => t.id === u.id)),
+      JSON.stringify({ tx: plan.batch.transactions, updates: plan.batch.updates }));
+    ok('v76 re-read never writes a title or a category',
+      plan.batch.updates.every((u) => u.title === undefined && u.category === undefined), JSON.stringify(plan.batch.updates));
+    const after = commit(ledger, { ...plan.batch, recentRereadParserVersion: 76 });
+    const bySms = (body) => after.transactions.find((t) => t.smsKey === ledger.transactions.find((r) => r.title === body)?.smsKey);
+    ok('v76 ledger: the same rows, titles, categories, amounts, dates and accounts, and the receipt is 76',
+      after.recentRereadParserVersion === 76 &&
+        JSON.stringify(after.transactions.map(facts).sort()) === JSON.stringify(before),
+      JSON.stringify(after.transactions.map(facts)));
+    const paypal = bySms('Farhanausma');
+    ok('v76 ledger: the PayPal payee gains viaProcessor and stays on the phone',
+      paypal?.viaProcessor === 'paypal' && !paypal.cardPurchase && merchantLogoScope(paypal) === 'on-device', JSON.stringify(paypal));
+    const peer = bySms('Priyanka Menon');
+    ok('v76 ledger: the person-to-person payment keeps its title, gains no marker and stays on the phone',
+      peer && !peer.cardPurchase && !peer.viaProcessor && merchantLogoScope(peer) === 'on-device', JSON.stringify(peer));
+    const shop = after.transactions.find((t) => /bloomfield/i.test(t.title));
+    ok('v76 ledger: an unedited card purchase gains cardPurchase and may be searched',
+      shop?.cardPurchase === true && merchantLogoScope(shop) === 'search', JSON.stringify(shop));
+    const renamed = bySms('Lunch with Kofi');
+    const edited = after.transactions.find((t) => t.userEdited && t.category === 'dining' && t.amountFils === 4_000);
+    ok('v76 ledger: the person\'s renamed and edited purchases are untouched and unmarked',
+      renamed?.title === 'Lunch with Kofi' && !renamed.cardPurchase && merchantLogoScope(renamed) === 'on-device' &&
+        edited && !edited.cardPurchase, JSON.stringify({ renamed, edited }));
+    const again = buildImportPlan((await scanInbox(floor, {}, undefined, 'en-AE')).parsed, after, reread.newestTs, nowAt, []);
+    ok('v76 re-read a second time changes nothing', again.txCount === 0 && again.batch.updates.length === 0,
+      JSON.stringify(again.batch.updates));
   }
 
 

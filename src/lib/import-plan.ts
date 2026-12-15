@@ -252,6 +252,17 @@ function billerAccountTailOf(p: ScannedSms): string | undefined {
     ? p.billerAccountTail : undefined;
 }
 
+/** Transaction.viaProcessor, kept only as one of its closed values. */
+function viaProcessorOf(p: ScannedSms): Pick<Transaction, 'viaProcessor'> {
+  return p.viaProcessor === 'paypal' || p.viaProcessor === 'ziina' || p.viaProcessor === 'mamo'
+    ? { viaProcessor: p.viaProcessor } : {};
+}
+
+/** Transaction.cardPurchase, only on an expense the parser marked. */
+function cardPurchaseOf(p: ScannedSms): Pick<Transaction, 'cardPurchase'> {
+  return p.cardPurchase === true && p.type === 'expense' ? { cardPurchase: true } : {};
+}
+
 function liveMessageObservation(p: ScannedSms): boolean {
   return p.channel !== 'push' && p.sourceEventId === undefined && p.captureSource === undefined &&
     typeof p.messageObservationId === 'string' && OBSERVATION_UUID_RE.test(p.messageObservationId);
@@ -2546,6 +2557,10 @@ function buildImportPlanInMarket(
           paymentFlowSide: p.paymentFlowSide,
           billIdentity: p.billIdentity,
           billerAccountTail: billerAccountTailOf(p),
+          // The superseding reading's markers, and none it does not carry.
+          clearLogoMarkers: true,
+          ...viaProcessorOf(p),
+          ...cardPurchaseOf(p),
           paymentInstrumentSource:
             resolution.confident && p.paymentFlowSide === 'receipt' && p.card
               ? 'alert'
@@ -2640,6 +2655,8 @@ function buildImportPlanInMarket(
       paymentFlowSide: p.paymentFlowSide,
       billIdentity: p.billIdentity,
       billerAccountTail: billerAccountTailOf(p),
+      ...viaProcessorOf(p),
+      ...cardPurchaseOf(p),
       paymentInstrumentSource:
         resolution.confident && p.paymentFlowSide === 'receipt' && p.card
           ? 'alert'

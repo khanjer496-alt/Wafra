@@ -2809,6 +2809,51 @@ ok('stale: a stale statement that gets paid leaves openDues',
     acc.removeDeclinedTransactions(swept) === swept);
 }
 
+// PARSER_VERSION 76 re-reads a 1.0.2 row: it only ADDS the logo markers,
+// never a title or a category, and never on a row the person edited.
+{
+  const heal = require('./build/heal');
+  const parser = require('./build/sms-parser');
+  const paypal = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const peer = parser.parseSms('AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00', undefined, { sender: 'ADCB' });
+  const shop = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const old = (title, extra = {}) => ({ id: 'v76', type: 'expense', amountFils: 9918, category: 'other', accountId: 'cc',
+    title, date: '2024-06-15', source: 'sms', smsKey: 's1-v76', ...extra });
+  const paypalHealed = heal.applyHealPatch(old('Farhanausma'), heal.healPatch(old('Farhanausma'), paypal));
+  ok('v76 heal: a PayPal payee gains viaProcessor only, keeping title, category, amount and date',
+    paypalHealed.viaProcessor === 'paypal' && paypalHealed.cardPurchase === undefined && paypalHealed.title === 'Farhanausma' &&
+      paypalHealed.category === 'other' && paypalHealed.amountFils === 9918 && paypalHealed.date === '2024-06-15',
+    JSON.stringify(paypalHealed));
+  const peerPatch = heal.healPatch(old('Priyanka Menon'), peer) ?? {};
+  ok('v76 heal: a person-to-person transfer keeps its title and category and is never marked a purchase',
+    peerPatch.title === undefined && peerPatch.category === undefined && peerPatch.cardPurchase === undefined,
+    JSON.stringify(peerPatch));
+  const shopHealed = heal.applyHealPatch(old('Zorvilo Kitchen', { category: 'dining' }),
+    heal.healPatch(old('Zorvilo Kitchen', { category: 'dining' }), shop));
+  ok('v76 heal: a card purchase gains cardPurchase, keeping title and category',
+    shopHealed.cardPurchase === true && shopHealed.title === 'Zorvilo Kitchen' && shopHealed.category === 'dining',
+    JSON.stringify(shopHealed));
+  ok('v76 heal: a row the person edited is not touched',
+    heal.healPatch(old('Zorvilo Kitchen', { category: 'dining', userEdited: true, titleEdited: true }), shop) === null);
+  ok('v76 heal: a title the re-read did not produce is not vouched for',
+    heal.healPatch(old('Some Older Name', { category: 'dining' }), shop)?.cardPurchase === undefined);
+  ok('v76 heal: an already-marked row needs no patch', heal.healPatch(shopHealed, shop) === null);
+}
+// A superseding reading carries exactly its own logo markers.
+{
+  const heal = require('./build/heal');
+  const marked = { id: 'm', type: 'expense', amountFils: 500, category: 'dining', accountId: 'cc', title: 'Zorvilo Kitchen',
+    date: '2026-10-05', source: 'sms', cardPurchase: true, viaProcessor: 'paypal' };
+  const cleared = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true });
+  ok('supersede: markers the new reading lacks are dropped', !('cardPurchase' in cleared) && !('viaProcessor' in cleared),
+    JSON.stringify(cleared));
+  const replaced = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true, cardPurchase: true });
+  ok('supersede: a marker the new reading carries is kept', replaced.cardPurchase === true && !('viaProcessor' in replaced),
+    JSON.stringify(replaced));
+  ok('a heal without the flag still never clears a marker',
+    heal.applyHealPatch(marked, { id: 'm', category: 'groceries' }).cardPurchase === true);
+}
+
 // ── a paid card stops saying it is overdue ──
 //
 // The whole chain, because every link of it was broken at some point: the SMS

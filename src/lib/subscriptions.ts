@@ -1,6 +1,7 @@
 import { daysBetweenISO, shiftISO, toISODate } from '@/lib/format';
 import { waitForForegroundHistoryIdle } from '@/lib/foreground-history-priority';
 import { isIncome, isSpending } from '@/lib/ledger';
+import { narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import type { Account, Bill, CategoryId, Transaction } from '@/lib/types';
 
 type Cadence = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly' | 'as-needed';
@@ -55,6 +56,8 @@ export interface Subscription {
    * cancellations; `matchesRecurringTransaction` uses all of them.
    */
   priceTrackFils?: number[];
+  /** 'search' only when every charge it was found in may be searched (merchantLogoScope). */
+  logoScope: MerchantLogoLookup;
 }
 
 /**
@@ -987,6 +990,7 @@ function* analyzeRecurringCharges(
     priorTypicalFils: priorTypical,
     monthlyEquivalentFils,
     ...(priceTrackFils ? { priceTrackFils } : {}),
+    logoScope: txs.reduce<MerchantLogoLookup>(narrowLogoScope, 'search'),
   };
 }
 

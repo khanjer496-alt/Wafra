@@ -146,7 +146,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
             { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
           {cardAccount
             ? <BankAvatar account={cardAccount} size={40} />
-            : <MerchantAvatar title={item.title} category={item.category} size={40} />}
+            : <MerchantAvatar title={item.title} category={item.category} lookup={item.logoScope} size={40} />}
           <View style={styles.content}>
             <View style={[styles.top, large && styles.stack]}>
               <ThemedText type="smallBold" style={styles.grow}>{item.displayLabel ?? item.title}</ThemedText>

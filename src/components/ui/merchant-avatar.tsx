@@ -8,6 +8,7 @@ import { useBand } from '@/hooks/use-band';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { resolveRemoteMerchantLogo, type RemoteMerchantLogo } from '@/lib/merchant-logo-resolver';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import type { CategoryId } from '@/lib/types';
 import { isSiteIconUrl, logoImageSource, MIN_SITE_ICON_PIXELS } from '@/lib/verified-logo-identities';
 import { useOnlineLogosAllowed } from '@/lib/store';
@@ -22,16 +23,24 @@ interface MerchantAvatarProps {
    * black on near-black.
    */
   plate?: boolean;
+  /**
+   * 'search' only from merchantLogoScope, billLogoScope or subscriptionLogoScope
+   * (or an aggregate carrying their answer): spending at a merchant. Left out,
+   * the logo comes from the reviewed on-device catalogue only.
+   */
+  lookup?: MerchantLogoLookup;
 }
 
 /** The light plate under artwork on a dark band, in both schemes. */
 const LOGO_PLATE = '#F7F4EE';
 
 /**
- * Match names on device. Only a reviewed artwork URL can leave the phone.
- * Local-only mode disables the image request. A miss keeps the letter.
+ * Online logos on every platform, on by default with no switch or consent
+ * step. A reviewed brand is matched on device; for a purchase from any other
+ * merchant the cleaned name is searched online. Local-only mode turns lookups
+ * off. A miss, an error or no network leaves the letter in place.
  */
-function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatarProps) {
+function MerchantAvatarInner({ title, category, size = 34, plate = false, lookup = 'on-device' }: MerchantAvatarProps) {
   // False until the store has hydrated, and while local-only mode is on.
   const allowRemote = useOnlineLogosAllowed();
   // Keyed by title: a recycled row never shows the previous merchant's logo for a frame.
@@ -41,17 +50,22 @@ function MerchantAvatarInner({ title, size = 34, plate = false }: MerchantAvatar
     let alive = true;
     setRemote(null);
     if (!allowRemote) return () => { alive = false; };
-    // Keep row mounting cheap, but a busy list must not starve visible logos.
+    // Remote logo enrichment is presentation-only. Defer cache/network work
+    // until the JS thread is idle so virtualized rows never compete with
+    // scrolling, navigation, or opening a transaction. A row that unmounts
+    // aborts, so a lookup for a row already scrolled away is dropped.
+    const controller = new AbortController();
     const idle = requestIdleCallback(() => {
-      void resolveRemoteMerchantLogo(title).then(value => {
+      void resolveRemoteMerchantLogo(title, controller.signal, lookup).then(value => {
         if (alive) setRemote(value ? { title, logo: value } : null);
       });
-    }, { timeout: 500 });
+    });
     return () => {
       alive = false;
+      controller.abort();
       cancelIdleCallback(idle);
     };
-  }, [title, allowRemote]);
+  }, [title, allowRemote, lookup]);
 
   if (allowRemote && remote?.title === title) {
     return <LogoTile key={remote.logo.id} id={remote.logo.id} uri={remote.logo.logoUrl} fallbackUri={remote.logo.fallbackLogoUrl}

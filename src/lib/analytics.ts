@@ -1,6 +1,7 @@
 import { isFixedCommitment } from '@/lib/categories';
 import { ledgerTypicalMinor, monthEndISO, monthKey, monthStartISO, shiftMonthKey } from '@/lib/format';
 import { countsInTotals, internalTransferIdsForState, isSpending } from '@/lib/ledger';
+import { merchantLogoScope, narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import {
   comparablePreviousPeriod,
   inPeriod,
@@ -31,6 +32,8 @@ export interface MerchantStat {
   category: CategoryId;
   totalFils: number;
   count: number;
+  /** 'search' only when every row counted here is a purchase from a merchant (external transfers count as spending). */
+  logoScope: MerchantLogoLookup;
 }
 
 /** Top merchants by spend within a month. */
@@ -51,8 +54,9 @@ export function topMerchants(
     if (cur) {
       cur.totalFils += t.amountFils;
       cur.count += 1;
+      cur.logoScope = narrowLogoScope(cur.logoScope, t);
     } else {
-      map.set(k, { title: t.title, category: t.category, totalFils: t.amountFils, count: 1 });
+      map.set(k, { title: t.title, category: t.category, totalFils: t.amountFils, count: 1, logoScope: merchantLogoScope(t) });
     }
   }
   return [...map.values()].sort((a, b) => b.totalFils - a.totalFils).slice(0, limit);

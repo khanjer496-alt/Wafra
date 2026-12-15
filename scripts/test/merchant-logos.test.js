@@ -35,6 +35,8 @@ function loadMerchantAvatar(os) {
     '@/hooks/use-color-scheme': { useColorScheme: () => 'dark' },
     '@/lib/store': { useOnlineLogosAllowed: () => true },
     '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: async () => remote },
+    '@/lib/categories': { getCategory: () => ({ type: 'expense' }) },
+    '@/lib/ledger': { isMoneyMovementCategory: () => false },
     '@/lib/verified-logo-identities': {
       logoImageSource: uri => ({ uri, headers: { Referer: 'https://wafra-app-azg.pages.dev/' } }),
       isSiteIconUrl: uri => uri.startsWith('https://t3.gstatic.com/'), MIN_SITE_ICON_PIXELS: 48,

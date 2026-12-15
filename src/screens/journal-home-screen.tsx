@@ -264,7 +264,7 @@ let manualReminderTail: Promise<void> = Promise.resolve();
  * one of those helpers starts reading it.
  */
 export const HOME_STATE_FIELDS = [
-  'hydrated', 'onboarded', 'language', 'userName', 'privateMode', 'artworkConsentV1', 'captureOptOut', 'androidCaptureSources',
+  'hydrated', 'onboarded', 'language', 'userName', 'privateMode', 'captureOptOut', 'androidCaptureSources',
   'pro', 'founderPro', 'complimentaryIssuedAt', 'trialStartTs', 'marketId', 'ledgerMoney',
   'transactions', 'accounts', 'budgets', 'bills', 'cardDues', 'notSubscriptions', 'cancelledSubscriptions',
   'merchantOverrides', 'billAliases', 'transferInternalIds', 'transferNormalizationVersion',
@@ -320,7 +320,6 @@ export default function JournalHomeScreen() {
     getStateGeneration,
     applyFxUpdates,
     setCaptureOptOut,
-    setPrivacyPreferences,
     beginHistoryImport,
     unlockFounderPro,
   } = useStoreActions();
@@ -1198,7 +1197,7 @@ export default function JournalHomeScreen() {
           accessibilityLabel={`${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}. ${item.kind !== 'card' ? `${paymentWords.estimate} ` : ''}${formatMoneyText(item.amountFils, moneySpec, { decimals: true })}`}
           onPress={() => openPayment(item)} style={[styles.paymentRow, { borderBottomColor: theme.cardBorder }]}>
           {/* Every payee row keeps its logo tile; the category glyph is only the fallback. */}
-          <MerchantAvatar title={item.title} category={item.subscription?.category ?? 'other'} size={40} />
+          <MerchantAvatar title={item.title} category={item.subscription?.category ?? 'other'} lookup={item.logoScope} size={40} />
           <View style={styles.grow}><ThemedText type="smallBold">{item.displayLabel ?? item.title}</ThemedText><ThemedText type="meta" themeColor="textSecondary">{daysPhrase(item.daysLeft)}</ThemedText></View>
           <View style={[styles.paymentMoney, largeText && styles.paymentAmountStacked]}>
             {item.kind !== 'card' ? <ThemedText type="meta" style={{ color: band.textSecondary }}>≈</ThemedText> : null}
@@ -1353,26 +1352,6 @@ export default function JournalHomeScreen() {
             or on a short window; otherwise floating above the tab bar. The
             full notices live in Capture status and Transfers in Customize Home. */}
         {pillInline ? needsYouPill : null}
-        {state.onboarded && !state.privateMode && state.artworkConsentV1 === undefined &&
-          (state.transactions.length > 0 || state.accounts.some(account => !!account.bankName)) && (
-          <View testID="home-logo-choice" style={[styles.stoppedNotice, { borderColor: theme.cardBorder }]}>
-            <ThemedText type="smallBold" accessibilityRole="header">{t('onlineLogosTitle')}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">{t('onlineLogosDetail')}</ThemedText>
-            <View style={styles.stoppedActions}>
-              {[true, false].map(enabled => {
-                const label = enabled ? t('showMerchantLogos') : t('keepMerchantInitials');
-                return <Pressable key={label} testID={enabled ? 'home-logo-allow' : 'home-logo-decline'}
-                  accessibilityRole="button" accessibilityLabel={label}
-                  onPress={() => void setPrivacyPreferences({ artworkConsentV1: enabled })
-                    .catch(() => toast.show(t('privacyPreferenceFailed'), { tone: 'error' }))}
-                  style={({ pressed }) => [styles.stoppedAction, { minHeight: 48,
-                    backgroundColor: pressed ? theme.backgroundSelected : enabled ? band.card : 'transparent' }]}>
-                  <ThemedText type="smallBold" themeColor={enabled ? 'primary' : 'text'}>{label}</ThemedText>
-                </Pressable>;
-              })}
-            </View>
-          </View>
-        )}
         {/* First week: one truthful progress surface. After it retires, blocking
             history states keep their existing compact recovery card. */}
         {importHistory ? (moneyPicture ? <MoneyPictureProgress model={moneyPicture} onResume={retryHistory} />

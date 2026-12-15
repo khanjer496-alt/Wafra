@@ -1,5 +1,8 @@
 import { bankBrandForName } from '@/lib/markets';
-import { isLogoCacheGenerationCurrent, logoCacheGeneration, registerLogoCacheReset } from '@/lib/logo-cache-lifecycle';
+import {
+  isLogoCacheGenerationCurrent, logoCacheGeneration, logoLookupCallers, registerLogoCacheReset, type LogoLookupCallers,
+} from '@/lib/logo-cache-lifecycle';
+import { namesAPerson } from '@/lib/person-name';
 import { brandfetchRequestHeaders, brandfetchSearchUrl, domainSpellsName, fallbackLogoUrl, identityLogoUrl, verifiedLogoUrl } from '@/lib/verified-logo-identities';
 
 export interface ResolvedBankLogo {
@@ -20,7 +23,7 @@ const SEARCH_TIMEOUT_MS = 4_000;
 const MAX_MEMORY_CACHE_ENTRIES = 64;
 const MAX_PENDING_RESOLUTIONS = 8;
 const memory = new Map<string, CacheRecord>();
-const pending = new Map<string, Promise<ResolvedBankLogo | null>>();
+const pending = new Map<string, { request: Promise<ResolvedBankLogo | null>; callers: LogoLookupCallers }>();
 let peakMemoryEntries = 0;
 let peakPendingEntries = 0;
 let memoryEvictions = 0;
@@ -48,6 +51,9 @@ function normalized(value: string): string {
     .replace(/\s+/g, ' ').trim();
 }
 
+// What a bank or a credit union calls itself, in the scripts Wafra reads.
+const BANK_WORDS = /\b(?:bank|banque|banca|banco|bancorp|bankasi|credit\s+union|building\s+society|financial)\b|بنك|مصرف|بانک/iu;
+
 function safeBankName(value: string): string | null {
   if (typeof value !== 'string' || !value.trim() || value.length > 120) return null;
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(value)) return null;
@@ -56,6 +62,40 @@ function safeBankName(value: string): string | null {
   const key = normalized(clean);
   if (key.length < 2 || /^\d+$/.test(key)) return null;
   return clean;
+}
+
+// What is left of a label once the words any bank's name uses are gone:
+// "Sara's Bank" → "Sara", "Saad Financial Services" → "Saad".
+const BANK_LABEL_WORDS = /'s\b|\b(?:bank|banque|banca|banco|bancorp|bankasi|credit\s+union|building\s+society|financial|finance|services?|group|company|corporation|corp|limited|ltd|plc|inc|holdings?|trust|union|society|account|accounts|of|the|my)\b|بنك|مصرف|بانک/giu;
+
+function withoutBankWords(name: string): string {
+  return name.replace(BANK_LABEL_WORDS, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * A person's name anywhere in a bank label: the whole label or what is left of
+ * it without bank words ("Sara's Bank", "Ahmed bank"), a part set apart by
+ * brackets or a dash ("Kids bank (Omar)", "Bank - Fatima"), or a name that
+ * ends it ("Savings bank Mona", "Rent bank Priya"). "Faisal Islamic Bank" is
+ * still a bank's name.
+ */
+function namesAPersonInLabel(label: string): boolean {
+  const rest = withoutBankWords(label);
+  const words = normalized(rest).split(' ').filter(Boolean);
+  return namesAPerson(label) || namesAPerson(rest)
+    || rest.split(/[()[\]\-–—,/|:]+/u).some(part => part.trim() !== '' && part.trim() !== rest && namesAPerson(part.trim()))
+    || (words.length > 1 && namesAPerson(words[words.length - 1]));
+}
+
+function marketBankLogo(known: { name: string; domain?: string; logoUrl?: string }): ResolvedBankLogo | null {
+  if (!known.domain) return null;
+  const identity = { domain: known.domain, logoUrl: known.logoUrl };
+  const logoUrl = identityLogoUrl(identity);
+  const fallback = fallbackLogoUrl(identity);
+  return logoUrl ? Object.freeze({
+    id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
+    ...(fallback ? { fallbackLogoUrl: fallback } : {}),
+  }) : null;
 }
 
 function cacheKey(name: string): string {
@@ -123,15 +163,18 @@ function scoredSearchResult(candidate: string, result: BrandfetchSearchResult): 
   };
 }
 
-/** null = a successful search with no confident match; undefined = transient lookup failure. */
-async function searchBrandfetch(candidate: string, generation: number): Promise<ResolvedBankLogo | null | undefined> {
+/** null = a successful search with no confident match; undefined = transient lookup failure or nobody left to show it. */
+async function searchBrandfetch(candidate: string, generation: number, gone: AbortSignal): Promise<ResolvedBankLogo | null | undefined> {
   const url = brandfetchSearchUrl(candidate);
-  if (!url || !isLogoCacheGenerationCurrent(generation)) return undefined;
+  if (!url || gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, SEARCH_TIMEOUT_MS);
+  // The account's tile left the screen: the request is cancelled, as on a timeout.
+  gone.addEventListener('abort', cancel, { once: true });
   try {
     const response = await fetch(url, { method: 'GET', credentials: 'omit', headers: brandfetchRequestHeaders(), signal: controller.signal });
-    if (!response.ok || !isLogoCacheGenerationCurrent(generation)) return undefined;
+    if (!response.ok || gone.aborted || !isLogoCacheGenerationCurrent(generation)) return undefined;
     const raw = await response.json();
     if (!Array.isArray(raw)) return undefined;
     const ranked = raw
@@ -143,15 +186,16 @@ async function searchBrandfetch(candidate: string, generation: number): Promise<
     return undefined;
   } finally {
     clearTimeout(timer);
+    gone.removeEventListener('abort', cancel);
   }
 }
 
-// A free-form account name can be personal. Only the catalogue research
-// tools can enable name discovery with explicit, public sample data.
-export async function resolveBankLogo(
-  bankName: string | undefined,
-  mode: 'catalogue' | 'discovery' = 'catalogue',
-): Promise<ResolvedBankLogo | null> {
+/**
+ * Resolve known banks locally, then use Brandfetch Search for other institution
+ * names. `signal` is the tile's: once every tile showing the bank has
+ * unmounted, a search not yet answered is cancelled.
+ */
+export async function resolveBankLogo(bankName: string | undefined, signal?: AbortSignal): Promise<ResolvedBankLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null || !bankName) return null;
   const candidate = safeBankName(bankName);
@@ -159,34 +203,52 @@ export async function resolveBankLogo(
   const known = bankBrandForName(candidate);
   // Bank names learned by the launch parser are canonical. Keep those on the
   // no-search fast path; a loose substring match still does not authorize it.
-  if (known?.domain && normalized(known.name) === normalized(candidate)) {
-    const identity = { domain: known.domain, logoUrl: known.logoUrl };
-    const logoUrl = identityLogoUrl(identity);
-    const fallback = fallbackLogoUrl(identity);
-    return logoUrl ? Object.freeze({
-      id: `bank:${known.domain}`, domain: known.domain, canonicalName: known.name, logoUrl, source: 'market',
-      ...(fallback ? { fallbackLogoUrl: fallback } : {}),
-    }) : null;
+  if (known?.domain && normalized(known.name) === normalized(candidate)) return marketBankLogo(known);
+  // Any other name is searched only when it reads as a bank's: it contains a
+  // known bank's whole name, or it says "bank" or "credit union". A restored
+  // backup can hold any label ("Joint account with wife"), and a person's or a
+  // pot's name ("Savings for family", "Ahmed personal") is never a bank's.
+  // A known bank ("stc pay") matched above, on the phone.
+  const namesKnownBank = known !== null && known !== undefined
+    && ` ${normalized(candidate)} `.includes(` ${normalized(known.name)} `);
+  // A known bank's name and something more ("Emirates NBD Sara", "Al Rajhi
+  // Bank - Nayef"): the rest may be the owner's name, so only the known bank
+  // is shown, from the phone.
+  if (namesKnownBank && withoutBankWords(` ${normalized(candidate)} `.replace(` ${normalized(known.name)} `, ' '))) {
+    return marketBankLogo(known);
   }
-  if (mode !== 'discovery') return null;
+  // A restored label can append a free-form account holder or note. The
+  // local bank match above is still safe. Never search the annotated label.
+  if (/[()[\]|:–—,،\/]|\s-|-\s/u.test(candidate)) return null;
+  // A digit is never searched: a known bank's own ("D360") matched above, a
+  // label's ("My Bank 123") may be an account number.
+  if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || /\p{N}/u.test(candidate) || namesAPersonInLabel(candidate)) {
+    return null;
+  }
   const key = cacheKey(candidate);
   const active = pending.get(key);
-  if (active) return active;
+  if (active && !active.callers.gone.aborted) {
+    active.callers.join(signal);
+    return active.request;
+  }
+  if (signal?.aborted) return null;
   if (pending.size >= MAX_PENDING_RESOLUTIONS) {
     saturatedResolutionDrops += 1;
     return null;
   }
+  const callers = logoLookupCallers();
+  callers.join(signal);
   const request = (async () => {
     const cached = readCached(candidate);
     if (cached !== undefined) return cached;
-    const found = await searchBrandfetch(candidate, generation);
-    if (!isLogoCacheGenerationCurrent(generation)) return null;
+    const found = await searchBrandfetch(candidate, generation, callers.gone);
+    if (!isLogoCacheGenerationCurrent(generation) || callers.gone.aborted) return null;
     if (found !== undefined) writeCached(candidate, found, generation);
     return isLogoCacheGenerationCurrent(generation) ? found ?? null : null;
   })().finally(() => {
-    if (pending.get(key) === request) pending.delete(key);
+    if (pending.get(key)?.request === request) pending.delete(key);
   });
-  pending.set(key, request);
+  pending.set(key, { request, callers });
   peakPendingEntries = Math.max(peakPendingEntries, pending.size);
   return request;
 }
@@ -206,6 +268,7 @@ export function getBankLogoCacheDiagnostics() {
 }
 
 function clearBankLogoMemoryCache(): void {
+  for (const { callers } of pending.values()) callers.abandon();
   memory.clear();
   pending.clear();
   peakMemoryEntries = 0;

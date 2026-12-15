@@ -18,7 +18,8 @@ Data that stays on the iPhone is not "collected". Every claim cites the code at 
 - **Automatic collection for every user:**
   - Superwall: identifiers, purchases and device context.
   - Expo Updates: an install ID, and the previous fatal-error message after a crash.
-- **Collected only when the user chooses a feature:** statement upload, feedback, trusted devices, opt-in sharing of bank-message formats, and opt-in online logos.
+- Online logos and anonymous usage counts are enabled by default in the updated build. The saved local-only preference disables both. The usage counts also have their own switch.
+- **Collected only when the user chooses a feature:** statement upload, feedback, trusted devices and opt-in sharing of bank-message formats.
 
 ## Proposed answers
 
@@ -40,11 +41,15 @@ Data that stays on the iPhone is not "collected". Every claim cites the code at 
 
 **Online artwork in the updated 1.0.2 client**
 
-The client asks before requesting logos. A local-only preference blocks them.
-The phone matches names locally. Brandfetch, Google or Apple can see which
-brand image or domain was requested, the network address and the usual
-image-request metadata. No transaction text is needed to choose the image
-on those services. Earlier test builds could also send name searches.
+Logos are on by default with no prompt or switch. A local-only preference blocks them.
+The phone first matches names to a reviewed list. For eligible unmatched
+card purchases, business bills, subscriptions and bank names, the
+cleaned merchant or bank name (never amounts, card or account numbers, or
+message text) goes to Brandfetch Search and, for a merchant with no
+confident match, to Apple's App Store search with the chosen App Store
+region (`src/lib/merchant-logo-resolver.ts`, `src/lib/bank-logo-resolver.ts`).
+Brandfetch, Google or Apple can see that name, the brand image or domain
+requested, the network address and the usual image-request metadata.
 
 Keep Purchase History and Other Financial Info for App Functionality and
 retain their linkage from the other flows. Logo requests do not implement
@@ -69,7 +74,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 4. **Apple Search Ads attribution: OFF**, so nothing was changed. The live iOS config that SuperwallKit downloads (`GET api.superwall.me/api/v1/static_config`, production iOS public key, 13 Nov 2026) has `attribution_options = {"apple_search_ads":{"enabled":false},"mmp":{"enabled":false}}`. SuperwallKit 4.16.1 decodes it as `Config.attribution` (`Config/Models/Config.swift:84`) and posts the token only when `appleSearchAds.enabled == true` (`AttributionPoster.swift`, around line 222). The dashboard's Integrations page lists no Apple Search Ads integration. Evidence: `Shared/launch-review/superwall-asa-attribution-2026-11-13.md` and `superwall-integrations-2026-11-13.png` (OpenBot shared folder, outside the repo).
 5. **Superwall device context and usage counters: both declared** (Other Diagnostic Data, Product Interaction), Linked.
 
-6. **Online logos (Brandfetch): declared** under Purchase History and Other Financial Info, App Functionality, optional, not linked for this flow (see above).
+6. **Online logos** are on by default. Keep Purchase History and Other Financial Info for App Functionality with the linkage described above.
 
 7. **Product Personalization: not a purpose (approved by the CEO on 14 Nov 2026).** Android's Data safety form declares Personalization on User IDs, Approximate location and User interaction, because Superwall *can* target paywalls by user attributes. Wafra's Superwall setup doesn't:
    - **Every audience rule is an entitlement check.** In the live `static_config` (fetched 2026-11-14T00:14Z with the production iOS and Android keys), the only rules are on `pro_upgrade`, plus iOS `campaign_trigger`, which is a 0% holdout with no paywall. Each is `expression_cel = "size(device.activeEntitlements) == 0"`, so it only skips users who already have Pro, and each has empty `computed_properties` and `referenced_properties`. No rule reads location, an ID, user attributes, locale, install age or usage counters. Android's `onboarding` has no rules.

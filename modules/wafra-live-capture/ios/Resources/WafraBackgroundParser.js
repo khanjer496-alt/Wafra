@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 552d53578ca9acc098db5ef016d3a547b4ece97f5015e98807f460b5e9d7afa8
+// Generated from normal shipping TypeScript. Source SHA-256: 9a511ab7ffad36b1ebeb523bb081a9c3a14e8ec6a85482323309e9da907c5e7d
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -5490,8 +5490,8 @@ const S = {
         ar: 'تفعيل تتبّع رسائل البنك فور وصولها؟',
     },
     instantSmsDisclosureBody: {
-        en: 'Even when Wafra is closed, it checks incoming SMS on this phone for financial activity. Supported payments can update your ledger or appear in Review and can trigger an optional alert. This check stays on your device. For logos, Brandfetch, Google or Apple can see the brand requested and your network address. You can skip it and still import SMS history.',
-        ar: 'حتى عند إغلاق وفرة، يفحص التطبيق الرسائل النصية الواردة على هذا الهاتف بحثًا عن نشاط مالي. قد تُضاف الدفعات المدعومة إلى سجلك أو تظهر في المراجعة، ويمكن عرض تنبيه اختياري. يتم الفحص على جهازك. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة. يمكنك تخطّي هذه الخطوة والاستمرار في استيراد سجل الرسائل.',
+        en: 'Even when Wafra is closed, it checks incoming SMS on this phone for financial activity. Supported payments can update your ledger or appear in Review and can trigger an optional alert. This check stays on your device. For logos, Wafra sends only a cleaned merchant or bank name to Brandfetch and, if needed, Apple’s App Store search; they and Google can see the brand and your network address. You can skip it and still import SMS history.',
+        ar: 'حتى عند إغلاق وفرة، يفحص التطبيق الرسائل النصية الواردة على هذا الهاتف بحثًا عن نشاط مالي. قد تُضاف الدفعات المدعومة إلى سجلك أو تظهر في المراجعة، ويمكن عرض تنبيه اختياري. يتم الفحص على جهازك. لعرض الشعارات، ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط إلى Brandfetch، وعند الحاجة إلى بحث App Store لدى Apple، ويمكنها مع Google رؤية العلامة وعنوان اتصالك بالشبكة. يمكنك تخطّي هذه الخطوة والاستمرار في استيراد سجل الرسائل.',
     },
     bankPushNoticeTitle: { en: 'Bank transaction added', ar: 'تمت إضافة عملية بنكية' },
     bankPushNoticeBody: {
@@ -6425,19 +6425,12 @@ const S = {
         en: 'Privacy is built into Wafra. Your ledger is encrypted on this iPhone. Local bank-message capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
         ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على هذا الآيفون، ويعمل الالتقاط المحلي لرسائل البنك دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
     },
-    onlineLogosTitle: { en: 'Merchant and bank logos', ar: 'شعارات التجّار والبنوك' },
-    onlineLogosDetail: {
-        en: 'Wafra matches names on your phone. When a logo loads, Brandfetch, Google or Apple can see the brand and your network address.',
-        ar: 'تطابق وفرة الأسماء على هاتفك. عند تحميل الشعار، قد ترى Brandfetch أو Google أو Apple العلامة وعنوان اتصالك بالشبكة.',
-    },
-    showMerchantLogos: { en: 'Show logos', ar: 'عرض الشعارات' },
-    keepMerchantInitials: { en: 'Keep initials', ar: 'استخدام الأحرف' },
     onlineLogosPaused: { en: 'Paused by your local-only preference.', ar: 'متوقفة بسبب تفضيل المعالجة المحلية.' },
     hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
     hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
     privacyLogosBody: {
-        en: 'Wafra matches merchant and bank names on your device. For logos, Brandfetch, Google or Apple can see the brand requested and your network address. Wafra does not send them your transaction text, amount or account number. Your phone may cache the image. Choose logos or initials in Settings. A saved local-only preference stops online logos.',
-        ar: 'تطابق وفرة أسماء التجّار والبنوك على جهازك. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة. لا ترسل وفرة إليهم نص العملية أو المبلغ أو رقم الحساب. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. اختر الشعارات أو الأحرف الأولى في الإعدادات. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
+        en: 'Merchant and bank logos load online. Wafra first matches names to a reviewed list on your device. For eligible unmatched purchases, business bills, subscriptions and banks, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service. When Brandfetch has no confident match for a merchant, Wafra sends the same cleaned name and your country’s App Store region to Apple’s App Store search to find the brand’s website. Brandfetch and Apple can see that name and your network address. Logo images load from Brandfetch, Google’s site-icon service or Apple’s image servers, which can see the brand requested and your network address. Your phone may cache the image. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
+        ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. تطابق وفرة الأسماء أولاً مع قائمة مراجَعة على جهازك. وعند غياب تطابق للمشتريات المؤهلة أو فواتير الشركات أو الاشتراكات أو البنوك، ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات. وإذا لم تجد Brandfetch تطابقاً موثوقاً للتاجر، ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple للعثور على موقع العلامة. ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة. تُحمَّل صور الشعارات من Brandfetch أو خدمة أيقونات المواقع لدى Google أو خوادم صور Apple، ويمكنها رؤية العلامة المطلوبة وعنوان اتصالك بالشبكة. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
     },
     privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
     privacyLegacyBody: {
@@ -6771,7 +6764,7 @@ const S = {
     merchantRuleOnly: { en: 'Future imports from {merchant} will use this category.', ar: 'ستستخدم العمليات القادمة من {merchant} هذا التصنيف.' },
     merchantRuleAlso: { en: 'Future imports from {merchant} will use this category. Also update {n} existing {entries}?', ar: 'ستستخدم العمليات القادمة من {merchant} هذا التصنيف. هل تحدّث أيضاً {n} من العمليات الحالية؟' },
     rememberForMerchant: { en: 'Remember for {merchant}?', ar: 'تذكّر لـ {merchant}؟' },
-    notifAccessFull: { en: 'This works without SMS access. Android grants access to posted notifications even when Wafra is closed. Wafra filters them on this phone and skips SMS and chat apps. Eligible financial alerts are queued temporarily in encrypted storage, then checked for your ledger or Review. For logos, Brandfetch, Google or Apple can see the brand requested and your network address.', ar: 'تعمل هذه الميزة من دون إذن الرسائل. يتيح أندرويد الوصول إلى الإشعارات المنشورة حتى عند إغلاق وفرة. يفرزها وفرة محلياً ويتجاهل تطبيقات الرسائل والمحادثة. تُحفظ التنبيهات المالية المؤهلة مؤقتاً في تخزين مشفّر ثم تُفحص لإضافتها إلى سجلك أو عرضها للمراجعة. لعرض الشعار، قد ترى Brandfetch أو Google أو Apple العلامة المطلوبة وعنوان اتصالك بالشبكة.' },
+    notifAccessFull: { en: 'This works without SMS access. Android grants access to posted notifications even when Wafra is closed. Wafra filters them on this phone and skips SMS and chat apps. Eligible financial alerts are queued temporarily in encrypted storage, then checked for your ledger or Review. For logos, Wafra sends only a cleaned merchant or bank name to Brandfetch and, if needed, Apple’s App Store search; they and Google can see the brand and your network address.', ar: 'تعمل هذه الميزة من دون إذن الرسائل. يتيح أندرويد الوصول إلى الإشعارات المنشورة حتى عند إغلاق وفرة. يفرزها وفرة محلياً ويتجاهل تطبيقات الرسائل والمحادثة. تُحفظ التنبيهات المالية المؤهلة مؤقتاً في تخزين مشفّر ثم تُفحص لإضافتها إلى سجلك أو عرضها للمراجعة. لعرض الشعارات، ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط إلى Brandfetch، وعند الحاجة إلى بحث App Store لدى Apple، ويمكنها مع Google رؤية العلامة وعنوان اتصالك بالشبكة.' },
     notifAccessAutoPrompt: { en: 'Enable notification access to track bank-app payments even when Wafra is closed. Wafra filters posted notifications on this phone, skips SMS and chat apps, and checks financial alerts for your ledger or Review.', ar: 'يمكنك تفعيل الوصول إلى الإشعارات لتتبّع دفعات تطبيقات البنوك حتى عند إغلاق وفرة. يفرز وفرة الإشعارات على جهازك ويتجاهل تطبيقات الرسائل والمحادثة ويفحص التنبيهات المالية لسجلك أو للمراجعة.' },
     notifDiagnosticsTitle: { en: 'Bank notification diagnostics', ar: 'تشخيص إشعارات البنك' },
     notifDiagnosticsRefresh: { en: 'Refresh diagnostics', ar: 'تحديث التشخيص' },
@@ -12132,7 +12125,7 @@ function normalizeArabic(s) {
 }
 const ARABIC_RE = /[\u0600-\u06FF]/;
 const AR_LETTER = '\\u0621-\\u064A';
-exports.PARSER_VERSION = 75;
+exports.PARSER_VERSION = 76;
 exports.PARSER_BACKFILL_VERSION = 50;
 const BANK_PROFILES = {
     'Emirates NBD': { brand: /\benbd\b|emirates\s*nbd|\bliv\b/i, ownPot: /\b(?:liv\s+)?goals?\b|\bsavings?\s+pot\b/i },
@@ -13465,6 +13458,26 @@ const OWN_ACCOUNT_QUALIFIER = String.raw `(?:savings?|current|deposit|call|salar
 const OWN_DESTINATION_RE = new RegExp(String.raw `\bto\s+your\s+(?:own\s+)?(?:${OWN_ACCOUNT_QUALIFIER}\s+){0,2}(?:account|a\/c|wallet|pot|goal|credit\s+card|debit\s+card|card)\b`, 'i');
 const OUTGOING_MOVE_RE = /\b(?:transferred|transfer|debited|deducted|withdrawn|moved|sent|paid)\b(?:[^.\n]|\.\d){0,40}?\bfrom\s+(?:your\b|my\b|the\s+(?:account|a\/?c)\b|(?:(?:[A-Za-z]+\s+){0,2}(?:a\/?c|acc(?:oun)?t?|card)\b\s*(?:no\.?|number|ending(?:\s+(?:in|with))?)?\s*[:#]?\s*[\dXx*•·])|(?:(?:current|savings?|salary|checking|call|deposit|joint)\s+(?:a\/?c|acc(?:oun)?t?)\b)|(?:x+|\*+|[•·]+)\d{3,})/i;
 const TRANSFER_HINT_RE = /(?:towards?|for)\s+(?:payment\s+of\s+)?(?:your\s+(?:(?:credit|covered|charge|prepaid)\s+)?card|(?:credit|covered|charge|prepaid)\s+card|cr\.?\s*card|card\s+(?:no\.?\s*)?[\dXx*•])|(?:credit|covered|charge)\s+card\s+(?:bill\s+)?payment|c\/?c\s+payment|cc\s*pymt|crd\s*pmt|card\s*e-?pay|card\s+settlement|own\s+account\s+transfer|transfer\s+to\s+(?:your\s+)?own\s+account|self\s+transfer|سداد بطاق|سداد البطاق|تسديد بطاق|دفعه لبطاق|سداد مبلغ(?:[^.\n]|\.\d){0,40}?ل(?:ل)?بطاق\S*\s+(?:ال)?ايتمان|تحويل بين حساباتك|تحويل الي حسابك|حواله داخليه/i;
+const PROCESSOR_PAYEE_RE = /(?:^|[^a-z0-9])(paypal|pp|ziina|mamo)\s*\*\s*[a-z0-9]/i;
+function processorOf(text) {
+    const name = PROCESSOR_PAYEE_RE.exec(text)?.[1].toLowerCase();
+    if (name === undefined)
+        return undefined;
+    return name === 'pp' ? 'paypal' : name;
+}
+const CARD_PURCHASE_RE = /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?:[^.\n]|\.\d){0,80}?\b(?:used|charged|paid)\b|\b(?:used|charged)\b(?:[^.\n]|\.\d){0,40}?\bcard\b|\b(?:using|with)\s+(?:your\s+)?(?:(?:credit|debit|prepaid)\s+)?card\b|\bdebited\b(?:[^.\n]|\.\d){0,60}?\bat\s+[A-Za-z]|(?<![ء-ي])(?:شراء|مشتريات|نقاط\s+البيع|باستخدام\s+(?:ال)?بطاق)/i;
+const PEER_MONEY_RE = /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
+const PAYMENT_SERVICE_RE = /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash|benefit\s*pay|gcash|(?<!\bal[\s-])maya|wechat\s*pay|alipay|paytm|phonepe|urpay|remitly|payoneer|skrill|careem\s*pay|revolut|monzo|geidea|razorpay|tabby|tamara|al\s*ansari)\b/i;
+const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
+const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}|\b(?:00)?(?:97[1-4]|96[5-8]|9[1-4]|880|977)[\s-]?[1-9]\d(?:[\s-]?\d){6,8}\b|\b[a-z]{2}\d{2}(?:(?=[a-z0-9]{11,30}\b)(?:[a-z]*\d){8}|(?:\s[a-z0-9]{4}){3,})/i;
+const EXCHANGE_HOUSE_RE = /\bexchange\b/i;
+function isCardPurchaseMessage(raw, payees) {
+    const prose = maskMerchantNames(raw);
+    return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw) &&
+        !STARRED_DESCRIPTOR_RE.test(raw) && !/\S@\S/.test(raw) &&
+        ![...merchantDescriptors(raw), ...payees]
+            .some((descriptor) => PAYEE_DETAIL_RE.test(descriptor) || EXCHANGE_HOUSE_RE.test(descriptor));
+}
 const BNPL_PAYEE_RE = /^(?:www\.)?(?:tabby|tamara|postpay|cashew)(?:\.(?:ai|com|co|ae|sa))?(?:[\s,]+(?:fz[\s-]*llc|fzco|fze|llc|l\.l\.c\.?|finance|financing|company|co\.?|technologies|payments?|uae|ae|are|ksa|sa|sau|dubai|abu\s+dhabi|sharjah|riyadh|jeddah))*$/i;
 function isBnplPayee(name) {
     return BNPL_PAYEE_RE.test(name.trim());
@@ -14076,6 +14089,22 @@ function extractMerchant(raw, re) {
 }
 function blank(text, re) {
     return text.replace(re, (m) => ' '.repeat(m.length));
+}
+function merchantDescriptors(text) {
+    MERCHANT_RE.lastIndex = 0;
+    const found = [];
+    let m;
+    while ((m = MERCHANT_RE.exec(text))) {
+        if (m.index === MERCHANT_RE.lastIndex)
+            MERCHANT_RE.lastIndex++;
+        if (!/^(?:at|@)/i.test(m[0]))
+            continue;
+        const end = m.index + m[0].length;
+        const trail = (/^[^,;\n]*?(?=[,;\n]|\.(?!\d)|\s(?:on|from|with|by|for|using|via|in|avl|available|balance)\b|$)/i
+            .exec(text.slice(end, end + 60)) ?? [''])[0];
+        found.push(m[1] + trail);
+    }
+    return found;
 }
 function maskMerchantNames(text) {
     MERCHANT_RE.lastIndex = 0;
@@ -15949,6 +15978,7 @@ function parseSmsInner(message, overrides, options) {
         (explicitOwnAccountMove || TRANSFER_HINT_RE.test(raw) ||
             ownedDestinationMove || arabicOwnAccountOutgoing);
     descriptor = merchant;
+    let payeeAsWritten = merchant;
     merchant = cleanDescriptor(merchant);
     if (/^(?:january|february|march|april|may|june|july|august|september|october|november|december)$/i.test(merchant)) {
         merchant = normalizeServiceName(raw) ?? '';
@@ -15957,6 +15987,8 @@ function parseSmsInner(message, overrides, options) {
         const hsbc = raw.match(/from hsbc:\s*\d{1,2}[a-z]{3}\d{2,4}\s+(.{3,40}?)\s+purchase from/i);
         if (hsbc)
             merchant = hsbc[1].trim();
+        if (hsbc)
+            payeeAsWritten = hsbc[1];
     }
     if (!merchant && !isBillDue && type === 'expense' && !transferHint) {
         const lineMerchant = merchantFromLines(raw);
@@ -16127,6 +16159,10 @@ function parseSmsInner(message, overrides, options) {
     const fundingBalance = transferHint && snapshot?.kind === 'balance' && card?.kind === 'credit' &&
         /\b(?:debited|deducted|transferred|paid)\b(?:[^.\n]|\.\d){0,40}?\bfrom\s+(?:your\s+)?(?:(?:savings?|current)\s+)?(?:a\/?c|acc(?:oun)?t?)\b/i.test(raw);
     const billerAccount = billerPaid && !isBillDue ? billerOwnAccountTail(raw, billerPaid) : null;
+    const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
+        ? processorOf(raw) : undefined;
+    const cardPurchase = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint && !peerPaymentTitle &&
+        !viaProcessor && isCardPurchaseMessage(raw, [payeeAsWritten, merchant]);
     const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
     return {
         kind: isBillDue ? 'billDue' : 'transaction',
@@ -16138,6 +16174,8 @@ function parseSmsInner(message, overrides, options) {
         minDueFils: null,
         card: billerOwnsCard ? null : card,
         ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
+        ...(viaProcessor ? { viaProcessor } : {}),
+        ...(cardPurchase ? { cardPurchase: true } : {}),
         transferHint,
         snapshotFils: fundingBalance ? null : snapshotFils,
         snapshotKind: fundingBalance ? null : snapshotKind,

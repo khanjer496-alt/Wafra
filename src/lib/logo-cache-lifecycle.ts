@@ -28,6 +28,35 @@ export function registerLogoCacheReset(reset: () => void): void {
   resetters.add(reset);
 }
 
+/**
+ * The rows waiting on one shared lookup. `gone` aborts once every row that
+ * asked has unmounted (at once for a row already gone), so the lookup leaves
+ * its queue and cancels its request instead of finishing for nobody. A caller
+ * without a signal keeps it wanted.
+ */
+export interface LogoLookupCallers {
+  readonly gone: AbortSignal;
+  join(signal: AbortSignal | undefined): void;
+  abandon(): void;
+}
+
+export function logoLookupCallers(): LogoLookupCallers {
+  const controller = new AbortController();
+  const rows = new Set<AbortSignal | null>();
+  const left = () => {
+    if (![...rows].some(row => row === null || !row.aborted)) controller.abort();
+  };
+  return {
+    gone: controller.signal,
+    join(signal) {
+      rows.add(signal ?? null);
+      if (signal?.aborted) left();
+      else signal?.addEventListener('abort', left, { once: true });
+    },
+    abandon: () => controller.abort(),
+  };
+}
+
 /** Both platforms skip cache, search and CDN resolution while lookups are not allowed. */
 export function logoCacheGeneration(): number | null {
   return !lookupsAllowed || erasesInProgress > 0 ? null : generation;

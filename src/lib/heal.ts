@@ -176,6 +176,11 @@ export function healPatch(
     prior.billerAccountTail !== p.billerAccountTail) {
     patch.billerAccountTail = p.billerAccountTail;
   }
+  // The payment service before the payee's star: a logo-privacy marker only
+  // (Transaction.viaProcessor), set, never cleared.
+  if (p.viaProcessor && prior.viaProcessor !== p.viaProcessor) {
+    patch.viaProcessor = p.viaProcessor;
+  }
   // Instrument provenance is deliberately NOT inferred here. `healPatch`
   // understands parser fields but not whether account resolution was unique;
   // import-plan adds the marker only after it has proved one account.
@@ -239,6 +244,11 @@ export function healPatch(
     !transferAfter &&
     (titleAfter === 'Card purchase' || (titleAfter === 'Account debit' && catAfter === 'other') ||
       (catAfter === 'other' && !p.categoryDeliberate && !STRUCTURAL_TITLES.has(titleAfter)));
+  // A re-read that proves a card purchase marks it (Transaction.cardPurchase),
+  // only for the title this reading produced. Added, never cleared.
+  if (p.cardPurchase === true && !prior.cardPurchase && typeAfter === 'expense' && titleAfter === p.merchant) {
+    patch.cardPurchase = true;
+  }
   if (stillLow) {
     // A best-effort row (or reading) never keeps message text.
     if (!prior.raw && p.raw && !p.bestEffort && !prior.bestEffort) patch.raw = p.raw.slice(0, 300);
@@ -380,6 +390,12 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.paymentFlowSide !== undefined) next.paymentFlowSide = patch.paymentFlowSide;
   if (patch.billIdentity !== undefined) next.billIdentity = patch.billIdentity;
   if (patch.billerAccountTail !== undefined) next.billerAccountTail = patch.billerAccountTail;
+  if (patch.clearLogoMarkers) {
+    delete next.viaProcessor;
+    delete next.cardPurchase;
+  }
+  if (patch.viaProcessor !== undefined) next.viaProcessor = patch.viaProcessor;
+  if (patch.cardPurchase === true) next.cardPurchase = true;
   if (patch.paymentInstrumentSource !== undefined) {
     next.paymentInstrumentSource = patch.paymentInstrumentSource;
   }

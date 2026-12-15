@@ -280,6 +280,146 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
   t('a shop name with a single digit after the star is a shop, not a reference',
     fab('AED 12.00', 'SQ *7ELEVEN DUBAI ARE'), { type: 'expense', merchant: '7eleven' }, at);
 }
+// Logo markers (PARSER_VERSION 76). Titles are the bank's as before: no
+// "Transfer to <name>" retitle, so saved merchant rules keyed on the bare name
+// still apply. A payee after PayPal's, Ziina's or Mamo's star keeps the service
+// as viaProcessor, and only a card or point-of-sale purchase with no transfer,
+// payee or payment-service wording is marked cardPurchase, the one kind of row
+// whose name may be searched for a logo. Fictional payees.
+{
+  const PEER = [
+    ['CBQ', 'QAR 500.00 has been debited from your account XX1234 for a transfer to TEST PERSON on 05/10/2026. Avl Bal QAR 4,500.00'],
+    ['ADCB', 'AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00'],
+    ['Mashreq', 'AED 300.00 sent to Priyanka Menon via Aani on 05/10/2026 from a/c XXX1234.'],
+    ['Mashreq', 'AED 300.00 sent to Somchai Wongsakul via IPP on 05/10/2026 from a/c XXX1234.'],
+    ['ENBD', 'AED 1,000.00 debited from your account XXX1234 for remittance to RAJESH KUMAR on 05/10/2026.'],
+    ['ENBD', 'Your fund transfer of AED 500.00 to JOHN SMITH from account XXX1234 was successful.'],
+    ['ENBD', 'AED 1,000.00 sent to ROHAN DSILVA on 05/10/2026 from account XXX1234.'],
+    ['ENBD', 'Your transfer of AED 1,000.00 to ROHAN DSILVA has been completed. Ref 123456'],
+    ['ADCB', 'تم خصم مبلغ 2,000.00 درهم من حسابك 1234 لحوالة دولية الى SAMPLE PERSON.'],
+    ['ADCB', 'تم تحويل 500 درهم من حسابك 1234 إلى محمد سالم'],
+    ['ADIB', 'تم تحويل مبلغ 500.00 درهم من حسابك رقم XXX1234 الى المستفيد SAMPLE PERSON بتاريخ 05/10/2026'],
+    ['BOFA', 'BofA: You sent $250.00 to JOHN SMITH with Zelle(R). Ref# ABC123.'],
+    ['BOFA', 'Bank of America: Zelle payment USD 95.00 to SAMPLE PERSON is paid.'],
+    ['SCB', 'PKR 1,250.00 sent to HAMZA ALI via Raast from your A/C ****4410 on 06-Oct-26.'],
+    ['SCB', 'Raast: PKR 4,750.00 sent to AYESHA KHAN MEEZAN A/C ***8821 from your SCB PK A/C ****4410 on 06-Oct-26. TID 61822'],
+    ['DBS', 'DBS Bank: PayNow transfer SGD 88.00 to SAMPLE PAYEE was debited from your account.'],
+    ['DBS', 'DBS Bank: PayNow outgoing SGD 88.00 to SAMPLE PAYEE.'],
+    ['KOTAK', 'Sent Rs.500.00 from Kotak Bank AC X1234 to MARICEL REYES on 05-10-26. UPI Ref 123456789012'],
+    ['BANK', 'Sample Bank: Your card ending 1234 was charged USD 10.50 to Jane Doe on 2026-09-08. Available balance USD 900.00.'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL INST XFER,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL FARHANAUSMA,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+    ['ENBD', 'Debit Card Purchase Card XXXX5083 AED 756.00 Ziina Dubai AE 29/12/25 17:47 Balance AED 5193.16'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ZIINA JOHN SMITH,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at MAMO PAY QASR AL ZAIN,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+    ['CHASE', 'Chase: Your card ending 9912 was charged USD 12.10 at SQ *BLUE BOTTLE COFFEE on 09/21/2026. Available balance USD 12.40.'],
+  ];
+  for (const [sender, body] of PEER) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`not a searchable purchase: ${body.slice(0, 60)}`, !p || p.cardPurchase === undefined, JSON.stringify(p && { m: p.merchant }));
+  }
+  // Any gateway's star (its payee may be a person), a payee's account, phone or
+  // email in the descriptor: no card-purchase mark, and the title is the bank's.
+  for (const descriptor of ['PAYBY*JOHN SMITH', 'BOTIM PAY*JOHN SMITH', 'CASH APP*JANE DOE', 'VENMO *JOHN SMITH',
+    'STCPAY*ABDULLAH SAAD', 'PYPL*JOHNSMITH', 'PP JOHNSMITH', 'SQ JOHN SMITH', 'TABBY*JOHN SMITH', 'JOHN SMITH*PAYPAL',
+    'JOHN SMITH A/C 4521', 'JOHN SMITH IBAN AE070331234567890123456', 'JOHN SMITH MOB 0501234567', 'JOHN SMITH 050 123 4567']) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor},DUBAI-AE. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" is not a searchable purchase`, p?.type === 'expense' && p.cardPurchase === undefined,
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  ok('an email in the descriptor is not a searchable purchase',
+    parseSms('Your Card ending 1234 was used for AED 50.00 at JOHN.SMITH@GMAIL.COM.', undefined, { sender: 'ENBD' })?.cardPurchase === undefined);
+  // A four- or five-part Gulf name keeps its card-purchase mark (the title is a
+  // person, see person-name), but a payee's phone the bank writes before the
+  // purchase wording, a wallet or an exchange house before the name does not.
+  for (const name of ['MOHAMMED AHMED ALI ALSH', 'FATIMA AHMED MOHD ALZAA', 'SAAD ABDULLAH M ALQAHTA', 'KHALID SAEED SALEM ALMA',
+    'MOHAMMED ABDULLAH SAAD ALQAHTANI']) {
+    const title = name.toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase());
+    for (const [sender, body] of [
+      ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${name},DUBAI-AE.`],
+      ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`],
+      ['ALRAJHI', `مشتريات نقاط البيع\nبطاقة: **4567;مدى\nمن: xx005\nمبلغ: 34.00 SAR\nلدى: ${name}\nدولة: السعودية\nفي: 2019/05/07 01:29`],
+      ['HSBC', `From HSBC: 24JAN24 ${name} Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20`],
+    ]) {
+      const p = parseSms(body, undefined, { sender });
+      ok(`${sender} "${name}" keeps the name as its title`, p?.type === 'expense' && p.merchant === title, JSON.stringify(p && { m: p.merchant }));
+    }
+  }
+  for (const [sender, body] of [
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 0501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 ZORBO QUAX 971 50 123 4567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 ZORBO QUAX AE070331234567890123456 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 00971501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH A/C 4521 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 BENEFIT PAY KOFI Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ...['BENEFIT PAY JOHN SMITH', 'BENEFITPAY JOHN SMITH', 'GCASH JOHN SMITH', 'MAYA JOHN SMITH', 'WECHAT PAY JOHN SMITH', 'ALIPAY JOHN SMITH',
+      'PAYTM JOHN SMITH', 'PHONEPE JOHN SMITH', 'URPAY JOHN SMITH', 'REMITLY JOHN SMITH', 'PAYONEER JOHN SMITH', 'SKRILL JOHN SMITH',
+      'CAREEM PAY JOHN SMITH', 'REVOLUT JOHN SMITH', 'MONZO JOHN SMITH', 'GEIDEA JOHN SMITH', 'RAZORPAY JOHN SMITH', 'TABBY JOHN SMITH',
+      'TAMARA JOHN SMITH', 'AL ANSARI JOHN SMITH', 'LULU EXCHANGE JOHN SMITH', 'UAE EXCHANGE JOHN SMITH', 'NETWORK*محمد عبدالله',
+      'ZETTLE_*JOHN SMITH'].map(descriptor => ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${descriptor}.`]),
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`not a searchable purchase: ${body.slice(0, 70)}`, p?.type === 'expense' && p.cardPurchase === undefined,
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  ok('Al Maya is a supermarket, not the Maya wallet',
+    parseSms('Your Card ending 1234 was used for AED 50.00 at AL MAYA SUPERMARKET.', undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  ok('an exchange rate is not an exchange house', parseSms(
+    'Your Card ending 1234 was used for USD 50.00 at ZORVILO KITCHEN, NEW YORK. Exchange rate applies.', undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  ok('a pharmacy abbreviation is not a phone number', parseSms('Purchase of AED 13.00 with Debit Card ending 1354 at AL KHABEER AL AWAL PH, SHARJAH. Avl Balance is AED 27,163.52.',
+    undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  // The person-to-person phrasings keep the bank's bare payee, as 1.0.2 did.
+  for (const [sender, body, merchant] of [
+    ['CBQ', PEER[0][1], 'Test Person'],
+    ['ADCB', PEER[1][1], 'Priyanka Menon'],
+    ['ENBD', PEER[4][1], 'Rajesh Kumar'],
+  ]) ok(`"${merchant}" is not retitled`, parseSms(body, undefined, { sender })?.merchant === merchant,
+    parseSms(body, undefined, { sender })?.merchant);
+  for (const [sender, body, merchant] of [
+    ['ENBD', 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 03/11/2026', /carrefour/i],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4322.45', /zorvilo kitchen/i],
+    ['CHASE', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET.', /north star market/i],
+    ['BARCLAYS', 'Barclays: Card payment GBP 18.45 paid at GREEN LANE CAFE with card ending 7712.', /green lane cafe/i],
+    ['ADCB', 'Payment for CARIBOU COFFEE of AED 26.00 has been made using Credit Card ending with 4110. Available limit AED 63,155.07.', /caribou coffee/i],
+    ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at TRANSFER STATION CAFE, DUBAI.', /transfer station cafe/i],
+    ['SNB', 'شراء عبر نقاط البيع بطاقة: **1234;الإئتمانية مبلغ: 12.00 SAR لدى: Some restaurant', /.+/],
+    ['BANKDHOFAR', 'تم خصم 2.375 OMR من حسابك رقم XXXX5821 باستخدام بطاقة الخصم المباشر في SAMPLE PHARMACY SALALAH بتاريخ 2026/09/21 08:27:41. رصيدك الحالي هو 318.640 OMR.', /sample pharmacy/i],
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`a card purchase is marked: ${body.slice(0, 50)}`, p?.type === 'expense' && p.cardPurchase === true && merchant.test(p.merchant),
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  for (const [descriptor, via, merchant] of [
+    ['PAYPAL *FARHANAUSMA,9001-GB', 'paypal', 'Farhanausma'],
+    ['PP*SAMPLEPERSON,LU', 'paypal', undefined],
+    ['ZIINA*JOHN SMITH,DUBAI-AE', 'ziina', 'John Smith'],
+    ['MAMO*ZORVILO KITCHEN,DUBAI-AE', 'mamo', undefined],
+    ['PAYPAL *SPOTIFY,LU', 'paypal', 'Spotify'],
+  ]) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor}. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" keeps viaProcessor ${via} and is not a searchable purchase`,
+      p?.viaProcessor === via && p.cardPurchase === undefined && (merchant === undefined || p.merchant === merchant),
+      JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
+  }
+  for (const descriptor of ['PAYPAL,7733-LU', 'CARREFOUR MOE,DUBAI-AE', 'GOOGLE*YOUTUBE,G.CO-US']) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor}. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" names no payee after a payment service's star`, p?.type === 'expense' && p.viaProcessor === undefined,
+      JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
+  }
+  // A saved merchant rule keyed on the bank's bare payee still applies (release/1.0.1 behaviour).
+  for (const [sender, body, title, category] of [
+    ['CBQ', 'QAR 500.00 has been debited from your account XX1234 for a transfer to PRIYANKA MENON on 05/10/2026. Avl Bal QAR 4,500.00', 'Priyanka Menon', 'home-services'],
+    ['ADCB', 'AED 3,500.00 transferred from your account XXX1234 to AHMED LANDLORD on 05/10/2026. Available balance AED 1,000.00', 'Ahmed Landlord', 'rent'],
+    ['Mashreq', 'AED 300.00 sent to Rohan Dsilva via Aani on 05/10/2026 from a/c XXX1234.', 'Rohan Dsilva', 'home-services'],
+  ]) {
+    const p = parseSms(body, { [title.toLowerCase()]: category }, { sender });
+    ok(`a saved rule for "${title}" still files it under ${category}`, p?.merchant === title && p.categoryGuess === category,
+      JSON.stringify(p && { m: p.merchant, c: p.categoryGuess }));
+  }
+}
 // Careem Pay to a PERSON is a person payment, not a ride. Liv shapes from a
 // real inbox, payee names and values replaced; paired with Careem's own
 // purchases (a ride, a Salik top-up through Careem Pay) staying Transport.

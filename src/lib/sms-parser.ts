@@ -8,7 +8,7 @@ import {
   keywordsForMarket,
   MARKETS,
 } from '@/lib/markets';
-import type { BestEffortMarker, CategoryId, TransactionType } from '@/lib/types';
+import type { BestEffortMarker, CategoryId, PaymentProcessor, TransactionType } from '@/lib/types';
 import { localMoneyPrefixPattern, malformedLocalMoneyTokens } from '@/lib/bank-amount-tokens';
 import { convertMinorUnits, currencyExponent, originalMoneyFields, type MinorExponent } from '@/lib/fx';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
@@ -681,8 +681,16 @@ export interface ParsedCard {
  * layouts. A localized or grouped verification code also refuses a quoted
  * purchase across the regional and universal paths. Future captures and the
  * bounded recent reread only. PARSER_BACKFILL_VERSION stays 50.
+ *
+ * 76: two markers for logo search, and no change to any title, type,
+ * category, amount, date or flag. A card charge paid through a payment link
+ * (PAYPAL *, ZIINA*, MAMO*) keeps the service as `viaProcessor`; a card or
+ * point-of-sale purchase that says nothing of a transfer, a payee or a payment
+ * service is marked `cardPurchase`, the only kind of row whose name may be
+ * searched. Future captures and the bounded recent re-read, which adds the
+ * markers to rows already stored. PARSER_BACKFILL_VERSION stays 50.
  */
-export const PARSER_VERSION = 75;
+export const PARSER_VERSION = 76;
 /**
  * Historical-repair contract for already-saved data.
  *
@@ -780,6 +788,10 @@ export interface ParsedSms {
    * Transaction.billerAccountTail.
    */
   billerAccountTail?: string;
+  /** See Transaction.viaProcessor. */
+  viaProcessor?: PaymentProcessor;
+  /** See Transaction.cardPurchase. */
+  cardPurchase?: true;
   /** Bank-side leg of a card payment / own-account transfer: money moved, not spent. */
   transferHint: boolean;
   /**
@@ -4559,6 +4571,66 @@ const TRANSFER_HINT_RE =
   /(?:towards?|for)\s+(?:payment\s+of\s+)?(?:your\s+(?:(?:credit|covered|charge|prepaid)\s+)?card|(?:credit|covered|charge|prepaid)\s+card|cr\.?\s*card|card\s+(?:no\.?\s*)?[\dXx*•])|(?:credit|covered|charge)\s+card\s+(?:bill\s+)?payment|c\/?c\s+payment|cc\s*pymt|crd\s*pmt|card\s*e-?pay|card\s+settlement|own\s+account\s+transfer|transfer\s+to\s+(?:your\s+)?own\s+account|self\s+transfer|سداد بطاق|سداد البطاق|تسديد بطاق|دفعه لبطاق|سداد مبلغ(?:[^.\n]|\.\d){0,40}?ل(?:ل)?بطاق\S*\s+(?:ال)?ايتمان|تحويل بين حساباتك|تحويل الي حسابك|حواله داخليه/i;
 
 /**
+ * The payment service a card descriptor names before its payee's star:
+ * "PAYPAL *FARHANAUSMA", "PP*JOHNSMITH", "ZIINA*JOHN SMITH", "MAMO*QASR AL
+ * ZAIN". The title loses the prefix (see cleanDescriptor); the row keeps the
+ * fact, because what follows the star is as often a person as a shop.
+ */
+const PROCESSOR_PAYEE_RE = /(?:^|[^a-z0-9])(paypal|pp|ziina|mamo)\s*\*\s*[a-z0-9]/i;
+
+/** The payment service a descriptor names before the payee's star, if any. */
+function processorOf(text: string): PaymentProcessor | undefined {
+  const name = PROCESSOR_PAYEE_RE.exec(text)?.[1].toLowerCase();
+  if (name === undefined) return undefined;
+  return name === 'pp' ? 'paypal' : (name as PaymentProcessor);
+}
+
+// What makes a message a card or point-of-sale purchase: the purchase word, a
+// card that was used, charged or paid with, a debit at a named place, or the
+// Arabic شراء / نقاط البيع / باستخدام بطاقة.
+const CARD_PURCHASE_RE =
+  /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?:[^.\n]|\.\d){0,80}?\b(?:used|charged|paid)\b|\b(?:used|charged)\b(?:[^.\n]|\.\d){0,40}?\bcard\b|\b(?:using|with)\s+(?:your\s+)?(?:(?:credit|debit|prepaid)\s+)?card\b|\bdebited\b(?:[^.\n]|\.\d){0,60}?\bat\s+[A-Za-z]|(?<![ء-ي])(?:شراء|مشتريات|نقاط\s+البيع|باستخدام\s+(?:ال)?بطاق)/i;
+// Wording any transfer to a person uses, wherever it appears in the message,
+// including money charged or paid TO someone ("charged USD 10.50 to Jane Doe").
+const PEER_MONEY_RE =
+  /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
+// A payment service or wallet whose payee is as often a person as a shop,
+// with or without its star: "PAYPAL *X", "PAYPAL INST XFER", "PP JOHNSMITH",
+// "ZIINA X", "MAMO PAY X", "SQ X" (Square), "CASH APP*X", "STCPAY*X",
+// "BENEFIT PAY X", "GCASH X", "REVOLUT X". "Al Maya" is a supermarket.
+const PAYMENT_SERVICE_RE =
+  /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash|benefit\s*pay|gcash|(?<!\bal[\s-])maya|wechat\s*pay|alipay|paytm|phonepe|urpay|remitly|payoneer|skrill|careem\s*pay|revolut|monzo|geidea|razorpay|tabby|tamara|al\s*ansari)\b/i;
+// Any gateway's name and its star before the payee ("PAYBY*JOHN SMITH",
+// "NETWORK*محمد", "ZETTLE_*X"), or after it ("JOHN SMITH*PAYPAL"):
+// cleanDescriptor peels such a prefix from every title, so what follows the
+// star may be a person.
+const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
+// A payee's account, phone or address inside the shop's descriptor:
+// "JOHN SMITH A/C 4521", "JOHN SMITH MOB 050...", "IBAN AE07...", an email.
+// A mobile number with its country code and no "+" ("971 50 123 4567",
+// "00966501234567", "91 98765 43210") is one too, and so is an IBAN with no
+// "IBAN" before it ("AE070331234567890123456", "AE07 0331 2345 6789").
+const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}|\b(?:00)?(?:97[1-4]|96[5-8]|9[1-4]|880|977)[\s-]?[1-9]\d(?:[\s-]?\d){6,8}\b|\b[a-z]{2}\d{2}(?:(?=[a-z0-9]{11,30}\b)(?:[a-z]*\d){8}|(?:\s[a-z0-9]{4}){3,})/i;
+// An exchange house, which pays people: "LULU EXCHANGE X", "UAE EXCHANGE X".
+// Read in the payee's name only, since a purchase may state its exchange rate.
+const EXCHANGE_HOUSE_RE = /\bexchange\b/i;
+
+/**
+ * A card or point-of-sale purchase and nothing else: purchase wording, no
+ * transfer or payee wording anywhere outside the shop's name, and no payment
+ * service. `payees` are the payee's name as the bank wrote it, before cleanup:
+ * a phone or an account there ("KOFI MENSAH 0501234567") is a person's.
+ * Transaction.cardPurchase; the only rows whose name may be searched.
+ */
+function isCardPurchaseMessage(raw: string, payees: readonly string[]): boolean {
+  const prose = maskMerchantNames(raw);
+  return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw) &&
+    !STARRED_DESCRIPTOR_RE.test(raw) && !/\S@\S/.test(raw) &&
+    ![...merchantDescriptors(raw), ...payees]
+      .some((descriptor) => PAYEE_DETAIL_RE.test(descriptor) || EXCHANGE_HOUSE_RE.test(descriptor));
+}
+
+/**
  * A payee that is a BNPL provider and nothing else: the brand, its domain
  * descriptor (WWW.TABBY.AI), its legal entity (TAMARA FINANCE COMPANY, TABBY
  * FZ LLC) and an acquirer's trailing city/country. Any other word — "Tamara
@@ -5931,6 +6003,28 @@ function extractMerchant(raw: string, re: RegExp): string {
  */
 function blank(text: string, re: RegExp): string {
   return text.replace(re, (m) => ' '.repeat(m.length));
+}
+
+/**
+ * The shop descriptors MERCHANT_RE reads after "at" or "@" in a message,
+ * each with what trails it up to the next comma, full stop or linking word:
+ * "at JOHN SMITH A/C 4521, DUBAI" ends its name before "A/C", but the account
+ * still belongs to the payee.
+ */
+function merchantDescriptors(text: string): string[] {
+  MERCHANT_RE.lastIndex = 0;
+  const found: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = MERCHANT_RE.exec(text))) {
+    if (m.index === MERCHANT_RE.lastIndex) MERCHANT_RE.lastIndex++;
+    // "at" and "@" name the shop; "from your A/C" names the person's own account.
+    if (!/^(?:at|@)/i.test(m[0])) continue;
+    const end = m.index + m[0].length;
+    const trail = (/^[^,;\n]*?(?=[,;\n]|\.(?!\d)|\s(?:on|from|with|by|for|using|via|in|avl|available|balance)\b|$)/i
+      .exec(text.slice(end, end + 60)) ?? [''])[0];
+    found.push(m[1] + trail);
+  }
+  return found;
 }
 
 function maskMerchantNames(text: string): string {
@@ -9402,6 +9496,8 @@ function parseSmsInner(
     (explicitOwnAccountMove || TRANSFER_HINT_RE.test(raw) ||
       ownedDestinationMove || arabicOwnAccountOutgoing);
   descriptor = merchant;
+  /** The payee as the bank wrote it, before any cleanup (see isCardPurchaseMessage). */
+  let payeeAsWritten = merchant;
   merchant = cleanDescriptor(merchant);
   // A billing period is not a merchant. Some provider confirmations say
   // "...for August" before naming e& elsewhere in the body; the generic payee
@@ -9416,6 +9512,7 @@ function parseSmsInner(
   if (!merchant) {
     const hsbc = raw.match(/from hsbc:\s*\d{1,2}[a-z]{3}\d{2,4}\s+(.{3,40}?)\s+purchase from/i);
     if (hsbc) merchant = hsbc[1].trim();
+    if (hsbc) payeeAsWritten = hsbc[1];
   }
   // Multi-line formats: the merchant sits on its own line after the amount.
   if (!merchant && !isBillDue && type === 'expense' && !transferHint) {
@@ -9723,6 +9820,10 @@ function parseSmsInner(
   // fold reads: without it, an e& receipt for account 2543 of the same amount
   // could be folded into this settlement for account 9876 and deleted.
   const billerAccount = billerPaid && !isBillDue ? billerOwnAccountTail(raw, billerPaid) : null;
+  const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
+    ? processorOf(raw) : undefined;
+  const cardPurchase = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint && !peerPaymentTitle &&
+    !viaProcessor && isCardPurchaseMessage(raw, [payeeAsWritten, merchant]);
   const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
 
   return {
@@ -9737,6 +9838,8 @@ function parseSmsInner(
     minDueFils: null,
     card: billerOwnsCard ? null : card,
     ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
+    ...(viaProcessor ? { viaProcessor } : {}),
+    ...(cardPurchase ? { cardPurchase: true as const } : {}),
     transferHint,
     snapshotFils: fundingBalance ? null : snapshotFils,
     snapshotKind: fundingBalance ? null : snapshotKind,
