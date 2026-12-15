@@ -632,7 +632,10 @@ async function countryAndAppStore() {
     'Mohammed Ahmed Ali Alsh', 'Fatima Ahmed Mohd Alzaa', 'Saad Abdullah M Alqahta', 'Khalid Saeed Salem Alma',
     'Mohammed Abdullah Saad Alqahtani', 'Saadalqahtani', 'Coach Saad Alqahtani', 'Teacher Fatima Hassan', 'Barber Ahmed Ali',
     'Benefit Pay John Smith', 'Gcash John Smith', 'Al Ansari John Smith', 'Network Intl John Smith', 'Smith John', 'J Smith',
-    'John Smith Jr', 'Kofi Mensah', 'الحربي محمد', 'محمد عبدالله سعد القحطاني مبلغ', 'عبدالرح']) {
+    'John Smith Jr', 'Kofi Mensah', 'الحربي محمد', 'محمد عبدالله سعد القحطاني مبلغ', 'عبدالرح',
+    // Middle initials, a family name cut short, and the "Al…" family name first or after an initial.
+    'Rashid K Almarri Alshamsi', 'Saeed R Almazrouei Alk', 'Fatima A Alzaabi Alm', 'Alqahtani Saad', 'M Alqahtani',
+    'Coach M Alqahtani']) {
     assert.equal(await people.resolveRemoteMerchantLogo(title), null, title);
   }
   assert.deepEqual(personal, [], 'no person, family row or account fragment is sent to Brandfetch or Apple');
@@ -655,7 +658,11 @@ async function countryAndAppStore() {
     ['John Lewis', 'John Lewis'], ['Paul Smith', 'Paul Smith'],
     // "by", "for" and "from" after the kind of shop it is, and a form of address before a trade.
     ['Brands For Less', 'Brands For Less'], ['Food for Thought', 'Food for Thought'], ['Pay by phone', 'Pay by phone'],
-    ['Mr Baker', 'Mr Baker'], ['Mr Tailor', 'Mr Tailor'], ['Abu Ahmed Grocery', 'Abu Ahmed Grocery']]) {
+    ['Mr Baker', 'Mr Baker'], ['Mr Tailor', 'Mr Tailor'], ['Abu Ahmed Grocery', 'Abu Ahmed Grocery'],
+    // A shop's name before its branch's road, even a road named after a ruler; and "Al…" brands.
+    ['Zorvilo Hamdan St', 'Zorvilo Hamdan St'], ['Zorvilo Sheikh Zayed Rd', 'Zorvilo Sheikh Zayed Rd'],
+    ['Zorvilo Khalid Bin Waleed', 'Zorvilo Khalid Bin Waleed'], ['Omar Alshamsi Trading', 'Omar Alshamsi Trading'],
+    ['Ali Express', 'Ali Express']]) {
     personal.length = 0;
     await people.resolveRemoteMerchantLogo(title);
     assert.ok(personal.some(url => url.startsWith(`https://api.brandfetch.io/v2/search/${query}?`)), `${title}: Brandfetch is asked for "${query}"`);

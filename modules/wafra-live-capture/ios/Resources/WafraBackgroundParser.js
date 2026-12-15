@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: f138e9113bef2749b0462b8d7130ac85156dd12e635fbc9128bcd4c070442a5c
+// Generated from normal shipping TypeScript. Source SHA-256: fbad09145fc9d7025fbc20611014f31bda290fbf62746256157f11a2da585ae0
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -13469,7 +13469,7 @@ const CARD_PURCHASE_RE = /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?
 const PEER_MONEY_RE = /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
 const PAYMENT_SERVICE_RE = /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash|benefit\s*pay|gcash|(?<!\bal[\s-])maya|wechat\s*pay|alipay|paytm|phonepe|urpay|remitly|payoneer|skrill|careem\s*pay|revolut|monzo|geidea|razorpay|tabby|tamara|al\s*ansari)\b/i;
 const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
-const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}/i;
+const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}|\b(?:00)?(?:97[1-4]|96[5-8]|9[1-4]|880|977)[\s-]?[1-9]\d(?:[\s-]?\d){6,8}\b|\b[a-z]{2}\d{2}(?:(?=[a-z0-9]{11,30}\b)(?:[a-z]*\d){8}|(?:\s[a-z0-9]{4}){3,})/i;
 const EXCHANGE_HOUSE_RE = /\bexchange\b/i;
 function isCardPurchaseMessage(raw, payees) {
     const prose = maskMerchantNames(raw);

@@ -53,6 +53,9 @@ const BUSINESS_WORDS = keyed([
   'beauty', 'auto', 'cars', 'express', 'gold', 'perfume', 'studio', 'bookshop', 'bookstore', 'library', 'hospital',
   'medical', 'dental', 'optical', 'exchange', 'insurance', 'contracting', 'technical', 'technologies', 'tech',
   'islamic', 'national', 'commercial', 'investment', 'investments', 'international', 'cooperative',
+  // Where a branch is: "Mcdonalds Hamdan St", "Nandos Sultan Qaboos St".
+  'st', 'str', 'rd', 'road', 'street', 'avenue', 'ave', 'city', 'branch', 'br', 'tower', 'towers', 'plaza', 'souk',
+  'district', 'area', 'village', 'airport', 'terminal', 'station', 'شارع', 'طريق', 'فرع', 'برج',
   'محل', 'محلات', 'مطعم', 'مطاعم', 'مخبز', 'مخابز', 'صيدليه', 'صيدلية', 'سوبرماركت', 'بقاله', 'بقالة', 'تموينات',
   'مؤسسه', 'مؤسسة', 'شركه', 'شركة', 'مركز', 'كافيه', 'مقهي', 'مكتبه', 'مكتبة', 'معرض', 'مغسله', 'مغسلة', 'صالون',
   'اسواق', 'سوق', 'هايبر', 'مول', 'مستشفي', 'مستشفى', 'عياده', 'عيادة', 'فندق', 'ورشه', 'ورشة', 'حلويات', 'ملابس',
@@ -138,6 +141,12 @@ const FAMILY_NAMES = keyed([
   'uddin', 'ullah', 'awan', 'joshi', 'desai', 'mehta', 'bhatt', 'naidu', 'nambiar', 'kurian', 'varghese', 'fernandes',
   'dsouza', 'santos', 'reyes', 'cruz', 'mendoza', 'bautista', 'villanueva', 'aquino', 'gonzales', 'mensah', 'owusu',
   'boateng', 'asante', 'adeyemi', 'okafor', 'okonkwo',
+  // Gulf family names written as one Latin word ("Alqahtani Bank"). "Alinma"
+  // and "Albilad" are banks, so an "Al…" word alone is not a name.
+  'alqahtani', 'alshamsi', 'almarri', 'alzaabi', 'alketbi', 'alshehhi', 'almazrouei', 'aldosari', 'aldossary', 'alotaibi',
+  'alharbi', 'alghamdi', 'alzahrani', 'almutairi', 'alshammari', 'alanazi', 'alenezi', 'alsuwaidi', 'alnuaimi',
+  'almansoori', 'alhashimi', 'alblooshi', 'albalushi', 'alhammadi', 'alkaabi', 'alameri', 'alfalasi', 'almheiri',
+  'alnaqbi', 'alrumaithi', 'aldhaheri', 'almansouri', 'alhajri', 'alkuwari', 'almarzooqi', 'alqasimi', 'alsaadi',
   'خان', 'رضایی', 'حسینی', 'محمدی', 'احمدی', 'کریمی', 'رحیمی', 'عباسی',
 ]);
 // A kunya or a mother's name before a name: "Abu Omar", "Umm Ahmed", "ابو عمر", "ام احمد".
@@ -174,6 +183,7 @@ const isName = (word: string): boolean => GIVEN_NAMES.has(word) || FAMILY_NAMES.
 // A Latin "Al…" family name written as one word: "Alqahtani", "Alshamsi", or one
 // cut short by the card network ("Alsh").
 const isLatinFamilyName = (word: string): boolean => /^al\p{Script=Latin}{2,}$/u.test(word);
+const isInitial = (word: string): boolean => /^\p{L}$/u.test(word);
 // What a bank's layout leaves after the name ("مبلغ", amount), and a name's
 // generation suffix ("John Smith Jr"): neither is part of who was paid.
 const NOT_A_NAME_PART = keyed(['مبلغ', 'jr', 'sr', 'ii', 'iii']);
@@ -201,11 +211,30 @@ export function namesAPerson(title: string): boolean {
   return answer;
 }
 
+// Roads named after rulers, which follow a shop's name as its branch:
+// "Starbucks Sheikh Zayed", "Kfc Khalid Bin Waleed". Longer names first.
+const ROAD_NAMES = [
+  'sheikh mohammed bin rashid', 'mohammed bin rashid', 'mohammed bin zayed', 'hamdan bin mohammed', 'khalid bin al waleed',
+  'khalid bin waleed', 'zayed bin sultan', 'sheikh zayed', 'shaikh zayed', 'sheikh khalifa', 'shaikh khalifa',
+  'sheikh rashid', 'sultan qaboos', 'king fahd', 'king abdullah', 'king abdulaziz', 'king faisal', 'king khalid',
+  'prince sultan', 'sheikh jaber', 'sheikh hamad', 'sheikh isa',
+].map(personKey);
+
+/** The title without a road named after a ruler, once a shop's name comes before it. */
+function withoutRoadNames(key: string): string {
+  let out = ` ${key} `;
+  for (const road of ROAD_NAMES) {
+    const at = out.indexOf(` ${road} `);
+    if (at > 0) out = `${out.slice(0, at)} ${out.slice(at + road.length + 1)}`;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 function decide(title: string): boolean {
   const raw = title.normalize('NFKC').trim();
   if (!raw) return false;
   if (CONTACT.test(raw) || PERSON_ROW.test(raw)) return true;
-  const key = personKey(raw);
+  const key = withoutRoadNames(personKey(raw));
   if (ARABIC_PERSON_ROW.test(key) || TRANSFER_PHRASE.test(key)) return true;
   const words = key.split(' ').filter(word => word && !/\p{N}/u.test(word) && !NOT_A_NAME_PART.has(word));
   if (words.length === 0) return false;
@@ -226,17 +255,18 @@ function decide(title: string): boolean {
   const personal = words.some(personalWord);
   if (personal && words.every(word => personalWord(word) || POT_WORDS.has(word) || isName(word))) return true;
   if (words.some(word => PRIVATE_WORDS.has(word)) && words.some(word => RELATION_WORDS.has(word) || isName(word))) return true;
-  const named = personKey(raw.replace(PAYEE_LEAD, '')).split(' ')
+  const named = withoutRoadNames(personKey(raw.replace(PAYEE_LEAD, ''))).split(' ')
     .filter(word => word && !/\p{N}/u.test(word) && !NOT_A_NAME_PART.has(word));
   if (personNameOnly(named) || kunyaName(named) || familyNameLast(named) || givenNameFirst(named)
-    || westernName(named) || arabicFamilyNameLast(named) || arabicFamilyNameFirst(named) || familyNameFirst(named)
-    || gluedName(named)) return true;
+    || westernName(named) || arabicFamilyNameLast(named) || arabicFamilyNameFirst(named) || latinFamilyNameFirst(named)
+    || familyNameFirst(named) || gluedName(named)) return true;
   // A trade or a payment app before a person's name: "Coach Saad Alqahtani",
   // "Benefit Pay John Smith", "Barber Ahmed Ali". The name is the last two to
   // four words, and none of them names a trade.
   for (let size = 2; size <= 4 && size < named.length; size++) {
     const tail = named.slice(-size);
-    if (!tail.some(isBusinessWord) && (givenNameFirst(tail) || westernName(tail) || personNameOnly(tail))) return true;
+    if (!tail.some(isBusinessWord)
+      && (givenNameFirst(tail) || westernName(tail) || personNameOnly(tail) || latinFamilyNameFirst(tail))) return true;
   }
   return false;
 }
@@ -263,7 +293,9 @@ function personNameOnly(words: readonly string[]): boolean {
   if (words.length === 0 || words.length > 5 || !isName(words[0])) return false;
   return words.every((word, index) => index === 0 || isName(word) || NAME_PARTICLES.has(word)
     || NAME_PARTICLES.has(words[index - 1]) || /^ال\p{Script=Arabic}{2,}$/u.test(word)
-    || (index === words.length - 1 && isLatinFamilyName(word)));
+    || isLatinFamilyName(word) || isInitial(word)
+    // The last "Al…" word cut short by the card network: "Saeed R Almazrouei Alk".
+    || (index === words.length - 1 && /^al\p{L}*$/u.test(word)));
 }
 
 /**
@@ -356,6 +388,18 @@ function arabicFamilyNameFirst(words: readonly string[]): boolean {
   if (words.length < 2 || words.length > 3 || !/^ال\p{Script=Arabic}{2,}$/u.test(words[0])) return false;
   return words.slice(1).every(word => GIVEN_NAMES.has(word)) && !words.some(isBusinessWord)
     && !words.some(word => KUNYA_PLACES.has(word) || ARABIC_PLACES.has(word));
+}
+
+/**
+ * The Latin "Al…" family name first, then one or two given names or initials
+ * ("Alqahtani Saad", "Alqahtani S"), or an initial before it ("M Alqahtani").
+ * An "Al…" word alone is not a name: "Alinma", "Albilad".
+ */
+function latinFamilyNameFirst(words: readonly string[]): boolean {
+  if (words.some(isBusinessWord)) return false;
+  if (words.length === 2 && isInitial(words[0]) && isLatinFamilyName(words[1])) return true;
+  return words.length >= 2 && words.length <= 3 && isLatinFamilyName(words[0])
+    && words.slice(1).every(word => GIVEN_NAMES.has(word) || isInitial(word));
 }
 
 // Places that front a shop's name as often as a person's: "دبي المول", "جدة الدولي".

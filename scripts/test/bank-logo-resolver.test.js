@@ -237,11 +237,14 @@ const response = rows => ({ ok: true, json: async () => rows });
   assert.equal(named.length, 1, 'none of those labels leaves the phone');
   // A known bank and a name: only the known bank, from the phone. Any bank word and a name: nothing.
   for (const label of ['Emirates NBD Sara', 'Al Rajhi Bank - Nayef', 'Emirates Islamic Bank (Maryam)', 'Kids bank (Omar)',
-    'Savings bank Mona', 'Rent bank Priya', 'Bank Kofi', 'Kofi Bank', "Hubby's bank", 'Bank Muscat - Salim', 'Salim Bank Muscat']) {
+    'Savings bank Mona', 'Rent bank Priya', 'Bank Kofi', 'Kofi Bank', "Hubby's bank", 'Bank Muscat - Salim', 'Salim Bank Muscat',
+    'Alqahtani Bank', 'Bank (S. Alqahtani)', 'Rashid K Almarri bank']) {
     const found = await personal.resolveBankLogo(label);
     assert.ok(found === null || found.source === 'market', label);
   }
   assert.equal(named.length, 1, 'no bank label with a person in it leaves the phone');
+  await personal.resolveBankLogo('Alinma Bank');
+  assert.equal(named.length, 2, 'an "Al…" word alone is a bank\'s name, not a person\'s');
 
   // A tile that unmounts cancels its bank's search; one gone before it starts sends nothing.
   let releaseTile;

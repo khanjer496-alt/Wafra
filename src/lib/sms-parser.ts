@@ -4607,7 +4607,10 @@ const PAYMENT_SERVICE_RE =
 const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
 // A payee's account, phone or address inside the shop's descriptor:
 // "JOHN SMITH A/C 4521", "JOHN SMITH MOB 050...", "IBAN AE07...", an email.
-const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}/i;
+// A mobile number with its country code and no "+" ("971 50 123 4567",
+// "00966501234567", "91 98765 43210") is one too, and so is an IBAN with no
+// "IBAN" before it ("AE070331234567890123456", "AE07 0331 2345 6789").
+const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}|\b(?:00)?(?:97[1-4]|96[5-8]|9[1-4]|880|977)[\s-]?[1-9]\d(?:[\s-]?\d){6,8}\b|\b[a-z]{2}\d{2}(?:(?=[a-z0-9]{11,30}\b)(?:[a-z]*\d){8}|(?:\s[a-z0-9]{4}){3,})/i;
 // An exchange house, which pays people: "LULU EXCHANGE X", "UAE EXCHANGE X".
 // Read in the payee's name only, since a purchase may state its exchange rate.
 const EXCHANGE_HOUSE_RE = /\bexchange\b/i;

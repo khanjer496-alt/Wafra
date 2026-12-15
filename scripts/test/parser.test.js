@@ -348,6 +348,9 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
   }
   for (const [sender, body] of [
     ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 0501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 ZORBO QUAX 971 50 123 4567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 ZORBO QUAX AE070331234567890123456 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 00971501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
     ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH A/C 4521 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
     ['HSBC', 'From HSBC: 24JAN24 BENEFIT PAY KOFI Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
     ...['BENEFIT PAY JOHN SMITH', 'BENEFITPAY JOHN SMITH', 'GCASH JOHN SMITH', 'MAYA JOHN SMITH', 'WECHAT PAY JOHN SMITH', 'ALIPAY JOHN SMITH',
