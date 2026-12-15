@@ -6,12 +6,13 @@ redistribute brand marks it has no documented right to bundle.
 
 Merchant and bank logos are on by default on iPhone and Android, with no
 prompt, opt-in or Settings switch. Only a saved local-only preference turns
-them off. Play build 1.0.2 (431) shipped a Home prompt and a Settings switch
-by mistake; later builds ignore any answer given there.
+them off. This replaces the Home choice and Settings switch in Android 435
+and iOS 201.
 
 Every merchant and bank gets a logo attempt. A name that matches the
 reviewed catalogue on the phone uses its reviewed artwork with no search.
-Any other cleaned merchant or bank name (never an amount, card or account
+For eligible unmatched card purchases, business bills, subscriptions and
+banks, a cleaned merchant or bank name (never an amount, card or account
 number, or message text) goes to Brandfetch Search, then, for a merchant
 with no confident match, to Apple's App Store search. Images come from
 Brandfetch, Google's site-icon service or Apple's image CDN. These services

@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 14 December 2026_
+_Last updated: 15 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -314,12 +314,18 @@ refreshes.
 
 ## Other network activity
 
-- **Merchant and bank logos.** From version 1.0.2, Wafra shows a logo for
-  merchants and banks, on by default on iPhone and Android. Wafra first
-  matches the name to a reviewed list on your device. For any other name, to
-  find a logo Wafra sends only a cleaned merchant or bank name, never the
-  amount, balance, card or account number, or bank message, to Brandfetch,
-  a logo service. When Brandfetch has no confident match for a merchant,
+- **Merchant and bank logos.** In updated 1.0.2 builds, logos are on by
+  default on iPhone and Android. Earlier builds with a Show logos choice
+  use only the reviewed list and need that choice enabled. The updated
+  builds no longer use the Show logos or Keep initials choice. A saved
+  local-only preference still blocks all online artwork.
+  Wafra first checks the reviewed list on your device. A match needs no
+  name search. For transfers, income and names you typed or edited, Wafra
+  limits merchant matching to that list. For eligible card purchases,
+  business bills, subscriptions and bank names that do not match the list,
+  Wafra can send a cleaned merchant or bank name to Brandfetch to find a logo.
+  The request excludes amounts, balances, card and account numbers, and
+  bank messages. When Brandfetch has no confident match for a merchant,
   Wafra sends the same cleaned name, with the App Store region of the
   country you chose in Wafra, to Apple’s App Store search to find the
   brand’s website. Brandfetch and Apple can see that name and your network
@@ -330,7 +336,7 @@ refreshes.
   brand image or website was requested and your network address. This can
   identify a bank you use or a merchant you paid. Your phone may cache logo
   images. If no logo is found or you are offline, Wafra shows the name’s
-  first letter. A saved local-only preference turns online logos off.
+  first letter.
   Widgets show initials.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
@@ -378,10 +384,11 @@ refreshes.
   fields for you to confirm in Review. Private Mode prevents both contributions
   and downloads.
 
-- **Anonymous usage counts.** Unless you turn it off, the standard release
-  (App Store and Google Play builds, and TestFlight release candidates) sends
-  a few numbers once a day; development builds and internal tester builds
-  never count or send them. The numbers cover the bank alerts on your phone on
+- **Anonymous usage counts.** In builds that include Share anonymous usage
+  counts, the standard release (including TestFlight release candidates)
+  sends a few numbers once a day unless you turn this off. Development
+  builds and builds that include the founder unlock do not
+  send counts. The numbers cover the bank alerts on your phone on
   the previous days: how many were added automatically (and how many of those
   were marked "Checking"), later confirmed, sent to Review, ignored as not a
   transaction, or later undone, deleted or corrected by you. The numbers are
