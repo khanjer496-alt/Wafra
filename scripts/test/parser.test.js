@@ -318,6 +318,20 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
     const p = parseSms(body, undefined, { sender });
     ok(`not a searchable purchase: ${body.slice(0, 60)}`, !p || p.cardPurchase === undefined, JSON.stringify(p && { m: p.merchant }));
   }
+  // Any gateway's star (its payee may be a person), a payee's account, phone or
+  // email in the descriptor: no card-purchase mark, and the title is the bank's.
+  for (const descriptor of ['PAYBY*JOHN SMITH', 'BOTIM PAY*JOHN SMITH', 'CASH APP*JANE DOE', 'VENMO *JOHN SMITH',
+    'STCPAY*ABDULLAH SAAD', 'PYPL*JOHNSMITH', 'PP JOHNSMITH', 'SQ JOHN SMITH', 'TABBY*JOHN SMITH', 'JOHN SMITH*PAYPAL',
+    'JOHN SMITH A/C 4521', 'JOHN SMITH IBAN AE070331234567890123456', 'JOHN SMITH MOB 0501234567', 'JOHN SMITH 050 123 4567']) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor},DUBAI-AE. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" is not a searchable purchase`, p?.type === 'expense' && p.cardPurchase === undefined,
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  ok('an email in the descriptor is not a searchable purchase',
+    parseSms('Your Card ending 1234 was used for AED 50.00 at JOHN.SMITH@GMAIL.COM.', undefined, { sender: 'ENBD' })?.cardPurchase === undefined);
+  ok('a pharmacy abbreviation is not a phone number', parseSms('Purchase of AED 13.00 with Debit Card ending 1354 at AL KHABEER AL AWAL PH, SHARJAH. Avl Balance is AED 27,163.52.',
+    undefined, { sender: 'ENBD' })?.cardPurchase === true);
   // The person-to-person phrasings keep the bank's bare payee, as 1.0.2 did.
   for (const [sender, body, merchant] of [
     ['CBQ', PEER[0][1], 'Test Person'],

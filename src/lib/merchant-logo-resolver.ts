@@ -49,7 +49,7 @@ const MAX_CONCURRENT_SEARCHES = 3;
 // merchant strings in one session. Persistent cache entries belong on disk;
 // keeping every one of them alive in JS indefinitely turns a presentation
 // feature into process-lifetime memory growth.
-const MAX_MEMORY_CACHE_ENTRIES = 128;
+const MAX_MEMORY_CACHE_ENTRIES = 512;
 // A virtualized list can move much faster than a 4s network timeout. Lookups
 // wait in one first-come line for MAX_CONCURRENT_SEARCHES slots, and a lookup
 // whose rows have all scrolled away leaves the line (or cancels its request),
@@ -134,8 +134,11 @@ const LEFTOVER_WORDS = new Set([
   'dollar', 'dollars', 'pound', 'pounds', 'درهم', 'دراهم', 'ريال', 'دينار', 'دولار', 'جنيه', 'روبيه',
 ].map(word => normalized(word)));
 const BANK_ROW = /\b(?:card|account|acct|bank|loan|savings|current|credit|debit|covered)\b/iu;
-const GENERIC_ONLY = /^(?:shop|store|market|restaurant|cafe|coffee|payment|purchase|merchant|online|retail|supermarket|grocery|food|services?|trading|general trading|general store|grocery store|corner shop|coffee shop|bottle shop|mini ?market|food court|gas station|petrol station|fuel station|car wash|parking|taxi|bakery|juice)$/iu;
-const NON_MERCHANT_ONLY = /^(?:(?:incoming|outgoing|bank|own|internal)?\s*(?:money\s+)?transfer|(?:atm|cash)\s+withdrawal|(?:credit\s+)?card\s+payment|payment\s+(?:received|sent)|salary|cash\s+deposit|refund|reversal)$/iu;
+const GENERIC_ONLY = /^(?:shop|store|market|restaurant|cafe|coffee|payment|purchase|merchant|online|retail|supermarket|grocery|food|services?|trading|general trading|general store|grocery store|corner shop|coffee shop|bottle shop|mini ?market|food court|gas station|petrol station|fuel station|car wash|parking|taxi|bakery|juice|gifts?)$/iu;
+// The parser's own titles for a row it understood without a merchant
+// (STRUCTURAL_TITLES, "Card purchase", "Account debit"), and the status words a
+// descriptor can leave behind ("Pending Auth", "Wallet Temp", "Target Completed").
+const NON_MERCHANT_ONLY = /^(?:(?:incoming|outgoing|bank|own|internal|own\s+account|telegraphic)?\s*(?:money\s+)?transfer|(?:atm|cash)\s+withdrawal|(?:credit\s+)?card\s+(?:payment|purchase)|(?:debit|credit)\s+card\s+purchase|account\s+debit|payment(?:\s+(?:received|sent))?|salary|cash\s+deposit|refund|(?:credit\s+)?reversal|(?:annual\s+(?:card|bank)|bank|account\s+maintenance|overlimit|insufficient\s+balance|late\s+payment|overdraft|vat)\s+fee|service\s+charge|cheque|invoice\s+payment|(?:inward|outward)\s+remittance|mobile\s+recharge|pending(?:\s+auth(?:orization)?)?|wallet(?:\s+temp)?|.+\s+completed)$/iu;
 const SAFE_BRAND_DESCRIPTOR_WORDS = new Set([
   'app', 'business', 'co', 'company', 'inc', 'llc', 'ltd', 'online', 'pay', 'payment', 'payments',
   'sales', 'send', 'service', 'services', 'topup', 'whse', 'wrls', 'mkt', 'mktp', 'stores', 'group', 'retail', 'digital',

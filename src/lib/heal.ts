@@ -390,6 +390,10 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.paymentFlowSide !== undefined) next.paymentFlowSide = patch.paymentFlowSide;
   if (patch.billIdentity !== undefined) next.billIdentity = patch.billIdentity;
   if (patch.billerAccountTail !== undefined) next.billerAccountTail = patch.billerAccountTail;
+  if (patch.clearLogoMarkers) {
+    delete next.viaProcessor;
+    delete next.cardPurchase;
+  }
   if (patch.viaProcessor !== undefined) next.viaProcessor = patch.viaProcessor;
   if (patch.cardPurchase === true) next.cardPurchase = true;
   if (patch.paymentInstrumentSource !== undefined) {

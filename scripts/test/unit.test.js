@@ -2839,6 +2839,20 @@ ok('stale: a stale statement that gets paid leaves openDues',
     heal.healPatch(old('Some Older Name', { category: 'dining' }), shop)?.cardPurchase === undefined);
   ok('v76 heal: an already-marked row needs no patch', heal.healPatch(shopHealed, shop) === null);
 }
+// A superseding reading carries exactly its own logo markers.
+{
+  const heal = require('./build/heal');
+  const marked = { id: 'm', type: 'expense', amountFils: 500, category: 'dining', accountId: 'cc', title: 'Zorvilo Kitchen',
+    date: '2026-10-05', source: 'sms', cardPurchase: true, viaProcessor: 'paypal' };
+  const cleared = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true });
+  ok('supersede: markers the new reading lacks are dropped', !('cardPurchase' in cleared) && !('viaProcessor' in cleared),
+    JSON.stringify(cleared));
+  const replaced = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true, cardPurchase: true });
+  ok('supersede: a marker the new reading carries is kept', replaced.cardPurchase === true && !('viaProcessor' in replaced),
+    JSON.stringify(replaced));
+  ok('a heal without the flag still never clears a marker',
+    heal.applyHealPatch(marked, { id: 'm', category: 'groceries' }).cardPurchase === true);
+}
 
 // ── a paid card stops saying it is overdue ──
 //

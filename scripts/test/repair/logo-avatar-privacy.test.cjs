@@ -316,15 +316,24 @@ test('bills and plans are searched only for a linked business payee', () => {
     ['a typed utility the person named themselves', { title: 'du Home Internet', category: 'telecom' }],
     ['a linked bill filed under other', { title: 'Zorvilo Supplies', category: 'other', autoDetected: true }],
     ['rent', { title: 'Al Noor Properties', category: 'rent', importIdentity: 'account:•4021' }],
-    ['a linked bill named for a person', { title: 'Raju Kumar', category: 'utilities', autoDetected: true }],
+    ['a linked bill named for a person', { title: 'Raju Kumar', category: 'utilities', importIdentity: 'account:•4021' }],
+    // A reminder made from detected charges: its rows may have been paid to a person.
+    ['a reminder made from a detected plan', { title: 'du Home Internet', category: 'telecom', autoDetected: true }],
   ]) assert.equal(scope.billLogoScope(bill), 'on-device', label);
-  assert.equal(scope.billLogoScope({ title: 'du Home Internet', category: 'telecom', autoDetected: true }), 'search');
   assert.equal(scope.billLogoScope({ title: 'DEWA', category: 'utilities', importIdentity: 'account:•4021' }), 'search');
-  assert.equal(scope.subscriptionLogoScope({ title: 'Zorvilo Plus', category: 'entertainment', group: 'subscription' }), 'search');
-  assert.equal(scope.subscriptionLogoScope({ title: 'Etisalat Postpaid', category: 'telecom', group: 'utility' }), 'search');
+  assert.equal(scope.billLogoScope({ title: 'du Home Internet', category: 'telecom', autoDetected: true,
+    importIdentity: 'account:•4021' }), 'search');
+  assert.equal(scope.subscriptionLogoScope({ title: 'Zorvilo Plus', category: 'entertainment', group: 'subscription',
+    logoScope: 'search' }), 'search');
+  assert.equal(scope.subscriptionLogoScope({ title: 'Etisalat Postpaid', category: 'telecom', group: 'utility',
+    logoScope: 'search' }), 'search');
   for (const group of ['commitment', 'housing']) {
-    assert.equal(scope.subscriptionLogoScope({ title: 'Raju Kumar', category: 'other', group }), 'on-device', group);
+    assert.equal(scope.subscriptionLogoScope({ title: 'Raju Kumar', category: 'other', group, logoScope: 'search' }),
+      'on-device', group);
   }
+  // A plan inherits its charges: one row that may not be searched keeps it on the phone.
+  assert.equal(scope.subscriptionLogoScope({ title: 'Zorvilo Plus', category: 'entertainment', group: 'subscription',
+    logoScope: 'on-device' }), 'on-device');
 });
 
 test('a merchant aggregate is searched only when every row under it is a purchase', () => {

@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 2ad4ae9d363e278f375db2f3d70441180d3587a76b21755c9cb39737695284a2
+// Generated from normal shipping TypeScript. Source SHA-256: f5c093e06f271403889c68c47dd7b508657e7095e805dfa8c8e14c6345ae3338
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -13467,10 +13467,14 @@ function processorOf(text) {
 }
 const CARD_PURCHASE_RE = /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?:[^.\n]|\.\d){0,80}?\b(?:used|charged|paid)\b|\b(?:used|charged)\b(?:[^.\n]|\.\d){0,40}?\bcard\b|\b(?:using|with)\s+(?:your\s+)?(?:(?:credit|debit|prepaid)\s+)?card\b|\bdebited\b(?:[^.\n]|\.\d){0,60}?\bat\s+[A-Za-z]|(?<![ء-ي])(?:شراء|مشتريات|نقاط\s+البيع|باستخدام\s+(?:ال)?بطاق)/i;
 const PEER_MONEY_RE = /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
-const PAYMENT_SERVICE_RE = /\b(?:paypal|ziina|mamo)\b|(?:^|[^a-z0-9])(?:pp|sq)\s*\*/i;
+const PAYMENT_SERVICE_RE = /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash)\b/i;
+const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&]*\s?\*\s?[A-Za-z]/;
+const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}/i;
 function isCardPurchaseMessage(raw) {
     const prose = maskMerchantNames(raw);
-    return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw);
+    return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw) &&
+        !STARRED_DESCRIPTOR_RE.test(raw) && !/\S@\S/.test(raw) &&
+        !merchantDescriptors(raw).some((descriptor) => PAYEE_DETAIL_RE.test(descriptor));
 }
 const BNPL_PAYEE_RE = /^(?:www\.)?(?:tabby|tamara|postpay|cashew)(?:\.(?:ai|com|co|ae|sa))?(?:[\s,]+(?:fz[\s-]*llc|fzco|fze|llc|l\.l\.c\.?|finance|financing|company|co\.?|technologies|payments?|uae|ae|are|ksa|sa|sau|dubai|abu\s+dhabi|sharjah|riyadh|jeddah))*$/i;
 function isBnplPayee(name) {
@@ -14083,6 +14087,22 @@ function extractMerchant(raw, re) {
 }
 function blank(text, re) {
     return text.replace(re, (m) => ' '.repeat(m.length));
+}
+function merchantDescriptors(text) {
+    MERCHANT_RE.lastIndex = 0;
+    const found = [];
+    let m;
+    while ((m = MERCHANT_RE.exec(text))) {
+        if (m.index === MERCHANT_RE.lastIndex)
+            MERCHANT_RE.lastIndex++;
+        if (!/^(?:at|@)/i.test(m[0]))
+            continue;
+        const end = m.index + m[0].length;
+        const trail = (/^[^,;\n]*?(?=[,;\n]|\.(?!\d)|\s(?:on|from|with|by|for|using|via|in|avl|available|balance)\b|$)/i
+            .exec(text.slice(end, end + 60)) ?? [''])[0];
+        found.push(m[1] + trail);
+    }
+    return found;
 }
 function maskMerchantNames(text) {
     MERCHANT_RE.lastIndex = 0;

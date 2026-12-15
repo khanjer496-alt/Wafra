@@ -64,6 +64,14 @@ function safeBankName(value: string): string | null {
   return clean;
 }
 
+// What is left of a label once the words any bank's name uses are gone:
+// "Sara's Bank" → "Sara", "Saad Financial Services" → "Saad".
+const BANK_LABEL_WORDS = /'s\b|\b(?:bank|banque|banca|banco|bancorp|bankasi|credit\s+union|building\s+society|financial|finance|services?|group|company|corporation|corp|limited|ltd|plc|inc|holdings?|trust|union|society|account|accounts|of|the|my)\b|بنك|مصرف|بانک/giu;
+
+function withoutBankWords(name: string): string {
+  return name.replace(BANK_LABEL_WORDS, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function cacheKey(name: string): string {
   return CACHE_PREFIX + encodeURIComponent(normalized(name));
 }
@@ -185,7 +193,12 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
   // A known bank ("stc pay") matched above, on the phone.
   const namesKnownBank = known !== null && known !== undefined
     && ` ${normalized(candidate)} `.includes(` ${normalized(known.name)} `);
-  if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || namesAPerson(candidate)) return null;
+  // A digit is never searched: a known bank's own ("D360") matched above, a
+  // label's ("My Bank 123") may be an account number.
+  if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || /\p{N}/u.test(candidate)
+    || namesAPerson(candidate) || namesAPerson(withoutBankWords(candidate))) {
+    return null;
+  }
   const key = cacheKey(candidate);
   const active = pending.get(key);
   if (active && !active.callers.gone.aborted) {

@@ -362,7 +362,7 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   assert.equal(failures, 2, 'transient network failures are not cached as a 24-hour no-logo result');
 
   const bounded = load({ fetchImpl: async url => empty(url) });
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 600; i++) {
     // A letters-only varying word: cleanup intentionally removes store numbers
     // and everything after one, so a digit would collapse the names.
     const word = i.toString(26).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 26)));
@@ -370,7 +370,7 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   }
   const cache = bounded.getMerchantLogoCacheDiagnostics();
   assert.ok(cache.memoryEntries <= cache.memoryLimit, 'merchant logo metadata cache is bounded');
-  assert.equal(cache.memoryLimit, 128);
+  assert.equal(cache.memoryLimit, 512);
   assert.ok(cache.peakMemoryEntries <= cache.memoryLimit, 'merchant logo cache never exceeds its ceiling even transiently');
   assert.ok(cache.memoryEvictions > 0, 'older in-memory merchant metadata is evicted; nothing is kept on disk');
 
@@ -846,5 +846,75 @@ async function countryAndAppStore() {
       assert.ok(sent.some(url => url.includes(title)), `${title} is searched`);
     }
     console.log('✓ transfers to people, payment-service payees, typed and renamed rows never leave the phone; card purchases do');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+{
+  // Round 6: any gateway star, a payee's account or phone in the descriptor, a person-paid category, more
+  // given names and Arabic family names, a parser status title, and plans built from such rows: none is searched.
+  (async () => {
+    const { parseSms } = require('./build/sms-parser.js');
+    const { detectSubscriptions } = require('./build/subscriptions.js');
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const asRow = (p) => ({ id: 'x', type: p.type, title: p.merchant, category: p.categoryGuess, amountFils: p.amountFils,
+      date: '2026-10-05', accountId: 'bank', source: 'sms', smsKey: 'k',
+      ...(p.transferHint ? { isTransfer: true } : {}), ...(p.viaProcessor ? { viaProcessor: p.viaProcessor } : {}),
+      ...(p.cardPurchase ? { cardPurchase: true } : {}) });
+    const adcb = d => ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${d},DUBAI-AE. Avl. Cr.limit is AED4322.45`];
+    const enbd = d => ['ENBD', `Purchase of AED 120.00 with Debit Card ending 1234 at ${d}, DUBAI. Avl Balance is AED 1,000.00`];
+    const card = d => ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${d}.`];
+    const rajhi = d => ['ALRAJHI', `شراء عبر نقاط البيع\nبطاقة مدى: 1234\nلدى: ${d}\nمبلغ: 50 SAR`];
+    const leaks = [
+      ...['PAYBY*JOHN SMITH', 'BOTIM PAY*JOHN SMITH', 'PAYIT*JOHN SMITH', 'NETWORK*JOHN SMITH', 'STRIPE*JOHN SMITH',
+        'SUMUP *JOHN SMITH', 'SQ JOHN SMITH', 'SQUARE *JOHN SMITH', 'IZ *JANE DOE', 'CASH APP*JANE DOE', 'VENMO *JOHN SMITH',
+        'WISE*JOHN SMITH', 'PYPL*JOHNSMITH', 'PP JOHNSMITH', 'TABBY*JOHN SMITH', 'NOON PAY*JOHN SMITH',
+        'APPLE CASH*JOHN SMITH', 'STCPAY*ABDULLAH SAAD', 'URPAY*FAISAL', 'JOHN SMITH*PAYPAL'].map(adcb),
+      ...['JOHN SMITH', 'SAAD ALQAHTANI', 'JOSE RIZAL', 'EMILY CLARKE', 'DR JOHN SMITH', 'MRS JANE DOE', 'ANAND', 'SHAJI',
+        'SIMRAN', 'HAMZA', 'BILAL AHMAD', 'USMAN TARIQ', 'ZAINAB', 'ARJUN', 'DEEPA', 'THOMAS', 'NAYEF'].map(enbd),
+      ...['JOHN SMITH for rent', 'JOHN SMITH IBAN AE070331234567890123456', 'JOHN SMITH 050 123 4567',
+        'JOHN SMITH MOB 0501234567', 'JOHN.SMITH@GMAIL.COM', 'JOHN SMITH A/C 4521', 'JOHN SMITH ACCT ****4521'].map(card),
+      ...['سعد القحطاني', 'نايف الشمري'].map(rajhi),
+    ];
+    for (const [sender, body] of leaks) {
+      const p = parseSms(body, undefined, { sender });
+      if (!p || p.kind !== 'transaction') continue;
+      const lookup = m.scope.merchantLogoScope(asRow(p));
+      await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+    }
+    assert.deepEqual(sent, [], 'no gateway payee, named person or payee account leaves the phone');
+    // A card purchase under a category often paid to a person, or a title holding a payee's details.
+    const row = o => ({ id: 'r', type: 'expense', title: 'Zorvilo Kitchen', category: 'dining', amountFils: 500, date: '2026-10-05',
+      accountId: 'bank', source: 'sms', cardPurchase: true, ...o });
+    for (const category of ['rent', 'home-services', 'personal-care', 'charity', 'loan']) {
+      assert.equal(m.scope.merchantLogoScope(row({ category })), 'on-device', category);
+    }
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Piano Lessons', category: 'education' })), 'on-device');
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Bright Minds Academy', category: 'education' })), 'search');
+    for (const title of ['Zorvilo Kitchen IBAN AE07', 'Zorvilo A/C', 'Zorvilo Acct', 'Zorvilo Mob', 'zorvilo@example.com']) {
+      assert.equal(m.scope.merchantLogoScope(row({ title })), 'on-device', title);
+    }
+    assert.equal(m.scope.merchantLogoScope(row({})), 'search', 'a card purchase at a shop is still searched');
+    // The parser's own titles are never searched, whatever the scope says.
+    for (const title of ['Card purchase', 'Account debit', 'Pending Auth', 'Wallet Temp', 'Target Completed', 'Gift']) {
+      assert.equal(await m.resolveRemoteMerchantLogo(title, undefined, 'search'), null, title);
+    }
+    assert.deepEqual(sent, [], 'no structural title is searched');
+    // A plan inherits the scope of the charges it was found in.
+    const monthly = (title, category, extra) => Array.from({ length: 6 }, (_, i) => ({ id: `${title}-${i}`, type: 'expense', title,
+      category, amountFils: 50_000, date: `2026-0${i + 1}-05`, accountId: 'a', source: 'sms', ...extra })).reverse();
+    for (const [title, category, extra] of [
+      ['Emily Clarke', 'software', { source: 'manual' }],
+      ['John Smith', 'software', { viaProcessor: 'paypal' }],
+      ['John Smith', 'utilities', { titleEdited: true, userEdited: true, cardPurchase: true }],
+      ['Zorvilo Cloud', 'software', {}],
+    ]) {
+      const [sub] = detectSubscriptions(monthly(title, category, extra), [], new Date('2026-06-20'));
+      assert.ok(sub, `${title} is detected`);
+      assert.equal(m.scope.subscriptionLogoScope(sub), 'on-device', `${title} ${JSON.stringify(extra)}`);
+    }
+    const [plan] = detectSubscriptions(monthly('Zorvilo Cloud', 'software', { cardPurchase: true }), [], new Date('2026-06-20'));
+    assert.equal(m.scope.subscriptionLogoScope(plan), 'search', 'a plan of proven card purchases is searched');
+    console.log('✓ gateway payees, named people, payee accounts, person-paid categories and plans of such rows never leave the phone');
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

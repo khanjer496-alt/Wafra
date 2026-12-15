@@ -2557,6 +2557,8 @@ function buildImportPlanInMarket(
           paymentFlowSide: p.paymentFlowSide,
           billIdentity: p.billIdentity,
           billerAccountTail: billerAccountTailOf(p),
+          // The superseding reading's markers, and none it does not carry.
+          clearLogoMarkers: true,
           ...viaProcessorOf(p),
           ...cardPurchaseOf(p),
           paymentInstrumentSource:

@@ -703,7 +703,7 @@ function fastest(fn, runs = 7) {
     'account artwork should not rebuild when transactions, budgets, or import progress change');
 
   ok('remote merchant artwork has bounded JS metadata and unresolved work',
-    /MAX_MEMORY_CACHE_ENTRIES\s*=\s*128/.test(merchantLogoResolver) &&
+    /MAX_MEMORY_CACHE_ENTRIES\s*=\s*512/.test(merchantLogoResolver) &&
       /MAX_CONCURRENT_SEARCHES\s*=\s*3/.test(merchantLogoResolver) &&
       /gone\.addEventListener\('abort', leave, \{ once: true \}\)/.test(merchantLogoResolver) &&
       /while \(memory\.size > MAX_MEMORY_CACHE_ENTRIES\)/.test(merchantLogoResolver),

@@ -4595,9 +4595,17 @@ const CARD_PURCHASE_RE =
 const PEER_MONEY_RE =
   /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
 // A payment service whose payee is as often a person as a shop, with or
-// without its star: "PAYPAL *X", "PAYPAL INST XFER", "ZIINA X", "MAMO PAY X",
-// "SQ *X" (Square).
-const PAYMENT_SERVICE_RE = /\b(?:paypal|ziina|mamo)\b|(?:^|[^a-z0-9])(?:pp|sq)\s*\*/i;
+// without its star: "PAYPAL *X", "PAYPAL INST XFER", "PP JOHNSMITH", "ZIINA X",
+// "MAMO PAY X", "SQ X" (Square), "CASH APP*X", "STCPAY*X".
+const PAYMENT_SERVICE_RE =
+  /\b(?:paypal|pypl|pp|ziina|mamo|mamopay|sq|square|sumup|iz|izettle|stripe|payby|botim|payit|stcpay|stc\s+pay|cash\s*app|venmo|wise|apple\s+cash)\b/i;
+// Any gateway's name and its star before the payee ("PAYBY*JOHN SMITH",
+// "NETWORK*X"), or after it ("JOHN SMITH*PAYPAL"): cleanDescriptor peels
+// such a prefix from every title, so what follows the star may be a person.
+const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&]*\s?\*\s?[A-Za-z]/;
+// A payee's account, phone or address inside the shop's descriptor:
+// "JOHN SMITH A/C 4521", "JOHN SMITH MOB 050...", "IBAN AE07...", an email.
+const PAYEE_DETAIL_RE = /\b(?:iban|a\/c|acct|acc\s*no|mob(?:\s*no)?)\b|\b0\d{2}[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d{8,}/i;
 
 /**
  * A card or point-of-sale purchase and nothing else: purchase wording, no
@@ -4606,7 +4614,9 @@ const PAYMENT_SERVICE_RE = /\b(?:paypal|ziina|mamo)\b|(?:^|[^a-z0-9])(?:pp|sq)\s
  */
 function isCardPurchaseMessage(raw: string): boolean {
   const prose = maskMerchantNames(raw);
-  return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw);
+  return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw) &&
+    !STARRED_DESCRIPTOR_RE.test(raw) && !/\S@\S/.test(raw) &&
+    !merchantDescriptors(raw).some((descriptor) => PAYEE_DETAIL_RE.test(descriptor));
 }
 
 /**
@@ -5982,6 +5992,28 @@ function extractMerchant(raw: string, re: RegExp): string {
  */
 function blank(text: string, re: RegExp): string {
   return text.replace(re, (m) => ' '.repeat(m.length));
+}
+
+/**
+ * The shop descriptors MERCHANT_RE reads after "at" or "@" in a message,
+ * each with what trails it up to the next comma, full stop or linking word:
+ * "at JOHN SMITH A/C 4521, DUBAI" ends its name before "A/C", but the account
+ * still belongs to the payee.
+ */
+function merchantDescriptors(text: string): string[] {
+  MERCHANT_RE.lastIndex = 0;
+  const found: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = MERCHANT_RE.exec(text))) {
+    if (m.index === MERCHANT_RE.lastIndex) MERCHANT_RE.lastIndex++;
+    // "at" and "@" name the shop; "from your A/C" names the person's own account.
+    if (!/^(?:at|@)/i.test(m[0])) continue;
+    const end = m.index + m[0].length;
+    const trail = (/^[^,;\n]*?(?=[,;\n]|\.(?!\d)|\s(?:on|from|with|by|for|using|via|in|avl|available|balance)\b|$)/i
+      .exec(text.slice(end, end + 60)) ?? [''])[0];
+    found.push(m[1] + trail);
+  }
+  return found;
 }
 
 function maskMerchantNames(text: string): string {

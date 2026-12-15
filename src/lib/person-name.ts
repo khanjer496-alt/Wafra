@@ -49,6 +49,15 @@ const BUSINESS_WORDS = keyed([
   'garage', 'electronics', 'mobile', 'mobiles', 'phone', 'phones', 'pay', 'fashion', 'boutique', 'flowers', 'florist',
   'books', 'toys', 'furniture', 'optics', 'jewellery', 'jewelry', 'perfumes', 'services', 'solutions', 'center', 'centre',
   'mall', 'llc', 'est', 'fze', 'fzco', 'company', 'group', 'business',
+  'school', 'schools', 'academy', 'institute', 'college', 'university', 'nursery', 'education', 'learning', 'training',
+  'beauty', 'auto', 'cars', 'express', 'gold', 'perfume', 'studio', 'bookshop', 'bookstore', 'library', 'hospital',
+  'medical', 'dental', 'optical', 'exchange', 'insurance', 'contracting', 'technical', 'technologies', 'tech',
+  'islamic', 'national', 'commercial', 'investment', 'investments', 'international', 'cooperative',
+  'محل', 'محلات', 'مطعم', 'مطاعم', 'مخبز', 'مخابز', 'صيدليه', 'صيدلية', 'سوبرماركت', 'بقاله', 'بقالة', 'تموينات',
+  'مؤسسه', 'مؤسسة', 'شركه', 'شركة', 'مركز', 'كافيه', 'مقهي', 'مكتبه', 'مكتبة', 'معرض', 'مغسله', 'مغسلة', 'صالون',
+  'اسواق', 'سوق', 'هايبر', 'مول', 'مستشفي', 'مستشفى', 'عياده', 'عيادة', 'فندق', 'ورشه', 'ورشة', 'حلويات', 'ملابس',
+  'عطور', 'مجوهرات', 'الكترونيات', 'جوالات', 'اتصالات', 'محطه', 'محطة', 'وقود', 'مواصلات', 'طيران', 'بنك', 'مصرف',
+  'مدرسه', 'مدرسة', 'اكاديميه', 'اكاديمية', 'معهد', 'جامعه', 'جامعة', 'حضانه', 'حضانة',
 ]);
 // Transfers, remittances and person-to-person rails anywhere in the title.
 const TRANSFER_WORDS = keyed([
@@ -59,14 +68,16 @@ const TRANSFER_WORDS = keyed([
 ]);
 // A form of address before a name.
 const HONORIFICS = keyed([
-  'mr', 'mrs', 'ms', 'miss', 'md', 'syed', 'sayed', 'sayyid', 'sheikh', 'shaikh', 'haji', 'hajji', 'shri', 'smt',
+  'mr', 'mrs', 'ms', 'miss', 'md', 'dr', 'eng', 'tutor', 'syed', 'sayed', 'sayyid', 'sheikh', 'shaikh', 'haji', 'hajji', 'shri', 'smt',
   'السيد', 'سيد', 'حاجي', 'الحاج',
 ]);
 // Common given names. A name made only of these, the family names below and
-// Arabic particles ("bin", "Al ...") is a person. Names that also front a
-// well-known brand on their own (Zain, Lulu, Noor, Huda, Reem, Max) are left
-// out; reviewed brands are matched before this is asked. Western given names
-// are not listed: "John Lewis" and "Paul Smith" are shops.
+// Arabic particles ("bin", "Al ...") is a person, and so is one of them
+// followed by any one or two words that name no trade ("Saad Alqahtani",
+// "Usman Tariq"). Names that also front a well-known brand on their own
+// (Zain, Lulu, Noor, Huda, Reem, Max) are left out; reviewed brands are
+// matched before this is asked. Western given names are listed apart (see
+// WESTERN_GIVEN_NAMES): "John Lewis" and "Paul Smith" are shops.
 const GIVEN_NAMES = keyed([
   'ahmed', 'ahmad', 'mohammed', 'mohammad', 'mohamed', 'muhammad', 'mohd', 'ali', 'khalid', 'khaled', 'omar', 'umar',
   'yousef', 'yousif', 'youssef', 'yusuf', 'hassan', 'hasan', 'hussain', 'hussein', 'husain', 'ibrahim', 'abdullah',
@@ -79,11 +90,41 @@ const GIVEN_NAMES = keyed([
   'raju', 'ravi', 'priya', 'suresh', 'ramesh', 'rajesh', 'mahesh', 'ganesh', 'anil', 'sunil', 'vijay', 'sanjay',
   'deepak', 'amit', 'arun', 'ajay', 'rahul', 'rohit', 'pooja', 'anita', 'sunita', 'lakshmi', 'krishna', 'gopal',
   'babu', 'raza', 'reza', 'hossein', 'mehdi', 'mahdi', 'zahra', 'fatemeh', 'amir', 'hamid', 'javad', 'mohsen',
+  // More Gulf given names.
+  'saad', 'nayef', 'naif', 'turki', 'bandar', 'badr', 'bader', 'mishal', 'meshal', 'saif', 'obaid', 'jassim', 'jasim',
+  'khalfan', 'humaid', 'mubarak', 'marwan', 'adel', 'adil', 'anas', 'fawaz', 'ghanem', 'hazza', 'juma', 'jumaa',
+  'nawaf', 'rakan', 'sami', 'talal', 'yasser', 'yasir', 'hamza', 'hamzah', 'bilal', 'zainab', 'zaynab', 'abeer',
+  'alia', 'ghada', 'hanan', 'lina', 'manal', 'nadia', 'rania', 'rawan', 'salma', 'samira', 'shamma', 'meera', 'moza',
+  'mahra', 'afra',
+  // More South Asian given names.
+  'usman', 'osman', 'arjun', 'deepa', 'simran', 'anand', 'shaji', 'imran', 'irfan', 'asif', 'arif', 'kashif',
+  'naveed', 'nadeem', 'sajid', 'shahid', 'zubair', 'junaid', 'waqas', 'adnan', 'rizwan', 'vikram', 'vivek', 'manoj',
+  'prakash', 'rajan', 'rajeev', 'santosh', 'sandeep', 'sachin', 'anoop', 'biju', 'shibu', 'saji', 'sabu', 'praveen',
+  'pradeep', 'naveen', 'nitin', 'neha', 'priyanka', 'divya', 'kavya', 'anjali', 'sneha', 'swati', 'shweta', 'rekha',
+  'geeta', 'seema', 'meena', 'usha', 'shabana', 'nasreen', 'farzana', 'nazia', 'saima',
+  // Filipino given names common in the Gulf.
+  'jose', 'juan', 'maricel', 'marites', 'rowena', 'rosalie', 'jocelyn', 'analyn', 'rodel', 'arnel', 'jomar', 'mylene',
+  'lorna', 'emily',
   'احمد', 'محمد', 'علي', 'خالد', 'عمر', 'يوسف', 'حسن', 'حسين', 'ابراهيم', 'عبدالله', 'عبدالرحمن', 'عبدالعزيز',
   'سعيد', 'سلطان', 'راشد', 'حمدان', 'منصور', 'ناصر', 'فيصل', 'ماجد', 'سالم', 'صالح', 'فهد', 'طارق', 'وليد', 'حمد',
   'مصطفي', 'محمود', 'زياد', 'زايد', 'ساره', 'سارة', 'فاطمه', 'فاطمة', 'عائشه', 'عائشة', 'مريم', 'نوره', 'نورة',
   'ليلي', 'هند', 'امنه', 'امنة', 'اسماء', 'حصه', 'حصة', 'شيخه', 'شيخة', 'مني', 'لطيفه', 'لطيفة',
   'رضا', 'مهدي', 'زهرا', 'امير', 'حميد', 'جواد', 'محسن',
+  'سعد', 'نايف', 'تركي', 'بندر', 'بدر', 'مشعل', 'سيف', 'عبيد', 'جاسم', 'خلفان', 'حميد', 'مبارك', 'مروان', 'عادل',
+  'انس', 'فواز', 'نواف', 'سامي', 'طلال', 'ياسر', 'حمزه', 'حمزة', 'بلال', 'زينب', 'عبير', 'منال', 'ناديه', 'نادية',
+  'رانيا', 'سلمي', 'شما', 'ميرا', 'موزه', 'موزة',
+]);
+// Western given names, a person only beside a Western family name or alone
+// ("John Smith", "Jane Doe", "Thomas"): "John Lewis" and "Paul Smith" stay shops.
+const WESTERN_GIVEN_NAMES = keyed([
+  'john', 'jane', 'james', 'michael', 'david', 'thomas', 'robert', 'william', 'mary', 'linda', 'jennifer', 'elizabeth',
+  'daniel', 'matthew', 'christopher', 'anthony', 'joseph', 'sarah', 'jessica', 'emma', 'olivia', 'sophia', 'peter',
+  'george', 'richard', 'charles', 'steven', 'andrew', 'kevin', 'brian', 'karen', 'susan', 'nancy', 'lisa', 'anna',
+]);
+const WESTERN_FAMILY_NAMES = keyed([
+  'smith', 'doe', 'jones', 'williams', 'brown', 'taylor', 'davies', 'wilson', 'johnson', 'clarke', 'clark', 'miller',
+  'davis', 'garcia', 'rodriguez', 'martinez', 'thompson', 'robinson', 'harris', 'walker', 'evans', 'roberts',
+  'anderson', 'jackson', 'thomas', 'moore', 'white',
 ]);
 // Family names and name parts that, beside a given name, finish a person's name ("Raju Kumar", "علی رضایی").
 const FAMILY_NAMES = keyed([
@@ -123,6 +164,7 @@ const POT_WORDS = keyed([
 ]);
 
 const isName = (word: string): boolean => GIVEN_NAMES.has(word) || FAMILY_NAMES.has(word);
+const isBusinessWord = (word: string): boolean => BUSINESS_WORDS.has(word) || BUSINESS_WORDS.has(word.replace(/(?:e?s)$/u, ''));
 
 // Asked again for every row and every render of the same title: remember the
 // answer for the titles on screen, and start over rather than grow without bound.
@@ -172,7 +214,17 @@ function decide(title: string): boolean {
   if (personal && words.every(word => personalWord(word) || POT_WORDS.has(word) || isName(word))) return true;
   if (words.some(word => PRIVATE_WORDS.has(word)) && words.some(word => RELATION_WORDS.has(word) || isName(word))) return true;
   const named = personKey(raw.replace(PAYEE_LEAD, '')).split(' ').filter(word => word && !/\p{N}/u.test(word));
-  return personNameOnly(named) || kunyaName(named) || familyNameLast(named);
+  return personNameOnly(named) || kunyaName(named) || familyNameLast(named) || givenNameFirst(named)
+    || westernName(named) || arabicFamilyNameLast(named) || familyNameFirst(named) || gluedName(named);
+}
+
+/**
+ * Whether a title says what kind of business it is ("Bright Minds Academy",
+ * "Sample Tailor", "مطعم الريف"). For a category often paid to a person, such
+ * as education, the name must say so before it is searched.
+ */
+export function namesABusinessKind(title: string): boolean {
+  return personKey(title.normalize('NFKC')).split(' ').some(isBusinessWord);
 }
 
 function personalWord(word: string): boolean {
@@ -209,3 +261,63 @@ function familyNameLast(words: readonly string[]): boolean {
   if (words.length < 2 || words.length > 3 || !FAMILY_NAMES.has(words[words.length - 1])) return false;
   return !words.some(word => BUSINESS_WORDS.has(word));
 }
+
+/**
+ * A given name and one or two words that name no trade: "Saad Alqahtani",
+ * "Usman Tariq", "Emily Clarke", "Jose Rizal". "Ahmed Bakery" and "Hamza
+ * Mobiles" say what they sell.
+ */
+function givenNameFirst(words: readonly string[]): boolean {
+  if (words.length < 2 || words.length > 3 || !GIVEN_NAMES.has(words[0])) return false;
+  return !words.some(isBusinessWord);
+}
+
+/** "John Smith", "Jane Doe", "Thomas": a Western given name alone or with a Western family name. */
+function westernName(words: readonly string[]): boolean {
+  if (words.length === 0 || words.length > 3 || !WESTERN_GIVEN_NAMES.has(words[0])) return false;
+  return words.length === 1 || WESTERN_FAMILY_NAMES.has(words[words.length - 1])
+    && words.slice(1, -1).every(word => /^\p{L}$/u.test(word) || WESTERN_GIVEN_NAMES.has(word));
+}
+
+// Chinese and Vietnamese family names, written first: "Lim Wei Ming", "Tan Ah Kow", "Nguyen Van An".
+const FAMILY_FIRST_NAMES = keyed([
+  'tan', 'lim', 'lee', 'ng', 'wong', 'chan', 'ong', 'goh', 'teo', 'koh', 'chua', 'chong', 'lau', 'yeo', 'sim', 'tay',
+  'toh', 'chen', 'wang', 'zhang', 'liu', 'huang', 'zhao', 'zhou', 'xu', 'lin', 'nguyen', 'tran', 'pham', 'hoang', 'phan',
+  'vu', 'dang', 'bui', 'ngo', 'duong',
+]);
+
+/** A family name first and two short given names after it, as Chinese and Vietnamese names are written. */
+function familyNameFirst(words: readonly string[]): boolean {
+  return words.length === 3 && FAMILY_FIRST_NAMES.has(words[0])
+    && words.slice(1).every(word => /^\p{Script=Latin}{2,5}$/u.test(word)) && !words.some(isBusinessWord);
+}
+
+/** A given and a family name run together by the card network: "JOHNSMITH", "RAJUKUMAR". */
+function gluedName(words: readonly string[]): boolean {
+  if (words.length === 0 || words.length > 2) return false;
+  const word = words[0];
+  for (let cut = 3; cut <= word.length - 3; cut++) {
+    const given = word.slice(0, cut);
+    const family = word.slice(cut);
+    if ((GIVEN_NAMES.has(given) || WESTERN_GIVEN_NAMES.has(given))
+      && (FAMILY_NAMES.has(family) || WESTERN_FAMILY_NAMES.has(family))) return true;
+  }
+  return false;
+}
+
+/**
+ * An Arabic "ال…" family name after one or two words that name no trade:
+ * "سعد القحطاني", "نايف الشمري". "مطعم الريف" and "صيدلية الدواء" say what they are.
+ */
+function arabicFamilyNameLast(words: readonly string[]): boolean {
+  if (words.length < 2 || words.length > 3 || !/^ال\p{Script=Arabic}{2,}$/u.test(words[words.length - 1])) return false;
+  return words.every(word => /^\p{Script=Arabic}+$/u.test(word)) && !words.some(isBusinessWord)
+    && !words.some(word => KUNYA_PLACES.has(word) || ARABIC_PLACES.has(word));
+}
+
+// Places that front a shop's name as often as a person's: "دبي المول", "جدة الدولي".
+const ARABIC_PLACES = keyed([
+  'دبي', 'ابوظبي', 'الشارقه', 'الشارقة', 'عجمان', 'العين', 'الفجيره', 'الفجيرة', 'الرياض', 'جده', 'جدة', 'مكه', 'مكة',
+  'المدينه', 'المدينة', 'الدمام', 'الخبر', 'الدوحه', 'الدوحة', 'الكويت', 'مسقط', 'صلاله', 'صلالة', 'البحرين', 'المنامه',
+  'المنامة', 'الامارات', 'السعوديه', 'السعودية', 'قطر', 'عمان', 'مدينه', 'مدينة', 'شارع', 'سوق',
+]);

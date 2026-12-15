@@ -195,7 +195,9 @@ const response = rows => ({ ok: true, json: async () => rows });
 
   const bounded = load({ fetchImpl: async () => response([]) });
   for (let i = 0; i < 90; i++) {
-    await bounded.resolveBankLogo(`Synthetic Bank ${i}`);
+    // Letters only: a name with a digit is never searched.
+    const word = i.toString(26).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 26)));
+    await bounded.resolveBankLogo(`Synthetic ${word} Bank`);
   }
   const cache = bounded.getBankLogoCacheDiagnostics();
   assert.ok(cache.memoryEntries <= cache.memoryLimit, 'bank logo metadata cache is bounded');
@@ -206,7 +208,7 @@ const response = rows => ({ ok: true, json: async () => rows });
   let releaseSaturated;
   const saturatedGate = new Promise(resolve => { releaseSaturated = resolve; });
   const saturated = load({ fetchImpl: async () => { await saturatedGate; return response([]); } });
-  const saturatedJobs = Array.from({ length: 20 }, (_, i) => saturated.resolveBankLogo(`Queued Bank ${i}`));
+  const saturatedJobs = Array.from({ length: 20 }, (_, i) => saturated.resolveBankLogo(`Queued ${String.fromCharCode(97 + i)} Bank`));
   await new Promise(resolve => setImmediate(resolve));
   const duringSaturation = saturated.getBankLogoCacheDiagnostics();
   assert.equal(duringSaturation.pendingEntries, duringSaturation.pendingLimit,
@@ -227,6 +229,12 @@ const response = rows => ({ ok: true, json: async () => rows });
   assert.deepEqual(named, [], 'no person or family pot leaves the phone');
   await personal.resolveBankLogo('Faisal Islamic Bank');
   assert.equal(named.length, 1, 'a bank named after a person is still a bank');
+  // A label that is a person's name and a bank word, or that holds a digit, is not a bank's name.
+  for (const label of ["Sara's Bank", 'John Smith Bank', 'Raju Credit Union', 'Saad Financial Services', 'My Bank 123',
+    'Bank 482 John', 'Ahmed bank', 'Priya Financial', 'Emily bank account']) {
+    assert.equal(await personal.resolveBankLogo(label), null, label);
+  }
+  assert.equal(named.length, 1, 'none of those labels leaves the phone');
 
   // A tile that unmounts cancels its bank's search; one gone before it starts sends nothing.
   let releaseTile;

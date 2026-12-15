@@ -1155,6 +1155,12 @@ export interface TxHealUpdate {
   };
   transferEvidence?: TransferEvidence;
   clearTransferEvidence?: true;
+  /**
+   * A newer reading of the same charge replaced the row: its logo markers
+   * (viaProcessor, cardPurchase) are exactly that reading's, so drop the old
+   * ones before this patch's own are applied.
+   */
+  clearLogoMarkers?: true;
   /** A proven reading of the same alert replaced the best-effort one. */
   clearBestEffort?: true;
   id: string;

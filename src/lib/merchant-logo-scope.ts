@@ -1,5 +1,5 @@
 import { isMoneyMovementCategory, isTransfer } from '@/lib/ledger';
-import { namesAPerson } from '@/lib/person-name';
+import { namesABusinessKind, namesAPerson } from '@/lib/person-name';
 import type { Subscription } from '@/lib/subscriptions';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 import type { Bill, CategoryId, Transaction } from '@/lib/types';
@@ -37,9 +37,15 @@ export function merchantLogoScope(row: LogoScopeRow): MerchantLogoLookup {
     && tx.source !== 'manual' && tx.titleEdited !== true
     && tx.paymentFlowSide === undefined && tx.cardPaymentSide === undefined && tx.viaProcessor === undefined
     && !isMoneyMovementCategory(tx.category)
+    && paidToABusiness(tx.title, tx.category)
+    && !PAYEE_ACCOUNT_IN_TITLE.test(tx.title)
     && !isAnyTransfer(tx)
     && !namesAPerson(tx.title) ? 'search' : 'on-device';
 }
+
+// A payee's account, phone or address left in a title: "John Smith IBAN AE07…",
+// "John Smith A/C 4521", "John Smith Mob", "John Smith 050 123", an email.
+const PAYEE_ACCOUNT_IN_TITLE = /\b(?:iban|a\/c|acct|mob)\b|@|\b0\d{2}[\s-]?\d{3}\b/iu;
 
 /** A group of rows is searched only when every row in it may be. */
 export function narrowLogoScope(scope: MerchantLogoLookup, row: LogoScopeRow): MerchantLogoLookup {
@@ -55,20 +61,41 @@ const MERCHANT_BILL_CATEGORIES: ReadonlySet<CategoryId> = new Set<CategoryId>([
   'health', 'education', 'government',
 ]);
 
+/**
+ * A card purchase under a category a business bills for, or still unsorted;
+ * not rent, home help, care, charity or a loan, which are as often paid to a
+ * person by card. Education only when the name says it is a school or a centre.
+ */
+function paidToABusiness(title: string, category: CategoryId): boolean {
+  if (category === 'other') return true;
+  if (!MERCHANT_BILL_CATEGORIES.has(category)) return false;
+  return category !== 'education' || namesABusinessKind(title);
+}
+
 function payeeLogoScope(title: string, category: CategoryId, merchantPayee: boolean): MerchantLogoLookup {
   return merchantPayee && MERCHANT_BILL_CATEGORIES.has(category) && !namesAPerson(title) ? 'search' : 'on-device';
 }
 
 /**
- * A bill reminder is searched only when a bank alert or detected charges
- * linked it to a payee, its category is one a business bills for, and its
- * title names no person. A title the person typed stays on device.
+ * A bill reminder is searched only when the bank's own bill notice named its
+ * biller (`importIdentity`), its category is one a business bills for, and
+ * its title names no person. A title the person typed, and a reminder made
+ * from detected charges (whose rows may have been paid to a person), stay on
+ * the device.
  */
-export function billLogoScope(bill: Pick<Bill, 'title' | 'category' | 'autoDetected' | 'importIdentity'>): MerchantLogoLookup {
-  return payeeLogoScope(bill.title, bill.category, bill.autoDetected === true || bill.importIdentity !== undefined);
+export function billLogoScope(bill: Pick<Bill, 'title' | 'category' | 'importIdentity'>): MerchantLogoLookup {
+  return payeeLogoScope(bill.title, bill.category, bill.importIdentity !== undefined);
 }
 
-/** A detected plan is searched only when it is a subscription or a utility, not a recurring transfer or rent. */
-export function subscriptionLogoScope(sub: Pick<Subscription, 'title' | 'category' | 'group'>): MerchantLogoLookup {
-  return payeeLogoScope(sub.title, sub.category, sub.group === 'subscription' || sub.group === 'utility');
+/**
+ * A detected plan is searched only when it is a subscription or a utility, not
+ * a recurring transfer or rent, and every charge it was found in may be
+ * searched itself (`Subscription.logoScope`).
+ */
+export function subscriptionLogoScope(
+  sub: Pick<Subscription, 'title' | 'category' | 'group' | 'logoScope'>,
+): MerchantLogoLookup {
+  return sub.logoScope === 'search'
+    ? payeeLogoScope(sub.title, sub.category, sub.group === 'subscription' || sub.group === 'utility')
+    : 'on-device';
 }
