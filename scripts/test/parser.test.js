@@ -280,6 +280,53 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
   t('a shop name with a single digit after the star is a shop, not a reference',
     fab('AED 12.00', 'SQ *7ELEVEN DUBAI ARE'), { type: 'expense', merchant: '7eleven' }, at);
 }
+// A transfer to a person that names no rail before "transfer to" gets the same
+// "Transfer to <name>" title (still spending, never a merchant), and a payee
+// after PayPal's, Ziina's or Mamo's star keeps the service on the row so its
+// logo is never searched. Fictional payees.
+{
+  for (const [label, sender, body, merchant] of [
+    ['for a transfer to', 'CBQ', 'QAR 500.00 has been debited from your account XX1234 for a transfer to TEST PERSON on 05/10/2026. Avl Bal QAR 4,500.00', 'Transfer to Test Person'],
+    ['transferred ... to', 'ADCB', 'AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00', 'Transfer to Priyanka Menon'],
+    ['sent to ... via Aani', 'Mashreq', 'AED 300.00 sent to Priyanka Menon via Aani on 05/10/2026 from a/c XXX1234.', 'Transfer to Priyanka Menon'],
+    ['remittance to', 'ENBD', 'AED 1,000.00 debited from your account XXX1234 for remittance to RAJESH KUMAR on 05/10/2026.', 'Transfer to Rajesh Kumar'],
+    ['fund transfer of ... to', 'ENBD', 'Your fund transfer of AED 500.00 to JOHN SMITH from account XXX1234 was successful.', 'Transfer to John Smith'],
+    ['Arabic حوالة إلى', 'ADCB', 'تم خصم مبلغ 2,000.00 درهم من حسابك 1234 لحوالة دولية الى SAMPLE PERSON.', 'Transfer to Sample Person'],
+    ['Arabic تحويل إلى', 'ADCB', 'تم تحويل 500 درهم من حسابك 1234 إلى محمد سالم', 'Transfer to محمد سالم'],
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`person-to-person "${label}" is titled "${merchant}", still spending`,
+      p?.type === 'expense' && p.merchant === merchant && p.transferHint === false && p.categoryGuess === 'other' && p.categoryDeliberate === true,
+      JSON.stringify(p && { m: p.merchant, t: p.type, h: p.transferHint, c: p.categoryGuess }));
+  }
+  for (const [label, body] of [
+    ['a biller', 'AED 350.00 transferred from your account XXX1234 to DEWA on 05/10/2026.'],
+    ['the user\'s own account', 'AED 350.00 transferred from your account XXX1234 to your own account XXX9999 on 05/10/2026.'],
+    ['a business', 'AED 350.00 transferred from your account XXX1234 to ZORVILO TRADING LLC on 05/10/2026.'],
+    ['a bank', 'AED 350.00 transferred from your account XXX1234 to SAMPLE BANK on 05/10/2026.'],
+  ]) {
+    const p = parseSms(body, undefined, { sender: 'ADCB' });
+    ok(`a transfer to ${label} is not titled as a person payment`, !/^Transfer to /.test(p?.merchant ?? ''), p?.merchant);
+  }
+  for (const [descriptor, via, merchant] of [
+    ['PAYPAL *FARHANAUSMA,9001-GB', 'paypal', 'Farhanausma'],
+    ['PP*SAMPLEPERSON,LU', 'paypal', undefined],
+    ['ZIINA*JOHN SMITH,DUBAI-AE', 'ziina', 'John Smith'],
+    ['MAMO*ZORVILO KITCHEN,DUBAI-AE', 'mamo', undefined],
+    ['PAYPAL *SPOTIFY,LU', 'paypal', 'Spotify'],
+  ]) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor}. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" keeps viaProcessor ${via}`, p?.viaProcessor === via && (merchant === undefined || p.merchant === merchant),
+      JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
+  }
+  for (const descriptor of ['PAYPAL,7733-LU', 'CARREFOUR MOE,DUBAI-AE', 'GOOGLE*YOUTUBE,G.CO-US']) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor}. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" names no payee after a payment service's star`, p?.type === 'expense' && p.viaProcessor === undefined,
+      JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
+  }
+}
 // Careem Pay to a PERSON is a person payment, not a ride. Liv shapes from a
 // real inbox, payee names and values replaced; paired with Careem's own
 // purchases (a ride, a Salik top-up through Careem Pay) staying Transport.

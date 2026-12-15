@@ -252,6 +252,12 @@ function billerAccountTailOf(p: ScannedSms): string | undefined {
     ? p.billerAccountTail : undefined;
 }
 
+/** Transaction.viaProcessor, kept only as one of its closed values. */
+function viaProcessorOf(p: ScannedSms): Pick<Transaction, 'viaProcessor'> {
+  return p.viaProcessor === 'paypal' || p.viaProcessor === 'ziina' || p.viaProcessor === 'mamo'
+    ? { viaProcessor: p.viaProcessor } : {};
+}
+
 function liveMessageObservation(p: ScannedSms): boolean {
   return p.channel !== 'push' && p.sourceEventId === undefined && p.captureSource === undefined &&
     typeof p.messageObservationId === 'string' && OBSERVATION_UUID_RE.test(p.messageObservationId);
@@ -2546,6 +2552,7 @@ function buildImportPlanInMarket(
           paymentFlowSide: p.paymentFlowSide,
           billIdentity: p.billIdentity,
           billerAccountTail: billerAccountTailOf(p),
+          ...viaProcessorOf(p),
           paymentInstrumentSource:
             resolution.confident && p.paymentFlowSide === 'receipt' && p.card
               ? 'alert'
@@ -2640,6 +2647,7 @@ function buildImportPlanInMarket(
       paymentFlowSide: p.paymentFlowSide,
       billIdentity: p.billIdentity,
       billerAccountTail: billerAccountTailOf(p),
+      ...viaProcessorOf(p),
       paymentInstrumentSource:
         resolution.confident && p.paymentFlowSide === 'receipt' && p.card
           ? 'alert'

@@ -106,7 +106,8 @@ function harness(platform) {
     requests,
     resolvers() {
       return [
-        { resolve: load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo, name: 'Aseer Time', key: MERCHANT_KEY, record: MERCHANT_RECORD, domain: 'aseertime.com' },
+        // A card purchase's lookup: the resolver's own default stays on the phone.
+        { resolve: name => load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo(name, undefined, 'search'), name: 'Aseer Time', key: MERCHANT_KEY, record: MERCHANT_RECORD, domain: 'aseertime.com' },
         { resolve: load('@/lib/bank-logo-resolver').resolveBankLogo, name: 'Bank of America', key: BANK_KEY, record: BANK_RECORD, domain: 'bankofamerica.com' },
       ];
     },
@@ -237,7 +238,7 @@ for (const platform of ['web', 'native']) {
 
 test('Android resolves merchant and bank logos like iPhone', async () => {
   const h = harness('android');
-  assert.equal((await h.load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo('Aseer Time')).domain, 'aseertime.com');
+  assert.equal((await h.load('@/lib/merchant-logo-resolver').resolveRemoteMerchantLogo('Aseer Time', undefined, 'search')).domain, 'aseertime.com');
   assert.equal((await h.load('@/lib/bank-logo-resolver').resolveBankLogo('Bank of America')).domain, 'bankofamerica.com');
   assert.equal(h.fetchCalls, 2);
 });
@@ -253,7 +254,7 @@ test('turning lookups off (local-only mode) on Android skips memory, known domai
     ['merchant-logo-resolver', 'resolveRemoteMerchantLogo', 'New Merchant'],
     ['bank-logo-resolver', 'resolveBankLogo', 'Bank of America'],
     ['bank-logo-resolver', 'resolveBankLogo', 'New Bank'],
-  ]) assert.equal(await h.load('@/lib/' + module)[resolve](name), null);
+  ]) assert.equal(await h.load('@/lib/' + module)[resolve](name, undefined, 'search'), null);
   assert.equal(h.storageReads, 0);
   assert.equal(h.fetchCalls, 0);
 });
@@ -268,14 +269,14 @@ for (const platform of ['ios', 'android', 'web']) {
     // A transfer to a person, a family row or a private pot is never a brand and never leaves the phone.
     for (const title of ['Transfer to Ahmed', 'Private Family Shop', 'حوالة إلى أحمد', 'تحويل من خالد', 'Ahmed Ali',
       'Received Ahmed Ali', 'Gift to Sara', 'Sent money to Ali', 'Paid 75 Sara', 'Sender 1234', 'IBAN AE07 0331 2345 6789 0123 456']) {
-      assert.equal(await logos.resolveRemoteMerchantLogo(title), null, title);
+      assert.equal(await logos.resolveRemoteMerchantLogo(title, undefined, 'search'), null, title);
     }
     assert.equal(await h.load('@/lib/bank-logo-resolver').resolveBankLogo('Savings for family'), null);
     assert.equal(h.fetchCalls, 0);
     // Every merchant gets a logo attempt: an unknown name goes to Brandfetch,
     // then the App Store, without its amount, card digits or any other digit.
-    await logos.resolveRemoteMerchantLogo('ZORVILO STORE •١٢٣٤ AED ١٢٣٫٤٥');
-    await logos.resolveRemoteMerchantLogo('POS 482 QUINTARO');
+    await logos.resolveRemoteMerchantLogo('ZORVILO STORE •١٢٣٤ AED ١٢٣٫٤٥', undefined, 'search');
+    await logos.resolveRemoteMerchantLogo('POS 482 QUINTARO', undefined, 'search');
     assert.ok(h.requests.some(url => url.startsWith('https://api.brandfetch.io/')), 'Brandfetch search');
     assert.ok(h.requests.some(url => url.startsWith('https://itunes.apple.com/')), 'App Store search after a Brandfetch miss');
     assert.ok(h.requests.some(url => decodeURIComponent(url).includes('/search/QUINTARO?')), '"POS 482 QUINTARO" is searched as QUINTARO');

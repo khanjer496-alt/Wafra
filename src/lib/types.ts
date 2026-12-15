@@ -155,6 +155,9 @@ export interface StatementOccurrence {
   transferEvidence?: TransferEvidence;
 }
 
+/** A payment service that charges a card on behalf of the payee named after its star. */
+export type PaymentProcessor = 'paypal' | 'ziina' | 'mamo';
+
 export interface Transaction {
   /** Bounded bank evidence and explicit user choices, persisted with the encrypted row. */
   transferEvidence?: TransferEvidence;
@@ -360,6 +363,14 @@ export interface Transaction {
    * bill and stops a receipt for another account being folded away.
    */
   billerAccountTail?: string;
+  /**
+   * The payment service the card was charged through when its descriptor put
+   * the payee after a star ("PAYPAL *FARHANAUSMA", "ZIINA*JOHN SMITH"). The
+   * service's prefix is removed from the title, and what is left is as often
+   * a person as a shop, so such a row's logo comes from the reviewed catalogue
+   * on the phone only, never from a search.
+   */
+  viaProcessor?: PaymentProcessor;
   /**
    * Why the account shown for a named biller receipt is trustworthy.
    *
@@ -1170,6 +1181,8 @@ export interface TxHealUpdate {
   billIdentity?: string;
   /** Fold guard only; see Transaction.billerAccountTail. */
   billerAccountTail?: string;
+  /** See Transaction.viaProcessor. */
+  viaProcessor?: PaymentProcessor;
   paymentInstrumentSource?: 'alert' | 'user';
   /** A source-proven ordinary credit was previously misclassified as a card payment. */
   clearCardPaymentRole?: true;

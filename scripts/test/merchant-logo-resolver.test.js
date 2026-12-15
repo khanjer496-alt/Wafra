@@ -76,6 +76,10 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
   const resolver = requireModule('@/lib/merchant-logo-resolver');
   return {
     ...resolver,
+    // The app passes merchantLogoScope's answer; these tests exercise the search
+    // path unless they say otherwise. The resolver's own default is on-device.
+    resolveRemoteMerchantLogo: (title, signal, lookup = 'search') => resolver.resolveRemoteMerchantLogo(title, signal, lookup),
+    resolveWithDefaultLookup: resolver.resolveRemoteMerchantLogo,
     identities: requireModule('@/lib/verified-logo-identities'),
     scope: requireModule('@/lib/merchant-logo-scope'),
     country: requireModule('@/lib/country'),
@@ -619,20 +623,34 @@ async function countryAndAppStore() {
     'FT JOHN SMITH', 'Western Union to JOHN SMITH', 'Instant transfer JOHN SMITH', 'IPP JOHN SMITH', 'Aani John Smith',
     'Wise John Smith', 'STC Pay Ahmed', 'Apple Cash John', 'Cash from Raju', 'Zelle JOHN SMITH', 'UPI/raju kumar/123',
     'UPI raju@okaxis', 'john@gmail.com', 'www.johnsmith.com', 'https://pay.me/john', 'لأحمد علي', 'لـ أحمد', 'حوالہ احمد',
-    'واریز به علی', 'PAYPAL *JOHNSMITH', 'PP*RAJUKUMAR', 'Maid Priya', 'Driver salary Raju', 'Card ending', 'درهم', 'AED']) {
+    'واریز به علی', 'PAYPAL *JOHNSMITH', 'PP*RAJUKUMAR', 'Maid Priya', 'Driver salary Raju', 'Card ending', 'درهم', 'AED',
+    // A kunya and a name, a family name last, and the parser's person-to-person title.
+    'Abu Omar', 'Abo Alo', 'Umm Ahmed', 'ابو عمر', 'أم احمد', 'Anoop Kumar', 'Imran Khan', 'Arjun Nair', 'Priyanka Menon',
+    'Maria Santos', 'Juan Dela Cruz', 'Kitchen by Sara', 'Food for mom', 'Rent for Sara', 'Transfer to Test Person',
+    'Transfer to Priyanka Menon', 'Transfer to محمد سالم']) {
     assert.equal(await people.resolveRemoteMerchantLogo(title), null, title);
   }
   assert.deepEqual(personal, [], 'no person, family row or account fragment is sent to Brandfetch or Apple');
   // The reviewed catalogue still answers on the phone, and its brands are never searched.
   assert.equal((await people.resolveRemoteMerchantLogo('POS 482 NOON'))?.source, 'verified', '"POS 482 NOON" is noon');
   assert.equal((await people.resolveRemoteMerchantLogo('Carrefour Mall of Emirates'))?.domain, 'carrefour.com');
+  // ...before any person check, on either lookup: "by", "for" and "from" after a brand are not a payee.
+  for (const [title, domain] of [['Carrefour by Majid Al Futtaim', 'carrefour.com'], ['Talabat for Business', 'talabat.com'],
+    ['Spinneys by Waitrose', 'spinneys.com'], ['Starbucks from Noon', 'starbucks.com'], ['Etisalat by e&', 'eand.com']]) {
+    for (const lookup of ['search', 'on-device']) {
+      assert.equal((await people.resolveRemoteMerchantLogo(title, undefined, lookup))?.domain, domain, `${title} (${lookup})`);
+    }
+  }
   assert.deepEqual(personal, []);
   // Every other merchant is still searched, by its cleaned name with no digit in it.
   for (const [title, query] of [['Zorvilo Kitchen', 'Zorvilo Kitchen'], ['Salik Auto', 'Salik Auto'], ['du Home Internet', 'du Home Internet'],
     ['POS 482 BRAVELLO', 'BRAVELLO'], ['POS 482 ZORVILO', 'ZORVILO'], ['Quintaro 77 Kitchen', 'Quintaro Kitchen'],
     ['Ostravia Bistro AED 55.00', 'Ostravia Bistro'],
     // A Western name is not guessed: these are shops, and a row passes 'search' only for a card purchase.
-    ['John Lewis', 'John Lewis'], ['Paul Smith', 'Paul Smith']]) {
+    ['John Lewis', 'John Lewis'], ['Paul Smith', 'Paul Smith'],
+    // "by", "for" and "from" after the kind of shop it is, and a form of address before a trade.
+    ['Brands For Less', 'Brands For Less'], ['Food for Thought', 'Food for Thought'], ['Pay by phone', 'Pay by phone'],
+    ['Mr Baker', 'Mr Baker'], ['Mr Tailor', 'Mr Tailor'], ['Abu Ahmed Grocery', 'Abu Ahmed Grocery']]) {
     personal.length = 0;
     await people.resolveRemoteMerchantLogo(title);
     assert.ok(personal.some(url => url.startsWith(`https://api.brandfetch.io/v2/search/${query}?`)), `${title}: Brandfetch is asked for "${query}"`);
@@ -644,6 +662,10 @@ async function countryAndAppStore() {
   assert.equal(await people.resolveRemoteMerchantLogo('Zorvilo Lounge', undefined, 'on-device'), null);
   assert.equal((await people.resolveRemoteMerchantLogo('كارفور', undefined, 'on-device'))?.domain, 'carrefour.com');
   assert.deepEqual(personal, [], 'an on-device lookup never leaves the phone');
+  // A caller that does not say gets the phone's catalogue only.
+  assert.equal(await people.resolveWithDefaultLookup('Zorvilo Lounge'), null);
+  assert.equal((await people.resolveWithDefaultLookup('Starbucks'))?.domain, 'starbucks.com');
+  assert.deepEqual(personal, [], 'the default lookup is on-device');
   assert.ok(!urls.some(url => url.startsWith('https://itunes.apple.com/') && /Chase|Monzo/.test(url)),
     'a bank or card row never goes to Apple');
   console.log('✓ merchant logos prefer the user\'s country, distrust foreign look-alikes, and use the App Store within Apple\'s limit');
@@ -676,11 +698,26 @@ async function countryAndAppStore() {
       ['income filed under other', 'Zorvilo Kitchen', m.scope.merchantLogoScope(row({ type: 'income', title: 'Zorvilo Kitchen' }))],
       ['income from John Smith', 'John Smith', m.scope.merchantLogoScope(row({ type: 'income', title: 'John Smith' }))],
       ['typed reminder "Maid Priya"', 'Maid Priya', m.scope.billLogoScope({ title: 'Maid Priya', category: 'home-services' })],
+      // The payee after PayPal's, Ziina's or Mamo's star is as often a person as a shop.
+      ['PAYPAL *FARHANAUSMA', 'Farhanausma', m.scope.merchantLogoScope(row({ title: 'Farhanausma', viaProcessor: 'paypal' }))],
+      ['ZIINA*JOHN SMITH', 'John Smith', m.scope.merchantLogoScope(row({ title: 'John Smith', viaProcessor: 'ziina' }))],
+      ['MAMO*ZORVILO', 'Zorvilo', m.scope.merchantLogoScope(row({ title: 'Zorvilo', category: 'shopping', viaProcessor: 'mamo' }))],
+      ['a person-to-person payment the parser titled', 'Transfer to Priyanka Menon',
+        m.scope.merchantLogoScope(row({ title: 'Transfer to Priyanka Menon' }))],
+      ['a family name last, filed under other', 'Anoop Kumar', m.scope.merchantLogoScope(row({ title: 'Anoop Kumar' }))],
     ]) {
       assert.equal(lookup, 'on-device', label);
       assert.equal(await m.resolveRemoteMerchantLogo(title, undefined, lookup), null, label);
     }
     assert.deepEqual(sent, [], 'none of these rows is searched');
+    // A reviewed brand behind a processor still shows its catalogue logo, on the phone.
+    const paypalSpotify = m.scope.merchantLogoScope(row({ title: 'Spotify', category: 'entertainment', viaProcessor: 'paypal' }));
+    assert.equal(paypalSpotify, 'on-device');
+    assert.equal((await m.resolveRemoteMerchantLogo('Spotify', undefined, paypalSpotify))?.domain, 'spotify.com');
+    assert.deepEqual(sent, []);
+    // A purchase filed under "other" is still searched when it names no person.
+    const other = m.scope.merchantLogoScope(row({ title: 'Zorvilo Kitchen', category: 'other' }));
+    assert.equal(other, 'search');
     const purchase = m.scope.merchantLogoScope(row({ title: 'Paul Smith', category: 'shopping' }));
     assert.equal(purchase, 'search');
     await m.resolveRemoteMerchantLogo('Paul Smith', undefined, purchase);

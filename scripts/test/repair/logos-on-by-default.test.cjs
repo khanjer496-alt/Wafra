@@ -129,7 +129,7 @@ test('a merchant outside the reviewed catalogue is still searched online, and ne
   for (const privateMode of [true, false]) {
     setLogoLookupsAllowed(store.allowsArtwork(hydrate({ privateMode })));
     requests.length = 0;
-    await resolveRemoteMerchantLogo(`${unknown} ${privateMode ? 'A' : 'B'}`);
+    await resolveRemoteMerchantLogo(`${unknown} ${privateMode ? 'A' : 'B'}`, undefined, 'search');
     if (privateMode) assert.deepEqual(requests, [], 'private mode sends no search');
     else {
       assert.ok(requests.some(url => url.startsWith('https://api.brandfetch.io/') && decodeURIComponent(url).includes(unknown)),

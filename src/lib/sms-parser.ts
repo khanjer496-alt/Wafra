@@ -8,7 +8,7 @@ import {
   keywordsForMarket,
   MARKETS,
 } from '@/lib/markets';
-import type { BestEffortMarker, CategoryId, TransactionType } from '@/lib/types';
+import type { BestEffortMarker, CategoryId, PaymentProcessor, TransactionType } from '@/lib/types';
 import { localMoneyPrefixPattern, malformedLocalMoneyTokens } from '@/lib/bank-amount-tokens';
 import { convertMinorUnits, currencyExponent, originalMoneyFields, type MinorExponent } from '@/lib/fx';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
@@ -780,6 +780,8 @@ export interface ParsedSms {
    * Transaction.billerAccountTail.
    */
   billerAccountTail?: string;
+  /** See Transaction.viaProcessor. */
+  viaProcessor?: PaymentProcessor;
   /** Bank-side leg of a card payment / own-account transfer: money moved, not spent. */
   transferHint: boolean;
   /**
@@ -4557,6 +4559,55 @@ const OUTGOING_MOVE_RE =
 // that stops one payment landing on the ledger twice.
 const TRANSFER_HINT_RE =
   /(?:towards?|for)\s+(?:payment\s+of\s+)?(?:your\s+(?:(?:credit|covered|charge|prepaid)\s+)?card|(?:credit|covered|charge|prepaid)\s+card|cr\.?\s*card|card\s+(?:no\.?\s*)?[\dXx*•])|(?:credit|covered|charge)\s+card\s+(?:bill\s+)?payment|c\/?c\s+payment|cc\s*pymt|crd\s*pmt|card\s*e-?pay|card\s+settlement|own\s+account\s+transfer|transfer\s+to\s+(?:your\s+)?own\s+account|self\s+transfer|سداد بطاق|سداد البطاق|تسديد بطاق|دفعه لبطاق|سداد مبلغ(?:[^.\n]|\.\d){0,40}?ل(?:ل)?بطاق\S*\s+(?:ال)?ايتمان|تحويل بين حساباتك|تحويل الي حسابك|حواله داخليه/i;
+
+/**
+ * The payment service a card descriptor names before its payee's star:
+ * "PAYPAL *FARHANAUSMA", "PP*JOHNSMITH", "ZIINA*JOHN SMITH", "MAMO*QASR AL
+ * ZAIN". The title loses the prefix (see cleanDescriptor); the row keeps the
+ * fact, because what follows the star is as often a person as a shop.
+ */
+const PROCESSOR_PAYEE_RE = /(?:^|[^a-z0-9])(paypal|pp|ziina|mamo)\s*\*\s*[a-z0-9]/i;
+
+function processorOf(text: string): PaymentProcessor | undefined {
+  const name = PROCESSOR_PAYEE_RE.exec(text)?.[1].toLowerCase();
+  if (name === undefined) return undefined;
+  return name === 'pp' ? 'paypal' : (name as PaymentProcessor);
+}
+
+// A payee a person-to-person grammar captured that is not a person: the
+// user's own account or card, a bank, or a business.
+const PEER_NOT_PERSON_RE =
+  /^(?:(?:your|my|own|another|the|this|that|a|an|acc(?:oun)?t|a\/?c|card|credit|debit|iban|wallet|savings?|mobile|number|loan|deposit|beneficiary)\b|حساب|بطاق|رصيد|محفظ|الرقم|رقم|مستفيد|المستفيد)|\b(?:bank|exchange|llc|l\.l\.c|fze|fzco|pjsc|psc|est|trading|company|services?|authority|ministry|government|municipality|school|university|hospital|clinic|pharmacy|cent(?:re|er)|store|shop|restaurant|cafe|market|insurance|finance|properties|motors|telecom)\b|(?:بنك|مصرف|شركه|مؤسسه|هيئه|وزاره|بلديه|مدرسه|جامعه|مستشفي|صيدليه|متجر|مطعم)/i;
+// A Latin-script name, ended by the clause that follows it.
+const PEER_NAME = String.raw`([A-Za-z][A-Za-z.'\-]*(?:\s+[A-Za-z][A-Za-z.'\-]*){0,4}?)(?=\s*(?:[,;]|\.(?:\s|$)|$)|\s+(?:on|via|through|using|from|ref|reference|has|have|was|were|is|at|for|with|in|avl|available|bal|balance|successfully)\b)`;
+// An Arabic-script name, ended the same way.
+const PEER_NAME_AR = String.raw`([ء-ي]+(?:\s+[ء-ي]+){0,3}?)(?=\s*(?:[.,،؛\n]|$)|\s+(?:بمبلغ|مبلغ|من|في|بتاريخ|رقم|بنجاح|عبر|بقيمه|حاله)(?![ء-ي]))`;
+// Person-to-person rails that name the payee with no rail word in front of
+// "transfer to": "for a transfer to TEST PERSON", "transferred from your
+// account XXX1234 to PRIYANKA MENON", "sent to Priyanka Menon via Aani",
+// "remittance to RAJESH KUMAR", "Your fund transfer of AED 500.00 to JOHN
+// SMITH from account XXX1234", "لحوالة دولية الى SAMPLE PERSON",
+// "تم تحويل 500 درهم من حسابك إلى محمد سالم".
+const PEER_PAYEE_RES: readonly RegExp[] = [
+  new RegExp(String.raw`\bfor\s+an?\s+(?:(?:funds?|money|bank|online)\s+)?transfer\s+to\s+${PEER_NAME}`, 'i'),
+  new RegExp(String.raw`\btransferred\b(?:[^.\n]|\.\d){0,96}?\bto\s+${PEER_NAME}`, 'i'),
+  new RegExp(String.raw`\bsent\s+to\s+${PEER_NAME}\s+(?:via|through|using|by)\s+(?:aani|ipp|instant\s+(?:payments?|transfers?))\b`, 'i'),
+  new RegExp(String.raw`\bremittance\s+(?:of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+)?to\s+${PEER_NAME}`, 'i'),
+  new RegExp(String.raw`\btransfer\s+of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+to\s+${PEER_NAME}`, 'i'),
+  new RegExp(String.raw`(?:تحويل|حواله)(?:[^.\n]|\.\d){0,60}?(?<![ء-ي])الي\s+(?:المستفيد\s+)?(?:${PEER_NAME}|${PEER_NAME_AR})`),
+];
+
+/** The person an outgoing transfer names, when it names one; see PEER_PAYEE_RES. */
+function peerTransferPayee(raw: string): string | null {
+  for (const re of PEER_PAYEE_RES) {
+    const match = re.exec(raw);
+    const name = (match?.[1] ?? match?.[2])?.trim().replace(/\.+$/, '').replace(/\s{2,}/g, ' ');
+    if (!name || (name.match(/\p{L}/gu) ?? []).length < 3) continue;
+    if (PEER_NOT_PERSON_RE.test(name) || normalizeServiceName(name) !== null) continue;
+    return name === name.toUpperCase() ? titleCase(name) : name;
+  }
+  return null;
+}
 
 /**
  * A payee that is a BNPL provider and nothing else: the brand, its domain
@@ -9508,6 +9559,12 @@ function parseSmsInner(
       /\bat\s+careem\s+pay\s+to\s+(?!careem\b)([A-Za-z][A-Za-z .'\-]{1,40}?)\s*\*?\s*(?:[.,;]|$|(?=\s+on\s+\d))/i,
     );
     const namedPayee = completedNamed?.[1] ?? named?.[1];
+    // The same with no rail word in front; the same title and the same rule.
+    // Only where the payee grammar above already took a name for the shop: an
+    // alert it left unnamed keeps its "Outgoing transfer" and that title's
+    // transfer evidence.
+    const peerPayee = !merchant || namedPayee || careemPayPeer || structuralMerchant || transferHint
+      ? null : peerTransferPayee(raw);
     if (namedPayee) {
       merchant = `Transfer to ${namedPayee.trim().replace(/\s{2,}/g, ' ')}`;
       structuralMerchant = true;
@@ -9516,6 +9573,10 @@ function parseSmsInner(
       structuralMerchant = true;
       // The category reads the title, not the body: "careem" in the body is
       // the rail, and would file the payment as a ride.
+      peerPaymentTitle = true;
+    } else if (peerPayee) {
+      merchant = `Transfer to ${peerPayee}`;
+      structuralMerchant = true;
       peerPaymentTitle = true;
     } else if (/\btransfer\s+to\s+[A-Z]{2}[\dX·•]/i.test(raw)) {
       merchant = 'Bank transfer';
@@ -9723,6 +9784,8 @@ function parseSmsInner(
   // fold reads: without it, an e& receipt for account 2543 of the same amount
   // could be folded into this settlement for account 9876 and deleted.
   const billerAccount = billerPaid && !isBillDue ? billerOwnAccountTail(raw, billerPaid) : null;
+  const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
+    ? processorOf(raw) : undefined;
   const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
 
   return {
@@ -9737,6 +9800,7 @@ function parseSmsInner(
     minDueFils: null,
     card: billerOwnsCard ? null : card,
     ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
+    ...(viaProcessor ? { viaProcessor } : {}),
     transferHint,
     snapshotFils: fundingBalance ? null : snapshotFils,
     snapshotKind: fundingBalance ? null : snapshotKind,

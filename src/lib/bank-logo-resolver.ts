@@ -51,6 +51,9 @@ function normalized(value: string): string {
     .replace(/\s+/g, ' ').trim();
 }
 
+// What a bank or a credit union calls itself, in the scripts Wafra reads.
+const BANK_WORDS = /\b(?:bank|banque|banca|banco|bancorp|bankasi|credit\s+union|building\s+society|financial)\b|بنك|مصرف|بانک/iu;
+
 function safeBankName(value: string): string | null {
   if (typeof value !== 'string' || !value.trim() || value.length > 120) return null;
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(value)) return null;
@@ -175,10 +178,14 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
       ...(fallback ? { fallbackLogoUrl: fallback } : {}),
     }) : null;
   }
-  // Any other name is searched only when it is not a person's or a pot's: an
-  // account named "Savings for family", "Dad account" or "Ahmed personal" is
-  // not a bank's name. A known bank ("stc pay") matched above, on the phone.
-  if (namesAPerson(candidate)) return null;
+  // Any other name is searched only when it reads as a bank's: it contains a
+  // known bank's whole name, or it says "bank" or "credit union". A restored
+  // backup can hold any label ("Joint account with wife"), and a person's or a
+  // pot's name ("Savings for family", "Ahmed personal") is never a bank's.
+  // A known bank ("stc pay") matched above, on the phone.
+  const namesKnownBank = known !== null && known !== undefined
+    && ` ${normalized(candidate)} `.includes(` ${normalized(known.name)} `);
+  if ((!namesKnownBank && !BANK_WORDS.test(candidate)) || namesAPerson(candidate)) return null;
   const key = cacheKey(candidate);
   const active = pending.get(key);
   if (active && !active.callers.gone.aborted) {

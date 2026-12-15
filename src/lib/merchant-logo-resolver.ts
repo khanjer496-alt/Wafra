@@ -232,12 +232,23 @@ function shorterTail(value: string): string {
  * the cleanup where it is, so "Uber *Trip" or "Talabat.com" still match it.
  */
 export function merchantBrandCandidate(title: string): string | null {
+  const value = cleanedBrandCandidate(title);
+  return value && namesAPersonUnlessReviewed(title, value) ? null : value;
+}
+
+/**
+ * A person is never searched. A reviewed alias is not a person, so a brand
+ * that reads like a name still matches.
+ */
+function namesAPersonUnlessReviewed(title: string, candidate: string): boolean {
+  return (!isReviewedAlias(title) && namesAPerson(title)) || (!isReviewedAlias(candidate) && namesAPerson(candidate));
+}
+
+/** The cleanup alone, before anyone asks whether the name is a person's. */
+function cleanedBrandCandidate(title: string): string | null {
   if (typeof title !== 'string' || !title.trim() || title.length > 160) return null;
   if (/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(title)) return null;
 
-  // A person is never searched. A reviewed brand is checked first, so a brand
-  // that reads like a name still matches the catalogue.
-  if (!isReviewedAlias(title) && namesAPerson(title)) return null;
   // Normalize digits before removing amounts and masks, including Arabic
   // and Persian terminal numbers in otherwise Latin descriptors.
   let value = title.normalize('NFKC').trim()
@@ -272,7 +283,7 @@ export function merchantBrandCandidate(title: string): string | null {
   // and no other word with a digit in it does either ("POS 482 NOON" is "NOON").
   if (/\d{4,}|\d[.,]\d{2}\b/u.test(value)) return null;
   value = withoutDigitWords(value);
-  if (value.length < 2 || GENERIC_ONLY.test(value) || (!isReviewedAlias(value) && namesAPerson(value))) return null;
+  if (value.length < 2 || GENERIC_ONLY.test(value)) return null;
   const key = normalized(value);
   if (key.length < 2 || /^\d+$/.test(key) || NON_MERCHANT_ONLY.test(key)) return null;
   if (key.split(' ').every(word => LEFTOVER_WORDS.has(word))) return null;
@@ -683,21 +694,25 @@ function lookupCountry(): string | null {
 }
 
 /**
- * Resolve reviewed identities on device without a search, then enrich a
- * sanitized merchant name through Brandfetch Search, then Apple's App Store
- * search. Only the cleaned name leaves the phone, never an amount, a digit,
- * a card or account number, or message text. `signal` is the row's: once
+ * Resolve reviewed identities on device without a search. Only when the
+ * caller passes 'search' (merchantLogoScope decided it is a purchase from a
+ * merchant) is a sanitized name that names no person enriched through
+ * Brandfetch Search, then Apple's App Store search. Only the cleaned name
+ * leaves the phone, never an amount, a digit, a card or account number, or
+ * message text. `signal` is the row's: once
  * every row showing the merchant has scrolled away, its lookup leaves the
  * line and any request in flight is cancelled.
  */
 export async function resolveRemoteMerchantLogo(
   title: string,
   signal?: AbortSignal,
-  lookup: MerchantLogoLookup = 'search',
+  lookup: MerchantLogoLookup = 'on-device',
 ): Promise<RemoteMerchantLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null) return null;
-  const candidate = merchantBrandCandidate(title);
+  // The reviewed catalogue and the bank table are asked first, before any
+  // person check: "Carrefour by Majid Al Futtaim" is Carrefour on the phone.
+  const candidate = cleanedBrandCandidate(title);
   if (!candidate) return null;
   // A card or account row ("ADCB Credit Card •2518") is its bank: use the bank's
   // reviewed domain from the market table rather than searching the whole title.
@@ -712,7 +727,9 @@ export async function resolveRemoteMerchantLogo(
   const identity = verifiedMerchantIdentity(candidate, country)
     ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
     ?? (issuer ? null : reviewedBrandPrefix(candidate, country));
-  if (!identity && (lookup === 'on-device' || hasNoReliableLogo(candidate))) return null;
+  if (!identity && (lookup === 'on-device' || hasNoReliableLogo(candidate) || namesAPersonUnlessReviewed(title, candidate))) {
+    return null;
+  }
   if (identity) {
     const logoUrl = identityLogoUrl(identity);
     const fallback = fallbackLogoUrl(identity);

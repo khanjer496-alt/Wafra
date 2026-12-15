@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: f4052f307063572cc7253be7eb4bff70435e247e357df8c77133169b7614b26c
+// Generated from normal shipping TypeScript. Source SHA-256: f30d12b95daed117446343a9b863d7699598e01662bc80fb9060bddf2fa78031
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -13458,6 +13458,36 @@ const OWN_ACCOUNT_QUALIFIER = String.raw `(?:savings?|current|deposit|call|salar
 const OWN_DESTINATION_RE = new RegExp(String.raw `\bto\s+your\s+(?:own\s+)?(?:${OWN_ACCOUNT_QUALIFIER}\s+){0,2}(?:account|a\/c|wallet|pot|goal|credit\s+card|debit\s+card|card)\b`, 'i');
 const OUTGOING_MOVE_RE = /\b(?:transferred|transfer|debited|deducted|withdrawn|moved|sent|paid)\b(?:[^.\n]|\.\d){0,40}?\bfrom\s+(?:your\b|my\b|the\s+(?:account|a\/?c)\b|(?:(?:[A-Za-z]+\s+){0,2}(?:a\/?c|acc(?:oun)?t?|card)\b\s*(?:no\.?|number|ending(?:\s+(?:in|with))?)?\s*[:#]?\s*[\dXx*•·])|(?:(?:current|savings?|salary|checking|call|deposit|joint)\s+(?:a\/?c|acc(?:oun)?t?)\b)|(?:x+|\*+|[•·]+)\d{3,})/i;
 const TRANSFER_HINT_RE = /(?:towards?|for)\s+(?:payment\s+of\s+)?(?:your\s+(?:(?:credit|covered|charge|prepaid)\s+)?card|(?:credit|covered|charge|prepaid)\s+card|cr\.?\s*card|card\s+(?:no\.?\s*)?[\dXx*•])|(?:credit|covered|charge)\s+card\s+(?:bill\s+)?payment|c\/?c\s+payment|cc\s*pymt|crd\s*pmt|card\s*e-?pay|card\s+settlement|own\s+account\s+transfer|transfer\s+to\s+(?:your\s+)?own\s+account|self\s+transfer|سداد بطاق|سداد البطاق|تسديد بطاق|دفعه لبطاق|سداد مبلغ(?:[^.\n]|\.\d){0,40}?ل(?:ل)?بطاق\S*\s+(?:ال)?ايتمان|تحويل بين حساباتك|تحويل الي حسابك|حواله داخليه/i;
+const PROCESSOR_PAYEE_RE = /(?:^|[^a-z0-9])(paypal|pp|ziina|mamo)\s*\*\s*[a-z0-9]/i;
+function processorOf(text) {
+    const name = PROCESSOR_PAYEE_RE.exec(text)?.[1].toLowerCase();
+    if (name === undefined)
+        return undefined;
+    return name === 'pp' ? 'paypal' : name;
+}
+const PEER_NOT_PERSON_RE = /^(?:(?:your|my|own|another|the|this|that|a|an|acc(?:oun)?t|a\/?c|card|credit|debit|iban|wallet|savings?|mobile|number|loan|deposit|beneficiary)\b|حساب|بطاق|رصيد|محفظ|الرقم|رقم|مستفيد|المستفيد)|\b(?:bank|exchange|llc|l\.l\.c|fze|fzco|pjsc|psc|est|trading|company|services?|authority|ministry|government|municipality|school|university|hospital|clinic|pharmacy|cent(?:re|er)|store|shop|restaurant|cafe|market|insurance|finance|properties|motors|telecom)\b|(?:بنك|مصرف|شركه|مؤسسه|هيئه|وزاره|بلديه|مدرسه|جامعه|مستشفي|صيدليه|متجر|مطعم)/i;
+const PEER_NAME = String.raw `([A-Za-z][A-Za-z.'\-]*(?:\s+[A-Za-z][A-Za-z.'\-]*){0,4}?)(?=\s*(?:[,;]|\.(?:\s|$)|$)|\s+(?:on|via|through|using|from|ref|reference|has|have|was|were|is|at|for|with|in|avl|available|bal|balance|successfully)\b)`;
+const PEER_NAME_AR = String.raw `([ء-ي]+(?:\s+[ء-ي]+){0,3}?)(?=\s*(?:[.,،؛\n]|$)|\s+(?:بمبلغ|مبلغ|من|في|بتاريخ|رقم|بنجاح|عبر|بقيمه|حاله)(?![ء-ي]))`;
+const PEER_PAYEE_RES = [
+    new RegExp(String.raw `\bfor\s+an?\s+(?:(?:funds?|money|bank|online)\s+)?transfer\s+to\s+${PEER_NAME}`, 'i'),
+    new RegExp(String.raw `\btransferred\b(?:[^.\n]|\.\d){0,96}?\bto\s+${PEER_NAME}`, 'i'),
+    new RegExp(String.raw `\bsent\s+to\s+${PEER_NAME}\s+(?:via|through|using|by)\s+(?:aani|ipp|instant\s+(?:payments?|transfers?))\b`, 'i'),
+    new RegExp(String.raw `\bremittance\s+(?:of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+)?to\s+${PEER_NAME}`, 'i'),
+    new RegExp(String.raw `\btransfer\s+of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+to\s+${PEER_NAME}`, 'i'),
+    new RegExp(String.raw `(?:تحويل|حواله)(?:[^.\n]|\.\d){0,60}?(?<![ء-ي])الي\s+(?:المستفيد\s+)?(?:${PEER_NAME}|${PEER_NAME_AR})`),
+];
+function peerTransferPayee(raw) {
+    for (const re of PEER_PAYEE_RES) {
+        const match = re.exec(raw);
+        const name = (match?.[1] ?? match?.[2])?.trim().replace(/\.+$/, '').replace(/\s{2,}/g, ' ');
+        if (!name || (name.match(/\p{L}/gu) ?? []).length < 3)
+            continue;
+        if (PEER_NOT_PERSON_RE.test(name) || normalizeServiceName(name) !== null)
+            continue;
+        return name === name.toUpperCase() ? titleCase(name) : name;
+    }
+    return null;
+}
 const BNPL_PAYEE_RE = /^(?:www\.)?(?:tabby|tamara|postpay|cashew)(?:\.(?:ai|com|co|ae|sa))?(?:[\s,]+(?:fz[\s-]*llc|fzco|fze|llc|l\.l\.c\.?|finance|financing|company|co\.?|technologies|payments?|uae|ae|are|ksa|sa|sau|dubai|abu\s+dhabi|sharjah|riyadh|jeddah))*$/i;
 function isBnplPayee(name) {
     return BNPL_PAYEE_RE.test(name.trim());
@@ -15999,12 +16029,19 @@ function parseSmsInner(message, overrides, options) {
         const named = raw.match(/\b(?:fastpay|instant|local|domestic|international|fund|mobile\s+banking)\s+transfer\s+to\s+([A-Za-z][A-Za-z .'\-]{2,40}?)\s*(?:[.,;]|\bif\b|$)/i);
         const careemPayPeer = raw.match(/\bat\s+careem\s+pay\s+to\s+(?!careem\b)([A-Za-z][A-Za-z .'\-]{1,40}?)\s*\*?\s*(?:[.,;]|$|(?=\s+on\s+\d))/i);
         const namedPayee = completedNamed?.[1] ?? named?.[1];
+        const peerPayee = !merchant || namedPayee || careemPayPeer || structuralMerchant || transferHint
+            ? null : peerTransferPayee(raw);
         if (namedPayee) {
             merchant = `Transfer to ${namedPayee.trim().replace(/\s{2,}/g, ' ')}`;
             structuralMerchant = true;
         }
         else if (careemPayPeer) {
             merchant = `Transfer to ${titleCase(careemPayPeer[1].trim().replace(/\s{2,}/g, ' '))}`;
+            structuralMerchant = true;
+            peerPaymentTitle = true;
+        }
+        else if (peerPayee) {
+            merchant = `Transfer to ${peerPayee}`;
             structuralMerchant = true;
             peerPaymentTitle = true;
         }
@@ -16120,6 +16157,8 @@ function parseSmsInner(message, overrides, options) {
     const fundingBalance = transferHint && snapshot?.kind === 'balance' && card?.kind === 'credit' &&
         /\b(?:debited|deducted|transferred|paid)\b(?:[^.\n]|\.\d){0,40}?\bfrom\s+(?:your\s+)?(?:(?:savings?|current)\s+)?(?:a\/?c|acc(?:oun)?t?)\b/i.test(raw);
     const billerAccount = billerPaid && !isBillDue ? billerOwnAccountTail(raw, billerPaid) : null;
+    const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
+        ? processorOf(raw) : undefined;
     const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
     return {
         kind: isBillDue ? 'billDue' : 'transaction',
@@ -16131,6 +16170,7 @@ function parseSmsInner(message, overrides, options) {
         minDueFils: null,
         card: billerOwnsCard ? null : card,
         ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
+        ...(viaProcessor ? { viaProcessor } : {}),
         transferHint,
         snapshotFils: fundingBalance ? null : snapshotFils,
         snapshotKind: fundingBalance ? null : snapshotKind,

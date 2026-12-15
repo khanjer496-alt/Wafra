@@ -226,7 +226,8 @@ async function evaluateRow(row, store, options) {
   const fetchImpl = makeFetch(store, options);
   const { resolver, country } = loadResolver({ fetchImpl, srcDir: options.srcDir });
   country.setActiveCountry(row.country);
-  const value = await resolver.resolveRemoteMerchantLogo(row.title);
+  // Each row is a card purchase, so it gets the lookup merchantLogoScope gives one.
+  const value = await resolver.resolveRemoteMerchantLogo(row.title, undefined, 'search');
   // The tile draws the first artwork that loads: the logo, then its fallback.
   let shown = null;
   for (const uri of value ? [value.logoUrl, value.fallbackLogoUrl].filter(Boolean) : []) {

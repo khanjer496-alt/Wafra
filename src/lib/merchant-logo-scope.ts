@@ -14,20 +14,26 @@ export type MerchantLogoLookup = 'search' | 'on-device';
 /** What a row needs for the decision: a parsed preview carries only these three. */
 export type LogoScopeRow = Pick<Transaction, 'type' | 'title' | 'category'> & Partial<Transaction>;
 
+/** A transfer of any ownership: own, someone else's, unanswered or declined. */
+export function isAnyTransfer(row: LogoScopeRow): boolean {
+  const tx = row as Transaction;
+  return tx.isTransfer === true || tx.transferMatch !== undefined || isTransferCandidate(tx) || isTransfer(tx);
+}
+
 /**
  * Where a row's logo may come from. 'search' only for spending at a merchant:
- * an expense that is not a transfer of any ownership (own, someone else's,
- * unanswered or declined), not a payment-flow or card-payment side, not cash
- * or investing, and whose title names no person. Everything else uses the
- * reviewed on-device catalogue only. The one rule every logo surface asks.
+ * an expense that is not a transfer, not a payment-flow or card-payment side,
+ * not cash or investing, not paid through a payment service that names its
+ * payee after a star (PayPal, Ziina, Mamo: as often a person as a shop), and
+ * whose title names no person. Everything else uses the reviewed on-device
+ * catalogue only. The one rule every logo surface asks.
  */
 export function merchantLogoScope(row: LogoScopeRow): MerchantLogoLookup {
   const tx = row as Transaction;
   return tx.type === 'expense'
-    && tx.isTransfer !== true && tx.transferMatch === undefined
-    && tx.paymentFlowSide === undefined && tx.cardPaymentSide === undefined
+    && tx.paymentFlowSide === undefined && tx.cardPaymentSide === undefined && tx.viaProcessor === undefined
     && !isMoneyMovementCategory(tx.category)
-    && !isTransferCandidate(tx) && !isTransfer(tx)
+    && !isAnyTransfer(tx)
     && !namesAPerson(tx.title) ? 'search' : 'on-device';
 }
 

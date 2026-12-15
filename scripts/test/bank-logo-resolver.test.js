@@ -146,8 +146,12 @@ const response = rows => ({ ok: true, json: async () => rows });
 
   const lloyds = await m.resolveBankLogo('Lloyds Bank');
   assert.equal(lloyds?.domain, 'lloydsbank.com');
-  assert.equal((await m.resolveBankLogo('Societe Generale'))?.domain, 'societegenerale.com',
+  assert.equal((await m.resolveBankLogo('Societe Generale Bank'))?.domain, 'societegenerale.com',
     'accent differences do not block a confident global bank match');
+  const beforeUnlisted = calls.length;
+  assert.equal(await m.resolveBankLogo('Societe Generale'), null,
+    'a name the market table does not know and that does not say "bank" stays on the phone');
+  assert.equal(calls.length, beforeUnlisted);
   assert.equal(await m.resolveBankLogo('Chase Savings'), null,
     'a claimed bank result still cannot replace a more specific unmatched account label');
   assert.equal((await m.resolveBankLogo('Qorvane Bank'))?.domain, 'qorvanebank.com',
@@ -215,7 +219,9 @@ const response = rows => ({ ok: true, json: async () => rows });
   // An account named for a person or a pot is not a bank: never searched.
   const named = [];
   const personal = load({ fetchImpl: async url => { named.push(url); return response([]); } });
-  for (const bankName of ['Savings for family', 'Dad account', 'Ahmed personal', 'Mohammed Al Mansouri', 'حساب عائلتي', 'Private Family']) {
+  for (const bankName of ['Savings for family', 'Dad account', 'Ahmed personal', 'Mohammed Al Mansouri', 'حساب عائلتي', 'Private Family',
+    // A restored backup can hold any label: only a name that reads as a bank's is searched.
+    'Joint account with wife', 'Holiday pot', 'Emergency fund', 'Wife bank', 'Olivia savings']) {
     assert.equal(await personal.resolveBankLogo(bankName), null, bankName);
   }
   assert.deepEqual(named, [], 'no person or family pot leaves the phone');

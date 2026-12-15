@@ -293,6 +293,12 @@ test('merchantLogoScope: only a purchase from a merchant is searched', () => {
     ['a person named on a purchase row', purchase({ title: 'Raju Kumar', category: 'other' })],
     ['a remittance', purchase({ title: 'Western Union to JOHN SMITH', category: 'other' })],
     ['a UPI handle', purchase({ title: 'UPI raju@okaxis', category: 'other' })],
+    ['a payee after PayPal\'s star', purchase({ title: 'Farhanausma', category: 'other', viaProcessor: 'paypal' })],
+    ['a payee after Ziina\'s star', purchase({ title: 'John Smith', category: 'other', viaProcessor: 'ziina' })],
+    ['a shop after Mamo\'s star', purchase({ title: 'Zorvilo Kitchen', category: 'dining', viaProcessor: 'mamo' })],
+    ['a kunya', purchase({ title: 'Abo Alo', category: 'other' })],
+    ['a family name last', purchase({ title: 'Imran Khan', category: 'shopping' })],
+    ['a person-to-person payment the parser titled', purchase({ title: 'Transfer to Test Person', category: 'other' })],
   ]) assert.equal(scope.merchantLogoScope(row), 'on-device', label);
 });
 
@@ -331,6 +337,12 @@ test('a merchant aggregate is searched only when every row under it is a purchas
   assert.equal(projection.projectMerchantSpending([purchase(), external], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
   assert.equal(projection.projectMerchantSpending([purchase()], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'search');
   assert.equal(projection.projectMerchantSpending([], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
+  // Money received from the merchant (a refund) does not decide; a transfer of any direction does.
+  const refund = purchase({ id: 'r1', type: 'income', category: 'other' });
+  assert.equal(projection.projectMerchantSpending([purchase(), refund], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'search');
+  assert.equal(projection.projectMerchantSpending([refund], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
+  const incoming = purchase({ id: 'r2', type: 'income', category: 'other', isTransfer: true, transferDecision: decided('external') });
+  assert.equal(projection.projectMerchantSpending([purchase(), incoming], 'Zorvilo Kitchen', period, live, new Set()).logoScope, 'on-device');
 });
 
 test('every merchant logo on screen either asks the catalogue only or passes a scope from the one rule', () => {
@@ -347,8 +359,14 @@ test('every merchant logo on screen either asks the catalogue only or passes a s
   let avatars = 0;
   for (const file of files) {
     const source = fs.readFileSync(file, 'utf8');
+    // Every use is a self-closing tag this test can read: no element built another way.
+    assert.equal(source.match(/<MerchantAvatar\b/g)?.length ?? 0, [...source.matchAll(/<MerchantAvatar\b([^>]*?)\/>/gs)].length,
+      `${path.relative(root, file)}: every MerchantAvatar is a self-closing tag with no ">" inside`);
+    assert.doesNotMatch(source, /createElement\(\s*MerchantAvatar\b/, `${path.relative(root, file)}: no createElement`);
     for (const match of source.matchAll(/<MerchantAvatar\b([^>]*?)\/>/gs)) {
       avatars++;
+      // A spread could carry any lookup past this check.
+      assert.doesNotMatch(match[1], /\{\s*\.\.\./, `${path.relative(root, file)}: no {...props} spread onto MerchantAvatar`);
       const lookup = /\blookup=\{((?:[^{}]|\{[^{}]*\})*)\}/s.exec(match[1])?.[1].replace(/\s+/g, ' ').trim();
       if (lookup === undefined) continue;
       const where = `${path.relative(root, file)}: lookup={${lookup}}`;

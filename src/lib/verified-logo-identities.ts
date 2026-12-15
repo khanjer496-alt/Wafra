@@ -119,7 +119,7 @@ const MERCHANTS: readonly ReviewedMerchant[] = [
   { canonicalName: 'Aldrees', domain: 'aldrees.com', branches: true, aliases: ['aldrees', 'aldrees petroleum'] },
 
   // Telecoms, utilities, tolls and transit
-  { canonicalName: 'Etisalat', domain: 'eand.com', aliases: ['etisalat', 'e&', 'e and', 'etisalat.ae', 'etisalat mobile app', 'اتصالات الإمارات', 'اتصالات الامارات'] },
+  { canonicalName: 'Etisalat', domain: 'eand.com', aliases: ['etisalat', 'e&', 'e and', 'etisalat by e&', 'etisalat by e and', 'etisalat.ae', 'etisalat mobile app', 'اتصالات الإمارات', 'اتصالات الامارات'] },
   { canonicalName: 'du', domain: 'du.ae', aliases: ['du', 'du.ae', 'du telecom', 'du mobile', 'du prepaid', 'du postpaid', 'emirates integrated telecom', 'emirates integrated telecommunications'] },
   // Brandfetch has no logo for virginmobile.ae (App Store 1198503948).
   { canonicalName: 'Virgin Mobile', domain: 'virginmobile.ae',

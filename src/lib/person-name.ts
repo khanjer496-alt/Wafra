@@ -32,10 +32,24 @@ const PAYEE_LEAD = /^(?:(?:paid|pay|payment|sent|send|ref|reference)\s+)+/iu;
 // Remittance and person-to-person services and rails written as more than one word.
 const TRANSFER_PHRASE = /(?:^| )(?:western union|stc pay|apple cash|cash app|pay now|money gram|fund transfer|funds transfer)(?: |$)/u;
 
-// "To", "from", "for" and "by" anywhere say who the money went to or came from
-// ("Western Union to JOHN SMITH", "واریز به علی"). "ل" is Arabic "for" once
-// its connecting stroke is folded away ("لـ أحمد").
-const DIRECTION_WORDS = keyed(['to', 'from', 'for', 'by', 'الي', 'الى', 'إلى', 'من', 'به', 'ل']);
+// "To" anywhere says who the money went to ("Western Union to JOHN SMITH",
+// "واریز به علی"). "ل" is Arabic "for" once its connecting stroke is folded
+// away ("لـ أحمد").
+const DIRECTION_WORDS = keyed(['to', 'الي', 'الى', 'إلى', 'من', 'به', 'ل']);
+// "From", "for" and "by" say the same ("Loan from Ahmed", "Rent for Sara"),
+// unless a business word stands before them and no person after them: "Brands
+// For Less", "Food for Thought", "Cafe from Paris", "Pay by phone".
+const BY_WORDS = keyed(['from', 'for', 'by']);
+// The kind of business a shop's name says it is.
+const BUSINESS_WORDS = keyed([
+  'store', 'stores', 'shop', 'shops', 'brand', 'brands', 'food', 'foods', 'kitchen', 'kitchens', 'cafe', 'café', 'coffee',
+  'restaurant', 'restaurants', 'cafeteria', 'bakery', 'bakeries', 'baker', 'bakers', 'grocery', 'groceries', 'supermarket',
+  'hypermarket', 'market', 'mart', 'trading', 'pharmacy', 'clinic', 'salon', 'spa', 'gym', 'tailor', 'tailors', 'tailoring',
+  'laundry', 'sweets', 'pizza', 'burger', 'burgers', 'grill', 'juice', 'shawarma', 'hotel', 'travel', 'tours', 'motors',
+  'garage', 'electronics', 'mobile', 'mobiles', 'phone', 'phones', 'pay', 'fashion', 'boutique', 'flowers', 'florist',
+  'books', 'toys', 'furniture', 'optics', 'jewellery', 'jewelry', 'perfumes', 'services', 'solutions', 'center', 'centre',
+  'mall', 'llc', 'est', 'fze', 'fzco', 'company', 'group', 'business',
+]);
 // Transfers, remittances and person-to-person rails anywhere in the title.
 const TRANSFER_WORDS = keyed([
   'transfer', 'transfers', 'transferred', 'trf', 'tfr', 'ft', 'ipp', 'aani', 'remittance', 'remit', 'remitted',
@@ -76,8 +90,16 @@ const FAMILY_NAMES = keyed([
   'khan', 'kumar', 'kumari', 'singh', 'kaur', 'sharma', 'verma', 'gupta', 'reddy', 'nair', 'pillai', 'iyer', 'menon',
   'yadav', 'mishra', 'rao', 'devi', 'begum', 'bibi', 'akhtar', 'iqbal', 'qureshi', 'siddiqui', 'chaudhry', 'chaudhary',
   'mirza', 'rahman', 'rehman', 'hosseini', 'rezaei', 'mohammadi', 'ahmadi', 'karimi', 'rahimi', 'moradi', 'jafari',
-  'abbasi', 'sadeghi', 'shah',
+  'abbasi', 'sadeghi', 'shah', 'das', 'patel', 'hussain', 'hussein', 'malik', 'ansari', 'sheikh', 'chowdhury', 'islam',
+  'uddin', 'ullah', 'awan', 'joshi', 'desai', 'mehta', 'bhatt', 'naidu', 'nambiar', 'kurian', 'varghese', 'fernandes',
+  'dsouza', 'santos', 'reyes', 'cruz', 'mendoza', 'bautista', 'villanueva', 'aquino', 'gonzales',
   'خان', 'رضایی', 'حسینی', 'محمدی', 'احمدی', 'کریمی', 'رحیمی', 'عباسی',
+]);
+// A kunya or a mother's name before a name: "Abu Omar", "Umm Ahmed", "ابو عمر", "ام احمد".
+const KUNYA = keyed(['abu', 'abo', 'umm', 'um', 'ابو', 'أبو', 'ام', 'أم']);
+// Places that begin with one: "Abu Dhabi", "Umm Suqeim", "Abu Hail", "ام القيوين".
+const KUNYA_PLACES = keyed([
+  'dhabi', 'hail', 'shagara', 'hamour', 'suqeim', 'quwain', 'ramool', 'sidra', 'nakhla', 'ظبي', 'هيل', 'سقيم', 'القيوين',
 ]);
 const NAME_PARTICLES = keyed(['al', 'el', 'bin', 'bint', 'ibn', 'abu', 'abdul', 'abdel', 'بن', 'بنت', 'ابن', 'ابو', 'عبد']);
 // A family member, or a personal or private pot: "Loan from dad", "Savings for family", "Ahmed personal".
@@ -96,7 +118,8 @@ const HOUSEHOLD_WORDS = keyed([
 ]);
 const POT_WORDS = keyed([
   'my', 'our', 'own', 'of', 'the', 'and', 'account', 'acct', 'savings', 'saving', 'loan', 'gift', 'money',
-  'allowance', 'support', 'expenses', 'fund', 'pocket', 'حساب', 'توفير', 'مصروف', 'هديه', 'هدية', 'قرض',
+  'allowance', 'support', 'expenses', 'fund', 'pocket', 'bank', 'joint', 'with', 's', 'حساب', 'توفير', 'مصروف', 'هديه',
+  'هدية', 'قرض', 'بنك',
 ]);
 
 const isName = (word: string): boolean => GIVEN_NAMES.has(word) || FAMILY_NAMES.has(word);
@@ -131,18 +154,29 @@ function decide(title: string): boolean {
   if (ARABIC_PERSON_ROW.test(key) || TRANSFER_PHRASE.test(key)) return true;
   const words = key.split(' ').filter(word => word && !/\p{N}/u.test(word));
   if (words.length === 0) return false;
-  // Who the money went to or came from, a transfer rail, or a form of address,
-  // anywhere in the title; or "لأحمد" ("for Ahmed") written as one word.
-  if (words.some(word => DIRECTION_WORDS.has(word) || TRANSFER_WORDS.has(word) || HONORIFICS.has(word)
+  // Who the money went to, or a transfer rail, anywhere in the title; or "لأحمد"
+  // ("for Ahmed") written as one word.
+  if (words.some(word => DIRECTION_WORDS.has(word) || TRANSFER_WORDS.has(word)
     || (word.startsWith('ل') && isName(word.slice(1))))) return true;
+  // Who it came from or was for, unless a shop says what it sells first.
+  if (words.some((word, index) => BY_WORDS.has(word) && !(index > 0 && BUSINESS_WORDS.has(words[index - 1])
+    && !words.slice(index + 1).some(after => isName(after) || personalWord(after) || HONORIFICS.has(after))))) return true;
+  // A form of address, unless it fronts a trade: "Mr Baker", "Mr Tailor".
+  const titled = words.findIndex(word => HONORIFICS.has(word));
+  if (titled >= 0 && !(titled < words.length - 1
+    && words.slice(titled + 1).every(word => BUSINESS_WORDS.has(word) && !HOUSEHOLD_WORDS.has(word)))) return true;
   // A relative, help at home or a private pot: every word says so ("Dad account",
   // "Maid Priya"), or a private or personal word sits beside a relative or a name
   // ("Private Family Shop").
-  const personal = words.some(word => RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word) || HOUSEHOLD_WORDS.has(word));
-  if (personal && words.every(word => RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word) || HOUSEHOLD_WORDS.has(word)
-    || POT_WORDS.has(word) || isName(word))) return true;
+  const personal = words.some(personalWord);
+  if (personal && words.every(word => personalWord(word) || POT_WORDS.has(word) || isName(word))) return true;
   if (words.some(word => PRIVATE_WORDS.has(word)) && words.some(word => RELATION_WORDS.has(word) || isName(word))) return true;
-  return personNameOnly(personKey(raw.replace(PAYEE_LEAD, '')).split(' ').filter(word => word && !/\p{N}/u.test(word)));
+  const named = personKey(raw.replace(PAYEE_LEAD, '')).split(' ').filter(word => word && !/\p{N}/u.test(word));
+  return personNameOnly(named) || kunyaName(named) || familyNameLast(named);
+}
+
+function personalWord(word: string): boolean {
+  return RELATION_WORDS.has(word) || PRIVATE_WORDS.has(word) || HOUSEHOLD_WORDS.has(word);
 }
 
 /**
@@ -154,4 +188,24 @@ function personNameOnly(words: readonly string[]): boolean {
   if (words.length === 0 || words.length > 5 || !isName(words[0])) return false;
   return words.every((word, index) => index === 0 || isName(word) || NAME_PARTICLES.has(word)
     || NAME_PARTICLES.has(words[index - 1]) || /^ال\p{Script=Arabic}{2,}$/u.test(word));
+}
+
+/**
+ * "Abu Omar", "Abo Alo", "Umm Ahmed", "ابو عمر", "ام احمد": a kunya and one or
+ * two words is how a person is called. A place ("Abu Dhabi", "Umm Suqeim") or a
+ * shop's trade after it ("Abu Omar Restaurant") is not.
+ */
+function kunyaName(words: readonly string[]): boolean {
+  if (words.length < 2 || words.length > 3 || !KUNYA.has(words[0])) return false;
+  const rest = words.slice(1);
+  return !rest.some(word => KUNYA_PLACES.has(word) || BUSINESS_WORDS.has(word));
+}
+
+/**
+ * Two or three words ending in a family name: "Anoop Kumar", "Imran Khan",
+ * "Arjun Nair", "Maria Santos". Not when a word names a trade: "Cafe Shah".
+ */
+function familyNameLast(words: readonly string[]): boolean {
+  if (words.length < 2 || words.length > 3 || !FAMILY_NAMES.has(words[words.length - 1])) return false;
+  return !words.some(word => BUSINESS_WORDS.has(word));
 }

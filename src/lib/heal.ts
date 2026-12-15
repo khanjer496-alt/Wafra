@@ -176,6 +176,11 @@ export function healPatch(
     prior.billerAccountTail !== p.billerAccountTail) {
     patch.billerAccountTail = p.billerAccountTail;
   }
+  // The payment service before the payee's star: a logo-privacy marker only
+  // (Transaction.viaProcessor), set, never cleared.
+  if (p.viaProcessor && prior.viaProcessor !== p.viaProcessor) {
+    patch.viaProcessor = p.viaProcessor;
+  }
   // Instrument provenance is deliberately NOT inferred here. `healPatch`
   // understands parser fields but not whether account resolution was unique;
   // import-plan adds the marker only after it has proved one account.
@@ -380,6 +385,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.paymentFlowSide !== undefined) next.paymentFlowSide = patch.paymentFlowSide;
   if (patch.billIdentity !== undefined) next.billIdentity = patch.billIdentity;
   if (patch.billerAccountTail !== undefined) next.billerAccountTail = patch.billerAccountTail;
+  if (patch.viaProcessor !== undefined) next.viaProcessor = patch.viaProcessor;
   if (patch.paymentInstrumentSource !== undefined) {
     next.paymentInstrumentSource = patch.paymentInstrumentSource;
   }
