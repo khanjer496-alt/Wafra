@@ -265,16 +265,16 @@ test('merchant: the avatar asks the on-device catalogue only, unless the caller 
 const scope = require('../build/merchant-logo-scope.js');
 const purchase = (overrides = {}) => ({
   id: 'p1', type: 'expense', title: 'Zorvilo Kitchen', category: 'dining', amountFils: 4_500, date: '2026-07-15',
-  accountId: 'bank', source: 'sms', smsKey: 'k1', ...overrides,
+  accountId: 'bank', source: 'sms', smsKey: 'k1', cardPurchase: true, ...overrides,
 });
 const decided = ownership => ({ version: 1, ownership, decidedAt: 1 });
 
 test('merchantLogoScope: only a purchase from a merchant is searched', () => {
   for (const [label, row] of [
     ['a card purchase', purchase()],
-    ['an unsorted purchase the parser checked for a payee', purchase({ category: 'other', payeeChecked: true })],
+    ['a card purchase filed under other', purchase({ category: 'other' })],
     ['a purchase at a shop named for someone ("Paul Smith")', purchase({ title: 'Paul Smith', category: 'shopping' })],
-    ['a parsed preview row carrying only type, title and category', { type: 'expense', title: 'Salik Auto', category: 'transport' }],
+    ['a parsed preview row the parser marked', { type: 'expense', title: 'Salik Auto', category: 'transport', cardPurchase: true }],
   ]) assert.equal(scope.merchantLogoScope(row), 'search', label);
   for (const [label, row] of [
     ['income of any category', purchase({ type: 'income', category: 'other' })],
@@ -299,12 +299,13 @@ test('merchantLogoScope: only a purchase from a merchant is searched', () => {
     ['a kunya', purchase({ title: 'Abo Alo', category: 'other' })],
     ['a family name last', purchase({ title: 'Imran Khan', category: 'shopping' })],
     ['a person-to-person payment the parser titled', purchase({ title: 'Transfer to Test Person', category: 'other' })],
-    // Nothing on these says whether the name is a shop or a person.
-    ['an unsorted purchase from before the payee check (1.0.2)', purchase({ title: 'Farhanausma', category: 'other' })],
-    ['a hand-entered payment under Other', purchase({ title: 'Zorvilo Kitchen', category: 'other', source: 'manual', smsKey: undefined })],
-    ['a statement line with PayPal\'s star', purchase({ title: 'PAYPAL *ZORVILO', category: 'shopping', captureSource: 'pdf' })],
-    ['a kept excerpt with Ziina\'s star', purchase({ category: 'shopping', raw: 'AED 50.00 at ZIINA*JOHN SMITH,DUBAI' })],
-    ['a parsed preview under Other without the check', { type: 'expense', title: 'Zorvilo Kitchen', category: 'other' }],
+    // Not proven to be a card purchase: the catalogue only, as in 1.0.2.
+    ['a row from before the marker (1.0.2)', purchase({ title: 'Farhanausma', category: 'other', cardPurchase: undefined })],
+    ['an unmarked purchase in a real category', purchase({ cardPurchase: undefined })],
+    ['a statement line', purchase({ title: 'PAYPAL *ZORVILO', category: 'shopping', captureSource: 'pdf', cardPurchase: undefined })],
+    ['a hand-entered payment', purchase({ title: 'Lunch with Kofi', source: 'manual', smsKey: undefined })],
+    ['a purchase the person renamed', purchase({ title: 'Lunch with Kofi', userEdited: true, titleEdited: true })],
+    ['a parsed preview row with no marker', { type: 'expense', title: 'Zorvilo Kitchen', category: 'dining' }],
   ]) assert.equal(scope.merchantLogoScope(row), 'on-device', label);
 });
 

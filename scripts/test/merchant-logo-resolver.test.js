@@ -689,8 +689,9 @@ async function countryAndAppStore() {
   (async () => {
     const sent = [];
     const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    // Marked a card purchase, so every case below is kept on the phone by its own rule.
     const row = overrides => ({ id: 'r', type: 'expense', title: 'Raju Kumar', category: 'other', amountFils: 50_000,
-      date: '2026-12-01', accountId: 'bank', source: 'sms', smsKey: 'k', ...overrides });
+      date: '2026-12-01', accountId: 'bank', source: 'sms', smsKey: 'k', cardPurchase: true, ...overrides });
     const answered = ownership => ({ isTransfer: true, transferDecision: { version: 1, ownership, decidedAt: 1 } });
     for (const [label, title, lookup] of [
       ['external transfer after "someone else"', 'Raju Kumar', m.scope.merchantLogoScope(row(answered('external')))],
@@ -715,25 +716,18 @@ async function countryAndAppStore() {
     assert.equal(paypalSpotify, 'on-device');
     assert.equal((await m.resolveRemoteMerchantLogo('Spotify', undefined, paypalSpotify))?.domain, 'spotify.com');
     assert.deepEqual(sent, []);
-    // A purchase filed under "other" is still searched when the parser that read
-    // it checked its payee and it names no person.
-    const other = m.scope.merchantLogoScope(row({ title: 'Zorvilo Kitchen', category: 'other', payeeChecked: true }));
-    assert.equal(other, 'search');
-    // A row from before that check (1.0.2), typed by hand or from a statement
-    // stays on the phone under "other": "FARHANAUSMA" lost its PayPal star.
+    // Only a row proven to be a card purchase is searched. No marker (1.0.2,
+    // a statement line), typed by hand, or renamed by the person: on the phone.
     for (const [label, overrides] of [
-      ['1.0.2-era PayPal payee', { title: 'Farhanausma' }],
-      ['1.0.2-era transfer payee', { title: 'Priyanka Menon' }],
-      ['hand-entered', { title: 'Zorvilo Kitchen', source: 'manual', smsKey: undefined }],
+      ['1.0.2-era PayPal payee', { title: 'Farhanausma', cardPurchase: undefined }],
+      ['1.0.2-era transfer payee', { title: 'Priyanka Menon', cardPurchase: undefined }],
+      ['a statement line', { title: 'PAYPAL *ZORVILO', category: 'shopping', cardPurchase: undefined, captureSource: 'pdf' }],
+      ['an unmarked purchase in a real category', { title: 'Zorvilo Kitchen', category: 'dining', cardPurchase: undefined }],
+      ['hand-entered', { title: 'Lunch with Kofi', category: 'dining', source: 'manual', smsKey: undefined }],
+      ['renamed by the person', { title: 'Lunch with Kofi', category: 'dining', userEdited: true, titleEdited: true }],
     ]) assert.equal(m.scope.merchantLogoScope(row(overrides)), 'on-device', label);
-    // The star still in a statement title, or in a kept excerpt, is evidence whatever the category.
-    assert.equal(m.scope.merchantLogoScope(row({ title: 'PAYPAL *FARHANAUSMA', category: 'shopping', payeeChecked: undefined })),
-      'on-device', 'a statement title with the PayPal star');
-    assert.equal(m.scope.merchantLogoScope(row({ title: 'Farhanausma', category: 'personal-care',
-      raw: 'Your Cr.Card XXX7720 was used for AED99.18 at PAYPAL *FARHANAUSMA,9001-GB.' })), 'on-device',
-    'a pinned 1.0.2 row whose excerpt names PayPal');
-    assert.equal(m.scope.merchantLogoScope(row({ title: 'Paypal', category: 'other', payeeChecked: true })), 'search',
-      'the word PayPal alone is a brand, not a payee star');
+    // Category does not matter to a proven card purchase.
+    assert.equal(m.scope.merchantLogoScope(row({ title: 'Zorvilo Kitchen', category: 'other' })), 'search');
     const purchase = m.scope.merchantLogoScope(row({ title: 'Paul Smith', category: 'shopping' }));
     assert.equal(purchase, 'search');
     await m.resolveRemoteMerchantLogo('Paul Smith', undefined, purchase);
@@ -743,8 +737,9 @@ async function countryAndAppStore() {
 }
 
 {
-  // A backup written by Wafra 1.0.2 (parser 75, catalogue-only logos): no row carries viaProcessor or
-  // payeeChecked, and a restore keeps its rows exactly. Upgrading must not start searching its payees.
+  // A backup written by Wafra 1.0.2 (parser 75, catalogue-only logos): no row carries cardPurchase or
+  // viaProcessor, and a restore keeps its rows exactly. Upgrading must search none of them, as 1.0.2 did,
+  // while every reviewed brand keeps its catalogue logo.
   (async () => {
     const { isValidBackupState } = require('./build/backup-validation.js');
     const sent = [];
@@ -752,37 +747,104 @@ async function countryAndAppStore() {
     const row = (id, overrides) => ({ id, type: 'expense', amountFils: 9_918, accountId: 'bank', date: '2026-06-15',
       ts: Date.UTC(2026, 5, 15, 13), source: 'sms', smsKey: `s-${id}`, ...overrides });
     const backup = JSON.parse(JSON.stringify({ transactions: [
-      // PAYPAL *FARHANAUSMA as parser 75 stored it, with and without the low-confidence excerpt.
       row('a', { title: 'Farhanausma', category: 'other' }),
       row('b', { title: 'Farhanausma', category: 'other',
         raw: 'Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB.' }),
-      // The same payee after the person pinned a category with a merchant rule (the excerpt is kept).
-      row('c', { title: 'Farhanausma', category: 'personal-care',
-        raw: 'Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB.' }),
+      row('c', { title: 'Farhanausma', category: 'personal-care' }),
       row('d', { title: 'Johnsmith', category: 'other' }),
-      // A person-to-person transfer parser 75 titled with the payee's bare name.
-      row('e', { title: 'Priyanka Menon', category: 'other', amountFils: 50_000 }),
+      row('e', { title: 'Priyanka Menon', category: 'home-services', amountFils: 50_000 }),
       row('f', { title: 'Sample Person', category: 'other', amountFils: 50_000 }),
-      // A statement line keeps the star; a hand-entered payment under Other has only what was typed.
       row('g', { title: 'PAYPAL *ZORVILO TAILOR', category: 'shopping', captureSource: 'pdf', smsKey: undefined }),
-      row('h', { title: 'Farhan cleaning', category: 'other', source: 'manual', smsKey: undefined }),
-      // A reviewed brand still shows its catalogue logo, and a categorised purchase is still searched.
+      row('h', { title: 'Lunch with Kofi', category: 'dining', source: 'manual', smsKey: undefined }),
       row('i', { title: 'Carrefour', category: 'groceries' }),
-      row('j', { title: 'Zorvilo Kitchen', category: 'dining' }),
+      row('j', { title: 'Starbucks', category: 'dining' }),
+      row('k', { title: 'Zorvilo Kitchen', category: 'dining' }),
     ] }));
     assert.equal(isValidBackupState(backup), true, 'the 1.0.2 backup validates');
     const lookups = backup.transactions.map(tx => [tx.title, m.scope.merchantLogoScope(tx)]);
-    assert.deepEqual(lookups.filter(([, lookup]) => lookup === 'search').map(([title]) => title), ['Carrefour', 'Zorvilo Kitchen'],
-      JSON.stringify(lookups));
-    const logos = [];
-    for (const [title, lookup] of lookups) logos.push([title, (await m.resolveRemoteMerchantLogo(title, undefined, lookup))?.domain]);
-    assert.ok(sent.length > 0 && sent.every(url => url.includes('Zorvilo Kitchen')) &&
-      !sent.some(url => /farhan|johnsmith|priyanka|sample person|tailor/i.test(url)),
-    `only the categorised purchase leaves the phone: ${JSON.stringify(sent)}`);
-    assert.equal(Object.fromEntries(logos).Carrefour, 'carrefour.com', 'the catalogue answers on the phone');
-    // A row the 76 parser marks may be searched again; the restore itself marks nothing.
-    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], payeeChecked: true }] }), true);
-    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], payeeChecked: 'yes' }] }), false);
-    console.log('✓ a 1.0.2 backup restored into this build searches none of its payees');
+    assert.deepEqual(lookups.filter(([, lookup]) => lookup === 'search'), [], JSON.stringify(lookups));
+    const logos = {};
+    for (const [title, lookup] of lookups) logos[title] = (await m.resolveRemoteMerchantLogo(title, undefined, lookup))?.domain;
+    assert.deepEqual(sent, [], 'nothing from the 1.0.2 backup leaves the phone');
+    assert.equal(logos.Carrefour, 'carrefour.com', 'the catalogue answers on the phone');
+    assert.equal(logos.Starbucks, 'starbucks.com');
+    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], cardPurchase: true }] }), true);
+    assert.equal(isValidBackupState({ transactions: [{ ...backup.transactions[0], cardPurchase: 'yes' }] }), false);
+    console.log('✓ a 1.0.2 backup restored into this build searches none of its rows and keeps catalogue logos');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+{
+  // Messages as the parser reads them, through the one scope rule, to the resolver. Every transfer to a person,
+  // payment-service payee and person-named row stays on the phone; a card purchase at a shop is searched.
+  (async () => {
+    const { parseSms } = require('./build/sms-parser.js');
+    const sent = [];
+    const m = load({ fetchImpl: async url => { sent.push(decodeURIComponent(url)); return empty(url); } });
+    const asRow = (p) => ({ id: 'x', type: p.type, title: p.merchant, category: p.categoryGuess, amountFils: p.amountFils,
+      date: '2026-10-05', accountId: 'bank', source: 'sms', smsKey: 'k',
+      ...(p.transferHint ? { isTransfer: true } : {}), ...(p.paymentFlowSide ? { paymentFlowSide: p.paymentFlowSide } : {}),
+      ...(p.cardPaymentSide ? { cardPaymentSide: p.cardPaymentSide } : {}),
+      ...(p.viaProcessor ? { viaProcessor: p.viaProcessor } : {}), ...(p.cardPurchase ? { cardPurchase: true } : {}) });
+    const uaeNames = ['ROHAN DSILVA', 'PRIYANKA MENON', 'AYESHA KHAN', 'JOHN SMITH', 'MARIA SANTOS'];
+    const gulf = name => [
+      ['ENBD', `AED 1,000.00 sent to ${name}.`],
+      ['ENBD', `AED 1,000.00 sent to ${name} on 05/10/2026 from account XXX1234.`],
+      ['ENBD', `Your transfer of AED 1,000.00 to ${name} has been completed. Ref 123456`],
+      ['CBQ', `QAR 500.00 has been debited from your account XX1234 for a transfer to ${name} on 05/10/2026. Avl Bal QAR 4,500.00`],
+      ['ADCB', `AED 500.00 transferred from your account XXX1234 to ${name} on 05/10/2026. Available balance AED 1,000.00`],
+      ['Mashreq', `AED 300.00 sent to ${name} via Aani on 05/10/2026 from a/c XXX1234.`],
+      ['ENBD', `Your fund transfer of AED 500.00 to ${name} from account XXX1234 was successful.`],
+    ];
+    const leaks = [
+      ...uaeNames.flatMap(gulf),
+      ['BOFA', 'BofA: You sent $250.00 to JOHN SMITH with Zelle(R). Ref# ABC123.'],
+      ['BOFA', 'Bank of America: Zelle payment USD 95.00 to SAMPLE PERSON is paid.'],
+      ['SCB', 'PKR 1,250.00 sent to HAMZA ALI via Raast from your A/C ****4410 on 06-Oct-26.'],
+      ['SCB', 'Raast: PKR 4,750.00 sent to AYESHA KHAN MEEZAN A/C ***8821 from your SCB PK A/C ****4410 on 06-Oct-26. TID 61822'],
+      ['DBS', 'DBS Bank: PayNow transfer SGD 88.00 to SAMPLE PAYEE was debited from your account.'],
+      ['DBS', 'DBS Bank: PayNow outgoing SGD 88.00 to SAMPLE PAYEE.'],
+      ['ADIB', 'تم تحويل مبلغ 500.00 درهم من حسابك رقم XXX1234 الى المستفيد SAMPLE PERSON بتاريخ 05/10/2026'],
+      ['ADCB', 'تم تحويل 500 درهم من حسابك 1234 إلى عائشة سالم'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL FARHANAUSMA,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL INST XFER,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ZIINA JOHN SMITH,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at MAMO PAY QASR AL ZAIN,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+      ['CHASE', 'Chase: Your card ending 9912 was charged USD 12.10 at SQ *SAMPLE PERSON on 09/21/2026. Available balance USD 12.40.'],
+      ['BANK', 'Sample Bank: Your card ending 1234 was charged USD 10.50 to Jane Doe on 2026-09-08. Available balance USD 900.00.'],
+    ];
+    let rows = 0;
+    for (const [sender, body] of leaks) {
+      const p = parseSms(body, undefined, { sender });
+      if (!p || p.kind !== 'transaction') continue;
+      rows++;
+      const lookup = m.scope.merchantLogoScope(asRow(p));
+      assert.equal(lookup, 'on-device', `${body} -> ${p.merchant}`);
+      await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+    }
+    // Typed by hand, and a purchase the person renamed: on the phone too.
+    for (const tx of [
+      { id: 'm', type: 'expense', title: 'Lunch with Kofi', category: 'dining', amountFils: 4_000, date: '2026-10-05', accountId: 'cash', source: 'manual' },
+      { id: 'r', type: 'expense', title: 'Kofi Mensah', category: 'dining', amountFils: 4_000, date: '2026-10-05', accountId: 'bank',
+        source: 'sms', cardPurchase: true, userEdited: true, titleEdited: true },
+    ]) {
+      const lookup = m.scope.merchantLogoScope(tx);
+      assert.equal(lookup, 'on-device', tx.title);
+      await m.resolveRemoteMerchantLogo(tx.title, undefined, lookup);
+    }
+    assert.ok(rows >= leaks.length - 4, `most leak messages parse to a row (${rows}/${leaks.length})`);
+    assert.deepEqual(sent, [], 'no transfer, payee or typed row leaves the phone');
+    for (const [sender, body, title] of [
+      ['ADCB', 'Your Cr.Card XXX7720 was used for AED42.00 on 02/11/2026 12:00:00 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4280.45', 'Zorvilo Kitchen'],
+      ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at BLOOMFIELD TREATS, DUBAI.', 'Bloomfield Treats'],
+    ]) {
+      const p = parseSms(body, undefined, { sender });
+      const lookup = m.scope.merchantLogoScope(asRow(p));
+      assert.equal(lookup, 'search', body);
+      await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+      assert.ok(sent.some(url => url.includes(title)), `${title} is searched`);
+    }
+    console.log('✓ transfers to people, payment-service payees, typed and renamed rows never leave the phone; card purchases do');
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

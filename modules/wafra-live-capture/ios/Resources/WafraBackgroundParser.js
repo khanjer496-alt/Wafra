@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 63bc8df219e59c3ba1a4c52168f67af2357b84ad493fe3faaf80345cd6dba0d2
+// Generated from normal shipping TypeScript. Source SHA-256: 2ad4ae9d363e278f375db2f3d70441180d3587a76b21755c9cb39737695284a2
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -12057,7 +12057,6 @@ exports.creditSettlement = creditSettlement;
 exports.hasOnlyUnsettledCredit = hasOnlyUnsettledCredit;
 exports.creditNoteBesideDebit = creditNoteBesideDebit;
 exports.hasMalformedBankAmount = hasMalformedBankAmount;
-exports.processorOf = processorOf;
 exports.isBnplPayee = isBnplPayee;
 exports.overrideFitsDirection = overrideFitsDirection;
 exports.guessCategory = guessCategory;
@@ -13466,28 +13465,12 @@ function processorOf(text) {
         return undefined;
     return name === 'pp' ? 'paypal' : name;
 }
-const PEER_NOT_PERSON_RE = /^(?:(?:your|my|own|another|the|this|that|a|an|acc(?:oun)?t|a\/?c|card|credit|debit|iban|wallet|savings?|mobile|number|loan|deposit|beneficiary)\b|حساب|بطاق|رصيد|محفظ|الرقم|رقم|مستفيد|المستفيد)|\b(?:bank|exchange|llc|l\.l\.c|fze|fzco|pjsc|psc|est|trading|company|services?|authority|ministry|government|municipality|school|university|hospital|clinic|pharmacy|cent(?:re|er)|store|shop|restaurant|cafe|market|insurance|finance|properties|motors|telecom)\b|(?:بنك|مصرف|شركه|مؤسسه|هيئه|وزاره|بلديه|مدرسه|جامعه|مستشفي|صيدليه|متجر|مطعم)/i;
-const PEER_NAME = String.raw `([A-Za-z][A-Za-z.'\-]*(?:\s+[A-Za-z][A-Za-z.'\-]*){0,4}?)(?=\s*(?:[,;]|\.(?:\s|$)|$)|\s+(?:on|via|through|using|from|ref|reference|has|have|was|were|is|at|for|with|in|avl|available|bal|balance|successfully)\b)`;
-const PEER_NAME_AR = String.raw `([ء-ي]+(?:\s+[ء-ي]+){0,3}?)(?=\s*(?:[.,،؛\n]|$)|\s+(?:بمبلغ|مبلغ|من|في|بتاريخ|رقم|بنجاح|عبر|بقيمه|حاله)(?![ء-ي]))`;
-const PEER_PAYEE_RES = [
-    new RegExp(String.raw `\bfor\s+an?\s+(?:(?:funds?|money|bank|online)\s+)?transfer\s+to\s+${PEER_NAME}`, 'i'),
-    new RegExp(String.raw `\btransferred\b(?:[^.\n]|\.\d){0,96}?\bto\s+${PEER_NAME}`, 'i'),
-    new RegExp(String.raw `\bsent\s+to\s+${PEER_NAME}\s+(?:via|through|using|by)\s+(?:aani|ipp|instant\s+(?:payments?|transfers?))\b`, 'i'),
-    new RegExp(String.raw `\bremittance\s+(?:of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+)?to\s+${PEER_NAME}`, 'i'),
-    new RegExp(String.raw `\btransfer\s+of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+to\s+${PEER_NAME}`, 'i'),
-    new RegExp(String.raw `(?:تحويل|حواله)(?:[^.\n]|\.\d){0,60}?(?<![ء-ي])الي\s+(?:المستفيد\s+)?(?:${PEER_NAME}|${PEER_NAME_AR})`),
-];
-function peerTransferPayee(raw) {
-    for (const re of PEER_PAYEE_RES) {
-        const match = re.exec(raw);
-        const name = (match?.[1] ?? match?.[2])?.trim().replace(/\.+$/, '').replace(/\s{2,}/g, ' ');
-        if (!name || (name.match(/\p{L}/gu) ?? []).length < 3)
-            continue;
-        if (PEER_NOT_PERSON_RE.test(name) || normalizeServiceName(name) !== null)
-            continue;
-        return name === name.toUpperCase() ? titleCase(name) : name;
-    }
-    return null;
+const CARD_PURCHASE_RE = /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?:[^.\n]|\.\d){0,80}?\b(?:used|charged|paid)\b|\b(?:used|charged)\b(?:[^.\n]|\.\d){0,40}?\bcard\b|\b(?:using|with)\s+(?:your\s+)?(?:(?:credit|debit|prepaid)\s+)?card\b|\bdebited\b(?:[^.\n]|\.\d){0,60}?\bat\s+[A-Za-z]|(?<![ء-ي])(?:شراء|مشتريات|نقاط\s+البيع|باستخدام\s+(?:ال)?بطاق)/i;
+const PEER_MONEY_RE = /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
+const PAYMENT_SERVICE_RE = /\b(?:paypal|ziina|mamo)\b|(?:^|[^a-z0-9])(?:pp|sq)\s*\*/i;
+function isCardPurchaseMessage(raw) {
+    const prose = maskMerchantNames(raw);
+    return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw);
 }
 const BNPL_PAYEE_RE = /^(?:www\.)?(?:tabby|tamara|postpay|cashew)(?:\.(?:ai|com|co|ae|sa))?(?:[\s,]+(?:fz[\s-]*llc|fzco|fze|llc|l\.l\.c\.?|finance|financing|company|co\.?|technologies|payments?|uae|ae|are|ksa|sa|sau|dubai|abu\s+dhabi|sharjah|riyadh|jeddah))*$/i;
 function isBnplPayee(name) {
@@ -16030,19 +16013,12 @@ function parseSmsInner(message, overrides, options) {
         const named = raw.match(/\b(?:fastpay|instant|local|domestic|international|fund|mobile\s+banking)\s+transfer\s+to\s+([A-Za-z][A-Za-z .'\-]{2,40}?)\s*(?:[.,;]|\bif\b|$)/i);
         const careemPayPeer = raw.match(/\bat\s+careem\s+pay\s+to\s+(?!careem\b)([A-Za-z][A-Za-z .'\-]{1,40}?)\s*\*?\s*(?:[.,;]|$|(?=\s+on\s+\d))/i);
         const namedPayee = completedNamed?.[1] ?? named?.[1];
-        const peerPayee = !merchant || namedPayee || careemPayPeer || structuralMerchant || transferHint
-            ? null : peerTransferPayee(raw);
         if (namedPayee) {
             merchant = `Transfer to ${namedPayee.trim().replace(/\s{2,}/g, ' ')}`;
             structuralMerchant = true;
         }
         else if (careemPayPeer) {
             merchant = `Transfer to ${titleCase(careemPayPeer[1].trim().replace(/\s{2,}/g, ' '))}`;
-            structuralMerchant = true;
-            peerPaymentTitle = true;
-        }
-        else if (peerPayee) {
-            merchant = `Transfer to ${peerPayee}`;
             structuralMerchant = true;
             peerPaymentTitle = true;
         }
@@ -16160,6 +16136,8 @@ function parseSmsInner(message, overrides, options) {
     const billerAccount = billerPaid && !isBillDue ? billerOwnAccountTail(raw, billerPaid) : null;
     const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
         ? processorOf(raw) : undefined;
+    const cardPurchase = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint && !peerPaymentTitle &&
+        !viaProcessor && isCardPurchaseMessage(raw);
     const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
     return {
         kind: isBillDue ? 'billDue' : 'transaction',
@@ -16172,7 +16150,7 @@ function parseSmsInner(message, overrides, options) {
         card: billerOwnsCard ? null : card,
         ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
         ...(viaProcessor ? { viaProcessor } : {}),
-        ...(!isBillDue && type === 'expense' && cat.id === 'other' ? { payeeChecked: true } : {}),
+        ...(cardPurchase ? { cardPurchase: true } : {}),
         transferHint,
         snapshotFils: fundingBalance ? null : snapshotFils,
         snapshotKind: fundingBalance ? null : snapshotKind,

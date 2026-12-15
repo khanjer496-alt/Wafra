@@ -372,14 +372,14 @@ export interface Transaction {
    */
   viaProcessor?: PaymentProcessor;
   /**
-   * An expense filed under Other, read by a parser (PARSER_VERSION 76+) that
-   * titles person-to-person transfers "Transfer to <name>" and sets
-   * `viaProcessor`. Only such a row under Other may search for a logo: an
-   * older row there ("FARHANAUSMA" paid through PayPal, a bare payee name), a
-   * hand-entered one or a statement line could be a person, and nothing left on
-   * the phone says otherwise. Set by the parser and by a re-read; never cleared.
+   * The bank's message was a card or point-of-sale purchase and nothing else
+   * (PARSER_VERSION 76+): purchase wording, no transfer or payee wording, no
+   * payment service. Only such a row's name may be searched for a logo; every
+   * other row (an older one, a hand-entered one, a statement line, a transfer)
+   * uses the reviewed on-device catalogue, as 1.0.2 did. Set by the parser and
+   * by a re-read, never cleared; ignored once the person retitles the row.
    */
-  payeeChecked?: true;
+  cardPurchase?: true;
   /**
    * Why the account shown for a named biller receipt is trustworthy.
    *
@@ -1192,8 +1192,8 @@ export interface TxHealUpdate {
   billerAccountTail?: string;
   /** See Transaction.viaProcessor. */
   viaProcessor?: PaymentProcessor;
-  /** See Transaction.payeeChecked. */
-  payeeChecked?: true;
+  /** See Transaction.cardPurchase. */
+  cardPurchase?: true;
   paymentInstrumentSource?: 'alert' | 'user';
   /** A source-proven ordinary credit was previously misclassified as a card payment. */
   clearCardPaymentRole?: true;

@@ -1882,7 +1882,7 @@ export default function ImportSmsScreen() {
                       <Row last={i === scanDetail.recentFound.length - 1}>
                         <MerchantAvatar title={row.merchant} category={row.category} size={36}
                           lookup={merchantLogoScope({ type: row.type, title: row.merchant, category: row.category,
-                            isTransfer: row.isTransfer, viaProcessor: row.viaProcessor, payeeChecked: row.payeeChecked })} />
+                            isTransfer: row.isTransfer, viaProcessor: row.viaProcessor, cardPurchase: row.cardPurchase })} />
                         <View style={styles.rowText}>
                           <ThemedText type="small" numberOfLines={1}>{row.merchant}</ThemedText>
                           <ThemedText type="meta" themeColor="textSecondary" numberOfLines={1}>

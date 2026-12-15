@@ -682,13 +682,13 @@ export interface ParsedCard {
  * purchase across the regional and universal paths. Future captures and the
  * bounded recent reread only. PARSER_BACKFILL_VERSION stays 50.
  *
- * 76: a named person-to-person transfer is titled "Transfer to <name>", a
- * card charge paid through a payment link (PAYPAL *, ZIINA*, MAMO*) keeps the
- * service as `viaProcessor`, and an expense filed under Other says the payee
- * was checked (`payeeChecked`). All three keep a person's name off logo search.
- * Future captures and the bounded recent re-read, which retitles and marks rows
- * already stored; older rows under Other stay on the on-device catalogue.
- * PARSER_BACKFILL_VERSION stays 50.
+ * 76: two markers for logo search, and no change to any title, type,
+ * category, amount, date or flag. A card charge paid through a payment link
+ * (PAYPAL *, ZIINA*, MAMO*) keeps the service as `viaProcessor`; a card or
+ * point-of-sale purchase that says nothing of a transfer, a payee or a payment
+ * service is marked `cardPurchase`, the only kind of row whose name may be
+ * searched. Future captures and the bounded recent re-read, which adds the
+ * markers to rows already stored. PARSER_BACKFILL_VERSION stays 50.
  */
 export const PARSER_VERSION = 76;
 /**
@@ -790,8 +790,8 @@ export interface ParsedSms {
   billerAccountTail?: string;
   /** See Transaction.viaProcessor. */
   viaProcessor?: PaymentProcessor;
-  /** See Transaction.payeeChecked. */
-  payeeChecked?: true;
+  /** See Transaction.cardPurchase. */
+  cardPurchase?: true;
   /** Bank-side leg of a card payment / own-account transfer: money moved, not spent. */
   transferHint: boolean;
   /**
@@ -4579,45 +4579,34 @@ const TRANSFER_HINT_RE =
 const PROCESSOR_PAYEE_RE = /(?:^|[^a-z0-9])(paypal|pp|ziina|mamo)\s*\*\s*[a-z0-9]/i;
 
 /** The payment service a descriptor names before the payee's star, if any. */
-export function processorOf(text: string): PaymentProcessor | undefined {
+function processorOf(text: string): PaymentProcessor | undefined {
   const name = PROCESSOR_PAYEE_RE.exec(text)?.[1].toLowerCase();
   if (name === undefined) return undefined;
   return name === 'pp' ? 'paypal' : (name as PaymentProcessor);
 }
 
-// A payee a person-to-person grammar captured that is not a person: the
-// user's own account or card, a bank, or a business.
-const PEER_NOT_PERSON_RE =
-  /^(?:(?:your|my|own|another|the|this|that|a|an|acc(?:oun)?t|a\/?c|card|credit|debit|iban|wallet|savings?|mobile|number|loan|deposit|beneficiary)\b|حساب|بطاق|رصيد|محفظ|الرقم|رقم|مستفيد|المستفيد)|\b(?:bank|exchange|llc|l\.l\.c|fze|fzco|pjsc|psc|est|trading|company|services?|authority|ministry|government|municipality|school|university|hospital|clinic|pharmacy|cent(?:re|er)|store|shop|restaurant|cafe|market|insurance|finance|properties|motors|telecom)\b|(?:بنك|مصرف|شركه|مؤسسه|هيئه|وزاره|بلديه|مدرسه|جامعه|مستشفي|صيدليه|متجر|مطعم)/i;
-// A Latin-script name, ended by the clause that follows it.
-const PEER_NAME = String.raw`([A-Za-z][A-Za-z.'\-]*(?:\s+[A-Za-z][A-Za-z.'\-]*){0,4}?)(?=\s*(?:[,;]|\.(?:\s|$)|$)|\s+(?:on|via|through|using|from|ref|reference|has|have|was|were|is|at|for|with|in|avl|available|bal|balance|successfully)\b)`;
-// An Arabic-script name, ended the same way.
-const PEER_NAME_AR = String.raw`([ء-ي]+(?:\s+[ء-ي]+){0,3}?)(?=\s*(?:[.,،؛\n]|$)|\s+(?:بمبلغ|مبلغ|من|في|بتاريخ|رقم|بنجاح|عبر|بقيمه|حاله)(?![ء-ي]))`;
-// Person-to-person rails that name the payee with no rail word in front of
-// "transfer to": "for a transfer to TEST PERSON", "transferred from your
-// account XXX1234 to PRIYANKA MENON", "sent to Priyanka Menon via Aani",
-// "remittance to RAJESH KUMAR", "Your fund transfer of AED 500.00 to JOHN
-// SMITH from account XXX1234", "لحوالة دولية الى SAMPLE PERSON",
-// "تم تحويل 500 درهم من حسابك إلى محمد سالم".
-const PEER_PAYEE_RES: readonly RegExp[] = [
-  new RegExp(String.raw`\bfor\s+an?\s+(?:(?:funds?|money|bank|online)\s+)?transfer\s+to\s+${PEER_NAME}`, 'i'),
-  new RegExp(String.raw`\btransferred\b(?:[^.\n]|\.\d){0,96}?\bto\s+${PEER_NAME}`, 'i'),
-  new RegExp(String.raw`\bsent\s+to\s+${PEER_NAME}\s+(?:via|through|using|by)\s+(?:aani|ipp|instant\s+(?:payments?|transfers?))\b`, 'i'),
-  new RegExp(String.raw`\bremittance\s+(?:of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+)?to\s+${PEER_NAME}`, 'i'),
-  new RegExp(String.raw`\btransfer\s+of\s+[A-Z]{3}\s*[\d,]+(?:\.\d+)?\s+to\s+${PEER_NAME}`, 'i'),
-  new RegExp(String.raw`(?:تحويل|حواله)(?:[^.\n]|\.\d){0,60}?(?<![ء-ي])الي\s+(?:المستفيد\s+)?(?:${PEER_NAME}|${PEER_NAME_AR})`),
-];
+// What makes a message a card or point-of-sale purchase: the purchase word, a
+// card that was used, charged or paid with, a debit at a named place, or the
+// Arabic شراء / نقاط البيع / باستخدام بطاقة.
+const CARD_PURCHASE_RE =
+  /\b(?:purchase[ds]?|pos|spent|e-?commerce)\b|\bcard\b(?:[^.\n]|\.\d){0,80}?\b(?:used|charged|paid)\b|\b(?:used|charged)\b(?:[^.\n]|\.\d){0,40}?\bcard\b|\b(?:using|with)\s+(?:your\s+)?(?:(?:credit|debit|prepaid)\s+)?card\b|\bdebited\b(?:[^.\n]|\.\d){0,60}?\bat\s+[A-Za-z]|(?<![ء-ي])(?:شراء|مشتريات|نقاط\s+البيع|باستخدام\s+(?:ال)?بطاق)/i;
+// Wording any transfer to a person uses, wherever it appears in the message,
+// including money charged or paid TO someone ("charged USD 10.50 to Jane Doe").
+const PEER_MONEY_RE =
+  /\b(?:charged|paid)\b(?:[^.\n]|\.\d){0,40}?\bto\b(?!\s+(?:your|the|use)\b)|\b(?:sent|send|paid\s+to|payments?\s+to|transfer(?:red|s)?|trf|remit(?:ted|tance)?|aani|ipp|raast|zelle|paynow|upi|imps|neft|beneficiary|p2p)\b|المستفيد|مستفيد|تحويل|حوال[ةه]|[اإ]رسال/i;
+// A payment service whose payee is as often a person as a shop, with or
+// without its star: "PAYPAL *X", "PAYPAL INST XFER", "ZIINA X", "MAMO PAY X",
+// "SQ *X" (Square).
+const PAYMENT_SERVICE_RE = /\b(?:paypal|ziina|mamo)\b|(?:^|[^a-z0-9])(?:pp|sq)\s*\*/i;
 
-/** The person an outgoing transfer names, when it names one; see PEER_PAYEE_RES. */
-function peerTransferPayee(raw: string): string | null {
-  for (const re of PEER_PAYEE_RES) {
-    const match = re.exec(raw);
-    const name = (match?.[1] ?? match?.[2])?.trim().replace(/\.+$/, '').replace(/\s{2,}/g, ' ');
-    if (!name || (name.match(/\p{L}/gu) ?? []).length < 3) continue;
-    if (PEER_NOT_PERSON_RE.test(name) || normalizeServiceName(name) !== null) continue;
-    return name === name.toUpperCase() ? titleCase(name) : name;
-  }
-  return null;
+/**
+ * A card or point-of-sale purchase and nothing else: purchase wording, no
+ * transfer or payee wording anywhere outside the shop's name, and no payment
+ * service. Transaction.cardPurchase; the only rows whose name may be searched.
+ */
+function isCardPurchaseMessage(raw: string): boolean {
+  const prose = maskMerchantNames(raw);
+  return CARD_PURCHASE_RE.test(prose) && !PEER_MONEY_RE.test(prose) && !PAYMENT_SERVICE_RE.test(raw);
 }
 
 /**
@@ -9570,12 +9559,6 @@ function parseSmsInner(
       /\bat\s+careem\s+pay\s+to\s+(?!careem\b)([A-Za-z][A-Za-z .'\-]{1,40}?)\s*\*?\s*(?:[.,;]|$|(?=\s+on\s+\d))/i,
     );
     const namedPayee = completedNamed?.[1] ?? named?.[1];
-    // The same with no rail word in front; the same title and the same rule.
-    // Only where the payee grammar above already took a name for the shop: an
-    // alert it left unnamed keeps its "Outgoing transfer" and that title's
-    // transfer evidence.
-    const peerPayee = !merchant || namedPayee || careemPayPeer || structuralMerchant || transferHint
-      ? null : peerTransferPayee(raw);
     if (namedPayee) {
       merchant = `Transfer to ${namedPayee.trim().replace(/\s{2,}/g, ' ')}`;
       structuralMerchant = true;
@@ -9584,10 +9567,6 @@ function parseSmsInner(
       structuralMerchant = true;
       // The category reads the title, not the body: "careem" in the body is
       // the rail, and would file the payment as a ride.
-      peerPaymentTitle = true;
-    } else if (peerPayee) {
-      merchant = `Transfer to ${peerPayee}`;
-      structuralMerchant = true;
       peerPaymentTitle = true;
     } else if (/\btransfer\s+to\s+[A-Z]{2}[\dX·•]/i.test(raw)) {
       merchant = 'Bank transfer';
@@ -9797,6 +9776,8 @@ function parseSmsInner(
   const billerAccount = billerPaid && !isBillDue ? billerOwnAccountTail(raw, billerPaid) : null;
   const viaProcessor = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint
     ? processorOf(raw) : undefined;
+  const cardPurchase = !isBillDue && type === 'expense' && !structuralMerchant && !transferHint && !peerPaymentTitle &&
+    !viaProcessor && isCardPurchaseMessage(raw);
   const billerOwnsCard = billerAccount !== null && card?.kind === 'account' && card.last4 === billerAccount;
 
   return {
@@ -9812,7 +9793,7 @@ function parseSmsInner(
     card: billerOwnsCard ? null : card,
     ...(billerAccount ? { billerAccountTail: billerAccount } : {}),
     ...(viaProcessor ? { viaProcessor } : {}),
-    ...(!isBillDue && type === 'expense' && cat.id === 'other' ? { payeeChecked: true as const } : {}),
+    ...(cardPurchase ? { cardPurchase: true as const } : {}),
     transferHint,
     snapshotFils: fundingBalance ? null : snapshotFils,
     snapshotKind: fundingBalance ? null : snapshotKind,

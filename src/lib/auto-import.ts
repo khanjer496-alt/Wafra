@@ -648,7 +648,7 @@ interface ScanFoundPreview {
   /** What the logo rule reads (merchantLogoScope); present only when set. */
   isTransfer?: true;
   viaProcessor?: import('@/lib/types').PaymentProcessor;
-  payeeChecked?: true;
+  cardPurchase?: true;
 }
 
 /**
@@ -1533,7 +1533,7 @@ export async function scanInbox(
         amountMinor: row.amountFils, currency: row.currency,
         ...(row.transferHint ? { isTransfer: true as const } : {}),
         ...(row.viaProcessor ? { viaProcessor: row.viaProcessor } : {}),
-        ...(row.payeeChecked ? { payeeChecked: true as const } : {}),
+        ...(row.cardPurchase ? { cardPurchase: true as const } : {}),
       });
     }
     return { promotionsSkipped, oldestInboxDateMs, recentFound };

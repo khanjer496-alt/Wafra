@@ -244,11 +244,10 @@ export function healPatch(
     !transferAfter &&
     (titleAfter === 'Card purchase' || (titleAfter === 'Account debit' && catAfter === 'other') ||
       (catAfter === 'other' && !p.categoryDeliberate && !STRUCTURAL_TITLES.has(titleAfter)));
-  // A row this parser read under Other may now search for a logo
-  // (Transaction.payeeChecked): its title and viaProcessor are settled above.
-  if (p.payeeChecked === true && !prior.payeeChecked && typeAfter === 'expense' && catAfter === 'other' &&
-      titleAfter === p.merchant) {
-    patch.payeeChecked = true;
+  // A re-read that proves a card purchase marks it (Transaction.cardPurchase),
+  // only for the title this reading produced. Added, never cleared.
+  if (p.cardPurchase === true && !prior.cardPurchase && typeAfter === 'expense' && titleAfter === p.merchant) {
+    patch.cardPurchase = true;
   }
   if (stillLow) {
     // A best-effort row (or reading) never keeps message text.
@@ -392,7 +391,7 @@ export function applyHealPatch(tx: Transaction, patch: TxHealUpdate): Transactio
   if (patch.billIdentity !== undefined) next.billIdentity = patch.billIdentity;
   if (patch.billerAccountTail !== undefined) next.billerAccountTail = patch.billerAccountTail;
   if (patch.viaProcessor !== undefined) next.viaProcessor = patch.viaProcessor;
-  if (patch.payeeChecked === true) next.payeeChecked = true;
+  if (patch.cardPurchase === true) next.cardPurchase = true;
   if (patch.paymentInstrumentSource !== undefined) {
     next.paymentInstrumentSource = patch.paymentInstrumentSource;
   }
