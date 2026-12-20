@@ -5,6 +5,7 @@ import { merchantLogoScope, narrowLogoScope, type MerchantLogoLookup } from '@/l
 import { merchantSpendingKey } from '@/lib/merchant-spending';
 import { inPeriod, previousPeriod, type Period } from '@/lib/period';
 import { allocationsOf, dominantCategory } from '@/lib/splits';
+import { datesAreNewestFirst } from '@/lib/transaction-order';
 import type { Account, AppState, CategoryId, Transaction } from '@/lib/types';
 
 export type RecapKind = 'month' | 'year';
@@ -65,7 +66,7 @@ export interface RecapSnapshot {
   previousSpendFils: number | null;
   spendChangeFils: number | null;
   spendChangePercent: number | null;
-  monthlySeries: Array<{ key: string; label: string; spendFils: number }>;
+  monthlySeries: { key: string; label: string; spendFils: number }[];
 }
 
 export function recapDescriptor(kind: RecapKind, value: string | number): RecapDescriptor {
@@ -109,13 +110,7 @@ export function recapCandidates(now = new Date()): RecapDescriptor[] {
 /** Cheap Home eligibility check. Full analytics wait until the story opens. */
 export function hasRecapActivity(transactions: readonly Transaction[], descriptor: RecapDescriptor): boolean {
   const unbounded = descriptor.period.mode === 'all';
-  let newestFirst = true;
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) {
-      newestFirst = false;
-      break;
-    }
-  }
+  const newestFirst = datesAreNewestFirst(transactions);
   let seenInPeriod = false;
   for (const transaction of transactions) {
     const inside = inPeriod(transaction.date, descriptor.period);
@@ -291,7 +286,7 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
     .map((row, day) => ({ day, ...row }))
     .filter((row) => row.count > 0)
     .sort((a, b) => b.count - a.count || b.spendFils - a.spendFils)[0] ?? null;
-  const favorite = (Object.entries(times) as Array<[keyof typeof times, number]>)
+  const favorite = (Object.entries(times) as [keyof typeof times, number][])
     .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])[0];
 

@@ -967,7 +967,7 @@ console.log('✓ Ask Wafra exact scopes, evidence, global currency and contextua
   assert.equal(directNet.tool, 'help');
   assert.equal(answerWafraQuestion(state, 'Income minus spending from Everyday', now).data.netFils, 14_000);
   const { suggestedAssistantQuestions, assistantFollowUpQuestions } = require('./build/wafra-assistant');
-  for (const question of suggestedAssistantQuestions(state, { mode: 'month', key: '2026-09' }, now)) {
+  for (const question of suggestedAssistantQuestions(state, { mode: 'month', key: '2026-09' })) {
     const request = planAssistantQuestion(state, question, now);
     assert.notEqual(request.tool, 'help', `curated starting question: ${question}`);
     for (const followUp of assistantFollowUpQuestions(request)) {

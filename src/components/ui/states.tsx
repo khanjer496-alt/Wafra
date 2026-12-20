@@ -12,7 +12,7 @@ import Animated, {
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/controls';
-import { EASE, Motion, Radius, Spacing } from '@/constants/theme';
+import { EASE, Motion, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { t, tf } from '@/lib/i18n';
@@ -142,8 +142,6 @@ export function EmptyMonth({
   );
 }
 
-/* ── Permission denied ───────────────────────────────────────────────── */
-
 const styles = StyleSheet.create({
   skeletonList: {
     gap: Spacing.two,
@@ -160,16 +158,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.two + 2,
     paddingTop: Spacing.two,
-  },
-  deniedBlock: {
-    borderWidth: 1,
-    borderRadius: Radius.sheet,
-    padding: Spacing.three + 2,
-    gap: Spacing.two,
-  },
-  deniedHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two + 2,
   },
 });

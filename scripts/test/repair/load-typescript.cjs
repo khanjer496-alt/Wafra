@@ -56,6 +56,9 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       }
       if (['@noble/ciphers/aes.js', '@noble/hashes/scrypt.js', '@noble/hashes/utils.js', '@scure/base'].includes(name)) return require(name);
       if (name === '@/lib/review-account') return require('../build/review-account.js');
+      if (name === '@/lib/transaction-order') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/transaction-order.ts'));
+      }
       // Pure source policies run as shipped, including the card-receipt
       // guards imported by capture. Explicit fixture overrides above still
       // win, and custom globals follow the module.
