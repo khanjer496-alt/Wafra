@@ -115,7 +115,7 @@ async function boundedPlayRead<T>(read: () => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([read(), new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Play read timed out')), 8000);
+      timer = setTimeout(() => reject(new Error('PLAY_READ_TIMEOUT')), 8000);
     })]);
   } finally {
     clearTimeout(timer);
