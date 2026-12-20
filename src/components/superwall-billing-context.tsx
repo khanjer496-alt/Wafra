@@ -25,6 +25,8 @@ export type ProPurchaseOutcome =
 export interface WafraBillingValue {
   available: boolean;
   configured: boolean;
+  /** Distinguish a missing Play bridge from normal asynchronous startup. */
+  storeQueryUnavailable?: boolean;
   configurationError: string | null;
   subscriptionStatus: SuperwallBillingStatus;
   paywallStatus: SuperwallPaywallStatus;

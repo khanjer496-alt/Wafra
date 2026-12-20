@@ -317,3 +317,27 @@ reporting/audit; it is not the new runtime source.
   onboarding flow.
 - Verify iOS native capture entitlement stops after the real subscription expires.
 - Never use a side-loaded Android APK as final Play Billing evidence.
+
+## Pulse checkout measurement
+
+Keep the native Wafra paywalls and Superwall checkout. The app counts foreground opens,
+onboarding, Pro screen and sheet presentations, store price responses, weekly and yearly
+attempts, and checkout and restore outcomes. An after-trial open means the first counted
+open that day was past the three free days without another entitlement. Store-reported
+payment totals come separately through signed Superwall events. A device can confirm Pro
+on restore without a new payment. Unconfirmed, pending and cancelled purchases remain separate.
+
+Ship Pulse first. Review the privacy policy and both stores’ forms before distributing
+the mobile update. The description of build 436 in the 1.0.2 usage notes is historical.
+Use the store consoles for impressions and downloads before first launch. Pulse can miss
+short visits, phones that never reconnect and people who turn sharing off. Never infer
+individual behavior or a conversion cohort by dividing these independent event totals.
+
+For a Play check use the Wafra license tester on a clean emulator with Google Play.
+Open the official app.wafra.android listing and confirm localized plan prices. Cancel
+once and verify that access stays unchanged. Only proceed with an explicit Google
+test card. Verify the resulting Pro flag separately from free access. Restart the app,
+use Restore on the same account, check that Pro remains active and no new order occurs,
+and confirm a sandbox delivery at the Pulse endpoint. An earlier live build can verify
+billing but cannot demonstrate the new counters. Use synthetic fixtures for analytics
+and exclude test activity when evaluating real sales.

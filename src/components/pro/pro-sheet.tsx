@@ -69,7 +69,7 @@ function ProSheetSession({ feature, visible, onClose }: {
   const largeText = useLargeTextLayout();
   const words = settingsECopy(language);
   const copy = proCopy(language);
-  const checkout = useProCheckout();
+  const checkout = useProCheckout('paywall_sheet', visible);
   const {
     billingAction, selectedPlan, selectedOffer, notice, entitled, sellable,
     privacyPolicyUrl, termsOfUseUrl, ctaMode, retryOffers, buySelectedPlan, restore, openLegal,

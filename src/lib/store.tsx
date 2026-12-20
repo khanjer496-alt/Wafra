@@ -205,7 +205,7 @@ import {
   type FormatLibrarySyncResult,
 } from '@/lib/format-library-runtime';
 import {
-  budgetUsage, dropUsageDays, emptyUsageCountsStore, normalizeUsageCountsStore, personUsage,
+  abortUsageUploads, budgetUsage, clearedUsageCounts, dropUsageDays, emptyUsageCountsStore, finishProgress, stageProgress, normalizeUsageCountsStore, personUsage,
   recordedUsage, reviewPromotionUsage, stampUsageAttempt, transactionsUsage, usageCountsAllowed, type UsageDelta,
 } from '@/lib/usage-counts';
 import {
@@ -1172,6 +1172,7 @@ type Action =
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
   | { type: 'setShareUsageCounts'; enabled: boolean }
   | { type: 'recordUsageCounts'; delta: UsageDelta }
+  | { type: 'usageProgress'; batch: string; day?: string; version?: string }
   | { type: 'usageCountsAttempted'; at: number; batches: Record<string, string> }
   | { type: 'usageCountsSent'; days: string[] }
   | { type: 'setShareMessagePatterns'; enabled: boolean }
@@ -1665,6 +1666,7 @@ function actionMayChangeTransferLinks(state: AppState, reduced: AppState, action
     case 'setBestEffortAutoPost':
     case 'setShareAlertFormats':
     case 'setShareUsageCounts':
+    case 'usageProgress':
     case 'recordUsageCounts':
     case 'usageCountsAttempted':
     case 'usageCountsSent':
@@ -2162,14 +2164,21 @@ function reduceState(state: AppState, action: Action): AppState {
       return { ...state, shareAlertFormatsV1: typeof action.enabled === 'boolean' ? action.enabled : undefined,
         ...(action.enabled === false ? { reviewTray: stripReviewShareCandidates(state.reviewTray) } : {}) };
     case 'setShareUsageCounts':
-      // Turning it off also drops what was waiting to be sent.
-      return { ...state, shareUsageCounts: action.enabled,
-        ...(action.enabled ? {} : { usageCounts: emptyUsageCountsStore() }) };
+      // Forget every queued count and id. Retain only the last open-day
+      // guard to avoid recounting the same phone when sharing resumes.
+      if (action.enabled) return { ...state, shareUsageCounts: true };
+      return { ...state, shareUsageCounts: false, usageCounts: clearedUsageCounts(state.usageCounts) };
     case 'recordUsageCounts': {
       // A recording that changes nothing (a second open the same day) keeps the
       // same state: no re-render and no ledger write.
       const usageCounts = recordedUsage(state, action.delta);
       return usageCounts && usageCounts !== state.usageCounts ? { ...state, usageCounts } : state;
+    }
+    case 'usageProgress': {
+      const counts = state.usageCounts;
+      if (!counts || !state.hydrated || (action.day && !usageCountsAllowed(state))) return state;
+      const usageCounts = action.day ? stageProgress(counts, action.day, action.batch, action.version ?? '') : finishProgress(counts, action.batch);
+      return usageCounts === counts ? state : { ...state, usageCounts };
     }
     case 'usageCountsAttempted':
       return state.hydrated ? { ...state, usageCounts: stampUsageAttempt(state.usageCounts, action.at, action.batches) } : state;
@@ -2618,6 +2627,8 @@ interface StoreValue {
   setShareUsageCounts: (enabled: boolean) => Promise<void>;
   /** Add anonymous usage counts (usage-counts.ts); ignored while sharing is off or in Private Mode. */
   recordUsageCounts: (delta: UsageDelta) => void;
+  /** With a day, freeze unsent counters. Without one, acknowledge only this batch. */
+  updateUsageProgress: (batch: string, day?: string, version?: string) => void;
   /** An upload attempt started: its time and the random batch id of each day sent. */
   markUsageCountsAttempted: (batches: Record<string, string>) => void;
   /** Days the server took (or refused as malformed) are dropped. */
@@ -3087,6 +3098,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         (authoritativeState.current.appLock && authoritativeState.current.hideWidgetAmountsWhenLocked !== false) || replacesLedger) {
       void invalidateWidgetSnapshotSync();
     }
+    if (replacesLedger || (usageCountsAllowed(authoritativeState.current) && !usageCountsAllowed(next))) abortUsageUploads();
     authoritativeState.current = next;
     if (Array.isArray(next.transferInternalIds) && (
       next.transferNormalizationVersion === TRANSFER_NORMALIZATION_VERSION ||
@@ -3587,6 +3599,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const recordUsageCounts = useCallback((delta: UsageDelta) => {
     if (!authoritativeState.current.hydrated) return;
     dispatch({ type: 'recordUsageCounts', delta });
+  }, [dispatch]);
+
+  const updateUsageProgress = useCallback((batch: string, day?: string, version?: string) => {
+    dispatch({ type: 'usageProgress', batch, day, version });
   }, [dispatch]);
 
   const markUsageCountsAttempted = useCallback((batches: Record<string, string>) => {
@@ -4756,6 +4772,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setShareAlertFormats,
       setShareUsageCounts,
       recordUsageCounts,
+      updateUsageProgress,
       markUsageCountsAttempted,
       dropSentUsageCounts,
       setShareMessagePatterns,
@@ -4853,6 +4870,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setShareAlertFormats,
       setShareUsageCounts,
       recordUsageCounts,
+      updateUsageProgress,
       markUsageCountsAttempted,
       dropSentUsageCounts,
       setShareMessagePatterns,

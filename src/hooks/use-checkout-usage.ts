@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+
+import type { ProPlanOffer, WafraBillingValue } from '@/components/superwall-billing-context';
+import { isProActive, PRO_SKUS } from '@/lib/purchases';
+import { useStoreSelector } from '@/lib/store';
+import { usageCountsAllowed, usageDay, type CheckoutCounter } from '@/lib/usage-counts';
+
+type Surface = 'paywall_onboarding' | 'paywall_screen' | 'paywall_sheet';
+type Count = (...keys: CheckoutCounter[]) => void;
+
+/** Observe only calls that pass the UI's action latch. Never send an SDK
+ * object or change a return value, rejected promise or entitlement. */
+export function observeCheckout(source: WafraBillingValue, count: Count): WafraBillingValue {
+  return {
+    ...source,
+    async purchasePro(productId) {
+      const sku = productId.split(':')[0];
+      if (sku === PRO_SKUS.yearly) count('checkout_yearly');
+      if (sku === PRO_SKUS.weekly) count('checkout_weekly');
+      try {
+        const outcome = await source.purchasePro(productId);
+        count(`checkout_${outcome}`);
+        return outcome;
+      } catch (error) {
+        count('checkout_failed');
+        throw error;
+      }
+    },
+    async restorePro() {
+      count('restore_started');
+      try {
+        const active = await source.restorePro();
+        count(active === null ? 'restore_failed' : active ? 'restore_active' : 'restore_empty');
+        return active;
+      } catch (error) {
+        count('restore_failed');
+        throw error;
+      }
+    },
+  };
+}
+
+export function useCheckoutUsage(source: WafraBillingValue, surface: Surface, visible: boolean) {
+  const { record, allowed, afterTrial } = useStoreSelector(({ state, recordUsageCounts }) => ({
+    record: recordUsageCounts, allowed: usageCountsAllowed(state),
+    afterTrial: state.trialStartTs > 0 && !isProActive(state),
+  }));
+  // Changing consent must not cause another offer fetch. The reducer checks
+  // current consent too, including when a native sheet returns much later.
+  const current = useRef(false);
+  current.current = allowed;
+  const count = useCallback<Count>((...keys) => {
+    try {
+      if (current.current) record({ day: usageDay(Date.now()), events: [],
+        activity: Object.fromEntries(keys.map((key) => [key, 1])) });
+    } catch { /* Counting must not interrupt checkout or restore. */ }
+  }, [record]);
+  const viewed = useRef(false);
+  const unavailable = useRef(false);
+  useEffect(() => {
+    if (!visible) return;
+    if (!viewed.current) {
+      viewed.current = true;
+      if (afterTrial) count(surface, 'paywall_after_trial');
+      else count(surface);
+    }
+    if (!unavailable.current && (!source.available || source.configurationError || source.storeQueryUnavailable)) {
+      unavailable.current = true;
+      count('billing_unavailable');
+    }
+  }, [visible, surface, afterTrial, count, source.available, source.configurationError, source.storeQueryUnavailable]);
+  const prices = useCallback((offers: ProPlanOffer[]) => {
+    if (!visible) return;
+    const weekly = offers.some((o) => o.plan === 'weekly');
+    const yearly = offers.some((o) => o.plan === 'yearly');
+    count(weekly && yearly ? 'prices_both' : weekly ? 'prices_weekly_only' : yearly ? 'prices_yearly_only' : 'prices_missing');
+  }, [count, visible]);
+  // Keep the observer that started an action through its result. A success
+  // may itself hide the paywall before the purchase promise settles.
+  const billing = useMemo(() => allowed && visible ? observeCheckout(source, count) : source,
+    [source, allowed, visible, count]);
+  return { billing, prices };
+}

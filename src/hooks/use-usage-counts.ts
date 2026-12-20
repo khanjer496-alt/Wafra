@@ -1,6 +1,7 @@
 /**
- * Sends the anonymous usage counts (src/lib/usage-counts.ts): finished days
- * only, batched in one request, at most one attempt a day, started when the
+ * Ledger totals use the finished-day upload, at most one attempt a day.
+ * First open, onboarding and checkout can flush during the visit from the
+ * root, so people who never return are represented. Both run when the
  * app is foregrounded and fully in the background of the UI. Off with "Share
  * anonymous usage counts" off, in Private Mode, if USAGE_COUNTS_URL is
  * empty, or in a development or tester build (usage-counts.ts
@@ -16,11 +17,14 @@ import { Platform } from 'react-native';
 
 import { useAppActive } from '@/hooks/use-app-active';
 import { addGrowthEventSink } from '@/lib/growth-funnel';
+import { isProActive } from '@/lib/purchases';
 import { useStore, useStoreSelector } from '@/lib/store';
 import {
   buildUsageReport,
   dueUsageDays,
   funnelUsage,
+  hasProgress,
+  progressExpired,
   openedUsage,
   sendUsageReport,
   USAGE_COUNTS_URL,
@@ -35,7 +39,7 @@ const randomBatchId = (): string =>
   Array.from(Crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 export function useUsageCounts(): void {
-  const { state, markUsageCountsAttempted, dropSentUsageCounts } = useStore();
+  const { state, getStateSnapshot, markUsageCountsAttempted, dropSentUsageCounts } = useStore();
   const active = useAppActive();
   const inFlight = useRef(false);
   const allowed = usageCountsAllowed(state);
@@ -63,14 +67,14 @@ export function useUsageCounts(): void {
       try {
         const result = await sendUsageReport(USAGE_COUNTS_URL, report, {
           fetch: (url, init) => {
-            if (!current.current) return Promise.reject(new Error('Usage counts disabled'));
+            if (!current.current || !usageCountsAllowed(getStateSnapshot())) return Promise.reject(new Error('Usage counts disabled'));
             return expoFetch(url, init as never) as unknown as Promise<Response>;
           },
         });
         if (result !== 'failed') dropSentUsageCounts(report.days.map((entry) => entry.day));
       } catch { /* never surface */ } finally { inFlight.current = false; }
     })();
-  }, [active, allowed, counts, markUsageCountsAttempted, dropSentUsageCounts]);
+  }, [active, allowed, counts, getStateSnapshot, markUsageCountsAttempted, dropSentUsageCounts]);
 }
 
 /**
@@ -80,9 +84,11 @@ export function useUsageCounts(): void {
  * age. The store drops both while sharing is off or in Private Mode.
  */
 export function useUsageActivity(): void {
-  const { recordUsageCounts, allowed, firstOpenedAt, activity } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
+  useProgressUpload();
+  const { recordUsageCounts, allowed, firstOpenedAt, afterTrial, activity, openedDays } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
     recordUsageCounts: record, allowed: usageCountsAllowed(state), firstOpenedAt: state.trialStartTs,
-    activity: state.usageCounts?.activity,
+    activity: state.usageCounts?.activity, openedDays: state.usageCounts?.openedDays,
+    afterTrial: state.trialStartTs > 0 && !isProActive(state),
   }));
   const active = useAppActive();
 
@@ -98,7 +104,59 @@ export function useUsageActivity(): void {
   // is read when the app comes forward, so an app left overnight still counts.
   useEffect(() => {
     const now = Date.now();
-    if (!active || !allowed || activity?.[usageDay(now)]?.opened === 1) return;
-    recordUsageCounts(openedUsage(firstOpenedAt, now));
-  }, [active, activity, allowed, firstOpenedAt, recordUsageCounts]);
+    if (!active || !allowed || openedDays?.[usageDay(now)] || activity?.[usageDay(now)]?.opened === 1) return;
+    recordUsageCounts(openedUsage(firstOpenedAt, now, afterTrial));
+  }, [active, activity, allowed, firstOpenedAt, afterTrial, openedDays, recordUsageCounts]);
+}
+
+/** Coalesce adjacent actions. Persist the frozen batch before the first POST.
+ * A failure retries with backoff or on the next visit, using the same id.
+ * There are no buyer ids, receipt data or ledger rows in this upload. */
+function useProgressUpload() {
+  const active = useAppActive();
+  const { allowed, pending, ready, update, ensureDurable, getStateSnapshot } = useStoreSelector(({ state, updateUsageProgress, ensureDurable, getStateSnapshot }) => ({
+    allowed: usageCountsAllowed(state), pending: state.usageCounts?.pendingProgress,
+    ready: hasProgress(state.usageCounts, usageDay(Date.now())), update: updateUsageProgress, ensureDurable, getStateSnapshot,
+  }));
+  const enabled = active && allowed && !!USAGE_COUNTS_URL && (Platform.OS === 'android' || Platform.OS === 'ios');
+  useEffect(() => {
+    if (!enabled || pending || !ready) return;
+    const timer = setTimeout(() => {
+      try { update(randomBatchId(), usageDay(Date.now()), Constants.expoConfig?.version ?? ''); } catch { /* Try again on foreground. */ }
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [enabled, pending, ready, update]);
+
+  useEffect(() => {
+    const platform = Platform.OS;
+    if (!enabled || !pending || (platform !== 'android' && platform !== 'ios')) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 30_000;
+    const stillAllowed = () => {
+      const latest = getStateSnapshot();
+      return !stopped && usageCountsAllowed(latest) && latest.usageCounts?.pendingProgress?.batch === pending.batch;
+    };
+    const attempt = async () => {
+      if (stopped) return;
+      if (progressExpired(pending.day, Date.now())) { update(pending.batch); return; }
+      try {
+        await ensureDurable();
+        if (!stillAllowed()) return;
+        const result = await sendUsageReport(USAGE_COUNTS_URL, {
+          site: 'wafra', v: 1, platform, version: pending.version, days: [pending],
+        }, {
+          fetch: (url, init) => !stillAllowed() ? Promise.reject(new Error('Usage counts disabled'))
+            : expoFetch(url, init as never) as unknown as Promise<Response>,
+        });
+        if (result !== 'failed') { if (!stopped) update(pending.batch); return; }
+      } catch { /* No upload without durable state. */ }
+      if (!stopped) {
+        timer = setTimeout(() => void attempt(), delay);
+        delay = Math.min(delay * 4, 3_600_000);
+      }
+    };
+    void attempt();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [enabled, pending, ensureDurable, getStateSnapshot, update]);
 }

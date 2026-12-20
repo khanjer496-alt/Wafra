@@ -72,8 +72,8 @@ const S = {
     ar: 'مشاركة أعداد استخدام مجهولة الهوية',
   },
   usageCountsSettingBody: {
-    en: 'Once a day Wafra sends only numbers: how many bank alerts were added on their own, sent to Review, ignored, or later fixed by you, by country and capture type; and whether the app was opened that day (with a range of how long ago it was first opened, such as 2 to 7 days), which setup steps were reached, and how many entries and statement files were added and budgets created or changed. Never amounts, merchants, banks, messages or anything that identifies you or this phone. Off in Private Mode.',
-    ar: 'يرسل وفرة مرة في اليوم أرقاماً فقط: كم رسالة بنكية أُضيفت تلقائياً أو أُرسلت للمراجعة أو تم تجاهلها أو صحّحتها لاحقاً، حسب الدولة وطريقة الالتقاط؛ وهل فُتح التطبيق في ذلك اليوم (مع مدة تقريبية منذ أول فتح له، مثل ٢ إلى ٧ أيام)، وأي خطوات الإعداد اكتملت، وكم عملية وكشف حساب أُضيفت وكم ميزانية أُنشئت أو عُدّلت. لا مبالغ ولا تجار ولا بنوك ولا رسائل ولا أي شيء يحدد هويتك أو هذا الهاتف. يتوقف في الوضع الخاص.',
+    en: 'Wafra shares numbers during use about daily opens, time since first use, setup, free access, Pro screens, available plans, checkout and restore results. Daily totals also cover how bank alerts were handled by country and capture type, entries, statement imports and budget changes. No amounts, receipts, merchants, banks, messages or identifiers for you or this phone. Off in Private Mode.',
+    ar: 'يشارك وفرة أثناء الاستخدام أعداد مرات الفتح اليومية والمدة منذ أول استخدام وخطوات الإعداد والوصول المجاني وظهور شاشات برو والخطط المتاحة ونتائج الدفع واستعادة المشتريات. وتشمل الأعداد اليومية كيفية التعامل مع التنبيهات البنكية حسب الدولة وطريقة الالتقاط والعمليات واستيراد الكشوف وتغييرات الميزانية. لا نرسل مبالغ أو إيصالات أو أسماء تجار أو بنوك أو رسائل أو معرّفات لك أو لهاتفك. يتوقف ذلك في الوضع الخاص.',
   },
   usageCountsSaveFailed: {
     en: 'The usage counts choice could not be saved. Try again.',

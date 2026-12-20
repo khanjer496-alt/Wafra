@@ -39,6 +39,7 @@ import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { compactPattern, patternSize, type PatternTile } from '@/lib/pattern';
 import { configuredPublicUrl } from '@/lib/public-links';
 import { PLAN_ORDER, planChargeTimingKey, planPeriod } from '@/lib/pro-plans';
+import { useCheckoutUsage } from '@/hooks/use-checkout-usage';
 import { billingStore, proUsableOnThisDevice, type ProPlan } from '@/lib/purchases';
 
 /** How strongly the pattern shows behind the paywall's words, per scheme. */
@@ -59,7 +60,7 @@ type Notice = { title: string; body: string; tone?: 'neutral' } | null;
  * approval is not a purchase.
  */
 function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
-  const billing = useWafraBilling();
+  const { billing, prices } = useCheckoutUsage(useWafraBilling(), 'paywall_onboarding', enabled && proUsableOnThisDevice());
   const store = billingStore();
   const billingRef = useRef(billing);
   billingRef.current = billing;
@@ -82,11 +83,12 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     setOffers([]);
     const loaded = await billingRef.current.fetchProOffers().catch(() => [] as ProPlanOffer[]);
     if (id !== request.current) return;
+    prices(loaded);
     setOffers(loaded);
     setState(loaded.length > 0 ? 'ready' : 'unavailable');
     setPlan((current) => loaded.some((offer) => offer.plan === current) ? current
       : PLAN_ORDER.find((candidate) => loaded.some((offer) => offer.plan === candidate)) ?? current);
-  }, [checkoutReady, enabled]);
+  }, [checkoutReady, enabled, prices]);
 
   useEffect(() => {
     void load();

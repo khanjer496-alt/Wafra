@@ -593,6 +593,7 @@ function SuperwallRuntime({ onValue }: {
   const value = useMemo<WafraBillingValue>(() => ({
     available: true,
     configured: isConfigured && storeQueryAvailable,
+    storeQueryUnavailable: !storeQueryAvailable,
     configurationError: configurationError,
     subscriptionStatus: Platform.OS === 'android' ? androidSubscriptionStatus : statusLabel(subscriptionStatus),
     paywallStatus: proPlacement.state.status,

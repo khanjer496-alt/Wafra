@@ -63,7 +63,7 @@ test('Settings routes gated rows to the sheet; only the Pro card still opens /pr
 
 test('the sheet has no purchase path of its own', () => {
   const sheet = read('src/components/pro/pro-sheet.tsx');
-  assert.match(sheet, /useProCheckout\(\)/);
+  assert.match(sheet, /useProCheckout\('paywall_sheet', visible\)/);
   assert.match(sheet, /\(\) => void buySelectedPlan\(\)/);
   assert.doesNotMatch(sheet, /purchasePro|useWafraBilling|fetchProOffers|priceString\s*[:=]\s*['"`]|PRO_PRICES|PRO_REFERENCE_PRICE_STRINGS/);
 });

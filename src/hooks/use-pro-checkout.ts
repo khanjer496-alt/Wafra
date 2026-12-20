@@ -21,6 +21,7 @@ import {
   type ProPlanOffer,
   type ProPurchaseOutcome,
 } from '@/components/superwall-billing-context';
+import { useCheckoutUsage } from '@/hooks/use-checkout-usage';
 import { subscriptionManagementUrl } from '@/lib/billing';
 import { t } from '@/lib/i18n';
 import { billingStore, hasNonTrialAccess, proUsableOnThisDevice, trialDaysLeft, yearlySavingPercent, type ProPlan } from '@/lib/purchases';
@@ -32,9 +33,9 @@ import { useStore } from '@/lib/store';
 export type BillingAction = 'purchase' | 'restore' | 'manage' | null;
 export type OfferState = 'loading' | 'ready' | 'unavailable';
 
-export function useProCheckout() {
+export function useProCheckout(surface: 'paywall_screen' | 'paywall_sheet' = 'paywall_screen', visible = true) {
   const { state } = useStore();
-  const billing = useWafraBilling();
+  const source = useWafraBilling();
   const [billingAction, setBillingAction] = useState<BillingAction>(null);
   const [offers, setOffers] = useState<ProPlanOffer[]>([]);
   const [offerState, setOfferState] = useState<OfferState>('loading');
@@ -56,6 +57,7 @@ export function useProCheckout() {
   // An iPhone that cannot run automatic capture has nothing Pro could switch
   // on. No plan is fetched or shown there and the surfaces say why instead.
   const sellable = proUsableOnThisDevice();
+  const { billing, prices } = useCheckoutUsage(source, surface, visible && sellable && !entitled);
   const checkoutReady = sellable && billing.available && billing.configured;
   // A launch that has not configured the storefront yet (it waits for Home to
   // settle) configures it now: this screen needs prices.
@@ -68,7 +70,7 @@ export function useProCheckout() {
   billingRef.current = billing;
 
   const loadOffers = useCallback(async (): Promise<ProPlanOffer[] | null> => {
-    if (entitled || !checkoutReady) {
+    if (!visible || entitled || !checkoutReady) {
       setOfferState('unavailable');
       return [];
     }
@@ -80,12 +82,13 @@ export function useProCheckout() {
     setOffers([]);
     const loaded = await billingRef.current.fetchProOffers();
     if (request !== offerRequest.current) return null;
+    prices(loaded);
     setOffers(loaded);
     setOfferState(loaded.length > 0 ? 'ready' : 'unavailable');
     setSelectedPlan((current) =>
       loaded.some((offer) => offer.plan === current) ? current : loaded[0]?.plan ?? current);
     return loaded;
-  }, [checkoutReady, entitled]);
+  }, [checkoutReady, entitled, prices, visible]);
 
   useEffect(() => {
     void loadOffers();

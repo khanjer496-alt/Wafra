@@ -9,7 +9,7 @@
  *     account, card, row or device identifiers: only the closed vocabulary.
  *  3. Nothing is recorded with the switch off or in Private Mode; the report
  *     goes to Pulse's app-counts endpoint, and an empty URL sends nothing.
- *  4. Days: only finished days are sent, at most one attempt a day, a random
+ *  4. Ledger counts: only finished days are sent, at most one attempt a day, a random
  *     id per day that a retry reuses, and nothing older than a week.
  *  5. Activity: the day's opens, onboarding steps, entries, statements and
  *     budgets, from a closed list of whole numbers with no market or path.
@@ -278,8 +278,9 @@ const reviewItem = (id, channel = 'inbox') => ({
     /usageCountsSettingBody: \{\s*en: '[^']+',\s*ar: '[^']+'/.test(i18n) &&
     settings.includes("t('usageCountsSettingTitle')") && settings.includes('state.shareUsageCounts !== false'));
   ok('counts and their row ids never travel in a backup', /usageCounts: _usageCounts/.test(storeSrc) &&
-    /usageCounts: emptyUsageCountsStore\(\) \}/.test(storeSrc));
-  ok('turning the switch off drops unsent counts', /case 'setShareUsageCounts':[\s\S]{0,200}usageCounts: emptyUsageCountsStore\(\)/.test(storeSrc));
+    /\.\.\.incoming,[\s\S]{0,200}usageCounts: emptyUsageCountsStore\(\), formatLibrary:/.test(storeSrc) &&
+    /usageCounts: current\.usageCounts,/.test(storeSrc));
+  ok('turning the switch off drops unsent counts', /case 'setShareUsageCounts':[\s\S]{0,430}usageCounts: clearedUsageCounts\(state\.usageCounts\)/.test(storeSrc));
   ok('the person\'s undo, delete, correction and "Looks right" are counted in the reducer',
     (storeSrc.match(/personUsage\(state\.usageCounts/g) ?? []).length === 5);
   ok('every capture path counts through the same ledger wrapper',
@@ -447,7 +448,7 @@ const reviewItem = (id, channel = 'inbox') => ({
     ok('opens and funnel steps are recorded from the app root, so onboarding is covered',
       /useEffect\(\(\) => addGrowthEventSink\(\(step\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\)\);\s*if \(delta\) recordUsageCounts\(delta\);\s*\}\), \[recordUsageCounts\]\);/.test(hook) &&
       !hook.includes('setGrowthEventSink') &&
-      /const now = Date\.now\(\);\s*if \(!active \|\| !allowed \|\| activity\?\.\[usageDay\(now\)\]\?\.opened === 1\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, now\)\);/.test(hook) &&
+      /const now = Date\.now\(\);\s*if \(!active \|\| !allowed \|\| openedDays\?\.\[usageDay\(now\)\] \|\| activity\?\.\[usageDay\(now\)\]\?\.opened === 1\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, now, afterTrial\)\);/.test(hook) &&
       /activity: state\.usageCounts\?\.activity,/.test(hook) &&
       /<UsageActivityOwner \/>\s*<LockGate>/.test(read('src/components/app-root-layout.tsx')));
     ok('development and tester builds never send', hook.includes('!USAGE_COUNTS_URL || !usageCountsBuild()') &&

@@ -18,6 +18,7 @@ Data that stays on the iPhone is not "collected". Every claim cites the code at 
 - **Automatic collection for every user:**
   - Superwall: identifiers, purchases and device context.
   - Expo Updates: an install ID, and the previous fatal-error message after a crash.
+- Before shipping the Pulse checkout update, review both stores’ analytics disclosures against the current privacy policy. Anonymous product interaction counts now include free access, paywall surfaces, plan availability, checkout attempts and outcomes, and restore results during use. Review purchase history for analytics as well as existing Superwall billing disclosures. Pulse receives no receipt, price, store order or identity from the app. Confirm the public policy is updated before release.
 - Online logos and anonymous usage counts are enabled by default in the updated build. The saved local-only preference disables both. The usage counts also have their own switch.
 - **Collected only when the user chooses a feature:** statement upload, feedback, trusted devices and opt-in sharing of bank-message formats.
 

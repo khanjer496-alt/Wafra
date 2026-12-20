@@ -386,7 +386,7 @@ refreshes.
 
 - **Anonymous usage counts.** In builds that include Share anonymous usage
   counts, the standard release (including TestFlight release candidates)
-  sends a few numbers once a day unless you turn this off. Development
+  sends anonymous counts unless you turn this off. Development
   builds and builds that include the founder unlock do not
   send counts. The numbers cover the bank alerts on your phone on
   the previous days: how many were added automatically (and how many of those
@@ -394,22 +394,26 @@ refreshes.
   transaction, or later undone, deleted or corrected by you. The numbers are
   grouped only by platform, app version, the country the parser assigned and
   the capture type (Android SMS, Android notification, iPhone live capture,
-  iPhone History). The same report says, for the phone as a whole, whether the
+  iPhone History). During a visit, reports can say whether the
   app was opened that day and roughly how long ago it was first opened (a
-  range such as "2 to 7 days"), which setup steps were reached, how many
+  range such as "2 to 7 days"), which setup steps were reached, whether
+  free access had ended, where a Pro screen opened, which plans loaded,
+  and counts of weekly and yearly checkout attempts, their outcomes and
+  purchase restores. Separate daily totals cover how many
   entries and statement files (with their file type and a row-count range such
   as "11 to 100") were added, and how many budgets were created or had their
-  limit changed. These are daily totals only. They never include amounts,
+  limit changed. The counts never include receipts, order IDs, amounts,
   merchants, banks or senders, message text, or any account, card, device or
-  user identifier. Each day's report carries a random code made for that day
-  only, so a repeated upload is not counted twice; it is not tied to your
+  user identifier. Each upload carries a fresh random code reused only for
+  retries so a repeated upload is counted once. It is not tied to your
   phone, and the server keeps it for two weeks only. The counts go to Pulse,
   the publisher's own cookie-free analytics service on Cloudflare
-  (pulse.nasidaapps.com), which keeps only totals and shows a group only when
-  at least three reports make it up. Cloudflare handles the connection,
+  (pulse.nasidaapps.com), which keeps aggregate totals. Versions and
+  capture markets with fewer than three reports are grouped as “other”. Cloudflare handles the connection,
   including your network address; Pulse does not store it. Turn this off in
   Settings → "Share anonymous usage counts", which also deletes counts not yet
-  sent; Private Mode stops it too. Counts that could not be sent within a week
+  sent. A local day marker prevents a second open being counted if you
+  turn sharing back on. Private Mode stops reporting too. Counts that could not be sent within a week
   are deleted from the phone, and they are never part of a backup.
 
 - **Android message patterns.** The standard release does not connect to the experimental Android pattern library. In test builds with this library enabled, sharing starts on and you can turn it off at

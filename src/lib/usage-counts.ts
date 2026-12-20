@@ -17,7 +17,7 @@
  *
  * PRIVACY. A report carries only those six integers per bucket, the bucket's
  * closed-vocabulary path, a two-letter market, the platform, the app version
- * and a random batch id drawn fresh for every day (never stored on the server
+ * and a random batch id drawn fresh for every upload (never stored on the server
  * past de-duplication, never reused across days). Never amounts, merchants,
  * senders, message text, account, card, row or device identifiers.
  * `validateUsageReport` is the last gate: it rebuilds the payload from the
@@ -75,10 +75,20 @@ export const USAGE_FUNNEL_STEPS = [
 ] as const;
 export type UsageFunnelStep = (typeof USAGE_FUNNEL_STEPS)[number];
 
+/** Closed Wafra UI outcomes. A device unlock is never proof of payment. */
+export const CHECKOUT_COUNTERS = [
+  'checkout_coverage', 'open_after_trial', 'paywall_onboarding', 'paywall_screen', 'paywall_sheet',
+  'paywall_after_trial', 'prices_both', 'prices_weekly_only', 'prices_yearly_only', 'prices_missing',
+  'billing_unavailable', 'checkout_weekly', 'checkout_yearly', 'checkout_purchased', 'checkout_pending',
+  'checkout_unconfirmed', 'checkout_cancelled', 'checkout_failed', 'checkout_unavailable',
+  'restore_started', 'restore_active', 'restore_empty', 'restore_failed',
+] as const;
+export type CheckoutCounter = (typeof CHECKOUT_COUNTERS)[number];
+const PROGRESS_KEYS = ['opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS] as const;
+
 /** Whole-number activity counters of one day. `opened` is 0 or 1. */
 export const USAGE_ACTIVITY_COUNTERS = [
-  'opened',
-  ...USAGE_FUNNEL_STEPS,
+  ...PROGRESS_KEYS,
   'tx_manual', 'tx_sms', 'tx_bank_notification', 'tx_shortcut', 'tx_apple_pay', 'tx_other',
   'statements_imported', 'statement_rows_1_10', 'statement_rows_11_100', 'statement_rows_101_1000',
   'statement_rows_1000_plus', 'statement_csv', 'statement_pdf', 'statement_xlsx', 'statement_ofx', 'statement_other',
@@ -120,12 +130,15 @@ export interface UsageCountsStore {
   v: 1;
   /** Local day -> `${path}|${market}` -> counts. Unsent days only. */
   days: Record<string, Record<string, UsageCounts>>;
-  /** Local day -> activity counters. Unsent days only. */
+  /** Local day -> activity counters still to be batched. */
   activity: Record<string, UsageActivity>;
   /** `onboarding_started` was counted on this phone: it counts installs, not launches. */
   onboardingStarted?: true;
   /** Device only, never sent: local row id -> where it came from. */
   rows: Record<string, UsageRowMemo>;
+  /** One frozen batch and local open guards. No durable install identifier. */
+  pendingProgress?: UsageReportDay & { version: string };
+  openedDays?: Record<string, true>;
   /** Random report id per day, drawn on the first send attempt and reused on retry. */
   batches: Record<string, string>;
   /** Last send attempt (epoch ms): at most one a day. */
@@ -155,6 +168,11 @@ const ROW_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const emptyUsageCountsStore = (): UsageCountsStore =>
   ({ v: 1, days: {}, activity: {}, rows: {}, batches: {}, lastAttemptAt: null });
+
+export function clearedUsageCounts(store?: UsageCountsStore): UsageCountsStore {
+  const day = Object.keys(store?.openedDays ?? {}).sort().at(-1);
+  return { ...emptyUsageCountsStore(), ...(day ? { openedDays: { [day]: true as const } } : {}) };
+}
 
 const isPath = (value: unknown): value is UsagePath => (USAGE_PATHS as readonly unknown[]).includes(value);
 const isMetric = (value: unknown): value is UsageMetric => (USAGE_METRICS as readonly unknown[]).includes(value);
@@ -282,6 +300,8 @@ function addActivity(
   base: UsageCountsStore, day: string, added: UsageActivity | undefined,
 ): Pick<UsageCountsStore, 'activity' | 'onboardingStarted'> | null {
   if (!added) return null;
+  // The coverage flag and the trial observation belong to this one open.
+  if (added.opened && (base.openedDays?.[day] || base.activity?.[day]?.opened)) return null;
   const current: UsageActivity = { ...(base.activity?.[day] ?? {}) };
   let changed = false;
   let onboardingStarted = base.onboardingStarted;
@@ -289,7 +309,7 @@ function addActivity(
     const n = count(added[key]);
     if (!n) continue;
     if (key === 'opened') {
-      if (current.opened === 1 || !isInstallAge(added.installAge)) continue;
+      if (current.opened === 1 || base.openedDays?.[day] || !isInstallAge(added.installAge)) continue;
       current.opened = 1;
       current.installAge = added.installAge;
     } else {
@@ -525,8 +545,10 @@ export function usageInstallAge(firstOpenedAt: number | undefined, now: number):
 }
 
 /** The app was opened today (counted once per local day). */
-export const openedUsage = (firstOpenedAt: number | undefined, now: number): UsageDelta =>
-  activityDelta({ opened: 1, installAge: usageInstallAge(firstOpenedAt, now) }, now);
+export const openedUsage = (firstOpenedAt: number | undefined, now: number, afterTrial?: boolean): UsageDelta =>
+  activityDelta({ opened: 1, installAge: usageInstallAge(firstOpenedAt, now),
+    ...(afterTrial === undefined ? {} : { checkout_coverage: 1 }),
+    ...(afterTrial ? { open_after_trial: 1 } : {}) }, now);
 
 /** One onboarding funnel step; null for any other name. */
 export const funnelUsage = (step: string, now: number): UsageDelta | null =>
@@ -643,6 +665,12 @@ function cleanActivity(value: unknown, strict: boolean): UsageActivity | null {
     if (strict) return null;
     delete clean.opened;
   }
+  if ((clean.open_after_trial ?? 0) > (clean.checkout_coverage ?? 0) ||
+      (clean.checkout_coverage ?? 0) > (clean.opened ?? 0)) {
+    if (strict) return null;
+    delete clean.checkout_coverage;
+    delete clean.open_after_trial;
+  }
   return clean;
 }
 
@@ -684,11 +712,23 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
     for (const [day, id] of Object.entries(record(raw.batches) ?? {})) {
       if (validDay(day) && typeof id === 'string' && BATCH_RE.test(id)) batches[day] = id;
     }
+    const openedDays: Record<string, true> = {};
+    for (const [day, flag] of Object.entries(record(raw.openedDays) ?? {})) {
+      if (validDay(day) && flag === true) openedDays[day] = true;
+    }
+    const pending = record(raw.pendingProgress);
+    const progress = pending && cleanActivity(pending.activity, true);
+    const pendingProgress = pending && validDay(pending.day) && typeof pending.batch === 'string' &&
+      BATCH_RE.test(pending.batch) && typeof pending.version === 'string' && VERSION_RE.test(pending.version) && progress && Object.keys(progress).length
+      ? { day: pending.day, batch: pending.batch, version: pending.version, rows: [], activity: progress,
+        ...(pending.continuation === true && !progress.opened ? { continuation: true as const } : {}) } : undefined;
     const at = raw.lastAttemptAt;
     return {
       v: 1,
       days: pruneDays(days),
       activity: pruneDays(activity),
+      ...(Object.keys(openedDays).length ? { openedDays: pruneDays(openedDays) } : {}),
+      ...(pendingProgress ? { pendingProgress } : {}),
       ...(raw.onboardingStarted === true ? { onboardingStarted: true as const } : {}),
       rows,
       batches: pruneDays(batches),
@@ -700,6 +740,43 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
 }
 
 /* ── reporting ───────────────────────────────────────────────────────── */
+
+/** Send only onboarding and checkout counters during a visit. Bank and ledger
+ * totals remain in the original finished-day report. Freeze before sending,
+ * so a retry has the same random id and cannot swallow concurrent actions. */
+export function hasProgress(store: UsageCountsStore | undefined, day: string): boolean {
+  const activity = store?.activity?.[day];
+  return !!activity && !!(activity.opened || store?.openedDays?.[day]) &&
+    PROGRESS_KEYS.some((key) => !!activity[key]);
+}
+
+export function stageProgress(store: UsageCountsStore, day: string, batch: string, version: string): UsageCountsStore {
+  if (!VERSION_RE.test(version)) return store;
+  if (!validDay(day) || !BATCH_RE.test(batch) || store.pendingProgress || !hasProgress(store, day)) return store;
+  const activity = { ...store.activity };
+  const rest = { ...activity[day] };
+  const next: UsageActivity = {};
+  for (const key of PROGRESS_KEYS) {
+    if (rest[key]) next[key] = rest[key];
+    delete rest[key];
+  }
+  if (next.opened) next.installAge = rest.installAge;
+  delete rest.installAge;
+  if (Object.keys(rest).length) activity[day] = rest;
+  else delete activity[day];
+  const openedDays = pruneDays<true>({ ...store.openedDays, [day]: true });
+  return { ...store, activity, openedDays, pendingProgress: { day, batch, version, rows: [], activity: next,
+    ...(next.opened ? {} : { continuation: true as const }) } };
+}
+
+export function finishProgress(store: UsageCountsStore, batch: string): UsageCountsStore {
+  if (store.pendingProgress?.batch !== batch) return store;
+  const { pendingProgress: _sent, ...rest } = store;
+  return rest;
+}
+
+export const progressExpired = (day: string, now: number): boolean =>
+  day < usageDay(now - MAX_DAYS_KEPT * 86_400_000) || day > usageDay(now + 86_400_000);
 
 /** Finished days (before today, at most a week old) that hold counts. */
 export const dueUsageDays = (store: UsageCountsStore | undefined, now: number): string[] => {
@@ -735,7 +812,7 @@ export const dropUsageDays = (store: UsageCountsStore | undefined, days: readonl
 };
 
 export interface UsageReportRow extends Record<UsageMetric, number> { market: string; path: UsagePath }
-export interface UsageReportDay { day: string; batch: string; rows: UsageReportRow[]; activity?: UsageActivity }
+export interface UsageReportDay { continuation?: true; day: string; batch: string; rows: UsageReportRow[]; activity?: UsageActivity }
 export interface UsageReport {
   v: 1;
   site: 'wafra';
@@ -781,7 +858,9 @@ export function validateUsageReport(value: unknown): UsageReport | null {
       if (USAGE_METRICS.every((metric) => clean[metric] === 0)) return null;
       rows.push(clean);
     }
-    days.push({ day: day.day, batch: day.batch, rows, ...(active ? { activity } : {}) });
+    if (day.continuation !== undefined && (day.continuation !== true || activity.opened)) return null;
+    days.push({ day: day.day, batch: day.batch, rows, ...(active ? { activity } : {}),
+      ...(day.continuation ? { continuation: true as const } : {}) });
   }
   return { v: 1, site: 'wafra', platform, version: raw.version, days };
 }
@@ -806,7 +885,8 @@ export function buildUsageReport(
       for (const metric of USAGE_METRICS) row[metric] = counts[metric] ?? 0;
       return USAGE_METRICS.some((metric) => row[metric] > 0) ? [row] : [];
     });
-    return rows.length || active ? [{ day, batch, rows, ...(active ? { activity } : {}) }] : [];
+    return rows.length || active ? [{ day, batch, rows, ...(active ? { activity } : {}),
+      ...(store?.openedDays?.[day] && !activity?.opened ? { continuation: true as const } : {}) }] : [];
   });
   if (entries.length === 0) return null;
   return validateUsageReport({ v: 1, site: 'wafra', platform, version, days: entries });
@@ -824,6 +904,13 @@ const defaultTransport: UsageTransport = async (url, init) =>
   (await require('expo/fetch').fetch(url, init)) as Response;
 
 const USAGE_TIMEOUT_MS = 15_000;
+const outstanding = new Set<AbortController>();
+
+/** Called synchronously when consent changes, before React effects run. */
+export function abortUsageUploads(): void {
+  for (const request of outstanding) request.abort();
+  outstanding.clear();
+}
 
 /**
  * POST one report. Never throws. `sent`: the server took it. `rejected`: it
@@ -839,6 +926,7 @@ export async function sendUsageReport(
     const checked = validateUsageReport(report);
     if (!url || !checked) return 'failed';
     const controller = new AbortController();
+    outstanding.add(controller);
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? USAGE_TIMEOUT_MS);
     try {
       const res = await (options.fetch ?? defaultTransport)(url, {
@@ -852,6 +940,7 @@ export async function sendUsageReport(
       if (res.ok) return 'sent';
       return res.status === 400 || res.status === 413 || res.status === 422 ? 'rejected' : 'failed';
     } finally {
+      outstanding.delete(controller);
       clearTimeout(timer);
     }
   } catch {

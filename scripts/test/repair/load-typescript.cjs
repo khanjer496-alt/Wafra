@@ -471,6 +471,9 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // hydrated evidence a session is inert, so journeys need no device key.
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
+      if (name === '@/hooks/use-checkout-usage') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/hooks/use-checkout-usage.ts'), dependencies, globals);
+      }
       if (name === '@/lib/usage-counts') {
         // Anonymous usage counts: the real compiled module. Its ledger wrapper
         // forwards every call; journeys see their own adapter's behaviour.
