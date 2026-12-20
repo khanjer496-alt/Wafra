@@ -340,7 +340,9 @@ individual behavior or a conversion cohort by dividing these independent event t
 On Android a fast empty catalog or a failed lookup gets one fresh read after 650 ms.
 Price lookups time out after eight seconds. A mismatched plan, trial or missing
 localized price never authorizes checkout. Restore still checks the separate
-Play ownership query if the SDK is unavailable. A transient query failure can
+Play ownership query if the SDK is unavailable. If a restore takes over eight
+seconds, the ownership check proceeds while checkout and additional SDK
+restores wait for the original SDK call to settle. A transient query failure can
 retry the read once. A confirmed empty answer stays empty, and an unresolved
 answer preserves the previous entitlement. Never retry the purchase itself.
 Optional anonymous diagnostic counters distinguish recovered reads, empty

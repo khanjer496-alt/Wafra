@@ -870,6 +870,29 @@ test('a Play response arriving after billing becomes unconfigured cannot change 
   assert.equal(h.state.pro, false);
 });
 
+test('a timed-out SDK restore keeps checkout locked while Play can still check ownership', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = deferredProductReply();
+  let restores = 0;
+  const h = harness({ products: async () => [planProduct('yearly')],
+    restore: () => { restores++; return pending.promise; } });
+  await h.renderRuntime();
+  await h.billing().fetchProOffers();
+  const result = h.billing().restorePro();
+  await tick();
+  t.mock.timers.tick(8001);
+  assert.equal(await result, false, 'the independent Play query found no subscription');
+  assert.equal(await h.billing().purchasePro(productId('yearly')), 'unavailable');
+  assert.equal(await h.billing().restorePro(), false, 'another tap can recheck Play');
+  assert.equal(restores, 1, 'do not start a second SDK restore');
+  assert.deepEqual(h.calls.purchases, []);
+  pending.resolve({ result: 'restored' });
+  await tick();
+  assert.equal(h.state.pro, false, 'a late SDK answer cannot grant access');
+  assert.equal(await h.billing().purchasePro(productId('yearly')), 'cancelled');
+  assert.deepEqual(h.calls.purchases, [productId('yearly')]);
+});
+
 test('overlapping Android money actions cannot open a second checkout or restore mid-purchase', async () => {
   const purchase = deferredProductReply();
   const h = harness({ products: async () => [planProduct('yearly')], purchase: () => purchase.promise });

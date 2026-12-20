@@ -214,6 +214,7 @@ function SuperwallRuntime({ onValue }: {
   const offersGeneration = useRef(0);
   const androidQueryGeneration = useRef(0);
   const androidMoneyAction = useRef<AndroidMoneyAction | null>(null);
+  const androidSdkRestoring = useRef(false);
   const androidSessionGeneration = useRef(0);
   const acknowledgementSession = useRef({ generation: 0, key: {} });
   const androidRefreshDeferred = useRef(false);
@@ -532,10 +533,17 @@ function SuperwallRuntime({ onValue }: {
       androidMoneyAction.current = action;
       androidQueryGeneration.current += 1;
       try {
-        try {
-          await boundedPlayRead(() => restorePurchases());
-        } catch {
-          // The independent Play query can still recover an owned plan.
+        // Timing out the wait doesn't cancel the SDK. Until it settles,
+        // subsequent restores can only recheck Play, and checkout must wait.
+        if (!androidSdkRestoring.current) {
+          await boundedPlayRead(async () => {
+            androidSdkRestoring.current = true;
+            try {
+              await restorePurchases();
+            } finally {
+              androidSdkRestoring.current = false;
+            }
+          }).catch(() => { /* Play can still recover an owned plan. */ });
         }
         const snapshot = await refreshAndroid(action, { report });
         return snapshot.status === 'unknown' ? null : snapshot.status === 'active';
@@ -616,7 +624,7 @@ function SuperwallRuntime({ onValue }: {
     // screen is no longer showing.
     if (!purchasableProductIds.current.has(productId)) return 'unavailable';
     const android = Platform.OS === 'android';
-    if (android && androidMoneyAction.current) return 'unavailable';
+    if (android && (androidMoneyAction.current || androidSdkRestoring.current)) return 'unavailable';
     const action = android ? { session: androidSessionGeneration.current } : null;
     if (action) {
       androidMoneyAction.current = action;
