@@ -79,14 +79,18 @@ Google Play. The earlier suggestion of AED 189.99 yearly and SAR 19.99 /
 199.99 differs from what Play is set to; this table replaces it. Changing a store
 price is a separate, approved store action, not a docs edit.
 
-The paywall lists yearly first and preselects it, with "Most popular", the
-saving against 52 weekly payments and the per-week cost of the yearly plan.
-The saving is computed on the device from the two raw prices the storefront
-returned (`yearlySavingPercent`), rounded down, and left out whenever the two
-prices cannot be compared; the per-week figure is the Superwall SDK's own
-`weeklyPrice` string. The billed amount stays the largest price on each plan,
-as App Review Guideline 3.1.2 requires. Wafra does not use a free-trial
-toggle: App Review rejects toggle paywalls.
+The native paywalls show the yearly plan first and preselect it when available.
+Each plan shows the storefront’s formatted price and period. Onboarding repeats the
+selected price and period on Subscribe. The separate free action continues the
+local period that began on first launch. A purchase starts billing when confirmed.
+Keep full prices, renewal terms, legal links and restore accessible in both languages.
+
+The Superwall dashboard’s `pro_upgrade` campaign measures only presentations of
+that remote paywall. Wafra's native screens use Superwall products and checkout
+directly. Use Pulse to measure the native screens. Before testing a remote design,
+verify the product IDs, free path, localized prices, entitlement checks and Pulse
+coverage on both platforms. Compare one presentation per visit and avoid presenting
+a second offer after the user dismisses the first.
 
 `wafra_pro_monthly` is retired: it is no longer offered, but it stays in
 `RETIRED_PRO_SKUS` so anyone holding it keeps Pro, the exact store deadline
@@ -336,8 +340,9 @@ individual behavior or a conversion cohort by dividing these independent event t
 For a Play check use the Wafra license tester on a clean emulator with Google Play.
 Open the official app.wafra.android listing and confirm localized plan prices. Cancel
 once and verify that access stays unchanged. Only proceed with an explicit Google
-test card. Verify the resulting Pro flag separately from free access. Restart the app,
-use Restore on the same account, check that Pro remains active and no new order occurs,
+test card. Verify the resulting Pro flag separately from free access. On a fresh test install
+using the same Play account, verify automatic recovery or use Restore if offered.
+Confirm Pro is active without a new order,
 and confirm a sandbox delivery at the Pulse endpoint. An earlier live build can verify
 billing but cannot demonstrate the new counters. Use synthetic fixtures for analytics
 and exclude test activity when evaluating real sales.

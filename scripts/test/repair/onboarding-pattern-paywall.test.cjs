@@ -283,6 +283,8 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
       const style = flat(radio.props.style({ pressed: false }));
       assert.equal(style.width, '100%');
       assert.ok(style.minHeight >= 44);
+      assert.equal(style.flexDirection, largeText ? 'column' : 'row', 'prices stack for accessibility text');
+      if (!largeText) assert.ok(style.minHeight <= 64, 'compact plan row leaves room for checkout');
       assert.ok(!walk(radio).some((node) => node.props?.numberOfLines || node.props?.adjustsFontSizeToFit), 'prices can grow and wrap');
     }
     const weekly = byID(radios, 'onboarding-plan-weekly');
@@ -296,6 +298,48 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
     assert.ok(text(tree).includes(s.deps['@/lib/i18n'].t(platform === 'android' ? 'subscriptionRenewalTermsAndroid' : 'subscriptionRenewalTermsIos')));
   });
 }
+
+for (const language of ['en', 'ar']) for (const plan of ['weekly', 'yearly']) {
+  test(`subscription action quotes only the selected period and storefront price: ${language}/${plan}`, () => {
+    const s = setup({ language, states: { 0: PRO_OFFERS, 1: 'ready', 2: plan } });
+    // Use the reference harness clock both inside the screen and in the expected copy.
+    const now = Date.parse('2026-09-06T12:00:00Z');
+    const start = now - 2 * 86400000;
+    const { nodes } = renderPaywall(s, answers.skipped, { trialDays: 1, trialStartTs: start });
+    const { freeCaptureCopy } = require('../build/free-capture-copy.js');
+    const deadline = s.words.freeUntil(freeCaptureCopy(start, language, now).endLabel);
+    const timeline = byID(nodes, 'onboarding-trial-timeline');
+    assert.ok(text(timeline).includes(deadline));
+    assert.ok(timeline.props.accessibilityLabel.includes(deadline));
+    const button = byID(nodes, 'onboarding-paywall-pro');
+    const period = s.deps['@/lib/i18n'].t(plan === 'weekly' ? 'perWeek' : 'perYear');
+    const price = PRO_OFFERS.find(offer => offer.plan === plan).priceString;
+    assert.equal(button.props.accessibilityLabel, s.words.subscribe(price, period));
+    assert.ok(text(button).includes(price) && text(button).includes(period));
+    assert.equal(byID(nodes, 'onboarding-paywall-free').props.label, s.words.keepFree);
+    assert.ok(text(button).includes(`\u2068${price}\u2069`), 'localized price stays in its own direction');
+    assert.ok(text(button).trim().startsWith(language === 'ar' ? '\u2067' : '\u2066'));
+    const previous = start - 2 * 86400000;
+    const expired = renderPaywall(s, answers.sam, { trialDays: 0, trialStartTs: previous });
+    assert.ok(text(expired.tree).includes(freeCaptureCopy(previous, language, now).status));
+    const stale = renderPaywall(s, answers.sam, { trialDays: 1, trialStartTs: previous });
+    assert.equal(byID(stale.nodes, 'onboarding-trial-timeline'), undefined);
+    assert.equal(byID(expired.nodes, 'onboarding-trial-timeline'), undefined);
+    assert.equal(byID(expired.nodes, 'onboarding-paywall-free').props.label, s.words.continueFree);
+  });
+}
+
+test('a watched limit stays fixed and only spending against it is tracked', () => {
+  assert.match(setup().words.paywallBody('Dining', true), /close you are to your Dining limit/);
+  assert.match(setup({ language: 'ar' }).words.paywallBody('المطاعم', false), /تبقّى من حدّ المطاعم/);
+});
+
+test('loading prices reserves space and keeps a free path without a tappable purchase', () => {
+  const { nodes } = renderPaywall(setup());
+  assert.ok(flat(byID(nodes, 'onboarding-plans-loading').props.style).minHeight >= 2 * 60);
+  assert.equal(byID(nodes, 'onboarding-paywall-pro').props.disabled, true);
+  assert.equal(byID(nodes, 'onboarding-paywall-free').props.disabled, false);
+});
 
 // App Store Review Guideline 2.3.10: an iPhone paywall names only Apple's
 // store. Android keeps its Google Play wording exactly as before.
@@ -460,7 +504,7 @@ test('the free way on is the one button when there is no Pro button; prices and 
   const free = byID(nodes, 'onboarding-paywall-free');
   assert.equal(free.type, 'Pressable');
   assert.equal(free.props.accessibilityRole, 'button');
-  assert.equal(free.props.accessibilityLabel, 'Start 3 days of free automatic capture');
+  assert.equal(free.props.accessibilityLabel, 'Continue for free');
   assert.ok(byID(nodes, 'onboarding-plans-unavailable'));
   // With the Pro button, the free way on stays a text action under it.
   const shown = renderPaywall(setup());
@@ -489,7 +533,7 @@ test('KeepsGoing never moves the purchase area: it is out of the scrolling colum
     const layout = s.pattern.compactPattern(tiles);
     const tileSize = s.deps['@/components/onboarding/e-frame'].fitPatternTile(390, 52);
     const height = layout.rows * tileSize + (layout.rows - 1) * Math.max(2, Math.round((tileSize * 6) / 52));
-    assert.equal(flat(frame.props.contentStyle).paddingTop, height + 40);
+    assert.equal(flat(frame.props.contentStyle).paddingTop, height + 18);
     // Its layer: absolute, untouchable, hidden, inside the 52pt top row and clear of the backdrop 56pt down.
     const layer = tree.props.children.find((child) => child && walk(child).some((node) => node.props?.testID === 'onboarding-paywall-keeps-going'));
     const style = flat(layer.props.style);

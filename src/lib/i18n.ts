@@ -1927,8 +1927,8 @@ const S = {
     ar: 'يُخصم المبلغ من حساب المتجر. يتجدد الاشتراك تلقائياً ما لم يُلغَ قبل 24 ساعة على الأقل من نهاية الفترة الحالية.',
   },
   subscriptionRenewalTermsAndroid: {
-    en: 'Payment is charged to Google Play. The subscription renews automatically unless cancelled in Google Play before the next renewal date; access continues through the paid period.',
-    ar: 'يُخصم المبلغ من Google Play. يتجدد الاشتراك تلقائياً ما لم يُلغَ في Google Play قبل موعد التجديد التالي، ويستمر الوصول حتى نهاية المدة المدفوعة.',
+    en: 'Google Play bills you automatically. Cancel in Play before renewal. Access lasts through the paid period.',
+    ar: 'يخصم Google Play المبلغ تلقائياً. ألغِ من المتجر قبل التجديد. يستمر الوصول حتى نهاية المدة المدفوعة.',
   },
   privacyPolicy: { en: 'Privacy Policy', ar: 'سياسة الخصوصية' },
   termsOfUse: { en: 'Terms of Use', ar: 'شروط الاستخدام' },

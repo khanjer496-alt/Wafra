@@ -130,25 +130,28 @@ const en = {
   oneLastThing: 'One last thing',
   openWafra: 'Open Wafra',
   // 8 · Paywall
-  paywallTitle: 'Keep it running on its own.',
+  paywallTitle: 'Skip the typing.',
   paywallBody: (category: string | null, reminders: boolean) => {
-    const what = category && reminders ? `your ${category} limit and reminders`
-      : category ? `your ${category} limit`
-        : reminders ? 'your reminders'
-          : 'your ledger';
-    return `Pro captures supported bank alerts to help keep ${what} up to date. You can review uncertain alerts.`;
+    if (category) return `Wafra logs spending from supported bank alerts so you can see how close you are to your ${category} limit.`;
+    return reminders
+      ? 'Wafra logs payments from supported bank alerts so you can check what’s paid and what’s due.'
+      : 'Wafra turns supported bank alerts into spending entries. No bank login needed.';
   },
   trialToday: 'Today',
-  trialTodayBody: 'Automatic capture is on. No card needed.',
+  freeUntil: (date: string) => `Free capture until ${date}`,
+  afterFree: 'After day 3, capture needs Pro. Manual entry, pasted alerts, imports and backups stay free.',
+  trialTodayBody: 'Capture is on. No card needed.',
   /** For someone who chose to add by hand, or has not set capture up yet. */
-  trialTodayBodyOff: 'Automatic capture is yours to turn on. No card needed.',
+  trialTodayBodyOff: 'Switch it on without a card.',
   /** trialDaysLeft rounds up, so the end is "within", never an exact count. */
   trialEnd: (days: number) => days === 1 ? 'Within a day' : `Within ${days} days`,
   trialEndBody: 'Automatic capture pauses. Nothing is charged, your ledger stays, and manual entry and imports stay free.',
-  continuePro: 'Continue with Pro',
+  // The text component can infer RTL from the price. Isolate the full English
+  // sentence and let the unmodified storefront string choose its own direction.
+  subscribe: (price: string, period: string) => `\u2066Subscribe · \u2068${price}\u2069 ${period}\u2069`,
   planYearly: 'Yearly',
   planWeekly: 'Weekly',
-  startFree: (days: number) => `Start ${days} ${days === 1 ? 'day' : 'days'} of free automatic capture`,
+  keepFree: 'Continue for free',
   continueFree: 'Continue without Pro',
   trialTimelineLabel: 'What happens with free automatic capture',
 };
@@ -243,24 +246,25 @@ const ar: OnboardingECopy = {
   patternNoteStarting: 'يبدأ نمطك بك، ويكتمل كلما وضعت حدوداً للإنفاق وأضفت فواتيرك. سيظهر أعلى صفحتك الرئيسية.',
   oneLastThing: 'أمر أخير',
   openWafra: 'افتح وفرة',
-  paywallTitle: 'دعه يعمل من تلقاء نفسه.',
+  paywallTitle: 'مصاريفك، تلقائياً.',
   paywallBody: (category: string | null, reminders: boolean) => {
-    const what = category && reminders ? `حد ${category} وتذكيراتك`
-      : category ? `حد ${category}`
-        : reminders ? 'تذكيراتك'
-          : 'سجلك';
-    return `يلتقط Pro التنبيهات البنكية المدعومة للمساعدة في تحديث ${what}. يمكنك مراجعة التنبيهات غير المؤكدة.`;
+    if (category) return `يسجّل وفرة مصاريفك من تنبيهات البنك المدعومة لتعرف كم تبقّى من حدّ ${category}.`;
+    return reminders
+      ? 'يسجّل وفرة المدفوعات من تنبيهات البنك المدعومة لتراجع ما دفعته وما تبقّى عليك.'
+      : 'يحوّل وفرة تنبيهات البنك المدعومة إلى مصاريف مسجّلة دون تسجيل الدخول إلى البنك.';
   },
   trialToday: 'اليوم',
+  freeUntil: (date: string) => `التقاط مجاني حتى ${date}`,
+  afterFree: 'بعد اليوم الثالث يتطلب الالتقاط اشتراك برو. يبقى الإدخال اليدوي ولصق التنبيهات والاستيراد والنسخ الاحتياطي مجانياً.',
   trialTodayBody: 'الالتقاط التلقائي يعمل. دون بطاقة.',
-  trialTodayBodyOff: 'يمكنك تفعيل الالتقاط التلقائي متى شئت. دون بطاقة.',
+  trialTodayBodyOff: 'يمكنك تفعيل الالتقاط دون بطاقة.',
   trialEnd: (days: number) => days === 1 ? 'خلال يوم'
     : `خلال ${arabicCount(days, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يوماً', hundreds: 'يوم' })}`,
   trialEndBody: 'يتوقف الالتقاط التلقائي مؤقتاً. لا يُخصم أي مبلغ، ويبقى سجلك كما هو، ويبقى الإدخال اليدوي والاستيراد مجانيَّين.',
-  continuePro: 'المتابعة مع Pro',
+  subscribe: (price: string, period: string) => `\u2067اشترك · \u2068${price}\u2069 ${period}\u2069`,
   planYearly: 'سنوي',
   planWeekly: 'أسبوعي',
-  startFree: (days: number) => `ابدأ الالتقاط التلقائي المجاني: ${arabicCount(days, { one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يوماً', hundreds: 'يوم' })}`,
+  keepFree: 'المتابعة مجاناً',
   continueFree: 'المتابعة دون Pro',
   trialTimelineLabel: 'ما يحدث مع الالتقاط التلقائي المجاني',
 };

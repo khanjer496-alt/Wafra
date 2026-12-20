@@ -65,13 +65,13 @@ test('E copy: every Arabic line is Arabic and every English line is not', () => 
   walk(ONBOARDING_E_COPY.en, ONBOARDING_E_COPY.ar, 'copy');
 });
 
-test('E copy: Arabic counts agree with their nouns', () => {
+test('E copy: the free path never restarts the clock and Arabic counts agree with their nouns', () => {
   const { ar, en } = ONBOARDING_E_COPY;
-  assert.equal(en.startFree(3), 'Start 3 days of free automatic capture');
-  assert.equal(en.startFree(1), 'Start 1 day of free automatic capture');
+  assert.equal(en.keepFree, 'Continue for free');
+  assert.equal(en.continueFree, 'Continue without Pro');
   assert.equal(en.trialEnd(3), 'Within 3 days', 'trialDaysLeft rounds up, so never an exact count');
-  assert.equal(ar.startFree(3), 'ابدأ الالتقاط التلقائي المجاني: 3 أيام');
-  assert.equal(ar.startFree(2), 'ابدأ الالتقاط التلقائي المجاني: يومان');
+  assert.equal(ar.keepFree, 'المتابعة مجاناً');
+  assert.equal(ar.continueFree, 'المتابعة دون Pro');
   assert.equal(ar.trialEnd(2), 'خلال يومين');
   assert.equal(ar.trialEnd(3), 'خلال 3 أيام');
   assert.equal(ar.trialEnd(11), 'خلال 11 يوماً');
@@ -92,8 +92,8 @@ test('trial copy promises no reminder and states what happens when it ends', () 
   for (const lang of ['en', 'ar']) {
     const copy = ONBOARDING_E_COPY[lang];
     // The paywall body may name the person's own reminders; the trial lines may not promise one.
-    const trial = [copy.trialToday, copy.trialTodayBody, copy.trialTodayBodyOff, copy.trialEnd(3), copy.trialEndBody, copy.startFree(3),
-      copy.startFree(1), copy.continueFree, copy.trialTimelineLabel, copy.paywallTitle].join(' ');
+    const trial = [copy.trialToday, copy.trialTodayBody, copy.trialTodayBodyOff, copy.trialEnd(3), copy.trialEndBody, copy.keepFree,
+      copy.continueFree, copy.trialTimelineLabel, copy.paywallTitle].join(' ');
     assert.doesNotMatch(trial, /remind|تذكير|نذكّر|سنذكر/i, `${lang}: no trial-ending reminder is claimed`);
   }
   assert.match(ONBOARDING_E_COPY.en.trialEndBody, /pauses/);
@@ -382,7 +382,7 @@ test('the trial timeline follows the days actually left', () => {
   assert.deepEqual(e.trialTimeline(0), []);
   assert.deepEqual(e.trialTimeline(Number.NaN), []);
   const paywall = read('src/components/onboarding/e-paywall.tsx');
-  assert.match(paywall, /trialDays > 0 \? words\.startFree\(trialDays\) : words\.continueFree/);
+  assert.match(paywall, /timeline\.length > 0 \? words\.keepFree : words\.continueFree/);
   const gate = read('src/components/onboarding-gate.tsx');
   assert.match(gate, /trialDays=\{trialDaysLeft\(state\)\}/, 'the paywall counts what is left, not a constant');
 });
