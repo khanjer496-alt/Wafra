@@ -50,7 +50,7 @@ function superwall(native) {
 async function mount(t, {
   os = 'android', cached = false, play = empty, purchase = 'purchased', restore = 'restored',
   entitlement = 'pro', acceptLease = true, privateMode = false, shareUsageCounts = true,
-  plan = 'yearly', doubleTap = false,
+  plan = 'yearly', doubleTap = false, missingFirstCatalog = false, diagnostics = {},
 } = {}) {
   const calls = [];
   const deltas = [];
@@ -76,10 +76,12 @@ async function mount(t, {
     },
     async acknowledgeSubscriptions() { calls.push('ack'); return owned; },
   };
+  let priceReads = 0;
   const native = {
     async setEventTrackingBehavior() {},
     async products(ids) {
       calls.push(['products', ...ids]);
+      if (missingFirstCatalog && ++priceReads === 1) return [];
       return [
         { productIdentifier: weekly, fullIdentifier: playWeekly, localizedPrice: 'TEST 2', hasFreeTrial: false,
           subscriptionPeriod: { value: 1, unit: 'week' } },
@@ -143,11 +145,15 @@ async function mount(t, {
     renderer = TestRenderer.create(React.createElement(SuperwallBillingProvider, null, React.createElement(Consumer)));
   });
   t.after(() => React.act(() => renderer.unmount()));
+  if (missingFirstCatalog) {
+    await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+  }
   assert.equal(checkout.checkoutReady, true);
   assert.equal(checkout.entitled, cached);
   if (!cached) {
     const ids = os === 'ios' ? [weekly, yearly] : [playWeekly, playYearly];
-    assert.deepEqual(calls.filter(call => call[0] === 'products'), [['products', ...ids]]);
+    const reads = Array.from({ length: missingFirstCatalog ? 2 : 1 }, () => ['products', ...ids]);
+    assert.deepEqual(calls.filter(call => call[0] === 'products'), reads);
     assert.equal(checkout.selectedOffer?.priceString, 'TEST 40');
     if (plan === 'weekly') await React.act(async () => checkout.setSelectedPlan(plan));
   }
@@ -179,7 +185,7 @@ async function mount(t, {
       const counters = action === 'restore'
         ? { restore_started: 1, [expected === null ? 'restore_failed' : expected ? 'restore_active' : 'restore_empty']: 1 }
         : { [`checkout_${plan}`]: 1, [`checkout_${expected}`]: 1 };
-      const expectedCounts = { paywall_screen: 1, paywall_after_trial: 1, prices_both: 1, ...counters };
+      const expectedCounts = { paywall_screen: 1, paywall_after_trial: 1, prices_both: 1, ...counters, ...diagnostics };
       assert.deepEqual({ ...activity }, expectedCounts);
       // Check before normalization too. Only counters should reach the store.
       for (const delta of deltas) {
@@ -202,6 +208,7 @@ for (const [scenario, options, outcome, title, effects = []] of [
   ['weekly double tap buys and counts once', { play: { ...owned, activeProductIds: [weekly] }, plan: 'weekly', doubleTap: true },
     'purchased', 'proPurchaseSuccessTitle', [['pro', true]]],
   ['cancelled', { purchase: 'cancelled' }, 'cancelled', ''],
+  ['empty catalog then prices', { missingFirstCatalog: true, purchase: 'cancelled', diagnostics: { play_prices_recovered: 1 } }, 'cancelled', ''],
   ['pending in SDK', { purchase: 'pending' }, 'pending', 'purchasePendingTitle'],
   ['pending in Play despite SDK success', { play: { ...empty, pendingProductIds: [yearly] } }, 'pending', 'purchasePendingTitle'],
   ['no ownership after SDK success', {}, 'unconfirmed', 'purchaseFailed'],
@@ -223,9 +230,11 @@ for (const [scenario, options, outcome, title, effects] of [
   ['active even if SDK restore throws', { play: owned, restore: new Error('offline') }, true, 'proRestoreSuccessTitle', [['pro', true]]],
   ['sharing off still restores', { play: owned, shareUsageCounts: false }, true, 'proRestoreSuccessTitle', [['pro', true]]],
   ['no active subscription', {}, false, 'noPurchaseFound', []],
-  ['query failure', { play: new Error('offline') }, null, 'restoreFailed', []],
+  ['query failure', { play: new Error('offline'), diagnostics: { play_restore_unknown: 1 } }, null, 'restoreFailed', ['query']],
+  ['private mode hides failure reason', { privateMode: true, play: new Error('offline') }, null, 'restoreFailed', ['query']],
+  ['no billing service', { play: { ...empty, status: 'unknown', responseCode: 3 }, diagnostics: { play_restore_unavailable: 1 } }, null, 'restoreFailed', []],
   ['empty revokes cached access', { cached: true }, false, 'noPurchaseFound', [['pro', false], ['products', playWeekly, playYearly]]],
-  ['query failure preserves cached access', { cached: true, play: new Error('offline') }, null, 'restoreFailed', []],
+  ['query failure preserves cached access', { cached: true, play: new Error('offline') }, null, 'restoreFailed', ['query']],
 ]) {
   test(`Play restore: ${scenario}`, async t => {
     const run = await mount(t, options);

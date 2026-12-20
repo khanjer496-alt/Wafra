@@ -342,7 +342,7 @@ test('loading prices reserves space and keeps a free path without a tappable pur
 });
 
 // App Store Review Guideline 2.3.10: an iPhone paywall names only Apple's
-// store. Android keeps its Google Play wording exactly as before.
+// store. Android must not suggest reinstalling when Play is starting offline.
 for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) {
   test(`onboarding without a storefront names only this platform's store: ${language}/${platform}`, async () => {
     const s = setup({ language, platform, checkoutReady: false, states: { 1: 'unavailable' } });
@@ -350,6 +350,10 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
     const expected = t(platform === 'ios' ? 'playOnlyBodyIos' : 'playOnlyBody');
     const panel = text(byID(renderPaywall(s).nodes, 'onboarding-plans-unavailable'));
     assert.ok(panel.includes(expected), 'the panel says where Pro can be bought');
+    if (platform === 'android') {
+      assert.doesNotMatch(panel, /install wafra|ثبّت وفرة/i);
+      assert.match(panel, /connection|اتصالك/);
+    }
 
     // The store itself answering "unavailable" to a purchase gets the same platform's wording.
     const store = setup({ language, platform, purchaseOutcome: 'unavailable', states: { 0: PRO_OFFERS, 1: 'ready', 2: 'yearly' } });

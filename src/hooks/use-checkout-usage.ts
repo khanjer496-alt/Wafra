@@ -13,6 +13,7 @@ type Count = (...keys: CheckoutCounter[]) => void;
 export function observeCheckout(source: WafraBillingValue, count: Count): WafraBillingValue {
   return {
     ...source,
+    fetchProOffers: () => source.fetchProOffers(count),
     async purchasePro(productId) {
       const sku = productId.split(':')[0];
       if (sku === PRO_SKUS.yearly) count('checkout_yearly');
@@ -29,7 +30,7 @@ export function observeCheckout(source: WafraBillingValue, count: Count): WafraB
     async restorePro() {
       count('restore_started');
       try {
-        const active = await source.restorePro();
+        const active = await source.restorePro(count);
         count(active === null ? 'restore_failed' : active ? 'restore_active' : 'restore_empty');
         return active;
       } catch (error) {

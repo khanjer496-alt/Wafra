@@ -48,6 +48,12 @@ export async function queryAndroidPlaySubscriptions(): Promise<AndroidPlaySubscr
     const result = await native.querySubscriptions();
     if (!result || typeof result !== 'object') return unknown();
     const value = result as Record<string, unknown>;
+    // Only a native failed query carries a retry hint. Discard any attached
+    // purchase data, IDs and messages. Malformed success replies stay unknown.
+    if (value.status === 'unknown' && typeof value.responseCode === 'number' &&
+        [-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 12].includes(value.responseCode)) {
+      return { ...unknown(), responseCode: value.responseCode };
+    }
     if (value.responseCode !== 0 || (value.status !== 'active' && value.status !== 'inactive')) return unknown();
     const activeProductIds = productIds(value.activeProductIds);
     const pendingProductIds = productIds(value.pendingProductIds);

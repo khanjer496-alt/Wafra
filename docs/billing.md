@@ -337,6 +337,15 @@ Use the store consoles for impressions and downloads before first launch. Pulse 
 short visits, phones that never reconnect and people who turn sharing off. Never infer
 individual behavior or a conversion cohort by dividing these independent event totals.
 
+On Android a fast empty catalog or a failed lookup gets one fresh read after 650 ms.
+Price lookups time out after eight seconds. A mismatched plan, trial or missing
+localized price never authorizes checkout. Restore still checks the separate
+Play ownership query if the SDK is unavailable. A transient query failure can
+retry the read once. A confirmed empty answer stays empty, and an unresolved
+answer preserves the previous entitlement. Never retry the purchase itself.
+Optional anonymous diagnostic counters distinguish recovered reads, empty
+catalogs, invalid plans and failed requests. Older reports cannot show the cause.
+
 For a Play check use the Wafra license tester on a clean emulator with Google Play.
 Open the official app.wafra.android listing and confirm localized plan prices. Cancel
 once and verify that access stays unchanged. Only proceed with an explicit Google

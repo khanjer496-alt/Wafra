@@ -14,6 +14,7 @@ import { AppState, Platform } from 'react-native';
 import {
   WafraBillingContext,
   unavailableBilling,
+  type PlayDiagnostic,
   type ProPlanOffer,
   type ProPurchaseOutcome,
   type SuperwallBillingStatus,
@@ -105,6 +106,21 @@ function statusLabel(status: SubscriptionStatus): SuperwallBillingStatus {
 }
 
 type AndroidMoneyAction = { session: number };
+
+// Only retry reads. Never repeat a checkout, an SDK restore, or an ACK here.
+const pauseForPlay = () => new Promise<void>(resolve => setTimeout(resolve, 650));
+const playConnectionErrors = new Set([-3, -1, 2, 6, 12]);
+
+async function boundedPlayRead<T>(read: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([read(), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Play read timed out')), 8000);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function unresolvedPlayOwnership(): AndroidPlaySubscriptionSnapshot {
   return { status: 'unknown', activeProductIds: [], pendingProductIds: [], responseCode: null };
@@ -211,6 +227,8 @@ function SuperwallRuntime({ onValue }: {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      offersGeneration.current += 1;
+      purchasableProductIds.current.clear();
       androidQueryGeneration.current += 1;
       androidSessionGeneration.current += 1;
     };
@@ -218,6 +236,7 @@ function SuperwallRuntime({ onValue }: {
 
   const refreshAndroid = useCallback(async (
     action: AndroidMoneyAction | null = null,
+    restore?: { report?: PlayDiagnostic },
   ): Promise<AndroidPlaySubscriptionSnapshot> => {
     const unresolved = unresolvedPlayOwnership();
     if (!mounted.current || !billingReady.current ||
@@ -227,10 +246,27 @@ function SuperwallRuntime({ onValue }: {
       return unresolved;
     }
     const generation = ++androidQueryGeneration.current;
-    const snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
-    if (!mounted.current || !billingReady.current || generation !== androidQueryGeneration.current ||
-        androidMoneyAction.current !== action ||
-        (action && action.session !== androidSessionGeneration.current)) return unresolved;
+    const isCurrent = () => mounted.current && billingReady.current &&
+      generation === androidQueryGeneration.current && androidMoneyAction.current === action &&
+      (!action || action.session === androidSessionGeneration.current);
+    const started = Date.now();
+    let snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
+    if (!isCurrent()) return unresolved;
+    // A native timeout already costs 12 seconds. Don't queue a second timeout.
+    // A successful empty answer is authoritative, including after a restore.
+    if (action && snapshot.status === 'unknown' && Date.now() - started < 4000 &&
+        (snapshot.responseCode === null ? !!restore : playConnectionErrors.has(snapshot.responseCode))) {
+      await pauseForPlay();
+      if (!isCurrent()) return unresolved;
+      snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
+      if (!isCurrent()) return unresolved;
+      if (snapshot.status !== 'unknown') restore?.report?.('play_restore_recovered');
+    }
+    if (snapshot.status === 'unknown' && restore) {
+      const code = snapshot.responseCode;
+      restore.report?.(code === 3 || code === -2 ? 'play_restore_unavailable'
+        : code !== null && playConnectionErrors.has(code) ? 'play_restore_connection' : 'play_restore_unknown');
+    }
     setAndroidSubscriptionStatus(snapshot.status);
     if (snapshot.status !== 'unknown') {
       const active = snapshot.status === 'active';
@@ -356,6 +392,8 @@ function SuperwallRuntime({ onValue }: {
 
   useEffect(() => {
     if (!state.hydrated || !isConfigured) {
+      offersGeneration.current += 1;
+      purchasableProductIds.current.clear();
       androidQueryGeneration.current += 1;
       androidSessionGeneration.current += 1;
       setAndroidSubscriptionStatus('unknown');
@@ -486,7 +524,7 @@ function SuperwallRuntime({ onValue }: {
     return active;
   }, [applySnapshot, getCustomerInfo, getEntitlements]);
 
-  const restorePro = useCallback(async (): Promise<boolean | null> => {
+  const restorePro = useCallback(async (report?: PlayDiagnostic): Promise<boolean | null> => {
     if (!isConfigured || !storeQueryAvailable) return null;
     if (Platform.OS === 'android') {
       if (androidMoneyAction.current) return null;
@@ -495,11 +533,11 @@ function SuperwallRuntime({ onValue }: {
       androidQueryGeneration.current += 1;
       try {
         try {
-          await restorePurchases();
+          await boundedPlayRead(() => restorePurchases());
         } catch {
           // The independent Play query can still recover an owned plan.
         }
-        const snapshot = await refreshAndroid(action);
+        const snapshot = await refreshAndroid(action, { report });
         return snapshot.status === 'unknown' ? null : snapshot.status === 'active';
       } finally {
         finishAndroidAction(action);
@@ -519,7 +557,7 @@ function SuperwallRuntime({ onValue }: {
    * device's storefront through the SDK; a plan the store does not return is
    * simply absent rather than advertised at a price nobody will be charged.
    */
-  const fetchProOffers = useCallback(async (): Promise<ProPlanOffer[]> => {
+  const fetchProOffers = useCallback(async (report?: PlayDiagnostic): Promise<ProPlanOffer[]> => {
     const generation = (offersGeneration.current += 1);
     // A replacement lookup invalidates old prices immediately, including when
     // the store becomes unavailable or the latest request fails.
@@ -528,16 +566,41 @@ function SuperwallRuntime({ onValue }: {
     // An iPhone that cannot run automatic capture has nothing Pro could switch
     // on: no plan is offered there, so none can be bought.
     if (!proUsableOnThisDevice()) return [];
-    try {
-      const offers = proOffersFromProducts(await products(proProductIdsForPlatform()));
-      // A superseded response must neither republish an old list to its caller
-      // nor replace the product ids authorized by a newer successful response.
-      if (generation !== offersGeneration.current) return [];
-      purchasableProductIds.current = new Set(offers.map((offer) => offer.productId));
-      return offers;
-    } catch {
-      return [];
+    const android = Platform.OS === 'android';
+    const current = () => mounted.current && billingReady.current && generation === offersGeneration.current;
+    const read = () => products(proProductIdsForPlatform());
+    const started = Date.now();
+    for (let attempt = 0; attempt < (android ? 2 : 1); attempt++) {
+      if (!current()) return [];
+      try {
+        const catalog = await (android ? boundedPlayRead(read) : read());
+        if (!current()) return [];
+        const offers = proOffersFromProducts(catalog);
+        if (offers.length) {
+          purchasableProductIds.current = new Set(offers.map(offer => offer.productId));
+          if (attempt) report?.('play_prices_recovered');
+          return offers;
+        }
+        // An incompatible SKU, intro offer or period stays blocked. Never
+        // substitute a display price or a different base plan.
+        if (catalog.length) {
+          if (android) report?.('play_catalog_rejected');
+          return [];
+        }
+        if (!android || attempt || Date.now() - started >= 4000) {
+          if (android) report?.('play_catalog_empty');
+          return [];
+        }
+      } catch {
+        if (!current()) return [];
+        if (!android || attempt || Date.now() - started >= 4000) {
+          if (android) report?.('play_catalog_error');
+          return [];
+        }
+      }
+      await pauseForPlay();
     }
+    return [];
   }, [isConfigured, products, storeQueryAvailable]);
 
   /** Native checkout: the store's own sheet, opened from Wafra's Pro screen. */

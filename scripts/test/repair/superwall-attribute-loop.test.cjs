@@ -687,6 +687,68 @@ const ownedPlaySubscription = { status: 'active', activeProductIds: ['wafra_pro_
 const emptyPlaySubscriptions = { status: 'inactive', activeProductIds: [], pendingProductIds: [], responseCode: 0 };
 const unavailablePlaySubscriptions = { status: 'unknown', activeProductIds: [], pendingProductIds: [], responseCode: 2 };
 
+test('Play recovers from an empty catalog or SDK error with a single fresh lookup, never a purchase', async () => {
+  for (const fail of [() => [], () => { throw new Error('offline'); }]) {
+    let calls = 0;
+    const h = harness({ products: () => ++calls === 1 ? fail() : [planProduct('weekly'), planProduct('yearly')] });
+    const signals = [];
+    await h.renderRuntime();
+    const offers = await h.billing().fetchProOffers(key => signals.push(key));
+    assert.equal(offers.length, 2);
+    assert.equal(calls, 2);
+    assert.deepEqual(signals, ['play_prices_recovered']);
+    assert.deepEqual(h.calls.purchases, []);
+  }
+});
+
+test('Play stops after one retry and never relaxes validation to display incompatible offers', async () => {
+  for (const [products, signal, attempts] of [
+    [() => [], 'play_catalog_empty', 2],
+    [() => { throw new Error('offline'); }, 'play_catalog_error', 2],
+    [() => [{ ...planProduct('weekly'), hasFreeTrial: true }], 'play_catalog_rejected', 1],
+  ]) {
+    const h = harness({ products });
+    const signals = [];
+    await h.renderRuntime();
+    assert.equal((await h.billing().fetchProOffers(key => signals.push(key))).length, 0);
+    assert.deepEqual(signals, [signal]);
+    assert.equal(h.calls.productRequests.length, attempts);
+    assert.equal(await h.billing().purchasePro(productId('weekly')), 'unavailable');
+  }
+});
+
+test('Play never lets a scheduled retry displace a newer lookup', async () => {
+  let calls = 0;
+  const h = harness({ products: () => ++calls === 1 ? [] : [planProduct('yearly')] });
+  await h.renderRuntime();
+  const old = h.billing().fetchProOffers();
+  await tick();
+  const current = await h.billing().fetchProOffers();
+  assert.equal(current.length, 1);
+  assert.equal((await old).length, 0);
+  assert.equal(calls, 2);
+  assert.equal(await h.billing().purchasePro(productId('yearly')), 'cancelled');
+});
+
+test('Play retries the read only after a transient restore failure, never the store action', async () => {
+  for (const [code, signal, result] of [
+    [-1, 'play_restore_recovered', true], [12, 'play_restore_recovered', true],
+    [3, 'play_restore_unavailable', null], [5, 'play_restore_unknown', null],
+  ]) {
+    let queries = 0, restores = 0;
+    const h = harness({ restore: async () => { restores++; return { result: 'restored' }; },
+      playNative: () => ++queries === 1 ? emptyPlaySubscriptions : queries === 2
+        ? { ...unavailablePlaySubscriptions, responseCode: code } : ownedPlaySubscription });
+    await h.renderRuntime();
+    const signals = [];
+    assert.equal(await h.billing().restorePro(key => signals.push(key)), result);
+    assert.deepEqual(signals, [signal]);
+    assert.equal(queries, result ? 3 : 2);
+    assert.equal(restores, 1);
+    assert.deepEqual(h.calls.purchases, []);
+  }
+});
+
 test('Android grants purchased access from a fresh successful Play query despite stale SDK inactive state', async () => {
   const h = harness({ querySubscriptions: async () => ownedPlaySubscription });
   await h.renderRuntime(3);

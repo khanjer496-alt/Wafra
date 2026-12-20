@@ -82,6 +82,8 @@ export const CHECKOUT_COUNTERS = [
   'billing_unavailable', 'checkout_weekly', 'checkout_yearly', 'checkout_purchased', 'checkout_pending',
   'checkout_unconfirmed', 'checkout_cancelled', 'checkout_failed', 'checkout_unavailable',
   'restore_started', 'restore_active', 'restore_empty', 'restore_failed',
+  'play_catalog_empty', 'play_catalog_error', 'play_catalog_rejected', 'play_prices_recovered',
+  'play_restore_connection', 'play_restore_unavailable', 'play_restore_unknown', 'play_restore_recovered',
 ] as const;
 export type CheckoutCounter = (typeof CHECKOUT_COUNTERS)[number];
 const PROGRESS_KEYS = ['opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS] as const;
