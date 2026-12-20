@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: 1fde40d5033b246d773728f458a01c0ae7d3fc1f22c3e3689f8966cfdf0c86c6
+// Generated from normal shipping TypeScript. Source SHA-256: 79eb551cc069f5f9abfde8f3c7b9808438e0a25800dbe8b5ab68e2ee3ce5f6ba
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -7117,8 +7117,8 @@ const S = {
     perYear: { en: 'per year', ar: 'سنوياً' },
     playOnlyTitle: { en: 'Purchases are unavailable right now', ar: 'الشراء غير متاح حالياً' },
     playOnlyBody: {
-        en: 'Install Wafra from the App Store or Google Play to purchase Pro.',
-        ar: 'ثبّت وفرة من App Store أو Google Play لشراء برو.',
+        en: 'Google Play isn’t ready. Check your connection and sign in to Google Play, then try again.',
+        ar: 'متجر Google Play غير جاهز. تحقّق من اتصالك وسجّل الدخول إلى Google Play، ثم حاول مجدداً.',
     },
     playOnlyBodyIos: {
         en: 'Install Wafra from the App Store to purchase Pro.',
@@ -7161,10 +7161,10 @@ const S = {
         en: 'Check your connection and try the link again.',
         ar: 'تحقق من اتصالك وحاول فتح الرابط مرة أخرى.',
     },
-    noPurchaseFound: { en: 'No purchase found', ar: 'لم يُعثر على عملية شراء' },
+    noPurchaseFound: { en: 'No active subscription', ar: 'لا يوجد اشتراك نشط' },
     noPurchaseFoundBody: {
-        en: 'No previous Wafra Pro purchase was found on this store account.',
-        ar: 'لم يُعثر على عملية شراء سابقة لوفرة برو في حساب المتجر هذا.',
+        en: 'This store account has no active Wafra Pro plan. Check that you’re signed in with the account you used to subscribe.',
+        ar: 'لا توجد خطة وفرة برو نشطة على هذا الحساب. تأكّد من تسجيل الدخول إلى المتجر بالحساب الذي اشتركت به.',
     },
     restoreFailed: { en: 'Could not reach the store', ar: 'تعذّر الوصول إلى المتجر' },
     restoreFailedBody: {
