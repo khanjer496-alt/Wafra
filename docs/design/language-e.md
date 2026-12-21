@@ -596,3 +596,28 @@ status) stays in Customize Home, switched off by default.
 - **Tests**: `scripts/test/repair/home-hero.test.cjs` (trend windows, month
   lengths, salary day, line points, nudge memory, Needs you priority, tilt,
   copy parity, layout reset) and `home-v3.test.cjs` (the rendered Home).
+
+## Monthly and year-end stories
+
+Home offers the last closed reporting month and brings back a past month or
+year when that period is selected. In December the annual story covers only
+dates through today. It stays a preview until the reporting year closes,
+including any January days in a salary-based December. The finished year has
+its own read state. Watching the preview leaves that invitation unread.
+
+The merchant ranking uses total spending. The repeat merchant is the one
+paid on the most distinct dates, with at least two dates and no tie. The
+annual story also lists the reporting months of those payments. Each merchant
+uses the shared avatar with an initial as the fallback. The biggest category
+change compares split amounts in two closed periods, including categories
+that appeared or disappeared. A tie or missing spending history skips this
+comparison. Income-only stories show deposits and omit spending habits.
+
+The poster starts on request. Next and Back work throughout playback.
+The annual chart, summary, overflowing slides, large text, Reduce Motion
+and screen readers use manual navigation. The chart lists exact values,
+including the open month in a preview, and ranks completed months only.
+
+The recap projection tests cover reporting boundaries and totals.
+The year-story browser test uses a disposable ledger in English and Arabic
+and checks merchant artwork, replay, monthly links and the New Year rollover.

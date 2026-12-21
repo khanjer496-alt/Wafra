@@ -26,6 +26,7 @@ import { ReferenceHomeBand, ReferenceHomeGreeting, ReferenceHomeSummary, Referen
 import { HOME_ADD_BUTTON_CLEARANCE, HomeAddButton } from '@/components/home-add-button';
 import { LimitSheet } from '@/components/limit-sheet';
 import { TransferReviewNotice } from '@/components/transfer-review-notice';
+import { StoryTicket } from '@/components/recap/story-ticket';
 import { RecapLogoTrigger } from '@/components/recap/recap-logo-trigger';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { YourPattern } from '@/components/ui/your-pattern';
@@ -265,16 +266,9 @@ export const HOME_STATE_FIELDS = [
   'pro', 'founderPro', 'complimentaryIssuedAt', 'trialStartTs', 'marketId', 'ledgerMoney',
   'transactions', 'accounts', 'budgets', 'bills', 'cardDues', 'notSubscriptions', 'cancelledSubscriptions',
   'merchantOverrides', 'billAliases', 'transferInternalIds', 'transferNormalizationVersion',
-  'historyImport', 'customCategories',
+  'historyImport', 'customCategories', 'monthStartDay',
 ] as const satisfies readonly (keyof LedgerState)[];
 const homeStateEqual = fieldsEqual<LedgerState>(HOME_STATE_FIELDS);
-
-/** The same recap entry again keeps its object, so returning Home does not re-render it. */
-function keepRecapEntry<T extends { descriptor: RecapDescriptor; unread: boolean }>(
-  current: T | null, descriptor: RecapDescriptor, unread: boolean,
-): T | { descriptor: RecapDescriptor; unread: boolean } {
-  return current?.descriptor.id === descriptor.id && current.unread === unread ? current : { descriptor, unread };
-}
 
 /**
  * One month for the Spent hero: its summarizeMonth (Spent, In, categories,
@@ -341,7 +335,7 @@ export default function JournalHomeScreen() {
     peekHomeWidgetPreferences() ?? defaultHomeWidgetPreferences());
   const [homeAnalysisReady, setHomeAnalysisReady] = useState(false);
   const [homeInsight, setHomeInsight] = useState<(Insight & { scope: string }) | null>(null);
-  const [recapEntry, setRecapEntry] = useState<{ descriptor: RecapDescriptor; unread: boolean } | null>(null);
+  const [viewedRecaps, setViewedRecaps] = useState<Set<string> | null>(null);
   // The transfer review queue, computed after interactions (it needs the
   // full reconciliation graph). Null until known.
   const [pendingTransfers, setPendingTransfers] = useState<HomeTransferQueue | null>(null);
@@ -447,35 +441,6 @@ export default function JournalHomeScreen() {
       if (timer !== null) clearTimeout(timer);
     };
   }, [homeAnalysisReady, privacyGateCleared, state.hydrated, state.onboarded]));
-  useFocusEffect(useCallback(() => {
-    if (!privacyGateCleared || !state.hydrated || !state.onboarded) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    // Recap is celebratory, never launch-critical. Wait until Home and its
-    // existing insight lane are settled, then do only the cheap period presence
-    // check. The full ledger projection runs after the user taps the W.
-    const task = runAfterFirstFrames(() => {
-      timer = setTimeout(() => {
-        const candidates = recapCandidates(now).filter((descriptor) =>
-          hasRecapActivity(state.transactions, descriptor));
-        if (candidates.length === 0) {
-          if (alive) setRecapEntry(null);
-          return;
-        }
-        void loadViewedRecaps().then((viewed) => {
-          const descriptor = candidates.find((candidate) => !viewed.has(candidate.id)) ?? candidates[0]!;
-          if (alive) startTransition(() => setRecapEntry((current) => keepRecapEntry(current, descriptor, !viewed.has(descriptor.id))));
-        });
-      }, 2_600);
-    });
-    return () => {
-      alive = false;
-      task.cancel();
-      if (timer !== null) clearTimeout(timer);
-    };
-    // A new day can cross a salary-month boundary and produce a new recap.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [privacyGateCleared, state.hydrated, state.onboarded, state.transactions, projectionDay]));
   useEffect(() => {
     const listener = AppState.addEventListener('change', (next) => {
       if (next === 'active') setNow(new Date());
@@ -522,6 +487,30 @@ export default function JournalHomeScreen() {
   const homeInternal = useMemo(() => internalTransferIdsForState(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.transactions, state.accounts, state.transferInternalIds, state.transferNormalizationVersion, state.historyImport?.status]);
+  // Lay out both invitations on first paint so reading the viewed IDs never
+  // shifts transactions. Eligibility checks dates only until the first match.
+  const stories = useMemo(() => {
+    if (!privacyGateCleared || !state.hydrated || !state.onboarded) return [];
+    const date = new Date(`${projectionDay}T12:00:00`);
+    return recapCandidates(date, period.mode === 'year' ? period.year : null, period.mode === 'month' ? period.key : null)
+      .filter((item) => hasRecapActivity(state.transactions, item, liveAccounts, homeInternal));
+    // Formatting and reporting boundaries use the locale and salary day set by the store.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privacyGateCleared, state.hydrated, state.onboarded, state.transactions, state.monthStartDay, language,
+    projectionDay, period, liveAccounts, homeInternal]);
+  useFocusEffect(useCallback(() => {
+    if (!stories.length) return;
+    let alive = true;
+    const task = runAfterFirstFrames(() => {
+      void loadViewedRecaps().then((viewed) => {
+        if (alive) startTransition(() => setViewedRecaps(viewed));
+      });
+    }, { delayMs: 2_600 });
+    return () => {
+      alive = false;
+      task.cancel();
+    };
+  }, [stories.length]));
   const recurringCurrent = homeRecurring !== null && homeRecurring.transactions === state.transactions
     && homeRecurring.notSubscriptions === state.notSubscriptions && homeRecurring.day === projectionDay
     && homeRecurring.liveAccounts === liveAccounts && homeRecurring.internal === homeInternal;
@@ -1102,12 +1091,14 @@ export default function JournalHomeScreen() {
           .catch(() => toast.show('Founder Pro could not be saved', { tone: 'error' }));
       }
     : undefined;
-  const openRecap = recapEntry ? () => {
-    const descriptor = recapEntry.descriptor;
+  const showRecap = (descriptor: RecapDescriptor) => {
     const value = descriptor.kind === 'year' ? descriptor.year : descriptor.key;
-    setRecapEntry((current) => current ? { ...current, unread: false } : current);
+    setViewedRecaps((current) => current && new Set(current).add(descriptor.id));
     router.push(`/recap?kind=${descriptor.kind}&value=${encodeURIComponent(String(value))}` as never);
-  } : undefined;
+  };
+  const unreadStory = viewedRecaps && stories.find((story) => !viewedRecaps.has(story.id));
+  const primaryStory = !viewedRecaps ? stories[0] : unreadStory ?? stories.find((story) => story.kind === 'month') ?? stories[0];
+  const openRecap = primaryStory ? () => showRecap(primaryStory) : undefined;
   const preferredName = state.userName === 'there' ? null : normalizePreferredName(state.userName);
   const greetingBase = language === 'ar'
     ? now.getHours() < 12 ? 'صباح الخير' : 'مساء الخير'
@@ -1308,10 +1299,10 @@ export default function JournalHomeScreen() {
         // The recap W sits on the dark band, so it draws in the dark palette.
         brandMark={openRecap ? <ThemeScope.Provider value={band.statusBar === 'light' ? 'dark' : 'light'}>
           <RecapLogoTrigger
-            unread={recapEntry?.unread ?? false}
+            unread={!!unreadStory}
             accessibilityLabel={language === 'ar'
-              ? `ملخص وفرة · ${recapEntry?.descriptor.label ?? ''}`
-              : `Wafra Recap · ${recapEntry?.descriptor.label ?? ''}`}
+              ? `ملخص وفرة · ${primaryStory?.label ?? ''}`
+              : `Wafra Recap · ${primaryStory?.label ?? ''}`}
             onPress={openRecap}
             onLongPress={unlockFounder}
           /></ThemeScope.Provider> : undefined}
@@ -1330,6 +1321,9 @@ export default function JournalHomeScreen() {
           : <HistoryReadingStatus progress={history} onResume={retryHistory} />) : null}
 
 
+        {stories.length > 0 && <View style={styles.stories}>
+          {stories.map((story) => <StoryTicket key={story.id} descriptor={story} onPress={() => showRecap(story)} />)}
+        </View>}
         {/* The band holds the greeting and the Spent hero. The sheet leads
             with the transactions, then any section switched on in Customize
             Home, in the saved order. */}
@@ -1355,6 +1349,7 @@ export default function JournalHomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { gap: 24 },
+  stories: { gap: 8 },
   captureBlock: { gap: 16 },
   quietLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8 },
   movedMoneyBlock: { padding: 16, borderRadius: 24 },

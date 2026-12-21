@@ -119,6 +119,7 @@ function createHarness(options = {}) {
     '@/lib/notifications':{syncPaymentReminders:async()=>{}},'@/lib/reminders':{reminderScheduleInputsChanged:(before,after)=>before!==after},'@/lib/launch-performance':{markLaunchPhase(){}},
     '@/components/ui/toast':{useToast:()=>({show:m=>events.push(['toast',m])})},
     '@/components/ui/states':{EmptyMonth:p=>jsx('EmptyMonth',p),SkeletonRows:p=>jsx('SkeletonRows',p)},
+    '@/components/recap/story-ticket': { StoryTicket: (props) => jsx('StoryTicket', props) },
     '@/components/recap/recap-logo-trigger':{RecapLogoTrigger:p=>jsx('RecapLogoTrigger',p)},
   };
   const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this}};
@@ -223,6 +224,7 @@ function createHarness(options = {}) {
   deps['@/components/ui/amount-keypad']={AmountKeypad:p=>jsx('AmountKeypad',p),KeypadAmountDisplay:p=>jsx('KeypadAmountDisplay',p)};
   deps['@/lib/on-device-category']={categoryAdvisor:{suggest:async()=>({kind:'none',reason:'harness'}),clear(){}}};
   local('@/components/wafra-logo');
+  local('@/components/recap/story-art');
   local('@/lib/ledger-light-copy','src/lib/ledger-light-copy.ts');
   local('@/components/history-reading-status');
   local('@/lib/money-picture-progress','src/lib/money-picture-progress.ts');
