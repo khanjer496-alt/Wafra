@@ -185,6 +185,7 @@ async function gate(options = {}) {
     // overlay itself stays night-themed, so nothing here depends on the values.
     '@/hooks/use-theme': { useTheme: () => ({ primary: '#57B894', text: '#F3F1EC' }) },
     '@/components/ui/confirm-sheet': { ConfirmSheet: 'ConfirmSheet' }, '@/components/ui/controls': { Button: 'Button' },
+    '@/components/ui/spring-pressable': { SpringPressable: props => jsx('Pressable', { ...props, style: () => props.style }) },
     '@/components/ui/icon': { Icon: 'Icon' },
     '@/components/wafra-logo': { WafraMark: 'WafraMark' }, '@/constants/theme': theme,
     '@/lib/auto-import': { isSmsScanningAvailable: () => true, requestSmsPermission: () => call('requestSmsPermission', undefined, true), hasSmsPermission: () => call('hasSmsPermission', undefined, false), hasBankNotificationSystemAccess: () => options.notificationAccess ?? false, openBankNotificationAccessSettings: async flow => { if (flow?.onAccepted && !await flow.onAccepted()) return false; return call('openBankNotificationAccessSettings', undefined, true); } },

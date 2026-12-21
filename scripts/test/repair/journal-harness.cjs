@@ -217,6 +217,8 @@ function harness(options = {}) {
   dependencies['@/lib/period'].inPeriod = require('../build/period.js').inPeriod;
   dependencies['@/components/transfer-review-notice'] = load(path.join(root, 'src/components/transfer-review-notice.tsx'), dependencies);
   dependencies['@/lib/ledger'] = load(path.join(root, 'src/lib/ledger.ts'), dependencies);
+  dependencies['@/lib/haptics'] = { tapped() {} };
+  dependencies['@/components/ui/spring-pressable'] = { SpringPressable: (props) => jsx('Pressable', props) };
   const { TransactionRow } = load(path.join(root, 'src/components/transaction-row.tsx'), dependencies);
   dependencies['@/components/transaction-row'] = { TransactionRow };
   // Home v3: the Spent hero, the transactions list and the Needs you pill
@@ -235,10 +237,8 @@ function harness(options = {}) {
       ReduceMotion: { System: 'system' }, interpolate, useAnimatedStyle: (fn) => fn(),
       useSharedValue: (value) => ({ value }), withSpring: (value) => value };
     dependencies['react-native-safe-area-context'] = { useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 10, left: 0 }) };
-    dependencies['@/components/ui/spring-pressable'] = { SpringPressable: (props) => jsx('Pressable', props) };
     dependencies['@/components/ui/tab-bar-metrics'] = { useTabBarMetrics: () => ({ measuredHeight: 78, setMeasuredHeight() {} }) };
     require('./tab-gesture-harness.cjs')(dependencies);
-    dependencies['@/lib/haptics'] = { tapped() {} };
     const { WafraTabBar } = load(path.join(root, 'src/components/tab-bar.tsx'), dependencies);
     tabTree = WafraTabBar({ state: { index: 0, routes: ['index','flow','bills','wallet'].map((name) => ({name,key:name})) },
       navigation: { emit: () => ({ defaultPrevented: false }), navigate: (name) => events.push(['route',name]) } });

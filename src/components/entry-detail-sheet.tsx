@@ -58,6 +58,8 @@ interface EntryDetailSheetProps {
   /** The entry to show, or null to keep the sheet closed. */
   transaction: Transaction | null;
   onClose: () => void;
+  /** Dismiss the whole stack when the entry was opened over another sheet. */
+  onCloseForMerchant?: () => void;
   showMerchantLink?: boolean;
   /** Current ledger assessment for transfer-history presentation, never a saved decision. */
   transferAssessment?: TransferAssessment;
@@ -88,7 +90,7 @@ interface EntryDetailSheetProps {
  * row — "what actually was this?" — was answered by six input boxes. Reading
  * comes first now; editing is one tap away.
  */
-export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true, transferAssessment: passedAssessment, initialMode = 'read', startWithAccountPicker = false, band: bandId = 'home', transferAnswers }: EntryDetailSheetProps) {
+export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = onClose, showMerchantLink = true, transferAssessment: passedAssessment, initialMode = 'read', startWithAccountPicker = false, band: bandId = 'home', transferAnswers }: EntryDetailSheetProps) {
   const { getCategory, categoryLabel, expenseCategories, incomeCategories } = useCategoryCatalog();
   const theme = useTheme();
   const band = useBand(bandId);
@@ -650,7 +652,7 @@ export function EntryDetailSheet({ transaction, onClose, showMerchantLink = true
         <RefundComparison key={transaction.id} transaction={transaction} transactions={state.transactions}
           account={account} language={language} palette={band} onEdit={() => setEditing(true)} />}
       {!editing && showMerchantLink && !presentation.purposeUnclear && !confirmedTransfer && !pendingTransfer && !isMoneyMovementOnly(transaction) && transaction.title.trim() &&
-        <MerchantSpendingLink merchant={transaction.title} displayName={presentation.title} type={transaction.type} onClose={onClose} />}
+        <MerchantSpendingLink merchant={transaction.title} displayName={presentation.title} type={transaction.type} onClose={onCloseForMerchant} />}
       {isUnassignedIncome(transaction) && <ThemedText type="small" themeColor="textSecondary" testID="income-account-review">
         {t('incomeAccountReviewBody')}</ThemedText>}
 

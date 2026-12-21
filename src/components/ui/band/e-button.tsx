@@ -1,5 +1,6 @@
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -18,8 +19,8 @@ type EButtonSize = 'regular' | 'compact';
  * The plain E button: 56pt tall, 16pt radius, label centred. No arrow in a
  * circle. `primary` fills with the band colour (or the colour given, e.g.
  * cream on an ink onboarding step), `secondary` is a card with a rule,
- * `quiet` is text in the band tint. Press feedback is a 150ms-class dim,
- * nothing moves.
+ * `quiet` is text in the band tint. A brief press settles on release,
+ * with a static dim for reduced motion.
  */
 export function EButton({ label, onPress, variant = 'primary', palette, color, icon, disabled = false, busy = false,
   accessibilityLabel, accessibilityHint, testID, style, haptic = 'tap', size = 'regular', reserveLabels }: {
@@ -63,10 +64,10 @@ export function EButton({ label, onPress, variant = 'primary', palette, color, i
     : variant === 'primary' ? (color?.text ?? palette.onFill) : variant === 'secondary' ? palette.text : palette.tint;
   const border = variant === 'secondary' || muted ? palette.rule : 'transparent';
   const inactive = disabled || busy;
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint}
+  return <SpringPressable animatedFeedback testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled: inactive, busy }} disabled={inactive}
     onPress={() => { if (haptic === 'commit') committed(); else if (haptic === 'tap') tapped(); onPress(); }}
-    style={({ pressed }) => [styles.button, size === 'compact' && styles.compact, { backgroundColor: fill, borderColor: border, opacity: disabled && !muted ? 0.45 : pressed ? 0.85 : 1 }, style]}>
+    style={[styles.button, size === 'compact' && styles.compact, { backgroundColor: fill, borderColor: border, opacity: disabled && !muted ? 0.45 : 1 }, style]}>
     {busy ? <ActivityIndicator color={fg} /> : <>
       {icon ? <Icon name={icon} size={size === 'compact' ? 18 : 20} color={fg} strokeWidth={2} /> : null}
       {reserveLabels && reserveLabels.length > 0 ? <View style={styles.labelStack}>
@@ -77,7 +78,7 @@ export function EButton({ label, onPress, variant = 'primary', palette, color, i
           style={[styles.label, styles.stacked, styles.reserved, size === 'compact' && styles.compactLabel]}>{other}</ThemedText>)}
       </View> : <ThemedText type="smallBold" style={[styles.label, { color: fg }, size === 'compact' && styles.compactLabel]}>{label}</ThemedText>}
     </>}
-  </Pressable>;
+  </SpringPressable>;
 }
 
 const styles = StyleSheet.create({

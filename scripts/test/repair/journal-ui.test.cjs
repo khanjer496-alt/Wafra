@@ -59,7 +59,7 @@ test('Android Home reserves room under its last row for the floating Add; iOS do
     'react-native-reanimated': { __esModule: true, default: { View: 'View' }, useAnimatedStyle: (f) => f(), useSharedValue: (v) => ({ value: v }), withSpring: (v) => v },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 16 }) },
     '@react-navigation/native': { useIsFocused: () => true }, 'expo-status-bar': { StatusBar: 'StatusBar' }, 'expo-router': { useRouter: () => ({}) },
-    '@/components/themed-text': {}, '@/components/ui/icon': {}, '@/hooks/use-band': {}, '@/hooks/use-keyboard-height': {},
+    '@/components/ui/spring-pressable': {}, '@/components/themed-text': {}, '@/components/ui/icon': {}, '@/hooks/use-band': {}, '@/hooks/use-keyboard-height': {},
     '@/hooks/use-language': {}, '@/hooks/use-large-text-layout': {}, '@/hooks/use-reduced-motion': {}, '@/lib/band-copy': {},
     '@/constants/theme': { BandLayout: { sheetOverlap: 28, sheetRadius: 28, buttonHeight: 56 }, MaxContentWidth: 800, MotionSpring: {}, Spacing: { one: 4, two: 8, three: 16, four: 24 } },
     '@/hooks/use-tab-bar-clearance': { useTabBarClearance: () => 90 },

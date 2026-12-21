@@ -392,6 +392,7 @@ function WalletScreen() {
   // Bank and cash accounts open their own screen; the manage sheet stays one
   // tap away there (header) and here (the sliders beside each row).
   const openAccount = (account: Account) => {
+    tapped();
     if (account.kind === 'card' || account.cardType) {
       router.push(`/card?id=${encodeURIComponent(account.id)}`);
       return;
@@ -401,6 +402,10 @@ function WalletScreen() {
       return;
     }
     setOptionsFor(account);
+  };
+  const openNewGoal = () => {
+    tapped();
+    setGoalVisible(true);
   };
   const updateBalance = (account: Account) =>
     router.push(`/account?id=${encodeURIComponent(account.id)}&set=balance`);
@@ -497,7 +502,7 @@ function WalletScreen() {
               onUpdateBalance={updateBalance} onHide={hideAccount} palette={band} />
             <View style={[styles.linkGroup, { borderColor: band.rule }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={transferWords.title}
-                testID="wallet-transfers-link" onPress={() => router.push('/transfers')}
+                testID="wallet-transfers-link" onPress={() => { tapped(); router.push('/transfers'); }}
                 style={({ pressed }) => [styles.linkRow, { opacity: pressed ? 0.7 : 1 }]}>
                 <View style={[styles.linkTile, { backgroundColor: band.glyphGround }]}>
                   <Icon name="repeat" size={20} color={band.tint} />
@@ -509,7 +514,7 @@ function WalletScreen() {
                 <Icon name="chevron-right" size={16} color={band.textSecondary} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t('cardsHeader')} testID="wallet-cards-link"
-                onPress={() => router.push('/cards')}
+                onPress={() => { tapped(); router.push('/cards'); }}
                 style={({ pressed }) => [styles.linkRow, styles.linkRowRule, { borderTopColor: band.rule, opacity: pressed ? 0.7 : 1 }]}>
                 <View style={[styles.linkTile, { backgroundColor: band.glyphGround }]}>
                   <Icon name="wallet" size={20} color={band.tint} />
@@ -526,8 +531,8 @@ function WalletScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={inactiveDisclosureLabel}
                 accessibilityState={{ expanded: showInactive }}
-                onPress={() => setShowInactive((v) => !v)}
-                style={styles.sectionHeader}>
+                onPress={() => { tapped(); setShowInactive((v) => !v); }}
+                style={({ pressed }) => [styles.sectionHeader, pressed && { opacity: 0.7 }]}>
                 <ThemedText type="smallBold" themeColor="textSecondary" style={styles.transferCopy}>
                   {inactiveLabel}
                 </ThemedText>
@@ -546,9 +551,10 @@ function WalletScreen() {
                       accessibilityLabel={`${account.name}. ${account.archived ? t('hidden') : t('noActivity90')}`}
                       onPress={() => openAccount(account)}
                       onLongPress={() => setOptionsFor(account)}
-                      style={[
+                      style={({ pressed }) => [
                         styles.accountRow,
                         styles.inactiveRow,
+                        pressed && { backgroundColor: theme.backgroundSelected },
                         i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule },
                       ]}>
                       <AccountTile account={account} />
@@ -572,7 +578,8 @@ function WalletScreen() {
             <View style={styles.sectionTitleRow}>
               <ThemedText type="heading" accessibilityRole="header" style={styles.transferCopy}>{t('goalsHeader')}</ThemedText>
               <Pressable accessibilityRole="button" accessibilityLabel={t('newGoal')} testID="wallet-new-goal"
-                onPress={() => setGoalVisible(true)} hitSlop={4} style={styles.sectionAction}>
+                onPress={openNewGoal} hitSlop={4}
+                style={({ pressed }) => [styles.sectionAction, pressed && { opacity: 0.7 }]}>
                 <ThemedText type="smallBold" style={{ color: band.tint }}>{t('newGoal')}</ThemedText>
               </Pressable>
             </View>
@@ -582,16 +589,17 @@ function WalletScreen() {
                 <Pressable
                   key={goal.id}
                   testID={`wallet-goal-${goal.id}`}
-                  onPress={() => router.push(`/goal?id=${encodeURIComponent(goal.id)}`)}
-                  onLongPress={() =>
+                  onPress={() => { tapped(); router.push(`/goal?id=${encodeURIComponent(goal.id)}`); }}
+                  onLongPress={() => {
+                    tapped();
                     setConfirmation({
                       question: t('deleteGoalTitle'),
                       body: goal.title,
                       confirmLabel: t('delete'),
                       destructive: true,
                       onConfirm: () => deleteGoal(goal.id),
-                    })
-                  }
+                    });
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`${goal.title}. ${ledgerCurrencyDisplay()} ${formatAmount(goal.savedFils, { decimals: false })} / ${formatAmount(goal.targetFils, { decimals: false })}`}
                   style={({ pressed }) => [styles.goalRow,
@@ -619,7 +627,7 @@ function WalletScreen() {
             {state.goals.length === 0 && (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setGoalVisible(true)}
+                onPress={openNewGoal}
                 style={({ pressed }) => [
                   styles.goalEmpty,
                   {

@@ -1,3 +1,4 @@
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import React from 'react';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
@@ -75,7 +76,7 @@ export function Button({
     (variant === 'filled' ? theme.onPrimary : variant === 'danger' ? theme.expense : theme.text);
 
   return (
-    <Pressable
+    <SpringPressable animatedFeedback
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
@@ -89,11 +90,11 @@ export function Button({
             }
           : undefined
       }
-      style={({ pressed }) => [
+      style={[
         styles.button,
         inline ? styles.buttonInline : styles.buttonBlock,
         surface,
-        { opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] },
+        disabled && { opacity: 0.4 },
         style,
       ]}>
       {icon && <Icon name={icon} size={15} color={labelColor} />}
@@ -103,7 +104,7 @@ export function Button({
         style={[styles.buttonLabel, { color: labelColor }]}>
         {label}
       </ThemedText>
-    </Pressable>
+    </SpringPressable>
   );
 }
 
@@ -182,6 +183,7 @@ export function Chip({
   leading?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   return (
     <Pressable
       accessibilityRole="button"
@@ -208,7 +210,8 @@ export function Chip({
             : highlighted
               ? theme.primaryBorder
               : theme.controlBorder,
-          transform: [{ scale: pressed ? 0.985 : 1 }],
+          opacity: pressed && onPress ? 0.75 : 1,
+          transform: [{ scale: pressed && onPress && !reducedMotion ? 0.97 : 1 }],
         },
       ]}>
       {leading}

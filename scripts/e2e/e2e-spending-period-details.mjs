@@ -90,7 +90,8 @@ async function seed(page, language) {
         { id: 'qa-hidden', name: 'QA hidden', kind: 'cash', openingFils: 0, color: '#1F6B52', archived: true }],
       bills: Array.from({ length: 14 }, (_, i) => ({ id: `qa-bill-${i}`, title: i === 0 ? 'Netflix' : `QA Bill ${i + 1}`,
         category: 'utilities', amountFils: 1000 + i * 100, dueDay: 28, paidMonths: [], accountId: 'qa-cash' })),
-      cardDues: [], budgets: [], goals: [], notSubscriptions: [], merchantOverrides: {}, billAliases: {}, privateMode: true });
+      cardDues: [], budgets: [{ category: 'groceries', limitFils: 50000 }], goals: [], notSubscriptions: [],
+      merchantOverrides: {}, billAliases: {}, privateMode: true });
     localStorage.setItem(key, JSON.stringify(meta));
   }, language);
   await page.reload({ waitUntil: 'networkidle' });
@@ -170,6 +171,21 @@ try {
         await tap(sheet.getByRole('button', { name: label('Close', 'إغلاق'), exact: true }));
         await sheet.waitFor({ state: 'hidden' });
       }
+      async function verifyMerchantLink(button) {
+        await tap(button);
+        const sheet = page.getByTestId('home-spending-detail');
+        const entry = page.getByTestId('entry-detail-sheet');
+        await tap(sheet.getByTestId('home-detail-payment').filter({ hasText: 'QA Today' }));
+        await tap(entry.getByTestId('view-merchant-spending'));
+        const merchant = page.getByTestId('merchant-total-spent');
+        await merchant.waitFor({ state: 'visible' });
+        check(new URL(page.url()).searchParams.get('name'), 'QA Today', 'opens the tapped payment’s merchant');
+        check(await sheet.isVisible(), false, 'the payment list cannot cover the merchant screen');
+        check(await entry.isVisible(), false, 'the entry closes for merchant navigation');
+        await tap(page.getByRole('button', { name: label('Back', 'رجوع'), exact: true }));
+        await merchant.waitFor({ state: 'hidden' });
+        await homeTotal.waitFor({ state: 'visible' });
+      }
       check(minor(await homeTotal.innerText()), 15444, 'Home selected-month amount is independently correct');
       for (const id of ['day', 'week']) {
         check((await shortcut(id).boundingBox()).y < (await hero.boundingBox()).y, true, `${id}: date filter precedes the hero total`);
@@ -185,6 +201,7 @@ try {
       await tap(toggleCategories);
       check(await categoryIds(), ['rent', 'groceries', 'shopping'], 'collapsing restores the compact breakdown');
       await verifyDetail(groceries, 4100, ['QA Today', 'QA Saturday', 'QA Monday']);
+      await verifyMerchantLink(groceries);
       check(minor(await homeTotal.innerText()), 15444, 'closing the category leaves the month selected');
       check(normalize(await page.getByTestId('home-seven-day-bills').innerText()).includes('231.00'), true,
         'the next seven days include all fourteen unpaid reminders');
@@ -204,6 +221,7 @@ try {
       await shot(page, `${name}-week`, page.getByTestId('home-week-chart'));
       await verifyDetail(page.getByTestId('home-spend-bar-2026-09-21'), 666, ['QA Monday']);
       await verifyDetail(page.getByTestId('home-spend-bar-2026-09-22'), 0, []);
+      await verifyMerchantLink(page.getByTestId('home-spend-bar-2026-09-27'));
       check(minor(await homeTotal.innerText()), 4100, 'a day drill-down leaves the selected week intact');
       await tap(hero);
       await categories.getByTestId('home-hero-share-bar').waitFor({ state: 'visible' });
@@ -340,6 +358,45 @@ try {
       await page.getByTestId('period-sheet').waitFor({ state: 'hidden' });
       check(minor(await homeTotal.innerText()), 555, 'custom range includes both days across New Year');
       check((await homeFilter.innerText()).includes('2025'), true, 'past date is labelled with its year');
+      const homeTab = page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true });
+      const spendingTab = page.getByRole('tab', { name: label('Spending', 'الإنفاق'), exact: true });
+      const categoryList = flow.getByTestId('spending-categories');
+      const visibleCategoryIds = () => categoryList.getByTestId(/^spending-category-/).evaluateAll(nodes => nodes.map(n => n.dataset.testid));
+      async function openBudgets() {
+        await tap(page.getByTestId('home-left-to-spend'));
+        await categoryList.waitFor({ state: 'visible' });
+        check(minor(await amount().innerText()), 15444, 'Home budgets open the live month');
+        check(await visibleCategoryIds(), ['spending-category-groceries'], 'each budget tap opens only categories with limits');
+        const budget = categoryList.getByTestId('spending-category-groceries');
+        await settle(page);
+        check(await budget.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          return r.top >= 0 && r.top < innerHeight - 130;
+        }), true, 'the first limit is onscreen without having to scroll back');
+      }
+      await openBudgets();
+      await categoryList.evaluate(node => {
+        let parent = node.parentElement;
+        while (parent && parent.scrollHeight <= parent.clientHeight + 4) parent = parent.parentElement;
+        if (parent) parent.scrollTop = parent.scrollHeight;
+      });
+      await tap(homeTab);
+      await openBudgets();
+      await view('calendar');
+      await tap(homeTab);
+      await openBudgets();
+      await tap(categoryList.getByRole('button', { name: label('All', 'الكل'), exact: true }));
+      check((await visibleCategoryIds()).length, 4, 'All restores the unbudgeted categories');
+      await tap(homeTab);
+      await openBudgets();
+      await tap(categoryList.getByRole('button', { name: label('No limits', 'بلا حد'), exact: true }));
+      await tap(homeTab);
+      await tap(spendingTab);
+      check((await visibleCategoryIds()).length, 3, 'an ordinary tab visit keeps No limits');
+      await view('calendar');
+      await tap(homeTab);
+      await tap(spendingTab);
+      check(await flow.getByTestId('spending-calendar').isVisible(), true, 'an ordinary tab visit keeps Calendar');
       await page.getByRole('tab', { name: label('Bills', 'الفواتير'), exact: true }).click();
       const tiles = page.locator('[data-testid^="bills-timeline-payment-"]');
       await tiles.first().waitFor({ state: 'visible' });

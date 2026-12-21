@@ -195,7 +195,8 @@ export function SettingsSwitchRow({
           accessibilityRole={disclosure ? 'button' : undefined}
           accessibilityState={disclosure ? { expanded } : undefined}
           aria-expanded={disclosure ? expanded : undefined}
-          style={[styles.rowText, styles.switchText, largeText && styles.stackedText]}
+          style={({ pressed }) => [styles.rowText, styles.switchText, largeText && styles.stackedText,
+            pressed && !disabled && { opacity: 0.7 }]}
           onPress={() => {
             tapped();
             if (disclosure) setExpanded(!expanded);

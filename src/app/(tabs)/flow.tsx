@@ -1,7 +1,8 @@
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 /** Spending owns categories, their limits, transactions and the former Stats insights. */
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams } from 'expo-router';
 import { useRouter } from '@/hooks/use-app-router';
 import { CaptureRefreshControl } from '@/components/capture-refresh-control';
@@ -95,8 +96,9 @@ function FlowScreen() {
   const words = everydayBandCopy(language);
   const transferWords = transferActivityCopy(language);
   const [view, setView] = useState<ViewMode>(viewFromParam(params.view) ?? 'categories');
-  const requestedFilter: CategoryFilter = period.mode === 'month' && (params.filter === 'limited' || params.filter === 'unlimited') ? params.filter : 'all';
-  const [filter, setFilter] = useState<CategoryFilter>(requestedFilter);
+  const requestedFilter = period.mode === 'month' && (params.filter === 'limited' || params.filter === 'unlimited' || params.filter === 'all')
+    ? params.filter : undefined;
+  const [filter, setFilter] = useState<CategoryFilter>(requestedFilter ?? 'all');
   const [query, setQuery] = useState('');
   const appliedQuery = useDeferredValue(query);
   const [periodOpen, setPeriodOpen] = useState(false);
@@ -116,7 +118,34 @@ function FlowScreen() {
   }, [params.view]);
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
   const [calendarMonth, setCalendarMonth] = useState<string | undefined>(undefined);
-  useEffect(() => { setFilter(requestedFilter); setCalendarDay(null); setCalendarMonth(undefined); }, [period, requestedFilter]);
+  useEffect(() => { setFilter('all'); setCalendarDay(null); setCalendarMonth(undefined); }, [period]);
+  // A plain tab visit drops the route params and should keep the person's selection.
+  useEffect(() => { if (requestedFilter) setFilter(requestedFilter); }, [period, requestedFilter]);
+
+  // The tab retains its scroll offset. Land an explicit Home budget link
+  // at the breakdown, even when the summary alone fills a large-text screen.
+  const scrollRef = useRef<ScrollView>(null);
+  const categoryBottom = useRef(0);
+  const budgetPending = useRef(false);
+  const revealBudget = useCallback(() => {
+    if (!budgetPending.current || !scrollRef.current || categoryBottom.current <= 0) return;
+    scrollRef.current.scrollTo({ y: categoryBottom.current, animated: false });
+    budgetPending.current = false;
+    router.setParams({ view: undefined, filter: undefined });
+  }, [router]);
+  useFocusEffect(useCallback(() => {
+    if (params.view !== 'categories' || requestedFilter !== 'limited' || view !== 'categories' || filter !== 'limited') return;
+    // A mounted tab may already be measured. On cold entry onLayout
+    // can arrive after this frame, so keep the request until then.
+    const frame = requestAnimationFrame(() => {
+      budgetPending.current = true;
+      revealBudget();
+    });
+    return () => {
+      budgetPending.current = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [params.view, requestedFilter, view, filter, revealBudget]));
 
   const live = useMemo(() => liveAccountIds(state.accounts), [state.accounts]);
   const internal = internalTransferIdsForState(state);
@@ -151,8 +180,17 @@ function FlowScreen() {
   const key = period.mode === 'month' ? period.key : monthKey(todayISO);
   const trendWindowAnchorKey = trendWindowEndKey ?? key;
   const setViewMode = (next: ViewMode) => {
-    if (next !== view) setTrendWindowEndKey(null);
+    if (next === view) return;
+    setTrendWindowEndKey(null);
     setView(next);
+    // Tabs stay mounted. Once a person moves away from a linked view,
+    // the next tap on that same Home link must be a fresh request.
+    if (params.view) router.setParams({ view: undefined });
+  };
+  const chooseFilter = (next: CategoryFilter) => {
+    if (next === filter) return;
+    setFilter(next);
+    if (params.filter) router.setParams({ filter: undefined });
   };
   const openCategory = (id: CategoryId) => {
     // Keep the visible six-month window anchored to the month the user opened.
@@ -314,11 +352,15 @@ function FlowScreen() {
   const estimateAmount = forecast ? formatAED(forecast.projected) : '';
   const estimateScale = Math.max(1, availableWidth / (Math.max(1, estimateAmount.length) * 11));
   const periodPill = <Pressable testID="spending-period" accessibilityRole="button" accessibilityLabel={words.choosePeriod(currentPeriodName)}
-    onPress={() => setPeriodOpen(true)} style={[styles.periodChip, { backgroundColor: band.tile, maxWidth: periodWidth }]}>
+    onPress={() => { tapped(); setPeriodOpen(true); }} style={({ pressed }) => [styles.periodChip,
+      { backgroundColor: band.tile, maxWidth: periodWidth, opacity: pressed ? 0.7 : 1 }]}>
     <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{currentPeriodName}</ThemedText>
     <Icon name="chevron-down" size={16} color={band.onBand} />
   </Pressable>;
-  const bandContent = <View style={styles.band}>
+  const bandContent = <View style={styles.band} onLayout={({ nativeEvent: { layout } }) => {
+    categoryBottom.current = view === 'categories' ? layout.y + layout.height : 0;
+    revealBudget();
+  }}>
     <View style={styles.periodSummary} testID="spending-period-summary">
       {periodRange(period) ? <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{periodRange(period)}</ThemedText> : null}
       <BandFigure testID="spending-total" palette={band} label={words.totalSpent} fils={summary.expenseFils} />
@@ -347,15 +389,15 @@ function FlowScreen() {
       {dailyView?.paged ? <View style={styles.dailyPager} testID="spending-daily-pager">
         <Pressable testID="spending-daily-previous" accessibilityRole="button"
           accessibilityLabel={words.previousMonth} disabled={!dailyView.previousMonthKey} accessibilityState={{ disabled: !dailyView.previousMonthKey }}
-          onPress={() => { if (dailyView.previousMonthKey) { setCalendarMonth(dailyView.previousMonthKey); setCalendarDay(null); } }}
-          style={[styles.pagerAction, { opacity: dailyView.previousMonthKey ? 1 : 0.35 }]}>
+          onPress={() => { if (dailyView.previousMonthKey) { tapped(); setCalendarMonth(dailyView.previousMonthKey); setCalendarDay(null); } }}
+          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.previousMonthKey ? 0.35 : pressed ? 0.65 : 1 }]}>
           <Icon name="chevron-left" size={20} color={band.onBand} />
         </Pressable>
         <ThemedText type="smallBold" style={{ color: band.onBand }}>{monthLabel(dailyView.monthKey, true)}</ThemedText>
         <Pressable testID="spending-daily-next" accessibilityRole="button"
           accessibilityLabel={words.nextMonth} disabled={!dailyView.nextMonthKey} accessibilityState={{ disabled: !dailyView.nextMonthKey }}
-          onPress={() => { if (dailyView.nextMonthKey) { setCalendarMonth(dailyView.nextMonthKey); setCalendarDay(null); } }}
-          style={[styles.pagerAction, { opacity: dailyView.nextMonthKey ? 1 : 0.35 }]}>
+          onPress={() => { if (dailyView.nextMonthKey) { tapped(); setCalendarMonth(dailyView.nextMonthKey); setCalendarDay(null); } }}
+          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.nextMonthKey ? 0.35 : pressed ? 0.65 : 1 }]}>
           <Icon name="chevron-right" size={20} color={band.onBand} />
         </Pressable>
       </View> : null}
@@ -365,7 +407,7 @@ function FlowScreen() {
   </View>;
 
   return <>
-    <BandScaffold band="spending" tabbed testID="reference-spending-screen" contentStyle={styles.sheet}
+    <BandScaffold band="spending" tabbed testID="reference-spending-screen" contentStyle={styles.sheet} scrollRef={scrollRef}
       nav={{ title: t('tabFlow'), trailing: periodPill, actions: [
         { icon: 'search', label: w.search, onPress: () => setViewMode('calendar'), testID: 'spending-search' },
       ] }}
@@ -387,7 +429,7 @@ function FlowScreen() {
         {!largeText && <Icon name="chevron-right" size={17} color={band.textSecondary} />}
       </Pressable>}
       {view === 'categories' && <SpendingOverview totalFils={summary.expenseFils}
-        rows={rows} monthScoped={period.mode === 'month'} filter={filter} onFilter={setFilter}
+        rows={rows} monthScoped={period.mode === 'month'} filter={filter} onFilter={chooseFilter}
         onCategory={openCategory} onNewLimit={() => setLimitFor('new')}
         assistantSlot={<View testID="spending-ask-wafra" style={styles.assistantAction}>
           <EButton palette={band} variant="quiet" icon="spark" label={w.explain} onPress={openAssistant} style={styles.quiet} />
@@ -422,7 +464,8 @@ function FlowScreen() {
           <ThemedText type="smallBold" accessibilityRole="header" style={styles.sectionTitle} testID="spending-day-heading">{dayHeading}</ThemedText>
           {selectedDay ? <View testID="spending-day-total"><Money fils={selectedDay.fils + selectedDay.fixedFils} type="smallBold" /></View> : null}
         </View>
-        {calendarDay ? <Pressable accessibilityRole="button" onPress={() => setCalendarDay(null)} style={styles.clearDay}
+        {calendarDay ? <Pressable accessibilityRole="button" onPress={() => { tapped(); setCalendarDay(null); }}
+          style={({ pressed }) => [styles.clearDay, pressed && { opacity: 0.65 }]}
           testID="spending-day-clear">
           <ThemedText type="meta" style={{ color: band.tint }}>{trendsWords.calendarAll}</ThemedText>
         </Pressable> : null}

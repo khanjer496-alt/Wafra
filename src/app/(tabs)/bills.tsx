@@ -949,8 +949,14 @@ function BillsScreen() {
   };
 
   const openCardDetail = (account: Account | null) => {
+    if (account) tapped();
     setCardDetail(account);
   };
+
+  const openRecurringDetail = useCallback((sub: Subscription) => {
+    tapped();
+    setDetail(sub);
+  }, []);
 
   const closeCardDetail = () => {
     setCardDetail(null);
@@ -963,11 +969,13 @@ function BillsScreen() {
       const id = item.id.slice(5);
       const due = state.cardDues.find((due) => due.id === id);
       if (due) openCardDetail(state.accounts.find((a) => a.id === due.accountId) ?? null);
-    } else if (item.kind === 'bill') setSelectedBill({ id: (item.repeatOf ?? item.id).slice(5), dueISO: item.dateISO });
-    else {
+    } else if (item.kind === 'bill') {
+      tapped();
+      setSelectedBill({ id: (item.repeatOf ?? item.id).slice(5), dueISO: item.dateISO });
+    } else {
       const id = item.repeatOf ?? item.id;
       const sub = detected.find((sub) => `sub-${subscriptionKey(sub)}` === id);
-      if (sub) setDetail(sub);
+      if (sub) openRecurringDetail(sub);
     }
   };
   const onOpenAgendaItem = useCallback((item: PaymentAgendaItem) => agendaOpenRef.current(item), []);
@@ -1014,8 +1022,8 @@ function BillsScreen() {
         i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule }]}>
       <Pressable accessibilityRole="button"
         accessibilityLabel={`${subscriptionLabel(sub)}. ${w.likelyStopped}. ${w.lastChargedOn(shortDate(sub.lastChargedISO))}`}
-        onPress={() => setDetail(sub)}
-        style={[styles.recurringIdentity, largeText && styles.rowIdentityLarge]}>
+        onPress={() => openRecurringDetail(sub)}
+        style={({ pressed }) => [styles.recurringIdentity, largeText && styles.rowIdentityLarge, pressed && { opacity: 0.7 }]}>
         <MerchantAvatar title={sub.title} category={sub.category} lookup={subscriptionLogoScope(sub)} size={40} />
         <View style={styles.rowInfo}>
           <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 1}>{subscriptionLabel(sub)}</ThemedText>
@@ -1044,7 +1052,7 @@ function BillsScreen() {
       largeText={largeText}
       language={language}
       enter={enter}
-      onOpen={setDetail}
+      onOpen={openRecurringDetail}
       onLongPress={onDismissSub}
     />
   );
@@ -1082,8 +1090,9 @@ function BillsScreen() {
               <ThemedText type="small" style={{ color: band.onBand, flexShrink: 1 }}>
                 {hasRecurringResult ? agendaWords.refreshFailed : agendaWords.checkFailed}
               </ThemedText>
-              <Pressable accessibilityRole="button" testID="bills-retry" style={styles.noticeAction}
-                onPress={() => setRetryCount(count => count + 1)}>
+              <Pressable accessibilityRole="button" testID="bills-retry"
+                style={({ pressed }) => [styles.noticeAction, pressed && { opacity: 0.7 }]}
+                onPress={() => { tapped(); setRetryCount(count => count + 1); }}>
                 <ThemedText type="smallBold" style={{ color: band.onBand }}>{agendaWords.retry}</ThemedText>
               </Pressable>
             </View>}
@@ -1100,7 +1109,8 @@ function BillsScreen() {
             style={[styles.notice, { borderColor: band.rule, backgroundColor: band.card }]}>
             <ThemedText type="small" style={styles.rowInfo}>{w.markedCancelled(cancelNotice.label)}</ThemedText>
             <Pressable accessibilityRole="button" accessibilityLabel={`${w.undo}: ${cancelNotice.label}`}
-              onPress={() => undoCancelled(cancelNotice.key)} style={styles.noticeAction}>
+              onPress={() => undoCancelled(cancelNotice.key)}
+              style={({ pressed }) => [styles.noticeAction, pressed && { opacity: 0.7 }]}>
               <ThemedText type="smallBold" style={{ color: band.tint }}>{w.undo}</ThemedText>
             </Pressable>
           </View>
@@ -1194,7 +1204,8 @@ function BillsScreen() {
                   <View key={subscriptionKey(sub)} style={[styles.row, largeText && styles.rowLarge,
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule }]}>
                     <Pressable accessibilityRole="button" accessibilityLabel={`${subscriptionLabel(sub)}. ${w.cancelledByYou}`}
-                      onPress={() => setDetail(sub)} style={[styles.recurringIdentity, largeText && styles.rowIdentityLarge]}>
+                      onPress={() => openRecurringDetail(sub)}
+                      style={({ pressed }) => [styles.recurringIdentity, largeText && styles.rowIdentityLarge, pressed && { opacity: 0.7 }]}>
                       <MerchantAvatar title={sub.title} category={sub.category} lookup={subscriptionLogoScope(sub)} size={32} />
                       <View style={styles.rowInfo}>
                         <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 1}>{subscriptionLabel(sub)}</ThemedText>

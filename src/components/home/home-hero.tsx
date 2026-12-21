@@ -21,6 +21,8 @@
  * speaks "Spent in October, AED 1,234.00, up 12% versus the same days of
  * September. In AED …. Net …".
  */
+import { SpringPressable } from '@/components/ui/spring-pressable';
+import { tapped } from '@/lib/haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -68,7 +70,7 @@ const ARROW_AT = 380;
 /** A sideways drag past this turns the card. */
 const SWIPE_DISTANCE = 48;
 /** Half a turn each way (edge-on in the middle, where the face changes). */
-const HALF_TURN_MS = 150;
+const HALF_TURN_MS = 100;
 
 /** An ease-out from 0 to 1 over `ms`, as a coin-clock curve (sampled, thinned by eye). */
 function easeOutCurve(ms: number): CoinCurve {
@@ -128,16 +130,16 @@ export function HomeSpendShortcuts({ band, language, largeText, period, totals, 
   ];
   const compactRow = available / Math.max(fontScale, 1) < 320 && !largeText;
   return <View style={styles.filters}>
-      {filters.map(filter => <Pressable key={filter.id}
+      {filters.map(filter => <SpringPressable animatedFeedback tapHaptic opacityTo={0.7} scaleTo={0.94} key={filter.id}
         testID={filter.id === 'day' || filter.id === 'week' ? `home-spend-${filter.id}` : `home-quick-${filter.id}`}
         accessibilityRole="button" accessibilityLabel={filter.title ?? filter.label} accessibilityHint={filter.hint}
         accessibilityState={{ selected: filter.active }} aria-pressed={filter.active} onPress={filter.apply}
-        style={({ pressed }) => [styles.filter, compactRow && styles.compactFilter,
-          { backgroundColor: filter.active || pressed ? band.tile : 'transparent' }]}>
+        style={[styles.filter, compactRow && styles.compactFilter,
+          { backgroundColor: filter.active ? band.tile : 'transparent' }]}>
         <ThemedText type="smallBold" style={[compactRow && styles.compactLabel, { flexShrink: 1, color: filter.active ? band.accentOnBand : band.onBand }]}>
           {filter.label}
         </ThemedText>
-      </Pressable>)}
+      </SpringPressable>)}
   </View>;
 }
 
@@ -177,9 +179,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   const [face, setFace] = useState<Face>('current');
   const [expanded, setExpanded] = useState(false);
   // A turn asked for before last month was computed waits for it.
-  const [pending, setPending] = useState<Face | null>(null);
-  // Reapplying the current period while previewing last month also returns to the front.
-  useEffect(() => { setFace('current'); setPending(null); setExpanded(false); }, [period]);
+  const [pending, setPending] = useState<Period | null>(null);
   const monthly = period.mode === 'month';
   const ranges = adjacentSpendRanges(period, todayISO);
   const front = !(face === 'previous' && previous);
@@ -208,7 +208,18 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
 
   // ── The turn between months. ──
   const turn = useMemo(() => new Animated.Value(0), []);
-  const turning = useRef(false);
+  const turning = useRef<Animated.CompositeAnimation | null>(null);
+  useEffect(() => {
+    setFace('current');
+    setPending(null);
+    setExpanded(false);
+    return () => {
+      // Invalidate first. Stopping the native driver can itself deliver a
+      // completion, even after a newer period has already been selected.
+      turning.current = null;
+      turn.setValue(0);
+    };
+  }, [period, turn]);
   const towardPrevious = rtl ? -1 : 1;
   const runTurn = (to: Face) => {
     if (turning.current) return;
@@ -218,32 +229,40 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
       setFace(to);
       return;
     }
-    turning.current = true;
-    Animated.timing(turn, { toValue: sign, duration: HALF_TURN_MS, easing: Easing.in(Easing.quad), useNativeDriver: nativeDriver })
-      .start(() => {
-        setFace(to);
-        turn.setValue(-sign);
-        Animated.timing(turn, { toValue: 0, duration: HALF_TURN_MS + 40, easing: Easing.out(Easing.quad), useNativeDriver: nativeDriver })
-          .start(() => { turning.current = false; });
-      });
+    const out = Animated.timing(turn, { toValue: sign, duration: HALF_TURN_MS, easing: Easing.in(Easing.quad), useNativeDriver: nativeDriver });
+    turning.current = out;
+    out.start(({ finished }) => {
+      if (turning.current !== out) return;
+      if (!finished) {
+        turning.current = null;
+        turn.setValue(0);
+        return;
+      }
+      setFace(to);
+      turn.setValue(-sign);
+      const back = Animated.timing(turn, { toValue: 0, duration: HALF_TURN_MS + 30, easing: Easing.out(Easing.quad), useNativeDriver: nativeDriver });
+      turning.current = back;
+      back.start(() => { if (turning.current === back) turning.current = null; });
+    });
   };
   const show = (to: Face) => {
-    if (to === face) return;
+    if (to === face || turning.current) return;
+    tapped();
     if (to === 'previous' && !previous) {
       onWantPrevious();
-      setPending('previous');
+      setPending(period);
       return;
     }
     runTurn(to);
   };
   useEffect(() => {
-    if (pending === 'previous' && previous) {
+    if (pending === period && previous) {
       setPending(null);
       runTurn('previous');
     }
     // runTurn reads the latest refs; only the arrival of last month starts it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, previous]);
+  }, [pending, previous, period]);
   // The pan handlers are made once; they read the latest values through this.
   const latest = useRef({ face, show, still, live, width });
   latest.current = { face, show, still, live, width };
@@ -280,7 +299,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
     ],
   }), [tilt, turn]);
 
-  const toggle = () => setExpanded(value => !value);
+  const toggle = () => { tapped(); setExpanded(value => !value); };
 
   // ── Words and figures. ──
   const trend = month.series.trend;
@@ -315,7 +334,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   return <Animated.View testID="reference-home-summary" {...(monthly ? pan.panHandlers : {})} style={[styles.card, { backgroundColor: band.tile }, cardMotion]}>
     <View style={styles.head}>
       <Pressable testID="home-period-filter" accessibilityRole="button" accessibilityLabel={`${choosePeriod}, ${month.name}`}
-        onPress={() => onPeriod(front ? period : { mode: 'month', key: month.key })}
+        onPress={() => { tapped(); onPeriod(front ? period : { mode: 'month', key: month.key }); }}
         style={({ pressed }) => [styles.periodTarget, { opacity: pressed ? 0.6 : 1 }]}>
         <ThemedText type="smallBold" testID="home-hero-label" maxFontSizeMultiplier={innerWidth < 280 ? 2 : 2.6}
           style={{ flexShrink: 1, color: band.onBand }}>{label}</ThemedText>
@@ -339,7 +358,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
           const name = ranges.days === 1 ? (back ? words.previousDay : words.nextDay) : (back ? words.previousWeek : words.nextWeek);
           return <Pressable key={direction} testID={`home-range-${direction}`} accessibilityRole="button"
             accessibilityLabel={name} disabled={!destination} accessibilityState={{ disabled: !destination }}
-            onPress={() => { if (destination) onSelect(destination); }}
+            onPress={() => { if (destination) { tapped(); onSelect(destination); } }}
             style={({ pressed }) => [styles.rangeTarget, { opacity: !destination ? 0.3 : pressed ? 0.6 : 1 }]}>
             <Icon name={back ? 'chevron-left' : 'chevron-right'} size={18} color={band.onBand} />
           </Pressable>;
@@ -359,7 +378,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
         if (event.nativeEvent.actionName === 'previousMonth') show('previous');
         else if (event.nativeEvent.actionName === 'currentMonth') show('current');
       }}
-      onPress={toggle} style={styles.body}>
+      onPress={toggle} style={({ pressed }) => [styles.body, pressed && { opacity: 0.82 }]}>
       <BandFigure testID="home-spending-total" fils={spent} moneySpec={moneySpec} palette={band} size="hero" decimals inlineCurrency fitInset={PAD * 2} />
       {trend && previousName ? <View style={[styles.trendRow, largeText && styles.stack]}>
         <View testID="home-hero-trend" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
@@ -460,7 +479,7 @@ const styles = StyleSheet.create({
   periodTarget: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center' },
   monthTarget: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   monthChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 16, paddingHorizontal: 9, minHeight: 32 },
-  body: { gap: 6 },
+  body: { gap: 3 },
   trendRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, minHeight: 28 },
   trend: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   stack: { flexDirection: 'column', alignItems: 'flex-start' },
@@ -469,7 +488,7 @@ const styles = StyleSheet.create({
   chip: { minHeight: 26, borderRadius: 13, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', gap: 3 },
   chipOver: { position: 'absolute', top: 0, start: 0, end: 0, bottom: 0 },
   chipText: { fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
-  flow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 6, paddingBottom: 12 },
+  flow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 4, paddingBottom: 8 },
   flowCell: { gap: 2, alignItems: 'flex-start', flexGrow: 1, flexShrink: 1, minWidth: '46%', maxWidth: '100%' },
   flowValue: { maxWidth: '100%', fontFamily: Fonts.sansSemi, fontSize: 16, lineHeight: 21, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
 });

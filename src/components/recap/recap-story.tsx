@@ -4,9 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
-  FadeInLeft,
-  FadeInRight,
-  FadeInUp,
+  FadeIn,
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
@@ -27,18 +25,19 @@ import { COIN_RISE, COIN_STAGGER, nativeDriver, useAnimatedNumber } from '@/comp
 import { GrowBar } from '@/components/ui/grow-bar';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { YourPattern } from '@/components/ui/your-pattern';
-import { CoinColors, Fonts, Motion, bandPalette, type BandId, type BandPalette } from '@/constants/theme';
+import { CoinColors, Fonts, bandPalette, type BandId, type BandPalette } from '@/constants/theme';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useBandScheme } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { useMotionPreference, useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { regionalCivilDate } from '@/lib/date-time-locale';
 import { monthLabel, shiftMonthKey, shortDate, weekdayName } from '@/lib/format';
 import { filledCoins, shareOf } from '@/lib/coin-math';
 import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { tapped } from '@/lib/haptics';
 import { alignEnd, isRTL, t } from '@/lib/i18n';
+import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import { recapWords, type RecapWords } from '@/lib/recap-copy';
 import { RECAP_TIME_BUCKETS, type RecapSnapshot } from '@/lib/recap';
 
@@ -95,12 +94,6 @@ export function recapScenes(snapshot: RecapSnapshot): SceneKey[] {
   return scenes;
 }
 
-/** Match Wafra's app-wide policy: screen readers suppress motion too. */
-function useRecapEntering() {
-  const reducedMotion = useReducedMotion();
-  return <T,>(animation: T): T | undefined => reducedMotion ? undefined : animation;
-}
-
 const moneyLabel = (fils: number, moneySpec: LedgerMoneySpec) =>
   `${moneySpec.currency} ${fils < 0 ? '−' : ''}${formatMinorUnits(Math.abs(fils), moneySpec)}`;
 
@@ -112,7 +105,6 @@ function storyDates({ from, to }: RecapSnapshot) {
 }
 
 function StoryIntro({ snapshot, name, w, compact }: SceneProps & { name: string | null }) {
-  const enter = useRecapEntering();
   const language = useLanguage();
   const { width, height } = useWindowDimensions();
   const { descriptor } = snapshot;
@@ -133,9 +125,9 @@ function StoryIntro({ snapshot, name, w, compact }: SceneProps & { name: string 
     <View style={styles.stamp}>
       <ThemedText type="smallBold" style={styles.stampText}>{stamp}</ThemedText>
     </View>
-    <Animated.View entering={enter(FadeInUp.delay(120).duration(Motion.appear))} style={styles.coinArt}>
+    <View style={styles.coinArt}>
       <Artwork width={Math.min(width - 16, height * (compact ? 0.46 : 0.5), 440)} />
-    </Animated.View>
+    </View>
     <ThemedText type="smallBold" style={styles.posterDate}>{storyDates(snapshot)}</ThemedText>
   </View>;
 }
@@ -262,7 +254,6 @@ function CoverCoin({ index, width, ready, reducedMotion }: { index: number; widt
 }
 
 function CoverScene({ snapshot, moneySpec, palette, w, compact, name }: SceneProps & { name: string | null }) {
-  const enter = useRecapEntering();
   const large = useLargeTextLayout();
   const change = snapshot.spendChangePercent;
   const descriptor = snapshot.descriptor;
@@ -278,21 +269,21 @@ function CoverScene({ snapshot, moneySpec, palette, w, compact, name }: ScenePro
     <YourPattern tile={compact || large ? 24 : 32} gap={4} testID="recap-cover-pattern" />
     <View style={styles.heading}>
       <ThemedText accessibilityRole="header" maxFontSizeMultiplier={STORY_TITLE_SMALL_MAX}
-        style={[styles.storyTitle, { color: palette.onBand }]}>
+        style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>
         {change === null || incomeOnly ? incomeOnly ? w.incomeOnly : w.youSpent : w.coverTitle(name, descriptor.label)}
       </ThemedText>
 
       <CoverCoins spendFils={snapshot.totalSpendFils} incomeFils={snapshot.totalIncomeFils} palette={palette}
         width={compact || large ? 26 : 32} />
     </View>
-    <Animated.View entering={enter(FadeInUp.delay(100).duration(420))} style={styles.coverFigure}>
+    <View style={styles.coverFigure}>
       {incomeOnly ? <BandFigure testID="recap-income-total" fils={snapshot.totalIncomeFils} moneySpec={moneySpec} palette={palette} />
         : <BandFigure testID="recap-spend-total" fils={snapshot.totalSpendFils} moneySpec={moneySpec} palette={palette} size="hero" />}
       {change === null || incomeOnly
         ? <CardLabel text={storyDates(snapshot)} palette={palette} />
         : <ThemedText testID={change !== null ? 'recap-spend-change' : undefined} maxFontSizeMultiplier={STORY_TITLE_SMALL_MAX}
           style={[styles.coverLine, compact && styles.coverLineCompact, { color: palette.onBand }]}>{line}</ThemedText>}
-    </Animated.View>
+    </View>
     {incomeOnly ? <TileRow stacked={large}>
       <CountTile palette={palette} stacked={large} label={w.incomeCount} value={snapshot.incomeCount} />
       <MoneyTile palette={palette} moneySpec={moneySpec} stacked={large} label={w.spentLabel} fils={snapshot.totalSpendFils} />
@@ -320,7 +311,7 @@ function TimeOfDay({ snapshot, palette, w, compact }: Omit<SceneProps, 'moneySpe
   const top = leaders.length === 1 ? leaders[0] : null;
   return <View testID="recap-time-of-day" style={styles.timeBlock}>
     <ThemedText accessibilityRole="header" maxFontSizeMultiplier={STORY_TITLE_SMALL_MAX}
-      style={[styles.storyTitle, { color: palette.onBand }]}>{top ? w.timeHeadline(w[top]) : w.timeTitle}</ThemedText>
+      style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>{top ? w.timeHeadline(w[top]) : w.timeTitle}</ThemedText>
     <View style={[styles.timeBars, large && styles.wrap]}>
       {RECAP_TIME_BUCKETS.map((bucket, index) => {
         const count = snapshot.timeOfDay[bucket];
@@ -345,16 +336,15 @@ function TimeOfDay({ snapshot, palette, w, compact }: Omit<SceneProps, 'moneySpe
 
 /** Ranked by money, independently of the repeat visits that follow. */
 function WhereWhenScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
-  const enter = useRecapEntering();
   const large = useLargeTextLayout();
   const top = snapshot.topMerchants[0];
   if (!top) return null;
   const meta = `${w.paymentsCount(top.count)} · ${moneyLabel(top.spendFils, moneySpec)}`;
   return <View testID="recap-where-when" style={styles.scene}>
-    <ThemedText type="title" accessibilityRole="header" style={[styles.storyTitle, styles.centerText, { color: palette.onBand }]}>
+    <ThemedText type="title" accessibilityRole="header" style={[compact ? styles.compactTitle : styles.storyTitle, styles.centerText, { color: palette.onBand }]}>
       {w.topShops}
     </ThemedText>
-    <Animated.View testID="recap-top-merchant" entering={enter(FadeInUp.duration(420))} accessible accessibilityRole="text"
+    <View testID="recap-top-merchant" accessible accessibilityRole="text"
       accessibilityLabel={`${w.merchant}: ${top.title}. ${meta}`} style={styles.merchantFeature}>
       <View style={styles.heroLogo}>
         <StoryLogo merchant={top} size={compact ? 96 : 122} />
@@ -362,10 +352,10 @@ function WhereWhenScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
       </View>
       <ThemedText type="title" style={[styles.cardTitle, styles.centerText, { color: palette.onBand }]}>{top.title}</ThemedText>
       <ThemedText type="default" style={[styles.centerText, { color: palette.onBand }]}>{meta}</ThemedText>
-    </Animated.View>
+    </View>
     {snapshot.topMerchants.length > 1 && <View testID="recap-runners-up">
       {snapshot.topMerchants.slice(1).map((merchant, index) =>
-        <Animated.View key={merchant.key} entering={enter(FadeInUp.delay(120 + index * 50).duration(320))}
+        <View key={merchant.key}
           style={[styles.merchantRow, { borderTopColor: palette.bandRule }]}>
           <ThemedText type="smallBold" style={[styles.tabularSans, { color: palette.onBandSecondary }]}>
             #{snapshot.topMerchants.findIndex((row) => row.spendFils === merchant.spendFils) + 1}
@@ -376,17 +366,17 @@ function WhereWhenScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
             <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{w.paymentsCount(merchant.count)}</ThemedText>
           </View>
           <MoneyText fils={merchant.spendFils} moneySpec={moneySpec} color={palette.onBand} />
-        </Animated.View>)}
+        </View>)}
     </View>}
   </View>;
 }
 
-function ReturnScene({ snapshot, moneySpec, palette, w }: SceneProps) {
+function ReturnScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
   const row = snapshot.returnMerchant;
   const language = useLanguage();
   if (!row) return null;
   return <View testID="recap-return" style={styles.scene}>
-    <ThemedText type="title" accessibilityRole="header" style={[styles.storyTitle, { color: palette.onBand }]}>
+    <ThemedText type="title" accessibilityRole="header" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>
       {w.returnTitle}
     </ThemedText>
     <View style={styles.heading}>
@@ -408,7 +398,7 @@ function ReturnScene({ snapshot, moneySpec, palette, w }: SceneProps) {
   </View>;
 }
 
-function ShiftScene({ snapshot, moneySpec, palette, w }: SceneProps) {
+function ShiftScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
   const shift = snapshot.categoryShift;
   if (!shift) return null;
   const max = Math.max(shift.currentFils, shift.previousFils);
@@ -419,7 +409,7 @@ function ShiftScene({ snapshot, moneySpec, palette, w }: SceneProps) {
   return <View testID="recap-shift" style={styles.scene}>
     <View style={styles.heading}>
       <CardLabel text={w.biggestChange} palette={palette} />
-      <ThemedText accessibilityRole="header" type="title" style={[styles.storyTitle, { color: palette.onBand }]}>
+      <ThemedText accessibilityRole="header" type="title" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>
         {shift.label}
       </ThemedText>
     </View>
@@ -438,60 +428,60 @@ function ShiftScene({ snapshot, moneySpec, palette, w }: SceneProps) {
   </View>;
 }
 
-function CategoryScene({ snapshot, moneySpec, palette, w }: SceneProps) {
-  const enter = useRecapEntering();
+function CategoryScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
   const top = snapshot.topCategories[0];
   const { width } = useWindowDimensions();
-  const percentSize = Math.min(96, (width - 48) / 3.8);
+  const percentSize = Math.min(compact ? 56 : 84, (width - 48) / 4.6);
   const rows = snapshot.topCategories;
-  // Percents are of the whole period's spending; what the top five leave is drawn faint, not spread over them.
-  const rest = Math.max(0, 100 - rows.reduce((sum, row) => sum + row.percent, 0));
+  const language = useLanguage();
+  const share = (amount: number) => spendingShareLabel(spendingShare(amount, snapshot.totalSpendFils), language);
+  // Size the segments in minor units. Rounding each label first can invent a remainder.
+  const rest = snapshot.totalSpendFils - rows.reduce((sum, row) => sum + row.spendFils, 0);
   return <View testID="recap-categories" style={styles.scene}>
     {top && <View style={styles.heading}>
-      <ThemedText maxFontSizeMultiplier={1.3} style={[styles.bigPercent, { color: palette.onBand, fontSize: percentSize, lineHeight: percentSize * 1.15 }]}>{top.percent}%</ThemedText>
-      <ThemedText type="heading" style={{ color: palette.onBand }}>{w.categoryShare}</ThemedText>
-      <ThemedText accessibilityRole="header" type="title" style={[styles.storyTitle, { color: palette.onBand }]}>{top.label}</ThemedText>
+      <ThemedText maxFontSizeMultiplier={1.3} style={[styles.bigPercent, { color: palette.onBand, fontSize: percentSize, lineHeight: percentSize * 1.15 }]}>{share(top.spendFils)}</ThemedText>
+      <ThemedText type={compact ? "default" : "heading"} style={{ color: palette.onBand }}>{w.categoryShare}</ThemedText>
+      <ThemedText accessibilityRole="header" type="title" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>{top.label}</ThemedText>
     </View>}
-    <Animated.View testID="recap-category-share" entering={enter(FadeInUp.delay(80).duration(420))} accessible accessibilityRole="image"
-      accessibilityLabel={`${w.categoryShares}: ${rows.map((row) => `${row.label} ${row.percent}%`).join(', ')}`}
+    <View testID="recap-category-share" accessible accessibilityRole="image"
+      accessibilityLabel={`${w.categoryShares}: ${rows.map((row) => `${row.label} ${share(row.spendFils)}`).join(', ')}`}
       style={styles.shareStack}>
       {rows.map((row, index) => <View key={row.category} style={[styles.shareSegment, {
-        flex: Math.max(1, row.percent), backgroundColor: palette.onBand, opacity: RANK_OPACITY[index] ?? REST_OPACITY,
+        flex: row.spendFils, backgroundColor: palette.onBand, opacity: RANK_OPACITY[index] ?? REST_OPACITY,
       }]} />)}
       {rest > 0 ? <View style={[styles.shareSegment, { flex: rest, backgroundColor: palette.onBand, opacity: REST_OPACITY }]} /> : null}
-    </Animated.View>
+    </View>
     <View style={styles.categoryList}>
       {rows.map((row, index) =>
-        <Animated.View key={row.category} entering={enter(FadeInUp.delay(100 + index * 50).duration(320))}
+        <View key={row.category}
           style={[styles.categoryRow, { borderTopColor: palette.bandRule }]}>
           <View style={[styles.rankSquare, { backgroundColor: palette.onBand, opacity: RANK_OPACITY[index] ?? REST_OPACITY }]} />
           <ThemedText type="smallBold" style={[styles.flex, styles.categoryName, { color: palette.onBand }]}>{row.label}</ThemedText>
-          <ThemedText type="meta" tabular style={{ color: palette.onBandSecondary }}>{row.percent}%</ThemedText>
+          <ThemedText type="meta" tabular style={{ color: palette.onBandSecondary }}>{share(row.spendFils)}</ThemedText>
           <MoneyText fils={row.spendFils} moneySpec={moneySpec} color={palette.onBand} />
-        </Animated.View>)}
+        </View>)}
     </View>
   </View>;
 }
 
 function AccountScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
-  const enter = useRecapEntering();
   const large = useLargeTextLayout();
   const { width } = useWindowDimensions();
   const row = snapshot.mostUsedAccount;
   if (!row) return null;
   const isCard = row.account.kind === 'card' || !!row.account.cardType;
   return <View testID="recap-account" style={styles.scene}>
-    <ThemedText type="title" accessibilityRole="header" style={[styles.storyTitle, { color: palette.onBand }]}>
+    <ThemedText type="title" accessibilityRole="header" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>
       {isCard ? w.goToCard : w.goToAccount}
     </ThemedText>
-    {isCard && <Animated.View style={styles.centered} entering={enter(FadeInUp.duration(Motion.appear))}>
+    {isCard && <View style={styles.centered}>
       <CardFan width={Math.min(width - 40, compact ? 260 : 340)} />
-    </Animated.View>}
-    <Animated.View entering={enter(FadeInUp.duration(420))} style={styles.heading}>
+    </View>}
+    <View style={styles.heading}>
       <BankAvatar account={row.account} size={compact || large ? 52 : 64} />
       <ThemedText maxFontSizeMultiplier={STORY_TITLE_SMALL_MAX} numberOfLines={2}
         style={[styles.cardTitle, { color: palette.onBand }]}>{row.label}</ThemedText>
-    </Animated.View>
+    </View>
     <TileRow stacked={large} testID="recap-account-tiles">
       <CountTile palette={palette} stacked={large} label={w.payments} value={row.count} />
       <MoneyTile palette={palette} moneySpec={moneySpec} stacked={large} label={w.spentLabel} fils={row.spendFils} />
@@ -511,7 +501,7 @@ function RhythmScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
     <View style={styles.heading}>
       {busiest && <ThemedText type="heading" style={{ color: palette.onBand }}>{w.topDay}</ThemedText>}
       <ThemedText accessibilityRole="header" type="display" maxFontSizeMultiplier={1.4}
-        style={[styles.storyTitle, busiest && { fontSize: daySize, lineHeight: daySize * 1.2 }, { color: palette.accent }]}>
+        style={[compact ? styles.compactTitle : styles.storyTitle, busiest && { fontSize: daySize, lineHeight: daySize * 1.2 }, { color: palette.accent }]}>
         {title}
       </ThemedText>
       {busiest && <CardLabel text={w.paymentsCount(busiest.count)} palette={palette} />}
@@ -540,7 +530,6 @@ function RhythmScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
 
 function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
   const large = useLargeTextLayout();
-  const enter = useRecapEntering();
   if (snapshot.descriptor.kind === 'year' && snapshot.monthlySeries.length) {
     const incomeOnly = snapshot.spendingCount === 0;
     const months = snapshot.monthlySeries.map((m) => ({ ...m, amount: incomeOnly ? m.incomeFils : m.spendFils }));
@@ -554,7 +543,7 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
     return <View testID="recap-highlight" style={styles.scene}>
       <View style={styles.heading}>
         <CardLabel text={incomeOnly ? w.moneyIn : w.spentLabel} palette={palette} />
-        <ThemedText accessibilityRole="header" type="title" style={[styles.storyTitle, { color: palette.onBand }]}>
+        <ThemedText accessibilityRole="header" type="title" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>
           {w.monthly}
         </ThemedText>
       </View>
@@ -585,8 +574,8 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
   if (!purchase) return null;
   const share = Math.round(purchase.amountFils / snapshot.totalSpendFils * 100);
   return <View testID="recap-highlight" style={styles.scene}>
-    <ThemedText type="title" accessibilityRole="header" style={[styles.storyTitle, { color: palette.onBand }]}>{w.biggest}</ThemedText>
-    <Animated.View entering={enter(FadeInUp.duration(420))} style={styles.bigPurchase}>
+    <ThemedText type="title" accessibilityRole="header" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>{w.biggest}</ThemedText>
+    <View style={styles.bigPurchase}>
       <View style={styles.bigPurchaseTop}>
         <StoryLogo merchant={purchase} size={compact || large ? 84 : 112} />
         <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{shortDate(purchase.date)}</ThemedText>
@@ -597,12 +586,11 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
       {share > 0 && share < 100 && <ThemedText type="heading" style={{ color: palette.onBand }}>
         {w.purchaseShare(share)}
       </ThemedText>}
-    </Animated.View>
+    </View>
   </View>;
 }
 
-function FinaleScene({ snapshot, moneySpec, palette, w }: SceneProps) {
-  const enter = useRecapEntering();
+function FinaleScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
   const annual = snapshot.descriptor.kind === 'year';
   const facts: [string, string][] = [[w.spentLabel, moneyLabel(snapshot.totalSpendFils, moneySpec)]];
   facts.push([w.moneyIn, moneyLabel(snapshot.totalIncomeFils, moneySpec)],
@@ -620,7 +608,7 @@ function FinaleScene({ snapshot, moneySpec, palette, w }: SceneProps) {
         {snapshot.topMerchants.map((merchant) => <StoryLogo key={merchant.key} merchant={merchant} size={48} />)}
       </View>}
       <ThemedText accessibilityRole="header" maxFontSizeMultiplier={STORY_TITLE_MAX}
-        style={[styles.storyTitle, styles.centerText, { color: palette.onBand }]}>
+        style={[compact ? styles.compactTitle : styles.storyTitle, styles.centerText, { color: palette.onBand }]}>
         {annual ? w.yearFinale : w.monthFinale}
       </ThemedText>
       <ThemedText type="small" style={[styles.centerText, { color: palette.onBandSecondary }]}>
@@ -628,13 +616,13 @@ function FinaleScene({ snapshot, moneySpec, palette, w }: SceneProps) {
         {storyDates(snapshot)}
       </ThemedText>
     </View>
-    <Animated.View entering={enter(FadeInUp.delay(80).duration(420))} style={styles.receipt}>
+    <View style={styles.receipt}>
       {facts.map(([label, value], index) => <View key={label} accessible accessibilityRole="text" accessibilityLabel={`${label}, ${value}`}
         style={[styles.finalFact, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.bandRule }]}>
         <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{label}</ThemedText>
         <ThemedText type="smallBold" tabular style={[styles.finalValue, { color: palette.onBand, textAlign: alignEnd() }]}>{value}</ThemedText>
       </View>)}
-    </Animated.View>
+    </View>
   </View>;
 }
 
@@ -656,7 +644,6 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
   const large = useLargeTextLayout();
   const { width, height } = useWindowDimensions();
   const [position, setIndex] = useState(0);
-  const [direction, setDirection] = useState<1 | -1>(1);
   const [paused, setPaused] = useState(false);
   const progress = useSharedValue(0);
   const scenes = useMemo(() => recapScenes(snapshot), [snapshot]);
@@ -665,7 +652,7 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
   const annual = snapshot.descriptor.kind === 'year';
   const base = bandPalette(RECAP_SCENE_BANDS[current], scheme);
   const palette = storyPalette(base, current, annual);
-  const compact = height < 740;
+  const compact = large || height < 740 || width < 360;
   const readingYear = annual && current === 'highlight';
   const [viewport, setViewport] = useState(0);
   const [content, setContent] = useState<{ scene: SceneKey; height: number } | null>(null);
@@ -674,40 +661,39 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
 
   const next = useCallback(() => {
     if (current === 'intro') setPaused(false);
-    setDirection(1);
-    setIndex((at) => Math.min(scenes.length - 1, at + 1));
-  }, [current, scenes.length]);
+    setIndex(at => at === index ? Math.min(scenes.length - 1, at + 1) : at);
+  }, [current, index, scenes.length]);
   const previous = useCallback(() => {
-    setDirection(-1);
     setIndex((at) => Math.max(0, Math.min(at, scenes.length - 1) - 1));
   }, [scenes.length]);
   const replay = () => {
-    setDirection(-1);
     setPaused(false);
     setIndex(0);
   };
 
-  // A new card starts its own clock. Pausing, scrolling or backgrounding
-  // cancels only the animation, so resuming keeps the time left to read.
+  // Native shared-value writes are queued. Reading back the previous
+  // card's full bar here could start this card with a zero-duration timer.
+  // Keep the reading clock on JS and use the UI value only for drawing.
+  const elapsed = useRef(0);
   useEffect(() => {
+    elapsed.current = 0;
     progress.value = manual ? 1 : 0;
   }, [current, manual, progress]);
   useEffect(() => {
     if (!ready || !active || manual || paused) return;
-    // A completion can already be queued on JS when someone taps Back or
-    // Next. Only the slide that started this clock may advance from it.
+    const started = performance.now();
+    const duration = Math.max(0, STORY_MS - elapsed.current);
     let running = true;
     const finish = () => {
-      if (!running) return;
-      setDirection(1);
-      setIndex((at) => at === index ? at + 1 : at);
+      if (running) setIndex(at => at === index ? at + 1 : at);
     };
-    const duration = STORY_MS * (1 - progress.value);
+    progress.value = elapsed.current / STORY_MS;
     progress.value = withTiming(1, { duration, easing: Easing.linear }, (finished) => {
       if (finished) runOnJS(finish)();
     });
     return () => {
       running = false;
+      elapsed.current = Math.min(STORY_MS, elapsed.current + performance.now() - started);
       cancelAnimation(progress);
     };
   }, [current, index, progress, ready, active, manual, paused]);
@@ -715,14 +701,14 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
   const activeProgress = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
   const rtl = isRTL();
   const navigate = (event: { nativeEvent: { pageX: number } }) => {
-    void tapped();
     const x = event.nativeEvent.pageX;
-    if ((rtl ? width - x : x) < width * 0.34) previous();
+    const back = index > 0 && (rtl ? width - x : x) < width * 0.34;
+    // Keep Done explicit. A tap in the story should never open a review prompt.
+    if (!back && current === 'final') return;
+    void tapped();
+    if (back) previous();
     else next();
   };
-  const slideEntering = reducedMotion
-    ? undefined
-    : ((direction > 0) !== rtl ? FadeInRight : FadeInLeft).duration(260);
 
   const props: SceneProps = { snapshot, moneySpec, palette, w, compact };
   const renderScene = () => {
@@ -770,7 +756,8 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
           </ThemedText>
         </View>
         {!manual && <Pressable testID={`recap-${kind}-pause`} accessibilityRole="button" accessibilityLabel={paused ? w.resume : w.pause}
-          style={styles.pause} onPress={() => setPaused(value => !value)}>
+          style={({ pressed }) => [styles.pause, { backgroundColor: pressed ? palette.tile : 'transparent' }]}
+          onPress={() => { tapped(); setPaused(value => !value); }}>
           {paused ? <View style={[styles.playGlyph, { borderLeftColor: palette.onBand }]} /> : <>
             <View style={[styles.pauseBar, { backgroundColor: palette.onBand }]} />
             <View style={[styles.pauseBar, { backgroundColor: palette.onBand }]} />
@@ -781,13 +768,17 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
     </View>
     <View style={styles.touchArea}>
       <ScrollView key={current} testID={`recap-${kind}-scroll`} contentContainerStyle={styles.storyScroll}
+        bounces={false} scrollEnabled={overflows}
         onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
-        onContentSizeChange={(_, contentHeight) => setContent({ scene: current, height: contentHeight })}
-        onScrollBeginDrag={() => { if (!manual) setPaused(true); }}>
-        <Animated.View entering={slideEntering} style={[styles.storySlide, readingYear && styles.readingSlide]}>
-          {readingYear || current === 'final' || current === 'intro' ? scene :
-            <Pressable accessible={false} focusable={false} onPress={navigate}>{scene}</Pressable>}
-        </Animated.View>
+        onContentSizeChange={(_, height) => setContent(last =>
+          last?.scene === current && last.height === height ? last : { scene: current, height })}>
+        <Pressable testID={`recap-${kind}-touch`} accessible={false} focusable={false}
+          onPress={navigate} style={({ pressed }) => [styles.storyScroll, pressed && current !== 'final' && { opacity: 0.86 }]}>
+          <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(140)}
+            style={[styles.storySlide, readingYear && styles.readingSlide]}>
+            {scene}
+          </Animated.View>
+        </Pressable>
       </ScrollView>
       <View style={styles.readingFooter}>
         {current === 'final' ? <>
@@ -811,7 +802,7 @@ const styles = StyleSheet.create({
   progressFill: { borderRadius: 2 },
   closeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   touchArea: { flex: 1 },
-  scene: { paddingTop: 4, paddingBottom: 8, gap: 22 },
+  scene: { paddingTop: 4, paddingBottom: 8, gap: 16 },
   heading: { gap: 8 },
   flex: { flex: 1, minWidth: 0 },
   tabularSans: { fontVariant: ['tabular-nums'] },
@@ -866,6 +857,7 @@ const styles = StyleSheet.create({
   coinArt: { marginTop: 18, marginBottom: 6 },
   posterDate: { color: storyColors.ink, textAlign: 'center' },
   storySlide: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: BAND_GUTTER, paddingVertical: 16 },
+  compactTitle: { fontFamily: Fonts.sansSemi, fontSize: 28, lineHeight: 33, letterSpacing: -0.9 },
   storyTitle: { fontFamily: Fonts.sansSemi, fontSize: 38, lineHeight: 42, letterSpacing: -1.6 },
   bigPercent: { fontFamily: Fonts.sansSemi, fontSize: 96, lineHeight: 104, letterSpacing: -5 },
   categoryName: { minWidth: 94 },
@@ -874,7 +866,7 @@ const styles = StyleSheet.create({
   merchantWide: { minWidth: '50%' },
   receipt: { paddingHorizontal: 18, borderRadius: 22, backgroundColor: storyColors.paper, paddingVertical: 12 },
   brand: { flex: 1, gap: 6, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center' },
-  pause: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 },
+  pause: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 },
   pauseBar: { width: 4, height: 16, borderRadius: 2 },
   playGlyph: { borderLeftWidth: 14, borderTopWidth: 9, borderBottomWidth: 9, borderColor: 'transparent' },
   storyButton: { borderRadius: 32 },

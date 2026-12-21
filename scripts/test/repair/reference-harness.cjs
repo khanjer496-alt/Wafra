@@ -111,7 +111,7 @@ function createHarness(options = {}) {
     '@/components/ui/screen-scaffold':{ScreenScaffold:p=>jsx('Scaffold',p),useScreenContentInsets:()=>({contentInset:{top:0},contentContainerStyle:{}})},
     '@/components/ledger-currency-sheet':{LedgerCurrencySheet:p=>jsx('Boundary',{...p,name:'LedgerCurrencySheet'}),suggestedLedgerCurrency:()=> 'AED'},
     '@/components/ui/bottom-sheet':{BottomSheet:p=>p.visible?jsx('Sheet',p):null},
-    '@/components/ui/spring-pressable':{SpringPressable:p=>jsx('Pressable',p)},
+    '@/components/ui/spring-pressable':{SpringPressable:p=>jsx('Pressable',p.animatedFeedback ? {...p,style:({pressed})=>[p.style,pressed && !p.disabled && {opacity:p.opacityTo??0.88}]} : p)},
     '@/components/ui/platform-symbol':{PlatformSymbol:p=>p.fallback},
     '@/hooks/use-auto-import':{usePullToRefresh:()=>({refreshing:false,onRefresh:()=>events.push(['refresh'])}),useAutoImport:()=>({captureState:'waiting-for-alert',needsPermission:false,runAutoImport:async()=>events.push(['refresh'])})},
     '@/lib/auto-import':{isSmsScanningAvailable:()=>false,openSmsPermissionSettings:async()=>{}},
@@ -125,7 +125,7 @@ function createHarness(options = {}) {
     '@/components/recap/recap-logo-trigger':{RecapLogoTrigger:p=>jsx('RecapLogoTrigger',p)},
   };
   const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this}};
-  deps['react-native-reanimated']={__esModule:true,default:animated,FadeInDown:fade,FadeInUp:fade,ReduceMotion:{System:'system'},
+  deps['react-native-reanimated']={__esModule:true,default:animated,FadeIn:fade,FadeInDown:fade,FadeInUp:fade,ReduceMotion:{System:'system'},
     useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
   deps['react-native-svg']={__esModule:true,default:'svg',Circle:'circle',Line:'line',Path:'path',Rect:'rect',Defs:'defs',LinearGradient:'linearGradient',Stop:'stop'};
   const local=(name,filename)=>deps[name]=load(path.join(root,filename??name.replace('@/', 'src/')+'.tsx'),deps,{Date:Clock});

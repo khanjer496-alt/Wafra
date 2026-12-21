@@ -93,12 +93,12 @@ export function HomeCategoryBreakdown({ summary, budgets, monthScoped, band, mon
 }
 
 const styles = StyleSheet.create({
-  root: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 3, paddingBottom: 10 },
+  root: { borderTopWidth: StyleSheet.hairlineWidth, paddingBottom: 6 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, columnGap: 8 },
   label: { flexShrink: 1 },
   toggle: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 3, maxWidth: '100%' },
   toggleText: { fontSize: 13, flexShrink: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingVertical: 6, gap: 11 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 5, gap: 10 },
   stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   body: { flex: 1, minWidth: 0, gap: 6 },
   bodyStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' },

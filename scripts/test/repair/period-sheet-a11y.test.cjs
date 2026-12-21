@@ -36,6 +36,7 @@ for (const [language, previous, next] of [['en', 'Previous year, 2025', 'Next ye
     const { base, boundary } = modules(language);
     const { PeriodSheet } = load(path.join(root, 'src/components/period-sheet.tsx'), {
       ...base,
+      '@/lib/haptics': { tapped() {} },
       '@/lib/reference-copy': load(path.join(root, 'src/lib/reference-copy.ts')),
       '@/components/ui/bottom-sheet': { BottomSheet: props => ({ type: 'Sheet', props }) },
       '@/components/ui/controls': { Button: boundary('Button'), Chip: boundary('Chip') },

@@ -204,6 +204,8 @@ and on Android. Sizes: `hero` 56, `large` 32, `medium` 22.
 
 Tablist on a band: track in the band tone, selected pill = sheet surface with
 band-colour text (ink pill + cream text on ochre and sand). Stacks at large text.
+The selected fill and text change together on activation. A short animation
+settles the edge of the pill when motion is enabled.
 
 ```tsx
 <BandSegmented palette={band} label={words.view} value={view} onChange={setView}
@@ -387,6 +389,12 @@ Not the system status bar.
 `size="compact"` (48pt, 16pt label) is for a sheet's row of two or three
 actions. `accessibilityLabel` keeps the full spoken name when the visible label
 is its short form ("Edit" for "Edit transaction").
+
+Action buttons, header controls and Home shortcuts compress slightly on
+press and settle on release. The action runs independently of the animation.
+Reduce Motion and screen readers keep the dimming cue without scaling.
+An accepted choice gets a light tap. Scrolling away or cancelling stays silent.
+Transaction rows keep their native touch feedback without per-row springs.
 
 ```tsx
 <EButton palette={band} label={words.recordPayment} onPress={record} />
@@ -632,7 +640,11 @@ change compares split amounts in two closed periods, including categories
 that appeared or disappeared. A tie or missing spending history skips this
 comparison. Income-only stories show deposits and omit spending habits.
 
-The poster starts on request. Next and Back work throughout playback.
+Monthly and annual stories share a compact Home row and stack for larger
+text. Each has its own play button. The poster starts on request. Tap the
+poster to start, then tap the leading third to go back or the rest to advance.
+Next and Back work throughout playback. The final Done action is explicit.
+Each timed slide gets seven seconds. Pause and resume keep its remaining time.
 The annual chart, summary, overflowing slides, large text, Reduce Motion
 and screen readers use manual navigation. The chart lists exact values,
 including the open month in a preview, and ranks completed months only.

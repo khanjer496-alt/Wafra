@@ -164,8 +164,9 @@ try {
           const budgets = page.getByTestId('home-left-to-spend');
           assert.equal(await budgets.getAttribute('role'), 'button', 'Left in budgets is actionable');
           await budgets.click();
-          await page.waitForURL(/flow\?view=categories&filter=limited/);
+          await page.waitForURL(/\/flow(?:\?|$)/);
           const limited = page.getByRole('button', { name: language === 'ar' ? 'بحد إنفاق' : 'With limits', exact: true });
+          await limited.and(page.locator('[aria-pressed="true"]')).waitFor();
           assert.equal(await limited.getAttribute('aria-pressed'), 'true', 'budgeted categories are selected');
           assert.equal(await page.getByTestId('spending-category-other').count(), 0, 'unbudgeted rows are excluded');
           results.push({ name, passed: true });

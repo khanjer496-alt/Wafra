@@ -29,6 +29,7 @@ function open(selectedPeriod, language = 'en', month = '2026-06', today = '2026-
     '@/components/ui/controls': { Button: 'Button', Chip: 'Chip' },
     '@/components/ui/icon': { Icon: 'Icon' },
     '@/components/ui/text-field': { TextField: 'Field' },
+    '@/lib/haptics': { tapped() {} },
     '@/constants/theme': { Spacing: { one: 4, two: 8 } },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => false },
     '@/hooks/use-theme': { useTheme: () => ({}) },

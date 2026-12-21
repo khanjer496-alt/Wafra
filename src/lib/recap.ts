@@ -1,9 +1,9 @@
 import { categoryLabel } from '@/lib/categories';
-import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, toISODate, transactionTime } from '@/lib/format';
+import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, toISODate, displayTransactionTime } from '@/lib/format';
 import { accountDisplayName, internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
 import { merchantLogoScope, narrowLogoScope, type MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import { merchantSpendingKey } from '@/lib/merchant-spending';
-import { inPeriod, previousPeriod, type Period } from '@/lib/period';
+import { inPeriod, periodScanWindow, previousPeriod, type Period } from '@/lib/period';
 import { allocationsOf, dominantCategory } from '@/lib/splits';
 import type { Account, AppState, CategoryId, Transaction } from '@/lib/types';
 
@@ -153,8 +153,8 @@ function inclusiveDays(from: string, to: string): number {
 }
 
 function bucketFor(transaction: Transaction): RecapTimeBucket | null {
-  const time = transactionTime(transaction);
-  if (!time) return null;
+  const time = displayTransactionTime(transaction);
+  if (!time || !Number.isFinite(time.getTime())) return null;
   const hour = time.getHours();
   if (hour >= 5 && hour < 12) return 'morning';
   if (hour >= 12 && hour < 17) return 'afternoon';
@@ -166,10 +166,9 @@ type MerchantAccumulator = {
   key: string;
   title: string;
   spendFils: number;
-  count: number;
+  payments: Transaction[];
   dates: Set<string>;
   categories: Map<CategoryId, number>;
-  logoScope: MerchantLogoLookup;
 };
 
 type AccountAccumulator = { account: Account; spendFils: number; count: number };
@@ -195,13 +194,20 @@ function uniqueLeader<T>(rows: Iterable<T>, score: (row: T) => number): T | null
 }
 
 function merchantSummary(merchant: MerchantAccumulator): RecapMerchant {
+  // Only the displayed merchants need a logo decision. Keep the same
+  // all-payments rule, including manual entries and edited payees.
+  let logoScope: MerchantLogoLookup = 'search';
+  for (const payment of merchant.payments) {
+    logoScope = narrowLogoScope(logoScope, payment);
+    if (logoScope === 'on-device') break;
+  }
   return {
     key: merchant.key,
     title: merchant.title,
     category: top(merchant.categories.entries(), (entry) => entry[1], 1)[0]?.[0] ?? 'other',
     spendFils: merchant.spendFils,
-    count: merchant.count,
-    logoScope: merchant.logoScope,
+    count: merchant.payments.length,
+    logoScope,
   };
 }
 
@@ -220,8 +226,10 @@ function categoryShift(
   };
 }
 
+type RecapLedger = Parameters<typeof internalTransferIdsForState>[0] & Pick<AppState, 'customCategories'>;
+
 /** One local projection for the whole story. Home never runs this projection. */
-export function projectRecap(state: AppState, descriptor: RecapDescriptor): RecapSnapshot {
+export function projectRecap(state: RecapLedger, descriptor: RecapDescriptor): RecapSnapshot {
   const live = liveAccountIds(state.accounts);
   const internal = internalTransferIdsForState(state);
   const accountById = new Map(state.accounts.map((account) => [account.id, account] as const));
@@ -232,7 +240,7 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
   const priorCategorySpend = new Map<CategoryId, number>();
   const merchants = new Map<string, MerchantAccumulator>();
   const accounts = new Map<string, AccountAccumulator>();
-  const spendDates = new Set<string>();
+  const spendDates = new Map<string, number>();
   const weekdaySpend = Array.from({ length: 7 }, (_, day) => ({ day, spendFils: 0, count: 0 }));
   const times: Record<RecapTimeBucket, number> = {
     morning: 0,
@@ -258,7 +266,12 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
   let priorSpendingCount = 0;
   let largest: Transaction | null = null;
 
-  for (const transaction of state.transactions) {
+  const window = periodScanWindow(state.transactions, descriptor.period);
+  const priorWindow = priorPeriod && periodScanWindow(state.transactions, priorPeriod);
+  const start = priorWindow ? Math.min(window.start, priorWindow.start) : window.start;
+  const end = priorWindow ? Math.max(window.end, priorWindow.end) : window.end;
+  for (let index = start; index < end; index++) {
+    const transaction = state.transactions[index]!;
     const current = inPeriod(transaction.date, descriptor.period);
     const prior = priorPeriod ? inPeriod(transaction.date, priorPeriod) : false;
     if (!current && !prior) continue;
@@ -285,12 +298,17 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
 
     totalSpendFils += transaction.amountFils;
     spendingCount += 1;
-    spendDates.add(transaction.date);
     if (!largest || transaction.amountFils > largest.amountFils) largest = transaction;
 
-    const day = new Date(`${transaction.date}T12:00:00`).getDay();
-    weekdaySpend[day]!.spendFils += transaction.amountFils;
-    weekdaySpend[day]!.count += 1;
+    let day = spendDates.get(transaction.date);
+    if (day === undefined) {
+      day = new Date(`${transaction.date}T12:00:00`).getDay();
+      spendDates.set(transaction.date, day);
+    }
+    if (Number.isFinite(day)) {
+      weekdaySpend[day]!.spendFils += transaction.amountFils;
+      weekdaySpend[day]!.count += 1;
+    }
     const bucket = bucketFor(transaction);
     if (bucket) times[bucket] += 1;
 
@@ -299,14 +317,13 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
     if (merchantKey) {
       if (!merchant) {
         merchant = {
-          key: merchantKey, title: transaction.title.trim(), spendFils: 0, count: 0,
-          dates: new Set(), categories: new Map(), logoScope: 'search',
+          key: merchantKey, title: transaction.title.trim(), spendFils: 0, payments: [],
+          dates: new Set(), categories: new Map(),
         };
         merchants.set(merchantKey, merchant);
       }
-      merchant.logoScope = narrowLogoScope(merchant.logoScope, transaction);
       merchant.spendFils += transaction.amountFils;
-      merchant.count += 1;
+      merchant.payments.push(transaction);
       merchant.dates.add(transaction.date);
     }
     for (const { category, amountFils } of allocationsOf(transaction)) {

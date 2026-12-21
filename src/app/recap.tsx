@@ -17,13 +17,21 @@ import { marketCurrencyCode } from '@/lib/markets';
 import { normalizePreferredName } from '@/lib/onboarding';
 import { isRecapPending, primaryRecapDescriptor, projectRecap, recapDescriptor } from '@/lib/recap';
 import { markRecapViewed } from '@/lib/recap-view-state';
-import { useStore } from '@/lib/store';
+import { useStoreSelector } from '@/lib/store';
+import { historyStatusOnly } from '@/lib/store-selection';
 import { recapWentWell, requestStoreReviewIfDue } from '@/lib/store-review';
 
 export default function RecapScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ kind?: string; value?: string }>();
-  const { state } = useStore();
+  // Avoid rescanning a year of activity for progress ticks and other unrelated writes.
+  const state = useStoreSelector(({ state: s }) => ({
+    hydrated: s.hydrated, onboarded: s.onboarded, transactions: s.transactions, accounts: s.accounts,
+    transferInternalIds: s.transferInternalIds, transferNormalizationVersion: s.transferNormalizationVersion,
+    historyImport: historyStatusOnly(s.historyImport), customCategories: s.customCategories,
+    monthStartDay: s.monthStartDay, language: s.language, ledgerMoney: s.ledgerMoney,
+    marketId: s.marketId, userName: s.userName,
+  }));
   const privacyGateCleared = usePrivacyGateCleared();
   const today = useToday();
   const descriptor = useMemo(() => {
@@ -35,7 +43,7 @@ export default function RecapScreen() {
     return primaryRecapDescriptor(today);
     // The reporting boundary is applied globally by the ledger on hydration.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.kind, params.value, today, state.monthStartDay]);
+  }, [params.kind, params.value, today, state.monthStartDay, state.language]);
   const band = useBand('home');
   const words = recapWords(useLanguage());
   // A link (or a deep link) can name a period with nothing recorded: say so

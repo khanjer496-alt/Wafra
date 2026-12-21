@@ -1,3 +1,4 @@
+import { tapped } from '@/lib/haptics';
 import { useRouter } from '@/hooks/use-app-router';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -18,7 +19,7 @@ export function MerchantSpendingLink({ merchant, displayName, type = 'expense', 
   const label = merchant ? (type === 'income' ? w.viewIncome : w.view) : w.browse;
   return <Pressable accessibilityRole="button" accessibilityLabel={merchant ? `${label}: ${displayName ?? merchant}` : label}
     testID={merchant ? 'view-merchant-spending' : 'browse-merchant-spending'}
-    onPress={() => { onClose?.(); router.push(merchant ? merchantSpendingHref(merchant, type) : '/merchants'); }}
+    onPress={() => { tapped(); onClose?.(); router.push(merchant ? merchantSpendingHref(merchant, type) : '/merchants'); }}
     style={({ pressed }) => [styles.row, { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
     <View style={styles.words}><ThemedText type="smallBold" style={{ color: theme.primary }}>{label}</ThemedText>
       {!merchant && <ThemedText type="meta" themeColor="textSecondary">{w.browseHint}</ThemedText>}</View>

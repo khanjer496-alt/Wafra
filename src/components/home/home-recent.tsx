@@ -134,8 +134,8 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
 
 const styles = StyleSheet.create({
   section: { paddingTop: 2 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-  grow: { flex: 1, minWidth: 0 },
+  heading: { flexDirection: 'row', alignItems: 'center', columnGap: 12, flexWrap: 'wrap' },
+  grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
   title: { fontSize: 20, lineHeight: 26 },
   seeAll: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   dayHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 8, paddingBottom: 4 },

@@ -1,3 +1,4 @@
+import { tapped } from '@/lib/haptics';
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -51,7 +52,7 @@ export function HomeSpendingDetail({ selection, transactions, live, internal, ba
     {rows.slice(0, limit).map(({ transaction, fils }) => {
       const presentation = transactionPresentation(transaction, language, false);
       return <Pressable key={transaction.id} accessibilityRole="button" testID="home-detail-payment"
-        onPress={() => setEntry(transaction)}
+        onPress={() => { tapped(); setEntry(transaction); }}
         style={({ pressed }) => [styles.row, { borderTopColor: band.rule, opacity: pressed ? 0.6 : 1 }]}>
         <MerchantAvatar title={transaction.title} category={transaction.category} lookup={merchantLogoScope(transaction)} size={36} />
         <View style={styles.label}>
@@ -63,11 +64,12 @@ export function HomeSpendingDetail({ selection, transactions, live, internal, ba
         {rows.length > 1 && <Money fils={fils} moneySpec={moneySpec} decimals type="smallBold" color={band.text} />}
       </Pressable>;
     })}
-    {rows.length > limit && <Pressable accessibilityRole="button" style={styles.more} onPress={() => setLimit(n => n + PAGE)}>
+    {rows.length > limit && <Pressable accessibilityRole="button" style={({ pressed }) => [styles.more, pressed && { opacity: 0.65 }]}
+      onPress={() => { tapped(); setLimit(n => n + PAGE); }}>
       <ThemedText type="smallBold" style={{ color: band.tint }}>{words.morePayments}</ThemedText>
     </Pressable>}
     {/* Keep the presenting sheet mounted on iOS and preserve the payment list on return. */}
-    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} />
+    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} onCloseForMerchant={onClose} />
   </BottomSheet>;
 }
 

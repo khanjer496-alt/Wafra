@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useReportingClock } from '@/hooks/use-today';
 import { regionalCivilDate } from '@/lib/date-time-locale';
 import { monthKey, shiftMonthKey, toISODate } from '@/lib/format';
+import { tapped } from '@/lib/haptics';
 import { getLanguage, t, tf } from '@/lib/i18n';
 import { usePeriod } from '@/lib/period-context';
 import { periodSheetCopy } from '@/lib/reference-copy';
@@ -119,7 +120,7 @@ function PeriodChoices({ period, apply }: { period: Period; apply: (p: Period) =
           accessibilityLabel={tf('periodPreviousYear', { year: gridYear - 1 })}
           accessibilityState={{ disabled: gridYear <= 1000 }}
           disabled={gridYear <= 1000}
-          onPress={() => setGridYear(gridYear - 1)}
+          onPress={() => { if (gridYear > 1000) { tapped(); setGridYear(gridYear - 1); } }}
           style={({ pressed }) => [styles.yearButton, gridYear <= 1000 && styles.disabled, pressed && { backgroundColor: theme.backgroundSelected }]}>
           <Icon name="chevron-left" size={18} color={theme.textSecondary} />
           {!largeText && <ThemedText type="small" themeColor="textSecondary">{gridYear - 1}</ThemedText>}
@@ -129,7 +130,7 @@ function PeriodChoices({ period, apply }: { period: Period; apply: (p: Period) =
           accessibilityRole="button"
           accessibilityLabel={wholeYear}
           accessibilityState={{ selected: yearActive }}
-          onPress={() => apply({ mode: 'year', year: gridYear })}
+          onPress={() => { tapped(); apply({ mode: 'year', year: gridYear }); }}
           style={({ pressed }) => [
             styles.yearButton, styles.wholeYear,
             { backgroundColor: yearActive ? theme.primary : theme.primarySoft, opacity: pressed ? 0.75 : 1 },
@@ -144,7 +145,7 @@ function PeriodChoices({ period, apply }: { period: Period; apply: (p: Period) =
           accessibilityLabel={tf('periodNextYear', { year: gridYear + 1 })}
           accessibilityState={{ disabled: gridYear >= thisYear }}
           disabled={gridYear >= thisYear}
-          onPress={() => gridYear < thisYear && setGridYear(gridYear + 1)}
+          onPress={() => { if (gridYear < thisYear) { tapped(); setGridYear(gridYear + 1); } }}
           style={({ pressed }) => [
             styles.yearButton,
             gridYear >= thisYear && styles.disabled,

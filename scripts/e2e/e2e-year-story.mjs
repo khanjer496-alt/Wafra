@@ -69,6 +69,11 @@ async function watch(page, language, version) {
   const byId = id => page.getByTestId(id);
   const previous = byId(`recap-${kind}-previous`);
   const next = byId(`recap-${kind}-next`);
+  const edgeTap = async forward => {
+    const scroll = await byId(`recap-${kind}-scroll`).boundingBox();
+    const right = (language === 'en') === forward;
+    await page.touchscreen.tap(scroll.x + (right ? scroll.width - 7 : 7), scroll.y + scroll.height / 2);
+  };
   const shot = async scene => {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await page.screenshot({ path: `${out}/${name}-${scene}.png` });
@@ -82,6 +87,12 @@ async function watch(page, language, version) {
   assert.match(bannerText, monthly ? /Dec|ديسمبر/i : /2026/);
   assert.equal(/so far|حتى الآن/i.test(bannerText), preview, 'Home distinguishes the preview from the closed year');
   await page.evaluate(() => document.fonts.ready);
+  const [year, month] = await Promise.all(['year', 'month'].map(k => byId(`home-${k}-story`).boundingBox()));
+  assert.ok(year.height >= 44 && month.height >= 44, 'both stories remain easy to tap');
+  if (preview) {
+    assert.ok(Math.abs(year.y - month.y) < 1, 'the two stories share one row');
+    assert.ok(year.height <= 60 && month.height <= 60, 'no tall banners');
+  }
   await banner.evaluate(node => node.scrollIntoView({ block: 'center' }));
   await shot('home');
   await banner.click();
@@ -108,6 +119,13 @@ async function watch(page, language, version) {
       assert.equal(await byId(`recap-${kind}-pause`).count(), 0, 'Reduce Motion disables autoplay');
     }
     if (scene === 'where-when') await checkPrivateLogo(card.getByTestId('recap-top-merchant'), monthly ? 'careem' : 'noon');
+    if (scene === 'categories') {
+      const shareBar = card.getByTestId('recap-category-share');
+      assert.equal(await shareBar.locator(':scope > *').count(), monthly ? 2 : 4, 'rounded shares never invent a remaining category');
+      const topShare = monthly ? '70.2' : preview ? '29.6' : '31.8';
+      assert.ok(digits(await card.innerText()).includes(topShare), 'category shares match Spending');
+      assert.ok(digits(await shareBar.getAttribute('aria-label')).includes(topShare), 'spoken share matches the chart');
+    }
     if (scene === 'return') {
       const repeat = digits(await card.innerText());
       assert.match(repeat, /Noon/i);
@@ -144,7 +162,15 @@ async function watch(page, language, version) {
       await next.click();
       await card.waitFor();
     }
-    if (scene !== 'final') await next.click();
+    if (scene === introId || scene === 'highlight') {
+      await edgeTap(true);
+    } else if (scene === 'cover') {
+      await edgeTap(false);
+      await byId(`recap-${introId}`).waitFor();
+      await next.click();
+      await card.waitFor();
+      await edgeTap(true);
+    } else if (scene !== 'final') await next.click();
   }
   const viewed = await page.evaluate(() => JSON.parse(localStorage.getItem('wafra/ui/recap-viewed/v1')));
   assert.ok(viewed.includes('year:2026:preview'));
@@ -202,7 +228,7 @@ try {
     const context = await browser.newContext({
       viewport: language === 'en' ? { width: 390, height: 844 } : { width: 360, height: 720 },
       locale: language === 'en' ? 'en-AE' : 'ar-AE', timezoneId: 'Asia/Dubai',
-      colorScheme: language === 'en' ? 'light' : 'dark', reducedMotion: 'reduce',
+      colorScheme: language === 'en' ? 'light' : 'dark', reducedMotion: 'reduce', hasTouch: true,
     });
     await context.route('**/*', route => route.request().url().startsWith(base + '/') || /^(data|blob):/.test(route.request().url())
       ? route.continue() : route.abort());

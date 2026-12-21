@@ -1,3 +1,4 @@
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import { HistoryReadingStatus } from '@/components/history-reading-status';
 import { MoneyPictureProgress } from '@/components/money-picture-progress';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -97,7 +98,7 @@ import { loadPaceMemory, savePaceMemory } from '@/lib/home-pace-nudge';
 import { dismissedNeeds, dismissNeed, earliestOverdueCard, needsYouInline, pickNeed, subscribeDismissedNeeds, type Need } from '@/lib/home-needs-you';
 import { summarizeMonth } from '@/lib/insights';
 import { spendingCategoryRows } from '@/lib/reference-presentation';
-import { captured as nudgeHaptic } from '@/lib/haptics';
+import { captured as nudgeHaptic, tapped } from '@/lib/haptics';
 
 /** Home v3 lists this many of the period's latest rows. */
 const HOME_RECENT_ROWS = 12;
@@ -1169,7 +1170,7 @@ export default function JournalHomeScreen() {
   };
   const unreadStory = viewedRecaps && stories.find((story) => !viewedRecaps.has(story.id));
   const primaryStory = !viewedRecaps ? stories[0] : unreadStory ?? stories.find((story) => story.kind === 'month') ?? stories[0];
-  const openRecap = primaryStory ? () => showRecap(primaryStory) : undefined;
+  const openRecap = primaryStory ? () => { tapped(); showRecap(primaryStory); } : undefined;
   const preferredName = state.userName === 'there' ? null : normalizePreferredName(state.userName);
   const greetingBase = language === 'ar'
     ? now.getHours() < 12 ? 'صباح الخير' : 'مساء الخير'
@@ -1260,7 +1261,7 @@ export default function JournalHomeScreen() {
     return <HomeRecent key={id} masked={masked} summarized={summarized} rows={dashboard.activityRows.slice(0, HOME_RECENT_ROWS)} accountById={dashboard.accountById}
       internalIds={dashboard.internalTransactionIds} onPress={setEntry} arrivedRowId={arrivedRowId} Arriving={ArrivingRow}
       hold={!revealReady} todayISO={projectionDay} band={band} title={homeWords.transactions} seeAll={homeWords.seeAll}
-      seeAllHint={homeWords.seeAllHint} onSeeAll={() => router.push('/transactions')}
+      seeAllHint={homeWords.seeAllHint} onSeeAll={() => { tapped(); router.push('/transactions'); }}
       note={heroShown || (period.mode === 'month' && period.key === runningMonth) ? undefined : periodName}
       empty={!hasPeriodRecords ? <EmptyMonth monthName={periodName}
           dateFilter={state.transactions.length > 0 && heroKey !== runningMonth ? {
@@ -1276,8 +1277,8 @@ export default function JournalHomeScreen() {
     theme, band, language, largeText, greeting, dateLabel, periodLabel: periodName,
     incomeFils: dashboard.hero.incomeFils, expenseFils: dashboard.hero.expenseFils, netFils: dashboard.hero.netFils,
     moneySpec,
-    onPeriod: () => setPeriodOpen(period), onAdd: () => router.push('/add-transaction'),
-    onSettings: () => router.push('/settings'),
+    onPeriod: () => setPeriodOpen(period), onAdd: () => { tapped(); router.push('/add-transaction'); },
+    onSettings: () => { tapped(); router.push('/settings'); },
     onIncome: () => router.push('/transactions?type=income'),
     onSpending: () => router.push('/flow'),
   };
@@ -1378,8 +1379,8 @@ export default function JournalHomeScreen() {
       : id === 'hero' ? <HomeHero band={band} moneySpec={moneySpec} language={language} largeText={largeText}
           period={period} choosePeriod={summaryWords.choosePeriod} onPeriod={setPeriodOpen} todayISO={projectionDay} onSelect={setPeriod}
           current={heroCurrent} running={heroKey === runningMonth} previous={heroPrevious} onWantPrevious={wantHeroPrevious} budgets={state.budgets}
-          week={week} onDay={iso => setSpendDetail({ period: { mode: 'range', from: iso, to: iso }, category: null })}
-          onCategory={(category, selection) => setSpendDetail({ category, period: selection })}
+          week={week} onDay={iso => { tapped(); setSpendDetail({ period: { mode: 'range', from: iso, to: iso }, category: null }); }}
+          onCategory={(category, selection) => { tapped(); setSpendDetail({ category, period: selection }); }}
           warning={livePace === 'over'} hold={!revealReady} />
       : id === 'overview' ? <ReferenceHomeSummary {...props} onBand={onBand} linksOnly={linksOnly} />
       : id === 'today' ? <ReferenceHomeToday {...props} />
@@ -1412,11 +1413,11 @@ export default function JournalHomeScreen() {
         sections={layout.band.map(id => renderSection(id, true))}
         pattern={greetingInToolbar ? <YourPattern compact testID="home-personal-pattern" tile={24} gap={3} /> : undefined}
         today={homeToday}
-        amountPrivacy={<Pressable testID="home-toggle-amounts" accessibilityRole="button"
+        amountPrivacy={<SpringPressable animatedFeedback tapHaptic scaleTo={0.92} testID="home-toggle-amounts" accessibilityRole="button"
           accessibilityLabel={masked ? homeWords.showAmounts : homeWords.hideAmounts} onPress={toggleAmounts}
-          style={({ pressed }) => [styles.amountButton, { backgroundColor: masked ? band.accent : band.tile, opacity: pressed ? 0.65 : 1 }]}>
+          style={[styles.amountButton, { backgroundColor: masked ? band.accent : band.tile }]}>
           <Icon name={masked ? 'eye-off' : 'eye'} size={21} color={masked ? band.onAccent : band.onBand} />
-        </Pressable>}
+        </SpringPressable>}
         hideHeaderAdd={Platform.OS === 'android'}
         onSetBudget={budgetMonthKey ? () => setBudgetSheetOpen(true) : undefined}
         captureStopped={captureStopped}
@@ -1475,14 +1476,14 @@ export default function JournalHomeScreen() {
         {state.onboarded && (hasActiveAccount || !state.captureOptOut)
           ? <View style={[styles.tools, largeText && styles.stackedTools]}>
               {hasActiveAccount && <Pressable accessibilityRole="button" testID="home-payday"
-                onPress={() => router.push('/payday')} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
+                onPress={() => { tapped(); router.push('/payday'); }} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
                   backgroundColor: pressed ? band.glyphGround : band.card,
                 }]}>
                 <Icon name="calendar" size={18} color={band.tint} />
                 <ThemedText type="smallBold" style={{ flexShrink: 1, color: band.tint }}>{planWords.title}</ThemedText>
               </Pressable>}
               {!state.captureOptOut && <Pressable accessibilityRole="button" testID="home-capture-health"
-                onPress={() => router.push('/capture-health')} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
+                onPress={() => { tapped(); router.push('/capture-health'); }} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
                   backgroundColor: pressed ? band.glyphGround : band.card,
                 }]}>
                 <Icon name="mail" size={18} color={band.tint} />
@@ -1490,8 +1491,8 @@ export default function JournalHomeScreen() {
               </Pressable>}
             </View> : null}
 
-        {stories.length > 0 && <View style={styles.stories}>
-          {stories.map((story) => <StoryTicket key={story.id} descriptor={story} onPress={() => showRecap(story)} />)}
+        {stories.length > 0 && <View testID="home-stories" style={[styles.stories, largeText && styles.stackedTools]}>
+          {stories.map((story) => <StoryTicket key={story.id} descriptor={story} band={band} onPress={() => showRecap(story)} />)}
         </View>}
         {/* The band holds the greeting and the Spent hero. The sheet leads
             with the transactions, then any section switched on in Customize
@@ -1514,26 +1515,26 @@ export default function JournalHomeScreen() {
     <CardPaymentSheet due={cardDue} onClose={() => setCardDue(null)} />
     <BillDetailSheet subscription={recurring} onClose={() => setRecurring(null)} />
     {budgetMonthKey ? <LimitSheet category={null} open={budgetSheetOpen} monthKey={budgetMonthKey} onClose={() => setBudgetSheetOpen(false)} /> : null}
-    {Platform.OS === 'android' && state.hydrated ? <HomeAddButton label={words.add} onPress={() => router.push('/add-transaction')} /> : null}
+    {Platform.OS === 'android' && state.hydrated ? <HomeAddButton label={words.add} onPress={() => { tapped(); router.push('/add-transaction'); }} /> : null}
     {pillInline ? null : needsYouPill}
   </>;
 }
 
 const styles = StyleSheet.create({
-  spendingSection: { gap: 12 },
+  spendingSection: { gap: 8 },
   amountButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   hiddenAmounts: { padding: 18, borderRadius: 22, gap: 6 },
   dueStrip: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
   dueContent: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   dueStack: { flexDirection: 'column', alignItems: 'flex-start' },
-  screen: { gap: 16 },
+  screen: { gap: 8, paddingTop: 14 },
   tools: { flexDirection: 'row', gap: 8 },
   stackedTools: { flexDirection: 'column' },
   largeTool: { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 },
   tool: { flexBasis: 0, flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', minHeight: 48,
     borderRadius: 16, paddingHorizontal: 8, paddingVertical: 10 },
   receipt: { minHeight: 64, padding: 14, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stories: { gap: 8 },
+  stories: { flexDirection: 'row', gap: 8 },
   captureBlock: { gap: 16 },
   quietLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8 },
   movedMoneyBlock: { padding: 16, borderRadius: 24 },

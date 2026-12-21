@@ -422,8 +422,10 @@ export function ReferenceHomeBand(p: BandProps) {
 export function ReferenceHomeGreeting(p: BandProps) {
   return <View style={styles.greeting}>
     {p.pattern ? <View style={styles.patternSlot}>{p.pattern}</View> : null}
-    <ThemedText type="title" accessibilityRole="header" style={[styles.greetingText, { color: p.band.onBand }]}>{p.greeting}</ThemedText>
-    <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>{p.dateLabel}</ThemedText>
+    <View style={styles.greetingLine}>
+      <ThemedText type="title" accessibilityRole="header" style={[styles.greetingText, { color: p.band.onBand }]}>{p.greeting}</ThemedText>
+      <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>{p.dateLabel}</ThemedText>
+    </View>
   </View>;
 }
 export function ReferenceHomeToday(p: BandProps) {
@@ -632,7 +634,7 @@ function SummaryCard(p: Props) {
 }
 const styles = StyleSheet.create({
   root: { gap: 8 },
-  band: { gap: 14 },
+  band: { gap: 8 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   patternSlot: { flexShrink: 1, minWidth: 0, paddingTop: 4 },
   headerPatternSlot: { alignSelf: 'center', paddingTop: 0 },
@@ -640,10 +642,11 @@ const styles = StyleSheet.create({
   askChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   greeting: { gap: 2 },
-  greetingText: { fontFamily: Fonts.sansSemi, fontSize: 26, lineHeight: 32, letterSpacing: -0.7 },
-  budget: { borderRadius: 20, paddingHorizontal: BUDGET_PADDING, paddingVertical: 12, gap: 6 },
+  greetingLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8 },
+  greetingText: { fontFamily: Fonts.sansSemi, fontSize: 22, lineHeight: 28, letterSpacing: -0.5, maxWidth: '100%' },
+  budget: { borderRadius: 20, paddingHorizontal: BUDGET_PADDING, paddingVertical: 9, gap: 3 },
   budgetHead: { flexDirection: 'row', alignItems: 'center', gap: LEFT_COIN_GAP },
-  budgetFigure: { flex: 1, minWidth: 0, gap: 4 },
+  budgetFigure: { flex: 1, minWidth: 0, gap: 2 },
   todayBlock: { gap: 14 },
   tiles: { flexDirection: 'row', gap: 10 },
   tileStacked: { flexBasis: 'auto', flexGrow: 0, alignSelf: 'stretch' },

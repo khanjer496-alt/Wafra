@@ -1,3 +1,4 @@
+import { tapped } from '@/lib/haptics';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React from 'react';
 import { useRouter } from '@/hooks/use-app-router';
@@ -121,7 +122,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
     return <View style={[styles.row, styles.splitRow, largeText && styles.splitRowLarge]} testID="merchant-transaction-row">
       <Pressable accessibilityRole="button" accessibilityLabel={[`${merchantLabel}: ${presentation.title}`, accountReview, autoAdded].filter(Boolean).join('. ')}
         testID="transaction-merchant-link"
-        onPress={() => router.navigate(`/merchant?name=${encodeURIComponent(transaction.title.trim())}${isIncome ? '&type=income' : ''}`)}
+        onPress={() => { tapped(); router.navigate(`/merchant?name=${encodeURIComponent(transaction.title.trim())}${isIncome ? '&type=income' : ''}`); }}
         android_ripple={{ color: theme.backgroundSelected }}
         style={({ pressed }) => [styles.merchantTarget, largeText && styles.merchantTargetLarge,
           pressed && { backgroundColor: theme.backgroundSelected }]}>
@@ -132,7 +133,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={label} testID="transaction-details-link"
-        onPress={() => onPress(transaction)} android_ripple={{ color: theme.backgroundSelected }}
+        onPress={() => { tapped(); onPress(transaction); }} android_ripple={{ color: theme.backgroundSelected }}
         {...a11yActions}
         style={({ pressed }) => [styles.entryTarget, largeText && styles.entryTargetLarge,
           pressed && { backgroundColor: theme.backgroundSelected }]}>
@@ -143,7 +144,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
   }
 
   return <Pressable testID={testID} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label}
-    onPress={onPress ? () => onPress(transaction) : undefined}
+    onPress={onPress ? () => { tapped(); onPress(transaction); } : undefined}
     android_ripple={{ color: theme.backgroundSelected }}
     {...(onPress ? a11yActions : {})}
     style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.backgroundSelected }]}>

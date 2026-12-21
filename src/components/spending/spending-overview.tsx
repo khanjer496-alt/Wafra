@@ -18,6 +18,7 @@ import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
 import { categoryColors } from '@/lib/category-colors';
 import { formatAED } from '@/lib/format';
+import { tapped } from '@/lib/haptics';
 import { limitStatus } from '@/lib/limit-status';
 import { limitedCategorySummary, spendingShare, spendingShareLabel, type SpendingCategoryRow } from '@/lib/reference-presentation';
 import type { CategoryId } from '@/lib/types';
@@ -76,7 +77,8 @@ export function SpendingOverview(p: Props) {
           .map(({ key, label }) => {
             const on = p.filter === key;
             return <Pressable key={key} accessibilityRole="button" accessibilityLabel={label}
-              accessibilityState={{ selected: on }} aria-pressed={on} onPress={() => p.onFilter(key)} hitSlop={3}
+              accessibilityState={{ selected: on }} aria-pressed={on} hitSlop={3}
+              onPress={() => { if (!on) { tapped(); p.onFilter(key); } }}
               style={({ pressed }) => [styles.filter, {
                 backgroundColor: on ? band.text : band.card, borderColor: on ? band.text : band.rule, opacity: pressed ? 0.8 : 1,
               }]}>
@@ -99,7 +101,7 @@ export function SpendingOverview(p: Props) {
           : ` ${moneyLabel(Math.abs(row.remainingFils))} ${row.remainingFils < 0 ? w.over : w.left}`;
         return <Pressable key={row.category} accessibilityRole="button" testID={`spending-category-${row.category}`}
           accessibilityLabel={`${categoryLabel(row.category, language)}. ${moneyLabel(row.spentFils)}. ${shareLabel} ${w.share}. ${row.limitFils === null ? w.noLimit : `${limitCaption}.${remainingSpoken}`}`}
-          onPress={() => p.onCategory(row.category)}
+          onPress={() => { tapped(); p.onCategory(row.category); }}
           style={({ pressed }) => [styles.category, large && styles.categoryStacked,
             { borderTopColor: band.rule, borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.7 : 1 }]}>
           <GlyphTile category={row.category} palette={band} size={40} tone="category" color={colors.get(row.category)} />
