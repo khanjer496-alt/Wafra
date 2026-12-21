@@ -151,6 +151,11 @@ const searchText = (value: string) => value.toLowerCase()
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
   .replace(/[-\s]+/g, ' ').trim();
 
+// Map customer search terms to the product vocabulary. Keep partial matches
+// as people type, without presenting free capture as a storefront offer.
+const searchAliases = Object.entries({ trial: 'subscription', تجربة: 'اشتراك' })
+  .map(([alias, keyword]) => [searchText(alias), keyword] as const);
+
 function settingsSearch(query: string) {
   const terms = searchText(query).split(' ').filter(Boolean);
   return function matches<Key extends string>(heading: string, rows: Record<Key, string[] | false>) {
@@ -160,7 +165,9 @@ function settingsSearch(query: string) {
       if (!Array.isArray(words)) continue;
       if (terms.length) {
         const label = searchText([heading, ...words].join(' '));
-        if (!terms.every(term => label.includes(term))) continue;
+        if (!terms.every(term => label.includes(term) || searchAliases.some(
+          ([alias, keyword]) => alias.includes(term) && label.includes(keyword),
+        ))) continue;
       }
       visible.add(id);
     }
@@ -952,7 +959,7 @@ export default function SettingsScreen() {
 
   const find = settingsSearch(query);
   const general = find('', {
-    pro: [proTitle, proActionLabel, copy.proTitle, 'subscription trial اشتراك تجربة'],
+    pro: [proTitle, proActionLabel, copy.proTitle, 'subscription plans اشتراك خطط'],
     access: Platform.OS === 'android' && [complimentaryCopy(state.language).title],
     help: [copy.dataAndHelp, copy.dataAndHelpDetail, copy.encryptedBackup, copy.backupTitle, copy.restoreTitle,
       copy.about, copy.unreadAlerts, t('sortShops'), t('sendFeedback'), t('exportExpensePdf'), t('exportCsv'),

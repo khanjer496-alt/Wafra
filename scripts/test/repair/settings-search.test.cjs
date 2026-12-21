@@ -29,6 +29,20 @@ function search(options) {
 }
 
 for (const language of ['en', 'ar']) {
+  test(`${language}: subscription searches find Pro without changing the offer wording`, () => {
+    const find = search({ language, platform: 'android' });
+    const queries = language === 'ar' ? ['اشتراك', 'تجر', 'تَجْرِبَة'] : ['subscription', 'tria', 'Trial'];
+    for (const query of queries) {
+      const { tree, h } = find(query);
+      const card = byId(tree, 'pro-card');
+      assert.ok(card, query);
+      assert.doesNotMatch(text(card), /\btrial\b|تجربة/i);
+      assert.doesNotMatch(card.props.accessibilityLabel, /\btrial\b|تجربة/i);
+      card.props.onPress();
+      assert.deepEqual(h.events.at(-1), ['route', '/pro']);
+    }
+  });
+
   test(`${language}: search filters actual settings and keeps native actions and disclosures intact`, () => {
     const find = search({ language, platform: 'android', theme: 'dark', state: { privateMode: false } });
     const { tree, h, slot } = find(language === 'ar' ? '  إحْصَائِيَّات  ' : '   AnALyTics  ');
