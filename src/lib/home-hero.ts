@@ -9,7 +9,7 @@
  */
 import { monthEndISO, monthStartISO, shiftMonthKey } from '@/lib/format';
 import { isSpending } from '@/lib/ledger';
-import { comparablePreviousPeriod, daysInPeriod, elapsedDays, type Period } from '@/lib/period';
+import { comparablePreviousPeriod, daysInPeriod, elapsedDays, periodScanWindow, type Period } from '@/lib/period';
 import type { Transaction } from '@/lib/types';
 
 export type TrendDirection = 'up' | 'down' | 'same';
@@ -42,10 +42,59 @@ export interface HeroMonthSeries {
 }
 
 
-/** ISO date `days` after `iso`, noon-anchored so daylight saving cannot move it. */
+/** ISO date `days` after `iso`, using UTC so daylight saving cannot move it. */
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
+type DateRange = Extract<Period, { mode: 'range' }>;
+
+/** Two consecutive weeks in one indexed pass, with the last seven days available for drill-down. */
+export function recentSpending(transactions: readonly Transaction[], todayISO: string, live: Set<string>, internal: Set<string>) {
+  const day: DateRange = { mode: 'range', from: todayISO, to: todayISO };
+  const week: DateRange = { mode: 'range', from: addDays(todayISO, -6), to: todayISO };
+  const window: DateRange = { ...week, from: addDays(todayISO, -13) };
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const iso = addDays(todayISO, index - 6);
+    return { iso, weekday: new Date(iso + 'T12:00:00Z').getUTCDay(), fils: 0 };
+  });
+  const byDate = new Map(days.map(item => [item.iso, item]));
+  // Match the selected range even for legacy dates between valid day keys.
+  let previousFils = 0;
+  let weekFils = 0;
+  const { start, end } = periodScanWindow(transactions, window);
+  for (let i = start; i < end; i++) {
+    const row = transactions[i]!;
+    if (row.date < window.from || row.date > todayISO || !isSpending(row, live, internal)) continue;
+    if (row.date < week.from) {
+      previousFils += row.amountFils;
+      continue;
+    }
+    weekFils += row.amountFils;
+    const item = byDate.get(row.date);
+    if (item) item.fils += row.amountFils;
+  }
+  return {
+    day: { period: day, fils: days[6]!.fils }, week: { period: week, fils: weekFils }, days,
+    // An empty earlier window may predate the first import.
+    deltaFils: previousFils > 0 ? weekFils - previousFils : null,
+  };
+}
+
+/** Browse full, non-overlapping days or seven-day windows without moving into the future. */
+export function adjacentSpendRanges(period: Period, todayISO: string) {
+  if (period.mode !== 'range') return null;
+  const days = period.from === period.to ? 1 : addDays(period.from, 6) === period.to ? 7 : 0;
+  if (!days) return null;
+  const shift = (offset: number): DateRange => ({
+    mode: 'range', from: addDays(period.from, offset), to: addDays(period.to, offset),
+  });
+  return {
+    days,
+    previous: period.from >= addDays('1000-01-01', days) ? shift(-days) : null,
+    next: period.to <= addDays(todayISO, -days) ? shift(days) : null,
+  };
 }
 
 /** Inclusive date window a comparison period covers. */

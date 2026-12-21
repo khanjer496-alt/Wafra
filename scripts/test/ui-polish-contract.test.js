@@ -335,10 +335,12 @@ assert.match(task7Pro, /<View style=\{styles\.actions\}>[\s\S]*?<View style=\{\[
 const settingsRenderStart = task7Settings.indexOf('<React.Fragment>');
 assert.ok(settingsRenderStart >= 0, 'Settings route-owned Fragment was not found');
 const settingsRender = task7Settings.slice(settingsRenderStart);
-assert.equal((settingsRender.match(/<SettingsGroupTitle title=\{/g) ?? []).length, 5, 'Settings renders exactly five titled groups under the Pro card');
+assert.equal((settingsRender.match(/<SettingsGroupTitle title=\{/g) ?? []).length, 6, 'Settings renders six titled groups under the Pro card');
 const settingsGroupMarkers = [
+  'testID="settings-search"',
   'testID="settings-pro-card"',
   "<SettingsGroupTitle title={t('settingsImportsHeader')} palette={band} />",
+  '<SettingsGroupTitle title={copy.sharing} palette={band} />',
   "<SettingsGroupTitle title={t('settingsNotificationsHeader')} palette={band} />",
   "<SettingsGroupTitle title={t('settingsPreferencesHeader')} palette={band} />",
   '<SettingsGroupTitle title={copy.countryAndCurrency} palette={band} />',

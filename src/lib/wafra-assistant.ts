@@ -27,6 +27,7 @@ import {
   type Period,
 } from '@/lib/period';
 import { spendingChangeDrivers, type SpendingChangeDriver } from '@/lib/assistant-spending-analysis';
+import { monthEndForecast } from '@/lib/spending-outlook';
 import { findRecurringChanges, findUnusualCharges, findPossibleDuplicates, patternAnalysisCoverage, type AssistantPattern } from '@/lib/assistant-patterns';
 import { allocationsOf, amountInCategory } from '@/lib/splits';
 import {
@@ -1309,6 +1310,13 @@ function hasContentFilter(filters: AssistantFilters): boolean {
   return hasCategoryFilter(filters) || !!(includedMerchants(filters).length || filters.excludedMerchants?.length);
 }
 
+// Use the same cut-off for the forecast, its coverage and its supporting rows.
+function observedSpending(rows: Transaction[], tool: AssistantTool, now: Date) {
+  if (tool !== 'month-forecast') return rows;
+  const today = toISODate(now);
+  return rows.filter(row => row.date <= today);
+}
+
 function filterRows(rows: Transaction[], filters: AssistantFilters): Transaction[] {
   const merchants = includedMerchants(filters).map(normalize);
   const excludedMerchants = (filters.excludedMerchants ?? []).map(normalize);
@@ -1617,12 +1625,13 @@ function executeAssistantToolResult(
 ): AssistantAnswer {
   const period = 'period' in request ? comparisonPrimaryPeriod(request, now, state) : currentMonthPeriod(now);
   const scope = answerScope(period, now);
-  const filters = 'period' in request ? request : {};
+  const filters: AssistantFilters = 'period' in request ? request : {};
   const noSpending = new Set<AssistantTool>([
     'help', 'account-inventory', 'credit-card-settlement-summary', 'obligation-status',
     'data-coverage', 'subscriptions', 'upcoming-payments', 'income-total', 'cash-outflow',
   ]);
-  const spending = noSpending.has(request.tool) ? [] : filterRows(spendingRows(state, period), filters);
+  const spending = noSpending.has(request.tool) ? []
+    : observedSpending(filterRows(spendingRows(state, period), filters), request.tool, now);
   const income = request.tool === 'income-total' || request.tool === 'net-income-spending'
     ? filterRows(incomeRows(state, period), filters)
     : [];
@@ -2332,24 +2341,23 @@ function executeAssistantToolResult(
     }
 
     case 'month-forecast': {
+      const today = toISODate(now);
       const spent = total(spending);
       const elapsed = elapsedDays(period, now, state.transactions);
       const days = daysInPeriod(period, now, state.transactions);
-      const dates = spending.map((row) => row.date).sort();
-      const start = periodStartISO(period, state.transactions);
-      const oldestRecorded = state.transactions.map((row) => row.date).sort()[0];
-      const hasObservedSpan = new Set(dates).size >= 3 && oldestRecorded <= start && dates[dates.length - 1] >= toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3, 12));
-      const enoughData = isCurrentMonth(period, now) && elapsed >= 7 && elapsed * 2 >= days && hasObservedSpan;
-      const projectedCandidate = enoughData && elapsed > 0 ? Math.round((spent / elapsed) * days) : null;
-      const projected = projectedCandidate !== null && Number.isSafeInteger(projectedCandidate)
-        ? projectedCandidate
-        : null;
+      // Use Spending's pace and fixed costs. Narrowed questions must keep
+      // the requested accounts and only the selected parts of split purchases.
+      const rows = hasContentFilter(filters) ? filterRows(allSpendingRows(state), filters)
+        : filters.accountIds || filters.excludedAccountIds ? filterRows(state.transactions, filters)
+          : state.transactions;
+      const projected = monthEndForecast(rows, period, today, selectedAccountIds(state, filters),
+        ledgerScope(state).internal)?.projected ?? null;
       return {
         tool: request.tool,
         title: 'Month forecast',
         body: projected === null
           ? `Recorded spending in ${scope} is ${formatLedgerMoney(spent)}. ${isCurrentMonth(period, now) ? "The recorded dates do not provide enough recent coverage for a useful pace estimate." : "A pace estimate is available only for the current reporting month."}`
-          : `If the recorded pace continues, estimated spending for ${scope} is about ${formatLedgerMoney(projected)}. Missing transactions or one-off purchases can change this estimate.`,
+          : `If the everyday spending pace continues, estimated spending for ${scope} is about ${formatLedgerMoney(projected)}. This counts paid fixed costs once. Missing transactions or one-off purchases can change this estimate.`,
         facts: [
           { label: 'Spent so far', value: formatLedgerMoney(spent) },
           ...(projected === null ? [] : [{ label: 'Projected total', value: formatLedgerMoney(projected) }]),
@@ -2447,7 +2455,7 @@ export function executeAssistantTool(
     recordRuntimeOperation('ask-evidence', Date.now() - evidenceStartedAt);
     return { ...answer, coverage, ...(proof ? { evidence: [proof] } : {}) };
   }
-  const spending = filterRows(spendingRows(state, period), request);
+  const spending = observedSpending(filterRows(spendingRows(state, period), request), request.tool, now);
   const income = filterRows(incomeRows(state, period), request);
   let groups: AssistantEvidence[];
   if (request.tool === 'income-total') groups = [evidence('Income', income)];

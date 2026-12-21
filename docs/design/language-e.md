@@ -472,12 +472,12 @@ and kept from the phone when a restored backup predates it.
 
 ## Tab bar
 
-- Android/web (`src/components/tab-bar.tsx`): floating ink pill (64pt, 32pt
-  radius, 16pt from the edges, above the safe area). The selected tab is a pill
-  in its tab colour with its name (`TAB_BANDS`, `TabPill`); the others are
-  icon-only with `accessibilityLabel`, and holding one shows its name. At the
-  accessibility sizes every tab is icon-only. Drawn, never animated (perf
-  constraint). The bar measures itself for `useTabBarClearance`.
+- On Android and web, `src/components/tab-bar.tsx` keeps four labeled buttons
+  in a floating ink pill above the safe area. A single highlight slides to the
+  selected tab and takes its colour from `TabPill`. Holding enlarges the name.
+  Dragging previews each destination, and releasing after a drag opens only the
+  final tab. Canceling restores the current selection. Reduce Motion makes the
+  highlight move in discrete steps. The bar measures itself for `useTabBarClearance`.
 - iOS (`src/components/app-tabs-layout.ios.tsx`): NativeTabs kept; each
   trigger sets `Icon selectedColor` and `Label selectedStyle.color` to its
   band's `tabTint` (expo-router 55 applies these per item). The bar-wide

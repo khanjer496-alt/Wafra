@@ -181,7 +181,9 @@ function sources(dir = SRC) {
   const settings = fs.readFileSync(path.join(SRC, 'app/settings.tsx'), 'utf8') + '\n' +
     fs.readFileSync(path.join(SRC, 'app/settings-data.tsx'), 'utf8') + '\n' +
     fs.readFileSync(path.join(SRC, 'components/settings-rows.tsx'), 'utf8');
-  const at = (needle) => settings.indexOf(needle);
+  // Search has the same labels. Order checks apply to actual rendered controls.
+  const settingsRows = settings.slice(settings.indexOf('<React.Fragment>'));
+  const at = (needle) => settingsRows.indexOf(needle);
 
   const settingsInventory = [
     ['Pro summary', /testID="settings-pro-card"[\s\S]{0,300}router\.push\('\/pro'\)/],
@@ -318,7 +320,7 @@ function sources(dir = SRC) {
   // sees both — which is exactly why they must not have had two names.
   ok('the per-charge alert has one label on both platforms',
     !/chargeAlertsSetting/.test(settings) &&
-      (settings.match(/t\('alertEveryCharge'\)/g) ?? []).length === 2);
+      (settingsRows.match(/t\('alertEveryCharge'\)/g) ?? []).length === 2);
 
   ok('the founder logo gesture is test-build gated and never forges store Pro',
     !/\bsetPro\b/.test(settings) &&
@@ -334,8 +336,9 @@ function sources(dir = SRC) {
   // handler belongs on the text and not on the Row: Row's own onPress makes it
   // one accessibilityRole="button" Pressable, which is an accessibility
   // element by default and would swallow the switch's on/off state.
-  ok('a toggle row is tappable across its whole width, without eating the switch',
-    /<Pressable\s+accessible=\{false\}[\s\S]{0,160}onChange\(!value\)/.test(settings) &&
+  ok('setting text opens available details or toggles the setting, with a separate switch',
+    /<Pressable\s+accessible=\{disclosure\}[\s\S]*?if \(disclosure\) setExpanded\(!expanded\)[\s\S]*?else onChange\(!value\)/.test(settings) &&
+      /<\/Pressable>\s*<Toggle value=\{value\} onChange=\{onChange\} label=\{title\}/.test(settings) &&
       !/<Row last=\{last\} onPress=/.test(settings));
 
   // Android never revokes a permission on request, so the switch can only

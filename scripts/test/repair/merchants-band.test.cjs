@@ -8,7 +8,7 @@ const load = require('./load-typescript.cjs');
 const financialFixture = require('./merchant-spending-fixture.cjs');
 const root = path.resolve(__dirname, '../../..');
 
-function renderDirectory({ largeText = false, language = 'en', transactions } = {}) {
+function renderDirectory({ largeText = false, language = 'en', transactions, query = '' } = {}) {
   const events = [];
   const jsx = (type, props, key) => typeof type === 'function' && !type.boundary ? type(props) : { type: type.boundary ?? type, props, key };
   const boundary = (name) => Object.assign(() => null, { boundary: name });
@@ -23,7 +23,7 @@ function renderDirectory({ largeText = false, language = 'en', transactions } = 
   const deps = {
     ...modules,
     react: { memo: (f) => f, useMemo: (fn) => fn(), useCallback: (fn) => fn, useDeferredValue: (v) => v,
-      useState: (value) => [typeof value === 'function' ? value() : value, (next) => events.push(['state', next])] },
+      useState: (value) => [typeof value === 'function' ? value() : value === '' ? query : value, (next) => events.push(['state', next])] },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { FlatList: boundary('FlatList'), Platform: { OS: 'android' }, Pressable: 'Pressable', View: 'View', TextInput: 'TextInput',
       StyleSheet: { create: (s) => s, hairlineWidth: 1 } },
@@ -50,6 +50,7 @@ function renderDirectory({ largeText = false, language = 'en', transactions } = 
     '@/lib/merchant-insights': load(path.join(root, 'src/lib/merchant-insights.ts'),
       { ...modules, '@/lib/uncategorised': require('../build/uncategorised.js') }),
     '@/lib/merchant-spending-copy': load(path.join(root, 'src/lib/merchant-spending-copy.ts')),
+    '@/lib/reference-presentation': load(path.join(root, 'src/lib/reference-presentation.ts')),
     '@/lib/period-context': { usePeriod: () => ({ period: { mode: 'month', key: '2026-09' }, setPeriod() {} }) },
     '@/lib/store': { useStore: () => ({ state }) },
   };
@@ -101,10 +102,21 @@ test('rows are ranked 1, 2… with the logo tile, "category · N payments" and t
   assert.equal(rendered.find((n) => n.props?.testID === 'merchant-rank').props.children, '1');
   assert.ok(rendered.some((n) => n.type === 'Avatar' && n.props.title === 'Carrefour'), 'merchant logo tiles stay on every row');
   assert.ok(textOf(row).includes('Groceries · 2 payments'));
+  assert.equal(textOf(byId(row, 'merchant-period-share')), '69.1% of spending');
+  assert.match(row.props.accessibilityLabel, /69.1% of spending/);
   assert.equal(rendered.find((n) => n.type === 'Money').props.fils, 143000);
   assert.equal(walk(byId(tree, 'merchant-directory-total')).find((n) => n.type === 'Money').props.fils, 207000);
   // The search is a compact pill whose name is spoken rather than printed above it.
   const search = walk(list.props.ListHeaderComponent).find((n) => n.type === 'TextInput');
   assert.equal(search.props.accessibilityLabel, 'Search merchants');
   assert.equal(search.props.placeholder, 'Try a shop, restaurant or service');
+});
+
+test('directory search changes the subtotal without turning the matching merchant’s share into 100%', () => {
+  const { tree } = renderDirectory({ query: 'IKEA' });
+  const list = walk(byId(tree, 'merchant-directory').props.children).find(n => n.type === 'FlatList');
+  assert.equal(list.props.data.length, 1);
+  const row = list.props.renderItem({ item: list.props.data[0], index: 0 });
+  assert.equal(textOf(byId(row, 'merchant-period-share')), '30.9% of spending');
+  assert.equal(walk(byId(tree, 'merchant-directory-total')).find(n => n.type === 'Money').props.fils, 64000);
 });

@@ -4,6 +4,34 @@ import { AppState } from 'react-native';
 const sameLocalDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+/** Keep relative spending windows current even when a report stays open overnight. */
+export function useReportingClock(dayOnly = false) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule(current: Date) {
+      // A local day can last 23 or 25 hours.
+      const midnight = new Date(current.getFullYear(), current.getMonth(), current.getDate() + 1);
+      timer = setTimeout(refresh, midnight.getTime() - current.getTime());
+    }
+    function refresh() {
+      const current = new Date();
+      setNow(previous => dayOnly && sameLocalDay(previous, current) ? previous : current);
+      schedule(current);
+    }
+    schedule(new Date());
+    const subscription = AppState.addEventListener('change', (state) => {
+      clearTimeout(timer);
+      if (state === 'active') refresh();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [dayOnly]);
+  return [now, setNow] as const;
+}
+
 /**
  * "Now", refreshed every time the app returns to the foreground.
  *
@@ -23,7 +51,7 @@ export function useResumeClock(): Date {
 }
 
 /**
- * Today's date, re-read every time the app returns to the foreground.
+ * Today's date, refreshed at local midnight and on returning to the foreground.
  *
  * Tab screens stay mounted for the life of the process, so a `useMemo(() =>
  * new Date(), [])` on one of them is the date the app was OPENED, not today.
@@ -40,14 +68,5 @@ export function useResumeClock(): Date {
  * not have changed. Time-of-day text uses `useResumeClock`.
  */
 export function useToday(): Date {
-  const [today, setToday] = useState(() => new Date());
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') return;
-      const now = new Date();
-      setToday((previous) => (sameLocalDay(previous, now) ? previous : now));
-    });
-    return () => subscription.remove();
-  }, []);
-  return today;
+  return useReportingClock(true)[0];
 }

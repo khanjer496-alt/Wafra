@@ -140,8 +140,7 @@ const browser = await chromium.launch(
   existsSync(CHROMIUM) ? { executablePath: CHROMIUM } : {},
 );
 const page = await browser.newPage({ viewport: { width: 412, height: 915 } });
-// Home v3 opens on Spent and the transactions without a period pill; the money
-// overview (which carries Home's period pill) is switched on for this suite.
+// Also turn on Money overview to check that it agrees with the default card.
 await page.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
   order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
   hidden: ['today', 'week', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
@@ -193,6 +192,11 @@ await tapPeriod(page, 'All time', 1200);
 await tapText(page, /^This year$/i, 1200);
 const yr = String(new Date().getFullYear());
 ok('home: year mode applies', !!(await visibleText(page, yr)));
+const hero = page.getByTestId('home-hero-card');
+const heroFilter = page.getByTestId('home-period-filter');
+const sheet = page.getByTestId('period-sheet');
+ok('home: the default card shows the year without monthly navigation',
+  (await heroFilter.innerText()).includes(yr) && !await page.getByTestId('home-hero-previous').count());
 
 await tapText(page, 'See all', 1600);
 ok('activity: header carries the selected scope', !!(await visibleText(page, `· ${yr}`)));
@@ -210,7 +214,39 @@ ok('activity: the spending drill-down arrives pre-filtered', /type=expense/.test
 ok('activity: spending handoff preserves the year scope', !!(await visibleText(page, `· ${yr}`)));
 await tapLabel(page, 'Back', 1200);
 
-// 7) Persistence: a reload must not show onboarding again (chunked storage).
+// 7) Pick a whole year beyond the quick presets, then a single date.
+await tapTab(page, 'Home');
+await heroFilter.click();
+const older = String(Number(yr) - 2);
+for (let i = 0; i < 2; ++i) await page.getByTestId('period-previous-year').click();
+await page.getByTestId('period-whole-year').click();
+await sheet.waitFor({ state: 'hidden' });
+ok('home: an older whole year updates spending, income and net',
+  (await heroFilter.innerText()).includes(older) &&
+  (await hero.getAttribute('aria-label')).includes('AED 0.00. In AED 0.00. Net AED 0.00'));
+await heroFilter.click();
+ok('filter: reopening starts on the selected year',
+  (await page.getByTestId('period-whole-year').innerText()).includes(older));
+const from = page.getByTestId('period-range-from');
+const to = page.getByTestId('period-range-to');
+const apply = page.getByRole('button', { name: 'Apply range', exact: true });
+await from.fill(older + '0302');
+await to.fill(older + '0301');
+ok('filter: a reversed range cannot be applied', await apply.isDisabled());
+await from.fill(older + '0301');
+await apply.click();
+await sheet.waitFor({ state: 'hidden' });
+ok('home: a one-day selection names the day and its year',
+  /Mar/.test(await heroFilter.innerText()) && (await heroFilter.innerText()).includes(older));
+await heroFilter.click();
+ok('filter: the applied dates reopen intact',
+  await from.inputValue() === older + '-03-01' && await to.inputValue() === older + '-03-01');
+await tapText(page, /^This month$/i);
+ok('home: this month restores the current totals and previous-month action',
+  await page.getByTestId('home-hero-previous').isVisible() &&
+  (await heroFilter.innerText()).includes(shortMonth()));
+
+// 8) Persistence: a reload must not show onboarding again (chunked storage).
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.waitForTimeout(2000);
 ok('persistence: reload keeps onboarded state',

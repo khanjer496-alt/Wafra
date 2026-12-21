@@ -1,7 +1,7 @@
 import { HistoryReadingStatus } from '@/components/history-reading-status';
 import { MoneyPictureProgress } from '@/components/money-picture-progress';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Platform, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, Animated, Platform, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from '@/hooks/use-app-router';
 import { CoinToken } from '@/components/ui/coins/coin-token';
 import {
@@ -39,6 +39,7 @@ import { useLaunchSplashHidden } from '@/lib/launch-splash';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { ThemeScope, useTheme } from '@/hooks/use-theme';
+import { useReportingClock } from '@/hooks/use-today';
 import { useBand } from '@/hooks/use-band';
 import { projectDashboard, projectDashboardInsight } from '@/lib/dashboard-projection';
 import type { Insight } from '@/lib/insights';
@@ -47,6 +48,7 @@ import { openSmsPermissionSettings } from '@/lib/auto-import';
 import { buildReferenceFxUpdates } from '@/lib/fx';
 import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, toISODate } from '@/lib/format';
 import { daysPhrase, leavingSoon, type Outgoing } from '@/lib/leaving-soon';
+import { nextSevenPayments } from '@/lib/upcoming-bills';
 import { markLaunchPhase } from '@/lib/launch-performance';
 import { ledgerCurrencyCode, marketCurrencyCode } from '@/lib/markets';
 import { formatMinorUnits, ledgerMoneySpec } from '@/lib/ledger-money';
@@ -63,7 +65,7 @@ import { moneyPictureProgress } from '@/lib/money-picture-progress';
 import { normalizePreferredName } from '@/lib/onboarding';
 import { syncPaymentReminders } from '@/lib/notifications';
 import { reminderScheduleInputsChanged } from '@/lib/reminders';
-import { inPeriod, periodLabel } from '@/lib/period';
+import { inPeriod, periodLabel, type Period } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
 import { isProActive } from '@/lib/purchases';
 import { isFounderUnlockBuild } from '@/lib/founder-pro';
@@ -82,12 +84,12 @@ import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { getTransferActivity, unaskedPendingIds } from '@/lib/transfer-activity';
 import { transferWaitingSummary } from '@/lib/transfer-people';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
-import { HomeHero, type HeroMonth } from '@/components/home/home-hero';
+import { HomeHero, HomeSpendShortcuts, type HeroMonth } from '@/components/home/home-hero';
 import { HomeRecent } from '@/components/home/home-recent';
 import { NEEDS_YOU_CLEARANCE, NeedsYouPill } from '@/components/home/needs-you-pill';
 import { homeCopy } from '@/lib/home-copy';
 import { paydayCopy } from '@/lib/payday-copy';
-import { nextPaceMemory, paceState, projectHeroMonth, type PaceMemory } from '@/lib/home-hero';
+import { nextPaceMemory, paceState, projectHeroMonth, recentSpending, type PaceMemory } from '@/lib/home-hero';
 import { loadPaceMemory, savePaceMemory } from '@/lib/home-pace-nudge';
 import { dismissedNeeds, dismissNeed, earliestOverdueCard, needsYouInline, pickNeed, subscribeDismissedNeeds, type Need } from '@/lib/home-needs-you';
 import { summarizeMonth } from '@/lib/insights';
@@ -268,7 +270,7 @@ export const HOME_STATE_FIELDS = [
   'pro', 'founderPro', 'complimentaryIssuedAt', 'trialStartTs', 'marketId', 'ledgerMoney',
   'transactions', 'accounts', 'budgets', 'bills', 'cardDues', 'notSubscriptions', 'cancelledSubscriptions',
   'merchantOverrides', 'billAliases', 'transferInternalIds', 'transferNormalizationVersion',
-  'historyImport', 'customCategories',
+  'historyImport', 'customCategories', 'monthStartDay',
 ] as const satisfies readonly (keyof LedgerState)[];
 const homeStateEqual = fieldsEqual<LedgerState>(HOME_STATE_FIELDS);
 
@@ -323,7 +325,7 @@ export default function JournalHomeScreen() {
     beginHistoryImport,
     unlockFounderPro,
   } = useStoreActions();
-  const { period } = usePeriod();
+  const { period, setPeriod, resetPeriod } = usePeriod();
   // Restores can change denomination while all three figures stay identical.
   // Make it a prop so compiled children cannot retain ambient currency text.
   const moneySpec = state.ledgerMoney ?? ledgerMoneySpec(marketCurrencyCode(state.marketId))!;
@@ -332,9 +334,9 @@ export default function JournalHomeScreen() {
     `${signed && fils !== 0 ? (fils < 0 ? '−' : '+') : ''}${moneySpec.currency} ${formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
   // The tab shell still owns capture. This screen only observes or explicitly joins it.
   const { runAutoImport, needsPermission, captureState } = useAutoImport(false, true);
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useReportingClock();
   const [refreshing, setRefreshing] = useState(false);
-  const [periodOpen, setPeriodOpen] = useState(false);
+  const [periodOpen, setPeriodOpen] = useState<Period | null>(null);
   const [entry, setEntry] = useState<Transaction | null>(null);
   const [cardDue, setCardDue] = useState<CardDue | null>(null);
   const [recurring, setRecurring] = useState<Subscription | null>(null);
@@ -479,12 +481,6 @@ export default function JournalHomeScreen() {
     // A new day can cross a salary-month boundary and produce a new recap.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [privacyGateCleared, state.hydrated, state.onboarded, state.transactions, projectionDay]));
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', (next) => {
-      if (next === 'active') setNow(new Date());
-    });
-    return () => listener.remove();
-  }, []);
 
   // Depending on the Date object itself made every reopen synchronously
   // re-walk a large ledger twice before Android could feel responsive, even
@@ -508,7 +504,7 @@ export default function JournalHomeScreen() {
     [state.hydrated, state.transactions, state.accounts, state.budgets, state.bills,
       state.cardDues, state.notSubscriptions, state.merchantOverrides, state.language,
       state.ledgerMoney, state.transferInternalIds, state.transferNormalizationVersion,
-      state.historyImport?.status, state.marketId, state.customCategories, period, projectionDay]);
+      state.historyImport?.status, state.marketId, state.customCategories, state.monthStartDay, period, projectionDay]);
   const hasActiveAccount = state.accounts.some(account => !account.archived);
   const liveAccounts = useMemo(() => liveAccountIds(state.accounts), [state.accounts]);
   // Coming up also lists detected subscriptions, as Bills does. Home reads
@@ -526,6 +522,7 @@ export default function JournalHomeScreen() {
   const homeInternal = useMemo(() => internalTransferIdsForState(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.transactions, state.accounts, state.transferInternalIds, state.transferNormalizationVersion, state.historyImport?.status]);
+  const [renewalsUnavailable, setRenewalsUnavailable] = useState(false);
   const recurringCurrent = homeRecurring !== null && homeRecurring.transactions === state.transactions
     && homeRecurring.notSubscriptions === state.notSubscriptions && homeRecurring.day === projectionDay
     && homeRecurring.liveAccounts === liveAccounts && homeRecurring.internal === homeInternal;
@@ -536,12 +533,14 @@ export default function JournalHomeScreen() {
   }, [homeRecurring, recurringCurrent]);
   useFocusEffect(useCallback(() => {
     if (!state.hydrated || !state.onboarded || state.privateMode || recurringCurrent) return;
+    setRenewalsUnavailable(false);
     const { transactions, notSubscriptions } = state;
     let cancelled = false;
     const today = new Date(`${projectionDay}T12:00:00`);
     const internal = homeInternal;
     const accept = (value: Subscription[] | null) => {
-      if (cancelled || value === null) return;
+      if (cancelled) return;
+      if (value === null) { setRenewalsUnavailable(true); return; }
       startTransition(() => setHomeRecurring({ value, transactions, notSubscriptions, day: projectionDay, liveAccounts, internal }));
     };
     // A finished answer (Bills, a reminder or widget sync, the last visit) is
@@ -563,27 +562,33 @@ export default function JournalHomeScreen() {
         .then(accept, () => {
           // No result was established. Keep the existing scope's state and
           // let a later focus/input change retry; failure is never [] data.
+          if (!cancelled) setRenewalsUnavailable(true);
         });
     }, { idle: false, delayMs: 0 });
     return () => { cancelled = true; task.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.hydrated, state.onboarded, state.privateMode, recurringCurrent, state.transactions,
     state.notSubscriptions, liveAccounts, homeInternal, projectionDay]));
-  const payments = useMemo(() => {
-    if (!homeRecurring || !recurringCurrent) return dashboard.upcoming.items;
-    // A renewal that has not shown up yet is an estimate running late, not a
-    // bill past due: Bills files it under Expected earlier, so Home leaves it
-    // out of Due soon rather than calling it days late.
-    const subscriptions = leavingSoon(state as LedgerState, now, {
+  const expectedPayments = useMemo(() => {
+    if (!homeRecurring || !recurringCurrent || state.privateMode) return dashboard.upcoming.items;
+    const subscriptions = leavingSoon(state, now, {
       withinDays: dashboard.upcoming.withinDays, kinds: ['subscription'], detectedSubscriptions: homeRecurring.value,
-    }).filter((item) => item.daysLeft >= 0);
+    });
     if (subscriptions.length === 0) return dashboard.upcoming.items;
     // The same order leavingSoon gives one combined list.
     return [...dashboard.upcoming.items, ...subscriptions]
       .sort((a, b) => a.daysLeft - b.daysLeft || b.amountFils - a.amountFils);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dashboard.upcoming, homeRecurring, recurringCurrent, state.bills, state.notSubscriptions,
-    state.cancelledSubscriptions, state.customCategories]);
+    state.cancelledSubscriptions, state.customCategories, state.privateMode]);
+  // A past prediction may recur during the next seven days but is never overdue.
+  const payments = useMemo(() => expectedPayments.filter(item => item.kind !== 'subscription' || item.daysLeft >= 0),
+    [expectedPayments]);
+  const weekDue = useMemo(() => nextSevenPayments(expectedPayments, state.bills, state.transactions,
+    new Date(`${projectionDay}T12:00:00`), liveAccounts, homeInternal),
+    // The bill calendar reads the configured salary day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [expectedPayments, state.bills, state.transactions, projectionDay, liveAccounts, homeInternal, state.monthStartDay]);
   // Today and this week use the same spending definition and transfer scope as
   // the period totals below them. Budget pace applies only to the live month.
   // Only drawn by the Today and Last 7 days sections, both off by default.
@@ -609,25 +614,33 @@ export default function JournalHomeScreen() {
     // Day-keyed like the dashboard: a foreground resume must not re-walk the ledger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayShown, state.transactions, state.budgets, liveAccounts, dashboard.internalTransactionIds, period, projectionDay]);
-  // Home v3's hero: the period's month (the running month unless another month
-  // is chosen), its trend against the same days of the month before, and last
-  // month only once the person turns the card to it. Day-keyed like the
-  // dashboard, so a resume does not re-walk the ledger.
-  const heroKey = period.mode === 'month' ? period.key : monthKey(now);
+  // Every figure follows the shared period. Only a month has a daily pace
+  // line and a second face for the preceding month.
+  const periodName = periodLabel(period);
+  const heroKey = period.mode === 'month' ? period.key : JSON.stringify(period);
   const runningMonth = monthKey(now);
   const heroInternal = dashboard.internalTransactionIds as Set<string>;
   // Switched off, the hero keeps only the month summary (limits over); its line,
   // trend and pace are not worked out.
   const heroShown = homeWidgetVisible(homeWidgets, 'hero');
-  const heroCurrent = useMemo(() => heroMonthFor(state.transactions, heroKey, projectionDay, liveAccounts as Set<string>, heroInternal, heroShown),
-    // monthLabel follows the app language.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.transactions, heroKey, projectionDay, liveAccounts, heroInternal, language, heroShown]);
+  const shortcutSection = heroShown ? 'hero' : homeWidgetVisible(homeWidgets, 'overview') ? 'overview' : null;
+  const recentTotals = useMemo(() => shortcutSection
+    ? recentSpending(state.transactions, projectionDay, liveAccounts as Set<string>, heroInternal)
+    : null, [shortcutSection, state.transactions, projectionDay, liveAccounts, heroInternal]);
+  const heroCurrent = useMemo<HeroMonth>(() => {
+    const live = liveAccounts as Set<string>;
+    if (period.mode === 'month') return heroMonthFor(state.transactions, period.key, projectionDay, live, heroInternal, heroShown);
+    return {
+      key: heroKey, name: periodName, comparedName: '',
+      summary: summarizeMonth(state.transactions, period, live, heroInternal),
+      series: { key: heroKey, monthDays: 0, cumulative: [], trend: null },
+    };
+  }, [state.transactions, period, periodName, heroKey, projectionDay, liveAccounts, heroInternal, heroShown]);
   const [heroPreviousWanted, setHeroPreviousWanted] = useState<string | null>(null);
-  const heroPrevious = useMemo(() => heroPreviousWanted === heroKey
+  const heroPrevious = useMemo(() => period.mode === 'month' && heroPreviousWanted === heroKey
     ? heroMonthFor(state.transactions, shiftMonthKey(heroKey, -1), projectionDay, liveAccounts as Set<string>, heroInternal) : null,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [heroPreviousWanted, state.transactions, heroKey, projectionDay, liveAccounts, heroInternal, language]);
+  [period.mode, heroPreviousWanted, state.transactions, heroKey, projectionDay, liveAccounts, heroInternal, language]);
   const wantHeroPrevious = useCallback(() => setHeroPreviousWanted(heroKey), [heroKey]);
   // Limits over this running month, as Spending's limited view counts them.
   const limitsOver = useMemo(() => {
@@ -909,7 +922,7 @@ export default function JournalHomeScreen() {
       }
     }
     if (reminderScheduleInputsChanged(before, getStateSnapshot())) requestReminderSync();
-  }, [getStateGeneration, getStateSnapshot, requestReminderSync, runAutoImport, toast]);
+  }, [getStateGeneration, getStateSnapshot, requestReminderSync, runAutoImport, setNow, toast]);
 
   const openCapture = () => {
     if (status === 'paused') { router.push('/pro'); return; }
@@ -1036,7 +1049,11 @@ export default function JournalHomeScreen() {
       else openCapture();
     } else if (shown.kind === 'card') setCardDue(state.cardDues.find((due) => due.id === shown.dueId) ?? null);
     else if (shown.kind === 'transfers') router.push('/transfers');
-    else router.push('/flow?view=categories&filter=limited');
+    else {
+      // The notice always counts live limits, even while viewing a past year.
+      if (heroKey !== runningMonth) resetPeriod();
+      router.push('/flow?view=categories&filter=limited');
+    }
   };
   const needLabel = (shown: Need) => shown.kind === 'tracking'
     ? shown.tracking === 'paused' ? homeWords.trackingPaused : shown.tracking === 'stopped' ? homeWords.trackingStopped : homeWords.trackingOff
@@ -1150,6 +1167,14 @@ export default function JournalHomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projectionDay, language]);
 
+  // Presentation only. Never alter capture, account scope, artwork or the saved privacy preference.
+  const [masked, setMasked] = useState(false);
+  const toggleAmounts = () => setMasked(value => !value);
+  const checkingRenewals = !state.privateMode && !recurringCurrent && !renewalsUnavailable && state.transactions.length > 0;
+  const scheduledOnly = state.privateMode || renewalsUnavailable || (checkingRenewals && weekDue.count > 0);
+  const weekDueLabel = masked ? '••••' : weekDue.count > 0
+    ? `${weekDue.estimated ? '≈ ' : ''}${formatMoneyText(weekDue.totalFils, moneySpec, { decimals: true })}`
+    : checkingRenewals ? homeWords.checkingBills : homeWords.nothingDue;
   const renderWidget = (id: HomeWidgetId) => {
     if (!homeWidgetVisible(homeWidgets, id)) return null;
     if (id === 'assistant') return <Pressable key={id} testID="home-widget-assistant" accessibilityRole="button"
@@ -1185,23 +1210,25 @@ export default function JournalHomeScreen() {
       // estimate (bills and subscriptions; card dues are exact).
       const dueTotal = due.reduce((sum, item) => sum + item.amountFils, 0);
       const dueEstimated = due.some(item => item.kind !== 'card');
-      const dueTotalText = `${dueEstimated ? '≈ ' : ''}${formatMoneyText(dueTotal, moneySpec, { decimals: true })}`;
+      const dueTotalText = masked ? '••••' : `${dueEstimated ? '≈ ' : ''}${formatMoneyText(dueTotal, moneySpec, { decimals: true })}`;
       return <View key={id} style={styles.section} testID={`home-widget-${id}`}>
         <View style={styles.sectionHeading}><ThemedText type="smallBold" style={[styles.sectionTitle, styles.grow]}>{id === 'due' ? t('homeWidgetDueTitle') : words.upcoming}</ThemedText>
           <Pressable testID={`home-widget-${id}-total`} onPress={() => router.push('/bills')} accessibilityRole="button"
-            accessibilityLabel={`${words.more}. ${words.dueTotal(due.length, `${dueEstimated ? `${paymentWords.estimate} ` : ''}${spokenMoney(dueTotal)}`)}`}
+            accessibilityLabel={masked ? words.more : `${words.more}. ${words.dueTotal(due.length, `${dueEstimated ? `${paymentWords.estimate} ` : ''}${spokenMoney(dueTotal)}`)}`}
             style={styles.smallAction}>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>{dueTotalText}</ThemedText>
             <Icon name="chevron-right" size={18} color={theme.text} /></Pressable></View>
         <View style={[styles.cardGroup, { borderColor: theme.cardBorder }]}>{due.slice(0, 3).map(item => <Pressable key={item.id} accessibilityRole="button"
-          accessibilityLabel={`${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}. ${item.kind !== 'card' ? `${paymentWords.estimate} ` : ''}${formatMoneyText(item.amountFils, moneySpec, { decimals: true })}`}
+          accessibilityLabel={masked ? `${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}`
+            : `${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}. ${item.kind !== 'card' ? `${paymentWords.estimate} ` : ''}${formatMoneyText(item.amountFils, moneySpec, { decimals: true })}`}
           onPress={() => openPayment(item)} style={[styles.paymentRow, { borderBottomColor: theme.cardBorder }]}>
           {/* Every payee row keeps its logo tile; the category glyph is only the fallback. */}
           <MerchantAvatar title={item.title} category={item.subscription?.category ?? 'other'} lookup={item.logoScope} size={40} />
           <View style={styles.grow}><ThemedText type="smallBold">{item.displayLabel ?? item.title}</ThemedText><ThemedText type="meta" themeColor="textSecondary">{daysPhrase(item.daysLeft)}</ThemedText></View>
           <View style={[styles.paymentMoney, largeText && styles.paymentAmountStacked]}>
-            {item.kind !== 'card' ? <ThemedText type="meta" style={{ color: band.textSecondary }}>≈</ThemedText> : null}
-            <Money fils={item.amountFils} moneySpec={moneySpec} type="smallBold" decimals color={band.text} />
+            {!masked && item.kind !== 'card' ? <ThemedText type="meta" style={{ color: band.textSecondary }}>≈</ThemedText> : null}
+            {masked ? <ThemedText>••••</ThemedText>
+              : <Money fils={item.amountFils} moneySpec={moneySpec} type="smallBold" decimals color={band.text} />}
           </View></Pressable>)}</View>
       </View>;
     }
@@ -1213,21 +1240,26 @@ export default function JournalHomeScreen() {
     }
     if (id !== 'activity') return null;
     // The period's latest rows, grouped by day; the whole row opens its sheet.
-    return <HomeRecent key={id} rows={dashboard.activityRows.slice(0, HOME_RECENT_ROWS)} accountById={dashboard.accountById}
+    return <HomeRecent key={id} masked={masked} rows={dashboard.activityRows.slice(0, HOME_RECENT_ROWS)} accountById={dashboard.accountById}
       internalIds={dashboard.internalTransactionIds} onPress={setEntry} arrivedRowId={arrivedRowId} Arriving={ArrivingRow}
       hold={!revealReady} todayISO={projectionDay} band={band} title={homeWords.transactions} seeAll={homeWords.seeAll}
       seeAllHint={homeWords.seeAllHint} onSeeAll={() => router.push('/transactions')}
-      note={period.mode === 'month' && period.key === runningMonth ? undefined : periodLabel(period)}
-      empty={!hasPeriodRecords ? <EmptyMonth monthName={periodLabel(period)} onReadInbox={() => void onRefresh()} primaryLabel={t('checkBankAlerts')} onAddManually={() => router.push('/add-transaction')} />
+      note={period.mode === 'month' && period.key === runningMonth ? undefined : periodName}
+      empty={!hasPeriodRecords ? <EmptyMonth monthName={periodName}
+          dateFilter={state.transactions.length > 0 && heroKey !== runningMonth ? {
+            message: homeWords.noEntries, label: homeWords.changeDates, onPress: () => setPeriodOpen(period),
+          } : undefined}
+          onReadInbox={() => void onRefresh()} primaryLabel={t('checkBankAlerts')}
+          onAddManually={() => router.push('/add-transaction')} />
         : hasPeriodTransfers ? transfersLink : null}
       footer={quietTransfers} />;
   };
 
   const summaryProps = {
-    theme, band, language, largeText, greeting, dateLabel, periodLabel: periodLabel(period),
+    theme, band, language, largeText, greeting, dateLabel, periodLabel: periodName,
     incomeFils: dashboard.hero.incomeFils, expenseFils: dashboard.hero.expenseFils, netFils: dashboard.hero.netFils,
     moneySpec,
-    onPeriod: () => setPeriodOpen(true), onAdd: () => router.push('/add-transaction'),
+    onPeriod: () => setPeriodOpen(period), onAdd: () => router.push('/add-transaction'),
     onSettings: () => router.push('/settings'),
     onIncome: () => router.push('/transactions?type=income'),
     onSpending: () => router.push('/flow'),
@@ -1238,7 +1270,11 @@ export default function JournalHomeScreen() {
   // period; anywhere else (hidden, or moved down the sheet) the tiles name it.
   const sectionProps = { ...summaryProps, today: homeToday,
     showPeriodContext: !layout.band.includes('overview'),
-    onToday: () => router.push('/transactions'),
+    onToday: () => {
+      setPeriod({ mode: 'range', from: projectionDay, to: projectionDay });
+      router.push('/transactions');
+    },
+    onWeekDay: (iso: string) => setPeriod({ mode: 'range', from: iso, to: iso }),
     onBudgets: () => router.push('/flow?view=categories&filter=limited'),
     onSetBudget: budgetMonthKey ? () => setBudgetSheetOpen(true) : undefined,
     captureStopped,
@@ -1307,8 +1343,21 @@ export default function JournalHomeScreen() {
   const renderSection = (id: HomeWidgetId, onBand = false) => {
     const props = { ...sectionProps, band: onBand ? band : sheetPalette, figureInset: onBand ? 0 : 32,
       pattern: id === 'greeting' && !greetingInToolbar ? <YourPattern compact testID="home-personal-pattern" tile={24} gap={3} /> : undefined };
-    const content = id === 'greeting' ? <ReferenceHomeGreeting {...props} />
-      : id === 'hero' ? <HomeHero band={props.band} moneySpec={moneySpec} language={language} largeText={largeText}
+    // Replace sensitive widgets, including their accessibility trees. An
+    // opacity change would still expose labels, charts and animated digits.
+    const protectedSection = id === 'hero' || id === 'overview' || id === 'today' || id === 'week' || id === 'insight';
+    const content = masked && protectedSection
+      ? <View style={[styles.hiddenAmounts, { backgroundColor: props.band.tile }]}>
+          <ThemedText type="meta" style={{ color: props.band.onBandSecondary }}>
+            {id === 'today' ? summaryWords.today : id === 'week' ? summaryWords.thisWeek
+              : id === 'insight' ? t('homeWidgetInsightTitle') : periodName}
+          </ThemedText>
+          <ThemedText type="heading" style={{ color: props.band.onBand }}>••••</ThemedText>
+          {id === shortcutSection && <ThemedText type="meta" style={{ color: props.band.onBand }}>{homeWords.masked}</ThemedText>}
+        </View>
+      : id === 'greeting' ? <ReferenceHomeGreeting {...props} />
+      : id === 'hero' ? <HomeHero band={band} moneySpec={moneySpec} language={language} largeText={largeText}
+          period={period} choosePeriod={summaryWords.choosePeriod} onPeriod={setPeriodOpen} todayISO={projectionDay} onSelect={setPeriod}
           current={heroCurrent} running={heroKey === runningMonth} previous={heroPrevious} onWantPrevious={wantHeroPrevious} budgets={state.budgets}
           warning={livePace === 'over'} hold={!revealReady} />
       : id === 'overview' ? <ReferenceHomeSummary {...props} onBand={onBand} />
@@ -1317,8 +1366,13 @@ export default function JournalHomeScreen() {
       : id === 'capture' ? renderCapture() : renderWidget(id);
     if (!content) return null;
     const financial = id === 'overview' || id === 'today' || id === 'week';
-    return <View key={id} testID={`home-section-${id}`}
-      style={!onBand && financial ? [styles.movedMoneyBlock, { backgroundColor: band.card }] : undefined}>{content}</View>;
+    return <View key={id} testID={`home-section-${id}`}>
+      {!onBand && financial ? <View style={[styles.movedMoneyBlock, { backgroundColor: band.card }]}>{content}</View> : content}
+      {id === shortcutSection && recentTotals && <HomeSpendShortcuts band={props.band} moneySpec={moneySpec} language={language}
+        currentMonth={runningMonth} onCustom={() => setPeriodOpen(period)} masked={masked}
+        showChart={!homeWidgetVisible(homeWidgets, 'week')}
+        largeText={largeText} period={period} totals={recentTotals} onSelect={setPeriod} onReset={resetPeriod} />}
+    </View>;
   };
 
   return <>
@@ -1326,10 +1380,15 @@ export default function JournalHomeScreen() {
       floatingClearance={Math.max(Platform.OS === 'android' ? HOME_ADD_BUTTON_CLEARANCE : 0, need && !pillInline ? NEEDS_YOU_CLEARANCE : 0)}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={band.onBand} />}
       bandContent={state.hydrated ? <ReferenceHomeBand {...sectionProps}
+        showPeriodFilter={!heroShown && !homeWidgetVisible(homeWidgets, 'overview')}
         sections={layout.band.map(id => renderSection(id, true))}
         pattern={greetingInToolbar ? <YourPattern compact testID="home-personal-pattern" tile={24} gap={3} /> : undefined}
         today={homeToday}
-        onToday={() => router.push('/transactions')}
+        amountPrivacy={<Pressable testID="home-toggle-amounts" accessibilityRole="button"
+          accessibilityLabel={masked ? homeWords.showAmounts : homeWords.hideAmounts} onPress={toggleAmounts}
+          style={({ pressed }) => [styles.amountButton, { backgroundColor: masked ? band.accent : band.tile, opacity: pressed ? 0.65 : 1 }]}>
+          <Icon name={masked ? 'eye-off' : 'eye'} size={21} color={masked ? band.onAccent : band.onBand} />
+        </Pressable>}
         hideHeaderAdd={Platform.OS === 'android'}
         onSetBudget={budgetMonthKey ? () => setBudgetSheetOpen(true) : undefined}
         captureStopped={captureStopped}
@@ -1345,7 +1404,12 @@ export default function JournalHomeScreen() {
           /></ThemeScope.Provider> : undefined}
         onFounderUnlock={unlockFounder} /> : null}>
       {!state.hydrated ? <View accessibilityRole="progressbar" accessibilityLabel={t('loadingLedger')} style={styles.loading}>
-        <SkeletonRows count={1} height={160} /><SkeletonRows count={4} height={66} />
+        <SkeletonRows count={1} height={196} />
+        <View style={styles.tools}>
+          <View style={styles.grow}><SkeletonRows count={1} height={72} /></View>
+          <View style={styles.grow}><SkeletonRows count={1} height={72} /></View>
+        </View>
+        <SkeletonRows count={3} height={60} />
       </View> : <>
         {/* What needs the person (capture stopped, transfers to answer, …) is
             the Needs you pill: here, at the top of the sheet, with large text
@@ -1368,6 +1432,18 @@ export default function JournalHomeScreen() {
                 <ThemedText type="small">{latest.title} · {accountDisplayName(justRecorded)}</ThemedText>
               </View>
               <Icon name="chevron-right" size={16} color={band.statusOk} />
+            </Pressable> : null}
+        {state.onboarded && shortcutSection && (weekDue.count > 0 || checkingRenewals || state.bills.length > 0 || state.cardDues.length > 0)
+          ? <Pressable testID="home-seven-day-bills" accessibilityRole="button" onPress={() => router.push('/bills?view=upcoming')}
+              style={({ pressed }) => [styles.dueStrip, { backgroundColor: band.card, opacity: pressed ? 0.7 : 1 }]}>
+              <Icon name="receipt" size={19} color={band.tint} />
+              <View style={[styles.dueContent, largeText && styles.dueStack]}>
+                <ThemedText type="small" style={{ color: band.textSecondary, flexShrink: 1 }}>
+                  {scheduledOnly ? homeWords.scheduledBills : homeWords.nextBills}
+                </ThemedText>
+                <ThemedText type="smallBold" style={{ color: band.text, flexShrink: 1 }}>{weekDueLabel}</ThemedText>
+              </View>
+              <Icon name="chevron-right" size={16} color={band.textSecondary} />
             </Pressable> : null}
         {state.onboarded && (hasActiveAccount || !state.captureOptOut)
           ? <View style={[styles.tools, largeText && styles.stackedTools]}>
@@ -1400,7 +1476,7 @@ export default function JournalHomeScreen() {
         </Pressable>
       </>}
     </BandScaffold>
-    <PeriodSheet visible={periodOpen} onClose={() => setPeriodOpen(false)} />
+    <PeriodSheet visible={periodOpen !== null} selectedPeriod={periodOpen ?? undefined} onClose={() => setPeriodOpen(null)} />
     <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} />
     <CardPaymentSheet due={cardDue} onClose={() => setCardDue(null)} />
     <BillDetailSheet subscription={recurring} onClose={() => setRecurring(null)} />
@@ -1411,12 +1487,17 @@ export default function JournalHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { gap: 24 },
+  amountButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  hiddenAmounts: { padding: 18, borderRadius: 22, gap: 6 },
+  dueStrip: { minHeight: 48, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dueContent: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  dueStack: { flexDirection: 'column', alignItems: 'flex-start' },
+  screen: { gap: 16 },
   tools: { flexDirection: 'row', gap: 8 },
   stackedTools: { flexDirection: 'column' },
   largeTool: { flexBasis: 'auto', flexGrow: 0, flexShrink: 0 },
-  tool: { flexBasis: 0, flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 48,
-    borderRadius: 16, paddingHorizontal: 10, paddingVertical: 10 },
+  tool: { flexBasis: 0, flexGrow: 1, flexShrink: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', minHeight: 48,
+    borderRadius: 16, paddingHorizontal: 8, paddingVertical: 10 },
   receipt: { minHeight: 64, padding: 14, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 12 },
   captureBlock: { gap: 16 },
   quietLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8 },

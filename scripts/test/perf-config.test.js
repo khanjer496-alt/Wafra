@@ -237,8 +237,8 @@ for (const rel of SHIPPING_TAB_SCREENS_WITHOUT_LAYOUT_ANIMATION) {
 // Atrace: ACTION_UP 4238.219 to Record View draw 4238.343 = 124ms, against
 // 548ms in v41.
 //
-// The bar may animate focus state because that shared value persists with each
-// keyed tab button. It may not register entering/exiting/layout transitions:
+// A single shared slider may follow a gesture. It may not register
+// entering/exiting/layout transitions:
 // React-navigation re-renders the bar on every navigation state change, so a
 // layout transition would be configured afresh on every press.
 // ---------------------------------------------------------------------------
@@ -246,9 +246,10 @@ for (const rel of SHIPPING_TAB_SCREENS_WITHOUT_LAYOUT_ANIMATION) {
 const tabBar = stripComments(read('src/components/tab-bar.tsx'));
 
 {
-  ok('src/components/tab-bar.tsx: selection is immediate without shared-value motion',
-    !/useSharedValue|withSpring|withTiming/.test(tabBar) && /focused \? tone\.text/.test(tabBar),
-    'selection uses the keyed tab state directly, without a new animation');
+  ok('src/components/tab-bar.tsx: one persistent indicator, no per-button animation loops',
+    (tabBar.match(/<TabSlider\b/g) ?? []).length === 1 && /useSharedValue\(selected\)/.test(tabBar)
+      && !/withRepeat|requestAnimationFrame|setInterval/.test(tabBar),
+    'the tab bar should move one indicator without animating or remounting every screen');
 
   /**
    * The bar is rebuilt on every navigation state change, so an exiting or
@@ -260,12 +261,13 @@ const tabBar = stripComments(read('src/components/tab-bar.tsx'));
     'react-navigation re-renders this component on every navigation state change');
 
   ok('src/components/tab-bar.tsx: selected state is exposed without motion',
-    /accessibilityState=\{\{ selected: focused \}\}/.test(tabBar) && !/Animated|withSpring/.test(tabBar),
-    'selection is immediate for every user including Reduce Motion');
+    /accessibilityState=\{\{ selected: focused \}\}/.test(tabBar) && /useMotionPreference\(\)/.test(tabBar)
+      && /instant \? slot : withSpring/.test(tabBar),
+    'assistive selection follows the route and Reduce Motion skips the spring');
 
   ok('src/components/tab-bar.tsx: rapid taps cannot enqueue overlapping navigation transitions',
     /navigationPendingRef/.test(tabBar) &&
-      /if \(!focused && navigationPendingRef\.current !== null\) return/.test(tabBar) &&
+      /if \(!focused && navigationPendingRef\.current !== null\) \{[^}]*return;/.test(tabBar) &&
       /navigationPendingRef\.current = route\.key/.test(tabBar) &&
       /\}, \[state\.index\]\)/.test(tabBar) &&
       /setTimeout\([\s\S]*?750\)/.test(tabBar),
@@ -1109,7 +1111,7 @@ function bodyOf(source, header) {
   const cards = stripComments(read('src/lib/cards.ts'));
   const assistant = stripComments(read('src/lib/wafra-assistant.ts'));
   const assistantScreen = stripComments(read('src/app/assistant.tsx'));
-  // First-paint deferral and Android's navigation grace execute against the
+  // First-paint deferral and immediate reuse of shared work execute against the
   // actual screen in repair/screen-background-work.test.cjs. Source-name
   // checks here rejected the same behavior when the worker expanded to iOS.
 
@@ -1129,8 +1131,8 @@ function bodyOf(source, header) {
     'a large imported ledger has thousands of one-off merchants; they must not each consume a cooperative timer turn');
 
   ok('Bills never restarts recurrence from row zero on tab churn',
-    /UPCOMING_RECURRENCE_IDLE_MS\s*=\s*4_000/.test(bills) &&
-      /needsRecurrenceNow/.test(bills) &&
+    /runAfterFirstFrames\(startProjection, \{ delayMs: 0 \}\)/.test(bills) &&
+      !/setTimeout\(startProjection/.test(bills) &&
       // All with only the cards filter never needs recurrence.
       /groupFilter === 'cards'/.test(bills) &&
       /subscriptionDetectionInFlight/.test(subscriptions) &&

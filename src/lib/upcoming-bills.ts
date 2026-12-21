@@ -2,7 +2,59 @@ import { billsForMonth, type BillWithStatus } from '@/lib/bills';
 import { daysBetweenISO, monthKey, monthStartISO, shiftMonthKey, shiftISO, toISODate } from '@/lib/format';
 import type { Bill, Transaction } from '@/lib/types';
 import { billLogoScope } from '@/lib/merchant-logo-scope';
+import type { Outgoing } from '@/lib/leaving-soon';
 import type { PaymentAgendaItem } from '@/lib/reference-presentation';
+import { recurrenceDatesInWindow, type AgendaRecurrence } from '@/lib/upcoming-window';
+
+/** Use the same month-end clamp and salary-month paid markers on Home and Bills. */
+export function billRecurrence(bill: Bill): AgendaRecurrence {
+  return {
+    cadence: bill.yearlyOnISO ? 'yearly' : 'monthly',
+    anchorDay: bill.yearlyOnISO ? Number(bill.yearlyOnISO.slice(8, 10)) : bill.dueDay,
+    isPaid: (iso) => bill.paidMonths.includes(monthKey(iso)),
+  };
+}
+
+/**
+ * Seven local dates including today. Reuse Home's open statements and detected
+ * renewals (including earlier estimates that may repeat inside the window).
+ * The current bills projection also includes paid reminders, whose next cycle
+ * can be due before the end of this week.
+ */
+export function nextSevenPayments(
+  payments: readonly Outgoing[], bills: Bill[], transactions: Transaction[], now: Date,
+  live: Set<string>, internal: Set<string>,
+) {
+  const today = toISODate(now);
+  const last = shiftISO(today, 6);
+  let count = 0;
+  let totalFils = 0;
+  let estimated = false;
+  function include(date: string, amountFils: number, estimate = false) {
+    if (date < today || date > last) return;
+    count++;
+    totalFils += amountFils;
+    estimated ||= estimate;
+  }
+  for (const row of payments) {
+    if (row.kind === 'card') include(row.dateISO, row.amountFils);
+    const sub = row.subscription;
+    if (row.kind !== 'subscription' || !sub || sub.cadence === 'as-needed' ||
+        (sub.group === 'commitment' && sub.category !== 'loan')) continue;
+    for (const date of recurrenceDatesInWindow(row.dateISO, { cadence: sub.cadence }, today, 6)) {
+      include(date, row.amountFils, true);
+    }
+  }
+  for (const { bill, dueISO, status } of billsForMonth(bills, transactions, now, live, internal)) {
+    for (const date of recurrenceDatesInWindow(dueISO, billRecurrence(bill), today, 6, status === 'paid')) {
+      include(date, bill.amountFils);
+    }
+  }
+  for (const row of futureAnnualBillAgendaItems(bills, transactions, now, live, internal, 6)) {
+    if (!row.paid) include(row.dateISO, row.amountFils);
+  }
+  return { count, totalFils, estimated };
+}
 
 /**
  * Annual bills absent from the current money month's agenda but due inside

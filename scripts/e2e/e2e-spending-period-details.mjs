@@ -15,11 +15,11 @@ const browser = await chromium.launch(existsSync(executablePath) ? { executableP
 const results = []; const errors = [];
 let assertions = 0;
 const check = (actual, expected, message) => { assert.deepEqual(actual, expected, message); assertions++; };
+const normalize = value => String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
+  .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0))
+  .replace(/[\u061c\u200e\u200f\u2066-\u2069]/g, '').replace(/٬/g, ',').replace(/٫/g, '.');
 const minor = value => {
-  const normalized = String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
-    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0))
-    .replace(/[\u061c\u200e\u200f]/g, '').replace(/٬/g, ',').replace(/٫/g, '.');
-  const number = normalized.match(/\d[\d,]*(?:\.\d{1,2})?/);
+  const number = normalize(value).match(/\d[\d,]*(?:\.\d{1,2})?/);
   assert.ok(number, `Missing exact amount: ${value}`);
   return Math.round(Number(number[0].replaceAll(',', '')) * 100);
 };
@@ -106,10 +106,6 @@ try {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme,
       locale: language === 'ar' ? 'ar-AE' : 'en-AE', timezoneId: 'Asia/Dubai', reducedMotion: 'reduce' });
     await context.addInitScript(fontScale => { window.__WAFRA_E2E_FONT_SCALE__ = fontScale; }, scale);
-    // Home v3 opens on Spent and the transactions; this suite also reads the last seven days, switched on here.
-    await context.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
-      order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
-      hidden: ['today', 'overview', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
     await context.route('**/*', route => {
       const url = route.request().url();
       return url.startsWith(base + '/') || /^(data|blob):/.test(url) ? route.continue() : route.abort();
@@ -140,6 +136,68 @@ try {
       await seed(page, language);
       const homeTotal = page.getByTestId('home-spending-total');
       check(minor(await homeTotal.innerText()), 15444, 'Home selected-month amount is independently correct');
+      // Check the default card before enabling the detailed weekly chart.
+      const bars = page.getByTestId(/^home-spend-bar-/);
+      check(await bars.count(), 7, 'seven interactive daily bars');
+      check(normalize(await page.getByTestId('home-week-change').innerText()).includes('32.00'), true,
+        '41.00 spent versus 9.00 in the previous seven days');
+      check(normalize(await page.getByTestId('home-seven-day-bills').innerText()).includes('231.00'), true,
+        'the next seven days include all fourteen unpaid reminders');
+      await tap(page.getByTestId('home-spend-bar-2026-09-21'));
+      check(minor(await homeTotal.innerText()), 666, 'touching a bar opens precisely that day');
+      await tap(page.getByTestId('home-quick-year'));
+      check(minor(await homeTotal.innerText()), 17886, 'year shortcut includes earlier months');
+      await tap(page.getByTestId('home-quick-month'));
+      const privacy = page.getByTestId('home-toggle-amounts');
+      await tap(page.getByTestId('home-hero-card'));
+      await tap(privacy);
+      const hidden = await page.getByTestId('home-screen').evaluate(root =>
+        [root.innerText, ...Array.from(root.querySelectorAll('[aria-label]'), el => el.getAttribute('aria-label'))].join(' '));
+      check(/AED|154\.44|12\.34|231\.00|500\.00|32\.00/.test(normalize(hidden)), false,
+        'privacy hides totals, categories, chart, bills and visible and spoken transaction amounts');
+      check(await bars.count(), 0, 'the shape of daily expenditure is also private');
+      await tap(privacy);
+      check(minor(await homeTotal.innerText()), 15444, 'revealing amounts retains the applied period');
+      const shortcuts = [
+        { id: 'day', title: label('Today', 'اليوم'), total: 1234, dates: ['2026-09-27'] },
+        { id: 'week', title: label('Last 7 days', 'آخر 7 أيام'), total: 4100, dates: ['2026-09-27', '2026-09-26', '2026-09-21'] },
+      ];
+      const shortcut = id => page.getByRole('button').and(page.getByTestId(`home-spend-${id}`));
+      const hero = page.getByTestId('home-hero-card');
+      const recentDays = page.getByTestId('home-widget-activity').getByTestId(/^home-activity-day-/);
+      for (const { id, title, total, dates } of shortcuts) {
+        const button = shortcut(id);
+        for (const text of [await button.innerText(), await button.getAttribute('aria-label')]) {
+          const value = normalize(text);
+          check(value.includes(title), true, `${id}: visible and spoken period name`);
+          // Remove the numeral in "Last 7 days" before reading the first amount.
+          check(minor(value.replace(title, '')), total, `${id}: exact spending excludes salary, transfers and archived rows`);
+        }
+        await tap(button);
+        check(minor(await homeTotal.innerText()), total, `${id}: shortcut filters Home spending`);
+        check(await recentDays.evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice(-10))), dates,
+          `${id}: recent rows include both endpoints and exclude earlier dates`);
+        for (const other of shortcuts) check(await shortcut(other.id).isVisible(), true, `${other.id} remains available`);
+        await tap(hero);
+        check(minor(await page.getByTestId('home-hero-share-bar-legend-groceries').innerText()), total,
+          `${id}: the category breakdown follows the selected dates`);
+        await tap(hero);
+        const next = page.getByTestId('home-range-next');
+        check(await next.isDisabled(), true, `${id}: can't step into the future`);
+        await tap(page.getByTestId('home-range-previous'));
+        check(minor(await homeTotal.innerText()), id === 'day' ? 2200 : 900, `${id}: previous window excludes this one`);
+        await tap(next);
+        check(minor(await homeTotal.innerText()), total, `${id}: next returns to the live window`);
+        await tap(button);
+        check(minor(await homeTotal.innerText()), 15444, `${id}: tapping again restores this month`);
+      }
+
+      await page.evaluate(layout => localStorage.setItem('wafra/ui/home-widgets/v1', JSON.stringify(layout)), { version: 3,
+        order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
+        hidden: ['today', 'overview', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByTestId('home-week').waitFor({ state: 'visible' });
+      await settle(page);
       const homeBox = await homeTotal.boundingBox(); const weekBox = await page.getByTestId('home-week').boundingBox();
       check(homeBox.y < weekBox.y, true, 'Home Spent hero on the band precedes the week');
       check(await page.getByTestId('home-week').locator('[data-testid^="week-value-"]').count(), 7, 'seven daily values remain visible');
@@ -149,8 +207,15 @@ try {
       check(minor(await page.getByTestId('week-value-2026-09-27').innerText()), scale >= 1.6 ? 1234 : 1200,
         scale >= 1.6 ? 'Home today exact daily amount in the Larger Text list' : 'Home today column in whole units');
       check((await page.getByTestId('home-week').getAttribute('aria-label')).includes('12.34'), true, 'Home today exact daily amount is spoken');
+      await tap(page.getByTestId('home-spend-bar-2026-09-26'));
+      check(minor(await homeTotal.innerText()), 2200, 'the optional chart also opens the selected day');
+      await tap(page.getByTestId('home-quick-month'));
       await shot(page, `${name}-home`, homeTotal);
       await page.getByRole('tab', { name: label('Spending', 'الإنفاق'), exact: true }).click();
+      await flow.getByTestId('spending-forecast').waitFor();
+      check(normalize(await flow.getByTestId('spending-forecast').innerText()).includes('160.49'), true,
+        'the pace estimate counts fixed rent once');
+      check(await flow.getByTestId('spending-merchant-share').count() > 0, true, 'the top merchant rows show shares');
       await sameTotal(15444);
       await preset('Last 7 days', 'آخر ٧ أيام');
       await sameTotal(4100);
@@ -191,6 +256,25 @@ try {
       }
       check(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'no horizontal document overflow');
       await shot(page, `${name}-all-time`, flow.getByTestId('spending-calendar'));
+      await page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true }).click();
+      await settle(page);
+      check(minor(await homeTotal.innerText()), 18219, 'Home inherits all time from Spending');
+      const homeFilter = page.getByTestId('home-period-filter');
+      await tap(homeFilter);
+      await tap(page.getByTestId('period-previous-year'));
+      await tap(page.getByTestId('period-whole-year'));
+      await page.getByTestId('period-sheet').waitFor({ state: 'hidden' });
+      check(minor(await homeTotal.innerText()), 333, 'previous reporting year contains only the December payment');
+      check(minor(await page.getByTestId('home-income-summary').innerText()), 0, 'salary from another year stays out');
+      const activity = await page.getByTestId('home-widget-activity').innerText();
+      check(activity.includes('QA Previous year') && !activity.includes('QA Today'), true, 'recent rows follow the year');
+      await tap(homeFilter);
+      await page.getByTestId('period-range-from').fill(label('20251231', '٢٠٢٥١٢٣١'));
+      await page.getByTestId('period-range-to').fill(label('20260101', '٢٠٢٦٠١٠١'));
+      await tap(page.getByTestId('period-sheet').getByRole('button', { name: label('Apply range', 'تطبيق النطاق'), exact: true }));
+      await page.getByTestId('period-sheet').waitFor({ state: 'hidden' });
+      check(minor(await homeTotal.innerText()), 555, 'custom range includes both days across New Year');
+      check((await homeFilter.innerText()).includes('2025'), true, 'past date is labelled with its year');
       await page.getByRole('tab', { name: label('Bills', 'الفواتير'), exact: true }).click();
       const tiles = page.locator('[data-testid^="bills-timeline-payment-"]');
       await tiles.first().waitFor({ state: 'visible' });
@@ -205,6 +289,13 @@ try {
         }), true, 'every dated payment tile and full amount can be revealed');
       }
       await shot(page, `${name}-dense-bills`, tiles.first());
+      await tap(page.getByTestId('bills-segment-all'));
+      await tap(page.getByTestId('bills-filter-cards'));
+      await page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true }).click();
+      await settle(page);
+      await tap(page.getByTestId('home-seven-day-bills'));
+      await tiles.first().waitFor({ state: 'visible', timeout: 5000 });
+      check(await tiles.count(), 14, 'Home opens the upcoming payments behind the total after a Cards-only visit');
       results.push({ name, passed: true }); console.log(`PASS ${name}`);
     } catch (error) {
       results.push({ name, passed: false, error: String(error) });

@@ -36,11 +36,13 @@ for (const [language, previous, next] of [['en', 'Previous year, 2025', 'Next ye
     const { base, boundary } = modules(language);
     const { PeriodSheet } = load(path.join(root, 'src/components/period-sheet.tsx'), {
       ...base,
+      '@/lib/reference-copy': load(path.join(root, 'src/lib/reference-copy.ts')),
       '@/components/ui/bottom-sheet': { BottomSheet: props => ({ type: 'Sheet', props }) },
       '@/components/ui/controls': { Button: boundary('Button'), Chip: boundary('Chip') },
       '@/components/ui/icon': { Icon: boundary('Icon') },
       '@/components/ui/text-field': { TextField: boundary('TextField') },
       '@/hooks/use-large-text-layout': { useLargeTextLayout: () => true },
+      '@/hooks/use-today': { useReportingClock: () => [new Date('2026-09-15T12:00:00Z')] },
       '@/hooks/use-theme': { useTheme: () => ({ textSecondary: 'gray', backgroundSelected: 'sel', primary: 'green' }) },
       '@/lib/format': { monthKey: () => '2026-09', monthLabel: key => key, shiftMonthKey: key => key, toISODate: () => '2026-09-15' },
       '@/lib/period-context': { usePeriod: () => ({ period: { mode: 'month', key: '2026-09' }, setPeriod() {} }) },

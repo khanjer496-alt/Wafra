@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 
+import { useToday } from '@/hooks/use-today';
 import { currentMonthPeriod, type Period } from '@/lib/period';
 import { useStoreSelector } from '@/lib/store';
 
@@ -25,6 +26,7 @@ const PeriodContext = createContext<PeriodContextValue | null>(null);
  * current month, which is what a fresh glance should show.
  */
 export function PeriodProvider({ children }: { children: React.ReactNode }) {
+  const today = useToday();
   const state = useStoreSelector(({ state }) => ({
     hydrated: state.hydrated,
     monthStartDay: state.monthStartDay,
@@ -77,13 +79,13 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
     if (chosenByUser.current) return;
     // Preserve expensive dashboard projections on mount and hydration. The
     // same key can still cover different dates after a salary-day change.
-    const next = currentMonthPeriod();
+    const next = currentMonthPeriod(today);
     setPeriodState(previous =>
       !boundaryChanged && previous.mode === 'month' && next.mode === 'month' && previous.key === next.key
         ? previous
         : next,
     );
-  }, [state.hydrated, state.monthStartDay]);
+  }, [state.hydrated, state.monthStartDay, today]);
 
   const value = useMemo(
     () => ({ period, setPeriod, resetPeriod }),

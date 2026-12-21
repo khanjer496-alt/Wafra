@@ -1,6 +1,7 @@
 import { formatMoneyText } from '@/lib/ui-money-text';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
-import { spendingTrendsCopy as copy } from '@/lib/reference-copy';
+import { spendingCopy, spendingTrendsCopy as copy } from '@/lib/reference-copy';
+import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
@@ -45,6 +46,8 @@ type Props = {
   months: readonly MonthFlow[];
   selectedKey: string;
   merchants: readonly MerchantStat[];
+  /** Full period spending, independent of the top-three or top-eight cutoff. */
+  totalFils: number;
   movers: readonly CategoryMover[];
   weekdays: readonly number[];
   periodLabel: string;
@@ -63,6 +66,43 @@ type Props = {
   onCategory: (id: CategoryId) => void;
 };
 
+/** The same ranking and denominator on Categories, Compare and the full directory. */
+export function SpendingMerchants({ merchants, totalFils, periodLabel, onMerchant }:
+  Pick<Props, 'merchants' | 'totalFils' | 'periodLabel' | 'onMerchant'>) {
+  const lang = useLanguage() === 'ar' ? 'ar' : 'en';
+  const w = copy[lang];
+  const theme = useTheme();
+  const large = useLargeTextLayout();
+  const moneySpec = useLedgerMoney();
+  return <View style={styles.section} testID="spending-merchants">
+    <View style={styles.compareBarHead}>
+      <ThemedText type="smallBold" accessibilityRole="header" style={styles.sectionTitle}>{w.merchants}</ThemedText>
+      <ThemedText type="meta" themeColor="textSecondary">{periodLabel}</ThemedText>
+    </View>
+    {merchants.map(m => {
+      const share = `${spendingShareLabel(spendingShare(m.totalFils, totalFils), lang)} ${spendingCopy[lang].share}`;
+      const amount = moneySpec ? formatMoneyText(m.totalFils, moneySpec) : formatAED(m.totalFils);
+      const count = lang === 'ar'
+        ? m.count === 1 ? 'عملية واحدة' : m.count === 2 ? 'عمليتان' : m.count <= 10 ? `${m.count} عمليات` : `${m.count} عملية`
+        : m.count === 1 ? '1 transaction' : `${m.count} ${w.records}`;
+      return <Pressable key={m.title} testID="spending-merchant" accessibilityRole="button"
+        accessibilityLabel={`${m.title}, ${amount}, ${share}, ${count}`}
+        onPress={() => onMerchant(m.title)} style={({ pressed }) => [styles.row, large && styles.rowStacked, styles.rule,
+          { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
+        <MerchantAvatar title={m.title} category={m.category} lookup={m.logoScope} size={36} />
+        <View style={[styles.grow, large && styles.growStacked]}>
+          <ThemedText type="smallBold">{m.title}</ThemedText>
+          <ThemedText type="meta" themeColor="textSecondary">{count}</ThemedText>
+        </View>
+        <View style={[styles.change, large && styles.changeStacked]}>
+          <Money fils={m.totalFils} type="smallBold" />
+          <ThemedText type="meta" tabular testID="spending-merchant-share" themeColor="textSecondary">{share}</ThemedText>
+        </View>
+      </Pressable>;
+    })}
+    {merchants.length === 0 && <ThemedText type="meta" themeColor="textSecondary" style={styles.empty}>{w.noMerchants}</ThemedText>}
+  </View>;
+}
 
 /**
  * Spending → Compare, on the sheet. The band above states the comparison in
@@ -257,22 +297,7 @@ export function SpendingTrends(p: Props) {
       <ThemedText type="meta" themeColor="textTertiary">{w.partial}</ThemedText>
     </View>
 
-    <View style={styles.section}>
-      <ThemedText type="heading">{w.merchants}</ThemedText>
-      <ThemedText type="meta" themeColor="textSecondary">{p.periodLabel}</ThemedText>
-      <View style={[styles.group, { borderColor: theme.cardBorder, backgroundColor: 'transparent' }]}>
-        {p.merchants.map((m) => <Pressable key={m.title} accessibilityRole="button"
-          accessibilityLabel={`${m.title}, ${moneyLabel(m.totalFils)}, ${m.count} ${w.records}`}
-          onPress={() => p.onMerchant(m.title)} style={({ pressed }) => [styles.row, large && styles.rowStacked, styles.rule,
-            { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
-          <MerchantAvatar title={m.title} category={m.category} lookup={m.logoScope} size={36} />
-          <View style={[styles.grow, large && styles.growStacked]}><ThemedText type="smallBold">{m.title}</ThemedText>
-            <ThemedText type="meta" themeColor="textSecondary">{m.count} {w.records}</ThemedText></View>
-          <Money fils={m.totalFils} type="smallBold" />
-        </Pressable>)}
-        {p.merchants.length === 0 && <ThemedText type="meta" themeColor="textSecondary" style={styles.empty}>{w.noMerchants}</ThemedText>}
-      </View>
-    </View>
+    <SpendingMerchants merchants={p.merchants} totalFils={p.totalFils} periodLabel={p.periodLabel} onMerchant={p.onMerchant} />
 
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: patterns }} onPress={() => setPatterns(!patterns)} style={styles.disclosure}>
       <ThemedText type="smallBold">{w.patterns}</ThemedText><Icon name={patterns ? 'chevron-down' : 'chevron-right'} size={18} color={theme.textSecondary} />
@@ -321,13 +346,13 @@ const styles = StyleSheet.create({
   latestButton: { minHeight: 30, minWidth: 54, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   selectedNetRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 6 },
   deltaChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
-  section: { gap: 8 }, group: { overflow: 'hidden', },
+  section: { gap: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingVertical: 13 }, rule: { borderTopWidth: StyleSheet.hairlineWidth },
   grow: { flex: 1, minWidth: 100, gap: 4 },
   // At the accessibility sizes the avatar sits above the name and the figure
   // below it, so a long merchant name gets the row's full width.
   rowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
-  growStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' }, change: { alignItems: 'flex-end', gap: 4 },
+  growStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' }, change: { alignItems: 'flex-end', gap: 4, maxWidth: '100%' },
   changeStacked: { alignItems: 'flex-start' },
   sectionTitle: { fontSize: 17, lineHeight: 24 },
   compareGroup: { gap: 2, paddingTop: 10 },

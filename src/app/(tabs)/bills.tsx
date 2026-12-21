@@ -1,5 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
+import { useLocalSearchParams } from 'expo-router';
+import { useRouter } from '@/hooks/use-app-router';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -62,6 +64,7 @@ import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { billLogoScope, subscriptionLogoScope } from '@/lib/merchant-logo-scope';
 import { openAgendaSummary, windowAgendaSummary } from '@/lib/money-places-band';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
+import { paymentAgendaCopy } from '@/lib/reference-copy';
 import { measureRuntimeOperation, recordRuntimeOperation } from '@/lib/runtime-performance';
 import {
   activeSubscriptions,
@@ -87,7 +90,7 @@ import {
   type Subscription,
 } from '@/lib/subscriptions';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
-import { billForAgendaOccurrence, futureAnnualBillAgendaItems } from '@/lib/upcoming-bills';
+import { billForAgendaOccurrence, billRecurrence, futureAnnualBillAgendaItems } from '@/lib/upcoming-bills';
 import { allAgendaItems, upcomingWindowItems, type AgendaRecurrence } from '@/lib/upcoming-window';
 import { historyStatusOnly } from '@/lib/store-selection';
 import type { Account, Bill, CategoryId, Transaction } from '@/lib/types';
@@ -122,7 +125,6 @@ export function recurringChargePresentation(sub: Subscription): { amountFils: nu
   };
 }
 
-const UPCOMING_RECURRENCE_IDLE_MS = 4_000;
 /**
  * iOS native tabs mount every tab at launch, so a hidden Bills can have its
  * recurring answer ready before the first tap. It waits this long after the
@@ -137,6 +139,15 @@ const UPCOMING_WINDOW_DAYS = 30;
 // every recurring row (avatar, texts, pressable) in one commit, the slowest
 // step on the tab. Page them like PaymentAgenda pages its rows.
 const RECURRING_PAGE_SIZE = 12;
+
+// A capture can replace the sets even when the accounts and transfers that
+// were excluded from the projection are unchanged.
+function sameIds(a: Set<string>, b: Set<string>) {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const id of a) if (!b.has(id)) return false;
+  return true;
+}
 
 function cadenceLabel(cadence: Subscription['cadence']): string {
   return cadence === 'weekly'
@@ -361,12 +372,13 @@ function BillsScreen() {
   // re-render the whole payment agenda.
   const state = useStoreSelector(({ state: s }) => ({
     transactions: s.transactions, accounts: s.accounts, bills: s.bills, cardDues: s.cardDues,
+    monthStartDay: s.monthStartDay,
     notSubscriptions: s.notSubscriptions, cancelledSubscriptions: s.cancelledSubscriptions, ledgerMoney: s.ledgerMoney,
     transferInternalIds: s.transferInternalIds, transferNormalizationVersion: s.transferNormalizationVersion,
     historyImport: historyStatusOnly(s.historyImport),
   }));
   const {
-    addBill, deleteBill, markBillPaid, setNotSubscription, setSubscriptionCancelled, setLedgerMoney,
+    addBill, deleteBill, markBillPaid, setNotSubscription, setSubscriptionCancelled, setLedgerMoney, getStateGeneration,
   } = useStoreActions();
   /**
    * The screen that answers "is this card settled?" can now go and find out.
@@ -393,6 +405,16 @@ function BillsScreen() {
   const [cardDetail, setCardDetail] = useState<Account | null>(null);
   // Inside All: the payment types that used to be their own tabs.
   const [groupFilter, setGroupFilter] = useState<BillsGroupFilterValue>('everything');
+  // This tab stays mounted. Opening the Home total must show all upcoming
+  // payments even if the previous visit was filtered to e.g. credit cards.
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const router = useRouter();
+  useFocusEffect(useCallback(() => {
+    if (view !== 'upcoming') return;
+    setAgendaView('upcoming');
+    setGroupFilter('everything');
+    router.setParams({ view: undefined });
+  }, [view, router]));
   const [selectedBill, setSelectedBill] = useState<{ id: string; dueISO: string } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [showStopped, setShowStopped] = useState(false);
@@ -403,10 +425,12 @@ function BillsScreen() {
   const [category, setCategory] = useState<CategoryId>('utilities');
   const [currencySheetVisible, setCurrencySheetVisible] = useState(false);
   const [nativeRecurringResult, setNativeRecurringResult] = useState<{
+    generation: number;
+    currency: string | undefined;
     value: Subscription[];
     transactions: Transaction[];
     notSubscriptions: string[];
-    today: Date;
+    day: string;
     liveAccounts: Set<string>;
     internal: Set<string>;
   } | null>(null);
@@ -418,6 +442,7 @@ function BillsScreen() {
   const [paidStamp, setPaidStamp] = useState<{ id: string; title: string } | null>(null);
   // A payment just confirmed, until the store shows whether it was booked.
   const [stampAsked, setStampAsked] = useState<{ billId: string; month: string; title: string } | null>(null);
+  const openAdder = useCallback(() => setAdderVisible(true), []);
 
   // Design language E: Bills wears the ochre band (ink text in light, light
   // text on the deepened ochre in dark — both from the band tokens).
@@ -435,7 +460,7 @@ function BillsScreen() {
     actions: [{
       label: t('newReminder'),
       icon: 'plus',
-      onPress: () => setAdderVisible(true),
+      onPress: openAdder,
       testID: 'bills-add',
     }],
   };
@@ -457,58 +482,49 @@ function BillsScreen() {
     [needsPaidCards, state.accounts, state.transactions, state.cardDues, now]);
   const liveAccounts = useMemo(() => liveAccountIds(state.accounts), [state.accounts]);
   const internal = measureRuntimeOperation('bills-transfer-scope', () => internalTransferIdsForState(state));
-  // Both native platforms schedule recurrence cooperatively: rendering the
-  // first iOS frame must not synchronously analyse the complete ledger either.
-  // Recurrence detection walks the complete ledger. It is useful on Next 30
-  // days, but it is not required to make Bills usable. Never start that
-  // historical job in the same interaction window as the first tab paint.
-  // All starts it immediately after paint; the default view only warms it
-  // after an idle grace period. A shared detector in subscriptions.ts means
-  // reminders/Bills join one job instead of racing duplicate scans, and
-  // leaving the tab no longer throws completed work away and restarts from
-  // row zero next time.
-  // The last result stays on screen while a changed ledger is re-analysed.
-  // Resetting it to null on every capture or pull-to-refresh emptied
-  // Subscriptions until the job finished, then refilled them.
-  // Another caller (the reminder sync, Ask, an earlier visit to this tab) may
-  // already have finished the scan for exactly this ledger. The shared cache
-  // answers without starting work, so the first frame shows it instead of an
-  // empty Subscriptions list and a four-second idle wait for a job whose
-  // result already exists.
+  // Paint a matching result from reminders, Ask or an earlier visit on the
+  // first frame. A changed ledger keeps its last answer during the refresh.
   const cachedRecurring = useMemo(
     () => Platform.OS !== 'web'
       ? peekSubscriptionDetection(state.transactions, state.notSubscriptions, recurrenceToday, liveAccounts, internal)
       : null,
     [state.transactions, state.notSubscriptions, recurrenceToday, liveAccounts, internal],
   );
-  const recurringFresh = cachedRecurring !== null || (nativeRecurringResult !== null &&
-    nativeRecurringResult.transactions === state.transactions &&
-    nativeRecurringResult.notSubscriptions === state.notSubscriptions &&
-    nativeRecurringResult.today === recurrenceToday &&
-    nativeRecurringResult.liveAccounts === liveAccounts &&
-    nativeRecurringResult.internal === internal);
-  const hasRecurringResult = nativeRecurringResult !== null || cachedRecurring !== null;
-  // Keep a result found in the shared cache as this screen's last answer, so a
-  // later capture refreshes it in place (stale rows stay visible, the refresh
-  // starts at once) instead of emptying the lists and waiting for the idle
-  // grace as if the tab had never had an answer.
-  useFocusEffect(useCallback(() => {
-    if (!cachedRecurring || nativeRecurringResult?.value === cachedRecurring) return;
+  // A refresh may keep the previous answer within this ledger only. A reset,
+  // account archive, changed transfer scope, currency switch or new day
+  // invalidates it immediately, even if the next scan is still in flight.
+  const generation = getStateGeneration();
+  const currency = state.ledgerMoney?.currency;
+  const previous = useMemo(() => nativeRecurringResult &&
+    nativeRecurringResult.generation === generation && nativeRecurringResult.currency === currency &&
+    nativeRecurringResult.day === todayISO &&
+    (state.transactions.length > 0 || nativeRecurringResult.transactions.length === 0) &&
+    sameIds(nativeRecurringResult.liveAccounts, liveAccounts) && sameIds(nativeRecurringResult.internal, internal)
+    ? nativeRecurringResult : null,
+  [nativeRecurringResult, generation, currency, todayISO, state.transactions.length, liveAccounts, internal]);
+  const recurringFresh = cachedRecurring !== null || (previous !== null &&
+    previous.transactions === state.transactions && previous.notSubscriptions === state.notSubscriptions);
+  const hasRecurringResult = previous !== null || cachedRecurring !== null;
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const rememberRecurring = useCallback((value: Subscription[]) => {
     startTransition(() => setNativeRecurringResult({
-      value: cachedRecurring, transactions: state.transactions, notSubscriptions: state.notSubscriptions,
-      today: recurrenceToday, liveAccounts, internal,
+      value, generation, currency, transactions: state.transactions, notSubscriptions: state.notSubscriptions,
+      day: todayISO, liveAccounts, internal,
     }));
-  }, [cachedRecurring, nativeRecurringResult, state.transactions, state.notSubscriptions, recurrenceToday,
-    liveAccounts, internal]));
+  }, [generation, currency, state.transactions, state.notSubscriptions, todayISO, liveAccounts, internal]);
+  useFocusEffect(useCallback(() => {
+    if (cachedRecurring && previous?.value !== cachedRecurring) rememberRecurring(cachedRecurring);
+  }, [cachedRecurring, previous, rememberRecurring]));
   // A previous result may predate a "Not a subscription" choice; never show a
   // merchant the user has just dismissed while the refresh runs.
   const nativeRecurring = useMemo(() => {
     if (cachedRecurring) return cachedRecurring;
-    if (!nativeRecurringResult) return null;
-    if (nativeRecurringResult.notSubscriptions === state.notSubscriptions) return nativeRecurringResult.value;
+    if (!previous) return null;
+    if (previous.notSubscriptions === state.notSubscriptions) return previous.value;
     const dismissed = new Set(state.notSubscriptions.map((title) => title.trim().toLowerCase()));
-    return nativeRecurringResult.value.filter((sub) => !isSubscriptionDismissed(sub, dismissed));
-  }, [cachedRecurring, nativeRecurringResult, state.notSubscriptions]);
+    return previous.value.filter((sub) => !isSubscriptionDismissed(sub, dismissed));
+  }, [cachedRecurring, previous, state.notSubscriptions]);
 
   // Whether the focused job below owns the analysis. A ref, not useIsFocused,
   // so focus changes do not re-render the screen.
@@ -547,9 +563,7 @@ function BillsScreen() {
         ).then((value) => {
           recordRuntimeOperation('bills-projection-prewarm', Date.now() - projectionStartedAt);
           if (cancelled || value === null) return;
-          startTransition(() => setNativeRecurringResult({
-            value, transactions, notSubscriptions, today: recurrenceToday, liveAccounts, internal,
-          }));
+          rememberRecurring(value);
         }, () => {
           // Failed prewarming establishes no answer. The focused path can
           // retry, and no state is published if this hidden view was removed.
@@ -561,63 +575,57 @@ function BillsScreen() {
       clearTimeout(delay);
       task?.cancel();
     };
-  }, [ledgerEmpty, hasRecurringResult, historyRunning, state.transactions, state.notSubscriptions, recurrenceToday, liveAccounts, internal]);
+  }, [ledgerEmpty, hasRecurringResult, historyRunning, state.transactions, state.notSubscriptions, recurrenceToday, liveAccounts, internal, rememberRecurring]);
 
   // useFocusEffect rather than useIsFocused: focus changes no longer re-render
   // the whole screen just to start or cancel this job.
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'web' || recurringFresh ||
       (agendaView === 'all' && groupFilter === 'cards')) return;
-    let cancelled = false;
-    let delay: ReturnType<typeof setTimeout> | null = null;
-    let task: DeferredWork | null = null;
+    setCheckFailed(false);
     const transactions = state.transactions;
     const notSubscriptions = state.notSubscriptions;
+    // Focus can change without a render or new ledger. A scan that finished
+    // while we were away would otherwise leave the memoized miss in place.
+    const completed = peekSubscriptionDetection(transactions, notSubscriptions, recurrenceToday, liveAccounts, internal);
+    if (completed) {
+      rememberRecurring(completed);
+      return;
+    }
 
+    let cancelled = false;
+    let task: DeferredWork | undefined;
     const startProjection = () => {
-      if (cancelled) return;
-      // Two drawn frames and the foreground lease (after-first-frames.ts),
-      // so the tab's first frames and any entrance are never shared with it.
-      task = runAfterFirstFrames(() => {
-        const projectionStartedAt = Date.now();
-        void detectSubscriptionsCooperatively(
-          transactions,
-          notSubscriptions,
-          recurrenceToday,
-          liveAccounts,
-          internal,
-          () => cancelled,
-        ).then((value) => {
-          recordRuntimeOperation('bills-projection', Date.now() - projectionStartedAt);
-          if (cancelled || value === null) return;
-          startTransition(() => setNativeRecurringResult({
-            value, transactions, notSubscriptions, today: recurrenceToday, liveAccounts, internal,
-          }));
-        }, () => {
-          // Keep the last valid projection, or remain pending on first load.
-          // A later focus/input change retries; never turn failure into [].
-        });
-      }, { delayMs: 0 });
+      const projectionStartedAt = Date.now();
+      void detectSubscriptionsCooperatively(
+        transactions, notSubscriptions, recurrenceToday, liveAccounts, internal, () => cancelled,
+      ).then((value) => {
+        recordRuntimeOperation('bills-projection', Date.now() - projectionStartedAt);
+        if (cancelled) return;
+        if (value === null) { setCheckFailed(true); return; }
+        rememberRecurring(value);
+      }, () => {
+        // Keep any valid previous result. Stop the spinner without claiming
+        // an unknown first answer is an empty list of renewals.
+        if (!cancelled) setCheckFailed(true);
+      });
     };
 
-    // Android's first Next 30 days analysis keeps its measured idle grace.
-    // iOS starts after the first paint without adding four seconds of waiting.
-    // Refreshing an existing result runs in the cooperative worker's small
-    // slices, so it starts straight away instead of showing stale rows for
-    // seconds. Joining a scan another caller already started costs no extra
-    // work.
-    const needsRecurrenceNow = Platform.OS === 'ios' || hasRecurringResult || agendaView === 'all' ||
-      subscriptionDetectionRunning(transactions, notSubscriptions, recurrenceToday, liveAccounts, internal);
-    if (needsRecurrenceNow) startProjection();
-    else delay = setTimeout(startProjection, UPCOMING_RECURRENCE_IDLE_MS);
-
+    // Joining an existing promise starts no ledger work. For a new scan the
+    // scheduler already waits for two frames and the navigation quiet window.
+    if (subscriptionDetectionRunning(transactions, notSubscriptions, recurrenceToday, liveAccounts, internal)) {
+      startProjection();
+    } else {
+      task = runAfterFirstFrames(startProjection, { delayMs: 0 });
+    }
     return () => {
       cancelled = true;
-      if (delay !== null) clearTimeout(delay);
       task?.cancel();
     };
-  }, [agendaView, groupFilter, recurringFresh, hasRecurringResult, state.transactions, state.notSubscriptions,
-    recurrenceToday, liveAccounts, internal]));
+    // A retry deliberately restarts this focus effect with identical ledger inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agendaView, groupFilter, recurringFresh, retryCount, state.transactions, state.notSubscriptions,
+    recurrenceToday, liveAccounts, internal, rememberRecurring]));
   // The same live/internal pair every other screen that adds money up passes.
   // Without it a charge on an archived card reconciles a bill to "Paid" while
   // Flow's Total out never moves.
@@ -626,11 +634,15 @@ function BillsScreen() {
       'bills-manual',
       () => billsForMonth(state.bills, state.transactions, now, liveAccounts, internal),
     ),
-    [state.bills, state.transactions, now, liveAccounts, internal],
+    // billsForMonth reads the salary-day setting through monthKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.bills, state.transactions, now, liveAccounts, internal, state.monthStartDay],
   );
   const selectedReminder = useMemo(
     () => billForAgendaOccurrence(state.bills, state.transactions, selectedBill, now, liveAccounts, internal),
-    [state.bills, state.transactions, selectedBill, now, liveAccounts, internal],
+    // Keep the open sheet in the same reporting month as its row.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.bills, state.transactions, selectedBill, now, liveAccounts, internal, state.monthStartDay],
   );
   const detected = useMemo(
     () => Platform.OS !== 'web'
@@ -717,14 +729,10 @@ function BillsScreen() {
   // again when next month's due date is near). Later items stay in All.
   const windowed = useMemo(() => {
     const billById = new Map(state.bills.map((bill) => [bill.id, bill]));
-    const paidIn = (bill: Bill) => (iso: string) => bill.paidMonths.includes(monthKey(iso));
     const recurrenceOf = (item: PaymentAgendaItem): AgendaRecurrence | null => {
       if (item.kind === 'bill') {
         const bill = billById.get(item.id.slice(5));
-        if (!bill) return null;
-        return bill.yearlyOnISO
-          ? { cadence: 'yearly', anchorDay: Number(bill.yearlyOnISO.slice(8, 10)), isPaid: paidIn(bill) }
-          : { cadence: 'monthly', anchorDay: bill.dueDay, isPaid: paidIn(bill) };
+        return bill ? billRecurrence(bill) : null;
       }
       if (item.kind !== 'recurring') return null;
       const cadence = subByAgendaId.get(item.id)?.cadence;
@@ -753,8 +761,11 @@ function BillsScreen() {
   const includePaidAgenda = agendaView !== 'upcoming';
   // A missing recurring result means unknown, not zero. Card-only history
   // is already complete without recurrence; known reminders remain usable.
-  const recurrencePending = Platform.OS !== 'web' && !hasRecurringResult &&
-    !(agendaView === 'all' && groupFilter === 'cards');
+  const needsAnalysis = Platform.OS !== 'web' && !recurringFresh && !(agendaView === 'all' && groupFilter === 'cards');
+  const canShowSummary = !needsAnalysis || hasRecurringResult;
+  const recurrencePending = !canShowSummary && !checkFailed;
+  const refreshing = needsAnalysis && hasRecurringResult && !checkFailed;
+  const agendaWords = paymentAgendaCopy[language === 'ar' ? 'ar' : 'en'];
   const summary = useMemo(() => {
     const label = agendaView === 'upcoming'
       ? w.next30Total
@@ -954,21 +965,39 @@ function BillsScreen() {
   };
   const onOpenAgendaItem = useCallback((item: PaymentAgendaItem) => agendaOpenRef.current(item), []);
 
-  // "was AED 10.99 · Price went up" under a subscription whose price rose,
-  // against the price it was before (priorTypicalFils), never its average.
-  // Stable while its inputs are, so the memoised PaymentAgenda is not
-  // re-rendered by it.
+  // A manual reminder hides its detected counterpart. Carry over a price
+  // change only when there is one matching plan and the displayed amount
+  // is its latest observed debit. A reminder amount alone proves no rise.
+  const trackedPriceChanges = useMemo(() => {
+    const changes = new Map<string, Subscription>();
+    for (const sub of subs) {
+      if (!sub.priceIncreased) continue;
+      const matches = rows.filter(({ bill }) => subscriptionMatchesBill(sub, bill));
+      if (matches.length !== 1) continue;
+      const { bill } = matches[0]!;
+      if (bill.amountFils !== sub.lastAmountFils || subs.some(other => other !== sub && subscriptionMatchesBill(other, bill))) continue;
+      if (sub.cadence === (bill.yearlyOnISO ? 'yearly' : 'monthly')) changes.set(`bill-${bill.id}`, sub);
+    }
+    return changes;
+  }, [subs, rows]);
+  const agendaPriceChange = useCallback((item: PaymentAgendaItem) => {
+    if (item.paid) return undefined;
+    const id = item.repeatOf ?? item.id;
+    const sub = item.kind === 'bill' ? trackedPriceChanges.get(id) : subByAgendaId.get(id);
+    if (!sub?.priceIncreased || !(sub.priorTypicalFils > 0) || !(sub.lastAmountFils > sub.priorTypicalFils)) return undefined;
+    return `${w.wasPrice(formatAED(sub.priorTypicalFils))} · ${w.priceWentUp}`;
+  }, [subByAgendaId, trackedPriceChanges, w]);
   const renderAgendaMeta = useCallback((item: PaymentAgendaItem) => {
-    const sub = item.kind === 'recurring' ? subByAgendaId.get(item.repeatOf ?? item.id) : undefined;
-    if (!sub?.priceIncreased) return null;
+    const change = agendaPriceChange(item);
+    if (!change) return null;
     return (
       <PriceUpNote color={theme.warning} testID={`bills-price-up-nudge-${item.id}`}>
-        <ThemedText type="meta" style={[styles.priceUpText, { color: theme.warning }]} testID={`bills-price-up-${item.id}`}>
-          {`· ${w.wasPrice(formatAED(sub.priorTypicalFils))} · ${w.priceWentUp}`}
+        <ThemedText type="smallBold" style={[styles.priceUpText, { color: theme.warning, backgroundColor: theme.goldSoft }]} testID={`bills-price-up-${item.id}`}>
+          {`· ${change}`}
         </ThemedText>
       </PriceUpNote>
     );
-  }, [subByAgendaId, theme.warning, w]);
+  }, [agendaPriceChange, theme.warning, theme.goldSoft]);
 
   // A known service that has gone quiet: "Likely stopped", and the one
   // action that says so for certain.
@@ -1026,21 +1055,34 @@ function BillsScreen() {
         bandContent={(
           <View style={styles.bandBody}>
             <BillsSegmentControl segment={agendaView} onChange={setAgendaView} palette={band} />
-            {recurrencePending ? <View testID="bills-summary-pending"
+            {recurrencePending && <View testID="bills-summary-pending"
               accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} style={styles.pendingSummary}>
               <ThemedText type="small" style={{ color: band.onBandSecondary }}>{summary.label}</ThemedText>
+              <View style={[styles.amountPlaceholder, { backgroundColor: band.onBand }]} />
               <View style={styles.pendingStatus}>
                 <ActivityIndicator color={band.onBand} />
                 <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{t('billsCheckingRecurring')}</ThemedText>
               </View>
-            </View> : <BandFigure
+            </View>}
+            {canShowSummary && <BandFigure
               testID="bills-summary"
               label={summary.label}
               fils={summary.totalFils}
               decimals
               qualifier={summaryQualifier}
               palette={band} />}
-            {agendaView === 'upcoming' && !recurrencePending && <BillsTimeline items={windowed} todayISO={todayISO} palette={band} />}
+            {needsAnalysis && checkFailed && <View style={styles.pendingStatus} accessibilityLiveRegion="polite">
+              <ThemedText type="small" style={{ color: band.onBand, flexShrink: 1 }}>
+                {hasRecurringResult ? agendaWords.refreshFailed : agendaWords.checkFailed}
+              </ThemedText>
+              <Pressable accessibilityRole="button" testID="bills-retry" style={styles.noticeAction}
+                onPress={() => setRetryCount(count => count + 1)}>
+                <ThemedText type="smallBold" style={{ color: band.onBand }}>{agendaWords.retry}</ThemedText>
+              </Pressable>
+            </View>}
+            {refreshing && <ThemedText testID="bills-refreshing" type="meta" accessibilityLiveRegion="polite"
+              style={{ color: band.onBandSecondary }}>{t('billsCheckingRecurring')}</ThemedText>}
+            {agendaView === 'upcoming' && canShowSummary && <BillsTimeline items={windowed} todayISO={todayISO} palette={band} />}
           </View>
         )}>
         {/* Only while it is still cancelled: Still paying, or a new charge, ends it. */}
@@ -1054,6 +1096,16 @@ function BillsScreen() {
             </Pressable>
           </View>
         )}
+        {recurrencePending && visibleAgendaItems.length === 0 && <View testID="bills-list-pending"
+          accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {[0, 1, 2].map(index => <View key={index} style={styles.row}>
+            <View style={[styles.placeholderIcon, { backgroundColor: theme.backgroundSelected }]} />
+            <View style={styles.rowInfo}>
+              <View style={[styles.placeholderTitle, { backgroundColor: theme.backgroundSelected }]} />
+              <View style={[styles.placeholderDate, { backgroundColor: theme.backgroundSelected }]} />
+            </View>
+          </View>)}
+        </View>}
         {agendaView === 'upcoming' ? <>
           {(subscriptionItems.length > 0 || stopped.length > 0) && <View style={styles.block} testID="bills-subscriptions">
             <View style={styles.blockHeader} accessible accessibilityRole="header"
@@ -1067,9 +1119,10 @@ function BillsScreen() {
               items={subscriptionItems}
               accounts={state.accounts}
               includePaid={false}
-              showNote={false}
-              timingHeadings={false}
+              showNote={billAndCardItems.length === 0}
+              upcomingFrom={todayISO}
               renderMeta={renderAgendaMeta}
+              spokenMeta={agendaPriceChange}
               onOpen={onOpenAgendaItem} />}
             {stopped.slice(0, stoppedLimit).map(renderStoppedRow)}
             {stopped.length > stoppedLimit && <EButton
@@ -1078,24 +1131,28 @@ function BillsScreen() {
               label={tf('showMoreRecurring', { count: stopped.length - stoppedLimit })}
               onPress={() => setStoppedLimit((limit) => limit + RECURRING_PAGE_SIZE)} />}
           </View>}
-          {(!recurrencePending || billAndCardItems.length > 0) && <View style={styles.block} testID="bills-and-cards">
-            <ThemedText type="heading" accessibilityRole="header" style={styles.blockTitle}>{w.billsAndCards}</ThemedText>
+          {(billAndCardItems.length > 0 || (!needsAnalysis && subscriptionItems.length === 0)) && <View style={styles.block} testID="bills-and-cards">
+            {billAndCardItems.length > 0 && <ThemedText type="heading" accessibilityRole="header" style={styles.blockTitle}>{w.billsAndCards}</ThemedText>}
             <PaymentAgenda
               items={billAndCardItems}
               accounts={state.accounts}
               includePaid={false}
-              timingHeadings={false}
+              upcomingFrom={todayISO}
+              onAdd={openAdder}
               renderMeta={renderAgendaMeta}
+              spokenMeta={agendaPriceChange}
               onOpen={onOpenAgendaItem} />
           </View>}
         </> : <>
           <BillsGroupFilter value={groupFilter} onChange={setGroupFilter} palette={band} />
-          {(!recurrencePending || visibleAgendaItems.length > 0) && <PaymentAgenda
+          {(!needsAnalysis || visibleAgendaItems.length > 0) && <PaymentAgenda
             items={visibleAgendaItems}
             accounts={state.accounts}
             includePaid={includePaidAgenda}
             group={selectedAgendaGroup}
+            onAdd={!selectedAgendaGroup ? openAdder : undefined}
             renderMeta={renderAgendaMeta}
+            spokenMeta={agendaPriceChange}
             onOpen={onOpenAgendaItem} />}
           {groupFilter === 'everything' && otherRepeats.length > 0 && <View style={[styles.referenceGroup, { borderColor: band.rule, backgroundColor: band.card }]}>
             <ThemedText type="heading" accessibilityRole="header">{words.unscheduled}</ThemedText>
@@ -1324,6 +1381,10 @@ function BillsScreen() {
 const styles = StyleSheet.create({
   pendingSummary: { minHeight: 94, justifyContent: 'center', gap: 12 },
   pendingStatus: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
+  amountPlaceholder: { width: '55%', maxWidth: 232, height: 38, borderRadius: 10, opacity: 0.14 },
+  placeholderIcon: { width: 40, height: 40, borderRadius: 20 },
+  placeholderTitle: { width: '68%', height: 14, borderRadius: 7 },
+  placeholderDate: { width: '37%', height: 10, borderRadius: 5, marginTop: 6 },
   bandBody: { gap: Spacing.three },
   referenceGroup: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, padding: 14, gap: 6 },
   headerLarge: { alignItems: 'stretch' },
@@ -1381,7 +1442,7 @@ const styles = StyleSheet.create({
   },
   // Wraps inside the meta line at large text rather than running past it.
   priceUp: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 2 },
-  priceUpText: { flexShrink: 1 },
+  priceUpText: { flexShrink: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 7 },
   // Over the screen, never in the way of a touch.
   stampLayer: { ...StyleSheet.absoluteFillObject, pointerEvents: 'none', alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
   stamp: {

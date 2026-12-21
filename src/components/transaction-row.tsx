@@ -29,6 +29,7 @@ interface TransactionRowProps {
   account?: Account;
   onPress?: (transaction: Transaction) => void;
   internal?: boolean;
+  hideAmount?: boolean;
   /** Merchant previews can keep their rows dedicated to transaction details. */
   merchantLinks?: boolean;
   /** The row's swipe actions, offered to screen readers on the main target. */
@@ -43,7 +44,7 @@ interface TransactionRowProps {
  * with its category under it. Larger text stacks the amount; financial values
  * are never ellipsized. The merchant logo tile stays on every merchant row.
  */
-function TransactionRowInner({ transaction, account, onPress, internal, merchantLinks = true,
+function TransactionRowInner({ transaction, account, onPress, internal, hideAmount, merchantLinks = true,
   accessibilityActions, onAccessibilityAction, testID }: TransactionRowProps) {
   const { getCategory, categoryLabel } = useCategoryCatalog();
   const router = useRouter();
@@ -87,8 +88,8 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   const detailLine = meaning ?? [clock, source, accountShort].filter(Boolean).join(' · ');
   const autoAdded = transaction.bestEffort
     ? t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck', language) : null;
-  const label = [presentation.title, autoAdded, where, presentation.note, accountLabel, clock, source,
-    `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
+  const label = [presentation.title, autoAdded, where, !hideAmount && presentation.note, accountLabel, clock, source,
+    !hideAmount && `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
     .filter(Boolean).join(', ');
   const a11yActions = accessibilityActions && accessibilityActions.length > 0 && onAccessibilityAction
     ? { accessibilityActions: [...accessibilityActions],
@@ -98,11 +99,11 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   // than spends it, and a day's total beside it may leave it out.
   const amountColor = isIncome ? theme.income : isTransfer || pending ? theme.textSecondary : theme.text;
   const amountText = <ThemedText type="smallBold" tabular style={[styles.amount, { color: amountColor }]}>
-    {presentation.repayment ? '' : arrived ? '+' : '−'}{formatAmount(transaction.amountFils, { decimals: true })}
+    {hideAmount ? '••••' : <>{presentation.repayment ? '' : arrived ? '+' : '−'}{formatAmount(transaction.amountFils, { decimals: true })}</>}
   </ThemedText>;
   const secondary = <>
     <ThemedText testID={meaningTestID} type="meta" themeColor="textSecondary" style={styles.metadata}>{detailLine}</ThemedText>
-    {presentation.note ? <ThemedText testID="transaction-purpose-note" type="meta" themeColor="textSecondary" style={styles.metadata}>{presentation.note}</ThemedText> : null}
+    {!hideAmount && presentation.note ? <ThemedText testID="transaction-purpose-note" type="meta" themeColor="textSecondary" style={styles.metadata}>{presentation.note}</ThemedText> : null}
     {accountReview ? <ThemedText type="meta" style={styles.metadata} themeColor="textSecondary">{accountReview}</ThemedText> : null}
     {autoAdded ? <ThemedText testID="best-effort-marker" type="meta" style={[styles.metadata, { color: theme.warning }]}>{autoAdded}</ThemedText> : null}
   </>;

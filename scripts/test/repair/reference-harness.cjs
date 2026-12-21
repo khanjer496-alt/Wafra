@@ -128,6 +128,8 @@ function createHarness(options = {}) {
     useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
   deps['react-native-svg']={__esModule:true,default:'svg',Circle:'circle',Line:'line',Path:'path',Rect:'rect',Defs:'defs',LinearGradient:'linearGradient',Stop:'stop'};
   const local=(name,filename)=>deps[name]=load(path.join(root,filename??name.replace('@/', 'src/')+'.tsx'),deps,{Date:Clock});
+  deps['@/hooks/use-today'].useReportingClock = load(path.join(root, 'src/hooks/use-today.ts'), deps,
+    { Date: Clock, setTimeout: () => 0, clearTimeout() {} }).useReportingClock;
   // Ask Wafra redesign: its copy runs from source; the answer extras are a
   // presentational boundary with their own tests.
   deps['@/lib/biometric-kind']=load(path.join(root,'src/lib/biometric-kind.ts'));
@@ -193,6 +195,7 @@ function createHarness(options = {}) {
   local('@/lib/transaction-filter','src/lib/transaction-filter.ts');
   local('@/lib/spending-daily','src/lib/spending-daily.ts');
   local('@/lib/insights','src/lib/insights.ts');local('@/lib/analytics','src/lib/analytics.ts');local('@/lib/reference-presentation','src/lib/reference-presentation.ts');local('@/lib/upcoming-window','src/lib/upcoming-window.ts');
+  local('@/lib/spending-outlook','src/lib/spending-outlook.ts');
   const summary=deps['@/lib/insights'].summarizeMonth(state.transactions,period,new Set(state.accounts.map(a=>a.id)),new Set());
   deps['@/lib/cards']={openDues:()=>state.cardDues.map(due=>({due,daysLeft:4,remainingFils:due.totalDueFils,status:'upcoming',minimumKnown:true})),recentlySettledDues:()=>[],
     reissueSuggestions:()=>[],isInactiveAccount:(_s,a)=>!!a.archived,cardFigure:(_s,a)=>({kind:a.cardType==='credit'?'owed':a.snapshotFils===undefined&&a.kind!=='cash'?'unknown':'balance',fils:a.snapshotFils??(a.kind==='cash'?a.openingFils:null)})};
@@ -270,6 +273,7 @@ function createHarness(options = {}) {
   local('@/components/bills/bills-segment-control');local('@/components/bills/payment-agenda');local('@/components/bills/bills-timeline');local('@/components/wallet/balance-overview');local('@/components/wallet/account-groups');
   deps['react-native-safe-area-context']={useSafeAreaInsets:()=>({top:0,bottom:10,left:0,right:0})};
   deps['@/components/ui/tab-bar-metrics']={useTabBarMetrics:()=>({measuredHeight:78,setMeasuredHeight(){}})};
+  require('./tab-gesture-harness.cjs')(deps);
   local('@/components/tab-bar');
   // Home v3: the Spent hero, the transactions list and the Needs you pill
   // from source, and the saved layout every case starts from (home-v3-harness.cjs).

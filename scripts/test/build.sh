@@ -85,7 +85,7 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          alert-market-packs alert-semantics alert-rollout feedback-wire historical-import ios-history-import \
          ios-bank-senders.generated ios-bank-senders ios-repayment-evidence ios-notification-repayments local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
          wafra-assistant wafra-assistant-ai assistant-spending-analysis assistant-patterns home-widget-preferences \
-         home-hero home-needs-you home-tilt home-copy \
+         home-hero home-needs-you home-tilt home-copy spending-outlook period-pace \
          local-semantic-model local-semantic-runtime local-semantic-scheduler local-semantic-background-policy local-semantic-shadow local-semantic-inbox-shadow \
          local-semantic-review local-semantic-review-runtime local-assistant-grounding \
          local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost usage-counts; do

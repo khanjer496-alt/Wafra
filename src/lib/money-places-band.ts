@@ -55,7 +55,8 @@ export function windowAgendaSummary(
   let overdueFils = 0;
   let overdueCount = 0;
   for (const item of items) {
-    if (item.paid || !(item.daysLeft < 0)) continue;
+    // "Expected earlier" renewals are predictions, not confirmed debts.
+    if (item.paid || item.estimated || !(item.daysLeft < 0)) continue;
     overdueFils += item.amountFils;
     overdueCount += 1;
   }

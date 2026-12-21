@@ -121,6 +121,7 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
   const spentByCategory = new Map<CategoryId, number>();
   let todayFils = 0;
   let todayCount = 0;
+  let weekFils = 0;
   let averageFils = 0;
   // Everyday spending per date inside the average's window, for averageDays.
   const averageByDate = new Map<string, number>();
@@ -145,6 +146,8 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
     if (!inWeek && !inBudget && !inAverage) continue;
     if (!input.isSpending(transaction)) continue;
     if (inWeek) {
+      // Match the inclusive report even if a legacy manual date has no calendar bar.
+      weekFils += transaction.amountFils;
       const index = weekIndex.get(transaction.date);
       if (index !== undefined) week[index]!.fils += transaction.amountFils;
       if (transaction.date === todayISO) {
@@ -204,7 +207,7 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
     todayFils,
     todayCount,
     week,
-    weekFils: week.reduce((sum, day) => sum + day.fils, 0),
+    weekFils,
     budget,
   };
 }

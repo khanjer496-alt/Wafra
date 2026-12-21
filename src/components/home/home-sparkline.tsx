@@ -14,7 +14,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { sparklinePath, sparklinePoints } from '@/lib/home-hero';
 import { isRTL } from '@/lib/i18n';
 
-const SPARKLINE_HEIGHT = 30;
+const SPARKLINE_HEIGHT = 36;
 
 export const HomeSparkline = React.memo(function HomeSparkline({ cumulative, monthDays, ceiling = 0, width, color, dotColor, progress, testID }: {
   cumulative: readonly number[];
@@ -28,21 +28,24 @@ export const HomeSparkline = React.memo(function HomeSparkline({ cumulative, mon
   progress: Animated.Value | Animated.AnimatedInterpolation<number> | Animated.AnimatedAddition<number>;
   testID?: string;
 }) {
-  // Inset by the dot's radius at both ends, so today's dot is never clipped.
-  const points = useMemo(() => sparklinePoints(cumulative, monthDays, Math.max(0, width - 6), SPARKLINE_HEIGHT, 3, ceiling)
-    .map((point) => ({ x: point.x + 3, y: point.y })), [cumulative, monthDays, width, ceiling]);
+  // Leave room for the halo at both ends, even on the last day.
+  const points = useMemo(() => sparklinePoints(cumulative, monthDays, Math.max(0, width - 12), SPARKLINE_HEIGHT, 6, ceiling)
+    .map((point) => ({ x: point.x + 6, y: point.y })), [cumulative, monthDays, width, ceiling]);
   const paint = useMemo(() => ({
     window: { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-width, 0], extrapolate: 'clamp' }) }] },
     line: { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [width, 0], extrapolate: 'clamp' }) }] },
   }), [progress, width]);
   if (points.length < 2 || width <= 0) return null;
   const last = points[points.length - 1]!;
+  const line = sparklinePath(points);
   return <View testID={testID} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
     style={[styles.frame, { width }, isRTL() && styles.mirrored]}>
     <Animated.View style={[styles.window, { width }, paint.window]}>
       <Animated.View style={paint.line}>
         <Svg width={width} height={SPARKLINE_HEIGHT}>
-          <Path d={sparklinePath(points)} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Path d={`${line} L${last.x},${points[0]!.y} Z`} fill={color} fillOpacity={0.1} />
+          <Path d={line} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Circle cx={last.x} cy={last.y} r={6} fill={color} fillOpacity={0.25} />
           <Circle cx={last.x} cy={last.y} r={3} fill={dotColor} />
         </Svg>
       </Animated.View>

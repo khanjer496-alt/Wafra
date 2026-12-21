@@ -16,6 +16,7 @@ function mount(t) {
   const previousDay = format.getMonthStartDay();
   format.setMonthStartDay(1);
   let today = new Date(2026, 7, 12, 12);
+  let refreshDay;
   const handle = createStoreHandle({ state: { hydrated: false, monthStartDay: 1 } });
   let renders = 0;
   function useStoreSelector(selector, equal) {
@@ -26,8 +27,13 @@ function mount(t) {
   }
   const { PeriodProvider, usePeriod } = load(path.join(lib, 'period-context.tsx'), {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
+    '@/hooks/use-today': { useToday() {
+      const [, refresh] = React.useReducer(n => n + 1, 0);
+      refreshDay = refresh;
+      return today;
+    } },
     '@/lib/store': { useStoreSelector, useStore: () => useStoreSelector(store => store) },
-    '@/lib/period': { currentMonthPeriod: () => currentMonthPeriod(today) },
+    '@/lib/period': { currentMonthPeriod: (day = today) => currentMonthPeriod(day) },
   });
   let value, renderer, projections = 0;
   function Consumer() {
@@ -48,7 +54,7 @@ function mount(t) {
     get value() { return value; },
     get projections() { return projections; },
     get renders() { return renders; },
-    setToday(date) { today = date; },
+    setToday(date, notify = true) { today = date; if (notify) React.act(() => refreshDay()); },
     update(patch) {
       React.act(() => {
         const state = { ...handle.get().state, ...patch };
@@ -82,8 +88,25 @@ test('salary-day changes publish a new period even when only its boundaries chan
 
 test('hydration catches month rollover even with an unchanged start day', t => {
   const p = mount(t);
-  p.setToday(new Date(2026, 8, 1, 12));
+  p.setToday(new Date(2026, 8, 1, 12), false);
+  assert.equal(p.value.period.key, '2026-08');
   p.update({ hydrated: true });
+  assert.equal(p.value.period.key, '2026-09');
+});
+
+test('the live period rolls at payday while an explicit date range stays pinned', t => {
+  const p = mount(t);
+  p.update({ hydrated: true, monthStartDay: 25 });
+  const july = p.value.period;
+  p.setToday(new Date(2026, 7, 24, 12));
+  assert.equal(p.value.period, july);
+  p.setToday(new Date(2026, 7, 25, 0));
+  assert.equal(p.value.period.key, '2026-08');
+  const range = { mode: 'range', from: '2026-08-24', to: '2026-08-25' };
+  React.act(() => p.value.setPeriod(range));
+  p.setToday(new Date(2026, 8, 25, 0));
+  assert.equal(p.value.period, range);
+  React.act(() => p.value.resetPeriod());
   assert.equal(p.value.period.key, '2026-09');
 });
 

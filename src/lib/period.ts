@@ -1,4 +1,4 @@
-import { getMonthStartDay, monthEndISO, monthKey, monthLabel, monthStartISO, shortDate, toISODate } from '@/lib/format';
+import { getMonthStartDay, monthEndISO, monthKey, monthLabel, monthStartISO, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { Transaction } from '@/lib/types';
 
@@ -56,8 +56,11 @@ export function periodLabel(p: PeriodLike): string {
       return monthLabel(period.key, true);
     case 'year':
       return String(period.year);
-    case 'range':
-      return `${shortDate(period.from)} – ${shortDate(period.to)}`;
+    case 'range': {
+      const now = new Date();
+      const from = shortDateWithYear(period.from, now);
+      return period.from === period.to ? from : `${from} – ${shortDateWithYear(period.to, now)}`;
+    }
     case 'all':
       return t('allTimeTitle');
   }
@@ -379,9 +382,11 @@ export function periodEndISO(p: PeriodLike, today: Date): string {
       if (period.key >= monthKey(today)) return todayISO;
       return monthEndISO(period.key);
     }
-    case 'year':
-      if (period.year >= today.getFullYear()) return todayISO;
-      return `${period.year}-12-31`;
+    case 'year': {
+      // Salary years can include January of the following calendar year.
+      const end = yearBounds(period.year).to;
+      return end < todayISO ? end : todayISO;
+    }
     case 'range':
       return period.to < todayISO ? period.to : todayISO;
     case 'all':

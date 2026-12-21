@@ -136,7 +136,7 @@ const smsReaderNativeSource = fs.readFileSync(path.join(
   );
   ok(
     'tab touch-down reserves foreground JS time before navigation renders',
-    /onPressIn=\{\(\) => prioritizeForegroundNavigation\(\)\}/.test(tabBarSource),
+    /onPressIn=\{\(\) => \{[^}]*\bprioritizeForegroundNavigation\(\);/.test(tabBarSource),
   );
   ok(
     'parser yields and page commits both respect the navigation-priority lease',

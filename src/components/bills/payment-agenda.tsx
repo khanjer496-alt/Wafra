@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { formatAED, shortDate } from '@/lib/format';
+import { formatAED, shiftISO, shortDate } from '@/lib/format';
 import { formatMinorUnits } from '@/lib/ledger-money';
 import { moneyCodeRun } from '@/lib/money-code-run';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
@@ -28,8 +28,6 @@ import type { Account } from '@/lib/types';
 const PAYMENT_AGENDA_PAGE_SIZE = 24;
 const EMPTY_ACCOUNTS: readonly Account[] = [];
 
-const TIMING_SECTIONS = new Set<string>(['soon', 'later']);
-
 const groupIcons: Record<PaymentGroup, IconName> = {
   subscriptions: 'repeat', utilities: 'bolt', cards: 'wallet', loans: 'bank', other: 'receipt',
 };
@@ -38,7 +36,8 @@ const groupIcons: Record<PaymentGroup, IconName> = {
 // Memoised: Bills re-renders for sheets, forms and segment taps; the agenda
 // only needs to when its own inputs change (so onOpen and renderMeta must be
 // stable).
-export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts = EMPTY_ACCOUNTS, includePaid, group: selectedGroup, onOpen, renderMeta, showNote = true, timingHeadings = true }: {
+export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts = EMPTY_ACCOUNTS, includePaid, group: selectedGroup,
+  onOpen, renderMeta, spokenMeta, showNote = true, upcomingFrom, onAdd }: {
   items: readonly PaymentAgendaItem[];
   accounts?: readonly Account[];
   includePaid: boolean;
@@ -46,14 +45,12 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
   onOpen: (item: PaymentAgendaItem) => void;
   /** An extra line under a row, e.g. "was AED 10.99 · Price went up". */
   renderMeta?: (item: PaymentAgendaItem) => React.ReactNode;
+  spokenMeta?: (item: PaymentAgendaItem) => string | undefined;
   /** The "only updates Wafra" footnote; one per screen is enough. */
   showNote?: boolean;
-  /**
-   * "Next 7 days" / "Later" headings. Next 30 days leaves them out: the band's
-   * dated strip and each row's date already say when, and the list reads as
-   * one run. Past due, Expected earlier and Recently paid always keep theirs.
-   */
-  timingHeadings?: boolean;
+  /** Today and the following six dates make up Home's rolling week. */
+  upcomingFrom?: string;
+  onAdd?: () => void;
 }) {
   const theme = useTheme(); const lang = useLanguage(); const large = useLargeTextLayout();
   const moneySpec = useLedgerMoney();
@@ -64,6 +61,11 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
   const moneyLabel = (fils: number) => moneySpec
     ? moneyCodeRun(formatMinorUnits(Math.round(fils), moneySpec), moneySpec.currency, lang) : formatAED(fils);
   const w = copy[lang === 'ar' ? 'ar' : 'en'];
+  const headings = {
+    ...w,
+    overdue: upcomingFrom && lang !== 'ar' ? 'Overdue' : w.overdue,
+    week: lang === 'ar' ? 'هذا الأسبوع' : 'This week',
+  };
   const [renderLimit, setRenderLimit] = useState(PAYMENT_AGENDA_PAGE_SIZE);
   useEffect(() => {
     setRenderLimit(PAYMENT_AGENDA_PAGE_SIZE);
@@ -91,13 +93,28 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
   // over a long tail of later estimated renewals.
   const limitedSections = useMemo(() => {
     let remaining = renderLimit;
-    return sections.map((section) => {
-      if (remaining <= 0) return { ...section, items: [] };
-      const items = section.items.slice(0, remaining);
-      remaining -= items.length;
-      return { ...section, items };
-    }).filter((section) => section.items.length > 0);
-  }, [sections, renderLimit]);
+    const page = sections.map((section) => {
+      const rows = section.items.slice(0, remaining);
+      remaining -= rows.length;
+      return { key: section.key, items: rows };
+    }).filter(section => section.items.length > 0);
+    if (!upcomingFrom) return page;
+    // Split only the visible, already date-sorted page. A bill on day +7
+    // moves into Later alongside +8 and beyond, without repeating its heading.
+    type Key = typeof sections[number]['key'] | 'today' | 'week';
+    const groups = new Map<Key, PaymentAgendaItem[]>();
+    for (const section of page) {
+      for (const item of section.items) {
+        const key = section.key === 'soon'
+          ? item.daysLeft === 0 ? 'today' : item.daysLeft <= 6 ? 'week' : 'later'
+          : section.key;
+        const rows = groups.get(key);
+        if (rows) rows.push(item);
+        else groups.set(key, [item]);
+      }
+    }
+    return Array.from(groups, ([key, rows]) => ({ key, items: rows }));
+  }, [sections, renderLimit, upcomingFrom]);
   const emptyFor = (key: PaymentGroup): string => key === 'subscriptions'
     ? w.emptySubscriptions
     : key === 'utilities'
@@ -117,31 +134,42 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
       <View style={[styles.emptyIcon, { backgroundColor: theme.backgroundSelected }]}>
         <Icon name={selectedGroup ? groupIcons[selectedGroup] : 'receipt'} size={20} color={theme.textSecondary} />
       </View>
-      <ThemedText type="meta" themeColor="textSecondary" style={styles.empty}>
+      <ThemedText type="smallBold" style={styles.empty}>
         {selectedGroup ? emptyFor(selectedGroup) : w.empty}
       </ThemedText>
-      {!selectedGroup && <ThemedText type="meta" themeColor="textTertiary" style={styles.empty}>
+      {onAdd ? <Pressable accessibilityRole="button" testID="bills-empty-add" onPress={onAdd}
+        style={({ pressed }) => [styles.emptyAction, { backgroundColor: theme.primarySoft, opacity: pressed ? 0.7 : 1 }]}>
+        <Icon name="plus" size={16} color={theme.primary} />
+        <ThemedText type="smallBold" style={{ color: theme.primary, flexShrink: 1 }}>
+          {lang === 'ar' ? 'إضافة تذكير' : 'Add reminder'}
+        </ThemedText>
+      </Pressable> : !selectedGroup && <ThemedText type="meta" themeColor="textTertiary" style={styles.empty}>
         {w.emptyBody}
       </ThemedText>}
     </View>}
     {limitedSections.map((section) => <View key={section.key} style={styles.section} testID={`bills-${section.key}`}>
-      {(timingHeadings || !TIMING_SECTIONS.has(section.key)) && <View style={styles.sectionHeading}>
-        <ThemedText type="smallBold" themeColor={section.key === 'overdue' ? 'expense' : 'textSecondary'}>
-          {w[section.key]}
+      <View style={styles.sectionHeading}>
+        <ThemedText type="smallBold" accessibilityRole="header" themeColor={section.key === 'overdue' ? 'expense' : 'textSecondary'}>
+          {headings[section.key]}
         </ThemedText>
-        <ThemedText type="micro" tabular themeColor="textTertiary">{section.items.length}</ThemedText>
-      </View>}
+        <ThemedText type="micro" tabular themeColor="textSecondary">
+          {upcomingFrom && section.key === 'week'
+            ? `${shortDate(shiftISO(upcomingFrom, 1))} – ${shortDate(shiftISO(upcomingFrom, 6))}`
+            : section.items.length}
+        </ThemedText>
+      </View>
       {section.items.map((item) => {
         const date = item.paid ? `${item.kind === 'card' ? w.paidStatement : w.recorded} ${shortDate(item.dateISO)}`
           : item.daysLeft === 0 ? w.today : item.daysLeft === 1 ? w.tomorrow : shortDate(item.dateISO);
-        const isOverdue = !item.paid && item.daysLeft < 0;
+        const isOverdue = !item.paid && !item.estimated && item.daysLeft < 0;
         const isToday = !item.paid && item.daysLeft === 0;
         const dateChipBg = isOverdue ? theme.expenseSoftBg : isToday ? theme.goldSoft : 'transparent';
         const dateChipBorder = isOverdue ? theme.expenseSoftBorder : isToday ? theme.goldSoft : 'transparent';
         const dateChipColor = isOverdue ? theme.expense : isToday ? theme.warning : theme.textSecondary;
         const cardAccount = item.kind === 'card' && item.accountId ? accountById.get(item.accountId) : undefined;
         return <Pressable key={item.id} accessibilityRole="button"
-          accessibilityLabel={`${item.displayLabel ?? item.title}. ${date}. ${w[section.key]}. ${item.estimated ? w.estimate : ''} ${moneyLabel(item.amountFils)}`}
+          accessibilityLabel={[`${item.displayLabel ?? item.title}. ${date}`, section.key === 'today' ? null : headings[section.key],
+            `${item.estimated ? w.estimate + ' ' : ''}${moneyLabel(item.amountFils)}`, spokenMeta?.(item)].filter(Boolean).join('. ')}
           onPress={() => onOpen(item)} style={({ pressed }) => [styles.row,
             { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
           {cardAccount
@@ -186,7 +214,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
 });
 const styles = StyleSheet.create({
   root: { gap: 12 }, section: { gap: 0 },
-  sectionHeading: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sectionHeading: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   content: { flex: 1, minWidth: 0, gap: 2 }, top: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   grow: { flex: 1, minWidth: 0, gap: 3 }, metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 2 },
@@ -194,6 +222,7 @@ const styles = StyleSheet.create({
   stack: { flexDirection: 'column', alignItems: 'flex-start' },
   emptyState: { minHeight: 112, alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 16 },
   emptyIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  emptyAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 18 },
   empty: { textAlign: 'center', maxWidth: 280 },
   showMore: { minHeight: 48, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },

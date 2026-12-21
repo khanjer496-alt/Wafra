@@ -41,6 +41,7 @@ type Props = {
   /** Today, the last seven days and budget pace. */
   today?: HomeToday;
   onToday?: () => void;
+  onWeekDay?: (iso: string) => void;
   /** Android keeps Add as a floating button; the band then shows no "+". */
   hideHeaderAdd?: boolean;
   /** Android's band "Ask" chip, opening Ask Wafra. */
@@ -76,6 +77,9 @@ type BandProps = Props & {
   pattern?: React.ReactNode;
   /** Ordered editable content; the toolbar remains reachable. */
   sections?: React.ReactNode;
+  /** Keep the date filter reachable when both money cards are hidden. */
+  showPeriodFilter?: boolean;
+  amountPrivacy?: React.ReactNode;
 };
 
 /** Coins in Left in budgets' stack, their width, and the gap before the figure. */
@@ -179,6 +183,7 @@ function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToda
   const fullWeekdays = p.language === 'ar' && !p.largeText && width / Math.max(fontScale, 1) >= 430;
   const weekSpoken = `${w.weekTotal} ${money(today.weekFils)}. ` +
     today.week.map(day => `${w.weekdayFull(day.weekday)} ${money(day.fils)}`).join(', ');
+  const unmatched = today.weekFils - today.week.reduce((sum, day) => sum + day.fils, 0);
   return <View style={styles.todayBlock} testID={part === 'week' ? 'home-week-block' : 'home-today'}>
     {part !== 'week' ? <View style={[styles.tiles, p.largeText && styles.stack]}>
       <StatTile palette={p.band} tone="band" label={w.today} meta={countLabel} onPress={p.onToday} testID="home-today-total"
@@ -220,9 +225,12 @@ function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToda
       <ThemedText type="smallBold" style={{ color: p.band.onBand }}>{w.thisWeek}</ThemedText>
       <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>{shown(today.weekFils)}</ThemedText>
     </View>
-    <WeekTiles testID="home-week" palette={p.band} moneySpec={p.moneySpec} height={70} accessibilityLabel={weekSpoken}
+    <WeekTiles testID="home-week" palette={p.band} moneySpec={p.moneySpec} height={70} accessibilityLabel={weekSpoken} onSelect={p.onWeekDay}
       days={today.week.map(day => ({ key: day.dateISO, label: fullWeekdays ? w.weekdayFull(day.weekday) : w.weekday(day.weekday),
-        spokenLabel: w.weekdayFull(day.weekday), fils: day.fils, today: day.today }))} /></> : null}
+        spokenLabel: w.weekdayFull(day.weekday), fils: day.fils, today: day.today }))} />
+    {unmatched > 0 && <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>
+      {w.invalidDateTotal(money(unmatched))}
+    </ThemedText>}</> : null}
   </View>;
 }
 
@@ -376,6 +384,7 @@ export function ReferenceHomeBand(p: BandProps) {
       <View style={[styles.patternSlot, styles.headerPatternSlot]}>{pattern}</View>
       <View style={styles.actions}>
         {p.brandMark}
+        {p.amountPrivacy}
         {p.onAsk ? <Pressable testID="home-ask-chip" accessibilityRole="button" accessibilityLabel={w.ask} accessibilityHint={w.askHint}
           onPress={p.onAsk}
           style={({ pressed }) => [styles.askChip, { backgroundColor: band.tile, opacity: pressed ? 0.75 : 1 }]}>
@@ -392,6 +401,13 @@ export function ReferenceHomeBand(p: BandProps) {
         </Pressable>
       </View>
     </View>
+    {p.showPeriodFilter && <Pressable testID="home-period-filter" accessibilityRole="button"
+      accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`} onPress={p.onPeriod}
+      style={({ pressed }) => [styles.filter, { backgroundColor: band.tile, opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name="calendar" size={16} color={band.onBand} />
+      <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
+      <Icon name="chevron-down" size={16} color={band.onBand} />
+    </Pressable>}
     {p.sections !== undefined ? p.sections : <>
       <ReferenceHomeGreeting {...p} pattern={undefined} />
       <ReferenceHomeSummary {...p} onBand />
@@ -458,7 +474,7 @@ function MonthLine(p: Props & { band: BandPalette }) {
       <View style={styles.lineHeader}>
         <Pressable testID="home-period" accessibilityRole="button" accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`}
           onPress={p.onPeriod} hitSlop={6} style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.7 : 1 }]}>
-          <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{p.periodLabel}</ThemedText>
+          <ThemedText type="meta" style={{ color: band.onBandSecondary, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
           <Icon name="chevron-down" size={14} color={band.onBandSecondary} />
         </Pressable>
         {/* The figures' currency, once for the line; each figure speaks its own. */}
@@ -520,7 +536,7 @@ function SummaryCard(p: Props) {
           hold={p.motionHold} style={styles.flowCoinsLine} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel={p.periodLabel} onPress={p.onPeriod}
           style={[styles.period, { backgroundColor: p.onBand && p.band ? p.band.tile : p.band?.card ?? p.theme.backgroundSelected }]}>
-          <ThemedText type="meta" style={{ color: fg }}>{p.periodLabel}</ThemedText>
+          <ThemedText type="meta" style={{ color: fg, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
           <Icon name="chevron-down" size={14} color={secondary} />
         </Pressable>
       </View>
@@ -554,7 +570,7 @@ function SummaryCard(p: Props) {
 }
 const styles = StyleSheet.create({
   root: { gap: 8 },
-  band: { gap: 18 },
+  band: { gap: 14 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   patternSlot: { flexShrink: 1, minWidth: 0, paddingTop: 4 },
   headerPatternSlot: { alignSelf: 'center', paddingTop: 0 },
@@ -562,7 +578,7 @@ const styles = StyleSheet.create({
   askChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   greeting: { gap: 2 },
-  greetingText: { fontFamily: Fonts.sansSemi, fontSize: 32, lineHeight: 36, letterSpacing: -1.1 },
+  greetingText: { fontFamily: Fonts.sansSemi, fontSize: 26, lineHeight: 32, letterSpacing: -0.7 },
   todayBlock: { gap: 14 },
   tiles: { flexDirection: 'row', gap: 10 },
   tileStacked: { flexBasis: 'auto', flexGrow: 0, alignSelf: 'stretch' },
@@ -588,7 +604,7 @@ const styles = StyleSheet.create({
   summary: { gap: 6 },
   summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   sectionTitle: { fontSize: 17, lineHeight: 24 },
-  period: { minHeight: 44, paddingHorizontal: 12, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  period: { flexShrink: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6 },
   spending: { minHeight: 76, justifyContent: 'center', alignItems: 'flex-start', gap: 6, paddingBottom: 8 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, gap: 16, paddingVertical: 8 },
@@ -598,7 +614,8 @@ const styles = StyleSheet.create({
   line: { borderRadius: 18, paddingTop: 2, paddingBottom: 10, paddingHorizontal: 12, gap: 2 },
   lineStacked: { gap: 6 },
   lineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  linePeriod: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  linePeriod: { flexShrink: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  filter: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 12, gap: 8, borderRadius: 16 },
   lineCells: { flexDirection: 'row', gap: 10 },
   lineCell: { flex: 1, flexBasis: 0, minWidth: 0, minHeight: 48, justifyContent: 'center' },
   lineCellStacked: { flexBasis: 'auto', alignItems: 'flex-start' },

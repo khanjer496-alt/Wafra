@@ -121,21 +121,24 @@ export function PulseDot({ color, size = 7 }: { color: string; size?: number }) 
 
 export function EmptyMonth({
   monthName,
+  dateFilter,
   onReadInbox,
   onAddManually,
   primaryLabel,
 }: {
   monthName: string;
+  dateFilter?: { message: string; label: string; onPress: () => void };
   onReadInbox?: () => void;
   onAddManually: () => void;
   primaryLabel?: string;
 }) {
   const theme = useTheme();
   return (
-    <View style={[styles.empty, { borderColor: theme.cardBorderStrong }]}>
-      <ThemedText type="small">{tf('noEntriesInMonth', { month: monthName })}</ThemedText>
+    <View testID={dateFilter ? 'home-empty-dates' : undefined} style={[styles.empty, { borderColor: theme.cardBorderStrong }]}>
+      <ThemedText type="small">{dateFilter?.message ?? tf('noEntriesInMonth', { month: monthName })}</ThemedText>
+      {dateFilter && <Button label={dateFilter.label} onPress={dateFilter.onPress} />}
       <View style={styles.actions}>
-        {onReadInbox && <Button inline label={primaryLabel ?? t('readInbox')} onPress={onReadInbox} />}
+        {onReadInbox && <Button inline variant={dateFilter ? 'outline' : 'filled'} label={primaryLabel ?? t('readInbox')} onPress={onReadInbox} />}
         <Button inline variant="outline" label={t('addManually')} onPress={onAddManually} />
       </View>
     </View>
@@ -158,6 +161,7 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: Spacing.two + 2,
     paddingTop: Spacing.two,
   },

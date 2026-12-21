@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wafra",
     "slug": "wafra",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "wafra",
@@ -23,7 +23,7 @@
       "icon": "./assets/wafra.icon",
       "bundleIdentifier": "app.wafra.ios",
       "appleTeamId": "UV7YN4GQ66",
-      "buildNumber": "203",
+      "buildNumber": "204",
       "supportsTablet": false,
       "infoPlist": {
         "LSApplicationQueriesSchemes": [

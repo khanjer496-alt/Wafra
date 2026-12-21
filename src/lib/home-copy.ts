@@ -10,6 +10,22 @@ const arCount = (count: number, one: string, two: string, few: (n: number) => st
 
 const en = {
   spentIn: (month: string) => `Spent in ${month}`,
+  spentForPeriod: (period: string) => `Spent · ${period}`,
+  previousDay: 'Previous day',
+  nextDay: 'Next day',
+  previousWeek: 'Previous 7 days',
+  nextWeek: 'Next 7 days',
+  applySpendFilter: 'Shows spending and transactions for these dates.',
+  resetSpendFilter: 'Returns to this month.',
+  month: 'Month', year: 'Year', custom: 'Custom',
+  showAmounts: 'Show amounts on Home', hideAmounts: 'Hide amounts on Home',
+  masked: 'Amounts hidden on Home',
+  nextBills: 'Bills · Next 7 days', checkingBills: 'Checking renewals…',
+  scheduledBills: 'Cards & reminders · Next 7 days',
+  nothingDue: 'None due', noEntries: 'No transactions for these dates.',
+  changeDates: 'Change dates',
+  weeklyChange: (amount: string, delta: number) => delta === 0 ? 'Same as the previous 7 days'
+    : `${amount} ${delta > 0 ? 'more' : 'less'} than the previous 7 days`,
   /** Between a name and its amount when spoken. */
   comma: ',',
   inLabel: 'In',
@@ -67,6 +83,22 @@ type HomeCopy = typeof en;
 
 const ar: HomeCopy = {
   spentIn: (month) => `الإنفاق في ${month}`,
+  spentForPeriod: (period) => `الإنفاق · ${period}`,
+  previousDay: 'اليوم السابق',
+  nextDay: 'اليوم التالي',
+  previousWeek: 'الأيام السبعة السابقة',
+  nextWeek: 'الأيام السبعة التالية',
+  applySpendFilter: 'يعرض الإنفاق والمعاملات لهذه الفترة.',
+  resetSpendFilter: 'يعود إلى الشهر الحالي.',
+  month: 'الشهر', year: 'السنة', custom: 'تخصيص',
+  showAmounts: 'إظهار المبالغ في الرئيسية', hideAmounts: 'إخفاء المبالغ في الرئيسية',
+  masked: 'المبالغ مخفية في الرئيسية',
+  nextBills: 'المستحق خلال 7 أيام', checkingBills: 'جارٍ التحقق من التجديدات…',
+  scheduledBills: 'البطاقات والتذكيرات خلال 7 أيام',
+  nothingDue: 'لا مستحقات', noEntries: 'لا معاملات في هذه الفترة.',
+  changeDates: 'تغيير الفترة',
+  weeklyChange: (amount, delta) => delta === 0 ? 'مثل الأيام السبعة السابقة'
+    : `${delta > 0 ? 'أكثر' : 'أقل'} بـ${amount} مقارنة بالأيام السبعة السابقة`,
   comma: '،',
   inLabel: 'الدخل',
   netLabel: 'الصافي',

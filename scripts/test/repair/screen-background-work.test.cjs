@@ -14,7 +14,7 @@ function screenProbe(file, platform = 'ios', options = {}) {
   let state = h.state;
   let focused = true;
   let cursor = 0;
-  let stateWrites = 0;
+  const writes = [];
   const slots = [];
   const refs = [];
   const effects = [];
@@ -40,7 +40,10 @@ function screenProbe(file, platform = 'ios', options = {}) {
     useRef: initial => memo(() => { const ref = { current: initial }; refs.push(ref); return ref; }, []),
     useState: initial => {
       const cell = memo(() => ({ value: typeof initial === 'function' ? initial() : initial }), []);
-      return [cell.value, next => { stateWrites++; cell.value = typeof next === 'function' ? next(cell.value) : next; }];
+      return [cell.value, next => {
+        cell.value = typeof next === 'function' ? next(cell.value) : next;
+        writes.push(cell.value);
+      }];
     },
     useEffect: effect, startTransition: work => work(),
   });
@@ -66,7 +69,8 @@ function screenProbe(file, platform = 'ios', options = {}) {
   let Component;
   return {
     deps: h.deps,
-    get stateWrites() { return stateWrites; },
+    get stateWrites() { return writes.length; },
+    changesSince: index => writes.slice(index),
     get state() { return state; },
     set state(next) { state = next; },
     set focused(next) { focused = next; },
@@ -114,20 +118,25 @@ for (const platform of ['ios', 'android']) {
     const p = screenProbe('src/app/(tabs)/bills.tsx', platform);
     const jobs = [];
     p.deps['@/lib/subscriptions'].detectSubscriptionsCooperatively = controlledProjection(jobs);
-    p.render(); p.timers(4_000); p.interactions(); p.frames();
+    p.render(); p.interactions(); p.frames();
     assert.equal(jobs.length, 1);
     const writes = p.stateWrites;
     assert.equal(jobs[0].reject(), true, 'the query rejection must be consumed by the screen');
-    assert.equal(p.stateWrites, writes, 'failure must not publish fabricated recurrence data');
+    assert.deepEqual(p.changesSince(writes), [true], 'only mark failure without publishing fabricated recurrence data');
     const nodes = walk(p.render()).flatMap(node => [node, ...(node.props?.bandContent ? walk(node.props.bandContent) : [])]);
-    assert.ok(nodes.some(node => node.props?.testID === 'bills-summary-pending'));
+    assert.equal(nodes.some(node => node.props?.testID === 'bills-summary-pending'), false);
+    assert.equal(nodes.some(node => node.props?.testID === 'bills-list-pending'), false);
     assert.equal(nodes.some(node => node.props?.testID === 'bills-summary'), false);
-    p.focused = false; p.render(); p.focused = true; p.render(); p.timers(4_000); p.interactions(); p.frames();
-    assert.equal(jobs.length, 2, 'a later focus can retry the failed projection');
+    nodes.find(node => node.props?.testID === 'bills-retry').props.onPress();
+    p.render(); p.interactions(); p.frames();
+    assert.equal(jobs.length, 2, 'the same screen can retry a failed check');
+    assert.equal(jobs[1].reject(), true);
+    p.focused = false; p.render(); p.focused = true; p.render(); p.interactions(); p.frames();
+    assert.equal(jobs.length, 3, 'a later focus can retry the failed projection');
     p.dispose();
     const afterUnmount = p.stateWrites;
-    assert.equal(jobs[1].reject(), true);
-    jobs[1].resolve([]);
+    assert.equal(jobs[2].reject(), true);
+    jobs[2].resolve([]);
     assert.equal(p.stateWrites, afterUnmount, 'late completion or failure cannot update an unmounted screen');
   });
 
@@ -145,7 +154,10 @@ for (const platform of ['ios', 'android']) {
     p.render(); p.interactions(); p.frames();
     assert.equal(jobs.length, 1);
     assert.equal(jobs[0].reject(), true);
-    p.render();
+    const nodes = walk(p.render()).flatMap(node => [node, ...(node.props?.bandContent ? walk(node.props.bandContent) : [])]);
+    assert.ok(nodes.some(node => node.props?.testID === 'bills-summary'));
+    assert.ok(nodes.some(node => node.props?.testID === 'bills-retry'));
+    assert.equal(nodes.some(node => node.props?.testID === 'bills-refreshing'), false);
     assert.equal(visible, expected);
     p.dispose();
   });
@@ -175,7 +187,8 @@ test('Home consumes projection failure, retries on refocus, and ignores late com
   assert.equal(jobs.length, 1);
   const writes = p.stateWrites;
   assert.equal(jobs[0].reject(), true);
-  assert.equal(p.stateWrites, writes, 'failure does not replace unknown recurrence with []');
+  assert.deepEqual(p.changesSince(writes), [true],
+    'failure only marks renewals unavailable and never replaces unknown recurrence with []');
   p.focused = false; p.render(); p.focused = true; p.render(); p.interactions();
   assert.equal(jobs.length, 2);
   p.dispose();
@@ -199,18 +212,39 @@ for (const platform of ['ios', 'android']) {
     p.render();
     assert.equal(synchronous, 0, 'first paint must not synchronously walk recurrence history');
     assert.equal(cooperative, 0, 'first paint must precede optional historical analysis');
-    if (platform === 'android') {
-      p.interactions(); p.frames();
-      await Promise.resolve();
-      assert.equal(cooperative, 0, 'Android keeps its initial navigation grace after painting');
-      p.timers(4_000);
-    }
     p.interactions(); p.frames();
     await Promise.resolve();
-    assert.equal(cooperative, 1, 'focused native screen must schedule the cooperative detector');
+    assert.equal(cooperative, 1, 'start as soon as the post-paint scheduler yields, without an extra timer');
     p.render();
     assert.equal(visible, expected, 'finished analysis must become the visible recurrence source');
     assert.equal(synchronous, 0);
+    p.dispose();
+  });
+
+  test(`${platform} Bills joins ongoing work and picks up results completed while away`, () => {
+    const p = screenProbe('src/app/(tabs)/bills.tsx', platform);
+    const subscriptions = p.deps['@/lib/subscriptions'];
+    const expected = subscriptions.detectSubscriptions();
+    const jobs = [];
+    let cached = null;
+    let visible;
+    subscriptions.peekSubscriptionDetection = () => cached;
+    subscriptions.subscriptionDetectionRunning = () => cached === null;
+    subscriptions.detectSubscriptionsCooperatively = controlledProjection(jobs);
+    subscriptions.trueSubscriptions = rows => { visible = rows; return rows; };
+
+    p.render();
+    assert.equal(jobs.length, 1, 'joining a running scan should not wait for a new navigation lease');
+    p.focused = false; p.render();
+    cached = expected;
+    jobs[0].resolve(expected);
+    p.render();
+    assert.equal(visible.length, 0, 'a blurred tab should not publish the completed scan');
+
+    p.focused = true; p.render(); p.render();
+    assert.equal(visible, expected, 'refocus should pick up a shared result before the next idle window');
+    p.interactions(); p.frames();
+    assert.equal(jobs.length, 1, 'returning to a completed scan must not schedule another one');
     p.dispose();
   });
 
@@ -222,13 +256,13 @@ for (const platform of ['ios', 'android']) {
     subscriptions.detectSubscriptionsCooperatively = (...args) => new Promise(resolve => jobs.push({ resolve, cancelled: args[5] }));
     let visible;
     subscriptions.trueSubscriptions = rows => { visible = rows; return rows; };
-    p.render(); p.timers(4_000); p.interactions(); p.frames();
+    p.render(); p.interactions(); p.frames();
     assert.equal(jobs.length, 1);
     p.focused = false; p.render();
     assert.equal(jobs[0].cancelled(), true, 'blur must reach the cooperative detector cancellation callback');
     jobs[0].resolve(expected); await Promise.resolve(); p.render();
     assert.equal(visible.length, 0, 'a completed cancelled job must not publish after blur');
-    p.focused = true; p.render(); p.timers(4_000); p.interactions(); p.frames();
+    p.focused = true; p.render(); p.interactions(); p.frames();
     assert.equal(jobs.length, 2, 'refocus must restart unfinished analysis');
     jobs[1].resolve(expected); await Promise.resolve(); p.render();
     assert.equal(visible, expected);
@@ -247,7 +281,7 @@ test('iOS Bills reuses cached results and keeps existing rows while a changed le
   subscriptions.detectSubscriptionsCooperatively = (...args) => new Promise(resolve => jobs.push({ resolve, cancelled: args[5] }));
   let visible;
   subscriptions.trueSubscriptions = rows => { visible = rows; return rows; };
-  p.render(); p.render(); p.timers(4_000); p.interactions(); p.frames();
+  p.render(); p.render(); p.interactions(); p.frames();
   assert.equal(visible, expected, 'shared cache must appear on the first frame');
   assert.equal(jobs.length, 0, 'a shared cache hit must not repeat historical analysis');
   p.state = { ...p.state, transactions: [...p.state.transactions] };
@@ -428,7 +462,7 @@ test('iOS Bills prewarm defers to the focused job and Android never prewarms', a
   let androidJobs = 0;
   android.deps['@/lib/subscriptions'].detectSubscriptionsCooperatively = () => { androidJobs += 1; return new Promise(() => {}); };
   android.focused = false;
-  android.render(); android.timers(1_500); android.timers(4_000); android.interactions(); android.frames();
+  android.render(); android.timers(1_500); android.interactions(); android.frames();
   assert.equal(androidJobs, 0, 'Android hidden tabs are frozen and keep the focused path');
   android.dispose();
 });

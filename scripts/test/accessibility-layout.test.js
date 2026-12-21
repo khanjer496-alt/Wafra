@@ -226,9 +226,9 @@ const themedText = source('src/components/themed-text.tsx');
 ok('ThemedText does not impose a global Dynamic Type ceiling',
   !/const MAX_SCALE/.test(themedText) &&
     !/maxFontSizeMultiplier=\{rest\.maxFontSizeMultiplier/.test(themedText));
-ok('the compatibility tab bar does not clip or cap localized tab labels',
-  !/maxFontSizeMultiplier=\{1\.3\}/.test(tabBar) &&
-    !/numberOfLines=\{1\}[\s\S]{0,120}styles\.tabLabel/.test(tabBar));
+ok('the compatibility tab bar fits localized labels to the available cell and never truncates',
+  /labelScale = Math\.max\(1, \(cellWidth/.test(tabBar) &&
+    /maxFontSizeMultiplier=\{labelScale\}/.test(tabBar) && !/numberOfLines/.test(tabBar));
 for (const token of ['text', 'textSecondary', 'textTertiary']) {
   const values = tokenValues(token);
   ok(`${token} meets 4.5:1 normal-text contrast on the page`,
@@ -405,13 +405,11 @@ ok('Money keeps every figure whole: fitted from the width, never split, full amo
     /adjustsFontSizeToFit=\{Platform\.OS !== 'web'\} minimumFontScale=\{MIN_FIGURE_SCALE\}/.test(money) &&
     /Platform\.OS === 'web' && !large && WEB_NO_WRAP/.test(money) &&
     /accessibilityLabel=\{label\}/.test(money));
-// Design language E: the selected tab shows its name in its own colour; the
-// others are icons. At the accessibility sizes every tab is an icon. Every
-// unlabelled tab can be held to show its name, and every tab is spoken.
-ok('Tab bar goes icon-only at the accessibility sizes and keeps every label for assistive tech',
-  /const iconOnly = useLargeTextLayout\(\)/.test(tabBar) && /accessibilityLabel=\{label\}/.test(tabBar) &&
-    /const showLabel = focused && !iconOnly;/.test(tabBar) && /\{showLabel && <ThemedText/.test(tabBar) &&
-    /onLongPress=\{!showLabel \?/.test(tabBar));
+ok('Every tab has a visible and spoken label, with a larger name available on hold',
+  /accessibilityLabel=\{label\}/.test(tabBar) && !/iconOnly|showLabel/.test(tabBar) &&
+    /<Icon name=\{icon\}[^>]+\/>\s*<ThemedText[\s\S]{1,180}>\{label\}<\/ThemedText>/.test(tabBar) &&
+    /onLongPress=\{\(\) => \{[^}]*setPeek\(label\)/.test(tabBar) && /type="heading"[^>]*>\{peek\}/.test(tabBar) &&
+    /testID="main-tab-slider" pointerEvents="none" aria-hidden/.test(tabBar));
 ok('Sheets scroll their footer with the content at the accessibility sizes',
   /const pinFooter = hasFooter && !largeText;/.test(bottomSheet) &&
     /\{pinFooter \? null : footerNode\}\s*<\/ScrollView>/.test(bottomSheet));
