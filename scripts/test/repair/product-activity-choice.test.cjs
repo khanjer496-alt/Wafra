@@ -59,8 +59,18 @@ function phone(os = 'android') {
     migratePersistedState: store.migratePersistedState, parseBackupForRestore: store.parseBackupForRestore,
     markLaunchPhase() {}, setHydrationFailed() {}, setStorageFailure() {}, setStorageRecoveryState() {},
   });
-  return { ...api, data, stateStorage, dispatch, observed, state: () => authoritativeState.current };
+  return { ...api, data, persistence, stateStorage, dispatch, observed, state: () => authoritativeState.current };
 }
+
+test('an empty ledger finishes hydration without inheriting a stale activity grant', async () => {
+  const p = phone();
+  p.persistence.load = async () => null;
+  p.stateStorage.getItem = async () => '1';
+  assert.equal(await p.hydrate(), true);
+  assert.equal(p.state().hydrated, true);
+  assert.equal(p.state().onboarded, false);
+  assert.equal(p.state().shareProductActivity, false);
+});
 
 for (const os of ['android', 'ios']) {
   test(os + ' requires an explicit, durable, device-local activity grant independent of usage counts', async () => {
