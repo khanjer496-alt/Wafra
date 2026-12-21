@@ -84,7 +84,8 @@ const digest = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'
  */
 async function resolveDependency({ name, url, urls = url ? [url] : [], sha256, cacheDir, fetchBytes, log = () => {} }) {
   const verified = (bytes) => {
-    if (bytes.length > 2_000_000 || digest(bytes) !== sha256) throw Error(`Native test dependency integrity check failed: ${name}`);
+    const limit = name === 'superwall-android-2.7.24.aar' ? 4_422_832 : 2_000_000;
+    if (bytes.length > limit || digest(bytes) !== sha256) throw Error(`Native test dependency integrity check failed: ${name}`);
     return bytes;
   };
   const cached = cacheDir && path.join(cacheDir, name);

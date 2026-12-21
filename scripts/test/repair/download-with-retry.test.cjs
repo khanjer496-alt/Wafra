@@ -1,6 +1,6 @@
 'use strict';
 // Maven Central answers 429 to shared CI runners, and once 404 for a jar it serves. The native Play-billing
-// test downloads four public jars from two mirrors each; the helper retries only transient failures with
+// test downloads pinned public dependencies from two mirrors each; the helper retries only transient failures with
 // backoff, drops a mirror on a final error, and the script verifies the
 // pinned SHA-256 of every byte it uses (downloaded or cached) before anything is written or compiled.
 const test = require('node:test');
@@ -80,7 +80,7 @@ test('one shared retry budget ends the retrying with the clear error before the 
   const now = () => t;
   const sleep = async (ms) => { t += ms; };
   // a sustained 429 with Retry-After 30: each wait is 30 s, so a 100 s budget runs out before the 4th wait
-  // (the real shared budget is 150 s across all four jars, so an earlier jar's retries shorten later ones)
+  // (the real shared budget is 150 s across all dependencies, so an earlier retry shortens later ones)
   const { fetchImpl, calls } = sequence(...Array.from({ length: 10 }, () => status(429, { 'retry-after': '30' })));
   await assert.rejects(fetchBytesWithRetry({ url: 'u', name: 'junit-4.13.2.jar', fetchImpl, sleep, now, deadlineAt: 100_000 }),
     (error) => /junit-4\.13\.2\.jar \(429\) retry budget exhausted/.test(error.message) && EXTERNAL.test(error.message));
@@ -156,15 +156,15 @@ test('resolveDependency without a cache directory just downloads and verifies', 
   assert.equal((await resolveDependency({ name: 'a.jar', url: 'u', sha256: sha(good), cacheDir: undefined, fetchBytes: async () => good })).toString(), 'jar');
 });
 
-test('the script is wired to the helpers, downloads sequentially and keeps all four hashes pinned', () => {
+test('the script is wired to the helpers, downloads sequentially and keeps all hashes pinned', () => {
   const script = fs.readFileSync(path.join(root, 'scripts/test/wafra-play-billing-native.cjs'), 'utf8');
   assert.match(script, /require\('\.\/download-with-retry\.cjs'\)/);
-  assert.doesNotMatch(script, /Promise\.all\(dependencies/, 'downloads are sequential, not four parallel requests');
+  assert.doesNotMatch(script, /Promise\.all\(dependencies/, 'downloads are sequential');
   assert.match(script, /await resolveDependency\(\{ name, urls, sha256, cacheDir: libs, fetchBytes/);
   assert.match(script, /fetchBytesWithRetry\(\{ urls, name, deadlineAt/);
   assert.match(script, /const dependencies = require\('\.\/wafra-play-billing-deps\.json'\);/);
   const pins = JSON.parse(fs.readFileSync(path.join(root, 'scripts/test/wafra-play-billing-deps.json'), 'utf8'));
-  assert.deepEqual(pins.map((pin) => pin.name), ['billing-8.0.0.aar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'json-20250517.jar']);
+  assert.deepEqual(pins.map((pin) => pin.name), ['billing-8.0.0.aar', 'superwall-android-2.7.24.aar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar', 'json-20250517.jar']);
   for (const pin of pins) {
     assert.match(pin.sha256, /^[0-9a-f]{64}$/, `${pin.name} stays pinned`);
     assert.equal(pin.urls.length, 2, `${pin.name} has two mirrors`);
@@ -255,7 +255,7 @@ test('CI caches the jars under a key made only of their pinned hashes, and saves
   assert.equal(keyFor(pins.map((pin) => ({ ...pin, urls: ['https://elsewhere.example/' + pin.name] }))), key, 'mirror edits keep the cache');
   assert.notEqual(keyFor(pins.map((pin, i) => (i === 1 ? { ...pin, sha256: '0'.repeat(64) } : pin))), key, 'a new pin replaces it');
 
-  // The completeness check, run with its own pin file: only all four files with their pinned bytes may be saved.
+  // The completeness check, run with its own pin file: only complete downloads may be saved.
   const check = (files, pinFor) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wafra-billing-libs-'));
     try {
@@ -274,7 +274,7 @@ test('CI caches the jars under a key made only of their pinned hashes, and saves
   const content = (name) => `bytes of ${name}`;
   const all = pins.map((pin) => [pin.name, content(pin.name)]);
   assert.equal(check(all, content), 'complete=true');
-  assert.equal(check(all.slice(0, 3), content), '', 'three of four is not complete');
+  assert.equal(check(all.slice(0, -1), content), '', 'one missing file is not complete');
   assert.equal(check(all.map(([name, bytes], i) => [name, i === 2 ? bytes.slice(0, 5) : bytes]), content), '',
     'a truncated file (a cancelled job) is never saved');
   assert.equal(check(all.map(([name]) => [name, 'x']), content), '', 'names alone are not enough');

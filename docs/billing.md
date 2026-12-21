@@ -36,11 +36,16 @@ Create these subscriptions in both stores:
 | weekly | `wafra_pro_weekly` | US$4.99 |
 | yearly | `wafra_pro_yearly` | US$49.99 |
 
-The reference prices are documentation only. The shipped paywall must use the
-storefront-formatted prices supplied by Apple/Google through Superwall.
+The reference prices are documentation only. The paywall uses the current
+storefront's formatted prices. If Superwall cannot resolve a Play offer,
+Android 1.0.6 can query Play Billing directly for the matching full-price
+base plan. It checks that offer again before checkout through Superwall.
+An unavailable price cannot authorize a purchase. A price lookup retry must
+never resubmit a purchase.
 
 Google Play prices as set in Play Console (base plans `weekly` and `yearly`,
-both Active, no offers), read back on 12 Nov 2026. These are the console's
+both active in 174 regions with no offers, verified in Play Console on
+21 Dec 2026, including the UAE, Saudi and US prices). These are the console's
 "Price" column; the "Tax" column is shown for reference. App Store prices were
 read back on 6 Dec 2026 and are listed after this table.
 

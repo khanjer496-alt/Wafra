@@ -93,8 +93,8 @@ export function useUsageActivity(): void {
   const active = useAppActive();
 
   // Its own sink beside any other (growth-funnel.ts), so no later consumer replaces it.
-  useEffect(() => addGrowthEventSink((step) => {
-    const delta = funnelUsage(step, Date.now());
+  useEffect(() => addGrowthEventSink((step, payload) => {
+    const delta = funnelUsage(step, Date.now(), payload);
     if (delta) recordUsageCounts(delta);
   }), [recordUsageCounts]);
 

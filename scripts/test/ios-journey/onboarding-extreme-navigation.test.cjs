@@ -146,7 +146,7 @@ async function gate(options = {}) {
     'react-native': { Platform: { OS: options.platform ?? 'ios', Version: options.version ?? '26.6', select: values => values.ios ?? values.default }, I18nManager: { isRTL: language === 'ar' }, View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable',
       Switch: 'Switch', ActivityIndicator: 'ActivityIndicator', PanResponder: { create: () => ({ panHandlers: {} }) },
       useWindowDimensions: () => ({ width: 390, height: 844 }),
-      AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, ScrollView: 'ScrollView', StyleSheet: { create: value => value, hairlineWidth: 1, absoluteFillObject: {} },
+      AppState: options.appState ?? { currentState: 'active', addEventListener: () => ({ remove() {} }) }, ScrollView: 'ScrollView', StyleSheet: { create: value => value, hairlineWidth: 1, absoluteFillObject: {} },
       Linking: { openSettings: () => call('openSettings') },
       // A step that starts leaving closes the keyboard (e-motion useLeavingRelease).
       Keyboard: { dismiss: () => record('keyboardDismiss') },
@@ -191,7 +191,7 @@ async function gate(options = {}) {
     '@/lib/haptics': { committed: () => record('committed'), tapped() {} },
     '@/lib/notifications': { cancelDailySummary: () => call('cancelDailySummary'), syncDailySummary: () => call('syncDailySummary'),
       requestVisibleNotificationPermission: () => call('requestVisibleNotificationPermission', undefined, false) },
-    '@/lib/growth-funnel': { GROWTH_PLACEMENTS: { onboarding: 'test' }, trackGrowthEvent() {} },
+    '@/lib/growth-funnel': { GROWTH_PLACEMENTS: { onboarding: 'test' }, trackGrowthEvent: services.trackGrowthEvent ?? (() => {}) },
     '@/lib/i18n': translate, '@/lib/onboarding': onboarding,
     '@/lib/ios-message-onboarding': {
       async loadIosMessageSetupProgress() { return call('loadSetup', undefined, { returnToOnboarding: input.pendingSetup }); },

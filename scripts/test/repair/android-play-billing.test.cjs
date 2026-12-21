@@ -11,6 +11,26 @@ const products = load(path.join(root, 'src/lib/purchases.ts'), {
 });
 const unknown = { status: 'unknown', activeProductIds: [], pendingProductIds: [], responseCode: null };
 
+test('the Play recovery bridge exposes no prices without a matching checkout API, and rejects invalid quotes', async () => {
+  const row = { productId: 'wafra_pro_weekly:weekly:sw-none', priceString: 'AED 18.99', priceMicros: '18990000', currencyCode: 'AED' };
+  let reply = [row];
+  const bridge = { queryProPrices: async () => reply };
+  const api = load(path.join(root, 'src/lib/android-play-billing.ts'), {
+    'expo-modules-core': { requireOptionalNativeModule: () => bridge }, '@/lib/purchases': products,
+  });
+  assert.equal(api.isAndroidPlayCatalogAvailable(), false);
+  assert.equal(await api.queryAndroidPlayQuotes(), null);
+  bridge.purchaseQuotedPro = async () => 'unknown';
+  assert.equal(api.isAndroidPlayCatalogAvailable(), true);
+  const [quote] = await api.queryAndroidPlayQuotes();
+  assert.equal(quote.offer.priceString, 'AED 18.99');
+  assert.equal(await quote.purchase(), 'failed');
+  for (reply of [null, [row, row], [null], [{ ...row, productId: 'wafra_pro_weekly:weekly:sw-auto' }],
+    [{ ...row, priceString: ' ' }], [{ ...row, priceMicros: '0' }], [{ ...row, currencyCode: 'invalid' }]]) {
+    assert.equal(await api.queryAndroidPlayQuotes(), null);
+  }
+});
+
 function reader(native, throwOnLookup = false) {
   const query = load(path.join(root, 'src/lib/android-play-billing.ts'), {
     'expo-modules-core': { requireOptionalNativeModule(name) {

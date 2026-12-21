@@ -25,7 +25,8 @@
  *
  * Activity, per local day and for the phone as a whole (no market, no path):
  * whether the app was opened that day with a coarse install age, the
- * onboarding funnel steps reached, transactions the person added (by hand,
+ * onboarding milestones, goal categories, coarse step durations, exact return
+ * day milestones and transactions the person added (by hand,
  * from Review, or Apple Pay on a linked card; bank alerts that post on their
  * own are already `autoAdded` above), statement files imported (with a
  * row-count range and the file type), and budgets created or updated. Whole
@@ -37,14 +38,21 @@
  * phone, is never in a backup, and Erase all data removes it with the ledger.
  *
  * Nothing is recorded or sent while "Share anonymous usage counts" is off or
- * Private Mode is on, or in a development or tester build (usageCountsBuild);
+ * Private Mode is on, or on a simulator, development or tester build (usageCountsBuild);
  * nothing is sent if USAGE_COUNTS_URL is empty.
  */
+import { isDevice } from 'expo-device';
+
 import { isCheckingMarker } from '@/lib/best-effort-autopost';
 import type { CaptureLedgerAdapter } from '@/lib/capture-executor';
 import { toISODate } from '@/lib/format';
 import { isFounderUnlockBuild } from '@/lib/founder-pro';
+import type { GrowthEventPayload } from '@/lib/growth-funnel';
 import { APPLE_PAY_SOURCE_KEY, transactionSource } from '@/lib/transaction-source';
+import {
+  ACTIVATION_COUNTERS, MILESTONES, RETURN_COUNTERS, SETUP_COUNTERS, alreadySeen, isMilestone, setupCounters,
+  type SeenMilestones,
+} from '@/lib/usage-setup';
 import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 import type { ReviewEntry } from '@/lib/alert-review-tray';
 
@@ -86,12 +94,14 @@ export const CHECKOUT_COUNTERS = [
   'play_restore_connection', 'play_restore_unavailable', 'play_restore_unknown', 'play_restore_recovered',
 ] as const;
 export type CheckoutCounter = (typeof CHECKOUT_COUNTERS)[number];
-const PROGRESS_KEYS = ['opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS] as const;
+const PROGRESS_KEYS = ['opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS, ...SETUP_COUNTERS, ...RETURN_COUNTERS] as const;
+const TRANSACTION_COUNTERS = ['tx_manual', 'tx_sms', 'tx_bank_notification', 'tx_shortcut', 'tx_apple_pay', 'tx_other'] as const;
 
 /** Whole-number activity counters of one day. `opened` is 0 or 1. */
 export const USAGE_ACTIVITY_COUNTERS = [
   ...PROGRESS_KEYS,
-  'tx_manual', 'tx_sms', 'tx_bank_notification', 'tx_shortcut', 'tx_apple_pay', 'tx_other',
+  ...ACTIVATION_COUNTERS,
+  ...TRANSACTION_COUNTERS,
   'statements_imported', 'statement_rows_1_10', 'statement_rows_11_100', 'statement_rows_101_1000',
   'statement_rows_1000_plus', 'statement_csv', 'statement_pdf', 'statement_xlsx', 'statement_ofx', 'statement_other',
   'budgets_created', 'budgets_updated',
@@ -136,6 +146,9 @@ export interface UsageCountsStore {
   activity: Record<string, UsageActivity>;
   /** `onboarding_started` was counted on this phone: it counts installs, not launches. */
   onboardingStarted?: true;
+  /** Local de-duplication only. Neither this map nor a persistent identifier is uploaded. */
+  seen?: SeenMilestones;
+  observedFirstDay?: true;
   /** Device only, never sent: local row id -> where it came from. */
   rows: Record<string, UsageRowMemo>;
   /** One frozen batch and local open guards. No durable install identifier. */
@@ -208,7 +221,7 @@ declare const __DEV__: boolean | undefined;
  * records nothing, so its counts can never be sent later by a store build.
  */
 export const usageCountsBuild = (): boolean =>
-  !(typeof __DEV__ !== 'undefined' && __DEV__ === true) && !isFounderUnlockBuild();
+  !(typeof __DEV__ !== 'undefined' && __DEV__ === true) && !isFounderUnlockBuild() && isDevice === true;
 
 /** Recording and sending are allowed: a counting build, the switch on (default) and Private Mode off. */
 export const usageCountsAllowed = (state: Pick<AppState, 'hydrated' | 'privateMode' | 'shareUsageCounts'>): boolean =>
@@ -269,7 +282,17 @@ export function applyUsageDelta(
   // A proof's confirmation counts only for a row still marked now: "Looks right" may have come first.
   const settled = [...new Set(delta.settledRows ?? [])].filter((id) => typeof id === 'string' && base.rows[id]?.c);
   for (const id of settled) events.push({ path: base.rows[id].p, market: base.rows[id].m, metric: 'confirmedLater' });
-  const activity = addActivity(base, delta.day, delta.activity);
+  // Existing installations may have added rows long before these milestones
+  // shipped. Only count activation for installations observed on day zero.
+  let counters = delta.activity;
+  if (base.observedFirstDay) {
+    const captured = events.some((event) => event.metric === 'autoAdded');
+    const transaction = count(counters?.statements_imported) || TRANSACTION_COUNTERS.some((key) => count(counters?.[key]));
+    if (captured || transaction) counters = {
+      ...counters, ...(captured ? { first_capture: 1 } : {}), first_transaction: 1,
+    };
+  }
+  const activity = addActivity(base, delta.day, counters);
   if (events.length === 0 && added.length === 0 && !activity) return base;
   if (events.length === 0 && added.length === 0) return { ...base, ...activity };
   const day = { ...(base.days[delta.day] ?? {}) };
@@ -300,13 +323,15 @@ export function applyUsageDelta(
  */
 function addActivity(
   base: UsageCountsStore, day: string, added: UsageActivity | undefined,
-): Pick<UsageCountsStore, 'activity' | 'onboardingStarted'> | null {
+): Pick<UsageCountsStore, 'activity' | 'onboardingStarted' | 'seen' | 'observedFirstDay'> | null {
   if (!added) return null;
   // The coverage flag and the trial observation belong to this one open.
   if (added.opened && (base.openedDays?.[day] || base.activity?.[day]?.opened)) return null;
   const current: UsageActivity = { ...(base.activity?.[day] ?? {}) };
   let changed = false;
   let onboardingStarted = base.onboardingStarted;
+  let seen = base.seen;
+  let observedFirstDay = base.observedFirstDay;
   for (const key of USAGE_ACTIVITY_COUNTERS) {
     const n = count(added[key]);
     if (!n) continue;
@@ -314,6 +339,15 @@ function addActivity(
       if (current.opened === 1 || base.openedDays?.[day] || !isInstallAge(added.installAge)) continue;
       current.opened = 1;
       current.installAge = added.installAge;
+      if (added.installAge === 'd0') observedFirstDay = true;
+    } else if (isMilestone(key)) {
+      // Updated builds may resume a legacy onboarding halfway through.
+      // Don't mix those completions into a newly measured start population.
+      if (key === 'setup_start' ? base.onboardingStarted
+        : key.startsWith('setup_') ? !seen?.setup_start : !observedFirstDay) continue;
+      if (seen && alreadySeen(seen, key)) continue;
+      seen = { ...seen, [key]: true };
+      current[key] = 1;
     } else {
       if (key === 'onboarding_started') {
         if (onboardingStarted) continue;
@@ -327,6 +361,8 @@ function addActivity(
   return {
     activity: pruneDays({ ...(base.activity ?? {}), [day]: current }),
     ...(onboardingStarted ? { onboardingStarted } : {}),
+    ...(seen ? { seen } : {}),
+    ...(observedFirstDay ? { observedFirstDay } : {}),
   };
 }
 
@@ -531,13 +567,17 @@ const activityDelta = (activity: UsageActivity, now: number): UsageDelta =>
  * as a range. The date itself is never sent; an unknown or future first open
  * counts as today.
  */
-export function usageInstallAge(firstOpenedAt: number | undefined, now: number): UsageInstallAge {
+function daysSinceFirstOpen(firstOpenedAt: number | undefined, now: number): number {
   const at = typeof firstOpenedAt === 'number' && Number.isFinite(firstOpenedAt) && firstOpenedAt > 0 &&
     firstOpenedAt <= now ? firstOpenedAt : now;
   const first = new Date(at);
   const today = new Date(now);
-  const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
+  return Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
     Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())) / 86_400_000);
+}
+
+export function usageInstallAge(firstOpenedAt: number | undefined, now: number): UsageInstallAge {
+  const days = daysSinceFirstOpen(firstOpenedAt, now);
   if (days <= 0) return 'd0';
   if (days === 1) return 'd1';
   if (days <= 7) return 'd2_7';
@@ -547,15 +587,21 @@ export function usageInstallAge(firstOpenedAt: number | undefined, now: number):
 }
 
 /** The app was opened today (counted once per local day). */
-export const openedUsage = (firstOpenedAt: number | undefined, now: number, afterTrial?: boolean): UsageDelta =>
-  activityDelta({ opened: 1, installAge: usageInstallAge(firstOpenedAt, now),
+export const openedUsage = (firstOpenedAt: number | undefined, now: number, afterTrial?: boolean): UsageDelta => {
+  const days = daysSinceFirstOpen(firstOpenedAt, now);
+  const milestone = RETURN_COUNTERS.find((key) => key === `return_d${days}`);
+  return activityDelta({ opened: 1, installAge: usageInstallAge(firstOpenedAt, now),
+    ...(milestone ? { [milestone]: 1 } : {}),
     ...(afterTrial === undefined ? {} : { checkout_coverage: 1 }),
     ...(afterTrial ? { open_after_trial: 1 } : {}) }, now);
+};
 
-/** One onboarding funnel step; null for any other name. */
-export const funnelUsage = (step: string, now: number): UsageDelta | null =>
-  (USAGE_FUNNEL_STEPS as readonly string[]).includes(step)
-    ? activityDelta({ [step as UsageFunnelStep]: 1 }, now) : null;
+/** Keep the legacy action total and the once-per-install milestone separate. */
+export function funnelUsage(step: string, now: number, payload: GrowthEventPayload = {}): UsageDelta | null {
+  const activity: UsageActivity = setupCounters(step, payload);
+  if ((USAGE_FUNNEL_STEPS as readonly string[]).includes(step)) activity[step as UsageFunnelStep] = 1;
+  return Object.keys(activity).length ? activityDelta(activity, now) : null;
+}
 
 type SourceFields = Pick<Transaction, 'source' | 'viaPush' | 'captureSource' | 'smsKey' | 'walletBound'>;
 
@@ -655,7 +701,7 @@ function cleanActivity(value: unknown, strict: boolean): UsageActivity | null {
   for (const key of USAGE_ACTIVITY_COUNTERS) {
     if (raw[key] === undefined) continue;
     const n = count(raw[key]);
-    if (n === null || n > MAX_ACTIVITY_COUNT || (key === 'opened' && n > 1)) {
+    if (n === null || n > MAX_ACTIVITY_COUNT || ((key === 'opened' || isMilestone(key)) && n > 1)) {
       if (strict) return null;
       continue;
     }
@@ -719,6 +765,9 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
       if (validDay(day) && flag === true) openedDays[day] = true;
     }
     const pending = record(raw.pendingProgress);
+    const seen: SeenMilestones = {};
+    const saved = record(raw.seen);
+    if (saved) for (const key of MILESTONES) if (saved[key] === true) seen[key] = true;
     const progress = pending && cleanActivity(pending.activity, true);
     const pendingProgress = pending && validDay(pending.day) && typeof pending.batch === 'string' &&
       BATCH_RE.test(pending.batch) && typeof pending.version === 'string' && VERSION_RE.test(pending.version) && progress && Object.keys(progress).length
@@ -732,6 +781,8 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
       ...(Object.keys(openedDays).length ? { openedDays: pruneDays(openedDays) } : {}),
       ...(pendingProgress ? { pendingProgress } : {}),
       ...(raw.onboardingStarted === true ? { onboardingStarted: true as const } : {}),
+      ...(Object.keys(seen).length ? { seen } : {}),
+      ...(raw.observedFirstDay === true ? { observedFirstDay: true as const } : {}),
       rows,
       batches: pruneDays(batches),
       lastAttemptAt: typeof at === 'number' && Number.isFinite(at) && at >= 0 ? at : null,
@@ -926,7 +977,7 @@ export async function sendUsageReport(
 ): Promise<'sent' | 'rejected' | 'failed'> {
   try {
     const checked = validateUsageReport(report);
-    if (!url || !checked) return 'failed';
+    if (!usageCountsBuild() || !url || !checked) return 'failed';
     const controller = new AbortController();
     outstanding.add(controller);
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? USAGE_TIMEOUT_MS);

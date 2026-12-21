@@ -8,6 +8,14 @@
     ]
   },
   {
+    "name": "superwall-android-2.7.24.aar",
+    "sha256": "dec3a9a5107345232f8fb93d75dab7750f3d4796e44d2ccbf77d8fb86ca9dd27",
+    "urls": [
+      "https://repo.maven.apache.org/maven2/com/superwall/sdk/superwall-android/2.7.24/superwall-android-2.7.24.aar",
+      "https://maven-central.storage-download.googleapis.com/maven2/com/superwall/sdk/superwall-android/2.7.24/superwall-android-2.7.24.aar"
+    ]
+  },
+  {
     "name": "junit-4.13.2.jar",
     "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
     "urls": [

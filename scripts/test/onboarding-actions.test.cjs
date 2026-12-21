@@ -94,7 +94,7 @@ function actions(options = {}) {
     get finishSaveFailed() { return ui.finishSaveFailed; },
     state: ledger,
     previewMode: false,
-    trackOnboardingEvent() {},
+    trackOnboardingEvent(name) { options.trackOnboardingEvent?.(name); },
     showRecovery: false,
     isIosSetupRoute: false,
     isOnboardingStatementRoute: options.statementRouteAuthorized ?? false,
@@ -134,7 +134,7 @@ function actions(options = {}) {
     disableRelayBackgroundSync: service('disableRelayBackgroundSync'),
     dispatchIosMessageSetup: service('dispatchIosMessageSetup'),
     isSmsScanningAvailable: () => options.scanAvailable ?? true,
-    hasSmsPermission: service('hasSmsPermission', false),
+    hasSmsPermission: service('hasSmsPermission', options.granted ?? true),
     hasBankNotificationSystemAccess: () => options.notificationAccess ?? false,
     openBankNotificationAccessSettings: async flow => { if (flow?.onAccepted && !await flow.onAccepted()) return false; return service('openBankNotificationAccessSettings', true)(); },
     bankNotificationAdmissionExpiresAt: () => 1_900_000_000_000,
@@ -363,6 +363,32 @@ test('Android SMS denial stays on source selection so notifications or manual re
   assert.equal(calls(h, 'capture-write-start').length, 0);
   assert.equal(calls(h, 'beginHistoryImport').length, 0);
 });
+
+for (const route of ['revoked', 'admission-failed', 'revoked-during-save', 'working', 'sms-fallback']) {
+  test('automatic setup only reports a usable Android capture source: ' + route, async () => {
+    const steps = [];
+    let admission = true;
+    const options = {
+      notificationAccess: true,
+      trackOnboardingEvent(name) { steps.push(name); },
+      enableAndroidNotificationAdmission: async () => admission,
+      ensureDurable: async () => { if (route === 'revoked-during-save') options.notificationAccess = false; },
+    };
+    const h = actions(options);
+    if (route === 'sms-fallback') await h.startScan();
+    await h.connectAndroidNotifications();
+    assert.equal(h.ui.androidNotificationReady, true);
+    if (route === 'revoked') options.notificationAccess = false;
+    if (route === 'admission-failed' || route === 'sms-fallback') admission = false;
+    await h.finishAndroidCapture();
+    const ready = route === 'working' || route === 'sms-fallback';
+    assert.equal(h.ui.outcome, ready ? 'automatic' : 'failed');
+    assert.equal(steps.includes('setup_auto_ready'), ready);
+    assert.equal(steps.includes('capture_setup_failed'), !ready);
+    assert.equal(h.ui.androidNotificationReady, route === 'working');
+    if (route === 'sms-fallback') assert.deepEqual(h.ledger.androidCaptureSources, { sms: true, notifications: false });
+  });
+}
 
 for (const service of ['requestSmsPermission', 'setCaptureOptOut', 'beginHistoryImport', 'ensureDurable']) {
   test(`Android SMS source failure stays recoverable on capture when ${service} fails`, async () => {

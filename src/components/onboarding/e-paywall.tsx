@@ -40,7 +40,7 @@ import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { compactPattern, patternSize, type PatternTile } from '@/lib/pattern';
 import { configuredPublicUrl } from '@/lib/public-links';
 import { PLAN_ORDER, planChargeTimingKey, planPeriod } from '@/lib/pro-plans';
-import { useCheckoutUsage } from '@/hooks/use-checkout-usage';
+import { useCheckoutUsage, usePlayPriceRefresh } from '@/hooks/use-checkout-usage';
 import { billingStore, proUsableOnThisDevice, type ProPlan } from '@/lib/purchases';
 
 /** How strongly the pattern shows behind the paywall's words, per scheme. */
@@ -95,6 +95,7 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     void load();
     return () => { request.current += 1; };
   }, [load]);
+  usePlayPriceRefresh(enabled && checkoutReady && !busy && state === 'unavailable', load);
 
   const selected = state === 'ready' ? offers.find((offer) => offer.plan === plan) ?? null : null;
 
@@ -111,7 +112,7 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     setBusy('purchase');
     let outcome: ProPurchaseOutcome;
     try {
-      outcome = await billing.purchasePro(selected.productId);
+      outcome = await billing.purchasePro(selected.productId, selected);
     } catch {
       outcome = 'failed';
     } finally {
@@ -121,7 +122,14 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     if (outcome === 'cancelled') { setNotice({ title: '', body: t('purchaseNotCompleted'), tone: 'neutral' }); return; }
     if (outcome === 'purchased') { onPurchased(); return; }
     if (outcome === 'pending') { setNotice({ title: t('purchasePendingTitle'), body: t('purchasePendingBody') }); return; }
-    if (outcome === 'unavailable') { setNotice({ title: t('purchaseUnavailable'), body: t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody') }); return; }
+    if (outcome === 'unavailable') {
+      if (store === 'play') {
+        setOffers([]);
+        setState('unavailable');
+      }
+      setNotice({ title: t('purchaseUnavailable'), body: t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody') });
+      return;
+    }
     setNotice({ title: t('purchaseFailed'), body: t('purchaseFailedBody') });
   };
 
@@ -465,9 +473,11 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, tr
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
               {checkout.checkoutReady ? t('priceUnavailableBody') : t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody')}
             </ThemedText>
-            {checkout.checkoutReady ? <ETextAction palette={sheetActions} label={t('retryPrices')}
-              onPress={() => void checkout.load()} disabled={busy || preview} testID="onboarding-plans-retry" /> : null}
           </View>}
+        {checkout.checkoutReady && checkout.state !== 'loading' && checkout.offers.length < PLAN_ORDER.length
+          ? <ETextAction palette={sheetActions} label={t('retryPrices')}
+            onPress={() => void checkout.load()} disabled={busy || preview} testID="onboarding-plans-retry" />
+          : null}
         {checkout.notice && checkout.notice.tone !== 'neutral' ? <View accessibilityRole="alert" accessibilityLiveRegion="polite"
           style={[styles.notice, { backgroundColor: band.card }]} testID="onboarding-paywall-notice">
           <ThemedText type="smallBold" style={{ color: band.text }}>{checkout.notice.title}</ThemedText>

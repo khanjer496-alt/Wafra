@@ -48,6 +48,8 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         return { ...dependencies[name], useMoneyLocaleKey: () => '' };
       }
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
+      if (name === 'expo-device') return { isDevice: true };
+      if (name === '@/lib/usage-setup') return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/usage-setup.ts'));
       if (['@/lib/comparison-copy', '@/lib/statement-reconciliation', '@/lib/refund-comparison', '@/lib/payday-copy', '@/lib/payday-input',
         '@/lib/backup-file', '@/components/backup-sheet', '@/components/statement-reconciliation',
         '@/components/refund-comparison'].includes(name)) {

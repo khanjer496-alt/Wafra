@@ -25,7 +25,7 @@ async function main() {
   const executable = name => javaHome ? path.join(javaHome, 'bin', name) : name;
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wafra-play-billing-native-'));
   try {
-    // One at a time: four parallel requests to Maven Central from a shared runner are what gets rate-limited.
+    // Fetch one dependency at a time to avoid shared-runner rate limits.
     // WAFRA_PLAY_BILLING_TEST_LIBS is a cache directory (see resolveDependency): verified jars are used from it and
     // verified downloads are written back, so CI can cache them. One retry budget covers every download of the run.
     const libs = process.env.WAFRA_PLAY_BILLING_TEST_LIBS;
@@ -37,11 +37,17 @@ async function main() {
       fs.writeFileSync(path.join(temp, name), bytes, { mode: 0o600 });
     }
     fs.writeFileSync(path.join(temp, 'billing.jar'), execFileSync('unzip', ['-p', path.join(temp, 'billing-8.0.0.aar'), 'classes.jar'], { maxBuffer: 2_000_000 }));
+    fs.writeFileSync(path.join(temp, 'superwall.jar'), execFileSync('unzip', ['-p', path.join(temp, 'superwall-android-2.7.24.aar'), 'classes.jar'], { maxBuffer: 5_000_000 }));
     const classes = path.join(temp, 'classes'); fs.mkdirSync(classes);
     // Real org.json must precede the android.jar's non-runnable JVM stubs.
     const classpath = ['json-20250517.jar', 'billing.jar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar']
       .map(file => path.join(temp, file)).concat(androidJar).join(path.delimiter);
     const sources = filesIn(source).filter(file => file.endsWith('.java'));
+    // Billing 8's ProductDetails constructor calls this one Android utility.
+    // android.jar ships only throwing host stubs; keep this JVM-only.
+    const textUtils = path.join(temp, 'TextUtils.java');
+    fs.writeFileSync(textUtils, 'package android.text; public class TextUtils { public static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }');
+    sources.push(textUtils);
     execFileSync(executable('javac'), ['-Xlint:none', '-cp', classpath, '-d', classes, ...sources], { stdio: 'pipe', timeout: 30_000 });
     const output = execFileSync(executable('java'), ['-cp', [classes, classpath].join(path.delimiter), 'org.junit.runner.JUnitCore',
       'expo.modules.wafraplaybilling.SubscriptionQueryTest', 'expo.modules.wafraplaybilling.PurchaseProjectionTest',
@@ -53,11 +59,13 @@ async function main() {
     const kotlinLib = path.resolve(path.dirname(compiler), '../lib');
     const stubs = path.join(temp, 'ExpoModuleStub.kt');
     fs.writeFileSync(stubs, `package expo.modules.kotlin.modules
-class AppContext { val reactContext: android.content.Context? = null }
+class AppContext { val reactContext: android.content.Context? = null; val currentActivity: android.app.Activity? = null }
 open class Module { val appContext = AppContext(); open fun definition(): Any = Unit }
 class Definition {
   fun Name(name: String) {}
   fun AsyncFunction(name: String): expo.modules.kotlin.functions.AsyncFunctionBuilder = expo.modules.kotlin.functions.AsyncFunctionBuilder()
+  fun OnActivityEntersForeground(body: () -> Unit) {}
+  fun OnActivityEntersBackground(body: () -> Unit) {}
   fun OnDestroy(body: () -> Unit) {}
 }
 fun ModuleDefinition(body: Definition.() -> Unit): Any = Definition().apply(body)
@@ -86,9 +94,16 @@ ${overloads.join('\n')}
 `);
     // This checks the Kotlin bridge's Java/SAM/cancellation types. It does not
     // substitute for an integrated Expo/Gradle build or device verification.
-    execFileSync(compiler, [stubs, functions, ...filesIn(path.join(source, 'main/java')).filter(file => file.endsWith('.kt')),
-      '-classpath', [classes, androidJar, path.join(kotlinLib, 'kotlinx-coroutines-core-jvm.jar')].join(path.delimiter),
+    const kotlinClasspath = [classes, classpath, path.join(temp, 'superwall.jar'),
+      path.join(kotlinLib, 'kotlinx-coroutines-core-jvm.jar')].join(path.delimiter);
+    execFileSync(compiler, [stubs, functions, ...filesIn(source).filter(file => file.endsWith('.kt')),
+      '-classpath', kotlinClasspath,
       '-d', path.join(temp, 'bridge.jar')], { env: compilerEnv(), stdio: 'pipe', timeout: 60_000 });
+    const quoteTests = execFileSync(executable('java'), ['-cp',
+      [kotlinClasspath, path.join(kotlinLib, 'kotlin-stdlib.jar'), path.join(temp, 'bridge.jar')].join(path.delimiter),
+      'org.junit.runner.JUnitCore', 'expo.modules.wafraplaybilling.PlayCatalogTest'],
+    { encoding: 'utf8', timeout: 30_000 });
+    process.stdout.write(quoteTests);
     console.log('Kotlin bridge Java/SAM/cancellation types compiled with Expo ABI stubs; integrated Gradle/device proof remains separate.');
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

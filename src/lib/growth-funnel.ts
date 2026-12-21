@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
-import type { OnboardingAlertDelivery, OnboardingFocus, OnboardingTracking } from '@/lib/types';
+import type { GoalId, OnboardingAlertDelivery, OnboardingFocus, OnboardingTracking } from '@/lib/types';
+import type { SetupDuration, SetupScreen } from '@/lib/usage-setup';
 
 /**
  * Stable identifiers that can be copied into Adapty later.
@@ -30,7 +31,14 @@ type GrowthEvent =
   | 'onboarding_completed'
   | 'post_import_pro_opened';
 
-interface GrowthEventPayload {
+/** Setup observations go through the same local sink as the existing step events. */
+type SetupEvent = 'setup_screen' | 'setup_duration' | 'setup_budget_set' | 'setup_reminder_choice' | 'setup_auto_ready';
+
+export interface GrowthEventPayload {
+  screen?: SetupScreen;
+  duration?: SetupDuration;
+  goals?: readonly GoalId[];
+  reminders?: 'allowed' | 'denied' | 'skipped';
   focus?: OnboardingFocus | null;
   tracking?: OnboardingTracking | null;
   /** How the bank delivers alerts. A channel, never a provider identity. */
@@ -41,7 +49,7 @@ interface GrowthEventPayload {
   source?: 'sms' | 'bank-notifications';
 }
 
-type GrowthEventSink = (event: GrowthEvent, payload: GrowthEventPayload) => void;
+type GrowthEventSink = (event: GrowthEvent | SetupEvent, payload: GrowthEventPayload) => void;
 
 let sink: GrowthEventSink | null = null;
 const sinks = new Set<GrowthEventSink>();
@@ -67,7 +75,7 @@ function growthPlatform(): GrowthEventPayload['platform'] {
   return 'other';
 }
 
-export function trackGrowthEvent(event: GrowthEvent, payload: GrowthEventPayload = {}): void {
+export function trackGrowthEvent(event: GrowthEvent | SetupEvent, payload: GrowthEventPayload = {}): void {
   if (!sink && sinks.size === 0) return;
   const full = { ...payload, platform: payload.platform ?? growthPlatform() };
   for (const next of [sink, ...sinks]) {

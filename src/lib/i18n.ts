@@ -72,8 +72,8 @@ const S = {
     ar: 'مشاركة أعداد استخدام مجهولة الهوية',
   },
   usageCountsSettingBody: {
-    en: 'Wafra shares numbers during use about daily opens, time since first use, setup, free access, Pro screens, available plans, checkout and restore results. Daily totals also cover how bank alerts were handled by country and capture type, entries, statement imports and budget changes. No amounts, receipts, merchants, banks, messages or identifiers for you or this phone. Off in Private Mode.',
-    ar: 'يشارك وفرة أثناء الاستخدام أعداد مرات الفتح اليومية والمدة منذ أول استخدام وخطوات الإعداد والوصول المجاني وظهور شاشات برو والخطط المتاحة ونتائج الدفع واستعادة المشتريات. وتشمل الأعداد اليومية كيفية التعامل مع التنبيهات البنكية حسب الدولة وطريقة الالتقاط والعمليات واستيراد الكشوف وتغييرات الميزانية. لا نرسل مبالغ أو إيصالات أو أسماء تجار أو بنوك أو رسائل أو معرّفات لك أو لهاتفك. يتوقف ذلك في الوضع الخاص.',
+    en: 'Counts app opens and returns, setup steps, time ranges, goal categories, reminders and Pro checkout results. Also counts automatic capture, entries, imports and budget changes. No amounts, messages or personal identifiers. Off in Private Mode.',
+    ar: 'نشارك أعداد مرات الفتح والعودة وخطوات الإعداد وفئات المدة والأهداف وخيارات التذكير ونتائج شراء برو. تشمل الأعداد أيضاً الالتقاط التلقائي والعمليات والاستيراد وتغييرات الميزانية. لا نرسل مبالغ أو رسائل أو معرّفات شخصية. تتوقف المشاركة في الوضع الخاص.',
   },
   usageCountsSaveFailed: {
     en: 'The usage counts choice could not be saved. Try again.',

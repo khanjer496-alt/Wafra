@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import type { ProPlanOffer, WafraBillingValue } from '@/components/superwall-billing-context';
 import { productActivityAllowed, reportCheckoutStep } from '@/lib/product-activity';
@@ -9,18 +10,34 @@ import { usageCountsAllowed, usageDay, type CheckoutCounter } from '@/lib/usage-
 type Surface = 'paywall_onboarding' | 'paywall_screen' | 'paywall_sheet';
 type Count = (...keys: CheckoutCounter[]) => void;
 
+/** A customer can leave to sign in to Play or reconnect. Only refresh a
+ * missing catalog on return, never a purchase, restore or working offer. */
+export function usePlayPriceRefresh(needed: boolean, load: () => Promise<unknown>) {
+  useEffect(() => {
+    if (!needed || Platform.OS !== 'android') return;
+    let away = AppState.currentState === 'background';
+    const listener = AppState.addEventListener('change', next => {
+      if (next === 'background') away = true;
+      if (next !== 'active' || !away) return;
+      away = false;
+      void load();
+    });
+    return () => listener.remove();
+  }, [needed, load]);
+}
+
 /** Observe only calls that pass the UI's action latch. Never send an SDK
  * object or change a return value, rejected promise or entitlement. */
 export function observeCheckout(source: WafraBillingValue, count: Count): WafraBillingValue {
   return {
     ...source,
     fetchProOffers: () => source.fetchProOffers(count),
-    async purchasePro(productId) {
+    async purchasePro(productId, displayed) {
       const sku = productId.split(':')[0];
       if (sku === PRO_SKUS.yearly) count('checkout_yearly');
       if (sku === PRO_SKUS.weekly) count('checkout_weekly');
       try {
-        const outcome = await source.purchasePro(productId);
+        const outcome = await source.purchasePro(productId, displayed);
         count(`checkout_${outcome}`);
         return outcome;
       } catch (error) {

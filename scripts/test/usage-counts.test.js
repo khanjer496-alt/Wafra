@@ -446,7 +446,7 @@ const reviewItem = (id, channel = 'inbox') => ({
 /await ensureDurable\(\);[\s\S]{0,400}queuedRetryContextRef\.current = null;\n(?:\s*\/\/[^\n]*\n)+\s*try \{\n\s*const usage = preview \? null : statementsUsage\(readFiles, Date\.now\(\)\);\n\s*if \(usage\) recordUsageCounts\(usage\);\n\s*\} catch \{/
         .test(read('src/components/supplement-imports.tsx')));
     ok('opens and funnel steps are recorded from the app root, so onboarding is covered',
-      /useEffect\(\(\) => addGrowthEventSink\(\(step\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\)\);\s*if \(delta\) recordUsageCounts\(delta\);\s*\}\), \[recordUsageCounts\]\);/.test(hook) &&
+      /useEffect\(\(\) => addGrowthEventSink\(\(step, payload\) => \{\s*const delta = funnelUsage\(step, Date\.now\(\), payload\);\s*if \(delta\) recordUsageCounts\(delta\);\s*\}\), \[recordUsageCounts\]\);/.test(hook) &&
       !hook.includes('setGrowthEventSink') &&
       /const now = Date\.now\(\);\s*if \(!active \|\| !allowed \|\| openedDays\?\.\[usageDay\(now\)\] \|\| activity\?\.\[usageDay\(now\)\]\?\.opened === 1\) return;\s*recordUsageCounts\(openedUsage\(firstOpenedAt, now, afterTrial\)\);/.test(hook) &&
       /activity: state\.usageCounts\?\.activity,/.test(hook) &&

@@ -151,12 +151,15 @@ function harness(options = {}) {
         assert.equal(name, 'WafraPlayBilling');
         return {
           querySubscriptions: async () => { calls.playQueries++; return options.playNative(); },
+          queryProPrices: options.queryProPrices,
+          purchaseQuotedPro: options.purchaseQuotedPro,
           ...(options.acknowledgeNative ? { acknowledgeSubscriptions: async () => options.acknowledgeNative() } : {}),
         };
       } },
       '@/lib/purchases': productContract,
     }) : {
       isAndroidPlayBillingAvailable: () => options.playQueryAvailable !== false,
+      isAndroidPlayCatalogAvailable: () => false,
       isAndroidPlayBillingAcknowledgementAvailable: () => options.playAcknowledgementAvailable !== false,
       queryAndroidPlaySubscriptions: async () => {
         calls.playQueries++;
@@ -456,7 +459,7 @@ test('iOS purchase and restore go straight to the store and need no preloaded pa
   assert.equal(offers.length, 1, 'the store price lookup works without any paywall');
   // The fixture's entitlement stays inactive, so the honest answer after a completed
   // checkout is "unconfirmed"; what matters here is that checkout ran at all.
-  assert.equal(await billing.purchasePro(offers[0].productId), 'unconfirmed');
+  assert.equal(await billing.purchasePro(offers[0].productId, offers[0]), 'unconfirmed');
   assert.deepEqual(h.calls.purchases, [offers[0].productId], 'the purchase reaches the native store call with the chosen product');
   await billing.restorePro();
   assert.equal(restores, 1, 'restore reaches the native store call');
@@ -491,10 +494,10 @@ test('checkout refuses on a phone Pro cannot serve even for a plan that was just
   const [offer] = await h.billing().fetchProOffers();
   assert.ok(offer, 'the plan is offered on a current iPhone');
   h.rn.Platform.Version = '15.8.3';
-  assert.equal(await h.billing().purchasePro(offer.productId), 'unavailable');
+  assert.equal(await h.billing().purchasePro(offer.productId, offer), 'unavailable');
   assert.deepEqual(h.calls.purchases, [], 'no checkout is opened');
   h.rn.Platform.Version = '27.0';
-  assert.notEqual(await h.billing().purchasePro(offer.productId), 'unavailable');
+  assert.notEqual(await h.billing().purchasePro(offer.productId, offer), 'unavailable');
   assert.deepEqual(h.calls.purchases, [offer.productId], 'the same call reaches the store on a phone that can use Pro');
 });
 
@@ -519,7 +522,7 @@ test('a store answer the capture gate refuses is reported as not confirmed, neve
   const refused = harness({ platform: 'ios', leaseAccepted: false, ...store });
   await refused.renderRuntime();
   const offers = await refused.billing().fetchProOffers();
-  assert.equal(await refused.billing().purchasePro(offers[0].productId), 'unconfirmed');
+  assert.equal(await refused.billing().purchasePro(offers[0].productId, offers[0]), 'unconfirmed');
   assert.equal(refused.state.pro, false, 'Pro is not switched on');
   assert.deepEqual(refused.calls.pro, []);
   assert.equal(await refused.billing().restorePro(), null, 'Restore says it could not check, not that nothing was bought');
@@ -527,7 +530,7 @@ test('a store answer the capture gate refuses is reported as not confirmed, neve
   const accepted = harness({ platform: 'ios', ...store });
   await accepted.renderRuntime();
   const again = await accepted.billing().fetchProOffers();
-  assert.equal(await accepted.billing().purchasePro(again[0].productId), 'purchased');
+  assert.equal(await accepted.billing().purchasePro(again[0].productId, again[0]), 'purchased');
   assert.equal(accepted.state.pro, true);
   assert.equal(await accepted.billing().restorePro(), true);
 
@@ -569,7 +572,7 @@ test('a checkout answer overtaken by an older one is applied again, and announce
     await h.renderRuntime();
     assert.equal(await h.billing().restorePro(), false, 'the answer held before checkout is inactive');
     const [offer] = await h.billing().fetchProOffers();
-    const outcome = await h.billing().purchasePro(offer.productId);
+    const outcome = await h.billing().purchasePro(offer.productId, offer);
     return { outcome, pro: h.state.pro, order };
   };
   const landed = await stage();
@@ -603,7 +606,7 @@ test('every answer sent to the capture gate carries a later revision than the on
       } });
     await h.renderRuntime();
     const [offer] = await h.billing().fetchProOffers();
-    assert.equal(await h.billing().purchasePro(offer.productId), 'purchased', 'a frozen clock does not turn a purchase into a refusal');
+    assert.equal(await h.billing().purchasePro(offer.productId, offer), 'purchased', 'a frozen clock does not turn a purchase into a refusal');
     assert.equal(await h.billing().restorePro(), true);
     assert.ok(revisions.length >= 2, `several answers were applied (${revisions.length})`);
     for (let i = 1; i < revisions.length; i++) assert.ok(revisions[i] > revisions[i - 1], `${revisions[i]} > ${revisions[i - 1]}`);
@@ -714,13 +717,14 @@ test('a newer pending or failed price lookup cannot buy a previously returned of
   await h.renderRuntime();
   const billing = h.billing();
   assert.equal(await billing.purchasePro(productId('weekly')), 'unavailable');
-  assert.equal((await billing.fetchProOffers()).length, 1);
+  const [offered] = await billing.fetchProOffers();
+  assert.equal(offered.productId, productId('weekly'));
   const latest = billing.fetchProOffers();
-  assert.equal(await billing.purchasePro(productId('weekly')), 'unavailable');
+  assert.equal(await billing.purchasePro(productId('weekly'), offered), 'unavailable');
   assert.equal(h.calls.purchases.length, 0);
   pending.reject(new Error('simulated product lookup failed'));
   assert.deepEqual(Array.from(await latest), []);
-  assert.equal(await billing.purchasePro(productId('weekly')), 'unavailable');
+  assert.equal(await billing.purchasePro(productId('weekly'), offered), 'unavailable');
   assert.equal(h.calls.purchases.length, 0);
 });
 
@@ -731,10 +735,10 @@ test('a thrown latest lookup leaves no previously loaded product authorized', as
     return [planProduct('weekly')];
   } });
   await h.renderRuntime();
-  await h.billing().fetchProOffers();
+  const [offered] = await h.billing().fetchProOffers();
   fail = true;
   assert.deepEqual(Array.from(await h.billing().fetchProOffers()), []);
-  assert.equal(await h.billing().purchasePro(productId('weekly')), 'unavailable');
+  assert.equal(await h.billing().purchasePro(productId('weekly'), offered), 'unavailable');
   assert.deepEqual(h.calls.purchases, []);
 });
 
@@ -749,7 +753,7 @@ test('an older successful lookup returns no stale offers and cannot replace the 
   first.resolve([planProduct('weekly')]);
   assert.deepEqual(Array.from(await older), []);
   assert.equal(await h.billing().purchasePro(productId('weekly')), 'unavailable');
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'cancelled');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), (await latest)[0]), 'cancelled');
   assert.deepEqual(h.calls.purchases, [productId('yearly')]);
 });
 
@@ -763,7 +767,7 @@ test('an older failure cannot revoke a successful newer price lookup', async () 
   await latest;
   first.reject(new Error('superseded store failure'));
   assert.deepEqual(Array.from(await older), []);
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'cancelled');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), (await latest)[0]), 'cancelled');
   assert.deepEqual(h.calls.purchases, [productId('yearly')]);
 });
 
@@ -801,6 +805,127 @@ test('an unconfigured replacement lookup invalidates in-flight and cached produc
 const ownedPlaySubscription = { status: 'active', activeProductIds: ['wafra_pro_yearly'], pendingProductIds: [], responseCode: 0 };
 const emptyPlaySubscriptions = { status: 'inactive', activeProductIds: [], pendingProductIds: [], responseCode: 0 };
 const unavailablePlaySubscriptions = { status: 'unknown', activeProductIds: [], pendingProductIds: [], responseCode: 2 };
+
+const freshPlayPrice = {
+  productId: productId('yearly'), priceString: 'د.ك ١٥٫٣٢١', currencyCode: 'KWD', priceMicros: '15321000',
+};
+
+test('two surfaces cannot buy a newer quote for the same SKU from an older displayed offer', async () => {
+  const h = harness({ products: () => [planProduct('yearly')] });
+  await h.renderRuntime();
+  const [first] = await h.billing().fetchProOffers();
+  const [latest] = await h.billing().fetchProOffers();
+  assert.equal(await h.billing().purchasePro(first.productId, first), 'unavailable');
+  assert.equal(await h.billing().purchasePro(latest.productId), 'unavailable');
+  assert.deepEqual(h.calls.purchases, []);
+  assert.equal(await h.billing().purchasePro(latest.productId, latest), 'cancelled');
+});
+
+test('a quote refused at the Play checkout check is invalidated immediately', async () => {
+  let attempts = 0;
+  const h = harness({
+    playNative: () => emptyPlaySubscriptions, products: () => [],
+    queryProPrices: async () => [freshPlayPrice],
+    purchaseQuotedPro: async () => { attempts++; return 'unavailable'; },
+  });
+  await h.renderRuntime();
+  const [offered] = await h.billing().fetchProOffers();
+  assert.equal(await h.billing().purchasePro(offered.productId, offered), 'unavailable');
+  assert.equal(await h.billing().purchasePro(offered.productId, offered), 'unavailable');
+  assert.equal(attempts, 1);
+  assert.deepEqual(h.calls.purchases, []);
+});
+
+test('a cached SDK failure recovers through fresh Play and buys only the quoted plan once', async () => {
+  let read = 0;
+  const paid = [];
+  const h = harness({
+    products: () => { throw new Error('cached product lookup failure'); },
+    playNative: () => paid.length ? ownedPlaySubscription : emptyPlaySubscriptions,
+    queryProPrices: async () => { read++; return [{ ...freshPlayPrice, privateField: 'ignored' }]; },
+    purchaseQuotedPro: async quote => { paid.push({ ...quote }); return 'purchased'; },
+  });
+  await h.renderRuntime();
+  const signals = [];
+  const offers = await h.billing().fetchProOffers(signal => signals.push(signal));
+  assert.equal(read, 1);
+  assert.equal(h.calls.productRequests.length, 1);
+  assert.deepEqual(signals, ['play_prices_recovered']);
+  assert.deepEqual(offers.map(offer => ({ ...offer })).at(0), {
+    plan: 'yearly', productId: productId('yearly'), priceString: freshPlayPrice.priceString,
+    price: 15.321, currencyCode: 'KWD',
+  });
+  assert.equal(await h.billing().purchasePro(productId('weekly')), 'unavailable');
+  const purchase = h.billing().purchasePro(productId('yearly'), offers[0]);
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offers[0]), 'unavailable');
+  assert.equal(await purchase, 'purchased');
+  assert.deepEqual(paid, [freshPlayPrice]);
+  assert.deepEqual(h.calls.purchases, [], 'the SDK string lookup was never used for checkout');
+  assert.equal(h.state.pro, true);
+});
+
+test('a frozen SDK lookup falls back to Play and a stale reply cannot replace that quote', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const frozen = deferredProductReply();
+  const h = harness({
+    playNative: () => emptyPlaySubscriptions,
+    products: () => frozen.promise,
+    queryProPrices: async () => [freshPlayPrice],
+    purchaseQuotedPro: async () => 'purchased',
+  });
+  await h.renderRuntime();
+  const lookup = h.billing().fetchProOffers();
+  await tick();
+  t.mock.timers.tick(4000);
+  await tick();
+  const offers = await lookup;
+  assert.equal(offers.length, 1);
+  frozen.resolve([planProduct('weekly')]);
+  await tick();
+  assert.equal(await h.billing().purchasePro(productId('weekly')), 'unavailable');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offers[0]), 'unconfirmed');
+  assert.equal(h.state.pro, false, 'even a native purchase requires independent Play ownership');
+});
+
+test('a delayed native price cannot replace the latest authorized catalog', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = deferredProductReply();
+  let attempts = 0, nativeBuys = 0, reads = 0;
+  const h = harness({
+    playNative: () => emptyPlaySubscriptions,
+    products: () => attempts++ === 0 ? [] : [planProduct('weekly')],
+    queryProPrices: async () => { reads++; return pending.promise; },
+    purchaseQuotedPro: async () => { nativeBuys++; return 'pending'; },
+  });
+  await h.renderRuntime();
+  const delayed = h.billing().fetchProOffers();
+  await tick();
+  t.mock.timers.tick(650);
+  await tick();
+  assert.equal(reads, 1);
+  const [weekly] = await h.billing().fetchProOffers();
+  pending.resolve([freshPlayPrice]);
+  assert.equal((await delayed).length, 0);
+  assert.equal(await h.billing().purchasePro(productId('yearly')), 'unavailable');
+  assert.equal(await h.billing().purchasePro(productId('weekly'), weekly), 'cancelled');
+  assert.equal(nativeBuys, 0);
+});
+
+test('a returned SDK promotion or wrong cadence is blocked without reaching a different catalog', async () => {
+  for (const invalid of [{ hasFreeTrial: true }, { subscriptionPeriod: { unit: 'day', value: 2 } }]) {
+    let reads = 0;
+    const h = harness({
+      playNative: () => emptyPlaySubscriptions,
+      products: () => [{ ...planProduct('yearly'), ...invalid }],
+      queryProPrices: async () => { reads++; return [freshPlayPrice]; },
+      purchaseQuotedPro: async () => 'purchased',
+    });
+    await h.renderRuntime();
+    assert.equal((await h.billing().fetchProOffers()).length, 0);
+    assert.equal(reads, 0);
+    assert.equal(await h.billing().purchasePro(productId('yearly')), 'unavailable');
+  }
+});
 
 test('Play recovers from an empty catalog or SDK error with a single fresh lookup, never a purchase', async () => {
   for (const fail of [() => [], () => { throw new Error('offline'); }]) {
@@ -842,7 +967,7 @@ test('Play never lets a scheduled retry displace a newer lookup', async () => {
   assert.equal(current.length, 1);
   assert.equal((await old).length, 0);
   assert.equal(calls, 2);
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'cancelled');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), current[0]), 'cancelled');
 });
 
 test('Play retries the read only after a transient restore failure, never the store action', async () => {
@@ -912,8 +1037,8 @@ test('Android purchase invalidates prior queries and verifies after checkout bef
   const h = harness({ products: async () => [planProduct('yearly')], purchase: () => purchase.promise,
     querySubscriptions: () => ++count === 1 ? older.promise : Promise.resolve(ownedPlaySubscription) });
   await h.renderRuntime();
-  await h.billing().fetchProOffers();
-  const buying = h.billing().purchasePro(productId('yearly'));
+  const [offer] = await h.billing().fetchProOffers();
+  const buying = h.billing().purchasePro(productId('yearly'), offer);
   await tick();
   for (const listener of h.calls.appListeners) listener('active');
   await tick();
@@ -948,8 +1073,8 @@ test('Android a pending Play transaction never grants Pro even when the SDK labe
   const h = harness({ products: async () => [planProduct('yearly')], querySubscriptions: async () => reply,
     purchase: async () => { reply = { ...emptyPlaySubscriptions, pendingProductIds: ['wafra_pro_yearly'] }; return { type: 'purchased' }; } });
   await h.renderRuntime();
-  await h.billing().fetchProOffers();
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'pending');
+  const [offer] = await h.billing().fetchProOffers();
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offer), 'pending');
   assert.equal(h.state.pro, false);
 });
 
@@ -992,19 +1117,19 @@ test('a timed-out SDK restore keeps checkout locked while Play can still check o
   const h = harness({ products: async () => [planProduct('yearly')],
     restore: () => { restores++; return pending.promise; } });
   await h.renderRuntime();
-  await h.billing().fetchProOffers();
+  const [offer] = await h.billing().fetchProOffers();
   const result = h.billing().restorePro();
   await tick();
   t.mock.timers.tick(8001);
   assert.equal(await result, false, 'the independent Play query found no subscription');
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'unavailable');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offer), 'unavailable');
   assert.equal(await h.billing().restorePro(), false, 'another tap can recheck Play');
   assert.equal(restores, 1, 'do not start a second SDK restore');
   assert.deepEqual(h.calls.purchases, []);
   pending.resolve({ result: 'restored' });
   await tick();
   assert.equal(h.state.pro, false, 'a late SDK answer cannot grant access');
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'cancelled');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offer), 'cancelled');
   assert.deepEqual(h.calls.purchases, [productId('yearly')]);
 });
 
@@ -1012,9 +1137,9 @@ test('overlapping Android money actions cannot open a second checkout or restore
   const purchase = deferredProductReply();
   const h = harness({ products: async () => [planProduct('yearly')], purchase: () => purchase.promise });
   await h.renderRuntime();
-  await h.billing().fetchProOffers();
-  const first = h.billing().purchasePro(productId('yearly'));
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'unavailable');
+  const [offer] = await h.billing().fetchProOffers();
+  const first = h.billing().purchasePro(productId('yearly'), offer);
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offer), 'unavailable');
   assert.equal(await h.billing().restorePro(), null);
   purchase.resolve({ type: 'cancelled' });
   assert.equal(await first, 'cancelled');
@@ -1027,15 +1152,15 @@ test('Android SDK and foreground callbacks cannot supersede the purchase verific
   const h = harness({ products: async () => [planProduct('yearly')], purchase: async () => ({ type: 'purchased' }),
     querySubscriptions: () => ++count === 1 ? Promise.resolve(emptyPlaySubscriptions) : verification.promise });
   await h.renderRuntime();
-  await h.billing().fetchProOffers();
-  const buying = h.billing().purchasePro(productId('yearly'));
+  const [offer] = await h.billing().fetchProOffers();
+  const buying = h.billing().purchasePro(productId('yearly'), offer);
   await tick();
   h.sdk.useSuperwallStore.setState({ subscriptionStatus: { status: 'ACTIVE', entitlements: [{ id: 'pro' }] }, customerInfo: { entitlements: [] } });
   await h.renderRuntime();
   for (const listener of h.calls.appListeners) listener('active');
   await tick();
   assert.equal(count, 2, 'only the action owns its post-purchase verification');
-  assert.equal(await h.billing().purchasePro(productId('yearly')), 'unavailable');
+  assert.equal(await h.billing().purchasePro(productId('yearly'), offer), 'unavailable');
   assert.equal(await h.billing().restorePro(), null);
   verification.resolve(ownedPlaySubscription);
   assert.equal(await buying, 'purchased');
@@ -1064,9 +1189,9 @@ for (const action of ['purchase', 'restore']) {
     const h = harness({ products: async () => [planProduct('yearly')], querySubscriptions: async () => emptyPlaySubscriptions,
       purchase: () => pendingAction.promise, restore: () => pendingAction.promise });
     await h.renderRuntime();
-    await h.billing().fetchProOffers();
+    const [offer] = await h.billing().fetchProOffers();
     const result = action === 'purchase'
-      ? h.billing().purchasePro(productId('yearly')) : h.billing().restorePro();
+      ? h.billing().purchasePro(productId('yearly'), offer) : h.billing().restorePro();
     await tick();
     h.sdk.useSuperwallStore.setState({ isConfigured: false });
     await h.renderRuntime();
@@ -1083,9 +1208,9 @@ for (const action of ['purchase', 'restore']) {
       querySubscriptions: () => ++queries === 1 ? Promise.resolve(emptyPlaySubscriptions) : newSessionQuery.promise,
       purchase: () => pendingAction.promise, restore: () => pendingAction.promise });
     await h.renderRuntime();
-    await h.billing().fetchProOffers();
+    const [offer] = await h.billing().fetchProOffers();
     const result = action === 'purchase'
-      ? h.billing().purchasePro(productId('yearly')) : h.billing().restorePro();
+      ? h.billing().purchasePro(productId('yearly'), offer) : h.billing().restorePro();
     await tick();
     h.sdk.useSuperwallStore.setState({ isConfigured: false });
     await h.renderRuntime();
@@ -1169,7 +1294,7 @@ for (const plan of ['weekly', 'yearly']) {
     assert.equal(h.state.pro, false, 'no Play ownership yet');
     const offer = Array.from(await h.billing().fetchProOffers()).find(item => item.plan === plan);
     assert.equal(offer?.productId, pinned);
-    assert.equal(await h.billing().purchasePro(offer.productId), 'purchased');
+    assert.equal(await h.billing().purchasePro(offer.productId, offer), 'purchased');
     assert.deepEqual(h.calls.purchases, [pinned], 'Superwall buys the pinned base plan');
     assert.equal(h.state.pro, true);
     assert.deepEqual(h.calls.pro, [true]);
@@ -1193,8 +1318,8 @@ test('Android id mapping breaks fail closed: a non-pinned SDK id is not sold, an
     playNative: () => owned ? playProjection(owned) : playEmpty(),
   });
   await wrongPlan.renderRuntime(3);
-  await wrongPlan.billing().fetchProOffers();
-  assert.equal(await wrongPlan.billing().purchasePro(productId('weekly')), 'unconfirmed');
+  const [weekly] = await wrongPlan.billing().fetchProOffers();
+  assert.equal(await wrongPlan.billing().purchasePro(productId('weekly'), weekly), 'unconfirmed');
   // The checkout is unconfirmed, but owned yearly is still Pro: the Play query grants it.
   assert.equal(wrongPlan.state.pro, true);
   assert.deepEqual(wrongPlan.calls.pro, [true]);

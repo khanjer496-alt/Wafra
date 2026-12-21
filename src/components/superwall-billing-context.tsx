@@ -37,8 +37,9 @@ export interface WafraBillingValue {
   onboardingFlowStatus: SuperwallPaywallStatus;
   /** Storefront-formatted prices for the Pro plans, in Wafra's own screen. */
   fetchProOffers: (report?: PlayDiagnostic) => Promise<ProPlanOffer[]>;
-  /** Native checkout for one plan, owned by Wafra's Pro screen. */
-  purchasePro: (productId: string) => Promise<ProPurchaseOutcome>;
+  /** Pass the exact offer rendered by the calling screen, even if another
+   * screen has since refreshed the same product ID at a different price. */
+  purchasePro: (productId: string, displayed: ProPlanOffer) => Promise<ProPurchaseOutcome>;
   /** Remote campaign surface. Kept for campaigns; /pro does not present it. */
   presentProPaywall: (params?: Record<string, unknown>) => Promise<void>;
   presentOnboardingFlow: () => Promise<void>;

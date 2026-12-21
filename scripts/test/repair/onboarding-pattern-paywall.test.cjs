@@ -362,6 +362,8 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
     const notices = store.events.filter((event) => event[0] === 'state' && event[2]?.title === t('purchaseUnavailable'));
     assert.equal(notices.length, 1);
     assert.equal(notices[0][2].body, expected);
+    assert.equal(store.events.some(event => event[0] === 'state' && event[2] === 'unavailable'), platform === 'android',
+      'a stale Play quote must leave onboarding on Retry prices');
     if (platform === 'ios') assert.doesNotMatch(`${panel} ${notices[0][2].body}`, /Android|Google|Play Store|أندرويد|اندرويد|جوجل/);
     else assert.match(expected, /Google Play/);
   });
@@ -407,6 +409,7 @@ test('onboarding shows a missing weekly plan as unavailable without selecting or
     const { nodes } = renderPaywall(s);
     const unavailable = byID(nodes, 'onboarding-plan-weekly-unavailable');
     assert.ok(unavailable);
+    assert.equal(byID(nodes, 'onboarding-plans-retry').props.disabled, false);
     assert.equal(unavailable.props.accessibilityLabel, `${s.words.planWeekly}. ${s.deps['@/lib/i18n'].t('priceUnavailable')}`);
     assert.equal(unavailable.props.onPress, undefined);
     assert.equal(byID(nodes, 'onboarding-plan-weekly'), undefined);

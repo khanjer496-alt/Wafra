@@ -44,7 +44,7 @@ for (const platform of ['android', 'ios']) {
     assert.deepEqual(usage.dueUsageDays(state, now), []);
     state = usage.stampUsageAttempt(state, now + 86400000, { [day]: third });
     const daily = usage.buildUsageReport(state, [day], platform, '1.0.3').days[0];
-    assert.deepEqual(daily.activity, { tx_manual: 3 });
+    assert.deepEqual(daily.activity, { tx_manual: 3, first_transaction: 1 });
     assert.equal(daily.continuation, true);
     assert.equal(daily.rows[0].review, 1);
     assert.equal(send({ ...report.days[0], continuation: true }), null);

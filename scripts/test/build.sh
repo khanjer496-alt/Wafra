@@ -50,6 +50,7 @@ rewrite() {
       -e "s|from 'react-native'|from './stub-react-native'|" \
       -e "s|from 'expo-modules-core'|from './stub-expo-modules-core'|" \
       -e "s|from 'expo-constants'|from './stub-expo-constants'|" \
+      -e "s|from 'expo-device'|from './stub-expo-device'|" \
       -e "s|from 'expo-crypto'|from './stub-expo-crypto'|" \
       -e "s|from 'expo/fetch'|from './stub-expo-fetch'|" \
       -e "s|from 'expo-secure-store'|from './stub-secure-store'|" \
@@ -88,7 +89,7 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          home-hero home-needs-you home-tilt home-copy spending-outlook period-pace \
          local-semantic-model local-semantic-runtime local-semantic-scheduler local-semantic-background-policy local-semantic-shadow local-semantic-inbox-shadow \
          local-semantic-review local-semantic-review-runtime local-assistant-grounding \
-         local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost usage-counts; do
+         local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost usage-setup usage-counts; do
   [ -f "../../src/lib/$f.ts" ] || continue
   rewrite ../../src/lib/$f.ts build/$f.ts
 done

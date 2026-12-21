@@ -308,7 +308,7 @@ test('each capture path records its answer before the stage it saves', () => {
   const body = (name, end) => gate.slice(gate.indexOf(`const ${name} = `), gate.indexOf(end, gate.indexOf(`const ${name} = `)));
   assert.match(body('startScan', 'const enableAndroidNotificationAdmission'), /recordCaptureChoice\('sms'\);\s*saveJourney\('capture'\);\s*await ensureDurable\(\)/);
   assert.match(body('connectAndroidNotifications', 'const finishAndroidCapture'), /if \(!androidSmsReady\) \{\s*recordCaptureChoice\('notifications'\);\s*saveJourney\('capture'\);/);
-  assert.match(body('finishAndroidCapture', 'const beginCapture'), /recordCaptureChoice\(androidSmsReady \? 'sms' : 'notifications'\);\s*saveJourney\('complete'\)/);
+  assert.match(body('finishAndroidCapture', 'const beginCapture'), /await setAndroidCaptureSources\(\{ sms, notifications \}\);\s*await setCaptureOptOut\(false\);\s*recordCaptureChoice\(sms \? 'sms' : 'notifications'\);\s*saveJourney\('complete'\)/);
   // iPhone: Shortcuts setup chooses the source, so launching it guesses nothing;
   // the answer is recorded from what setup saved when it returns.
   assert.doesNotMatch(body('beginCapture', 'const openStatementImport'), /recordCaptureChoice/);
@@ -391,7 +391,7 @@ test('the paywall sells through the real billing layer and never writes a price'
   const paywall = read('src/components/onboarding/e-paywall.tsx');
   assert.match(paywall, /useWafraBilling\(\)/);
   assert.match(paywall, /fetchProOffers\(\)/);
-  assert.match(paywall, /billing\.purchasePro\(selected\.productId\)/);
+  assert.match(paywall, /billing\.purchasePro\(selected\.productId, selected\)/);
   assert.match(paywall, /billing\.restorePro\(\)/);
   assert.match(paywall, /offer\.priceString/);
   assert.doesNotMatch(paywall, /PRO_REFERENCE_PRICE_STRINGS|PRO_PRICES|(?:US\$|\$|€|£|AED|SAR)\s?\d/);

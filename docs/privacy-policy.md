@@ -390,7 +390,7 @@ refreshes.
 - **Anonymous usage counts.** In builds that include Share anonymous usage
   counts, the standard release (including TestFlight release candidates)
   sends anonymous counts unless you turn this off. Development
-  builds and builds that include the founder unlock do not
+  builds, simulators, emulators and builds that include the founder unlock do not
   send counts. The numbers cover the bank alerts on your phone on
   the previous days: how many were added automatically (and how many of those
   were marked "Checking"), later confirmed, sent to Review, ignored as not a
@@ -402,7 +402,15 @@ refreshes.
   range such as "2 to 7 days"), which setup steps were reached, whether
   free access had ended, where a Pro screen opened, which plans loaded,
   and counts of weekly and yearly checkout attempts, their outcomes and
-  purchase restores. Separate daily totals cover how many
+  purchase restores. Starting with version 1.0.6, counts can also cover
+  first visits to setup screens, the time spent on each in broad ranges
+  (under 10 seconds, 10–29 seconds, 30–59 seconds or at least a minute),
+  selected goal categories, whether a budget was set, reminder permission
+  outcomes and manual or automatic setup. We count a first transaction or
+  first automatic addition and returns on days 1, 3, 7 and 30. The phone
+  remembers which milestones it counted. It sends no exact times, personal
+  answers, budget limits or identifier linking these reports over time.
+  Separate daily totals cover how many
   entries and statement files (with their file type and a row-count range such
   as "11 to 100") were added, and how many budgets were created or had their
   limit changed. The counts never include receipts, order IDs, amounts,
@@ -584,7 +592,10 @@ browser script measures page visits, visit duration, location, browser and
 referring websites. It uses a first-party visitor cookie (up to one year) and
 a session cookie (30 minutes). Raw analytics events are retained for 90 days.
 [Opt this browser out of website analytics](https://wafra-app-azg.pages.dev/?ml_ignore=true). This tracking
-applies to the website. The sections above cover the Android and iPhone apps.
+applies to the website. Pulse displays aggregate website statistics and
+store reports such as acquisition sources, countries and devices separately
+from app activity. We do not match website visits or store downloads to an
+individual's app activity. The sections above cover the Android and iPhone apps.
 
 ## Automated processing
 

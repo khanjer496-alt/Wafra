@@ -256,6 +256,8 @@ for (const surface of ['sheet', 'screen']) for (const language of ['en', 'ar']) 
     assert.equal(notices.length, 1);
     const expected = run.t(platform === 'ios' ? 'playOnlyBodyIos' : 'playOnlyBody');
     assert.equal(notices[0][2].body, expected);
+    assert.equal(run.h.events.some(e => e[0] === 'state' && e[2] === 'unavailable'), platform === 'android',
+      'Play revalidation failure must return both Pro surfaces to Retry prices');
     if (platform === 'ios') assert.doesNotMatch(expected, OTHER_PLATFORM);
     else assert.match(expected, /Google Play/);
   });

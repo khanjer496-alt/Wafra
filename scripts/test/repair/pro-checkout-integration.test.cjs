@@ -25,6 +25,46 @@ const usage = load(path.join(root, 'src/lib/usage-counts.ts'), {
   '@/lib/format': { toISODate: date => date.toISOString().slice(0, 10) },
 });
 
+test('a missing Play catalog refreshes once on return, never during checkout or on iOS', async () => {
+  const listeners = new Set();
+  const Platform = { OS: 'android' };
+  const AppState = {
+    currentState: 'active',
+    addEventListener(event, callback) {
+      assert.equal(event, 'change');
+      listeners.add(callback);
+      return { remove: () => listeners.delete(callback) };
+    },
+  };
+  const { usePlayPriceRefresh } = load(path.join(root, 'src/hooks/use-checkout-usage.ts'), {
+    react: React, 'react-native': { Platform, AppState }, '@/lib/store': {}, '@/lib/purchases': {},
+    '@/lib/product-activity': {}, '@/lib/usage-counts': usage,
+  });
+  let reads = 0;
+  const refresh = async () => { reads++; };
+  function Consumer({ needed }) {
+    usePlayPriceRefresh(needed, refresh);
+    return null;
+  }
+  let renderer;
+  await React.act(async () => { renderer = TestRenderer.create(React.createElement(Consumer, { needed: true })); });
+  const emit = state => { AppState.currentState = state; for (const listener of listeners) listener(state); };
+  emit('active');
+  emit('inactive');
+  emit('active');
+  assert.equal(reads, 0);
+  emit('background');
+  emit('active');
+  emit('active');
+  assert.equal(reads, 1);
+  await React.act(async () => renderer.update(React.createElement(Consumer, { needed: false })));
+  assert.equal(listeners.size, 0);
+  Platform.OS = 'ios';
+  await React.act(async () => renderer.update(React.createElement(Consumer, { needed: true })));
+  assert.equal(listeners.size, 0);
+  await React.act(async () => renderer.unmount());
+});
+
 // Use the installed SDK's configured JS store and actions. No native SDK,
 // listeners, real configuration or transport runs in this process.
 function superwall(native) {

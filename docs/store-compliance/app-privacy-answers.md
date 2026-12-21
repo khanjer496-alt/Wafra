@@ -88,7 +88,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 - **Bank messages, notifications and Apple Pay purchases** captured by the current local Shortcuts. They sit in a backup-excluded queue for at most 30 days (`modules/wafra-live-capture/ios/WafraLiveCaptureStore.swift:93, 1104-1127`). No network action is allowed (`scripts/build-ios-local-capture-shortcut.mjs:586-598`).
 - **The ledger**, including Apple Pay card links. It is stored in SQLCipher with a this-device-only Keychain key (`src/lib/state-storage.native.ts:3-5, 211-220`).
 - **Widget data**, in the App Group's UserDefaults. There is no networking in `targets/` or `modules/` Swift (`modules/wafra-widgets/ios/WafraWidgetsModule.swift:13, 39`).
-- **On-device AI**, onboarding answers, and stability and growth-funnel logs. These logs make no network calls (`src/lib/growth-funnel.ts:48`).
+- **On-device AI**, free text entered during setup and local stability logs. In 1.0.6 the separate anonymous Pulse setting also covers setup steps, goal categories, coarse time ranges, reminders, capture outcomes and first actions. Counts of day 1, 3, 7 and 30 returns are measured on the device. They belong under Product Interaction for analytics. Pulse receives no identity or personal text.
 - **Diagnostic export:** there is none in release builds; it is development-only (`__DEV__`).
 - **Backups and exports:** these go only where the user sends them through the share sheet.
 

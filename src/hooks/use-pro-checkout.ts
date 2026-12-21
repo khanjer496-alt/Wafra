@@ -21,7 +21,7 @@ import {
   type ProPlanOffer,
   type ProPurchaseOutcome,
 } from '@/components/superwall-billing-context';
-import { useCheckoutUsage } from '@/hooks/use-checkout-usage';
+import { useCheckoutUsage, usePlayPriceRefresh } from '@/hooks/use-checkout-usage';
 import { subscriptionManagementUrl } from '@/lib/billing';
 import { t } from '@/lib/i18n';
 import { billingStore, hasNonTrialAccess, proUsableOnThisDevice, trialDaysLeft, yearlySavingPercent, type ProPlan } from '@/lib/purchases';
@@ -80,7 +80,7 @@ export function useProCheckout(surface: 'paywall_screen' | 'paywall_sheet' = 'pa
     // screen while its refresh is in flight is a price the CTA could still
     // charge, and the storefront it came from may no longer be this one.
     setOffers([]);
-    const loaded = await billingRef.current.fetchProOffers();
+    const loaded = await billingRef.current.fetchProOffers().catch(() => [] as ProPlanOffer[]);
     if (request !== offerRequest.current) return null;
     prices(loaded);
     setOffers(loaded);
@@ -94,6 +94,7 @@ export function useProCheckout(surface: 'paywall_screen' | 'paywall_sheet' = 'pa
     void loadOffers();
     return () => { offerRequest.current += 1; };
   }, [loadOffers]);
+  usePlayPriceRefresh(visible && checkoutReady && !entitled && !billingAction && offerState === 'unavailable', loadOffers);
 
   const selectedOffer = offerState === 'ready'
     ? offers.find((offer) => offer.plan === selectedPlan) ?? null
@@ -150,7 +151,7 @@ export function useProCheckout(surface: 'paywall_screen' | 'paywall_sheet' = 'pa
     setBillingAction('purchase');
     let outcome: ProPurchaseOutcome;
     try {
-      outcome = await billing.purchasePro(selectedOffer.productId);
+      outcome = await billing.purchasePro(selectedOffer.productId, selectedOffer);
     } finally {
       actionLatch.current = false;
       setBillingAction(null);
@@ -168,6 +169,12 @@ export function useProCheckout(surface: 'paywall_screen' | 'paywall_sheet' = 'pa
       return;
     }
     if (outcome === 'unavailable') {
+      // Play may have changed its quote during the final price check. The
+      // next action can only reload prices, never retry this purchase.
+      if (store === 'play') {
+        setOffers([]);
+        setOfferState('unavailable');
+      }
       setNotice({ title: t('purchaseUnavailable'), body: t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody') });
       return;
     }

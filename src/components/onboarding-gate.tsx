@@ -721,6 +721,37 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     (!state.onboarded || finishing || previewMode || revealAfterSetup || pendingRestore !== null) &&
     !isIosSetupRoute &&
     !isOnboardingStatementRoute;
+  // Time only visible setup screens. Ignore app background time (including
+  // switches to Settings or Shortcuts), preview, recovery and locked screens.
+  // Only a duration range reaches the counter sink, never a clock reading.
+  const observingStep = showOverlay && (resumeReady || revealAfterSetup) && cleared &&
+    !previewMode && !pendingRestore && !state.privateMode && state.shareUsageCounts !== false;
+  useEffect(() => {
+    if (!observingStep || Platform.OS === 'web') return;
+    const screen = activeStep === 'live' ? 'capture' : activeStep === 'complete' ? 'result'
+      : activeStep === 'pattern' ? 'preview' : activeStep;
+    let since: number | undefined;
+    let elapsed = 0;
+    const update = (active: boolean) => {
+      if (active && since === undefined) {
+        since = Date.now();
+        trackGrowthEvent('setup_screen', { screen });
+      } else if (!active && since !== undefined) {
+        elapsed += Math.max(0, Date.now() - since);
+        since = undefined;
+      }
+    };
+    update(RNAppState.currentState === 'active');
+    const subscription = RNAppState.addEventListener('change', (next) => update(next === 'active'));
+    return () => {
+      subscription.remove();
+      update(false);
+      if (elapsed > 0) trackGrowthEvent('setup_duration', {
+        screen, duration: elapsed < 10_000 ? 'lt10s' : elapsed < 30_000 ? 'lt30s'
+          : elapsed < 60_000 ? 'lt60s' : 'gte60s',
+      });
+    };
+  }, [activeStep, observingStep]);
   /**
    * The step and colour the overlay last showed, and whether it was showing:
    * state, so a discarded render changes nothing. It starts as what this
@@ -831,6 +862,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
         .catch(() => {});
     }
     trackOnboardingEvent('onboarding_focus_selected', {
+      goals: goalsDraft,
       focus: legacyFocus,
       tracking: legacyTracking,
       placement: GROWTH_PLACEMENTS.onboarding,
@@ -855,6 +887,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
         if (upsert.length > 0 && !state.ledgerMoney && shownCurrency) setLedgerMoney(shownCurrency);
         for (const category of remove) deleteBudget(category);
         for (const budget of upsert) upsertBudget(budget);
+        if (upsert.length > 0) trackOnboardingEvent('setup_budget_set');
       } catch {
         // A refused budget leaves the ledger as it was; the Limit sheet can set it later.
       }
@@ -887,6 +920,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       }
     }
     setNotificationsAllowed(previewMode ? enable : granted);
+    trackOnboardingEvent('setup_reminder_choice', { reminders: !enable ? 'skipped' : granted ? 'allowed' : 'denied' });
     saveJourney('capture');
     // Step 5 is where the capture privacy points and How it works are shown.
     trackOnboardingEvent('onboarding_privacy_seen', {
@@ -1012,15 +1046,24 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      await setAndroidCaptureSources({
-        sms: androidSmsReady,
-        notifications: androidNotificationReady,
-      });
+      // A source can lose access while the user is in Android Settings.
+      // A previous grant alone cannot prove that capture is still usable.
+      const sms = androidSmsReady && await hasSmsPermission().catch(() => false);
+      const notifications = androidNotificationReady && hasBankNotificationSystemAccess()
+        && await enableAndroidNotificationAdmission() && hasBankNotificationSystemAccess();
+      if (androidSmsReady && !sms) setAndroidSmsReady(false);
+      if (androidNotificationReady && !notifications) setAndroidNotificationReady(false);
+      if (!sms && !notifications) throw new Error('android_capture_unavailable');
+      await setAndroidCaptureSources({ sms, notifications });
       await setCaptureOptOut(false);
-      if (androidNotificationReady) await enableAndroidNotificationAdmission();
-      recordCaptureChoice(androidSmsReady ? 'sms' : 'notifications');
+      recordCaptureChoice(sms ? 'sms' : 'notifications');
       saveJourney('complete');
       await ensureDurable();
+      if (!sms && !hasBankNotificationSystemAccess()) {
+        setAndroidNotificationReady(false);
+        throw new Error('android_notification_access_revoked');
+      }
+      trackOnboardingEvent('setup_auto_ready');
       setSmsDenied(false);
       setCompletionOutcome('automatic');
       setStep('complete');
@@ -1151,16 +1194,29 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (previewMode || Platform.OS !== 'android' || activeStep !== 'capture') return;
     let cancelled = false;
+    let latest = 0;
     const refresh = async () => {
+      const request = ++latest;
       const sms = await hasSmsPermission().catch(() => false);
-      if (!cancelled && state.androidCaptureSources?.sms === true) {
-        setAndroidSmsReady(sms);
+      if (cancelled || request !== latest) return;
+      if (state.androidCaptureSources?.sms === true) setAndroidSmsReady(sms);
+      if (state.androidCaptureSources?.notifications !== true) {
+        // A deliberate switch to manual is not a permission failure.
+        if (androidNotificationReady) setAndroidNotificationReady(false);
+        return;
       }
-      if (state.androidCaptureSources?.notifications !== true) return;
-      if (!hasBankNotificationSystemAccess()) return;
+      if (!hasBankNotificationSystemAccess()) {
+        if (androidNotificationReady) {
+          setAndroidNotificationReady(false);
+          if (!(state.androidCaptureSources?.sms && sms)) {
+            trackGrowthEvent('capture_setup_failed', { source: 'bank-notifications', outcome: 'failed' });
+          }
+        }
+        return;
+      }
       if (!awaitingNotificationAccess && androidNotificationReady) return;
       const admitted = await enableAndroidNotificationAdmission();
-      if (!cancelled && admitted) {
+      if (!cancelled && request === latest && admitted && hasBankNotificationSystemAccess()) {
         setAndroidNotificationReady(true);
         setAwaitingNotificationAccess(false);
       }

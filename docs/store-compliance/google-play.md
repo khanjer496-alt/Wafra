@@ -57,12 +57,18 @@ and optional network features in the submitted AAB.
   layouts are downloaded separately. Check collection, purposes, retention
   and deletion against the shared-format section of the Privacy Policy.
 - Main ledger records are stored in encrypted app storage on the device.
-- In 1.0.5, **Share app activity** is a device-only opt-in, paused in
+- Since 1.0.5, **Share app activity** is a device-only opt-in, paused in
   Private Mode. Superwall can link session starts, main tab and Settings
   views, paywall, checkout and restore steps, and native SDK events to its
   own identifiers. Billing, entitlement checks and associated SDK requests
   still operate without consent. Pulse's **Share anonymous usage counts**
   starts on independently. Neither setting sends bank-alert content.
+- In 1.0.6 the existing optional anonymous App interactions / Analytics
+  reports add once-per-install setup milestones, goal categories, coarse
+  screen duration, reminder choices, first transaction and capture events,
+  and returns on days 1, 3, 7 and 30. No raw answers, financial values,
+  exact event times or device identifiers go to Pulse. Store reports and
+  web analytics stay separate. Recheck the live form before submission.
 - Review **App interactions**, **Device or other IDs** and **User IDs** for
   Analytics alongside the existing billing purposes. Check purchase history,
   diagnostics and approximate location against the shipped SDK and actual

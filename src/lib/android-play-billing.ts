@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
-import { PRO_ENTITLEMENT_PRODUCT_IDS } from '@/lib/purchases';
+import { PRO_ENTITLEMENT_PRODUCT_IDS, proProductIdsForPlatform, PRO_SKUS, type ProPlan, type ProPlanOffer } from '@/lib/purchases';
 
 export interface AndroidPlaySubscriptionSnapshot {
   status: 'active' | 'inactive' | 'unknown';
@@ -13,6 +13,8 @@ export interface AndroidPlaySubscriptionSnapshot {
 interface PlayBillingModule {
   querySubscriptions(): Promise<unknown>;
   acknowledgeSubscriptions?(): Promise<unknown>;
+  queryProPrices?(): Promise<unknown>;
+  purchaseQuotedPro?(fields: Record<string, string>): Promise<unknown>;
 }
 
 const proProducts = new Set(PRO_ENTITLEMENT_PRODUCT_IDS);
@@ -29,6 +31,48 @@ export function isAndroidPlayBillingAvailable(): boolean {
 
 export function isAndroidPlayBillingAcknowledgementAvailable(): boolean {
   return typeof native?.acknowledgeSubscriptions === 'function';
+}
+
+export function isAndroidPlayCatalogAvailable(): boolean {
+  return typeof native?.queryProPrices === 'function' && typeof native.purchaseQuotedPro === 'function';
+}
+
+export interface AndroidPlayQuote {
+  offer: ProPlanOffer;
+  purchase: () => Promise<'purchased' | 'cancelled' | 'pending' | 'failed' | 'unavailable'>;
+}
+
+/** PlayCatalog enforces the exact base plan, no promotions and the renewal
+ * period in native code. Keep the original micros for revalidation on tap.
+ * Only the displayed offer leaves the provider, never the purchase callback. */
+export async function queryAndroidPlayQuotes(): Promise<AndroidPlayQuote[] | null> {
+  const bridge = native;
+  if (!bridge?.queryProPrices || !bridge.purchaseQuotedPro) return null;
+  const rows = await bridge.queryProPrices();
+  const ids = proProductIdsForPlatform('android');
+  if (!Array.isArray(rows) || rows.length > ids.length) return null;
+  const quotes: AndroidPlayQuote[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') return null;
+    const { productId, priceString, currencyCode, priceMicros } = row;
+    if (typeof productId !== 'string' || !ids.includes(productId) ||
+        quotes.some(quote => quote.offer.productId === productId) ||
+        typeof priceString !== 'string' || !priceString.trim() ||
+        typeof currencyCode !== 'string' || !/^[A-Z]{3}$/.test(currencyCode) ||
+        typeof priceMicros !== 'string' || !/^[1-9]\d*$/.test(priceMicros) ||
+        !Number.isSafeInteger(Number(priceMicros))) return null;
+    const plan = (Object.keys(PRO_SKUS) as ProPlan[]).find(key => PRO_SKUS[key] === productId.split(':')[0]);
+    if (!plan) return null;
+    quotes.push({
+      offer: { plan, productId, priceString, currencyCode, price: Number(priceMicros) / 1_000_000 },
+      async purchase() {
+        const result = await bridge.purchaseQuotedPro!({ productId, priceString, currencyCode, priceMicros });
+        return result === 'purchased' || result === 'cancelled' || result === 'pending' || result === 'unavailable'
+          ? result : 'failed';
+      },
+    });
+  }
+  return quotes;
 }
 
 function unknown(): AndroidPlaySubscriptionSnapshot {
