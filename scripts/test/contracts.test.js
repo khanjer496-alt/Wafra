@@ -666,8 +666,8 @@ function ktSources(dir) {
   const AN = 'NSPrivacyCollectedDataTypePurposeAnalytics';
   const expectedPurposes = {
     NSPrivacyCollectedDataTypePurchaseHistory: [AF, AN].sort(),
-    NSPrivacyCollectedDataTypeDeviceID: [AF],
-    NSPrivacyCollectedDataTypeUserID: [AF],
+    NSPrivacyCollectedDataTypeDeviceID: [AF, AN].sort(),
+    NSPrivacyCollectedDataTypeUserID: [AF, AN].sort(),
     NSPrivacyCollectedDataTypeCrashData: [AF],
     NSPrivacyCollectedDataTypeOtherDiagnosticData: [AF, AN].sort(),
     NSPrivacyCollectedDataTypeProductInteraction: [AF, AN].sort(),

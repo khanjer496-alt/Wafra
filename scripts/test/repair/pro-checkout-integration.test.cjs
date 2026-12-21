@@ -49,13 +49,15 @@ function superwall(native) {
 
 async function mount(t, {
   os = 'android', cached = false, play = empty, purchase = 'purchased', restore = 'restored',
-  entitlement = 'pro', acceptLease = true, privateMode = false, shareUsageCounts = true,
+  entitlement = 'pro', acceptLease = true, privateMode = false, shareUsageCounts = true, shareProductActivity = false,
   plan = 'yearly', doubleTap = false, missingFirstCatalog = false, diagnostics = {},
 } = {}) {
   const calls = [];
   const deltas = [];
+  const events = [];
   const useStore = zustand.create(set => ({
-    state: { hydrated: true, language: 'en', trialStartTs: 1, pro: cached, privateMode, shareUsageCounts },
+    state: { hydrated: true, language: 'en', trialStartTs: 1, pro: cached, privateMode, shareUsageCounts, shareProductActivity },
+    getStateSnapshot: () => useStore.getState().state,
     recordUsageCounts(delta) {
       deltas.push(delta);
       set(({ state }) => ({ state: { ...state, usageCounts: usage.recordedUsage(state, delta) } }));
@@ -78,6 +80,8 @@ async function mount(t, {
   };
   let priceReads = 0;
   const native = {
+    async getPresentationResult() { return { type: 'PlacementNotFound' }; },
+    async registerPlacement(name, params) { assert.equal(params, undefined); events.push(name); },
     async setEventTrackingBehavior() {},
     async products(ids) {
       calls.push(['products', ...ids]);
@@ -130,6 +134,7 @@ async function mount(t, {
     process: { env: { EXPO_PUBLIC_SUPERWALL_ANDROID_API_KEY: 'fixture', EXPO_PUBLIC_SUPERWALL_IOS_API_KEY: 'fixture' } },
   };
   const source = file => load(path.join(root, 'src', file), deps, globals);
+  deps['@/lib/product-activity'] = source('lib/product-activity.ts');
   for (const name of ['purchases', 'billing', 'billing-locale', 'android-play-billing', 'pro-plans']) {
     deps[`@/lib/${name}`] = source(`lib/${name}.ts`);
   }
@@ -198,9 +203,16 @@ async function mount(t, {
         }
       }
     }
-    return { calls, checkout };
+    if (!shareProductActivity || privateMode) assert.deepEqual(events, []);
+    return { calls, checkout, events };
   };
 }
+
+test('a consenting phone with anonymous counts off can report checkout without product IDs or amounts', async t => {
+  const run = await mount(t, { shareProductActivity: true, shareUsageCounts: false, purchase: 'cancelled' });
+  const { events } = await run('buySelectedPlan', 'cancelled', '');
+  assert.deepEqual(events, ['wafra_session_started', 'wafra_paywall_screen', 'wafra_checkout_yearly', 'wafra_checkout_cancelled']);
+});
 
 for (const [scenario, options, outcome, title, effects = []] of [
   ['owned after checkout', { play: { ...owned, needsAcknowledgement: true } }, 'purchased', 'proPurchaseSuccessTitle',
@@ -215,7 +227,7 @@ for (const [scenario, options, outcome, title, effects = []] of [
   ['another plan owned', { play: { ...owned, activeProductIds: [weekly] } }, 'unconfirmed', 'purchaseFailed', [['pro', true]]],
   ['invalid Play response code', { play: { ...owned, responseCode: 2 } }, 'unconfirmed', 'purchaseFailed'],
   ['SDK error', { purchase: new Error('store unavailable') }, 'failed', 'purchaseFailed'],
-  ['Private Mode still grants the purchase', { play: owned, privateMode: true }, 'purchased', 'proPurchaseSuccessTitle', [['pro', true]]],
+  ['Private Mode still grants the purchase', { play: owned, privateMode: true, shareProductActivity: true }, 'purchased', 'proPurchaseSuccessTitle', [['pro', true]]],
 ]) {
   test(`Play checkout: ${scenario}`, async t => {
     const run = await mount(t, options);

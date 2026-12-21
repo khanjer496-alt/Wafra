@@ -4,11 +4,12 @@ _Prepared 10 September 2026. Complete against the exact archive selected in App 
 
 ## App Privacy draft
 
-The draft tracking answer requires verification of SDK and dashboard data uses.
-Superwall collects identifiers, purchase information and product events. The
-privacy answers must describe Wafra plus Superwall and every optional network
-feature enabled in the submitted binary; absence of an ATT prompt alone does
-not prove absence of tracking.
+For 1.0.5, include optional Superwall activity linked to SDK identifiers
+alongside core billing, Expo and the separate anonymous Pulse counts.
+**Share app activity** starts off on each device and pauses in Private Mode.
+Recheck the [draft answers](./app-privacy-answers.md) against the archive,
+SDK traffic and dashboard integrations. The lack of an ATT prompt alone
+cannot establish whether tracking occurs.
 
 Relevant categories to review in App Store Connect include financial information
 and purchase history used for app functionality, customer-support content sent

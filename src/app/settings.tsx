@@ -197,6 +197,7 @@ export default function SettingsScreen() {
     setBestEffortAutoPost,
     setShareAlertFormats,
     setShareUsageCounts,
+    setShareProductActivity,
     setShareMessagePatterns,
     clearSharedAlertFormats,
     setAndroidCaptureSources,
@@ -434,6 +435,23 @@ export default function SettingsScreen() {
       onConfirm: () => {
         void setPrivateMode(false).catch(() => Alert.alert(t('privacyPreferenceFailed')));
       },
+    });
+  };
+
+  const toggleProductActivity = (enabled: boolean) => {
+    if (state.privateMode) return;
+    const save = () => {
+      if (enabled && getStateSnapshot().privateMode) return;
+      void setShareProductActivity(enabled).catch(() => Alert.alert(
+        copy.productActivity, enabled ? t('privacyPreferenceFailed') : copy.productActivitySaveFailed,
+      ));
+    };
+    if (!enabled) return save();
+    setConfirmation({
+      question: copy.productActivityQuestion,
+      body: copy.productActivityDetail,
+      confirmLabel: copy.productActivityAllow,
+      onConfirm: save,
     });
   };
 
@@ -981,6 +999,9 @@ export default function SettingsScreen() {
   const sharing = find(copy.sharing, {
     formats: [copy.shareFormats, copy.shareFormatsSummary],
     counts: [t('usageCountsSettingTitle'), copy.usageSummary, 'analytics statistics إحصائيات تحليلات'],
+    activity: (Platform.OS === 'android' || Platform.OS === 'ios') && [
+      copy.productActivity, copy.productActivitySummary, 'analytics tracking screens checkout إحصائيات تحليلات تتبع الشاشات الدفع',
+    ],
     patterns: showPatterns && [t('messagePatternsSettingTitle'), copy.patternsSummary],
     shared: hasSharedFormats && [tf('sharedFormatsCount', { count: state.sharedAlertFormats?.formats.length ?? 0 }), t('sharedFormatsClear')],
   });
@@ -1246,8 +1267,20 @@ export default function SettingsScreen() {
               setShareUsageCounts(next).catch(() => Alert.alert(t('usageCountsSettingTitle'), t('usageCountsSaveFailed')));
             }}
             icon="chart"
-            last={!showPatterns && !hasSharedFormats}
+            last={!sharing.has('activity') && !sharing.has('patterns') && !sharing.has('shared')}
             testID="settings-usage-counts"
+            palette={band}
+          />}
+          {sharing.has('activity') && <SettingsSwitchRow
+            title={copy.productActivity}
+            summary={state.privateMode ? undefined : copy.productActivitySummary}
+            subtitle={state.privateMode ? t('usageCountsPrivateModeNote') : copy.productActivityDetail}
+            value={state.shareProductActivity === true && !state.privateMode}
+            disabled={state.privateMode}
+            onChange={toggleProductActivity}
+            icon="trend"
+            last={!sharing.has('patterns') && !sharing.has('shared')}
+            testID="settings-product-activity"
             palette={band}
           />}
           {sharing.has('patterns') && switchRow(

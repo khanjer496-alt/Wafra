@@ -57,10 +57,18 @@ and optional network features in the submitted AAB.
   layouts are downloaded separately. Check collection, purposes, retention
   and deletion against the shared-format section of the Privacy Policy.
 - Main ledger records are stored in encrypted app storage on the device.
-- Superwall, when production billing is configured, processes purchase/
-  subscription state plus paywall/onboarding interaction data according to its
-  shipping SDK behavior. Wafra supplies only non-financial targeting metadata
-  and never sends Android bank-alert content to Superwall.
+- In 1.0.5, **Share app activity** is a device-only opt-in, paused in
+  Private Mode. Superwall can link session starts, main tab and Settings
+  views, paywall, checkout and restore steps, and native SDK events to its
+  own identifiers. Billing, entitlement checks and associated SDK requests
+  still operate without consent. Pulse's **Share anonymous usage counts**
+  starts on independently. Neither setting sends bank-alert content.
+- Review **App interactions**, **Device or other IDs** and **User IDs** for
+  Analytics alongside the existing billing purposes. Check purchase history,
+  diagnostics and approximate location against the shipped SDK and actual
+  processing. Assess any sharing and service-provider exceptions separately.
+  Only mark a type optional if users can decline all collection of that type
+  across builds and regions. See [Google Play's Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en).
 - Optional feedback deliberately sends the exact previewed, redacted report to
   Wafra's relay and retains it for at most 14 days.
 - Optional statement/email/trusted-device features can send user-selected data

@@ -62,13 +62,24 @@ function harness(options = {}) {
   const state = { hydrated: true, privateMode: false, language: 'en', marketId: 'AE',
     onboarded: true, captureOptOut: false, trialStartTs: 0, pro: false,
     transactions: [], ...options.state };
+  const getStateSnapshot = () => state;
+  const activity = load(path.join(root, 'src/lib/product-activity.ts'), {
+    '@/lib/usage-counts': { usageCountsBuild: () => !options.tester },
+  });
+  calls.activity = [];
+  calls.probes = [];
   const native = {
+    getPresentationResult: async (...args) => {
+      calls.probes.push(args);
+      return options.presentation ? options.presentation(...args) : { type: 'PlacementNotFound' };
+    },
+    registerPlacement: async (...args) => { calls.activity.push(args); },
     configure: async (_key, config) => { calls.configure++; calls.configureOptions.push(config); },
     getSubscriptionStatus: async () => ({ status: 'INACTIVE' }),
     getCustomerInfo: async () => ({ entitlements: [] }),
     setUserAttributes: async attributes => { calls.attributes.push(attributes); },
     getUserAttributes: async () => ({ fixture: 'unchanged native attributes' }),
-    setEventTrackingBehavior: async behavior => { calls.tracking.push(behavior); },
+    setEventTrackingBehavior: async behavior => { calls.tracking.push(behavior); await options.tracking?.(behavior); },
     products: async ids => { calls.productRequests.push(ids); return options.products ? options.products(ids) : []; },
     purchase: async id => { calls.purchases.push(id); return options.purchase ? options.purchase(id) : { type: 'cancelled' }; },
     restorePurchases: async () => options.restore ? options.restore() : { result: 'restored' },
@@ -112,6 +123,7 @@ function harness(options = {}) {
     'react-native': rn, '@/lib/complimentary-access': { complimentaryAccessUntil: () => 0 },
   });
   const deps = {
+    '@/lib/product-activity': activity,
     '@/components/complimentary-refresh': { ComplimentaryRefresh: () => null },
     'expo-superwall': { ...sdk, ...user, ...provider, usePlacement: () => placement },
     'expo-localization': { useLocales: () => options.locales ?? [{ languageTag: 'en-AE', regionCode: 'AE' }] },
@@ -161,7 +173,7 @@ function harness(options = {}) {
       proOffersFromProducts: productContract.proOffersFromProducts,
       proProductIdsForPlatform: productContract.proProductIdsForPlatform,
       proUsableOnThisDevice: productContract.proUsableOnThisDevice },
-    '@/lib/store': { useStore: () => ({ state, setPro, ensureDurable, setOnboardingProfile() {} }) },
+    '@/lib/store': { useStore: () => ({ state, getStateSnapshot, setPro, ensureDurable, setOnboardingProfile() {} }) },
     // Configure waits for Home's first frames; here the frames are always past.
     '@/lib/after-first-frames': { runAfterFirstFrames: task => {
       calls.deferred.push(task);
@@ -190,7 +202,7 @@ function harness(options = {}) {
   let runtimeValue = null;
   const receiveRuntime = value => { runtimeValue = value; };
   return {
-    state, calls, sdk, rn,
+    state, calls, sdk, rn, activity,
     // What an erase or a native lease reset asks of the provider.
     fireEntitlementReset() { for (const reset of [...resets]) reset(); },
     billing: () => runtimeValue,
@@ -228,6 +240,109 @@ function harness(options = {}) {
     },
   };
 }
+
+test('only a saved grant enables optional SDK events on a store build', async () => {
+  for (const [state, tester, expected] of [
+    [{}, false, 'none'],
+    [{ shareUsageCounts: true }, false, 'none'],
+    [{ shareProductActivity: true, privateMode: true }, false, 'none'],
+    [{ shareProductActivity: true }, true, 'none'],
+    [{ shareProductActivity: true, shareUsageCounts: false }, false, 'all'],
+  ]) {
+    const h = harness({ configured: false, state, tester });
+    await h.renderProvider(4);
+    assert.equal(h.calls.configureOptions[0].eventTrackingBehavior, 'none');
+    assert.equal(h.calls.tracking.at(-1), expected);
+    assert.equal(h.calls.configureOptions[0].isExternalDataCollectionEnabled, false);
+    assert.equal(h.calls.configure, 1);
+    if (expected === 'none') assert.deepEqual(h.calls.probes, []);
+  }
+});
+
+test('activity only sends fixed placements and stops the moment consent changes', async () => {
+  const h = harness();
+  await h.renderRuntime();
+  h.activity.reportCheckoutStep('checkout_yearly');
+  assert.deepEqual(h.calls.probes, []);
+  h.state.shareProductActivity = true;
+  await h.renderRuntime(3);
+  for (const path of ['/settings', '/', '/flow', '/wallet', '/bills', '/trust/invite?token=private', '/transaction/123']) {
+    h.activity.reportProductScreen(path);
+    await h.renderRuntime(2);
+  }
+  h.activity.reportCheckoutStep('checkout_weekly');
+  h.activity.reportCheckoutStep('checkout_weekly?user=private');
+  h.activity.reportCheckoutStep('prices_missing');
+  await tick();
+  const expected = ['session_started', 'settings_viewed', 'home_viewed', 'spending_viewed',
+    'wallet_viewed', 'bills_viewed', 'checkout_weekly'].map(name => 'wafra_' + name);
+  assert.deepEqual(h.calls.activity.map(([key]) => key), expected);
+  assert.ok(h.calls.activity.every(([, params]) => params === undefined));
+  h.state.privateMode = true;
+  h.activity.reportCheckoutStep('checkout_purchased');
+  await h.renderRuntime();
+  assert.equal(h.calls.tracking.at(-1), 'none');
+  assert.deepEqual(h.calls.probes.map(([key]) => key), expected);
+  h.state.shareProductActivity = false;
+  h.state.privateMode = false;
+  await h.renderRuntime();
+  h.activity.reportCheckoutStep('checkout_purchased');
+  await tick();
+  assert.equal(h.calls.activity.length, expected.length);
+  assert.deepEqual(h.calls.attributes, []);
+});
+
+test('a native opt-out failure stops the JS observer and retries on foreground', async () => {
+  let fail = true;
+  const h = harness({ state: { shareProductActivity: true }, tracking: behavior => {
+    if (behavior === 'none' && fail) throw new Error('native unavailable');
+  } });
+  await h.renderRuntime();
+  h.state.shareProductActivity = false;
+  await h.renderRuntime();
+  h.activity.reportCheckoutStep('checkout_weekly');
+  const prior = h.calls.tracking.length;
+  fail = false;
+  for (const listener of h.calls.appListeners) listener('active');
+  await tick();
+  assert.deepEqual(h.calls.tracking.slice(prior), ['none']);
+  assert.deepEqual(h.calls.activity.map(([key]) => key), ['wafra_session_started']);
+});
+
+test('no campaign, unexpected result or in-flight request can produce a paywall or survive revocation', async () => {
+  let finish;
+  const h = harness({ state: { shareProductActivity: true }, presentation: key => {
+    if (key === 'wafra_home_viewed') return new Promise(resolve => { finish = resolve; });
+    if (key === 'wafra_checkout_failed') throw new Error('offline');
+    if (key === 'wafra_restore_started') return null;
+    return { type: 'Paywall' };
+  } });
+  await h.renderRuntime();
+  h.activity.reportProductScreen('/');
+  h.activity.reportCheckoutStep('checkout_failed');
+  h.activity.reportCheckoutStep('restore_started');
+  await tick();
+  assert.equal(h.calls.probes.length, 4);
+  h.state.shareProductActivity = false;
+  await h.renderRuntime();
+  finish({ type: 'PlacementNotFound' });
+  await tick();
+  assert.deepEqual(h.calls.activity, []);
+  assert.deepEqual(h.calls.placements, []);
+});
+
+test('only the installed SDK provider gets an inert deep link adapter', async () => {
+  const metro = require(path.join(root, 'metro.config.cjs'));
+  for (const os of ['android', 'ios']) {
+    const request = metro.resolver.resolveRequest({ originModulePath: sdkPath('SuperwallProvider.js') }, 'react-native', os);
+    const adapter = load(request.filePath, { 'react-native': { Platform: { OS: os } } });
+    assert.equal(adapter.Platform.OS, os);
+    assert.equal(await adapter.Linking.getInitialURL(), null);
+    adapter.Linking.addEventListener('url', assert.fail).remove();
+  }
+  const provider = fs.readFileSync(sdkPath('SuperwallProvider.js'), 'utf8');
+  assert.match(provider, /import \{ Linking, Platform \} from "react-native"/);
+});
 
 test('billing config uses the device region independently of the selected bank market', async () => {
   for (const fixture of [

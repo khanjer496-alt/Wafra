@@ -474,6 +474,9 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/hooks/use-checkout-usage') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/hooks/use-checkout-usage.ts'), dependencies, globals);
       }
+      if (name === '@/lib/product-activity') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/product-activity.ts'), dependencies, globals);
+      }
       if (name === '@/lib/usage-counts') {
         // Anonymous usage counts: the real compiled module. Its ledger wrapper
         // forwards every call; journeys see their own adapter's behaviour.

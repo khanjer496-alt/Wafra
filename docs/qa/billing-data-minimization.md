@@ -1,12 +1,27 @@
 # Billing data minimization
 
-The provider initializes iOS and Android Superwall with event collection `none`,
-external collection disabled and experimental device variables disabled. Leaving
-Private Mode does not re-enable events. Wafra does not call `identify`, write
+In 1.0.5, **Share app activity** defaults to off on Android and iOS. Only a
+confirmed choice on this device enables optional Superwall events. A backup
+cannot grant consent. Private Mode pauses events and preserves the choice.
+The SDK starts with event tracking set to `none`. Only the configured runtime
+can switch to `all` after checking consent and Private Mode. On Android and iOS this
+also changes the legacy external collection flag. Experimental device
+variables remain disabled. The anonymous
+Pulse count switch cannot grant or revoke this consent.
+
+Wafra does not call `identify`, write
 custom user attributes, fetch user attributes during entitlement refresh, or
-attach demographic/onboarding/caller parameters to placement requests. The only placement
-parameter is `language` (`"en"` or `"ar"`, the saved app display language), pinned by tests.
+attach demographic/onboarding/caller parameters to placement requests. Marketing
+placements allow only the display `language` (`"en"` or `"ar"`). Wafra's
+activity events use the fixed names in `src/lib/product-activity.ts` without parameters.
 Store products, purchase, restore and verified entitlement refresh remain active.
+
+On both native release candidates, check a clean install, an upgrade, opt-in,
+revocation, Private Mode entry and exit, and restart. Inspect SDK traffic for
+session, screen, checkout and restore events, including native SDK events.
+Check that no opened URL, invitation link, name, account attribute, message
+or ledger data reaches Superwall. Confirm that disabling anonymous counts
+alone leaves the device's Superwall choice unchanged and vice versa.
 
 ## Pinned SDK limit
 

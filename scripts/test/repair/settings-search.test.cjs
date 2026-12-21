@@ -48,7 +48,8 @@ for (const language of ['en', 'ar']) {
     const { tree, h, slot } = find(language === 'ar' ? '  إحْصَائِيَّات  ' : '   AnALyTics  ');
     const row = byId(tree, 'usage-counts');
     assert.ok(row);
-    assert.equal(walk(tree).filter(node => node.props?.accessibilityRole === 'switch').length, 1);
+    assert.ok(byId(tree, 'product-activity'));
+    assert.equal(walk(tree).filter(node => node.props?.accessibilityRole === 'switch').length, 2);
     assert.equal(byId(tree, 'pro-card'), undefined);
     assert.equal(byId(tree, 'privacy'), undefined);
     assert.equal(byId(tree, 'imports'), undefined);
@@ -59,6 +60,21 @@ for (const language of ['en', 'ar']) {
     const dataButton = walk(byId(data.tree, 'data-and-help')).find(n => n.props?.onPress);
     dataButton.props.onPress();
     assert.deepEqual(data.h.events.at(-1), ['route', '/settings-data']);
+  });
+
+  test(`${language}: Superwall is searchable separately from anonymous counts and hidden on web`, () => {
+    const { tree, h } = search({ language, platform: 'ios', largeText: true, state: { privateMode: false } })('superwall');
+    const row = byId(tree, 'product-activity');
+    const copy = h.deps['@/lib/settings-copy'].settingsCopy(language);
+    assert.ok(text(row).includes(copy.productActivitySummary));
+    assert.ok(!text(row).includes(copy.productActivityDetail));
+    assert.ok(!byId(tree, 'usage-counts'));
+    const details = walk(row).find(node => node.props?.accessibilityRole === 'button');
+    details.props.onPress();
+    assert.equal(h.events.length, 1);
+    assert.equal(h.events[0][2], true, 'reading the disclosure does not request consent');
+    const web = search({ language, platform: 'web' })('superwall');
+    assert.ok(byId(web.tree, 'search-empty'));
   });
 
   test(`${language}: group names, dark mode and empty results work at large text`, () => {
@@ -82,3 +98,71 @@ for (const language of ['en', 'ar']) {
     assert.ok(!byId(all.tree, 'complimentary-access'));
   });
 }
+
+function activitySettings(options, save) {
+  const h = createWorkflowHarness(options);
+  h.deps['@/lib/store'].useStore().setShareProductActivity = save;
+  const tree = h.renderScreen('settings');
+  const row = byId(tree, 'product-activity');
+  const toggle = walk(row).find(node => node.props?.accessibilityRole === 'switch');
+  return { h, tree, toggle: toggle.props, copy: h.deps['@/lib/settings-copy'].settingsCopy(options.language) };
+}
+
+for (const platform of ['android', 'ios']) for (const language of ['en', 'ar']) {
+  test(`${platform}/${language}: app activity requires confirmation and turns off immediately`, () => {
+    const options = { platform, language, state: { privateMode: false, shareUsageCounts: true } };
+    const writes = [];
+    const save = async enabled => { writes.push(enabled); };
+    const { h, toggle, copy } = activitySettings(options, save);
+    assert.equal(toggle.accessibilityLabel, copy.productActivity);
+    assert.equal(toggle.accessibilityState.checked, false);
+    toggle.onPress();
+    const [[event, slot, pending]] = h.events;
+    assert.equal(event, 'state');
+    assert.equal(pending.question, copy.productActivityQuestion);
+    assert.equal(pending.confirmLabel, copy.productActivityAllow);
+    assert.equal(pending.body, copy.productActivityDetail);
+    assert.match(pending.body, /Superwall.*SDK/);
+    assert.match(pending.body, language === 'ar' ? /معاملاتك البنكية/ : /account transactions/);
+    const sheet = activitySettings({ ...options, states: { [slot]: pending } }, save);
+    const dialog = walk(sheet.tree).find(node => node.props?.name === 'ConfirmSheet');
+    dialog.props.onClose();
+    assert.deepEqual(sheet.h.events, [['state', slot, null]]);
+    assert.deepEqual(writes, [], 'dismissing the sheet gives no consent');
+    toggle.onPress();
+    h.events.at(-1)[2].onConfirm();
+    assert.deepEqual(writes, [true]);
+    const enabled = activitySettings({ ...options, state: { shareUsageCounts: false, shareProductActivity: true, privateMode: false } }, save);
+    assert.equal(enabled.toggle.accessibilityState.checked, true);
+    enabled.toggle.onPress();
+    assert.deepEqual(writes, [true, false]);
+    assert.deepEqual(enabled.h.events, []);
+  });
+}
+
+test('Private Mode disables app activity and blocks consent from an already open sheet', () => {
+  const save = () => assert.fail('must not save in Private Mode');
+  const paused = activitySettings({ platform: 'android', state: { privateMode: true, shareProductActivity: true } }, save);
+  assert.equal(paused.toggle.accessibilityState.checked, false);
+  assert.equal(paused.toggle.accessibilityState.disabled, true);
+  paused.toggle.onPress();
+  assert.deepEqual(paused.h.events, []);
+  const { h, toggle } = activitySettings({ platform: 'ios', state: { privateMode: false } }, save);
+  toggle.onPress();
+  h.state.privateMode = true;
+  h.events.at(-1)[2].onConfirm();
+});
+
+test('a failed activity preference write alerts the user without changing the saved value', async () => {
+  for (const initial of [true, false]) {
+    const { h, toggle, copy } = activitySettings({ platform: 'ios', language: 'en', state: { privateMode: false, shareProductActivity: initial } },
+      async () => { throw new Error('storage unavailable'); });
+    const alerts = [];
+    h.deps['react-native'].Alert.alert = (...args) => alerts.push(args);
+    toggle.onPress();
+    if (!initial) h.events.at(-1)[2].onConfirm();
+    await Promise.resolve();
+    assert.deepEqual(alerts, [[copy.productActivity, initial ? copy.productActivitySaveFailed : h.deps['@/lib/i18n'].t('privacyPreferenceFailed')]]);
+    assert.equal(h.state.shareProductActivity, initial);
+  }
+});

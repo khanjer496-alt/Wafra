@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import type { ProPlanOffer, WafraBillingValue } from '@/components/superwall-billing-context';
+import { productActivityAllowed, reportCheckoutStep } from '@/lib/product-activity';
 import { isProActive, PRO_SKUS } from '@/lib/purchases';
 import { useStoreSelector } from '@/lib/store';
 import { usageCountsAllowed, usageDay, type CheckoutCounter } from '@/lib/usage-counts';
@@ -42,8 +43,9 @@ export function observeCheckout(source: WafraBillingValue, count: Count): WafraB
 }
 
 export function useCheckoutUsage(source: WafraBillingValue, surface: Surface, visible: boolean) {
-  const { record, allowed, afterTrial } = useStoreSelector(({ state, recordUsageCounts }) => ({
+  const { record, allowed, activity, afterTrial } = useStoreSelector(({ state, recordUsageCounts }) => ({
     record: recordUsageCounts, allowed: usageCountsAllowed(state),
+    activity: productActivityAllowed(state),
     afterTrial: state.trialStartTs > 0 && !isProActive(state),
   }));
   // Changing consent must not cause another offer fetch. The reducer checks
@@ -52,10 +54,21 @@ export function useCheckoutUsage(source: WafraBillingValue, surface: Surface, vi
   current.current = allowed;
   const count = useCallback<Count>((...keys) => {
     try {
+      for (const key of keys) if (key !== surface) reportCheckoutStep(key);
       if (current.current) record({ day: usageDay(Date.now()), events: [],
         activity: Object.fromEntries(keys.map((key) => [key, 1])) });
     } catch { /* Counting must not interrupt checkout or restore. */ }
-  }, [record]);
+  }, [record, surface]);
+  // A cold visit may show Pro before the SDK has started. Report only a
+  // currently visible surface once the opted-in runtime is available.
+  const activityViewed = useRef(false);
+  useEffect(() => {
+    if (!visible) activityViewed.current = false;
+    if (visible && activity && source.configured && !activityViewed.current) {
+      activityViewed.current = true;
+      reportCheckoutStep(surface);
+    }
+  }, [activity, source.configured, surface, visible]);
   const viewed = useRef(false);
   const unavailable = useRef(false);
   useEffect(() => {
@@ -78,7 +91,7 @@ export function useCheckoutUsage(source: WafraBillingValue, surface: Surface, vi
   }, [count, visible]);
   // Keep the observer that started an action through its result. A success
   // may itself hide the paywall before the purchase promise settles.
-  const billing = useMemo(() => allowed && visible ? observeCheckout(source, count) : source,
-    [source, allowed, visible, count]);
+  const billing = useMemo(() => (allowed || activity) && visible ? observeCheckout(source, count) : source,
+    [source, allowed, activity, visible, count]);
   return { billing, prices };
 }

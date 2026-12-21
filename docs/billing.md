@@ -161,12 +161,17 @@ other placement parameter and NO user attributes are sent, so a rule or template
 that reads `market`, `source`, `focus`, `intention` or `platform` will never match.
 Manually QA Arabic RTL.
 
-Wafra does **not** send ledger rows, balances, transaction amounts, SMS bodies,
-card/account identifiers or the locally stored first name to Superwall. Superwall
-event tracking is set to `none` and external data collection is off for everyone,
-not only in Private Mode. Store purchase/restore remains usable. The SDK still sends
-its own anonymous app-user alias, device fields and the request IP; App Privacy
-declares these.
+In 1.0.5, Settings → Data sharing → **Share app activity** is a separate
+opt-in on Android and iOS. Without consent or in Private Mode, optional
+Superwall event tracking is `none`. Products, purchases, restore and entitlement
+checks still work. The SDK can send its pseudonymous alias, device context and
+store data, and the service sees the request IP.
+
+With consent, Superwall can associate native SDK events and Wafra's fixed
+session, main tab, Settings, paywall, checkout and restore events with its
+installation or device ID. These events measure use of the native screens.
+They do not establish a sale or a remote paywall presentation. See the
+[data minimization checks](./qa/billing-data-minimization.md).
 
 ## Entitlement behavior
 
@@ -336,6 +341,12 @@ the mobile update. The description of build 436 in the 1.0.2 usage notes is hist
 Use the store consoles for impressions and downloads before first launch. Pulse can miss
 short visits, phones that never reconnect and people who turn sharing off. Never infer
 individual behavior or a conversion cohort by dividing these independent event totals.
+
+Pulse uses **Share anonymous usage counts** independently of Superwall activity
+consent. It emails the owner for a
+first-day open or a new paid subscription. The morning report groups yesterday's
+activity by each phone's local date and verified payments by Dubai date.
+Reports can be late, and a reinstall can trigger another first-day open.
 
 On Android a fast empty catalog or a failed lookup gets one fresh read after 650 ms.
 Price lookups time out after eight seconds. A mismatched plan, trial or missing

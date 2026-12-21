@@ -314,6 +314,10 @@ export type StorageRecoveryState =
   | null;
 
 const STORAGE_KEY = 'wafra/state/v1';
+// Keep the grant separate from ledger JSON. Older builds could carry unknown
+// fields from an edited backup into that JSON. Erase destroys both together.
+const PRODUCT_ACTIVITY_KEY = `${STORAGE_KEY}:product-activity:v1`;
+const PRODUCT_ACTIVITY_NATIVE = Platform.OS === 'android' || Platform.OS === 'ios';
 /**
  * Version of launch-only persisted cleanup after parser/account migration.
  * Bump when removeDeclinedTransactions, capture dedupe, or payment-flow
@@ -364,6 +368,7 @@ const EMPTY_STATE: AppState = {
   pro: false,
   founderPro: false,
   privateMode: false,
+  shareProductActivity: false,
   captureOptOut: false,
   // iPhone notifications start off. Onboarding turns this on only after the
   // user explicitly grants visible notification permission; Android keeps its
@@ -616,6 +621,7 @@ export function migratePersistedState(
   parsed.templateInduction = normalizeTemplateInductionStore(parsed.templateInduction);
   parsed.usageCounts = normalizeUsageCountsStore(parsed.usageCounts);
   if (typeof parsed.shareUsageCounts !== 'boolean') delete parsed.shareUsageCounts;
+  delete parsed.shareProductActivity;
   parsed.formatLibrary = normalizeFormatLibraryStore(parsed.formatLibrary);
   if (typeof parsed.shareMessagePatterns !== 'boolean') delete parsed.shareMessagePatterns;
   if (typeof parsed.shareAlertFormatsV1 !== 'boolean') {
@@ -1162,7 +1168,7 @@ type Action =
   | { type: 'createCustomCategory'; category: CustomCategory }
   | { type: 'resolveTransfers'; request: TransferDecisionRequest }
   | { type: 'resolveTransferBatch'; request: TransferDecisionBatchRequest }
-  | { type: 'hydrate'; state: Partial<Omit<AppState, 'hydrated'>> }
+  | { type: 'hydrate'; state: Partial<Omit<AppState, 'hydrated'>>; productActivityGranted?: boolean }
   | { type: 'addTransaction'; transaction: Transaction; ledgerMoney?: LedgerMoneySpec }
   | { type: 'editTransaction'; id: string; patch: Partial<Omit<Transaction, 'id'>> }
   | { type: 'deleteTransaction'; id: string }
@@ -1171,6 +1177,7 @@ type Action =
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
   | { type: 'setShareUsageCounts'; enabled: boolean }
+  | { type: 'setShareProductActivity'; enabled: boolean }
   | { type: 'recordUsageCounts'; delta: UsageDelta }
   | { type: 'usageProgress'; batch: string; day?: string; version?: string }
   | { type: 'usageCountsAttempted'; at: number; batches: Record<string, string> }
@@ -1666,6 +1673,7 @@ function actionMayChangeTransferLinks(state: AppState, reduced: AppState, action
     case 'setBestEffortAutoPost':
     case 'setShareAlertFormats':
     case 'setShareUsageCounts':
+    case 'setShareProductActivity':
     case 'usageProgress':
     case 'recordUsageCounts':
     case 'usageCountsAttempted':
@@ -1744,6 +1752,9 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'restore': {
       // Merge over defaults so states saved by older app versions stay valid.
       const next = { ...EMPTY_STATE, ...action.state, hydrated: true };
+      next.shareProductActivity = PRODUCT_ACTIVITY_NATIVE && (action.type === 'hydrate'
+        ? action.productActivityGranted === true
+        : action.type === 'restore' && state.shareProductActivity === true);
       // A file import is not consent to share names or expose widget amounts.
       // Only local hydration may restore this device's explicit privacy choices.
       if (action.type === 'restore') {
@@ -2163,6 +2174,8 @@ function reduceState(state: AppState, action: Action): AppState {
       // undefined restores "never chose" (default on); only booleans are choices.
       return { ...state, shareAlertFormatsV1: typeof action.enabled === 'boolean' ? action.enabled : undefined,
         ...(action.enabled === false ? { reviewTray: stripReviewShareCandidates(state.reviewTray) } : {}) };
+    case 'setShareProductActivity':
+      return { ...state, shareProductActivity: PRODUCT_ACTIVITY_NATIVE && state.hydrated && action.enabled === true };
     case 'setShareUsageCounts':
       // Forget every queued count and id. Retain only the last open-day
       // guard to avoid recounting the same phone when sharing resumes.
@@ -2625,6 +2638,8 @@ interface StoreValue {
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
   /** "Share anonymous usage counts" (default on). Off also drops unsent counts. */
   setShareUsageCounts: (enabled: boolean) => Promise<void>;
+  /** Separate native opt-in. Private Mode suspends sharing regardless of this choice. */
+  setShareProductActivity: (enabled: boolean) => Promise<void>;
   /** Add anonymous usage counts (usage-counts.ts); ignored while sharing is off or in Private Mode. */
   recordUsageCounts: (delta: UsageDelta) => void;
   /** With a day, freeze unsent counters. Without one, acknowledge only this batch. */
@@ -3047,6 +3062,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const authoritativeState = useRef(EMPTY_STATE);
   const authoritativeRevision = useRef(0);
   const stateGeneration = useRef(0);
+  const productActivityRevision = useRef(0);
   const dispatch = useCallback((action: Action): AppState => {
     const next = reducer(authoritativeState.current, action);
     const replacesLedger = (
@@ -3249,6 +3265,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         loaded = await persistence.load();
       }
       if (hydrationRun.current !== run) return false;
+      // A missing or unreadable choice leaves sharing off without withholding the ledger.
+      // A recovery read must not undo a revocation if both attempts to save it failed.
+      const productActivityGranted = PRODUCT_ACTIVITY_NATIVE && loaded !== null &&
+        await stateStorage.withSnapshotRead?.(() => stateStorage.getItem(PRODUCT_ACTIVITY_KEY)).catch(() => null) === '1' &&
+        (productActivityRevision.current === 0 || authoritativeState.current.shareProductActivity === true);
+      if (hydrationRun.current !== run) return false;
       markLaunchPhase('ledger-read-complete');
       let next: Partial<Omit<AppState, 'hydrated'>> = E2E_DEMO_LEDGER
         ? demoState()
@@ -3267,7 +3289,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setHydrationFailed(false);
       setStorageFailure(null);
       setStorageRecoveryState(null);
-      dispatch({ type: 'hydrate', state: next });
+      dispatch({ type: 'hydrate', state: next, productActivityGranted });
       markLaunchPhase('ledger-load-complete');
       return true;
     } catch (error) {
@@ -3595,6 +3617,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       throw new Error('Usage counts preference could not be saved');
     }
   }, [dispatch, persist]);
+
+  const setShareProductActivity = useCallback(async (enabled: boolean) => {
+    const current = authoritativeState.current;
+    if (!PRODUCT_ACTIVITY_NATIVE || !current.hydrated ||
+        (enabled && (current.privateMode || storageRecoveryStateRef.current))) throw new Error('App activity preference unavailable');
+    const revision = ++productActivityRevision.current;
+    const generation = stateGeneration.current;
+    const isCurrent = () => revision === productActivityRevision.current && generation === stateGeneration.current;
+    // Native writes are serialized with each other and erase. Revoke immediately,
+    // but never let subscribers see a grant before its own write succeeds.
+    if (enabled !== true) dispatch({ type: 'setShareProductActivity', enabled: false });
+    if (storageRecoveryStateRef.current) throw new Error('App activity preference could not be saved');
+    try {
+      await stateStorage.multiSet([[PRODUCT_ACTIVITY_KEY, enabled === true ? '1' : '0']]);
+    } catch {
+      if (isCurrent()) {
+        if (enabled) dispatch({ type: 'setShareProductActivity', enabled: false });
+        // A transient write failure must not leave an older grant in force.
+        await stateStorage.multiRemove([PRODUCT_ACTIVITY_KEY]).catch(() => {});
+      }
+      throw new Error('App activity preference could not be saved');
+    }
+    if (enabled === true && isCurrent()) dispatch({ type: 'setShareProductActivity', enabled: true });
+  }, [dispatch]);
 
   const recordUsageCounts = useCallback((delta: UsageDelta) => {
     if (!authoritativeState.current.hydrated) return;
@@ -4562,6 +4608,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       templateInduction: _templateInduction,
       // Counts of this phone's own capture, and its row ids, stay on this phone.
       usageCounts: _usageCounts,
+      shareProductActivity: _shareProductActivity,
       // This phone's proofs and downloads stay on this phone.
       formatLibrary: _formatLibrary,
       // A notice about this phone's own capture, not ledger data.
@@ -4771,6 +4818,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setBestEffortAutoPost,
       setShareAlertFormats,
       setShareUsageCounts,
+      setShareProductActivity,
       recordUsageCounts,
       updateUsageProgress,
       markUsageCountsAttempted,
@@ -4869,6 +4917,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setBestEffortAutoPost,
       setShareAlertFormats,
       setShareUsageCounts,
+      setShareProductActivity,
       recordUsageCounts,
       updateUsageProgress,
       markUsageCountsAttempted,

@@ -119,8 +119,11 @@ onboarding so first run can never become a dead end.
 
 ## Privacy contract
 
-Wafra supplies no targeting metadata beyond the single placement parameter
-`language` (`"en"` or `"ar"`, the app display setting) and no user attributes. Superwall event tracking is `none` and external data collection is
-off. Never send the local first name, ledger rows, balances, amounts, SMS bodies
-or card/account identifiers. The SDK still sends its own anonymous app-user alias,
-device fields and the request IP, as declared in App Privacy.
+Wafra supplies no targeting metadata beyond the placement parameter
+`language` (`"en"` or `"ar"`, the app display setting) and no user attributes.
+In 1.0.5, optional Superwall event tracking is `none` unless the user opts in
+to **Share app activity** on this device and Private Mode is off. Keep the
+fixed activity event names out of paywall triggers. Never send personal names,
+opened URLs, invitation links, ledger rows, balances, bank amounts, message
+bodies or card/account identifiers. Core SDK requests still include a
+pseudonymous alias and device fields and expose the request IP.

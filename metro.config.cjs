@@ -12,4 +12,16 @@ if (resolvedModules !== modules) {
   config.watchFolders = [...new Set([...config.watchFolders, resolvedModules])];
 }
 
+// The SDK provider forwards *all* deep links, including private device
+// invitations. Only Wafra's router should receive those links. Scope this
+// adapter to the provider's React Native import, never the app or router.
+const resolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, name, platform) => {
+  if ((platform === 'android' || platform === 'ios') && name === 'react-native' &&
+      context.originModulePath.endsWith(path.join('', 'expo-superwall', 'build', 'src', 'SuperwallProvider.js'))) {
+    return { type: 'sourceFile', filePath: path.join(__dirname, 'src/lib/superwall-provider-platform.ts') };
+  }
+  return (resolveRequest ?? context.resolveRequest)(context, name, platform);
+};
+
 module.exports = config;

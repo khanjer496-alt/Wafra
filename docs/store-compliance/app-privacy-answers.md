@@ -1,5 +1,30 @@
 # Wafra iOS: App Privacy answers (draft for approval)
 
+## 1.0.5 review
+
+This update supersedes the November draft below for Superwall activity and
+identifier purposes. Confirm the final archive, SDK traffic and dashboard
+integrations against [Apple's App Privacy guidance](https://developer.apple.com/app-store/app-privacy-details/).
+
+- **Product Interaction, User ID and Device ID.** Include Analytics alongside
+  App Functionality. With **Share app activity** enabled, Superwall can link
+  sessions, main tab and Settings views, paywall and checkout steps, restore
+  outcomes and native SDK events to pseudonymous identifiers. Treat these
+  types as linked. Keep the fixed `wafra_*` event names out of campaigns.
+- **Purchase History, Other Diagnostic Data and Coarse Location.** Recheck
+  the SDK's store, technical, locale and IP-derived data. Billing requests
+  continue with optional events disabled. Verify attribution, forwarding
+  and advertising uses before confirming any tracking answer.
+- **Two independent choices.** Superwall activity requires explicit opt-in
+  on this device. Anonymous Pulse counts start on. Private Mode pauses both.
+  Pulse can send the publisher anonymous first-day open alerts, verified
+  subscription alerts and daily totals by email.
+  The app's counts carry no receipts or payment identifiers. Signed store
+  events arrive separately. See the [policy](../privacy-policy.md) and
+  [native checks](../qa/billing-data-minimization.md).
+
+## Historical baseline
+
 _Draft, 13 November 2026, for the iOS build on `release/1.0.0-rc1-reconciled` (app source as of `1e5229a4`). Nothing has been entered in App Store Connect. The answers go in only after the CEO approves them, and they must be re-checked against the exact archive that is submitted._
 
 **These answers are valid only for an archive built with the `production` or `production-candidate` EAS profile.** The `capture-beta` profile (store distribution) sets `EXPO_PUBLIC_WAFRA_PARSER_RESEARCH` to `"1"` in `eas.json`. With that on, the parser-research screen sends redacted bank-message shapes and counts. That can start a GitHub Actions run of Claude Code (`.github/workflows/feedback-agent.yml`) and a draft PR with an agent summary (`.github/scripts/feedback-publish.mjs`), so Emails or Text Messages, and Customer Support processed by GitHub and Anthropic, would also need declaring.
@@ -12,7 +37,7 @@ This draft follows Apple's definitions:
 
 Data that stays on the iPhone is not "collected". Every claim cites the code at that commit, or the SDK source at its pinned version. Line numbers can shift after #223 and #224 merge; i18n strings are cited by key.
 
-## Summary
+### Summary
 
 - **Tracking: No.** There is no App Tracking Transparency prompt, no `NSUserTrackingUsageDescription`, no IDFA or AdSupport use, and no ads or analytics SDK. The lockfile has no Sentry, Firebase, Meta, AppsFlyer, Adjust, Branch, Amplitude, Mixpanel, PostHog, Segment or RevenueCat. SuperwallKit 4.16.1 declares `NSPrivacyTracking = false`.
 - **Automatic collection for every user:**
@@ -22,7 +47,7 @@ Data that stays on the iPhone is not "collected". Every claim cites the code at 
 - Online logos and anonymous usage counts are enabled by default in the updated build. The saved local-only preference disables both. The usage counts also have their own switch.
 - **Collected only when the user chooses a feature:** statement upload, feedback, trusted devices and opt-in sharing of bank-message formats.
 
-## Proposed answers
+### Proposed answers
 
 **The CEO's decisions of 13 November 2026 are applied below** (see "Decisions"). The answers stay a draft until the app's privacy manifest and the privacy policy match them, and nothing goes into App Store Connect until the CEO's go.
 
@@ -58,7 +83,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 
 **FX reference rates (Frankfurter):** only two currency codes and a date are sent (`src/lib/fx.ts:27, 68`). There is no identifier or user content. Recommend: not collected.
 
-## Not collected: stays on the iPhone
+### Not collected: stays on the iPhone
 
 - **Bank messages, notifications and Apple Pay purchases** captured by the current local Shortcuts. They sit in a backup-excluded queue for at most 30 days (`modules/wafra-live-capture/ios/WafraLiveCaptureStore.swift:93, 1104-1127`). No network action is allowed (`scripts/build-ios-local-capture-shortcut.mjs:586-598`).
 - **The ledger**, including Apple Pay card links. It is stored in SQLCipher with a this-device-only Keychain key (`src/lib/state-storage.native.ts:3-5, 211-220`).
@@ -67,7 +92,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 - **Diagnostic export:** there is none in release builds; it is development-only (`__DEV__`).
 - **Backups and exports:** these go only where the user sends them through the share sheet.
 
-## Decisions (CEO, 13 November 2026)
+### Decisions (CEO, 13 November 2026)
 
 1. **Pseudonymous IDs are Linked.** Every type sent with a Superwall, Expo or relay identifier is marked Linked.
 2. **Legacy `/v1/ingest` is switched off before submission**, on the CEO's go, right before submitting. A reviewed server-side global switch is preferred. A one-off `UPDATE devices SET shortcut_ingest_enabled = 0` alone is insufficient: the migration defaults this column to `1`, and both device-pairing INSERTs omit it, so later pairings would re-enable ingest. The fallback must first make new devices default to `0` (and prevent an explicit enable path), then update existing rows. Export the `devices` table first, record the affected device IDs for rollback, and get the migration/update reviewed by Reviewer and Security Reviewer. After deploying either approach, verify live that otherwise-valid ingest credentials for both an existing device and a newly paired device are refused (expected `401`), without retaining or printing tokens or real message content. Keep this check beside the submission-day `static_config` re-check. Android doesn't use `/v1/ingest`: only the retired iOS relay Shortcut posts to it (`scripts/build-ios-capture-shortcut.mjs:245`); the app only stores the URL in its relay config (`src/lib/relay.ts`). The in-app legacy-retirement copy must say the old Shortcut stops. Once ingest is off for existing and future pairings, Emails or Text Messages is not declared. Until then this gate remains open.
@@ -85,7 +110,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 
    So no collected type is used to customise what the user sees, and Product Personalization is not declared. Android's Personalization entries are broader than this setup needs; that is the Android owner's call. Evidence: `Shared/launch-review/superwall-targeting-2026-11-14/` (OpenBot shared folder, outside the repo; trigger rules saved with the keys removed). Campaigns are dashboard settings: see the submission-day re-check under "Not verified". **If any audience ever filters on a non-entitlement property, add Product Personalization to the types it reads before submitting.**
 
-## Mismatches found (to fix separately)
+### Mismatches found (to fix separately)
 
 1. **Manifest alignment (PR #194):** `app.json` now matches the ten-type table above, including the per-type linkage and purposes, and no Product Personalization or tracking. It declares first-party required-reason APIs: UserDefaults `CA92.1` for app-private settings and `1C8F.1` for App Group widget data (`WafraPrivacyCover.swift`, `WafraWidgetsModule.swift`, `targets/widget/WafraSnapshot.swift`), plus SystemBootTime `35F9.1` for the parser's local elapsed-time deadline (`WafraBackgroundAlertParser.swift`). FileTimestamp `C617.1` covers `lstat`/`fstat` metadata checks on private history-store directories and lock files (`WafraMessageHistoryStore.swift`, `WafraPagedHistoryStore.swift`, `WafraPreparedHistoryStore.swift`), inside the app or App Group container. Reason definitions: [Apple required-reason APIs](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype). The widget executable also carries its own `targets/widget/PrivacyInfo.xcprivacy` with UserDefaults `1C8F.1`, no collection and no tracking, because Apple requires a manifest in each executable's bundle. The pinned apple-targets 5.0.0 plugin uses a filesystem-synchronized widget group, so this resource belongs to that target; the final archive must confirm packaging. These declarations describe source; **verify the final archive's Privacy Report and the manifests packaged with the app and widget extension before submission.** Omitting Emails or Text Messages remains conditional on decision 2; no archive or server-state proof is implied by this PR.
 2. **`docs/store-compliance/apple-app-store.md:7-8`** says Superwall collects "product events". Events are off: `eventTrackingBehavior: 'none'` and `isExternalDataCollectionEnabled: false` (`src/components/superwall-billing-provider.native.tsx:621-622, 368-371`). The doc also never mentions Expo.
@@ -96,7 +121,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 4. **In-app copy:** the `onboardHistoryGapBody` and `onboardHistoryGapManualBody` strings in `src/lib/i18n.ts` say statement import means "nothing leaves your phone". The onboarding import button (`src/components/onboarding-gate.tsx:1039, 1605`) opens `SupplementImports`, which uploads the file to the relay.
 5. **Push registration TTL:** the client comment says 30 days (`src/lib/background-relay.ts:280-281`); the server uses 180 days (`server/src/push.ts:17`).
 
-## Not verified
+### Not verified
 
 - Superwall's server-side retention and its use of IP-derived location.
 - Superwall dashboard settings other than Apple Search Ads attribution. That one was verified off in the live `static_config` on 13 Nov 2026, but it's a server-side value the dashboard can change without a new build: **on submission day, re-fetch `static_config` and confirm `attribution_options.apple_search_ads.enabled` is `false`.** In the same fetch, confirm that every `trigger_options[].rules[]` entry is still `size(device.activeEntitlements) == 0`, with empty `computed_properties` and `referenced_properties`, and that no `trigger_options[].event_name` is one of SuperwallKit's implicit placements: `app_install`, `app_launch`, `session_start`, `deepLink_open`, `transaction_fail`, `transaction_abandon`, `paywall_decline`, `survey_response` or `touches_began` (SuperwallKit 4.16.1 `SuperwallEvent.canImplicitlyTriggerPaywall`, `Analytics/Superwall Placement/SuperwallEvent.swift:368-383`). Those fire with no app code, so a campaign on one of them would present a paywall without a new build (decision 7).

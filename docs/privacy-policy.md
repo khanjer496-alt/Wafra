@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 15 December 2026_
+_Last updated: 21 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -32,10 +32,13 @@ Wafra ("the app") is a personal money manager for Android and iOS published by
   also has a 24 MiB safety limit. Nothing from this history import is sent to
   Wafra's relay.
 - The ledger, accounts, budgets, bills, goals and settings live in encrypted
-  app storage on the device. Wafra has no ads and does not track you. Superwall
-  provides purchase and entitlement services; optional in-app event collection
-  is disabled, but Superwall still receives device details, usage counts and
-  purchase history. Expo Updates delivers app updates and receives a random
+  app storage on the device. Wafra has no ads. Superwall provides purchase
+  and entitlement services and receives device details, usage counters and
+  store purchase history. From version 1.0.5, **Share app activity** is
+  off by default. Turning it on lets Superwall link app activity to an ID
+  on this device. **Share anonymous usage counts** is a separate setting
+  that is on by default. Private Mode pauses both.
+- Expo Updates delivers app updates and receives a random
   install ID and, after a crash, the crash message. Google's ML Kit SDK can
   collect diagnostic and usage data. See the SDK disclosures below.
 - **Manual entry is always available:** turn off Android SMS tracking and
@@ -463,15 +466,12 @@ refreshes.
 
 - **Complimentary access codes:** When you enter a complimentary access code, Wafra sends the code over HTTPS to its dedicated access service on Cloudflare to verify access to Pro. The app stores the code in Android secure storage and checks it again on app use while enrolled. The service stores a hash of the publisher-issued code and returns a short-lived entitlement. It receives no ledger, SMS, transaction, account, or device identifiers from the app. Cloudflare handles the connection, including the network address, to deliver the service. Private Mode pauses verification. Removing the code or erasing the app’s data clears the local credential. No account or purchase is created.
 
-- **Purchases and paywalls (Superwall):** on iPhone and Android, Apple or
+- **Purchases and paywalls (Superwall).** On iPhone and Android, Apple or
   Google processes payment and Superwall provides products, checkout, restore
-  and subscription entitlement state. Wafra configures Superwall once when the
-  app starts, with optional SDK event collection and external data collection
-  off and a locale made of the app's display language (English or Arabic) and,
-  when the device reports one, its region, so Superwall content uses the right
-  language and region. Wafra sets no user attributes and does not send
-  market, onboarding, capture-choice or free-capture day-count targeting
-  attributes. Turning events off does not stop the SDK's own requests.
+  and subscription entitlement state. Wafra supplies its display language
+  (English or Arabic) and the device region when available. Wafra sets no
+  user or account attributes. The following requests can continue even when
+  you leave “Share app activity” off or use Private Mode.
   Superwall receives SDK-generated user and device identifiers, including an
   install-persistent alias ID and the vendor identifier (IDFV on iPhone);
   purchase history, meaning store transactions, Apple's app transaction ID and
@@ -481,13 +481,40 @@ refreshes.
   paywall views and whether this is the first app open; and the network
   address, from which its service can derive an approximate location (country,
   region, city and time zone). Wafra uses this for subscriptions and
-  entitlements (App Functionality), and Superwall uses it for analytics. It is
-  not used for tracking or advertising: Wafra has no ads, no advertising
-  identifier and no App Tracking Transparency prompt. Wafra sends no bank
-  messages, ledger rows, balances, bank-transaction amounts, account/card
-  identifiers or locally stored first name to Superwall. Store purchase,
+  entitlements, and Superwall uses it for analytics. Wafra uses none of this
+  data for advertising. Wafra sends no bank messages, ledger rows, balances,
+  bank-transaction amounts, account or card identifiers, or locally stored
+  first name to Superwall. Store purchase,
   renewal, cancellation and refund reporting can continue independently of
   optional in-app event collection so entitlements remain accurate.
+
+- **Share app activity (optional, from version 1.0.5).** On Android and
+  iPhone, you can turn this on in Settings → Data sharing and confirm
+  “Allow sharing”. This helps us see which screens people use and where
+  checkout or purchase restoration fails. Superwall can link events across
+  visits using an identifier it creates for this installation or device.
+  Wafra sends fixed labels for session starts, views of the main tabs and
+  Settings, Pro screens, plan selection at checkout, and purchase and restore
+  progress and outcomes. Superwall's own app events can include installation,
+  device and software details, language and region, and store activity.
+  Wafra includes no links you open, invitation links, names, account
+  attributes or financial records from your ledger in these events.
+  This choice applies only to this device and is separate from anonymous
+  usage counts. Private Mode pauses sharing. If you previously opted in,
+  sharing resumes when you leave Private Mode. Turning the switch off stops
+  future optional activity reports and does not erase reports already sent.
+
+- **Reports to the publisher.** Pulse emails us when it receives an
+  anonymous first-day open or a
+  confirmed new paid subscription. An open can arrive late or follow a
+  reinstall. Store downloads are counted separately. Pulse also sends a
+  morning summary of activity counts and sales. Payment totals come from
+  signed Superwall reports, separate from the phone's anonymous counts.
+  Pulse records store events and amounts and can group payments using a
+  code derived from the subscription identifier.
+  These emails can include the platform, plan, subscription price and
+  aggregate figures. They contain no bank messages or ledger data.
+
 - **App updates (Expo Updates):** when the app starts, it checks Expo's update
   service for a newer version of Wafra's app code and downloads it if one is
   available. Each check carries a random ID created for this installation
@@ -595,6 +622,9 @@ user's country. The main Android and iPhone local-capture paths described above
 do not upload bank-message text to this relay.
 
 ## Your choices and deletion
+
+To withdraw consent to optional Superwall events, turn off “Share app
+activity” under Settings → Data sharing on this device.
 
 The user can:
 

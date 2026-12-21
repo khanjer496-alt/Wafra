@@ -39,6 +39,7 @@ import {
   setIosLocalCaptureEntitlementLease,
   subscribeIosCaptureEntitlementReset,
 } from '@/lib/capture';
+import { observeProductActivity, productActivityAllowed } from '@/lib/product-activity';
 import {
   ENTITLEMENT_ID,
   localCaptureEntitlementLease,
@@ -178,13 +179,13 @@ function SuperwallRuntime({ onValue }: {
   /** Receives every billing value (null once this runtime unmounts); the provider above hands it to the app. */
   onValue?: (value: WafraBillingValue | null) => void;
 }) {
-  const { state, ensureDurable, setOnboardingProfile, setPro } = useStore();
+  const { state, getStateSnapshot, ensureDurable, setOnboardingProfile, setPro } = useStore();
   // Attribute writes replace the SDK's `user` snapshot even when its values
   // are unchanged. Subscribing to that snapshot and depending on the whole
   // store in a writing effect creates an endless native write/event loop.
   const {
     isConfigured, configurationError, subscriptionStatus, customerInfo,
-    setEventTrackingBehavior,
+    setEventTrackingBehavior, getPresentationResult, registerPlacement,
     getCustomerInfo, getEntitlements, restorePurchases, dismiss,
     products, purchase,
   } = useSuperwall((sdk) => ({
@@ -193,6 +194,8 @@ function SuperwallRuntime({ onValue }: {
     subscriptionStatus: sdk.subscriptionStatus,
     customerInfo: sdk.customerInfo,
     setEventTrackingBehavior: sdk.setEventTrackingBehavior,
+    getPresentationResult: sdk.getPresentationResult,
+    registerPlacement: sdk.registerPlacement,
     getCustomerInfo: sdk.getCustomerInfo,
     getEntitlements: sdk.getEntitlements,
     restorePurchases: sdk.restorePurchases,
@@ -444,20 +447,55 @@ function SuperwallRuntime({ onValue }: {
     });
   }, [applySnapshot, refresh]);
 
+  const pendingOptOut = useRef(false);
+  const disableActivity = useCallback(() => {
+    pendingOptOut.current = true;
+    void setEventTrackingBehavior('none').then(() => {
+      pendingOptOut.current = false;
+    }, () => {
+      if (pendingOptOut.current) console.warn('[Superwall] Activity opt-out needs a retry');
+    });
+  }, [setEventTrackingBehavior]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') void refresh();
+      if (nextState !== 'active') return;
+      if (pendingOptOut.current) disableActivity();
+      void refresh();
     });
     return () => subscription.remove();
-  }, [refresh]);
+  }, [refresh, disableActivity]);
 
-  // Optional analytics stay off even when the saved local-only mode is lifted.
-  // This is the SDK's supported event/MMP opt-out, not proof that its separate
-  // server-configured ASA or enrichment network paths are disabled.
+  const activity = productActivityAllowed(state);
   useEffect(() => {
     if (!isConfigured || !state.hydrated) return;
-    void setEventTrackingBehavior('none').catch(() => {});
-  }, [state.hydrated, isConfigured, setEventTrackingBehavior]);
+    if (!activity || !productActivityAllowed(getStateSnapshot())) {
+      disableActivity();
+      return;
+    }
+    pendingOptOut.current = false;
+    let live = true;
+    const allowed = () => live && productActivityAllowed(getStateSnapshot());
+    const ready = setEventTrackingBehavior('all').then(() => true, () => {
+      if (live) disableActivity();
+      return false;
+    });
+    const stop = observeProductActivity(async placement => {
+      try {
+        if (!allowed() || !await ready || !allowed()) return;
+        // Reserved analytics placements have no campaigns. Skip anything
+        // the server could present, including unfamiliar native results.
+        const result = await getPresentationResult(placement);
+        if ((result as { type?: string })?.type === 'PlacementNotFound' && allowed()) {
+          await registerPlacement(placement);
+        }
+      } catch { /* Analytics must never affect navigation or checkout. */ }
+    });
+    return () => {
+      live = false;
+      stop();
+      disableActivity();
+    };
+  }, [activity, state.hydrated, isConfigured, getStateSnapshot, disableActivity, setEventTrackingBehavior, getPresentationResult, registerPlacement]);
 
   // The ONE placement parameter Wafra sends: the saved app language, exactly "en" or "ar".
   // It is a setting, not personal data, and it lets the onboarding Flow choose the Arabic
@@ -763,6 +801,8 @@ export function SuperwallBillingProvider({ children }: { children: React.ReactNo
     // Read the real region before that configuration; never remount the SDK
     // to update locale. Wafra's own purchase UI follows the saved language.
     localeIdentifier: billingLocaleIdentifier(state.language, deviceRegion),
+    // Never start collection while native configuration is pending. The
+    // runtime checks the current device grant once it can also revoke it.
     eventTrackingBehavior: 'none' as const,
     isExternalDataCollectionEnabled: false,
     enableExperimentalDeviceVariables: false,

@@ -923,6 +923,8 @@ export interface AppState {
   usageCounts?: import('@/lib/usage-counts').UsageCountsStore;
   /** "Share anonymous usage counts". Undefined means on (the default). */
   shareUsageCounts?: boolean;
+  /** Optional Superwall activity sharing. Only an explicit grant on this phone enables it. */
+  shareProductActivity?: boolean;
   /**
    * Shared format library (docs/design/shared-format-library.md): this phone's
    * proved public skeletons, downloaded patterns, demotions. No message text;
