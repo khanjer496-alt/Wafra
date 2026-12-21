@@ -252,7 +252,7 @@ ok('home hero focuses on spending instead of a total balance',
   await page.getByText('Recorded balances', { exact: true }).count() === 0);
 ok('home splits income and spending', await page.getByTestId('home-spending-total').count() === 1 && await page.getByTestId('home-income-summary').count() === 1);
 ok('home lists due or upcoming obligations', !!(await visibleText(page, /^(Due & overdue|Due payments|Upcoming|Coming up)$/i)));
-ok('home links to all activity', !!(await visibleText(page, /^See all$/i)));
+ok('home links to all activity', await page.getByTestId('home-widget-activity').getByRole('button', { name: 'See all', exact: true }).isVisible());
 
 // Ledger & Light splits due/upcoming widgets and exposes the row's text as
 // its accessible name. The old journal-payments aria-label no longer exists.
@@ -496,7 +496,8 @@ ok('wallet lists goals', !!(await visibleText(page, /SAVINGS GOALS/i)));
 
 // ── Activity ──────────────────────────────────────────────────────────
 await tapTab(page, 'Home');
-await tapText(page, 'See all', 1600);
+await page.getByTestId('home-see-all').click();
+await page.getByPlaceholder('Name, amount, date', { exact: true }).waitFor();
 ok('activity opens scoped to the period', !!(await visibleText(page, /\d+ transactions? ·/i)));
 // Keep the visible wording concise without making search inaccessible.
 const activitySearch = page.getByPlaceholder('Name, amount, date', { exact: true });

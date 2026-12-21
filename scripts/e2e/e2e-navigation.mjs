@@ -431,6 +431,11 @@ async function backToScreen(base, enter) {
 }
 
 const home = async () => { await reload(); };
+// Categories and transactions each have a See all action on Home.
+const openHomeLedger = async () => {
+  await page.getByTestId('home-widget-activity').getByRole('button', { name: 'See all', exact: true }).click();
+  await page.waitForURL(/\/transactions/);
+};
 const flow = async () => { await reload(); await tapTab(page, 'Spending'); };
 const bills = async () => { await reload(); await tapTab(page, 'Bills'); };
 const wallet = async () => { await reload(); await tapTab(page, 'Accounts'); };
@@ -493,10 +498,7 @@ await pressEverything('bills all obligations', async () => {
 await pressEverything('wallet', wallet);
 await pressEverything('transactions', async () => {
   await home();
-  // Re-entry can follow a sheet/filter layout change. Let Playwright wait for
-  // this unique button to be actionable instead of ignoring a failed tapKey.
-  await page.getByRole('button', { name: 'See all', exact: true }).click();
-  await page.waitForURL(/\/transactions/);
+  await openHomeLedger();
 });
 // Settings is two screens: the main list, and Data and help (exports,
 // backup, the clean-ups, feedback, public links and Erase). Assert that each
@@ -605,7 +607,9 @@ const goesTo = async (name, enter, key, pattern) => {
   const at = await url(page);
   ok(`${name} (${key} → ${at})`, reached === true && pattern.test(at), reached ? at : 'not reachable');
 };
-await goesTo('Home See all opens the ledger', home, 'See all', /^\/transactions/);
+await home();
+await openHomeLedger();
+ok('Home See all opens the ledger', /^\/transactions/.test(await url(page)));
 await goesTo('Home settings action', home, 'Settings', /^\/settings/);
 await goesTo('Accounts payment cards', wallet, 'Payment cards', /^\/cards/);
 await goesTo('Accounts manual import', wallet, 'Paste a bank message', /^\/import-sms/);
@@ -619,7 +623,7 @@ await goesTo('Data and help feedback', settingsData, 'Send feedback', /^\/feedba
 
 /* ── 3. Search, manual entry, cancellation and filter clearing ────────── */
 {
-  await home(); await tapKey(page, 'See all'); await page.waitForURL(/\/transactions/);
+  await home(); await openHomeLedger();
   const search = page.getByPlaceholder('Name, amount, date', { exact: true }).last();
   await search.waitFor({ state: 'visible' });
   ok('Transactions exposes its real merchant search field', await search.isEditable());
@@ -638,7 +642,7 @@ await goesTo('Data and help feedback', settingsData, 'Send feedback', /^\/feedba
 /* ── 4. Back gets you out of every pushed screen ──────────────────────── */
 
 for (const [name, enter] of [
-  ['transactions', async () => { await home(); await tapKey(page, 'See all'); }],
+  ['transactions', async () => { await home(); await openHomeLedger(); }],
   ['settings', async () => { await home(); await tapKey(page, 'Settings'); }],
   ['cards', async () => { await wallet(); await tapKey(page, 'Payment cards'); }],
   ['import-sms', async () => { await wallet(); await tapKey(page, 'Paste a bank message'); }],
@@ -898,7 +902,7 @@ for (const [name, enter] of [
   }
   await tapKey(page, 'Home', 5000);
   await page.waitForTimeout(600);
-  await tapKey(page, 'See all', 5000);
+  await openHomeLedger();
   await page.waitForTimeout(900);
   // Normal text uses an intentional horizontal filter strip. Reveal each
   // chip and verify its whole label, rather than treating its offscreen

@@ -201,7 +201,8 @@ const sheet = page.getByTestId('period-sheet');
 ok('home: the default card shows the year without monthly navigation',
   (await heroFilter.innerText()).includes(yr) && !await page.getByTestId('home-hero-previous').count());
 
-await tapText(page, 'See all', 1600);
+await page.getByTestId('home-see-all').click();
+await page.getByPlaceholder('Name, amount, date', { exact: true }).waitFor();
 ok('activity: header carries the selected scope', !!(await visibleText(page, `· ${yr}`)));
 await tapLabel(page, 'Back', 1200);
 
