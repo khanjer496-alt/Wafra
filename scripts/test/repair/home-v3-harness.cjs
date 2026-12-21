@@ -33,6 +33,13 @@ function installHomeV3(deps, { load, jsx, language = 'en', events = [], options 
     captured: () => events.push(['haptic', 'nudge']) };
   if (!deps['@/lib/reference-presentation']) deps['@/lib/reference-presentation'] = load(path.join(root, 'src/lib/reference-presentation.ts'), deps);
   if (!deps['@/lib/category-colors']) deps['@/lib/category-colors'] = load(path.join(root, 'src/lib/category-colors.ts'), deps);
+  if (!deps['@/components/ui/band/glyph-tile']) {
+    deps['@/components/ui/band/glyph-tile'] = load(path.join(root, 'src/components/ui/band/glyph-tile.tsx'), {
+      react: deps.react, 'react/jsx-runtime': deps['react/jsx-runtime'], 'react-native': native,
+      '@/components/ui/icon': deps['@/components/ui/icon'], '@/lib/category-colors': deps['@/lib/category-colors'],
+      '@/lib/categories': load(path.join(root, 'src/lib/categories.ts'), deps),
+    }, globals);
+  }
   if (deps['@/lib/i18n'] && !deps['@/lib/i18n'].isRTL) deps['@/lib/i18n'] = { ...deps['@/lib/i18n'], isRTL: () => language === 'ar' };
   if (!native.PanResponder) native.PanResponder = { create: (config) => ({ panHandlers: { onMoveShouldSetResponder: config.onMoveShouldSetPanResponder } }) };
   native.Easing = { ...(native.Easing ?? {}), in: (f) => f, out: (f) => f, quad: (t) => t };

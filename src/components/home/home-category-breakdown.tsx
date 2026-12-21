@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { GlyphTile } from '@/components/ui/band/glyph-tile';
 import { ShareBar } from '@/components/ui/band/share-bar';
 import { Icon } from '@/components/ui/icon';
 import type { BandPalette } from '@/constants/theme';
@@ -18,6 +19,7 @@ const PREVIEW_COUNT = 3;
 type Props = {
   summary: MonthSummary;
   budgets: readonly Budget[];
+  monthScoped: boolean;
   band: BandPalette;
   moneySpec: LedgerMoneySpec;
   language: string;
@@ -29,16 +31,16 @@ type Props = {
 };
 
 /** The visible hero face owns the period, currency and denominator, including when previewing last month. */
-export function HomeCategoryBreakdown({ summary, budgets, band, moneySpec, language, largeText,
+export function HomeCategoryBreakdown({ summary, budgets, monthScoped, band, moneySpec, language, largeText,
   expanded, onToggle, onCategory, empty }: Props) {
-  const { categoryLabel, getCategory } = useCategoryCatalog();
+  const { categoryLabel } = useCategoryCatalog();
   const words = homeCopy(language);
   const locale = language === 'ar' ? 'ar' : 'en';
   const { rows, colors } = useMemo(() => {
     // Use Spending's full ordering for custom colours before excluding unspent budgets.
-    const all = spendingCategoryRows(summary, budgets, true);
+    const all = spendingCategoryRows(summary, budgets, monthScoped);
     return { rows: all.filter(row => row.spentFils > 0), colors: categoryColors(all.map(row => row.category)) };
-  }, [summary, budgets]);
+  }, [summary, budgets, monthScoped]);
   const visible = expanded ? rows : rows.slice(0, PREVIEW_COUNT);
   const toggleLabel = expanded ? words.seeLess : words.seeAll;
 
@@ -72,9 +74,7 @@ export function HomeCategoryBreakdown({ summary, budgets, band, moneySpec, langu
         accessibilityLabel={`${label}${words.comma} ${percent}${words.comma} ${moneySpec.currency} ${figure}`}
         onPress={() => onCategory(category)}
         style={({ pressed }) => [styles.row, largeText && styles.stack, { opacity: pressed ? 0.65 : 1 }]}>
-        <View style={[styles.badge, { backgroundColor: `${color}16` }]}>
-          <Icon name={getCategory(category).icon} size={19} color={color} />
-        </View>
+        <GlyphTile category={category} palette={band} size={34} tone="category" color={color} />
         <View style={[styles.body, largeText && styles.bodyStacked]}>
           <View style={styles.values}>
             <ThemedText type="smallBold" style={[styles.name, { color: band.onBand }]}>{label}</ThemedText>
@@ -100,7 +100,6 @@ const styles = StyleSheet.create({
   toggleText: { fontSize: 13, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingVertical: 6, gap: 11 },
   stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
-  badge: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, minWidth: 0, gap: 6 },
   bodyStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   values: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },

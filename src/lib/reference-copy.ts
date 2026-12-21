@@ -15,6 +15,7 @@ export const periodSheetCopy = {
 export const paymentAgendaCopy = {
   en: { overdue: 'Past due', 'expected-earlier': 'Expected earlier', soon: 'Next 7 days', later: 'Later', paid: 'Recently paid',
     checkFailed: 'Couldn’t check recurring payments.', refreshFailed: 'Showing the last available renewals.', retry: 'Try again',
+    knownUpcoming: 'Cards & reminders · next 30 days', knownOpen: 'Unpaid cards & reminders',
     estimate: 'Estimated', recorded: 'Paid · due', statement: 'Statement due', empty: 'Nothing coming up',
     emptyBody: 'Add a bill reminder or import your bank messages. Wafra will show the dates it can verify.',
     note: 'Reminders, not payments', noteBody: 'Marking something paid only updates Wafra. No payment is sent.',
@@ -26,6 +27,7 @@ export const paymentAgendaCopy = {
     showMore: (count: number) => `Show ${count} more` },
   ar: { overdue: 'متأخرة', 'expected-earlier': 'كانت متوقعة سابقاً', soon: 'خلال 7 أيام', later: 'لاحقاً', paid: 'مدفوعة مؤخراً',
     checkFailed: 'تعذّر التحقق من الدفعات المتكررة.', refreshFailed: 'نعرض آخر بيانات التجديد المتاحة.', retry: 'إعادة المحاولة',
+    knownUpcoming: 'البطاقات والتذكيرات خلال 30 يوماً', knownOpen: 'البطاقات والتذكيرات غير المدفوعة',
     estimate: 'تقديري', recorded: 'مدفوعة · استحقاقها', statement: 'استحقاق الكشف', empty: 'لا توجد دفعات قادمة',
     emptyBody: 'أضف تذكيراً بفاتورة أو استورد رسائل البنك لعرض التواريخ المعروفة.',
     note: 'تذكيرات وليست خدمة دفع', noteBody: 'وضع علامة «مدفوع» يحدّث وفرة فقط. لا يتم إرسال أي دفعة.',

@@ -394,6 +394,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
         </View>
     </View>}
     <HomeCategoryBreakdown summary={month.summary} budgets={budgets} band={band} moneySpec={moneySpec}
+      monthScoped={!front || period.mode === 'month'}
       language={language} largeText={largeText} expanded={expanded} onToggle={toggle}
       onCategory={category => onCategory(category, front ? period : { mode: 'month', key: month.key })}
       empty={front && running ? words.noSpendingYet : words.noSpendingIn(month.name)} />

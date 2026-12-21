@@ -114,6 +114,30 @@ function controlledProjection(jobs) {
 }
 
 for (const platform of ['ios', 'android']) {
+  test(`${platform} Bills never scans an empty ledger or treats a first import as a confirmed zero`, () => {
+    const p = screenProbe('src/app/(tabs)/bills.tsx', platform, { empty: true });
+    const jobs = [];
+    const subscriptions = p.deps['@/lib/subscriptions'];
+    subscriptions.peekSubscriptionDetection = txs => txs.length ? null : [];
+    subscriptions.detectSubscriptionsCooperatively = controlledProjection(jobs);
+    const render = () => {
+      const nodes = walk(p.render()).flatMap(node => node.props?.bandContent ? walk(node.props.bandContent) : []);
+      p.interactions(); p.frames();
+      return nodes.map(node => node.props?.testID);
+    };
+    p.state = { ...p.state, hydrated: false };
+    assert.ok(!render().includes('bills-summary'));
+    p.state = { ...p.state, hydrated: true, historyImport: { status: 'running' } };
+    assert.ok(!render().includes('bills-summary'));
+    p.state = { ...p.state, historyImport: { status: 'paused' } };
+    assert.ok(render().includes('bills-summary'));
+    assert.equal(jobs.length, 0);
+    p.state = { ...p.state, transactions: [{ id: 'first', date: '2026-09-15', amountFils: 500, type: 'expense', category: 'dining' }] };
+    assert.ok(!render().includes('bills-summary'));
+    assert.equal(jobs.length, 1);
+    p.dispose();
+  });
+
   test(`${platform} Bills handles a failed first analysis without inventing a complete empty answer`, () => {
     const p = screenProbe('src/app/(tabs)/bills.tsx', platform);
     const jobs = [];
@@ -301,25 +325,36 @@ test('iOS Bills reuses cached results and keeps existing rows while a changed le
   p.dispose();
 });
 
-for (const empty of [false, true]) {
-  test(`iOS Bills marks pending recurrence honestly with ${empty ? 'no' : 'known'} obligations`, async () => {
-    const p = screenProbe('src/app/(tabs)/bills.tsx', 'ios', { empty });
+for (const platform of ['ios', 'android']) for (const empty of [false, true]) {
+  test(`${platform} Bills marks pending recurrence honestly with ${empty ? 'no' : 'known'} obligations`, async () => {
+    // The fixture's card and reminder offsets are relative to September 6.
+    const p = screenProbe('src/app/(tabs)/bills.tsx', platform, {
+      now: new Date('2026-09-06T12:00:00Z'), state: empty ? { cardDues: [], bills: [] } : {},
+    });
     let finish;
     p.deps['@/lib/subscriptions'].detectSubscriptionsCooperatively = () => new Promise(resolve => { finish = resolve; });
     const nodes = tree => walk(tree).flatMap(node => [node, ...(node.props?.bandContent ? walk(node.props.bandContent) : [])]);
     const initial = nodes(p.render());
     assert.ok(initial.some(node => node.props?.testID === 'bills-summary-pending'), 'pending analysis must have a visible status');
     assert.equal(initial.some(node => node.props?.testID === 'bills-summary'), false, 'incomplete recurrence must not present a complete total');
+    const known = initial.find(node => node.props?.testID === 'bills-known-summary');
+    assert.equal(!!known, !empty, 'display a subtotal only when known payments are due');
+    if (known) {
+      assert.match(known.props.label, /Cards & reminders/);
+      assert.equal(known.props.fils, 332000);
+    }
     const agendas = initial.filter(node => node.props?.onOpen && Array.isArray(node.props?.items));
     assert.equal(agendas.some(node => node.props.items.length === 0), false, 'pending must not render an empty agenda verdict');
     assert.equal(agendas.some(node => node.props.items.some(item => item.kind === 'bill')), !empty, 'known bills stay available during analysis');
     assert.equal(agendas.some(node => node.props.items.some(item => item.kind === 'card')), !empty, 'known statements stay available during analysis');
     p.interactions(); p.frames();
-    assert.equal(typeof finish, 'function', 'iOS starts after paint without Android grace delay');
-    finish([]); await Promise.resolve();
+    assert.equal(typeof finish, 'function', 'analysis starts after paint on both platforms');
+    finish(p.deps['@/lib/subscriptions'].detectSubscriptions()); await Promise.resolve();
     const completed = nodes(p.render());
     assert.equal(completed.some(node => node.props?.testID === 'bills-summary-pending'), false);
-    assert.ok(completed.some(node => node.props?.testID === 'bills-summary'), 'a completed empty analysis can show the total');
+    assert.equal(completed.some(node => node.props?.testID === 'bills-known-summary'), false);
+    const full = completed.find(node => node.props?.testID === 'bills-summary');
+    assert.equal(full.props.fils, (empty ? 0 : 332000) + 6200, 'only the completed agenda includes recurring charges');
     p.dispose();
   });
 }

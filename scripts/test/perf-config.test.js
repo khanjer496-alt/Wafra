@@ -1131,7 +1131,7 @@ function bodyOf(source, header) {
     'a large imported ledger has thousands of one-off merchants; they must not each consume a cooperative timer turn');
 
   ok('Bills never restarts recurrence from row zero on tab churn',
-    /runAfterFirstFrames\(startProjection, \{ delayMs: 0 \}\)/.test(bills) &&
+    /runAfterFirstFrames\(startProjection, \{ delayMs: 0, idle: false \}\)/.test(bills) &&
       !/setTimeout\(startProjection/.test(bills) &&
       // All with only the cards filter never needs recurrence.
       /groupFilter === 'cards'/.test(bills) &&

@@ -115,8 +115,12 @@ test('Bills can keep a same-ledger answer while refreshing, but drops it after a
   assert.doesNotMatch(text(h.render('bills')), /Spotify/);
 });
 
-test('an unknown agenda shows placeholders, a confirmed empty agenda can add a reminder', () => {
-  const h = createHarness({ empty: true });
+test('a known empty ledger offers reminders immediately, unknown renewals wait for the scan', () => {
+  const empty = createHarness({ empty: true });
+  const first = empty.render('bills');
+  assert.equal(byId(first, 'bills-list-pending'), undefined);
+  assert.ok(byId(first, 'bills-empty-add'));
+  const h = createHarness({ state: { cardDues: [], bills: [] } });
   const pending = h.render('bills');
   assert.ok(byId(pending, 'bills-list-pending'));
   assert.equal(byId(pending, 'bills-empty-add'), undefined);

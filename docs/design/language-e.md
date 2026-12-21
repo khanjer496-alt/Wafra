@@ -512,6 +512,7 @@ in `reference-harness.cjs` and `journal-harness.cjs`.
 
 - Home keeps the chosen period explicit above its total. The last-seven-days chart is separately dated, uses short weekdays, exact values and equal-width tracks; full dates are not repeated in each row. Android's header Ask action replaces the duplicate sheet row.
 - Spending retains one selected-period total above Categories, Compare and Calendar. Custom date ranges have daily details; periods longer than 42 days page by calendar month without changing the selected-period total. A selected day shows its full amount, while calendar shading continues to describe everyday spending with its fixed-cost legend.
+- Bills shows the subtotal for saved cards and reminders while checking for renewals. Past-due amounts stay separate in Next 30 days. A filtered list waits for known membership before showing a total.
 - Bills' upcoming preview groups real dates into scrollable payment tiles. Each logo has its own tile with name and exact amount; nearby dates cannot overlap logos.
 - Widgets use the complete 30-day recurring projection shared with Bills, including detected subscriptions. Cooperative analysis preserves a previous valid snapshot during incomplete imports; privacy clears invalidate pending work.
 
@@ -539,7 +540,8 @@ status) stays in Customize Home, switched off by default.
   and a comparison to the preceding week. Larger text uses rows. Today
   and Last 7 days keep their saved positions when the chosen dates do
   not already show those figures.
-- **Categories and payments.** The three largest spending categories show
+- **Categories and payments.** Home uses the same category icons and colours
+  as Spending for the selected dates. The three largest spending categories show
   their shares and amounts. See all expands the remaining rows. A category
   or a day opens its payments without changing the period. Split payments
   contribute only their matching allocations to category details.

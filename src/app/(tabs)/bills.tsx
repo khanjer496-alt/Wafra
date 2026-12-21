@@ -372,7 +372,7 @@ function BillsScreen() {
   // re-render the whole payment agenda.
   const state = useStoreSelector(({ state: s }) => ({
     transactions: s.transactions, accounts: s.accounts, bills: s.bills, cardDues: s.cardDues,
-    monthStartDay: s.monthStartDay,
+    monthStartDay: s.monthStartDay, hydrated: s.hydrated,
     notSubscriptions: s.notSubscriptions, cancelledSubscriptions: s.cancelledSubscriptions, ledgerMoney: s.ledgerMoney,
     transferInternalIds: s.transferInternalIds, transferNormalizationVersion: s.transferNormalizationVersion,
     historyImport: historyStatusOnly(s.historyImport),
@@ -498,7 +498,7 @@ function BillsScreen() {
   const previous = useMemo(() => nativeRecurringResult &&
     nativeRecurringResult.generation === generation && nativeRecurringResult.currency === currency &&
     nativeRecurringResult.day === todayISO &&
-    (state.transactions.length > 0 || nativeRecurringResult.transactions.length === 0) &&
+    (state.transactions.length === 0) === (nativeRecurringResult.transactions.length === 0) &&
     sameIds(nativeRecurringResult.liveAccounts, liveAccounts) && sameIds(nativeRecurringResult.internal, internal)
     ? nativeRecurringResult : null,
   [nativeRecurringResult, generation, currency, todayISO, state.transactions.length, liveAccounts, internal]);
@@ -577,11 +577,13 @@ function BillsScreen() {
     };
   }, [ledgerEmpty, hasRecurringResult, historyRunning, state.transactions, state.notSubscriptions, recurrenceToday, liveAccounts, internal, rememberRecurring]);
 
-  // useFocusEffect rather than useIsFocused: focus changes no longer re-render
-  // the whole screen just to start or cancel this job.
+  // Changing a filter doesn't change the ledger. Keep one job for every
+  // view that needs it, even when the user switches views before first paint.
+  const awaitingLedger = !state.hydrated || (ledgerEmpty && state.historyImport?.status === 'running');
+  const scanNeeded = Platform.OS !== 'web' && !awaitingLedger && !ledgerEmpty && !recurringFresh &&
+    !(agendaView === 'all' && groupFilter === 'cards');
   useFocusEffect(useCallback(() => {
-    if (Platform.OS === 'web' || recurringFresh ||
-      (agendaView === 'all' && groupFilter === 'cards')) return;
+    if (!scanNeeded) return;
     setCheckFailed(false);
     const transactions = state.transactions;
     const notSubscriptions = state.notSubscriptions;
@@ -611,12 +613,12 @@ function BillsScreen() {
       });
     };
 
-    // Joining an existing promise starts no ledger work. For a new scan the
-    // scheduler already waits for two frames and the navigation quiet window.
+    // Like Home, run only the first bounded slice after paint. Further
+    // slices yield to navigation inside the shared detector.
     if (subscriptionDetectionRunning(transactions, notSubscriptions, recurrenceToday, liveAccounts, internal)) {
       startProjection();
     } else {
-      task = runAfterFirstFrames(startProjection, { delayMs: 0 });
+      task = runAfterFirstFrames(startProjection, { delayMs: 0, idle: false });
     }
     return () => {
       cancelled = true;
@@ -624,7 +626,7 @@ function BillsScreen() {
     };
     // A retry deliberately restarts this focus effect with identical ledger inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agendaView, groupFilter, recurringFresh, retryCount, state.transactions, state.notSubscriptions,
+  }, [scanNeeded, retryCount, state.transactions, state.notSubscriptions,
     recurrenceToday, liveAccounts, internal, rememberRecurring]));
   // The same live/internal pair every other screen that adds money up passes.
   // Without it a charge on an archived card reconciles a bill to "Paid" while
@@ -761,10 +763,10 @@ function BillsScreen() {
   const includePaidAgenda = agendaView !== 'upcoming';
   // A missing recurring result means unknown, not zero. Card-only history
   // is already complete without recurrence; known reminders remain usable.
-  const needsAnalysis = Platform.OS !== 'web' && !recurringFresh && !(agendaView === 'all' && groupFilter === 'cards');
-  const canShowSummary = !needsAnalysis || hasRecurringResult;
-  const recurrencePending = !canShowSummary && !checkFailed;
-  const refreshing = needsAnalysis && hasRecurringResult && !checkFailed;
+  const needsAnalysis = awaitingLedger || scanNeeded;
+  const canShowSummary = !awaitingLedger && (!scanNeeded || hasRecurringResult);
+  const recurrencePending = awaitingLedger || (!canShowSummary && !checkFailed);
+  const refreshing = scanNeeded && hasRecurringResult && !checkFailed;
   const agendaWords = paymentAgendaCopy[language === 'ar' ? 'ar' : 'en'];
   const summary = useMemo(() => {
     const label = agendaView === 'upcoming'
@@ -782,6 +784,11 @@ function BillsScreen() {
       ? { label, ...windowAgendaSummary(visibleAgendaItems) }
       : { label, ...openAgendaSummary(visibleAgendaItems), overdueFils: 0, overdueCount: 0 };
   }, [agendaView, groupFilter, visibleAgendaItems, w.next30Total]);
+  // Cards and saved reminders are already payable. The detector may add
+  // renewals or reclassify a reminder, so show a labelled subtotal only in
+  // the unfiltered views. Keep unknown amounts distinct from a confirmed zero.
+  const showKnown = state.hydrated && !canShowSummary && summary.count > 0 &&
+    (agendaView === 'upcoming' || groupFilter === 'everything');
   // "7 payments · 1 is an estimate" under the band figure, then anything late.
   const summaryQualifier = [
     w.paymentsCount(summary.count),
@@ -1055,7 +1062,7 @@ function BillsScreen() {
         bandContent={(
           <View style={styles.bandBody}>
             <BillsSegmentControl segment={agendaView} onChange={setAgendaView} palette={band} />
-            {recurrencePending && <View testID="bills-summary-pending"
+            {recurrencePending && !showKnown && <View testID="bills-summary-pending"
               accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} style={styles.pendingSummary}>
               <ThemedText type="small" style={{ color: band.onBandSecondary }}>{summary.label}</ThemedText>
               <View style={[styles.amountPlaceholder, { backgroundColor: band.onBand }]} />
@@ -1064,14 +1071,14 @@ function BillsScreen() {
                 <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{t('billsCheckingRecurring')}</ThemedText>
               </View>
             </View>}
-            {canShowSummary && <BandFigure
-              testID="bills-summary"
-              label={summary.label}
+            {(canShowSummary || showKnown) && <BandFigure
+              testID={showKnown ? 'bills-known-summary' : 'bills-summary'}
+              label={showKnown ? (agendaView === 'upcoming' ? agendaWords.knownUpcoming : agendaWords.knownOpen) : summary.label}
               fils={summary.totalFils}
               decimals
               qualifier={summaryQualifier}
               palette={band} />}
-            {needsAnalysis && checkFailed && <View style={styles.pendingStatus} accessibilityLiveRegion="polite">
+            {scanNeeded && checkFailed && <View style={styles.pendingStatus} accessibilityLiveRegion="polite">
               <ThemedText type="small" style={{ color: band.onBand, flexShrink: 1 }}>
                 {hasRecurringResult ? agendaWords.refreshFailed : agendaWords.checkFailed}
               </ThemedText>
@@ -1080,7 +1087,9 @@ function BillsScreen() {
                 <ThemedText type="smallBold" style={{ color: band.onBand }}>{agendaWords.retry}</ThemedText>
               </Pressable>
             </View>}
-            {refreshing && <ThemedText testID="bills-refreshing" type="meta" accessibilityLiveRegion="polite"
+            {(refreshing || (showKnown && recurrencePending)) && <ThemedText
+              testID={showKnown ? 'bills-summary-pending' : 'bills-refreshing'} type="meta" accessibilityLiveRegion="polite"
+              accessibilityState={{ busy: true }}
               style={{ color: band.onBandSecondary }}>{t('billsCheckingRecurring')}</ThemedText>}
             {agendaView === 'upcoming' && canShowSummary && <BillsTimeline items={windowed} todayISO={todayISO} palette={band} />}
           </View>

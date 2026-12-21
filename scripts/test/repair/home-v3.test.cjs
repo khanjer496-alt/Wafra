@@ -165,6 +165,34 @@ test('Home names its category action and keeps the spending card legible after a
   }
 });
 
+test('compact Home glyphs use Spending colours, reserving unspent budget colours only for a month', () => {
+  const { categoryColors, CATEGORY_INK } = require('./load-typescript.cjs')(path.join(root, 'src/lib/category-colors.ts'));
+  // Both custom ids default to rent's colour. Equal spending breaks ties by id, not transaction order.
+  const first = 'custom:expense:00000000000000000000000000000010';
+  const second = 'custom:expense:0000000000000000000000000000001b';
+  const budgets = [{ category: 'rent', limitFils: 50000 }];
+  const transactions = [second, first, 'dining'].map(category => ({
+    id: category, category, title: 'Store', date: '2026-09-06', amountFils: 500, accountId: 'bank', type: 'expense', source: 'manual',
+  }));
+  for (const period of [{ mode: 'month', key: '2026-09' }, { mode: 'range', from: '2026-08-31', to: '2026-09-06' },
+    { mode: 'year', year: 2026 }]) {
+    const { tree } = harness({ homeWidgets: 'default', period, transactions, budgets });
+    const colors = categoryColors([first, second, 'dining', ...(period.mode === 'month' ? ['rent'] : [])]);
+    assert.equal(byId(tree, 'home-hero-category-rent'), undefined);
+    for (const category of [first, second, 'dining']) {
+      const row = byId(tree, `home-hero-category-${category}`);
+      const tile = walk(row).find(node => node.props.importantForAccessibility === 'no');
+      const style = Object.assign({}, ...tile.props.style);
+      assert.equal(style.width, 34);
+      assert.equal(style.backgroundColor, colors.get(category), `${period.mode} ${category}`);
+      const icon = walk(tile).find(node => node.type === 'Icon');
+      assert.equal(icon.props.name, category === 'dining' ? 'dining' : 'receipt');
+      assert.equal(icon.props.color, CATEGORY_INK);
+      assert.equal(icon.props.strokeWidth, 2);
+    }
+  }
+});
+
 test('every transaction row is one tap target that opens its detail sheet', () => {
   const h = harness({ homeWidgets: 'default' });
   const list = byId(h.tree, 'home-widget-activity');
