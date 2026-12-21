@@ -565,9 +565,15 @@ await resetPreferences();
 // composition slice no longer exist; exercise the replacement owners instead.
 {
   await spendingView('Compare');
-  const merchants = await page.getByTestId('spending-trends').getByRole('button')
-    .evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')).filter(label => /, AED .* transactions$/.test(label || '')));
-  ok(`trends has non-vacuous merchant drill-downs (${merchants.length})`, merchants.length >= 4);
+  // A merchant with one purchase says "1 transaction". Discover every row
+  // independently of its wording so a missing or incorrect label also fails.
+  const merchants = await page.getByTestId('spending-trends').getByTestId('spending-merchant').and(page.getByRole('button'))
+    .evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label') || ''));
+  ok(`trends labels all eight merchant buttons in the seeded month (${merchants.length})`,
+    merchants.length === 8 && merchants.every(label => {
+      const count = label.match(/, (\d+) (transactions?)$/);
+      return count && Number(count[1]) > 0 && count[2] === (count[1] === '1' ? 'transaction' : 'transactions');
+    }));
   for (const label of merchants) {
     await spendingView('Compare');
     const reached = await tapKey(page, label, 5000);

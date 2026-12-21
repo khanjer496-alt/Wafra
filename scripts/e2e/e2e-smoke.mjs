@@ -116,17 +116,22 @@ const tapTab = async (page, label) => {
 };
 
 const proEntryLabel = /^(?:Free automatic capture|Wafra Pro) · /;
-async function freeCaptureDeadlineVisible(page, expired = false) {
+const afterFreeCapture = 'After day 3, automatic capture needs Pro. Manual entry, pasted alerts, statement imports and backup stay free.';
+async function savedCaptureDeadline(page) {
   // Only synthetic first-launch metadata from this disposable browser fixture.
   const start = await page.evaluate(() => JSON.parse(localStorage.getItem('wafra/state/v1') || '{}').trialStartTs);
   if (!Number.isFinite(start) || start <= 0) throw new Error('Seeded first-launch timestamp is missing');
-  const end = new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(new Date(start + 3 * 86400000));
+}
+
+async function paywallDeadlineVisible(page, expired = false) {
+  const end = await savedCaptureDeadline(page);
   return !!(await visibleText(page, expired ? 'Free automatic capture ended' : 'Automatic capture is free until')) &&
     !!(await visibleText(page, end)) &&
-    !!(await visibleText(page, 'After day 3, automatic capture needs Pro. Manual entry, pasted alerts, statement imports and backup stay free.'));
+    !!(await visibleText(page, afterFreeCapture));
 }
 
 // This oracle runs inside the explicitly English-US browser fixture. The
@@ -512,8 +517,20 @@ await tapLabel(page, 'Settings', 1400);
  }
  ok('Settings exposes its capture, notification, appearance, region and privacy sections',sections.every(Boolean));
 }
-ok('Settings keeps Pro entry and the saved free-capture deadline reachable',
-  !!(await visibleText(page, /^(?:Free automatic capture|Wafra Pro)$/i)) && await freeCaptureDeadlineVisible(page));
+{
+  // Settings shows the deadline in one short line. The full terms are
+  // spoken on this button and must still be visible on the Pro screen.
+  const card = page.getByTestId('settings-pro-card');
+  const end = await savedCaptureDeadline(page);
+  const summary = await visibleText(page, /^Until /, 8000, card);
+  ok('Settings shows the saved deadline on the compact free-capture card',
+    !!summary && await summary.innerText() === `Until ${end}` &&
+    !!(await visibleText(page, /^Free automatic capture$/, 8000, card)) &&
+    !(await card.innerText()).includes(afterFreeCapture));
+  const name = `Free automatic capture · Automatic capture is free until ${end}. ${afterFreeCapture} · See plans`;
+  ok('Settings announces the deadline, free features and plan action',
+    await card.and(page.getByRole('button', { name, exact: true })).isVisible());
+}
 ok('Settings reaches Data and help',!!(await visibleText(page,'Data and help')));
 ok('Privacy retains app lock',!!(await visibleText(page,'App lock')));
 
@@ -601,7 +618,7 @@ ok('paywall exposes its checkout control', !!(await visibleText(page, /GET WAFRA
 await page.getByTestId('pro-buy').click();
 ok('web checkout refuses without an available storefront and says so',
   !!(await visibleText(page, 'Purchase unavailable')));
-ok('paywall shows the saved deadline and what stays free', await freeCaptureDeadlineVisible(page));
+ok('paywall shows the saved deadline and what stays free', await paywallDeadlineVisible(page));
 
 // ── Hidden-unlock defense: repeated VERSION taps must not grant Pro ──
 //
@@ -641,7 +658,7 @@ await page.waitForTimeout(2000);
 // Android/iOS. Verify expiry on the actual cross-platform entitlement surface.
 await tapLabel(page, 'Settings', 1200);
 await tapLabel(page, proEntryLabel, 1200);
-ok('expired free capture shows the saved end date and free manual features', await freeCaptureDeadlineVisible(page, true));
+ok('expired free capture shows the saved end date and free manual features', await paywallDeadlineVisible(page, true));
 
 ok('no page errors', errors.length === 0);
 if (errors.length) console.log(errors.slice(0, 3));
