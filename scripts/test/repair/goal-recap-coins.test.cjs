@@ -70,7 +70,7 @@ test('under large text the jar and its percent stack', () => {
 function renderCover({ reducedMotion = true, largeText = false, spend = 354_000, income = 830_000 } = {}) {
   const h = createHarness({ largeText });
   let slot = 0;
-  h.deps.react = { ...h.deps.react, useState: (initial) => [slot++ === 0 ? 0 : initial, () => {}] };
+  h.deps.react = { ...h.deps.react, useState: (initial) => [slot++ === 0 ? 1 : initial, () => {}] };
   h.deps['react-native-reanimated'] = { ...h.deps['react-native-reanimated'],
     FadeInLeft: { duration() { return this; } }, FadeInRight: { duration() { return this; } },
     cancelAnimation() {}, runOnJS: (fn) => fn, withTiming: (value) => value };

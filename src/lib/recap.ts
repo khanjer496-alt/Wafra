@@ -1,5 +1,5 @@
 import { categoryLabel } from '@/lib/categories';
-import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, transactionTime } from '@/lib/format';
+import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, toISODate, transactionTime } from '@/lib/format';
 import { accountDisplayName, internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
 import { merchantSpendingKey } from '@/lib/merchant-spending';
 import { inPeriod, previousPeriod, type Period } from '@/lib/period';
@@ -12,7 +12,7 @@ export const RECAP_TIME_BUCKETS: readonly RecapTimeBucket[] = ['morning', 'after
 
 export type RecapDescriptor =
   | { id: string; kind: 'month'; key: string; period: Period; label: string }
-  | { id: string; kind: 'year'; year: number; period: Period; label: string };
+  | { id: string; kind: 'year'; year: number; period: Period; label: string; through?: string };
 
 export interface RecapMerchant {
   key: string;
@@ -44,13 +44,25 @@ export interface RecapSnapshot {
   totalIncomeFils: number;
   netFils: number;
   spendingCount: number;
+  spendingDays: number;
+  incomeCount: number;
   merchantCount: number;
   averagePurchaseFils: number;
   noSpendDays: number;
   topMerchants: RecapMerchant[];
+  returnMerchant: (RecapMerchant & { days: number; months: string[] }) | null;
   topCategories: RecapCategory[];
+  categoryShift: {
+    label: string;
+    category: CategoryId;
+    deltaFils: number;
+    previousFils: number;
+    currentFils: number;
+  } | null;
   mostUsedAccount: RecapAccount | null;
   largestPurchase: { title: string; category: CategoryId; amountFils: number; date: string } | null;
+  /** Spending payment counts in local weekday order, Sunday to Saturday. */
+  weekdayCounts: number[];
   busiestWeekday: { day: number; spendFils: number; count: number } | null;
   favoriteTime: { bucket: RecapTimeBucket; count: number } | null;
   /**
@@ -62,68 +74,63 @@ export interface RecapSnapshot {
   previousSpendFils: number | null;
   spendChangeFils: number | null;
   spendChangePercent: number | null;
-  monthlySeries: Array<{ key: string; label: string; spendFils: number }>;
+  monthlySeries: { key: string; label: string; spendFils: number; incomeFils: number; complete: boolean }[];
 }
 
-export function recapDescriptor(kind: RecapKind, value: string | number): RecapDescriptor {
+export function recapDescriptor(kind: RecapKind, value: string | number, now = new Date()): RecapDescriptor {
   if (kind === 'year') {
     const year = typeof value === 'number' ? value : Number(value);
+    // The last reporting day can still receive payments. Only the next day
+    // unlocks the finished story, with an independent viewed flag.
+    const today = toISODate(now);
+    if (today <= monthEndISO(`${year}-12`)) {
+      return {
+        id: `year:${year}:preview`, kind, year, label: String(year), through: today,
+        period: { mode: 'range', from: monthStartISO(`${year}-01`), to: today },
+      };
+    }
     return { id: `year:${year}`, kind, year, period: { mode: 'year', year }, label: String(year) };
   }
   const key = String(value);
   return { id: `month:${key}`, kind, key, period: { mode: 'month', key }, label: monthLabel(key) };
 }
 
-/**
- * The completed recap the W on Home should surface now. In the first reporting
- * month of a new year the annual story gets the moment; otherwise it is the
- * month that just closed. Salary-day reporting stays aligned through monthKey.
- */
 export function primaryRecapDescriptor(now = new Date()): RecapDescriptor {
-  const current = monthKey(now);
-  const month = Number(current.slice(5, 7));
-  const year = Number(current.slice(0, 4));
-  return month === 1
-    ? recapDescriptor('year', year - 1)
-    : recapDescriptor('month', shiftMonthKey(current, -1));
+  return recapCandidates(now)[0]!;
+}
+
+/** Only years have previews. A monthly link must wait for the reporting boundary. */
+export function isRecapPending(descriptor: RecapDescriptor, today: Date): boolean {
+  const current = monthKey(today);
+  return descriptor.kind === 'month' ? descriptor.key >= current : descriptor.year > Number(current.slice(0, 4));
 }
 
 /**
- * Ordered stories for the Home W. January has two legitimate moments: the
- * annual story and the December story. Surface the annual one first, then let
- * the monthly recap take the ring after the year has been watched.
+ * Preview from 1 December through the end of the reporting year. For a
+ * salary-day start, December can run into January. The first reporting
+ * month then offers the finished year. Keep the last closed month available.
  */
-export function recapCandidates(now = new Date()): RecapDescriptor[] {
+export function recapCandidates(
+  now = new Date(), selectedYear: number | null = null, selectedMonth: string | null = null,
+): RecapDescriptor[] {
   const current = monthKey(now);
   const month = Number(current.slice(5, 7));
   const year = Number(current.slice(0, 4));
-  const monthly = recapDescriptor('month', shiftMonthKey(current, -1));
-  return month === 1
-    ? [recapDescriptor('year', year - 1), monthly]
-    : [monthly];
+  const closedMonth = selectedMonth && selectedMonth < current ? selectedMonth : shiftMonthKey(current, -1);
+  const monthly = recapDescriptor('month', closedMonth, now);
+  if (selectedYear !== null) return [recapDescriptor('year', selectedYear, now), monthly];
+  if (now.getMonth() === 11 || month === 12) return [recapDescriptor('year', year, now), monthly];
+  if (month === 1) return [recapDescriptor('year', year - 1, now), monthly];
+  return [monthly];
 }
 
-/** Cheap Home eligibility check. Full analytics wait until the story opens. */
-export function hasRecapActivity(transactions: readonly Transaction[], descriptor: RecapDescriptor): boolean {
-  const unbounded = descriptor.period.mode === 'all';
-  let newestFirst = true;
-  for (let index = 1; index < transactions.length; index += 1) {
-    if (transactions[index - 1].date < transactions[index].date) {
-      newestFirst = false;
-      break;
-    }
-  }
-  let seenInPeriod = false;
-  for (const transaction of transactions) {
-    const inside = inPeriod(transaction.date, descriptor.period);
-    if (!inside) {
-      if (seenInPeriod && newestFirst && !unbounded) return false;
-      continue;
-    }
-    seenInPeriod = true;
-    if (transaction.type === 'expense' || transaction.type === 'income') return true;
-  }
-  return false;
+/** Reuse Home's ledger filters and stop at the first qualifying row, in any order. */
+export function hasRecapActivity(
+  transactions: readonly Transaction[], descriptor: RecapDescriptor, live?: Set<string>, internal?: Set<string>,
+): boolean {
+  const { from, to } = bounds(descriptor);
+  return transactions.some((transaction) => transaction.date >= from && transaction.date <= to &&
+    (isSpending(transaction, live, internal) || isIncome(transaction, live, internal)));
 }
 
 function bounds(descriptor: RecapDescriptor): { from: string; to: string } {
@@ -132,7 +139,7 @@ function bounds(descriptor: RecapDescriptor): { from: string; to: string } {
   }
   return {
     from: monthStartISO(`${descriptor.year}-01`),
-    to: monthEndISO(`${descriptor.year}-12`),
+    to: descriptor.through ?? monthEndISO(`${descriptor.year}-12`),
   };
 }
 
@@ -153,9 +160,11 @@ function bucketFor(transaction: Transaction): RecapTimeBucket | null {
 }
 
 type MerchantAccumulator = {
+  key: string;
   title: string;
   spendFils: number;
   count: number;
+  dates: Set<string>;
   categories: Map<CategoryId, number>;
 };
 
@@ -165,27 +174,73 @@ function top<T>(rows: Iterable<T>, score: (row: T) => number, count: number): T[
   return [...rows].sort((a, b) => score(b) - score(a)).slice(0, count);
 }
 
+/** A headline can name a single leader only when its score is positive and untied. */
+function uniqueLeader<T>(rows: Iterable<T>, score: (row: T) => number): T | null {
+  let leader: T | null = null;
+  let highest = 0;
+  for (const row of rows) {
+    const value = score(row);
+    if (value > highest) {
+      highest = value;
+      leader = row;
+    } else if (value === highest) {
+      leader = null;
+    }
+  }
+  return leader;
+}
+
+function merchantSummary(merchant: MerchantAccumulator): RecapMerchant {
+  return {
+    key: merchant.key,
+    title: merchant.title,
+    category: top(merchant.categories.entries(), (entry) => entry[1], 1)[0]?.[0] ?? 'other',
+    spendFils: merchant.spendFils,
+    count: merchant.count,
+  };
+}
+
+function categoryShift(
+  current: Map<CategoryId, number>, previous: Map<CategoryId, number>, catalog: AppState['customCategories'],
+): RecapSnapshot['categoryShift'] {
+  // Include categories that appeared or disappeared, even outside the top five.
+  const categories = new Set([...current.keys(), ...previous.keys()]);
+  const category = uniqueLeader(categories, (id) => Math.abs((current.get(id) ?? 0) - (previous.get(id) ?? 0)));
+  if (!category) return null;
+  const currentFils = current.get(category) ?? 0;
+  const previousFils = previous.get(category) ?? 0;
+  return {
+    label: categoryLabel(category, undefined, catalog), category,
+    deltaFils: currentFils - previousFils, previousFils, currentFils,
+  };
+}
+
 /** One local projection for the whole story. Home never runs this projection. */
 export function projectRecap(state: AppState, descriptor: RecapDescriptor): RecapSnapshot {
   const live = liveAccountIds(state.accounts);
   const internal = internalTransferIdsForState(state);
   const accountById = new Map(state.accounts.map((account) => [account.id, account] as const));
-  const priorPeriod = previousPeriod(descriptor.period);
+  const { from, to } = bounds(descriptor);
+  // A partial year and a whole prior year would be a misleading comparison.
+  const priorPeriod = descriptor.kind === 'year' && descriptor.through ? null : previousPeriod(descriptor.period);
   const categorySpend = new Map<CategoryId, number>();
+  const priorCategorySpend = new Map<CategoryId, number>();
   const merchants = new Map<string, MerchantAccumulator>();
   const accounts = new Map<string, AccountAccumulator>();
   const spendDates = new Set<string>();
-  const weekdaySpend = Array.from({ length: 7 }, () => ({ spendFils: 0, count: 0 }));
+  const weekdaySpend = Array.from({ length: 7 }, (_, day) => ({ day, spendFils: 0, count: 0 }));
   const times: Record<RecapTimeBucket, number> = {
     morning: 0,
     afternoon: 0,
     evening: 0,
     night: 0,
   };
+  const monthCount = to >= from ? Number(monthKey(to).slice(5, 7)) : 0;
   const monthlySeries = descriptor.kind === 'year'
-    ? Array.from({ length: 12 }, (_, index) => {
+    ? Array.from({ length: monthCount }, (_, index) => {
         const key = `${descriptor.year}-${String(index + 1).padStart(2, '0')}`;
-        return { key, label: monthLabel(key, true), spendFils: 0 };
+        const complete = !descriptor.through || index < monthCount - 1;
+        return { key, label: monthLabel(key, true), spendFils: 0, incomeFils: 0, complete };
       })
     : [];
   const seriesByKey = new Map(monthlySeries.map((point) => [point.key, point] as const));
@@ -193,6 +248,7 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
   let totalSpendFils = 0;
   let totalIncomeFils = 0;
   let spendingCount = 0;
+  let incomeCount = 0;
   let priorSpendFils = 0;
   let priorSpendingCount = 0;
   let largest: Transaction | null = null;
@@ -205,11 +261,19 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
     if (prior && isSpending(transaction, live, internal)) {
       priorSpendFils += transaction.amountFils;
       priorSpendingCount += 1;
+      for (const { category, amountFils } of allocationsOf(transaction)) {
+        priorCategorySpend.set(category, (priorCategorySpend.get(category) ?? 0) + amountFils);
+      }
     }
     if (!current) continue;
 
     if (isIncome(transaction, live, internal)) {
       totalIncomeFils += transaction.amountFils;
+      incomeCount += 1;
+      if (descriptor.kind === 'year') {
+        const point = seriesByKey.get(monthKey(transaction.date));
+        if (point) point.incomeFils += transaction.amountFils;
+      }
       continue;
     }
     if (!isSpending(transaction, live, internal)) continue;
@@ -225,24 +289,23 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
     const bucket = bucketFor(transaction);
     if (bucket) times[bucket] += 1;
 
-    for (const allocation of allocationsOf(transaction)) {
-      categorySpend.set(allocation.category,
-        (categorySpend.get(allocation.category) ?? 0) + allocation.amountFils);
-    }
-
     const merchantKey = merchantSpendingKey(transaction.title);
+    let merchant = merchants.get(merchantKey);
     if (merchantKey) {
-      let merchant = merchants.get(merchantKey);
       if (!merchant) {
-        merchant = { title: transaction.title.trim(), spendFils: 0, count: 0, categories: new Map() };
+        merchant = {
+          key: merchantKey, title: transaction.title.trim(), spendFils: 0, count: 0,
+          dates: new Set(), categories: new Map(),
+        };
         merchants.set(merchantKey, merchant);
       }
       merchant.spendFils += transaction.amountFils;
       merchant.count += 1;
-      for (const allocation of allocationsOf(transaction)) {
-        merchant.categories.set(allocation.category,
-          (merchant.categories.get(allocation.category) ?? 0) + allocation.amountFils);
-      }
+      merchant.dates.add(transaction.date);
+    }
+    for (const { category, amountFils } of allocationsOf(transaction)) {
+      categorySpend.set(category, (categorySpend.get(category) ?? 0) + amountFils);
+      if (merchant) merchant.categories.set(category, (merchant.categories.get(category) ?? 0) + amountFils);
     }
 
     const account = accountById.get(transaction.accountId);
@@ -267,29 +330,26 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
       percent: totalSpendFils > 0 ? Math.round((spendFils / totalSpendFils) * 100) : 0,
     }));
 
-  const topMerchants = top(merchants.entries(), (entry) => entry[1].spendFils, 3)
-    .map(([key, merchant]) => ({
-      key,
-      title: merchant.title,
-      category: top(merchant.categories.entries(), (entry) => entry[1], 1)[0]?.[0] ?? 'other',
-      spendFils: merchant.spendFils,
-      count: merchant.count,
-    }));
+  const topMerchants = top(merchants.values(), (merchant) => merchant.spendFils, 3).map(merchantSummary);
+  const regular = uniqueLeader(merchants.values(), (merchant) => merchant.dates.size);
+  const returnMerchant = regular && regular.dates.size >= 2
+    ? {
+        ...(topMerchants.find((row) => row.key === regular.key) ?? merchantSummary(regular)),
+        days: regular.dates.size,
+        months: [...new Set(Array.from(regular.dates, monthKey))].sort(),
+      }
+    : null;
 
   const usedAccounts = [...accounts.values()];
   const cards = usedAccounts.filter((row) => row.account.kind === 'card' || row.account.cardType);
-  const mostUsed = top(cards.length ? cards : usedAccounts,
-    (row) => row.count * 1_000_000_000 + row.spendFils, 1)[0] ?? null;
-
-  const busiestWeekday = weekdaySpend
-    .map((row, day) => ({ day, ...row }))
-    .filter((row) => row.count > 0)
+  const mostUsed = (cards.length ? cards : usedAccounts)
     .sort((a, b) => b.count - a.count || b.spendFils - a.spendFils)[0] ?? null;
-  const favorite = (Object.entries(times) as Array<[keyof typeof times, number]>)
+
+  const busiestWeekday = uniqueLeader(weekdaySpend, (row) => row.count);
+  const favorite = (Object.entries(times) as [keyof typeof times, number][])
     .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])[0];
 
-  const { from, to } = bounds(descriptor);
   const previousSpendFils = priorSpendingCount > 0 ? priorSpendFils : null;
   const spendChangeFils = previousSpendFils === null ? null : totalSpendFils - previousSpendFils;
   const spendChangePercent = previousSpendFils && spendChangeFils !== null
@@ -304,11 +364,17 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
     totalIncomeFils,
     netFils: totalIncomeFils - totalSpendFils,
     spendingCount,
+    spendingDays: spendDates.size,
+    incomeCount,
     merchantCount: merchants.size,
     averagePurchaseFils: spendingCount > 0 ? Math.round(totalSpendFils / spendingCount) : 0,
     noSpendDays: Math.max(0, inclusiveDays(from, to) - spendDates.size),
     topMerchants,
+    returnMerchant,
     topCategories,
+    categoryShift: totalSpendFils > 0 && priorSpendFils > 0
+      ? categoryShift(categorySpend, priorCategorySpend, state.customCategories)
+      : null,
     mostUsedAccount: mostUsed ? {
       account: mostUsed.account,
       label: accountDisplayName(mostUsed.account),
@@ -321,6 +387,7 @@ export function projectRecap(state: AppState, descriptor: RecapDescriptor): Reca
       amountFils: largest.amountFils,
       date: largest.date,
     } : null,
+    weekdayCounts: weekdaySpend.map((row) => row.count),
     busiestWeekday,
     favoriteTime: favorite ? { bucket: favorite[0], count: favorite[1] } : null,
     timeOfDay: { ...times },

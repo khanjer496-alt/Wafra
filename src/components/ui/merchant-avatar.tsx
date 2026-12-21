@@ -16,6 +16,8 @@ interface MerchantAvatarProps {
   title: string;
   category: CategoryId;
   size?: number;
+  /** A story poster uses the merchant's initial when artwork is unavailable. */
+  fallback?: React.ReactElement;
   /**
    * Set on a dark band (the Spending band, Home's ink, a recap card): artwork
    * sits on a light plate, so a black logo (Apple, Zara, Uber) or one tinted
@@ -28,7 +30,7 @@ interface MerchantAvatarProps {
 const LOGO_PLATE = '#F7F4EE';
 
 /** Bundled artwork first; only locally verified identities may use CDN artwork. */
-function MerchantAvatarInner({ title, category, size = 34, plate = false }: MerchantAvatarProps) {
+function MerchantAvatarInner({ title, category, size = 34, plate = false, fallback }: MerchantAvatarProps) {
   const privateMode = usePrivateMode();
   const ground = useBand('home').glyphGround;
   // Android record names may come from bank SMS; even a cached CDN URL reveals the brand.
@@ -55,19 +57,20 @@ function MerchantAvatarInner({ title, category, size = 34, plate = false }: Merc
   }, [title, category, bundled, allowRemote]);
 
   if (bundled) {
-    return <LogoTile key={bundled.id} id={bundled.id} source={bundled.source} tint={bundled.tint} category={category} size={size} plate={plate} />;
+    return <LogoTile key={bundled.id} id={bundled.id} source={bundled.source} tint={bundled.tint} category={category} size={size} plate={plate} fallback={fallback} />;
   }
   if (allowRemote && remote) {
-    return <LogoTile key={remote.id} id={remote.id} source={{ uri: remote.logoUrl }} category={category} size={size} plate={plate} />;
+    return <LogoTile key={remote.id} id={remote.id} source={{ uri: remote.logoUrl }} category={category} size={size} plate={plate} fallback={fallback} />;
   }
   // No artwork: the category glyph on the shared glyph ground, so the row
   // keeps a tile like its neighbours with logos.
-  return <CategoryAvatar category={category} size={size} ground={ground} />;
+  return fallback ?? <CategoryAvatar category={category} size={size} ground={ground} />;
 }
 
 export const MerchantAvatar = React.memo(MerchantAvatarInner);
 
-function LogoTile({ id, source, tint, category, size, plate = false }: {
+function LogoTile({ id, source, tint, category, size, plate = false, fallback }: {
+  fallback?: React.ReactElement;
   plate?: boolean;
   id: string;
   source: number | { uri: string };
@@ -79,7 +82,7 @@ function LogoTile({ id, source, tint, category, size, plate = false }: {
   const dark = useColorScheme() === 'dark';
   const ground = useBand('home').glyphGround;
   const [failed, setFailed] = useState(false);
-  if (failed) return <CategoryAvatar category={category} size={size} ground={ground} />;
+  if (failed) return fallback ?? <CategoryAvatar category={category} size={size} ground={ground} />;
 
   return (
     <View

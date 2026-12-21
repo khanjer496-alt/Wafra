@@ -144,6 +144,8 @@ for (const title of samples) {
 // no third-party logo is required or distributed by this test.
 const PrototypeAvatar = loadAvatar({ merchantLogoFor: (title) =>
   title === 'QA Shop' ? { id: 'qa-one', source: 1 } : { id: 'qa-two', source: 2 } });
+const initial = jsx('initial', { children: 'Q' });
+assert.equal(MerchantAvatar({ title: 'Unknown Place', category: 'other', fallback: initial }), initial);
 const known = PrototypeAvatar({ title: 'QA Shop', category: 'groceries', size: 44 });
 assert.equal(known.key, 'qa-one', 'identity changes remount failed-image state');
 const tile = known.type(known.props);
@@ -162,6 +164,7 @@ assert.equal(image.props.recyclingKey, 'qa-one');
 assert.equal(image.props.transition, 0, 'no row animations or logo cross-fades while scrolling');
 image.props.onError();
 assert.equal(known.type(known.props).type, 'category', 'an unreadable image falls back immediately');
+assert.equal(known.type({ ...known.props, fallback: initial }), initial, 'the story keeps its initial on image failure');
 assert.notEqual(PrototypeAvatar({ title: 'Another QA Shop', category: 'transport' }).key, known.key);
 failed = false;
 for (const ink of ['#F5F4EF', '#161510']) {

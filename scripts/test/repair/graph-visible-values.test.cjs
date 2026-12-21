@@ -118,7 +118,7 @@ for (const language of ['en', 'ar']) for (const largeText of [false, true]) {
     const stateChanges = [];
     const timedAdvances = [];
     h.deps.react = { ...h.deps.react,
-      useState: () => { const slot = stateCall++; return [slot === 0 ? 2 : 1, value => stateChanges.push([slot, value])]; },
+      useState: initial => { const slot = stateCall++; return [slot === 0 ? 3 : initial, value => stateChanges.push([slot, value])]; },
       useEffect: fn => { fn(); },
     };
     h.deps['react-native-reanimated'] = { ...h.deps['react-native-reanimated'],
@@ -126,7 +126,7 @@ for (const language of ['en', 'ar']) for (const largeText of [false, true]) {
       cancelAnimation() {}, runOnJS: fn => fn,
       withTiming: (value, _options, callback) => { if (callback) timedAdvances.push(callback); return value; },
     };
-    h.deps['@/hooks/use-reduced-motion'] = { useReducedMotion: () => false };
+    h.deps['@/hooks/use-reduced-motion'] = { useReducedMotion: () => false, useMotionPreference: () => ({ ready: true, reducedMotion: false }) };
     h.deps['expo-status-bar'] = { StatusBar: 'StatusBar' };
     h.deps['@/components/ui/band/e-button'] = { EButton: 'EButton' };
     h.deps['@/components/ui/band/band-figure'] = { BandFigure: 'BandFigure' };
@@ -138,7 +138,7 @@ for (const language of ['en', 'ar']) for (const largeText of [false, true]) {
     const bars = [];
     h.deps['@/components/ui/grow-bar'] = { GrowBar: props => { bars.push(props); return { type: 'Bar', props }; } };
     const { RecapStory } = load(path.join(root, 'src/components/recap/recap-story.tsx'), h.deps);
-    const monthlySeries = Array.from({ length: 12 }, (_, i) => ({ key: `2025-${String(i + 1).padStart(2, '0')}`, label: h.deps['@/lib/format'].monthLabel(`2025-${String(i + 1).padStart(2, '0')}`), spendFils: i * 12345 }));
+    const monthlySeries = Array.from({ length: 12 }, (_, i) => ({ key: `2025-${String(i + 1).padStart(2, '0')}`, label: h.deps['@/lib/format'].monthLabel(`2025-${String(i + 1).padStart(2, '0')}`), spendFils: i * 12345, complete: true, incomeFils: 0 }));
     const spec = { schemaVersion: 2, currency: 'KWD', exponent: 3 };
     const tree = RecapStory({ snapshot: {
       descriptor: { id: 'year:2025', kind: 'year', year: 2025, label: '2025' }, monthlySeries,
@@ -158,10 +158,10 @@ for (const language of ['en', 'ar']) for (const largeText of [false, true]) {
     assert.equal(next.props.label, h.deps['@/lib/i18n'].t('continueWord'));
     next.props.onPress();
     const nextUpdate = stateChanges.filter(([slot]) => slot === 0).at(-1)[1];
-    assert.equal(nextUpdate(2), 3, 'Continue opens the final scene');
+    assert.equal(nextUpdate(3), 4, 'Continue opens the final scene');
     const back = walk(tree).find(node => node.props.action?.testID === 'recap-year-previous');
     back.props.action.onPress();
     const backUpdate = stateChanges.filter(([slot]) => slot === 0).at(-1)[1];
-    assert.equal(backUpdate(2), 1, 'Back still returns to the preceding scene');
+    assert.equal(backUpdate(3), 2, 'Back still returns to the preceding scene');
   });
 }
