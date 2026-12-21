@@ -353,8 +353,10 @@ first-day open or a new paid subscription. The morning report groups yesterday's
 activity by each phone's local date and verified payments by Dubai date.
 Reports can be late, and a reinstall can trigger another first-day open.
 
-On Android a fast empty catalog or a failed lookup gets one fresh read after 650 ms.
-Price lookups time out after eight seconds. A mismatched plan, trial or missing
+On Android 1.0.6 the Superwall lookup has four seconds. An empty response,
+error or timeout leads to one direct Play query, with a 650 ms pause after
+a fast failure. The native query has six seconds and the bridge waits at
+most eight seconds for it. A mismatched plan, trial or missing
 localized price never authorizes checkout. Restore still checks the separate
 Play ownership query if the SDK is unavailable. If a restore takes over eight
 seconds, the ownership check proceeds while checkout and additional SDK

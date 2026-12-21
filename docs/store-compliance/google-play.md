@@ -68,7 +68,8 @@ and optional network features in the submitted AAB.
   screen duration, reminder choices, first transaction and capture events,
   and returns on days 1, 3, 7 and 30. No raw answers, financial values,
   exact event times or device identifiers go to Pulse. Store reports and
-  web analytics stay separate. Recheck the live form before submission.
+  web analytics stay separate. Include Analytics for **Other actions**
+  as well as **App interactions** to cover optional setup choices.
 - Review **App interactions**, **Device or other IDs** and **User IDs** for
   Analytics alongside the existing billing purposes. Check purchase history,
   diagnostics and approximate location against the shipped SDK and actual
