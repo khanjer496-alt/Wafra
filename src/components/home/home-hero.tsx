@@ -89,9 +89,23 @@ function easeOutCurve(ms: number): CoinCurve {
 }
 const LINE_CURVE = easeOutCurve(LINE_MS);
 
+/** Keep the comparison with whichever chart is showing the week. */
+export function HomeWeekChange({ band, moneySpec, language, delta }: {
+  band: BandPalette; moneySpec: LedgerMoneySpec; language: string; delta: number | null;
+}) {
+  if (delta === null) return null;
+  return <View testID="home-week-change" style={styles.delta}>
+    {delta !== 0 && <Icon name={delta < 0 ? 'arrow-down' : 'arrow-up'} size={14}
+      color={delta < 0 ? band.accentOnBand : band.onBand} />}
+    <ThemedText type="meta" style={[styles.deltaWords, { color: band.onBandSecondary }]}>
+      {homeCopy(language).weeklyChange(formatMoneyText(Math.abs(delta), moneySpec, { decimals: true }), delta)}
+    </ThemedText>
+  </View>;
+}
+
 /** Independent controls outside the flip gesture and the category disclosure. */
 export function HomeSpendShortcuts({ band, moneySpec, language, largeText, period, totals, onSelect, onReset,
-  currentMonth, onCustom, masked, showChart }: {
+  currentMonth, onCustom, masked, dayWidget, weekWidget }: {
   band: BandPalette;
   moneySpec: LedgerMoneySpec;
   language: string;
@@ -103,57 +117,86 @@ export function HomeSpendShortcuts({ band, moneySpec, language, largeText, perio
   currentMonth: string;
   onCustom: () => void;
   masked: boolean;
-  showChart: boolean;
+  dayWidget: boolean;
+  weekWidget: boolean;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const words = homeCopy(language);
   const labels = homeSummaryCopy[language === 'ar' ? 'ar' : 'en'];
   const available = Math.min(width, MaxContentWidth) - BAND_GUTTER * 2;
   const stacked = largeText || available / Math.max(1, fontScale) < 240;
-  const tileWidth = stacked ? available : (available - 10) / 2;
-  const fitInset = width - BAND_GUTTER * 2 - tileWidth + 28;
+  // A detailed widget owns its amount. Its shortcut is still a date filter,
+  // independent of opening today's transactions or selecting one bar.
+  const recent = (['day', 'week'] as const).map(id => {
+    const { period: range, fils } = totals[id];
+    const active = period.mode === 'range' && period.from === range.from && period.to === range.to;
+    return {
+      id, fils, active, title: id === 'day' ? labels.today : labels.thisWeek,
+      compact: masked || (id === 'day' ? dayWidget : weekWidget),
+      apply: active ? onReset : () => onSelect(range),
+      hint: active ? words.resetSpendFilter : words.applySpendFilter,
+    };
+  });
+  const amounts = recent.filter(item => !item.compact);
+  const tileWidth = stacked || amounts.length === 1 ? available : (available - 10) / 2;
+  const fitInset = width - BAND_GUTTER * 2 - tileWidth + 24;
   const currentYear = Number(currentMonth.slice(0, 4));
   const max = Math.max(...totals.days.map(d => d.fils), 1);
   const dates = useMemo(() => totals.days.map(d => shortDateWithYear(d.iso)),
     // The formatter reads the current language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [totals.days, language]);
-  const filters = [
+  const filters: {
+    id: 'day' | 'week' | 'month' | 'year' | 'custom';
+    label: string; title?: string; hint?: string; active: boolean; apply: () => void;
+  }[] = [
+    ...recent.filter(item => item.compact).map(item => ({
+      id: item.id, label: item.id === 'day' ? item.title : words.sevenDays, active: item.active,
+      apply: item.apply, hint: item.hint, title: item.title,
+    })),
     { id: 'month', label: words.month, active: period.mode === 'month' && period.key === currentMonth, apply: onReset },
     { id: 'year', label: words.year, active: period.mode === 'year' && period.year === currentYear,
       apply: () => onSelect({ mode: 'year', year: currentYear }) },
     { id: 'custom', label: words.custom, active: period.mode === 'range' && !adjacentSpendRanges(period, totals.day.period.to),
       apply: onCustom },
   ];
-  const delta = totals.deltaFils;
   const unmatched = totals.week.fils - totals.days.reduce((sum, day) => sum + day.fils, 0);
   const narrow = available / Math.max(fontScale, 1) < 320;
+  const compactRow = filters.length === 5 && narrow && !largeText;
   return <View style={styles.recent}>
-    <View style={[styles.shortcuts, stacked && styles.shortcutsStacked]}>
-    {(['day', 'week'] as const).map(id => {
-      const { period: range, fils } = totals[id];
-      const selected = period.mode === 'range' && period.from === range.from && period.to === range.to;
-      const title = id === 'day' ? labels.today : labels.thisWeek;
+    <View style={styles.filters}>
+      {filters.map(filter => <Pressable key={filter.id}
+        testID={filter.id === 'day' || filter.id === 'week' ? `home-spend-${filter.id}` : `home-quick-${filter.id}`}
+        accessibilityRole="button" accessibilityLabel={filter.title ?? filter.label} accessibilityHint={filter.hint}
+        accessibilityState={{ selected: filter.active }} aria-pressed={filter.active} onPress={filter.apply}
+        style={({ pressed }) => [styles.filter, compactRow && styles.compactFilter,
+          { backgroundColor: filter.active || pressed ? band.tile : 'transparent' }]}>
+        {filter.id === 'custom' && !narrow && filters.length === 3 && <Icon name="calendar" size={15} color={band.onBandSecondary} />}
+        <ThemedText type="smallBold" style={[compactRow && styles.compactLabel, { flexShrink: 1, color: filter.active ? band.accentOnBand : band.onBand }]}>
+          {filter.label}
+        </ThemedText>
+      </Pressable>)}
+    </View>
+    {amounts.length > 0 && <View style={[styles.shortcuts, stacked && styles.shortcutsStacked]}>
+    {amounts.map(({ id, title, fils, active: selected, apply, hint }) => {
       const fg = selected ? band.onAccent : band.onBand;
       const secondary = selected ? band.onAccent : band.onBandSecondary;
       return <Pressable key={id} testID={`home-spend-${id}`} accessibilityRole="button"
         accessibilityState={{ selected }} aria-pressed={selected}
-        accessibilityLabel={masked ? title : `${labels.spending}${words.comma} ${title}${words.comma} ${moneySpec.currency} ${formatMinorUnits(fils, moneySpec, { decimals: true })}`}
-        accessibilityHint={selected ? words.resetSpendFilter : words.applySpendFilter}
-        onPress={selected ? onReset : () => onSelect(range)}
+        accessibilityLabel={`${labels.spending}${words.comma} ${title}${words.comma} ${moneySpec.currency} ${formatMinorUnits(fils, moneySpec, { decimals: true })}`}
+        accessibilityHint={hint} onPress={apply}
         style={({ pressed }) => [styles.shortcut, !stacked && styles.grow,
-          { backgroundColor: selected ? band.accent : band.tile, opacity: pressed ? 0.75 : 1 }]}>
+          { backgroundColor: selected ? band.accent : 'transparent', opacity: pressed ? 0.75 : 1 }]}>
         <View style={styles.shortcutHead}>
           <ThemedText type="meta" style={{ flexShrink: 1, color: secondary }}>{title}</ThemedText>
           <Icon name={selected ? 'check' : 'chevron-right'} size={15} color={secondary} />
         </View>
-        {masked ? <ThemedText type="heading" style={{ color: fg }}>••••</ThemedText>
-          : <BandFigure fils={fils} moneySpec={moneySpec} palette={band} size="medium" decimals inlineCurrency
-              fitInset={fitInset} color={fg} secondaryColor={secondary} />}
+        <BandFigure fils={fils} moneySpec={moneySpec} palette={band} size="medium" decimals inlineCurrency
+          fitInset={fitInset} color={fg} secondaryColor={secondary} />
       </Pressable>;
     })}
-    </View>
-    {showChart && !masked && <View testID="home-week-chart" style={styles.chart}>
+    </View>}
+    {!weekWidget && !masked && <View testID="home-week-chart" style={styles.chart}>
       <View style={styles.columns}>
         {totals.days.map(({ iso, weekday, fils }, index) => {
           const selected = period.mode === 'range' && period.from === iso && period.to === iso;
@@ -181,24 +224,7 @@ export function HomeSpendShortcuts({ band, moneySpec, language, largeText, perio
         {labels.invalidDateTotal(formatMoneyText(unmatched, moneySpec, { decimals: true }))}
       </ThemedText>}
     </View>}
-    {!masked && delta !== null && <View testID="home-week-change" style={styles.delta}>
-        {delta !== 0 && <Icon name={delta < 0 ? 'arrow-down' : 'arrow-up'} size={14}
-          color={delta < 0 ? band.accentOnBand : band.onBand} />}
-        <ThemedText type="meta" style={[styles.deltaWords, { color: band.onBandSecondary }]}>
-          {words.weeklyChange(formatMoneyText(Math.abs(delta), moneySpec, { decimals: true }), delta)}
-        </ThemedText>
-    </View>}
-    <View style={[styles.filters, largeText && styles.shortcutsStacked]}>
-      {filters.map(filter => <Pressable key={filter.id} testID={`home-quick-${filter.id}`} accessibilityRole="button"
-        accessibilityState={{ selected: filter.active }} onPress={filter.apply}
-        style={({ pressed }) => [styles.filter, !largeText && styles.grow,
-          { backgroundColor: filter.active || pressed ? band.tile : 'transparent' }]}>
-        {filter.id === 'custom' && !narrow && <Icon name="calendar" size={15} color={band.onBandSecondary} />}
-        <ThemedText type="smallBold" style={{ flexShrink: 1, color: filter.active ? band.accentOnBand : band.onBand }}>
-          {filter.label}
-        </ThemedText>
-      </Pressable>)}
-    </View>
+    {!weekWidget && !masked && <HomeWeekChange band={band} moneySpec={moneySpec} language={language} delta={totals.deltaFils} />}
   </View>;
 }
 
@@ -552,10 +578,12 @@ const styles = StyleSheet.create({
   bar: { borderRadius: 5, width: '44%', maxWidth: 32 },
   delta: { flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
   deltaWords: { flexShrink: 1, textAlign: 'center' },
-  filters: { flexDirection: 'row', gap: 6 },
-  filter: { minHeight: 44, borderRadius: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
+  filter: { flexGrow: 1, minWidth: 44, minHeight: 44, paddingHorizontal: 5, borderRadius: 16, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5 },
+  compactFilter: { paddingHorizontal: 2 },
+  compactLabel: { fontSize: 13 },
   shortcutsStacked: { flexDirection: 'column' },
-  shortcut: { minHeight: 64, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, gap: 3 },
+  shortcut: { minHeight: 60, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, gap: 3 },
   shortcutHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   rangeNav: { flexDirection: 'row' },
   rangeTarget: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

@@ -167,9 +167,27 @@ try {
       const activityBox = await page.getByTestId('home-section-activity').boundingBox();
       const overviewBox = await page.getByTestId('home-section-overview').boundingBox();
       check(activityBox.y < overviewBox.y, true, 'rendered geometry agrees with reordered content');
+      const overview = page.getByTestId('home-section-overview');
+      for (const id of ['home-period', 'home-overview-spending', 'home-overview-income']) {
+        const action = overview.getByTestId(id);
+        check(await action.getAttribute('role'), 'button', `${id} stays actionable after moving the overview`);
+        check(await action.evaluate(node => {
+          const bounds = node.getBoundingClientRect();
+          return bounds.width > 0 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+        }), true, `${id} fits the screen`);
+      }
+      for (const id of ['home-spending-total', 'home-income-summary', 'home-net-summary']) {
+        check(await page.getByTestId(id).count(), 1, `${id} appears once even with the overview on the sheet`);
+        check(await overview.getByTestId(id).count(), 0, `${id} stays in the main spending card`);
+      }
       await shot(page, `${name}-reordered`, page.getByTestId('home-section-activity'));
       if (hugeIncome) {
-        const card = page.getByTestId('home-section-overview');
+        // Hiding the hero restores all three figures in the moved overview.
+        await open();
+        await setVisible('hero', false);
+        await done();
+        check(await page.getByTestId('home-section-hero').count(), 0, 'the overview now stands alone');
+        const card = overview;
         const normalize = value => String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
           .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/٬|,/g, '').replace(/٫/g, '.');
         check(normalize(await card.getByTestId('home-income-summary').innerText()).includes('1234567.89'), true, 'full million-size income is printed');
@@ -194,6 +212,7 @@ try {
         }
       }
       await open();
+      if (hugeIncome) await setVisible('hero', true);
       for (const id of ['overview', 'week', 'capture']) await setVisible(id, false);
       await done();
       for (const id of ['overview', 'week', 'capture']) check(await page.getByTestId(`home-section-${id}`).count(), 0, `${id} hidden on Home`);

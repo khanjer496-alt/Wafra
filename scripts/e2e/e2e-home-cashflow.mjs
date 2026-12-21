@@ -25,11 +25,15 @@ try {
       for (const width of [320, 390]) {
         const context = await browser.newContext({ viewport: { width, height: 900 },
           locale: language === 'ar' ? 'ar-AE' : 'en-AE', colorScheme: mode, reducedMotion: 'reduce' });
-        // Home v3 opens on the Spent hero; the month line, Today and the week this
-        // suite reads are switched on in Customize Home (a v3 layout).
-        await context.addInitScript(layout => localStorage.setItem('wafra/ui/home-widgets/v1', layout), JSON.stringify({ version: 3,
+        // Start with every financial widget enabled, then keep the same ledger
+        // and switch off the hero to exercise the full overview separately.
+        const layout = { version: 3,
           order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
-          hidden: ['due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
+          hidden: ['due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] };
+        await context.addInitScript(prefs => {
+          const key = 'wafra/ui/home-widgets/v1';
+          if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(prefs));
+        }, layout);
         await context.route('**/*', route => {
           const url = route.request().url();
           return url.startsWith(base + '/') || url.startsWith('data:') || url.startsWith('blob:')
@@ -42,8 +46,69 @@ try {
         try {
           await page.goto(base + '/', { waitUntil: 'networkidle' });
           const overview = page.getByTestId('home-section-overview');
+          const hero = page.getByTestId('home-section-hero');
+          await hero.getByTestId('home-hero-card').waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const ids = ['home-income-summary', 'home-spending-total', 'home-net-summary'];
+          for (const id of [...ids, 'reference-home-summary', 'home-today-total', 'home-week']) {
+            assert.equal(await page.getByTestId(id).count(), 1, `${id} appears once`);
+          }
+          assert.equal(await overview.getByTestId('journal-summary').count(), 0, 'no second set of period totals');
+          const heroAmounts = await Promise.all(ids.map(async id => minor((await hero.getByTestId(id).innerText())
+            .replace(/[A-Z]{3}|د\.إ\.?/g, ' ').replace(/^\s*([−-])\s*/, '-').trim())));
+          const heroLabel = await hero.getByTestId('home-hero-card').getAttribute('aria-label');
+          assert.match(heroLabel, language === 'ar' ? /^الإنفاق في / : /^Spent in /, 'the hero speaks its month first');
+          const [income, spending, heroNet] = heroAmounts;
+          assert.deepEqual(heroLabel.split('AED ').slice(1).map(minor), [spending, income, heroNet],
+            'the hero announces the visible spending, income and net');
+          assert.equal(heroNet, income - spending, 'the single net reconciles exactly in cents');
+          const controls = await Promise.all(['spend-day', 'spend-week', 'quick-month', 'quick-year', 'quick-custom']
+            .map(id => page.getByTestId(`home-${id}`).boundingBox()));
+          for (const box of controls) {
+            assert.ok(box && box.width >= 44 && box.height >= 44, 'date controls keep a touch target');
+            assert.ok(Math.abs(box.y - controls[0].y) < 1, 'date controls fit on one line at standard text size');
+          }
+          for (const id of ['day', 'week']) {
+            const filter = page.getByTestId(`home-spend-${id}`);
+            assert.equal(await filter.getAttribute('role'), 'button');
+            for (const label of [await filter.innerText(), await filter.getAttribute('aria-label')]) {
+              // The only numeral in these filters is the 7 in "Last 7 days".
+              assert.doesNotMatch(id === 'week' ? label.replace(/[7٧۷]/, '') : label, /AED|[0-9٠-٩۰-۹]/,
+                `${id} filter does not duplicate the widget amount`);
+            }
+          }
+          const today = page.getByTestId('home-today-total');
+          const week = page.getByTestId('home-week');
+          const [weekTotal, ...daily] = (await week.getAttribute('aria-label')).split('AED ').slice(1).map(minor);
+          assert.equal(daily.length, 7, 'the chart speaks seven exact daily values');
+          assert.equal(weekTotal, daily.reduce((sum, day) => sum + day, 0), 'daily amounts reconcile with the week');
+          assert.equal(minor((await page.getByTestId('home-week-block').innerText()).replace(/[7٧۷]/, '')), weekTotal);
+          assert.equal(minor(await today.innerText()), daily.at(-1), 'Today matches the last chart day');
+          assert.equal(minor(await today.getAttribute('aria-label')), daily.at(-1), 'Today speaks the same amount');
+          await page.screenshot({ path: path.join(out, `${name}-combined.png`) });
+          const privacy = page.getByTestId('home-toggle-amounts');
+          await privacy.click();
+          await hero.getByTestId('home-hero-card').waitFor({ state: 'detached' });
+          for (const id of [...ids, 'home-today-total', 'home-week', 'home-week-change', 'home-left-to-spend']) {
+            assert.equal(await page.getByTestId(id).count(), 0, `${id} is absent when amounts are hidden`);
+          }
+          const links = overview.getByTestId('home-overview-links');
+          const linkLabels = await links.locator('[aria-label]').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')));
+          assert.doesNotMatch([await links.innerText(), ...linkLabels].join(' '), /AED|د\.إ/);
+          await privacy.click();
+          await hero.getByTestId('home-hero-card').waitFor();
+          await overview.getByTestId('home-overview-income').click();
+          await page.waitForURL(/transactions.*type=income/);
+          await page.goBack();
+          await overview.getByTestId('home-overview-spending').click();
+          await page.waitForURL(/\/flow/);
+
+          await page.evaluate(prefs => localStorage.setItem('wafra/ui/home-widgets/v1', JSON.stringify(prefs)),
+            { ...layout, hidden: [...layout.hidden, 'hero'] });
+          await page.goto(base + '/', { waitUntil: 'networkidle' });
           const summary = overview.getByTestId('reference-home-summary');
           await summary.waitFor({ state: 'visible' });
+          assert.equal(await hero.count(), 0, 'the standalone overview works with the hero hidden');
           await page.evaluate(() => document.fonts.ready);
           const incoming = overview.getByTestId('home-income-summary');
           const outgoing = overview.getByTestId('home-spending-total');
@@ -56,14 +121,7 @@ try {
           const amounts = labels.map(minor);
           assert.deepEqual(visible.map(minor), amounts, 'visible and accessible amounts are identical');
           assert.equal(amounts[2], amounts[0] - amounts[1], 'net reconciles exactly in cents');
-          // The Spent hero shows the same month's figures as the month line, to the cent.
-          const hero = page.getByTestId('home-section-hero');
-          const heroAmount = async id => minor((await hero.getByTestId(id).innerText())
-            .replace(/[A-Z]{3}|د\.إ\.?/g, ' ').replace(/^\s*([−-])\s*/, '-').trim());
-          assert.deepEqual([await heroAmount('home-income-summary'), await heroAmount('home-spending-total'), await heroAmount('home-net-summary')],
-            amounts, 'the hero and the month line agree on In, Spent and Net');
-          const heroLabel = await hero.getByTestId('home-hero-card').getAttribute('aria-label');
-          assert.match(heroLabel, language === 'ar' ? /^الإنفاق في / : /^Spent in /, 'the hero speaks its month first');
+          assert.deepEqual(heroAmounts, amounts, 'both layouts give the same income, spending and net');
           const background = await summary.evaluate(node => {
             for (let n = node; n; n = n.parentElement) {
               const value = getComputedStyle(n).backgroundColor;

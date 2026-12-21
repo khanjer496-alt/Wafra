@@ -200,6 +200,9 @@ try {
       await settle(page);
       const homeBox = await homeTotal.boundingBox(); const weekBox = await page.getByTestId('home-week').boundingBox();
       check(homeBox.y < weekBox.y, true, 'Home Spent hero on the band precedes the week');
+      const comparison = page.getByTestId('home-section-week').getByTestId('home-week-change');
+      check(await page.getByTestId('home-week-change').count(), 1, 'only one week comparison is rendered');
+      check(normalize(await comparison.innerText()).includes('32.00'), true, 'the comparison follows the detailed week chart');
       check(await page.getByTestId('home-week').locator('[data-testid^="week-value-"]').count(), 7, 'seven daily values remain visible');
       // Columns are labelled in whole units (12); Larger Text lists the exact
       // 12.34. The exact amount is always in the week's spoken label.

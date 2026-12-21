@@ -262,8 +262,8 @@ const browser = await chromium.launch(
   existsSync(CHROMIUM) ? { executablePath: CHROMIUM } : {},
 );
 const page = await browser.newPage({ viewport: { width: 412, height: 915 }, colorScheme: 'dark', reducedMotion: 'reduce' });
-// Home v3 opens on Spent and the transactions. This suite also presses the
-// month line's Spending and Income facts, so it switches the money overview on.
+// Keep the hero and the optional overview together. The hero owns the figures
+// and the overview opens their Spending and Income drill-downs.
 await page.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
   order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
   hidden: ['today', 'week', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
@@ -454,7 +454,7 @@ const spendingView = async (name) => {
   await page.waitForTimeout(250);
 };
 const homeFactControl = (name) => {
-  const id = { Spending: 'home-spending-total', Income: 'home-income-summary' }[name];
+  const id = { Spending: 'home-overview-spending', Income: 'home-overview-income' }[name];
   if (!id) throw new Error(`Unknown Home financial control: ${name}`);
   return page.getByTestId('home-section-overview').getByTestId(id);
 };
@@ -666,15 +666,15 @@ for (const [name, enter] of [
     return Math.round(money(matched[1]) * 100);
   };
   const readFact = async (name) => {
-    const row = homeFactControl(name);
+    const id = name === 'Spending' ? 'home-spending-total' : 'home-income-summary';
+    const row = page.getByTestId('home-section-hero').getByTestId(id);
     await row.scrollIntoViewIfNeeded();
     const label = await row.getAttribute('aria-label');
-    const shown = await row.innerText();
+    // The currency prefix and figure can be separate inline elements.
+    const shown = (await row.innerText()).replace(/AED(?=\d)/, 'AED ');
     const amount = minor(label);
-    // The month line names its currency once, in its header, not per figure.
-    const currency = (await page.getByTestId('home-line-currency').innerText()).trim();
-    ok(`Home ${name} has the same exact visible and accessible amount`,
-      amount > 0 && minor(`${currency} ${shown.replace(/^\D+/, '')}`) === amount);
+    ok(`Home ${name} has one exact visible and accessible amount`,
+      await page.getByTestId(id).count() === 1 && amount > 0 && minor(shown) === amount);
     return amount;
   };
   const income = await readFact('Income');

@@ -31,6 +31,46 @@ test('the default Home shows the greeting, spending with daily and weekly filter
   for (const day of days) assert.equal(walk(day).filter((node) => node.type === 'Money').length, 0);
 });
 
+test('the hero owns the period figures even when the overview is moved below activity', () => {
+  for (const language of ['en', 'ar']) {
+    const order = ALL.filter(id => id !== 'overview');
+    order.splice(order.indexOf('activity') + 1, 0, 'overview');
+    const period = { mode: 'month', key: '2026-08' };
+    const { tree, events } = harness({ language, homeWidgets: { order, hidden: [] }, period });
+    const shown = ids(tree);
+    for (const id of ['reference-home-summary', 'home-spending-total', 'home-income-summary', 'home-net-summary']) {
+      assert.equal(shown.filter(value => value === id).length, 1, id);
+    }
+    assert.ok(shown.indexOf('home-section-activity') < shown.indexOf('home-overview-links'));
+    assert.ok(!shown.includes('journal-summary'));
+    const row = byId(tree, 'home-section-overview');
+    byId(row, 'home-period').props.onPress();
+    byId(row, 'home-overview-spending').props.onPress();
+    byId(row, 'home-overview-income').props.onPress();
+    assert.deepEqual(events.slice(-3), [['state', period], ['route', '/flow'], ['route', '/transactions?type=income']]);
+  }
+});
+
+test('day and week filters show amounts only when their detailed widgets are off', () => {
+  for (const day of [true, false]) for (const week of [true, false]) {
+    const hidden = [...(day ? [] : ['today']), ...(week ? [] : ['week'])];
+    const { tree, events } = harness({ homeWidgets: { order: ALL, hidden } });
+    for (const [id, detailed] of [['day', day], ['week', week]]) {
+      const filter = byId(tree, `home-spend-${id}`);
+      assert.equal(filter.props.accessibilityLabel.includes('AED'), !detailed, id);
+      assert.equal(filter.props.accessibilityRole, 'button');
+      filter.props.onPress();
+      assert.equal(events.at(-1)[0], 'period');
+      const range = events.at(-1)[1];
+      assert.equal(range.mode, 'range');
+      assert.equal(range.from === range.to, id === 'day');
+    }
+    assert.equal(!!byId(tree, 'home-today-total'), day);
+    assert.equal(!!byId(tree, 'home-week'), week);
+    assert.equal(!!byId(tree, 'home-week-chart'), !week);
+  }
+});
+
 test('the custom Today activity tile opens the same day as the shortcut while viewing an older year', () => {
   const { tree, events } = harness({ period: { mode: 'year', year: 2025 } });
   byId(tree, 'home-spend-day').props.onPress();

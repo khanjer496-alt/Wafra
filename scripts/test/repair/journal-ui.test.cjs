@@ -2,9 +2,10 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { harness, walk, text } = require('./journal-harness.cjs');
+const { EVERY_SECTION } = require('./home-v3-harness.cjs');
+const standaloneOverview = { ...EVERY_SECTION, hidden: ['hero'] };
 // The same exact selected-period amount is visible and spoken above daily spending.
 const periodMinor = (nodes) => {
-  // The money overview (on in these cases) under the Spent hero, which carries the same id.
   const amount=walk(nodes.find(node=>node.props.testID==='home-section-overview')).find(node=>node.props.testID==='home-spending-total');
   const match=amount.props.accessibilityLabel.match(/AED ([\d,]+(?:\.\d+)?)/);
   assert.ok(match);
@@ -13,7 +14,7 @@ const periodMinor = (nodes) => {
 };
 
 test('Home draws one selected-period month line on its band, then the week, then activity', () => {
-  const h = harness();
+  const h = harness({ homeWidgets: standaloneOverview });
   const nodes = walk(h.tree);
   const section = (id) => nodes.findIndex((node) => node.props.testID === id);
   for (const id of ['journal-summary', 'home-widget-activity', 'journal-import-controls']) {
@@ -118,7 +119,7 @@ test('empty month retains manual entry and explicit bank-alert check', () => {
   assert.equal(typeof empty.props.onReadInbox, 'function');
 });
 test('unhydrated ledger renders skeletons, not a misleading zero dashboard', () => {
-  const h = harness({ hydrated: false });
+  const h = harness({ homeWidgets: standaloneOverview, hydrated: false });
   assert.ok(walk(h.tree).some((node) => node.type === 'SkeletonRows'));
   assert.equal(walk(h.tree).some((node) => node.props.testID === 'journal-summary'), false);
 });
@@ -140,7 +141,7 @@ test('Arabic and larger text render the same controls without English journal he
 });
 
 test('E Home keeps the period summary above coming-up payments and activity', () => {
-  const nodes = walk(harness().tree);
+  const nodes = walk(harness({ homeWidgets: standaloneOverview }).tree);
   const at = (id) => nodes.findIndex((node) => node.props.testID === id);
   for (const id of ['journal-summary', 'home-widget-activity', 'home-widget-upcoming']) {
     assert.notEqual(at(id), -1, `${id} is rendered`);
@@ -152,16 +153,16 @@ test('E Home keeps the period summary above coming-up payments and activity', ()
   assert.ok(at('home-widget-upcoming') < at('home-widget-activity'));
 });
 test('known balances never replace spending or add another summary on Home', () => {
-  const h = harness({ knownBalance: 3870000 });
+  const h = harness({ homeWidgets: standaloneOverview, knownBalance: 3870000 });
   assert.equal(periodMinor(walk(h.tree)), 508700);
   assert.doesNotMatch(text(h.tree), /Recorded balances|Net after spending/);
   assert.doesNotMatch(text(h.tree), /6%|on track|safe to spend/i);
 });
 test('zero and unknown account balances do not change the Home spending figure', () => {
-  const zero = harness({ knownBalance: 0 });
+  const zero = harness({ homeWidgets: standaloneOverview, knownBalance: 0 });
   assert.equal(periodMinor(walk(zero.tree)), 508700);
   assert.doesNotMatch(text(zero.tree), /Recorded balances/);
-  const unknown = harness();
+  const unknown = harness({ homeWidgets: standaloneOverview });
   assert.equal(periodMinor(walk(unknown.tree)), 508700);
   assert.doesNotMatch(text(unknown.tree), /Recorded balances/);
 });
@@ -175,10 +176,11 @@ test('Home does not duplicate import shortcuts; explicit capture control remains
 });
 
 test('Home activity keeps its selected period visible below the primary summary', () => {
-  const nodes = walk(harness().tree);
+  const nodes = walk(harness({ homeWidgets: standaloneOverview }).tree);
   const scope = nodes.find(node => node.props.testID === 'home-activity-period');
   assert.match(text(scope), /September 2026/);
-  assert.ok(nodes.indexOf(scope) > nodes.findIndex(node => node.props.testID === 'journal-summary'));
+  const summary = nodes.findIndex(node => node.props.testID === 'journal-summary');
+  assert.ok(summary >= 0 && nodes.indexOf(scope) > summary);
 });
 
 test('projected Home bills keep an explicit estimate and exact denominated amount', () => {

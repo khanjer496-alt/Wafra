@@ -510,8 +510,31 @@ function MonthLine(p: Props & { band: BandPalette }) {
   </View>;
 }
 
-/** One period, three reconciled figures: the month line on the band, the full card on the sheet. */
-export function ReferenceHomeSummary(p: Props) {
+/** The hero already shows the three totals. Keep the selected period here
+ * because flipping the hero to preview last month doesn't change these links. */
+function OverviewLinks(p: BandProps) {
+  const w = copy[p.language === 'ar' ? 'ar' : 'en'];
+  const links = [
+    { id: 'spending', label: w.moneyOut, onPress: p.onSpending },
+    { id: 'income', label: w.moneyIn, onPress: p.onIncome },
+  ];
+  return <View testID="home-overview-links" style={[styles.overviewLinks, p.largeText && styles.stack]}>
+    <Pressable testID="home-period" accessibilityRole="button" accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`}
+      onPress={p.onPeriod} style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.65 : 1 }]}>
+      <ThemedText type="meta" style={{ flexShrink: 1, color: p.band.onBandSecondary }}>{p.periodLabel}</ThemedText>
+      <Icon name="chevron-down" size={14} color={p.band.onBandSecondary} />
+    </Pressable>
+    {links.map(link => <Pressable key={link.id} testID={`home-overview-${link.id}`} accessibilityRole="button"
+      accessibilityLabel={`${link.label}, ${p.periodLabel}`} onPress={link.onPress}
+      style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.65 : 1 }]}>
+      <ThemedText type="smallBold" style={{ flexShrink: 1, color: p.band.onBand }}>{link.label}</ThemedText>
+      <Icon name="arrow-up-right" size={15} color={p.band.onBandSecondary} />
+    </Pressable>)}
+  </View>;
+}
+
+export function ReferenceHomeSummary(p: Props & { linksOnly?: boolean }) {
+  if (p.linksOnly && p.band) return <OverviewLinks {...p} band={p.band} />;
   return p.onBand && p.band ? <MonthLine {...p} band={p.band} /> : <SummaryCard {...p} />;
 }
 
@@ -614,6 +637,7 @@ const styles = StyleSheet.create({
   line: { borderRadius: 18, paddingTop: 2, paddingBottom: 10, paddingHorizontal: 12, gap: 2 },
   lineStacked: { gap: 6 },
   lineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  overviewLinks: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 },
   linePeriod: { flexShrink: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
   filter: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 12, gap: 8, borderRadius: 16 },
   lineCells: { flexDirection: 'row', gap: 10 },

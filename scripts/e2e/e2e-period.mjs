@@ -140,7 +140,8 @@ const browser = await chromium.launch(
   existsSync(CHROMIUM) ? { executablePath: CHROMIUM } : {},
 );
 const page = await browser.newPage({ viewport: { width: 412, height: 915 } });
-// Also turn on Money overview to check that it agrees with the default card.
+// With the hero and Money overview enabled, the hero owns the figures and
+// the overview provides the selected-period controls and drill-down links.
 await page.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
   order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
   hidden: ['today', 'week', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
@@ -166,14 +167,16 @@ const monthPeriod = (offset = 0) => {
 
 // 1) Home opens on the current month, live.
 ok('home: period pill shows the current month', !!(await visibleText(page, shortMonth())));
-ok('home: the spending summary is visible', await page.getByTestId('home-section-overview').getByTestId('home-spending-total').isVisible());
+const homeSpent = page.getByTestId('home-section-hero').getByTestId('home-spending-total');
+const overview = page.getByTestId('home-section-overview');
+ok('home: the spending summary is visible once', await homeSpent.isVisible() && await page.getByTestId('home-spending-total').count() === 1);
 
 // 2) The pill opens the sheet; Last month re-scopes the hero.
 await tapPeriod(page, monthPeriod(), 1200);
 ok('sheet: reporting period opens', !!(await visibleText(page, /^Reporting period$/i)));
 await tapText(page, /^Last month$/i, 1200);
 ok('home: past month applies beside the hero',
-  !!(await visibleText(page, monthPeriod(-1))) && await page.getByTestId('home-section-overview').getByTestId('home-spending-total').isVisible());
+  (await overview.getByTestId('home-period').innerText()).includes(monthPeriod(-1)) && await homeSpent.isVisible());
 
 // 3) Spending follows the same period.
 await tapTab(page, 'Spending');
@@ -204,7 +207,7 @@ await tapLabel(page, 'Back', 1200);
 
 // 6) The spending-first Home opens the category breakdown; its activity view
 // preserves the same period and provides an explicitly expense-filtered ledger.
-await page.getByTestId('home-section-overview').getByTestId('home-spending-total').click();
+await overview.getByTestId('home-overview-spending').click();
 await page.waitForTimeout(1000);
 ok('Home spending opens the category breakdown', /\/flow/.test(page.url()));
 await tapText(page, /^Calendar$/, 800);
@@ -251,7 +254,8 @@ await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.waitForTimeout(2000);
 ok('persistence: reload keeps onboarded state',
   !(await visibleText(page, 'Your bank already texts you', 2500)));
-ok('persistence: reload keeps the ledger', await page.getByTestId('home-section-overview').getByTestId('home-spending-total').isVisible());
+ok('persistence: reload keeps the ledger and selected overview controls',
+  await homeSpent.isVisible() && await overview.getByTestId('home-overview-spending').isVisible());
 
 ok('no page errors', errors.length === 0);
 if (errors.length) console.log(errors.slice(0, 3));

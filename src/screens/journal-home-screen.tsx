@@ -85,7 +85,7 @@ import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { getTransferActivity, unaskedPendingIds } from '@/lib/transfer-activity';
 import { transferWaitingSummary } from '@/lib/transfer-people';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
-import { HomeHero, HomeSpendShortcuts, type HeroMonth } from '@/components/home/home-hero';
+import { HomeHero, HomeSpendShortcuts, HomeWeekChange, type HeroMonth } from '@/components/home/home-hero';
 import { HomeRecent } from '@/components/home/home-recent';
 import { NEEDS_YOU_CLEARANCE, NeedsYouPill } from '@/components/home/needs-you-pill';
 import { homeCopy } from '@/lib/home-copy';
@@ -581,7 +581,9 @@ export default function JournalHomeScreen() {
   // Today and this week use the same spending definition and transfer scope as
   // the period totals below them. Budget pace applies only to the live month.
   // Only drawn by the Today and Last 7 days sections, both off by default.
-  const todayShown = homeWidgetVisible(homeWidgets, 'today') || homeWidgetVisible(homeWidgets, 'week');
+  const dayWidget = homeWidgetVisible(homeWidgets, 'today');
+  const weekWidget = homeWidgetVisible(homeWidgets, 'week');
+  const todayShown = dayWidget || weekWidget;
   const homeToday = useMemo(() => {
     if (!todayShown) return undefined;
     const live = liveAccounts as Set<string>;
@@ -1336,7 +1338,8 @@ export default function JournalHomeScreen() {
       pattern: id === 'greeting' && !greetingInToolbar ? <YourPattern compact testID="home-personal-pattern" tile={24} gap={3} /> : undefined };
     // Replace sensitive widgets, including their accessibility trees. An
     // opacity change would still expose labels, charts and animated digits.
-    const protectedSection = id === 'hero' || id === 'overview' || id === 'today' || id === 'week' || id === 'insight';
+    const linksOnly = id === 'overview' && heroShown;
+    const protectedSection = id === 'hero' || (id === 'overview' && !linksOnly) || id === 'today' || id === 'week' || id === 'insight';
     const content = masked && protectedSection
       ? <View style={[styles.hiddenAmounts, { backgroundColor: props.band.tile }]}>
           <ThemedText type="meta" style={{ color: props.band.onBandSecondary }}>
@@ -1351,17 +1354,19 @@ export default function JournalHomeScreen() {
           period={period} choosePeriod={summaryWords.choosePeriod} onPeriod={setPeriodOpen} todayISO={projectionDay} onSelect={setPeriod}
           current={heroCurrent} running={heroKey === runningMonth} previous={heroPrevious} onWantPrevious={wantHeroPrevious} budgets={state.budgets}
           warning={livePace === 'over'} hold={!revealReady} />
-      : id === 'overview' ? <ReferenceHomeSummary {...props} onBand={onBand} />
+      : id === 'overview' ? <ReferenceHomeSummary {...props} onBand={onBand} linksOnly={linksOnly} />
       : id === 'today' ? <ReferenceHomeToday {...props} />
       : id === 'week' ? <ReferenceHomeWeek {...props} />
       : id === 'capture' ? renderCapture() : renderWidget(id);
     if (!content) return null;
-    const financial = id === 'overview' || id === 'today' || id === 'week';
+    const financial = (id === 'overview' && !linksOnly) || id === 'today' || id === 'week';
     return <View key={id} testID={`home-section-${id}`}>
       {!onBand && financial ? <View style={[styles.movedMoneyBlock, { backgroundColor: band.card }]}>{content}</View> : content}
+      {id === 'week' && !masked && recentTotals && <HomeWeekChange band={props.band} moneySpec={moneySpec}
+        language={language} delta={recentTotals.deltaFils} />}
       {id === shortcutSection && recentTotals && <HomeSpendShortcuts band={props.band} moneySpec={moneySpec} language={language}
         currentMonth={runningMonth} onCustom={() => setPeriodOpen(period)} masked={masked}
-        showChart={!homeWidgetVisible(homeWidgets, 'week')}
+        dayWidget={dayWidget} weekWidget={weekWidget}
         largeText={largeText} period={period} totals={recentTotals} onSelect={setPeriod} onReset={resetPeriod} />}
     </View>;
   };

@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const load = require('./load-typescript.cjs');
 const { createHarness, walk } = require('./reference-harness.cjs');
+const { EVERY_SECTION } = require('./home-v3-harness.cjs');
 const root = path.resolve(__dirname, '../../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const theme = load(path.join(root, 'src/constants/theme.ts'), { '@/global.css': {}, 'react-native': { Platform: { select: (o) => o.android } } });
@@ -266,7 +267,8 @@ test('no coin group drives its stagger with JS timers', () => {
 
 // ── Home: the coins wait for the splash, the lock and the foreground ──────
 function homeTimings({ gate = true, active = true, splash = true } = {}) {
-  const h = createHarness({ platform: 'android', state: { budgets: [] } });
+  const homeWidgets = { ...EVERY_SECTION, hidden: ['hero'] };
+  const h = createHarness({ homeWidgets, platform: 'android', state: { budgets: [] } });
   const model = animatedModel();
   h.deps['react-native'].Animated = model.Animated;
   const effects = [];

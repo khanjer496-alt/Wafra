@@ -174,7 +174,9 @@ export default function HomeCustomizeScreen() {
           { borderColor: band.rule }, index === 0 && styles.firstRow]}>
           <View style={[styles.copy, largeText && styles.copyLarge]}>
             <ThemedText type="smallBold" maxFontSizeMultiplier={2} style={[styles.rowTitle, { color: shown ? band.text : band.textSecondary }]}>{title}</ThemedText>
-            <ThemedText type="meta" style={{ color: band.textSecondary }}>{copy.widgetDetail[id]}</ThemedText>
+            <ThemedText type="meta" style={{ color: band.textSecondary }}>
+              {id === 'overview' && visible.includes('hero') ? copy.overviewLinks : copy.widgetDetail[id]}
+            </ThemedText>
           </View>
           <View style={styles.actions}>
             <Pressable testID={`home-customize-toggle-${id}`} accessibilityRole="switch" accessibilityLabel={title}
