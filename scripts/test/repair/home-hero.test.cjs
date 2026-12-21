@@ -41,6 +41,57 @@ test('Today and Last 7 days match the ledger across New Year, including the firs
   }
 });
 
+test('payment details count each split once, at its full daily amount or only the chosen category share', () => {
+  const live = new Set(['bank']);
+  const internal = new Set(['between']);
+  const date = '2028-02-29';
+  const split = row(date, 1200, { ts: 200, splits: [
+    { category: 'groceries', amountFils: 600 }, { category: 'dining', amountFils: 400 },
+    { category: 'groceries', amountFils: 200 },
+  ] });
+  const early = row(date, 77, { ts: 100 });
+  const before = row('2028-02-28', 900, { ts: 300 });
+  const transactions = Object.freeze([
+    before, early, row('2028-03-01', 400), split, row(date, 1000, { type: 'income' }),
+    row(date, 900, { accountId: 'archived' }), row(date, 900, { id: 'between' }),
+    row(date, 900, { isTransfer: true }), row(date, 900, { category: 'cash-withdrawal' }),
+  ]);
+  const { day, week, days } = hero.recentSpending(transactions, date, live, internal);
+  const details = (period, category = null) => hero.homeSpendingDetails(transactions, period, category, live, internal);
+  assert.deepEqual(details(day.period), { totalFils: 1277, rows: [
+    { transaction: split, fils: 1200 }, { transaction: early, fils: 77 },
+  ] });
+  assert.deepEqual(details(day.period, 'groceries'), { totalFils: 877, rows: [
+    { transaction: split, fils: 800 }, { transaction: early, fils: 77 },
+  ] });
+  assert.deepEqual(details(day.period, 'dining'), { totalFils: 400, rows: [{ transaction: split, fils: 400 }] });
+  assert.deepEqual(details(day.period, 'rent'), { totalFils: 0, rows: [] });
+  assert.deepEqual(details(week.period).rows.map(r => r.transaction.id), [split.id, early.id, before.id]);
+  for (const { iso, fils } of days) {
+    assert.equal(details({ mode: 'range', from: iso, to: iso }).totalFils, fils);
+  }
+});
+
+test('details follow the same salary-month and year boundaries as the hero on sorted and unsorted ledgers', () => {
+  format.setMonthStartDay(25);
+  try {
+    const live = new Set(['bank']);
+    const internal = new Set();
+    const rows = [row('2026-12-24', 50), row('2027-01-25', 700), row('2027-01-24', 371),
+      row('2026-12-25', 200, { category: 'dining' }), row('2026-01-24', 800)];
+    for (const ledger of [rows, [...rows].sort((a, b) => b.date.localeCompare(a.date))]) {
+      for (const period of [{ mode: 'month', key: '2026-12' }, { mode: 'year', year: 2026 }, { mode: 'all' }]) {
+        const summary = insights.summarizeMonth(ledger, period, live, internal);
+        const details = category => hero.homeSpendingDetails(ledger, period, category, live, internal);
+        assert.equal(details(null).totalFils, summary.expenseFils);
+        for (const { category, totalFils } of summary.byCategory) assert.equal(details(category).totalFils, totalFils);
+      }
+    }
+  } finally {
+    format.setMonthStartDay(1);
+  }
+});
+
 test('each bar drills into its own local day and the comparison excludes both neighbouring windows', () => {
   const live = new Set(['bank']);
   const internal = new Set(['move']);

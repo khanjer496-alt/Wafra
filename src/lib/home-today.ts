@@ -139,10 +139,12 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
       if (newestFirst) break;
       continue;
     }
-    if (transaction.date > todayISO) continue;
-    const inWeek = transaction.date >= firstWeekISO;
+    // The budget uses the entire live reporting month, matching Spending
+    // and its over-limit count. Daily activity and averages stop at today.
+    const throughToday = transaction.date <= todayISO;
+    const inWeek = throughToday && transaction.date >= firstWeekISO;
     const inBudget = budgetLimits.size > 0 && input.inBudgetPeriod(transaction.date);
-    const inAverage = window !== null && transaction.date >= window.startISO && transaction.date <= window.endISO;
+    const inAverage = throughToday && window !== null && transaction.date >= window.startISO && transaction.date <= window.endISO;
     if (!inWeek && !inBudget && !inAverage) continue;
     if (!input.isSpending(transaction)) continue;
     if (inWeek) {

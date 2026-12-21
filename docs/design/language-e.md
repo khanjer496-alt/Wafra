@@ -525,17 +525,28 @@ The owner requested control beyond the five lower sections. Greeting, spending o
 
 Owner decision: "I want to see spend and a small trend if up or down, in and
 net, then transactions." Home is now the toolbar (pattern, recap W, Add,
-Settings), the greeting, the **Spent hero** and the **transactions**. Every
-other section (Today and Left in budgets, the money overview, the last seven
+Settings), the greeting, the date controls, the **Spent hero** and the
+**transactions**. A current budget appears below spending when limits are set.
+Optional sections (Today, the money overview, the last seven
 days, Due soon, Coming up, Transfers to answer, the insight, Ask Wafra, capture
 status) stays in Customize Home, switched off by default.
 
 - **Shared figures.** When Spent and Money overview are both on, Spent shows
   the totals once. Money overview keeps the selected dates and links to
-  Spending and Income. It shows all three totals when Spent is off. Today
-  and Last 7 days each keep a date filter, with the amount in its detailed
-  widget when enabled or beside its shortcut otherwise. The comparison
-  with the prior week follows the visible chart. Saved layouts keep their order.
+  Spending and Income. It shows all three totals when Spent is off. Today,
+  7 days, Month, Year and Custom switch the dates above the total. The
+  filters carry no amounts. A seven-day range shows labelled daily bars
+  and a comparison to the preceding week. Larger text uses rows. Today
+  and Last 7 days keep their saved positions when the chosen dates do
+  not already show those figures.
+- **Categories and payments.** The three largest spending categories show
+  their shares and amounts. See all expands the remaining rows. A category
+  or a day opens its payments without changing the period. Split payments
+  contribute only their matching allocations to category details.
+- **Budget.** The budget uses all entries in the current reporting month,
+  including later entries in that month, matching the spending limits.
+  When viewing another period, the budget names its month. Daily activity
+  and averages end today.
 - **Layout reset.** `home-widget-preferences.ts` stores a layout version
   (`HOME_WIDGETS_LAYOUT_VERSION = 3`). A layout saved before v3 reads as the
   new default once, for new and existing people alike; nothing is deleted and

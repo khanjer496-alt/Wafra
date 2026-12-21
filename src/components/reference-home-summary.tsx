@@ -86,6 +86,8 @@ type BandProps = Props & {
 const LEFT_COINS = 8;
 const LEFT_COIN_WIDTH = 22;
 const LEFT_COIN_GAP = 8;
+const BUDGET_COIN_WIDTH = 32;
+const BUDGET_PADDING = 16;
 /** Today's coins: one per payment today, at most this many; the figure and count say the rest. */
 const TODAY_COINS = 6;
 const TODAY_COIN_WIDTH = 18;
@@ -431,6 +433,43 @@ export function ReferenceHomeWeek(p: BandProps) {
   return p.today ? <TodayTiles p={p} today={p.today} part="week" /> : null;
 }
 
+/** A live budget stays on its own month even when spending is filtered to another period. */
+export function ReferenceHomeBudget(p: BandProps & { budgetMonthLabel: string }) {
+  const budget = p.today?.budget;
+  if (!budget) return null;
+  const w = copy[p.language === 'ar' ? 'ar' : 'en'];
+  const label = !p.showPeriodContext ? w.leftToSpend : p.language === 'ar'
+    ? `المتبقي في ميزانيات ${p.budgetMonthLabel}` : `Left in ${p.budgetMonthLabel} budgets`;
+  const status = budget.overCount > 0 ? w.budgetsOver(budget.overCount) : w.daysLeft(budget.daysLeft);
+  // On the last day or when nothing is left, a daily figure would repeat the balance.
+  const meta = budget.daysLeft > 1 && budget.leftFils > 0
+    ? `${formatMoneyText(budget.perDayFils, p.moneySpec)} ${w.perDay} · ${status}` : status;
+  const spoken = `${p.moneySpec.currency} ${formatMinorUnits(Math.round(budget.leftFils), p.moneySpec)}`;
+  const accent = statTileColors(p.band, 'accent');
+  const coins = budget.limitFils > 0 && !p.largeText
+    ? filledCoins(shareOf(budget.leftFils, budget.limitFils), LEFT_COINS) : null;
+  const inset = BUDGET_PADDING * 2 + (p.figureInset ?? 0) + (coins === null ? 0 : BUDGET_COIN_WIDTH + LEFT_COIN_GAP);
+  return <Pressable testID="home-left-to-spend" accessible accessibilityRole={p.onBudgets ? 'button' : 'text'}
+    accessibilityLabel={[`${label}, ${spoken}. ${meta}`, p.captureStopped ? w.mayBeHigh : null].filter(Boolean).join('. ')}
+    accessibilityHint={p.onBudgets ? w.opensBudgets : undefined} onPress={p.onBudgets}
+    style={({ pressed }) => [styles.budget, { backgroundColor: accent.bg, opacity: pressed ? 0.85 : 1 }]}>
+    <View style={styles.budgetHead} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={styles.budgetFigure}>
+        <View style={styles.link}>
+          <ThemedText type="small" style={{ color: accent.fg, flexShrink: 1 }}>{label}</ThemedText>
+          {p.onBudgets && <Icon name="chevron-right" size={14} color={accent.fg} />}
+        </View>
+        <BandFigure fils={budget.leftFils} moneySpec={p.moneySpec} palette={p.band} size="medium" inlineCurrency
+          color={accent.fg} secondaryColor={accent.fgSecondary} fitInset={inset} />
+      </View>
+      {coins !== null && <CoinStack testID="home-left-coins" total={LEFT_COINS} filled={coins} width={BUDGET_COIN_WIDTH}
+        ghost={ghostTone(accent.bg, accent.fg)} hold={p.motionHold} />}
+    </View>
+    <ThemedText type="smallBold" style={{ color: accent.fg }}>{meta}</ThemedText>
+    {p.captureStopped && <ThemedText testID="home-left-caveat" type="smallBold" style={{ color: accent.fg }}>{w.mayBeHigh}</ThemedText>}
+  </Pressable>;
+}
+
 /**
  * Home v2's month line on the band, under the Today tiles: the period (a
  * button that opens the period picker), then Spent · In · Net for it. The
@@ -602,6 +641,9 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   greeting: { gap: 2 },
   greetingText: { fontFamily: Fonts.sansSemi, fontSize: 26, lineHeight: 32, letterSpacing: -0.7 },
+  budget: { borderRadius: 20, paddingHorizontal: BUDGET_PADDING, paddingVertical: 12, gap: 6 },
+  budgetHead: { flexDirection: 'row', alignItems: 'center', gap: LEFT_COIN_GAP },
+  budgetFigure: { flex: 1, minWidth: 0, gap: 4 },
   todayBlock: { gap: 14 },
   tiles: { flexDirection: 'row', gap: 10 },
   tileStacked: { flexBasis: 'auto', flexGrow: 0, alignSelf: 'stretch' },

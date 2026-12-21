@@ -297,7 +297,7 @@ test('Home asks only once settled with nothing that needs the person, and only f
   assert.match(screen, /const firstDays = moneyPicture !== null \|\| history !== null \|\| offerPast;/);
   assert.match(screen, /const needsPerson = trackingNeed !== null \|\| earliestOverdueCard\(payments\) !== null\n\s+\|\| \(pendingTransfers\?\.questions \?\? 0\) > 0 \|\| limitsOver > 0;/,
     'the facts a Needs you pill names, whether or not the pill was dismissed');
-  assert.match(screen, /const homeSettled = revealReady && state\.hydrated && state\.onboarded && !firstDays && pendingTransfers !== null\n\s+&& !needsPerson && entry === null && cardDue === null && recurring === null && !periodOpen && !budgetSheetOpen;/,
+  assert.match(screen, /const homeSettled = revealReady && state\.hydrated && state\.onboarded && !firstDays && pendingTransfers !== null\n\s+&& !needsPerson && entry === null && spendDetail === null && cardDue === null && recurring === null && !periodOpen && !budgetSheetOpen;/,
     'never behind App Lock, the splash or in the background (revealReady), in the first days or a history import, or with a sheet open');
   assert.match(screen, /const homeNeedsPerson = revealReady && state\.hydrated && state\.onboarded && needsPerson;\n\s+useEffect\(\(\) => \{\n\s+if \(homeNeedsPerson\) reviewMomentDay\.current = projectionDay;/,
     'a day Home showed something needing the person (the paywall\'s paused capture, transfer questions) is skipped');

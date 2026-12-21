@@ -9,8 +9,9 @@
  */
 import { monthEndISO, monthStartISO, shiftMonthKey } from '@/lib/format';
 import { isSpending } from '@/lib/ledger';
-import { comparablePreviousPeriod, daysInPeriod, elapsedDays, periodScanWindow, type Period } from '@/lib/period';
-import type { Transaction } from '@/lib/types';
+import { comparablePreviousPeriod, daysInPeriod, elapsedDays, inPeriod, periodScanWindow, type Period } from '@/lib/period';
+import { amountInCategory } from '@/lib/splits';
+import type { CategoryId, Transaction } from '@/lib/types';
 
 export type TrendDirection = 'up' | 'down' | 'same';
 
@@ -49,6 +50,27 @@ function addDays(iso: string, days: number): string {
 }
 
 type DateRange = Extract<Period, { mode: 'range' }>;
+
+/** Payments behind a tapped day or category. A split counts once, at the amount shown in that view. */
+export function homeSpendingDetails(
+  transactions: readonly Transaction[], period: Period, category: CategoryId | null,
+  live: Set<string>, internal: Set<string>,
+) {
+  const rows: { transaction: Transaction; fils: number }[] = [];
+  let totalFils = 0;
+  const { start, end } = periodScanWindow(transactions, period);
+  for (let i = start; i < end; i++) {
+    const transaction = transactions[i]!;
+    if (!inPeriod(transaction.date, period) || !isSpending(transaction, live, internal)) continue;
+    const fils = category === null ? transaction.amountFils : amountInCategory(transaction, category);
+    if (fils === 0) continue;
+    rows.push({ transaction, fils });
+    totalFils += fils;
+  }
+  rows.sort((a, b) => b.transaction.date.localeCompare(a.transaction.date)
+    || (b.transaction.ts ?? 0) - (a.transaction.ts ?? 0));
+  return { totalFils, rows };
+}
 
 /** Two consecutive weeks in one indexed pass, with the last seven days available for drill-down. */
 export function recentSpending(transactions: readonly Transaction[], todayISO: string, live: Set<string>, internal: Set<string>) {

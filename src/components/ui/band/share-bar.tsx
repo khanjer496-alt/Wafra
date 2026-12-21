@@ -79,7 +79,9 @@ function coinFill(palette: BandPalette, index: number): string {
  * hears the three biggest named and the rest as one figure, unchanged by any
  * selection, and Reduce Motion shows everything in place.
  */
-export function ShareBar({ segments, palette, labelled = 3, label, formatShare, formatValue, restColor, testID }: {
+export function ShareBar({ segments, palette, labelled = 3, label, formatShare, formatValue, restColor, testID, showLegend = true }: {
+  /** Home supplies ranked, interactive rows below the coins. */
+  showLegend?: boolean;
   segments: readonly ShareSegment[];
   palette: BandPalette;
   /**
@@ -154,7 +156,7 @@ export function ShareBar({ segments, palette, labelled = 3, label, formatShare, 
         ready={motion.ready} reducedMotion={motion.reducedMotion} onPress={() => select(coin.key)} />)}
     </View>
     {/* Visual only: the spoken summary above, and the rows on the sheet, carry the same figures. */}
-    <View testID={testID ? `${testID}-legend` : undefined} style={styles.legend}
+    {showLegend && <View testID={testID ? `${testID}-legend` : undefined} style={styles.legend}
       importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {coins.map((coin, index) => <Pressable key={coin.key} onPress={() => select(coin.key)} focusable={false}
         accessible={false} importantForAccessibility="no" testID={testID ? `${testID}-legend-${coin.key}` : undefined}
@@ -168,7 +170,7 @@ export function ShareBar({ segments, palette, labelled = 3, label, formatShare, 
             {[formatValue?.(coin.value), shareText(coin.from, coin.to)].filter(Boolean).join(' · ')}</ThemedText>
         </View>
       </Pressable>)}
-    </View>
+    </View>}
   </View>;
 }
 

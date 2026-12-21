@@ -41,12 +41,13 @@ function installHomeV3(deps, { load, jsx, language = 'en', events = [], options 
   if (!deps['@/hooks/use-tab-bar-clearance']) deps['@/hooks/use-tab-bar-clearance'] = { useTabBarClearance: () => 100 };
   deps['@/components/ui/band/share-bar'] = { ...(deps['@/components/ui/band/share-bar'] ?? {}), ShareBar: (props) => jsx('ShareBar', props) };
   if (!deps['react-native-svg']) deps['react-native-svg'] = { __esModule: true, default: 'svg', Circle: 'circle', Line: 'line', Path: 'path', Rect: 'rect' };
-  for (const name of ['home-sparkline', 'home-hero', 'home-recent', 'needs-you-pill']) {
+  for (const name of ['home-sparkline', 'home-week-bars', 'home-category-breakdown', 'home-hero', 'home-recent', 'needs-you-pill']) {
     deps[`@/components/home/${name}`] = load(path.join(root, `src/components/home/${name}.tsx`), deps, globals);
   }
   // These suites exercise every Home section: unless a case asks for the app's
   // own default ('default': Home v3, Spent then the transactions), the saved
   // layout already in memory has every section on.
+  deps['@/components/home/home-spending-detail'] = { HomeSpendingDetail: props => jsx('HomeSpendingDetail', props) };
   const layout = options.homeWidgets === 'default' ? null : options.homeWidgets ?? EVERY_SECTION;
   if (layout && deps['@/lib/home-widgets']) deps['@/lib/home-widgets'] = { ...deps['@/lib/home-widgets'], peekHomeWidgetPreferences: () => layout };
 }

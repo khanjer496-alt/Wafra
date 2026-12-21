@@ -37,7 +37,7 @@ function recentDays(rows: readonly Transaction[]): { date: string; rows: Transac
 }
 
 export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRowId, Arriving, hold, todayISO, band,
-  title, seeAll, seeAllHint, onSeeAll, note, empty, footer, masked }: {
+  title, seeAll, seeAllHint, onSeeAll, note, empty, footer, masked, summarized }: {
   rows: readonly Transaction[];
   accountById: ReadonlyMap<string, Account>;
   internalIds: ReadonlySet<string>;
@@ -59,6 +59,7 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
   /** A quiet line under the rows (transfers waiting that the Needs you pill does not name). */
   footer?: React.ReactNode;
   masked?: boolean;
+  summarized?: ReadonlySet<string>;
 }) {
   const motion = useMotionPreference();
   const active = useAppActive();
@@ -119,7 +120,7 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
         {day.rows.map((transaction) => {
           const at = index++;
           const row = <TransactionRow transaction={transaction} account={accountById.get(transaction.accountId)} onPress={onPress}
-            internal={internalIds.has(transaction.id)} hideAmount={masked} merchantLinks={false} testID="transaction-details-link" />;
+            internal={internalIds.has(transaction.id)} hideAmount={masked} amountInSummary={summarized?.has(transaction.id)} merchantLinks={false} testID="transaction-details-link" />;
           // The row that just arrived carries the arrival; the first open settles the rest.
           return transaction.id === arrivedRowId
             ? <Arriving key={transaction.id} hold={hold}>{row}</Arriving>

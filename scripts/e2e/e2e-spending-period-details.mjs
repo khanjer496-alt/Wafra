@@ -73,8 +73,8 @@ async function seed(page, language) {
     const row = (id, date, amountFils, extra = {}) => ({ id, title: id, date, amountFils, type: 'expense',
       category: 'groceries', accountId: 'qa-cash', source: 'manual', userEdited: true, ...extra });
     const transactions = [row('QA Today', '2026-09-27', 1234), row('QA Saturday', '2026-09-26', 2200),
-      row('QA Monday', '2026-09-21', 666), row('QA Before week', '2026-09-20', 900),
-      row('QA September second', '2026-09-02', 444), row('QA Rent', '2026-09-01', 10000, { category: 'rent' }),
+      row('QA Monday', '2026-09-21', 666), row('QA Before week', '2026-09-20', 900, { category: 'shopping' }),
+      row('QA September second', '2026-09-02', 444, { category: 'dining' }), row('QA Rent', '2026-09-01', 10000, { category: 'rent' }),
       row('QA August end', '2026-08-31', 555), row('QA August boundary', '2026-08-29', 777),
       row('QA Before thirty', '2026-08-28', 888), row('QA January', '2026-01-01', 222),
       row('QA Previous year', '2025-12-31', 333),
@@ -135,53 +135,114 @@ try {
     try {
       await seed(page, language);
       const homeTotal = page.getByTestId('home-spending-total');
-      check(minor(await homeTotal.innerText()), 15444, 'Home selected-month amount is independently correct');
-      // Check the default card before enabling the detailed weekly chart.
+      const shortcut = id => page.getByRole('button').and(page.getByTestId(`home-spend-${id}`));
+      const hero = page.getByTestId('home-hero-card');
       const bars = page.getByTestId(/^home-spend-bar-/);
-      check(await bars.count(), 7, 'seven interactive daily bars');
-      check(normalize(await page.getByTestId('home-week-change').innerText()).includes('32.00'), true,
-        '41.00 spent versus 9.00 in the previous seven days');
+      const categories = page.getByTestId('home-hero-categories');
+      const groceries = categories.getByTestId('home-hero-category-groceries');
+      const toggleCategories = categories.getByTestId('home-hero-categories-toggle');
+      const privacy = page.getByTestId('home-toggle-amounts');
+      const spokenMinor = async button => {
+        const spoken = normalize(await button.getAttribute('aria-label'));
+        check(spoken.includes('AED'), true, 'spoken amount names the ledger currency');
+        return minor(spoken.split('AED').at(-1));
+      };
+      async function verifyDetail(button, expected, payments) {
+        await tap(button);
+        const sheet = page.getByTestId('home-spending-detail');
+        await sheet.waitFor({ state: 'visible' });
+        check(minor(await sheet.getByTestId('home-detail-total').innerText()), expected, 'detail total follows the tapped scope');
+        const paymentRows = sheet.getByTestId('home-detail-payment');
+        const rows = await paymentRows.allInnerTexts();
+        check(rows.length, payments.length, 'detail excludes unrelated and hidden payments');
+        for (const title of payments) check(rows.some(text => text.includes(title)), true, `detail includes ${title}`);
+        if (payments.length) {
+          await tap(paymentRows.filter({ hasText: payments[0] }));
+          const entry = page.getByTestId('entry-detail-sheet');
+          await entry.waitFor({ state: 'visible' });
+          check((await entry.getByTestId('entry-detail-head').innerText()).includes(payments[0]), true, 'opens the tapped payment');
+          check(await sheet.isVisible(), true, 'payment list stays mounted under the entry');
+          await tap(entry.getByTestId('entry-detail-done'));
+          await entry.waitFor({ state: 'hidden' });
+          check(await paymentRows.allInnerTexts(), rows, 'Done returns to the same payments in the same order');
+          check(minor(await sheet.getByTestId('home-detail-total').innerText()), expected, 'returning preserves the detail total');
+        }
+        await tap(sheet.getByRole('button', { name: label('Close', 'إغلاق'), exact: true }));
+        await sheet.waitFor({ state: 'hidden' });
+      }
+      check(minor(await homeTotal.innerText()), 15444, 'Home selected-month amount is independently correct');
+      for (const id of ['day', 'week']) {
+        check((await shortcut(id).boundingBox()).y < (await hero.boundingBox()).y, true, `${id}: date filter precedes the hero total`);
+      }
+      check(await bars.count(), 0, 'monthly Home does not duplicate the weekly chart');
+      const categoryIds = () => categories.getByTestId(/^home-hero-category-/).evaluateAll(nodes =>
+        nodes.map(node => node.dataset.testid.slice('home-hero-category-'.length)));
+      check(await categoryIds(), ['rent', 'groceries', 'shopping'], 'monthly preview ranks the top three categories');
+      check(await spokenMinor(groceries), 4100, 'category amount excludes other September purchases');
+      await tap(toggleCategories);
+      check(await categoryIds(), ['rent', 'groceries', 'shopping', 'dining'], 'See all adds the remaining categories in order');
+      check(await categories.getByTestId('home-hero-share-bar-legend').count(), 0, 'no second list of amounts under the coins');
+      await tap(toggleCategories);
+      check(await categoryIds(), ['rent', 'groceries', 'shopping'], 'collapsing restores the compact breakdown');
+      await verifyDetail(groceries, 4100, ['QA Today', 'QA Saturday', 'QA Monday']);
+      check(minor(await homeTotal.innerText()), 15444, 'closing the category leaves the month selected');
       check(normalize(await page.getByTestId('home-seven-day-bills').innerText()).includes('231.00'), true,
         'the next seven days include all fourteen unpaid reminders');
-      await tap(page.getByTestId('home-spend-bar-2026-09-21'));
-      check(minor(await homeTotal.innerText()), 666, 'touching a bar opens precisely that day');
-      await tap(page.getByTestId('home-quick-year'));
-      check(minor(await homeTotal.innerText()), 17886, 'year shortcut includes earlier months');
-      await tap(page.getByTestId('home-quick-month'));
-      const privacy = page.getByTestId('home-toggle-amounts');
-      await tap(page.getByTestId('home-hero-card'));
+      await tap(shortcut('week'));
+      check(await bars.count(), 7, 'seven interactive daily bars');
+      const expectedDays = [666, 0, 0, 0, 0, 2200, 1234];
+      for (const [offset, expected] of expectedDays.entries()) {
+        const iso = `2026-09-${21 + offset}`;
+        const bar = page.getByTestId(`home-spend-bar-${iso}`);
+        const figure = bar.getByTestId(`home-spend-value-${iso}`);
+        check(await figure.isVisible(), true, `${iso}: amount visible without tapping`);
+        check(minor(await figure.innerText()), expected, `${iso}: daily label preserves fractional amounts`);
+        check(await spokenMinor(bar), expected, `${iso}: spoken and displayed values agree`);
+      }
+      check(normalize(await page.getByTestId('home-week-change').innerText()).includes('32.00'), true,
+        '41.00 spent versus 9.00 in the previous seven days');
+      await shot(page, `${name}-week`, page.getByTestId('home-week-chart'));
+      await verifyDetail(page.getByTestId('home-spend-bar-2026-09-21'), 666, ['QA Monday']);
+      await verifyDetail(page.getByTestId('home-spend-bar-2026-09-22'), 0, []);
+      check(minor(await homeTotal.innerText()), 4100, 'a day drill-down leaves the selected week intact');
+      await tap(hero);
+      await categories.getByTestId('home-hero-share-bar').waitFor({ state: 'visible' });
       await tap(privacy);
       const hidden = await page.getByTestId('home-screen').evaluate(root =>
         [root.innerText, ...Array.from(root.querySelectorAll('[aria-label]'), el => el.getAttribute('aria-label'))].join(' '));
-      check(/AED|154\.44|12\.34|231\.00|500\.00|32\.00/.test(normalize(hidden)), false,
+      check(/AED|154\.44|41\.00|12\.34|6\.66|231\.00|500\.00|32\.00/.test(normalize(hidden)), false,
         'privacy hides totals, categories, chart, bills and visible and spoken transaction amounts');
       check(await bars.count(), 0, 'the shape of daily expenditure is also private');
+      check(await categories.count(), 0, 'category names, shares and colours are removed when masked');
       await tap(privacy);
-      check(minor(await homeTotal.innerText()), 15444, 'revealing amounts retains the applied period');
+      check(minor(await homeTotal.innerText()), 4100, 'revealing amounts retains the applied week');
+      check(await bars.count(), 7, 'revealing amounts restores all daily bars');
+      await tap(page.getByTestId('home-quick-year'));
+      check(minor(await homeTotal.innerText()), 17886, 'year shortcut includes earlier months');
+      await tap(page.getByTestId('home-quick-month'));
       const shortcuts = [
-        { id: 'day', title: label('Today', 'اليوم'), total: 1234, dates: ['2026-09-27'] },
-        { id: 'week', title: label('Last 7 days', 'آخر 7 أيام'), total: 4100, dates: ['2026-09-27', '2026-09-26', '2026-09-21'] },
+        { id: 'day', title: label('Today', 'اليوم'), total: 1234, dates: ['2026-09-27'], payments: ['QA Today'] },
+        { id: 'week', title: label('Last 7 days', 'آخر 7 أيام'), total: 4100, dates: ['2026-09-27', '2026-09-26', '2026-09-21'],
+          payments: ['QA Today', 'QA Saturday', 'QA Monday'] },
       ];
-      const shortcut = id => page.getByRole('button').and(page.getByTestId(`home-spend-${id}`));
-      const hero = page.getByTestId('home-hero-card');
       const recentDays = page.getByTestId('home-widget-activity').getByTestId(/^home-activity-day-/);
-      for (const { id, title, total, dates } of shortcuts) {
+      for (const { id, title, total, dates, payments } of shortcuts) {
         const button = shortcut(id);
-        for (const text of [await button.innerText(), await button.getAttribute('aria-label')]) {
-          const value = normalize(text);
-          check(value.includes(title), true, `${id}: visible and spoken period name`);
-          // Remove the numeral in "Last 7 days" before reading the first amount.
-          check(minor(value.replace(title, '')), total, `${id}: exact spending excludes salary, transfers and archived rows`);
-        }
+        check(normalize(await button.innerText()).trim(), id === 'week' ? label('7 days', '7 أيام') : title,
+          `${id}: compact date filter has no second amount`);
+        check(normalize(await button.getAttribute('aria-label')), title, `${id}: full period name is spoken`);
         await tap(button);
+        check(await button.getAttribute('aria-pressed'), 'true', `${id}: date filter is selected`);
         check(minor(await homeTotal.innerText()), total, `${id}: shortcut filters Home spending`);
         check(await recentDays.evaluateAll(nodes => nodes.map(node => node.dataset.testid.slice(-10))), dates,
           `${id}: recent rows include both endpoints and exclude earlier dates`);
         for (const other of shortcuts) check(await shortcut(other.id).isVisible(), true, `${other.id} remains available`);
-        await tap(hero);
-        check(minor(await page.getByTestId('home-hero-share-bar-legend-groceries').innerText()), total,
-          `${id}: the category breakdown follows the selected dates`);
-        await tap(hero);
+        check(await categoryIds(), ['groceries'], `${id}: only categories in the selected period remain`);
+        check(await spokenMinor(groceries), total, `${id}: the category breakdown follows the selected dates`);
+        check(normalize(await groceries.innerText()).includes((total / 100).toFixed(2)), false,
+          `${id}: a single category does not echo the headline`);
+        await verifyDetail(groceries, total, payments);
+        check(minor(await homeTotal.innerText()), total, `${id}: category drill-down preserves the applied period`);
         const next = page.getByTestId('home-range-next');
         check(await next.isDisabled(), true, `${id}: can't step into the future`);
         await tap(page.getByTestId('home-range-previous'));
@@ -189,6 +250,7 @@ try {
         await tap(next);
         check(minor(await homeTotal.innerText()), total, `${id}: next returns to the live window`);
         await tap(button);
+        check(await button.getAttribute('aria-pressed'), 'false', `${id}: date filter is cleared`);
         check(minor(await homeTotal.innerText()), 15444, `${id}: tapping again restores this month`);
       }
 

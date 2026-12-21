@@ -61,6 +61,19 @@ test('future-dated rows never enter today or the window', () => {
   assert.equal(r.weekFils, 100);
 });
 
+test('budget includes later entries in the current month without changing daily activity', () => {
+  const r = run([tx('later', '2026-09-26', 12000), tx('outside', '2026-10-01', 4000)], {
+    budgets: [{ category: 'dining', limitFils: 10000 }],
+    averageWindow: { startISO: '2026-09-01', endISO: '2026-09-30' },
+  });
+  assert.equal(r.budget.leftFils, 0);
+  assert.equal(r.budget.overCount, 1);
+  assert.equal(r.budget.overFils, 2000);
+  assert.equal(r.todayFils, 0);
+  assert.equal(r.weekFils, 0);
+  assert.equal(r.average.fils, 0);
+});
+
 test('no budgets means no pace figure', () => {
   assert.equal(run([tx('1', '2026-09-25', 675)]).budget, null);
   assert.equal(run([tx('1', '2026-09-25', 675)], { budgets: [{ category: 'dining', limitFils: 30000 }], budgetPeriodEndISO: null }).budget, null);

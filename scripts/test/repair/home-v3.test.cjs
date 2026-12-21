@@ -51,13 +51,14 @@ test('the hero owns the period figures even when the overview is moved below act
   }
 });
 
-test('day and week filters show amounts only when their detailed widgets are off', () => {
+test('day and week filters carry dates only and respect custom widgets on the month view', () => {
   for (const day of [true, false]) for (const week of [true, false]) {
     const hidden = [...(day ? [] : ['today']), ...(week ? [] : ['week'])];
     const { tree, events } = harness({ homeWidgets: { order: ALL, hidden } });
-    for (const [id, detailed] of [['day', day], ['week', week]]) {
+    for (const id of ['day', 'week']) {
       const filter = byId(tree, `home-spend-${id}`);
-      assert.equal(filter.props.accessibilityLabel.includes('AED'), !detailed, id);
+      assert.equal(filter.props.accessibilityLabel.includes('AED'), false, id);
+      assert.ok(ids(tree).indexOf(filter.props.testID) < ids(tree).indexOf('home-hero-card'));
       assert.equal(filter.props.accessibilityRole, 'button');
       filter.props.onPress();
       assert.equal(events.at(-1)[0], 'period');
@@ -67,7 +68,27 @@ test('day and week filters show amounts only when their detailed widgets are off
     }
     assert.equal(!!byId(tree, 'home-today-total'), day);
     assert.equal(!!byId(tree, 'home-week'), week);
-    assert.equal(!!byId(tree, 'home-week-chart'), !week);
+    assert.equal(byId(tree, 'home-week-chart'), undefined);
+  }
+});
+
+test('a selected week has one chart, seven labelled days, visible dates and the live budget', () => {
+  const initial = harness({ homeWidgets: 'default' });
+  byId(initial.tree, 'home-spend-week').props.onPress();
+  const [, period] = initial.events.at(-1);
+  const budgets = [{ category: 'dining', limitFils: 60000 }];
+  for (const largeText of [true, false]) {
+    const { tree, events } = harness({ homeWidgets: { order: ALL, hidden: [] }, period, budgets, largeText });
+    assert.equal(ids(tree).filter(id => id === 'home-week-chart').length, 1);
+    assert.equal(ids(tree).filter(id => id.startsWith('home-spend-value-')).length, 7);
+    assert.ok(text(byId(tree, 'home-week-dates')).trim());
+    assert.equal(byId(tree, 'home-week'), undefined);
+    assert.equal(byId(tree, 'home-today-total'), undefined);
+    assert.equal(ids(tree).filter(id => id === 'home-left-to-spend').length, 1);
+    byId(tree, `home-spend-bar-${period.from}`).props.onPress();
+    assert.equal(events.at(-1)[1].period.to, period.from);
+    byId(tree, 'home-range-previous').props.onPress();
+    assert.ok(events.at(-1)[1].to < period.from);
   }
 });
 
@@ -96,7 +117,9 @@ test('the default spending card filters totals for whole years, custom dates and
     button.props.onPress();
     assert.deepEqual(events.at(-1), ['state', period]);
     const card = byId(tree, 'home-hero-card');
-    assert.ok(card.props.accessibilityLabel.includes(`, AED ${amount}.`), card.props.accessibilityLabel);
+    const spoken = card.props.accessibilityLabel;
+    assert.ok(spoken.split('. In ')[0].endsWith(`, AED ${amount}`), spoken);
+    if (period.mode === 'range') assert.equal(byId(tree, 'home-hero-flow'), undefined);
     assert.equal(card.props.accessibilityActions, undefined);
     assert.equal(byId(tree, 'home-hero-previous'), undefined);
     assert.equal(byId(tree, 'home-hero-line'), undefined);
@@ -129,8 +152,11 @@ test('Home names its category action and keeps the spending card legible after a
   const style = node => Object.assign({}, ...[node.props.style].flat().filter(Boolean));
   for (const language of ['en', 'ar']) {
     const { tree } = harness({ language, width: 1024, homeWidgets: 'default' });
-    const card = byId(tree, 'home-hero-card');
+    const card = byId(tree, 'reference-home-summary');
     assert.ok(text(byId(card, 'home-category-disclosure')).includes(language === 'ar' ? 'الإنفاق حسب الفئة' : 'Spending by category'));
+    assert.equal(byId(card, 'home-hero-categories-toggle').props.accessibilityRole, 'button');
+    assert.deepEqual(ids(card).filter(id => id.startsWith('home-hero-category-')),
+      ['home-hero-category-shopping', 'home-hero-category-transport', 'home-hero-category-dining']);
     assert.ok(text(byId(tree, 'home-hero-previous')).trim().length > 0);
     const moved = harness({ language, width: 1024, homeWidgets: { order: ['activity', 'hero', 'greeting'], hidden: [] } }).tree;
     assert.equal(style(byId(moved, 'reference-home-summary')).backgroundColor, style(byId(tree, 'reference-home-summary')).backgroundColor);

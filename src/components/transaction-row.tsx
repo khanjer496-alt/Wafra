@@ -30,6 +30,8 @@ interface TransactionRowProps {
   onPress?: (transaction: Transaction) => void;
   internal?: boolean;
   hideAmount?: boolean;
+  /** Home already shows this single payment in the selected total or daily bar. */
+  amountInSummary?: boolean;
   /** Merchant previews can keep their rows dedicated to transaction details. */
   merchantLinks?: boolean;
   /** The row's swipe actions, offered to screen readers on the main target. */
@@ -44,7 +46,7 @@ interface TransactionRowProps {
  * with its category under it. Larger text stacks the amount; financial values
  * are never ellipsized. The merchant logo tile stays on every merchant row.
  */
-function TransactionRowInner({ transaction, account, onPress, internal, hideAmount, merchantLinks = true,
+function TransactionRowInner({ transaction, account, onPress, internal, hideAmount, amountInSummary, merchantLinks = true,
   accessibilityActions, onAccessibilityAction, testID }: TransactionRowProps) {
   const { getCategory, categoryLabel } = useCategoryCatalog();
   const router = useRouter();
@@ -152,7 +154,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
         {secondary}
       </View>
       <View style={[styles.amountColumn, largeText && styles.amountColumnLarge]}>
-        {amountText}
+        {(!amountInSummary || hideAmount) && amountText}
         <ThemedText type="meta" style={styles.metadata} themeColor="textSecondary">{tag}</ThemedText>
       </View>
     </View>
