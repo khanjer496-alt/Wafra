@@ -11,6 +11,11 @@ const { en, ar } = recapCopy;
 const ARABIC = /[؀-ۿ]/;
 
 const SAMPLES = {
+  yearStory: (fn) => fn('2026', true) + fn('2026', false),
+  monthTitle: (fn) => fn('Sara') + fn(null),
+  returnDays: (fn) => fn(2) + fn(12),
+  purchaseShare: (fn) => fn(45),
+  yearTitle: (fn) => fn('Sara') + fn(null),
   position: (fn) => fn(2, 7),
   coverTitle: (fn) => fn('Naser', 'August 2026') + fn(null, 'August 2026'),
   spentLess: (fn) => fn(9, 'July 2026'),
@@ -24,6 +29,14 @@ const SAMPLES = {
   emptyTitle: (fn) => fn('X'),
   dayShort: (fn) => [0, 1, 2, 3, 4, 5, 6].map(fn).join(' '),
 };
+test('previews read differently from complete years, including on Home', () => {
+  for (const words of [en, ar]) {
+    assert.notEqual(words.yearStory('2026', true), words.yearStory('2026', false));
+    assert.match(words.yearStory('2026', true), /2026/);
+    assert.ok(words.yearTitle('Sara').includes('Sara'));
+    assert.doesNotMatch(words.yearTitle(null), /null|there/);
+  }
+});
 const sample = (key, fn) => {
   assert.ok(SAMPLES[key], `no sample for ${key}`);
   return SAMPLES[key](fn);

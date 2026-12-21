@@ -46,6 +46,7 @@ node scripts/e2e/e2e-custom-categories.mjs
 node scripts/e2e/e2e-ui-cleanup.mjs
 node scripts/e2e/e2e-home-cashflow.mjs
 node scripts/e2e/e2e-home-pattern.mjs
+node scripts/e2e/e2e-year-story.mjs
 node scripts/e2e/e2e-home-layout.mjs
 node scripts/e2e/e2e-merchant-spending.mjs
 node scripts/e2e/e2e-merchant-entrypoints.mjs

@@ -22,9 +22,15 @@ const jsx = (type, props, key) => ({ type, props, key });
 const remote = Object.freeze({ id: 'brandfetch:lulugroupinternational.com', domain: 'lulugroupinternational.com',
   logoUrl: 'https://cdn.brandfetch.io/domain/lulugroupinternational.com?c=fixture' });
 function loadMerchantAvatar(os) {
+  let attempt = 0;
+  function useState(initial) {
+    if (initial === null) return [{ title: 'Lulu Hypermarket', logo: remote }, () => {}];
+    if (initial === 0) return [attempt, value => { attempt = value; }];
+    return [initial, () => {}];
+  }
   return load(path.join(root, 'src/components/ui/merchant-avatar.tsx'), {
-    // A resolved logo on the first render: the remote state's initial value is null.
-    react: { useState: initial => [initial === null ? { title: 'Lulu Hypermarket', logo: remote } : initial, () => {}], useEffect: () => {}, memo: f => f },
+    // Start with a resolved URL and preserve the artwork attempt across a decode error.
+    react: { useState, useEffect: () => {}, memo: f => f },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Platform: { OS: os }, StyleSheet: { create: v => v, absoluteFill: { position: 'absolute' } }, View: 'View' },
     'expo-image': { Image: 'Image' },
@@ -73,6 +79,15 @@ for (const os of ['ios', 'android']) {
   // A result for another title (a recycled row) is never drawn under the new name.
   assert.equal(MerchantAvatar({ title: 'Carrefour', category: 'groceries', size: 44 }).type.name, 'MerchantMonogram');
   assert.equal(flat(platedTile.props.children[1].props.style).width, 39);
+
+  const initial = jsx('initial', { children: 'L' });
+  assert.equal(MerchantAvatar({ title: 'Local shop', category: 'other', fallback: initial }), initial);
+  const story = MerchantAvatar({ title: 'Lulu Hypermarket', category: 'groceries', plate: true, fallback: initial });
+  const [pending, artwork] = story.type(story.props).props.children;
+  assert.equal(pending.props.children, initial, 'the story retains its initial while artwork loads');
+  assert.equal(artwork.props.source.uri, remote.logoUrl, 'a custom initial still allows a logo attempt');
+  artwork.props.onError();
+  assert.equal(story.type(story.props), initial, 'the story retains its initial if artwork fails');
 }
 
 // Brandfetch's terms require a Referer naming the requesting site. Native apps

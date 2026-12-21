@@ -286,7 +286,9 @@ test('the recap asks only from Done on the last card, for a period that went wel
   assert.equal((screen.match(/requestStoreReviewIfDue\(/g) ?? []).length, 1);
   const story = read('src/components/recap/recap-story.tsx');
   assert.match(story, /onClose, onDone = onClose \}/);
-  assert.match(story, /<FinaleScene \{\.\.\.props\} onDone=\{onDone\} \/>/);
+  assert.match(story, /current === 'final' \? <>[\s\S]*?<EButton testID="recap-done" palette=\{palette\} label=\{w\.done\} onPress=\{onDone\}/);
+  assert.equal((story.match(/onPress=\{onDone\}/g) ?? []).length, 1, 'only the final Done button may ask');
+  assert.match(story, /testID="recap-replay"[^>]*onPress=\{replay\}/, 'replay does not ask');
   assert.match(story, /action=\{\{ icon: 'close', label: w\.close, onPress: onClose,/);
 });
 

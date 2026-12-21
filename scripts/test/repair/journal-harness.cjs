@@ -76,6 +76,7 @@ function harness(options = {}) {
     '@/components/ui/money': { Money: (props) => jsx('Money', props) },
     // Home's Today figure rolls its digits; rolling-money.test.cjs covers the roll, so here it renders as the Money it formats like.
     '@/components/ui/rolling-money': { RollingMoney: (props) => jsx('Money', props) },
+    '@/components/recap/story-ticket': { StoryTicket: (props) => jsx('StoryTicket', props) },
     '@/components/recap/recap-logo-trigger': { RecapLogoTrigger: (props) => jsx('RecapLogoTrigger', props) },
     '@/components/ui/screen-scaffold': { ScreenScaffold: (props) => jsx('Scaffold', props) },
     '@/components/ui/states': { EmptyMonth: (props) => jsx('EmptyMonth', props), SkeletonRows: (props) => jsx('SkeletonRows', props) },

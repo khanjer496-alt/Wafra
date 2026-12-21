@@ -17,6 +17,8 @@ interface MerchantAvatarProps {
   title: string;
   category: CategoryId;
   size?: number;
+  /** A story poster uses the merchant's initial when artwork is unavailable. */
+  fallback?: React.ReactElement;
   /**
    * Set on a dark band (the Spending band, Home's ink, a recap card): artwork
    * sits on a light plate, so a black logo (Apple, Zara, Uber) is not drawn
@@ -40,7 +42,7 @@ const LOGO_PLATE = '#F7F4EE';
  * merchant the cleaned name is searched online. Local-only mode turns lookups
  * off. A miss, an error or no network leaves the letter in place.
  */
-function MerchantAvatarInner({ title, category, size = 34, plate = false, lookup = 'on-device' }: MerchantAvatarProps) {
+function MerchantAvatarInner({ title, size = 34, plate = false, lookup = 'on-device', fallback }: MerchantAvatarProps) {
   // False until the store has hydrated, and while local-only mode is on.
   const allowRemote = useOnlineLogosAllowed();
   // Keyed by title: a recycled row never shows the previous merchant's logo for a frame.
@@ -67,11 +69,12 @@ function MerchantAvatarInner({ title, category, size = 34, plate = false, lookup
     };
   }, [title, allowRemote, lookup]);
 
+  const letter = fallback ?? <MerchantMonogram title={title} size={size} />;
   if (allowRemote && remote?.title === title) {
     return <LogoTile key={remote.logo.id} id={remote.logo.id} uri={remote.logo.logoUrl} fallbackUri={remote.logo.fallbackLogoUrl}
-      title={title} size={size} plate={plate} />;
+      letter={letter} size={size} plate={plate} />;
   }
-  return <MerchantMonogram title={title} size={size} />;
+  return letter;
 }
 
 export const MerchantAvatar = React.memo(MerchantAvatarInner);
@@ -81,12 +84,12 @@ function MerchantMonogram({ title, size }: { title: string; size: number }) {
   return <MonogramAvatar name={title} size={size} ground={ground} />;
 }
 
-function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
+function LogoTile({ id, uri, fallbackUri, letter, size, plate = false }: {
   plate?: boolean;
   id: string;
   uri: string;
   fallbackUri?: string;
-  title: string;
+  letter: React.ReactElement;
   size: number;
 }) {
   const theme = useTheme();
@@ -116,7 +119,7 @@ function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
     return () => listener.remove();
   }, [current, retried]);
   // A logo that cannot load (offline, CDN miss) shows the same letter as an unknown merchant.
-  if (!current) return <MerchantMonogram title={title} size={size} />;
+  if (!current) return letter;
   const next = () => {
     setLoadedAttempt(-1);
     setAttempt(attempt + 1);
@@ -137,7 +140,7 @@ function LogoTile({ id, uri, fallbackUri, title, size, plate = false }: {
       ]}>
       {/* Resolution supplies a URL, not decoded artwork. Keep the letter
           visible while the image loads instead of showing an empty tile. */}
-      {!loaded && <View style={StyleSheet.absoluteFill}><MerchantMonogram title={title} size={size} /></View>}
+      {!loaded && <View style={StyleSheet.absoluteFill}>{letter}</View>}
       <Image
         key={current}
         // Hotlinked from Brandfetch's CDN (with the Referer its terms require), a
