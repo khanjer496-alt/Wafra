@@ -2177,8 +2177,8 @@ function reduceState(state: AppState, action: Action): AppState {
     case 'setShareProductActivity':
       return { ...state, shareProductActivity: PRODUCT_ACTIVITY_NATIVE && state.hydrated && action.enabled === true };
     case 'setShareUsageCounts':
-      // Forget every queued count and id. Retain only the last open-day
-      // guard to avoid recounting the same phone when sharing resumes.
+      // Forget every queued count and id. Keep local day and week guards
+      // to avoid recounting the same phone when sharing resumes.
       if (action.enabled) return { ...state, shareUsageCounts: true };
       return { ...state, shareUsageCounts: false, usageCounts: clearedUsageCounts(state.usageCounts) };
     case 'recordUsageCounts': {

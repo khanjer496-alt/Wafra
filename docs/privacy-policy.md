@@ -408,7 +408,12 @@ refreshes.
   selected goal categories, whether a budget was set, reminder permission
   outcomes and manual or automatic setup. We count a first transaction or
   first automatic addition and returns on days 1, 3, 7 and 30. The phone
-  remembers which milestones it counted. It sends no exact times, personal
+  remembers which milestones it counted. From version 1.0.7, the phone also
+  counts its first open each Monday–Sunday week. It marks setup steps,
+  setup completion, capture choices, a first transaction, automatic addition
+  or budget on the first day. It counts returns on the dates above for
+  installations that reported a first open with this feature. Pulse compares
+  daily totals by platform. It sends no exact times, personal
   answers, budget limits or identifier linking these reports over time.
   Separate daily totals cover how many
   entries and statement files (with their file type and a row-count range such
@@ -423,7 +428,7 @@ refreshes.
   capture markets with fewer than three reports are grouped as “other”. Cloudflare handles the connection,
   including your network address; Pulse does not store it. Turn this off in
   Settings → "Share anonymous usage counts", which also deletes counts not yet
-  sent. A local day marker prevents a second open being counted if you
+  sent. Local day and week markers prevent duplicate opens if you
   turn sharing back on. Private Mode stops reporting too. Counts that could not be sent within a week
   are deleted from the phone, and they are never part of a backup.
 
@@ -516,7 +521,9 @@ refreshes.
   anonymous first-day open or a
   confirmed new paid subscription. An open can arrive late or follow a
   reinstall. Store downloads are counted separately. Pulse also sends a
-  morning summary of activity counts and sales. Payment totals come from
+  morning summary of activity counts and sales. It can email us about
+  problems such as failed price checks, setup declines or crashes based
+  on aggregate app counts and store reports. Payment totals come from
   signed Superwall reports, separate from the phone's anonymous counts.
   Pulse records store events and amounts and can group payments using a
   code derived from the subscription identifier.

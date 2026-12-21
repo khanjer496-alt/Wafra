@@ -89,6 +89,7 @@ tracking. See `docs/1.0.2-logos-store-forms.md` for the release distinction.
 - **The ledger**, including Apple Pay card links. It is stored in SQLCipher with a this-device-only Keychain key (`src/lib/state-storage.native.ts:3-5, 211-220`).
 - **Widget data**, in the App Group's UserDefaults. There is no networking in `targets/` or `modules/` Swift (`modules/wafra-widgets/ios/WafraWidgetsModule.swift:13, 39`).
 - **On-device AI**, free text entered during setup and local stability logs. In 1.0.6 the separate anonymous Pulse setting also covers setup steps, goal categories, coarse time ranges, reminders, capture outcomes and first actions. Counts of day 1, 3, 7 and 30 returns are measured on the device. They belong under Product Interaction for analytics. Pulse receives no identity or personal text.
+- Version 1.0.7 adds a weekly open and counts of first-day setup, first actions and later returns under the same optional Product Interaction setting. Weekly and first-day date guards remain on the phone. No cross-day identifier is uploaded.
 - **Diagnostic export:** there is none in release builds; it is development-only (`__DEV__`).
 - **Backups and exports:** these go only where the user sends them through the share sheet.
 

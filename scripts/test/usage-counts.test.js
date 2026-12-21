@@ -334,7 +334,7 @@ const reviewItem = (id, channel = 'inbox') => ({
     store = usage.applyUsageDelta(store, usage.openedUsage(new Date(2026, 10, 20).getTime(), DAY1));
     store = usage.applyUsageDelta(store, usage.openedUsage(new Date(2026, 10, 20).getTime(), DAY1 + 3_600_000));
     ok('opened counts once per local day, with the install age of that first open',
-      JSON.stringify(store.activity[day1]) === JSON.stringify({ opened: 1, installAge: 'd8_30' }));
+      JSON.stringify(store.activity[day1]) === JSON.stringify({ opened: 1, installAge: 'd8_30', weekly_active: 1 }));
     store = usage.applyUsageDelta(store, usage.openedUsage(new Date(2026, 10, 20).getTime(), NEXT_DAY));
     ok('the next day counts its own open', store.activity[usage.usageDay(NEXT_DAY)]?.opened === 1);
 

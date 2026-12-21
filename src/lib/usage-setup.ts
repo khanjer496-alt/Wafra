@@ -30,7 +30,24 @@ export const SETUP_COUNTERS = [
 ] as const;
 export const RETURN_COUNTERS = ['return_d1', 'return_d3', 'return_d7', 'return_d30'] as const;
 export const ACTIVATION_COUNTERS = ['first_capture', 'first_transaction'] as const;
-export const MILESTONES = [...SETUP_COUNTERS, ...RETURN_COUNTERS, ...ACTIVATION_COUNTERS] as const;
+
+// Day-zero setup counts have a common start population. Historical setup and
+// first-action measures still count people who finish on a later date.
+export const COHORT_STEPS = [
+  ['setup_name', 'cohort_name'], ['setup_goals', 'cohort_goals'], ['setup_watch', 'cohort_watch'],
+  ['setup_reminders', 'cohort_reminders'], ['setup_privacy', 'cohort_privacy'], ['setup_result', 'cohort_result'],
+  ['setup_preview', 'cohort_preview'], ['setup_paywall', 'cohort_paywall'], ['setup_complete', 'cohort_complete'],
+  ['setup_auto_ready', 'cohort_auto'], ['setup_manual', 'cohort_manual'],
+] as const;
+export const COHORT_RETURNS = ['cohort_d1', 'cohort_d3', 'cohort_d7', 'cohort_d30'] as const;
+export const COHORT_PROGRESS = [
+  'cohort_open', 'cohort_setup', ...COHORT_STEPS.map(([, key]) => key), ...COHORT_RETURNS,
+] as const;
+export const COHORT_ACTIVATION = ['cohort_transaction', 'cohort_capture', 'cohort_budget'] as const;
+export type CohortCounter = (typeof COHORT_PROGRESS)[number] | (typeof COHORT_ACTIVATION)[number];
+export const MILESTONES = [
+  ...SETUP_COUNTERS, ...RETURN_COUNTERS, ...ACTIVATION_COUNTERS, ...COHORT_PROGRESS, ...COHORT_ACTIVATION,
+] as const;
 export type Milestone = (typeof MILESTONES)[number];
 export type SeenMilestones = Partial<Record<Milestone, true>>;
 const milestones = new Set<string>(MILESTONES);

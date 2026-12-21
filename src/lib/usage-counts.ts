@@ -26,7 +26,8 @@
  * Activity, per local day and for the phone as a whole (no market, no path):
  * whether the app was opened that day with a coarse install age, the
  * onboarding milestones, goal categories, coarse step durations, exact return
- * day milestones and transactions the person added (by hand,
+ * day milestones, day-zero activation, one active open each Monday–Sunday
+ * week and transactions the person added (by hand,
  * from Review, or Apple Pay on a linked card; bank alerts that post on their
  * own are already `autoAdded` above), statement files imported (with a
  * row-count range and the file type), and budgets created or updated. Whole
@@ -50,8 +51,9 @@ import { isFounderUnlockBuild } from '@/lib/founder-pro';
 import type { GrowthEventPayload } from '@/lib/growth-funnel';
 import { APPLE_PAY_SOURCE_KEY, transactionSource } from '@/lib/transaction-source';
 import {
-  ACTIVATION_COUNTERS, MILESTONES, RETURN_COUNTERS, SETUP_COUNTERS, alreadySeen, isMilestone, setupCounters,
-  type SeenMilestones,
+  ACTIVATION_COUNTERS, COHORT_ACTIVATION, COHORT_PROGRESS, COHORT_RETURNS, COHORT_STEPS,
+  MILESTONES, RETURN_COUNTERS, SETUP_COUNTERS, alreadySeen, isMilestone, setupCounters,
+  type CohortCounter, type SeenMilestones,
 } from '@/lib/usage-setup';
 import type { AppState, ImportBatchInput, Transaction } from '@/lib/types';
 import type { ReviewEntry } from '@/lib/alert-review-tray';
@@ -94,13 +96,17 @@ export const CHECKOUT_COUNTERS = [
   'play_restore_connection', 'play_restore_unavailable', 'play_restore_unknown', 'play_restore_recovered',
 ] as const;
 export type CheckoutCounter = (typeof CHECKOUT_COUNTERS)[number];
-const PROGRESS_KEYS = ['opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS, ...SETUP_COUNTERS, ...RETURN_COUNTERS] as const;
+const PROGRESS_KEYS = [
+  'opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS, ...SETUP_COUNTERS, ...RETURN_COUNTERS,
+  ...COHORT_PROGRESS, 'weekly_active',
+] as const;
 const TRANSACTION_COUNTERS = ['tx_manual', 'tx_sms', 'tx_bank_notification', 'tx_shortcut', 'tx_apple_pay', 'tx_other'] as const;
 
 /** Whole-number activity counters of one day. `opened` is 0 or 1. */
 export const USAGE_ACTIVITY_COUNTERS = [
   ...PROGRESS_KEYS,
   ...ACTIVATION_COUNTERS,
+  ...COHORT_ACTIVATION,
   ...TRANSACTION_COUNTERS,
   'statements_imported', 'statement_rows_1_10', 'statement_rows_11_100', 'statement_rows_101_1000',
   'statement_rows_1000_plus', 'statement_csv', 'statement_pdf', 'statement_xlsx', 'statement_ofx', 'statement_other',
@@ -125,6 +131,8 @@ export interface UsageDelta {
   settledRows?: string[];
   /** Activity counters to add to the day (opened: set once per day). */
   activity?: UsageActivity;
+  /** Device only. The first open has a known, valid timestamp on this local day. */
+  firstDayOpen?: true;
 }
 
 interface UsageRowMemo {
@@ -149,6 +157,9 @@ export interface UsageCountsStore {
   /** Local de-duplication only. Neither this map nor a persistent identifier is uploaded. */
   seen?: SeenMilestones;
   observedFirstDay?: true;
+  /** Local date of the new day-zero measure and most recent active Monday. Never uploaded. */
+  cohortDay?: string;
+  activeWeek?: string;
   /** Device only, never sent: local row id -> where it came from. */
   rows: Record<string, UsageRowMemo>;
   /** One frozen batch and local open guards. No durable install identifier. */
@@ -186,7 +197,11 @@ export const emptyUsageCountsStore = (): UsageCountsStore =>
 
 export function clearedUsageCounts(store?: UsageCountsStore): UsageCountsStore {
   const day = Object.keys(store?.openedDays ?? {}).sort().at(-1);
-  return { ...emptyUsageCountsStore(), ...(day ? { openedDays: { [day]: true as const } } : {}) };
+  return {
+    ...emptyUsageCountsStore(),
+    ...(day ? { openedDays: { [day]: true as const } } : {}),
+    ...(store?.activeWeek ? { activeWeek: store.activeWeek } : {}),
+  };
 }
 
 const isPath = (value: unknown): value is UsagePath => (USAGE_PATHS as readonly unknown[]).includes(value);
@@ -207,6 +222,14 @@ export const usageMarket = (value: unknown): string => {
 
 /** Local calendar day of an instant. */
 export const usageDay = (now: number): string => toISODate(new Date(now));
+
+// The label is already a local date. Calendar arithmetic in UTC avoids DST
+// shifting the day or week boundary.
+function mondayOf(day: string): string {
+  const date = new Date(day + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return date.toISOString().slice(0, 10);
+}
 
 /**
  * React Native defines this global; the host test harness does not. Declared
@@ -285,14 +308,14 @@ export function applyUsageDelta(
   // Existing installations may have added rows long before these milestones
   // shipped. Only count activation for installations observed on day zero.
   let counters = delta.activity;
+  const captured = events.some((event) => event.metric === 'autoAdded');
   if (base.observedFirstDay) {
-    const captured = events.some((event) => event.metric === 'autoAdded');
     const transaction = count(counters?.statements_imported) || TRANSACTION_COUNTERS.some((key) => count(counters?.[key]));
     if (captured || transaction) counters = {
       ...counters, ...(captured ? { first_capture: 1 } : {}), first_transaction: 1,
     };
   }
-  const activity = addActivity(base, delta.day, counters);
+  const activity = addActivity(base, delta, counters, captured);
   if (events.length === 0 && added.length === 0 && !activity) return base;
   if (events.length === 0 && added.length === 0) return { ...base, ...activity };
   const day = { ...(base.days[delta.day] ?? {}) };
@@ -322,8 +345,8 @@ export function applyUsageDelta(
  * per phone.
  */
 function addActivity(
-  base: UsageCountsStore, day: string, added: UsageActivity | undefined,
-): Pick<UsageCountsStore, 'activity' | 'onboardingStarted' | 'seen' | 'observedFirstDay'> | null {
+  base: UsageCountsStore, { day, firstDayOpen }: UsageDelta, added: UsageActivity | undefined, captured: boolean,
+): Pick<UsageCountsStore, 'activity' | 'onboardingStarted' | 'seen' | 'observedFirstDay' | 'cohortDay' | 'activeWeek'> | null {
   if (!added) return null;
   // The coverage flag and the trial observation belong to this one open.
   if (added.opened && (base.openedDays?.[day] || base.activity?.[day]?.opened)) return null;
@@ -332,9 +355,20 @@ function addActivity(
   let onboardingStarted = base.onboardingStarted;
   let seen = base.seen;
   let observedFirstDay = base.observedFirstDay;
+  let { cohortDay, activeWeek } = base;
+  // Travel can shift the original timestamp to a different local date. Use
+  // the recorded day label for every age and return field on this open.
+  const cohortAge = added.opened && cohortDay ? (Date.parse(day) - Date.parse(cohortDay)) / 86_400_000 : undefined;
+  if (cohortAge !== undefined) {
+    added = { ...added, installAge: ageRange(cohortAge) };
+    for (const key of RETURN_COUNTERS) delete added[key];
+    const milestone = RETURN_COUNTERS.find((key) => key === `return_d${cohortAge}`);
+    if (milestone) added[milestone] = 1;
+  }
   for (const key of USAGE_ACTIVITY_COUNTERS) {
     const n = count(added[key]);
-    if (!n) continue;
+    // Derived strictly from accepted opens and actions below.
+    if (!n || key === 'weekly_active' || key.startsWith('cohort_')) continue;
     if (key === 'opened') {
       if (current.opened === 1 || base.openedDays?.[day] || !isInstallAge(added.installAge)) continue;
       current.opened = 1;
@@ -358,11 +392,45 @@ function addActivity(
     changed = true;
   }
   if (!changed) return null;
+  const mark = (key: CohortCounter) => {
+    if (seen?.[key]) return;
+    seen = { ...seen, [key]: true };
+    current[key] = 1;
+  };
+  if (added.opened && current.opened) {
+    const week = mondayOf(day);
+    if (!activeWeek || activeWeek < week) {
+      activeWeek = week;
+      current.weekly_active = 1;
+    }
+    // A legacy day-zero flag is not evidence of a measured cohort open.
+    // A same-day setup_start may arrive before this first foreground effect.
+    if (firstDayOpen && current.installAge === 'd0' && !base.observedFirstDay && !base.activeWeek &&
+        !base.openedDays && (!base.onboardingStarted || current.setup_start)) {
+      cohortDay = day;
+      mark('cohort_open');
+    }
+    if (cohortAge === 1 || cohortAge === 3 || cohortAge === 7 || cohortAge === 30) mark(`cohort_d${cohortAge}`);
+  }
+  if (day === cohortDay) {
+    if (current.setup_start) mark('cohort_setup');
+    if (seen?.cohort_setup) {
+      for (const [source, key] of COHORT_STEPS) if (current[source]) mark(key);
+    }
+    // Actions can precede the open on startup. These stay in the finished-day
+    // report alongside the original ledger counts, even if setup was staged.
+    const auto = captured || (firstDayOpen && Object.values(base.days[day] ?? {}).some((row) => row.autoAdded));
+    if (auto) mark('cohort_capture');
+    if (auto || current.statements_imported || TRANSACTION_COUNTERS.some((key) => current[key])) mark('cohort_transaction');
+    if (current.setup_budget_set || current.budgets_created) mark('cohort_budget');
+  }
   return {
     activity: pruneDays({ ...(base.activity ?? {}), [day]: current }),
     ...(onboardingStarted ? { onboardingStarted } : {}),
     ...(seen ? { seen } : {}),
     ...(observedFirstDay ? { observedFirstDay } : {}),
+    ...(cohortDay ? { cohortDay } : {}),
+    ...(activeWeek ? { activeWeek } : {}),
   };
 }
 
@@ -577,7 +645,10 @@ function daysSinceFirstOpen(firstOpenedAt: number | undefined, now: number): num
 }
 
 export function usageInstallAge(firstOpenedAt: number | undefined, now: number): UsageInstallAge {
-  const days = daysSinceFirstOpen(firstOpenedAt, now);
+  return ageRange(daysSinceFirstOpen(firstOpenedAt, now));
+}
+
+function ageRange(days: number): UsageInstallAge {
   if (days <= 0) return 'd0';
   if (days === 1) return 'd1';
   if (days <= 7) return 'd2_7';
@@ -590,10 +661,13 @@ export function usageInstallAge(firstOpenedAt: number | undefined, now: number):
 export const openedUsage = (firstOpenedAt: number | undefined, now: number, afterTrial?: boolean): UsageDelta => {
   const days = daysSinceFirstOpen(firstOpenedAt, now);
   const milestone = RETURN_COUNTERS.find((key) => key === `return_d${days}`);
-  return activityDelta({ opened: 1, installAge: usageInstallAge(firstOpenedAt, now),
+  const delta = activityDelta({ opened: 1, installAge: ageRange(days),
     ...(milestone ? { [milestone]: 1 } : {}),
     ...(afterTrial === undefined ? {} : { checkout_coverage: 1 }),
     ...(afterTrial ? { open_after_trial: 1 } : {}) }, now);
+  // Unknown and future timestamps still use the historical d0 age fallback.
+  if (days === 0 && typeof firstOpenedAt === 'number' && firstOpenedAt > 0 && firstOpenedAt <= now) delta.firstDayOpen = true;
+  return delta;
 };
 
 /** Keep the legacy action total and the once-per-install milestone separate. */
@@ -701,7 +775,7 @@ function cleanActivity(value: unknown, strict: boolean): UsageActivity | null {
   for (const key of USAGE_ACTIVITY_COUNTERS) {
     if (raw[key] === undefined) continue;
     const n = count(raw[key]);
-    if (n === null || n > MAX_ACTIVITY_COUNT || ((key === 'opened' || isMilestone(key)) && n > 1)) {
+    if (n === null || n > MAX_ACTIVITY_COUNT || ((key === 'opened' || key === 'weekly_active' || isMilestone(key)) && n > 1)) {
       if (strict) return null;
       continue;
     }
@@ -718,6 +792,15 @@ function cleanActivity(value: unknown, strict: boolean): UsageActivity | null {
     if (strict) return null;
     delete clean.checkout_coverage;
     delete clean.open_after_trial;
+  }
+  const returns = COHORT_RETURNS.filter((key) => clean[key]);
+  if ((!clean.opened && (clean.weekly_active || returns.length)) || returns.length > 1 ||
+      returns.some((key) => clean.installAge !== ageRange(Number(key.slice('cohort_d'.length)))) ||
+      (clean.cohort_open && (clean.installAge !== 'd0' || returns.length))) {
+    if (strict) return null;
+    delete clean.weekly_active;
+    delete clean.cohort_open;
+    for (const key of returns) delete clean[key];
   }
   return clean;
 }
@@ -783,6 +866,8 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
       ...(raw.onboardingStarted === true ? { onboardingStarted: true as const } : {}),
       ...(Object.keys(seen).length ? { seen } : {}),
       ...(raw.observedFirstDay === true ? { observedFirstDay: true as const } : {}),
+      ...(seen.cohort_open && raw.observedFirstDay === true && validDay(raw.cohortDay) ? { cohortDay: raw.cohortDay } : {}),
+      ...(validDay(raw.activeWeek) && mondayOf(raw.activeWeek) === raw.activeWeek ? { activeWeek: raw.activeWeek } : {}),
       rows,
       batches: pruneDays(batches),
       lastAttemptAt: typeof at === 'number' && Number.isFinite(at) && at >= 0 ? at : null,

@@ -70,6 +70,11 @@ and optional network features in the submitted AAB.
   exact event times or device identifiers go to Pulse. Store reports and
   web analytics stay separate. Include Analytics for **Other actions**
   as well as **App interactions** to cover optional setup choices.
+- In 1.0.7 the same choice covers the first active day of each Monday–Sunday
+  week, first-day setup and activation, and returns relative to a measured
+  first day. The date guards stay on the phone. Pulse compares daily totals
+  without a persistent installation ID. Aggregate Play reports and internal
+  issue emails add no new data sent by the app.
 - Review **App interactions**, **Device or other IDs** and **User IDs** for
   Analytics alongside the existing billing purposes. Check purchase history,
   diagnostics and approximate location against the shipped SDK and actual
