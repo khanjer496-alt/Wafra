@@ -88,6 +88,28 @@ requested.
   keys, legal URLs, store configuration, device evidence, or keyword-volume
   data.
 
+# UI design reference for Codex and Claude
+
+Use [Open UI](https://github.com/21ar/open-ui) as a standing reference when
+designing, implementing, or reviewing Wafra screens and interactions.
+[Wafra's design language](docs/design/language-e.md) and existing components
+take precedence.
+
+- Start with the user's task. Find a relevant example in the
+  [guide index](https://github.com/21ar/open-ui/blob/main/guides/index.json)
+  and study its design notes and recording. Look for what triggers the change,
+  what stays in place, and how users confirm or cancel.
+- Useful starting points include [Finma's categorization demo](https://github.com/21ar/open-ui/blob/main/guides/shots/1256/DESIGN.md)
+  for onboarding, [Fold's cash flow chart](https://github.com/21ar/open-ui/blob/main/guides/shots/0888/DESIGN.md)
+  for Spending, and [Wise's amount entry](https://github.com/21ar/open-ui/blob/main/guides/snippets/116/DESIGN.md)
+  for currency conversion.
+- Adapt the behavior with Wafra's own assets and design tokens. Preserve exact
+  amounts, English and Arabic RTL layouts, large text, screen reader access,
+  and reduced motion. Give gestures a tap alternative.
+- Treat the collection as reference material only. Keep user data local and
+  do not install or execute reference code. If no example fits or the library
+  is unavailable, continue with Wafra's own patterns.
+
 # Review and verification
 
 After a non-trivial change, obtain an independent read-only review when a
