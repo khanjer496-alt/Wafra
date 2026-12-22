@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AutomationGuide } from '@/components/ios-message-setup/automation-guide';
-import { SetupResult, SetupStep, StepProgress } from '@/components/ios-message-setup/setup-step';
+import { RouteOption, SetupResult, SetupStep, StepProgress } from '@/components/ios-message-setup/setup-step';
 import { CaptureMarketScene } from '@/components/onboarding/alive-scenes';
 import { SetupHeader, SetupShell } from '@/components/onboarding/setup-shell';
 import { SetupIntroStep } from '@/components/onboarding/setup-intro-step';
@@ -32,6 +32,7 @@ import { IosSetupVideoCard } from '@/components/ios-setup-video-card';
  */
 const PREVIEW_ENABLED = process.env.EXPO_PUBLIC_WAFRA_E2E_DEMO === '1';
 const SHORTCUT = 'Wafra Capture v3';
+const ONE_SWITCH_SHORTCUT = 'Wafra Capture v4';
 const noop = () => {};
 const night = Colors.dark;
 
@@ -111,8 +112,52 @@ function GuidePreview({ state, onboarding }: { state: string; onboarding: boolea
   const guideIndex = state.startsWith('automate-') ? Number(state.slice('automate-'.length)) - 1 : -1;
   const guide = guideIndex >= 0 ? copy.guide[Math.min(guideIndex, copy.guide.length - 1)] : null;
   const stage = state === 'add' || state === 'confirm' ? 1 : state.startsWith('test') ? 2 : guide ? 3 : 4;
+  // The route question and the iOS 27 one-switch cards have no three-step counter.
+  const unnumbered = state === 'route' || state === 'one-switch-add' || state === 'one-switch-confirm';
   let body: React.ReactNode;
-  if (state === 'add') {
+  if (state === 'route') {
+    body = (
+      <SetupStep badge={copy.routeBadge} badgeLabel={copy.routeBadgeLabel} title={copy.routeTitle} body={copy.routeBody}>
+        {[
+          [copy.routeSms, copy.routeSmsBody],
+          [copy.routeApp, copy.routeAppLaterBody],
+          [copy.routeNone, copy.routeNoneApplePayBody],
+        ].map(([label, detail]) => <RouteOption key={label} title={label} body={detail} onPress={noop} />)}
+      </SetupStep>
+    );
+  } else if (state === 'one-switch-add') {
+    body = (
+      <SetupStep badge="1" title={copy.oneSwitchAddTitle} body={copy.oneSwitchAddBody}>
+        <View style={styles.routeOption}>
+          {/* As shipped: Apple's link opens Shortcuts' "Add Shortcut" sheet (IOS_ONE_SWITCH_LINK_FIRST is on). */}
+          {copy.oneSwitchAddSteps.map((line, index) => (
+            <View key={line} style={styles.addStepRow}>
+              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.addStepNumber}>{String(index + 1)}</ThemedText>
+              <ThemedText type="small" style={styles.addStepText}>{line}</ThemedText>
+            </View>
+          ))}
+          <ThemedText type="small" themeColor="textSecondary" style={styles.addStepsNote}>{copy.oneSwitchAddNote}</ThemedText>
+        </View>
+        <Button label={copy.oneSwitchAddAction} onPress={noop} wrapLabel />
+        <Button label={copy.oneSwitchUseFile} variant="ghost" onPress={noop} wrapLabel />
+      </SetupStep>
+    );
+  } else if (state === 'one-switch-confirm') {
+    body = (
+      <SetupStep badge="2" title={copy.oneSwitchTitle} body={copy.oneSwitchBody.replace('{shortcut}', ONE_SWITCH_SHORTCUT)}>
+        <Button label={copy.oneSwitchConfirm} onPress={noop} wrapLabel />
+        <Button label={copy.oneSwitchOpen} variant="outline" onPress={noop} wrapLabel />
+      </SetupStep>
+    );
+  } else if (state === 'one-switch-ready') {
+    body = (
+      <SetupStep badge="✓" title={copy.doneTitle} body={copy.doneBody}
+        result={{ tone: 'pass', title: copy.oneSwitchReadyResult, body: copy.oneSwitchReadyBody }}>
+        <ThemedText type="small">{copy.catchesBody}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{copy.bannerNote}</ThemedText>
+      </SetupStep>
+    );
+  } else if (state === 'add') {
     body = (
       <SetupStep badge="1" title={copy.add} body={copy.bundled} chips={copy.bundledChips}>
         <Button label={t('iosLocalInstallShortcut')} onPress={noop} wrapLabel />
@@ -175,13 +220,13 @@ function GuidePreview({ state, onboarding }: { state: string; onboarding: boolea
               back={{ label: t('back'), onPress: noop }}
               actions={[{ label: t('iosMessageLearnMore'), onPress: noop }]} />
             <View style={styles.guide}>
-              {stage <= 3 && <StepProgress current={stage} labels={labels} template={copy.stepOf} />}
+              {stage <= 3 && !unnumbered && <StepProgress current={stage} labels={labels} template={copy.stepOf} />}
               {body}
               {state === 'error' && <SetupResult tone="fail" title={t('iosLocalShortcutInstallFailed')} />}
             </View>
           </ScrollView>
           <View style={styles.footer}>
-            {stage === 4
+            {stage === 4 && !unnumbered
               ? <Button label={t(onboarding ? 'iosMessageContinue' : 'iosMessageDone')} onPress={noop} wrapLabel />
               : onboarding ? <Button label={t('iosMessageContinueManual')} variant="ghost" onPress={noop} wrapLabel /> : null}
           </View>
@@ -238,6 +283,11 @@ function StatementPreview({ state, onboarding }: { state: string; onboarding: bo
 }
 
 const styles = StyleSheet.create({
+  routeOption: { gap: Spacing.one },
+  addStepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  addStepNumber: { minWidth: 16 },
+  addStepsNote: { marginTop: Spacing.two },
+  addStepText: { flex: 1, flexShrink: 1 },
   root: { flex: 1 },
   clear: { backgroundColor: 'transparent' },
   safe: { flex: 1 },

@@ -13,15 +13,20 @@ import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { AmountsAlwaysShown } from '@/hooks/use-money-format';
 import { dueWithStatus, duePaidFils, duePayments } from '@/lib/cards';
-import { formatAED, formatAmount, monthKey, parseAmountWithMoneySpec, shortDate, toISODate } from '@/lib/format';
+import { formatAED, formatAmount, monthKey, parseAmountWithMoneySpec, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { internalTransferIdsForState, isSpending } from '@/lib/ledger';
 import { cardPaymentOptions, resolveCardPayment, type CardPaymentChoice } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { requestNotificationPermission, syncPaymentReminders } from '@/lib/notifications';
 import { useStore } from '@/lib/store';
+import { cardRepaymentLabel } from '@/lib/transaction-presentation';
 import type { CardDue } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
+
+/** Recorded money keeps its decimals here too; this sheet always shows the real figures. */
+const FIXED = { decimals: true } as const;
 
 interface CardPaymentSheetProps {
   /** The statement to settle, or null to keep the sheet closed. */
@@ -118,10 +123,16 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
     // What the allocator actually credited to THIS statement. Counting every
     // income-side transfer on the account instead read "6 payments matched"
     // beside a statement one payment had settled.
-    const payments = duePayments(state, live).length;
+    const matched = duePayments(state, live);
+    // A single payment may have covered multiple statements. Its date and
+    // route apply to each, while the amount credited here is shown above.
+    const routes = matched.flatMap(payment => {
+      const value = cardRepaymentLabel(payment, state.accounts, language, shortDateWithYear);
+      return value ? [{ key: payment.id, label: shortDateWithYear(payment.date), value, testID: 'matched-payment-route' }] : [];
+    });
 
-    return { live, status, paid, account, options, monthFils, charges, payments };
-  }, [due, state, now]);
+    return { live, status, paid, account, options, monthFils, charges, payments: matched.length, routes };
+  }, [due, state, now, language]);
 
   if (!due || !data) return null;
 
@@ -138,7 +149,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
   const canRecord = resolution.ok;
   const otherProblem = selected === 'other' && otherText.trim() !== '' && !resolution.ok
     ? resolution.reason === 'over-remaining'
-      ? w.overRemaining(formatAED(options.fullFils))
+      ? w.overRemaining(formatAED(options.fullFils, FIXED))
       : w.invalidAmount
     : null;
 
@@ -199,6 +210,8 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
   ];
 
   return (
+    // A payment amount is being chosen and recorded.
+    <AmountsAlwaysShown>
     <BottomSheet visible onClose={onClose} title={w.cardPaymentTitle}>
       <View style={styles.head} testID="card-payment-status">
         <ThemedText type="small" themeColor="textSecondary">{w.cardPaymentFor(name, shortDate(live.dueDate))}</ThemedText>
@@ -210,13 +223,13 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
         {paidShare > 0 && <ProgressBar ratio={paidShare} color={band.statusOk} height={5} />}
         <ThemedText type="meta" themeColor="textSecondary">
           {tf('paidOfTotal', {
-            paid: formatAmount(paid, { decimals: false }),
-            total: formatAED(live.totalDueFils, { decimals: false }),
+            paid: formatAmount(paid, FIXED),
+            total: formatAED(live.totalDueFils, FIXED),
           })}
           {/* Only the bank knows the minimum. When it never stated one, say
               nothing rather than quote the app's own 5% guess back as "Min". */}
           {status.minimumKnown
-            ? ` · ${tf('minimumShort', { amount: formatAED(live.minDueFils, { decimals: false }) })}`
+            ? ` · ${tf('minimumShort', { amount: formatAED(live.minDueFils, FIXED) })}`
             : ''}
         </ThemedText>
         {status.belowMinimum && (
@@ -235,7 +248,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                 key={option.value}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: active }}
-                accessibilityLabel={[option.label, option.note, option.fils !== null ? formatAED(option.fils) : null]
+                accessibilityLabel={[option.label, option.note, option.fils !== null ? formatAED(option.fils, FIXED) : null]
                   .filter(Boolean).join(', ')}
                 testID={`card-payment-${option.value}`}
                 onPress={() => setChoice(option.value)}
@@ -268,7 +281,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                 label={w.amountField}
                 value={otherText}
                 onChangeText={setOtherText}
-                placeholder={formatAmount(options.fullFils)}
+                placeholder={formatAmount(options.fullFils, FIXED)}
                 leading={(
                   <ThemedText type="smallBold" themeColor="textSecondary">
                     {state.ledgerMoney?.currency ?? '—'}
@@ -295,7 +308,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
         <EButton
           palette={band}
           testID="card-payment-record"
-          label={resolution.ok ? w.recordAmount(formatAED(resolution.amountFils)) : w.recordThisPayment}
+          label={resolution.ok ? w.recordAmount(formatAED(resolution.amountFils, FIXED)) : w.recordThisPayment}
           onPress={() => setConfirming(true)}
           disabled={!canRecord}
           style={styles.primaryAction}
@@ -327,7 +340,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
             key: 'month',
             label: t('thisMonth'),
             value: tf('chargesAcross', {
-              amount: formatAED(monthFils, { decimals: false }),
+              amount: formatAED(monthFils, FIXED),
               count: charges,
               s: charges === 1 ? '' : 's',
             }),
@@ -345,6 +358,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                   s: payments === 1 ? '' : 's',
                 }),
           },
+          ...data.routes,
         ]}
       />
       {/* Nested inside this sheet rather than beside it: a Modal presented
@@ -356,7 +370,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
           onClose={() => setConfirming(false)}
           question={resolution.settles ? t('markStatementPaid') : w.recordPartialQuestion}
           body={tf('fileCardPaymentBody', {
-            amount: formatAED(resolution.amountFils),
+            amount: formatAED(resolution.amountFils, FIXED),
             name,
           })}
           confirmLabel={w.recordThisPayment}
@@ -364,6 +378,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
         />
       )}
     </BottomSheet>
+    </AmountsAlwaysShown>
   );
 }
 

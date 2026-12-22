@@ -16,6 +16,8 @@ import { mergeImportedBills } from '@/lib/bills';
 import { mergeImportedCardDues } from '@/lib/cards';
 import { reconcileCaptureDuplicates } from '@/lib/dedupe';
 import { applyHealUpdates } from '@/lib/heal';
+import { tombstonesForRemoved } from '@/lib/best-effort-autopost';
+import { applyUsageDelta, usageCountsAllowed } from '@/lib/usage-counts';
 import { ImportMoneyError } from '@/lib/import-plan';
 import {
   isLedgerMoneySpec,
@@ -28,6 +30,7 @@ import {
   normalizeTransferLinks,
   reconcileTransfers,
   reconciliationInternalIds,
+  transferAnswersLapseWith,
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
 import { PARSER_BACKFILL_VERSION } from '@/lib/sms-parser';
@@ -36,6 +39,7 @@ import type {
   AppState,
   Bill,
   CardDue,
+  CheckingCorrection,
   ImportBatchInput,
   Transaction,
   TxHealUpdate,
@@ -59,6 +63,8 @@ export interface MaterializedImportBatch {
   historyImport: ImportBatchInput['historyImport'];
   lastScanTs: number;
   updates: TxHealUpdate[];
+  possibleDuplicatesPosted?: string[];
+  usage?: ImportBatchInput['usage'];
 }
 
 const recentReread = (value: unknown): value is number =>
@@ -73,6 +79,11 @@ const nextRecentReread = (state: AppState, batch: MaterializedImportBatch): numb
 
 const resolveAccountRef = (ref: string, accounts: Account[]): string =>
   /^\d+$/.test(ref) && Number(ref) < accounts.length ? accounts[Number(ref)].id : ref;
+
+// An update can bring back a low-confidence excerpt on a re-read even
+// though initial posting discarded it. Keep explicit removal instructions.
+const privateUpdate = (update: TxHealUpdate): TxHealUpdate =>
+  typeof update.raw === 'string' ? { ...update, raw: null } : update;
 
 export const materializeImportBatch = (
   input: ImportBatchInput,
@@ -119,12 +130,27 @@ export const materializeImportBatch = (
     ...(recentReread(input.recentRereadParserVersion)
       ? { recentRereadParserVersion: input.recentRereadParserVersion } : {}),
     historyImport: input.historyImport,
+    ...(input.possibleDuplicatesPosted?.length ? { possibleDuplicatesPosted: [...input.possibleDuplicatesPosted] } : {}),
     lastScanTs: input.lastScanTs,
+    ...(input.usage ? { usage: input.usage } : {}),
     updates: (input.updates ?? []).map((update) => ({
-      ...update,
+      ...(state.privateMode ? privateUpdate(update) : update),
       accountId: update.accountId ? resolve(update.accountId) : undefined,
     })),
   };
+};
+
+/**
+ * The batch's anonymous usage counts (usage-counts.ts), still gated by the
+ * switch and Private Mode at the moment of the write. Counting never fails an import.
+ */
+const batchUsage = (state: AppState, batch: MaterializedImportBatch): Pick<AppState, 'usageCounts'> | Record<string, never> => {
+  if (!batch.usage || !usageCountsAllowed(state)) return {};
+  try {
+    return { usageCounts: applyUsageDelta(state.usageCounts, batch.usage, batch.transactions.map((row) => row.id)) };
+  } catch {
+    return {};
+  }
 };
 
 const sortTransactions = (transactions: Transaction[]): Transaction[] =>
@@ -192,7 +218,10 @@ const canUseIncrementalCaptureFastPath = (
   // A captured instrument is an ownership observation (a card purchase can
   // prove the endpoint of an existing transfer), so such rows take the
   // canonical path; see isTransferInertTransaction.
-  batch.transactions.every(isTransferInertTransaction);
+  batch.transactions.every(isTransferInertTransaction) &&
+  // A newer alert can also close a month-old transfer question, which only
+  // the canonical normalization marks (transferAnswerLapsed).
+  !transferAnswersLapseWith(state.transactions, batch.transactions);
 
 type MoneyBearingImport = Pick<ImportBatchInput,
   'importMoney' | 'transactions' | 'newAccounts' | 'newDues' | 'newBills' | 'snapshots' | 'updates'> &
@@ -237,11 +266,22 @@ const isMetadataOnlyImportBatch = (batch: MaterializedImportBatch): boolean =>
 const reuseUnchangedRows = <T>(prior: T[], next: T[]): T[] =>
   prior.length === next.length && next.every((row, index) => row === prior[index]) ? prior : next;
 
+/** At most this many unread "removed by Wafra" notices are kept. */
+export const MAX_CHECKING_CORRECTIONS = 20;
+
 export const applyMaterializedImportBatch = (
   state: AppState,
   batch: MaterializedImportBatch,
 ): AppState => {
   assertImportBatchMoney(state, batch);
+  // The privacy setting may have changed after the import was prepared.
+  if (state.privateMode && (batch.transactions.some(tx => tx.raw !== undefined) ||
+    batch.updates.some(update => typeof update.raw === 'string'))) {
+    batch = { ...batch,
+      transactions: batch.transactions.map(({ raw: _discard, ...tx }) => tx),
+      updates: batch.updates.map(privateUpdate),
+    };
+  }
   // An empty final provider page is still the boundary that must replace the
   // provisional history receipt with canonical reconciliation of every row.
   const finishingHistory = batch.parserRereadComplete || batch.historyImport?.status === 'complete';
@@ -258,6 +298,7 @@ export const applyMaterializedImportBatch = (
       historyImport: batch.historyImport ?? state.historyImport,
       parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
       recentRereadParserVersion: nextRecentReread(state, batch),
+      ...batchUsage(state, batch),
     };
   }
   const accounts = reuseUnchangedRows(state.accounts, [...state.accounts, ...batch.newAccounts].map((account) => {
@@ -299,6 +340,18 @@ export const applyMaterializedImportBatch = (
   const dues = reuseUnchangedRows(state.cardDues, mergeImportedCardDues(state.cardDues, batch.newDues, accounts));
   const bills = reuseUnchangedRows(state.bills, mergeImportedBills(state.bills, batch.newBills));
   const healed = applyHealUpdates(state.transactions, batch.updates);
+  // Rows the bank contradicted: tombstoned (no rescan re-adds them) and
+  // reported to the person once, in plain words (AppState.checkingCorrections).
+  const contradictedIds = new Set(batch.updates.filter((patch) => patch.contradicted && patch.remove).map((patch) => patch.id));
+  const contradicted = contradictedIds.size
+    ? state.transactions.filter((row) => contradictedIds.has(row.id) && !healed.some((kept) => kept.id === row.id)) : [];
+  const correctedAt = Date.now();
+  const corrections: CheckingCorrection[] | undefined = contradicted.length
+    ? [...(state.checkingCorrections ?? []), ...contradicted.map((row) => ({ at: correctedAt, title: row.title, amountFils: row.amountFils,
+      type: row.type, date: row.date }))].slice(-MAX_CHECKING_CORRECTIONS)
+    : undefined;
+  const bestEffortUndone = contradicted.length
+    ? tombstonesForRemoved(state.bestEffortUndone, contradicted, state.ledgerMoney?.currency) : undefined;
   // Only an admitted exact-source date repair can invalidate existing order.
   // Ordinary history pages retain the linear merge without a full sort.
   const hasDateCorrection = batch.updates.some((patch) => patch.sourceDateCorrection !== undefined);
@@ -328,6 +381,10 @@ export const applyMaterializedImportBatch = (
     // backup is restored while an incremental capture is already in flight.
     parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
     recentRereadParserVersion: nextRecentReread(state, batch),
+    ...(corrections ? { checkingCorrections: corrections } : {}),
+    ...(bestEffortUndone ? { bestEffortUndone } : {}),
+    // Counts only (usage-counts.ts), in the same write as the rows they count.
+    ...batchUsage(state, batch),
   };
 
   // First-history import can contain tens of thousands of messages. Running

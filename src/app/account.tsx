@@ -23,9 +23,10 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useToday } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { accountSnapshotFreshness } from '@/lib/account-freshness';
 import { reliableBalanceFils } from '@/lib/balances';
-import { formatAED, formatAmountForInput, parseAmountWithMoneySpec } from '@/lib/format';
+import { formatAmountForInput, parseAmountWithMoneySpec } from '@/lib/format';
 import { bankPickerOptions } from '@/lib/known-banks';
 import { corroboratingTransferIdsForState } from '@/lib/ledger';
 import { accountMonthFlow, isAccountDetailTarget, isPaymentCard, recentAccountTransactions } from '@/lib/money-places';
@@ -56,6 +57,7 @@ export default function AccountRoute() {
 }
 
 function AccountScreen({ accountId, askBalance }: { accountId: string; askBalance: boolean }) {
+  const { say } = useMoneyFormat();
   const router = useRouter();
   // A detail screen takes its parent's band: Accounts' slate.
   const band = useBand('accounts');
@@ -203,13 +205,13 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
 
             <View style={[styles.flow, large && styles.stack]} testID="account-detail-flow">
               <StatTile palette={band} label={w.recordedIn} testID="account-detail-in"
-                accessibilityLabel={`${w.recordedIn}, ${formatAED(flow.inFils)}`}
+                accessibilityLabel={`${w.recordedIn}, ${say.formatAED(flow.inFils)}`}
                 style={large && styles.tileStacked}>
                 <BandFigure fils={flow.inFils} sign={flow.inFils > 0 ? 'plus' : 'none'} palette={band} size="medium"
                   fitInset={large ? 28 : 200} />
               </StatTile>
               <StatTile palette={band} label={w.recordedOut} testID="account-detail-out"
-                accessibilityLabel={`${w.recordedOut}, ${formatAED(flow.outFils)}`}
+                accessibilityLabel={`${w.recordedOut}, ${say.formatAED(flow.outFils)}`}
                 style={large && styles.tileStacked}>
                 <BandFigure fils={flow.outFils} sign={flow.outFils > 0 ? 'minus' : 'none'} palette={band} size="medium"
                   fitInset={large ? 28 : 200} />

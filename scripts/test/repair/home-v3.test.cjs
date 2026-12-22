@@ -14,10 +14,11 @@ const ids = (tree) => walk(tree).map((node) => node.props?.testID).filter(Boolea
 const byId = (tree, id) => walk(tree).find((node) => node.props?.testID === id);
 const ALL = ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'];
 
-test('the default Home is the greeting, Spent and the transactions — nothing else', () => {
+test('the default Home shows the greeting, spending with daily and weekly filters, and transactions', () => {
   const { tree } = harness({ homeWidgets: 'default' });
   const shown = ids(tree);
-  for (const id of ['home-section-greeting', 'reference-home-summary', 'home-spending-total', 'home-hero-flow', 'home-widget-activity', 'home-see-all', 'home-customize-link']) {
+  for (const id of ['home-section-greeting', 'reference-home-summary', 'home-spending-total', 'home-hero-flow',
+    'home-spend-day', 'home-spend-week', 'home-widget-activity', 'home-see-all', 'home-customize-link']) {
     assert.ok(shown.includes(id), `${id} is on Home`);
   }
   for (const id of ['home-today', 'home-week', 'journal-summary', 'home-widget-due', 'home-widget-upcoming',
@@ -30,6 +31,104 @@ test('the default Home is the greeting, Spent and the transactions — nothing e
   for (const day of days) assert.equal(walk(day).filter((node) => node.type === 'Money').length, 0);
 });
 
+test('the hero owns the period figures even when the overview is moved below activity', () => {
+  for (const language of ['en', 'ar']) {
+    const order = ALL.filter(id => id !== 'overview');
+    order.splice(order.indexOf('activity') + 1, 0, 'overview');
+    const period = { mode: 'month', key: '2026-08' };
+    const { tree, events } = harness({ language, homeWidgets: { order, hidden: [] }, period });
+    const shown = ids(tree);
+    for (const id of ['reference-home-summary', 'home-spending-total', 'home-income-summary', 'home-net-summary']) {
+      assert.equal(shown.filter(value => value === id).length, 1, id);
+    }
+    assert.ok(shown.indexOf('home-section-activity') < shown.indexOf('home-overview-links'));
+    assert.ok(!shown.includes('journal-summary'));
+    const row = byId(tree, 'home-section-overview');
+    byId(row, 'home-period').props.onPress();
+    byId(row, 'home-overview-spending').props.onPress();
+    byId(row, 'home-overview-income').props.onPress();
+    assert.deepEqual(events.slice(-3), [['state', period], ['route', '/flow'], ['route', '/transactions?type=income']]);
+  }
+});
+
+test('day and week filters carry dates only and respect custom widgets on the month view', () => {
+  for (const day of [true, false]) for (const week of [true, false]) {
+    const hidden = [...(day ? [] : ['today']), ...(week ? [] : ['week'])];
+    const { tree, events } = harness({ homeWidgets: { order: ALL, hidden } });
+    for (const id of ['day', 'week']) {
+      const filter = byId(tree, `home-spend-${id}`);
+      assert.equal(filter.props.accessibilityLabel.includes('AED'), false, id);
+      assert.ok(ids(tree).indexOf(filter.props.testID) < ids(tree).indexOf('home-hero-card'));
+      assert.equal(filter.props.accessibilityRole, 'button');
+      filter.props.onPress();
+      assert.equal(events.at(-1)[0], 'period');
+      const range = events.at(-1)[1];
+      assert.equal(range.mode, 'range');
+      assert.equal(range.from === range.to, id === 'day');
+    }
+    assert.equal(!!byId(tree, 'home-today-total'), day);
+    assert.equal(!!byId(tree, 'home-week'), week);
+    assert.equal(byId(tree, 'home-week-chart'), undefined);
+  }
+});
+
+test('a selected week has one chart, seven labelled days, visible dates and the live budget', () => {
+  const initial = harness({ homeWidgets: 'default' });
+  byId(initial.tree, 'home-spend-week').props.onPress();
+  const [, period] = initial.events.at(-1);
+  const budgets = [{ category: 'dining', limitFils: 60000 }];
+  for (const largeText of [true, false]) {
+    const { tree, events } = harness({ homeWidgets: { order: ALL, hidden: [] }, period, budgets, largeText });
+    assert.equal(ids(tree).filter(id => id === 'home-week-chart').length, 1);
+    assert.equal(ids(tree).filter(id => id.startsWith('home-spend-value-')).length, 7);
+    assert.ok(text(byId(tree, 'home-week-dates')).trim());
+    assert.equal(byId(tree, 'home-week'), undefined);
+    assert.equal(byId(tree, 'home-today-total'), undefined);
+    assert.equal(ids(tree).filter(id => id === 'home-left-to-spend').length, 1);
+    byId(tree, `home-spend-bar-${period.from}`).props.onPress();
+    assert.equal(events.at(-1)[1].period.to, period.from);
+    byId(tree, 'home-range-previous').props.onPress();
+    assert.ok(events.at(-1)[1].to < period.from);
+  }
+});
+
+test('the custom Today activity tile opens the same day as the shortcut while viewing an older year', () => {
+  const { tree, events } = harness({ period: { mode: 'year', year: 2025 } });
+  byId(tree, 'home-spend-day').props.onPress();
+  const [, day] = events.at(-1);
+  assert.equal(day.mode, 'range');
+  assert.equal(day.from, day.to);
+  byId(tree, 'home-today-total').props.onPress();
+  assert.equal(events.at(-2)[0], 'period');
+  assert.deepEqual({ ...events.at(-2)[1] }, { ...day });
+  assert.deepEqual(events.at(-1), ['route', '/transactions']);
+});
+
+test('the default spending card filters totals for whole years, custom dates and all time', () => {
+  for (const [period, amount] of [
+    [{ mode: 'year', year: 2026 }, '379.34'],
+    [{ mode: 'year', year: 2025 }, '0.00'],
+    [{ mode: 'range', from: '2026-09-05', to: '2026-09-05' }, '134.99'],
+    [{ mode: 'all' }, '379.34'],
+  ]) {
+    const { tree, events } = harness({ homeWidgets: 'default', period });
+    // One row of dates chooses the period; the card repeats no second picker.
+    assert.equal(byId(tree, 'home-period-filter'), undefined);
+    const card = byId(tree, 'home-hero-card');
+    card.props.onPress();
+    assert.deepEqual(events.at(-1), ['route', '/flow?view=categories&filter=all'], 'the card opens these dates in Spending');
+    assert.equal(events.some(([kind]) => kind === 'period'), false, 'without changing them');
+    const spoken = card.props.accessibilityLabel;
+    assert.ok(spoken.split('. In ')[0].endsWith(`, AED ${amount}`), spoken);
+    if (period.mode === 'range') assert.equal(byId(tree, 'home-hero-flow'), undefined);
+    assert.equal(card.props.accessibilityActions, undefined);
+    assert.equal(byId(tree, 'home-hero-current'), undefined);
+    assert.equal(byId(tree, 'home-hero-line'), undefined);
+  }
+  const hidden = harness({ homeWidgets: { order: ALL, hidden: ['hero', 'overview'] } });
+  assert.ok(byId(hidden.tree, 'home-period-filter'));
+});
+
 test('the new Home renders fewer elements than the same ledger with every section on', () => {
   const lean = walk(harness({ homeWidgets: 'default' }).tree).length;
   const full = walk(harness({ homeWidgets: { order: [...ALL], hidden: [] } }).tree).length;
@@ -40,14 +139,68 @@ test('the hero speaks the month, the figure, the trend, In and Net in one label'
   const h = harness({ homeWidgets: 'default' });
   const card = byId(h.tree, 'home-hero-card');
   assert.equal(card.props.accessibilityRole, 'button');
-  assert.equal(card.props.accessibilityState.expanded, false);
+  assert.equal(card.props.accessibilityState, undefined, 'it opens Spending; nothing expands');
+  assert.equal(card.props.accessibilityHint, 'Opens Spending.');
   assert.match(card.props.accessibilityLabel, /^Spent in September, AED 379\.34\. In AED 0\.00\. Net AED −379\.34$/);
   // Named actions: increment/decrement reach VoiceOver only on an adjustable control, and the card is a button.
   assert.equal(card.props.accessibilityActions.map((action) => action.name).join(), 'previousMonth');
   assert.ok(card.props.accessibilityActions[0].label.startsWith('Show '));
-  assert.ok(byId(h.tree, 'home-hero-previous').props.accessibilityLabel.startsWith('Show '), 'a chevron button for last month');
+  assert.equal(byId(h.tree, 'home-hero-current'), undefined, 'the way back is drawn only while last month is up');
   // Decorative pieces are hidden from assistive tech.
   for (const id of ['home-hero-line', 'home-hero-flow']) assert.equal(byId(h.tree, id).props.accessibilityElementsHidden, true, id);
+});
+
+test('Home names its categories under the transactions and keeps the spending card legible after a reorder', () => {
+  const style = node => Object.assign({}, ...[node.props.style].flat().filter(Boolean));
+  for (const language of ['en', 'ar']) {
+    const { tree, events } = harness({ language, width: 1024, homeWidgets: 'default' });
+    const section = byId(tree, 'home-hero-categories');
+    const order = ids(tree);
+    assert.ok(order.indexOf('home-widget-activity') < order.indexOf('home-hero-categories'), 'after the transactions');
+    assert.ok(order.indexOf('home-hero-categories') < order.indexOf('home-payday'), 'before the shortcuts');
+    const header = walk(section).find(node => node.props?.accessibilityRole === 'header');
+    // The card can be turned to last month while these rows stay: they name their own dates.
+    assert.ok(header.props.accessibilityLabel.startsWith(language === 'ar' ? 'الإنفاق حسب الفئة، سبتمبر' : 'Spending by category, September'), header.props.accessibilityLabel);
+    assert.ok(text(byId(section, 'home-categories-period')).trim());
+    const seeAll = byId(section, 'home-categories-see-all');
+    assert.equal(seeAll.props.accessibilityRole, 'button');
+    seeAll.props.onPress();
+    assert.deepEqual(events.at(-1), ['route', '/flow?view=categories&filter=all']);
+    assert.deepEqual(ids(section).filter(id => id.startsWith('home-hero-category-')),
+      ['home-hero-category-shopping', 'home-hero-category-transport', 'home-hero-category-dining']);
+    const moved = harness({ language, width: 1024, homeWidgets: { order: ['activity', 'hero', 'greeting'], hidden: [] } }).tree;
+    assert.equal(style(byId(moved, 'reference-home-summary')).backgroundColor, style(byId(tree, 'reference-home-summary')).backgroundColor);
+    assert.equal(style(byId(moved, 'home-hero-label')).color, style(byId(tree, 'home-hero-label')).color);
+    assert.ok(style(byId(moved, 'home-hero-line')).width < 800, 'the chart fits the tablet column');
+  }
+});
+
+test('compact Home glyphs use Spending colours, reserving unspent budget colours only for a month', () => {
+  const { categoryColors, CATEGORY_INK } = require('./load-typescript.cjs')(path.join(root, 'src/lib/category-colors.ts'));
+  // Both custom ids default to rent's colour. Equal spending breaks ties by id, not transaction order.
+  const first = 'custom:expense:00000000000000000000000000000010';
+  const second = 'custom:expense:0000000000000000000000000000001b';
+  const budgets = [{ category: 'rent', limitFils: 50000 }];
+  const transactions = [second, first, 'dining'].map(category => ({
+    id: category, category, title: 'Store', date: '2026-09-06', amountFils: 500, accountId: 'bank', type: 'expense', source: 'manual',
+  }));
+  for (const period of [{ mode: 'month', key: '2026-09' }, { mode: 'range', from: '2026-08-31', to: '2026-09-06' },
+    { mode: 'year', year: 2026 }]) {
+    const { tree } = harness({ homeWidgets: 'default', period, transactions, budgets });
+    const colors = categoryColors([first, second, 'dining', ...(period.mode === 'month' ? ['rent'] : [])]);
+    assert.equal(byId(tree, 'home-hero-category-rent'), undefined);
+    for (const category of [first, second, 'dining']) {
+      const row = byId(tree, `home-hero-category-${category}`);
+      const tile = walk(row).find(node => node.props.importantForAccessibility === 'no');
+      const style = Object.assign({}, ...tile.props.style);
+      assert.equal(style.width, 34);
+      assert.equal(style.backgroundColor, colors.get(category), `${period.mode} ${category}`);
+      const icon = walk(tile).find(node => node.type === 'Icon');
+      assert.equal(icon.props.name, category === 'dining' ? 'dining' : 'receipt');
+      assert.equal(icon.props.color, CATEGORY_INK);
+      assert.equal(icon.props.strokeWidth, 2);
+    }
+  }
 });
 
 test('every transaction row is one tap target that opens its detail sheet', () => {
@@ -124,10 +277,8 @@ test('Home: a quiet line for transfers the Needs you pill does not name; no head
   // With no rows, the empty state stands in for the footer: never two links to Transfers side by side.
   assert.match(recent, /count === 0 \? empty \?\? footer \?\? null/);
   assert.match(recent, /\{count > 0 \? footer \?\? null : null\}/);
-  // Last month's side says which month had nothing, not "this month".
-  const heroSource = fs.readFileSync(path.join(root, 'src/components/home/home-hero.tsx'), 'utf8');
-  assert.match(heroSource, /empty=\{front && running \? words\.noSpendingYet : words\.noSpendingIn\(month\.name\)\}/);
-  assert.match(home, /running=\{heroKey === runningMonth\}/, 'a past month chosen in Spending is not "this month"');
+  // Nor a category heading over nothing.
+  assert.equal(byId(harness({ homeWidgets: 'default', transactions: [] }).tree, 'home-hero-categories'), undefined);
   // The early return sits after every hook.
   assert.ok(recent.indexOf('return null;') > recent.lastIndexOf('useMemo('));
 });
@@ -177,6 +328,18 @@ test('a limit over this month is the last need, and opens the limits', () => {
   }
 });
 
+test('a live limit notice from a previous year opens this month’s limited categories', () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const h = harness({ homeWidgets: 'default', period: { mode: 'year', year: Number(today.slice(0, 4)) - 1 },
+    transactions: [{ id: 'store', title: 'Store', date: today, amountFils: 500, category: 'shopping',
+      accountId: 'bank', type: 'expense', source: 'sms' }],
+    budgets: [{ category: 'shopping', limitFils: 100 }] });
+  const notice = byId(h.tree, 'home-needs-you-open');
+  assert.equal(notice.props.accessibilityLabel, '1 limit over');
+  notice.props.onPress();
+  assert.deepEqual(h.events.slice(-2), [['resetPeriod'], ['route', '/flow?view=categories&filter=limited']]);
+});
+
 test('Arabic: every Home v3 word is Arabic and the layout mirrors through logical edges', () => {
   const h = harness({ homeWidgets: 'default', language: 'ar', pro: false });
   const words = text(h.tree);
@@ -217,4 +380,12 @@ test('Home motion follows the coin rules: one native clock per group, no JS time
   assert.match(tilt, /reducedMotion/);
   const screen = fs.readFileSync(path.join(root, 'src/screens/journal-home-screen.tsx'), 'utf8');
   assert.match(screen, /hold=\{!revealReady\}/);
+});
+
+test('a single category still shows its amount: Home\'s total is a screen away', () => {
+  const transactions = [{ id: 'one', category: 'groceries', title: 'Store', date: '2026-09-06', amountFils: 55000, accountId: 'bank', type: 'expense', source: 'manual' }];
+  const { tree } = harness({ homeWidgets: 'default', period: { mode: 'month', key: '2026-09' }, transactions, budgets: [] });
+  const row = byId(tree, 'home-hero-category-groceries');
+  assert.match(text(row), /100%/);
+  assert.match(text(row), /550\.00/);
 });

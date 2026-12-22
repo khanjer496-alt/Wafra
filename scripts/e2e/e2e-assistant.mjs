@@ -581,8 +581,12 @@ try {
     try {
       await check(name, page, async () => {
         await page.goto(BASE + (source === 'merchant' ? '/merchant?name=' + encodeURIComponent(MERCHANT) : '/'), { waitUntil: 'networkidle' });
-        const scope = source === 'merchant' ? page.getByTestId('merchant-detail') : page.getByTestId('reference-home-summary');
-        await scope.getByRole('button', { name: /Sep(?:tember)? 2026/ }).click();
+        // With the hero visible, the overview's Spending and Income links also name the month.
+        const september = page.getByRole('button', { name: /Sep(?:tember)? 2026/ });
+        const period = source === 'merchant'
+          ? page.getByTestId('merchant-detail').locator(september)
+          : page.getByTestId('home-period').and(september);
+        await period.click();
         await page.getByRole('button', { name: 'Last month', exact: true }).click();
         if (source === 'flow') {
           await page.getByRole('tab', { name: 'Spending', exact: true }).click();

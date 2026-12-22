@@ -181,7 +181,9 @@ function sources(dir = SRC) {
   const settings = fs.readFileSync(path.join(SRC, 'app/settings.tsx'), 'utf8') + '\n' +
     fs.readFileSync(path.join(SRC, 'app/settings-data.tsx'), 'utf8') + '\n' +
     fs.readFileSync(path.join(SRC, 'components/settings-rows.tsx'), 'utf8');
-  const at = (needle) => settings.indexOf(needle);
+  // Search has the same labels. Order checks apply to actual rendered controls.
+  const settingsRows = settings.slice(settings.indexOf('<React.Fragment>'));
+  const at = (needle) => settingsRows.indexOf(needle);
 
   const settingsInventory = [
     ['Pro summary', /testID="settings-pro-card"[\s\S]{0,300}router\.push\('\/pro'\)/],
@@ -318,7 +320,7 @@ function sources(dir = SRC) {
   // sees both — which is exactly why they must not have had two names.
   ok('the per-charge alert has one label on both platforms',
     !/chargeAlertsSetting/.test(settings) &&
-      (settings.match(/t\('alertEveryCharge'\)/g) ?? []).length === 2);
+      (settingsRows.match(/t\('alertEveryCharge'\)/g) ?? []).length === 2);
 
   ok('the founder logo gesture is test-build gated and never forges store Pro',
     !/\bsetPro\b/.test(settings) &&
@@ -334,14 +336,23 @@ function sources(dir = SRC) {
   // handler belongs on the text and not on the Row: Row's own onPress makes it
   // one accessibilityRole="button" Pressable, which is an accessibility
   // element by default and would swallow the switch's on/off state.
-  ok('a toggle row is tappable across its whole width, without eating the switch',
-    /<Pressable\s+accessible=\{false\}[\s\S]{0,160}onChange\(!value\)/.test(settings) &&
+  ok('setting text opens available details or toggles the setting, with a separate switch',
+    /<Pressable\s+accessible=\{disclosure\}[\s\S]*?if \(disclosure\) setExpanded\(!expanded\)[\s\S]*?else onChange\(!value\)/.test(settings) &&
+      /<\/Pressable>\s*<Toggle value=\{value\} onChange=\{onChange\} label=\{title\}/.test(settings) &&
       !/<Row last=\{last\} onPress=/.test(settings));
 
   // Android never revokes a permission on request, so the switch can only
   // snap back. Naming the path without opening it is a dead end.
+  // The confirmation's handler goes through openSmsRevocationSettings (it must
+  // not depend on accepting a grant disclosure), and that helper is what opens
+  // the system settings on Android. Both links are pinned, not just the call.
+  const autoImportSource = fs.readFileSync(path.join(SRC, 'lib/auto-import.ts'), 'utf8');
   ok('the SMS revoke alert can open the system settings it names',
-    /t\('smsRevokeHint'\)[\s\S]{0,200}Linking\.openSettings\(\)/.test(settings));
+    /t\('smsRevokeHint'\)[\s\S]{0,300}onConfirm:[\s\S]{0,200}openSmsRevocationSettings\(\)/.test(settings) &&
+      /export async function openSmsRevocationSettings\(\)[^{]*\{[\s\S]{0,120}Platform\.OS === 'android'[\s\S]{0,60}Linking\.openSettings\(\)/.test(autoImportSource));
+  ok('the SMS revoke settings helper never re-requests the permission it is revoking',
+    !/requestSmsPermission|ensureAndroidCaptureConsent/.test(
+      autoImportSource.match(/export async function openSmsRevocationSettings\(\)[\s\S]*?\n\}/)?.[0] ?? 'missing'));
 
   // The salary-day grid was removed from Settings AND onboarding at the
   // owner's request (961684b). Its styles outlived it and kept this file
@@ -527,7 +538,9 @@ function sources(dir = SRC) {
       "title: t('proRestoreSuccessTitle')",
     ].filter((s) => pro.includes(s));
     ok(`every native Superwall fallback outcome reaches the screen (${outcomes.length} of 4)`, outcomes.length === 4);
-    ok('the paywall renders the answer it just produced', /\{notice && \(/.test(pro));
+    // A cancel is drawn as the neutral line under the buy button, every other answer in the titled alert box.
+    ok('the paywall renders the answer it just produced',
+      /\{notice && notice\.tone !== 'neutral' && \(/.test(pro) && /notice\?\.tone === 'neutral'/.test(pro));
   }
 
   {

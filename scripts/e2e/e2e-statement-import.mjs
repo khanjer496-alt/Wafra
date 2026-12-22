@@ -52,7 +52,7 @@ try {
     assert.equal(await page.getByRole('radio').count(),0);
     assert.equal(await page.getByTestId('statement-choose').count(),0);
    } else {
-    const detect=page.getByRole('radio',{name:'Detect from file',exact:true});
+    const detect=page.getByRole('radio',{name:'Detect automatically',exact:true});
     const day=page.getByRole('radio',{name:'Day / month',exact:true});
     const month=page.getByRole('radio',{name:'Month / day',exact:true});
     assert.equal(await detect.getAttribute('aria-checked'),'true');

@@ -113,7 +113,7 @@ test('a price rise keeps its words and gains a still up arrow', () => {
   const tree = billsWith([netflix, spotifyUp]).render('bills');
   const note = byId(tree, 'bills-price-up-nudge-sub-spotify');
   assert.ok(note, 'the note sits with its arrow');
-  assert.match(text(byId(note, 'bills-price-up-sub-spotify')), /^· was AED 10.99 · Price went up$/);
+  assert.match(text(byId(note, 'bills-price-up-sub-spotify')), /^was AED 10.99 · Price went up$/);
   const arrow = walk(note).find((node) => node.props && hidden(node));
   assert.ok(arrow && walk(arrow).some((node) => node.type === 'svg'), 'the arrow is decoration');
   // The timeline is the screen's one moving part: the note itself never moves.

@@ -22,6 +22,116 @@ const row = (date, amountFils, extra = {}) => ({ id: `t${++seq}`, title: 'Shop',
 const at = (iso) => new Date(`${iso}T12:00:00`);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+test('Today and Last 7 days match the ledger across New Year, including the first and last day', () => {
+  const live = new Set(['bank']);
+  const internal = new Set(['between']);
+  const transactions = [
+    row('2026-12-28', 345), row('2026-12-27', 9000), row('2027-01-03', 123),
+    row('2027-01-04', 4000), row('2027-01-02', 5000, { type: 'income' }),
+    row('2027-01-03', 9999, { id: 'between' }), row('2027-01-03', 9999, { accountId: 'archived' }),
+    row('2027-01-02', 100, { category: 'rent' }), row('2027-01-03', 1),
+  ];
+  for (const rows of [transactions, [...transactions].sort((a, b) => b.date.localeCompare(a.date))]) {
+    const { day, week } = hero.recentSpending(rows, '2027-01-03', live, internal);
+    assert.deepEqual(day, { period: { mode: 'range', from: '2027-01-03', to: '2027-01-03' }, fils: 124 });
+    assert.deepEqual(week, { period: { mode: 'range', from: '2026-12-28', to: '2027-01-03' }, fils: 569 });
+    for (const shortcut of [day, week]) {
+      assert.equal(insights.summarizeMonth(rows, shortcut.period, live, internal).expenseFils, shortcut.fils);
+    }
+  }
+});
+
+test('payment details count each split once, at its full daily amount or only the chosen category share', () => {
+  const live = new Set(['bank']);
+  const internal = new Set(['between']);
+  const date = '2028-02-29';
+  const split = row(date, 1200, { ts: 200, splits: [
+    { category: 'groceries', amountFils: 600 }, { category: 'dining', amountFils: 400 },
+    { category: 'groceries', amountFils: 200 },
+  ] });
+  const early = row(date, 77, { ts: 100 });
+  const before = row('2028-02-28', 900, { ts: 300 });
+  const transactions = Object.freeze([
+    before, early, row('2028-03-01', 400), split, row(date, 1000, { type: 'income' }),
+    row(date, 900, { accountId: 'archived' }), row(date, 900, { id: 'between' }),
+    row(date, 900, { isTransfer: true }), row(date, 900, { category: 'cash-withdrawal' }),
+  ]);
+  const { day, week, days } = hero.recentSpending(transactions, date, live, internal);
+  const details = (period, category = null) => hero.homeSpendingDetails(transactions, period, category, live, internal);
+  assert.deepEqual(details(day.period), { totalFils: 1277, rows: [
+    { transaction: split, fils: 1200 }, { transaction: early, fils: 77 },
+  ] });
+  assert.deepEqual(details(day.period, 'groceries'), { totalFils: 877, rows: [
+    { transaction: split, fils: 800 }, { transaction: early, fils: 77 },
+  ] });
+  assert.deepEqual(details(day.period, 'dining'), { totalFils: 400, rows: [{ transaction: split, fils: 400 }] });
+  assert.deepEqual(details(day.period, 'rent'), { totalFils: 0, rows: [] });
+  assert.deepEqual(details(week.period).rows.map(r => r.transaction.id), [split.id, early.id, before.id]);
+  for (const { iso, fils } of days) {
+    assert.equal(details({ mode: 'range', from: iso, to: iso }).totalFils, fils);
+  }
+});
+
+test('details follow the same salary-month and year boundaries as the hero on sorted and unsorted ledgers', () => {
+  format.setMonthStartDay(25);
+  try {
+    const live = new Set(['bank']);
+    const internal = new Set();
+    const rows = [row('2026-12-24', 50), row('2027-01-25', 700), row('2027-01-24', 371),
+      row('2026-12-25', 200, { category: 'dining' }), row('2026-01-24', 800)];
+    for (const ledger of [rows, [...rows].sort((a, b) => b.date.localeCompare(a.date))]) {
+      for (const period of [{ mode: 'month', key: '2026-12' }, { mode: 'year', year: 2026 }, { mode: 'all' }]) {
+        const summary = insights.summarizeMonth(ledger, period, live, internal);
+        const details = category => hero.homeSpendingDetails(ledger, period, category, live, internal);
+        assert.equal(details(null).totalFils, summary.expenseFils);
+        for (const { category, totalFils } of summary.byCategory) assert.equal(details(category).totalFils, totalFils);
+      }
+    }
+  } finally {
+    format.setMonthStartDay(1);
+  }
+});
+
+test('each bar drills into its own local day and the comparison excludes both neighbouring windows', () => {
+  const live = new Set(['bank']);
+  const internal = new Set(['move']);
+  const rows = [row('2028-03-02', 500), row('2028-03-01', 700), row('2028-02-29', 125),
+    row('2028-02-24', 200), row('2028-02-23', 300), row('2028-02-17', 900),
+    row('2028-02-16', 4000), row('2028-02-21', 999, { id: 'move' })];
+  const recent = hero.recentSpending(rows, '2028-03-01', live, internal);
+  assert.equal(recent.deltaFils, -175);
+  assert.deepEqual(recent.days.map(d => d.fils), [200, 0, 0, 0, 0, 125, 700]);
+  for (const d of recent.days) {
+    const period = { mode: 'range', from: d.iso, to: d.iso };
+    assert.equal(insights.summarizeMonth(rows, period, live, internal).expenseFils, d.fils);
+  }
+  assert.equal(hero.recentSpending(rows.slice(0, 4), '2028-03-01', live, internal).deltaFils, null);
+});
+
+test('weekly spending agrees with the report for older hand-entered dates between valid days', () => {
+  const rows = [row('2026-03-02', 200), row('2026-02-31', 300), row('2026-02-23', 900)];
+  const live = new Set(['bank']);
+  const { week } = hero.recentSpending(rows, '2026-03-02', live, new Set());
+  assert.equal(week.fils, 500);
+  assert.equal(insights.summarizeMonth(rows, week.period, live, new Set()).expenseFils, week.fils);
+});
+
+test('day and week navigation covers leap day once and stops at today', () => {
+  const today = '2028-03-01';
+  const { day, week } = hero.recentSpending([], today, new Set(), new Set());
+  assert.equal(day.fils, 0);
+  assert.equal(week.fils, 0);
+  const previous = hero.adjacentSpendRanges(day.period, today);
+  assert.equal(previous.next, null);
+  assert.deepEqual(previous.previous, { mode: 'range', from: '2028-02-29', to: '2028-02-29' });
+  const weekly = hero.adjacentSpendRanges(week.period, today);
+  assert.equal(weekly.next, null);
+  assert.deepEqual(weekly.previous, { mode: 'range', from: '2028-02-17', to: '2028-02-23' });
+  assert.deepEqual(hero.adjacentSpendRanges(weekly.previous, today).next, week.period);
+  assert.equal(hero.adjacentSpendRanges({ mode: 'year', year: 2027 }, today), null);
+  assert.equal(hero.adjacentSpendRanges({ ...week.period, from: '2028-02-21' }, today), null);
+});
+
 test('the trend compares this month so far with the same days of last month', () => {
   const rows = [
     row('2026-10-08', 3000), row('2026-10-01', 1000),

@@ -13,8 +13,9 @@ import { WeekTiles } from '@/components/ui/band/week-tiles';
 import { CoinColors, Fonts, type BandPalette, type Colors } from '@/constants/theme';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { filledCoins, shareOf } from '@/lib/coin-math';
-import { formatMinorUnits, formatMoneyText, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import type { HomeToday } from '@/lib/home-today';
 
 type Props = {
@@ -40,6 +41,7 @@ type Props = {
   /** Today, the last seven days and budget pace. */
   today?: HomeToday;
   onToday?: () => void;
+  onWeekDay?: (iso: string) => void;
   /** Android keeps Add as a floating button; the band then shows no "+". */
   hideHeaderAdd?: boolean;
   /** Android's band "Ask" chip, opening Ask Wafra. */
@@ -75,12 +77,17 @@ type BandProps = Props & {
   pattern?: React.ReactNode;
   /** Ordered editable content; the toolbar remains reachable. */
   sections?: React.ReactNode;
+  /** Keep the date filter reachable when both money cards are hidden. */
+  showPeriodFilter?: boolean;
+  amountPrivacy?: React.ReactNode;
 };
 
 /** Coins in Left in budgets' stack, their width, and the gap before the figure. */
 const LEFT_COINS = 8;
 const LEFT_COIN_WIDTH = 22;
 const LEFT_COIN_GAP = 8;
+const BUDGET_COIN_WIDTH = 32;
+const BUDGET_PADDING = 16;
 /** Today's coins: one per payment today, at most this many; the figure and count say the rest. */
 const TODAY_COINS = 6;
 const TODAY_COIN_WIDTH = 18;
@@ -123,12 +130,13 @@ export function flowStackCoins(incomeFils: number, expenseFils: number, total = 
 
 /** Today | Left in budgets as band tiles, then the last seven days as bars. Amounts are the shared ledger figures. */
 function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToday; part?: 'today' | 'week' | 'both' }) {
+  const { formatMoneyText, say } = useMoneyFormat();
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
   const { width, fontScale } = useWindowDimensions();
   const currency = p.moneySpec.currency;
   // Spoken amounts keep the ISO code; visible text follows the same symbol and
   // placement as the band figures ("$75" beside "$15 a day", never "USD 15").
-  const money = (fils: number) => `${currency} ${formatMinorUnits(Math.round(Math.abs(fils)), p.moneySpec)}`;
+  const money = (fils: number) => `${currency} ${say.formatMinorUnits(Math.round(Math.abs(fils)), p.moneySpec)}`;
   const shown = (fils: number) => formatMoneyText(Math.round(Math.abs(fils)), p.moneySpec);
   const countLabel = today.todayCount === 0 ? w.noPaymentsToday
     : `${today.todayCount} ${today.todayCount === 1 ? w.payment : w.payments}`;
@@ -178,6 +186,7 @@ function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToda
   const fullWeekdays = p.language === 'ar' && !p.largeText && width / Math.max(fontScale, 1) >= 430;
   const weekSpoken = `${w.weekTotal} ${money(today.weekFils)}. ` +
     today.week.map(day => `${w.weekdayFull(day.weekday)} ${money(day.fils)}`).join(', ');
+  const unmatched = today.weekFils - today.week.reduce((sum, day) => sum + day.fils, 0);
   return <View style={styles.todayBlock} testID={part === 'week' ? 'home-week-block' : 'home-today'}>
     {part !== 'week' ? <View style={[styles.tiles, p.largeText && styles.stack]}>
       <StatTile palette={p.band} tone="band" label={w.today} meta={countLabel} onPress={p.onToday} testID="home-today-total"
@@ -219,9 +228,12 @@ function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToda
       <ThemedText type="smallBold" style={{ color: p.band.onBand }}>{w.thisWeek}</ThemedText>
       <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>{shown(today.weekFils)}</ThemedText>
     </View>
-    <WeekTiles testID="home-week" palette={p.band} moneySpec={p.moneySpec} height={70} accessibilityLabel={weekSpoken}
+    <WeekTiles testID="home-week" palette={p.band} moneySpec={p.moneySpec} height={70} accessibilityLabel={weekSpoken} onSelect={p.onWeekDay}
       days={today.week.map(day => ({ key: day.dateISO, label: fullWeekdays ? w.weekdayFull(day.weekday) : w.weekday(day.weekday),
-        spokenLabel: w.weekdayFull(day.weekday), fils: day.fils, today: day.today }))} /></> : null}
+        spokenLabel: w.weekdayFull(day.weekday), fils: day.fils, today: day.today }))} />
+    {unmatched > 0 && <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>
+      {w.invalidDateTotal(shown(unmatched))}
+    </ThemedText>}</> : null}
   </View>;
 }
 
@@ -375,6 +387,7 @@ export function ReferenceHomeBand(p: BandProps) {
       <View style={[styles.patternSlot, styles.headerPatternSlot]}>{pattern}</View>
       <View style={styles.actions}>
         {p.brandMark}
+        {p.amountPrivacy}
         {p.onAsk ? <Pressable testID="home-ask-chip" accessibilityRole="button" accessibilityLabel={w.ask} accessibilityHint={w.askHint}
           onPress={p.onAsk}
           style={({ pressed }) => [styles.askChip, { backgroundColor: band.tile, opacity: pressed ? 0.75 : 1 }]}>
@@ -391,6 +404,13 @@ export function ReferenceHomeBand(p: BandProps) {
         </Pressable>
       </View>
     </View>
+    {p.showPeriodFilter && <Pressable testID="home-period-filter" accessibilityRole="button"
+      accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`} onPress={p.onPeriod}
+      style={({ pressed }) => [styles.filter, { backgroundColor: band.tile, opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name="calendar" size={16} color={band.onBand} />
+      <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
+      <Icon name="chevron-down" size={16} color={band.onBand} />
+    </Pressable>}
     {p.sections !== undefined ? p.sections : <>
       <ReferenceHomeGreeting {...p} pattern={undefined} />
       <ReferenceHomeSummary {...p} onBand />
@@ -403,8 +423,10 @@ export function ReferenceHomeBand(p: BandProps) {
 export function ReferenceHomeGreeting(p: BandProps) {
   return <View style={styles.greeting}>
     {p.pattern ? <View style={styles.patternSlot}>{p.pattern}</View> : null}
-    <ThemedText type="title" accessibilityRole="header" style={[styles.greetingText, { color: p.band.onBand }]}>{p.greeting}</ThemedText>
-    <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>{p.dateLabel}</ThemedText>
+    <View style={styles.greetingLine}>
+      <ThemedText type="title" accessibilityRole="header" style={[styles.greetingText, { color: p.band.onBand }]}>{p.greeting}</ThemedText>
+      <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>{p.dateLabel}</ThemedText>
+    </View>
   </View>;
 }
 export function ReferenceHomeToday(p: BandProps) {
@@ -412,6 +434,44 @@ export function ReferenceHomeToday(p: BandProps) {
 }
 export function ReferenceHomeWeek(p: BandProps) {
   return p.today ? <TodayTiles p={p} today={p.today} part="week" /> : null;
+}
+
+/** A live budget stays on its own month even when spending is filtered to another period. */
+export function ReferenceHomeBudget(p: BandProps & { budgetMonthLabel: string }) {
+  const { formatMoneyText, say } = useMoneyFormat();
+  const budget = p.today?.budget;
+  if (!budget) return null;
+  const w = copy[p.language === 'ar' ? 'ar' : 'en'];
+  const label = !p.showPeriodContext ? w.leftToSpend : p.language === 'ar'
+    ? `المتبقي في ميزانيات ${p.budgetMonthLabel}` : `Left in ${p.budgetMonthLabel} budgets`;
+  const status = budget.overCount > 0 ? w.budgetsOver(budget.overCount) : w.daysLeft(budget.daysLeft);
+  // On the last day or when nothing is left, a daily figure would repeat the balance.
+  const meta = budget.daysLeft > 1 && budget.leftFils > 0
+    ? `${formatMoneyText(budget.perDayFils, p.moneySpec)} ${w.perDay} · ${status}` : status;
+  const spoken = `${p.moneySpec.currency} ${say.formatMinorUnits(Math.round(budget.leftFils), p.moneySpec)}`;
+  const accent = statTileColors(p.band, 'accent');
+  const coins = budget.limitFils > 0 && !p.largeText
+    ? filledCoins(shareOf(budget.leftFils, budget.limitFils), LEFT_COINS) : null;
+  const inset = BUDGET_PADDING * 2 + (p.figureInset ?? 0) + (coins === null ? 0 : BUDGET_COIN_WIDTH + LEFT_COIN_GAP);
+  return <Pressable testID="home-left-to-spend" accessible accessibilityRole={p.onBudgets ? 'button' : 'text'}
+    accessibilityLabel={[`${label}, ${spoken}. ${meta}`, p.captureStopped ? w.mayBeHigh : null].filter(Boolean).join('. ')}
+    accessibilityHint={p.onBudgets ? w.opensBudgets : undefined} onPress={p.onBudgets}
+    style={({ pressed }) => [styles.budget, { backgroundColor: accent.bg, opacity: pressed ? 0.85 : 1 }]}>
+    <View style={styles.budgetHead} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={styles.budgetFigure}>
+        <View style={styles.link}>
+          <ThemedText type="small" style={{ color: accent.fg, flexShrink: 1 }}>{label}</ThemedText>
+          {p.onBudgets && <Icon name="chevron-right" size={14} color={accent.fg} />}
+        </View>
+        <BandFigure fils={budget.leftFils} moneySpec={p.moneySpec} palette={p.band} size="medium" inlineCurrency
+          color={accent.fg} secondaryColor={accent.fgSecondary} fitInset={inset} />
+      </View>
+      {coins !== null && <CoinStack testID="home-left-coins" total={LEFT_COINS} filled={coins} width={BUDGET_COIN_WIDTH}
+        ghost={ghostTone(accent.bg, accent.fg)} hold={p.motionHold} />}
+    </View>
+    <ThemedText type="smallBold" style={{ color: accent.fg }}>{meta}</ThemedText>
+    {p.captureStopped && <ThemedText testID="home-left-caveat" type="smallBold" style={{ color: accent.fg }}>{w.mayBeHigh}</ThemedText>}
+  </Pressable>;
 }
 
 /**
@@ -422,6 +482,7 @@ export function ReferenceHomeWeek(p: BandProps) {
  * Text stacks them.
  */
 function MonthLine(p: Props & { band: BandPalette }) {
+  const { formatMinorUnits, say } = useMoneyFormat();
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
   const { width, fontScale } = useWindowDimensions();
   const band = p.band;
@@ -430,9 +491,9 @@ function MonthLine(p: Props & { band: BandPalette }) {
   const netSign = p.netFils < 0 ? '−' : p.netFils > 0 ? '+' : '';
   const cells = [
     { id: 'home-spending-total', label: w.lineSpent, value: exact(p.expenseFils), color: band.onBand, onPress: p.onSpending,
-      spoken: `${w.moneyOut}, ${currency} ${formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}` },
+      spoken: `${w.moneyOut}, ${currency} ${say.formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}` },
     { id: 'home-income-summary', label: w.lineIn, value: exact(p.incomeFils), color: band.onBand, onPress: p.onIncome,
-      spoken: `${w.moneyIn}, ${currency} ${formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}` },
+      spoken: `${w.moneyIn}, ${currency} ${say.formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}` },
     { id: 'home-net-summary', label: w.lineNet, value: `${netSign}${exact(p.netFils)}`,
       color: p.netFils > 0 ? band.accentOnBand : band.onBand, onPress: undefined,
       spoken: `${w.netLabel}, ${currency} ${netSign}${exact(p.netFils)}` },
@@ -457,7 +518,7 @@ function MonthLine(p: Props & { band: BandPalette }) {
       <View style={styles.lineHeader}>
         <Pressable testID="home-period" accessibilityRole="button" accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`}
           onPress={p.onPeriod} hitSlop={6} style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.7 : 1 }]}>
-          <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{p.periodLabel}</ThemedText>
+          <ThemedText type="meta" style={{ color: band.onBandSecondary, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
           <Icon name="chevron-down" size={14} color={band.onBandSecondary} />
         </Pressable>
         {/* The figures' currency, once for the line; each figure speaks its own. */}
@@ -493,13 +554,37 @@ function MonthLine(p: Props & { band: BandPalette }) {
   </View>;
 }
 
-/** One period, three reconciled figures: the month line on the band, the full card on the sheet. */
-export function ReferenceHomeSummary(p: Props) {
+/** The hero already shows the three totals. Keep the selected period here
+ * because flipping the hero to preview last month doesn't change these links. */
+function OverviewLinks(p: BandProps) {
+  const w = copy[p.language === 'ar' ? 'ar' : 'en'];
+  const links = [
+    { id: 'spending', label: w.moneyOut, onPress: p.onSpending },
+    { id: 'income', label: w.moneyIn, onPress: p.onIncome },
+  ];
+  return <View testID="home-overview-links" style={[styles.overviewLinks, p.largeText && styles.stack]}>
+    <Pressable testID="home-period" accessibilityRole="button" accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`}
+      onPress={p.onPeriod} style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.65 : 1 }]}>
+      <ThemedText type="meta" style={{ flexShrink: 1, color: p.band.onBandSecondary }}>{p.periodLabel}</ThemedText>
+      <Icon name="chevron-down" size={14} color={p.band.onBandSecondary} />
+    </Pressable>
+    {links.map(link => <Pressable key={link.id} testID={`home-overview-${link.id}`} accessibilityRole="button"
+      accessibilityLabel={`${link.label}, ${p.periodLabel}`} onPress={link.onPress}
+      style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.65 : 1 }]}>
+      <ThemedText type="smallBold" style={{ flexShrink: 1, color: p.band.onBand }}>{link.label}</ThemedText>
+      <Icon name="arrow-up-right" size={15} color={p.band.onBandSecondary} />
+    </Pressable>)}
+  </View>;
+}
+
+export function ReferenceHomeSummary(p: Props & { linksOnly?: boolean }) {
+  if (p.linksOnly && p.band) return <OverviewLinks {...p} band={p.band} />;
   return p.onBand && p.band ? <MonthLine {...p} band={p.band} /> : <SummaryCard {...p} />;
 }
 
 /** The full card, where the person placed the overview on the sheet. Account balances belong in Accounts. */
 function SummaryCard(p: Props) {
+  const { say } = useMoneyFormat();
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
   const { width } = useWindowDimensions();
   const stackMetrics = p.largeText || width - 40 - (p.figureInset ?? 0) < 256;
@@ -519,12 +604,12 @@ function SummaryCard(p: Props) {
           hold={p.motionHold} style={styles.flowCoinsLine} /> : null}
         <Pressable accessibilityRole="button" accessibilityLabel={p.periodLabel} onPress={p.onPeriod}
           style={[styles.period, { backgroundColor: p.onBand && p.band ? p.band.tile : p.band?.card ?? p.theme.backgroundSelected }]}>
-          <ThemedText type="meta" style={{ color: fg }}>{p.periodLabel}</ThemedText>
+          <ThemedText type="meta" style={{ color: fg, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
           <Icon name="chevron-down" size={14} color={secondary} />
         </Pressable>
       </View>
       <Pressable accessibilityRole="button" onPress={p.onSpending} testID="home-spending-total"
-        accessibilityLabel={`${w.moneyOut}, ${currency} ${formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}`}
+        accessibilityLabel={`${w.moneyOut}, ${currency} ${say.formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}`}
         style={styles.spending}>
         {p.band ? <BandFigure fils={p.expenseFils} moneySpec={p.moneySpec} palette={p.band} size="large" color={fg} secondaryColor={secondary} fitInset={p.figureInset ?? 0} /> : <Money fils={p.expenseFils} moneySpec={p.moneySpec} type="title" color={fg} />}
         <View style={styles.link}><ThemedText type="meta" style={{ color: positive }}>{w.viewSpending}</ThemedText>
@@ -532,14 +617,14 @@ function SummaryCard(p: Props) {
       </Pressable>
       <View style={[styles.metrics, { borderColor: rule }, stackMetrics && styles.stack]}>
       <Pressable accessibilityRole="button" onPress={p.onIncome} testID="home-income-summary"
-        accessibilityLabel={`${w.moneyIn}, ${currency} ${formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}`}
+        accessibilityLabel={`${w.moneyIn}, ${currency} ${say.formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}`}
         style={[styles.metric, stackMetrics && styles.metricStacked]}>
         <View style={styles.link}><Icon name="arrow-down-right" size={16} color={positive} />
           <ThemedText type="meta" style={{ color: secondary }}>{w.moneyIn}</ThemedText></View>
         {p.band ? <BandFigure fils={p.incomeFils} moneySpec={p.moneySpec} palette={p.band} size="medium" color={positive} secondaryColor={secondary} fitInset={(stackMetrics ? 0 : 180) + (p.figureInset ?? 0)} /> : <Money fils={p.incomeFils} moneySpec={p.moneySpec} type="smallBold" color={positive} />}
       </Pressable>
       <View testID="home-net-summary" accessible accessibilityRole="text"
-        accessibilityLabel={`${w.netLabel}, ${currency} ${netSign}${formatMinorUnits(Math.round(Math.abs(p.netFils)), p.moneySpec)}`}
+        accessibilityLabel={`${w.netLabel}, ${currency} ${netSign}${say.formatMinorUnits(Math.round(Math.abs(p.netFils)), p.moneySpec)}`}
         style={[styles.metric, stackMetrics && styles.metricStacked]}>
         <ThemedText type="meta" style={{ color: secondary }}>{w.netLabel}</ThemedText>
         {p.band ? <BandFigure fils={p.netFils} moneySpec={p.moneySpec} palette={p.band} size="medium" sign={p.netFils === 0 ? 'none' : 'auto'} color={netColor} secondaryColor={secondary} fitInset={(stackMetrics ? 0 : 180) + (p.figureInset ?? 0)} /> : <Money fils={p.netFils} moneySpec={p.moneySpec} type="smallBold" sign={p.netFils === 0 ? 'none' : 'auto'} color={netColor} />}
@@ -553,7 +638,7 @@ function SummaryCard(p: Props) {
 }
 const styles = StyleSheet.create({
   root: { gap: 8 },
-  band: { gap: 18 },
+  band: { gap: 8 },
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   patternSlot: { flexShrink: 1, minWidth: 0, paddingTop: 4 },
   headerPatternSlot: { alignSelf: 'center', paddingTop: 0 },
@@ -561,7 +646,11 @@ const styles = StyleSheet.create({
   askChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   greeting: { gap: 2 },
-  greetingText: { fontFamily: Fonts.sansSemi, fontSize: 32, lineHeight: 36, letterSpacing: -1.1 },
+  greetingLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8 },
+  greetingText: { fontFamily: Fonts.sansSemi, fontSize: 22, lineHeight: 28, letterSpacing: -0.5, maxWidth: '100%' },
+  budget: { borderRadius: 20, paddingHorizontal: BUDGET_PADDING, paddingVertical: 9, gap: 3 },
+  budgetHead: { flexDirection: 'row', alignItems: 'center', gap: LEFT_COIN_GAP },
+  budgetFigure: { flex: 1, minWidth: 0, gap: 2 },
   todayBlock: { gap: 14 },
   tiles: { flexDirection: 'row', gap: 10 },
   tileStacked: { flexBasis: 'auto', flexGrow: 0, alignSelf: 'stretch' },
@@ -587,7 +676,7 @@ const styles = StyleSheet.create({
   summary: { gap: 6 },
   summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   sectionTitle: { fontSize: 17, lineHeight: 24 },
-  period: { minHeight: 44, paddingHorizontal: 12, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  period: { flexShrink: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6 },
   spending: { minHeight: 76, justifyContent: 'center', alignItems: 'flex-start', gap: 6, paddingBottom: 8 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth, gap: 16, paddingVertical: 8 },
@@ -597,7 +686,9 @@ const styles = StyleSheet.create({
   line: { borderRadius: 18, paddingTop: 2, paddingBottom: 10, paddingHorizontal: 12, gap: 2 },
   lineStacked: { gap: 6 },
   lineHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  linePeriod: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  overviewLinks: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 },
+  linePeriod: { flexShrink: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  filter: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 12, gap: 8, borderRadius: 16 },
   lineCells: { flexDirection: 'row', gap: 10 },
   lineCell: { flex: 1, flexBasis: 0, minWidth: 0, minHeight: 48, justifyContent: 'center' },
   lineCellStacked: { flexBasis: 'auto', alignItems: 'flex-start' },

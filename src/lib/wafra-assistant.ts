@@ -1,12 +1,13 @@
 import { billsForMonth } from '@/lib/bills';
 import { categoryLabel, getCategory, isCustomCategoryId, isRegisteredCategory } from '@/lib/categories';
-import { cardPaymentRows, duePayments, dueWithStatus } from '@/lib/cards';
+import { duePayments, dueWithStatus } from '@/lib/cards';
 import { summarizeCashOutflow } from '@/lib/cash-flow';
-import { formatAED as formatLedgerMoney, getMonthStartDay, monthEndISO, toISODate } from '@/lib/format';
+import { formatAED, getMonthStartDay, monthEndISO, toISODate } from '@/lib/format';
 import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { leavingSoon, outgoingTotalFils } from '@/lib/leaving-soon';
 import { bankBrandForName } from '@/lib/markets';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
 import {
   measureRuntimeOperation,
   measureRuntimeOperationAsync,
@@ -26,6 +27,7 @@ import {
   type Period,
 } from '@/lib/period';
 import { spendingChangeDrivers, type SpendingChangeDriver } from '@/lib/assistant-spending-analysis';
+import { monthEndForecast } from '@/lib/spending-outlook';
 import { findRecurringChanges, findUnusualCharges, findPossibleDuplicates, patternAnalysisCoverage, type AssistantPattern } from '@/lib/assistant-patterns';
 import { allocationsOf, amountInCategory } from '@/lib/splits';
 import {
@@ -37,7 +39,11 @@ import {
   type Subscription,
 } from '@/lib/subscriptions';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
+import { duplicateTransactionIds } from '@/lib/transfer-activity';
 import type { Account, AppState, Bill, CategoryId, CustomCategory, Transaction } from '@/lib/types';
+
+/** Amounts in an answer keep the currency's decimals, like every other amount on screen. */
+const formatLedgerMoney = (fils: number): string => formatAED(fils, { decimals: true });
 
 export type AssistantTool =
   | 'help'
@@ -74,7 +80,7 @@ export type AssistantTool =
  * but it never receives authority to calculate a financial figure itself.
  * Every amount still comes from Wafra's local ledger through this executor.
  */
-export interface AssistantFilters {
+interface AssistantFilters {
   accountIds?: string[];
   merchant?: string;
   category?: CategoryId;
@@ -194,6 +200,8 @@ export interface AssistantPaymentRow {
   dateISO: string;
   daysLeft: number;
   amountFils: number;
+  /** From the payment's billLogoScope or subscriptionLogoScope; absent means the on-device catalogue only. */
+  logoScope?: MerchantLogoLookup;
 }
 
 export interface AssistantMonthTotal {
@@ -1305,6 +1313,13 @@ function hasContentFilter(filters: AssistantFilters): boolean {
   return hasCategoryFilter(filters) || !!(includedMerchants(filters).length || filters.excludedMerchants?.length);
 }
 
+// Use the same cut-off for the forecast, its coverage and its supporting rows.
+function observedSpending(rows: Transaction[], tool: AssistantTool, now: Date) {
+  if (tool !== 'month-forecast') return rows;
+  const today = toISODate(now);
+  return rows.filter(row => row.date <= today);
+}
+
 function filterRows(rows: Transaction[], filters: AssistantFilters): Transaction[] {
   const merchants = includedMerchants(filters).map(normalize);
   const excludedMerchants = (filters.excludedMerchants ?? []).map(normalize);
@@ -1383,7 +1398,7 @@ function selectedAccountIds(state: AppState, filters: AssistantFilters): Set<str
 }
 
 function evidenceFor(state: AppState, now: Date, label: string, rows: Transaction[], period?: Period): AssistantEvidence {
-  const dates = rows.map((row) => row.date).sort();
+  const dates = period ? [] : rows.map((row) => row.date).sort();
   return {
     label,
     ...(period ? scopeDates(period, state, now) : dates.length ? { from: dates[0], to: dates[dates.length - 1] } : {}),
@@ -1396,8 +1411,13 @@ function evidenceFor(state: AppState, now: Date, label: string, rows: Transactio
 
 function observedCoverage(state: AppState, rows: Transaction[], filters: AssistantFilters, extraNotes: string[] = []): AssistantCoverage {
   const unique = [...new Map(rows.map((row) => [row.id, row])).values()];
+  return coverageForDistinctRows(state, unique, filters, extraNotes);
+}
+
+function coverageForDistinctRows(state: AppState, unique: Transaction[], filters: AssistantFilters, extraNotes: string[] = []): AssistantCoverage {
   const dates = unique.map((row) => row.date).filter(validISODate).sort();
-  const selectedAccounts = new Set(state.accounts.filter((account) => selectedAccountIds(state, filters).has(account.id)).map((account) => account.id));
+  const selected = selectedAccountIds(state, filters);
+  const selectedAccounts = new Set(state.accounts.filter((account) => selected.has(account.id)).map((account) => account.id));
   const unassignedCount = unique.filter((row) => !selectedAccounts.has(row.accountId)).length;
   const status = state.historyImport?.status;
   const importNote = status === 'complete'
@@ -1604,15 +1624,17 @@ function executeAssistantToolResult(
   request: AssistantToolRequest,
   now = new Date(),
   derived?: { detectedSubscriptions?: readonly Subscription[] },
+  cashRows?: Transaction[],
 ): AssistantAnswer {
   const period = 'period' in request ? comparisonPrimaryPeriod(request, now, state) : currentMonthPeriod(now);
   const scope = answerScope(period, now);
-  const filters = 'period' in request ? request : {};
+  const filters: AssistantFilters = 'period' in request ? request : {};
   const noSpending = new Set<AssistantTool>([
     'help', 'account-inventory', 'credit-card-settlement-summary', 'obligation-status',
     'data-coverage', 'subscriptions', 'upcoming-payments', 'income-total', 'cash-outflow',
   ]);
-  const spending = noSpending.has(request.tool) ? [] : filterRows(spendingRows(state, period), filters);
+  const spending = noSpending.has(request.tool) ? []
+    : observedSpending(filterRows(spendingRows(state, period), filters), request.tool, now);
   const income = request.tool === 'income-total' || request.tool === 'net-income-spending'
     ? filterRows(incomeRows(state, period), filters)
     : [];
@@ -2294,6 +2316,7 @@ function executeAssistantToolResult(
           dateISO: item.dateISO,
           daysLeft: item.daysLeft,
           amountFils: item.amountFils,
+          ...(item.logoScope ? { logoScope: item.logoScope } : {}),
         })),
         data: { withinDays, paymentCount: items.length, totalFils: amount },
       };
@@ -2301,7 +2324,9 @@ function executeAssistantToolResult(
 
     case 'cash-outflow': {
       const { internal } = ledgerScope(state);
-      const summary = summarizeCashOutflow(state, period, { live: selectedAccountIds(state, request), internal });
+      const summary = summarizeCashOutflow(state, period, {
+        live: selectedAccountIds(state, request), internal, contributions: cashRows,
+      });
       return {
         tool: request.tool,
         title: 'Cash out',
@@ -2319,24 +2344,23 @@ function executeAssistantToolResult(
     }
 
     case 'month-forecast': {
+      const today = toISODate(now);
       const spent = total(spending);
       const elapsed = elapsedDays(period, now, state.transactions);
       const days = daysInPeriod(period, now, state.transactions);
-      const dates = spending.map((row) => row.date).sort();
-      const start = periodStartISO(period, state.transactions);
-      const oldestRecorded = state.transactions.map((row) => row.date).sort()[0];
-      const hasObservedSpan = new Set(dates).size >= 3 && oldestRecorded <= start && dates[dates.length - 1] >= toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3, 12));
-      const enoughData = isCurrentMonth(period, now) && elapsed >= 7 && elapsed * 2 >= days && hasObservedSpan;
-      const projectedCandidate = enoughData && elapsed > 0 ? Math.round((spent / elapsed) * days) : null;
-      const projected = projectedCandidate !== null && Number.isSafeInteger(projectedCandidate)
-        ? projectedCandidate
-        : null;
+      // Use Spending's pace and fixed costs. Narrowed questions must keep
+      // the requested accounts and only the selected parts of split purchases.
+      const rows = hasContentFilter(filters) ? filterRows(allSpendingRows(state), filters)
+        : filters.accountIds || filters.excludedAccountIds ? filterRows(state.transactions, filters)
+          : state.transactions;
+      const projected = monthEndForecast(rows, period, today, selectedAccountIds(state, filters),
+        ledgerScope(state).internal)?.projected ?? null;
       return {
         tool: request.tool,
         title: 'Month forecast',
         body: projected === null
           ? `Recorded spending in ${scope} is ${formatLedgerMoney(spent)}. ${isCurrentMonth(period, now) ? "The recorded dates do not provide enough recent coverage for a useful pace estimate." : "A pace estimate is available only for the current reporting month."}`
-          : `If the recorded pace continues, estimated spending for ${scope} is about ${formatLedgerMoney(projected)}. Missing transactions or one-off purchases can change this estimate.`,
+          : `If the everyday spending pace continues, estimated spending for ${scope} is about ${formatLedgerMoney(projected)}. This counts paid fixed costs once. Missing transactions or one-off purchases can change this estimate.`,
         facts: [
           { label: 'Spent so far', value: formatLedgerMoney(spent) },
           ...(projected === null ? [] : [{ label: 'Projected total', value: formatLedgerMoney(projected) }]),
@@ -2405,8 +2429,9 @@ export function executeAssistantTool(
       return executeAssistantToolResult(state, clarification('Charge patterns need whole purchases. Ask by merchant or account without category filters.'), now, derived);
     }
   }
+  const cashRows: Transaction[] | undefined = request.tool === 'cash-outflow' ? [] : undefined;
   const answer = measureRuntimeOperation('ask-execute', () =>
-    executeAssistantToolResult(state, request, now, derived));
+    executeAssistantToolResult(state, request, now, derived, cashRows));
   if (request.tool === 'help' || request.tool === 'data-coverage' || request.tool === 'obligation-status' ||
       request.tool === 'credit-card-settlement-summary' || request.tool === 'account-inventory') return answer;
   if (request.tool === 'subscriptions' || request.tool === 'upcoming-payments') return {
@@ -2417,23 +2442,26 @@ export function executeAssistantTool(
   const evidenceStartedAt = Date.now();
   const period = comparisonPrimaryPeriod(request, now, state);
   const evidence = (label: string, rows: Transaction[], value = period) => evidenceFor(state, now, label, rows, value);
-  const spending = filterRows(spendingRows(state, period), request);
+  if (cashRows) {
+    // Cash has already been settled and scoped. Neither the spending ledger
+    // nor another id-based join can reconstruct these funding dates reliably.
+    const coverage = coverageForDistinctRows(state, cashRows, request);
+    const duplicates = cashRows.length ? duplicateTransactionIds(state.transactions) : null;
+    // Detail sheets open by id. A single ambiguous id makes a complete proof
+    // unsafe, even if the other row was outside the selected period.
+    const proof = duplicates && !cashRows.some(row => duplicates.has(row.id)) ? {
+      ...evidenceFor(state, now, 'Cash out', cashRows, period.mode === 'all' ? undefined : period),
+      effectiveDates: Object.fromEntries(cashRows.map(row => [row.id, row.date])),
+      effectiveAccountNames: Object.fromEntries(cashRows.map(row =>
+        [row.id, state.accounts.find(account => account.id === row.accountId)?.name ?? 'Unassigned'])),
+    } : null;
+    recordRuntimeOperation('ask-evidence', Date.now() - evidenceStartedAt);
+    return { ...answer, coverage, ...(proof ? { evidence: [proof] } : {}) };
+  }
+  const spending = observedSpending(filterRows(spendingRows(state, period), request), request.tool, now);
   const income = filterRows(incomeRows(state, period), request);
   let groups: AssistantEvidence[];
-  if (request.tool === 'cash-outflow') {
-    const { internal } = ledgerScope(state);
-    const summary = summarizeCashOutflow(state, request.period, { live: selectedAccountIds(state, request), internal });
-    const canonical = new Map(cardPaymentRows(state).map((row) => [row.id, row]));
-    const rows = state.transactions.filter((row) => summary.transactionIds.has(row.id)).map((row) => {
-      const settlement = canonical.get(row.id);
-      return settlement ? { ...settlement, accountId: settlement.cashOutAccountId ?? settlement.accountId } : row;
-    });
-    groups = [{
-      ...evidence('Cash out', rows),
-      effectiveDates: Object.fromEntries(rows.map((row) => [row.id, row.cashOutDate ?? row.date])),
-      effectiveAccountNames: Object.fromEntries(rows.map((row) => [row.id, state.accounts.find((account) => account.id === row.accountId)?.name ?? 'Unassigned'])),
-    }];
-  } else if (request.tool === 'income-total') groups = [evidence('Income', income)];
+  if (request.tool === 'income-total') groups = [evidence('Income', income)];
   else if (request.tool === 'net-income-spending') groups = [evidence('Income', income), evidence('Spending', spending)];
   else if (request.tool === 'compare-periods') {
     const previous = effectiveComparisonPeriod(request, now, state);
@@ -2488,7 +2516,7 @@ export function executeAssistantTool(
  * Execute recurrence-backed chat tools without monopolising a foreground turn.
  * All other deterministic tools retain the normal synchronous path.
  */
-export async function executeAssistantToolCooperatively(
+async function executeAssistantToolCooperatively(
   state: AppState,
   request: AssistantToolRequest,
   now = new Date(),

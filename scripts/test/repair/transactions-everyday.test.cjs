@@ -120,7 +120,7 @@ test('rows read "time · source" beside the logo tile and put the category under
   const merchant = byId(rendered, 'transaction-merchant-link');
   assert.match(text(merchant), /app alert/);
   const rowSource = require('node:fs').readFileSync(path.join(root, 'src/components/transaction-row.tsx'), 'utf8');
-  assert.equal((rowSource.match(/<MerchantAvatar title=\{transaction\.title\} category=\{transaction\.category\} size=\{36\} \/>/g) || []).length, 2,
+  assert.equal((rowSource.match(/<MerchantAvatar title=\{transaction\.title\} category=\{transaction\.category\} lookup=\{logoLookup\} size=\{36\} \/>/g) || []).length, 2,
     'both row shapes keep the merchant logo tile');
   const details = byId(rendered, 'transaction-details-link');
   assert.match(text(details), /Dining/);
@@ -234,6 +234,7 @@ test('entry detail: FX line labelled by its rate source, and a one-tap own-accou
   const tree = h.renderDetail(fx);
   const line = byId(tree, 'entry-fx-line');
   assert.match(text(line), /EUR/);
+  assert.match(text(line), /42\.00/);
   assert.match(text(line), /1\.0862/);
   assert.match(text(line), /Dated reference rate/);
   const bank = text(byId(h.renderDetail({ ...fx, fxSource: 'bank' }), 'entry-fx-line'));

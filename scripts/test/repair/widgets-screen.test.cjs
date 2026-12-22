@@ -79,11 +79,14 @@ test('no snapshot is previewed when the app writes none (private mode, not onboa
   }
 });
 
-test('Home delegates widgets to the cooperative full-ledger producer, independent of its short payment list', () => {
+test('widgets come from the cooperative full-ledger producer, owned by the tab shell, not Home\'s short payment list', () => {
+  // The sync moved from Home to CaptureOwner's hook so a paused Home cannot leave widgets stale.
+  const owner = read('src/hooks/use-widget-snapshot-sync.ts');
+  assert.match(owner, /requestWidgetSnapshotSync\(/);
+  assert.match(owner, /invalidateWidgetSnapshotSync\(/);
   const home = read('src/screens/journal-home-screen.tsx');
-  assert.match(home, /requestWidgetSnapshotSync\(/);
-  assert.match(home, /invalidateWidgetSnapshotSync\(/);
   assert.doesNotMatch(home, /upcoming: widgetUpcomingInput\(payments\)/);
+  assert.doesNotMatch(home, /requestWidgetSnapshotSync\(/);
 });
 
 // ── Pure preview rules mirror the native widgets ───────────────────────────
@@ -158,7 +161,7 @@ const walk = (node) => !node || typeof node !== 'object' ? [] : Array.isArray(no
 const strings = (node) => !node ? [] : typeof node === 'string' ? [node] : typeof node !== 'object' ? []
   : Array.isArray(node) ? node.flatMap(strings) : strings(node.props?.children);
 
-async function screen({ platform = 'ios', pinnable = false, pinResult = true, language = 'en', state = ledgerState(), realLedger = false, scheme = 'light', snapshotOverride, syncPromise } = {}) {
+async function screen({ platform = 'ios', pinnable = false, pinResult = true, language = 'en', state = ledgerState(), realLedger = false, scheme = 'light', snapshotOverride, syncPromise, amountsHidden = false } = {}) {
   const slots = [], effects = [], events = [];
   let cursor = 0;
   const slot = (create) => slots[cursor++] ?? (slots[cursor - 1] = create());
@@ -195,6 +198,9 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
     '@/hooks/use-band': { useBand: (id) => theme.BandPalettes[scheme][id], useBandScheme: () => scheme },
     '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-today': { useResumeClock: () => NOW },
+    '@/lib/i18n': { getLanguage: () => language },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference: () => amountsHidden, amountsHidden: () => amountsHidden },
+    '@/lib/widget-snapshot': real('@/lib/widget-snapshot'),
     '@/lib/format': real('@/lib/format'),
     '@/constants/theme': theme,
     '@/lib/ledger-money': { ledgerMoneySpec: (currency) => ({ currency, exponent: 2 }) },
@@ -222,6 +228,23 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
   return { events, snapshots, flush, find, tree: () => tree, text: (node = tree) => strings(node).join(' '),
     buttons: () => walk(tree).filter((node) => node.type === 'Button') };
 }
+
+test('the eye masks the in-app widget previews and history without changing the phone widget', async () => {
+  const s = await screen({ realLedger: true, amountsHidden: true });
+  const original = s.snapshots.at(-1);
+  assert.equal(original.hidden, false);
+  assert.equal(original.todayMinor, 24435);
+  const history = walk(s.tree()).find(node => node.type === 'WidgetHistory').props.snapshot;
+  assert.equal(history.hidden, true);
+  assert.equal(history.todayMinor, null);
+  assert.ok(history.last7Minor.every(value => value === null));
+  assert.ok(history.bills.every(bill => bill.amountMinor === null));
+  for (const id of ['today', 'upcoming', 'spending']) {
+    const widget = s.find('widgets-preview-' + id);
+    assert.ok(widget);
+    assert.doesNotMatch(s.text(widget), /244\.35|AED\s*\d/);
+  }
+});
 
 test('previews draw the snapshot’s own figures in the widgets’ bands', async () => {
   const s = await screen({ realLedger: true });
@@ -418,7 +441,7 @@ test('the Widgets route exists and both entry points reach it', () => {
   assert.ok(fs.existsSync(path.join(root, 'src/app/widgets.tsx')));
   assert.match(read('src/app/widgets.tsx'), /export default function WidgetsScreen/);
   const settings = read('src/app/settings.tsx');
-  assert.match(settings, /Platform\.OS !== 'web' && linkRow\(\s*widgetWords\.settingsTitle,[\s\S]{0,160}router\.push\('\/widgets'\),\s*\{ icon: 'home', testID: 'settings-widgets' \}/);
+  assert.match(settings, /Platform\.OS !== 'web' && linkRow\(\s*widgetWords\.settingsTitle,[\s\S]{0,160}router\.push\('\/widgets'\),\s*\{ icon: 'home', testID: 'settings-widgets', last: true \}/);
   // In the personalisation group, beside Customize Home.
   const preferences = settings.slice(settings.indexOf("t('settingsPreferencesHeader')"), settings.indexOf('settings-region'));
   assert.ok(preferences.includes('widgetWords.settingsTitle'));
@@ -464,14 +487,14 @@ test('the small Today widget labels its seven bars with the exact complete seven
   // The bars are never alone: the labelled exact total sits right under them.
   assert.match(source, /words\.widgetLast7Total[\s\S]{0,400}<WeekBars snapshot=\{snapshot\}[\s\S]{0,400}\{weekShown\}/);
   assert.deepEqual(preview.widgetWeekShares(snapshot).map((v) => Math.round(v * 7)), [1, 2, 3, 4, 5, 6, 7]);
-  assert.match(source, /Image source=\{row\.logo\.source\}/);
+  assert.doesNotMatch(source, /expo-image|merchantLogoFor/);
 });
 
 
 test('subscription preview logos match native allowlisted snapshot identities with old-snapshot fallback', async () => {
   const bill = { title: 'Netflix', amountMinor: 3900, estimated: true, dueISO: '2026-09-27' };
   const withLogo = await screen({ snapshotOverride: { bills: [{ ...bill, logoId: 'netflix' }] } });
-  assert.equal(walk(withLogo.find('widgets-preview-upcoming')).filter(n => n.type === 'Image').length, 1);
+  assert.equal(walk(withLogo.find('widgets-preview-upcoming')).filter(n => n.type === 'Image').length, 0);
   for (const logoId of [undefined, 'unknown', '../netflix']) {
     const withoutLogo = await screen({ snapshotOverride: { bills: [{ ...bill, logoId }] } });
     assert.equal(walk(withoutLogo.find('widgets-preview-upcoming')).filter(n => n.type === 'Image').length, 0);

@@ -11,7 +11,7 @@
  * Plans come from the real billing layer (Superwall via useWafraBilling):
  * the storefront's own price strings, the same purchase call, legal-link and
  * outcome handling as the Pro screen. A plan the store did not return is
- * shown as unavailable, never at a guessed price. "Start the free N days"
+ * shown as unavailable, never at a guessed price. The free option
  * is always there and never needs the store.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,21 +24,24 @@ import { PATTERN_MOSAIC_TOP } from '@/components/onboarding/e-pattern';
 import { useWafraBilling, type ProPlanOffer, type ProPurchaseOutcome } from '@/components/superwall-billing-context';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
+import { Icon } from '@/components/ui/icon';
 import { CoinToken } from '@/components/ui/coins/coin-token';
 import { COIN_MOVE, COIN_RISE, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { PatternMosaic } from '@/components/ui/pattern-mosaic';
-import type { BandPalette } from '@/constants/theme';
+import { BandLayout, PatternPalette, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { t, tf } from '@/lib/i18n';
 import { trialTimeline } from '@/lib/onboarding-e';
+import { freeCaptureCopy } from '@/lib/free-capture-copy';
 import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { compactPattern, patternSize, type PatternTile } from '@/lib/pattern';
 import { configuredPublicUrl } from '@/lib/public-links';
 import { PLAN_ORDER, planChargeTimingKey, planPeriod } from '@/lib/pro-plans';
-import { billingStore, type ProPlan } from '@/lib/purchases';
+import { useCheckoutUsage, usePlayPriceRefresh } from '@/hooks/use-checkout-usage';
+import { billingStore, proUsableOnThisDevice, type ProPlan } from '@/lib/purchases';
 
 /** How strongly the pattern shows behind the paywall's words, per scheme. */
 const BACKDROP_LIGHT = 0.42;
@@ -49,7 +52,7 @@ export function paywallBackdropOpacity(scheme: 'light' | 'dark'): number {
 /** The backdrop's top, under the safe area: just below the header's 52pt row. */
 export const PAYWALL_BACKDROP_TOP = 56;
 
-type Notice = { title: string; body: string } | null;
+type Notice = { title: string; body: string; tone?: 'neutral' } | null;
 
 /**
  * The Pro screen's purchase rules, for onboarding: refuse before the store is
@@ -58,10 +61,13 @@ type Notice = { title: string; body: string } | null;
  * approval is not a purchase.
  */
 function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
-  const billing = useWafraBilling();
+  const { billing, prices } = useCheckoutUsage(useWafraBilling(), 'paywall_onboarding', enabled && proUsableOnThisDevice());
+  const store = billingStore();
   const billingRef = useRef(billing);
   billingRef.current = billing;
-  const checkoutReady = billing.available && billing.configured;
+  // Onboarding skips this step on an iPhone that cannot run automatic capture
+  // (onboarding-gate); if it is ever drawn there, it still offers nothing.
+  const checkoutReady = proUsableOnThisDevice() && billing.available && billing.configured;
   const [offers, setOffers] = useState<ProPlanOffer[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [plan, setPlan] = useState<ProPlan>('yearly');
@@ -78,16 +84,18 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     setOffers([]);
     const loaded = await billingRef.current.fetchProOffers().catch(() => [] as ProPlanOffer[]);
     if (id !== request.current) return;
+    prices(loaded);
     setOffers(loaded);
     setState(loaded.length > 0 ? 'ready' : 'unavailable');
     setPlan((current) => loaded.some((offer) => offer.plan === current) ? current
       : PLAN_ORDER.find((candidate) => loaded.some((offer) => offer.plan === candidate)) ?? current);
-  }, [checkoutReady, enabled]);
+  }, [checkoutReady, enabled, prices]);
 
   useEffect(() => {
     void load();
     return () => { request.current += 1; };
   }, [load]);
+  usePlayPriceRefresh(enabled && checkoutReady && !busy && state === 'unavailable', load);
 
   const selected = state === 'ready' ? offers.find((offer) => offer.plan === plan) ?? null : null;
 
@@ -96,7 +104,7 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     setNotice(null);
     if (!legalReady) { setNotice({ title: t('purchaseUnavailable'), body: t('purchaseLegalMissingBody') }); return; }
     if (!checkoutReady) {
-      setNotice({ title: t('purchaseUnavailable'), body: billing.configurationError ? t('purchaseFailedBody') : t('playOnlyBody') });
+      setNotice({ title: t('purchaseUnavailable'), body: billing.configurationError ? t('purchaseFailedBody') : t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody') });
       return;
     }
     if (!selected) { setNotice({ title: t('priceUnavailable'), body: t('priceUnavailableBody') }); return; }
@@ -104,17 +112,24 @@ function useOnboardingCheckout(enabled: boolean, onPurchased: () => void) {
     setBusy('purchase');
     let outcome: ProPurchaseOutcome;
     try {
-      outcome = await billing.purchasePro(selected.productId);
+      outcome = await billing.purchasePro(selected.productId, selected);
     } catch {
       outcome = 'failed';
     } finally {
       latch.current = false;
       setBusy(null);
     }
-    if (outcome === 'cancelled') return;
+    if (outcome === 'cancelled') { setNotice({ title: '', body: t('purchaseNotCompleted'), tone: 'neutral' }); return; }
     if (outcome === 'purchased') { onPurchased(); return; }
     if (outcome === 'pending') { setNotice({ title: t('purchasePendingTitle'), body: t('purchasePendingBody') }); return; }
-    if (outcome === 'unavailable') { setNotice({ title: t('purchaseUnavailable'), body: t('playOnlyBody') }); return; }
+    if (outcome === 'unavailable') {
+      if (store === 'play') {
+        setOffers([]);
+        setState('unavailable');
+      }
+      setNotice({ title: t('purchaseUnavailable'), body: t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody') });
+      return;
+    }
     setNotice({ title: t('purchaseFailed'), body: t('purchaseFailedBody') });
   };
 
@@ -151,28 +166,32 @@ function PlanCard({ offer, plan, selected, onPress, palette }: {
   const words = onboardingECopy(useLanguage());
   const label = plan === 'yearly' ? words.planYearly : words.planWeekly;
   const period = planPeriod(plan);
+  const largeText = useLargeTextLayout();
   if (!offer) {
     return <View accessible accessibilityLabel={`${label}. ${t('priceUnavailable')}`}
-      style={[styles.plan, { borderColor: palette.bandRule }]} testID={`onboarding-plan-${plan}-unavailable`}>
-      <ThemedText type="smallBold" style={{ color: palette.onBand }}>{label}</ThemedText>
-      <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{t('priceUnavailable')}</ThemedText>
+      style={[styles.plan, styles.planWrap, { borderColor: palette.rule }]} testID={`onboarding-plan-${plan}-unavailable`}>
+      <ThemedText type="smallBold" style={{ color: palette.text }}>{label}</ThemedText>
+      <ThemedText type="meta" style={{ color: palette.textSecondary }}>{t('priceUnavailable')}</ThemedText>
     </View>;
   }
   return <Pressable accessibilityRole="radio" accessibilityState={{ selected, checked: selected }}
     accessibilityLabel={`${label} · ${offer.priceString} ${period}`} testID={`onboarding-plan-${plan}`}
     onPress={onPress}
-    style={({ pressed }) => [styles.plan, {
-      borderColor: selected ? palette.accent : palette.bandRule,
+    style={({ pressed }) => [styles.plan, largeText && styles.planStack, {
+      borderColor: selected ? palette.statusOk : palette.rule,
       borderWidth: selected ? 2 : 1.5,
-      backgroundColor: selected ? palette.tile : 'transparent',
+      backgroundColor: selected ? palette.statusOkSoft : palette.card,
       opacity: pressed ? 0.85 : 1,
     }]}>
-    <View style={[styles.radio, { borderColor: selected ? palette.accent : palette.onBandSecondary }]}>
-      {selected ? <View style={[styles.radioDot, { backgroundColor: palette.accent }]} /> : null}
+    <View style={[styles.radio, { borderColor: selected ? palette.accent : palette.textSecondary,
+      backgroundColor: selected ? palette.accent : 'transparent' }]}>
+      {selected ? <Icon name="check" size={15} color={palette.onAccent} strokeWidth={2.6} /> : null}
     </View>
-    <ThemedText type="smallBold" style={{ color: palette.onBand }}>{label}</ThemedText>
-    <ThemedText type="smallBold" tabular style={{ color: palette.onBand }}>{offer.priceString}</ThemedText>
-    <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{period}</ThemedText>
+    <ThemedText type="smallBold" style={[styles.planName, { color: palette.text }]}>{label}</ThemedText>
+    <View style={[styles.price, largeText && styles.priceStack]}>
+      <ThemedText type="smallBold" tabular style={[styles.priceAmount, { color: palette.text }]}>{offer.priceString}</ThemedText>
+      <ThemedText type="meta" style={{ color: palette.textSecondary }}>{period}</ThemedText>
+    </View>
   </Pressable>;
 }
 
@@ -316,7 +335,7 @@ function useBackdropSettle(fromPattern: boolean, dim: number) {
   }), [dim, settle, settling]);
 }
 
-export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, captureOn, onFinish, onBack, onClose, preview, finishing,
+export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, trialStartTs = 0, captureOn, onFinish, onBack, onClose, preview, finishing,
   arrivedFrom = null }: {
   tiles: readonly PatternTile[];
   /** The first watched category's name, if they set a limit. */
@@ -325,6 +344,7 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, ca
   remindersOn: boolean;
   /** Whole free days left (trialDaysLeft), 0 when the trial is over. */
   trialDays: number;
+  trialStartTs?: number;
   /** Whether automatic capture is actually on for this person right now. */
   captureOn: boolean;
   /** Leave onboarding: after a purchase, a restore, or the free days. */
@@ -342,9 +362,9 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, ca
    */
   arrivedFrom?: string | null;
 }) {
-  const words = onboardingECopy(useLanguage());
+  const language = useLanguage();
+  const words = onboardingECopy(language);
   const band = useBand('home');
-  const largeText = useLargeTextLayout();
   const tile = fitPatternTile(useWindowDimensions().width, 52);
   // Packed as Home's header draws it, so the backdrop is the picture they will land on.
   const backdrop = compactPattern(tiles);
@@ -357,12 +377,19 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, ca
   // After the checkout's own state (its hooks keep their order).
   const dim = paywallBackdropOpacity(band.scheme);
   const backdrop_ = useBackdropSettle(arrivedFrom === 'pattern', dim);
-  const timeline = trialTimeline(trialDays);
+  const now = Date.now();
+  const freePeriod = freeCaptureCopy(trialStartTs, language, now);
+  const timeline = trialTimeline(freePeriod.endAtMs !== null && freePeriod.endAtMs <= now ? 0 : trialDays);
+  const freeStatus = freePeriod.endLabel ? words.freeUntil(freePeriod.endLabel) : freePeriod.status;
   const store = billingStore();
   const privacyUrl = configuredPublicUrl('privacyPolicyUrl');
   const termsUrl = configuredPublicUrl('termsOfUseUrl');
+  const colors = PatternPalette[band.scheme].fill;
+  const sheetActions = { ...band, onBand: band.text };
   const busy = checkout.busy !== null || finishing;
-  const freeLabel = trialDays > 0 ? words.startFree(trialDays) : words.continueFree;
+  // Free access runs from first launch. This button never starts a new three-day period.
+  const freeLabel = timeline.length > 0 ? words.keepFree : words.continueFree;
+  const captureStatus = captureOn ? words.trialTodayBody : words.trialTodayBodyOff;
   // Without a Pro button (the web, a store that is not there), the free way on
   // is the screen's one action, so it is drawn as one rather than as a link.
   const proShown = checkout.state !== 'unavailable';
@@ -387,71 +414,102 @@ export function PaywallStep({ tiles, watchedCategory, remindersOn, trialDays, ca
     <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
       style={[styles.behind, { top: insets.top + KEEPS_TOP }, phase.paint]} testID="onboarding-paywall-corner">
       <View style={[styles.keepsFrame, onClose ? styles.keepsBesideClose : null]}>
-        <KeepsGoing tile={watchTile} paused={busy} />
+        {/* A bank alert becomes a categorized entry. Decorative marks only,
+            never an amount or a bank identity. The coin uses the existing motion preferences. */}
+        <View style={styles.captureScene} testID="onboarding-capture-scene">
+          <View style={[styles.alertCard, { backgroundColor: band.tile, borderColor: band.bandRule }]}>
+            <View style={[styles.bankStamp, { backgroundColor: colors.ochre }]}>
+              <Icon name="bank" size={16} color={band.band} />
+            </View>
+            <View style={styles.alertLines}>
+              <View style={[styles.alertLine, { width: 26, backgroundColor: band.onBand }]} />
+              <View style={[styles.alertLine, { width: 17, backgroundColor: band.onBandSecondary }]} />
+            </View>
+          </View>
+          <View style={styles.route}>
+            {[0, 1, 2].map((n) => <View key={n} style={[styles.dot, { backgroundColor: band.bandMark }]} />)}
+            <Icon name="chevron-right" color={band.accentOnBand} size={15} strokeWidth={2.4} />
+          </View>
+          <KeepsGoing tile={watchTile} paused={busy} />
+        </View>
       </View>
     </Animated.View>
     <EStepFrame palette={band} step={null} onBack={onBack} onClose={onClose} backDisabled={busy} testID="onboarding-paywall"
-      contentStyle={{ paddingTop: backdropSize.height + 40 }} pinActions={false}
-      footer={<>
+      contentStyle={{ paddingTop: backdropSize.height + 18, gap: 10 }} pinActions={false}>
+      <EHeadline palette={band} size={34}>{words.paywallTitle}</EHeadline>
+      <EBody palette={band} style={styles.summary}>{words.paywallBody(watchedCategory, remindersOn)}</EBody>
+      {timeline.length > 0 ? <View style={[styles.timeline, { backgroundColor: band.tile }]} accessible
+        accessibilityLabel={`${words.trialTimelineLabel}. ${words.trialToday}: ${captureStatus} ${freeStatus} ${words.afterFree}`}
+        testID="onboarding-trial-timeline">
+        <ThemedText type="smallBold" style={{ color: band.accentOnBand }}>{freeStatus}</ThemedText>
+        <ThemedText type="meta" style={{ color: band.onBand }}>{`${captureStatus} ${words.afterFree}`}</ThemedText>
+      </View> : <ThemedText type="small" style={{ color: band.onBand }}>{`${freePeriod.status} ${freePeriod.after}`}</ThemedText>}
+      <View style={[styles.offer, { backgroundColor: band.sheet }]} testID="onboarding-offer">
+        <View style={styles.offerHeader}>
+          <ThemedText type="heading" accessibilityRole="header" style={[styles.offerName, { color: band.text }]}>
+            {t('wafraPro')}
+          </ThemedText>
+          <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.shapes}>
+            <View style={[styles.quarter, { backgroundColor: colors.ochre }]} />
+            <View style={[styles.circle, { backgroundColor: colors.clay }]} />
+            <View style={[styles.half, { backgroundColor: colors.green }]} />
+          </View>
+        </View>
+        {checkout.state === 'loading' ? <View style={styles.loading} testID="onboarding-plans-loading">
+          <ThemedText type="meta" accessibilityLiveRegion="polite" style={{ color: band.textSecondary }}>{t('priceLoading')}</ThemedText>
+        </View>
+          : checkout.state === 'ready' ? <>
+            <View style={styles.plans} accessibilityRole="radiogroup" testID="onboarding-plans">
+              {PLAN_ORDER.map((plan) => <PlanCard key={plan} plan={plan} palette={band}
+                offer={checkout.offers.find((offer) => offer.plan === plan) ?? null}
+                selected={checkout.plan === plan} onPress={() => checkout.setPlan(plan)} />)}
+            </View>
+            {checkout.selected ? <ThemedText type="meta" style={{ color: band.textSecondary }}>
+              {tf(planChargeTimingKey(checkout.plan), { price: checkout.selected.priceString })}
+              {' '}
+              {store === 'appStore' ? t('subscriptionRenewalTermsIos') : store === 'play' ? t('subscriptionRenewalTermsAndroid') : t('proStoreConfirmsPrice')}
+            </ThemedText> : null}
+          </> : <View testID="onboarding-plans-unavailable">
+            <ThemedText type="meta" style={{ color: band.textSecondary }}>
+              {checkout.checkoutReady ? t('priceUnavailableBody') : t(store === 'appStore' ? 'playOnlyBodyIos' : 'playOnlyBody')}
+            </ThemedText>
+          </View>}
+        {checkout.checkoutReady && checkout.state !== 'loading' && checkout.offers.length < PLAN_ORDER.length
+          ? <ETextAction palette={sheetActions} label={t('retryPrices')}
+            onPress={() => void checkout.load()} disabled={busy || preview} testID="onboarding-plans-retry" />
+          : null}
+        {checkout.notice && checkout.notice.tone !== 'neutral' ? <View accessibilityRole="alert" accessibilityLiveRegion="polite"
+          style={[styles.notice, { backgroundColor: band.card }]} testID="onboarding-paywall-notice">
+          <ThemedText type="smallBold" style={{ color: band.text }}>{checkout.notice.title}</ThemedText>
+          <ThemedText type="meta" style={{ color: band.textSecondary }}>{checkout.notice.body}</ThemedText>
+        </View> : null}
+        {privacyUrl || termsUrl ? <View style={styles.legal}>
+          {privacyUrl ? <Pressable accessibilityRole="link" accessibilityLabel={t('privacyPolicy')}
+            onPress={() => openLegal(privacyUrl)} style={styles.legalLink}>
+            <ThemedText type="meta" style={{ color: band.text }}>{t('privacyPolicy')}</ThemedText>
+          </Pressable> : null}
+          {termsUrl ? <Pressable accessibilityRole="link" accessibilityLabel={t('termsOfUse')}
+            onPress={() => openLegal(termsUrl)} style={styles.legalLink}>
+            <ThemedText type="meta" style={{ color: band.text }}>{t('termsOfUse')}</ThemedText>
+          </Pressable> : null}
+        </View> : null}
         {proShown ? <EButton palette={band}
           color={{ fill: band.accent, text: band.onAccent }}
-          label={checkout.busy === 'purchase' ? t('purchaseInProgress') : words.continuePro}
+          label={checkout.busy === 'purchase' ? t('purchaseInProgress') : checkout.selected
+            ? words.subscribe(checkout.selected.priceString, planPeriod(checkout.selected.plan)) : t('priceLoading')}
           onPress={() => void checkout.purchase()} disabled={busy || preview || !checkout.selected} busy={checkout.busy === 'purchase'}
           testID="onboarding-paywall-pro" /> : null}
-        {proShown ? <ETextAction palette={band} label={freeLabel} onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />
-          : <EButton palette={band} color={{ fill: band.accent, text: band.onAccent }} label={freeLabel}
-            onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />}
-        {Platform.OS !== 'web' && !preview ? <ETextAction palette={band} label={t('restorePurchase')}
-          onPress={() => void checkout.restore()} disabled={busy} testID="onboarding-paywall-restore" /> : null}
-      </>}>
-      <EHeadline palette={band} size={42}>{words.paywallTitle}</EHeadline>
-      <EBody palette={band}>{words.paywallBody(watchedCategory, remindersOn)}</EBody>
-      {timeline.length > 0 ? <View style={[styles.timeline, largeText && styles.stacked]} accessible
-        accessibilityLabel={`${words.trialTimelineLabel}. ${words.trialToday}: ${captureOn ? words.trialTodayBody : words.trialTodayBodyOff} ${words.trialEnd(timeline[1]!.day)}: ${words.trialEndBody}`}
-        testID="onboarding-trial-timeline">
-        <View style={[styles.stage, { backgroundColor: band.tile }]}>
-          <ThemedText type="smallBold" style={{ color: band.accentOnBand }}>{words.trialToday}</ThemedText>
-          <ThemedText type="meta" style={{ color: band.onBand }}>{captureOn ? words.trialTodayBody : words.trialTodayBodyOff}</ThemedText>
+        {proShown && checkout.notice?.tone === 'neutral' ? <ThemedText type="meta" testID="onboarding-paywall-purchase-note"
+          accessibilityLiveRegion="polite" style={[styles.purchaseNote, { color: band.textSecondary }]}>
+          {checkout.notice.body}</ThemedText> : null}
+        <View style={proShown ? styles.secondaryActions : undefined}>
+          {proShown ? <ETextAction palette={sheetActions} label={freeLabel} onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />
+            : <EButton palette={band} color={{ fill: band.accent, text: band.onAccent }} label={freeLabel}
+              onPress={onFinish} disabled={busy} testID="onboarding-paywall-free" />}
+          {Platform.OS !== 'web' && !preview ? <ETextAction palette={sheetActions} label={t('restorePurchase')}
+            onPress={() => void checkout.restore()} disabled={busy} testID="onboarding-paywall-restore" /> : null}
         </View>
-        <View style={[styles.stage, { backgroundColor: band.tile }]}>
-          <ThemedText type="smallBold" style={{ color: band.onBand }}>{words.trialEnd(timeline[1]!.day)}</ThemedText>
-          <ThemedText type="meta" style={{ color: band.onBand }}>{words.trialEndBody}</ThemedText>
-        </View>
-      </View> : null}
-      {checkout.state === 'loading' ? <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{t('priceLoading')}</ThemedText>
-        : checkout.state === 'ready' ? <>
-          <View style={styles.plans} accessibilityRole="radiogroup" testID="onboarding-plans">
-            {PLAN_ORDER.map((plan) => <PlanCard key={plan} plan={plan} palette={band}
-              offer={checkout.offers.find((offer) => offer.plan === plan) ?? null}
-              selected={checkout.plan === plan} onPress={() => checkout.setPlan(plan)} />)}
-          </View>
-          {checkout.selected ? <ThemedText type="meta" style={{ color: band.onBandSecondary }}>
-            {tf(planChargeTimingKey(checkout.plan), { price: checkout.selected.priceString })}
-            {' '}
-            {store === 'appStore' ? t('subscriptionRenewalTermsIos') : store === 'play' ? t('subscriptionRenewalTermsAndroid') : t('proStoreConfirmsPrice')}
-          </ThemedText> : null}
-        </> : <View testID="onboarding-plans-unavailable">
-          <ThemedText type="meta" style={{ color: band.onBandSecondary }}>
-            {checkout.checkoutReady ? t('priceUnavailableBody') : t('playOnlyBody')}
-          </ThemedText>
-          {checkout.checkoutReady ? <ETextAction palette={band} label={t('retryPrices')}
-            onPress={() => void checkout.load()} disabled={busy || preview} testID="onboarding-plans-retry" /> : null}
-        </View>}
-      {checkout.notice ? <View accessibilityRole="alert" accessibilityLiveRegion="polite"
-        style={[styles.notice, { backgroundColor: band.sheet }]} testID="onboarding-paywall-notice">
-        <ThemedText type="smallBold" style={{ color: band.text }}>{checkout.notice.title}</ThemedText>
-        <ThemedText type="meta" style={{ color: band.textSecondary }}>{checkout.notice.body}</ThemedText>
-      </View> : null}
-      {privacyUrl || termsUrl ? <View style={styles.legal}>
-        {privacyUrl ? <Pressable accessibilityRole="link" accessibilityLabel={t('privacyPolicy')} hitSlop={8}
-          onPress={() => openLegal(privacyUrl)} style={styles.legalLink}>
-          <ThemedText type="meta" style={{ color: band.onBand }}>{t('privacyPolicy')}</ThemedText>
-        </Pressable> : null}
-        {termsUrl ? <Pressable accessibilityRole="link" accessibilityLabel={t('termsOfUse')} hitSlop={8}
-          onPress={() => openLegal(termsUrl)} style={styles.legalLink}>
-          <ThemedText type="meta" style={{ color: band.onBand }}>{t('termsOfUse')}</ThemedText>
-        </Pressable> : null}
-      </View> : null}
+      </View>
     </EStepFrame>
   </View>;
 }
@@ -468,15 +526,40 @@ const styles = StyleSheet.create({
   dropCoin: { position: 'absolute', top: 0, start: COIN_START },
   dropTile: { position: 'absolute', top: DROP_ROOM, start: 0 },
   trayCoin: { position: 'absolute', top: KEEPS_HEIGHT - TRAY_COIN },
-  timeline: { flexDirection: 'row', gap: 8 },
-  stacked: { flexDirection: 'column' },
-  stage: { flex: 1, borderRadius: 16, padding: 12, gap: 4 },
-  // Full-width cards leave room for localized prices and accessibility text sizes.
+  captureScene: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  alertCard: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 12, borderWidth: 1,
+    padding: 6, paddingEnd: 10, transform: [{ rotate: '-5deg' }] },
+  bankStamp: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  alertLines: { gap: 5 },
+  alertLine: { height: 3, borderRadius: 2 },
+  route: { flexDirection: 'row', gap: 3, alignItems: 'center' },
+  dot: { height: 3, width: 3, borderRadius: 2 },
+  offer: { marginHorizontal: -12, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6,
+    borderRadius: BandLayout.sheetRadius, gap: 6, marginTop: 4 },
+  offerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
+  offerName: { flexShrink: 1 },
+  shapes: { flexDirection: 'row', gap: 3 },
+  circle: { height: 18, width: 18, borderRadius: 9 },
+  quarter: { height: 18, width: 18, borderTopStartRadius: 18 },
+  half: { height: 18, width: 18, borderTopEndRadius: 9, borderBottomEndRadius: 9 },
+  secondaryActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-evenly' },
+  summary: { fontSize: 16, lineHeight: 22 },
+  timeline: { borderRadius: 16, padding: 12, gap: 4 },
+  // Reserve room for both plans and the renewal notice while Superwall fetches prices.
+  loading: { minHeight: 194, justifyContent: 'center', alignItems: 'center' },
   plans: { flexDirection: 'column', gap: 8 },
-  plan: { width: '100%', minHeight: 112, borderRadius: 20, padding: 14, gap: 4, borderWidth: 1.5 },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  radioDot: { width: 10, height: 10, borderRadius: 5 },
+  plan: { width: '100%', minHeight: 52, flexDirection: 'row', alignItems: 'center',
+    borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7, gap: 10, borderWidth: 1.5 },
+  planWrap: { flexWrap: 'wrap', justifyContent: 'space-between' },
+  planStack: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  planName: { flexGrow: 1 },
+  price: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 5, flexShrink: 1, maxWidth: '100%',
+    alignItems: 'baseline', justifyContent: 'flex-end' },
+  priceStack: { flexDirection: 'column', alignItems: 'flex-start' },
+  priceAmount: { fontSize: 17, lineHeight: 22 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  purchaseNote: { textAlign: 'center' },
   notice: { borderRadius: 16, padding: 14, gap: 4 },
-  legal: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  legal: { flexDirection: 'row', flexWrap: 'wrap', gap: 24, justifyContent: 'center', marginVertical: -4 },
   legalLink: { minHeight: 44, maxWidth: '100%', flexShrink: 1, justifyContent: 'center' },
 });

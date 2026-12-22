@@ -1842,69 +1842,6 @@ ok('recurring: a single bad parse still does not set the price',
   glitchFound.length === 1 && glitchFound[0].avgAmountFils === 5500,
   JSON.stringify(glitchFound[0] && glitchFound[0].avgAmountFils));
 
-// ── Bundled brand marks ──
-const { brandMarkFor } = require('./build/brand-marks');
-
-// Matched against the title the PARSER produces, not the raw descriptor.
-for (const [title, mark] of [
-  ['Noon', 'n'], ['Tabby', 'tb'], ['YouTube Premium', 'yt'], ['Apple', 'ap'],
-  ['Steam', 'st'], ['Kokoro Qlub', 'ql'], ['Kitopi', 'kt'], ['Capital.com', 'cp'],
-  ['Name.com', 'dn'], ['Claude', 'cl'], ['ChatGPT', 'ai'], ['Exinity Me Ltd', 'ex'],
-  ['Road & Transport Auth', 'rta'], ['% Arabica', '%'], ['Carrefour', 'cf'],
-]) {
-  ok(`brand mark: ${title} → ${mark}`, brandMarkFor(title)?.mark === mark);
-}
-
-// Unknown merchants must fall through to the category glyph, and near-misses
-// must not borrow a brand they only share letters with.
-for (const title of [
-  'Al Nimar Al Abyadh', 'Account debit', 'Pineapple Cafe', 'Dubai Families',
-  'ATM withdrawal', 'Transfer to Khalid Rashid', '',
-]) {
-  ok(`brand mark: "${title}" has none`, brandMarkFor(title) === null);
-}
-
-// Every mark must be short enough for the avatar's three size steps, and no
-// two brands may share a colour AND a mark (they'd be indistinguishable).
-const seenMarks = new Map();
-let markShapeOk = true;
-let markClash = '';
-for (const title of [
-  'Noon', 'Tabby', 'Tamara', 'Amazon', 'AliExpress', 'Shein', 'Temu', 'Namshi',
-  'IKEA', 'Sharaf DG', 'Dubizzle', 'Decathlon', 'Nike', 'Adidas', 'GMG Consumer',
-  'Al Shaya', 'Virgin Megastore', 'Carrefour', 'Lulu', 'Spinneys', 'Union Coop',
-  'Choithram', 'Nesto', 'InstaShop', 'Talabat', 'Deliveroo', 'Kokoro Qlub',
-  'Kitopi', 'Starbucks', 'Tim Hortons', 'Costa', 'McDonalds', 'KFC', 'Pizza Hut',
-  'Dominos', 'Subway', '% Arabica', 'Careem', 'Uber', 'Salik', 'RTA', 'ADNOC',
-  'ENOC', 'Emarat', 'Emirates', 'flydubai', 'Etihad', 'Air Arabia', 'Booking',
-  'Airbnb', 'DragonPass', 'DEWA', 'SEWA', 'Etisalat', 'Du', 'Apple',
-  'YouTube Premium', 'Netflix', 'Spotify', 'Anghami', 'Shahid', 'OSN+', 'Disney+',
-  'Steam', 'PlayStation Plus', 'Xbox Game Pass', 'ChatGPT', 'Claude', 'OpenRouter',
-  'Perplexity', 'Cursor', 'GitHub', 'Notion', 'Canva', 'Adobe', 'Microsoft 365',
-  'LinkedIn', 'Dropbox', 'Fiverr', 'Google One', 'Hetzner', 'Vercel', 'Namecheap',
-  'Kickresume', 'Mailsuite', 'eToro', 'Capital.com', 'Binance', 'Crypto.com',
-  'Exinity', 'Ziina', 'VOX Cinemas', 'Reel Cinemas', 'Novo Cinemas', 'Zomato',
-  'Discord', 'Telegram Premium', 'Audible', 'Real-Debrid', 'AllDebrid',
-]) {
-  const b = brandMarkFor(title);
-  if (!b) { markShapeOk = false; markClash ||= `${title} resolved to nothing`; continue; }
-  if (b.mark.length < 1 || b.mark.length > 3) {
-    markShapeOk = false;
-    markClash ||= `${title} mark "${b.mark}" is not 1-3 chars`;
-  }
-  if (!/^#[0-9A-Fa-f]{6}$/.test(b.color)) {
-    markShapeOk = false;
-    markClash ||= `${title} color "${b.color}" is not a 6-digit hex`;
-  }
-  const key = `${b.mark}|${b.color}`;
-  if (seenMarks.has(key)) {
-    markShapeOk = false;
-    markClash ||= `${title} is indistinguishable from ${seenMarks.get(key)}`;
-  }
-  seenMarks.set(key, title);
-}
-ok(`brand marks: every mark is 1-3 chars, hex-coloured and distinguishable${markClash ? ` (${markClash})` : ''}`, markShapeOk);
-
 // ── leaving soon ──
 // Home used to answer "what leaves next" three times in three orders; this is
 // the single merged list behind it.
@@ -2870,6 +2807,51 @@ ok('stale: a stale statement that gets paid leaves openDues',
     swept.transactions.map((t) => t.id));
   ok('decline removal leaves a ledger with nothing to remove untouched',
     acc.removeDeclinedTransactions(swept) === swept);
+}
+
+// PARSER_VERSION 76 re-reads a 1.0.2 row: it only ADDS the logo markers,
+// never a title or a category, and never on a row the person edited.
+{
+  const heal = require('./build/heal');
+  const parser = require('./build/sms-parser');
+  const paypal = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at PAYPAL *FARHANAUSMA,9001-GB. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const peer = parser.parseSms('AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00', undefined, { sender: 'ADCB' });
+  const shop = parser.parseSms('Your Cr.Card XXX7720 was used for AED99.18 on 15/06/2024 17:49:27 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4322.45', undefined, { sender: 'ADCB' });
+  const old = (title, extra = {}) => ({ id: 'v76', type: 'expense', amountFils: 9918, category: 'other', accountId: 'cc',
+    title, date: '2024-06-15', source: 'sms', smsKey: 's1-v76', ...extra });
+  const paypalHealed = heal.applyHealPatch(old('Farhanausma'), heal.healPatch(old('Farhanausma'), paypal));
+  ok('v76 heal: a PayPal payee gains viaProcessor only, keeping title, category, amount and date',
+    paypalHealed.viaProcessor === 'paypal' && paypalHealed.cardPurchase === undefined && paypalHealed.title === 'Farhanausma' &&
+      paypalHealed.category === 'other' && paypalHealed.amountFils === 9918 && paypalHealed.date === '2024-06-15',
+    JSON.stringify(paypalHealed));
+  const peerPatch = heal.healPatch(old('Priyanka Menon'), peer) ?? {};
+  ok('v76 heal: a person-to-person transfer keeps its title and category and is never marked a purchase',
+    peerPatch.title === undefined && peerPatch.category === undefined && peerPatch.cardPurchase === undefined,
+    JSON.stringify(peerPatch));
+  const shopHealed = heal.applyHealPatch(old('Zorvilo Kitchen', { category: 'dining' }),
+    heal.healPatch(old('Zorvilo Kitchen', { category: 'dining' }), shop));
+  ok('v76 heal: a card purchase gains cardPurchase, keeping title and category',
+    shopHealed.cardPurchase === true && shopHealed.title === 'Zorvilo Kitchen' && shopHealed.category === 'dining',
+    JSON.stringify(shopHealed));
+  ok('v76 heal: a row the person edited is not touched',
+    heal.healPatch(old('Zorvilo Kitchen', { category: 'dining', userEdited: true, titleEdited: true }), shop) === null);
+  ok('v76 heal: a title the re-read did not produce is not vouched for',
+    heal.healPatch(old('Some Older Name', { category: 'dining' }), shop)?.cardPurchase === undefined);
+  ok('v76 heal: an already-marked row needs no patch', heal.healPatch(shopHealed, shop) === null);
+}
+// A superseding reading carries exactly its own logo markers.
+{
+  const heal = require('./build/heal');
+  const marked = { id: 'm', type: 'expense', amountFils: 500, category: 'dining', accountId: 'cc', title: 'Zorvilo Kitchen',
+    date: '2026-10-05', source: 'sms', cardPurchase: true, viaProcessor: 'paypal' };
+  const cleared = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true });
+  ok('supersede: markers the new reading lacks are dropped', !('cardPurchase' in cleared) && !('viaProcessor' in cleared),
+    JSON.stringify(cleared));
+  const replaced = heal.applyHealPatch(marked, { id: 'm', clearLogoMarkers: true, cardPurchase: true });
+  ok('supersede: a marker the new reading carries is kept', replaced.cardPurchase === true && !('viaProcessor' in replaced),
+    JSON.stringify(replaced));
+  ok('a heal without the flag still never clears a marker',
+    heal.applyHealPatch(marked, { id: 'm', category: 'groceries' }).cardPurchase === true);
 }
 
 // ── a paid card stops saying it is overdue ──
@@ -5265,14 +5247,12 @@ eq('analytics: the category trend follows the split too',
       '96,466.44');
   }
 
-  // ── The declared route union, against the files on disk ──
+  // ── Insight destinations, against the files on disk ──
   //
   // routes.test.js checks the routes the app PUSHES to. This checks the
-  // declared `APP_ROUTES` union that the AppRoute type is built from — nothing
-  // else does, and a union entry with no file behind it type-checks perfectly
-  // and lands on "Unmatched Route" at runtime.
+  // destinations the insights point at: a link with no file behind it
+  // lands on "Unmatched Route" at runtime.
   {
-    const routes = require('./build/routes');
     const APP_DIR = path.join(__dirname, '..', '..', 'src', 'app');
 
     /** Every route expo-router will actually serve, read off the filesystem. */
@@ -5294,9 +5274,6 @@ eq('analytics: the category trend follows the split too',
     };
 
     const onDisk = realRoutes();
-    const missing = routes.APP_ROUTES.filter((r) => !onDisk.has(r));
-    ok('routes: every declared route has a screen', missing.length === 0,
-      `missing ${missing.join(', ')}`);
     ok('routes: the analytics screen exists', onDisk.has('/stats'));
 
     // The exact scenario from the bug: the demo seed, and every chevron on it.

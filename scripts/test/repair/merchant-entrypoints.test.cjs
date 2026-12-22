@@ -9,12 +9,14 @@ const load = require('./load-typescript.cjs');
 const source = load(path.resolve(__dirname, '../../../src/lib/transaction-source.ts'));
 function rowFixture({ language = 'en', large = false, customCategories = [] } = {}) {
   const events = [];
+  let ticks = 0;
   const state = { customCategories };
   const jsx = (type, props) => typeof type === 'function' ? type(props) : ({ type, props });
   const theme = { text: 'ink', income: 'income', backgroundSelected: 'selected' };
   const { TransactionRow } = load(path.resolve(__dirname, '../../../src/components/transaction-row.tsx'), {
     react: { memo: component => component, useMemo: factory => factory() }, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/lib/store': { useStoreSelector: selector => selector({ state }) },
+    '@/lib/haptics': { tapped: () => ticks++ },
     'react-native': { Pressable: 'Pressable', View: 'View', StyleSheet: { create: value => value } },
     'expo-router': { useRouter: () => ({ navigate: href => events.push(['merchant', href]) }) },
     '@/components/themed-text': { ThemedText: props => jsx('Text', props) },
@@ -38,7 +40,7 @@ function rowFixture({ language = 'en', large = false, customCategories = [] } = 
     category: 'dining', accountId: 'card', date: '2026-09-07' };
   const render = (overrides = {}, props = {}) => TransactionRow({ transaction: { ...transaction, ...overrides },
     account: { id: 'card', name: 'Everyday card' }, onPress: tx => events.push(['transaction', tx.id]), ...props });
-  return { render, events, theme };
+  return { render, events, theme, get ticks() { return ticks; } };
 }
 function walk(node) {
   if (Array.isArray(node)) return node.flatMap(walk);
@@ -57,6 +59,7 @@ test('merchant identity and transaction amount have independent, non-nested acti
   assert.match(merchant.props.accessibilityLabel, /Talabat/);
   assert.match(details.props.accessibilityLabel, /Talabat.*Everyday card.*123\.45 AED/);
   merchant.props.onPress(); details.props.onPress();
+  assert.equal(h.ticks, 2, 'one tap for each independent action');
   assert.deepEqual(h.events, [['merchant', '/merchant?name=Talabat'], ['transaction', 'fixture']]);
 });
 test('merchant URL preserves Arabic, punctuation and reserved query characters', () => {
@@ -108,6 +111,12 @@ test('an unresolved transfer is visibly excluded while it waits for review', () 
   assert.ok(meaning);
   assert.match(String(meaning.props.children), /Needs an answer · not counted yet/);
   assert.match(tree.props.accessibilityLabel, /Needs an answer · not counted yet/);
+});
+test('a lapsed transfer still reads as not counted: lapsing only stops the question', () => {
+  const h = rowFixture();
+  const tree = h.render({ title: 'Bank transfer', source: 'sms', transferAnswerLapsed: true,
+    transferEvidence: { version: 1, currency: 'AED', attribution: 'fallback' } });
+  assert.match(String(byId(tree, 'pending-transfer-meaning').props.children), /not counted yet/);
 });
 test('merchant previews can disable their own merchant link without losing transaction details', () => {
   const h = rowFixture(); const tree = h.render({}, { merchantLinks: false });

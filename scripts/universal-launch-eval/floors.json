@@ -1,7 +1,7 @@
 {
   "corpus": {
-    "android-sms": 0.733,
-    "ios-history": 0.611
+    "android-sms": 0.768,
+    "ios-history": 0.649
   },
   "holdout": {},
   "knownUnsafe": {

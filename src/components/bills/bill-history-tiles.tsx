@@ -5,7 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { GrowBar } from '@/components/ui/grow-bar';
 import type { BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { formatAED, formatAmount } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 
 /** Tallest bar in the column chart, in points. */
 const COLUMN_HEIGHT = 64;
@@ -31,10 +31,11 @@ export function BillHistoryTiles({ months, palette, label, testID }: {
   label: string;
   testID?: string;
 }) {
+  const { formatAmount, formatAED, say } = useMoneyFormat();
   const max = Math.max(1, ...months.map((month) => month.fils));
-  const spoken = `${label}: ${months.map((month) => `${month.label} ${formatAED(month.fils)}`).join(', ')}`;
+  const spoken = `${label}: ${months.map((month) => `${month.label} ${say.formatAED(month.fils)}`).join(', ')}`;
   const large = useLargeTextLayout();
-  const values = months.map((month) => formatAmount(month.fils));
+  const values = months.map((month) => formatAmount(month.fils, { decimals: false }));
   if (!large && values.every((value) => value.length <= COLUMN_CHARS)) {
     return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={spoken} style={styles.columns}>
       {months.map((month, index) => <View key={`${month.label}-${index}`} style={styles.cell}

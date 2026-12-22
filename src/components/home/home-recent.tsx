@@ -26,7 +26,7 @@ import type { Account, Transaction } from '@/lib/types';
 let settledThisSession = false;
 
 /** Recent rows grouped by their date, newest first, in display order. */
-export function recentDays(rows: readonly Transaction[]): { date: string; rows: Transaction[] }[] {
+function recentDays(rows: readonly Transaction[]): { date: string; rows: Transaction[] }[] {
   const days: { date: string; rows: Transaction[] }[] = [];
   for (const row of rows) {
     const last = days.at(-1);
@@ -37,7 +37,7 @@ export function recentDays(rows: readonly Transaction[]): { date: string; rows: 
 }
 
 export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRowId, Arriving, hold, todayISO, band,
-  title, seeAll, seeAllHint, onSeeAll, note, empty, footer }: {
+  title, seeAll, seeAllHint, onSeeAll, note, empty, footer, masked, summarized }: {
   rows: readonly Transaction[];
   accountById: ReadonlyMap<string, Account>;
   internalIds: ReadonlySet<string>;
@@ -58,6 +58,8 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
   empty?: React.ReactNode;
   /** A quiet line under the rows (transfers waiting that the Needs you pill does not name). */
   footer?: React.ReactNode;
+  masked?: boolean;
+  summarized?: ReadonlySet<string>;
 }) {
   const motion = useMotionPreference();
   const active = useAppActive();
@@ -110,14 +112,15 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
     {count === 0 ? empty ?? footer ?? null : days.map((day) => {
       const first = index;
       return <View key={day.date} testID={`home-activity-day-${day.date}`}>
-        <Animated.View style={paint(first)}>
+        <Animated.View style={[styles.dayHeading, paint(first)]}>
           <ThemedText type="meta" accessibilityRole="header" style={[styles.day, { color: band.textSecondary }]}>
             {friendlyDate(day.date, todayISO)}</ThemedText>
+          <View style={[styles.rule, { backgroundColor: band.rule }]} />
         </Animated.View>
         {day.rows.map((transaction) => {
           const at = index++;
           const row = <TransactionRow transaction={transaction} account={accountById.get(transaction.accountId)} onPress={onPress}
-            internal={internalIds.has(transaction.id)} merchantLinks={false} testID="transaction-details-link" />;
+            internal={internalIds.has(transaction.id)} hideAmount={masked} amountInSummary={summarized?.has(transaction.id)} merchantLinks={false} testID="transaction-details-link" />;
           // The row that just arrived carries the arrival; the first open settles the rest.
           return transaction.id === arrivedRowId
             ? <Arriving key={transaction.id} hold={hold}>{row}</Arriving>
@@ -131,9 +134,11 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
 
 const styles = StyleSheet.create({
   section: { paddingTop: 2 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-  grow: { flex: 1, minWidth: 0 },
+  heading: { flexDirection: 'row', alignItems: 'center', columnGap: 12, flexWrap: 'wrap' },
+  grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
   title: { fontSize: 20, lineHeight: 26 },
   seeAll: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  day: { fontFamily: Fonts.sansSemi, paddingTop: 12, paddingBottom: 2 },
+  dayHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 8, paddingBottom: 4 },
+  day: { fontFamily: Fonts.sansSemi, flexShrink: 1 },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth },
 });

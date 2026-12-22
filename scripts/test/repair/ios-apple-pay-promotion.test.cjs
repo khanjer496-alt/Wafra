@@ -86,10 +86,30 @@ test('bank merchant text and late SMS delivery still ask before a second copy of
 
 test('different account, money, direction or a clock beyond ten minutes is never auto-dismissed as the same purchase', () => {
   const observedAt = item().observedAt;
-  for (const existing of [sms({ accountId: 'card2' }), sms({ amountFils: 2600 }), sms({ type: 'income' }),
+  for (const existing of [sms({ amountFils: 2600 }), sms({ type: 'income' }),
     sms({ ts: observedAt + 10 * 60_000 + 1 }), sms({ ts: observedAt - 10 * 60_000 - 1 }),
-    sms({ ts: undefined, smsKey: undefined, source: 'manual', date: '2026-09-22' })]) {
+    sms({ ts: undefined, smsKey: undefined, source: 'manual', date: '2026-09-22' }),
+    // On another account a row needs a clock within ten minutes; another Wallet row keeps its own rule.
+    sms({ accountId: 'card2', ts: observedAt + 10 * 60_000 + 1 }),
+    sms({ accountId: 'card2', ts: undefined, smsKey: undefined, source: 'manual' }),
+    sms({ accountId: 'card2', smsKey: 'apple_pay_review_source_' + '4'.repeat(32), title: 'Other Shop' }),
+    sms({ accountId: 'card2', walletBound: true, title: 'Other Shop' })]) {
     assert.equal(promote(state(item(), [existing])).outcome, 'added', JSON.stringify(existing));
+  }
+  // A row of this amount with a clock within ten minutes on ANOTHER account
+  // still asks: Wallet names a card, not an account, and that row is why the
+  // capture waited. A bank alert, a typed entry, a statement row, a transfer.
+  for (const existing of [sms({ accountId: 'card2' }), sms({ accountId: 'card2', viaPush: true }),
+    sms({ accountId: 'card2', ts: observedAt - 10 * 60_000 }), sms({ accountId: 'card2', title: 'POS 1234' }),
+    sms({ accountId: 'card2', source: 'manual', smsKey: undefined }), sms({ accountId: 'card2', captureSource: 'pdf' }),
+    sms({ accountId: 'card2', isTransfer: true })]) {
+    const asked = promote(state(item(), [existing]));
+    assert.equal(asked.outcome, 'refused', JSON.stringify(existing));
+    assert.equal(asked.reason, 'possible-duplicate', JSON.stringify(existing));
+    const review = item();
+    assert.equal(promote(state(review, [existing]), { separatePurchase: { confirmed: true,
+      expectedSourceKey: review.sourceKey, expectedObservedAt: review.observedAt } }).outcome, 'added',
+      'the explicit separate-purchase answer still adds it');
   }
   const foreign = { ...state(), ledgerMoney: { schemaVersion: 2, currency: 'USD', exponent: 2 } };
   // Foreign money without a dated rate never posts; the review stays pending.

@@ -14,7 +14,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const flat = (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
 function setup({ language = 'en', theme = 'dark', motion = 'reduced', platform = 'ios', states, appState = 'active',
-  largeText = false, width = 390, checkoutReady = true } = {}) {
+  largeText = false, width = 390, checkoutReady = true, purchaseOutcome = 'cancelled', proUsable = true } = {}) {
   const h = createHarness({ platform, theme, language, states, largeText, width });
   const effects = [];
   const started = [];
@@ -58,11 +58,13 @@ function setup({ language = 'en', theme = 'dark', motion = 'reduced', platform =
   h.deps['@/components/onboarding/e-motion'] = { useStepPhase: () => ({ leaving: false, paint: stepFade }), STEP_ARRIVE_DELAY_MS: 120 };
   h.deps['@/lib/onboarding-e'] = { trialTimeline: (days) => days > 0 ? [{ key: 'today', day: 0 }, { key: 'end', day: days }] : [] };
   h.deps['@/lib/public-links'] = { configuredPublicUrl: (key) => `https://example.test/${key}` };
-  h.deps['@/lib/purchases'] = { ...h.deps['@/lib/purchases'], billingStore: () => platform === 'android' ? 'play' : 'appStore' };
+  h.deps['@/lib/purchases'] = { ...h.deps['@/lib/purchases'], billingStore: () => platform === 'android' ? 'play' : 'appStore',
+    // The gate skips this step where Pro cannot be used; a test can still draw it there.
+    proUsableOnThisDevice: () => proUsable };
   h.local('@/lib/pro-plans', 'src/lib/pro-plans.ts');
   h.deps['@/components/superwall-billing-context'] = { useWafraBilling: () => ({ available: true, configured: checkoutReady,
     configurationError: null, fetchProOffers: async () => { h.events.push(['fetchProOffers']); return []; },
-    purchasePro: async () => 'cancelled', restorePro: async () => null }) };
+    purchasePro: async () => purchaseOutcome, restorePro: async () => null }) };
   h.local('@/lib/pattern', 'src/lib/pattern.ts');
   h.local('@/lib/onboarding-e-copy', 'src/lib/onboarding-e-copy.ts');
   h.local('@/components/ui/pattern-mosaic');
@@ -281,6 +283,8 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
       const style = flat(radio.props.style({ pressed: false }));
       assert.equal(style.width, '100%');
       assert.ok(style.minHeight >= 44);
+      assert.equal(style.flexDirection, largeText ? 'column' : 'row', 'prices stack for accessibility text');
+      if (!largeText) assert.ok(style.minHeight <= 64, 'compact plan row leaves room for checkout');
       assert.ok(!walk(radio).some((node) => node.props?.numberOfLines || node.props?.adjustsFontSizeToFit), 'prices can grow and wrap');
     }
     const weekly = byID(radios, 'onboarding-plan-weekly');
@@ -292,6 +296,76 @@ for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) 
     for (const offer of PRO_OFFERS) assert.ok(text(tree).includes(offer.priceString), 'price strings are unchanged');
     assert.ok(text(tree).includes(s.deps['@/lib/i18n'].tf('proChargeTimingWeek', { price: PRO_OFFERS[1].priceString })));
     assert.ok(text(tree).includes(s.deps['@/lib/i18n'].t(platform === 'android' ? 'subscriptionRenewalTermsAndroid' : 'subscriptionRenewalTermsIos')));
+  });
+}
+
+for (const language of ['en', 'ar']) for (const plan of ['weekly', 'yearly']) {
+  test(`subscription action quotes only the selected period and storefront price: ${language}/${plan}`, () => {
+    const s = setup({ language, states: { 0: PRO_OFFERS, 1: 'ready', 2: plan } });
+    // Use the reference harness clock both inside the screen and in the expected copy.
+    const now = Date.parse('2026-09-06T12:00:00Z');
+    const start = now - 2 * 86400000;
+    const { nodes } = renderPaywall(s, answers.skipped, { trialDays: 1, trialStartTs: start });
+    const { freeCaptureCopy } = require('../build/free-capture-copy.js');
+    const deadline = s.words.freeUntil(freeCaptureCopy(start, language, now).endLabel);
+    const timeline = byID(nodes, 'onboarding-trial-timeline');
+    assert.ok(text(timeline).includes(deadline));
+    assert.ok(timeline.props.accessibilityLabel.includes(deadline));
+    const button = byID(nodes, 'onboarding-paywall-pro');
+    const period = s.deps['@/lib/i18n'].t(plan === 'weekly' ? 'perWeek' : 'perYear');
+    const price = PRO_OFFERS.find(offer => offer.plan === plan).priceString;
+    assert.equal(button.props.accessibilityLabel, s.words.subscribe(price, period));
+    assert.ok(text(button).includes(price) && text(button).includes(period));
+    assert.equal(byID(nodes, 'onboarding-paywall-free').props.label, s.words.keepFree);
+    assert.ok(text(button).includes(`\u2068${price}\u2069`), 'localized price stays in its own direction');
+    assert.ok(text(button).trim().startsWith(language === 'ar' ? '\u2067' : '\u2066'));
+    const previous = start - 2 * 86400000;
+    const expired = renderPaywall(s, answers.sam, { trialDays: 0, trialStartTs: previous });
+    assert.ok(text(expired.tree).includes(freeCaptureCopy(previous, language, now).status));
+    const stale = renderPaywall(s, answers.sam, { trialDays: 1, trialStartTs: previous });
+    assert.equal(byID(stale.nodes, 'onboarding-trial-timeline'), undefined);
+    assert.equal(byID(expired.nodes, 'onboarding-trial-timeline'), undefined);
+    assert.equal(byID(expired.nodes, 'onboarding-paywall-free').props.label, s.words.continueFree);
+  });
+}
+
+test('a watched limit stays fixed and only spending against it is tracked', () => {
+  assert.match(setup().words.paywallBody('Dining', true), /close you are to your Dining limit/);
+  assert.match(setup({ language: 'ar' }).words.paywallBody('المطاعم', false), /تبقّى من حدّ المطاعم/);
+});
+
+test('loading prices reserves space and keeps a free path without a tappable purchase', () => {
+  const { nodes } = renderPaywall(setup());
+  assert.ok(flat(byID(nodes, 'onboarding-plans-loading').props.style).minHeight >= 2 * 60);
+  assert.equal(byID(nodes, 'onboarding-paywall-pro').props.disabled, true);
+  assert.equal(byID(nodes, 'onboarding-paywall-free').props.disabled, false);
+});
+
+// App Store Review Guideline 2.3.10: an iPhone paywall names only Apple's
+// store. Android must not suggest reinstalling when Play is starting offline.
+for (const language of ['en', 'ar']) for (const platform of ['ios', 'android']) {
+  test(`onboarding without a storefront names only this platform's store: ${language}/${platform}`, async () => {
+    const s = setup({ language, platform, checkoutReady: false, states: { 1: 'unavailable' } });
+    const { t } = s.deps['@/lib/i18n'];
+    const expected = t(platform === 'ios' ? 'playOnlyBodyIos' : 'playOnlyBody');
+    const panel = text(byID(renderPaywall(s).nodes, 'onboarding-plans-unavailable'));
+    assert.ok(panel.includes(expected), 'the panel says where Pro can be bought');
+    if (platform === 'android') {
+      assert.doesNotMatch(panel, /install wafra|ثبّت وفرة/i);
+      assert.match(panel, /connection|اتصالك/);
+    }
+
+    // The store itself answering "unavailable" to a purchase gets the same platform's wording.
+    const store = setup({ language, platform, purchaseOutcome: 'unavailable', states: { 0: PRO_OFFERS, 1: 'ready', 2: 'yearly' } });
+    byID(renderPaywall(store).nodes, 'onboarding-paywall-pro').props.onPress();
+    await new Promise((resolve) => setImmediate(resolve));
+    const notices = store.events.filter((event) => event[0] === 'state' && event[2]?.title === t('purchaseUnavailable'));
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0][2].body, expected);
+    assert.equal(store.events.some(event => event[0] === 'state' && event[2] === 'unavailable'), platform === 'android',
+      'a stale Play quote must leave onboarding on Retry prices');
+    if (platform === 'ios') assert.doesNotMatch(`${panel} ${notices[0][2].body}`, /Android|Google|Play Store|أندرويد|اندرويد|جوجل/);
+    else assert.match(expected, /Google Play/);
   });
 }
 
@@ -308,12 +382,34 @@ test('unavailable onboarding prices can retry only with a configured store', asy
   assert.equal(byID(renderPaywall(setup({ states: { 1: 'unavailable', 3: 'restore' } })).nodes, 'onboarding-plans-retry').props.disabled, true);
 });
 
+// The gate never shows this step on an iPhone that cannot run automatic
+// capture. Drawn there anyway, it must still ask the store for nothing, offer
+// no plan and leave only the free way on.
+test('where Pro cannot be used the paywall step asks the store for nothing and offers no plan or purchase', async () => {
+  const s = setup({ proUsable: false });
+  renderPaywall(s);
+  s.runEffects();
+  await Promise.resolve();
+  assert.equal(s.events.filter((event) => event[0] === 'fetchProOffers').length, 0, 'the store is never asked for prices');
+  assert.ok(s.events.some((event) => event[0] === 'state' && event[1] === 1 && event[2] === 'unavailable'));
+  const settled = renderPaywall(setup({ proUsable: false, states: { 1: 'unavailable' } }));
+  for (const id of ['onboarding-paywall-pro', 'onboarding-plans', 'onboarding-plans-retry'])
+    assert.equal(byID(settled.nodes, id), undefined, id);
+  assert.ok(byID(settled.nodes, 'onboarding-paywall-free'), 'the free way on is still there');
+  const usable = setup({});
+  renderPaywall(usable);
+  usable.runEffects();
+  await Promise.resolve();
+  assert.equal(usable.events.filter((event) => event[0] === 'fetchProOffers').length, 1, 'a supported phone asks as before');
+});
+
 test('onboarding shows a missing weekly plan as unavailable without selecting or pricing it', () => {
   for (const language of ['en', 'ar']) {
     const s = setup({ language, states: { 0: PRO_OFFERS.slice(0, 1), 1: 'ready' } });
     const { nodes } = renderPaywall(s);
     const unavailable = byID(nodes, 'onboarding-plan-weekly-unavailable');
     assert.ok(unavailable);
+    assert.equal(byID(nodes, 'onboarding-plans-retry').props.disabled, false);
     assert.equal(unavailable.props.accessibilityLabel, `${s.words.planWeekly}. ${s.deps['@/lib/i18n'].t('priceUnavailable')}`);
     assert.equal(unavailable.props.onPress, undefined);
     assert.equal(byID(nodes, 'onboarding-plan-weekly'), undefined);
@@ -340,7 +436,7 @@ test('the paywall decoration is hidden from assistive tech, untouchable, and dra
   const own = s.deps['@/components/ui/pattern-mosaic'].PatternMosaic({ tiles: [dining], tile: flat(drawn.props.style).width, compact: true, accessibilityLabel: '' });
   assert.equal(JSON.stringify(drawn.props.children), JSON.stringify(own.props.children), 'their category glyph');
   // The timeline's spoken label is unchanged.
-  assert.match(byID(nodes, 'onboarding-trial-timeline').props.accessibilityLabel, /^What happens during the free days\. Today: /);
+  assert.match(byID(nodes, 'onboarding-trial-timeline').props.accessibilityLabel, /^What happens with free automatic capture\. Today: /);
   // No watched category: an example tile, never a figure.
   const generic = byID(renderPaywall(setup(), answers.skipped, { watchedCategory: null }).nodes, 'onboarding-paywall-keeps-going');
   assert.doesNotMatch(text(generic), /\d/);
@@ -415,7 +511,7 @@ test('the free way on is the one button when there is no Pro button; prices and 
   const free = byID(nodes, 'onboarding-paywall-free');
   assert.equal(free.type, 'Pressable');
   assert.equal(free.props.accessibilityRole, 'button');
-  assert.equal(free.props.accessibilityLabel, 'Start the free 3 days');
+  assert.equal(free.props.accessibilityLabel, 'Continue for free');
   assert.ok(byID(nodes, 'onboarding-plans-unavailable'));
   // With the Pro button, the free way on stays a text action under it.
   const shown = renderPaywall(setup());
@@ -444,7 +540,7 @@ test('KeepsGoing never moves the purchase area: it is out of the scrolling colum
     const layout = s.pattern.compactPattern(tiles);
     const tileSize = s.deps['@/components/onboarding/e-frame'].fitPatternTile(390, 52);
     const height = layout.rows * tileSize + (layout.rows - 1) * Math.max(2, Math.round((tileSize * 6) / 52));
-    assert.equal(flat(frame.props.contentStyle).paddingTop, height + 40);
+    assert.equal(flat(frame.props.contentStyle).paddingTop, height + 18);
     // Its layer: absolute, untouchable, hidden, inside the 52pt top row and clear of the backdrop 56pt down.
     const layer = tree.props.children.find((child) => child && walk(child).some((node) => node.props?.testID === 'onboarding-paywall-keeps-going'));
     const style = flat(layer.props.style);

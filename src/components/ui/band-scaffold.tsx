@@ -1,3 +1,4 @@
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from '@/hooks/use-app-router';
@@ -5,7 +6,6 @@ import React, { useEffect, useRef } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -56,7 +56,7 @@ export interface BandNav {
   trailing?: React.ReactNode;
 }
 
-export type BandScaffoldProps = {
+type BandScaffoldProps = {
   /** Which tab colour the screen wears. Detail screens take their parent's. */
   band: BandId;
   /** The nav row. Omit for a band with no row. */
@@ -100,11 +100,11 @@ export type BandScaffoldProps = {
 
 /** The round translucent icon action on a band. */
 export function BandIconButton({ action, palette }: { action: BandAction; palette: BandPalette }) {
-  return <Pressable testID={action.testID} accessibilityRole="button" accessibilityLabel={action.label}
+  return <SpringPressable animatedFeedback tapHaptic scaleTo={0.92} opacityTo={0.72} testID={action.testID} accessibilityRole="button" accessibilityLabel={action.label}
     onPress={action.onPress} hitSlop={2}
-    style={({ pressed }) => [styles.iconAction, { backgroundColor: palette.tile, opacity: pressed ? 0.7 : 1 }]}>
+    style={[styles.iconAction, { backgroundColor: palette.tile }]}>
     <Icon name={action.icon} size={20} color={palette.onBand} strokeWidth={2} />
-  </Pressable>;
+  </SpringPressable>;
 }
 
 /**
@@ -112,19 +112,19 @@ export function BandIconButton({ action, palette }: { action: BandAction; palett
  * Under the accessibility text sizes the title takes its own line so it is
  * never squeezed between the controls.
  */
-export function BandNavRow({ nav, palette }: { nav: BandNav; palette: BandPalette }) {
+function BandNavRow({ nav, palette }: { nav: BandNav; palette: BandPalette }) {
   const router = useRouter();
   const words = bandCopy(useLanguage());
   const largeText = useLargeTextLayout();
   const onBack = typeof nav.back === 'function' ? nav.back : nav.back ? () => router.back() : undefined;
-  const lead = onBack ? <Pressable testID="band-back" accessibilityRole="button" accessibilityLabel={words.back}
+  const lead = onBack ? <SpringPressable animatedFeedback tapHaptic scaleTo={0.92} opacityTo={0.72} testID="band-back" accessibilityRole="button" accessibilityLabel={words.back}
     disabled={nav.backDisabled} accessibilityState={{ disabled: nav.backDisabled === true }}
-    onPress={onBack} style={({ pressed }) => [styles.navControl, { opacity: nav.backDisabled ? 0.45 : pressed ? 0.6 : 1 }]}>
+    onPress={onBack} style={[styles.navControl, nav.backDisabled && { opacity: 0.45 }]}>
     <Icon name="chevron-left" size={24} color={palette.onBand} strokeWidth={2.2} />
-  </Pressable> : nav.close ? <Pressable testID="band-close" accessibilityRole="button" accessibilityLabel={words.close}
-    onPress={nav.close} style={({ pressed }) => [styles.navControl, { opacity: pressed ? 0.6 : 1 }]}>
+  </SpringPressable> : nav.close ? <SpringPressable animatedFeedback tapHaptic scaleTo={0.92} opacityTo={0.72} testID="band-close" accessibilityRole="button" accessibilityLabel={words.close}
+    onPress={nav.close} style={styles.navControl}>
     <Icon name="close" size={22} color={palette.onBand} strokeWidth={2.2} />
-  </Pressable> : null;
+  </SpringPressable> : null;
   const title = nav.title ? <ThemedText type="subtitle" accessibilityRole="header"
     style={[styles.navTitle, largeText && styles.navTitleStacked, { color: palette.onBand }]}>{nav.title}</ThemedText> : null;
   return <View style={styles.navWrap}>
@@ -148,7 +148,7 @@ export function BandNavRow({ nav, palette }: { nav: BandNav; palette: BandPalett
  * it; a screen with its own virtualized list can render it as the list header
  * (with `BandSheetCap` right after) to keep the band scrolling away.
  */
-export function BandHeader({ palette, nav, children, style, testID, topInset = 0 }: {
+function BandHeader({ palette, nav, children, style, testID, topInset = 0 }: {
   palette: BandPalette;
   nav?: BandNav;
   children?: React.ReactNode;
@@ -174,11 +174,6 @@ export function useBandBottomInset({ tabbed = false, floatingClearance = 0 }: { 
   const tabBarClearance = useTabBarClearance();
   const systemBottom = tabbed ? tabBarClearance : Platform.OS === 'android' ? 0 : insets.bottom;
   return systemBottom + (tabbed ? 0 : Spacing.four) + floatingClearance;
-}
-
-/** The sheet's rounded top edge, for list screens that compose their own sheet. */
-export function BandSheetCap({ palette }: { palette: BandPalette }) {
-  return <View style={[styles.sheetCap, { backgroundColor: palette.sheet }]} />;
 }
 
 /**
@@ -345,12 +340,6 @@ const styles = StyleSheet.create({
     borderTopEndRadius: BandLayout.sheetRadius,
   },
   sheetColumn: { paddingTop: Spacing.four, gap: 12 },
-  sheetCap: {
-    height: BandLayout.sheetOverlap,
-    marginTop: -BandLayout.sheetOverlap,
-    borderTopStartRadius: BandLayout.sheetRadius,
-    borderTopEndRadius: BandLayout.sheetRadius,
-  },
   overscroll: { position: 'absolute', left: 0, right: 0, top: '100%', height: 1000 },
   navWrap: { gap: Spacing.one },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, minHeight: 44, flexWrap: 'wrap' },

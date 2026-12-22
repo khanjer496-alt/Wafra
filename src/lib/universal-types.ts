@@ -43,6 +43,12 @@ export interface UniversalParseContext {
   dateOrder?: 'DMY' | 'MDY' | 'YMD';
   /** Documented source aliases, never aliases guessed from the ledger currency. */
   currencyAliases?: CurrencyAliasMap;
+  /**
+   * The local calendar day the message was received (YYYY-MM-DD). Only with
+   * it may a two-digit or missing year be completed, and only to a day on or
+   * before it within the past year; without it such a date stays unresolved.
+   */
+  referenceDay?: string;
 }
 
 /**

@@ -8,8 +8,9 @@ import React, {
   useState,
 } from 'react';
 
+import { useToday } from '@/hooks/use-today';
 import { currentMonthPeriod, type Period } from '@/lib/period';
-import { useStore } from '@/lib/store';
+import { useStoreSelector } from '@/lib/store';
 
 interface PeriodContextValue {
   period: Period;
@@ -25,8 +26,13 @@ const PeriodContext = createContext<PeriodContextValue | null>(null);
  * current month, which is what a fresh glance should show.
  */
 export function PeriodProvider({ children }: { children: React.ReactNode }) {
-  const { state } = useStore();
+  const today = useToday();
+  const state = useStoreSelector(({ state }) => ({
+    hydrated: state.hydrated,
+    monthStartDay: state.monthStartDay,
+  }));
   const [period, setPeriodState] = useState<Period>(() => currentMonthPeriod());
+  const previousStartDay = useRef(state.monthStartDay);
 
   /**
    * Whether the user chose this period themselves.
@@ -68,8 +74,18 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
    * looking at March on purpose.
    */
   useEffect(() => {
-    if (!chosenByUser.current) setPeriodState(currentMonthPeriod());
-  }, [state.hydrated, state.monthStartDay]);
+    const boundaryChanged = previousStartDay.current !== state.monthStartDay;
+    previousStartDay.current = state.monthStartDay;
+    if (chosenByUser.current) return;
+    // Preserve expensive dashboard projections on mount and hydration. The
+    // same key can still cover different dates after a salary-day change.
+    const next = currentMonthPeriod(today);
+    setPeriodState(previous =>
+      !boundaryChanged && previous.mode === 'month' && next.mode === 'month' && previous.key === next.key
+        ? previous
+        : next,
+    );
+  }, [state.hydrated, state.monthStartDay, today]);
 
   const value = useMemo(
     () => ({ period, setPeriod, resetPeriod }),

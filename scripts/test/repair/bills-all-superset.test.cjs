@@ -47,9 +47,10 @@ test('All holds the next cycle of a bill already paid this month, so it is never
   assert.ok(all.some((row) => row.id === 'bill-rent' && row.paid));
 });
 
-test('Next 30 days counts from today; a late statement is said beside the total, not inside it', () => {
+test('Next 30 days counts from today and reports only confirmed late payments as overdue', () => {
   const rows = [
     item('card-sky', '2026-10-06', 1_070_627, { kind: 'card' }),
+    item('earlier-renewal', '2026-10-07', 6_700, { kind: 'recurring', estimated: true }),
     item('bill-dewa', '2026-10-09', 52_000),
     item('sub-apple', '2026-10-11', 1_499, { estimated: true }),
     item('bill-old', '2026-10-01', 9_999, { paid: true }),
@@ -61,6 +62,9 @@ test('Next 30 days counts from today; a late statement is said beside the total,
   const none = band.windowAgendaSummary([item('bill-dewa', '2026-10-09', 52_000)]);
   assert.equal(none.overdueCount, 0);
   assert.equal(none.overdueFils, 0);
+  assert.deepEqual({ ...band.windowAgendaSummary([rows[1]]) }, {
+    totalFils: 0, count: 0, estimated: 0, overdueFils: 0, overdueCount: 0,
+  });
 });
 
 const sub = (title, category, nextExpectedISO, lastAmountFils, extra = {}) => ({

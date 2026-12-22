@@ -17,12 +17,12 @@ import { SkeletonRows } from '@/components/ui/states';
 import { Fonts, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { topMerchants } from '@/lib/analytics';
 
 import { detailsWords } from '@/lib/details-copy';
 import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED } from '@/lib/format';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { newMerchantKeys, rankMerchants, type MerchantSort, type RankedMerchant } from '@/lib/merchant-insights';
@@ -30,6 +30,7 @@ import { merchantSpendingHref, merchantSpendingKey } from '@/lib/merchant-spendi
 import { merchantSpendingCopy } from '@/lib/merchant-spending-copy';
 import { periodLabel, periodRange } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
+import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import { useStore } from '@/lib/store';
 
 const rowKey = (row: RankedMerchant) => merchantSpendingKey(row.title);
@@ -39,13 +40,14 @@ type DirectoryView = MerchantSort | 'new';
  * One ranked merchant on the sheet: its rank, the logo tile (category glyph
  * only as the fallback), name, "category · N payments" and the amount.
  */
-const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, onOpen, palette, first }: {
-  item: RankedMerchant; meta: string; rankLabel: string; onOpen: (title: string) => void; palette: BandPalette; first: boolean;
+const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, share, onOpen, palette, first }: {
+  item: RankedMerchant; meta: string; rankLabel: string; share: string; onOpen: (title: string) => void; palette: BandPalette; first: boolean;
 }) {
+  const { say } = useMoneyFormat();
   // At the accessibility sizes the logo sits above the name (as iOS Settings
   // stacks its icons), so a long name gets the full width.
   const largeText = useLargeTextLayout();
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${formatAED(item.totalFils)}. ${meta}`}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${say.formatAED(item.totalFils)}. ${share}. ${meta}`}
     testID="merchant-spending-row" onPress={() => onOpen(item.title)}
     style={({ pressed }) => [styles.row, largeText && styles.rowStacked, {
       borderTopColor: palette.rule, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
@@ -53,11 +55,14 @@ const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, onO
     <ThemedText type="smallBold" tabular style={[styles.rank, { color: palette.textSecondary }]} testID="merchant-rank">
       {String(item.rank)}
     </ThemedText>
-    <MerchantAvatar title={item.title} category={item.category} size={40} />
+    <MerchantAvatar title={item.title} category={item.category} lookup={item.logoScope} size={40} />
     <View style={[styles.words, largeText && styles.wordsStacked]}>
       <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 2} style={{ color: palette.text }}>{item.title}</ThemedText>
       <ThemedText type="meta" style={{ color: palette.textSecondary }}>{meta}</ThemedText></View>
-    <Money fils={item.totalFils} type="smallBold" color={palette.text} />
+    <View style={[styles.amount, largeText && styles.amountStacked]}>
+      <Money fils={item.totalFils} type="smallBold" color={palette.text} />
+      <ThemedText type="meta" tabular testID="merchant-period-share" style={{ color: palette.textSecondary }}>{share}</ThemedText>
+    </View>
   </Pressable>;
 });
 
@@ -101,13 +106,16 @@ export default function MerchantsScreen() {
     const scoped = activeView === 'new' ? ranked.filter(row => fresh.keys.has(rowKey(row))) : ranked;
     return needle ? scoped.filter(row => rowKey(row).includes(needle)) : scoped;
   }, [ranked, activeView, fresh, needle]);
-  const totalFils = useMemo(() => checkedMinorSum(rows.map(row => row.totalFils)), [rows]);
+  // Search and New narrow the subtotal, never the base for each merchant's share.
+  const periodFils = useMemo(() => checkedMinorSum(merchants.map(row => row.totalFils)), [merchants]);
+  const totalFils = useMemo(() => rows === ranked ? periodFils : checkedMinorSum(rows.map(row => row.totalFils)), [ranked, rows, periodFils]);
   const openMerchant = useCallback((title: string) => router.push(merchantSpendingHref(title)), [router]);
   // The filtered list is a new array per deferred keystroke; a memoized row
   // lets the list skip every cell whose merchant did not change.
   const renderRow = useCallback(({ item, index }: { item: RankedMerchant; index: number }) =>
     <MerchantRow item={item} meta={d.merchants.meta(categoryLabel(item.category, language === 'ar' ? 'ar' : 'en'), item.count)}
-      rankLabel={d.merchants.rank(item.rank)} onOpen={openMerchant} palette={band} first={index === 0} />, [openMerchant, d, language, band, categoryLabel]);
+      share={`${spendingShareLabel(spendingShare(item.totalFils, periodFils), language)} ${language === 'ar' ? 'من الإنفاق' : 'of spending'}`}
+      rankLabel={d.merchants.rank(item.rank)} onOpen={openMerchant} palette={band} first={index === 0} />, [openMerchant, d, language, band, categoryLabel, periodFils]);
   const segments = [
     { value: 'amount' as const, label: d.merchants.byAmount },
     { value: 'visits' as const, label: d.merchants.byVisits },
@@ -192,6 +200,8 @@ const styles = StyleSheet.create({
   row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   rank: { minWidth: 22 },
   words: { flex: 1, minWidth: 0, gap: 3 },
+  amount: { alignItems: 'flex-end', maxWidth: '100%', gap: 3 },
+  amountStacked: { alignItems: 'flex-start' },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   wordsStacked: { flex: 0, flexBasis: 'auto', alignSelf: 'stretch' }, empty: { gap: 16, paddingVertical: 24 },
   footer: { paddingVertical: 24 },

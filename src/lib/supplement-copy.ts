@@ -1,4 +1,5 @@
 import { countryDisplayName, dateOrderForCountry, isKnownCountry } from '@/lib/country';
+import { importProcessingDisclosure } from '@/lib/import-processing-disclosure';
 
 export const SUPPLEMENT_COPY = {
   en: {
@@ -66,7 +67,7 @@ export const SUPPLEMENT_COPY = {
     statementsAlreadyProcessed: 'These files were already processed in the last few days, so nothing new was sent.',
     filesCount: { one: '{n} statement', other: '{n} statements' },
     rowsRead: { one: '{n} row read', other: '{n} rows read' },
-    uploadDisclosure: 'Choosing a file connects this phone to Wafra’s import service. The file is read, then deleted.',
+    uploadDisclosure: importProcessingDisclosure('en', 'web'),
     uploadingProgress: 'Reading statement {index} of {total}…',
     waitingForLimit: 'Waiting {seconds}s to stay within the import limit (statement {index} of {total})…',
     resultsTitle: 'This import',
@@ -110,11 +111,11 @@ export const SUPPLEMENT_COPY = {
     errDatesNoYear: 'This PDF prints its dates without a year, so Wafra won’t guess it. Download the CSV export from your bank instead.',
     errCardSigns: 'This card statement doesn’t say which rows are payments. Export it with a Debit/Credit column.',
     cardSignSkipped: '{count} card rows skipped: the statement does not say whether a minus sign is a payment or a charge.',
-    dateFormatTitle: 'Numeric dates in this statement',
-    dateDetect: 'Detect from file',
+    dateFormatTitle: 'Dates in the file',
+    dateDetect: 'Detect automatically',
     dateDayFirst: 'Day / month',
     dateMonthFirst: 'Month / day',
-    dateAutoNote: 'Detect from file uses dates the statement makes clear. If dates such as 04/09 are ambiguous, choose the order printed by your bank.',
+    dateAutoNote: 'Wafra works out the order from the dates your statement makes clear. If dates such as 04/09 could be either, choose the order your bank prints.',
     errOptionsConflict: 'This file was already read with different settings. Check its existing transactions before importing a corrected statement.',
     errOptionsConflictOrder: 'This file was read before with dates as {order}, and those transactions are in Wafra. To read it the same way, choose {order} above and import it again.',
     errParserRead: 'An earlier version of Wafra already read this file, and its transactions are in Wafra. It was not read again, so nothing is counted twice.',
@@ -218,7 +219,7 @@ export const SUPPLEMENT_COPY = {
       zero: 'لم يُقرأ أي صف', one: 'قُرئ صف واحد', two: 'قُرئ صفان', few: 'قُرئ {n} صفوف', many: 'قُرئ {n} صفاً',
       other: 'قُرئ {n} صف',
     },
-    uploadDisclosure: 'اختيار ملف يربط هذا الهاتف بخدمة الاستيراد في وفرة. يُقرأ الملف ثم يُحذف.',
+    uploadDisclosure: importProcessingDisclosure('ar', 'web'),
     uploadingProgress: 'جارٍ قراءة الكشف {index} من {total}…',
     waitingForLimit: 'انتظار {seconds} ث للبقاء ضمن حد الاستيراد (الكشف {index} من {total})…',
     resultsTitle: 'هذا الاستيراد',
@@ -261,8 +262,8 @@ export const SUPPLEMENT_COPY = {
     errDatesNoYear: 'يطبع ملف PDF هذا التواريخ دون سنة، لذلك لن يخمّنها وفرة. نزّل ملف CSV من بنكك بدلاً منه.',
     errCardSigns: 'لا يوضح كشف البطاقة هذا أي العمليات دفعات. صدّره بعمود مدين/دائن.',
     cardSignSkipped: 'تم تجاوز {count} من عمليات البطاقة: لا يوضح الكشف إن كانت علامة السالب دفعة أم عملية شراء.',
-    dateFormatTitle: 'التواريخ الرقمية في هذا الكشف',
-    dateDetect: 'تحديد من الملف',
+    dateFormatTitle: 'التواريخ في الملف',
+    dateDetect: 'تحديدها تلقائيًا',
     dateDayFirst: 'يوم / شهر',
     dateMonthFirst: 'شهر / يوم',
     dateAutoNote: 'يعتمد التحديد التلقائي على التواريخ الواضحة في الكشف. إذا كانت تواريخ مثل 04/09 مبهمة، اختر الترتيب الذي يستخدمه بنكك.',

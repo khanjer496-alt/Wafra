@@ -140,8 +140,8 @@ const browser = await chromium.launch(
   existsSync(CHROMIUM) ? { executablePath: CHROMIUM } : {},
 );
 const page = await browser.newPage({ viewport: { width: 412, height: 915 } });
-// Home v3 opens on Spent and the transactions without a period pill; the money
-// overview (which carries Home's period pill) is switched on for this suite.
+// With the hero and Money overview enabled, the hero owns the figures and
+// the overview provides the selected-period controls and drill-down links.
 await page.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
   order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
   hidden: ['today', 'week', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
@@ -167,14 +167,18 @@ const monthPeriod = (offset = 0) => {
 
 // 1) Home opens on the current month, live.
 ok('home: period pill shows the current month', !!(await visibleText(page, shortMonth())));
-ok('home: the spending summary is visible', await page.getByTestId('home-section-overview').getByTestId('home-spending-total').isVisible());
+const homeSpent = page.getByTestId('home-section-hero').getByTestId('home-spending-total');
+const overview = page.getByTestId('home-section-overview');
+ok('home: the spending summary is visible once', await homeSpent.isVisible() && await page.getByTestId('home-spending-total').count() === 1);
+const currentMonthAmount = await homeSpent.innerText();
 
 // 2) The pill opens the sheet; Last month re-scopes the hero.
 await tapPeriod(page, monthPeriod(), 1200);
 ok('sheet: reporting period opens', !!(await visibleText(page, /^Reporting period$/i)));
 await tapText(page, /^Last month$/i, 1200);
 ok('home: past month applies beside the hero',
-  !!(await visibleText(page, monthPeriod(-1))) && await page.getByTestId('home-section-overview').getByTestId('home-spending-total').isVisible());
+  (await overview.getByTestId('home-period').innerText()).includes(monthPeriod(-1)) && await homeSpent.isVisible());
+const lastMonthAmount = await homeSpent.innerText();
 
 // 3) Spending follows the same period.
 await tapTab(page, 'Spending');
@@ -193,14 +197,22 @@ await tapPeriod(page, 'All time', 1200);
 await tapText(page, /^This year$/i, 1200);
 const yr = String(new Date().getFullYear());
 ok('home: year mode applies', !!(await visibleText(page, yr)));
+const hero = page.getByTestId('home-hero-card');
+const heroFilter = page.getByTestId('home-quick-custom');
+const heroLabel = page.getByTestId('home-hero-label');
+const sheet = page.getByTestId('period-sheet');
+ok('home: the default card shows the year without monthly navigation',
+  (await heroLabel.innerText()).includes(yr) && await page.getByTestId('home-quick-year').getAttribute('aria-pressed') === 'true'
+    && !await page.getByTestId('home-hero-current').count());
 
-await tapText(page, 'See all', 1600);
+await page.getByTestId('home-see-all').click();
+await page.getByPlaceholder('Name, amount, date', { exact: true }).waitFor();
 ok('activity: header carries the selected scope', !!(await visibleText(page, `· ${yr}`)));
 await tapLabel(page, 'Back', 1200);
 
 // 6) The spending-first Home opens the category breakdown; its activity view
 // preserves the same period and provides an explicitly expense-filtered ledger.
-await page.getByTestId('home-section-overview').getByTestId('home-spending-total').click();
+await overview.getByTestId('home-overview-spending').click();
 await page.waitForTimeout(1000);
 ok('Home spending opens the category breakdown', /\/flow/.test(page.url()));
 await tapText(page, /^Calendar$/, 800);
@@ -210,12 +222,67 @@ ok('activity: the spending drill-down arrives pre-filtered', /type=expense/.test
 ok('activity: spending handoff preserves the year scope', !!(await visibleText(page, `· ${yr}`)));
 await tapLabel(page, 'Back', 1200);
 
-// 7) Persistence: a reload must not show onboarding again (chunked storage).
+// 7) Pick a whole year beyond the quick presets, then a single date.
+await tapTab(page, 'Home');
+await heroFilter.click();
+const older = String(Number(yr) - 2);
+for (let i = 0; i < 2; ++i) await page.getByTestId('period-previous-year').click();
+await page.getByTestId('period-whole-year').click();
+await sheet.waitFor({ state: 'hidden' });
+ok('home: an older whole year updates spending, income and net',
+  (await heroLabel.innerText()).includes(older) && await heroFilter.getAttribute('aria-pressed') === 'true' &&
+  (await hero.getAttribute('aria-label')).includes('AED 0.00. In AED 0.00. Net AED 0.00'));
+await heroFilter.click();
+ok('filter: reopening starts on the selected year',
+  (await page.getByTestId('period-whole-year').innerText()).includes(older));
+const from = page.getByTestId('period-range-from');
+const to = page.getByTestId('period-range-to');
+const apply = page.getByRole('button', { name: 'Apply range', exact: true });
+await from.fill(older + '0302');
+await to.fill(older + '0301');
+ok('filter: a reversed range cannot be applied', await apply.isDisabled());
+await from.fill(older + '0301');
+await apply.click();
+await sheet.waitFor({ state: 'hidden' });
+ok('home: a one-day selection names the day and its year',
+  /Mar/.test(await heroLabel.innerText()) && (await heroLabel.innerText()).includes(older));
+await heroFilter.click();
+ok('filter: the applied dates reopen intact',
+  await from.inputValue() === older + '-03-01' && await to.inputValue() === older + '-03-01');
+await tapText(page, /^This month$/i);
+ok('home: this month restores the current period and spending',
+  await page.getByTestId('home-quick-month').getAttribute('aria-pressed') === 'true' &&
+  (await heroLabel.innerText()).includes(shortMonth()) && await homeSpent.innerText() === currentMonthAmount);
+
+// Swiping the tappable figure previews the previous month locally. The
+// selected period must stay put and the drag must not navigate to Spending.
+const categoryPeriod = page.getByTestId('home-categories-period');
+const activePeriod = await categoryPeriod.innerText();
+await hero.evaluate(node => node.scrollIntoView({ block: 'center' }));
+const box = await hero.boundingBox();
+await page.mouse.move(box.x + box.width * 0.15, box.y + box.height / 2);
+await page.mouse.down();
+await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2, { steps: 12 });
+await page.mouse.up();
+const backToCurrent = page.getByTestId('home-hero-current');
+await backToCurrent.waitFor({ state: 'visible', timeout: 5000 });
+ok('home: swiping the spending figure previews last month without changing the reporting period',
+  new URL(page.url()).pathname === '/' && (await heroLabel.innerText()).includes(shortMonth(-1)) &&
+  (await overview.getByTestId('home-period').innerText()).includes(monthPeriod()) &&
+  activePeriod.includes(shortMonth()) && await categoryPeriod.innerText() === activePeriod &&
+  await homeSpent.innerText() === lastMonthAmount);
+await backToCurrent.click();
+await backToCurrent.waitFor({ state: 'hidden' });
+ok('home: the return button restores this month',
+  (await heroLabel.innerText()).includes(shortMonth()) && await homeSpent.innerText() === currentMonthAmount);
+
+// 8) Persistence: a reload must not show onboarding again (chunked storage).
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.waitForTimeout(2000);
 ok('persistence: reload keeps onboarded state',
   !(await visibleText(page, 'Your bank already texts you', 2500)));
-ok('persistence: reload keeps the ledger', await page.getByTestId('home-section-overview').getByTestId('home-spending-total').isVisible());
+ok('persistence: reload keeps the ledger and selected overview controls',
+  await homeSpent.isVisible() && await overview.getByTestId('home-overview-spending').isVisible());
 
 ok('no page errors', errors.length === 0);
 if (errors.length) console.log(errors.slice(0, 3));

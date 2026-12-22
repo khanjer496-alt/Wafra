@@ -93,11 +93,7 @@ function stripComments(text) {
 const GATED_LAYOUT_ENTRY_TAB_SCREENS = [
   'src/app/(tabs)/bills.tsx',
 ];
-// The shipping Home: `src/app/(tabs)/index.tsx` re-exports it. The
-// ledger-home-screen list further down keeps its persistent-reveal contract
-// for the day that screen is rendered again; today nothing imports it, so a
-// stall there is not a stall the user can hit, and this list guards the Home
-// that is.
+// The shipping Home: `src/app/(tabs)/index.tsx` re-exports it; this list guards it.
 const SHIPPING_TAB_SCREENS_WITHOUT_LAYOUT_ANIMATION = [
   'src/screens/journal-home-screen.tsx',
 ];
@@ -149,9 +145,6 @@ for (const rel of ['src/app/(tabs)/flow.tsx', 'src/components/spending/spending-
  const src=stripComments(read(rel));
  ok(`${rel}: no hidden entrance work reintroduced`, !/entering=|useScreenEntering|FadeIn/.test(src));
 }
-const PERSISTENT_REVEAL_TAB_SCREENS = [
-  'src/screens/ledger-home-screen.tsx',
-];
 
 // ---------------------------------------------------------------------------
 // The navigator: the failed fix must stay gone.
@@ -224,28 +217,6 @@ for (const rel of GATED_LAYOUT_ENTRY_TAB_SCREENS) {
     'Section animates itself and does not know it is on a tab');
 }
 
-// Home needs a visible Android entrance, but never another layout animation on
-// a detachable native screen. MotionReveal animates only opacity/transform via
-// one persistent shared value, so tab reattachment cannot register or replay
-// an entering transition.
-for (const rel of PERSISTENT_REVEAL_TAB_SCREENS) {
-  const src = stripComments(read(rel));
-
-  ok(`${rel}: uses persistent paint-only reveals`,
-    /import \{ MotionReveal \} from '@\/components\/ui\/motion-reveal'/.test(src) &&
-      (src.match(/<MotionReveal\b/g) ?? []).length >= 4,
-    'the Android-visible choreography must stay on the persistent reveal primitive');
-
-  ok(`${rel}: has no detachable-screen layout animation`,
-    !/\bentering=\{/.test(src) && !/\bexiting=\{/.test(src) && !/\blayout=\{/.test(src),
-    'entering/exiting/layout animations can replay when react-native-screens reattaches a tab');
-
-  ok(`${rel}: does not use Section, which carries its own entrance`,
-    !/\bSection\b(?![A-Za-z])[^\n]*from '@\/components\/ui\/layout'/.test(src) &&
-      !/import \{[^}]*\bSection\b[^}]*\} from '@\/components\/ui\/layout'/.test(src),
-    'Section registers a layout entrance and does not know it is on a detachable tab');
-}
-
 for (const rel of SHIPPING_TAB_SCREENS_WITHOUT_LAYOUT_ANIMATION) {
   const src = stripComments(read(rel));
   ok(`${rel}: has no detachable-screen layout animation`,
@@ -257,26 +228,6 @@ for (const rel of SHIPPING_TAB_SCREENS_WITHOUT_LAYOUT_ANIMATION) {
     'Section registers a layout entrance and does not know it is on a detachable tab');
 }
 
-const motionReveal = stripComments(read('src/components/ui/motion-reveal.tsx'));
-
-ok('MotionReveal animates persistent paint properties, not layout',
-  /useSharedValue\(/.test(motionReveal) &&
-    /useAnimatedStyle\(/.test(motionReveal) &&
-    /opacity:/.test(motionReveal) &&
-    /translateY:/.test(motionReveal) &&
-    /scale:/.test(motionReveal) &&
-    !/\bentering=\{/.test(motionReveal) &&
-    !/\bexiting=\{/.test(motionReveal) &&
-    !/\blayout=\{/.test(motionReveal),
-  'the reveal must remain a shared-value paint animation so tab attach cannot replay it');
-
-ok('MotionReveal honours the app reduced-motion policy',
-  /useMotionPreference\(\)/.test(motionReveal) &&
-    /if \(!ready\) return/.test(motionReveal) &&
-    /if \(reducedMotion\)/.test(motionReveal) &&
-    /progress\.value = 1/.test(motionReveal),
-  'wait for screen-reader detection, then settle immediately when motion is reduced');
-
 // ---------------------------------------------------------------------------
 // The tab bar. Not a tab screen, and that is exactly why it was missed.
 //
@@ -286,8 +237,8 @@ ok('MotionReveal honours the app reduced-motion policy',
 // Atrace: ACTION_UP 4238.219 to Record View draw 4238.343 = 124ms, against
 // 548ms in v41.
 //
-// The bar may animate focus state because that shared value persists with each
-// keyed tab button. It may not register entering/exiting/layout transitions:
+// A single shared slider may follow a gesture. It may not register
+// entering/exiting/layout transitions:
 // React-navigation re-renders the bar on every navigation state change, so a
 // layout transition would be configured afresh on every press.
 // ---------------------------------------------------------------------------
@@ -295,9 +246,10 @@ ok('MotionReveal honours the app reduced-motion policy',
 const tabBar = stripComments(read('src/components/tab-bar.tsx'));
 
 {
-  ok('src/components/tab-bar.tsx: selection is immediate without shared-value motion',
-    !/useSharedValue|withSpring|withTiming/.test(tabBar) && /focused \? tone\.text/.test(tabBar),
-    'selection uses the keyed tab state directly, without a new animation');
+  ok('src/components/tab-bar.tsx: one persistent indicator, no per-button animation loops',
+    (tabBar.match(/<TabSlider\b/g) ?? []).length === 1 && /useSharedValue\(selected\)/.test(tabBar)
+      && !/withRepeat|requestAnimationFrame|setInterval/.test(tabBar),
+    'the tab bar should move one indicator without animating or remounting every screen');
 
   /**
    * The bar is rebuilt on every navigation state change, so an exiting or
@@ -309,12 +261,13 @@ const tabBar = stripComments(read('src/components/tab-bar.tsx'));
     'react-navigation re-renders this component on every navigation state change');
 
   ok('src/components/tab-bar.tsx: selected state is exposed without motion',
-    /accessibilityState=\{\{ selected: focused \}\}/.test(tabBar) && !/Animated|withSpring/.test(tabBar),
-    'selection is immediate for every user including Reduce Motion');
+    /accessibilityState=\{\{ selected: focused \}\}/.test(tabBar) && /useMotionPreference\(\)/.test(tabBar)
+      && /instant \? slot : withSpring/.test(tabBar),
+    'assistive selection follows the route and Reduce Motion skips the spring');
 
   ok('src/components/tab-bar.tsx: rapid taps cannot enqueue overlapping navigation transitions',
     /navigationPendingRef/.test(tabBar) &&
-      /if \(!focused && navigationPendingRef\.current !== null\) return/.test(tabBar) &&
+      /if \(!focused && navigationPendingRef\.current !== null\) \{[^}]*return;/.test(tabBar) &&
       /navigationPendingRef\.current = route\.key/.test(tabBar) &&
       /\}, \[state\.index\]\)/.test(tabBar) &&
       /setTimeout\([\s\S]*?750\)/.test(tabBar),
@@ -743,20 +696,20 @@ function fastest(fn, runs = 7) {
   const detail = read('src/components/entry-detail-sheet.tsx');
   const haptics = read('src/lib/haptics.ts');
 
-  ok('merchant avatars subscribe only to Private Mode, not the whole ledger',
-    /usePrivateMode/.test(merchantAvatar) && !/useStore\s*\(/.test(merchantAvatar) && /React\.memo\(MerchantAvatarInner\)/.test(merchantAvatar),
+  ok('merchant avatars subscribe only to the online-logo gate, not the whole ledger',
+    /useOnlineLogosAllowed/.test(merchantAvatar) && !/useStore\s*\(/.test(merchantAvatar) && /React\.memo\(MerchantAvatarInner\)/.test(merchantAvatar),
     'a transaction list can have hundreds of avatars; a full StoreContext subscription rerenders all of them on every unrelated ledger update');
 
-  ok('bank avatars subscribe only to Private Mode, not the whole ledger',
-    /usePrivateMode/.test(bankAvatar) && !/useStore\s*\(/.test(bankAvatar) && /React\.memo\(BankAvatarInner\)/.test(bankAvatar),
+  ok('bank avatars subscribe only to the online-logo gate, not the whole ledger',
+    /useOnlineLogosAllowed/.test(bankAvatar) && !/useStore\s*\(/.test(bankAvatar) && /React\.memo\(BankAvatarInner\)/.test(bankAvatar),
     'account artwork should not rebuild when transactions, budgets, or import progress change');
 
   ok('remote merchant artwork has bounded JS metadata and unresolved work',
-    /MAX_MEMORY_CACHE_ENTRIES\s*=\s*128/.test(merchantLogoResolver) &&
-      /MAX_PENDING_RESOLUTIONS\s*=\s*24/.test(merchantLogoResolver) &&
-      /pending\.size >= MAX_PENDING_RESOLUTIONS/.test(merchantLogoResolver) &&
+    /MAX_MEMORY_CACHE_ENTRIES\s*=\s*512/.test(merchantLogoResolver) &&
+      /MAX_CONCURRENT_SEARCHES\s*=\s*3/.test(merchantLogoResolver) &&
+      /gone\.addEventListener\('abort', leave, \{ once: true \}\)/.test(merchantLogoResolver) &&
       /while \(memory\.size > MAX_MEMORY_CACHE_ENTRIES\)/.test(merchantLogoResolver),
-    'a long transaction history can expose thousands of unique merchant strings; presentation enrichment must not become a process-lifetime Map/promise backlog');
+    'a long transaction history can expose thousands of unique merchant strings; lookups wait in a bounded first-come line that a scrolled-away row leaves, so presentation enrichment never becomes a process-lifetime Map/promise backlog');
 
   ok('remote bank artwork has bounded JS metadata and unresolved work',
     /MAX_MEMORY_CACHE_ENTRIES\s*=\s*64/.test(bankLogoResolver) &&
@@ -1125,14 +1078,6 @@ function bodyOf(source, header) {
       /syncPaymentReminders\(current\)/.test(autoImport),
     'launch reminder setup runs after Home appears; recurrence analysis must yield between slices instead of freezing Hermes');
 
-  const testerDiagnostics = stripComments(read('src/lib/android-tester-diagnostics.ts'));
-  const diagnosticMessages = stripComments(read('src/lib/diagnostic-messages.ts'));
-  ok('one-tap tester diagnostics page the native inbox instead of reading 1,000 SMS in one JS turn',
-    /maxPageSize: 50/.test(testerDiagnostics) &&
-      /maxPageSize\?: number/.test(read('src/lib/diagnostic-messages.ts')) &&
-      /Math\.min\(maxPage, remaining\)/.test(diagnosticMessages),
-    'a 14k-row ledger plus a 1,000-message inbox read froze the support button for 5-20s');
-
   const smsReaderNative = stripComments(read(
     'modules/sms-reader/android/src/main/java/expo/modules/smsreader/SmsReaderModule.kt'));
   ok('native SMS pages LIMIT the provider cursor instead of opening the whole inbox',
@@ -1166,7 +1111,7 @@ function bodyOf(source, header) {
   const cards = stripComments(read('src/lib/cards.ts'));
   const assistant = stripComments(read('src/lib/wafra-assistant.ts'));
   const assistantScreen = stripComments(read('src/app/assistant.tsx'));
-  // First-paint deferral and Android's navigation grace execute against the
+  // First-paint deferral and immediate reuse of shared work execute against the
   // actual screen in repair/screen-background-work.test.cjs. Source-name
   // checks here rejected the same behavior when the worker expanded to iOS.
 
@@ -1186,8 +1131,8 @@ function bodyOf(source, header) {
     'a large imported ledger has thousands of one-off merchants; they must not each consume a cooperative timer turn');
 
   ok('Bills never restarts recurrence from row zero on tab churn',
-    /UPCOMING_RECURRENCE_IDLE_MS\s*=\s*4_000/.test(bills) &&
-      /needsRecurrenceNow/.test(bills) &&
+    /runAfterFirstFrames\(startProjection, \{ delayMs: 0, idle: false \}\)/.test(bills) &&
+      !/setTimeout\(startProjection/.test(bills) &&
       // All with only the cards filter never needs recurrence.
       /groupFilter === 'cards'/.test(bills) &&
       /subscriptionDetectionInFlight/.test(subscriptions) &&
@@ -1271,13 +1216,16 @@ function bodyOf(source, header) {
   const insightSource = stripComments(read('src/lib/insights.ts'));
   const flow = stripComments(read('src/app/(tabs)/flow.tsx'));
   const wallet = stripComments(read('src/app/(tabs)/wallet.tsx'));
-  ok('month summaries stop after leaving a newest-first bounded period',
-    /if \(seenInPeriod && newestFirst && !unbounded\) break/.test(insightSource),
+  const periodSource = stripComments(read('src/lib/period.ts'));
+  ok('month summaries scan only the selected window of a newest-first ledger',
+    /const \{ start, end \} = periodScanWindow\(transactions, period\);\s*for \(let i = start; i < end; i\+\+\)/.test(
+      insightSource.slice(insightSource.indexOf('export function summarizeMonth'), insightSource.indexOf('export function spentInMonthForCategory'))),
     'a 14k-row history must not walk 2019 just to total this month');
 
   ok('month early-exit requires the whole ledger to be newest-first, not a sorted prefix',
-    /function datesAreNewestFirst/.test(insightSource) &&
-      /const newestFirst = datesAreNewestFirst\(transactions\)/.test(insightSource),
+    /i < transactions\.length; i\+\+\)[\s\S]*?date > previous\) \{ newestFirst = false; break; \}/.test(periodSource) &&
+      /const \{ newestFirst, orderedMonths \} = dateOrder\(transactions\)/.test(periodSource) &&
+      /if \(!newestFirst \|\| !orderedMonths \|\| period\.mode === 'all'\) return \{ start: 0, end: transactions\.length, newestFirst \}/.test(periodSource),
     'a newest-first prefix with later in-period rows would undercount money if we stopped at the first inversion');
 
   ok('Wallet reissue suggestions are cached on the immutable ledger snapshot',

@@ -1,3 +1,4 @@
+import { tapped } from '@/lib/haptics';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React from 'react';
 import { useRouter } from '@/hooks/use-app-router';
@@ -7,11 +8,13 @@ import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 
-import { clockTime, formatAmount } from '@/lib/format';
+import { clockTime } from '@/lib/format';
 import { ledgerCurrencyCode } from '@/lib/markets';
 import type { Account, Transaction } from '@/lib/types';
 import { t } from '@/lib/i18n';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { merchantSpendingCopy } from '@/lib/merchant-spending-copy';
 import { isMoneyMovementOnly, isTransfer as isLedgerTransfer, isUnassignedIncome, UNASSIGNED_TRANSACTION_ACCOUNT_ID } from '@/lib/ledger';
 import { transactionSource } from '@/lib/transaction-source';
@@ -19,14 +22,18 @@ import { transactionPresentation } from '@/lib/transaction-presentation';
 import { transactionsWords } from '@/lib/transactions-copy';
 import { isTransferCandidate, transferOwnership } from '@/lib/transfer-reconciliation';
 import { transferReviewCopy } from '@/lib/transfer-review-copy';
+import { isCheckingMarker } from '@/lib/best-effort-autopost';
 
-export interface RowAccessibilityAction { name: string; label: string }
+interface RowAccessibilityAction { name: string; label: string }
 
 interface TransactionRowProps {
   transaction: Transaction;
   account?: Account;
   onPress?: (transaction: Transaction) => void;
   internal?: boolean;
+  hideAmount?: boolean;
+  /** Home already shows this single payment in the selected total or daily bar. */
+  amountInSummary?: boolean;
   /** Merchant previews can keep their rows dedicated to transaction details. */
   merchantLinks?: boolean;
   /** The row's swipe actions, offered to screen readers on the main target. */
@@ -41,8 +48,10 @@ interface TransactionRowProps {
  * with its category under it. Larger text stacks the amount; financial values
  * are never ellipsized. The merchant logo tile stays on every merchant row.
  */
-function TransactionRowInner({ transaction, account, onPress, internal, merchantLinks = true,
+function TransactionRowInner({ transaction, account, onPress, internal, hideAmount: hideRowAmount, amountInSummary, merchantLinks = true,
   accessibilityActions, onAccessibilityAction, testID }: TransactionRowProps) {
+  const { formatAmount, hidden } = useMoneyFormat();
+  const hideAmount = hideRowAmount || hidden;
   const { getCategory, categoryLabel } = useCategoryCatalog();
   const router = useRouter();
   const theme = useTheme();
@@ -70,6 +79,9 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
       ? t('registeredBillPayment', language)
       : categoryLabel(meta, language));
   const tag = presentation.tag ?? (isTransfer || pending ? words.transferTag : where);
+  // Only spending at a merchant is searched; a transfer of any kind, income or
+  // a person's name uses the phone's catalogue only. One rule, shared with the entry sheet.
+  const logoLookup = internal === true ? 'on-device' : merchantLogoScope(transaction);
   const source = words.source[sourceKind];
   const meaningTestID = ownTransfer ? 'own-transfer-meaning' : pending ? 'pending-transfer-meaning' : undefined;
   const accountReview = isUnassignedIncome(transaction) || transaction.accountId === UNASSIGNED_TRANSACTION_ACCOUNT_ID
@@ -80,9 +92,10 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   const accountShort = !accountReview && account?.last4
     ? [account.bankName, `\u2066••${account.last4}\u2069`].filter(Boolean).join(' · ') : null;
   const detailLine = meaning ?? [clock, source, accountShort].filter(Boolean).join(' · ');
-  const autoAdded = transaction.bestEffort ? t('autoAddedCheck', language) : null;
-  const label = [presentation.title, autoAdded, where, presentation.note, accountLabel, clock, source,
-    `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
+  const autoAdded = transaction.bestEffort
+    ? t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck', language) : null;
+  const label = [presentation.title, autoAdded, where, !hideRowAmount && presentation.note, accountLabel, clock, source,
+    !hideAmount && `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
     .filter(Boolean).join(', ');
   const a11yActions = accessibilityActions && accessibilityActions.length > 0 && onAccessibilityAction
     ? { accessibilityActions: [...accessibilityActions],
@@ -92,11 +105,11 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   // than spends it, and a day's total beside it may leave it out.
   const amountColor = isIncome ? theme.income : isTransfer || pending ? theme.textSecondary : theme.text;
   const amountText = <ThemedText type="smallBold" tabular style={[styles.amount, { color: amountColor }]}>
-    {presentation.repayment ? '' : arrived ? '+' : '−'}{formatAmount(transaction.amountFils, { decimals: true })}
+    {hideAmount ? '••••' : <>{presentation.repayment ? '' : arrived ? '+' : '−'}{formatAmount(transaction.amountFils, { decimals: true })}</>}
   </ThemedText>;
   const secondary = <>
     <ThemedText testID={meaningTestID} type="meta" themeColor="textSecondary" style={styles.metadata}>{detailLine}</ThemedText>
-    {presentation.note ? <ThemedText testID="transaction-purpose-note" type="meta" themeColor="textSecondary" style={styles.metadata}>{presentation.note}</ThemedText> : null}
+    {!hideRowAmount && presentation.note ? <ThemedText testID="transaction-purpose-note" type="meta" themeColor="textSecondary" style={styles.metadata}>{presentation.note}</ThemedText> : null}
     {accountReview ? <ThemedText type="meta" style={styles.metadata} themeColor="textSecondary">{accountReview}</ThemedText> : null}
     {autoAdded ? <ThemedText testID="best-effort-marker" type="meta" style={[styles.metadata, { color: theme.warning }]}>{autoAdded}</ThemedText> : null}
   </>;
@@ -112,18 +125,18 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
     return <View style={[styles.row, styles.splitRow, largeText && styles.splitRowLarge]} testID="merchant-transaction-row">
       <Pressable accessibilityRole="button" accessibilityLabel={[`${merchantLabel}: ${presentation.title}`, accountReview, autoAdded].filter(Boolean).join('. ')}
         testID="transaction-merchant-link"
-        onPress={() => router.navigate(`/merchant?name=${encodeURIComponent(transaction.title.trim())}${isIncome ? '&type=income' : ''}`)}
+        onPress={() => { tapped(); router.navigate(`/merchant?name=${encodeURIComponent(transaction.title.trim())}${isIncome ? '&type=income' : ''}`); }}
         android_ripple={{ color: theme.backgroundSelected }}
         style={({ pressed }) => [styles.merchantTarget, largeText && styles.merchantTargetLarge,
           pressed && { backgroundColor: theme.backgroundSelected }]}>
-        <MerchantAvatar title={transaction.title} category={transaction.category} size={36} />
+        <MerchantAvatar title={transaction.title} category={transaction.category} lookup={logoLookup} size={36} />
         <View style={styles.content}>
           <ThemedText type="smallBold">{presentation.title}</ThemedText>
           {secondary}
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={label} testID="transaction-details-link"
-        onPress={() => onPress(transaction)} android_ripple={{ color: theme.backgroundSelected }}
+        onPress={() => { tapped(); onPress(transaction); }} android_ripple={{ color: theme.backgroundSelected }}
         {...a11yActions}
         style={({ pressed }) => [styles.entryTarget, largeText && styles.entryTargetLarge,
           pressed && { backgroundColor: theme.backgroundSelected }]}>
@@ -134,18 +147,18 @@ function TransactionRowInner({ transaction, account, onPress, internal, merchant
   }
 
   return <Pressable testID={testID} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label}
-    onPress={onPress ? () => onPress(transaction) : undefined}
+    onPress={onPress ? () => { tapped(); onPress(transaction); } : undefined}
     android_ripple={{ color: theme.backgroundSelected }}
     {...(onPress ? a11yActions : {})}
     style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.backgroundSelected }]}>
-    <MerchantAvatar title={transaction.title} category={transaction.category} size={36} />
+    <MerchantAvatar title={transaction.title} category={transaction.category} lookup={logoLookup} size={36} />
     <View style={[styles.headline, largeText && styles.headlineLarge]}>
       <View style={[styles.content, styles.merchant, largeText && styles.merchantLarge]}>
         <ThemedText type="smallBold">{presentation.title}</ThemedText>
         {secondary}
       </View>
       <View style={[styles.amountColumn, largeText && styles.amountColumnLarge]}>
-        {amountText}
+        {(!amountInSummary || hideAmount) && amountText}
         <ThemedText type="meta" style={styles.metadata} themeColor="textSecondary">{tag}</ThemedText>
       </View>
     </View>

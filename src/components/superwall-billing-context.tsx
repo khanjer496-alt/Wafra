@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react';
 
 import type { ProPlanOffer } from '@/lib/purchases';
+import type { CheckoutCounter } from '@/lib/usage-counts';
+
+/** Optional, closed counters only. Never pass native replies to an observer. */
+export type PlayDiagnostic = (key: Extract<CheckoutCounter, `play_${string}`>) => void;
 
 export type SuperwallBillingStatus = 'unknown' | 'inactive' | 'active';
 export type SuperwallPaywallStatus = 'idle' | 'presented' | 'dismissed' | 'skipped' | 'error';
@@ -25,18 +29,21 @@ export type ProPurchaseOutcome =
 export interface WafraBillingValue {
   available: boolean;
   configured: boolean;
+  /** Distinguish a missing Play bridge from normal asynchronous startup. */
+  storeQueryUnavailable?: boolean;
   configurationError: string | null;
   subscriptionStatus: SuperwallBillingStatus;
   paywallStatus: SuperwallPaywallStatus;
   onboardingFlowStatus: SuperwallPaywallStatus;
   /** Storefront-formatted prices for the Pro plans, in Wafra's own screen. */
-  fetchProOffers: () => Promise<ProPlanOffer[]>;
-  /** Native checkout for one plan, owned by Wafra's Pro screen. */
-  purchasePro: (productId: string) => Promise<ProPurchaseOutcome>;
+  fetchProOffers: (report?: PlayDiagnostic) => Promise<ProPlanOffer[]>;
+  /** Pass the exact offer rendered by the calling screen, even if another
+   * screen has since refreshed the same product ID at a different price. */
+  purchasePro: (productId: string, displayed: ProPlanOffer) => Promise<ProPurchaseOutcome>;
   /** Remote campaign surface. Kept for campaigns; /pro does not present it. */
   presentProPaywall: (params?: Record<string, unknown>) => Promise<void>;
   presentOnboardingFlow: () => Promise<void>;
-  restorePro: () => Promise<boolean | null>;
+  restorePro: (report?: PlayDiagnostic) => Promise<boolean | null>;
   refresh: () => Promise<void>;
   /**
    * Present while the storefront is waiting to be configured (an onboarded

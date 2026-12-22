@@ -14,6 +14,7 @@ import { AppState, Platform } from 'react-native';
 import {
   WafraBillingContext,
   unavailableBilling,
+  type PlayDiagnostic,
   type ProPlanOffer,
   type ProPurchaseOutcome,
   type SuperwallBillingStatus,
@@ -22,8 +23,13 @@ import {
 import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import {
   isAndroidPlayBillingAvailable,
+  isAndroidPlayBillingAcknowledgementAvailable,
+  isAndroidPlayCatalogAvailable,
+  queryAndroidPlayQuotes,
   queryAndroidPlaySubscriptions,
+  recoverAndroidPlayAcknowledgements,
   type AndroidPlaySubscriptionSnapshot,
+  type AndroidPlayQuote,
 } from '@/lib/android-play-billing';
 import {
   entitlementSnapshot,
@@ -36,12 +42,13 @@ import {
   setIosLocalCaptureEntitlementLease,
   subscribeIosCaptureEntitlementReset,
 } from '@/lib/capture';
+import { observeProductActivity, productActivityAllowed } from '@/lib/product-activity';
 import {
   ENTITLEMENT_ID,
   localCaptureEntitlementLease,
   proOffersFromProducts,
   proProductIdsForPlatform,
-  trialDaysLeft,
+  proUsableOnThisDevice,
 } from '@/lib/purchases';
 import { useStore } from '@/lib/store';
 import type { OnboardingFocus, OnboardingIntention, OnboardingTracking } from '@/lib/types';
@@ -104,6 +111,21 @@ function statusLabel(status: SubscriptionStatus): SuperwallBillingStatus {
 
 type AndroidMoneyAction = { session: number };
 
+// Only retry reads. Never repeat a checkout, an SDK restore, or an ACK here.
+const pauseForPlay = () => new Promise<void>(resolve => setTimeout(resolve, 650));
+const playConnectionErrors = new Set([-3, -1, 2, 6, 12]);
+
+async function boundedPlayRead<T>(read: () => Promise<T>, timeoutMs = 8000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([read(), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('PLAY_READ_TIMEOUT')), timeoutMs);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function unresolvedPlayOwnership(): AndroidPlaySubscriptionSnapshot {
   return { status: 'unknown', activeProductIds: [], pendingProductIds: [], responseCode: null };
 }
@@ -160,13 +182,13 @@ function SuperwallRuntime({ onValue }: {
   /** Receives every billing value (null once this runtime unmounts); the provider above hands it to the app. */
   onValue?: (value: WafraBillingValue | null) => void;
 }) {
-  const { state, ensureDurable, setOnboardingProfile, setPro } = useStore();
+  const { state, getStateSnapshot, ensureDurable, setOnboardingProfile, setPro } = useStore();
   // Attribute writes replace the SDK's `user` snapshot even when its values
   // are unchanged. Subscribing to that snapshot and depending on the whole
   // store in a writing effect creates an endless native write/event loop.
   const {
     isConfigured, configurationError, subscriptionStatus, customerInfo,
-    setUserAttributes, setEventTrackingBehavior, getUserAttributes,
+    setEventTrackingBehavior, getPresentationResult, registerPlacement,
     getCustomerInfo, getEntitlements, restorePurchases, dismiss,
     products, purchase,
   } = useSuperwall((sdk) => ({
@@ -174,9 +196,9 @@ function SuperwallRuntime({ onValue }: {
     configurationError: sdk.configurationError,
     subscriptionStatus: sdk.subscriptionStatus,
     customerInfo: sdk.customerInfo,
-    setUserAttributes: sdk.setUserAttributes,
     setEventTrackingBehavior: sdk.setEventTrackingBehavior,
-    getUserAttributes: sdk.getUserAttributes,
+    getPresentationResult: sdk.getPresentationResult,
+    registerPlacement: sdk.registerPlacement,
     getCustomerInfo: sdk.getCustomerInfo,
     getEntitlements: sdk.getEntitlements,
     restorePurchases: sdk.restorePurchases,
@@ -188,13 +210,20 @@ function SuperwallRuntime({ onValue }: {
   const currentPro = useRef(state.pro);
   const latestSnapshot = useRef<EntitlementSnapshot | null>(null);
   const applyGeneration = useRef(0);
-  /** Product ids from the most recent offer fetch — the only ones purchasable. */
-  const purchasableProductIds = useRef<Set<string>>(new Set());
+  /** Revision of the last store answer handed to the native gate this session. */
+  const lastRevision = useRef(0);
+  /** Settles when the most recently started apply has landed. */
+  const applyInFlight = useRef<Promise<unknown>>(Promise.resolve());
+  /** Bind each displayed price to its checkout path. A recovered Play quote
+   * must bypass the same failed SKU lookup when the customer taps Buy. */
+  const checkouts = useRef(new Map<string, AndroidPlayQuote>());
   /** Counts offer fetches, so a superseded one cannot replace the ids above. */
   const offersGeneration = useRef(0);
   const androidQueryGeneration = useRef(0);
   const androidMoneyAction = useRef<AndroidMoneyAction | null>(null);
+  const androidSdkRestoring = useRef(false);
   const androidSessionGeneration = useRef(0);
+  const acknowledgementSession = useRef({ generation: 0, key: {} });
   const androidRefreshDeferred = useRef(false);
   const billingReady = useRef(state.hydrated && isConfigured);
   const mounted = useRef(true);
@@ -206,6 +235,8 @@ function SuperwallRuntime({ onValue }: {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      offersGeneration.current += 1;
+      checkouts.current.clear();
       androidQueryGeneration.current += 1;
       androidSessionGeneration.current += 1;
     };
@@ -213,6 +244,7 @@ function SuperwallRuntime({ onValue }: {
 
   const refreshAndroid = useCallback(async (
     action: AndroidMoneyAction | null = null,
+    restore?: { report?: PlayDiagnostic },
   ): Promise<AndroidPlaySubscriptionSnapshot> => {
     const unresolved = unresolvedPlayOwnership();
     if (!mounted.current || !billingReady.current ||
@@ -222,10 +254,27 @@ function SuperwallRuntime({ onValue }: {
       return unresolved;
     }
     const generation = ++androidQueryGeneration.current;
-    const snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
-    if (!mounted.current || !billingReady.current || generation !== androidQueryGeneration.current ||
-        androidMoneyAction.current !== action ||
-        (action && action.session !== androidSessionGeneration.current)) return unresolved;
+    const isCurrent = () => mounted.current && billingReady.current &&
+      generation === androidQueryGeneration.current && androidMoneyAction.current === action &&
+      (!action || action.session === androidSessionGeneration.current);
+    const started = Date.now();
+    let snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
+    if (!isCurrent()) return unresolved;
+    // A native timeout already costs 12 seconds. Don't queue a second timeout.
+    // A successful empty answer is authoritative, including after a restore.
+    if (action && snapshot.status === 'unknown' && Date.now() - started < 4000 &&
+        (snapshot.responseCode === null ? !!restore : playConnectionErrors.has(snapshot.responseCode))) {
+      await pauseForPlay();
+      if (!isCurrent()) return unresolved;
+      snapshot = await queryAndroidPlaySubscriptions().catch(() => unresolved);
+      if (!isCurrent()) return unresolved;
+      if (snapshot.status !== 'unknown') restore?.report?.('play_restore_recovered');
+    }
+    if (snapshot.status === 'unknown' && restore) {
+      const code = snapshot.responseCode;
+      restore.report?.(code === 3 || code === -2 ? 'play_restore_unavailable'
+        : code !== null && playConnectionErrors.has(code) ? 'play_restore_connection' : 'play_restore_unknown');
+    }
     setAndroidSubscriptionStatus(snapshot.status);
     if (snapshot.status !== 'unknown') {
       const active = snapshot.status === 'active';
@@ -234,8 +283,23 @@ function SuperwallRuntime({ onValue }: {
         setPro(active);
       }
     }
+    if (snapshot.status === 'active' && snapshot.needsAcknowledgement !== false &&
+        isAndroidPlayBillingAcknowledgementAvailable()) {
+      const session = androidSessionGeneration.current;
+      if (acknowledgementSession.current.generation !== session) {
+        acknowledgementSession.current = { generation: session, key: {} };
+      }
+      const recoveryKey = acknowledgementSession.current.key;
+      const isStillEntitled = () => mounted.current && billingReady.current && currentPro.current &&
+        session === androidSessionGeneration.current;
+      // setPro updates the store synchronously; ensureDurable persists that grant
+      // before Play is told it was delivered. Recovery stays off the UI's await path.
+      void ensureDurable().then(() => {
+        if (isStillEntitled()) return recoverAndroidPlayAcknowledgements(isStillEntitled, recoveryKey);
+      }).catch(() => { /* Do not ACK content that could not be saved locally. */ });
+    }
     return snapshot;
-  }, [setPro]);
+  }, [ensureDurable, setPro]);
 
   const finishAndroidAction = useCallback((action: AndroidMoneyAction) => {
     if (androidMoneyAction.current !== action) return;
@@ -278,18 +342,10 @@ function SuperwallRuntime({ onValue }: {
       return { status: 'failure', data: { reason: 'onboarding_handoff_not_durable' } };
     }
 
-    if (!state.privateMode) {
-      void setUserAttributes({
-        wafra_onboarding_focus: focus,
-        wafra_onboarding_tracking: tracking,
-        wafra_onboarding_intention: intention,
-        wafra_onboarding_value_flow_complete: true,
-      }).catch(() => {});
-    }
+    // These preferences stay on the device; billing does not need targeting attributes.
     void dismiss().catch(() => {});
     return { status: 'success', data: { next: 'native_name_then_capture' } };
-  }, [ensureDurable, setOnboardingProfile, state.onboardingProfile?.startedAt, state.privateMode,
-    dismiss, setUserAttributes]);
+  }, [ensureDurable, setOnboardingProfile, state.onboardingProfile?.startedAt, dismiss]);
 
   const onboardingPlacement = usePlacement({
     onCustomCallback: finishRemoteOnboarding,
@@ -297,26 +353,55 @@ function SuperwallRuntime({ onValue }: {
 
   const storeQueryAvailable = Platform.OS !== 'android' || isAndroidPlayBillingAvailable();
 
-  const applySnapshot = useCallback(async (snapshot: EntitlementSnapshot | null) => {
-    if (!snapshot) return;
+  /**
+   * Mirror one store answer into the native capture gate and the Pro flag.
+   *
+   * `refused`: the native gate turned the answer down, so neither the flag nor
+   * the capture lease changed. `superseded`: a newer answer started while this
+   * one was in flight and decides instead. Neither is proof that Pro is on;
+   * a caller that tells the customer anything must look at where the phone
+   * ended up (verifyProEntitlement).
+   *
+   * The gate orders answers by their revision (the time they were taken) and
+   * refuses one that is not later than the answer it holds. Two different
+   * answers taken in the same millisecond would therefore collide, the second
+   * being refused whatever it says, so each apply carries a revision strictly
+   * later than the one before it.
+   */
+  const applySnapshot = useCallback((
+    snapshot: EntitlementSnapshot | null,
+  ): Promise<'applied' | 'superseded' | 'refused' | 'unknown'> => {
+    if (!snapshot) return Promise.resolve('unknown' as const);
     const generation = ++applyGeneration.current;
-    let nativeAccepted = true;
-    try {
-      nativeAccepted = await syncStoreCaptureEntitlement(snapshot);
-    } catch {
-      // Billing state can still update. The native capture extension fails closed
-      // until a build containing the expected App Intent module is installed.
-      nativeAccepted = true;
-    }
-    if (generation !== applyGeneration.current || !nativeAccepted) return;
-    latestSnapshot.current = snapshot;
-    if (snapshot.active === currentPro.current) return;
-    currentPro.current = snapshot.active;
-    setPro(snapshot.active);
+    const requested = Number.isFinite(snapshot.requestDateMs) ? snapshot.requestDateMs : Date.now();
+    const revision = Math.max(requested, lastRevision.current + 1);
+    lastRevision.current = revision;
+    const stamped = revision === snapshot.requestDateMs ? snapshot : { ...snapshot, requestDateMs: revision };
+    const landed = (async () => {
+      let nativeAccepted = true;
+      try {
+        nativeAccepted = await syncStoreCaptureEntitlement(stamped);
+      } catch {
+        // Billing state can still update. The native capture extension fails closed
+        // until a build containing the expected App Intent module is installed.
+        nativeAccepted = true;
+      }
+      if (generation !== applyGeneration.current) return 'superseded' as const;
+      if (!nativeAccepted) return 'refused' as const;
+      latestSnapshot.current = stamped;
+      if (stamped.active === currentPro.current) return 'applied' as const;
+      currentPro.current = stamped.active;
+      setPro(stamped.active);
+      return 'applied' as const;
+    })();
+    applyInFlight.current = landed.catch(() => undefined);
+    return landed;
   }, [setPro]);
 
   useEffect(() => {
     if (!state.hydrated || !isConfigured) {
+      offersGeneration.current += 1;
+      checkouts.current.clear();
       androidQueryGeneration.current += 1;
       androidSessionGeneration.current += 1;
       setAndroidSubscriptionStatus('unknown');
@@ -349,14 +434,13 @@ function SuperwallRuntime({ onValue }: {
       return;
     }
     try {
-      await getUserAttributes();
       // `UNKNOWN` is a real state. Never synthesize INACTIVE from an empty or
       // partial entitlement fetch during foreground refresh.
       await getCustomerInfo();
     } catch {
       // Unreachable store/configuration is UNKNOWN, not evidence of cancellation.
     }
-  }, [getCustomerInfo, getUserAttributes, isConfigured, refreshAndroid]);
+  }, [getCustomerInfo, isConfigured, refreshAndroid]);
 
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
@@ -367,70 +451,71 @@ function SuperwallRuntime({ onValue }: {
     });
   }, [applySnapshot, refresh]);
 
+  const pendingOptOut = useRef(false);
+  const disableActivity = useCallback(() => {
+    pendingOptOut.current = true;
+    void setEventTrackingBehavior('none').then(() => {
+      pendingOptOut.current = false;
+    }, () => {
+      if (pendingOptOut.current) console.warn('[Superwall] Activity opt-out needs a retry');
+    });
+  }, [setEventTrackingBehavior]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') void refresh();
+      if (nextState !== 'active') return;
+      if (pendingOptOut.current) disableActivity();
+      void refresh();
     });
     return () => subscription.remove();
-  }, [refresh]);
+  }, [refresh, disableActivity]);
 
-  // The saved local-only preference keeps purchases available but disables
-  // optional Superwall event collection and Wafra-supplied targeting metadata.
+  const activity = productActivityAllowed(state);
   useEffect(() => {
     if (!isConfigured || !state.hydrated) return;
-    void setEventTrackingBehavior(state.privateMode ? 'none' : 'all').catch(() => {});
-  }, [state.hydrated, state.privateMode, isConfigured, setEventTrackingBehavior]);
+    if (!activity || !productActivityAllowed(getStateSnapshot())) {
+      disableActivity();
+      return;
+    }
+    pendingOptOut.current = false;
+    let live = true;
+    const allowed = () => live && productActivityAllowed(getStateSnapshot());
+    const ready = setEventTrackingBehavior('all').then(() => true, () => {
+      if (live) disableActivity();
+      return false;
+    });
+    const stop = observeProductActivity(async placement => {
+      try {
+        if (!allowed() || !await ready || !allowed()) return;
+        // Reserved analytics placements have no campaigns. Skip anything
+        // the server could present, including unfamiliar native results.
+        const result = await getPresentationResult(placement);
+        if ((result as { type?: string })?.type === 'PlacementNotFound' && allowed()) {
+          await registerPlacement(placement);
+        }
+      } catch { /* Analytics must never affect navigation or checkout. */ }
+    });
+    return () => {
+      live = false;
+      stop();
+      disableActivity();
+    };
+  }, [activity, state.hydrated, isConfigured, getStateSnapshot, disableActivity, setEventTrackingBehavior, getPresentationResult, registerPlacement]);
 
-  const trialDaysRemaining = trialDaysLeft(state);
+  // The ONE placement parameter Wafra sends: the saved app language, exactly "en" or "ar".
+  // It is a setting, not personal data, and it lets the onboarding Flow choose the Arabic
+  // pages after an in-session language change (the SDK's localeIdentifier is fixed at
+  // configure time). No market, source, focus, intention, platform or user attribute is sent.
+  const placementLanguage: 'en' | 'ar' = state.language === 'ar' ? 'ar' : 'en';
 
-  // Product/onboarding metadata only. Never ledger rows, balances, transaction
-  // amounts, SMS bodies, account/card identifiers, or the user's name.
-  useEffect(() => {
-    if (!isConfigured || !state.hydrated || state.privateMode) return;
-    void setUserAttributes({
-      wafra_language: state.language === 'ar' ? 'ar' : 'en',
-      wafra_market: state.marketId,
-      wafra_onboarded: state.onboarded,
-      wafra_onboarding_focus: state.onboardingProfile?.focus ?? null,
-      wafra_onboarding_tracking: state.onboardingProfile?.tracking ?? null,
-      wafra_onboarding_intention: state.onboardingProfile?.intention ?? null,
-      wafra_capture_choice: state.captureOptOut ? 'manual' : 'automatic',
-      wafra_trial_days_left: trialDaysRemaining,
-    }).catch(() => {});
-  }, [
-    state.captureOptOut,
-    state.hydrated,
-    state.language,
-    state.marketId,
-    state.onboarded,
-    state.privateMode,
-    state.onboardingProfile?.focus,
-    state.onboardingProfile?.intention,
-    state.onboardingProfile?.tracking,
-    trialDaysRemaining,
-    setUserAttributes,
-    isConfigured,
-  ]);
-
-  const presentProPaywall = useCallback(async (params: Record<string, unknown> = {}) => {
+  const presentProPaywall = useCallback(async () => {
     if (!isConfigured) throw new Error('SUPERWALL_NOT_CONFIGURED');
     await proPlacement.registerPlacement({
       placement: SUPERWALL_PLACEMENTS.pro,
-      params: {
-        source: 'wafra_pro',
-        language: state.language === 'ar' ? 'ar' : 'en',
-        market: state.marketId,
-        focus: state.onboardingProfile?.focus ?? null,
-        intention: state.onboardingProfile?.intention ?? null,
-        ...params,
-      },
+      params: { language: placementLanguage },
     });
   }, [
     proPlacement,
-    state.language,
-    state.marketId,
-    state.onboardingProfile?.focus,
-    state.onboardingProfile?.intention,
+    placementLanguage,
     isConfigured,
   ]);
 
@@ -438,17 +523,11 @@ function SuperwallRuntime({ onValue }: {
     if (!isConfigured) throw new Error('SUPERWALL_NOT_CONFIGURED');
     await onboardingPlacement.registerPlacement({
       placement: SUPERWALL_PLACEMENTS.onboarding,
-      params: {
-        source: 'first_run',
-        language: state.language === 'ar' ? 'ar' : 'en',
-        market: state.marketId,
-        platform: Platform.OS,
-      },
+      params: { language: placementLanguage },
     });
   }, [
     onboardingPlacement,
-    state.language,
-    state.marketId,
+    placementLanguage,
     isConfigured,
   ]);
 
@@ -469,11 +548,26 @@ function SuperwallRuntime({ onValue }: {
     const resolved: SubscriptionStatus = active
       ? { status: 'ACTIVE', entitlements: entitlements.active }
       : { status: 'INACTIVE' };
-    await applySnapshot(entitlementSnapshot(resolved, info, Date.now()));
+    // Put the verified answer in place. Another answer can overtake it while it
+    // is in flight: the SDK publishes customer info before the new status, and
+    // the effect above then applies the status React still holds. That older
+    // answer must not stand, so once it has landed the verified one is applied
+    // again, until it lands itself or the gate refuses it.
+    const verified = entitlementSnapshot(resolved, info, Date.now());
+    let outcome = await applySnapshot(verified);
+    for (let attempt = 0; outcome === 'superseded' && attempt < 3; attempt += 1) {
+      await applyInFlight.current;
+      outcome = await applySnapshot(verified);
+    }
+    // What the customer is told must match where the phone ended up. The store
+    // says Pro, but Pro is not on (the gate refused the answer, or it was
+    // overtaken every time): checkout must say "not confirmed" and Restore
+    // "not checked", never "active".
+    if (active && !currentPro.current) throw new Error('PRO_ENTITLEMENT_NOT_APPLIED');
     return active;
   }, [applySnapshot, getCustomerInfo, getEntitlements]);
 
-  const restorePro = useCallback(async (): Promise<boolean | null> => {
+  const restorePro = useCallback(async (report?: PlayDiagnostic): Promise<boolean | null> => {
     if (!isConfigured || !storeQueryAvailable) return null;
     if (Platform.OS === 'android') {
       if (androidMoneyAction.current) return null;
@@ -481,12 +575,19 @@ function SuperwallRuntime({ onValue }: {
       androidMoneyAction.current = action;
       androidQueryGeneration.current += 1;
       try {
-        try {
-          await restorePurchases();
-        } catch {
-          // The independent Play query can still recover an owned plan.
+        // Timing out the wait doesn't cancel the SDK. Until it settles,
+        // subsequent restores can only recheck Play, and checkout must wait.
+        if (!androidSdkRestoring.current) {
+          await boundedPlayRead(async () => {
+            androidSdkRestoring.current = true;
+            try {
+              await restorePurchases();
+            } finally {
+              androidSdkRestoring.current = false;
+            }
+          }).catch(() => { /* Play can still recover an owned plan. */ });
         }
-        const snapshot = await refreshAndroid(action);
+        const snapshot = await refreshAndroid(action, { report });
         return snapshot.status === 'unknown' ? null : snapshot.status === 'active';
       } finally {
         finishAndroidAction(action);
@@ -503,39 +604,88 @@ function SuperwallRuntime({ onValue }: {
 
   /**
    * The prices Wafra's own Pro screen shows. Every figure comes from the
-   * device's storefront through the SDK; a plan the store does not return is
+   * device's storefront; a plan the store does not return is
    * simply absent rather than advertised at a price nobody will be charged.
    */
-  const fetchProOffers = useCallback(async (): Promise<ProPlanOffer[]> => {
+  const fetchProOffers = useCallback(async (report?: PlayDiagnostic): Promise<ProPlanOffer[]> => {
     const generation = (offersGeneration.current += 1);
     // A replacement lookup invalidates old prices immediately, including when
     // the store becomes unavailable or the latest request fails.
-    purchasableProductIds.current = new Set();
+    checkouts.current.clear();
     if (!isConfigured || !storeQueryAvailable) return [];
-    try {
-      const offers = proOffersFromProducts(await products(proProductIdsForPlatform()));
-      // A superseded response must neither republish an old list to its caller
-      // nor replace the product ids authorized by a newer successful response.
-      if (generation !== offersGeneration.current) return [];
-      purchasableProductIds.current = new Set(offers.map((offer) => offer.productId));
-      return offers;
-    } catch {
-      return [];
+    // An iPhone that cannot run automatic capture has nothing Pro could switch
+    // on: no plan is offered there, so none can be bought.
+    if (!proUsableOnThisDevice()) return [];
+    const android = Platform.OS === 'android';
+    const direct = android && isAndroidPlayCatalogAvailable();
+    const current = () => mounted.current && billingReady.current && generation === offersGeneration.current;
+    const read = () => products(proProductIdsForPlatform());
+    const started = Date.now();
+    for (let attempt = 0; attempt < (android ? 2 : 1); attempt++) {
+      if (!current()) return [];
+      try {
+        // Superwall Android 2.7.24 caches a failed product ID for the
+        // process. Repeating the same lookup can fail without asking Play.
+        // On a supporting binary use the retry for a fresh SUBS query.
+        if (attempt && direct) {
+          const quotes = await boundedPlayRead(queryAndroidPlayQuotes);
+          if (!current()) return [];
+          if (!quotes?.length) {
+            report?.(quotes ? 'play_catalog_empty' : 'play_catalog_error');
+            return [];
+          }
+          checkouts.current = new Map(quotes.map(quote => [quote.offer.productId, quote]));
+          report?.('play_prices_recovered');
+          return quotes.map(({ offer }) => offer);
+        }
+        const catalog = await (android ? boundedPlayRead(read, direct ? 4000 : 8000) : read());
+        if (!current()) return [];
+        const offers = proOffersFromProducts(catalog);
+        if (offers.length) {
+          checkouts.current = new Map(offers.map(offer => [offer.productId, {
+            offer, purchase: async () => (await purchase(offer.productId)).type,
+          }]));
+          if (attempt) report?.('play_prices_recovered');
+          return offers;
+        }
+        // An incompatible SKU, intro offer or period stays blocked. Never
+        // substitute a display price or a different base plan.
+        if (catalog.length) {
+          if (android) report?.('play_catalog_rejected');
+          return [];
+        }
+        if (!android || attempt || (!direct && Date.now() - started >= 4000)) {
+          if (android) report?.('play_catalog_empty');
+          return [];
+        }
+      } catch {
+        if (!current()) return [];
+        if (!android || attempt || (!direct && Date.now() - started >= 4000)) {
+          if (android) report?.('play_catalog_error');
+          return [];
+        }
+      }
+      if (Date.now() - started < 4000) await pauseForPlay();
     }
-  }, [isConfigured, products, storeQueryAvailable]);
+    return [];
+  }, [isConfigured, products, purchase, storeQueryAvailable]);
 
   /** Native checkout: the store's own sheet, opened from Wafra's Pro screen. */
   const purchasePro = useCallback(async (
     productId: string,
+    displayed: ProPlanOffer,
   ): Promise<ProPurchaseOutcome> => {
     if (!isConfigured || !storeQueryAvailable) return 'unavailable';
+    // The last line before the store: never charge a device Pro cannot serve.
+    if (!proUsableOnThisDevice()) return 'unavailable';
     // Only a product from the most recent offer fetch may be bought. A price
     // response that arrived late, or a plan the store has since stopped
     // returning, must not be able to authorize a charge against a figure the
     // screen is no longer showing.
-    if (!purchasableProductIds.current.has(productId)) return 'unavailable';
+    const checkout = checkouts.current.get(productId);
     const android = Platform.OS === 'android';
-    if (android && androidMoneyAction.current) return 'unavailable';
+    if (!checkout || displayed !== checkout.offer) return 'unavailable';
+    if (android && (androidMoneyAction.current || androidSdkRestoring.current)) return 'unavailable';
     const action = android ? { session: androidSessionGeneration.current } : null;
     if (action) {
       androidMoneyAction.current = action;
@@ -543,19 +693,22 @@ function SuperwallRuntime({ onValue }: {
       androidQueryGeneration.current += 1;
     }
     try {
-      let result: Awaited<ReturnType<typeof purchase>> | null = null;
+      let result: Awaited<ReturnType<typeof checkout.purchase>> | null = null;
       try {
-        result = await purchase(productId);
+        result = await checkout.purchase();
       } catch {
         // SDK failure is not an ownership answer. The Play query remains safe.
       }
+      if (result === 'unavailable') {
+        if (checkouts.current.get(productId) === checkout) checkouts.current.clear();
+        return result;
+      }
       const playSnapshot = action ? await refreshAndroid(action) : null;
-      if (!result) return 'failed';
-      if (result.type === 'cancelled') return 'cancelled';
+      if (result === 'cancelled') return result;
       // Deferred approval (Ask to Buy, a pending Play payment). Nothing is
       // entitled yet and nothing has failed; the store finishes it later.
-      if (result.type === 'pending') return 'pending';
-      if (result.type !== 'purchased') return 'failed';
+      if (result === 'pending') return 'pending';
+      if (result !== 'purchased') return 'failed';
       if (playSnapshot) {
         const sku = productId.split(':')[0];
         if (playSnapshot.pendingProductIds.includes(sku)) return 'pending';
@@ -570,11 +723,12 @@ function SuperwallRuntime({ onValue }: {
     } finally {
       if (action) finishAndroidAction(action);
     }
-  }, [finishAndroidAction, isConfigured, purchase, refreshAndroid, storeQueryAvailable, verifyProEntitlement]);
+  }, [finishAndroidAction, isConfigured, refreshAndroid, storeQueryAvailable, verifyProEntitlement]);
 
   const value = useMemo<WafraBillingValue>(() => ({
     available: true,
     configured: isConfigured && storeQueryAvailable,
+    storeQueryUnavailable: !storeQueryAvailable,
     configurationError: configurationError,
     subscriptionStatus: Platform.OS === 'android' ? androidSubscriptionStatus : statusLabel(subscriptionStatus),
     paywallStatus: proPlacement.state.status,
@@ -643,7 +797,10 @@ export function SuperwallBillingProvider({ children }: { children: React.ReactNo
   const { state } = useStore();
   const deviceRegion = useLocales()[0]?.regionCode;
   const key = platformApiKey();
-  const available = state.hydrated && key.length > 0;
+  // The SDK is not even started on an iPhone that cannot run automatic
+  // capture: nothing is sold there, so no checkout, hosted paywall or SDK
+  // data collection has any business on that phone.
+  const available = state.hydrated && key.length > 0 && proUsableOnThisDevice();
   // First run configures at once (onboarding offers checkout); an onboarded
   // launch waits until Home has settled. Either way it happens once.
   const [configure, setConfigure] = useState(false);
@@ -670,13 +827,32 @@ export function SuperwallBillingProvider({ children }: { children: React.ReactNo
     // Read the real region before that configuration; never remount the SDK
     // to update locale. Wafra's own purchase UI follows the saved language.
     localeIdentifier: billingLocaleIdentifier(state.language, deviceRegion),
-    eventTrackingBehavior: state.privateMode ? 'none' as const : 'all' as const,
-    shouldObservePurchases: true,
+    // Never start collection while native configuration is pending. The
+    // runtime checks the current device grant once it can also revoke it.
+    eventTrackingBehavior: 'none' as const,
+    isExternalDataCollectionEnabled: false,
+    enableExperimentalDeviceVariables: false,
+    // iOS must NOT observe: SuperwallKit refuses Superwall.shared.purchase()
+    // while this is true, logs "You cannot make purchases using
+    // Superwall.shared.purchase(_:) while the SuperwallOption
+    // shouldObservePurchases is set to true" and returns `cancelled` without
+    // ever calling StoreKit, so Wafra's own Pro button could never buy.
+    // Wafra buys and restores through the SDK (purchasePro, restorePro) and
+    // nothing here observes purchases made outside it. Android is left as it
+    // was: its purchase(productId) has no such refusal (superwall-android
+    // 2.7.24, Superwall.kt), and its observe-mode behaviour is not changed in
+    // this fix.
+    shouldObservePurchases: Platform.OS === 'android',
     paywalls: {
-      shouldPreload: true,
+      // Off: preloading builds every campaign paywall's web view on the main
+      // thread right after launch. Wafra's own /pro screen is the purchase UI
+      // and buys and restores through the store directly (purchase,
+      // restorePurchases), so nothing there waits on a preloaded paywall; a
+      // campaign or onboarding placement loads its paywall when it is shown.
+      shouldPreload: false,
       isHapticFeedbackEnabled: true,
     },
-  }), [state.language, deviceRegion, state.privateMode]);
+  }), [state.language, deviceRegion]);
 
   /*
     ONE tree shape for the app below, before and after hydration and before

@@ -90,7 +90,7 @@ test('the new card words exist in both languages, with Arabic in Arabic script',
     assert.match(moneyPlacesCopy.ar[key], /[؀-ۿ]/, key);
   }
   assert.equal(moneyPlacesCopy.en.cardsByKind(17, 5), '17 credit cards · 5 debit cards');
-  assert.equal(moneyPlacesCopy.en.statementLeft('AED 3,120.90', '17 Oct'), 'Statement left AED 3,120.90 · due 17 Oct');
+  assert.equal(moneyPlacesCopy.en.statementLeft('AED 3,120.90', '17 Oct'), 'AED 3,120.90 due 17 Oct');
   assert.equal(moneyPlacesCopy.en.inactiveSplit(2, 3), 'Inactive · 2 accounts, 3 cards');
   assert.match(moneyPlacesCopy.ar.cardsByKind(17, 5), /[؀-ۿ]/);
 });

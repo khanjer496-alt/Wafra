@@ -5,10 +5,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
+import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import type { DailySpend } from '@/lib/analytics';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED } from '@/lib/format';
-import { formatMinorUnits } from '@/lib/ledger-money';
 import { tapped } from '@/lib/haptics';
 import { calendarTileColors, minTileAlpha } from '@/lib/spending-calendar-tiles';
 
@@ -27,7 +26,7 @@ type Props = {
 };
 
 /** A day's short spoken date ("10 Sept"). */
-export function calendarDayLabel(iso: string, language: string): string {
+function calendarDayLabel(iso: string, language: string): string {
   return new Date(`${iso}T12:00:00Z`)
     .toLocaleDateString(language === 'ar' ? 'ar-AE' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
@@ -41,11 +40,13 @@ export function calendarDayLabel(iso: string, language: string): string {
  * shows the recent rows. Rent-only days are not counted as no-spend days.
  */
 export function SpendingCalendar({ days, todayISO, selected, onSelect, palette, periodLabel }: Props) {
+  const format = useMoneyFormat();
   const lang = useLanguage();
   const w = spendingTrendsCopy[lang === 'ar' ? 'ar' : 'en'];
   const words = everydayBandCopy(lang);
   const moneySpec = useLedgerMoney();
-  const moneyLabel = (fils: number) => moneySpec ? `${moneySpec.currency} ${formatMinorUnits(Math.round(fils), moneySpec)}` : formatAED(fils);
+  const moneyLabel = (fils: number, { formatMoneyText, formatAED }: MoneyFormat['say'] = format) =>
+    moneySpec ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
   const minAlpha = useMemo(() => minTileAlpha(palette), [palette]);
   if (days.length === 0) return null;
 
@@ -92,7 +93,7 @@ export function SpendingCalendar({ days, todayISO, selected, onSelect, palette, 
             const empty = !future && day.fils === 0;
             const isSelected = selected === day.dateISO;
             const tile = calendarTileColors(palette, future ? 0 : day.fils / max, minAlpha);
-            const spoken = day.fils + day.fixedFils > 0 ? moneyLabel(day.fils + day.fixedFils) : w.calendarNothing;
+            const spoken = day.fils + day.fixedFils > 0 ? moneyLabel(day.fils + day.fixedFils, format.say) : w.calendarNothing;
             return <Pressable key={day.dateISO} disabled={future} testID={`spending-calendar-day-${day.dateISO}`}
               accessibilityRole="button" accessibilityState={{ selected: isSelected, disabled: future }}
               accessibilityLabel={`${calendarDayLabel(day.dateISO, lang)}, ${spoken}`}

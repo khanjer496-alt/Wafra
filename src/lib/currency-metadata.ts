@@ -47,6 +47,8 @@ export function currencyMinorUnits(code: string): number | null {
     : null;
 }
 
+const RUPEE_CANDIDATES = ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'] as const;
+
 /** Symbol evidence is intentionally many-to-many. Never turn "$" into USD by default. */
 export const CURRENCY_SYMBOL_CANDIDATES: Readonly<Record<string, readonly CurrencyCode[]>> = {
   'R$': ['BRL'],
@@ -62,6 +64,9 @@ export const CURRENCY_SYMBOL_CANDIDATES: Readonly<Record<string, readonly Curren
   'ر.ق': ['QAR'],
   'ر.س': ['SAR'],
   '₹': ['INR'],
+  '៛': ['KHR'],
+  '֏': ['AMD'],
+  '؋': ['AFN'],
   '€': ['EUR'],
   '£': ['GBP'],
   '₩': ['KRW'],
@@ -82,11 +87,13 @@ export const CURRENCY_SYMBOL_CANDIDATES: Readonly<Record<string, readonly Curren
   'HK$': ['HKD'],
   'MX$': ['MXN'],
   '¥': ['JPY', 'CNY'],
-  Rs: ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'],
+  // U+20A8 RUPEE SIGN is shared. U+20B9 INDIAN RUPEE SIGN above is specific.
+  '₨': RUPEE_CANDIDATES,
+  Rs: RUPEE_CANDIDATES,
   // The abbreviation with its full stop is how Indian, Pakistani and Sri
   // Lankan banks print it ("Rs.1,250.00 spent on HDFC Bank Card"). Without it
   // no amount was found at all and the alert was ignored, not even reviewed.
-  'Rs.': ['INR', 'PKR', 'LKR', 'NPR', 'MUR', 'SCR'],
+  'Rs.': RUPEE_CANDIDATES,
   // Turkish banks print the lira as TL ("456,75 TL"), never TRY.
   TL: ['TRY'],
   // Bangladesh taka as wallets print it ("Tk 1,000.00"); Japanese yen suffix.
@@ -105,6 +112,17 @@ export const CURRENCY_SYMBOL_CANDIDATES: Readonly<Record<string, readonly Curren
   'جنيه': ['EGP', 'SDG', 'SSP'],
   // The abbreviation Egyptian bank SMS print after the figure ("3,000.00 جم").
   'جم': ['EGP'],
+  'جنيه مصري': ['EGP'],
+  // A bare "دينار" names its dinar only through its own bank's sender (see
+  // the market packs); a qualified name ("دينار أردني", "ريال عماني") names one.
+  'دينار أردني': ['JOD'],
+  'دينار اردني': ['JOD'],
+  'دينار كويتي': ['KWD'],
+  'دينار بحريني': ['BHD'],
+  'ريال عماني': ['OMR'],
+  'ريال قطري': ['QAR'],
+  // The Devanagari rupee abbreviation with its full stop ("रु.750.00").
+  'रु.': ['INR', 'NPR'],
   // Spellings a local bank prints instead of the ISO code. Each names the
   // currency of the country that writes it that way; "kr" is the one shared
   // by four krone/krona currencies, so it stays ambiguous until a country or

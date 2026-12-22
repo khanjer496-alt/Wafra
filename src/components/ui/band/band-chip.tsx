@@ -1,5 +1,6 @@
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -29,11 +30,11 @@ export function BandChip({ label, selected = false, onPress, icon, palette, test
   if (!onPress) {
     return <View testID={testID} accessible accessibilityRole="text" accessibilityLabel={label} style={[styles.chip, styles.fact, surface]}>{body}</View>;
   }
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
+  return <SpringPressable animatedFeedback scaleTo={0.96} opacityTo={0.76} testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
     accessibilityState={{ selected }} aria-pressed={selected} onPress={onPress} hitSlop={3}
-    style={({ pressed }) => [styles.chip, surface, { opacity: pressed ? 0.75 : 1 }]}>
+    style={[styles.chip, surface]}>
     {body}
-  </Pressable>;
+  </SpringPressable>;
 }
 
 const styles = StyleSheet.create({

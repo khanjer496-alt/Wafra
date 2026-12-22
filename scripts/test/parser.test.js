@@ -10,7 +10,7 @@ const {
   isInformationOnlyAlert,
 } = require('./build/sms-parser');
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, retainedCredits = 0;
 /**
  * `options` is the optional third argument to parseSms — today just
  * `{ sender }`. Every call that omits it exercises the no-sender path, which
@@ -19,8 +19,21 @@ let pass = 0, fail = 0;
 function t(name, msg, expect, options) {
   const p = parseSms(msg, undefined, options);
   const errs = [];
+  let retained = false;
   if (expect === null) {
     if (p !== null) errs.push(`expected SKIP, got ${JSON.stringify({m:p.merchant,a:p.amountFils,k:p.kind,t:p.type})}`);
+  } else if (expect.review || (!p && expect.type === 'income')) {
+    if (p !== null) errs.push('uncertain credit must not create a ledger candidate');
+    const { createLaunchAlertSession } = require('./build/launch-alert-parser');
+    const current = require('./build/markets').getActiveMarket();
+    const session = createLaunchAlertSession({ overrides: {}, activeMarket: current.id, pinnedCurrency: expect.currency ?? current.currency.code });
+    const held = require('./build/auto-import').inspectSourceFreeRefusedAlert({ source: msg, sender: options?.sender ?? '',
+      observedAt: Date.parse('2026-11-14T10:00:00Z'), channel: 'inbox', session });
+    const event = held.kind === 'review' && held.candidate.kind === 'universal' ? held.candidate.event : null;
+    if (event?.status !== 'informational' || event.amount.value?.minorUnits !== String(expect.amountFils) ||
+      (expect.currency && event.amount.value?.currency !== expect.currency)) errs.push('exact money must remain in informational Review');
+    retained = event?.status === 'informational' && errs.length === 0;
+    if (event && require('./build/alert-review-tray').isMoneyMovementReview({ kind: 'universal', event })) errs.push('informational credit cannot be confirmed into the ledger');
   } else {
     if (!p) errs.push('expected parse, got null');
     else {
@@ -66,7 +79,7 @@ function t(name, msg, expect, options) {
     }
   }
   if (errs.length) { fail++; console.log(`✗ ${name}\n    ${errs.join('\n    ')}`); }
-  else { pass++; console.log(`✓ ${name}`); }
+  else { pass++; if (retained) retainedCredits++; console.log(`✓ ${name}${retained ? " [informational, not posted]" : ""}`); }
 }
 
 /** For the handful of claims that are about something other than one parse. */
@@ -266,6 +279,146 @@ t('foreign purchase refund with a quoted local amount preserves the bank rate',
     fab('USD 7.20', 'WEB*DOMAIN.COM BURLINGTON USA'), { type: 'expense', merchant: 'Domain.com' }, at);
   t('a shop name with a single digit after the star is a shop, not a reference',
     fab('AED 12.00', 'SQ *7ELEVEN DUBAI ARE'), { type: 'expense', merchant: '7eleven' }, at);
+}
+// Logo markers (PARSER_VERSION 76). Titles are the bank's as before: no
+// "Transfer to <name>" retitle, so saved merchant rules keyed on the bare name
+// still apply. A payee after PayPal's, Ziina's or Mamo's star keeps the service
+// as viaProcessor, and only a card or point-of-sale purchase with no transfer,
+// payee or payment-service wording is marked cardPurchase, the one kind of row
+// whose name may be searched for a logo. Fictional payees.
+{
+  const PEER = [
+    ['CBQ', 'QAR 500.00 has been debited from your account XX1234 for a transfer to TEST PERSON on 05/10/2026. Avl Bal QAR 4,500.00'],
+    ['ADCB', 'AED 500.00 transferred from your account XXX1234 to PRIYANKA MENON on 05/10/2026. Available balance AED 1,000.00'],
+    ['Mashreq', 'AED 300.00 sent to Priyanka Menon via Aani on 05/10/2026 from a/c XXX1234.'],
+    ['Mashreq', 'AED 300.00 sent to Somchai Wongsakul via IPP on 05/10/2026 from a/c XXX1234.'],
+    ['ENBD', 'AED 1,000.00 debited from your account XXX1234 for remittance to RAJESH KUMAR on 05/10/2026.'],
+    ['ENBD', 'Your fund transfer of AED 500.00 to JOHN SMITH from account XXX1234 was successful.'],
+    ['ENBD', 'AED 1,000.00 sent to ROHAN DSILVA on 05/10/2026 from account XXX1234.'],
+    ['ENBD', 'Your transfer of AED 1,000.00 to ROHAN DSILVA has been completed. Ref 123456'],
+    ['ADCB', 'تم خصم مبلغ 2,000.00 درهم من حسابك 1234 لحوالة دولية الى SAMPLE PERSON.'],
+    ['ADCB', 'تم تحويل 500 درهم من حسابك 1234 إلى محمد سالم'],
+    ['ADIB', 'تم تحويل مبلغ 500.00 درهم من حسابك رقم XXX1234 الى المستفيد SAMPLE PERSON بتاريخ 05/10/2026'],
+    ['BOFA', 'BofA: You sent $250.00 to JOHN SMITH with Zelle(R). Ref# ABC123.'],
+    ['BOFA', 'Bank of America: Zelle payment USD 95.00 to SAMPLE PERSON is paid.'],
+    ['SCB', 'PKR 1,250.00 sent to HAMZA ALI via Raast from your A/C ****4410 on 06-Oct-26.'],
+    ['SCB', 'Raast: PKR 4,750.00 sent to AYESHA KHAN MEEZAN A/C ***8821 from your SCB PK A/C ****4410 on 06-Oct-26. TID 61822'],
+    ['DBS', 'DBS Bank: PayNow transfer SGD 88.00 to SAMPLE PAYEE was debited from your account.'],
+    ['DBS', 'DBS Bank: PayNow outgoing SGD 88.00 to SAMPLE PAYEE.'],
+    ['KOTAK', 'Sent Rs.500.00 from Kotak Bank AC X1234 to MARICEL REYES on 05-10-26. UPI Ref 123456789012'],
+    ['BANK', 'Sample Bank: Your card ending 1234 was charged USD 10.50 to Jane Doe on 2026-09-08. Available balance USD 900.00.'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL INST XFER,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at PAYPAL FARHANAUSMA,4029357733-GB. Avl. Cr.limit is AED4322.45'],
+    ['ENBD', 'Debit Card Purchase Card XXXX5083 AED 756.00 Ziina Dubai AE 29/12/25 17:47 Balance AED 5193.16'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ZIINA JOHN SMITH,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at MAMO PAY QASR AL ZAIN,DUBAI-AE. Avl. Cr.limit is AED4322.45'],
+    ['CHASE', 'Chase: Your card ending 9912 was charged USD 12.10 at SQ *BLUE BOTTLE COFFEE on 09/21/2026. Available balance USD 12.40.'],
+  ];
+  for (const [sender, body] of PEER) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`not a searchable purchase: ${body.slice(0, 60)}`, !p || p.cardPurchase === undefined, JSON.stringify(p && { m: p.merchant }));
+  }
+  // Any gateway's star (its payee may be a person), a payee's account, phone or
+  // email in the descriptor: no card-purchase mark, and the title is the bank's.
+  for (const descriptor of ['PAYBY*JOHN SMITH', 'BOTIM PAY*JOHN SMITH', 'CASH APP*JANE DOE', 'VENMO *JOHN SMITH',
+    'STCPAY*ABDULLAH SAAD', 'PYPL*JOHNSMITH', 'PP JOHNSMITH', 'SQ JOHN SMITH', 'TABBY*JOHN SMITH', 'JOHN SMITH*PAYPAL',
+    'JOHN SMITH A/C 4521', 'JOHN SMITH IBAN AE070331234567890123456', 'JOHN SMITH MOB 0501234567', 'JOHN SMITH 050 123 4567']) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor},DUBAI-AE. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" is not a searchable purchase`, p?.type === 'expense' && p.cardPurchase === undefined,
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  ok('an email in the descriptor is not a searchable purchase',
+    parseSms('Your Card ending 1234 was used for AED 50.00 at JOHN.SMITH@GMAIL.COM.', undefined, { sender: 'ENBD' })?.cardPurchase === undefined);
+  // A four- or five-part Gulf name keeps its card-purchase mark (the title is a
+  // person, see person-name), but a payee's phone the bank writes before the
+  // purchase wording, a wallet or an exchange house before the name does not.
+  for (const name of ['MOHAMMED AHMED ALI ALSH', 'FATIMA AHMED MOHD ALZAA', 'SAAD ABDULLAH M ALQAHTA', 'KHALID SAEED SALEM ALMA',
+    'MOHAMMED ABDULLAH SAAD ALQAHTANI']) {
+    const title = name.toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase());
+    for (const [sender, body] of [
+      ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${name},DUBAI-AE.`],
+      ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`],
+      ['ALRAJHI', `مشتريات نقاط البيع\nبطاقة: **4567;مدى\nمن: xx005\nمبلغ: 34.00 SAR\nلدى: ${name}\nدولة: السعودية\nفي: 2019/05/07 01:29`],
+      ['HSBC', `From HSBC: 24JAN24 ${name} Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20`],
+    ]) {
+      const p = parseSms(body, undefined, { sender });
+      ok(`${sender} "${name}" keeps the name as its title`, p?.type === 'expense' && p.merchant === title, JSON.stringify(p && { m: p.merchant }));
+    }
+  }
+  for (const [sender, body] of [
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 0501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 ZORBO QUAX 971 50 123 4567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 ZORBO QUAX AE070331234567890123456 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH 00971501234567 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 KOFI MENSAH A/C 4521 Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ['HSBC', 'From HSBC: 24JAN24 BENEFIT PAY KOFI Purchase from 041-340***-001 AED 32.00- by Card Ending with 6737. Your available balance is AED 485.20'],
+    ...['BENEFIT PAY JOHN SMITH', 'BENEFITPAY JOHN SMITH', 'GCASH JOHN SMITH', 'MAYA JOHN SMITH', 'WECHAT PAY JOHN SMITH', 'ALIPAY JOHN SMITH',
+      'PAYTM JOHN SMITH', 'PHONEPE JOHN SMITH', 'URPAY JOHN SMITH', 'REMITLY JOHN SMITH', 'PAYONEER JOHN SMITH', 'SKRILL JOHN SMITH',
+      'CAREEM PAY JOHN SMITH', 'REVOLUT JOHN SMITH', 'MONZO JOHN SMITH', 'GEIDEA JOHN SMITH', 'RAZORPAY JOHN SMITH', 'TABBY JOHN SMITH',
+      'TAMARA JOHN SMITH', 'AL ANSARI JOHN SMITH', 'LULU EXCHANGE JOHN SMITH', 'UAE EXCHANGE JOHN SMITH', 'NETWORK*محمد عبدالله',
+      'ZETTLE_*JOHN SMITH'].map(descriptor => ['ENBD', `Your Card ending 1234 was used for AED 50.00 at ${descriptor}.`]),
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`not a searchable purchase: ${body.slice(0, 70)}`, p?.type === 'expense' && p.cardPurchase === undefined,
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  ok('Al Maya is a supermarket, not the Maya wallet',
+    parseSms('Your Card ending 1234 was used for AED 50.00 at AL MAYA SUPERMARKET.', undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  ok('an exchange rate is not an exchange house', parseSms(
+    'Your Card ending 1234 was used for USD 50.00 at ZORVILO KITCHEN, NEW YORK. Exchange rate applies.', undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  ok('a pharmacy abbreviation is not a phone number', parseSms('Purchase of AED 13.00 with Debit Card ending 1354 at AL KHABEER AL AWAL PH, SHARJAH. Avl Balance is AED 27,163.52.',
+    undefined, { sender: 'ENBD' })?.cardPurchase === true);
+  // The person-to-person phrasings keep the bank's bare payee, as 1.0.2 did.
+  for (const [sender, body, merchant] of [
+    ['CBQ', PEER[0][1], 'Test Person'],
+    ['ADCB', PEER[1][1], 'Priyanka Menon'],
+    ['ENBD', PEER[4][1], 'Rajesh Kumar'],
+  ]) ok(`"${merchant}" is not retitled`, parseSms(body, undefined, { sender })?.merchant === merchant,
+    parseSms(body, undefined, { sender })?.merchant);
+  for (const [sender, body, merchant] of [
+    ['ENBD', 'Purchase of AED 50.00 at CARREFOUR with Debit Card ending 1234 on 03/11/2026', /carrefour/i],
+    ['ADCB', 'Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ZORVILO KITCHEN,DUBAI-AE. Avl. Cr.limit is AED4322.45', /zorvilo kitchen/i],
+    ['CHASE', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET.', /north star market/i],
+    ['BARCLAYS', 'Barclays: Card payment GBP 18.45 paid at GREEN LANE CAFE with card ending 7712.', /green lane cafe/i],
+    ['ADCB', 'Payment for CARIBOU COFFEE of AED 26.00 has been made using Credit Card ending with 4110. Available limit AED 63,155.07.', /caribou coffee/i],
+    ['ENBD', 'Purchase of AED 50.00 with Debit Card ending 1234 at TRANSFER STATION CAFE, DUBAI.', /transfer station cafe/i],
+    ['SNB', 'شراء عبر نقاط البيع بطاقة: **1234;الإئتمانية مبلغ: 12.00 SAR لدى: Some restaurant', /.+/],
+    ['BANKDHOFAR', 'تم خصم 2.375 OMR من حسابك رقم XXXX5821 باستخدام بطاقة الخصم المباشر في SAMPLE PHARMACY SALALAH بتاريخ 2026/09/21 08:27:41. رصيدك الحالي هو 318.640 OMR.', /sample pharmacy/i],
+  ]) {
+    const p = parseSms(body, undefined, { sender });
+    ok(`a card purchase is marked: ${body.slice(0, 50)}`, p?.type === 'expense' && p.cardPurchase === true && merchant.test(p.merchant),
+      JSON.stringify(p && { m: p.merchant, k: p.cardPurchase }));
+  }
+  for (const [descriptor, via, merchant] of [
+    ['PAYPAL *FARHANAUSMA,9001-GB', 'paypal', 'Farhanausma'],
+    ['PP*SAMPLEPERSON,LU', 'paypal', undefined],
+    ['ZIINA*JOHN SMITH,DUBAI-AE', 'ziina', 'John Smith'],
+    ['MAMO*ZORVILO KITCHEN,DUBAI-AE', 'mamo', undefined],
+    ['PAYPAL *SPOTIFY,LU', 'paypal', 'Spotify'],
+  ]) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor}. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" keeps viaProcessor ${via} and is not a searchable purchase`,
+      p?.viaProcessor === via && p.cardPurchase === undefined && (merchant === undefined || p.merchant === merchant),
+      JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
+  }
+  for (const descriptor of ['PAYPAL,7733-LU', 'CARREFOUR MOE,DUBAI-AE', 'GOOGLE*YOUTUBE,G.CO-US']) {
+    const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${descriptor}. Avl. Cr.limit is AED4322.45`,
+      undefined, { sender: 'ADCB' });
+    ok(`"${descriptor}" names no payee after a payment service's star`, p?.type === 'expense' && p.viaProcessor === undefined,
+      JSON.stringify(p && { m: p.merchant, v: p.viaProcessor }));
+  }
+  // A saved merchant rule keyed on the bank's bare payee still applies (release/1.0.1 behaviour).
+  for (const [sender, body, title, category] of [
+    ['CBQ', 'QAR 500.00 has been debited from your account XX1234 for a transfer to PRIYANKA MENON on 05/10/2026. Avl Bal QAR 4,500.00', 'Priyanka Menon', 'home-services'],
+    ['ADCB', 'AED 3,500.00 transferred from your account XXX1234 to AHMED LANDLORD on 05/10/2026. Available balance AED 1,000.00', 'Ahmed Landlord', 'rent'],
+    ['Mashreq', 'AED 300.00 sent to Rohan Dsilva via Aani on 05/10/2026 from a/c XXX1234.', 'Rohan Dsilva', 'home-services'],
+  ]) {
+    const p = parseSms(body, { [title.toLowerCase()]: category }, { sender });
+    ok(`a saved rule for "${title}" still files it under ${category}`, p?.merchant === title && p.categoryGuess === category,
+      JSON.stringify(p && { m: p.merchant, c: p.categoryGuess }));
+  }
 }
 // Careem Pay to a PERSON is a person payment, not a ride. Liv shapes from a
 // real inbox, payee names and values replaced; paired with Careem's own
@@ -1321,8 +1474,11 @@ t('parenthetical descriptor drops (noon Food)',
   'Purchase of AED 46.80 with Debit Card ending 4744 at noon Food(Noon ECommerce), 5558888. Avl Balance is AED 5,304.17.',
   { merchant: 'Noon Food', category: 'dining' });
 
-t('SEWA bill notice is a due reminder, not an expense',
+t('SEWA bill notice with a click instruction is not imported',
   'Dear Customer, Bill amount for your account 5557118 is AED 785.4, billed on 07-Jan-22.Please pay by 22-Jan-22. Click here to view bill  https://sewapayment.tiny.us/359aezc3',
+  null);
+t('SEWA bill notice without a click instruction keeps its due reminder',
+  'Dear Customer, Bill amount for your account 5557118 is AED 785.4, billed on 07-Jan-22.Please pay by 22-Jan-22. Bill reference: https://sewapayment.tiny.us/359aezc3',
   { kind: 'billDue', merchant: 'SEWA', category: 'utilities', date: '2022-01-22', dueDay: 22,
     billIdentity: 'account:7118' });
 
@@ -1341,10 +1497,15 @@ t('e& due-date notice is a reminder, not a charge',
 // genuinely split across subsystems and one biller can reach a ledger twice.
 // These five pin the behaviour as it ships; which name wins is a product
 // decision, not something to settle by editing a green test.
-t('Arabic e& monthly statement creates one telecom reminder',
+t('Arabic e& monthly statement with a click instruction is not imported',
   'عزيزي العميل،\nفاتورتك لشهر يوليو للحساب رقم 123456789 متاحة الآن.\n' +
   'إجمالي المبلغ المستحق دفعه قبل تاريخ 15 أغسطس 2026 هو: 450.45 درهماً (يشمل ضريبة القيمة المضافة).\n' +
   'اضغط هنا لدفع فاتورتك عبر تطبيق e& UAE\nhttps://www.eand.ae/smsebill',
+  null);
+t('Arabic e& monthly statement without a click instruction keeps its telecom reminder',
+  'عزيزي العميل،\nفاتورتك لشهر يوليو للحساب رقم 123456789 متاحة الآن.\n' +
+  'إجمالي المبلغ المستحق دفعه قبل تاريخ 15 أغسطس 2026 هو: 450.45 درهماً (يشمل ضريبة القيمة المضافة).\n' +
+  'خدمة e& UAE\nhttps://www.eand.ae/smsebill',
   { kind: 'billDue', merchant: 'E&', amountFils: 45045, date: '2026-08-15', dueDay: 15,
     category: 'telecom', billIdentity: 'account:6789', deliberate: true });
 
@@ -2011,8 +2172,9 @@ t('a masked PAN in the same processed-payment voice is still a card payment',
     'Mode of Payment : Credit/Debit Card\n' +
     'Transaction #: MOBILEAPP2470000000006212\n' +
     'Reference #: 300000000000';
-  const SMILES_TAIL =
-    "\n\nYou've earned Smiles points on this payment. Redeem them for savings on food, groceries, shopping, travel, e& add-ons, home services, and more. Check your balance and start redeeming: https://smilesuae.go.link/xxxx" +
+  const SMILES_REWARDS =
+    "\n\nYou've earned Smiles points on this payment. Redeem them for savings on food, groceries, shopping, travel, e& add-ons, home services, and more. Check your balance and start redeeming: https://smilesuae.go.link/xxxx";
+  const SMILES_TAIL = SMILES_REWARDS +
     '\n\nTo Know your Payment Status through WhatsApp Click on https://api.whatsapp.com/send?phone=971000000000';
   const EXPECT = {
     kind: 'transaction', type: 'expense', amountFils: 31395, currency: 'AED',
@@ -2020,19 +2182,30 @@ t('a masked PAN in the same processed-payment voice is still a card payment',
     paymentFlowSide: 'receipt', billIdentity: 'account:0000',
     card: null, transfer: false, snapshotFils: null, snapshotKind: null, date: '2026-10-03',
   };
-  t('the real e& amount-first receipt is the biller-receipt family',
-    EAND_RECEIPT + SMILES_TAIL, EXPECT, { sender: 'eandINF' });
+  // The explicit no-click policy holds the entire source, even a genuine
+  // biller receipt. No-click controls retain all existing receipt assertions.
+  t('the e& receipt with a WhatsApp click instruction is not imported',
+    EAND_RECEIPT + SMILES_TAIL, null, { sender: 'eandINF' });
+  t('the e& receipt with only its rewards paragraph keeps the biller-receipt family',
+    EAND_RECEIPT + SMILES_REWARDS, EXPECT, { sender: 'eandINF' });
   t('...and so is the same receipt without its Smiles paragraph',
     EAND_RECEIPT, EXPECT, { sender: 'eandINF' });
-  t('...and with no sender at all, which is how the paste path reads it',
-    EAND_RECEIPT + SMILES_TAIL, EXPECT);
-  t('...and in the "Dear Customer, Your payment" voice the older family uses',
+  t('the click-instruction receipt is also held without a sender',
+    EAND_RECEIPT + SMILES_TAIL, null);
+  t('the no-click rewards receipt still works without a sender',
+    EAND_RECEIPT + SMILES_REWARDS, EXPECT);
+  t('the older processed voice also refuses the click instruction',
     EAND_RECEIPT.replace('Hello, your payment', 'Dear Customer, Your payment') + SMILES_TAIL,
+    null, { sender: 'eandINF' });
+  t('the older processed voice keeps the no-click rewards receipt',
+    EAND_RECEIPT.replace('Hello, your payment', 'Dear Customer, Your payment') + SMILES_REWARDS,
     EXPECT, { sender: 'eandINF' });
   // A capture that loses its blank lines still keeps the advert out of the
   // category: the Smiles lead-in ends the receipt block on its own.
-  t('...and with its paragraphs flattened',
-    (EAND_RECEIPT + SMILES_TAIL).replace(/\n\n/g, '\n'), EXPECT, { sender: 'eandINF' });
+  t('flattening paragraphs does not exempt a click instruction',
+    (EAND_RECEIPT + SMILES_TAIL).replace(/\n\n/g, '\n'), null, { sender: 'eandINF' });
+  t('flattening the no-click rewards receipt preserves its fields',
+    (EAND_RECEIPT + SMILES_REWARDS).replace(/\n\n/g, '\n'), EXPECT, { sender: 'eandINF' });
 
   // The amount-first opening alone is ordinary bank wording. Without a biller
   // in the channel line, or with card / minimum / outstanding vocabulary, it is
@@ -2080,7 +2253,7 @@ t('a masked PAN in the same processed-payment voice is still a card payment',
   // The e& account number is the BILLER's. It must not become a card, a bank
   // account, a transfer party or a balance on anything the user owns.
   {
-    const row = parseSms(EAND_RECEIPT + SMILES_TAIL, undefined, { sender: 'eandINF' });
+    const row = parseSms(EAND_RECEIPT + SMILES_REWARDS, undefined, { sender: 'eandINF' });
     ok('the e& account number is not read as a transfer party',
       extractOutgoingTransferParties(EAND_RECEIPT + SMILES_TAIL) === null);
     const { buildImportPlan } = require('./build/import-plan');
@@ -2100,7 +2273,7 @@ t('a masked PAN in the same processed-payment voice is still a card payment',
   // receipts have not been seen carrying the Smiles paragraph; the paragraph is
   // the real one above, appended to the real receipt pinned earlier in this file.
   t('a Smiles paragraph cannot re-file a processed-voice e& receipt either',
-    'Dear Customer, Your payment to the account number ····2543 has been processed.\nAmount Due: AED 408.45 \nAmount Paid: AED 408.45 \nPayment Channel: Etisalat Mobile App' + SMILES_TAIL,
+    'Dear Customer, Your payment to the account number ····2543 has been processed.\nAmount Due: AED 408.45 \nAmount Paid: AED 408.45 \nPayment Channel: Etisalat Mobile App' + SMILES_REWARDS,
     { merchant: 'Etisalat', category: 'telecom', paymentFlowSide: 'receipt', billIdentity: 'account:2543' });
 }
 
@@ -2431,9 +2604,8 @@ t('an automated savings rule is a transfer too',
   'AED 4,000.00 has been debited from your account no. 096XXX13XXX 0007 RULE TRANSFER TO EMERGENCY FUNDS WITH ONE-SHOT SAV. The available balance is AED 4,000.95.',
   { merchant: 'Savings transfer', amountFils: 400000, transfer: true });
 
-t('a refund says so',
-  "We've issued your refund of 58.89 AED for your cancelled order.",
-  { merchant: 'Refund', type: 'income', amountFils: 5889 });
+t('issuing a refund does not prove money reached the account',
+  "We've issued your refund of 58.89 AED for your cancelled order.", null);
 
 t("Etisalat's own app is telecom, not Other",
   'Debit Card Purchase\nCard XXXX5083\nAED 450.45\ne& Digital App        Abu Dhabi       AE \n27/06/26 11:43 \nBalance AED ····3038.72',
@@ -4425,9 +4597,8 @@ bank('(not a bank)', 'merchant and delivery senders',
   'The parser must read what a shop sends too, and must not mistake it for a\n   bank alert.');
 
 // REAL corpus #346 (seen 1x). Suffix currency, no card, no bank.
-fmt('REAL', 'merchant refund with a suffix currency and no card',
-  "We've issued your refund of 58.89 AED for your cancelled order.",
-  { type: 'income', amountFils: 5889, merchant: 'Refund', category: 'other', card: null });
+fmt('REAL', 'issued merchant refund does not prove a settled bank credit',
+  "We've issued your refund of 58.89 AED for your cancelled order.", null);
 
 // ─────────── Sender attribution and the no-sender guarantee ───────────
 bank('(sender plumbing)', 'all of the above', 'That the sender is read, and that omitting it changes nothing.');
@@ -5621,7 +5792,7 @@ t('a purchase that "has been refunded" reverses too',
   { type: 'income', amountFils: 30000 });
 t('the multi-line "Debit Card Refund" header is a refund',
   'Debit Card Refund\nCard XXXX5083\nAED 53.58\nMARK AND SAVE         Dubai           AE\n19/02/26 15:45\nBalance AED 1780.67',
-  { type: 'income', amountFils: 5358 });
+  { review: true, amountFils: 5358 });
 // CONTROL: an ordinary debit-card purchase is still spending. The refund rule
 // may not claim a message just because it names a debit card.
 t('a plain debit-card purchase is untouched by the refund rule',
@@ -6212,11 +6383,12 @@ for (const [merchant, footer] of [
   setActiveMarket('AE');
   const overrides = { 'expense:starbucks': 'groceries', 'income:starbucks': 'other' };
   const expense = parseSms('Purchase of AED 45.00 with Credit Card ending 1234 at STARBUCKS.', overrides);
-  const income = parseSms('Refund of AED 45.00 to your Credit Card ending 1234 from STARBUCKS.', overrides);
+  ok('a bare refund heading cannot acquire posting authority from a category override', parseSms('Refund of AED 45.00 to your Credit Card ending 1234 from STARBUCKS.', overrides) === null);
+  const income = parseSms('Refund of AED 45.00 has been credited to your Credit Card ending 1234 from STARBUCKS.', overrides);
   ok('directional merchant rules give purchases and refunds independent defaults',
     expense.categoryGuess === 'groceries' && expense.categoryPinned === true &&
     income.categoryGuess === 'other' && income.categoryPinned === true);
-  const legacy = parseSms('Refund of AED 45.00 to your Credit Card ending 1234 from STARBUCKS.', { starbucks: 'other' });
+  const legacy = parseSms('Refund of AED 45.00 has been credited to your Credit Card ending 1234 from STARBUCKS.', { starbucks: 'other' });
   ok('legacy expense Other does not silently become an income rule', legacy.categoryPinned !== true);
   ok('direction compatibility accepts Other both ways and rejects unknown IDs',
     overrideFitsDirection('other', 'income') && overrideFitsDirection('other', 'expense') &&
@@ -6545,9 +6717,9 @@ t('the single-movement twin of the two-movement Arabic alert still posts',
 t('the single-movement twin of the two-movement English alert still posts',
   'Purchase posted: AED 62.00 at Harbor Lamp Bakery.',
   { amountFils: 6200, type: 'expense', merchant: 'Harbor Lamp Bakery' });
-t('two separate movements in one alert are not posted as one',
+t('a completed debit remains its own expense beside a separate refund note',
   'Purchase posted: AED 62.00 at Harbor Lamp Bakery. A separate refund of AED 18.50 from Olive Crate Store was also credited today.',
-  null);
+  { type: 'expense', amountFils: 6200, merchant: 'Harbor Lamp Bakery' });
 t('two separate Arabic movements in one alert are not posted as one',
   'تم خصم AED ٩٠ لعملية شراء لدى مكتبة الفنار، وتم تنفيذ تحويل صادر منفصل بمبلغ AED ٣٠٠.',
   null);
@@ -7411,5 +7583,5 @@ t('control: a payment credited to a named biller account stays an expense',
   ok('fold review control: the spaced four-digit ADCB tail is •6383', adcb?.card?.last4 === '6383', adcb?.card);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
+console.log(`\n${pass} passed, ${fail} failed; ${retainedCredits} incoming controls retained informationally`);
 process.exit(fail ? 1 : 0);

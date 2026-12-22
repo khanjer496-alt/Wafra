@@ -38,6 +38,13 @@ test('today counts only today’s spending, and the window is seven days ending 
   assert.equal(r.week[6].weekday, 5, 'Friday');
 });
 
+test('legacy invalid dates stay in the weekly total without inventing a day for the chart', () => {
+  const r = run([tx('bad', '2026-02-31', 300), tx('valid', '2026-03-02', 200)], { now: new Date(2026, 2, 2, 12) });
+  assert.equal(r.weekFils, 500);
+  assert.equal(r.todayFils, 200);
+  assert.equal(r.week.reduce((sum, day) => sum + day.fils, 0), 200);
+});
+
 test('the shared spending predicate decides what counts', () => {
   const r = run([
     tx('in', '2026-09-25', 420000, { type: 'income' }),
@@ -52,6 +59,19 @@ test('future-dated rows never enter today or the window', () => {
   const r = run([tx('f', '2026-09-26', 5000), tx('t', '2026-09-25', 100)]);
   assert.equal(r.todayFils, 100);
   assert.equal(r.weekFils, 100);
+});
+
+test('budget includes later entries in the current month without changing daily activity', () => {
+  const r = run([tx('later', '2026-09-26', 12000), tx('outside', '2026-10-01', 4000)], {
+    budgets: [{ category: 'dining', limitFils: 10000 }],
+    averageWindow: { startISO: '2026-09-01', endISO: '2026-09-30' },
+  });
+  assert.equal(r.budget.leftFils, 0);
+  assert.equal(r.budget.overCount, 1);
+  assert.equal(r.budget.overFils, 2000);
+  assert.equal(r.todayFils, 0);
+  assert.equal(r.weekFils, 0);
+  assert.equal(r.average.fils, 0);
 });
 
 test('no budgets means no pace figure', () => {

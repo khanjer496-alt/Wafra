@@ -1085,8 +1085,9 @@ function discardPreparedV2Contract(source) {
     arabic,
   );
 
+  ok('Apple resolves intent metadata in the implicit main bundle', !/\bbundle\s*:/.test(generated), generated);
   const metadataResources = [...generated.matchAll(
-    /LocalizedStringResource\(\s*"(history\.[^"]+)",\s*defaultValue:\s*"",\s*table:\s*"WafraHistoryIntents",\s*bundle:\s*\.main\s*\)/gs,
+    /LocalizedStringResource\(\s*"(history\.[^"]+)",\s*defaultValue:\s*"",\s*table:\s*"WafraHistoryIntents"\s*\)/gs,
   )].map((match) => match[1]);
   eq('metadata is Apple-extractable while source-free errors use the custom helper', [
     generated.match(/static let title\s*=\s*LocalizedStringResource\(/g)?.length || 0,

@@ -134,6 +134,13 @@ export const moneyPlacesCopy = {
     dueDayLabel: 'Due day',
     billReminder: 'When notifications are on, Wafra reminds you the day before and on the day.',
     renewalReminder: 'When notifications are on, Wafra reminds you the day before it renews.',
+    notificationsAllowed: 'Notifications allowed',
+    reminderPriority: 'Wafra schedules the nearest reminders first. Check Bills for the renewal date.',
+    renewalTracked: 'A bill already tracks this renewal.',
+    renewalReminderPassed: 'The reminder time for this renewal has passed.',
+    renewalReminderLater: 'Check Bills within 30 days of renewal to enable a reminder.',
+    renewalPriceChange: (latest: string, usual: string, delta: string, higher: boolean) =>
+      `The latest charge was ${latest}, ${delta} ${higher ? 'more' : 'less'} than the usual ${usual}. Check your plan before renewal.`,
     editBill: 'Edit bill',
     billName: 'Name',
     billAmount: 'Amount',
@@ -147,7 +154,6 @@ export const moneyPlacesCopy = {
     estimatesCount: (n: number) => n === 1 ? '1 is an estimate' : `${n} are estimates`,
     about: 'About',
     lastSixMonths: 'Last 6 months',
-    cardsApart: (n: number) => n === 1 ? '1 credit card, shown on its own' : `${n} credit cards, shown on their own`,
     details: 'Details',
     detailsA11y: (card: string) => `Details for ${card}`,
     noBalanceFigure: 'No balance yet',
@@ -167,8 +173,8 @@ export const moneyPlacesCopy = {
     usedCaption: 'used',
     availableCredit: (amount: string) => `${amount} available`,
     statementPaid: 'Statement paid ✓',
-    statementLeft: (amount: string, date: string) => `Statement left ${amount} · due ${date}`,
-    statementLeftLate: (amount: string, date: string) => `Statement left ${amount} · was due ${date}`,
+    statementLeft: (amount: string, date: string) => `${amount} due ${date}`,
+    statementLeftLate: (amount: string, date: string) => `${amount} was due ${date}`,
     wasDueOn: (date: string) => `Was due ${date}`,
     debitCard: 'Debit card',
     drawsFrom: (account: string) => `uses ${account}`,
@@ -291,6 +297,13 @@ export const moneyPlacesCopy = {
     dueDayLabel: 'يوم الاستحقاق',
     billReminder: 'عند تفعيل الإشعارات، تذكّرك وفرة قبل يوم ومرة أخرى في يوم الاستحقاق.',
     renewalReminder: 'عند تفعيل الإشعارات، تذكّرك وفرة قبل يوم من التجديد.',
+    notificationsAllowed: 'الإشعارات مفعّلة',
+    reminderPriority: 'تُجدول أقرب التذكيرات أولًا. راجع تاريخ التجديد في الفواتير.',
+    renewalTracked: 'توجد فاتورة تتابع هذا التجديد.',
+    renewalReminderPassed: 'انقضى وقت التذكير لهذا التجديد.',
+    renewalReminderLater: 'راجع الفواتير خلال ٣٠ يومًا من التجديد لتفعيل التذكير.',
+    renewalPriceChange: (latest: string, usual: string, delta: string, higher: boolean) =>
+      `آخر خصم ${latest}، ${higher ? 'أكثر' : 'أقل'} بمقدار ${delta} من المعتاد (${usual}). راجع خطتك قبل التجديد.`,
     editBill: 'تعديل الفاتورة',
     billName: 'الاسم',
     billAmount: 'المبلغ',
@@ -305,8 +318,6 @@ export const moneyPlacesCopy = {
       : `${n} منها تقديرية`,
     about: 'حوالي',
     lastSixMonths: 'آخر 6 أشهر',
-    cardsApart: (n: number) => n === 1 ? 'بطاقة ائتمانية واحدة تظهر منفصلة' : n === 2 ? 'بطاقتان ائتمانيتان تظهران منفصلتين'
-      : n >= 3 && n <= 10 ? `${n} بطاقات ائتمانية تظهر منفصلة` : `${n} بطاقة ائتمانية تظهر منفصلة`,
     details: 'التفاصيل',
     detailsA11y: (card: string) => `تفاصيل ${card}`,
     noBalanceFigure: 'لا يوجد رصيد بعد',
@@ -327,8 +338,8 @@ export const moneyPlacesCopy = {
     usedCaption: 'مستخدم',
     availableCredit: (amount: string) => `المتاح ${amount}`,
     statementPaid: 'الكشف مدفوع ✓',
-    statementLeft: (amount: string, date: string) => `المتبقي من الكشف ${amount} · الاستحقاق ${date}`,
-    statementLeftLate: (amount: string, date: string) => `المتبقي من الكشف ${amount} · كان مستحقاً ${date}`,
+    statementLeft: (amount: string, date: string) => `${amount} مستحقة في ${date}`,
+    statementLeftLate: (amount: string, date: string) => `${amount} كانت مستحقة في ${date}`,
     wasDueOn: (date: string) => `كان مستحقاً ${date}`,
     debitCard: 'بطاقة خصم',
     drawsFrom: (account: string) => `تسحب من ${account}`,
@@ -339,7 +350,7 @@ export const moneyPlacesCopy = {
   },
 } as const;
 
-export type MoneyPlacesWords = (typeof moneyPlacesCopy)['en'];
+type MoneyPlacesWords = (typeof moneyPlacesCopy)['en'];
 
 export function moneyPlacesWords(language: string): MoneyPlacesWords {
   return (language === 'ar' ? moneyPlacesCopy.ar : moneyPlacesCopy.en) as MoneyPlacesWords;

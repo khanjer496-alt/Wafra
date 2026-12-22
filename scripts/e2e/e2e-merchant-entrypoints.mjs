@@ -15,8 +15,8 @@ const browser = await chromium.launch();
 const results = [];
 const minor = value => {
   const normalized = String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
-    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/٬/g, ',').replace(/٫/g, '.');
-  const number = normalized.match(/(?:\bAED\s*|^\s*)(\d[\d,]*(?:\.\d+)?)/);
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/[\u2066-\u2069]/g, '');
+  const number = normalized.match(/(?:\bAED\s*|^\s*)(\d[\d,]*(?:\.\d+)?)/) || normalized.match(/(\d[\d,]*(?:\.\d+)?)\s*AED\b/);
   assert.ok(number, `Missing displayed amount: ${normalized}`);
   return Math.round(Number(number[1].replaceAll(',', '')) * 100);
 };
@@ -146,10 +146,10 @@ try {
       await page.waitForURL(/\/transactions\?type=all&merchant=Careem$/);
       assert.equal(new URL(page.url()).searchParams.get('type'), 'all');
       // The Transactions list this journey started from stays mounted under the stack; use the visible one.
-      const activitySearch = page.getByPlaceholder(language === 'ar' ? 'التاجر أو الفئة' : 'Merchant or category', { exact: true }).filter({ visible: true });
+      const activitySearch = page.getByPlaceholder(language === 'ar' ? 'اسم، مبلغ، تاريخ' : 'Name, amount, date', { exact: true }).filter({ visible: true });
       await activitySearch.waitFor({ state: 'visible' });
       assert.equal(await activitySearch.isEditable(), true);
-      assert.equal(await activitySearch.getAttribute('aria-label'), language === 'ar' ? 'ابحث في المتاجر أو التصنيفات' : 'Search merchants or categories');
+      assert.equal(await activitySearch.getAttribute('aria-label'), language === 'ar' ? 'ابحث في العمليات بالاسم أو المبلغ أو التاريخ أو الحساب أو الفئة أو التحويل' : 'Search transactions by name, amount, date, account, category or transfer');
       const body = await page.locator('body').innerText();
       assert.ok(!body.includes('Careem Business'), 'An exact merchant filter cannot include a similar business name');
       const creditDetails = page.getByRole('button', { name: language === 'ar'

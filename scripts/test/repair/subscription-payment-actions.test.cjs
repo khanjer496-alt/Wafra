@@ -42,7 +42,8 @@ test('mark-paid confirmation and expense use the selected occurrence projection'
     },
     setConfirmation: value => { confirmation = value; },
     tf: (key, values) => ({ key, ...values }), t: key => key,
-    formatAED: amount => amount, monthKey: date => date.slice(0, 7),
+    // Even when list rows are masked, the confirmation shows what will be recorded.
+    formatAED: () => '••••', exact: { formatAED: amount => amount }, monthKey: date => date.slice(0, 7),
     markBillPaid: (...args) => { marked = args; },
     // The paid stamp follows the booking; it never stands in for it.
     setStampAsked: value => { assert.ok(marked, 'booked before the stamp'); stamped = value; },
@@ -65,7 +66,7 @@ test('paid or missing selected occurrences cannot open a manual-payment confirma
       state: { bills: [{ id: 'plan' }], transactions: [], accounts: [{ id: 'bank' }] },
       now: new Date(2026, 10, 1), liveAccounts: new Set(['bank']), internal: new Set(),
       billForAgendaOccurrence: () => row, setConfirmation: () => { confirmations++; },
-      tf: () => '', t: () => '', formatAED: String,
+      tf: () => '', t: () => '', exact: { formatAED: String },
     })('plan', '2026-11-01');
     assert.equal(confirmations, 0);
   }

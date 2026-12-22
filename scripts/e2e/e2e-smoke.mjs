@@ -115,6 +115,25 @@ const tapTab = async (page, label) => {
   await page.waitForTimeout(1400);
 };
 
+const proEntryLabel = /^(?:Free automatic capture|Wafra Pro) · /;
+const afterFreeCapture = 'After day 3, automatic capture needs Pro. Manual entry, pasted alerts, statement imports and backup stay free.';
+async function savedCaptureDeadline(page) {
+  // Only synthetic first-launch metadata from this disposable browser fixture.
+  const start = await page.evaluate(() => JSON.parse(localStorage.getItem('wafra/state/v1') || '{}').trialStartTs);
+  if (!Number.isFinite(start) || start <= 0) throw new Error('Seeded first-launch timestamp is missing');
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(start + 3 * 86400000));
+}
+
+async function paywallDeadlineVisible(page, expired = false) {
+  const end = await savedCaptureDeadline(page);
+  return !!(await visibleText(page, expired ? 'Free automatic capture ended' : 'Automatic capture is free until')) &&
+    !!(await visibleText(page, end)) &&
+    !!(await visibleText(page, afterFreeCapture));
+}
+
 // This oracle runs inside the explicitly English-US browser fixture. The
 // bank pack and AED ledger do not determine its date presentation. Keep it
 // independent of Wafra's formatter and anchor the civil day in UTC.
@@ -209,7 +228,7 @@ const browser = await chromium.launch(
 );
 // Each suite launches its own browser/context; earlier Arabic cases cannot
 // leave a language or localStorage choice in this English smoke fixture.
-const page = await browser.newPage({ viewport: { width: 412, height: 915 }, colorScheme: 'dark', locale: 'en-US' });
+const page = await browser.newPage({ viewport: { width: 412, height: 915 }, colorScheme: 'dark', locale: 'en-US', timezoneId: 'UTC' });
 // Home v3 opens on Spent and the transactions; this suite also reconciles the
 // Due soon and Coming up sections against Bills, so it switches them on (a v3 layout).
 await page.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
@@ -233,7 +252,7 @@ ok('home hero focuses on spending instead of a total balance',
   await page.getByText('Recorded balances', { exact: true }).count() === 0);
 ok('home splits income and spending', await page.getByTestId('home-spending-total').count() === 1 && await page.getByTestId('home-income-summary').count() === 1);
 ok('home lists due or upcoming obligations', !!(await visibleText(page, /^(Due & overdue|Due payments|Upcoming|Coming up)$/i)));
-ok('home links to all activity', !!(await visibleText(page, /^See all$/i)));
+ok('home links to all activity', await page.getByTestId('home-widget-activity').getByRole('button', { name: 'See all', exact: true }).isVisible());
 
 // Ledger & Light splits due/upcoming widgets and exposes the row's text as
 // its accessible name. The old journal-payments aria-label no longer exists.
@@ -246,7 +265,9 @@ const homePayments = await page.evaluate(() => {
     // Exclude the heading's count-and-total action; it is checked below.
     .filter(node => (node.textContent || '').trim() && !(node.getAttribute('data-testid') || '').endsWith('-total'))
     .map(node => {
-      const leaves = [...node.querySelectorAll('div,span')].filter(n => !n.children.length && n.textContent.trim());
+      // Decorative initials are not payment fields (title/date/amount).
+      const leaves = [...node.querySelectorAll('div,span')].filter(n =>
+        !n.children.length && n.textContent.trim() && !n.closest('[data-testid="monogram-avatar"]'));
       const text = leaves.map(n => n.textContent.trim());
       // Money now paints its currency and exact digits separately; keep
       // that complete visible amount together, including an estimate mark.
@@ -470,19 +491,22 @@ await tapLabel(page, 'Close', 900);
 // ── Wallet ────────────────────────────────────────────────────────────
 await tapTab(page, 'Accounts');
 ok('wallet shows the recorded-balance snapshot', !!(await visibleText(page, /^Recorded balances$/i)));
-ok('Accounts separates bank and credit accounts', !!(await visibleText(page, /^Bank accounts$/i)) && !!(await visibleText(page, /^Credit cards$/i)));
+ok('Accounts separates bank balances from amounts owed on credit cards',
+  await page.getByTestId('account-group-bank').getByRole('heading', { name: 'Bank accounts', exact: true }).isVisible()
+  && await page.getByTestId('account-group-credit').getByRole('heading', { name: 'Credit cards · owed', exact: true }).isVisible());
 ok('wallet lists goals', !!(await visibleText(page, /SAVINGS GOALS/i)));
 
 // ── Activity ──────────────────────────────────────────────────────────
 await tapTab(page, 'Home');
-await tapText(page, 'See all', 1600);
+await page.getByTestId('home-see-all').click();
+await page.getByPlaceholder('Name, amount, date', { exact: true }).waitFor();
 ok('activity opens scoped to the period', !!(await visibleText(page, /\d+ transactions? ·/i)));
 // Keep the visible wording concise without making search inaccessible.
-const activitySearch = page.getByPlaceholder('Merchant or category', { exact: true });
+const activitySearch = page.getByPlaceholder('Name, amount, date', { exact: true });
 ok('activity offers a visible and editable search field',
   await activitySearch.count() === 1 && await activitySearch.isVisible() && await activitySearch.isEditable());
 ok('activity search retains its full accessible name',
-  await activitySearch.getAttribute('aria-label') === 'Search merchants or categories');
+  await activitySearch.getAttribute('aria-label') === 'Search transactions by name, amount, date, account, category or transfer');
 await tapLabel(page, 'Back', 1200);
 
 // ── Settings ──────────────────────────────────────────────────────────
@@ -496,7 +520,20 @@ await tapLabel(page, 'Settings', 1400);
  }
  ok('Settings exposes its capture, notification, appearance, region and privacy sections',sections.every(Boolean));
 }
-ok('Settings keeps Pro and trial status reachable',!!(await visibleText(page,'Wafra Pro'))&&!!(await visibleText(page,/Automatic capture is included for \d+ more day|Trial ended/)));
+{
+  // Settings shows the deadline in one short line. The full terms are
+  // spoken on this button and must still be visible on the Pro screen.
+  const card = page.getByTestId('settings-pro-card');
+  const end = await savedCaptureDeadline(page);
+  const summary = await visibleText(page, /^Until /, 8000, card);
+  ok('Settings shows the saved deadline on the compact free-capture card',
+    !!summary && await summary.innerText() === `Until ${end}` &&
+    !!(await visibleText(page, /^Free automatic capture$/, 8000, card)) &&
+    !(await card.innerText()).includes(afterFreeCapture));
+  const name = `Free automatic capture · Automatic capture is free until ${end}. ${afterFreeCapture} · See plans`;
+  ok('Settings announces the deadline, free features and plan action',
+    await card.and(page.getByRole('button', { name, exact: true })).isVisible());
+}
 ok('Settings reaches Data and help',!!(await visibleText(page,'Data and help')));
 ok('Privacy retains app lock',!!(await visibleText(page,'App lock')));
 
@@ -552,8 +589,8 @@ await tapLabel(page, 'Back', 1200);
 await tapLabel(page, 'Back', 1200);
 await tapTab(page, 'Accounts');
 await tapText(page, /Paste a bank message|Inbox scanned/, 1600);
-ok('import page loads', !!(await visibleText(page, /^Parse pasted text$/i)));
-await tapText(page, /^Try sample$/i, 1200);
+ok('import page loads', !!(await visibleText(page, /^Read message$/i)));
+await tapText(page, /^Use an example$/i, 1200);
 ok('paste parse reports what matched', !!(await visibleText(page, /MATCHED/i)));
 const fileBtn = await visibleText(page, /FILE \d+ ENTR/i);
 ok('import offers to file the plan', !!fileBtn);
@@ -571,15 +608,20 @@ await tapLabel(page, 'Back', 1200);
 await tapTab(page, 'Home');
 await tapLabel(page, 'Settings', 1400);
 await page.setViewportSize({ width: 402, height: 874 });
-await tapText(page, 'Wafra Pro', 1400);
+await tapLabel(page, proEntryLabel, 1400);
 {
   const hits = await overlappingText(page, 'Wafra Pro');
   ok(`paywall: purchase controls do not overlap plan content at 402×874 (${hits.length} collisions)`,
     hits.length === 0);
   if (hits.length) console.log(hits.slice(0, 4));
 }
-ok('paywall renders plans', !!(await visibleText(page, /GET WAFRA PRO/i)));
-ok('paywall shows the remaining trial', !!(await visibleText(page, /Automatic capture is included for \d+ more days?\./)));
+ok('paywall exposes its checkout control', !!(await visibleText(page, /GET WAFRA PRO/i)));
+// #213: the checkout button is never dead. Without a storefront (web), tapping it
+// must refuse before any store call and say so in place; it must never grant Pro.
+await page.getByTestId('pro-buy').click();
+ok('web checkout refuses without an available storefront and says so',
+  !!(await visibleText(page, 'Purchase unavailable')));
+ok('paywall shows the saved deadline and what stays free', await paywallDeadlineVisible(page));
 
 // ── Hidden-unlock defense: repeated VERSION taps must not grant Pro ──
 //
@@ -618,11 +660,8 @@ await page.waitForTimeout(2000);
 // Web correctly says phone capture is unsupported instead of pretending to be
 // Android/iOS. Verify expiry on the actual cross-platform entitlement surface.
 await tapLabel(page, 'Settings', 1200);
-await tapText(page, 'Wafra Pro', 1200);
-ok('expired trial shows the paused-capture paywall', !!(await visibleText(
-  page,
-  'Automatic bank-message capture is paused. Your ledger and manual entries still work.',
-)));
+await tapLabel(page, proEntryLabel, 1200);
+ok('expired free capture shows the saved end date and free manual features', await paywallDeadlineVisible(page, true));
 
 ok('no page errors', errors.length === 0);
 if (errors.length) console.log(errors.slice(0, 3));
@@ -633,7 +672,7 @@ if (errors.length) console.log(errors.slice(0, 3));
   if (OUT) await page.screenshot({ path: path.join(OUT, 'FAILED.png'), fullPage: true }).catch(() => {});
 } finally {
   if (OUT) writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({
-    base: BASE, generatedAt: new Date().toISOString(), browser: browser.version(),
+    base: BASE, lastUrl: page.url(), generatedAt: new Date().toISOString(), browser: browser.version(),
     pass, fail, aborted, errors, results,
   }, null, 2));
   await browser.close();

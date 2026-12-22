@@ -61,26 +61,41 @@ export interface AlertDraftContext {
   dotDecimalCurrencies?: readonly CurrencyCode[];
 }
 
-const DIGIT_ZEROES = [0x0660, 0x06f0, 0x0966, 0x09e6, 0x0e50, 0x1040, 0xff10] as const;
+// Decimal digit blocks in the Basic Multilingual Plane (Unicode Nd). Pin the
+// zeroes so the result is identical across Hermes and JavaScriptCore. Folding
+// supplementary digits would shorten the UTF-16 source spans. Never fold
+// superscripts, circled numbers or other numeric-looking characters.
+const DIGIT_ZEROES = [
+  0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66,
+  0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20, 0x1040, 0x1090, 0x17e0, 0x1810,
+  0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0,
+  0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10,
+] as const;
+const decimalDigits = new Map<number, string>();
+for (const zero of DIGIT_ZEROES) {
+  for (let digit = 0; digit < 10; digit++) decimalDigits.set(zero + digit, String(digit));
+}
 
 /** Normalize common bank-alert digits/separators without changing string length. */
 export function normalizeAlertText(source: string): string {
   let out = '';
   for (const character of source) {
     const code = character.codePointAt(0) as number;
-    let replaced = character;
-    for (const zero of DIGIT_ZEROES) {
-      if (code >= zero && code <= zero + 9) {
-        replaced = String(code - zero);
-        break;
-      }
-    }
+    if (code < 0xa0) { out += character; continue; }
+    let replaced = decimalDigits.get(code) ?? character;
     // Keep the Arabic decimal separator distinct. Unlike ASCII `.`/`,`, it is
     // explicit decimal evidence for three-minor-unit currencies and must not
     // be downgraded to the ambiguous `1.234` shape.
     if (character === '٬') replaced = ',';
     else if (character === '−') replaced = '-';
-    else if (character === '\u00a0' || character === '\u2007' || character === '\u202f') replaced = ' ';
+    else if (character === '\u00a0' || character === '\u2007' || character === '\u2009' ||
+      character === '\u200a' || character === '\u202f') replaced = ' ';
+    // Full-width ISO letters, signs, masks and separators must fold together.
+    // Reading only the digits of "USD １２．５０" would yield USD 12.
+    else if (code >= 0xff01 && code <= 0xff5e && character !== '，') replaced = String.fromCharCode(code - 0xfee0);
+    else if (character === '￥') replaced = '¥';
+    else if (character === '￡') replaced = '£';
+    else if (character === '￦') replaced = '₩';
     else if ((code >= 0x200e && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) ||
       (code >= 0x2066 && code <= 0x2069)) replaced = ' ';
     // Some bank alerts contain shaped Arabic letters. Fold only one-to-one
@@ -92,7 +107,9 @@ export function normalizeAlertText(source: string): string {
     }
     out += replaced;
   }
-  return out;
+  // Preserve the CJK clause boundary outside a number. Include repeated
+  // separators so malformed groups are refused as a whole, never truncated.
+  return out.includes('，') ? out.replace(/(?<=[\d.,，])，(?=[\d.,，])/gu, ',') : out;
 }
 
 interface ParsedNumber {

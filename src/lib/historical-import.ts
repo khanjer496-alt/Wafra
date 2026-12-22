@@ -1,4 +1,6 @@
 import { toISODate } from '@/lib/format';
+import { captureBalanceKey } from '@/lib/dedupe';
+import { completedDebitBesideCredit } from '@/lib/sms-parser';
 import {
   identifySourceFreeReviewAlert,
   inspectSourceFreeRefusedAlert,
@@ -39,7 +41,7 @@ export interface HistoricalMessageRecord {
   receivedAt: string;
 }
 
-export interface HistoricalImportResult {
+interface HistoricalImportResult {
   parsed: ScannedSms[];
   reviewCandidates: ReviewEntry[];
   declined: DeclinedSms[];
@@ -62,6 +64,7 @@ const inspectHistoricalRefusal = (input: {
   nowMs: number;
   session: LaunchAlertSession;
   inspection: ReturnType<LaunchAlertSession['inspect']>;
+  acceptedExpense?: NonNullable<ReturnType<LaunchAlertSession['parse']>>;
 }): HistoricalRefusal => {
   const decision = inspectSourceFreeRefusedAlert({
     source: input.record.text,
@@ -70,6 +73,7 @@ const inspectHistoricalRefusal = (input: {
     channel: 'inbox',
     session: input.session,
     existingInspection: input.inspection,
+    acceptedExpense: input.acceptedExpense,
   });
   if (decision.kind === 'declined') {
     return {
@@ -342,24 +346,27 @@ export function parseHistoricalMessageRecords(
       else ignoredCount += 1;
       continue;
     }
-    if (shouldReviewParsedIncome(result)) {
+    const supplementary = result.kind === 'transaction' && result.type === 'expense' && !!completedDebitBesideCredit(record.text, { sender });
+    if (shouldReviewParsedIncome(result) || supplementary) {
       const refusal = inspectHistoricalRefusal({
         record,
         timestamp,
         nowMs: now.getTime(),
         session: launchSession,
         inspection,
+        acceptedExpense: supplementary ? result : undefined,
       });
       if (refusal.kind === 'declined') declined.push(refusal.row);
       if (refusal.kind === 'review') {
         reviewCandidates.push(refusal.item);
-        continue;
+        if (!supplementary) continue;
       }
     }
 
     // Never spread `raw` across this boundary: historical source text is more
     // sensitive than an ordinary Android scan and is not needed after parse.
     const { raw: _raw, ...structured } = result;
+    const balanceKey = result.kind === 'transaction' ? captureBalanceKey(_raw) : undefined;
     // Retain the same bounded bank/account facts the Android planner reads
     // from its ephemeral body. Resolve them in the parsed money's market,
     // which may differ from the user's initial device preference.
@@ -378,6 +385,7 @@ export function parseHistoricalMessageRecords(
     parsed.push({
       ...structured,
       ...facts,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       ...(market ? { market } : {}),
       // Receipt time dates a transaction, never an unstated card deadline.
       date: structured.kind === 'cardStatement' ? structured.date : structured.date ?? toISODate(new Date(timestamp)),

@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GrowBar } from '@/components/ui/grow-bar';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
+import { HIDDEN_AMOUNT, useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { formatAmount, shortDate } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
 
-export interface WeekTileDay {
+interface WeekTileDay {
   key: string;
   /** Short visible label ("Fri", or an initial). */
   label: string;
@@ -20,9 +21,9 @@ export interface WeekTileDay {
   today: boolean;
 }
 
-const valueText = (fils: number, spec: LedgerMoneySpec | null, _localeKey: string) => spec
-  ? formatMinorUnits(Math.round(fils), spec)
-  : formatAmount(fils);
+const valueText = (format: MoneyFormat['say'], fils: number, spec: LedgerMoneySpec | null, _localeKey: string) => spec
+  ? format.formatMinorUnits(Math.round(fils), spec)
+  : format.formatAmount(fils);
 
 /**
  * A column label in whole currency units ("142", "5,525"), as the design
@@ -52,7 +53,7 @@ const COLUMN_GAP = 6;
  * labelled horizontal bars with the exact amounts instead, so nothing has
  * to shrink.
  */
-export function WeekTiles({ days, palette, moneySpec, height = 70, accessibilityLabel, testID }: {
+export function WeekTiles({ days, palette, moneySpec, height = 70, accessibilityLabel, testID, onSelect }: {
   days: readonly WeekTileDay[];
   palette: BandPalette;
   moneySpec?: LedgerMoneySpec;
@@ -61,16 +62,18 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
   /** The whole week spoken ("This week, AED 1,000. Saturday AED 142, …"). */
   accessibilityLabel: string;
   testID?: string;
+  onSelect?: (date: string) => void;
 }) {
   const contextMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const large = useLargeTextLayout();
   const spec = moneySpec ?? contextMoney;
   const { fontScale } = useWindowDimensions();
   const [availableWidth, setAvailableWidth] = useState(0);
   const max = Math.max(1, ...days.map((day) => day.fils));
-  const values = days.map(day => valueText(day.fils, spec, localeKey));
-  const columns = days.map(day => weekColumnText(day.fils, spec));
+  const values = days.map(day => valueText(format, day.fils, spec, localeKey));
+  const columns = days.map(day => format.hidden ? HIDDEN_AMOUNT : weekColumnText(day.fils, spec));
   const columnWidth = (availableWidth - Math.max(0, days.length - 1) * 7) / Math.max(1, days.length);
   // onLayout uses this component's width, including split-screen / card insets.
   const horizontal = large;
@@ -89,7 +92,7 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
   const stackedDetails = large || labelWidth + amountWidth + 72 > availableWidth;
   const dateLabel = (day: WeekTileDay) => /^\d{4}-\d{2}-\d{2}$/.test(day.key) ? shortDate(day.key) : '';
   const first = days[0]; const last = days.at(-1);
-  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}
+  return <View testID={testID} accessible={!onSelect} accessibilityRole={onSelect ? undefined : 'image'} accessibilityLabel={accessibilityLabel}
     onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)} style={styles.root}>
     <View style={styles.heading}>
       <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{spec?.currency ?? ledgerCurrencyDisplay()}</ThemedText>
@@ -102,7 +105,7 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
         const color = day.today ? palette.onBand : palette.onBandSecondary;
         // Zero has no filled bar; all non-zero values share the same scale.
         const ratio = Math.max(0, day.fils) / max;
-        return horizontal ? <View key={day.key} style={styles.detail} testID={`week-value-${day.key}`}>
+        const content = horizontal ? <View key={day.key} style={styles.detail} testID={`week-value-${day.key}`}>
           <View style={[styles.detailLine, stackedDetails && styles.stacked]}>
             <ThemedText type="meta" style={[styles.shortDay, day.today && styles.today, { color, width: stackedDetails ? undefined : labelWidth }]}>{day.label}</ThemedText>
             <View style={[styles.horizontalTrack, stackedDetails && styles.largeTrack, { backgroundColor: palette.tile }]}>
@@ -121,6 +124,13 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
           </View>
           <ThemedText type="meta" style={[styles.label, day.today && styles.today, { color }]}>{day.label}</ThemedText>
         </View>;
+        if (!onSelect) return content;
+        return <Pressable key={day.key} testID={`home-spend-bar-${day.key}`} accessibilityRole="button"
+          accessibilityLabel={`${day.spokenLabel} ${dateLabel(day)}, ${spec?.currency ?? ledgerCurrencyDisplay()} ${valueText(format.say, day.fils, spec, localeKey)}`}
+          onPress={() => onSelect(day.key)}
+          style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, minHeight: 44 })}>
+          {content}
+        </Pressable>;
       })}
     </View>
   </View>;

@@ -18,7 +18,7 @@ import type { HomeToday } from '@/lib/home-today';
 export const WIDGET_SNAPSHOT_VERSION = 1;
 export const WIDGET_UPCOMING_DAYS = 30;
 /** Categories the Spending widget names or draws as their own segment. */
-export const WIDGET_SPENDING_CATEGORIES = 6;
+const WIDGET_SPENDING_CATEGORIES = 6;
 
 export interface WidgetBill {
   /** Optional, bundled artwork id. Older snapshots safely fall back to an initial. */
@@ -152,6 +152,17 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
   };
 }
 
+/** The same snapshot without its amounts: previews inside the app while amounts are hidden. */
+export function withoutWidgetAmounts(snapshot: WidgetSnapshot): WidgetSnapshot {
+  return {
+    ...snapshot, hidden: true, todayMinor: null, last7Minor: snapshot.last7Minor.map(() => null),
+    leftInBudgetsMinor: null, budgetTotalMinor: null, perDayMinor: null,
+    bills: snapshot.bills.map((bill) => ({ ...bill, amountMinor: null })),
+    spending: snapshot.spending && { ...snapshot.spending, totalMinor: null, otherMinor: null,
+      categories: snapshot.spending.categories.map((row) => ({ ...row, amountMinor: null })) },
+  };
+}
+
 function widgetSpending(
   spending: NonNullable<WidgetSnapshotInput['spending']>,
   money: (value: number) => number | null,
@@ -176,6 +187,6 @@ function widgetSpending(
 }
 
 /** "#RRGGBB" only: the native readers accept nothing else. */
-export function isWidgetColor(value: unknown): value is string {
+function isWidgetColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value);
 }

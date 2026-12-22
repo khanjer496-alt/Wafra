@@ -14,6 +14,7 @@ const en = {
   fixed: 'Fixed',
   moneyOverviewTitle: 'Money overview',
   moneyOverviewDetail: 'Your totals for the selected period.',
+  overviewLinks: 'Shortcuts to spending and income for the selected dates.',
   captureTitle: 'Automatic capture',
   captureDetail: 'Bank-message capture status and setup.',
   shown: 'Shown',
@@ -32,7 +33,7 @@ const en = {
   } satisfies Record<HomeWidgetId, string>,
   widgetDetail: {
     greeting: 'Your name, greeting and personal pattern.',
-    hero: 'Spent this month, its trend, In and Net.',
+    hero: 'Spent this month, its trend, In, Net and top categories.',
     overview: 'Spending, income and Net for the selected period.',
     today: 'Today’s spending and budget pace.',
     week: 'Daily amounts for the last seven days.',
@@ -59,6 +60,7 @@ const ar: CustomizeCopy = {
   fixed: 'ثابت',
   moneyOverviewTitle: 'ملخص أموالك',
   moneyOverviewDetail: 'مجاميعك للفترة المختارة.',
+  overviewLinks: 'اختصارات لتفاصيل الإنفاق والدخل خلال الفترة المختارة.',
   captureTitle: 'الالتقاط التلقائي',
   captureDetail: 'حالة التقاط رسائل البنك وإعداده.',
   shown: 'ظاهر',
@@ -77,7 +79,7 @@ const ar: CustomizeCopy = {
   },
   widgetDetail: {
     greeting: 'اسمك وتحيّتك ونمطك الشخصي.',
-    hero: 'إنفاق هذا الشهر واتجاهه والدخل والصافي.',
+    hero: 'إنفاق هذا الشهر واتجاهه والدخل والصافي وأعلى الفئات.',
     overview: 'الإنفاق والدخل والصافي للفترة المختارة.',
     today: 'إنفاق اليوم ووتيرة ميزانيتك.',
     week: 'المبالغ اليومية خلال آخر سبعة أيام.',

@@ -27,6 +27,8 @@ import { AccessibilityInfo } from 'react-native';
 import { useReducedMotion as useReanimatedReducedMotion } from 'react-native-reanimated';
 
 export interface MotionPreference {
+  /** The OS setting alone, for direct manipulation on web where RN always reports a screen reader. */
+  systemReducedMotion: boolean;
   /** The app-wide policy: OS Reduce Motion or an active screen reader. */
   reducedMotion: boolean;
   /** Whether the asynchronous screen-reader state is known. */
@@ -34,13 +36,13 @@ export interface MotionPreference {
 }
 
 interface MotionSnapshot {
-  reduced: boolean;
+  reduced: boolean | undefined;
   screenReader: boolean;
   /** The screen-reader query has answered (or failed) or an event arrived. */
   known: boolean;
 }
 
-let snapshot: MotionSnapshot = { reduced: false, screenReader: false, known: false };
+let snapshot: MotionSnapshot = { reduced: undefined, screenReader: false, known: false };
 let started = false;
 let reduceMotionEventSeen = false;
 let screenReaderEventSeen = false;
@@ -100,8 +102,10 @@ function useMotionState(): MotionPreference {
   // animation cannot race the async AccessibilityInfo query on first paint.
   const launchReduced = useReanimatedReducedMotion();
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const motionReduced = launchReduced || state.reduced;
+  // The live value wins even if Reduce Motion was turned off after launch.
+  const motionReduced = state.reduced ?? launchReduced;
   return {
+    systemReducedMotion: motionReduced,
     reducedMotion: motionReduced || state.screenReader,
     // A positive Reduce Motion answer is already conclusive. When it is false,
     // wait for the screen-reader query before starting motion.

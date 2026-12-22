@@ -23,10 +23,11 @@ import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { internalTransferIdsForState, isSpending } from '@/lib/ledger';
 import { accountLastActivityISO, isInactiveAccount, openDues } from '@/lib/cards';
-import { formatAmount, formatAmountForInput, monthKey, parseAmountWithMoneySpec, shortDate } from '@/lib/format';
+import { formatAmountForInput, monthKey, parseAmountWithMoneySpec, shortDate } from '@/lib/format';
 import { reliableBalanceFils, useStore } from '@/lib/store';
 import type { Account } from '@/lib/types';
 import { bankPickerOptions } from '@/lib/known-banks';
@@ -64,6 +65,7 @@ type CardAction = 'visibility' | 'bank' | 'delete';
  * than inventing a balance out of a partial SMS history.
  */
 export default function CardsScreen() {
+  const { formatAmount } = useMoneyFormat();
   const theme = useTheme();
   // Cards live under Accounts: the slate band.
   const band = useBand('accounts');
@@ -277,7 +279,7 @@ export default function CardsScreen() {
           <ThemedText type="meta" themeColor="textTertiary">
             {outstanding !== null ? t('outstandingTitle') : t('thisMonth')}
             {limitLeft !== null
-              ? ` · ${tf('creditLeft', { amount: formatAmount(limitLeft, { decimals: false }) })}`
+              ? ` · ${tf('creditLeft', { amount: formatAmount(limitLeft) })}`
               : isCredit
                 ? ` · ${t('setLimit')}`
                 : ''}

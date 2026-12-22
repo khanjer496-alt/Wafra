@@ -31,6 +31,15 @@ prominent disclosure immediately before each Android permission prompt, a deny
 path that leaves manual entry usable, an approved historical scan, and a live
 supported bank alert creating one ledger entry.
 
+## Foreground service permissions declaration
+
+`modules/sms-reader` declares `FOREGROUND_SERVICE_DATA_SYNC` with
+`foregroundServiceType="dataSync"` for the user-started import of past SMS
+history, which must keep running while the user leaves the app. The Play
+Console declaration (App content → Foreground service permissions) was
+completed on 2026-11-06 and is listed as actioned. Update it if a new
+foreground service type is added.
+
 ## Data Safety draft
 
 Do **not** submit “No data collected” without reviewing the exact enabled SDKs
@@ -48,10 +57,30 @@ and optional network features in the submitted AAB.
   layouts are downloaded separately. Check collection, purposes, retention
   and deletion against the shared-format section of the Privacy Policy.
 - Main ledger records are stored in encrypted app storage on the device.
-- Superwall, when production billing is configured, processes purchase/
-  subscription state plus paywall/onboarding interaction data according to its
-  shipping SDK behavior. Wafra supplies only non-financial targeting metadata
-  and never sends Android bank-alert content to Superwall.
+- Since 1.0.5, **Share app activity** is a device-only opt-in, paused in
+  Private Mode. Superwall can link session starts, main tab and Settings
+  views, paywall, checkout and restore steps, and native SDK events to its
+  own identifiers. Billing, entitlement checks and associated SDK requests
+  still operate without consent. Pulse's **Share anonymous usage counts**
+  starts on independently. Neither setting sends bank-alert content.
+- In 1.0.6 the existing optional anonymous App interactions / Analytics
+  reports add once-per-install setup milestones, goal categories, coarse
+  screen duration, reminder choices, first transaction and capture events,
+  and returns on days 1, 3, 7 and 30. No raw answers, financial values,
+  exact event times or device identifiers go to Pulse. Store reports and
+  web analytics stay separate. Include Analytics for **Other actions**
+  as well as **App interactions** to cover optional setup choices.
+- In 1.0.7 the same choice covers the first active day of each Monday–Sunday
+  week, first-day setup and activation, and returns relative to a measured
+  first day. The date guards stay on the phone. Pulse compares daily totals
+  without a persistent installation ID. Aggregate Play reports and internal
+  issue emails add no new data sent by the app.
+- Review **App interactions**, **Device or other IDs** and **User IDs** for
+  Analytics alongside the existing billing purposes. Check purchase history,
+  diagnostics and approximate location against the shipped SDK and actual
+  processing. Assess any sharing and service-provider exceptions separately.
+  Only mark a type optional if users can decline all collection of that type
+  across builds and regions. See [Google Play's Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en).
 - Optional feedback deliberately sends the exact previewed, redacted report to
   Wafra's relay and retains it for at most 14 days.
 - Optional statement/email/trusted-device features can send user-selected data

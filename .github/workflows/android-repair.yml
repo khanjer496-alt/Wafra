@@ -18,9 +18,11 @@ permissions:
 jobs:
   repair:
     runs-on: ubuntu-latest
-    # The repair suite alone takes about 14 minutes on a hosted runner; the
-    # benchmark and evidence upload run after it.
-    timeout-minutes: 25
+    # The repair suite now takes 17 to 23 minutes on a hosted runner (Dec
+    # 2026), and the benchmark and evidence upload run after it. At 25 minutes
+    # the job was cancelled mid-suite with no failing test, including on the
+    # release/1.0.1 merge of the 1.0.2 logos change.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

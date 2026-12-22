@@ -732,6 +732,23 @@ console.log('✓ Wafra Assistant global hardening edge cases');
   ] };
   const current = answerWafraQuestion(fresh, 'What am I on track to spend this month?', now);
   assert.equal(current.data.projectedFils, 13_500);
+  const withRent = { ...fresh, transactions: [...fresh.transactions,
+    tx('paid-rent', '2026-09-02', 'Rent', 900_000, 'rent'),
+    tx('future', '2026-09-29', 'Cafe', 30_000),
+  ] };
+  const pace = answerWafraQuestion(withRent, 'What am I on track to spend this month?', now);
+  assert.equal(pace.data.projectedFils, 913_500, 'the same pace as Spending, counting paid rent exactly once');
+  assert.equal(pace.data.spentFils, 909_000, 'future rows are not recorded spending so far');
+  assert.equal(pace.evidence[0].totalFils, pace.data.spentFils);
+  assert.ok(!pace.evidence[0].transactionIds.includes('future'));
+  const holding = { ...tx('unassigned', '2026-09-17', 'Shop', 60_000), accountId: '__unassigned-transfer__:abc:unknown' };
+  const scoped = { tool: 'month-forecast', period: { mode: 'month', key: '2026-09' }, accountIds: [account.id] };
+  const accountPace = executeAssistantTool({ ...fresh, transactions: [...fresh.transactions, holding] }, scoped, now);
+  assert.equal(accountPace.data.projectedFils, 13_500, 'holding transactions do not belong to the selected account');
+  const noStart = [...fresh.transactions.filter(row => row.date > '2026-09-01'),
+    { ...holding, date: '2026-09-01', type: 'income', category: 'salary' }];
+  assert.equal(executeAssistantTool({ ...fresh, transactions: noStart }, scoped, now).data.projectedFils, null,
+    'unassigned income does not establish coverage for one account');
   assert.match(current.body, /estimated spending/i);
   const history = answerWafraQuestion(fresh, 'What am I on track to spend last month?', now);
   assert.equal(history.data.projectedFils, null);

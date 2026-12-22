@@ -1,4 +1,5 @@
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 /**
  * Structured parts of an Ask Wafra answer: upcoming payment rows with their
  * merchant logos, and a bar per recorded month. Both draw only what the
@@ -15,7 +16,7 @@ import { Spacing, type BandPalette } from '@/constants/theme';
 import { assistantScreenCopy } from '@/lib/assistant-screen-copy';
 
 import { structuralTitleLabel } from '@/lib/i18n';
-import { formatMinorUnits, formatMoneyText, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
 import type { AssistantMonthTotal, AssistantPaymentRow } from '@/lib/wafra-assistant';
 
 function shortDate(iso: string, language: 'en' | 'ar'): string {
@@ -42,7 +43,7 @@ function monthLabel(key: string, language: 'en' | 'ar'): string {
 
 /** Exact value for a visible monthly row, including zero and minor units. */
 export function monthBarValue(totalFils: number, money: LedgerMoneySpec): string {
-  return formatMinorUnits(totalFils, money);
+  return formatMinorUnits(totalFils, money, { decimals: true });
 }
 
 export function AssistantPaymentRows({ payments, money, language, palette }: {
@@ -51,6 +52,7 @@ export function AssistantPaymentRows({ payments, money, language, palette }: {
   language: 'en' | 'ar';
   palette: BandPalette;
 }) {
+  const { formatMoneyText } = useMoneyFormat();
   const { categoryLabel } = useCategoryCatalog();
   const copy = assistantScreenCopy(language);
   return (
@@ -68,7 +70,7 @@ export function AssistantPaymentRows({ payments, money, language, palette }: {
             accessible
             accessibilityLabel={`${title}, ${detail}, ${amount}`}
             style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.rule }]}>
-            <MerchantAvatar title={payment.title} category={payment.category} size={32} />
+            <MerchantAvatar title={payment.title} category={payment.category} lookup={payment.logoScope} size={32} />
             <View style={styles.rowText}>
               <ThemedText type="small" numberOfLines={1} style={{ color: palette.text }}>{title}</ThemedText>
               <ThemedText type="meta" numberOfLines={1} style={{ color: palette.textSecondary }}>{detail}</ThemedText>
@@ -91,6 +93,7 @@ export function AssistantMonthChart({ series, highlight, money, language, palett
   palette: BandPalette;
   largeText?: boolean;
 }) {
+  const { formatMoneyText } = useMoneyFormat();
   const copy = assistantScreenCopy(language);
   const largest = series.reduce((max, month) => Math.max(max, month.totalFils), 0);
   if (series.length < 2 || largest <= 0) return null;

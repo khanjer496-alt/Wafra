@@ -11,10 +11,11 @@ const dependencyNames = [
   'alert-review-tray', 'parsed-review-event',
 ];
 
-function planner() {
+function planner(guardOverride) {
   const dependencies = Object.fromEntries(dependencyNames.map(name =>
     [`@/lib/${name}`, require(`../build/${name}`)]));
   const identity = load(path.join(root, 'src/lib/capture-source-identity.ts'));
+  if (guardOverride) dependencies['@/lib/dedupe'] = { ...dependencies['@/lib/dedupe'], duplicateGuard: guardOverride };
   let validations = 0;
   dependencies['@/lib/capture-source-identity'] = {
     ...identity,
@@ -56,6 +57,53 @@ function scanned(transaction, index = 0) {
   };
 }
 const plain = value => JSON.parse(JSON.stringify(value));
+
+test('one new alert indexes only relevant heuristic buckets, with the same answer as full planning', () => {
+  const { duplicateGuard } = require('../build/dedupe');
+  const full = planner((rows, validated, options) =>
+    duplicateGuard(rows, validated, { ...options, singleAlert: undefined }));
+  const fast = planner();
+  const input = [scanned(row(0))];
+  let labels = 0;
+  const unrelated = Array.from({ length: 15000 }, (_, i) => Object.freeze({
+    ...row(i + 1, { amountFils: 5000 + i }), get title() { labels++; return 'Other shop'; },
+  }));
+  const s = state(unrelated);
+  const plan = fast.plan(input, s, timestamp);
+  assert.equal(plan.txCount, 1);
+  assert.ok(labels < 10, `unrelated title visits: ${labels}`);
+  assert.deepEqual(plain(plan), plain(full.plan(input, s, timestamp)));
+  assert.ok(labels >= unrelated.length, 'control actually built the full index');
+});
+
+test('single alert preserves legacy keys, notification amounts, statement drift and identity collisions', () => {
+  const { duplicateGuard } = require('../build/dedupe');
+  const candidate = { title: 'Shop', date: '2026-09-01', amountFils: 1000, type: 'expense', ts: timestamp,
+    accountId: 'bank', channel: 'inbox', smsKey: `ha1t${timestamp}`, eventKind: 'transaction' };
+  const event = 'e1:1234567890abcdef:fedcba0987654321';
+  const different = row(0, { id: 'other', smsKey: undefined, amountFils: 90000 });
+  const cases = [
+    [row(0, { smsKey: 's' + timestamp + '-1000', amountFils: 4100, userEdited: true, title: 'Renamed' })],
+    [row(0, { smsKey: undefined, amountFils: 4100, userEdited: true, cardPaymentNotifications: { amountFils: 1000 } })],
+    [row(0, { smsKey: undefined, captureSource: 'pdf', amountFils: 1001 })],
+    [row(0, { viaPush: true, smsKey: 's1-1000', amountFils: 2900, captureEventIdentity: event })],
+    [row(0, { smsKey: undefined, viaPush: true }), { ...different, id: 'row-0' }],
+    [row(0, { smsKey: undefined, amountFils: 3000, absorbedSmsKeys: [candidate.smsKey] })],
+    [row(0, { walletBound: true })],
+    [row(0, { smsKey: undefined, viaPush: true })],
+  ];
+  const run = (rows, alert, singleAlert) => {
+    const guard = duplicateGuard(rows, false, { singleAlert });
+    const prior = guard.supersedes(alert);
+    const found = guard.has(alert);
+    return [prior, found, guard.takeMatchedId(), guard.takeAbsorbed()];
+  };
+  for (const rows of cases) {
+    for (const alert of [candidate, { ...candidate, eventIdentity: event }, { ...candidate, channel: 'push' }]) {
+      assert.deepEqual(run(rows, alert, alert), run(rows, alert, undefined));
+    }
+  }
+});
 
 test('repeated exact-source history pages do not revalidate the unchanged 14.7k ledger', () => {
   const h = planner();

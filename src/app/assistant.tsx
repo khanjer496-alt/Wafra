@@ -17,6 +17,7 @@ import { Fonts, Radius, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { AmountsAlwaysShown } from '@/hooks/use-money-format';
 import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { assistantCopyFor, assistantQuestionLabel, assistantShowTransactionsQuery, assistantText } from '@/lib/assistant-copy';
 import { assistantScreenCopy, evidenceTransactionCount } from '@/lib/assistant-screen-copy';
@@ -553,7 +554,8 @@ export default function AssistantScreen() {
     </View> : <ThemedText type="title" style={{ color: band.onBand }}>{copy.heading}</ThemedText>}
   </View>;
 
-  return <>
+  // The person asked for these figures: Ask answers them even while amounts are hidden.
+  return <AmountsAlwaysShown>
     <BandScaffold testID="assistant-screen" band="home"
       // iOS avoids the keyboard with the scaffold's KeyboardAvoidingView.
       // Android keeps the composer's own measured lift below, which also
@@ -684,7 +686,7 @@ export default function AssistantScreen() {
     {evidenceTurn && selectedEvidence?.length ? <AssistantEvidenceSheet key={evidenceTurn.id + ':' + (evidenceSelection?.findingId ?? 'all')}
       evidence={selectedEvidence} state={state} stale={isStale(evidenceTurn)}
       onClose={() => setEvidenceSelection(null)} onRefresh={() => refreshAnswer(evidenceTurn)} /> : null}
-  </>;
+  </AmountsAlwaysShown>;
 }
 
 const styles = StyleSheet.create({

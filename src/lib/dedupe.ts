@@ -1,5 +1,5 @@
 import { canonicalCaptureSourceKey, isUnboundAndroidSourceKey, isUsableCaptureSourceIdentity } from '@/lib/capture-source-identity';
-import type { CaptureInstrument, CaptureSource, Transaction, TransactionType } from '@/lib/types';
+import type { CaptureInstrument, CaptureSource, StatementOccurrence, Transaction, TransactionType } from '@/lib/types';
 
 /**
  * Deciding whether a parsed message is one the ledger already has.
@@ -174,7 +174,7 @@ export function distinctCaptureEvents(a: string | undefined, b: string | undefin
 }
 
 /** Day, amount and name — the everyday duplicate check. */
-export function dedupeKey(date: string, amountFils: number, title: string): string {
+function dedupeKey(date: string, amountFils: number, title: string): string {
   return `${date}|${amountFils}|${title.toLowerCase()}`;
 }
 
@@ -182,7 +182,7 @@ export function dedupeKey(date: string, amountFils: number, title: string): stri
  * Day, amount and direction — everything a push notification can be held to,
  * since it words the same event differently from the SMS about it.
  */
-export function crossChannelKey(date: string, amountFils: number, type: string): string {
+function crossChannelKey(date: string, amountFils: number, type: string): string {
   return `${date}|${amountFils}|${type}`;
 }
 
@@ -297,12 +297,15 @@ export interface DuplicateCandidate {
   statementOccurrences?: Transaction['statementOccurrences'];
   /** Bank identity a statement named for itself, when it named one. */
   statementBank?: string;
+  transferEvidence?: Transaction['transferEvidence'];
   /** Resolved account/card. Required for high-confidence settlement pairing. */
   accountId?: string;
   captureInstrument?: CaptureInstrument;
   eventKind?: 'transaction' | 'cardPayment';
   /** Which bank alert described the card settlement. Opposite sides are one event. */
   cardPaymentSide?: 'debit' | 'receipt';
+  /** Proven funding endpoint. Equal card, amount and time cannot override a conflict. */
+  cashOutAccountId?: string;
   /** Set only for rows already in the ledger, so a later SMS can replace them. */
   id?: string;
   /**
@@ -312,6 +315,7 @@ export interface DuplicateCandidate {
   liveObservation?: boolean;
   /** captureEventIdentity() of the alert, when its text stated a clock with seconds. */
   eventIdentity?: string;
+  captureBalanceKey?: string;
   /**
    * Post-transaction balance/limit the alert itself stated (minor units).
    * Ephemeral batch evidence: two otherwise identical alerts that state
@@ -319,6 +323,8 @@ export interface DuplicateCandidate {
    * 161,447.88", then "… 156,447.88" a minute later), never one re-delivery.
    */
   statedBalanceFils?: number;
+  /** Available credit or a text-only amount cannot be compared to a ledger balance. */
+  alertOnlyBalance?: boolean;
   /**
    * Transfer facts for pairing FAB's two alerts of one transfer (see
    * ambiguousTransferPairs): the source said "account/card"
@@ -345,7 +351,7 @@ export const validAbsorbedSourceKeys = (keys: unknown): string[] =>
     ? keys.slice(0, MAX_ABSORBED_SOURCE_KEYS).filter((key): key is string => typeof key === 'string' && ABSORBED_SOURCE_KEY.test(key))
     : [];
 
-export interface DuplicateGuard {
+interface DuplicateGuard {
   /** True when the ledger already has this, by any of the three tests. */
   has(c: DuplicateCandidate): boolean;
   /**
@@ -386,8 +392,11 @@ export interface DuplicateGuard {
   consume(id: string): void;
   /** Consume ordinary capture indexes while preserving card-settlement pairing capacity. */
   consumeCapture(id: string): void;
-  /** Record it, so the rest of this same batch dedupes against it too. */
-  add(c: DuplicateCandidate): void;
+  /** Only a posting going into this very batch can accept a claim before it has a ledger id. */
+  add(c: DuplicateCandidate, posting?: Pick<Transaction, 'statementOccurrences'>): void;
+  /** Mirror a planned claim on an existing transaction in the page-local index. */
+  claimStatement(id: string, claim: PostedOccurrence): void;
+  hasStatementOccurrence(key: string): boolean;
 }
 
 /**
@@ -397,7 +406,7 @@ export interface DuplicateGuard {
  * carrier's; they differ by seconds. Two genuine identical charges — the same
  * coffee bought twice — are minutes apart at the very least.
  */
-const SAME_EVENT_MS = 120_000;
+export const SAME_EVENT_MS = 120_000;
 /** Push and SMS clocks may drift, but a day-wide match erases real purchases. */
 const CROSS_CHANNEL_EVENT_MS = 120_000;
 /**
@@ -413,9 +422,9 @@ const CROSS_CHANNEL_EVENT_MS = 120_000;
  * one-to-one. Two identical charges on one channel never use this path; they
  * keep the two-minute same-event rule, so two equal coffees stay two.
  */
-export const CROSS_CHANNEL_INSTRUMENT_EVENT_MS = 15 * 60_000;
+const CROSS_CHANNEL_INSTRUMENT_EVENT_MS = 15 * 60_000;
 /** Debit-account confirmation and card receipt can be several minutes apart. */
-const CARD_PAYMENT_PAIR_MS = 30 * 60_000;
+export const CARD_PAYMENT_PAIR_MS = 30 * 60_000;
 
 /** Explicitly different bank event clocks must survive every loose match. */
 function differentTextClock(a: number | undefined, b: number | undefined): boolean {
@@ -433,6 +442,8 @@ function candidateTime(c: Pick<DuplicateCandidate, 'ts' | 'smsKey'>): number | n
 }
 
 interface SeenEvent {
+  captureBalanceKey?: string;
+  cashOutAccountId?: string;
   /** Only a changed title makes the stored merchant unavailable for matching. */
   titleEdited?: boolean;
   textClock?: number;
@@ -449,6 +460,7 @@ interface SeenEvent {
 }
 
 interface SeenStatementPairEvent {
+  posting?: Pick<Transaction, 'statementOccurrences'>;
   date: string;
   amountFils: number;
   type: TransactionType;
@@ -467,6 +479,7 @@ interface SeenStatementPairEvent {
   statementRowIndex?: number;
   statementOccurrences?: Transaction['statementOccurrences'];
   statementBank?: string;
+  transferEvidence?: Transaction['transferEvidence'];
   id?: string;
   consumed: boolean;
 }
@@ -485,6 +498,9 @@ export function isStatementCaptureSource(source: CaptureSource | undefined): boo
 function crossChannelPair(row: SeenEvent, title: string): boolean {
   return row.titleEdited === true || sameMerchantCapture(row.title, title);
 }
+
+const compatibleFunding = (a: { cashOutAccountId?: string }, b: { cashOutAccountId?: string }) =>
+  !a.cashOutAccountId || !b.cashOutAccountId || a.cashOutAccountId === b.cashOutAccountId;
 
 /** Both alerts state the same card/account digits; absence proves nothing here. */
 function sameStatedInstrument(a?: CaptureInstrument, b?: CaptureInstrument): boolean {
@@ -505,7 +521,7 @@ function sameNamedMerchant(a: string, b: string): boolean {
  * CROSS_CHANNEL_INSTRUMENT_EVENT_MS. Exported for the hydration repair and
  * tests; callers still enforce opposite channels and one-to-one consumption.
  */
-export function laggedCrossChannelEvent(
+function laggedCrossChannelEvent(
   a: { ts: number | null; title: string; captureInstrument?: CaptureInstrument; userEdited?: boolean; textClock?: number },
   b: { ts: number | null; title: string; captureInstrument?: CaptureInstrument; userEdited?: boolean; textClock?: number },
 ): boolean {
@@ -530,7 +546,7 @@ function nearestLaggedCrossChannel(
   if (mine === null) return undefined;
   let best: SeenEvent | undefined;
   for (const row of rows) {
-    if (row.consumed || row.ts === null) continue;
+    if (row.consumed || row.ts === null || !compatibleFunding(row, c) || conflictingAlertBalances(row, c)) continue;
     if (wanted === 'push' ? row.channel !== 'push' || !row.id : row.channel === 'push') continue;
     if (!laggedCrossChannelEvent(row, { ts: mine, title: c.title, captureInstrument: c.captureInstrument, textClock: c.textClock })) continue;
     if (!best || Math.abs(row.ts - mine) < Math.abs(best.ts! - mine)) best = row;
@@ -540,6 +556,7 @@ function nearestLaggedCrossChannel(
 
 /** One occurrence filed under a day/amount/title fingerprint. */
 interface SeenOccurrence {
+  captureBalanceKey?: string;
   textClock?: number;
   ts: number | null;
   id?: string;
@@ -581,6 +598,45 @@ export function statedBalanceInText(raw: unknown): number | undefined {
   return Number.isSafeInteger(value) ? value : undefined;
 }
 
+// A minute-precision card alert can contain no stable event id. Keep two
+// opaque comparisons, even when the source body is discarded. Only an
+// otherwise identical message with a different stated balance is a veto.
+// Equality never proves a duplicate, and no card limit becomes cash evidence.
+export function captureBalanceKey(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const match = STATED_BALANCE_RE.exec(raw);
+  if (!match) return undefined;
+  const end = match.index + match[0].length;
+  // Delayed notifications can arrive together even though each reports its
+  // own purchase time. Ignore only the clock after a labeled transaction
+  // date, retaining the actual day, instrument, amount and merchant.
+  const template = bodyPrint(raw.slice(0, end - match[1].length) + '#' + raw.slice(end))
+    .replace(/\b((?:trx|transaction) date:? \d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}) \d{1,2}:\d{2}(?::\d{2})?\b/g, '$1 #');
+  const value = canonicalAlertNumber(match[1]);
+  return 'b1:' + alertDigest(template) + ':' + alertDigest(template + '|' + value);
+}
+
+interface BalanceEvidence { captureBalanceKey?: string; raw?: string }
+/** Older rows can still distinguish two real charges using their retained
+ * excerpts. Preserve only that comparison before permanently removing text. */
+export function withoutCaptureText(tx: Transaction): Transaction {
+  if (!Object.hasOwn(tx, 'raw')) return tx;
+  const { raw, ...clean } = tx;
+  if (!clean.captureBalanceKey && clean.source === 'sms' && !isStatementCaptureSource(clean.captureSource) &&
+      !isApplePayWalletRow(clean) && !clean.cardPaymentSide) {
+    const key = captureBalanceKey(raw);
+    if (key) clean.captureBalanceKey = key;
+  }
+  return clean;
+}
+
+export function conflictingAlertBalances(a: BalanceEvidence, b: BalanceEvidence): boolean {
+  const left = a.captureBalanceKey ?? captureBalanceKey(a.raw);
+  if (!left) return false;
+  const right = b.captureBalanceKey ?? captureBalanceKey(b.raw);
+  return !!right && left !== right && left.slice(0, 20) === right.slice(0, 20);
+}
+
 /** One stored or batch capture filed under its stated bank event. */
 interface SeenIdentityEvent {
   eventIdentity: string;
@@ -616,6 +672,8 @@ export function mergeCaptureInstrument(
 }
 
 interface SeenCardPayment {
+  cashOutAccountId?: string;
+  liveObservation: boolean;
   date: string;
   ts: number | null;
   side: 'debit' | 'receipt';
@@ -635,7 +693,7 @@ function closeEnough(a: number | null, b: number | null, windowMs: number): bool
   return a !== null && b !== null && Math.abs(a - b) <= windowMs;
 }
 
-function sameOrAdjacentDate(a: string, b: string): boolean {
+export function sameOrAdjacentDate(a: string, b: string): boolean {
   const aTime = Date.parse(`${a}T12:00:00Z`);
   const bTime = Date.parse(`${b}T12:00:00Z`);
   return (
@@ -657,7 +715,9 @@ function isLiveMessageObservationRow(t: Transaction): boolean {
   return hasMessageObservationId(t) && t.smsKey?.startsWith('h') !== true;
 }
 
-export interface DuplicateGuardOptions {
+interface DuplicateGuardOptions {
+  /** Only the planner's one ordinary alert may use a narrowed heuristic index. */
+  singleAlert?: Pick<DuplicateCandidate, 'amountFils' | 'ts'>;
   /** Issuer identity of a ledger account, for statement/alert compatibility. */
   accountBankIdentity?: (accountId: string) => string | undefined;
   /**
@@ -726,6 +786,20 @@ export function statementRowKey(
     ? `${upload}:${row.statementRowIndex}` : undefined;
 }
 
+type PostedOccurrence = StatementOccurrence & Required<Pick<StatementOccurrence, 'date' | 'amountFils' | 'type' | 'title'>>;
+
+export function statementOccurrence(
+  importId: string, rowIndex: number, date: string, amountFils: number, type: TransactionType, title: string,
+  facts: Pick<DuplicateCandidate, 'captureInstrument' | 'transferEvidence' | 'statedBalanceFils' | 'alertOnlyBalance'>,
+): PostedOccurrence {
+  return {
+    importId, rowIndex, date, amountFils, type, title: title.normalize('NFKC').trim().replace(/\s+/g, ' '),
+    ...(facts.captureInstrument ? { captureInstrument: facts.captureInstrument } : {}),
+    ...(!facts.alertOnlyBalance && Number.isSafeInteger(facts.statedBalanceFils) ? { statedBalanceFils: facts.statedBalanceFils } : {}),
+    ...(facts.transferEvidence?.statement ? { transferEvidence: facts.transferEvidence } : {}),
+  };
+}
+
 function statementKeys(row: Pick<DuplicateCandidate,
   'captureSource' | 'statementImportId' | 'statementRowIndex' | 'statementOccurrences'>): string[] {
   const primary = statementRowKey(row);
@@ -753,6 +827,26 @@ export function fromDifferentStatementUploads(
   const left = statementUploadOf(a);
   const right = statementUploadOf(b);
   return (left !== undefined || right !== undefined) && left !== right;
+}
+
+/** Transfer titles on a statement are often generic. Explicitly conflicting
+ * source facts veto a loose match; agreement alone is never an identity. */
+export function conflictingStatementReferences(a?: string, b?: string): boolean {
+  if (!a || !b) return false;
+  const normalize = (value: string) => normalizeAlertText(value).replace(/[\s/-]/g, '');
+  const left = normalize(a);
+  const right = normalize(b);
+  return !!left && !!right && left !== right;
+}
+
+export function conflictingStatementTransfers(
+  a?: Transaction['transferEvidence'], b?: Transaction['transferEvidence'],
+): boolean {
+  if (!a || !b) return false;
+  return a.currency !== b.currency || conflictingStatementReferences(a.reference, b.reference) ||
+    !compatibleCaptureInstrument(a.counterparty, b.counterparty) ||
+    (a.explicitOwn === true && b.explicitExternal === true) ||
+    (a.explicitExternal === true && b.explicitOwn === true);
 }
 
 const sameDescriptor = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -817,8 +911,8 @@ const DESCRIPTOR_ALIASES: Record<string, string[]> = {
  * suffix removed, nothing else. Location, legal and number words are kept;
  * descriptorOverlap decides where they may be ignored.
  */
-export function statementMerchantWords(value: string): string[] {
-  const text = value.toLowerCase().normalize('NFKC')
+function statementMerchantWords(value: string): string[] {
+  const text = normalizeAlertText(value)
     .replace(/^(?:nfc|iap)\s*-\s*\(g-pay\)\s*-\s*/i, '')
     .replace(/^(?:paypal|gpay|pos|sq|tst|pp)\s*\*\s*/i, '')
     .replace(/^(?:(?:apple|google|samsung)\s*pay|g-pay)\b\s*[-*:]?\s*/i, '')
@@ -827,7 +921,9 @@ export function statementMerchantWords(value: string): string[] {
     .replace(/\bwww\./g, '')
     // NOON.COM, AMAZON.AE, TALABAT.COM.SA: the web suffix is not the name.
     .replace(/(?<=[\p{L}\p{N}])\.(?:com|net|org|co|io|me|app|ae|sa)(?:\.(?:ae|sa|uk))?(?![\p{L}\p{N}])/gu, ' ');
-  let words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  // Combining marks are significant in many scripts (e.g. Hindi vowel signs).
+  // Dropping them made different merchant names compare as the same words.
+  let words = text.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
     .flatMap((word) => DESCRIPTOR_ALIASES[word] ?? [word]);
   while (words.length > 1 && DESCRIPTOR_HEAD_NOISE.has(words[0])) words = words.slice(1);
   return words;
@@ -901,6 +997,30 @@ export const statementDescriptorsAgree = (a: string, b: string): boolean =>
   (!GENERIC_CAPTURE_TITLES.has(a.trim().toLowerCase()) &&
     !GENERIC_CAPTURE_TITLES.has(b.trim().toLowerCase()) && descriptorOverlap(a, b));
 
+// Exact sources, statement occurrences, absorbed keys and Wallet observations
+// still index the complete validated snapshot. For a single new alert only
+// build the costly title/time and cross-channel buckets it could consult.
+function heuristicInputs(rows: Transaction[], alert: DuplicateGuardOptions['singleAlert']): Transaction[] {
+  const eligible = (row: Transaction) => !isApplePayWalletRow(row) && row.walletBound !== true;
+  if (!alert) return rows.filter(eligible);
+  const { amountFils, ts } = alert;
+  const legacyKey = Number.isFinite(ts) ? `s${ts}-${amountFils}` : null;
+  const candidates: Transaction[] = [];
+  const ids = new Set<string>();
+  for (const row of rows) {
+    // A corrupt id collision can change which occurrence consume(id) sees.
+    if (ids.has(row.id)) return rows.filter(eligible);
+    ids.add(row.id);
+    if (!eligible(row)) continue;
+    // Include all statement rows (including their one-minor-unit tolerance),
+    // edited original amounts and evidence that survives money corrections.
+    if (row.amountFils === amountFils || row.cardPaymentNotifications?.amountFils === amountFils ||
+      row.captureEventIdentity !== undefined || isStatementCaptureSource(row.captureSource) ||
+      row.smsKey === legacyKey) candidates.push(row);
+  }
+  return candidates;
+}
+
 export function duplicateGuard(
   existing: Transaction[],
   sourceIdentityAlreadyValidated = false,
@@ -922,7 +1042,7 @@ export function duplicateGuard(
     flags: {
       liveObservation?: boolean; renamed?: boolean; boundLiveCopy?: boolean; liveBalanceFils?: number;
       statement?: Pick<DuplicateCandidate, 'captureSource' | 'statementImportId'>;
-      push?: boolean; eventIdentity?: string; textClock?: number; statedBalanceFils?: number;
+      push?: boolean; eventIdentity?: string; textClock?: number; statedBalanceFils?: number; captureBalanceKey?: string;
     } = {},
   ) => {
     // File row clocks are synthetic; only statement matching may use these rows.
@@ -931,6 +1051,7 @@ export function duplicateGuard(
     const historyIdentity = smsKey?.startsWith('h') === true;
     const occurrence: SeenOccurrence = {
       ts, id, type, captureInstrument, historyIdentity, textClock: flags.textClock,
+      captureBalanceKey: flags.captureBalanceKey,
       ...(flags.push ? { push: true } : {}),
       ...(flags.eventIdentity ? { eventIdentity: flags.eventIdentity } : {}),
       ...(flags.statedBalanceFils !== undefined ? { statedBalanceFils: flags.statedBalanceFils } : {}),
@@ -968,7 +1089,7 @@ export function duplicateGuard(
     if (c.smsKey?.startsWith('h') !== true || mine === null) return undefined;
     let best: SeenOccurrence | undefined;
     for (const { amountFils, occurrence, renamed, balanceFils } of renamedLiveObservations) {
-      if (occurrence.consumed || occurrence.ts === null || amountFils !== c.amountFils ||
+      if (occurrence.consumed || occurrence.ts === null || amountFils !== c.amountFils || conflictingAlertBalances(occurrence, c) ||
         occurrence.type !== c.type) continue;
       // Not renamed: the same stated balance must say it is the same Message.
       if (!renamed && (!Number.isSafeInteger(c.statedBalanceFils) || balanceFils !== c.statedBalanceFils)) continue;
@@ -982,12 +1103,17 @@ export function duplicateGuard(
   // Wallet rows, unbound or bound to one bank alert, keep only their exact
   // receipt identity (noteExact below). A non-exact alert near a bound row
   // goes to the planner's possible-duplicate Review, never a silent merge.
-  const heuristicRows = existing.filter((t) => !isApplePayWalletRow(t) && t.walletBound !== true);
+  const heuristicRows = heuristicInputs(existing, options.singleAlert);
+  // An edited repayment still represents the original notification. Never
+  // consume a different bank payment simply because it equals the correction.
+  const observedAmounts = (row: Transaction) => row.userEdited && row.cardPaymentNotifications &&
+    row.cardPaymentNotifications.amountFils !== row.amountFils
+    ? [row.cardPaymentNotifications.amountFils, row.amountFils] : [row.amountFils];
   for (const t of heuristicRows) {
     // Locally-created and migrated rows may have no SMS fingerprint but still
     // carry a precise event clock. Treating those as timeless made every
     // identical purchase later that day look like the same event.
-    note(dedupeKey(t.date, t.amountFils, t.title), candidateTime(t), t.type, t.amountFils, t.smsKey, t.id,
+    for (const amount of observedAmounts(t)) note(dedupeKey(t.date, amount, t.title), candidateTime(t), t.type, amount, t.smsKey, t.id,
       t.captureInstrument, {
         liveObservation: isLiveMessageObservationRow(t),
         renamed: t.userEdited === true || t.titleEdited === true,
@@ -996,6 +1122,7 @@ export function duplicateGuard(
         statement: t,
         push: t.source === 'sms' && t.viaPush === true,
         eventIdentity: t.captureEventIdentity, textClock: t.textClock,
+        captureBalanceKey: t.captureBalanceKey ?? captureBalanceKey(t.raw),
       });
   }
   // Delivery clocks can collide across cards; retain every candidate per key.
@@ -1008,10 +1135,10 @@ export function duplicateGuard(
       const key = statementRowKey({ captureSource: 'pdf', statementImportId: claim.importId, statementRowIndex: claim.rowIndex });
       if (!key) continue;
       statementRows.set(key, claim.date !== undefined && claim.amountFils !== undefined && claim.type !== undefined
-        // A claim records the file row's posted facts, not its instrument: the
-        // claiming row may be the debit card that account statement row was
-        // paired with, so its card digits are not the file's.
-        ? { ...c, date: claim.date, amountFils: claim.amountFils, type: claim.type, captureInstrument: undefined,
+        // A debit-card alert's digits are not the bank account printed in
+        // the file. Older claims did not retain that account's digits.
+        ? { ...c, date: claim.date, amountFils: claim.amountFils, type: claim.type,
+            captureInstrument: claim.captureInstrument, statedBalanceFils: claim.statedBalanceFils, transferEvidence: claim.transferEvidence,
             title: claim.title ?? c.title, userEdited: false, titleEdited: claim.title === undefined ? c.titleEdited : false }
         : c);
     }
@@ -1043,6 +1170,7 @@ export function duplicateGuard(
       (typeof row.raw === 'string' && typeof c.raw === 'string' && bodyPrint(row.raw) !== bodyPrint(c.raw)));
   const exactMatch = (key: string, c: DuplicateCandidate) =>
     (exactRows.get(canonicalCaptureSourceKey(key, c.ts)) ?? []).find((row) => key.startsWith('h') || (
+      compatibleFunding(row, c) &&
       isStatementCaptureSource(row.captureSource) === isStatementCaptureSource(c.captureSource) &&
       !fromDifferentStatementUploads(row, c) &&
       (!statementRowKey(row) || !statementRowKey(c) || statementRowKey(row) === statementRowKey(c)) &&
@@ -1052,7 +1180,7 @@ export function duplicateGuard(
       // A batch of alerts delivered in the same second for the same amount
       // shares one `s{ts}-{amount}` key; their stated balances (11,387.53,
       // 11,377.53, 11,367.53) still prove three purchases, never one.
-      !balanceVeto(row, c)
+      !balanceVeto(row, c) && !conflictingAlertBalances(row, c)
     ));
   /** A day/amount/direction key still needs a capture time to identify an event. */
   const crossChannel = new Map<string, SeenEvent[]>();
@@ -1083,7 +1211,7 @@ export function duplicateGuard(
     let best: SeenIdentityEvent | undefined;
     for (const event of byEventIdentity.get(eventIdentity.slice(0, 20)) ?? []) {
       if (!sameCaptureEvent(event.eventIdentity, eventIdentity) ||
-        (event.cross && (differentTextClock(event.cross.textClock, candidate.textClock) ||
+        (event.cross && (conflictingAlertBalances(event.cross, candidate) || differentTextClock(event.cross.textClock, candidate.textClock) ||
           !sameStatedInstrument(event.cross.captureInstrument, candidate.captureInstrument) ||
           (event.cross.titleEdited !== true && !sameMerchantCapture(event.cross.title, candidate.title))))) continue;
       if (pushOnly && (!event.push || !event.id || event.cross?.consumed)) continue;
@@ -1187,6 +1315,17 @@ export function duplicateGuard(
   const statementPairByDay = new Map<string | number, SeenStatementPairEvent[]>();
   const statementPairSeq = new Map<SeenStatementPairEvent, number>();
   const statementPairById = new Map<string, SeenStatementPairEvent>();
+  // A relay page can interleave several files. Record the occurrence now so
+  // the next row sees exactly what it would see after a save and reload.
+  const rememberClaim = (row: SeenStatementPairEvent, claim: PostedOccurrence) => {
+    const key = `${claim.importId}:${claim.rowIndex}`;
+    if (statementRows.has(key)) return;
+    row.statementOccurrences = [...(row.statementOccurrences ?? []), claim];
+    if (row.posting) row.posting.statementOccurrences = row.statementOccurrences;
+    // A claim is about the file's facts, including when an account statement
+    // matched a debit-card alert with a different instrument and posting day.
+    statementRows.set(key, { id: row.id, ...claim });
+  };
   const statementPairDay = (date: string): string | number => {
     const time = Date.parse(`${date}T12:00:00Z`);
     return Number.isFinite(time) ? Math.floor(time / 86_400_000) : `raw:${date}`;
@@ -1210,8 +1349,10 @@ export function duplicateGuard(
     }
     return near.sort((a, b) => statementPairSeq.get(a)! - statementPairSeq.get(b)!);
   };
+  const ambiguous = (accountId: string | undefined) => !!accountId &&
+    (options.ambiguousAccount ? options.ambiguousAccount(accountId) : UNASSIGNED_CARD_HOLDING.test(accountId));
   const unresolvedAccount = (accountId: string | undefined): boolean =>
-    !accountId || options.unresolvedAccount?.(accountId) === true;
+    !accountId || ambiguous(accountId) || options.unresolvedAccount?.(accountId) === true;
   const bankOf = (row: Pick<SeenStatementPairEvent, 'statementBank' | 'captureInstrument' | 'accountId'>) =>
     row.statementBank ?? row.captureInstrument?.bankIdentity ??
       (row.accountId ? options.accountBankIdentity?.(row.accountId) : undefined);
@@ -1226,22 +1367,39 @@ export function duplicateGuard(
     // Instrument compatibility is checked per rule below: a bank-account
     // statement row and a debit-card alert state different digits by design.
     const open = statementPairNear(c.date).filter((row) => {
-      if (row.consumed || row.type !== c.type) return false;
+      if (row.type !== c.type) return false;
+      // A live alert can pair only once. A reprint with an ordinal can
+      // additionally match the same statement occurrence in ANOTHER file.
+      if (row.consumed && !(occurrence && (statementRowKey(row) || row.statementOccurrences?.length))) return false;
+      // Neither matching merchant text nor a generic transfer title can
+      // override different movement facts. Exact file retries run separately.
+      if ((!c.alertOnlyBalance && differentStatedBalance(row.statedBalanceFils, c.statedBalanceFils)) ||
+          conflictingStatementTransfers(row.transferEvidence, c.transferEvidence)) return false;
       // With a multi-day posting window, one alert could be claimed by a row
       // in each of two statements (September's 29th, October's 1st) — two
       // different purchases, one of them silently lost. A claim from another
       // upload records that file's posted facts; a reprint of the same
       // purchase keeps its date and amount, a different purchase does not.
-      if (incomingUpload && (row.statementOccurrences ?? []).some((claim) =>
-        claim.importId !== incomingUpload && claim.date !== undefined && claim.amountFils !== undefined &&
-        (claim.date !== c.date || claim.amountFils !== c.amountFils))) return false;
+      // A weaker row (e.g. an SMS with no reference) must never bridge two
+      // contradictory file rows, even when the files arrived on separate days.
+      if (row.statementOccurrences?.some((claim) => {
+        if (claim.importId === incomingUpload) return false;
+        if ((!c.alertOnlyBalance && differentStatedBalance(claim.statedBalanceFils, c.statedBalanceFils)) ||
+            conflictingStatementTransfers(claim.transferEvidence, c.transferEvidence)) return true;
+        if (!incomingUpload) return false;
+        return (claim.date !== undefined && claim.date !== c.date) ||
+          (claim.amountFils !== undefined && claim.amountFils !== c.amountFils) ||
+          (claim.title !== undefined && !statementDescriptorsAgree(claim.title, c.title)) ||
+          !compatibleCaptureInstrument(claim.captureInstrument, c.captureInstrument) ||
+          (!claim.captureInstrument && row.accountId !== c.accountId);
+      })) return false;
       if (!occurrence) return true;
       const keys = statementKeys(row);
       // An existing transaction can explain only one occurrence in this file,
       // including when earlier occurrences arrived on a previous relay page.
       if (keys.some((key) => key.startsWith(`${incomingUpload}:`) && key !== occurrence)) return false;
-      // A new overlap requires a durable row to receive its claim.
-      return !!row.id;
+      // A suppressed candidate (e.g. a pending Wallet review) is not a posting.
+      return !!row.id || !!row.posting;
     });
     const claimable = (row: SeenStatementPairEvent): SeenStatementPairEvent => {
       if (occurrence && !statementKeys(row).includes(occurrence) && (row.statementOccurrences?.length ?? 0) >= 64) {
@@ -1275,7 +1433,7 @@ export function duplicateGuard(
         // after the movement is the bank stating it is the same movement
         // (two equal same-day movements leave different balances), so it
         // pairs whatever either side calls it.
-        const sameBalance = Number.isSafeInteger(c.statedBalanceFils)
+        const sameBalance = !c.alertOnlyBalance && Number.isSafeInteger(c.statedBalanceFils)
           ? sameMoney.filter((row) => row.amountFils === c.amountFils && row.statedBalanceFils === c.statedBalanceFils)
           : [];
         // Without a balance, two transfer wordings ("Outward remittance",
@@ -1289,7 +1447,6 @@ export function duplicateGuard(
         const transferWording = (title: string) => TRANSFER_WORDING.test(title.normalize('NFKC'));
         if (sameBalance.length > 0) matches = sameBalance;
         else if (sameMoney.length === 1 && sameMoney[0].amountFils === c.amountFils &&
-          !differentStatedBalance(sameMoney[0].statedBalanceFils, c.statedBalanceFils) &&
           ((transferWording(c.title) &&
             ((sameMoney[0].renamed === true && sameMoney[0].transfer === true) || transferWording(sameMoney[0].title))) ||
           // A salary the person renamed, against the bank's "Salary".
@@ -1350,16 +1507,14 @@ export function duplicateGuard(
     // direction, the same posting day and agreeing descriptor, and only when
     // exactly ONE row qualifies; the statement row keeps its account and any
     // decision the person made. Either order.
-    const ambiguous = (accountId: string | undefined) => !!accountId &&
-      (options.ambiguousAccount ? options.ambiguousAccount(accountId) : UNASSIGNED_CARD_HOLDING.test(accountId));
     const statedTail = (row: Pick<SeenStatementPairEvent, 'captureInstrument'>) => row.captureInstrument?.last4;
-    if (statedTail(c) && (incomingStatement ? !!c.accountId && !unresolvedAccount(c.accountId) && !ambiguous(c.accountId)
+    if (statedTail(c) && (incomingStatement ? !!c.accountId && !unresolvedAccount(c.accountId)
       : ambiguous(c.accountId))) {
       const matches = open.filter((row) => {
         if (isStatementCaptureSource(row.captureSource) === incomingStatement || row.amountFils !== c.amountFils) return false;
         const [statementSide, alertSide] = incomingStatement ? [c, row] : [row, c];
         return ambiguous(alertSide.accountId) && !!statementSide.accountId &&
-          !unresolvedAccount(statementSide.accountId) && !ambiguous(statementSide.accountId) &&
+          !unresolvedAccount(statementSide.accountId) &&
           statedTail(row) === statedTail(c) &&
           compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) &&
           banksCompatible(bankOf(statementSide), alertSide.captureInstrument?.bankIdentity) &&
@@ -1408,6 +1563,7 @@ export function duplicateGuard(
     if (t.source === 'sms' && !isStatementCaptureSource(t.captureSource)) {
       const cross: SeenEvent = {
         ts: Number.isFinite(t.ts) ? t.ts! : keyTime(t.smsKey),
+        cashOutAccountId: t.cashOutAccountId,
         channel: t.viaPush ? 'push' : 'inbox',
         id: t.id,
         title: t.title,
@@ -1415,8 +1571,9 @@ export function duplicateGuard(
         userEdited: t.userEdited,
         textClock: t.textClock,
         titleEdited: t.titleEdited,
+        captureBalanceKey: t.captureBalanceKey ?? captureBalanceKey(t.raw),
       };
-      noteCross(crossChannelKey(t.date, t.amountFils, t.type), cross);
+      for (const amount of observedAmounts(t)) noteCross(crossChannelKey(t.date, amount, t.type), cross);
       if (typeof t.captureEventIdentity === 'string' && CAPTURE_EVENT_IDENTITY.test(t.captureEventIdentity)) {
         noteEventIdentity({
           eventIdentity: t.captureEventIdentity, ts: cross.ts, push: t.viaPush === true, id: t.id, cross,
@@ -1448,6 +1605,7 @@ export function duplicateGuard(
         statementRowIndex: t.statementRowIndex,
         statementOccurrences: t.statementOccurrences,
         statementBank: t.statementBank,
+        transferEvidence: t.transferEvidence,
         // The person typed this title over a parsed row's (titleEdited on a row
         // that kept its captured instrument). A category-only edit is not a
         // rename, and a row confirmed from Review (reviewConfirmed, or promoted
@@ -1462,15 +1620,18 @@ export function duplicateGuard(
       });
     }
     if (t.cardPaymentSide && !isStatementCaptureSource(t.captureSource)) {
-      noteCardPayment(`${t.amountFils}|${t.accountId}`, {
+      const leg: SeenCardPayment = {
+        cashOutAccountId: t.cashOutAccountId,
         date: t.date,
         ts: Number.isFinite(t.ts) ? t.ts! : keyTime(t.smsKey),
         side: t.cardPaymentSide,
+        liveObservation: isLiveMessageObservationRow(t),
         title: t.title,
         historyIdentity: t.smsKey?.startsWith('h') === true,
         id: t.id,
         paired: false,
-      });
+      };
+      for (const amount of observedAmounts(t)) noteCardPayment(`${amount}|${t.accountId}`, leg);
     }
     if (t.source === 'manual' && t.type === 'income' && t.isTransfer === true) {
       noteManualPayment(`${t.date}|${t.amountFils}|${t.accountId}`);
@@ -1493,6 +1654,8 @@ export function duplicateGuard(
       statementRowIndex: t.statementRowIndex,
       statementOccurrences: t.statementOccurrences,
       statementBank: t.statementBank,
+      transferEvidence: t.transferEvidence,
+      statedBalanceFils: t.statedBalanceFils,
       id: t.id,
       consumed: false,
     });
@@ -1510,7 +1673,9 @@ export function duplicateGuard(
         // A file occurrence cannot change its posted financial facts on retry.
         // Hold the source for recovery instead of editing money or adding a copy.
         if ((!statementRow.userEdited && (statementRow.date !== c.date || statementRow.amountFils !== c.amountFils || statementRow.type !== c.type ||
-            !compatibleCaptureInstrument(statementRow.captureInstrument, c.captureInstrument))) ||
+            !compatibleCaptureInstrument(statementRow.captureInstrument, c.captureInstrument) ||
+            conflictingStatementTransfers(statementRow.transferEvidence, c.transferEvidence) ||
+            (!c.alertOnlyBalance && differentStatedBalance(statementRow.statedBalanceFils, c.statedBalanceFils)))) ||
             (!statementRow.userEdited && !statementRow.titleEdited && !statementDescriptorsAgree(statementRow.title, c.title))) {
           throw new Error('Statement row identity conflicts with stored financial facts');
         }
@@ -1582,8 +1747,13 @@ export function duplicateGuard(
       if (isStatementCaptureSource(c.captureSource)) {
         const statementMatch = statementPairMatch(c);
         if (statementMatch) {
-          statementMatch.consumed = true;
-          if (statementRowKey(c)) lastMatchedId = statementMatch.id ?? null;
+          if (statementRowKey(c)) {
+            lastMatchedId = statementMatch.id ?? null;
+            rememberClaim(statementMatch, statementOccurrence(c.statementImportId!, c.statementRowIndex!,
+              c.date, c.amountFils, c.type, c.title, c));
+            // Do not spend a statement's live-alert slot on a second file.
+            if (!isStatementCaptureSource(statementMatch.captureSource)) statementMatch.consumed = true;
+          } else statementMatch.consumed = true;
         }
         return statementMatch !== undefined;
       }
@@ -1594,6 +1764,7 @@ export function duplicateGuard(
           (row) =>
             !row.paired &&
             row.side !== c.cardPaymentSide &&
+            compatibleFunding(row, c) &&
             sameOrAdjacentDate(row.date, c.date) &&
             closeEnough(row.ts, mine, CARD_PAYMENT_PAIR_MS),
         );
@@ -1611,6 +1782,8 @@ export function duplicateGuard(
               // different retained Messages on the same settlement side are
               // two events; an opposite side is still one settlement pair.
               !(candidateIsHistory && row.historyIdentity) &&
+              !(c.liveObservation && row.liveObservation) &&
+              compatibleFunding(row, c) &&
               (!(candidateIsHistory || row.historyIdentity) || !row.paired) &&
               row.side === c.cardPaymentSide &&
               // Seconds apart, but either side of midnight: the provider
@@ -1646,6 +1819,7 @@ export function duplicateGuard(
           const incomingPush = c.channel === 'push';
           const comparable = at.filter((row) =>
             !differentTextClock(row.textClock, c.textClock) &&
+            !conflictingAlertBalances(row, c) &&
             !differentStatedBalance(row.statedBalanceFils, c.statedBalanceFils) &&
             !(incomingPush && row.push === true && distinctCaptureEvents(row.eventIdentity, c.eventIdentity)) &&
             row.type === c.type &&
@@ -1731,6 +1905,8 @@ export function duplicateGuard(
           (row) =>
             row.channel !== 'push' &&
             !row.consumed &&
+            !conflictingAlertBalances(row, c) &&
+            compatibleFunding(row, c) &&
             compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) &&
             !differentTextClock(row.textClock, c.textClock) &&
             crossChannelPair(row, c.title) &&
@@ -1774,6 +1950,7 @@ export function duplicateGuard(
           row.channel !== 'push' ||
           !row.id ||
           row.consumed ||
+          conflictingAlertBalances(row, c) ||
           !compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) ||
           differentTextClock(row.textClock, c.textClock) ||
           !crossChannelPair(row, c.title) ||
@@ -1812,7 +1989,14 @@ export function duplicateGuard(
       const statementPair = statementPairById.get(id);
       if (statementPair) statementPair.consumed = true;
     },
-    add(c) {
+    hasStatementOccurrence(key) {
+      return statementRows.has(key);
+    },
+    claimStatement(id, claim) {
+      const row = statementPairById.get(id);
+      if (row) rememberClaim(row, claim);
+    },
+    add(c, posting) {
       if (!isUsableCaptureSourceIdentity(c.smsKey, c.ts)) return;
       const ts = candidateTime(c);
       // consume(id) then add(c): c replaces that stored row (a supersede, a
@@ -1825,13 +2009,16 @@ export function duplicateGuard(
         c.captureInstrument, {
           liveObservation: c.liveObservation === true, statement: c,
           push: c.channel === 'push', eventIdentity: c.eventIdentity, textClock: c.textClock,
+          captureBalanceKey: c.captureBalanceKey,
           statedBalanceFils: c.statedBalanceFils,
         });
       batchExactRows.add(c);
       noteExact(c);
       const cross: SeenEvent = {
         ts,
+        cashOutAccountId: c.cashOutAccountId,
         channel: c.channel ?? 'inbox',
+        captureBalanceKey: c.captureBalanceKey,
         textClock: c.textClock,
         id: c.id,
         title: c.title,
@@ -1844,6 +2031,7 @@ export function duplicateGuard(
         noteEventIdentity({ eventIdentity: c.eventIdentity, ts, push: c.channel === 'push', id: c.id, cross });
       }
       noteStatementPair({
+        posting,
         date: c.date,
         amountFils: c.amountFils,
         type: c.type,
@@ -1855,16 +2043,19 @@ export function duplicateGuard(
         statementRowIndex: c.statementRowIndex,
         statementOccurrences: c.statementOccurrences,
         statementBank: c.statementBank,
-        ...(Number.isSafeInteger(c.statedBalanceFils) ? { statedBalanceFils: c.statedBalanceFils } : {}),
+        transferEvidence: c.transferEvidence,
+        ...(!c.alertOnlyBalance && Number.isSafeInteger(c.statedBalanceFils) ? { statedBalanceFils: c.statedBalanceFils } : {}),
         id: c.id,
         consumed: false,
       });
       if (c.eventKind === 'cardPayment' && c.accountId && c.cardPaymentSide &&
         !isStatementCaptureSource(c.captureSource)) {
         noteCardPayment(`${c.amountFils}|${c.accountId}`, {
+          cashOutAccountId: c.cashOutAccountId,
           date: c.date,
           ts,
           side: c.cardPaymentSide,
+          liveObservation: c.liveObservation === true,
           title: c.title,
           historyIdentity: c.smsKey?.startsWith('h') === true,
           id: c.id,
@@ -1891,6 +2082,14 @@ export function duplicateGuard(
 export function reconcileCaptureDuplicates(transactions: Transaction[]): Transaction[] {
   const kept: Transaction[] = [];
   let changed = false;
+  // The time/title, cross-channel and repayment comparisons all require
+  // equal amounts on two SMS rows. Do not build or probe those buckets
+  // for a unique amount. Exact source and stated-event indexes still see
+  // every eligible row, including a re-read with a corrected amount.
+  const repeatedAmount = new Map<number, boolean>();
+  for (const row of transactions) {
+    if (row.source === 'sms') repeatedAmount.set(row.amountFils, repeatedAmount.has(row.amountFils));
+  }
   // Every capture and every launch run this over the whole ledger, so the
   // time-bucketed indexes are keyed on each row's own fingerprint alone and
   // hold flat lists in insertion order instead of one composite
@@ -1899,15 +2098,18 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
   // pair: scanning a fingerprint's list for one bucket yields precisely the
   // rows, in precisely the order, the composite keys did, without building and
   // hashing a string per probe.
-  const bySmsKey = new Map<string, number[]>();
+  // Source identities usually occur only once. Keep the first index inline,
+  // promoting to an insertion-ordered list only when another row shares it.
+  type IdentityIndex = Map<string, number | number[]>;
+  const bySmsKey: IdentityIndex = new Map();
   /** crossChannelKey -> [crossBucket, laggedBucket, index, ...]. */
   const byCross = new Map<string, number[]>();
   /** dedupeKey -> [titleBucket, index, ...]. */
   const byTitle = new Map<string, number[]>();
   /** amount|account -> [cardPaymentBucket, index, ...]. */
   const byCardPayment = new Map<string, number[]>();
-  /** captureEventIdentity core -> [index, ...], for rows whose alert stated its clock to the second. */
-  const byEventIdentity = new Map<string, number[]>();
+  /** captureEventIdentity core for rows whose alert stated its clock to the second. */
+  const byEventIdentity: IdentityIndex = new Map();
   const eventIdentityCore = (t: Transaction): string | undefined =>
     typeof t.captureEventIdentity === 'string' && CAPTURE_EVENT_IDENTITY.test(t.captureEventIdentity)
       ? t.captureEventIdentity.slice(0, 20) : undefined;
@@ -1918,10 +2120,11 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
   const timeOf = (t: Transaction): number | null =>
     Number.isFinite(t.ts) ? t.ts! : keyTime(t.smsKey);
 
-  const pushIndex = (map: Map<string, number[]>, key: string, index: number) => {
+  const pushIndex = (map: IdentityIndex, key: string, index: number) => {
     const rows = map.get(key);
-    if (rows) rows.push(index);
-    else map.set(key, [index]);
+    if (rows === undefined) map.set(key, index);
+    else if (typeof rows === 'number') map.set(key, [rows, index]);
+    else rows.push(index);
   };
   const pushPair = (map: Map<string, number[]>, key: string, slot: number, index: number) => {
     const rows = map.get(key);
@@ -1934,19 +2137,22 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     else map.set(key, [slot, lagged, index]);
   };
   const bucket = (ts: number, width: number) => Math.floor(ts / width);
-  /** `keys` are this row's own fingerprints when the caller already built them. */
+  // Unchanged rows can reuse the source key even for unique amounts. A merged
+  // row must recompute all its keys, since the preferred capture can change.
+  type TimeKeys = { cross: string; title: string };
   const noteAt = (
     row: Transaction,
     index: number,
-    keys?: { source: string | undefined; cross: string; title: string },
+    sourceKey?: string,
+    keys?: TimeKeys,
   ) => {
-    if (row.smsKey) pushIndex(bySmsKey, keys?.source ?? canonicalCaptureSourceKey(row.smsKey, row.ts), index);
+    if (row.smsKey) pushIndex(bySmsKey, sourceKey ?? canonicalCaptureSourceKey(row.smsKey, row.ts), index);
     if (row.source === 'sms') {
       const core = eventIdentityCore(row);
       if (core !== undefined) pushIndex(byEventIdentity, core, index);
     }
     const ts = timeOf(row);
-    if (ts === null || row.source !== 'sms') return;
+    if (ts === null || row.source !== 'sms' || !repeatedAmount.get(row.amountFils)) return;
     pushTriple(byCross, keys?.cross ?? crossChannelKey(row.date, row.amountFils, row.type),
       bucket(ts, CROSS_CHANNEL_EVENT_MS), bucket(ts, CROSS_CHANNEL_INSTRUMENT_EVENT_MS), index);
     pushPair(byTitle, keys?.title ?? dedupeKey(row.date, row.amountFils, row.title), bucket(ts, 30_000), index);
@@ -1964,6 +2170,10 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     if (seenCandidates.has(index)) return;
     seenCandidates.add(index);
     candidates.push(index);
+  };
+  const addIdentity = (rows: number | number[] | undefined) => {
+    if (typeof rows === 'number') addCandidate(rows);
+    else if (rows) for (const index of rows) addCandidate(index);
   };
   const addLagged = (index: number) => {
     if (seenLagged.has(index)) return;
@@ -1996,22 +2206,21 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       continue;
     }
     const rowTime = timeOf(row);
-    candidates.length = 0;
-    seenCandidates.clear();
-    laggedCandidates.length = 0;
-    seenLagged.clear();
+    if (candidates.length > 0) {
+      candidates.length = 0;
+      seenCandidates.clear();
+    }
+    if (laggedCandidates.length > 0) {
+      laggedCandidates.length = 0;
+      seenLagged.clear();
+    }
     const rowSourceKey = row.smsKey ? canonicalCaptureSourceKey(row.smsKey, row.ts) : undefined;
-    if (rowSourceKey !== undefined) {
-      for (const index of bySmsKey.get(rowSourceKey) ?? []) addCandidate(index);
-    }
+    if (rowSourceKey !== undefined) addIdentity(bySmsKey.get(rowSourceKey));
     const rowEventCore = eventIdentityCore(row);
-    if (rowEventCore !== undefined) {
-      for (const index of byEventIdentity.get(rowEventCore) ?? []) addCandidate(index);
-    }
-    let rowKeys: { source: string | undefined; cross: string; title: string } | undefined;
-    if (rowTime !== null) {
+    if (rowEventCore !== undefined) addIdentity(byEventIdentity.get(rowEventCore));
+    let rowKeys: TimeKeys | undefined;
+    if (rowTime !== null && repeatedAmount.get(row.amountFils)) {
       rowKeys = {
-        source: rowSourceKey,
         cross: crossChannelKey(row.date, row.amountFils, row.type),
         title: dedupeKey(row.date, row.amountFils, row.title),
       };
@@ -2045,7 +2254,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
         }
       }
     }
-    const primaryAt = candidates.find((index) => {
+    const primaryAt = candidates.length === 0 ? undefined : candidates.find((index) => {
       const prior = kept[index];
       if (prior.source !== 'sms') return false;
       // Import already matched statement uploads one-to-one; a shared midday
@@ -2060,10 +2269,22 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       const bothEdited = rowPinned && priorPinned;
       const rowSource = rowSourceKey;
       const priorSource = prior.smsKey ? canonicalCaptureSourceKey(prior.smsKey, prior.ts) : undefined;
+      if (!compatibleFunding(row, prior) && !(rowSource?.startsWith('h') && rowSource === priorSource)) return false;
+      // The delivery-time s-key is not unique to a movement. A proven
+      // provider/GUID identity remains authoritative on a parser re-read.
+      if (!statementClock && !(rowSource?.startsWith('h') && rowSource === priorSource) &&
+        conflictingAlertBalances(row, prior)) return false;
       if (row.smsKey && rowSource && !isUnboundAndroidSourceKey(rowSource) && rowSource === priorSource &&
         (row.smsKey.startsWith('h') || (row.type === prior.type &&
           compatibleCaptureInstrument(row.captureInstrument, prior.captureInstrument)))) return !bothEdited;
       if (statementClock) return false;
+      // Two notification-backed settlements have already passed the stricter
+      // one-to-one matcher. A later hydration must not combine their receipts.
+      if (row.cardPaymentNotifications && prior.cardPaymentNotifications) return false;
+      if (row.cardPaymentNotifications || prior.cardPaymentNotifications) {
+        if (!row.cardPaymentSide || !prior.cardPaymentSide || row.accountId !== prior.accountId ||
+            rowPinned || priorPinned) return false;
+      }
       // A reviewed event may fold with its exact same provider identity, but
       // amount/time heuristics cannot delete a decision or attach it to a
       // different event. Two independently reviewed rows require user review.
@@ -2142,11 +2363,13 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     // window, nearest first and one-to-one. Neither row may be edited, so no
     // user decision is ever folded by this rule.
     let laggedAt: number | undefined;
-    if (primaryAt === undefined && rowTime !== null && !row.userEdited && !row.transferDecision &&
+    if (laggedCandidates.length > 0 && primaryAt === undefined && rowTime !== null && !row.userEdited && !row.transferDecision &&
       !isApplePayWalletRow(row) && row.walletBound !== true) {
       for (const index of laggedCandidates) {
         const prior = kept[index];
         const priorTime = timeOf(prior);
+        if (row.cardPaymentNotifications || prior.cardPaymentNotifications || !compatibleFunding(row, prior) ||
+          conflictingAlertBalances(row, prior)) continue;
         if (laggedAbsorbed.has(index) || prior.source !== 'sms' || priorTime === null ||
           prior.transferDecision || isApplePayWalletRow(prior) || prior.walletBound === true ||
           fromDifferentStatementUploads(row, prior) ||
@@ -2163,7 +2386,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     const duplicateAt = primaryAt ?? laggedAt;
     if (duplicateAt === undefined) {
       kept.push(row);
-      noteAt(row, kept.length - 1, rowKeys);
+      noteAt(row, kept.length - 1, rowSourceKey, rowKeys);
       continue;
     }
 

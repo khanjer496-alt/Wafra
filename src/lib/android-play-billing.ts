@@ -1,16 +1,20 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
-import { PRO_ENTITLEMENT_PRODUCT_IDS } from '@/lib/purchases';
+import { PRO_ENTITLEMENT_PRODUCT_IDS, proProductIdsForPlatform, PRO_SKUS, type ProPlan, type ProPlanOffer } from '@/lib/purchases';
 
 export interface AndroidPlaySubscriptionSnapshot {
   status: 'active' | 'inactive' | 'unknown';
   activeProductIds: string[];
   pendingProductIds: string[];
   responseCode: number | null;
+  needsAcknowledgement?: boolean;
 }
 
 interface PlayBillingModule {
   querySubscriptions(): Promise<unknown>;
+  acknowledgeSubscriptions?(): Promise<unknown>;
+  queryProPrices?(): Promise<unknown>;
+  purchaseQuotedPro?(fields: Record<string, string>): Promise<unknown>;
 }
 
 const proProducts = new Set(PRO_ENTITLEMENT_PRODUCT_IDS);
@@ -23,6 +27,52 @@ try {
 
 export function isAndroidPlayBillingAvailable(): boolean {
   return typeof native?.querySubscriptions === 'function';
+}
+
+export function isAndroidPlayBillingAcknowledgementAvailable(): boolean {
+  return typeof native?.acknowledgeSubscriptions === 'function';
+}
+
+export function isAndroidPlayCatalogAvailable(): boolean {
+  return typeof native?.queryProPrices === 'function' && typeof native.purchaseQuotedPro === 'function';
+}
+
+export interface AndroidPlayQuote {
+  offer: ProPlanOffer;
+  purchase: () => Promise<'purchased' | 'cancelled' | 'pending' | 'failed' | 'unavailable'>;
+}
+
+/** PlayCatalog enforces the exact base plan, no promotions and the renewal
+ * period in native code. Keep the original micros for revalidation on tap.
+ * Only the displayed offer leaves the provider, never the purchase callback. */
+export async function queryAndroidPlayQuotes(): Promise<AndroidPlayQuote[] | null> {
+  const bridge = native;
+  if (!bridge?.queryProPrices || !bridge.purchaseQuotedPro) return null;
+  const rows = await bridge.queryProPrices();
+  const ids = proProductIdsForPlatform('android');
+  if (!Array.isArray(rows) || rows.length > ids.length) return null;
+  const quotes: AndroidPlayQuote[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') return null;
+    const { productId, priceString, currencyCode, priceMicros } = row;
+    if (typeof productId !== 'string' || !ids.includes(productId) ||
+        quotes.some(quote => quote.offer.productId === productId) ||
+        typeof priceString !== 'string' || !priceString.trim() ||
+        typeof currencyCode !== 'string' || !/^[A-Z]{3}$/.test(currencyCode) ||
+        typeof priceMicros !== 'string' || !/^[1-9]\d*$/.test(priceMicros) ||
+        !Number.isSafeInteger(Number(priceMicros))) return null;
+    const plan = (Object.keys(PRO_SKUS) as ProPlan[]).find(key => PRO_SKUS[key] === productId.split(':')[0]);
+    if (!plan) return null;
+    quotes.push({
+      offer: { plan, productId, priceString, currencyCode, price: Number(priceMicros) / 1_000_000 },
+      async purchase() {
+        const result = await bridge.purchaseQuotedPro!({ productId, priceString, currencyCode, priceMicros });
+        return result === 'purchased' || result === 'cancelled' || result === 'pending' || result === 'unavailable'
+          ? result : 'failed';
+      },
+    });
+  }
+  return quotes;
 }
 
 function unknown(): AndroidPlaySubscriptionSnapshot {
@@ -42,13 +92,54 @@ export async function queryAndroidPlaySubscriptions(): Promise<AndroidPlaySubscr
     const result = await native.querySubscriptions();
     if (!result || typeof result !== 'object') return unknown();
     const value = result as Record<string, unknown>;
+    // Only a native failed query carries a retry hint. Discard any attached
+    // purchase data, IDs and messages. Malformed success replies stay unknown.
+    if (value.status === 'unknown' && typeof value.responseCode === 'number' &&
+        [-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 12].includes(value.responseCode)) {
+      return { ...unknown(), responseCode: value.responseCode };
+    }
     if (value.responseCode !== 0 || (value.status !== 'active' && value.status !== 'inactive')) return unknown();
     const activeProductIds = productIds(value.activeProductIds);
     const pendingProductIds = productIds(value.pendingProductIds);
     if (!activeProductIds || !pendingProductIds ||
         (value.status === 'active') !== (activeProductIds.length > 0)) return unknown();
-    return { status: value.status, activeProductIds, pendingProductIds, responseCode: 0 };
+    return { status: value.status, activeProductIds, pendingProductIds, responseCode: 0,
+      ...(typeof value.needsAcknowledgement === 'boolean' ? { needsAcknowledgement: value.needsAcknowledgement } : {}),
+    };
   } catch {
     return unknown();
   }
+}
+
+
+const acknowledgementRecoveries = new Map<object, Promise<void>>();
+const defaultRecoverySession = {};
+
+/** Call only after locally granting and durably saving Pro. Never blocks checkout UI.
+ * Each bounded attempt creates a fresh native query (including after an SDK ACK
+ * race). Already acknowledged and pending purchases are no-ops in native code.
+ */
+export function recoverAndroidPlayAcknowledgements(isStillEntitled: () => boolean, session: object = defaultRecoverySession): Promise<void> {
+  if (!native?.acknowledgeSubscriptions) return Promise.resolve();
+  const existing = acknowledgementRecoveries.get(session);
+  if (existing) return existing;
+  const recover = async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!isStillEntitled()) return;
+      try {
+        const result = await native!.acknowledgeSubscriptions!();
+        if (result && typeof result === 'object') {
+          const value = result as Record<string, unknown>;
+          if (value.responseCode === 0 && (value.status === 'active' || value.status === 'inactive') &&
+              productIds(value.activeProductIds) && productIds(value.pendingProductIds)) return;
+        }
+      } catch {
+        // Native failures are retryable, never an entitlement revocation or UI error.
+      }
+      if (attempt < 2) await new Promise<void>(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
+    }
+  };
+  const recovery = recover().finally(() => { acknowledgementRecoveries.delete(session); });
+  acknowledgementRecoveries.set(session, recovery);
+  return recovery;
 }

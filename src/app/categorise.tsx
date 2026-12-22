@@ -204,7 +204,9 @@ export default function CategoriseScreen() {
           return (
             <View key={id} testID="categorise-row" style={[styles.row, { borderBottomColor: band.rule }]}>
               <View style={styles.merchantRow}>
-                <MerchantAvatar title={label} category={answer ?? 'other'} size={40} />
+                {/* A bill-payment nickname is the person's own label: catalogue only. */}
+                <MerchantAvatar title={label} category={answer ?? 'other'} size={40}
+                  lookup={item.kind === 'merchant' ? item.logoScope : 'on-device'} />
                 <View style={styles.merchantText}>
                   {item.kind === 'payment-purpose' && (
                     <ThemedText type="nano" style={{ color: band.statusNear }}>

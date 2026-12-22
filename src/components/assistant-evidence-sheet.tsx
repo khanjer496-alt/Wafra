@@ -10,8 +10,9 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { assistantCopyFor } from '@/lib/assistant-copy';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { tapped } from '@/lib/haptics';
-import { formatAED as formatLedgerMoney } from '@/lib/format';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import type { AppState } from '@/lib/types';
 import type { AssistantEvidence } from '@/lib/wafra-assistant';
 
@@ -25,6 +26,7 @@ export function AssistantEvidenceSheet({ evidence, state, stale, onClose, onRefr
   onClose: () => void;
   onRefresh: () => void;
 }) {
+  const { formatAED: formatLedgerMoney, say } = useMoneyFormat();
   const theme = useTheme();
   const copy = assistantCopyFor(useLanguage());
   const largeText = useLargeTextLayout();
@@ -79,10 +81,10 @@ export function AssistantEvidenceSheet({ evidence, state, stale, onClose, onRefr
         const accountName = group.effectiveAccountNames?.[row.id] ?? account?.name;
         const attributed = date !== row.date || accountName !== account?.name;
         return <Pressable key={row.id} testID="assistant-evidence-row" accessibilityRole="button"
-          accessibilityLabel={`${row.title}, ${date}, ${formatLedgerMoney(contribution)} included. View transaction details`}
+          accessibilityLabel={`${row.title}, ${date}, ${say.formatAED(contribution)} included. View transaction details`}
           onPress={() => { tapped(); setEntryId(row.id); }}
           style={[styles.row, { borderBottomColor: theme.cardBorder }]}>
-          <MerchantAvatar title={row.title} category={row.category} size={32} />
+          <MerchantAvatar title={row.title} category={row.category} lookup={merchantLogoScope(row)} size={32} />
           <View style={styles.content}>
             <View style={[styles.headline, largeText && styles.headlineLarge]}>
               <ThemedText type="smallBold" style={styles.name}>{row.title}</ThemedText>

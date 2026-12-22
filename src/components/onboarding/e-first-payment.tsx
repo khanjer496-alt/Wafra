@@ -33,7 +33,9 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { filledCoins, shareOf } from '@/lib/coin-math';
 import { tapped } from '@/lib/haptics';
-import { formatMoneyText, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
+import { merchantLogoScope } from '@/lib/merchant-logo-scope';
+import { formatMoneyText } from '@/lib/ui-money-text';
 import { onboardingECopy } from '@/lib/onboarding-e-copy';
 import { amountInCategory } from '@/lib/splits';
 import type { CategoryId, Transaction } from '@/lib/types';
@@ -142,18 +144,18 @@ export function ArrivedCard({ transaction, money, watch, palette }: {
   const words = onboardingECopy(language);
   const largeText = useLargeTextLayout();
   const amount = money
-    ? formatMoneyText(transaction.type === 'income' ? Math.abs(transaction.amountFils) : -Math.abs(transaction.amountFils), money)
+    ? formatMoneyText(transaction.type === 'income' ? Math.abs(transaction.amountFils) : -Math.abs(transaction.amountFils), money, { decimals: true })
     : null;
   const category = categoryLabel(transaction.category, lang);
-  const ofLimit = watch && money ? words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: false }),
-    formatMoneyText(watch.limitMinor, money, { decimals: false })) : null;
+  const ofLimit = watch && money ? words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: true }),
+    formatMoneyText(watch.limitMinor, money)) : null;
   // One sheet-coloured card, like Home's rows: the limit bar's status colours
   // are text-grade on the sheet, never on the green band.
   return <View style={styles.arrived} testID="onboarding-first-payment">
     <View style={[styles.card, { backgroundColor: palette.sheet }]}>
       <View style={[styles.row, largeText && styles.rowStacked]} accessible
         accessibilityLabel={[transaction.title, category, amount].filter(Boolean).join(', ')}>
-        <MerchantAvatar title={transaction.title} category={transaction.category} size={40} />
+        <MerchantAvatar title={transaction.title} category={transaction.category} lookup={merchantLogoScope(transaction)} size={40} />
         <View style={styles.grow}>
           <ThemedText type="smallBold" style={{ color: palette.text }}>{transaction.title}</ThemedText>
           <ThemedText type="meta" style={{ color: palette.textSecondary }}>{category}</ThemedText>
@@ -191,8 +193,8 @@ export function LimitResult({ watch, money, palette }: {
   const language = useLanguage();
   const words = onboardingECopy(language);
   const label = categoryLabel(watch.category, language === 'ar' ? 'ar' : 'en');
-  const ofLimit = words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: false }),
-    formatMoneyText(watch.limitMinor, money, { decimals: false }));
+  const ofLimit = words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: true }),
+    formatMoneyText(watch.limitMinor, money));
   return <View style={[styles.limit, { backgroundColor: palette.tile }]} testID="onboarding-complete-watch">
     <LimitCoins watch={watch} surface={palette.tile} ink={palette.onBand} testID="onboarding-complete-watch-coins" />
     <View style={styles.grow} accessible accessibilityLabel={`${label}, ${ofLimit}`}>

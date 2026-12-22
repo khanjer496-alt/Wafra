@@ -5,7 +5,9 @@
  * scan is Android-only, so a test that cannot move between platforms cannot
  * assert either gate. Set it, run, and set it back.
  */
-export const Platform: { OS: 'ios' | 'android' | 'web' } = { OS: 'ios' };
+// `Version` is a current iPhone's: Pro is only sold where automatic capture can
+// run (iOS 16 or later), so a test of an older iPhone sets it, like `OS`.
+export const Platform: { OS: 'ios' | 'android' | 'web'; Version: string | number } = { OS: 'ios', Version: '27.0' };
 
 // Scheduling tests can switch lifecycle state without replacing scanner logic.
 export const AppState: {

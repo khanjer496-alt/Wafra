@@ -562,6 +562,48 @@ const createLocalCaptureV3Shortcut = () => {
   return shortcut;
 };
 
+export const IOS_LOCAL_CAPTURE_V4_SHORTCUT_NAME = "Wafra Capture v4";
+
+// iOS 27 keeps an automation inside the Shortcut that runs it, under
+// WFWorkflowTriggers, and a shared Shortcut carries it: the recipient adds the
+// Shortcut and turns its Automation switch on instead of building a personal
+// automation by hand. The trigger is the guided one: any Message whose text
+// contains a space, no Sender. Format read back from an iPhone 15 on iOS
+// 27.0.1 (docs/ios-shortcut-spec.md). Apple writes its own WFTriggerUUID when
+// the trigger is added on the phone, so the UUID is not part of the contract.
+const v4MessageTrigger = () => ({
+  WFTriggerIdentifier: "WFMessageTrigger",
+  WFTriggerSerializedParameters: {
+    WFMessageConditions: {
+      Value: {
+        WFActionParameterFilterPrefix: 1,
+        WFActionParameterFilterTemplates: [
+          { Operator: 1, Property: "Message", Removable: false, Values: { Text: " " } },
+        ],
+        WFContentPredicateBoundedDate: false,
+      },
+      WFSerializationType: "WFContentPredicateTableTemplate",
+    },
+  },
+  WFTriggerUUID: "C17E0000-0000-4000-8000-000000002701",
+});
+
+// v4 is v3's action graph, byte for byte, plus the trigger. It records the
+// same v3 setup proof, so no native change is needed to recognise it.
+const createLocalCaptureV4Shortcut = () => {
+  const shortcut = createLocalCaptureV3Shortcut();
+  shortcut.WFWorkflowTriggers = [v4MessageTrigger()];
+  shortcut.WFWorkflowName = IOS_LOCAL_CAPTURE_V4_SHORTCUT_NAME;
+  return shortcut;
+};
+
+const withoutTriggerUuids = (triggers) => Array.isArray(triggers)
+  ? triggers.map((trigger) => {
+    const { WFTriggerUUID: _uuid, ...rest } = trigger ?? {};
+    return rest;
+  })
+  : triggers;
+
 const containsNull = (value) =>
   value === null ||
   (Array.isArray(value)
@@ -609,6 +651,32 @@ export const verifyLocalCaptureShortcutGraph = (candidate) =>
 export const verifyLocalCaptureV3ShortcutGraph = (candidate) =>
   verifyCaptureShortcutGraph(candidate, createLocalCaptureV3Shortcut());
 
+/**
+ * The exact v3 actions plus exactly one unfiltered Message trigger. Anything
+ * else (a second trigger, a Sender, a keyword) is a different automation and
+ * must be reviewed and signed as a new asset.
+ */
+export const verifyLocalCaptureV4ShortcutGraph = (candidate) => {
+  const expected = createLocalCaptureV4Shortcut();
+  const fail = (detail) => {
+    throw new Error(`artifact is not the exact Wafra Capture v4 graph: ${detail}`);
+  };
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) fail("root is not an object");
+  if (!isDeepStrictEqual(withoutTriggerUuids(candidate.WFWorkflowTriggers),
+    withoutTriggerUuids(expected.WFWorkflowTriggers))) {
+    fail("the automation trigger changed");
+  }
+  const { WFWorkflowTriggers: _candidateTriggers, ...candidateRest } = candidate;
+  const { WFWorkflowTriggers: _expectedTriggers, ...expectedRest } = expected;
+  return verifyCaptureShortcutGraph(candidateRest, expectedRest);
+};
+
+export const buildLocalCaptureV4Shortcut = () => {
+  const shortcut = createLocalCaptureV4Shortcut();
+  verifyLocalCaptureV4ShortcutGraph(shortcut);
+  return shortcut;
+};
+
 export const buildLocalCaptureShortcut = () => {
   const shortcut = createLocalCaptureShortcut();
   verifyLocalCaptureShortcutGraph(shortcut);
@@ -626,9 +694,11 @@ const isMain =
 
 if (isMain) {
   const v3 = process.argv.includes("--v3");
-  const outputPath = resolve(process.argv.slice(2).find(arg => arg !== "--v3")
-    ?? (v3 ? "WafraCaptureV3.json" : "WafraLocalCapture.json"));
-  const shortcut = v3 ? buildLocalCaptureV3Shortcut() : buildLocalCaptureShortcut();
+  const v4 = process.argv.includes("--v4");
+  const outputPath = resolve(process.argv.slice(2).find(arg => arg !== "--v3" && arg !== "--v4")
+    ?? (v4 ? "WafraCaptureV4.json" : v3 ? "WafraCaptureV3.json" : "WafraLocalCapture.json"));
+  const shortcut = v4 ? buildLocalCaptureV4Shortcut()
+    : v3 ? buildLocalCaptureV3Shortcut() : buildLocalCaptureShortcut();
   await writeFile(outputPath, `${JSON.stringify(shortcut, null, 2)}\n`, "utf8");
   console.log(outputPath);
 }

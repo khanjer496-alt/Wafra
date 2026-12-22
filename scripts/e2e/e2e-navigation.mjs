@@ -262,8 +262,8 @@ const browser = await chromium.launch(
   existsSync(CHROMIUM) ? { executablePath: CHROMIUM } : {},
 );
 const page = await browser.newPage({ viewport: { width: 412, height: 915 }, colorScheme: 'dark', reducedMotion: 'reduce' });
-// Home v3 opens on Spent and the transactions. This suite also presses the
-// month line's Spending and Income facts, so it switches the money overview on.
+// Keep the hero and the optional overview together. The hero owns the figures
+// and the overview opens their Spending and Income drill-downs.
 await page.addInitScript(layout => { if (!localStorage.getItem('wafra/ui/home-widgets/v1')) localStorage.setItem('wafra/ui/home-widgets/v1', layout); }, JSON.stringify({ version: 3,
   order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
   hidden: ['today', 'week', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] }));
@@ -315,6 +315,9 @@ const reload = async () => {
 };
 
 await reload();
+
+// Logos are on by default with no prompt, opt-in or switch (owner rule).
+ok('home: no logo opt-in prompt', await page.getByTestId('home-logo-choice').count() === 0);
 
 /* ── 1. Press everything ──────────────────────────────────────────────── */
 
@@ -372,6 +375,12 @@ async function pressEverything(name, enter, { skip = [], fullScroll = false } = 
     if (await dialogOpen(page)) opened.push(key);
     await backToScreen(base, enter);
     if (await dialogOpen(page)) stuck.push(key);
+    // The remaining controls were collected with amounts shown. The eye now
+    // persists across re-entry, so restore the original labels with a real tap.
+    if (name === 'home' && key === 'Hide amounts') {
+      ok('home: the eye shows amounts again', await tapKey(page, 'Show amounts') === true
+        && Boolean(await waitForReachable(page, 'Hide amounts')));
+    }
   }
   ok(`${name}: every pressable leads somewhere (${pressed} pressed${disabled ? `, ${disabled} disabled` : ''})`,
     dead.length === 0 && unreachable.length === 0,
@@ -428,6 +437,11 @@ async function backToScreen(base, enter) {
 }
 
 const home = async () => { await reload(); };
+// Categories and transactions each have a See all action on Home.
+const openHomeLedger = async () => {
+  await page.getByTestId('home-widget-activity').getByRole('button', { name: 'See all', exact: true }).click();
+  await page.waitForURL(/\/transactions/);
+};
 const flow = async () => { await reload(); await tapTab(page, 'Spending'); };
 const bills = async () => { await reload(); await tapTab(page, 'Bills'); };
 const wallet = async () => { await reload(); await tapTab(page, 'Accounts'); };
@@ -451,7 +465,7 @@ const spendingView = async (name) => {
   await page.waitForTimeout(250);
 };
 const homeFactControl = (name) => {
-  const id = { Spending: 'home-spending-total', Income: 'home-income-summary' }[name];
+  const id = { Spending: 'home-overview-spending', Income: 'home-overview-income' }[name];
   if (!id) throw new Error(`Unknown Home financial control: ${name}`);
   return page.getByTestId('home-section-overview').getByTestId(id);
 };
@@ -468,6 +482,18 @@ const categoryDetails = async (name) => {
   await page.getByTestId('category-history').waitFor();
 };
 
+// The shortcuts below the transactions stay reachable when optional Home
+// widgets are switched off, even on a screen too short to show them at first.
+for (const [id, route, screen] of [
+  ['home-payday', '/payday', 'payday-screen'],
+  ['home-capture-health', '/capture-health', 'capture-health'],
+]) {
+  await home();
+  await page.getByTestId(id).scrollIntoViewIfNeeded();
+  await page.getByTestId(id).click();
+  await page.getByTestId(screen).waitFor({ state: 'visible' });
+  ok(`${id} opens ${route}`, new URL(page.url()).pathname === route);
+}
 await pressEverything('home', home);
 await pressEverything('spending categories', flow);
 await pressEverything('spending activity', () => spendingView('Calendar'));
@@ -479,10 +505,7 @@ await pressEverything('bills all obligations', async () => {
 await pressEverything('wallet', wallet);
 await pressEverything('transactions', async () => {
   await home();
-  // Re-entry can follow a sheet/filter layout change. Let Playwright wait for
-  // this unique button to be actionable instead of ignoring a failed tapKey.
-  await page.getByRole('button', { name: 'See all', exact: true }).click();
-  await page.waitForURL(/\/transactions/);
+  await openHomeLedger();
 });
 // Settings is two screens: the main list, and Data and help (exports,
 // backup, the clean-ups, feedback, public links and Erase). Assert that each
@@ -492,8 +515,10 @@ for (const section of ['Capture', 'Notifications', 'Appearance', 'Country and cu
   ok(`settings: ${section} section is reachable`, !!(await waitForReachable(page, section)));
 }
 const settingsSweep = await pressEverything('settings', settings, { fullScroll: true });
+// This fresh, unsubscribed fixture is inside its free-capture period. Paid
+// and expired states are covered by the billing/smoke cases separately.
 for (const control of [
-  'Wafra Pro', 'Add bank statements', 'Daily spend summary', 'Theme',
+  'Free automatic capture', 'Add bank statements', 'Daily spend summary', 'Theme',
   'Language', 'Customize Home', 'App lock', 'Privacy and data', 'Data and help',
 ]) {
   ok(`settings: complete sweep includes ${control}`, settingsSweep.controls.some(key => key === control || key.startsWith(control)));
@@ -505,7 +530,7 @@ for (const section of ['Your data', 'Help Wafra get better', 'About', 'Danger zo
 const dataSweep = await pressEverything('data and help', settingsData,
   { skip: ['Erase all data'], fullScroll: true });
 for (const control of [
-  'Improve categories', 'Unread alerts', 'Back up to a file', 'Restore from a backup',
+  'Improve categories', 'Unread alerts', 'Create encrypted backup', 'Export plain JSON', 'Restore from a backup',
   'Export transactions (CSV)', 'Expense report (PDF)', 'Send feedback', 'Erase all data',
 ]) {
   ok(`data and help: complete sweep includes ${control}`, dataSweep.controls.some(key => key === control || key.startsWith(control)));
@@ -526,6 +551,7 @@ const resetPreferences = async () => {
     meta.themePreference = 'system';
     meta.language = 'en';
     localStorage.setItem(K, JSON.stringify(meta));
+    localStorage.removeItem('wafra/ui/amounts-hidden/v1');
   });
   await reload();
 };
@@ -549,9 +575,15 @@ await resetPreferences();
 // composition slice no longer exist; exercise the replacement owners instead.
 {
   await spendingView('Compare');
-  const merchants = await page.getByTestId('spending-trends').getByRole('button')
-    .evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')).filter(label => /, AED .* transactions$/.test(label || '')));
-  ok(`trends has non-vacuous merchant drill-downs (${merchants.length})`, merchants.length >= 4);
+  // A merchant with one purchase says "1 transaction". Discover every row
+  // independently of its wording so a missing or incorrect label also fails.
+  const merchants = await page.getByTestId('spending-trends').getByTestId('spending-merchant').and(page.getByRole('button'))
+    .evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label') || ''));
+  ok(`trends labels all eight merchant buttons in the seeded month (${merchants.length})`,
+    merchants.length === 8 && merchants.every(label => {
+      const count = label.match(/, (\d+) (transactions?)$/);
+      return count && Number(count[1]) > 0 && count[2] === (count[1] === '1' ? 'transaction' : 'transactions');
+    }));
   for (const label of merchants) {
     await spendingView('Compare');
     const reached = await tapKey(page, label, 5000);
@@ -583,7 +615,9 @@ const goesTo = async (name, enter, key, pattern) => {
   const at = await url(page);
   ok(`${name} (${key} → ${at})`, reached === true && pattern.test(at), reached ? at : 'not reachable');
 };
-await goesTo('Home See all opens the ledger', home, 'See all', /^\/transactions/);
+await home();
+await openHomeLedger();
+ok('Home See all opens the ledger', /^\/transactions/.test(await url(page)));
 await goesTo('Home settings action', home, 'Settings', /^\/settings/);
 await goesTo('Accounts payment cards', wallet, 'Payment cards', /^\/cards/);
 await goesTo('Accounts manual import', wallet, 'Paste a bank message', /^\/import-sms/);
@@ -597,12 +631,12 @@ await goesTo('Data and help feedback', settingsData, 'Send feedback', /^\/feedba
 
 /* ── 3. Search, manual entry, cancellation and filter clearing ────────── */
 {
-  await home(); await tapKey(page, 'See all'); await page.waitForURL(/\/transactions/);
-  const search = page.getByPlaceholder('Merchant or category', { exact: true }).last();
+  await home(); await openHomeLedger();
+  const search = page.getByPlaceholder('Name, amount, date', { exact: true }).last();
   await search.waitFor({ state: 'visible' });
   ok('Transactions exposes its real merchant search field', await search.isEditable());
   ok('Transactions search preserves its complete accessible name',
-    await search.getAttribute('aria-label') === 'Search merchants or categories');
+    await search.getAttribute('aria-label') === 'Search transactions by name, amount, date, account, category or transfer');
   const added = await tapKey(page, 'Add transaction', 5000);
   await page.waitForTimeout(500);
   ok('Add transaction opens the form', added === true && /^\/add-transaction/.test(await url(page)));
@@ -616,7 +650,7 @@ await goesTo('Data and help feedback', settingsData, 'Send feedback', /^\/feedba
 /* ── 4. Back gets you out of every pushed screen ──────────────────────── */
 
 for (const [name, enter] of [
-  ['transactions', async () => { await home(); await tapKey(page, 'See all'); }],
+  ['transactions', async () => { await home(); await openHomeLedger(); }],
   ['settings', async () => { await home(); await tapKey(page, 'Settings'); }],
   ['cards', async () => { await wallet(); await tapKey(page, 'Payment cards'); }],
   ['import-sms', async () => { await wallet(); await tapKey(page, 'Paste a bank message'); }],
@@ -644,15 +678,15 @@ for (const [name, enter] of [
     return Math.round(money(matched[1]) * 100);
   };
   const readFact = async (name) => {
-    const row = homeFactControl(name);
+    const id = name === 'Spending' ? 'home-spending-total' : 'home-income-summary';
+    const row = page.getByTestId('home-section-hero').getByTestId(id);
     await row.scrollIntoViewIfNeeded();
     const label = await row.getAttribute('aria-label');
-    const shown = await row.innerText();
+    // The currency prefix and figure can be separate inline elements.
+    const shown = (await row.innerText()).replace(/AED(?=\d)/, 'AED ');
     const amount = minor(label);
-    // The month line names its currency once, in its header, not per figure.
-    const currency = (await page.getByTestId('home-line-currency').innerText()).trim();
-    ok(`Home ${name} has the same exact visible and accessible amount`,
-      amount > 0 && minor(`${currency} ${shown.replace(/^\D+/, '')}`) === amount);
+    ok(`Home ${name} has one exact visible and accessible amount`,
+      await page.getByTestId(id).count() === 1 && amount > 0 && minor(shown) === amount);
     return amount;
   };
   const income = await readFact('Income');
@@ -876,7 +910,7 @@ for (const [name, enter] of [
   }
   await tapKey(page, 'Home', 5000);
   await page.waitForTimeout(600);
-  await tapKey(page, 'See all', 5000);
+  await openHomeLedger();
   await page.waitForTimeout(900);
   // Normal text uses an intentional horizontal filter strip. Reveal each
   // chip and verify its whole label, rather than treating its offscreen
@@ -918,27 +952,34 @@ for (const [name, enter] of [
       ink: text ? getComputedStyle(text).color : null };
   });
 
+  // Media query changes and React's repaint can land on different frames.
+  // Wait for both colors and keep the last sample for diagnostics on timeout.
+  const switchTo = async (colorScheme, matches) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const deadline = Date.now() + 4000;
+    let palette = await sample();
+    while (!matches(palette) && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      palette = await sample();
+    }
+    return palette;
+  };
+  await page.bringToFront();
   await reload();
   await tapTab(page, 'Spending');
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const dark = await sample();
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(900);
-  const light = await sample();
-
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.waitForTimeout(900);
-  const back = await sample();
+  const painted = ({ card, ink }) => !!card && !!ink;
+  const dark = await switchTo('dark', painted);
+  const changed = p => painted(p) && p.card !== dark.card && p.ink !== dark.ink;
+  const restored = p => painted(p) && p.card === dark.card && p.ink === dark.ink;
+  const light = await switchTo('light', changed);
+  const back = await switchTo('dark', restored);
 
   ok('the palette follows a live OS theme change, without a reload',
-    !!dark.card && dark.card !== light.card && dark.ink !== light.ink,
+    painted(dark) && changed(light),
     `dark ${dark.card}/${dark.ink} vs light ${light.card}/${light.ink}`);
   ok('and follows it back again',
-    back.card === dark.card && back.ink === dark.ink,
+    restored(back),
     `${back.card}/${back.ink}`);
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 }
 
 ok('no page errors across the sweep', errors.length === 0, errors.slice(0, 2).join(' | '));

@@ -3,7 +3,7 @@
 Wafra uses Apple/Google for payment and **Superwall** as the storefront seam:
 it supplies the localized products, runs the platform checkout sheet, restores
 purchases and hosts remote campaigns. iOS uses its `pro` entitlement answer;
-Android confirms ownership through an independent read-only Play query, as
+Android confirms ownership through an independent Play ownership query, as
 described below. Wafra's native onboarding owns first run.
 
 **The Pro purchase screen is Wafra's own native `/pro` screen.** It reads the
@@ -36,26 +36,66 @@ Create these subscriptions in both stores:
 | weekly | `wafra_pro_weekly` | US$4.99 |
 | yearly | `wafra_pro_yearly` | US$49.99 |
 
-The reference prices are documentation only. The shipped paywall must use the
-storefront-formatted prices supplied by Apple/Google through Superwall.
+The reference prices are documentation only. The paywall uses the current
+storefront's formatted prices. If Superwall cannot resolve a Play offer,
+Android 1.0.6 can query Play Billing directly for the matching full-price
+base plan. It checks that offer again before checkout through Superwall.
+An unavailable price cannot authorize a purchase. A price lookup retry must
+never resubmit a purchase.
 
-Suggested storefront prices, pending commercial approval (store prices include
-VAT; pick the nearest price point each store offers):
+Google Play prices as set in Play Console (base plans `weekly` and `yearly`,
+both active in 174 regions with no offers, verified in Play Console on
+21 Dec 2026, including the UAE, Saudi and US prices). These are the console's
+"Price" column; the "Tax" column is shown for reference. App Store prices were
+read back on 6 Dec 2026 and are listed after this table.
+
+| storefront | weekly | yearly | tax column |
+| --- | --- | --- | --- |
+| United Arab Emirates | AED 18.99 | AED 194.99 | 5% |
+| Saudi Arabia | SAR 21.99 | SAR 214.99 | 15% |
+| Kuwait | USD 4.99 | USD 49.99 | No VAT |
+| Qatar | QAR 18.00 | QAR 180.00 | No VAT |
+| Bahrain | USD 5.49 | USD 54.99 | 10% |
+| Oman | USD 4.99 | USD 49.99 | 5% |
+| United States | USD 4.99 | USD 49.99 | No VAT |
+| Japan | JPY 860 | JPY 8,700 | 10% |
+
+App Store prices, read from App Store Connect on 6 Dec 2026 (customer price in
+each storefront; both subscriptions are in the same 175 territories, with no
+introductory offer). They differ from Play in several markets; aligning them
+is a store pricing decision, not a docs edit.
 
 | storefront | weekly | yearly |
 | --- | --- | --- |
+| United States | USD 4.99 | USD 49.99 |
 | United Arab Emirates | AED 18.99 | AED 189.99 |
 | Saudi Arabia | SAR 19.99 | SAR 199.99 |
-| Kuwait, Qatar, Bahrain, Oman | store equivalent of US$4.99 | store equivalent of US$49.99 |
+| Kuwait | USD 4.99 | USD 49.99 |
+| Qatar | QAR 19.99 | QAR 199.99 |
+| Egypt | EGP 249.99 | EGP 2,499.99 |
+| United Kingdom | GBP 4.99 | GBP 49.99 |
+| Germany, France | EUR 5.99 | EUR 59.99 |
+| Canada | CAD 6.99 | CAD 69.99 |
+| Japan | JPY 800 | JPY 8,000 |
+| India | INR 499 | INR 4,999 |
 
-The paywall lists yearly first and preselects it, with "Most popular", the
-saving against 52 weekly payments and the per-week cost of the yearly plan.
-The saving is computed on the device from the two raw prices the storefront
-returned (`yearlySavingPercent`), rounded down, and left out whenever the two
-prices cannot be compared; the per-week figure is the Superwall SDK's own
-`weeklyPrice` string. The billed amount stays the largest price on each plan,
-as App Review Guideline 3.1.2 requires. Wafra does not use a free-trial
-toggle: App Review rejects toggle paywalls.
+Play bills Kuwait, Bahrain and Oman in US dollars, so there is no KWD price on
+Google Play. The earlier suggestion of AED 189.99 yearly and SAR 19.99 /
+199.99 differs from what Play is set to; this table replaces it. Changing a store
+price is a separate, approved store action, not a docs edit.
+
+The native paywalls show the yearly plan first and preselect it when available.
+Each plan shows the storefront’s formatted price and period. Onboarding repeats the
+selected price and period on Subscribe. The separate free action continues the
+local period that began on first launch. A purchase starts billing when confirmed.
+Keep full prices, renewal terms, legal links and restore accessible in both languages.
+
+The Superwall dashboard’s `pro_upgrade` campaign measures only presentations of
+that remote paywall. Wafra's native screens use Superwall products and checkout
+directly. Use Pulse to measure the native screens. Before testing a remote design,
+verify the product IDs, free path, localized prices, entitlement checks and Pulse
+coverage on both platforms. Compare one presentation per visit and avoid presenting
+a second offer after the user dismisses the first.
 
 `wafra_pro_monthly` is retired: it is no longer offered, but it stays in
 `RETIRED_PRO_SKUS` so anyone holding it keeps Pro, the exact store deadline
@@ -82,6 +122,17 @@ return `wafra_pro_weekly:<base plan id>`; Wafra matches on the first segment,
 so either identifier works — but a product that is not connected to the app in
 Superwall returns nothing, and `/pro` then reports the price as unavailable.
 
+On Android Wafra requests `wafra_pro_weekly:weekly:sw-none` and
+`wafra_pro_yearly:yearly:sw-none` (`src/lib/purchases.ts`): the base plan
+pinned and `sw-none` meaning "no offer", so a store trial can never be chosen.
+The Superwall dashboard imports the same products as `…:sw-auto`; that is
+fine. In superwall-android 2.7.24 the SDK queries Play by the subscription id
+and returns the product with the id Wafra asked for (`QueryProductDetailsUseCase`),
+and a purchase maps to `pro` by falling back from the exact id to
+`<sku>:<base plan>:` and then the bare sku (`Entitlements.byProductId`). With no
+offers in Play, `sw-auto` and `sw-none` select the same base plan. Do not add a
+Play offer while the local trial ships: `sw-auto` paywall slots would pick it.
+
 A product purchase that is not attached to `pro` is misconfigured: the store
 may charge successfully while Wafra correctly remains non-Pro.
 
@@ -103,25 +154,59 @@ an OTA update cannot add the SDK to an older binary.
 
 ## Localization and privacy
 
-Publish English and Arabic variants in Superwall. Wafra passes its saved app
-language and market to each placement so the campaign can deterministically
-select EN/AR even after an in-session language change. Manually QA Arabic RTL.
+Publish English and Arabic variants in Superwall and let Superwall's built-in
+locale localization choose between them: Wafra configures the SDK with a
+`localeIdentifier` built from its saved app language and the device region, and
+sends exactly ONE placement parameter with every `onboarding` and `pro_upgrade`
+request: `language`, with the value `"en"` or `"ar"` taken from the saved app
+language (the SDK's `localeIdentifier` is fixed when the SDK is configured, so
+`language` is what follows an in-session language change, including choosing Arabic
+in first-run onboarding). Use `params.language` to choose the Arabic variant. No
+other placement parameter and NO user attributes are sent, so a rule or template
+that reads `market`, `source`, `focus`, `intention` or `platform` will never match.
+Manually QA Arabic RTL.
 
-Wafra supplies only product/onboarding metadata: language, market, onboarding
-focus/tracking/intention, capture choice and local trial days remaining. It does
-**not** send ledger rows, balances, transaction amounts, SMS bodies, card/account
-identifiers or the locally stored first name to Superwall.
+In 1.0.5, Settings → Data sharing → **Share app activity** is a separate
+opt-in on Android and iOS. Without consent or in Private Mode, optional
+Superwall event tracking is `none`. Products, purchases, restore and entitlement
+checks still work. The SDK can send its pseudonymous alias, device context and
+store data, and the service sees the request IP.
 
-When Wafra's saved local-only preference is active, optional Superwall event
-tracking is set to `none` and Wafra-supplied targeting attributes are withheld.
-Store purchase/restore remains usable.
+With consent, Superwall can associate native SDK events and Wafra's fixed
+session, main tab, Settings, paywall, checkout and restore events with its
+installation or device ID. These events measure use of the native screens.
+They do not establish a sale or a remote paywall presentation. See the
+[data minimization checks](./qa/billing-data-minimization.md).
 
 ## Entitlement behavior
 
 `state.pro` is a local cache of the most recent confirmed store ownership answer.
 On iOS, Superwall supplies that answer; its `UNKNOWN` status preserves the cache.
 
-On Android, `WafraPlayBilling.querySubscriptions()` performs a read-only Google
+**Pro is not sold where it cannot be used.** Pro only gates automatic capture,
+and iPhone capture needs iOS 16 (App Intents). An iPhone below that has no
+capture module, so `proUsableOnThisDevice()` (`src/lib/purchases.ts`) is false
+there: the billing provider returns no offers and refuses `purchase`, the Pro
+screen and sheet show "Not available on this iPhone" with no plan, price,
+purchase or restore, and onboarding skips its paywall. The App Store would
+otherwise charge for something that can never work on that phone.
+
+**A store answer the iPhone capture gate does not take is never reported as
+Pro.** The native gate keeps the revision (time) of the last store answer and
+refuses one that is not later, so a late response cannot shorten a newer
+lease. The provider gives every answer a revision strictly later than the one
+before it, so two answers taken in the same millisecond cannot collide, and
+after checkout or Restore it waits until no answer is pending and reads the
+Pro flag itself: if the store says Pro and Pro is not on, checkout answers
+"Purchase not confirmed" and Restore answers that it could not check. A phone
+whose clock was ahead at an earlier check and was then set right used to
+refuse every later answer; the gate now ignores a saved revision more than five
+minutes later than its own clock.
+
+The billing SDK is not started on an iPhone that cannot use Pro, so no
+checkout, hosted paywall or SDK data collection happens there.
+
+On Android, `WafraPlayBilling.querySubscriptions()` performs a Google
 Play Billing 8 subscription query when billing is configured, on foreground,
 after checkout/restore, and when SDK events signal a possible change. Only a
 successful response can grant or revoke purchased access. A successful empty
@@ -140,18 +225,46 @@ answer, including paid-through cancellation; no expiry is inferred from the
 SDK's nominal billing-period arithmetic. A new native build is required for this
 module. An older binary without it cannot start a new purchase from Wafra's UI.
 
-The module sends no data to a new service, does not launch purchases or consume
-or acknowledge them, and exports no receipt, order ID, purchase token or account
-identifier. Superwall continues to own product prices and the checkout flow.
+Ownership reads remain query-only. Once a successful Play answer grants Pro
+locally and reports an unacknowledged purchase, Wafra durably saves that grant and starts background
+`WafraPlayBilling.acknowledgeSubscriptions()` recovery. Startup, foreground,
+checkout and Restore all use this path. A local durability failure does not ACK.
+The ownership query exports only a safe `needsAcknowledgement` boolean in addition
+to the existing ownership fields. Already-acknowledged subscriptions skip both the
+full ledger persistence and the second billing query on foreground refresh.
+An OTA bundle on an older native binary without acknowledgeSubscriptions still
+grants queried ownership, but skips forced persistence and recovery entirely.
+
+Recovery queries current Play subscriptions again, then acknowledges only
+PURCHASED, unacknowledged Pro subscriptions. Pending payments, unrelated products
+and already acknowledged purchases are untouched. Errors never revoke access.
+Each attempt is bounded by the existing 12-second native query deadline; failed
+attempts retry after 1 then 2 seconds, at most three attempts. Each retry performs
+a fresh query so a concurrent successful Superwall ACK becomes a no-op. A later
+normal refresh can start another recovery. Revoked or stale local sessions stop
+retries. Release diagnostics are deliberately retained as the bounded field diagnostic.
+Native diagnostics are limited to `ack:recovered` and
+`ack:failed:<numeric-code>`; tokens, orders, receipts and Billing debug messages
+are never logged. Tokens remain native and are not persisted by Wafra.
+
+The module sends no data to a new service, never launches or consumes purchases,
+and exports no receipt, order ID, purchase token or account identifier. Superwall
+continues to own product prices and checkout. In SDK 2.7.24 its automatic purchase
+controller acknowledges successful purchase callbacks, but its startup/restore
+queries do not recover a failed acknowledgement. Wafra's separate recovery closes
+that gap; `shouldObservePurchases` does not gate the automatic controller's ACK.
 
 For iPhone automatic capture, a confirmed active subscription is mirrored into
 the native App Intent gate. When exact transaction expiration is not yet
 available, Wafra uses only a short bounded lease and replaces it when customer
 information arrives. A plan that is set to renew, with no billing retry, keeps
-capture for seven days past the current period end, because Apple renews in the
-background and Wafra only sees the renewal when it next runs. A cancelled plan
-or one in billing retry stops at the exact period end, and a confirmed inactive
-answer clears the lease at once.
+capture past the current period end, because Apple renews in the background
+and Wafra only sees the renewal when it next runs: seven days for the weekly
+plan (one opening per paid week is enough), thirty days for the yearly plan
+(one opening in the month after the renewal), seven for the retired monthly
+plan. A cancelled plan or one in billing retry stops at the exact period end,
+and a confirmed inactive answer clears the lease at once. A message that
+arrives after the grace, before Wafra is opened again, is refused and not kept.
 
 While capture is off or the lease has lapsed, the capture automations finish
 without an error, so Shortcuts does not post an "Automation failed" banner for
@@ -200,8 +313,11 @@ reporting/audit; it is not the new runtime source.
   On iPhone confirm the "Save N%" badge actually appears: it is left out
   whenever the SDK does not hand back a numeric price, which fails safe but
   silently.
-- A renewing weekly plan keeps iPhone capture 2 days past its period end
-  (`STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS`) instead of the 7 days other plans get.
+- A renewing weekly plan keeps iPhone capture 7 days past its period end
+  (`STORE_CAPTURE_WEEKLY_RENEWAL_GRACE_MS`) and a renewing yearly plan 30 days
+  (`STORE_CAPTURE_YEARLY_RENEWAL_GRACE_MS`). Check that a weekly subscriber who
+  opens Wafra once a week never loses capture, and that a cancelled plan of
+  either length stops at its period end.
 - Test Restore for subscriptions created before the Superwall migration.
 - Test cancel/refund/expiry and verify revocation occurs only on confirmed inactive state.
 - Launch offline after a confirmed subscription and verify cached access is preserved.
@@ -215,3 +331,47 @@ reporting/audit; it is not the new runtime source.
   onboarding flow.
 - Verify iOS native capture entitlement stops after the real subscription expires.
 - Never use a side-loaded Android APK as final Play Billing evidence.
+
+## Pulse checkout measurement
+
+Keep the native Wafra paywalls and Superwall checkout. The app counts foreground opens,
+onboarding, Pro screen and sheet presentations, store price responses, weekly and yearly
+attempts, and checkout and restore outcomes. An after-trial open means the first counted
+open that day was past the three free days without another entitlement. Store-reported
+payment totals come separately through signed Superwall events. A device can confirm Pro
+on restore without a new payment. Unconfirmed, pending and cancelled purchases remain separate.
+
+Ship Pulse first. Review the privacy policy and both stores’ forms before distributing
+the mobile update. The description of build 436 in the 1.0.2 usage notes is historical.
+Use the store consoles for impressions and downloads before first launch. Pulse can miss
+short visits, phones that never reconnect and people who turn sharing off. Never infer
+individual behavior or a conversion cohort by dividing these independent event totals.
+
+Pulse uses **Share anonymous usage counts** independently of Superwall activity
+consent. It emails the owner for a
+first-day open or a new paid subscription. The morning report groups yesterday's
+activity by each phone's local date and verified payments by Dubai date.
+Reports can be late, and a reinstall can trigger another first-day open.
+
+On Android 1.0.6 the Superwall lookup has four seconds. An empty response,
+error or timeout leads to one direct Play query, with a 650 ms pause after
+a fast failure. The native query has six seconds and the bridge waits at
+most eight seconds for it. A mismatched plan, trial or missing
+localized price never authorizes checkout. Restore still checks the separate
+Play ownership query if the SDK is unavailable. If a restore takes over eight
+seconds, the ownership check proceeds while checkout and additional SDK
+restores wait for the original SDK call to settle. A transient query failure can
+retry the read once. A confirmed empty answer stays empty, and an unresolved
+answer preserves the previous entitlement. Never retry the purchase itself.
+Optional anonymous diagnostic counters distinguish recovered reads, empty
+catalogs, invalid plans and failed requests. Older reports cannot show the cause.
+
+For a Play check use the Wafra license tester on a clean emulator with Google Play.
+Open the official app.wafra.android listing and confirm localized plan prices. Cancel
+once and verify that access stays unchanged. Only proceed with an explicit Google
+test card. Verify the resulting Pro flag separately from free access. On a fresh test install
+using the same Play account, verify automatic recovery or use Restore if offered.
+Confirm Pro is active without a new order,
+and confirm a sandbox delivery at the Pulse endpoint. An earlier live build can verify
+billing but cannot demonstrate the new counters. Use synthetic fixtures for analytics
+and exclude test activity when evaluating real sales.

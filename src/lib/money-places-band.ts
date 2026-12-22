@@ -12,10 +12,11 @@ import { daysBetweenISO } from '@/lib/format';
 import { limitStatus, type LimitStatus } from '@/lib/limit-status';
 import type { CardUsage } from '@/lib/money-places';
 import type { PaymentAgendaItem } from '@/lib/reference-presentation';
-import type { Account, CategoryId } from '@/lib/types';
+import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
+import type { CategoryId } from '@/lib/types';
 
 /** What the Bills band says: the open total, how many payments, and how many are estimates. */
-export interface AgendaSummary {
+interface AgendaSummary {
   totalFils: number;
   count: number;
   estimated: number;
@@ -36,7 +37,7 @@ export function openAgendaSummary(items: readonly Pick<PaymentAgendaItem, 'amoun
 }
 
 /** A window's band figure: what falls due from today on, with what is already late kept apart. */
-export interface WindowAgendaSummary extends AgendaSummary {
+interface WindowAgendaSummary extends AgendaSummary {
   overdueFils: number;
   overdueCount: number;
 }
@@ -54,14 +55,15 @@ export function windowAgendaSummary(
   let overdueFils = 0;
   let overdueCount = 0;
   for (const item of items) {
-    if (item.paid || !(item.daysLeft < 0)) continue;
+    // "Expected earlier" renewals are predictions, not confirmed debts.
+    if (item.paid || item.estimated || !(item.daysLeft < 0)) continue;
     overdueFils += item.amountFils;
     overdueCount += 1;
   }
   return { ...upcoming, overdueFils, overdueCount };
 }
 
-export interface BillsPin {
+interface BillsPin {
   key: string;
   /** Days from today; 0 is today. */
   dayOffset: number;
@@ -70,6 +72,7 @@ export interface BillsPin {
   category: CategoryId;
   amountFils: number;
   estimated: boolean;
+  logoScope?: MerchantLogoLookup;
 }
 
 /**
@@ -89,25 +92,10 @@ export function billsTimelinePins(items: readonly PaymentAgendaItem[], todayISO:
       key: item.id, dayOffset, title: item.title,
       ...(item.displayLabel ? { displayLabel: item.displayLabel } : {}), category: item.category,
       amountFils: item.amountFils, estimated: item.estimated,
+      ...(item.logoScope ? { logoScope: item.logoScope } : {}),
     });
   }
   return pins.sort((a, b) => a.dayOffset - b.dayOffset || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
-}
-
-/**
- * The Accounts band's two facts: how many accounts can hold a balance, and
- * how many credit cards are kept apart from it (their dues are never netted
- * against the balances — see the no-merged-net decision in wallet.tsx).
- */
-export function accountsBandCounts(accounts: readonly Pick<Account, 'archived' | 'cardType'>[]): { accounts: number; creditCards: number } {
-  let balances = 0;
-  let creditCards = 0;
-  for (const account of accounts) {
-    if (account.archived) continue;
-    if (account.cardType === 'credit') creditCards += 1;
-    else balances += 1;
-  }
-  return { accounts: balances, creditCards };
 }
 
 /** The card block's usage bar colour is status only: within, near (≥85%) or over the user's limit. */

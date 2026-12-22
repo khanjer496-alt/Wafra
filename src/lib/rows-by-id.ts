@@ -16,7 +16,8 @@ const indexes = new WeakMap<readonly Transaction[], ReadonlyMap<string, Transact
 export function rowsByIdFor(rows: readonly Transaction[]): ReadonlyMap<string, Transaction> {
   const cached = indexes.get(rows);
   if (cached) return cached;
-  const index: ReadonlyMap<string, Transaction> = new Map(rows.map(row => [row.id, row] as const));
+  const index = new Map<string, Transaction>();
+  for (const row of rows) index.set(row.id, row);
   indexes.set(rows, index);
   return index;
 }

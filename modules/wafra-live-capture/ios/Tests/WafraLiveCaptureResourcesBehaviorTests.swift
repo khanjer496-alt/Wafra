@@ -120,7 +120,7 @@ private struct WafraLiveCaptureResourcesBehaviorTests {
     check("bundled notification Shortcut is the signed AEA asset",
       shortcutBytes?.count == 22747 && shortcutBytes?.prefix(4) == Data("AEA1".utf8))
 
-    for (name, byteCount) in [("Wafra Capture v3", 25672), ("Wafra History v8", 47954), ("Wafra Apple Pay v1", 22596)] {
+    for (name, byteCount) in [("Wafra Capture v3", 25672), ("Wafra Capture v4", 24288), ("Wafra History v8", 47954), ("Wafra Apple Pay v1", 22596), ("Wafra Apple Pay v2", 22708)] {
       let assetURL = WafraLiveCaptureResources.bundle().url(forResource: name, withExtension: "shortcut")
       check("resource bundle resolves the exact \(name) Shortcut file",
         assetURL?.isFileURL == true && assetURL?.lastPathComponent == "\(name).shortcut")

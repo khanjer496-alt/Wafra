@@ -11,7 +11,8 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
-import { formatAmount, shortDateWithYear } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { shortDateWithYear } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import type { RouteEnd, TransferListItem } from '@/lib/transfer-list';
@@ -143,6 +144,7 @@ export function TransferRouteRow({ item, accountLabel, palette, onPress, first, 
   /** Select mode: the row is a checkbox and carries its tick box. */
   select?: { checked: boolean; disabled?: boolean };
 }) {
+  const { say } = useMoneyFormat();
   const language = useLanguage();
   const words = transferActivityCopy(language);
   const slate = useBand('accounts').tint;
@@ -158,7 +160,7 @@ export function TransferRouteRow({ item, accountLabel, palette, onPress, first, 
   // everything else reads by direction, the same as the question card.
   const sign = item.tag === 'own' || item.direction === 'between' ? 'none' : item.direction === 'out' ? 'minus' : 'plus';
   const directionWord = item.direction === 'out' ? words.outgoing : item.direction === 'in' ? words.incoming : words.own;
-  const amountWord = `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${formatAmount(item.amountFils, { decimals: true })}`;
+  const amountWord = `${ledgerMoney?.currency ?? ledgerCurrencyDisplay()} ${say.formatAmount(item.amountFils, { decimals: true })}`;
   const label = [`${stripDot(named(item.from))} ${words.route.to} ${stripDot(named(item.to))}`, directionWord, amountWord,
     shortDateWithYear(item.date), tag].join('. ');
   const body = <>

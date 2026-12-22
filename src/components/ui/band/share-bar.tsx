@@ -2,15 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Fonts, Motion, type BandPalette } from '@/constants/theme';
+import { Motion, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
-import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { bandCopy } from '@/lib/band-copy';
 import { tapped } from '@/lib/haptics';
 import { blendHex } from '@/lib/spending-calendar-tiles';
 
-export interface ShareSegment {
+interface ShareSegment {
   key: string;
   label: string;
   /** Any non-negative magnitude (minor units are fine). */
@@ -66,15 +65,15 @@ export function sharePercents(values: readonly number[]): number[] {
 }
 
 /** A coin without its own colour: the band's text colour laid over the band at its rank's strength. */
-export function coinFill(palette: BandPalette, index: number): string {
+function coinFill(palette: BandPalette, index: number): string {
   return blendHex(palette.onBand, palette.band, RANK_OPACITY[index] ?? REST_OPACITY);
 }
 
 /**
  * Shares as a row of coins lying on their side, each in its segment's own
- * colour, then a two-column legend naming every coin with its amount and
- * share. Coins rise into place one after another; tapping a coin (or its
- * legend line) pops it up over a glow of its colour and dims the rest. Past
+ * colour. The rows under the bar name every share, so there is no legend.
+ * Coins rise into place one after another; tapping a coin pops it up over a
+ * glow of its colour, dims the rest and names it with its amount. Past
  * seven, the smallest share one coin ("4 other categories"). Assistive tech
  * hears the three biggest named and the rest as one figure, unchanged by any
  * selection, and Reduce Motion shows everything in place.
@@ -84,12 +83,12 @@ export function ShareBar({ segments, palette, labelled = 3, label, formatShare, 
   palette: BandPalette;
   /**
    * Formats a share from its value and the bar's total. Pass the formatter
-   * and denominator the rows under the bar use, so the legend and the rows
+   * and denominator the rows under the bar use, so the two
    * never disagree ("Rent 100%" over a row reading 99.5%). Without it, whole
    * percents that add up to 100.
    */
   formatShare?: (value: number, total: number) => string;
-  /** A coin's amount ("AED 325.00") in the legend; without it, its share alone. */
+  /** The tapped coin's amount ("AED 325.00"); without it, its share alone. */
   formatValue?: (value: number) => string;
   /** How many of the largest segments the spoken summary names. */
   labelled?: number;
@@ -100,7 +99,6 @@ export function ShareBar({ segments, palette, labelled = 3, label, formatShare, 
   testID?: string;
 }) {
   const words = bandCopy(useLanguage());
-  const large = useLargeTextLayout();
   const motion = useMotionPreference();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Coins that mount after the first reveal (a new period's categories) appear in place.
@@ -140,6 +138,7 @@ export function ShareBar({ segments, palette, labelled = 3, label, formatShare, 
   // A selection whose category left with a period change clears, so it cannot
   // come back later in a period that has it again.
   if (selectedKey !== null && selected < 0) setSelectedKey(null);
+  const picked = coins[selected];
   const select = (key: string) => {
     tapped();
     setSelectedKey((current) => current === key ? null : key);
@@ -153,22 +152,13 @@ export function ShareBar({ segments, palette, labelled = 3, label, formatShare, 
         selected={index === selected} dimmed={selected >= 0 && index !== selected} appear={!revealed.current}
         ready={motion.ready} reducedMotion={motion.reducedMotion} onPress={() => select(coin.key)} />)}
     </View>
-    {/* Visual only: the spoken summary above, and the rows on the sheet, carry the same figures. */}
-    <View testID={testID ? `${testID}-legend` : undefined} style={styles.legend}
+    {/* The tapped coin, named. Visual only: the spoken summary above, and the rows on the sheet, carry the same figures. */}
+    {picked && <View testID={testID ? `${testID}-picked` : undefined} style={styles.picked}
       importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      {coins.map((coin, index) => <Pressable key={coin.key} onPress={() => select(coin.key)} focusable={false}
-        accessible={false} importantForAccessibility="no" testID={testID ? `${testID}-legend-${coin.key}` : undefined}
-        style={[styles.legendItem, large ? styles.legendItemFull : styles.legendItemHalf,
-          { opacity: selected >= 0 && index !== selected ? DIMMED : 1 }]}>
-        <View style={[styles.swatch, { backgroundColor: coin.color }]} />
-        <View style={styles.legendText}>
-          <ThemedText type="meta" numberOfLines={large ? undefined : 2}
-            style={[{ color: palette.onBandSecondary }, index === selected && styles.selectedName]}>{coin.label}</ThemedText>
-          <ThemedText type="meta" style={{ color: palette.onBand }}>
-            {[formatValue?.(coin.value), shareText(coin.from, coin.to)].filter(Boolean).join(' · ')}</ThemedText>
-        </View>
-      </Pressable>)}
-    </View>
+      <View style={[styles.swatch, { backgroundColor: picked.color }]} />
+      <ThemedText type="meta" style={[styles.pickedText, { color: palette.onBand }]}>
+        {[picked.label, formatValue?.(picked.value), shareText(picked.from, picked.to)].filter(Boolean).join(' · ')}</ThemedText>
+    </View>}
   </View>;
 }
 
@@ -319,12 +309,8 @@ const styles = StyleSheet.create({
   // Light only: the spread shadow of a line with no height. A shadow is never
   // painted under its own box, so any height would leave a slit of band in it.
   glow: { position: 'absolute', pointerEvents: 'none', start: 3, end: 3, bottom: -2, height: 0 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
-  legendItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  legendItemHalf: { width: '50%', paddingEnd: 8 },
-  legendItemFull: { width: '100%' },
-  legendText: { flex: 1, minWidth: 0, gap: 1 },
-  selectedName: { fontFamily: Fonts.sansSemi },
+  picked: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  pickedText: { flex: 1, minWidth: 0 },
   // An upright pill: a coin seen face-on, small.
   swatch: { width: 7, height: 14, borderRadius: 3.5, marginTop: 2 },
 });

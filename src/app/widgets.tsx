@@ -11,13 +11,14 @@ import { SpendingWidgetPreview, TodayWidgetPreview, UpcomingWidgetPreview } from
 import { WidgetHistory } from '@/components/widgets/widget-history';
 import { useBand, useBandScheme } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useAmountsHidden } from '@/hooks/use-money-format';
 import { BandPalettes } from '@/constants/theme';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { marketCurrencyCode } from '@/lib/markets';
 import { useStore } from '@/lib/store';
 import { toISODate } from '@/lib/format';
 import { prepareWidgetSnapshot, requestWidgetSnapshotSync, widgetHistoryBlocksUpdate } from '@/lib/widget-sync';
-import type { WidgetSnapshot } from '@/lib/widget-snapshot';
+import { withoutWidgetAmounts, type WidgetSnapshot } from '@/lib/widget-snapshot';
 import { useResumeClock } from '@/hooks/use-today';
 import { markWidgetsHintDone } from '@/lib/widgets-hint';
 import { widgetsCopy } from '@/lib/widgets-copy';
@@ -60,6 +61,9 @@ export default function WidgetsScreen() {
   const generation = getStateGeneration();
   const allowed = state.hydrated && state.onboarded && !state.privateMode;
   const snapshot = allowed && prepared?.generation === generation && prepared.value?.todayISO === toISODate(now) ? prepared.value : null;
+  // Previews are on a screen, so they follow the eye. The widget itself keeps its own setting.
+  const amountsHidden = useAmountsHidden();
+  const drawn = snapshot && amountsHidden ? withoutWidgetAmounts(snapshot) : snapshot;
   useEffect(() => {
     let cancelled = false;
     const current = () => !cancelled && generation === getStateGeneration() && !getStateSnapshot().privateMode;
@@ -102,16 +106,16 @@ export default function WidgetsScreen() {
   const widgets: { kind: PinnableWidget; name: string; about: string; preview: React.ReactNode }[] = [
     {
       kind: 'today', name: words.todayName, about: words.todayAbout,
-      preview: <TodayWidgetPreview testID="widgets-preview-today" snapshot={snapshot} palette={palettes.home} words={words} />,
+      preview: <TodayWidgetPreview testID="widgets-preview-today" snapshot={drawn} palette={palettes.home} words={words} />,
     },
     {
       kind: 'upcoming', name: words.upcomingName, about: words.upcomingAbout,
-      preview: <UpcomingWidgetPreview testID="widgets-preview-upcoming" snapshot={snapshot} palette={palettes.bills}
+      preview: <UpcomingWidgetPreview testID="widgets-preview-upcoming" snapshot={drawn} palette={palettes.bills}
         words={words} platform={platform} />,
     },
     {
       kind: 'spending', name: words.spendingName, about: words.spendingAbout,
-      preview: <SpendingWidgetPreview testID="widgets-preview-spending" snapshot={snapshot} palette={palettes.spending} words={words} />,
+      preview: <SpendingWidgetPreview testID="widgets-preview-spending" snapshot={drawn} palette={palettes.spending} words={words} />,
     },
   ];
 
@@ -131,7 +135,7 @@ export default function WidgetsScreen() {
         </View>
         <ThemedText type="small" style={{ color: band.textSecondary }}>{widget.about}</ThemedText>
         <View style={styles.preview}>{widget.preview}</View>
-        {widget.kind === 'today' ? <WidgetHistory snapshot={snapshot} palette={band} words={words} /> : null}
+        {widget.kind === 'today' ? <WidgetHistory snapshot={drawn} palette={band} words={words} /> : null}
         {platform === 'android' && pinnable ? <EButton testID={`widgets-pin-${widget.kind}`} palette={band}
           label={words.add} accessibilityHint={words.addNamed(widget.name)}
           busy={pinning === widget.kind} disabled={preparing || !snapshot || (pinning !== null && pinning !== widget.kind)}

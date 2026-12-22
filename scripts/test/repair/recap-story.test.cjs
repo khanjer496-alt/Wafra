@@ -44,6 +44,7 @@ const deps = {
   '@/lib/haptics': inert,
   '@/lib/i18n': inert,
   '@/lib/recap-copy': inert,
+  '@/lib/reference-presentation': load(path.join(root, 'src/lib/reference-presentation.ts')),
   '@/lib/recap': { RECAP_TIME_BUCKETS: ['morning', 'afternoon', 'evening', 'night'] },
 };
 const story = load(file, deps);
@@ -125,7 +126,12 @@ test('story playback can pause, restart from the poster, and ignore a queued fin
   const { walk } = require('./reference-harness.cjs');
   const jsx = (type, props) => ({ type, props });
   const values = [], timers = [];
-  let cursor, cleanup;
+  let cursor, cleanup, now = 0;
+  // Simulate the native UI queue. JS sees the previous card until writes flush.
+  let uiValue = 0;
+  const writes = [], refs = [];
+  const progress = { get value() { return uiValue; }, set value(value) { writes.push(value); } };
+  let refCursor;
   const fade = { duration() { return this; } };
   const { RecapStory } = load(file, {
     ...deps,
@@ -135,21 +141,31 @@ test('story playback can pause, restart from the poster, and ignore a queued fin
         if (!(slot in values)) values[slot] = initial;
         return [values[slot], value => { values[slot] = typeof value === 'function' ? value(values[slot]) : value; }];
       },
-      useEffect(fn) { cleanup = fn(); },
+      useRef(initial) { return refs[refCursor++] ??= { current: initial }; },
+      useEffect(fn, deps) {
+        // The first effect resets the elapsed time only on a new scene or mode.
+        const slot = refCursor++;
+        if (refs[slot]?.every((v, i) => Object.is(v, deps[i]))) return;
+        refs[slot] = deps;
+        const dispose = fn();
+        if (dispose) cleanup = dispose;
+      },
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    'react-native-reanimated': { __esModule: true, default: { View: 'Animated.View' }, FadeInLeft: fade, FadeInRight: fade,
-      Easing: {}, useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn(), cancelAnimation() {}, runOnJS: fn => fn,
+    'react-native-reanimated': { __esModule: true, default: { View: 'Animated.View' }, FadeIn: fade,
+      Easing: {}, useSharedValue: () => progress, useAnimatedStyle: fn => fn(), cancelAnimation() {}, runOnJS: fn => fn,
       withTiming(value, options, callback) { timers.push({ ...options, callback }); return value; } },
     '@/hooks/use-reduced-motion': { useMotionPreference: () => ({ ready: true, reducedMotion: false }) },
     '@/components/recap/story-art': { storyColors: {}, storyPalette: () => ({}) },
     '@/lib/recap-copy': { recapWords: () => ({ position: () => '', pause: 'Pause', resume: 'Resume' }) },
-  });
+  }, { performance: { now: () => now } });
   const render = () => {
     cleanup?.();
-    cursor = 0;
+    cleanup = undefined;
+    cursor = 0; refCursor = 0;
     const tree = RecapStory({ snapshot: snapshot(), onClose() {} });
+    if (writes.length) uiValue = writes.splice(0).at(-1);
     return id => walk(tree).map(n => n.props.action ?? n.props).find(p => p.testID === 'recap-month-' + id);
   };
   let controls = render();
@@ -157,20 +173,27 @@ test('story playback can pause, restart from the poster, and ignore a queued fin
   controls('next').onPress();
   controls = render();
   assert.equal(timers[0].duration, 7000);
+  now = 1250;
   controls('pause').onPress();
   controls = render();
   assert.equal(controls('pause').accessibilityLabel, 'Resume');
   assert.equal(timers.length, 1);
   timers[0].callback(true);
   assert.equal(values[0], 1, 'a cancelled timer cannot advance');
+  now = 9250;
+  controls('pause').onPress();
+  controls = render();
+  assert.equal(timers[1].duration, 5750, 'paused time does not consume the card');
   controls('previous').onPress();
   render()('next').onPress();
   controls = render();
   assert.equal(controls('pause').accessibilityLabel, 'Pause');
   controls('next').onPress();
-  timers[1].callback(true);
+  timers[2].callback(true);
   assert.equal(values[0], 2, 'a tap and a simultaneous timer completion advance once');
   render();
-  timers[2].callback(true);
+  timers[3].callback(true);
   assert.equal(values[0], 3, 'normal playback advances');
+  render();
+  assert.deepEqual(timers.slice(2).map(t => t.duration), [7000, 7000, 7000], 'a completed UI bar cannot skip the next card');
 });

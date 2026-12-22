@@ -219,7 +219,18 @@ const regular = monthStory([
   tx('big3', { title: 'Car wash', date: '2026-08-06' }),
 ]);
 eq('a regular outside the top three by amount uses all grouped payments, split weights and distinct dates',
-  regular.returnMerchant, { key: 'cafe one', title: 'Cafe One', category: 'dining', spendFils: 160, count: 3, days: 2, months: ['2026-08'] });
+  regular.returnMerchant, { key: 'cafe one', title: 'Cafe One', category: 'dining', spendFils: 160, count: 3,
+    logoScope: 'on-device', days: 2, months: ['2026-08'] });
+const purchases = visits.map((payment) => ({ ...payment, source: 'sms', cardPurchase: true }));
+eq('a regular composed of confirmed card purchases can search for its merchant logo',
+  monthStory(purchases).returnMerchant.logoScope, 'search');
+eq('one manual entry keeps the entire repeat merchant lookup on the phone',
+  monthStory([...purchases.slice(0, 2), visits[2]]).returnMerchant.logoScope, 'on-device');
+const editedVisits = monthStory([{ ...purchases[2], titleEdited: true }, ...purchases.slice(0, 2)]);
+eq('an edited title restricts both logo placements without losing later payments',
+  [editedVisits.topMerchants[0], editedVisits.returnMerchant].map(row => [row.logoScope, row.count, row.spendFils]),
+  [['on-device', 3, 160], ['on-device', 3, 160]]);
+ok('the story contains merchant summaries only', !('payments' in editedVisits.topMerchants[0]) && !('payments' in editedVisits.returnMerchant));
 eq('a clear busiest weekday counts every payment, including two on one date',
   regular.busiestWeekday, { day: 0, spendFils: 160, count: 3 });
 eq('equal numbers of visit dates have no unique winner even with different totals and counts',
@@ -262,6 +273,9 @@ eq('time-of-day counts only timed spending payments', timed.timeOfDay,
   { morning: 1, afternoon: 0, evening: 2, night: 1 });
 eq('the time-of-day base is timed payments, not every payment', [timed.timedCount, timed.spendingCount], [4, 5]);
 eq('the favourite time agrees with the bars', timed.favoriteTime, { bucket: 'evening', count: 2 });
+eq('a delayed notification uses the same purchase time as the payment sheet', monthStory([
+  tx('morning-push', { viaPush: true, textClock: at('2026-08-01T11:59:30'), ts: at('2026-08-01T12:00:01') }),
+]).timeOfDay, { morning: 1, afternoon: 0, evening: 0, night: 0 });
 eq('a ledger without clock times has no time-of-day base', [recap.timedCount, recap.timeOfDay],
   [0, { morning: 0, afternoon: 0, evening: 0, night: 0 }]);
 

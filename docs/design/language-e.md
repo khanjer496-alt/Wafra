@@ -92,10 +92,9 @@ Note the naming trap: the **`flow` tab route** is Spending and wears the
 - Controls keep their accent fill; text set on an accent keeps its colour.
 - The pattern keeps its fills on the ink band; sand grounds become `#2E2A23`
   and glyph strokes take the lighter tints (`PatternPalette.dark`).
-- The segmented control's selected pill becomes the dark sheet with the band
-  tint as its text. Spending's pill is cream with logo-green text in both
-  schemes, as its band is near-black. Its sheet tint is ink (cream in dark),
-  as Home's: a green tint would read as success on every bar.
+- Selected chips and segments use a cream fill against the dark track. The
+  label picks up the deep band colour. Spending keeps its logo-green label.
+  Each selected fill needs at least 3:1 contrast against the track.
 
 ## Tokens — `src/constants/theme.ts`
 
@@ -186,6 +185,22 @@ Also exported: `BandHeader` and `BandSheetCap` (compose a band as a
 
 ## Band-level components — `src/components/ui/band/`
 
+### Amount visibility
+
+The eye on Home hides amounts across the main tabs, transaction details,
+in-app widget previews, payment banners and Stories. Each main tab offers
+a way to show them again. The choice stays on this device across launches.
+Use `useMoneyFormat()` to draw `••••` and its `say` formatters to announce
+“amount hidden”. Include the formatter in any memo or callback dependencies.
+Keep percentages and relative chart sizes visible.
+
+The eye is a display preference. Amounts stay readable in Ask answers and
+when entering, checking or confirming a value. Use `exact` for an individual
+amount in a decision such as deleting an entry, recording a payment or
+choosing a limit. Use `AmountsAlwaysShown` for a whole review form, such as
+matching transfers. Exports retain the original figures. Phone notifications
+and Home Screen widgets use their own privacy settings.
+
 ### `BandFigure` — `band-figure.tsx`
 
 Label, the amount in Geist SemiBold tabular digits with a demoted currency, an
@@ -202,8 +217,11 @@ and on Android. Sizes: `hero` 56, `large` 32, `medium` 22.
 
 ### `BandSegmented` — `band-segmented.tsx`
 
-Tablist on a band: track in the band tone, selected pill = sheet surface with
-band-colour text (ink pill + cream text on ochre and sand). Stacks at large text.
+The track uses the band tone. In light mode the selected pill uses the sheet
+surface with band-colour text, or ink with cream text on ochre and sand.
+In dark mode it uses the cream fill described above. It stacks at large text.
+The selected fill and text change together on activation. A short animation
+settles the edge of the pill when motion is enabled.
 
 ```tsx
 <BandSegmented palette={band} label={words.view} value={view} onChange={setView}
@@ -229,6 +247,16 @@ A figure tile in the band's own tone (`tone="band"`) or the logo green (`tone="a
 </StatTile>
 ```
 
+### Amounts
+
+One style on every screen, set in `use-money-format.tsx`: money that was
+recorded or added up always shows its currency's own decimals ("5,500.00",
+KWD "5,500.000", JPY "5,500"). A number someone chose (a limit, a goal, a
+filter) and the small labels over chart columns pass `decimals={false}`: short
+when whole, exact when not. Nothing on screen is rounded to look shorter,
+except the whole-unit column labels in `week-tiles.tsx`, whose exact amounts
+are spoken.
+
 ### `ShareBar` — `share-bar.tsx`
 
 A row of coins lying on their side (face toward the start edge, so it mirrors
@@ -237,15 +265,15 @@ segment's own `color` (Spending passes `categoryColor`); a segment without one
 falls back to the band's text colour at a rank-based strength (`coinFill`).
 There are at most seven coins: past that, the smallest categories share one
 "N other categories" coin in `restColor`, so the row never runs off a narrow
-band. Under the coins, a two-column legend (one column at large text sizes)
-names every coin with its amount (`formatValue`) and share. The bar is spoken
-as one image: the top three named with their shares, the rest as one figure.
+band. There is no legend: the list under the bar already names every category.
+Tapping a coin shows one line with its name, amount (`formatValue`) and share.
+The bar is spoken as one image: the top three named with their shares, the
+rest as one figure.
 
 Motion: coins rise into place 45ms apart with one small bounce, each with a
-faint glow of its colour on the band. Tapping a coin or its legend line pops
-the coin up 10pt over a brighter glow and dims the other coins and lines; tap
-it again to clear. The selection is visual only, and the spoken summary does
-not change. All of this is paint only (opacity and transform on the native
+faint glow of its colour on the band. Tapping a coin pops it up 10pt over a
+brighter glow and dims the other coins; tap it again to clear. The selection
+is visual only, and the spoken summary does not change. All of this is paint only (opacity and transform on the native
 driver), so Android animates it too. Reduce Motion, or a running screen
 reader, shows everything in place.
 
@@ -263,8 +291,7 @@ one drawing per figure, always beside the written figure:
 | Screen | Drawing | Coins stand for |
 |---|---|---|
 | Home, Spent hero (v3) | a thin line of the month's cumulative spending under the figure; it draws itself once (a clip window opening, two opposite `translateX` on one native value) and the trend arrow flips in (`rotateX`), both on the hero's one clock | spending by day so far, over the whole month (`projectHeroMonth`); the box top is the larger of the month so far and the same days of last month |
-| Home, Spent hero (v3) | the card turns over (`rotateY` with perspective) to last month and back, from a sideways swipe, the chevron or the increment/decrement actions; it leans ±4° with the phone when the build has the motion sensor | last month's own Spent/In/Net and trend; the lean is decoration only |
-| Home, Spent hero (v3) | tap: Spending's coin row (`ShareBar`) opens in place (opacity, `translateY`, `scaleY`; no layout animation) | the month's categories |
+| Home, Spent hero (v3) | the card turns over (`rotateY` with perspective) to last month and back, from a sideways swipe or the card's named screen-reader action; it leans ±4° with the phone when the build has the motion sensor | last month's own Spent/In/Net and trend; the lean is decoration only |
 | Home, transactions (v3) | the first open of a session settles the rows in one after another on one clock; later opens draw them in place | the latest rows |
 | Home, Needs you (v3) | the pill slides up into place once per need | the one thing that needs the person |
 | Home, Left in budgets | 8-coin `CoinStack` | share of limits still left; drains as it is spent |
@@ -388,6 +415,12 @@ Not the system status bar.
 actions. `accessibilityLabel` keeps the full spoken name when the visible label
 is its short form ("Edit" for "Edit transaction").
 
+Action buttons, header controls and Home shortcuts compress slightly on
+press and settle on release. The action runs independently of the animation.
+Reduce Motion and screen readers keep the dimming cue without scaling.
+An accepted choice gets a light tap. Scrolling away or cancelling stays silent.
+Transaction rows keep their native touch feedback without per-row springs.
+
 ```tsx
 <EButton palette={band} label={words.recordPayment} onPress={record} />
 <EButton palette={band} variant="quiet" label={words.details} onPress={open} />
@@ -472,12 +505,12 @@ and kept from the phone when a restored backup predates it.
 
 ## Tab bar
 
-- Android/web (`src/components/tab-bar.tsx`): floating ink pill (64pt, 32pt
-  radius, 16pt from the edges, above the safe area). The selected tab is a pill
-  in its tab colour with its name (`TAB_BANDS`, `TabPill`); the others are
-  icon-only with `accessibilityLabel`, and holding one shows its name. At the
-  accessibility sizes every tab is icon-only. Drawn, never animated (perf
-  constraint). The bar measures itself for `useTabBarClearance`.
+- On Android and web, `src/components/tab-bar.tsx` keeps four labeled buttons
+  in a floating ink pill above the safe area. A single highlight slides to the
+  selected tab and takes its colour from `TabPill`. Holding enlarges the name.
+  Dragging previews each destination, and releasing after a drag opens only the
+  final tab. Canceling restores the current selection. Reduce Motion makes the
+  highlight move in discrete steps. The bar measures itself for `useTabBarClearance`.
 - iOS (`src/components/app-tabs-layout.ios.tsx`): NativeTabs kept; each
   trigger sets `Icon selectedColor` and `Label selectedStyle.color` to its
   band's `tabTint` (expo-router 55 applies these per item). The bar-wide
@@ -512,6 +545,7 @@ in `reference-harness.cjs` and `journal-harness.cjs`.
 
 - Home keeps the chosen period explicit above its total. The last-seven-days chart is separately dated, uses short weekdays, exact values and equal-width tracks; full dates are not repeated in each row. Android's header Ask action replaces the duplicate sheet row.
 - Spending retains one selected-period total above Categories, Compare and Calendar. Custom date ranges have daily details; periods longer than 42 days page by calendar month without changing the selected-period total. A selected day shows its full amount, while calendar shading continues to describe everyday spending with its fixed-cost legend.
+- Bills shows the subtotal for saved cards and reminders while checking for renewals. Past-due amounts stay separate in Next 30 days. A filtered list waits for known membership before showing a total.
 - Bills' upcoming preview groups real dates into scrollable payment tiles. Each logo has its own tile with name and exact amount; nearby dates cannot overlap logos.
 - Widgets use the complete 30-day recurring projection shared with Bills, including detected subscriptions. Cooperative analysis preserves a previous valid snapshot during incomplete imports; privacy clears invalidate pending work.
 
@@ -525,11 +559,31 @@ The owner requested control beyond the five lower sections. Greeting, spending o
 
 Owner decision: "I want to see spend and a small trend if up or down, in and
 net, then transactions." Home is now the toolbar (pattern, recap W, Add,
-Settings), the greeting, the **Spent hero** and the **transactions**. Every
-other section (Today and Left in budgets, the money overview, the last seven
+Settings), the greeting, the date controls, the **Spent hero** and the
+**transactions**. A current budget appears below spending when limits are set.
+Optional sections (Today, the money overview, the last seven
 days, Due soon, Coming up, Transfers to answer, the insight, Ask Wafra, capture
 status) stays in Customize Home, switched off by default.
 
+- **Shared figures.** When Spent and Money overview are both on, Spent shows
+  the totals once. Money overview keeps the selected dates and links to
+  Spending and Income. It shows all three totals when Spent is off. Today,
+  7 days, Month, Year and Custom switch the dates above the total. The
+  filters carry no amounts. A seven-day range shows labelled daily bars
+  and a comparison to the preceding week. Larger text uses rows. Today
+  and Last 7 days keep their saved positions when the chosen dates do
+  not already show those figures.
+- **Categories and payments.** Under the transactions, the three largest
+  spending categories for the selected dates show their shares and amounts,
+  with Spending's icons and colours. See all opens Spending, which holds the
+  whole list. The section belongs to the Spent hero: it goes when the hero is
+  switched off or amounts are hidden. A category
+  or a day opens its payments without changing the period. Split payments
+  contribute only their matching allocations to category details.
+- **Budget.** The budget uses all entries in the current reporting month,
+  including later entries in that month, matching the spending limits.
+  When viewing another period, the budget names its month. Daily activity
+  and averages end today.
 - **Layout reset.** `home-widget-preferences.ts` stores a layout version
   (`HOME_WIDGETS_LAYOUT_VERSION = 3`). A layout saved before v3 reads as the
   new default once, for new and existing people alike; nothing is deleted and
@@ -554,10 +608,12 @@ status) stays in Customize Home, switched off by default.
   and Spending use. The card speaks one label: "Spent in October, AED …, up 12%
   versus the same days of September. In AED …. Net −AED …".
 - **Last month, locally.** Swipe the card sideways (`PanResponder`; mirrored
-  right to left), press the chevron, or use increment/decrement: the card
-  turns to last month (its own figures and its trend against the month before)
-  and back. Home's period does not change. Last month is computed only when
-  asked for.
+  right to left), or use the card's named screen-reader action: the card
+  turns to last month (its own figures and its trend against the month before).
+  A chip with the current month's name turns it back. Turning the
+  card does not change Home's period. Tapping it opens Spending for the month it
+  shows, so from last month's face that month becomes the chosen one, on Home
+  too. Last month is computed only when asked for.
 - **Tilt.** The card leans at most 4° with the phone (`home-tilt.ts`: movement
   from a slowly settling resting hold, smoothed, ~30 updates a second, mirrored
   right to left), set on Animated values the card reads on the native driver.
@@ -569,6 +625,9 @@ status) stays in Customize Home, switched off by default.
   flat until a build includes it; no JS change is needed then. Never on the
   web, under Reduce Motion or a screen reader, while the app is in the
   background or Home is not focused.
+- **Order.** The sheet leads with the transactions, then the categories, then
+  any section switched on in Customize Home. The payday and bank-message
+  shortcuts and the stories follow, above the Customize Home link.
 - **Transactions** (`home-recent.tsx`): the period's latest 12 rows grouped by
   day under a quiet label (no day totals), "See all" to Transactions. On Home
   each row is one target that opens the detail sheet (`TransactionRow
@@ -613,11 +672,16 @@ change compares split amounts in two closed periods, including categories
 that appeared or disappeared. A tie or missing spending history skips this
 comparison. Income-only stories show deposits and omit spending habits.
 
-The poster starts on request. Next and Back work throughout playback.
+Monthly and annual stories share a compact Home row and stack for larger
+text. Each has its own play button. The poster starts on request. Tap the
+poster to start, then tap the leading third to go back or the rest to advance.
+Next and Back work throughout playback. The final Done action is explicit.
+Each timed slide gets seven seconds. Pause and resume keep its remaining time.
 The annual chart, summary, overflowing slides, large text, Reduce Motion
 and screen readers use manual navigation. The chart lists exact values,
 including the open month in a preview, and ranks completed months only.
 
 The recap projection tests cover reporting boundaries and totals.
 The year-story browser test uses a disposable ledger in English and Arabic
-and checks merchant artwork, replay, monthly links and the New Year rollover.
+and checks that local-only mode shows merchant initials. It also covers replay,
+monthly links and the New Year rollover.

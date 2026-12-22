@@ -10,12 +10,23 @@ const BANDS = { index: 'home', flow: 'spending', bills: 'bills', wallet: 'accoun
 
 for (const theme of ['light', 'dark']) {
   for (const language of ['en', 'ar']) {
-    test(`${theme} ${language}: the selected tab wears its own colour and name; the others are spoken icons`, () => {
+    test(`${theme} ${language}: each icon has a visible label and only the selected tab has a fill`, () => {
       const h = createHarness({ language, theme });
       const pill = h.deps['@/constants/theme'].TabPill[theme];
       const tree = h.tabTree('bills');
-      const bar = walk(tree).find((node) => node.props?.role === 'tablist');
+      const bar = walk(tree).find((node) => node.type === 'GestureRoot');
       assert.equal(flat(bar.props.style).backgroundColor, pill.bar, 'the floating bar is the ink pill');
+      const sliders = walk(tree).filter(node => node.props?.testID === 'main-tab-slider');
+      assert.equal(sliders.length, 1);
+      const slider = sliders[0];
+      assert.equal(slider.props.pointerEvents, 'none');
+      assert.equal(slider.props.importantForAccessibility, 'no-hide-descendants');
+      assert.equal(slider.props['aria-hidden'], true);
+      const fill = flat(slider.props.style);
+      assert.equal(fill.backgroundColor, pill.bills.fill);
+      assert.equal(fill.transform[0].translateX, fill.width * (language === 'ar' ? -0.5 : 0.5));
+      const activeLabels = walk(slider).filter(node => node.type === 'Text');
+      assert.equal(activeLabels.length, 4);
       for (const name of ['index', 'flow', 'bills', 'wallet']) {
         const tab = walk(tree).find((node) => node.props?.testID === `main-tab-${name}`);
         const indicator = walk(tree).find((node) => node.props?.testID === `main-tab-${name}-indicator`);
@@ -27,36 +38,73 @@ for (const theme of ['light', 'dark']) {
         assert.ok(tab.props.accessibilityLabel.length > 0, `${name} is always spoken`);
         const style = flat(indicator.props.style);
         assert.ok(style.minWidth >= 44 && style.minHeight >= 44, 'every target is at least 44pt');
-        assert.equal(style.backgroundColor, selected ? pill[BANDS[name]].fill : 'transparent');
         const icon = walk(indicator).find((node) => node.type === 'svg' || node.props?.name);
         assert.ok(icon, `${name} draws its icon`);
-        // Only the selected tab shows its name; the name is its own spoken label.
-        assert.equal(text(indicator).trim().length > 0, selected, `${name} label visibility`);
-        if (selected) assert.equal(text(indicator).trim(), tab.props.accessibilityLabel);
+        assert.equal(style.flexDirection, 'column');
+        assert.equal(text(indicator).trim(), tab.props.accessibilityLabel);
+        const label = walk(indicator).find(node => node.type === 'Text');
+        assert.equal(flat(label.props.style).color, pill.inactive);
+        const overlay = activeLabels.find(node => text(node).trim() === tab.props.accessibilityLabel);
+        assert.equal(flat(overlay.props.style).color, pill[BANDS[name]].text);
       }
     });
   }
 }
 
-test('at the accessibility text sizes every tab is an icon and holding one shows its name', () => {
+test('at accessibility sizes all four labels stay visible and holding one enlarges the name', () => {
   const h = createHarness({ largeText: true });
-  // The harness reports fontScale 1.3 for largeText; the bar reads the shared breakpoint hook.
   const tree = h.tabTree('home');
   const tabs = walk(tree).filter((node) => node.props?.accessibilityRole === 'tab');
   assert.equal(tabs.length, 4);
   for (const tab of tabs) {
-    assert.equal(text(tab).trim(), '', 'no visible label squeezed into the bar');
-    assert.equal(typeof tab.props.onLongPress, 'function', 'hold to see the name');
+    assert.equal(text(tab).trim(), tab.props.accessibilityLabel);
+    assert.equal(typeof tab.props.onLongPress, 'function', 'hold to enlarge the name');
   }
   tabs[2].props.onLongPress();
   assert.ok(h.events.some((event) => event[0] === 'state' && event[2] === tabs[2].props.accessibilityLabel));
 });
 
-test('the pill is drawn, never animated: selection stays immediate under any motion setting', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../../src/components/tab-bar.tsx'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}|\/\/.*$/gm, '');
-  assert.doesNotMatch(source, /Animated|withSpring|withTiming|useSharedValue|entering=|layout=/);
-});
+for (const language of ['en', 'ar']) for (const reducedMotion of [false, true]) {
+  test(`${language}, reduced=${reducedMotion}: drag only opens the final tab and cancellation rolls back`, () => {
+    const h = createHarness({ language, platform: 'android' });
+    const animation = h.deps['react-native-reanimated'];
+    const values = [], springs = [], changes = [];
+    let prevented = true, ticks = 0;
+    animation.useSharedValue = value => { const ref = { value }; values.push(ref); return ref; };
+    animation.withSpring = target => { springs.push(target); return target; };
+    h.deps['@/hooks/use-reduced-motion'].useMotionPreference = () => ({ ready: true, reducedMotion });
+    h.deps['@/lib/haptics'].tapped = () => ticks++;
+    const state = { index: 0, routes: ['index', 'flow', 'bills', 'wallet'].map(name => ({ name, key: name })) };
+    const navigation = { emit: () => ({ defaultPrevented: prevented }), navigate: name => changes.push(name) };
+    const tree = h.local('@/components/tab-bar').WafraTabBar({ state, navigation });
+    const pan = walk(tree).find(n => n.type === 'GestureDetector').props.gesture;
+    const slider = walk(tree).find(n => n.props?.testID === 'main-tab-slider');
+    const width = flat(slider.props.style).width;
+    const point = slot => ({ x: (language === 'ar' ? 3.5 - slot : slot + 0.5) * width, y: 22 });
+    const [position, lift] = values;
+    assert.equal(pan.limit, 1);
+    pan.start(point(0));
+    pan.move(point(1.25));
+    assert.equal(position.value, reducedMotion ? 1 : 1.25);
+    assert.equal(lift.value, reducedMotion ? 0 : 1);
+    assert.deepEqual(changes, []);
+    assert.equal(ticks, 0);
+    pan.finish(point(1), true);
+    assert.equal(position.value, 0, 'prevented navigation restores the current tab');
+    prevented = false;
+    for (const [end, success] of [[point(3), false], [{ ...point(3), y: -110 }, true], [point(0), true]]) {
+      pan.start(point(0)); pan.move(point(2)); pan.finish(end, success);
+      assert.equal(position.value, 0);
+      assert.equal(lift.value, 0);
+    }
+    assert.deepEqual(changes, []);
+    pan.start(point(0)); pan.move(point(2)); pan.finish(point(2.9), true);
+    assert.deepEqual(changes, ['wallet']);
+    assert.equal(position.value, 3);
+    assert.equal(ticks, 1);
+    assert.equal(springs.length === 0, reducedMotion);
+  });
+}
 
 test('iOS keeps the native tab bar and tints each tab with its own colour', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../../src/components/app-tabs-layout.ios.tsx'), 'utf8');

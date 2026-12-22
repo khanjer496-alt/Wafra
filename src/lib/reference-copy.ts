@@ -5,8 +5,17 @@ function arabicDays(n: number): string {
   return n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${n} أيام` : `${n} يوماً`;
 }
 
+export const periodSheetCopy = {
+  en: { wholeYear: (year: number) => `All of ${year}`, invalidDate: 'Invalid date',
+    reversed: 'End date must be on or after the start date.' },
+  ar: { wholeYear: (year: number) => `عام ${year} كاملًا`, invalidDate: 'تاريخ غير صالح',
+    reversed: 'يجب ألا يسبق تاريخ النهاية تاريخ البداية' },
+};
+
 export const paymentAgendaCopy = {
   en: { overdue: 'Past due', 'expected-earlier': 'Expected earlier', soon: 'Next 7 days', later: 'Later', paid: 'Recently paid',
+    checkFailed: 'Couldn’t check recurring payments.', refreshFailed: 'Showing the last available renewals.', retry: 'Try again',
+    knownUpcoming: 'Cards & reminders · next 30 days', knownOpen: 'Unpaid cards & reminders',
     estimate: 'Estimated', recorded: 'Paid · due', statement: 'Statement due', empty: 'Nothing coming up',
     emptyBody: 'Add a bill reminder or import your bank messages. Wafra will show the dates it can verify.',
     note: 'Reminders, not payments', noteBody: 'Marking something paid only updates Wafra. No payment is sent.',
@@ -17,6 +26,8 @@ export const paymentAgendaCopy = {
     emptyCards: 'No credit-card payments to show.', emptyLoans: 'No loan repayments to show.', emptyOther: 'No other bills to show.',
     showMore: (count: number) => `Show ${count} more` },
   ar: { overdue: 'متأخرة', 'expected-earlier': 'كانت متوقعة سابقاً', soon: 'خلال 7 أيام', later: 'لاحقاً', paid: 'مدفوعة مؤخراً',
+    checkFailed: 'تعذّر التحقق من الدفعات المتكررة.', refreshFailed: 'نعرض آخر بيانات التجديد المتاحة.', retry: 'إعادة المحاولة',
+    knownUpcoming: 'البطاقات والتذكيرات خلال 30 يوماً', knownOpen: 'البطاقات والتذكيرات غير المدفوعة',
     estimate: 'تقديري', recorded: 'مدفوعة · استحقاقها', statement: 'استحقاق الكشف', empty: 'لا توجد دفعات قادمة',
     emptyBody: 'أضف تذكيراً بفاتورة أو استورد رسائل البنك لعرض التواريخ المعروفة.',
     note: 'تذكيرات وليست خدمة دفع', noteBody: 'وضع علامة «مدفوع» يحدّث وفرة فقط. لا يتم إرسال أي دفعة.',
@@ -85,6 +96,10 @@ export const spendingCopy = {
 
 export const spendingTrendsCopy = {
   en: { cashflow: 'Income & spending', sixMonths: 'Six money months', income: 'Income', spending: 'Spending', net: 'Net',
+    biggestIncrease: 'Biggest increase', compareCategories: 'Compare categories',
+    forecastBy: (date: string) => `At this pace by ${date}`,
+    forecastMethod: 'Estimated total, counting paid fixed costs once',
+    forecastHistory: 'Month-end estimate needs more spending history.',
     latest: 'Latest', merchants: 'Top merchants', change: 'What changed', fewer: 'Less', more: 'More', vs: 'Compared with',
     noMerchants: 'Merchant trends will appear after you add spending.', noChange: 'No material category change for this comparison.',
     missingComparison: 'Choose a shorter period for a comparable view.', patterns: 'Spending by weekday',
@@ -98,6 +113,10 @@ export const spendingTrendsCopy = {
     calendarShowing: 'Showing', calendarAll: 'Show all days', calendarNothing: 'nothing spent', calendarFixedOnly: 'fixed costs only',
     calendarWeekday: (column: number) => ['M', 'T', 'W', 'T', 'F', 'S', 'S'][column] ?? '' },
   ar: { cashflow: 'الدخل والإنفاق', sixMonths: 'ستة أشهر مالية', income: 'الدخل', spending: 'الإنفاق', net: 'الصافي',
+    biggestIncrease: 'أكبر زيادة', compareCategories: 'عرض مقارنة الفئات',
+    forecastBy: (date: string) => `المتوقع بهذه الوتيرة حتى ${date}`,
+    forecastMethod: 'تقدير يشمل التكاليف الثابتة المدفوعة مرة واحدة',
+    forecastHistory: 'يحتاج تقدير نهاية الشهر إلى بيانات إنفاق أكثر.',
     latest: 'الأحدث', merchants: 'أبرز التجار', change: 'ما الذي تغير', fewer: 'أقل', more: 'أكثر', vs: 'مقارنة مع',
     noMerchants: 'ستظهر اتجاهات التجار بعد إضافة المصروفات.', noChange: 'لا يوجد تغير كبير في الفئات لهذه المقارنة.',
     missingComparison: 'اختر فترة أقصر لعرض المقارنة.', patterns: 'الإنفاق حسب أيام الأسبوع',
@@ -127,7 +146,8 @@ export const homeSummaryCopy = {
     budgetsOver: (n: number) => `${n} ${n === 1 ? 'budget' : 'budgets'} over`,
     dailyAverage: 'Daily average', excludingFixed: 'excluding rent and fixed costs',
     overDays: (n: number) => `over ${n} ${n === 1 ? 'day' : 'days'}`,
-    founderUnlock: 'Unlock Founder Pro', thisWeek: 'Last 7 days', weekTotal: 'Last 7 days, total', opensActivity: 'Opens all transactions', opensBudgets: 'Open budgets',
+    founderUnlock: 'Unlock Founder Pro', thisWeek: 'Last 7 days', weekTotal: 'Last 7 days, total', opensActivity: 'Opens today’s transactions', opensBudgets: 'Open budgets',
+    invalidDateTotal: (amount: string) => `Includes ${amount} with an invalid date.`,
     weekday: (day: number) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] ?? '',
     weekdayFull: (day: number) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day] ?? '',
     setBudget: 'Set a budget', setBudgetBody: 'Set a monthly budget to see what’s left this period.',
@@ -161,7 +181,8 @@ export const homeSummaryCopy = {
     budgetsOver: (n: number) => n === 1 ? 'ميزانية واحدة متجاوزة' : n === 2 ? 'ميزانيتان متجاوزتان' : n <= 10 ? `${n} ميزانيات متجاوزة` : `${n} ميزانية متجاوزة`,
     dailyAverage: 'المتوسط اليومي', excludingFixed: 'دون الإيجار والتكاليف الثابتة',
     overDays: (n: number) => n === 1 ? 'خلال يوم واحد' : n === 2 ? 'خلال يومين' : n <= 10 ? `خلال ${n} أيام` : `خلال ${n} يوماً`,
-    founderUnlock: 'فتح وفرة برو للمؤسس', thisWeek: 'آخر 7 أيام', weekTotal: 'آخر 7 أيام، المجموع', opensActivity: 'يفتح كل المعاملات', opensBudgets: 'فتح الميزانيات',
+    founderUnlock: 'فتح وفرة برو للمؤسس', thisWeek: 'آخر 7 أيام', weekTotal: 'آخر 7 أيام، المجموع', opensActivity: 'يفتح معاملات اليوم', opensBudgets: 'فتح الميزانيات',
+    invalidDateTotal: (amount: string) => `يشمل ${amount} بتاريخ غير صالح.`,
     weekday: (day: number) => ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'][day] ?? '',
     weekdayFull: (day: number) => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][day] ?? '',
     setBudget: 'حدّد ميزانية', setBudgetBody: 'حدّد ميزانية شهرية لترى المتبقي في هذه الفترة.',

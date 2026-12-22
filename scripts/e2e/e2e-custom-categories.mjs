@@ -1,13 +1,14 @@
 // Synthetic local ledger: creation, assignment, reload, search and backup labels.
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { downloadEncryptedBackup, previewEncryptedBackup } from './encrypted-backup.mjs';
 const BASE = process.env.BASE ?? 'http://localhost:8134';
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname));
 const OUT = path.resolve(process.env.OUT ?? 'artifacts/e2e-custom-categories');
 await mkdir(OUT, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const results = [];
 function readPersistedLedger() {
   const state = JSON.parse(localStorage.getItem('wafra/state/v1'));
@@ -69,15 +70,6 @@ async function dataScreen(page) {
   await tap(page.getByText('Data and help',{exact:true}));
   await page.getByTestId('settings-data-screen').waitFor();
 }
-async function backup(page,file) {
-  const event=page.waitForEvent('download');
-  await tap(page.getByText('Back up to a file',{exact:true}));
-  const download=await event;
-  assert.equal(download.suggestedFilename(),'wafra-backup.json');
-  await download.saveAs(file);
-  return JSON.parse(await readFile(file,'utf8'));
-}
-
 try {
   for (const theme of ['light', 'dark']) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: theme, reducedMotion: 'reduce' });
@@ -160,17 +152,14 @@ try {
       // the UI first so a no-op restore cannot accidentally satisfy the test.
       await dataScreen(page);
       const backupFile=path.join(OUT,`${theme}-backup.json`);
-      const original=await backup(page,backupFile);
+      const original=await downloadEncryptedBackup(page, tap, { file: backupFile });
       assert.equal(original.data.customCategories.length,2);
       await transactions(page,'Apple Store US');
       await createAndAssign(page,'Temporary category');
       assert.equal((await page.evaluate(readPersistedLedger)).customCategories.length,3);
       await dataScreen(page);
-      const chooser=page.waitForEvent('filechooser');
-      await tap(page.getByText('Restore from a backup',{exact:true}));
-      await (await chooser).setFiles(backupFile);
-      await page.getByText('Restore backup?',{exact:true}).waitFor();
-      await tap(page.getByRole('button',{name:'Restore',exact:true}));
+      await previewEncryptedBackup(page, tap, backupFile, original);
+      await page.getByRole('button', { name: 'Replace my data', exact: true }).click();
       await page.waitForFunction(()=>JSON.parse(localStorage.getItem('wafra/state/v1'))?.customCategories?.length===2);
       await page.reload({waitUntil:'networkidle'});
       const restored=await page.evaluate(readPersistedLedger);

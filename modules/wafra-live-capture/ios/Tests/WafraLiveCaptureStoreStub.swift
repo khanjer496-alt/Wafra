@@ -181,7 +181,9 @@ public enum WafraLiveCaptureResources {
   public static let shortcutURLs = [
     "Wafra Notifications v1": shortcutURL,
     "Wafra Apple Pay v1": URL(fileURLWithPath: "/tmp/WafraLiveCaptureResources.bundle/Wafra Apple Pay v1.shortcut"),
+    "Wafra Apple Pay v2": URL(fileURLWithPath: "/tmp/WafraLiveCaptureResources.bundle/Wafra Apple Pay v2.shortcut"),
     "Wafra Capture v3": URL(fileURLWithPath: "/tmp/WafraLiveCaptureResources.bundle/Wafra Capture v3.shortcut"),
+    "Wafra Capture v4": URL(fileURLWithPath: "/tmp/WafraLiveCaptureResources.bundle/Wafra Capture v4.shortcut"),
     "Wafra History v8": URL(fileURLWithPath: "/tmp/WafraLiveCaptureResources.bundle/Wafra History v8.shortcut"),
   ]
 

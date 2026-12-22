@@ -1,7 +1,8 @@
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 /** Spending owns categories, their limits, transactions and the former Stats insights. */
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams } from 'expo-router';
 import { useRouter } from '@/hooks/use-app-router';
 import { CaptureRefreshControl } from '@/components/capture-refresh-control';
@@ -12,10 +13,10 @@ import { MerchantSpendingLink } from '@/components/merchant-spending-link';
 import { LimitSheet } from '@/components/limit-sheet';
 import { PeriodSheet } from '@/components/period-sheet';
 import { SpendingOverview, spendingCopy, type CategoryFilter } from '@/components/spending/spending-overview';
-import { SpendingTrends } from '@/components/spending/spending-trends';
+import { SpendingMerchants, SpendingTrends } from '@/components/spending/spending-trends';
 import { SpendingCalendar } from '@/components/spending/spending-calendar';
 import { SpendingCategoriesBand, SpendingCompareBand } from '@/components/spending/spending-band';
-import { BandScaffold } from '@/components/ui/band-scaffold';
+import { BAND_GUTTER, BandScaffold } from '@/components/ui/band-scaffold';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { BandSegmented } from '@/components/ui/band/band-segmented';
 import { EButton } from '@/components/ui/band/e-button';
@@ -26,33 +27,41 @@ import { Button } from '@/components/ui/controls';
 import { Icon } from '@/components/ui/icon';
 import { Money } from '@/components/ui/money';
 import { TextField } from '@/components/ui/text-field';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { categoryMovers, categoryTrend, comparableSpend, dayOfWeekSpend, monthComparison, spendingThroughDay, topMerchants } from '@/lib/analytics';
+import { useReportingClock } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
+import { categoryTrend, dayOfWeekSpend, monthComparison, spendingThroughDay, topMerchants } from '@/lib/analytics';
 import { assistantCopy } from '@/lib/assistant-copy';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { isFixedCommitment } from '@/lib/categories';
-import { formatAED, formatCompactAED, ledgerTypicalMinor, monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey } from '@/lib/format';
+import { ledgerTypicalMinor, monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, shortDateWithYear, toISODate } from '@/lib/format';
 import { summarizeForeignActivity } from '@/lib/fx-summary';
 import { tapped } from '@/lib/haptics';
 import { summarizeMonth } from '@/lib/insights';
 import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
+import { displayNumberConventions } from '@/lib/ledger-money';
 import { ledgerCurrencyCode } from '@/lib/markets';
-import { comparablePreviousPeriod, inPeriod, isCurrentMonth, periodLabel, periodRange, previousPeriod } from '@/lib/period';
+import { inPeriod, periodLabel, periodRange, periodScanWindow, previousPeriod } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
 import { periodDayProgress } from '@/lib/period-pace';
 import { spendingTrendsCopy } from '@/lib/reference-copy';
 import { spendingDailyView } from '@/lib/spending-daily';
+import { monthEndForecast, spendingChanges } from '@/lib/spending-outlook';
 import { spendingCategoryRows, spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import { useStoreSelector } from '@/lib/store';
 import { historyStatusOnly } from '@/lib/store-selection';
 import { t, tf } from '@/lib/i18n';
+import { createPreviewSearch } from '@/lib/transaction-filter';
 import { merchantSpendingHref } from '@/lib/merchant-spending';
 import type { CategoryId, Transaction } from '@/lib/types';
 import { transferActivityCopy } from '@/lib/transfer-activity-copy';
 import { duplicateTransactionIds, isListedExternalTransfer } from '@/lib/transfer-activity';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
+import { withIosTabGate } from '@/components/ios-tab-gate';
 
 type ViewMode = 'categories' | 'compare' | 'calendar';
 /**
@@ -67,8 +76,11 @@ const viewFromParam = (value: unknown): ViewMode | null => VIEW_ALIASES[String(v
 const ACTIVITY_PREVIEW_LIMIT = 8;
 const shortMonthLabel = (key: string) => monthLabel(key, true).replace(/\s+\d{4}$/, '');
 
-export default function FlowScreen() {
-  const { categoryLabel } = useCategoryCatalog();
+function FlowScreen() {
+  const { formatAED, formatCompactAED, say } = useMoneyFormat();
+  const { categoryLabel, catalog } = useCategoryCatalog();
+  useMoneyLocaleKey();
+  const decimalMark = displayNumberConventions().decimal;
   // Design language E: Spending wears the clay band in both schemes.
   const band = useBand('spending'); const language = useLanguage(); const router = useRouter();
   const largeText = useLargeTextLayout();
@@ -87,8 +99,9 @@ export default function FlowScreen() {
   const words = everydayBandCopy(language);
   const transferWords = transferActivityCopy(language);
   const [view, setView] = useState<ViewMode>(viewFromParam(params.view) ?? 'categories');
-  const requestedFilter: CategoryFilter = period.mode === 'month' && (params.filter === 'limited' || params.filter === 'unlimited') ? params.filter : 'all';
-  const [filter, setFilter] = useState<CategoryFilter>(requestedFilter);
+  const requestedFilter = period.mode === 'month' && (params.filter === 'limited' || params.filter === 'unlimited' || params.filter === 'all')
+    ? params.filter : undefined;
+  const [filter, setFilter] = useState<CategoryFilter>(requestedFilter ?? 'all');
   const [query, setQuery] = useState('');
   const appliedQuery = useDeferredValue(query);
   const [periodOpen, setPeriodOpen] = useState(false);
@@ -108,7 +121,44 @@ export default function FlowScreen() {
   }, [params.view]);
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
   const [calendarMonth, setCalendarMonth] = useState<string | undefined>(undefined);
-  useEffect(() => { setFilter(requestedFilter); setCalendarDay(null); setCalendarMonth(undefined); }, [period, requestedFilter]);
+  useEffect(() => { setFilter('all'); setCalendarDay(null); setCalendarMonth(undefined); }, [period]);
+  // A plain tab visit drops the route params and should keep the person's selection.
+  useEffect(() => { if (requestedFilter) setFilter(requestedFilter); }, [period, requestedFilter]);
+
+  // The tab retains its scroll offset. Land an explicit Home budget link
+  // at the breakdown, even when the summary alone fills a large-text screen.
+  const scrollRef = useRef<ScrollView>(null);
+  const categoryBottom = useRef(0);
+  const budgetPending = useRef(false);
+  const revealBudget = useCallback(() => {
+    if (!budgetPending.current || !scrollRef.current || categoryBottom.current <= 0) return;
+    scrollRef.current.scrollTo({ y: categoryBottom.current, animated: false });
+    budgetPending.current = false;
+    router.setParams({ view: undefined, filter: undefined });
+  }, [router]);
+  useFocusEffect(useCallback(() => {
+    if (params.view !== 'categories' || requestedFilter !== 'limited' || view !== 'categories' || filter !== 'limited') return;
+    // A mounted tab may already be measured. On cold entry onLayout
+    // can arrive after this frame, so keep the request until then.
+    const frame = requestAnimationFrame(() => {
+      budgetPending.current = true;
+      revealBudget();
+    });
+    return () => {
+      budgetPending.current = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [params.view, requestedFilter, view, filter, revealBudget]));
+  // Home's card and See all open every category from the top. The request is
+  // spent once it lands, so the next tap is a fresh one whatever was chosen here.
+  useFocusEffect(useCallback(() => {
+    if (params.view !== 'categories' || params.filter !== 'all' || view !== 'categories' || filter !== 'all') return;
+    const frame = requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      router.setParams({ view: undefined, filter: undefined });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [params.view, params.filter, view, filter, router]));
 
   const live = useMemo(() => liveAccountIds(state.accounts), [state.accounts]);
   const internal = internalTransferIdsForState(state);
@@ -117,10 +167,15 @@ export default function FlowScreen() {
   // and matches getTransferActivity membership exactly for spending rows.
   const hasTransferSpending = useMemo(() => {
     if (view !== 'calendar') return false;
-    const duplicates = duplicateTransactionIds(state.transactions);
-    return state.transactions.some(transaction => inPeriod(transaction.date, period) &&
-      isTransferCandidate(transaction) && isSpending(transaction, live, internal) &&
-      isListedExternalTransfer(transaction, duplicates));
+    let duplicates: ReadonlySet<string> | undefined;
+    const { start, end } = periodScanWindow(state.transactions, period);
+    for (let i = start; i < end; i++) {
+      const tx = state.transactions[i];
+      if (!inPeriod(tx.date, period) || !isTransferCandidate(tx) || !isSpending(tx, live, internal)) continue;
+      duplicates ??= duplicateTransactionIds(state.transactions);
+      if (isListedExternalTransfer(tx, duplicates)) return true;
+    }
+    return false;
   }, [view, state.transactions, live, internal, period]);
   const summary = useMemo(() => summarizeMonth(state.transactions, period, live, internal), [state.transactions, period, live, internal]);
   const foreign = useMemo(() => view === 'categories'
@@ -133,11 +188,22 @@ export default function FlowScreen() {
     [view, state.transactions, period, live, internal, state.ledgerMoney, state.marketId]);
   const rows = useMemo(() => spendingCategoryRows(summary, state.budgets, period.mode === 'month'), [summary, state.budgets, period.mode]);
   const accountById = useMemo(() => new Map(state.accounts.map((a) => [a.id, a])), [state.accounts]);
-  const key = period.mode === 'month' ? period.key : monthKey(new Date());
+  const [clock] = useReportingClock();
+  const todayISO = toISODate(clock);
+  const key = period.mode === 'month' ? period.key : monthKey(todayISO);
   const trendWindowAnchorKey = trendWindowEndKey ?? key;
   const setViewMode = (next: ViewMode) => {
-    if (next !== view) setTrendWindowEndKey(null);
+    if (next === view) return;
+    setTrendWindowEndKey(null);
     setView(next);
+    // Tabs stay mounted. Once a person moves away from a linked view,
+    // the next tap on that same Home link must be a fresh request.
+    if (params.view) router.setParams({ view: undefined });
+  };
+  const chooseFilter = (next: CategoryFilter) => {
+    if (next === filter) return;
+    setFilter(next);
+    if (params.filter) router.setParams({ filter: undefined });
   };
   const openCategory = (id: CategoryId) => {
     // Keep the visible six-month window anchored to the month the user opened.
@@ -150,12 +216,19 @@ export default function FlowScreen() {
   const closeCategory = () => {
     setCategory(null);
   };
-  const todayISO = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
   // "Day 12 of 30" only while the selected money month is running. The
   // period's own first/last day (salary-day aware), never the calendar month.
-  const pace = period.mode === 'month' && isCurrentMonth(period, new Date())
+  const pace = period.mode === 'month'
     ? periodDayProgress(monthStartISO(period.key), monthEndISO(period.key), todayISO) : null;
   const runningDay = pace?.day ?? null;
+  const forecast = useMemo(() => monthEndForecast(state.transactions, period, todayISO, live, internal),
+    [state.transactions, period, todayISO, live, internal]);
+  const showChanges = view !== 'calendar';
+  const changes = useMemo(() => showChanges ? spendingChanges(state.transactions, period, todayISO, live, internal) : null,
+    [showChanges, state.transactions, period, todayISO, live, internal]);
+  const merchants = useMemo(() => showChanges ? topMerchants(state.transactions, period, 8, live, internal) : [],
+    [showChanges, state.transactions, period, live, internal]);
+  const openMerchant = (name: string) => router.push(merchantSpendingHref(name));
   const selectedCategory = category === null ? null : rows.find((r) => r.category === category) ?? null;
   // The former Stats category history remains available in the relevant category detail.
   const categoryHistoryAnchor = categoryHistoryEndKey ?? key;
@@ -210,28 +283,26 @@ export default function FlowScreen() {
     }, { todayISO, monthKey: calendarMonth });
   }, [view, period, state.transactions, live, internal, todayISO, calendarMonth]);
   const calendarDays = dailyView?.days ?? [];
+  const searchingCalendar = view === 'calendar' && !!appliedQuery.trim();
+  const previewSearch = useMemo(() => searchingCalendar
+    ? createPreviewSearch(language, state.accounts, catalog) : null,
+    [searchingCalendar, language, state.accounts, catalog]);
 
   // Detailed analysis and activity sorting run only in the view that needs them.
-  // Store order is newest-first: stop after leaving this period rather than
-  // copying years of spending just to paint eight preview rows.
+  // A selected day or a calendar page narrows the scan. Keep the row checks
+  // below for snapshots where the full ledger isn't in newest-first order.
   const sortedActivity = useMemo(() => {
     if (view !== 'calendar') return [];
-    const needle = appliedQuery.trim().toLocaleLowerCase();
+    const matches = previewSearch?.({ query: appliedQuery, todayISO, decimalMark,
+      amountCurrency: state.ledgerMoney?.currency, amountExponent: state.ledgerMoney?.exponent });
     const out: Transaction[] = [];
-    const unbounded = period.mode === 'all';
-    let previousDate: string | null = null;
-    let newestFirst = true;
-    let seenInPeriod = false;
+    const { start, end } = periodScanWindow(state.transactions, calendarDay !== null
+      ? { mode: 'range', from: calendarDay, to: calendarDay }
+      : dailyView?.paged ? { mode: 'range', from: dailyView.from, to: dailyView.to } : period);
     let duplicates: ReadonlySet<string> | undefined;
-    for (const tx of state.transactions) {
-      if (newestFirst && previousDate !== null && tx.date > previousDate) newestFirst = false;
-      previousDate = tx.date;
-      const inside = inPeriod(tx.date, period);
-      if (!inside) {
-        if (seenInPeriod && newestFirst && !unbounded) break;
-        continue;
-      }
-      seenInPeriod = true;
+    for (let i = start; i < end; i++) {
+      const tx = state.transactions[i];
+      if (!inPeriod(tx.date, period)) continue;
       if (dailyView?.paged && calendarDay === null && (tx.date < dailyView.from || tx.date > dailyView.to)) continue;
       if (!isSpending(tx, live, internal)) continue;
       if (isTransferCandidate(tx)) {
@@ -239,43 +310,30 @@ export default function FlowScreen() {
         if (isListedExternalTransfer(tx, duplicates)) continue;
       }
       if (calendarDay !== null && tx.date !== calendarDay) continue;
-      if (needle) {
-        const haystack = `${tx.title} ${accountById.get(tx.accountId)?.name ?? ''}`.toLocaleLowerCase();
-        if (!haystack.includes(needle)) continue;
-      }
+      if (matches && !matches(tx)) continue;
       out.push(tx);
-      if (!needle && out.length >= ACTIVITY_PREVIEW_LIMIT) break;
+      if (out.length >= ACTIVITY_PREVIEW_LIMIT) break;
     }
     return out;
-  }, [view, state.transactions, live, internal, period, appliedQuery, accountById, calendarDay, dailyView]);
+  }, [view, state.transactions, live, internal, period, appliedQuery, previewSearch, todayISO,
+    decimalMark, state.ledgerMoney, calendarDay, dailyView]);
   const activity = sortedActivity;
   const analysis = useMemo(() => {
     if (view !== 'compare') return null;
     const keys = Array.from({ length: 6 }, (_, i) => shiftMonthKey(trendWindowAnchorKey, i - 5));
     const buckets = new Map(keys.map((key) => [key, { key, incomeFils: 0, expenseFils: 0 }]));
-    const oldestKey = keys[0]!;
-    let previousDate: string | null = null;
-    let newestFirst = true;
-    for (const tx of state.transactions) {
-      if (newestFirst && previousDate !== null && tx.date > previousDate) newestFirst = false;
-      previousDate = tx.date;
+    const { start } = periodScanWindow(state.transactions, keys[keys.length - 1]!);
+    const { end } = periodScanWindow(state.transactions, keys[0]!);
+    for (let i = start; i < end; i++) {
+      const tx = state.transactions[i];
       const txMonth = monthKey(tx.date);
-      if (newestFirst && txMonth < oldestKey) break;
       const bucket = buckets.get(txMonth); if (!bucket) continue;
       if (isIncome(tx, live, internal)) bucket.incomeFils += tx.amountFils;
       else if (isSpending(tx, live, internal)) bucket.expenseFils += tx.amountFils;
     }
-    const comparable = comparablePreviousPeriod(period, new Date(), state.transactions);
     return { months: [...buckets.values()],
-      merchants: topMerchants(state.transactions, period, 8, live, internal),
-      // Fixed costs leave the rows as well as the headline, so the two never disagree.
-      movers: categoryMovers(state.transactions, period, 10, live, internal)
-        .filter((mover) => !isFixedCommitment(mover.category)).slice(0, 6),
-      comparison: comparableSpend(state.transactions, period, live, internal),
       previousName: (() => { const previous = previousPeriod(period); return previous ? periodLabel(previous) : null; })(),
-      partial: isCurrentMonth(period, new Date()),
       weekdays: dayOfWeekSpend(state.transactions, period, live, internal),
-      comparisonLabel: comparable ? periodLabel(comparable) : null,
       // The running month's chip: the same first days of it and the month before.
       sameDays: runningDay !== null && period.mode === 'month' ? (() => {
         const previousKey = shiftMonthKey(period.key, -1);
@@ -293,18 +351,43 @@ export default function FlowScreen() {
       { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
     : dailyView?.paged ? `${words.calendarRecent} · ${monthLabel(dailyView.monthKey, true)}` : words.calendarRecent;
   const trendsWords = spendingTrendsCopy[language === 'ar' ? 'ar' : 'en'];
+  const comparisonLabel = changes ? periodLabel(changes.previous) : null;
+  const rise = changes?.biggest;
+  const riseTitle = trendsWords.biggestIncrease;
+  const riseDetail = rise ? `${trendsWords.vs} ${comparisonLabel} · ${words.fixedLeftOut}` : '';
+  const estimateLabel = forecast && trendsWords.forecastBy(shortDateWithYear(forecast.to));
 
-  // The period sits in the nav row beside search, as the design draws it,
-  // rather than taking a row of its own above the figure.
+  // Reserve the search target (and the eye while amounts are hidden) and the
+  // nav gaps. Let wide date ranges wrap inside the chip instead of pushing
+  // an action off-screen.
+  const showAmounts = useShowAmountsAction();
+  const { width } = useWindowDimensions();
+  const availableWidth = Math.min(width, MaxContentWidth) - 2 * BAND_GUTTER;
+  const periodWidth = availableWidth - (1 + showAmounts.length) * (44 + Spacing.two) - Spacing.two;
+  const estimateAmount = forecast ? formatAED(forecast.projected) : '';
+  const estimateScale = Math.max(1, availableWidth / (Math.max(1, estimateAmount.length) * 11));
   const periodPill = <Pressable testID="spending-period" accessibilityRole="button" accessibilityLabel={words.choosePeriod(currentPeriodName)}
-    onPress={() => setPeriodOpen(true)} style={[styles.periodChip, { backgroundColor: band.tile }]}>
-    <ThemedText type="smallBold" style={{ color: band.onBand }}>{currentPeriodName}</ThemedText>
+    onPress={() => { tapped(); setPeriodOpen(true); }} style={({ pressed }) => [styles.periodChip,
+      { backgroundColor: band.tile, maxWidth: periodWidth, opacity: pressed ? 0.7 : 1 }]}>
+    <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{currentPeriodName}</ThemedText>
     <Icon name="chevron-down" size={16} color={band.onBand} />
   </Pressable>;
-  const bandContent = <View style={styles.band}>
+  const bandContent = <View style={styles.band} onLayout={({ nativeEvent: { layout } }) => {
+    categoryBottom.current = view === 'categories' ? layout.y + layout.height : 0;
+    revealBudget();
+  }}>
     <View style={styles.periodSummary} testID="spending-period-summary">
       {periodRange(period) ? <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{periodRange(period)}</ThemedText> : null}
       <BandFigure testID="spending-total" palette={band} label={words.totalSpent} fils={summary.expenseFils} />
+      {forecast && <View testID="spending-forecast" style={styles.estimate} accessible accessibilityRole="text"
+        accessibilityLabel={`${estimateLabel}, ${say.formatAED(forecast.projected)}. ${trendsWords.forecastMethod}`}>
+        <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{estimateLabel}</ThemedText>
+        <ThemedText type="smallBold" tabular maxFontSizeMultiplier={estimateScale}
+          style={{ color: band.onBand, flexShrink: 1 }}>{estimateAmount}</ThemedText>
+      </View>}
+      {!forecast && view === 'compare' && pace && pace.day < pace.of && <ThemedText type="meta" style={{ color: band.onBandSecondary }}>
+        {trendsWords.forecastHistory}
+      </ThemedText>}
     </View>
     <BandSegmented palette={band} label={words.spendingViews} value={view} onChange={setViewMode} testID="spending-views"
       segments={[
@@ -314,22 +397,22 @@ export default function FlowScreen() {
       ]} />
     {view === 'categories' && <SpendingCategoriesBand palette={band} label={spentLabel} totalFils={summary.expenseFils}
       paceLabel={null} rows={rows} showFigure={false} />}
-    {view === 'compare' && analysis && <SpendingCompareBand palette={band} comparison={analysis.comparison}
-      otherName={analysis.previousName ?? analysis.comparisonLabel} partial={analysis.partial} paceDay={pace?.day ?? null}
+    {view === 'compare' && analysis && <SpendingCompareBand palette={band} comparison={changes?.comparison ?? null}
+      otherName={pace ? analysis.previousName : comparisonLabel} partial={!!pace} paceDay={pace?.day ?? null}
       noiseFloorFils={ledgerTypicalMinor(50)} />}
     {view === 'calendar' && <View style={styles.dailyBlock}>
       {dailyView?.paged ? <View style={styles.dailyPager} testID="spending-daily-pager">
         <Pressable testID="spending-daily-previous" accessibilityRole="button"
           accessibilityLabel={words.previousMonth} disabled={!dailyView.previousMonthKey} accessibilityState={{ disabled: !dailyView.previousMonthKey }}
-          onPress={() => { if (dailyView.previousMonthKey) { setCalendarMonth(dailyView.previousMonthKey); setCalendarDay(null); } }}
-          style={[styles.pagerAction, { opacity: dailyView.previousMonthKey ? 1 : 0.35 }]}>
+          onPress={() => { if (dailyView.previousMonthKey) { tapped(); setCalendarMonth(dailyView.previousMonthKey); setCalendarDay(null); } }}
+          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.previousMonthKey ? 0.35 : pressed ? 0.65 : 1 }]}>
           <Icon name="chevron-left" size={20} color={band.onBand} />
         </Pressable>
         <ThemedText type="smallBold" style={{ color: band.onBand }}>{monthLabel(dailyView.monthKey, true)}</ThemedText>
         <Pressable testID="spending-daily-next" accessibilityRole="button"
           accessibilityLabel={words.nextMonth} disabled={!dailyView.nextMonthKey} accessibilityState={{ disabled: !dailyView.nextMonthKey }}
-          onPress={() => { if (dailyView.nextMonthKey) { setCalendarMonth(dailyView.nextMonthKey); setCalendarDay(null); } }}
-          style={[styles.pagerAction, { opacity: dailyView.nextMonthKey ? 1 : 0.35 }]}>
+          onPress={() => { if (dailyView.nextMonthKey) { tapped(); setCalendarMonth(dailyView.nextMonthKey); setCalendarDay(null); } }}
+          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.nextMonthKey ? 0.35 : pressed ? 0.65 : 1 }]}>
           <Icon name="chevron-right" size={20} color={band.onBand} />
         </Pressable>
       </View> : null}
@@ -339,24 +422,42 @@ export default function FlowScreen() {
   </View>;
 
   return <>
-    <BandScaffold band="spending" tabbed testID="reference-spending-screen" contentStyle={styles.sheet}
+    <BandScaffold band="spending" tabbed testID="reference-spending-screen" contentStyle={styles.sheet} scrollRef={scrollRef}
       nav={{ title: t('tabFlow'), trailing: periodPill, actions: [
+        ...showAmounts,
         { icon: 'search', label: w.search, onPress: () => setViewMode('calendar'), testID: 'spending-search' },
       ] }}
       refreshControl={<CaptureRefreshControl />}
       bandContent={bandContent}>
+      {view === 'categories' && rise && filter === 'all' && <Pressable testID="spending-biggest-increase" accessibilityRole="button"
+        accessibilityLabel={`${riseTitle}. ${categoryLabel(rise.category, language)}. ${trendsWords.more} ${say.formatAED(rise.deltaFils)}. ${riseDetail}.`}
+        accessibilityHint={trendsWords.compareCategories}
+        onPress={() => setViewMode('compare')}
+        style={({ pressed }) => [styles.highlight, { backgroundColor: band.card, opacity: pressed ? 0.75 : 1 }]}>
+        <View style={styles.highlightBody}>
+          <ThemedText type="meta" style={{ color: band.textSecondary }}>{riseTitle}</ThemedText>
+          <View style={[styles.estimate, largeText && styles.stack]}>
+            <ThemedText type="smallBold">{categoryLabel(rise.category, language)}</ThemedText>
+            <Money fils={rise.deltaFils} type="smallBold" sign="auto" color={band.tint} />
+          </View>
+          <ThemedText type="meta" style={{ color: band.textSecondary }}>{riseDetail}</ThemedText>
+        </View>
+        {!largeText && <Icon name="chevron-right" size={17} color={band.textSecondary} />}
+      </Pressable>}
       {view === 'categories' && <SpendingOverview totalFils={summary.expenseFils}
-        rows={rows} monthScoped={period.mode === 'month'} filter={filter} onFilter={setFilter}
+        rows={rows} monthScoped={period.mode === 'month'} filter={filter} onFilter={chooseFilter}
         onCategory={openCategory} onNewLimit={() => setLimitFor('new')}
         assistantSlot={<View testID="spending-ask-wafra" style={styles.assistantAction}>
           <EButton palette={band} variant="quiet" icon="spark" label={w.explain} onPress={openAssistant} style={styles.quiet} />
         </View>} />}
+      {view === 'categories' && merchants.length > 0 && <SpendingMerchants merchants={merchants.slice(0, 3)}
+        totalFils={summary.expenseFils} periodLabel={currentPeriodName} onMerchant={openMerchant} />}
       {view === 'categories' && <MerchantSpendingLink />}
       {view === 'categories' && foreign && foreign.transactions.length > 0 && (
         <Pressable
           testID="foreign-spending-entry"
           accessibilityRole="button"
-          accessibilityLabel={`${t('foreignSpending')}. ${formatAED(foreign.totalLocalFils)}`}
+          accessibilityLabel={`${t('foreignSpending')}. ${say.formatAED(foreign.totalLocalFils)}`}
           onPress={() => router.push('/currency')}
           style={[styles.foreignEntry, largeText && styles.foreignEntryStacked, { borderColor: band.rule }]}>
           <View style={styles.foreignCopy}>
@@ -379,7 +480,8 @@ export default function FlowScreen() {
           <ThemedText type="smallBold" accessibilityRole="header" style={styles.sectionTitle} testID="spending-day-heading">{dayHeading}</ThemedText>
           {selectedDay ? <View testID="spending-day-total"><Money fils={selectedDay.fils + selectedDay.fixedFils} type="smallBold" /></View> : null}
         </View>
-        {calendarDay ? <Pressable accessibilityRole="button" onPress={() => setCalendarDay(null)} style={styles.clearDay}
+        {calendarDay ? <Pressable accessibilityRole="button" onPress={() => { tapped(); setCalendarDay(null); }}
+          style={({ pressed }) => [styles.clearDay, pressed && { opacity: 0.65 }]}
           testID="spending-day-clear">
           <ThemedText type="meta" style={{ color: band.tint }}>{trendsWords.calendarAll}</ThemedText>
         </Pressable> : null}
@@ -400,15 +502,15 @@ export default function FlowScreen() {
         <View testID="spending-ask-wafra" style={styles.assistantAction}>
           <EButton palette={band} variant="quiet" icon="spark" label={w.explain} onPress={openAssistant} style={styles.quiet} />
         </View>
-        <SpendingTrends months={analysis.months} merchants={analysis.merchants} movers={analysis.movers}
-          weekdays={analysis.weekdays} comparisonLabel={analysis.comparisonLabel} previousName={analysis.previousName}
+        <SpendingTrends months={analysis.months} merchants={merchants} totalFils={summary.expenseFils} movers={changes?.movers ?? []}
+          weekdays={analysis.weekdays} comparisonLabel={comparisonLabel} previousName={comparisonLabel}
           selectedKey={key} periodLabel={currentPeriodName} currentName={currentPeriodName} sameDays={analysis.sameDays}
           onMonth={(monthKey) => {
             if (monthKey === key) return;
             setTrendWindowEndKey((anchor) => anchor ?? trendWindowAnchorKey);
             setPeriod({ mode: 'month', key: monthKey });
           }}
-          onMerchant={(merchant) => router.push(merchantSpendingHref(merchant))}
+          onMerchant={openMerchant}
           onCategory={openCategory} />
       </>}
     </BandScaffold>
@@ -441,7 +543,7 @@ export default function FlowScreen() {
           <View style={[styles.categoryLimitPill, { borderColor: band.rule, backgroundColor: band.card }]}>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
               {selectedCategory?.limitFils != null
-                ? `${formatAED(selectedCategory.limitFils)} · ${t('monthlyLimit')}`
+                ? `${formatAED(selectedCategory.limitFils, { decimals: false })} · ${t('monthlyLimit')}`
                 : w.noLimit}
             </ThemedText>
           </View>
@@ -475,7 +577,7 @@ export default function FlowScreen() {
             {categoryHistory.map((month) => {
               const selected = month.key === key;
               return <Pressable key={month.key} accessibilityRole="button" testID={`category-history-month-${month.key}`}
-                accessibilityLabel={`${monthLabel(month.key)}. ${formatAED(month.fils)}`}
+                accessibilityLabel={`${monthLabel(month.key)}. ${say.formatAED(month.fils)}`}
                 accessibilityState={{ selected }}
                 onPress={() => { tapped(); setPeriod({ mode: 'month', key: month.key }); }}
                 style={({ pressed }) => [styles.categoryHistoryItem, {
@@ -494,7 +596,7 @@ export default function FlowScreen() {
               const selected = month.key === key;
               const barHeight = month.fils <= 0 ? 3 : Math.max(8, Math.round(month.fils / categoryHistoryMax * 72));
               return <Pressable key={month.key} accessibilityRole="button" testID={`category-history-month-${month.key}`}
-                accessibilityLabel={`${monthLabel(month.key)}. ${formatAED(month.fils)}`}
+                accessibilityLabel={`${monthLabel(month.key)}. ${say.formatAED(month.fils)}`}
                 accessibilityState={{ selected }}
                 onPress={() => { tapped(); setPeriod({ mode: 'month', key: month.key }); }}
                 hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
@@ -542,10 +644,13 @@ export default function FlowScreen() {
 }
 const styles = StyleSheet.create({
   periodSummary: { gap: 8 },
+  estimate: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 9, rowGap: 2 },
+  highlight: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  highlightBody: { flex: 1, minWidth: 0, gap: 3 },
   dailyBlock: { gap: 8 },
   dailyPager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   pagerAction: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  periodChip: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, maxWidth: '100%', flexWrap: 'wrap' },
+  periodChip: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8 },
   band: { gap: 18 },
   sheet: { gap: 16 },
   sectionTitle: { fontSize: 17, lineHeight: 24 },
@@ -588,3 +693,6 @@ const styles = StyleSheet.create({
   categoryInsightText: { flex: 1, minWidth: 0 },
   categoryAskButton: { alignSelf: 'flex-start', minHeight: 40, paddingHorizontal: 0, paddingVertical: 6 },
 });
+
+// iOS: NativeTabs mounts every tab at launch and never freezes them; see ios-tab-gate.tsx.
+export default withIosTabGate(FlowScreen);

@@ -23,7 +23,7 @@ import type { Account, CategoryId, TransactionType } from '@/lib/types';
 
 type FilterIndex = Parameters<typeof projectTransactionFilter>[0];
 type FilterOptions = Parameters<typeof projectTransactionFilter>[2];
-export interface TransactionFilterSheetProps {
+interface TransactionFilterSheetProps {
   initialFilters: Filters;
   resetFilters: Filters;
   accounts: readonly Account[];
@@ -33,7 +33,7 @@ export interface TransactionFilterSheetProps {
   /** Sources present in the ledger, in display order. Omitted: no Source section. */
   sourceKinds?: readonly TransactionSourceKind[];
   onClose: () => void;
-  onApply: (filters: Filters, resetScope: boolean) => void;
+  onApply: (filters: Filters, resetScope: boolean, dateEdited: boolean) => void;
 }
 
 function FilterSection({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
@@ -76,9 +76,10 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
   const [resetScope, setResetScope] = useState(false);
   const [picking, setPicking] = useState<'dateFrom' | 'dateTo' | null>(null);
   const [rangeDraft, setRangeDraft] = useState({ dateFrom: initialFilters.dateFrom ?? '', dateTo: initialFilters.dateTo ?? '' });
+  const [dateEdited, setDateEdited] = useState(false);
   const appliedFilters = useDeferredValue(filters);
   const preview = useMemo(() => projectTransactionFilter(index, appliedFilters,
-    resetScope ? { ...options, merchant: null, smsOnly: false } : options), [index, appliedFilters, options, resetScope]);
+    resetScope ? { ...options, merchant: null, smsOnly: false, bestEffortOnly: false } : options), [index, appliedFilters, options, resetScope]);
   const { filtered } = preview;
   const resultsPending = appliedFilters !== filters;
   const period = options.period;
@@ -118,6 +119,7 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
     setRangeDraft({ dateFrom: '', dateTo: '' });
     setPicking(null);
     setResetScope(true);
+    setDateEdited(false);
   };
   return (<BottomSheet
         visible
@@ -127,7 +129,7 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
         palette={band}
         footer={<EButton palette={band} disabled={resultsPending} testID="transaction-filter-apply"
           label={trf('showResults', { count: filtered.length, s: filtered.length === 1 ? '' : 's' })}
-          onPress={() => onApply(filters, resetScope)} />}>
+          onPress={() => onApply(filters, resetScope, dateEdited)} />}>
         {/* Reset clears the draft, including the restrictions the screen was
             opened with; nothing changes until Show is pressed. */}
         <Pressable accessibilityRole="button" accessibilityLabel={tr('reset')} onPress={clearFilters}
@@ -168,9 +170,10 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
                 key={preset}
                 label={presetLabel[preset]}
                 active={filters.datePreset === preset}
-                onPress={() =>
-                  setFilters((current) => ({ ...current, datePreset: preset }))
-                }
+                onPress={() => {
+                  setDateEdited(true);
+                  setFilters((current) => ({ ...current, datePreset: preset }));
+                }}
               />
             ))}
           </View>
@@ -315,14 +318,14 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
           />
 </FilterSection>
 
-<FilterSection title={tr('minimumAmountFilter')} summary={filters.minFils ? `${formatAmount(filters.minFils)}+` : tr('anyLabel')}>
+<FilterSection title={tr('minimumAmountFilter')} summary={filters.minFils ? `${formatAmount(filters.minFils, { decimals: false })}+` : tr('anyLabel')}>
           <View style={styles.chipRow}>
             {/* AED 100 / 500 / 1,000, sized to the ledger currency (¥10,000 /
                 ¥50,000 / ¥100,000 for JPY) and printed at its exponent. */}
             {[null, ledgerTypicalMinor(100), ledgerTypicalMinor(500), ledgerTypicalMinor(1000)].map((value) => (
               <Chip
                 key={String(value)}
-                label={value === null ? tr('anyLabel') : `${formatAmount(value)}+`}
+                label={value === null ? tr('anyLabel') : `${formatAmount(value, { decimals: false })}+`}
                 active={filters.minFils === value}
                 onPress={() =>
                   setFilters((current) => ({ ...current, minFils: value }))
@@ -332,12 +335,12 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
           </View>
 </FilterSection>
 
-<FilterSection title={words.maxAmount} summary={filters.maxFils ? words.upTo(formatAmount(filters.maxFils)) : words.noMax}>
+<FilterSection title={words.maxAmount} summary={filters.maxFils ? words.upTo(formatAmount(filters.maxFils, { decimals: false })) : words.noMax}>
           <View style={styles.chipRow} testID="transaction-filter-max">
             {[null, ledgerTypicalMinor(50), ledgerTypicalMinor(100), ledgerTypicalMinor(500), ledgerTypicalMinor(1000)].map((value) => (
               <Chip
                 key={String(value)}
-                label={value === null ? words.noMax : words.upTo(formatAmount(value))}
+                label={value === null ? words.noMax : words.upTo(formatAmount(value, { decimals: false }))}
                 active={(filters.maxFils ?? null) === value}
                 onPress={() => setFilters((current) => ({ ...current, maxFils: value }))}
               />

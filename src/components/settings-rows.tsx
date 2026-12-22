@@ -9,10 +9,10 @@
  * comment still hold here: a chevron promises that something opens, and a row
  * that leads to the paywall shows the lock before it is tapped.
  *
- * At the accessibility text sizes a trailing value takes its own line under
- * the title instead of squeezing it.
+ * At accessibility sizes give the text the decorative tile's space. Values
+ * move below the title. Locks and navigation indicators remain visible.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -25,7 +25,7 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { tapped } from '@/lib/haptics';
 
 /** The row tile's size: the boards draw 36pt tiles on 60pt rows. */
-export const SETTINGS_TILE = 36;
+const SETTINGS_TILE = 36;
 
 /** Sheet palette for these rows. Every band shares the sheet tokens. */
 function useRowPalette(palette?: BandPalette): BandPalette {
@@ -122,9 +122,9 @@ export function SettingsLinkRow({
           !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: band.rule },
           { opacity: pressed ? 0.7 : 1 },
         ]}>
-        {icon || glyph ? <SettingsIconTile icon={icon} tone={tone} palette={band}>{glyph}</SettingsIconTile> : null}
+        {!largeText && (icon || glyph) ? <SettingsIconTile icon={icon} tone={tone} palette={band}>{glyph}</SettingsIconTile> : null}
         <View style={styles.rowText}>
-          <ThemedText type="smallBold" style={[styles.title, { color: tone === 'danger' ? band.statusOver : band.text }]}>
+          <ThemedText type="smallBold" style={[!largeText && styles.title, { color: tone === 'danger' ? band.statusOver : band.text }]}>
             {title}
           </ThemedText>
           {subtitle ? (
@@ -149,13 +149,13 @@ export function SettingsLinkRow({
 }
 
 /**
- * The label and its sub-line are part of the target, but the row itself is
- * not a button: a pressable row would swallow the switch's own accessibility
- * state. So the text is the press target and the switch stays focusable.
+ * Keep the text and the switch as siblings. With a summary, the text opens
+ * the full explanation and only the switch changes the preference.
  */
 export function SettingsSwitchRow({
   title,
   subtitle,
+  summary,
   value,
   onChange,
   onTextPress,
@@ -164,9 +164,12 @@ export function SettingsSwitchRow({
   last = false,
   testID,
   palette,
+  disabled = false,
 }: {
   title: string;
   subtitle?: string | null;
+  /** Short disclosure label. The full subtitle opens below the controls. */
+  summary?: string;
   value: boolean;
   onChange: (next: boolean) => void;
   /** What tapping the words does. Defaults to flipping the switch. */
@@ -176,29 +179,48 @@ export function SettingsSwitchRow({
   last?: boolean;
   testID?: string;
   palette?: BandPalette;
+  /** Shown but not changeable; the subtitle says why. */
+  disabled?: boolean;
 }) {
   const band = useRowPalette(palette);
+  const largeText = useLargeTextLayout();
+  const [expanded, setExpanded] = useState(false);
+  const disclosure = !!(summary && subtitle);
   return (
-    <View testID={testID}>
-      <View style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: band.rule }]}>
-        {icon || glyph ? <SettingsIconTile icon={icon} palette={band}>{glyph}</SettingsIconTile> : null}
+    <View testID={testID} style={!last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: band.rule }}>
+      <View style={[styles.row, largeText && styles.stack]}>
+        {!largeText && (icon || glyph) ? <SettingsIconTile icon={icon} palette={band}>{glyph}</SettingsIconTile> : null}
         <Pressable
-          accessible={false}
-          style={styles.rowText}
+          accessible={disclosure}
+          accessibilityRole={disclosure ? 'button' : undefined}
+          accessibilityState={disclosure ? { expanded } : undefined}
+          aria-expanded={disclosure ? expanded : undefined}
+          style={({ pressed }) => [styles.rowText, styles.switchText, largeText && styles.stackedText,
+            pressed && !disabled && { opacity: 0.7 }]}
           onPress={() => {
             tapped();
-            if (onTextPress) onTextPress();
+            if (disclosure) setExpanded(!expanded);
+            else if (onTextPress) onTextPress();
             else onChange(!value);
-          }}>
-          <ThemedText type="smallBold" style={[styles.title, { color: band.text }]}>{title}</ThemedText>
-          {subtitle ? (
+          }}
+          {...(disabled ? { disabled: true } : {})}>
+          <ThemedText type="smallBold" style={[!largeText && styles.title, { color: band.text }]}>{title}</ThemedText>
+          {disclosure ? (
+            <View style={styles.summary}>
+              <ThemedText type="meta" style={{ color: band.textSecondary, flexShrink: 1 }}>{summary}</ThemedText>
+              <View style={expanded && styles.up}><Icon name="chevron-down" size={15} color={band.textSecondary} /></View>
+            </View>
+          ) : subtitle ? (
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
               {subtitle}
             </ThemedText>
           ) : null}
         </Pressable>
-        <Toggle value={value} onChange={onChange} label={title} />
+        <Toggle value={value} onChange={onChange} label={title} {...(disabled ? { disabled: true } : {})} />
       </View>
+      {disclosure && expanded && (
+        <ThemedText type="small" style={[styles.explanation, { color: band.textSecondary }]}>{subtitle}</ThemedText>
+      )}
     </View>
   );
 }
@@ -224,6 +246,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 2,
   },
+  switchText: { minHeight: 44, justifyContent: 'center' },
+  stack: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: 16 },
+  stackedText: { flexBasis: 'auto', flexGrow: 0, alignSelf: 'stretch' },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  up: { transform: [{ rotate: '180deg' }] },
+  explanation: { paddingTop: 4, paddingBottom: 16 },
   title: { fontFamily: Fonts.sansSemi, fontSize: 16, lineHeight: 22 },
   value: {
     flexShrink: 1,
@@ -237,5 +265,5 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     paddingBottom: Spacing.half,
   },
-  groupTitle: { fontSize: 13, lineHeight: 18, flexShrink: 1 },
+  groupTitle: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
 });

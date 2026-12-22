@@ -34,10 +34,14 @@ export interface OnboardingAlertExample {
 
 const M = (name: string, icon: IconName, domain?: string): OnboardingMerchantExample => ({ name, icon, domain });
 
-/** One grocer per region with a verified brand domain, so the example row carries a real logo. */
+/**
+ * One grocer per region with a verified brand domain, so the example row carries
+ * a real logo. Domains match the reviewed table (docs/1.0.2-logo-review.md):
+ * Brandfetch has no logo for luluhypermarket.com or carrefourjordan.com.
+ */
 const GROCERS: Readonly<Record<string, OnboardingMerchantExample>> = {
-  AE: M('Carrefour', 'cart', 'carrefouruae.com'),
-  SA: M('Panda', 'cart', 'panda.com.sa'),
+  AE: M('Carrefour', 'cart', 'carrefour.com'),
+  SA: M('Panda', 'cart', 'panda.sa'),
   US: M('Whole Foods', 'cart', 'wholefoodsmarket.com'),
   GB: M('Tesco', 'cart', 'tesco.com'),
   FR: M('Carrefour', 'cart', 'carrefour.fr'),
@@ -46,12 +50,12 @@ const GROCERS: Readonly<Record<string, OnboardingMerchantExample>> = {
   IT: M('Esselunga', 'cart', 'esselunga.it'),
   NL: M('Albert Heijn', 'cart', 'ah.nl'),
   IN: M('BigBasket', 'cart', 'bigbasket.com'),
-  QA: M('Lulu', 'cart', 'luluhypermarket.com'),
+  QA: M('Lulu', 'cart', 'lulugroupinternational.com'),
   KW: M('Sultan Center', 'cart', 'sultan-center.com'),
-  BH: M('Lulu', 'cart', 'luluhypermarket.com'),
-  OM: M('Lulu', 'cart', 'luluhypermarket.com'),
+  BH: M('Lulu', 'cart', 'lulugroupinternational.com'),
+  OM: M('Lulu', 'cart', 'lulugroupinternational.com'),
   EG: M('Carrefour', 'cart', 'carrefouregypt.com'),
-  JO: M('Carrefour', 'cart', 'carrefourjordan.com'),
+  JO: M('Carrefour', 'cart', 'carrefour.com'),
 };
 
 /**

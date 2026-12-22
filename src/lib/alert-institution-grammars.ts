@@ -342,6 +342,16 @@ const senderMatches = (
   return !!envelope && envelope.route !== 'P' && envelope.core === expected;
 };
 
+// Compare a saved bank name with the registered issuer, using only whole
+// names or its own sender aliases. Account nicknames are not bank names.
+export function institutionMatchesBankName(market: InstitutionGrammarMarket, institution: string, name: string): boolean {
+  const key = senderKey(name);
+  if (!key) return false;
+  if (key === senderKey(institution)) return true;
+  const entry = INSTITUTIONS[market]?.find(candidate => candidate.institution === institution);
+  return !!entry?.senders.some(alias => senderKey(alias) === key);
+}
+
 const UNIVERSAL_SENDER_KEYS = new Set(
   Object.values(INSTITUTIONS).flatMap((institutions) =>
     institutions.flatMap((institution) => institution.senders.map(senderKey))),

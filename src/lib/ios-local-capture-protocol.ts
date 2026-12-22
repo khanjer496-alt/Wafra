@@ -53,6 +53,10 @@ export const IOS_LOCAL_CAPTURE_SHORTCUT_NAME = IOS_LOCAL_CAPTURE_SHORTCUT_URL ==
 
 const IOS_LOCAL_CAPTURE_SETUP_CHECK_MARKER = 'WAFRA_SETUP_CHECK_V1';
 export const IOS_BUNDLED_CAPTURE_SHORTCUT_NAME = 'Wafra Capture v3';
+// Same value as IOS_ONE_SWITCH_CAPTURE_SHORTCUT_NAME (ios-setup-availability.ts).
+const BUNDLED_CAPTURE_SHORTCUT_NAMES: ReadonlySet<string> = new Set([
+  IOS_BUNDLED_CAPTURE_SHORTCUT_NAME, 'Wafra Capture v4',
+]);
 // Configure this version only with the verified share containing the control
 // branch. Never send its marker into a legacy graph's plain-text capture path.
 const hasSetupCheckBranch = IOS_LOCAL_CAPTURE_SHORTCUT_URL !== null &&
@@ -69,7 +73,14 @@ export const isIosCaptureAttemptId = (value: unknown): value is string =>
  * even after permission was granted, while the no-input native proof worked.
  * Older published shares retain their existing marker opt-in contract.
  */
-export function iosLocalCaptureTestUrl(fromOnboarding = false, bundled = false, attemptId?: string): string {
+export function iosLocalCaptureTestUrl(
+  fromOnboarding = false, bundled = false, attemptId?: string, bundledName?: string,
+): string {
+  // A bundled Shortcut is run by its exact installed name. Only the names this
+  // binary ships are accepted, so no caller text reaches the run URL.
+  if (bundledName !== undefined && !BUNDLED_CAPTURE_SHORTCUT_NAMES.has(bundledName)) {
+    throw new Error('invalid_capture_shortcut_name');
+  }
   // Never append caller-supplied URL syntax to the return route.
   if (attemptId !== undefined && !isIosCaptureAttemptId(attemptId)) throw new Error('invalid_capture_attempt');
   const callback = (result: 'success' | 'cancel' | 'error') =>
@@ -80,7 +91,7 @@ export function iosLocalCaptureTestUrl(fromOnboarding = false, bundled = false, 
     );
 
   return `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent(
-    bundled ? IOS_BUNDLED_CAPTURE_SHORTCUT_NAME : IOS_LOCAL_CAPTURE_SHORTCUT_NAME,
+    bundled ? bundledName ?? IOS_BUNDLED_CAPTURE_SHORTCUT_NAME : IOS_LOCAL_CAPTURE_SHORTCUT_NAME,
   )}` +
     (!bundled && hasSetupCheckBranch ? `&input=text&text=${encodeURIComponent(IOS_LOCAL_CAPTURE_SETUP_CHECK_MARKER)}` : '') +
     `&x-success=${callback('success')}` +

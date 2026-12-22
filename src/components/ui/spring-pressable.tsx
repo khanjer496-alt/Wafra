@@ -2,6 +2,7 @@ import React, { useCallback, useEffect } from 'react';
 import {
   Platform,
   Pressable,
+  StyleSheet,
   type GestureResponderEvent,
   type PressableProps,
   type StyleProp,
@@ -15,7 +16,8 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useMotionPreference } from '@/hooks/use-reduced-motion';
+import { tapped } from '@/lib/haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -39,6 +41,10 @@ interface SpringPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
   scaleTo?: number;
   opacityTo?: number;
+  /** Opt in for individual controls. Long Android lists keep their cheap pressed state. */
+  animatedFeedback?: boolean;
+  /** A light tick on activation only, never on a cancelled press or a scroll. */
+  tapHaptic?: boolean;
 }
 
 /**
@@ -49,12 +55,15 @@ interface SpringPressableProps extends Omit<PressableProps, 'style'> {
  * Reduce Motion retains an immediate opacity cue without moving the surface.
  */
 export const SpringPressable = ({
+  animatedFeedback, tapHaptic, onPress,
   ...props
 }: SpringPressableProps) => {
-  if (Platform.OS === 'android') {
-    return <AndroidPressable {...props} />;
-  }
-  return <AnimatedSpringPressable {...props} />;
+  const Control = Platform.OS === 'android' && !animatedFeedback ? AndroidPressable : AnimatedSpringPressable;
+  const activate = tapHaptic && onPress ? (event: GestureResponderEvent) => {
+    tapped();
+    onPress(event);
+  } : onPress;
+  return <Control {...props} onPress={props.disabled ? undefined : activate} />;
 };
 
 const AndroidPressable = ({
@@ -73,7 +82,7 @@ const AndroidPressable = ({
     onPressOut={onPressOut}
     style={({ pressed }) => [
       style,
-      { opacity: pressed && !disabled ? opacityTo : 1 },
+      pressed && !disabled && { opacity: opacityTo },
     ]}
   />
 );
@@ -87,14 +96,17 @@ const AnimatedSpringPressable = ({
   style,
   ...props
 }: SpringPressableProps) => {
-  const reducedMotion = useReducedMotion();
+  const { reducedMotion, ready } = useMotionPreference();
+  const still = reducedMotion || !ready;
   const pressed = useSharedValue(0);
+  const opacity = StyleSheet.flatten(style)?.opacity;
+  const rest = typeof opacity === 'number' ? opacity : 1;
 
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(pressed.value, [0, 1], [1, opacityTo]),
+    opacity: disabled ? rest : interpolate(pressed.value, [0, 1], [rest, rest * opacityTo]),
     transform: [
       {
-        scale: reducedMotion
+        scale: still || disabled
           ? 1
           : interpolate(pressed.value, [0, 1], [1, scaleTo]),
       },
@@ -110,12 +122,12 @@ const AnimatedSpringPressable = ({
   // every row's Pressable re-render whenever its list re-rendered.
   const setPressed = useCallback((next: 0 | 1) => {
     if (disabled && next === 1) return;
-    if (reducedMotion) {
+    if (still) {
       pressed.value = next;
       return;
     }
     pressed.value = withSpring(next, next === 1 ? PRESS_IN : PRESS_OUT);
-  }, [disabled, pressed, reducedMotion]);
+  }, [disabled, pressed, still]);
 
   const handlePressIn = useCallback((event: GestureResponderEvent) => {
     setPressed(1);

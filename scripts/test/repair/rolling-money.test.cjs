@@ -14,7 +14,7 @@ const walk = (node, out = []) => {
 const text = (node) => (Array.isArray(node) ? node.map(text).join('')
   : node && typeof node === 'object' ? text(node.props?.children) : node == null || node === false ? '' : String(node));
 
-function mount({ reducedMotion, platform = 'ios' }) {
+function mount({ reducedMotion, platform = 'ios', language = 'en', useAmountsHiddenPreference = () => false }) {
   let states = []; let index = 0;
   const react = {
     useState: (initial) => {
@@ -35,7 +35,10 @@ function mount({ reducedMotion, platform = 'ios' }) {
     '@/components/themed-text': { ThemedText: 'Text' },
     '@/constants/theme': { EASE: [0.2, 0.8, 0.2, 1], Fonts: {}, Motion: { digitStagger: 60, change: 240 }, Spacing: { two: 8 } },
     '@/hooks/use-ledger-money': { useLedgerMoney: () => null, useMoneyLocaleKey: () => '' },
+    '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-reduced-motion': { useReducedMotion: () => reducedMotion },
+    '@/lib/i18n': { getLanguage: () => language },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference },
     '@/lib/format': { formatAmount: () => { throw new Error('ledger spec is always passed here'); } },
     '@/lib/ledger-money': ledgerMoney,
     '@/lib/markets': { ledgerCurrencyDisplay: () => 'AED' },
@@ -58,7 +61,7 @@ function mount({ reducedMotion, platform = 'ios' }) {
 // Rolling positions are RollingGlyphView elements marked changed.
 const glyphs = (tree) => walk(tree).filter((n) => n.props?.glyph?.changed === true);
 
-test('the accessible value is always the full formatted amount with its ISO code', () => {
+test('the visible figure announces the full formatted amount with its ISO code', () => {
   const render = mount({ reducedMotion: false });
   const first = render({ fils: 4562 });
   assert.equal(first.props.accessibilityLabel, 'USD 45.62');
@@ -77,6 +80,22 @@ test('first appearance is static; a change rolls only the changed digits', () =>
   assert.equal(glyphs(render({ fils: 129010 })).length, 2, 'the same value does not start a new roll');
 });
 
+test('hiding amounts mid-roll removes the moving digits and replaces the spoken value', () => {
+  let hidden = false;
+  const render = mount({ reducedMotion: false, language: 'ar', useAmountsHiddenPreference: () => hidden });
+  render({ fils: 4562 });
+  assert.ok(glyphs(render({ fils: 5237 })).length > 0);
+  hidden = true;
+  for (const fils of [5237, 8300]) {
+    const tree = render({ fils });
+    assert.equal(walk(tree).some(n => n.props?.glyph), false);
+    assert.equal(text(tree), '••••USD');
+    assert.equal(tree.props.accessibilityLabel, '\u2066المبلغ مخفي\u00a0USD\u2069');
+  }
+  hidden = false;
+  assert.equal(render({ fils: 8300 }).props.accessibilityLabel, '\u206683.00\u00a0USD\u2069');
+});
+
 test('Reduce Motion or a screen reader keeps the figure static', () => {
   const render = mount({ reducedMotion: true });
   render({ fils: 4562 });
@@ -92,4 +111,11 @@ test('Android stays static unless a measured opt-in asks for motion', () => {
   const optedIn = mount({ reducedMotion: false, platform: 'android' });
   optedIn({ fils: 4562, motionOnAndroid: true });
   assert.ok(glyphs(optedIn({ fils: 5237, motionOnAndroid: true })).length > 0);
+});
+
+test('Arabic rolling figures keep the number then ISO code as one accessible group', () => {
+  const render = mount({ reducedMotion: true, language: 'ar' });
+  const tree = render({ fils: 12345 });
+  assert.equal(text(tree), '123.45USD');
+  assert.equal(tree.props.accessibilityLabel, '\u2066123.45\u00a0USD\u2069');
 });

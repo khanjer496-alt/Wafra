@@ -1,11 +1,17 @@
+import { creditSourceDisposition, informationalCreditReview, mentionsRefund } from '@/lib/credit-settlement-guards';
 import { missingUniversalField, type UniversalBankEvent, type UniversalParseContext } from '@/lib/universal-types';
 import {
-  accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, inspectMarketAlert, nonPostingTailVerdict, runWithClauseMemo,
+  accountMovementDirection, cjkNonPostingVerdict, hasDeclinedWording, hasPackUnsettledWording, inspectMarketAlert, nonPostingTailVerdict,
+  paysIntoReaderAccount, runWithClauseMemo,
 } from '@/lib/alert-semantics';
 import type { MoneyDirection, PostingStatus, UniversalMarket } from '@/lib/alert-market-pack-types';
 import { extractUniversalFields } from '@/lib/universal-fields';
 import { extractUniversalMoney, inspectUniversalMoneyDraft } from '@/lib/universal-money';
-import { isHedgedPrincipal, refundPrincipalStatus } from '@/lib/principal-posting-guards';
+import {
+  finalMovementRefusal, hasLocalizedVerificationCode, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus,
+  isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference,
+  hasCompletedPrincipalReturn, hasSelectedRefundPredicate, hasClickLinkPrompt,
+} from '@/lib/principal-posting-guards';
 import {
   isReviewOnlyLatamInstitution,
   latamTemplateEvent,
@@ -55,7 +61,7 @@ const phrase = (pattern: string): RegExp => {
   return compiled;
 };
 
-const MERCHANT_STATE_TAIL = /\s+(?:successful(?:ly)?|completed|processed|declined|failed|rejected|cancell?ed|pending|refus[ée]e?|rejet[ée]e?|annul[ée]e?|en\s+attente|rechazad[oa]|pendiente|recusad[oa]|pendente|abgelehnt|ausstehend|storniert|geweigerd|rifiutat[oa]|berhasil|gagal|ditolak|exitos[oa]|sucesso|r[eé]ussi[e]?|erfolgreich|reddedildi)[.!\s]*$/iu;
+const MERCHANT_STATE_TAIL = /\s+(?:неуспешн\p{L}*|невозможн\p{L}*|δεν\s+\p{L}+|не\s+\p{L}+|non\s+\p{L}+|nie\s+\p{L}+|σε\s+αναμον[ήη]|σε\s+εκκρεμ[όο]τητα|в\s+обработке|w\s+trakcie\s+realizacji|oczekuj\p{L}*|απορρ[ίι]φθηκε|ακυρ[ώω]θηκε|отклонен[аоы]?|отменен[аоы]?|odrzucon[aey]|anulowan[aey]|mislukt|denegad[oa]|niet\s+gelukt|successful(?:ly)?|completed|processed|declined|failed|rejected|cancell?ed|pending|refus[ée]e?|rejet[ée]e?|annul[ée]e?|en\s+attente|rechazad[oa]|pendiente|recusad[oa]|pendente|abgelehnt|ausstehend|storniert|geweigerd|rifiutat[oa]|berhasil|gagal|ditolak|exitos[oa]|sucesso|r[eé]ussi[e]?|erfolgreich|reddedildi)[.!\s]*$/iu;
 const CASH_MACHINE_WORD = /(?<![\p{L}\p{N}])(?:atm|cash\s?machine|cashpoint|geldautomaat|geldautomat|bancomat|cajero(?:\s+autom[aá]tico)?|caixa\s+eletr[oô]nico)(?![\p{L}\p{N}])/iu;
 
 const REVIEW_ONLY_ISSUER_HINT = /plin|interbank|bbva|scotiabank|santander|banamex/iu;
@@ -69,7 +75,7 @@ const completedMovement = (source: string): { status: PostingStatus; direction: 
     phrase(String.raw`kartenzahlung\s+(?:erfolgreich|abgeschlossen)`),
     phrase(String.raw`compra\s+realizada(?:\s+con\s+tarjeta)?`),
     phrase(String.raw`(?:factura[\s\S]{0,100}pagada|pago\s+se\s+ha\s+completado)`),
-    phrase(String.raw`compra\s+aprovada\s+no\s+cartão`),
+    phrase(String.raw`compra\s+aprovada\s+no\s+cart[ãa]o`),
     phrase(String.raw`mensalidade[\s\S]{0,100}paga|pagamento\s+concluído`),
     phrase(String.raw`pagamento\s+con\s+carta\s+eseguito`),
     phrase(String.raw`acquisto\s+completato`),
@@ -118,6 +124,8 @@ const completedMovement = (source: string): { status: PostingStatus; direction: 
     phrase(String.raw`(?:amt|amount)\s*:\s*(?:[A-Z]{3}\s?)?[\d.,]+\s+dr\b`),
   ];
   const refundPatterns = [
+    // A wallet's refund heading over its signed ledger line: "Refund from Amazon / +£19.99".
+    /^\s*refund\s+from\b[^+\n]{0,60}?\+\s?(?:[£$€]|[A-Z]{3}\s?)\d[\d.,]*(?:\s?[A-Z]{3})?\s*$/iu,
     phrase(String.raw`remboursement\s+(?:non\s+)?reçu`),
     phrase(String.raw`remboursement\s+de[\s\S]{0,100}reçu\s+de`),
     phrase(String.raw`reembolso\s+recibido`),
@@ -130,8 +138,11 @@ const completedMovement = (source: string): { status: PostingStatus; direction: 
   // account: "تم تحويل مبلغ ... من حسابك ... إلى أحمد" leaves the account,
   // "... إلى حسابك" arrives in it. Only the possessive account decides.
   // `تم` stands alone: "يتم" (is being) and "سيتم" (will be) are not done.
-  const arabicTransferOut = /(?<!\p{L})تم\s+تحويل[\s\S]{0,80}?من\s+حسابك/u;
-  const arabicTransferIn = /(?<!\p{L})تم\s+(?:تحويل|إيداع|ايداع)[\s\S]{0,80}?(?:إلى|الى|في)\s+حسابك/u;
+  // A wallet or InstaPay transfer names the payee (a number, handle or name,
+  // never an own account) and closes with بنجاح: "تم تحويل 600 جنيه إلى
+  // name@instapay بنجاح", "تم تحويل مبلغ 250 جنيه لرقم 010… بنجاح".
+  const arabicTransferOut = /(?<!\p{L})تم\s+تحويل[\s\S]{0,80}?من\s+حسابك|(?<!\p{L})تم\s+(?:تحويل|إرسال|ارسال)\s+(?:مبلغ\s+)?\d[\d.,]*\s*[^\s\d]{0,12}\s+(?:(?:إلى|الى)\s+(?!حساب|رصيد|محفظ|رقمك)|ل(?:ل)?رقم(?!ك))[^\n]{1,80}?بنجاح/u;
+  const arabicTransferIn = /(?<!\p{L})تم\s+(?:تحويل|إيداع|ايداع|إضافة|اضافة)[\s\S]{0,80}?(?:إلى|الى|في)\s+حسابك/u;
   // Completed person-to-person transfers in other languages and wallets. Each
   // is a finished verb, never a heading: "Pix enviado", "Você recebeu um Pix",
   // "Virement reçu", "havale gelmiştir" (has arrived), "You have sent/received".
@@ -145,7 +156,7 @@ const completedMovement = (source: string): { status: PostingStatus; direction: 
       const prefix = text.slice(Math.max(0, match.index! - 100), match.index!)
         .split(/[;!?。।]|\.(?=\s|$)/u).at(-1) ?? '';
       const suffix = text.slice(match.index! + match[0].length, match.index! + match[0].length + 70);
-      const conditional = phrase(String.raw`if|unless|si|se|wenn|falls|als|indien|إذا|اذا|إن|هل`).test(prefix) || /如果|若|अगर|यदि/u.test(prefix) ||
+      const conditional = phrase(String.raw`if|unless|si|se|wenn|falls|als|indien|agar|إذا|اذا|إن|هل`).test(prefix) || /如果|若|अगर|यदि/u.test(prefix) ||
         /^\s*(?:か|吗|嗎|m[ıiuü])(?=\s|[?,，]|$)/u.test(suffix) || /[?؟]/u.test(suffix);
       const future = phrase(String.raw`will|scheduled|upcoming|sera|será|wird`).test(prefix) ||
         phrase(String.raw`will|sera|será|wird`).test(match[0]);
@@ -298,6 +309,55 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
   return null;
 };
 
+// A masked number is corroboration for a Review suggestion only. It cannot
+// identify an issuer, an owner or even the type of account on its own.
+const RECEIPT_MASK = /(?:[*•·＊]{1,12}|(?<![\p{L}\p{N}])[xXｘＸ]{2,12})[ \t]?\p{Nd}{4}(?!\p{Nd})/gu;
+export const receiptMaskCount = (text: string): number => text.match(RECEIPT_MASK)?.length ?? 0;
+
+// A heading can describe the other party's payment into this account.
+// A decimal comma inside the amount is not a clause boundary.
+export function ambiguousReceiptSide(source: string, event: UniversalBankEvent): boolean {
+  if (event.issues.includes('direction-conflict')) return true;
+  if (event.issues.includes('booked-heading-only') && receiptMaskCount(source) > 1) return true;
+  if (event.direction !== 'debit' || event.amount.spans.length !== 1) return false;
+  const { start, end } = event.amount.spans[0];
+  return paysIntoReaderAccount(source) || paysIntoReaderAccount(source.slice(0, start) + '0' + source.slice(end));
+}
+
+/**
+ * Some bank apps print a mini ledger, with no posting verb in any language
+ * Wafra knows. A signed amount alongside a masked instrument and a separate
+ * balance or structured line makes a useful direction suggestion. It says
+ * nothing about settlement. Do not feed this hint back into automatic posting.
+ */
+export function signedReceiptSide(
+  normalized: string, event: UniversalBankEvent,
+): 'debit' | 'credit' | null {
+  if (event.decision !== 'review' || event.status !== 'unknown' || event.direction !== 'unknown' ||
+    event.family !== 'unknown' || event.amount.evidence !== 'explicit' || !event.amount.value ||
+    event.amount.spans.length !== 1 || !event.issues.includes('amount-role-unresolved') ||
+    event.issues.includes('direction-conflict') || event.issues.includes('pending-not-posting') ||
+    event.instrument.evidence === 'ambiguous' || receiptMaskCount(normalized) !== 1) return null;
+
+  const { start, end } = event.amount.spans[0];
+  const token = normalized.slice(start, end);
+  // The sign may be before an ISO code outside the money span (-EUR 20),
+  // or part of the value (EUR -20, +20 EUR). A dash between fields, a
+  // range or two competing signs do not determine the side.
+  const prefix = normalized.slice(Math.max(0, start - 2), start);
+  const leading = /(?:^|[\s:|;(])([+-])$/u.exec(prefix)?.[1];
+  const internal = /([+-])(?=\d)/u.exec(token)?.[1];
+  if (!!leading === !!internal || (internal && /[+\d-]$/u.test(prefix))) return null;
+  if (!event.observations.every(({ role, field }) => field.evidence === 'explicit' &&
+    field.spans.length === 1 && field.value?.currency === event.amount.value?.currency &&
+    (role === 'balance' || (role === 'unknown' && field.spans[0].start === start &&
+      field.spans[0].end === end)))) return null;
+  const hasBalance = event.balance.evidence === 'explicit' && event.balance.spans.length === 1;
+  const hasInstrumentLine = !!event.instrument.value?.last4 && /[\n|;]/u.test(normalized);
+  if (!hasBalance && !hasInstrumentLine) return null;
+  return (leading ?? internal) === '-' ? 'debit' : 'credit';
+}
+
 /**
  * Extract reviewable facts for any explicit ISO currency without requiring a
  * registered bank. Reuse the established numerical and semantic engines; this
@@ -307,6 +367,25 @@ const explicitNonPosting = (source: string, includeLifecycle = true): {
 export function inspectUniversalBankEvent(source: string, context: UniversalParseContext = {}): UniversalBankEvent {
   if (typeof source !== 'string' || !source.trim()) return emptyEvent('empty-input');
   if (source.length > 4096) return emptyEvent('input-too-long');
+  if (hasLocalizedVerificationCode(source)) return { ...emptyEvent('authentication-not-posting'), family: 'authentication', status: 'informational', direction: 'none' };
+  const verdict = finalMovementRefusal(source);
+  if (!verdict) return readBankEvent(source, context);
+  // A separate "pending approval" line still vetoes posting. Retain the
+  // same informational refund as an inline qualifier, never a debit or a
+  // confirmable movement quoted beside it.
+  if (verdict === 'pending-processing' && mentionsRefund(source) && creditSourceDisposition(source) === 'review' &&
+    !hasClickLinkPrompt(source) && !/https?:\/\/|www\./iu.test(source)) {
+    const event = readBankEvent(source, context);
+    if (event.family === 'refund' && event.direction === 'credit' && event.decision === 'review' &&
+      event.status === 'informational' && !event.issues.includes('failed-not-posting') &&
+      event.amount.evidence === 'explicit' && event.amount.spans.length === 1 &&
+      hasSelectedRefundPredicate(source, event.amount.spans[0])) return event;
+  }
+  return { ...emptyEvent(verdict), status: verdict === 'declined' ? 'failed' : 'informational', direction: 'none' };
+}
+
+function readBankEvent(source: string, context: UniversalParseContext): UniversalBankEvent {
+  source = withoutUnrelatedPendingTransactionStatus(source);
   // An exact Brazilian, Colombian, Mexican or Peruvian bank template owns its
   // whole message: its money, family, direction and posting decision come from
   // that template alone (src/lib/latam-alert-templates.ts).
@@ -447,6 +526,13 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   if (!challenge && isTransactionVerificationChallenge(wholeContext) && status === 'posted') {
     status = 'unknown';
   }
+  // A money clause that ends in a question ("Hai pagato 3,20 € a Bar
+  // Centrale?") asks; it does not report. Kept reviewable, never postable.
+  // Only a short question that ends on the money itself counts; a footer such
+  // as "… 19:20:15 Not You?" or "Ref 6279.Small txns?" closes a longer clause.
+  const askedAbout = maskedSource.slice(money.amount.spans[0]?.end ?? span.end, span.end);
+  if (questionTail && status === 'posted' && !/\d/u.test(askedAbout) &&
+    askedAbout.trim().split(/\s+/u).filter(Boolean).length <= 6) status = 'unknown';
   if (sourceControl) {
     status = sourceControl.status;
     if (sourceControl.family) family = sourceControl.family;
@@ -570,7 +656,10 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   const directionConflict = (explicitDebit && (explicitCredit || completion?.direction === 'credit')) ||
     (explicitCredit && completion?.direction === 'debit') ||
     (headingDirection !== 'unknown' && knownDirection !== 'unknown' && headingDirection !== knownDirection) ||
-    new Set(readings.map((reading) => reading.direction).filter((value) => value === 'debit' || value === 'credit')).size > 1;
+    new Set(readings.map((reading) => reading.direction).filter((value) => value === 'debit' || value === 'credit')).size > 1 ||
+    // A printed sign states the ledger side; contradicting words leave it to the person.
+    (money.signedDirection !== null && [knownDirection, completion?.direction ?? 'unknown', headingDirection]
+      .some((value) => (value === 'debit' || value === 'credit') && value !== money.signedDirection));
   // "Your payment to Jane was received by her bank" is the RECIPIENT's
   // receipt: never money arriving here. Without an explicit outgoing verb the
   // direction is left for the person to decide.
@@ -578,7 +667,8 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
     .test(source);
   const readDirection = status === 'posted' || status === 'unknown'
     ? roleUnresolved || directionConflict ? 'unknown' : accountDirection !== null ? accountDirection : knownDirection === 'unknown'
-      ? completion?.direction ?? headingDirection : knownDirection : 'none';
+      ? completion?.direction ?? (headingDirection !== 'unknown' ? headingDirection : money.signedDirection ?? 'unknown')
+      : knownDirection : 'none';
   // "JAMIE ROE has received your bank transfer of €75" (N26) is the named
   // recipient acknowledging money that LEFT this account. Only a personal name
   // in capitals (2-4 words opening the message, no fintech or account noun)
@@ -592,26 +682,59 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
   )?.[1] ?? null;
   const personReceivedYourTransfer = personSubject !== null &&
     !/\b(?:revolut|n26|paypal|wise|monzo|starling|bunq|venmo|cash\s*app|zelle|klarna|ltd|limited|inc|gmbh|plc|llc|bank|account|space|pocket|vault|savings|wallet|card)\b/iu.test(personSubject);
-  const direction = counterpartyReceipt && readDirection === 'credit' ? 'unknown'
+  let direction = counterpartyReceipt && readDirection === 'credit' ? 'unknown'
     : receivedYourTransfer && readDirection === 'credit' ? personReceivedYourTransfer ? 'debit' : 'unknown'
       : readDirection;
+  // Reward/fee footers on purchases do not turn their debit into a card credit.
+  // Only refuse a resolved incoming movement, after identifying repayments.
+  if (direction === 'credit' && family !== 'card-payment' && isUnqualifiedCardCredit(source, money.amount.spans[0])) {
+    status = 'informational';
+    direction = 'none';
+  }
   if (family === 'unknown' && families.length === 0 && status === 'posted' && !roleUnresolved && !directionConflict &&
     (direction === 'debit' || direction === 'credit') &&
     // A separate fee line may or may not be inside the charge: leave it to the person.
     !money.observations.some((observation) => observation.role === 'fee')) {
     family = ownAccountMovementFamily(maskedSource, direction) ?? family;
   }
+  // Preserve source-level selected-movement refusals at the generic Review
+  // boundary too. A confirmation cannot manufacture settlement of this source.
+  // Folding these Arabic letters is length-preserving, so money spans stay bound.
+  const statusSource = source.replace(/[أإآٱ]/gu, 'ا').replace(/ة/gu, 'ه').replace(/[ىئ]/gu, 'ي').replace(/ؤ/gu, 'و');
+  const selectedNonPosting = direction !== 'credit' && money.amount.spans.some(span =>
+    isIncompletePrincipal(statusSource, span) || hasIncompletePrincipalReference(statusSource.slice(span.end)));
+  const samePrincipalReturn = money.amount.spans.some(span => hasCompletedPrincipalReturn(source, span));
+  const unresolvedReturnAccount = source.includes('استرداد') && money.amount.spans.some(span =>
+    completedArabicPrincipalReturnTarget(source, span) === 'account');
+  if (selectedNonPosting) status = 'informational';
+  if (samePrincipalReturn) {
+    family = 'refund'; direction = 'credit'; status = 'informational';
+  }
+  const creditReviewOnly = creditSourceDisposition(source) === 'review';
+
   const authentication = challenge || readings.some((reading) => reading.family === 'authentication');
   const promotion = [...readings, ...wholeReadings].some((reading) => reading.draft.reasons.includes('promotion'));
   const reviewable = hasAmount || hasStatement || hasBalance;
-  const decision = reviewable && status !== 'failed' && !authentication && !pending && !promotion ? 'review' : 'ignore';
+  const decision = reviewable && status !== 'failed' && !authentication && (!pending || creditReviewOnly) && !promotion ? 'review' : 'ignore';
   // Banks with synthetic-only evidence (Plin, Interbank, BBVA Perú, Santander
   // México, Citibanamex) are identified for Review but never post. Only with
   // that market's context: "Interbank transfer of $500.00" is a US alert.
   const reviewOnlyIssuer = status === 'posted' && REVIEW_ONLY_ISSUER_HINT.test(`${source} ${context.sender ?? ''}`) &&
     isReviewOnlyLatamInstitution(source, context.sender, context.market);
   if (reviewOnlyIssuer) status = 'unknown';
+  // Posted only on a pack-language booked heading (alert-semantics.ts
+  // HEADING_DEBIT): Review evidence, never posting proof. Beside wording that
+  // it did not complete, or a code, limit or instalment offer, it is not even
+  // a confident Review reading.
+  const postedReadings = readings.filter((reading) => reading.status === 'posted');
+  const headingOnly = status === 'posted' && completion?.status !== 'posted' && postedReadings.length > 0 &&
+    postedReadings.every((reading) => reading.headingOnly === true);
+  if (headingOnly && hasPackUnsettledWording(source)) {
+    status = 'unknown';
+    direction = 'unknown';
+  }
   const issues = [
+    ...(headingOnly ? ['booked-heading-only'] : []),
     ...money.amount.issues,
     ...money.observations.flatMap((observation) => observation.field.issues),
     ...Object.values(fields).flatMap((field) => field.issues),
@@ -626,15 +749,20 @@ export function inspectUniversalBankEvent(source: string, context: UniversalPars
     ...(family === 'statement' && fields.dueDate.evidence === 'missing' ? ['due-date-unresolved'] : []),
     ...(authentication ? ['authentication-not-posting'] : []),
     ...(pending || pendingAnywhere ? ['pending-not-posting'] : []),
+    ...(selectedNonPosting || samePrincipalReturn ? ['unsettled-credit-not-posting'] : []),
     ...(cardSettlement ? ['settlement-adapter-required'] : []),
     ...(status === 'failed' ? ['failed-not-posting'] : []),
     ...(promotion ? ['promotion-not-posting'] : []),
   ];
-  return {
+
+  const event: UniversalBankEvent = {
     version: 1, decision, family, status, direction,
     amount: family === 'statement' || family === 'balance' ? missingUniversalField() : money.amount,
     statementTotal: money.statementTotal, minimumDue: money.minimumDue,
     balance: money.balance, creditLimit: money.creditLimit,
-    ...fields, observations: money.observations, issues: [...new Set(issues)],
+    ...fields,
+    ...(unresolvedReturnAccount ? { instrument: missingUniversalField<NonNullable<UniversalBankEvent['instrument']['value']>>() } : {}),
+    observations: money.observations, issues: [...new Set(issues)],
   };
+  return creditReviewOnly ? informationalCreditReview(source, event) : event;
 }

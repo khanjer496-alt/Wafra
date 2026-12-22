@@ -3759,6 +3759,8 @@ const DECLINE_SMS = [{
 {
   const t = Date.parse('2026-10-05T09:00:00Z');
   const scanned = scan([{ body: 'Your Credit Card XX4321 statement: Total Due AED 1,500.00 Cr Limit AED 20,000.00 Min Due AED 75.00 Due Date 25/10/2026', ts: t }]);
+  // Read on the statement's own day: the stale-due cutoff counts from today,
+  // so without a fixed clock this 25 Oct due is dropped from 10 Dec 2026 on.
   const plan = buildImportPlan(scanned.parsed, BASE, scanned.newestTs, new Date(t));
   ok('a credit LIMIT beside the total keeps the statement owed',
     plan.batch.newDues.length === 1 && plan.batch.newDues[0].totalDueFils === 150000,

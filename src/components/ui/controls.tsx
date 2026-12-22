@@ -1,3 +1,4 @@
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import React from 'react';
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
@@ -75,7 +76,7 @@ export function Button({
     (variant === 'filled' ? theme.onPrimary : variant === 'danger' ? theme.expense : theme.text);
 
   return (
-    <Pressable
+    <SpringPressable animatedFeedback
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
@@ -89,11 +90,11 @@ export function Button({
             }
           : undefined
       }
-      style={({ pressed }) => [
+      style={[
         styles.button,
         inline ? styles.buttonInline : styles.buttonBlock,
         surface,
-        { opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] },
+        disabled && { opacity: 0.4 },
         style,
       ]}>
       {icon && <Icon name={icon} size={15} color={labelColor} />}
@@ -103,7 +104,7 @@ export function Button({
         style={[styles.buttonLabel, { color: labelColor }]}>
         {label}
       </ThemedText>
-    </Pressable>
+    </SpringPressable>
   );
 }
 
@@ -114,10 +115,13 @@ export function Toggle({
   value,
   onChange,
   label,
+  disabled = false,
 }: {
   value: boolean;
   onChange: (next: boolean) => void;
   label?: string;
+  /** Shown but not changeable (another setting decides it). */
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
@@ -140,7 +144,9 @@ export function Toggle({
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      accessibilityState={disabled ? { checked: value, disabled: true } : { checked: value }}
+      aria-checked={value}
+      {...(disabled ? { disabled: true, 'aria-disabled': true } : {})}
       hitSlop={10}
       onPress={() => {
         tapped();
@@ -152,6 +158,7 @@ export function Toggle({
           backgroundColor: value ? theme.primary : theme.track,
           borderColor: value ? theme.primary : theme.controlBorder,
         },
+        ...(disabled ? [{ opacity: 0.5 }] : []),
       ]}>
       <Animated.View style={[styles.thumb, { backgroundColor: value ? '#FFFFFF' : theme.backgroundElement }, thumb]} />
     </Pressable>
@@ -176,6 +183,7 @@ export function Chip({
   leading?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   return (
     <Pressable
       accessibilityRole="button"
@@ -202,7 +210,8 @@ export function Chip({
             : highlighted
               ? theme.primaryBorder
               : theme.controlBorder,
-          transform: [{ scale: pressed ? 0.985 : 1 }],
+          opacity: pressed && onPress ? 0.75 : 1,
+          transform: [{ scale: pressed && onPress && !reducedMotion ? 0.97 : 1 }],
         },
       ]}>
       {leading}

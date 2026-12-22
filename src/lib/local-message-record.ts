@@ -7,7 +7,7 @@ import {
   shouldReviewParsedIncome,
   type CarrierCopyFacts,
 } from '@/lib/auto-import';
-import { statedBalanceInText } from '@/lib/dedupe';
+import { captureBalanceKey, statedBalanceInText } from '@/lib/dedupe';
 import {
   appleMessageReviewIdentity,
   isUniversalReviewAlert,
@@ -21,7 +21,9 @@ import {
   iosBankSenderIdentity,
   type IosBankSenderRegistry,
 } from '@/lib/ios-bank-senders';
-import { hasPersonalMessagePrefix, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { hasBankAlertMoneyHint, hasPersonalMessagePrefix, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
+import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
 import {
   MARKETS,
   bankFromSender,
@@ -30,32 +32,31 @@ import {
   bankIdentityForName,
   detectLaunchMarketFromAlert,
   detectLaunchMarketFromSender,
+  pinnedLedgerCurrencyCode,
 } from '@/lib/markets';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
 import type { ParsedSms } from '@/lib/sms-parser';
 import { buildTransferEvidence } from '@/lib/transfer-evidence';
 import { parseIosApplePayRecord } from '@/lib/ios-apple-pay-record';
 import { parsedObligationReviewEvent } from '@/lib/parsed-review-event';
+import { iosRepaymentEvidence, type IosRepaymentEvidence } from '@/lib/ios-repayment-evidence';
+import type { NotificationRepayment } from '@/lib/ios-notification-repayments';
 import type { FxQuote, MinorExponent } from '@/lib/fx';
 import { convertWithReferenceQuote, quoteFitsDay } from '@/lib/fx-rates';
 import type { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { mergeAiReviewEvent } from '@/lib/generic-review-entry';
 import type { createPrivateAlertFormatSession } from '@/lib/private-alert-format-runtime';
-import { canEnrichPrivateFormatReview, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
 
-export const LOCAL_MESSAGE_RECORD_VERSION = 1 as const;
-export const MAX_LOCAL_MESSAGE_TEXT_BYTES = 16 * 1024;
-export const MAX_LOCAL_MESSAGE_SENDER_CHARACTERS = 80;
-export const LOCAL_MESSAGE_FUTURE_SKEW_MS = 5 * 60_000;
+const LOCAL_MESSAGE_RECORD_VERSION = 1 as const;
+const MAX_LOCAL_MESSAGE_TEXT_BYTES = 16 * 1024;
+const MAX_LOCAL_MESSAGE_SENDER_CHARACTERS = 80;
+const LOCAL_MESSAGE_FUTURE_SKEW_MS = 5 * 60_000;
 /** Shortcut input cannot attest which app actually delivered a notification. */
 export const LOCAL_NOTIFICATION_SENDER = 'Wafra Notification';
 export const LOCAL_APPLE_PAY_SENDER = 'Wafra Apple Pay';
-/**
- * What the native store records when the Message automation exposes no sender
- * (WafraLiveCaptureStore.automationSender, and the plain-text fallback).
- */
-export const LOCAL_AUTOMATION_SENDER = 'Wafra Automation';
 /**
  * Sender values that name nobody: the store's placeholder and the words an
  * automation renders for a missing contact. The same vocabulary the native
@@ -81,7 +82,7 @@ interface LocalMessageEnvelope {
   source: 'message' | 'notification' | 'apple-pay';
 }
 
-export interface LocalMessageRecordPreflight {
+interface LocalMessageRecordPreflight {
   id: string;
   observedAt: number | null;
   attribution: IosBankSenderAttribution | null;
@@ -91,7 +92,7 @@ export interface LocalMessageRecordPreflight {
   source?: 'apple-pay';
 }
 
-export interface IosBankSenderAttribution {
+interface IosBankSenderAttribution {
   market: 'AE' | 'SA';
   bankId: string;
   bankHint: string;
@@ -99,9 +100,12 @@ export interface IosBankSenderAttribution {
 
 export type LocalMessageParseOutcome =
   /** `market` is null only for an unproven-format row (`row.bestEffort`). */
-  | { kind: 'parsed'; market: 'AE' | 'SA' | null; row: ScannedSms; milestone: 'financial' }
+  | { kind: 'parsed'; market: 'AE' | 'SA' | null; row: ScannedSms; milestone: 'financial';
+      repaymentDebit?: IosRepaymentEvidence }
   | { kind: 'declined'; market: 'AE' | 'SA'; row: DeclinedSms; milestone: 'decline-candidate' }
-  | { kind: 'review'; market: 'AE' | 'SA' | null; item: ReviewEntry; milestone: 'review-candidate' | 'none' }
+  | { kind: 'review'; market: 'AE' | 'SA' | null; item: ReviewEntry; milestone: 'review-candidate' | 'none';
+      /** Ephemeral until the queue can match it against the current ledger. Never part of the Review item. */
+      repayment?: NotificationRepayment }
   | { kind: 'ignored'; market: 'AE' | 'SA' | null; milestone: 'none' }
   | { kind: 'held'; market: null; milestone: 'none' }
   | { kind: 'invalid'; milestone: 'none' };
@@ -111,7 +115,7 @@ export type LocalApplePayParseOutcome =
   | { kind: 'held'; market: null; milestone: 'none' };
 
 /** UTF-8 length with an explicit malformed-surrogate failure for Hermes. */
-export function localMessageUtf8Bytes(value: string): number | null {
+function localMessageUtf8Bytes(value: string): number | null {
   let bytes = 0;
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
@@ -133,7 +137,7 @@ export function localMessageUtf8Bytes(value: string): number | null {
   return bytes;
 }
 
-export function parseLocalMessageObservedAt(value: unknown, nowMs: number): number | null {
+function parseLocalMessageObservedAt(value: unknown, nowMs: number): number | null {
   if (typeof value !== 'string' || !UTC_INSTANT_RE.test(value)) return null;
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== value) return null;
@@ -399,7 +403,7 @@ export async function parseLocalMessageRecordWithAi(
   const { envelope, observedAt } = decoded;
   // A deliberate personal-message refusal must not become a model or learned
   // format proposal merely because its currency routes outside the Gulf.
-  if (hasPersonalMessagePrefix(envelope.text)) return baseline;
+  if (hasPersonalMessagePrefix(envelope.text, envelope.sender)) return baseline;
   try {
     if (baseline.kind === 'ignored') {
       const refusal = inspectSourceFreeRefusedAlert({ source: envelope.text, sender: envelope.sender,
@@ -437,6 +441,122 @@ export async function parseLocalMessageRecordWithPrivateFormat(
       return !match || cancelled?.() ? null : privateAlertFormatReviewEvent(source, sender, observedAt, match, context);
     },
   }, cancelled, original, true);
+}
+
+/**
+ * "Teach once" and "never miss" for an iPhone Message or notification that
+ * the rules dropped or left incomplete (after the learned and model prefill
+ * above): an exact match of a format the person taught is added, marked
+ * "Auto-added — check"; otherwise a bank-looking message with a money-like
+ * figure becomes a Possible transaction that keeps its text on this device.
+ * Model readings only pre-fill; they never reach the posting branch.
+ */
+export async function parseLocalMessageRecordPossible(
+  serialized: string,
+  now: Date,
+  expectedMarket: 'AE' | 'SA' | null,
+  session: LaunchAlertSession,
+  formats: Pick<ReturnType<typeof createPrivateAlertFormatSession>, 'read'>,
+  cancelled?: () => boolean,
+  original?: LocalMessageParseOutcome,
+): Promise<LocalMessageParseOutcome> {
+  const baseline = original ?? parseLocalMessageRecord(serialized, now, expectedMarket, session);
+  if (expectedMarket !== null || cancelled?.()) return baseline;
+  // Balance-chain template induction sees each live message once, in order:
+  // the rules' booking labels its template; the pass ends with this message.
+  let induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'read' | 'vetoes' | 'note' | 'finish'>;
+  try { induction = createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled }); }
+  catch { induction = { read: async () => null, vetoes: async (_source, _sender, _observedAt, induced = false) => induced, note: () => {}, finish: async () => ({ readings: [], update: null, settlements: [], resolved: [], contradicted: [] }) }; }
+  const outcome = await possibleOutcome(serialized, now, expectedMarket, session, formats, induction, baseline, cancelled);
+  try {
+    const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
+    if (decoded && decoded.envelope.source !== 'apple-pay' && hasBankAlertMoneyHint(decoded.envelope.text) && !cancelled?.()) {
+      const trimmed = decoded.envelope.sender.trim();
+      const row = outcome.kind === 'parsed' && !outcome.row.learnedFormatId && outcome.row.kind === 'transaction' ? outcome.row : null;
+      induction.note({ source: decoded.envelope.text, observedAt: decoded.observedAt,
+        sender: trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? null : trimmed,
+        label: row && Number.isSafeInteger(row.amountFils) && row.amountFils > 0
+          ? { amountMinor: String(row.amountFils), currency: row.currency, direction: row.type === 'income' ? 'credit' : 'debit' } : null });
+      await induction.finish();
+    }
+  } catch { /* evidence is advisory */ }
+  return outcome;
+}
+
+async function possibleOutcome(
+  serialized: string,
+  now: Date,
+  expectedMarket: 'AE' | 'SA' | null,
+  session: LaunchAlertSession,
+  formats: Pick<ReturnType<typeof createPrivateAlertFormatSession>, 'read'>,
+  induction: Pick<ReturnType<typeof createTemplateInductionSession>, 'vetoes' | 'read'>,
+  baseline: LocalMessageParseOutcome,
+  cancelled?: () => boolean,
+): Promise<LocalMessageParseOutcome> {
+  const prior = baseline.kind === 'review' && isUniversalReviewAlert(baseline.item) ? baseline.item : null;
+  if (baseline.kind !== 'ignored' && !(prior && !prior.possible && (isIncompleteReviewEvent(prior.event) ||
+    prior.event.issues.includes('ai-proposed') || prior.event.issues.includes('learned-format')))) return baseline;
+  const decoded = decodeLocalMessageEnvelope(serialized, now.getTime());
+  if (!decoded || decoded.envelope.source === 'apple-pay') return baseline;
+  const { envelope, observedAt } = decoded;
+  const notification = envelope.source === 'notification';
+  const trimmed = envelope.sender.trim();
+  const sender = trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? '' : trimmed;
+  try {
+    if (baseline.kind === 'ignored') {
+      const refusal = inspectSourceFreeRefusedAlert({ source: envelope.text, sender,
+        observedAt, channel: notification ? 'push' : 'inbox', session });
+      if (refusal.kind !== 'ignored' || refusal.reason === 'promotion') return baseline;
+    }
+    const context = { country: getActiveCountry(), dateOrder: activeCountryDateOrder(), routedMarket: expectedMarket };
+    const match = await formats.read(envelope.text, sender, observedAt, context);
+    if (cancelled?.()) return baseline;
+    let posting = match?.autoAdd ? privateAlertFormatPosting(envelope.text, sender, observedAt, match, context) : null;
+    // Balances that contradict this template keep it in Review.
+    if (posting && await induction.vetoes(envelope.text, sender || null, observedAt, match?.induced === true, match?.fields ?? null).catch(() => true)) {
+      posting = null;
+      noteFormatLibraryContradiction(match?.templateId);
+    }
+    // iPhone capture does not yet carry "Checking" outcomes back to the ledger: a
+    // little-proven library pattern waits in Review here instead.
+    if (posting && match?.checking === true) posting = null;
+    if (cancelled?.()) return baseline;
+    if (posting) {
+      const { raw: _raw, learnedFormatId, ...structured } = posting;
+      return {
+        kind: 'parsed',
+        market: null,
+        row: {
+          ...structured,
+          learnedFormatId,
+          date: structured.date ?? toISODate(new Date(observedAt)),
+          smsTs: observedAt,
+          channel: notification ? 'push' : 'inbox',
+          ...(!notification && SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
+          ...(!notification && UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
+          ...(notification ? { notificationObservationId: envelope.id } : {}),
+        },
+        milestone: 'financial',
+      };
+    }
+    const proven = await induction.read(envelope.text, sender || null).catch(() => null);
+    if (cancelled?.()) return baseline;
+    const reading = admitPossibleTransaction(envelope.text, sender || null,
+      { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact',
+        balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
+    if (!reading) return baseline;
+    const item = prepareUniversalReviewAlert({
+      ...localReviewIdentity(envelope.id), observedAt, channel: notification ? 'push' : 'inbox',
+      event: possibleTransactionEvent(reading, prior?.event ?? null),
+      possible: { v: 1, text: envelope.text, sender: sender || null },
+    });
+    if (!item) return baseline;
+    // An existing row owns its identity, delivery channel and expiry window.
+    return { kind: 'review', market: null, milestone: baseline.kind === 'review' ? baseline.milestone : 'none',
+      item: prior ? { ...prior, event: item.event, possible: item.possible } : item };
+  } catch {
+    return baseline;
+  }
 }
 
 /** The pair and day a currency-conflict purchase needs converted, or null. */
@@ -660,11 +780,13 @@ function unprovenMessageRow(
     sender === envelope.sender ? inspection : session.inspect(envelope.text, sender), observedAt);
   if (!parsed || !parsed.bestEffort || parsed.kind !== 'transaction' || shouldReviewParsedIncome(parsed)) return null;
   const { raw: _raw, sender: _sender, ...structured } = parsed as ParsedSms & { sender?: unknown };
+  const balanceKey = captureBalanceKey(_raw);
   return {
     kind: 'parsed',
     market: null,
     row: {
       ...structured,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       transferEvidence: buildTransferEvidence({ ...parsed, sender }, true),
       date: structured.date ?? toISODate(new Date(observedAt)),
       smsTs: observedAt,
@@ -705,7 +827,7 @@ export function parseLocalMessageRecord(
     // This consumes every currency while refusing only explicit personal chat.
     // Do not gate unknown bank formats on a generic-context vocabulary: real
     // compact field lists can lack those words and still carry sound evidence.
-    if (hasPersonalMessagePrefix(envelope.text)) {
+    if (hasPersonalMessagePrefix(envelope.text, envelope.sender)) {
       return { kind: 'ignored', market: expectedMarket, milestone: 'none' };
     }
     const inspection = session.inspect(envelope.text, envelope.sender);
@@ -741,19 +863,27 @@ export function parseLocalMessageRecord(
     if (!parsed) {
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
-    // Statements and card payments have separate accounting mutations without
-    // a transaction observation receipt. Keep notification delivery on the
-    // durable source-free Review path until those kinds have end-to-end replay
-    // identity; authoritative Message capture retains its existing behavior.
-    if (isNotification && parsed.kind !== 'transaction') {
-      // Successful parser facts outrank an independent generic extractor's
-      // miss. Preserve the statement/settlement family without authorizing a
-      // card mutation or reinterpreting its total as a transaction amount.
-      const event = parsedObligationReviewEvent(parsed);
+    // Keep the non-posting Review alternative until the queue can prove the
+    // account identities, currency and replay status against the live ledger.
+    // Some account-side templates parse as transfers rather than card receipts.
+    const evidence = isNotification && (parsed.kind === 'cardPayment' ||
+      (parsed.kind === 'transaction' && parsed.transferHint && parsed.type === 'expense'))
+      ? iosRepaymentEvidence(envelope.text, parsed, observedAt) : null;
+    const bankRepayment = parsed.kind === 'transaction' && parsed.transferHint &&
+      parsed.type === 'expense' && (parsed.merchant === 'Card payment' || parsed.cardPaymentSide === 'debit');
+    if (isNotification && (parsed.kind !== 'transaction' || evidence || bankRepayment)) {
+      const event = parsedObligationReviewEvent(evidence || bankRepayment ? {
+        ...parsed, kind: 'cardPayment', cardPaymentSide: evidence?.side ?? 'debit',
+        card: evidence ? { kind: 'credit', last4: evidence.cardLast4 } : parsed.card,
+      } : parsed);
       const item = event ? prepareUniversalReviewAlert({
         ...localReviewIdentity(envelope.id), observedAt, channel: 'push', event,
       }) : null;
-      if (item) return { kind: 'review', market: expectedMarket, item, milestone: 'none' };
+      if (item) return {
+        kind: 'review', market: expectedMarket, item, milestone: 'none',
+        ...(evidence ? { repayment: { ...evidence, id: envelope.id.toLowerCase(), observedAt,
+          date: parsed.date ?? toISODate(new Date(observedAt)), amountFils: parsed.amountFils, currency: parsed.currency } } : {}),
+      };
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
     if (shouldReviewParsedIncome(parsed) || (isNotification && parsed.type === 'income' &&
@@ -792,12 +922,43 @@ export function parseLocalMessageRecord(
     if (isNotification && canonicalBankId(bankHint ?? '') === null) {
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
+    // The bank sending a debit SMS need not have issued the destination
+    // card. Resolve its two masked endpoints before normal account routing.
+    const messagePayment = !isNotification && parsed.transferHint && bankHint &&
+      (parsed.kind === 'cardPayment' || bankRepayment)
+      ? iosRepaymentEvidence(envelope.text, parsed, observedAt) ??
+        iosRepaymentEvidence(`${bankHint}: ${envelope.text}`, parsed, observedAt) : null;
+    const repaymentDebit = messagePayment?.side === 'debit' && messagePayment.fundingBank &&
+      canonicalBankId(messagePayment.fundingBank) === canonicalBankId(bankHint ?? '') ? messagePayment : undefined;
+    // A failed endpoint check must never let the generic SMS resolver
+    // manufacture a card at the paying bank.
+    if (!isNotification && !repaymentDebit && (bankRepayment ||
+        (parsed.kind === 'cardPayment' && parsed.cardPaymentSide === 'debit' &&
+          /\b(?:debited|deducted)\s+from\b/i.test(envelope.text)))) {
+      const event = parsedObligationReviewEvent({ ...parsed, kind: 'cardPayment', cardPaymentSide: 'debit' });
+      const item = event ? prepareUniversalReviewAlert({
+        ...localReviewIdentity(envelope.id), observedAt, channel: 'inbox', event,
+      }) : null;
+      return item ? { kind: 'review', market: expectedMarket, item, milestone: 'none' } :
+        sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection);
+    }
+    const balanceKey = !isNotification && !repaymentDebit && parsed.kind === 'transaction'
+      ? captureBalanceKey(_raw) : undefined;
     const row: ScannedSms = {
       ...structured,
+      ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
       // Capture only masked endpoints/reference before the body is discarded.
       // Import planning downgrades this if local source routing is ambiguous.
       transferEvidence: buildTransferEvidence({ ...parsed, bankHint, sender: envelope.sender }, !isNotification),
       ...(bankHint ? { bankHint } : {}),
+      ...(messagePayment?.reference && (repaymentDebit || messagePayment.side === 'receipt')
+        ? { repaymentReference: messagePayment.reference } : {}),
+      ...(repaymentDebit ? {
+        kind: 'cardPayment' as const, cardPaymentSide: 'debit' as const,
+        merchant: `Card •${repaymentDebit.cardLast4} payment`, bankHint: repaymentDebit.issuer,
+        // An available balance attributed to the bank cannot rebase a card.
+        snapshotFils: null, snapshotKind: null, transferEvidence: undefined,
+      } : {}),
       // Receipt time dates a transaction, never an unstated card deadline.
       date: structured.kind === 'cardStatement' ? structured.date : structured.date ?? toISODate(new Date(observedAt)),
       smsTs: observedAt,
@@ -823,6 +984,7 @@ export function parseLocalMessageRecord(
       kind: 'parsed',
       market: expectedMarket,
       row,
+      ...(repaymentDebit ? { repaymentDebit } : {}),
       milestone: 'financial',
     };
   } catch {

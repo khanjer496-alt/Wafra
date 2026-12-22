@@ -1,0 +1,29 @@
+{
+  "name": "wafra-format-library",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "setup": "node scripts/d1.mjs setup",
+    "predeploy": "npm run migrate",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:check": "wrangler deploy --dry-run",
+    "test": "rm -rf .test-build && esbuild src/open.ts --bundle --platform=node --format=cjs --outfile=.test-build/open.cjs --tsconfig=tsconfig.json --log-level=warning && esbuild src/index.ts --bundle --platform=node --format=cjs --outfile=.test-build/worker.cjs --tsconfig=tsconfig.json --log-level=warning && esbuild src/attestation.ts --bundle --platform=node --format=cjs --outfile=.test-build/attestation.cjs --tsconfig=tsconfig.json --log-level=warning && node test/attestation.test.cjs && node test/open.test.cjs && node test/routes.test.cjs && node test/schema.test.cjs",
+    "migrate": "node scripts/d1.mjs migrate"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260730.1",
+    "esbuild": "0.28.1",
+    "typescript": "5.9.2",
+    "wrangler": "4.158.0"
+  },
+  "packageManager": "npm@11.12.1",
+  "dependencies": {
+    "asn1js": "4.1.0",
+    "pkijs": "4.0.1"
+  }
+}

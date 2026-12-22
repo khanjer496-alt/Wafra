@@ -9,7 +9,7 @@ import type { Budget, CategoryId, Transaction } from '@/lib/types';
  * spending. It has no other app imports, so Home's test harness can load it
  * as-is.
  */
-export interface HomeWeekDay {
+interface HomeWeekDay {
   /** Local calendar date, YYYY-MM-DD. */
   dateISO: string;
   /** 0 = Sunday … 6 = Saturday, from the local calendar. */
@@ -18,7 +18,7 @@ export interface HomeWeekDay {
   today: boolean;
 }
 
-export interface HomeBudgetPace {
+interface HomeBudgetPace {
   limitFils: number;
   /** Spending in budgeted categories only. */
   spentFils: number;
@@ -60,7 +60,7 @@ export interface HomeToday {
   averageDays: number[] | null;
 }
 
-export interface HomeTodayInput {
+interface HomeTodayInput {
   transactions: readonly Transaction[];
   budgets: readonly Budget[];
   now: Date;
@@ -121,6 +121,7 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
   const spentByCategory = new Map<CategoryId, number>();
   let todayFils = 0;
   let todayCount = 0;
+  let weekFils = 0;
   let averageFils = 0;
   // Everyday spending per date inside the average's window, for averageDays.
   const averageByDate = new Map<string, number>();
@@ -138,13 +139,17 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
       if (newestFirst) break;
       continue;
     }
-    if (transaction.date > todayISO) continue;
-    const inWeek = transaction.date >= firstWeekISO;
+    // The budget uses the entire live reporting month, matching Spending
+    // and its over-limit count. Daily activity and averages stop at today.
+    const throughToday = transaction.date <= todayISO;
+    const inWeek = throughToday && transaction.date >= firstWeekISO;
     const inBudget = budgetLimits.size > 0 && input.inBudgetPeriod(transaction.date);
-    const inAverage = window !== null && transaction.date >= window.startISO && transaction.date <= window.endISO;
+    const inAverage = throughToday && window !== null && transaction.date >= window.startISO && transaction.date <= window.endISO;
     if (!inWeek && !inBudget && !inAverage) continue;
     if (!input.isSpending(transaction)) continue;
     if (inWeek) {
+      // Match the inclusive report even if a legacy manual date has no calendar bar.
+      weekFils += transaction.amountFils;
       const index = weekIndex.get(transaction.date);
       if (index !== undefined) week[index]!.fils += transaction.amountFils;
       if (transaction.date === todayISO) {
@@ -204,7 +209,7 @@ export function summarizeHomeToday(input: HomeTodayInput): HomeToday {
     todayFils,
     todayCount,
     week,
-    weekFils: week.reduce((sum, day) => sum + day.fils, 0),
+    weekFils,
     budget,
   };
 }

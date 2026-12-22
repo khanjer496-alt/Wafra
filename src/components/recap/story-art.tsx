@@ -21,7 +21,7 @@ const FLOWER = Array.from({ length: 12 }, (_, i) => {
   return (i === 0 ? 'M85 0' : '') + ' Q' + point(126, angle + Math.PI / 12) + ' ' + point(85, angle + Math.PI / 6);
 }).join('') + 'Z';
 
-// The same coin travels from the Home ticket onto the opening poster.
+// The annual poster's coin.
 export function YearCoin({ width }: { width: number }) {
   return <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
     <Svg width={width} height={width * 0.76} viewBox="0 0 360 274">

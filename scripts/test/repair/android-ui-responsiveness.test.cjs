@@ -121,8 +121,8 @@ test('filter secondary controls are collapsed native subtrees until explicitly e
   assert.equal(walk(expanded).find(n => n.type === 'Pressable').props.accessibilityState.expanded, true);
   assert.equal(walk(expanded).some(n => n.type === 'ScrollView'), true);
 });
-test('typing and opening filters preserve the actual memoized SectionList element', () => {
-  const h = createHarness(), react = hooks();
+function transactionsProbe(options = {}) {
+  const h = createHarness(options), react = hooks();
   Object.assign(h.deps.react, react);
   h.deps['react/jsx-runtime'] = { jsx, jsxs: jsx, Fragment: 'Fragment' };
   h.deps['react-native'].SectionList = 'SectionList'; h.deps['react-native'].Keyboard = { dismiss() {} };
@@ -134,6 +134,10 @@ test('typing and opening filters preserve the actual memoized SectionList elemen
     cancelAnimationFrame() {},
   }).default;
   const render = () => { react.begin(); return Screen(); };
+  return { h, render };
+}
+test('typing and opening filters preserve the actual memoized SectionList element', () => {
+  const { h, render } = transactionsProbe();
   let tree = render(); const original = walk(tree).find(n => n.type === 'SectionList'); assert.ok(original);
   // The band's search field (its TextInput is inputMode="search").
   walk(tree).find(n => n.props?.inputMode === 'search' || n.type?.name === 'BandSearchField').props.onChangeText('Cafe');
@@ -142,16 +146,58 @@ test('typing and opening filters preserve the actual memoized SectionList elemen
   tree = render(); assert.equal(walk(tree).find(n => n.type === 'SectionList'), original);
   const sheet = walk(tree).find(n => n.props?.initialFilters);
   assert.ok(sheet);
+  assert.equal(sheet.props.initialFilters.datePreset, 'all', 'the preview sees the new search before its debounce expires');
+  assert.equal(sheet.props.options.query, 'Cafe');
   sheet.props.onApply({ ...sheet.props.initialFilters, type: 'income' }, false);
   const updated = walk(render()).find(n => n.type === 'SectionList');
   assert.notEqual(updated, original, 'committing filters must still refresh the results');
   assert.ok(updated.props.sections.flatMap(section => section.data).every(row => row.type === 'income'));
 });
 
+test('Review link and auto-added chip find older entries, restore the month, and honor chosen dates', () => {
+  const tx = { type: 'expense', amountFils: 1500, category: 'dining', title: 'Cafe', accountId: 'enbd', source: 'sms' };
+  const state = { transactions: [
+    { ...tx, date: '2026-09-03', id: 'ordinary' },
+    { ...tx, date: '2026-08-10', id: 'older', bestEffort: { v: 1, market: 'AE', format: 'universal:purchase:debit' } },
+    { ...tx, date: '2026-07-15', id: 'transfer', title: 'Outgoing transfer', category: 'other',
+      bestEffort: { v: 1, market: 'AE', format: 'universal:transfer:debit' } },
+  ] };
+  const { render } = transactionsProbe({ params: { source: 'auto-added' }, state });
+  const byId = id => walk(render()).find(n => n.props?.testID === id);
+  const ids = () => Array.from(walk(render()).find(n => n.type === 'SectionList').props.sections)
+    .flatMap(s => Array.from(s.data, t => t.id));
+  const open = () => {
+    byId('transactions-filter-button').props.onPress();
+    return walk(render()).find(n => n.props?.initialFilters).props;
+  };
+  assert.deepEqual(ids(), ['older', 'transfer'], 'a ledger-wide Review count is reachable');
+  assert.equal(walk(render()).find(n => n.type === 'SectionList').props.sections[1].totalFils, 0,
+    'showing a pending transfer does not count it as spending');
+  byId('auto-added-filter-active').props.onPress();
+  assert.deepEqual(ids(), ['ordinary']);
+  byId('auto-added-filter').props.onPress();
+  assert.deepEqual(ids(), ['older', 'transfer']);
+  let sheet = open();
+  assert.equal(sheet.initialFilters.datePreset, 'all');
+  assert.equal(sheet.resetFilters.datePreset, 'selected');
+  sheet.onApply({ ...sheet.initialFilters, sort: 'oldest' }, false, false);
+  byId('auto-added-filter-active').props.onPress();
+  assert.deepEqual(ids(), ['ordinary'], 'choosing only a sort does not pin all dates');
+  sheet = open();
+  sheet.onApply({ ...sheet.initialFilters, datePreset: 'selected' }, false, true);
+  byId('auto-added-filter').props.onPress();
+  assert.deepEqual(ids(), [], 'explicit selection wins over automatic widening');
+  sheet = open();
+  sheet.onApply(sheet.resetFilters, true, false);
+  assert.deepEqual(ids(), ['ordinary']);
+  byId('auto-added-filter').props.onPress();
+  assert.deepEqual(ids(), ['older', 'transfer'], 'Reset removes the explicit date restriction');
+});
+
 test('Android filter Apply dismisses the sheet before committing the expensive projection', () => {
   const fs = require('fs');
   const source = fs.readFileSync(path.join(root, 'src/app/transactions.tsx'), 'utf8');
-  const apply = source.match(/const applyFilters = useCallback\([\s\S]*?\n  \}, \[\]\);/)?.[0] ?? '';
+  const apply = source.match(/const applyFilters = useCallback\([\s\S]*?\n  \}, \[[^\]]*\]\);/)?.[0] ?? '';
   assert.match(apply, /setSheetVisible\(false\)/);
   assert.match(apply, /requestAnimationFrame\(commit\)/);
   assert.ok(apply.indexOf('setSheetVisible(false)') < apply.indexOf('requestAnimationFrame(commit)'),

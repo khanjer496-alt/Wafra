@@ -6,8 +6,9 @@ import { GrowBar } from '@/components/ui/grow-bar';
 import { MaxContentWidth, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { detailsWords } from '@/lib/details-copy';
-import { formatAED, formatAmount, monthLabel } from '@/lib/format';
+import { monthLabel } from '@/lib/format';
 import { merchantMonthlySeries } from '@/lib/merchant-insights';
 import type { Period } from '@/lib/period';
 import type { Transaction } from '@/lib/types';
@@ -51,6 +52,7 @@ export function MerchantMonthBars({ transactions, merchant, period, live, intern
   /** The band the bars sit on. */
   palette: BandPalette;
 }) {
+  const { formatAmount, formatAED, say } = useMoneyFormat();
   const language = useLanguage();
   const d = detailsWords(language);
   const months = useMemo(() => merchantMonthlySeries(transactions, merchant, period, live, internal, kind),
@@ -66,11 +68,11 @@ export function MerchantMonthBars({ transactions, merchant, period, live, intern
   const columns = Math.ceil(months.length / lineCount);
   const columnWidth = (Math.min(width, MaxContentWidth) - BAND_GUTTERS - COLUMN_GAP * (COLUMNS_PER_LINE - 1)) / COLUMNS_PER_LINE;
   const glyph = GLYPH_WIDTH * Math.max(1, fontScale);
-  const values = months.map(month => formatAmount(month.fils));
+  const values = months.map(month => formatAmount(month.fils, { decimals: false }));
   // Both the amount and the month name (a full Arabic name) must fit their column.
   const fitsColumn = values.every(value => value.length * glyph <= columnWidth)
     && months.every(month => columnMonth(month.key).length * glyph <= columnWidth);
-  const spoken = (month: typeof months[number]) => d.merchant.month(monthLabel(month.key), formatAED(month.fils), month.count);
+  const spoken = (month: typeof months[number]) => d.merchant.month(monthLabel(month.key), say.formatAED(month.fils), month.count);
   const heading = <ThemedText type="smallBold" style={{ color: palette.onBand }}>{d.merchant.monthByMonth}</ThemedText>;
   const note = <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{d.merchant.seriesNote}</ThemedText>;
 
