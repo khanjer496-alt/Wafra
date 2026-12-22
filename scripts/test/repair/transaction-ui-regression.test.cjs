@@ -362,7 +362,9 @@ for (const language of ['en', 'ar']) test(`${language}: the transfer strip says 
   assert.ok(strip);
   assert.ok(text(strip).includes(words.strip.listed(1)));
   assert.match(text(strip), language === 'en' ? /sent to others is in the net/ : /أُرسلت لآخرين ضمن الصافي/);
-  assert.ok(/400/.test(text(strip)) && !/400\.00/.test(text(strip)), 'a whole amount shows no decimals');
+  for (const value of [text(strip), strip.props.accessibilityLabel]) {
+    assert.match(value, /\b400\.00\b/, 'the recorded transfer keeps both AED decimals on screen and when spoken');
+  }
   assert.ok(strip.props.accessibilityLabel.includes(words.viewAll));
 });
 
