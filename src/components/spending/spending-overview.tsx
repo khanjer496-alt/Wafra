@@ -58,6 +58,9 @@ export function SpendingOverview(p: Props) {
   const moneySpec = useLedgerMoney();
   const moneyLabel = (fils: number, { formatMoneyText, formatAED }: MoneyFormat['say'] = format) => moneySpec
     ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
+  /** A limit is a number someone chose: short when it is whole. */
+  const limitLabel = (fils: number, { formatMoneyText, formatAED }: MoneyFormat['say'] = format) => moneySpec
+    ? formatMoneyText(Math.round(fils), moneySpec, { decimals: false }) : formatAED(fils, { decimals: false });
   const w = spendingCopy[language === 'ar' ? 'ar' : 'en'];
   const words = everydayBandCopy(language);
   const limited = limitedCategorySummary(p.rows);
@@ -94,7 +97,7 @@ export function SpendingOverview(p: Props) {
         const shareLabel = spendingShareLabel(share, language);
         const status = row.limitFils !== null ? limitStatus(row.spentFils, row.limitFils) : null;
         const captionWith = (from: MoneyFormat['say']) => row.limitFils !== null && row.ratio !== null
-          ? [w.limitOf(Math.round(row.ratio * 100), moneyLabel(row.limitFils, from)),
+          ? [w.limitOf(Math.round(row.ratio * 100), limitLabel(row.limitFils, from)),
             status === 'near' ? words.nearLimit : status === 'over' ? words.overLimit : null].filter(Boolean).join(' · ')
           : null;
         const limitCaption = captionWith(format);
@@ -133,7 +136,7 @@ export function SpendingOverview(p: Props) {
     {limited.count > 0 && <View style={[styles.budgetSummary, { borderColor: band.rule }]} testID="limited-category-summary">
       <ThemedText type="smallBold">{w.limited} · {limited.count}</ThemedText>
       <View style={[styles.summaryLine, large && styles.stack]}>
-        <ThemedText type="meta" tabular>{moneyLabel(limited.spentFils)} {w.of} {moneyLabel(limited.limitFils)}</ThemedText>
+        <ThemedText type="meta" tabular>{moneyLabel(limited.spentFils)} {w.of} {limitLabel(limited.limitFils)}</ThemedText>
         <ThemedText type="meta" tabular style={{ color: limited.ratio! > 1 ? band.statusOver : band.textSecondary }}>
           {Math.round(limited.ratio! * 100)}% {w.used}</ThemedText>
       </View>

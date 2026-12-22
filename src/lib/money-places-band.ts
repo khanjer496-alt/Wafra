@@ -13,7 +13,7 @@ import { limitStatus, type LimitStatus } from '@/lib/limit-status';
 import type { CardUsage } from '@/lib/money-places';
 import type { PaymentAgendaItem } from '@/lib/reference-presentation';
 import type { MerchantLogoLookup } from '@/lib/merchant-logo-scope';
-import type { Account, CategoryId } from '@/lib/types';
+import type { CategoryId } from '@/lib/types';
 
 /** What the Bills band says: the open total, how many payments, and how many are estimates. */
 interface AgendaSummary {
@@ -96,22 +96,6 @@ export function billsTimelinePins(items: readonly PaymentAgendaItem[], todayISO:
     });
   }
   return pins.sort((a, b) => a.dayOffset - b.dayOffset || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
-}
-
-/**
- * The Accounts band's two facts: how many accounts can hold a balance, and
- * how many credit cards are kept apart from it (their dues are never netted
- * against the balances — see the no-merged-net decision in wallet.tsx).
- */
-export function accountsBandCounts(accounts: readonly Pick<Account, 'archived' | 'cardType'>[]): { accounts: number; creditCards: number } {
-  let balances = 0;
-  let creditCards = 0;
-  for (const account of accounts) {
-    if (account.archived) continue;
-    if (account.cardType === 'credit') creditCards += 1;
-    else balances += 1;
-  }
-  return { accounts: balances, creditCards };
 }
 
 /** The card block's usage bar colour is status only: within, near (≥85%) or over the user's limit. */

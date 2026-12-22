@@ -313,7 +313,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       type="smallBold"
                       tabular
                       style={{ color: over ? band.statusOver : band.text }}>
-                      {formatAED(shownTotalFils, { decimals: false })}
+                      {formatAED(shownTotalFils)}
                       <ThemedText type="meta" themeColor="textTertiary" tabular>
                         {'  / '}
                         {exact.formatAED(limitFils, { decimals: false })}
@@ -323,8 +323,8 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                   <LimitStatusBar spentMinor={spent} limitMinor={limitFils} palette={band} testID="limit-status-bar" />
                   <ThemedText type="meta" themeColor="textTertiary">
                     {over
-                      ? tf('limitOverBy', { amount: formatAED(spent - limitFils, { decimals: false }) })
-                      : tf('limitAmountLeft', { amount: formatAED(limitFils - spent, { decimals: false }) })}
+                      ? tf('limitOverBy', { amount: formatAED(spent - limitFils) })
+                      : tf('limitAmountLeft', { amount: formatAED(limitFils - spent) })}
                     {daysLeft > 0 ? tf('timeStillToGo', { days: daysLeft, s: daysLeft === 1 ? '' : 's' }) : '.'}
                   </ThemedText>
                 </View>
@@ -377,7 +377,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
               <View style={styles.history} testID="limit-history">
                 <SectionHeader title={words.lastMonths} />
                 {limitFils ? <ThemedText type="meta" tabular maxFontSizeMultiplier={1.5} testID="limit-history-reference">
-                  {words.limitLine}: {exact.formatAED(limitFils)}
+                  {words.limitLine}: {exact.formatAED(limitFils, { decimals: false })}
                 </ThemedText> : null}
                 <View style={styles.bars}>
                   {bars.map((bar) => <View key={bar.key} style={styles.barColumn} accessible accessibilityRole="text"
@@ -454,7 +454,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       {m.count}×
                     </ThemedText>
                     <ThemedText type="smallBold" tabular style={[styles.whereFigure, { textAlign: alignEnd() }]}>
-                      {formatAED(m.totalFils, { decimals: false })}
+                      {formatAED(m.totalFils)}
                     </ThemedText>
                   </View>
                 ))}
@@ -468,7 +468,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       {tf('moreMerchants', { count: restCount, s: restCount === 1 ? '' : 's' })}
                     </ThemedText>
                     <ThemedText type="smallBold" tabular themeColor="textSecondary" style={[styles.whereFigure, { textAlign: alignEnd() }]}>
-                      {formatAED(restFils, { decimals: false })}
+                      {formatAED(restFils)}
                     </ThemedText>
                   </View>
                 )}

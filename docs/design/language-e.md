@@ -247,6 +247,16 @@ A figure tile in the band's own tone (`tone="band"`) or the logo green (`tone="a
 </StatTile>
 ```
 
+### Amounts
+
+One style on every screen, set in `use-money-format.tsx`: money that was
+recorded or added up always shows its currency's own decimals ("5,500.00",
+KWD "5,500.000", JPY "5,500"). A number someone chose (a limit, a goal, a
+filter) and the small labels over chart columns pass `decimals={false}`: short
+when whole, exact when not. Nothing on screen is rounded to look shorter,
+except the whole-unit column labels in `week-tiles.tsx`, whose exact amounts
+are spoken.
+
 ### `ShareBar` — `share-bar.tsx`
 
 A row of coins lying on their side (face toward the start edge, so it mirrors
@@ -255,15 +265,15 @@ segment's own `color` (Spending passes `categoryColor`); a segment without one
 falls back to the band's text colour at a rank-based strength (`coinFill`).
 There are at most seven coins: past that, the smallest categories share one
 "N other categories" coin in `restColor`, so the row never runs off a narrow
-band. Under the coins, a two-column legend (one column at large text sizes)
-names every coin with its amount (`formatValue`) and share. The bar is spoken
-as one image: the top three named with their shares, the rest as one figure.
+band. There is no legend: the list under the bar already names every category.
+Tapping a coin shows one line with its name, amount (`formatValue`) and share.
+The bar is spoken as one image: the top three named with their shares, the
+rest as one figure.
 
 Motion: coins rise into place 45ms apart with one small bounce, each with a
-faint glow of its colour on the band. Tapping a coin or its legend line pops
-the coin up 10pt over a brighter glow and dims the other coins and lines; tap
-it again to clear. The selection is visual only, and the spoken summary does
-not change. All of this is paint only (opacity and transform on the native
+faint glow of its colour on the band. Tapping a coin pops it up 10pt over a
+brighter glow and dims the other coins; tap it again to clear. The selection
+is visual only, and the spoken summary does not change. All of this is paint only (opacity and transform on the native
 driver), so Android animates it too. Reduce Motion, or a running screen
 reader, shows everything in place.
 
@@ -281,8 +291,7 @@ one drawing per figure, always beside the written figure:
 | Screen | Drawing | Coins stand for |
 |---|---|---|
 | Home, Spent hero (v3) | a thin line of the month's cumulative spending under the figure; it draws itself once (a clip window opening, two opposite `translateX` on one native value) and the trend arrow flips in (`rotateX`), both on the hero's one clock | spending by day so far, over the whole month (`projectHeroMonth`); the box top is the larger of the month so far and the same days of last month |
-| Home, Spent hero (v3) | the card turns over (`rotateY` with perspective) to last month and back, from a sideways swipe, the chevron or the increment/decrement actions; it leans ±4° with the phone when the build has the motion sensor | last month's own Spent/In/Net and trend; the lean is decoration only |
-| Home, Spent hero (v3) | tap: Spending's coin row (`ShareBar`) opens in place (opacity, `translateY`, `scaleY`; no layout animation) | the month's categories |
+| Home, Spent hero (v3) | the card turns over (`rotateY` with perspective) to last month and back, from a sideways swipe or the card's named screen-reader action; it leans ±4° with the phone when the build has the motion sensor | last month's own Spent/In/Net and trend; the lean is decoration only |
 | Home, transactions (v3) | the first open of a session settles the rows in one after another on one clock; later opens draw them in place | the latest rows |
 | Home, Needs you (v3) | the pill slides up into place once per need | the one thing that needs the person |
 | Home, Left in budgets | 8-coin `CoinStack` | share of limits still left; drains as it is spent |
@@ -564,9 +573,11 @@ status) stays in Customize Home, switched off by default.
   and a comparison to the preceding week. Larger text uses rows. Today
   and Last 7 days keep their saved positions when the chosen dates do
   not already show those figures.
-- **Categories and payments.** Home uses the same category icons and colours
-  as Spending for the selected dates. The three largest spending categories show
-  their shares and amounts. See all expands the remaining rows. A category
+- **Categories and payments.** Under the transactions, the three largest
+  spending categories for the selected dates show their shares and amounts,
+  with Spending's icons and colours. See all opens Spending, which holds the
+  whole list. The section belongs to the Spent hero: it goes when the hero is
+  switched off or amounts are hidden. A category
   or a day opens its payments without changing the period. Split payments
   contribute only their matching allocations to category details.
 - **Budget.** The budget uses all entries in the current reporting month,
@@ -597,10 +608,12 @@ status) stays in Customize Home, switched off by default.
   and Spending use. The card speaks one label: "Spent in October, AED …, up 12%
   versus the same days of September. In AED …. Net −AED …".
 - **Last month, locally.** Swipe the card sideways (`PanResponder`; mirrored
-  right to left), press the chevron, or use increment/decrement: the card
-  turns to last month (its own figures and its trend against the month before)
-  and back. Home's period does not change. Last month is computed only when
-  asked for.
+  right to left), or use the card's named screen-reader action: the card
+  turns to last month (its own figures and its trend against the month before).
+  A chip with the current month's name turns it back. Turning the
+  card does not change Home's period. Tapping it opens Spending for the month it
+  shows, so from last month's face that month becomes the chosen one, on Home
+  too. Last month is computed only when asked for.
 - **Tilt.** The card leans at most 4° with the phone (`home-tilt.ts`: movement
   from a slowly settling resting hold, smoothed, ~30 updates a second, mirrored
   right to left), set on Animated values the card reads on the native driver.
@@ -612,6 +625,9 @@ status) stays in Customize Home, switched off by default.
   flat until a build includes it; no JS change is needed then. Never on the
   web, under Reduce Motion or a screen reader, while the app is in the
   background or Home is not focused.
+- **Order.** The sheet leads with the transactions, then the categories, then
+  any section switched on in Customize Home. The payday and bank-message
+  shortcuts and the stories follow, above the Customize Home link.
 - **Transactions** (`home-recent.tsx`): the period's latest 12 rows grouped by
   day under a quiet label (no day totals), "See all" to Transactions. On Home
   each row is one target that opens the detail sheet (`TransactionRow

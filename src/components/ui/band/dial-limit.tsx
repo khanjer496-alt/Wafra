@@ -32,8 +32,8 @@ export function dialValueAt(x: number, y: number, size: number, maxMinor: number
 }
 
 const text = (minor: number, spec: LedgerMoneySpec | null, _localeKey: string) => spec
-  ? formatMinorUnits(Math.round(minor), spec, { decimals: false })
-  : formatAmount(minor, { decimals: false });
+  ? formatMinorUnits(Math.round(minor), spec)
+  : formatAmount(minor);
 
 /**
  * A monthly limit set by turning a dial: the arc fills clockwise to the

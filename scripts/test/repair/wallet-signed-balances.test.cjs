@@ -21,9 +21,6 @@ function project(accounts, transactions = []) {
   const places = load(path.join(root, 'src/lib/money-places.ts'), {
     '@/lib/format': format, '@/lib/ledger': {},
   });
-  const bandCounts = load(path.join(root, 'src/lib/money-places-band.ts'), {
-    '@/lib/format': format, '@/lib/limit-status': {},
-  });
   const deps = {
     react: { useMemo: f => f(), useState: initial => [initial, () => {}] },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -39,7 +36,6 @@ function project(accounts, transactions = []) {
     '@/lib/store': { useStoreSelector: f => f({ state }), useStoreActions: () => ({}) },
     '@/lib/balances': balances,
     '@/lib/money-places': places,
-    '@/lib/money-places-band': bandCounts,
     '@/lib/cards': { openDues: () => [], reissueSuggestions: () => [], isInactiveAccount: a => !!a.archived },
     '@/lib/account-freshness': { accountSnapshotFreshness: () => null },
     '@/lib/runtime-performance': { measureRuntimeOperation: (_name, f) => f() },
@@ -51,7 +47,7 @@ function project(accounts, transactions = []) {
     '@/lib/haptics': {},
     '@/lib/reference-copy': { accountGroupsCopy: { en: { unknown: 'Unknown', sourceBody: 'Recorded balances' } } },
     '@/lib/transfer-activity-copy': { transferActivityCopy: () => ({}) },
-    '@/lib/money-places-copy': { moneyPlacesWords: () => ({ inactiveSplit: () => '', cardsApart: () => '' }) },
+    '@/lib/money-places-copy': { moneyPlacesWords: () => ({ inactiveSplit: () => '' }) },
     '@/constants/theme': { Radius: {}, Spacing: {} },
     '@/components/ios-tab-gate': { withIosTabGate: component => component },
   };
@@ -125,8 +121,7 @@ test('archived accounts and all payment cards are excluded from both header amou
   ]);
   assert.equal(header.balanceFils, -8725);
   assert.equal(header.knownBalanceCount, 1);
-  assert.equal(header.balanceCoverageText, 'balanceCoverage:{"known":1,"total":1}');
-  assert.equal(header.creditCardCount, 1, 'Credit cards remain a separate chip');
+  assert.equal(header.balanceCoverageText, null, 'nothing is left out of the figure: archived accounts and cards never count');
   assert.equal(breakdown.debtFils, 28725, 'Shared calculation still retains credit-card debt');
 });
 

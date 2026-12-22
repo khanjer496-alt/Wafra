@@ -2,7 +2,7 @@ import { billsForMonth } from '@/lib/bills';
 import { categoryLabel, getCategory, isCustomCategoryId, isRegisteredCategory } from '@/lib/categories';
 import { duePayments, dueWithStatus } from '@/lib/cards';
 import { summarizeCashOutflow } from '@/lib/cash-flow';
-import { formatAED as formatLedgerMoney, getMonthStartDay, monthEndISO, toISODate } from '@/lib/format';
+import { formatAED, getMonthStartDay, monthEndISO, toISODate } from '@/lib/format';
 import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { leavingSoon, outgoingTotalFils } from '@/lib/leaving-soon';
@@ -41,6 +41,9 @@ import {
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 import { duplicateTransactionIds } from '@/lib/transfer-activity';
 import type { Account, AppState, Bill, CategoryId, CustomCategory, Transaction } from '@/lib/types';
+
+/** Amounts in an answer keep the currency's decimals, like every other amount on screen. */
+const formatLedgerMoney = (fils: number): string => formatAED(fils, { decimals: true });
 
 export type AssistantTool =
   | 'help'

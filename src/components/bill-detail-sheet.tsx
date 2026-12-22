@@ -245,11 +245,11 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
       ? w.renewalPriceChange(formatAED(latest), formatAED(before), formatAED(Math.abs(change)), change > 0)
       : subscription.priceIncreased
       ? tf('recurringPriceUpVerdict', {
-          last: formatAmount(subscription.lastAmountFils, { decimals: false }),
-          usual: formatAmount(subscription.priorTypicalFils, { decimals: false }),
+          last: formatAmount(subscription.lastAmountFils),
+          usual: formatAmount(subscription.priorTypicalFils),
         })
       : tf('recurringStableVerdict', {
-          amount: formatAmount(subscription.avgAmountFils, { decimals: false }),
+          amount: formatAmount(subscription.avgAmountFils),
           period: cadencePeriod(subscription.cadence),
           count: data?.chargedMonths ?? 0,
           s: data?.chargedMonths === 1 ? '' : 's',
@@ -340,7 +340,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
                 }, {
                   key: 'total',
                   label: t('totalPaid'),
-                  value: formatAED(data.totalFils, { decimals: false }),
+                  value: formatAED(data.totalFils),
                 }] : []),
                 {
                   key: 'paid-with',
@@ -378,7 +378,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
                           </ThemedText>
                         </View>
                         <ThemedText type="smallBold" tabular style={offMedian ? { color: band.statusNear } : undefined}>
-                          {formatAED(transaction.amountFils, { decimals: false })}
+                          {formatAED(transaction.amountFils)}
                         </ThemedText>
                       </View>
                     );

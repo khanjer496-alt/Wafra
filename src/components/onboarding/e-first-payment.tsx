@@ -144,11 +144,11 @@ export function ArrivedCard({ transaction, money, watch, palette }: {
   const words = onboardingECopy(language);
   const largeText = useLargeTextLayout();
   const amount = money
-    ? formatMoneyText(transaction.type === 'income' ? Math.abs(transaction.amountFils) : -Math.abs(transaction.amountFils), money)
+    ? formatMoneyText(transaction.type === 'income' ? Math.abs(transaction.amountFils) : -Math.abs(transaction.amountFils), money, { decimals: true })
     : null;
   const category = categoryLabel(transaction.category, lang);
-  const ofLimit = watch && money ? words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: false }),
-    formatMoneyText(watch.limitMinor, money, { decimals: false })) : null;
+  const ofLimit = watch && money ? words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: true }),
+    formatMoneyText(watch.limitMinor, money)) : null;
   // One sheet-coloured card, like Home's rows: the limit bar's status colours
   // are text-grade on the sheet, never on the green band.
   return <View style={styles.arrived} testID="onboarding-first-payment">
@@ -193,8 +193,8 @@ export function LimitResult({ watch, money, palette }: {
   const language = useLanguage();
   const words = onboardingECopy(language);
   const label = categoryLabel(watch.category, language === 'ar' ? 'ar' : 'en');
-  const ofLimit = words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: false }),
-    formatMoneyText(watch.limitMinor, money, { decimals: false }));
+  const ofLimit = words.ofLimit(formatMoneyText(watch.spentMinor, money, { decimals: true }),
+    formatMoneyText(watch.limitMinor, money));
   return <View style={[styles.limit, { backgroundColor: palette.tile }]} testID="onboarding-complete-watch">
     <LimitCoins watch={watch} surface={palette.tile} ink={palette.onBand} testID="onboarding-complete-watch-coins" />
     <View style={styles.grow} accessible accessibilityLabel={`${label}, ${ofLimit}`}>

@@ -9,6 +9,10 @@ export const IMPORT_PROCESSING_DISCLOSURE = {
   ar: `تُقرأ الرسائل الملصقة ورسائل SMS على هذا الجهاز. ${STATEMENT_PROCESSING_DISCLOSURE.ar}`,
 } as const;
 
+/** Local-only mode: statements are off there, so nothing is said to leave the device. */
+export const pasteOnlyDisclosure = (language: 'en' | 'ar'): string => language === 'ar'
+  ? 'تُقرأ الرسائل الملصقة على هذا الجهاز.' : 'Pasted messages are read on this device.';
+
 export function importProcessingDisclosure(language: 'en' | 'ar', platform: string): string {
   if (platform === 'android') return IMPORT_PROCESSING_DISCLOSURE[language];
   if (platform === 'ios') return language === 'ar'

@@ -134,6 +134,7 @@ import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { isDeliberateOtherTitle, PARSER_VERSION } from '@/lib/sms-parser';
 import { collectLegacyReviewSourceKeys } from '@/lib/review-source-bindings';
 import { buildTrackedBillBatch, ImportMoneyError } from '@/lib/import-plan';
+import { pasteOnlyDisclosure } from '@/lib/import-processing-disclosure';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { detectLaunchMarketFromAlert, ledgerCurrencyCode } from '@/lib/markets';
 import { merchantLogoScope } from '@/lib/merchant-logo-scope';
@@ -1668,21 +1669,8 @@ export default function ImportSmsScreen() {
           ? t('historyReviewCompact')
           : isSmsScanningAvailable()
           ? t('scanBankAlertsPrivacy')
-          : t(Platform.OS === 'ios' ? 'pasteHintIos' : Platform.OS === 'android' ? 'pasteHint' : 'pasteHintWeb')}
+          : t(state.privateMode ? 'importIntroPasteOnly' : 'importIntro')}
       </ThemedText>
-      {/* THE PLATFORM-FAIR LINE. Pasting used to sit behind the
-          paywall, which on a phone with no inbox scan meant an iPhone
-          user paid to do by hand exactly what an Android user got for
-          free and automatically. runParse() no longer gates, and the
-          screen has to SAY so on the platform where pasting is the
-          only path — otherwise the wall is gone and nobody knows.
-          Same key as the paywall's own row, so the two can never
-          disagree about what is free. */}
-      {!history && !isSmsScanningAvailable() && (
-        <ThemedText type="meta" style={{ color: band.onBandSecondary }}>
-          {t('featPasteFreeText')}
-        </ThemedText>
-      )}
       {!history && isSmsScanningAvailable() && (
         <>
           <EButton testID="import-find-alerts" palette={band} icon="search" label={t('findBankAlerts')}
@@ -1748,13 +1736,7 @@ export default function ImportSmsScreen() {
       scrollProps={{ keyboardShouldPersistTaps: 'handled', showsVerticalScrollIndicator: false }}>
       <Stack.Screen options={{ gestureEnabled: !validIosHistorySessionId(history) }} />
       <View style={styles.sheet}>
-        {!history && <>
-          <ImportSteps current={applying ? 'save' : plan !== null && !scanning ? 'review' : 'source'} />
-          {!firstRun && <EButton palette={band} variant="quiet" testID="import-teach-format"
-            label={privateAlertFormatCopy(state.language).teachABankFormat}
-            disabled={scanning || applying}
-            onPress={() => router.push('/teach-bank-format')} />}
-        </>}
+        {!history && <ImportSteps current={applying ? 'save' : plan !== null && !scanning ? 'review' : 'source'} />}
         {showIosHistoryCard && (
           <Section index={0}>
             <View
@@ -1959,6 +1941,10 @@ export default function ImportSmsScreen() {
                 }}
               />
             </View>
+            {/* The statement section below says this together with its own line; local-only mode has no statements. */}
+            {state.privateMode && <ThemedText type="meta" testID="import-paste-privacy" themeColor="textSecondary">
+              {pasteOnlyDisclosure(state.language === 'ar' ? 'ar' : 'en')}
+            </ThemedText>}
             {/* B's screen ended with a "Stop pasting" card linking to the
                 iPhone setup wizard. Deliberately not carried across: the
                 same job is done below by <SupplementImports />, which offers
@@ -2270,9 +2256,14 @@ export default function ImportSmsScreen() {
 
         {!history && !scanning && plan === null && (
           <Section index={2}>
-            <SupplementImports />
+            {/* The band already introduces statements where pasting is the way in. */}
+            <SupplementImports intro={isSmsScanningAvailable()} />
           </Section>
         )}
+        {!history && !firstRun && <EButton palette={band} variant="quiet" testID="import-teach-format"
+          label={privateAlertFormatCopy(state.language).teachABankFormat}
+          disabled={scanning || applying}
+          onPress={() => router.push('/teach-bank-format')} />}
       </View>
       <ConfirmSheet
         visible={historyLeaveSession !== null && historyLeaveSession === history}

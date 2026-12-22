@@ -57,7 +57,7 @@ export function ReadySummary({ summary, money, language, pending, palette }: {
         <View style={styles.bars} testID="onboarding-ready-categories">
           <ThemedText style={[styles.heading, { color: palette.onBand }]} accessibilityRole="header">{copy.whereItWent}</ThemedText>
           {bars.map((bar, index) => {
-            const amount = formatMoneyText(bar.amount, money, { decimals: false });
+            const amount = formatMoneyText(bar.amount, money, { decimals: true });
             return (
               <View key={bar.key} style={styles.bar} accessible accessibilityLabel={`${bar.label}, ${amount}`}>
                 <View style={styles.barHead}>

@@ -51,7 +51,7 @@ const BLEED = 5;
 
 function dayAmount({ formatMinorUnits }: MoneyFormat, fils: number, spec: LedgerMoneySpec, _localeKey: string) {
   // Omit only zero fractions. Rounding values here would break reconciliation with the headline.
-  return formatMinorUnits(fils, spec);
+  return formatMinorUnits(fils, spec, { decimals: false });
 }
 
 /** One shared scale. Use full-width rows when exact figures cannot fit above seven columns. */

@@ -35,8 +35,8 @@ export function captureToastContent(
   const copy = motionAndroidCopy(language);
   const category = categoryLabel(row.category, language === 'ar' ? 'ar' : language === undefined ? undefined : 'en', customCategories);
   const sign = row.type === 'income' ? '+' : '';
-  const visible = formatMoneyText(row.amountFils, money);
-  const spokenAmount = `${sign}${money.currency} ${formatMinorUnits(row.amountFils, money)}`;
+  const visible = formatMoneyText(row.amountFils, money, { decimals: true });
+  const spokenAmount = `${sign}${money.currency} ${formatMinorUnits(row.amountFils, money, { decimals: true })}`;
   return {
     message: copy.captureAdded(merchant, category),
     // Isolated left-to-right so an Arabic (RTL) toast cannot reorder the

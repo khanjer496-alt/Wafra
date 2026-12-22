@@ -3,12 +3,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
-import { ShareBar } from '@/components/ui/band/share-bar';
 import { Icon } from '@/components/ui/icon';
 import type { BandPalette } from '@/constants/theme';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
-import { useMoneyFormat } from '@/hooks/use-money-format';
-import { CATEGORY_REST, categoryColors } from '@/lib/category-colors';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
+import { categoryColors } from '@/lib/category-colors';
 import { homeCopy } from '@/lib/home-copy';
 import type { MonthSummary } from '@/lib/insights';
 import { type LedgerMoneySpec } from '@/lib/ledger-money';
@@ -18,6 +17,8 @@ import type { Budget, CategoryId } from '@/lib/types';
 const PREVIEW_COUNT = 3;
 
 type Props = {
+  /** The dates these rows cover: the card above can be turned to last month while they stay. */
+  periodName: string;
   summary: MonthSummary;
   budgets: readonly Budget[];
   monthScoped: boolean;
@@ -25,16 +26,17 @@ type Props = {
   moneySpec: LedgerMoneySpec;
   language: string;
   largeText: boolean;
-  expanded: boolean;
-  onToggle: () => void;
   onCategory: (category: CategoryId) => void;
-  empty: string;
+  onSeeAll: () => void;
 };
 
-/** The visible hero face owns the period, currency and denominator, including when previewing last month. */
-export function HomeCategoryBreakdown({ summary, budgets, monthScoped, band, moneySpec, language, largeText,
-  expanded, onToggle, onCategory, empty }: Props) {
-  const { formatMinorUnits } = useMoneyFormat();
+/**
+ * Where the money went, in short: the period's three largest categories under
+ * Home's transactions. See all opens Spending, which holds the whole list.
+ */
+export function HomeCategoryBreakdown({ periodName, summary, budgets, monthScoped, band, moneySpec, language, largeText,
+  onCategory, onSeeAll }: Props) {
+  const { formatMinorUnits, say } = useMoneyFormat();
   const { categoryLabel } = useCategoryCatalog();
   const words = homeCopy(language);
   const locale = language === 'ar' ? 'ar' : 'en';
@@ -43,49 +45,40 @@ export function HomeCategoryBreakdown({ summary, budgets, monthScoped, band, mon
     const all = spendingCategoryRows(summary, budgets, monthScoped);
     return { rows: all.filter(row => row.spentFils > 0), colors: categoryColors(all.map(row => row.category)) };
   }, [summary, budgets, monthScoped]);
-  const visible = expanded ? rows : rows.slice(0, PREVIEW_COUNT);
-  const toggleLabel = expanded ? words.seeLess : words.seeAll;
+  // A heading over nothing says nothing; the empty month already says so.
+  if (rows.length === 0) return null;
 
-  return <View testID="home-hero-categories" style={[styles.root, { borderTopColor: band.bandRule }]}>
-    <View testID="home-category-disclosure" style={[styles.header, largeText && styles.stack]}>
-      <ThemedText type="smallBold" accessibilityRole="header" style={[styles.label, { color: band.onBand }]}>
-        {words.byCategory}
-      </ThemedText>
-      {(rows.length > PREVIEW_COUNT || expanded) && <Pressable testID="home-hero-categories-toggle"
-        accessibilityRole="button" accessibilityLabel={`${toggleLabel}${words.comma} ${words.byCategory}`}
-        accessibilityState={{ expanded }} aria-expanded={expanded} onPress={onToggle}
-        style={({ pressed }) => [styles.toggle, { opacity: pressed ? 0.65 : 1 }]}>
-        <ThemedText type="smallBold" style={[styles.toggleText, { color: band.accentOnBand }]}>{toggleLabel}</ThemedText>
-        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} color={band.accentOnBand} />
-      </Pressable>}
+  return <View testID="home-hero-categories">
+    <View style={[styles.header, largeText && styles.stack]}>
+      <View style={styles.title} accessible accessibilityRole="header" accessibilityLabel={`${words.byCategory}${words.comma} ${periodName}`}>
+        <ThemedText type="smallBold" style={[styles.label, { color: band.text }]}>{words.byCategory}</ThemedText>
+        <ThemedText type="meta" testID="home-categories-period" style={{ color: band.textSecondary }}>{periodName}</ThemedText>
+      </View>
+      <Pressable testID="home-categories-see-all" accessibilityRole="button"
+        accessibilityLabel={`${words.seeAll}${words.comma} ${words.byCategory}`} accessibilityHint={words.heroHint} onPress={onSeeAll}
+        style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.6 : 1 }]}>
+        <ThemedText type="smallBold" style={{ color: band.tint }}>{words.seeAll}</ThemedText>
+        <Icon name="chevron-right" size={16} color={band.tint} />
+      </Pressable>
     </View>
-    {rows.length === 0 && <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{empty}</ThemedText>}
-    {expanded && rows.length > 0 && <ShareBar testID="home-hero-share-bar" palette={band} label={words.byCategory}
-      showLegend={false} restColor={CATEGORY_REST}
-      formatShare={value => spendingShareLabel(spendingShare(value, summary.expenseFils), locale)}
-      segments={rows.map(row => ({
-        key: row.category, label: categoryLabel(row.category, locale), value: row.spentFils, color: colors.get(row.category),
-      }))} />}
-    {visible.map(({ category, spentFils }) => {
+    {rows.slice(0, PREVIEW_COUNT).map(({ category, spentFils }) => {
       const label = categoryLabel(category, locale);
       const color = colors.get(category)!;
       const share = spendingShare(spentFils, summary.expenseFils);
       const percent = spendingShareLabel(share, locale);
       const figure = formatMinorUnits(Math.round(spentFils), moneySpec, { decimals: true });
       return <Pressable key={category} testID={`home-hero-category-${category}`} accessibilityRole="button"
-        accessibilityLabel={`${label}${words.comma} ${percent}${words.comma} ${moneySpec.currency} ${figure}`}
+        accessibilityLabel={spokenAmounts(`${label}${words.comma} ${percent}${words.comma} ${moneySpec.currency} ${say.formatMinorUnits(Math.round(spentFils), moneySpec, { decimals: true })}`)}
         onPress={() => onCategory(category)}
         style={({ pressed }) => [styles.row, largeText && styles.stack, { opacity: pressed ? 0.65 : 1 }]}>
         <GlyphTile category={category} palette={band} size={34} tone="category" color={color} />
         <View style={[styles.body, largeText && styles.bodyStacked]}>
           <View style={styles.values}>
-            <ThemedText type="smallBold" style={[styles.name, { color: band.onBand }]}>{label}</ThemedText>
-            <ThemedText type="meta" style={[styles.share, { color: band.onBandSecondary }]}>{percent}</ThemedText>
-            {rows.length === 1
-              ? <View style={styles.end}><Icon name="chevron-right" size={15} color={band.onBandSecondary} /></View>
-              : <ThemedText type="smallBold" style={[styles.end, styles.figure, { color: band.onBand }]}>{figure}</ThemedText>}
+            <ThemedText type="smallBold" style={[styles.name, { color: band.text }]}>{label}</ThemedText>
+            <ThemedText type="meta" style={[styles.share, { color: band.textSecondary }]}>{percent}</ThemedText>
+            <ThemedText type="smallBold" style={[styles.end, styles.figure, { color: band.text }]}>{figure}</ThemedText>
           </View>
-          <View style={[styles.track, { backgroundColor: band.bandRule }]}>
+          <View style={[styles.track, { backgroundColor: band.rule }]}>
             <View style={[styles.fill, { backgroundColor: color, width: `${share * 100}%` }]} />
           </View>
         </View>
@@ -95,11 +88,10 @@ export function HomeCategoryBreakdown({ summary, budgets, monthScoped, band, mon
 }
 
 const styles = StyleSheet.create({
-  root: { borderTopWidth: StyleSheet.hairlineWidth, paddingBottom: 6 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, columnGap: 8 },
-  label: { flexShrink: 1 },
-  toggle: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 3, maxWidth: '100%' },
-  toggleText: { fontSize: 13, flexShrink: 1 },
+  title: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  label: { flexShrink: 1, fontSize: 20, lineHeight: 26 },
+  seeAll: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 5, gap: 10 },
   stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   body: { flex: 1, minWidth: 0, gap: 6 },

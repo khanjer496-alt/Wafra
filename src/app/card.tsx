@@ -62,13 +62,13 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
   // Side by side, each fact fits half the band: the other half and the gap are its inset.
   const factInset = large ? 0 : Math.ceil((width - 40) / 2 + Spacing.three / 2);
   // Card details as label · value rows; money values keep their own formatting.
-  const money = (fils: number, testID?: string) => <View testID={testID}><Money fils={fils} decimals type="smallBold" color={band.text} /></View>;
+  const money = (fils: number, testID?: string, decimals = true) => <View testID={testID}><Money fils={fils} decimals={decimals} type="smallBold" color={band.text} /></View>;
   const details: KeyValueRow[] = [
     ...(account.bankName ? [{ key: 'issuer', label: w.issuer, value: account.bankName }] : []),
     ...(account.last4 ? [{ key: 'ending', label: w.ending, value: `•• ${account.last4}` }] : []),
     ...(activity.figure ? [{ key: 'figure', label: w[activity.figure.label], value: money(activity.figure.fils, 'card-known-figure') }] : []),
     ...(account.cardType === 'credit' && account.creditLimitFils !== undefined
-      ? [{ key: 'limit', label: w.limit, value: money(account.creditLimitFils) }] : []),
+      ? [{ key: 'limit', label: w.limit, value: money(account.creditLimitFils, undefined, false) }] : []),
     ...(account.cardType === 'credit' && account.snapshotKind === 'limit' && account.snapshotFils !== undefined
       ? [{ key: 'available', label: w.available, value: money(account.snapshotFils) }] : []),
     ...(reported ? [{ key: 'reported', label: w.asOf, value: reported }] : []),

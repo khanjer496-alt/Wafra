@@ -570,8 +570,8 @@ export default function TransactionsScreen() {
   const { filtered, totalShown, excluded, separatedTransfers } = projection;
   const transferContributes = separatedTransfers.incomeFils > 0 || separatedTransfers.expenseFils > 0;
   const stripDetail = [
-    separatedTransfers.expenseFils > 0 ? transferWords.strip.sentInNet(formatAED(separatedTransfers.expenseFils, { decimals: false })) : null,
-    separatedTransfers.incomeFils > 0 ? transferWords.strip.receivedInNet(formatAED(separatedTransfers.incomeFils, { decimals: false })) : null,
+    separatedTransfers.expenseFils > 0 ? transferWords.strip.sentInNet(formatAED(separatedTransfers.expenseFils)) : null,
+    separatedTransfers.incomeFils > 0 ? transferWords.strip.receivedInNet(formatAED(separatedTransfers.incomeFils)) : null,
     separatedTransfers.reviewCount > 0 ? transferWords.strip.needsAnswer(separatedTransfers.reviewCount) : null,
   ].filter(Boolean).join(' · ');
   // A single ordinary row already displays its amount. Keep a separate total
@@ -861,7 +861,7 @@ export default function TransactionsScreen() {
                   tabular
                   style={{ color: !hidden && totalShown >= 0 ? theme.income : theme.text }}>
                   {hidden ? '' : totalShown >= 0 ? '+' : '−'}
-                  {formatAED(Math.abs(totalShown), { decimals: false })}
+                  {formatAED(Math.abs(totalShown))}
                 </ThemedText>
               </View>}
               {activeFilterCount > 0 && (
@@ -922,7 +922,7 @@ export default function TransactionsScreen() {
                 tabular
                 style={{ color: !hidden && section.totalFils >= 0 ? theme.income : band.textSecondary }}>
                 {hidden ? '' : section.totalFils >= 0 ? '+' : '−'}
-                {formatAED(Math.abs(section.totalFils), { decimals: false })}
+                {formatAED(Math.abs(section.totalFils))}
               </ThemedText>
               </View>}
             </View>

@@ -332,7 +332,7 @@ test('Statement import: sand band with the title, the true privacy line above th
   assert.equal(control.props.accessibilityLabel, copy.chooseFile);
   const sheet = tree.props.children;
   assert.ok(byId(sheet, 'statement-download-hint'));
-  assert.match(text(byId(sheet, 'statement-date-note')), /Detect from file[\s\S]*choose the order printed by your bank/);
+  assert.match(text(byId(sheet, 'statement-date-note')), /choose the order your bank prints/);
   assert.doesNotMatch(text(byId(sheet, 'statement-date-note')), /04\/09 is 4 September/);
   assert.equal(byId(band, 'statement-date-note'), undefined);
   // Without a ledger currency the control is off, and the band says why first.
@@ -441,14 +441,14 @@ test('Past bank texts: the ring only when the native count answered, and real co
   assert.ok(JSON.stringify(byId(large, 'import-scan-stats').props.style).includes('bandTilesStacked'));
 });
 
-test('Past bank texts: the band leads with the true line and the read; paste-only phones say pasting is free', () => {
+test('Import describes the available sources on Android, iOS and web, including local-only mode', () => {
   const android = importBand('introBand', {});
   assert.match(text(android), /scanBankAlertsPrivacy/);
   assert.ok(byId(android, 'import-find-alerts'));
   assert.ok(byId(android, 'import-paste-toggle'));
-  const iphone = importBand('introBand', { Platform: { OS: 'ios' }, isSmsScanningAvailable: () => false });
-  assert.match(text(iphone), /pasteHintIos[\s\S]*featPasteFreeText/);
-  assert.equal(byId(iphone, 'import-find-alerts'), undefined);
-  const web = importBand('introBand', { Platform: { OS: 'web' }, isSmsScanningAvailable: () => false });
-  assert.match(text(web), /pasteHintWeb[\s\S]*featPasteFreeText/);
+  for (const OS of ['ios', 'web']) for (const privateMode of [false, true]) {
+    const intro = importBand('introBand', { Platform: { OS }, isSmsScanningAvailable: () => false, state: { privateMode } });
+    assert.equal(text(intro).trim(), privateMode ? 'importIntroPasteOnly' : 'importIntro');
+    assert.equal(byId(intro, 'import-find-alerts'), undefined);
+  }
 });

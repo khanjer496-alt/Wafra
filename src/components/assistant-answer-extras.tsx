@@ -43,7 +43,7 @@ function monthLabel(key: string, language: 'en' | 'ar'): string {
 
 /** Exact value for a visible monthly row, including zero and minor units. */
 export function monthBarValue(totalFils: number, money: LedgerMoneySpec): string {
-  return formatMinorUnits(totalFils, money);
+  return formatMinorUnits(totalFils, money, { decimals: true });
 }
 
 export function AssistantPaymentRows({ payments, money, language, palette }: {

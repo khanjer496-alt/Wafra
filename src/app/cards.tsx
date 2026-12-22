@@ -279,7 +279,7 @@ export default function CardsScreen() {
           <ThemedText type="meta" themeColor="textTertiary">
             {outstanding !== null ? t('outstandingTitle') : t('thisMonth')}
             {limitLeft !== null
-              ? ` · ${tf('creditLeft', { amount: formatAmount(limitLeft, { decimals: false }) })}`
+              ? ` · ${tf('creditLeft', { amount: formatAmount(limitLeft) })}`
               : isCredit
                 ? ` · ${t('setLimit')}`
                 : ''}

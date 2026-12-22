@@ -5,7 +5,7 @@ const { createHarness, walk } = require('./reference-harness.cjs');
 
 for (const language of ['en', 'ar']) {
   for (const [currency, minor, figure] of [
-    ['AED', 828, '8.28'], ['AED', -30000, '-300'],
+    ['AED', 828, '8.28'], ['AED', -30000, '-300.00'],
     ['KWD', 828, '0.828'], ['KWD', -828, '-0.828'], ['JPY', 828, '828'],
   ]) test(`payment row accessibility keeps ${language}/${currency}/${minor} in the correct order`, () => {
     const h = createHarness({ language, state: {

@@ -190,9 +190,11 @@ interface SupplementImportsProps {
    * gates as the choose-file control.
    */
   incomingStatement?: string;
+  /** The line that says what this is for; off where the screen around it already says so. */
+  intro?: boolean;
 }
 
-export function SupplementImports({ onboarding, preview, frame, incomingStatement, reconciliation }: SupplementImportsProps = {}) {
+export function SupplementImports({ onboarding, preview, frame, incomingStatement, reconciliation, intro = true }: SupplementImportsProps = {}) {
   const router = useRouter();
   const language = useLanguage();
   const copy = useMemo(() => ({ ...SUPPLEMENT_COPY[language],
@@ -1170,7 +1172,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
   const bandPart = (
     <View style={styles.bandPart} testID="statement-band">
       {/* First-run setup already said this one step earlier. */}
-      {!onboarding && <ThemedText type="default" style={{ color: ink.text }}>{copy.intro}</ThemedText>}
+      {!onboarding && intro && <ThemedText type="default" style={{ color: ink.text }}>{copy.intro}</ThemedText>}
       {!locked && (
         <>
           {/* Why the control below is off until a ledger currency is chosen. */}

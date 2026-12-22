@@ -265,8 +265,8 @@ export function buildInsights(
             icon: delta > 0 ? 'arrow-up-right' : 'arrow-down-right',
             title: tf(delta > 0 ? 'insightTrendingHigher' : 'insightTrendingLower', { percent: pct }),
             body: tf('insightPaceBody', {
-              projected: formatAED(Math.round(projected), { decimals: false }),
-              previous: formatAED(previous.expenseFils, { decimals: false }),
+              projected: formatAED(Math.round(projected), { decimals: true }),
+              previous: formatAED(previous.expenseFils, { decimals: true }),
               period: periodLabel(prev),
             }),
             // The entries the pace is measured over. Not '/flow': this list is
@@ -285,8 +285,8 @@ export function buildInsights(
           icon: delta > 0 ? 'arrow-up-right' : 'arrow-down-right',
           title: tf(delta > 0 ? 'insightSpentMore' : 'insightSpentLess', { percent: pct }),
           body: tf('insightComparisonBody', {
-            current: formatAED(current.expenseFils, { decimals: false }),
-            previous: formatAED(previous.expenseFils, { decimals: false }),
+            current: formatAED(current.expenseFils, { decimals: true }),
+            previous: formatAED(previous.expenseFils, { decimals: true }),
             period: periodLabel(prev),
           }),
           href: dest('/transactions'),
@@ -318,7 +318,7 @@ export function buildInsights(
         icon: 'alert',
         title: tf('insightBudgetExceeded', { category: categoryLabel(cat) }),
         body: tf('insightBudgetExceededBody', {
-          spent: formatAED(spent, { decimals: false }),
+          spent: formatAED(spent, { decimals: true }),
           limit: formatAED(b.limitFils, { decimals: false }),
         }),
         // What blew the limit, not the screen the warning is printed on.
@@ -332,7 +332,7 @@ export function buildInsights(
         title: tf('insightBudgetNear', { category: categoryLabel(cat) }),
         body: tf('insightBudgetNearBody', {
           percent: Math.round(ratio * 100),
-          left: formatAED(b.limitFils - spent, { decimals: false }),
+          left: formatAED(b.limitFils - spent, { decimals: true }),
         }),
         href: dest('/transactions', { category: b.category }),
       });
@@ -352,7 +352,7 @@ export function buildInsights(
       icon: cat.icon,
       title: tf('insightCategoryLeads', { category: categoryLabel(cat) }),
       body: tf('insightCategoryLeadsBody', {
-        amount: formatAED(top.totalFils, { decimals: false }),
+        amount: formatAED(top.totalFils, { decimals: true }),
         percent: Math.round(top.share * 100),
       }),
       href: dest('/transactions', { category: top.category }),
@@ -369,7 +369,7 @@ export function buildInsights(
         icon: 'leaf',
         title: tf('insightSavingRate', { percent: Math.round(rate * 100) }),
         body: tf(live ? 'insightSavingBodyLive' : 'insightSavingBodyPeriod', {
-          amount: formatAED(current.incomeFils - current.expenseFils, { decimals: false }),
+          amount: formatAED(current.incomeFils - current.expenseFils, { decimals: true }),
         }),
         // Where money that was kept aside actually lives: balances and goals.
         href: dest('/wallet'),
@@ -381,7 +381,7 @@ export function buildInsights(
         icon: 'alert',
         title: t('insightSpendingExceeds'),
         body: tf(isMonthMode ? 'insightOverspendMonth' : 'insightOverspendPeriod', {
-          amount: formatAED(current.expenseFils - current.incomeFils, { decimals: false }),
+          amount: formatAED(current.expenseFils - current.incomeFils, { decimals: true }),
         }),
         // Scoped to what the sentence is about. An unfiltered list opens on
         // rows that include the income the card just said was not enough.
@@ -420,7 +420,7 @@ export function buildInsights(
       title: t('insightBiggestPurchase'),
       body: tf('insightBiggestPurchaseBody', {
         merchant: largest.title,
-        amount: formatAED(largest.amountFils, { decimals: false }),
+        amount: formatAED(largest.amountFils, { decimals: true }),
         date: shortDate(largest.date),
       }),
       // That merchant's own history, which is the question a biggest-purchase
@@ -448,7 +448,7 @@ export function buildInsights(
         icon: 'repeat',
         title: tf('insightSubscriptionsCost', {
           count: subs.length,
-          amount: formatAED(monthly, { decimals: false }),
+          amount: formatAED(monthly, { decimals: true }),
         }),
         body: tf('insightSubscriptionsShare', {
           percent: Math.round((monthly / current.incomeFils) * 100),
@@ -462,7 +462,7 @@ export function buildInsights(
         icon: 'repeat',
         title: tf('insightActiveSubscriptions', { count: subs.length }),
         body: tf('insightActiveSubscriptionsBody', {
-          amount: formatAED(monthly, { decimals: false }),
+          amount: formatAED(monthly, { decimals: true }),
         }),
         href: dest('/bills'),
       });
@@ -484,8 +484,8 @@ export function buildInsights(
       icon: 'arrow-up-right',
       title: tf('insightGotPricier', { name: increased.title }),
       body: tf('insightGotPricierBody', {
-        last: formatAED(increased.lastAmountFils, { decimals: false }),
-        usual: formatAED(increased.priorTypicalFils, { decimals: false }),
+        last: formatAED(increased.lastAmountFils, { decimals: true }),
+        usual: formatAED(increased.priorTypicalFils, { decimals: true }),
       }),
       href: dest('/bills'),
     });
@@ -499,7 +499,7 @@ export function buildInsights(
       icon: 'sun',
       title: t('insightDailyAverage'),
       body: tf(isMonthMode ? 'insightDailyAverageMonth' : 'insightDailyAveragePeriod', {
-        amount: formatAED(Math.round(current.expenseFils / dayOfMonth), { decimals: false }),
+        amount: formatAED(Math.round(current.expenseFils / dayOfMonth), { decimals: true }),
       }),
       href: dest('/transactions'),
     });

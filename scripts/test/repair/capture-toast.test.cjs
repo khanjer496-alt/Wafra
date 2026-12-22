@@ -35,7 +35,8 @@ test('amounts use the ledger exponent exactly', () => {
 test('income is marked as money in, never as spending', () => {
   const content = captureToastContent(row({ title: 'ACME Payroll', category: 'salary', amountFils: 500000, type: 'income' }), USD, 'en');
   assert.match(content.amount, /^\u2066\+.*\u2069$/, 'signed and isolated left-to-right for RTL toasts');
-  assert.match(content.spoken, /\+USD 5,000/);
+  assert.match(content.amount, /5,000\.00/);
+  assert.match(content.spoken, /\+USD 5,000\.00$/);
 });
 
 test('Arabic uses the Arabic table and category name', () => {

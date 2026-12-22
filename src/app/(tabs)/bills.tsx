@@ -306,7 +306,7 @@ const RecurringRow = React.memo(function RecurringRow({
       entering={enter(FadeInDown.delay(Math.min(i, 8) * 40).duration(300))}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${subscriptionLabel(sub)}. ${schedule}. ${chargeLabel}: ${say.formatAED(charge.amountFils, { decimals: false })}`}
+        accessibilityLabel={`${subscriptionLabel(sub)}. ${schedule}. ${chargeLabel}: ${say.formatAED(charge.amountFils)}`}
         onPress={() => onOpen(sub)}
         onLongPress={() => { tapped(); onLongPress(sub); }}
         style={({ pressed }) => [
@@ -332,14 +332,14 @@ const RecurringRow = React.memo(function RecurringRow({
                 truncating, so the next-charge date survives a long merchant
                 name. The cadence is named here ONCE. */}
             <ThemedText type="meta" themeColor="textSecondary" numberOfLines={largeText ? undefined : 2}>
-              {sub.priceIncreased ? `${schedule} · ${w.wasPrice(formatAED(sub.priorTypicalFils, { decimals: false }))}` : schedule}
+              {sub.priceIncreased ? `${schedule} · ${w.wasPrice(formatAED(sub.priorTypicalFils))}` : schedule}
             </ThemedText>
           </View>
         </View>
         <View style={[styles.rowRight, largeText && styles.rowFigureLarge]}>
           <View style={styles.recurringAmount}>
             <ThemedText type="smallBold" tabular>
-              {formatAED(charge.amountFils, { decimals: false })}
+              {formatAED(charge.amountFils)}
             </ThemedText>
             <ThemedText type="nano" themeColor="textTertiary">
               {chargeLabel}
@@ -884,7 +884,7 @@ function BillsScreen() {
     if (!accountId) return;
     setConfirmation({
       question: tf('markBillPaidTitle', { title: bill.title }),
-      body: tf('billRecordsExpense', { amount: exact.formatAED(bill.amountFils, { decimals: false }) }),
+      body: tf('billRecordsExpense', { amount: exact.formatAED(bill.amountFils) }),
       confirmLabel: t('markPaid'),
       onConfirm: () => {
         markBillPaid(billId, monthKey(dueISO), {

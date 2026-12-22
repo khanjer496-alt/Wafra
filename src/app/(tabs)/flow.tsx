@@ -149,6 +149,16 @@ function FlowScreen() {
       cancelAnimationFrame(frame);
     };
   }, [params.view, requestedFilter, view, filter, revealBudget]));
+  // Home's card and See all open every category from the top. The request is
+  // spent once it lands, so the next tap is a fresh one whatever was chosen here.
+  useFocusEffect(useCallback(() => {
+    if (params.view !== 'categories' || params.filter !== 'all' || view !== 'categories' || filter !== 'all') return;
+    const frame = requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      router.setParams({ view: undefined, filter: undefined });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [params.view, params.filter, view, filter, router]));
 
   const live = useMemo(() => liveAccountIds(state.accounts), [state.accounts]);
   const internal = internalTransferIdsForState(state);
@@ -533,7 +543,7 @@ function FlowScreen() {
           <View style={[styles.categoryLimitPill, { borderColor: band.rule, backgroundColor: band.card }]}>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
               {selectedCategory?.limitFils != null
-                ? `${formatAED(selectedCategory.limitFils)} · ${t('monthlyLimit')}`
+                ? `${formatAED(selectedCategory.limitFils, { decimals: false })} · ${t('monthlyLimit')}`
                 : w.noLimit}
             </ThemedText>
           </View>

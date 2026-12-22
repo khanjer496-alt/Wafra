@@ -25,6 +25,9 @@ import { cardRepaymentLabel } from '@/lib/transaction-presentation';
 import type { CardDue } from '@/lib/types';
 import { t, tf } from '@/lib/i18n';
 
+/** Recorded money keeps its decimals here too; this sheet always shows the real figures. */
+const FIXED = { decimals: true } as const;
+
 interface CardPaymentSheetProps {
   /** The statement to settle, or null to keep the sheet closed. */
   due: CardDue | null;
@@ -146,7 +149,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
   const canRecord = resolution.ok;
   const otherProblem = selected === 'other' && otherText.trim() !== '' && !resolution.ok
     ? resolution.reason === 'over-remaining'
-      ? w.overRemaining(formatAED(options.fullFils))
+      ? w.overRemaining(formatAED(options.fullFils, FIXED))
       : w.invalidAmount
     : null;
 
@@ -220,13 +223,13 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
         {paidShare > 0 && <ProgressBar ratio={paidShare} color={band.statusOk} height={5} />}
         <ThemedText type="meta" themeColor="textSecondary">
           {tf('paidOfTotal', {
-            paid: formatAmount(paid, { decimals: false }),
-            total: formatAED(live.totalDueFils, { decimals: false }),
+            paid: formatAmount(paid, FIXED),
+            total: formatAED(live.totalDueFils, FIXED),
           })}
           {/* Only the bank knows the minimum. When it never stated one, say
               nothing rather than quote the app's own 5% guess back as "Min". */}
           {status.minimumKnown
-            ? ` · ${tf('minimumShort', { amount: formatAED(live.minDueFils, { decimals: false }) })}`
+            ? ` · ${tf('minimumShort', { amount: formatAED(live.minDueFils, FIXED) })}`
             : ''}
         </ThemedText>
         {status.belowMinimum && (
@@ -245,7 +248,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                 key={option.value}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: active }}
-                accessibilityLabel={[option.label, option.note, option.fils !== null ? formatAED(option.fils) : null]
+                accessibilityLabel={[option.label, option.note, option.fils !== null ? formatAED(option.fils, FIXED) : null]
                   .filter(Boolean).join(', ')}
                 testID={`card-payment-${option.value}`}
                 onPress={() => setChoice(option.value)}
@@ -278,7 +281,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                 label={w.amountField}
                 value={otherText}
                 onChangeText={setOtherText}
-                placeholder={formatAmount(options.fullFils)}
+                placeholder={formatAmount(options.fullFils, FIXED)}
                 leading={(
                   <ThemedText type="smallBold" themeColor="textSecondary">
                     {state.ledgerMoney?.currency ?? '—'}
@@ -305,7 +308,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
         <EButton
           palette={band}
           testID="card-payment-record"
-          label={resolution.ok ? w.recordAmount(formatAED(resolution.amountFils)) : w.recordThisPayment}
+          label={resolution.ok ? w.recordAmount(formatAED(resolution.amountFils, FIXED)) : w.recordThisPayment}
           onPress={() => setConfirming(true)}
           disabled={!canRecord}
           style={styles.primaryAction}
@@ -337,7 +340,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
             key: 'month',
             label: t('thisMonth'),
             value: tf('chargesAcross', {
-              amount: formatAED(monthFils, { decimals: false }),
+              amount: formatAED(monthFils, FIXED),
               count: charges,
               s: charges === 1 ? '' : 's',
             }),
@@ -367,7 +370,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
           onClose={() => setConfirming(false)}
           question={resolution.settles ? t('markStatementPaid') : w.recordPartialQuestion}
           body={tf('fileCardPaymentBody', {
-            amount: formatAED(resolution.amountFils),
+            amount: formatAED(resolution.amountFils, FIXED),
             name,
           })}
           confirmLabel={w.recordThisPayment}

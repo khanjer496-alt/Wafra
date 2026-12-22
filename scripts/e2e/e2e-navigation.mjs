@@ -482,13 +482,14 @@ const categoryDetails = async (name) => {
   await page.getByTestId('category-history').waitFor();
 };
 
-// The two shortcuts above the transactions must lead to their own screens
-// even with the optional Home widgets switched off.
+// The shortcuts below the transactions stay reachable when optional Home
+// widgets are switched off, even on a screen too short to show them at first.
 for (const [id, route, screen] of [
   ['home-payday', '/payday', 'payday-screen'],
   ['home-capture-health', '/capture-health', 'capture-health'],
 ]) {
   await home();
+  await page.getByTestId(id).scrollIntoViewIfNeeded();
   await page.getByTestId(id).click();
   await page.getByTestId(screen).waitFor({ state: 'visible' });
   ok(`${id} opens ${route}`, new URL(page.url()).pathname === route);

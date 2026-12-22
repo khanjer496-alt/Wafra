@@ -109,6 +109,9 @@ try {
             assert.equal(await page.getByTestId(id).count(), 1, `${id} appears once`);
           }
           assert.equal(await overview.getByTestId('journal-summary').count(), 0, 'no second set of period totals');
+          const categories = page.getByTestId('home-hero-categories');
+          await categories.waitFor();
+          assert.equal(await hero.getByTestId('home-hero-categories').count(), 0, 'categories no longer repeat inside the card');
           const heroAmounts = await Promise.all(ids.map(async id => minor((await hero.getByTestId(id).innerText())
             .replace(/[A-Z]{3}|د\.إ\.?/g, ' ').replace(/^\s*([−-])\s*/, '-').trim())));
           const heroLabel = await hero.getByTestId('home-hero-card').getAttribute('aria-label');
@@ -144,7 +147,7 @@ try {
           const privacy = page.getByTestId('home-toggle-amounts');
           await privacy.click();
           await hero.getByTestId('home-hero-card').waitFor({ state: 'detached' });
-          for (const id of [...ids, 'home-today-total', 'home-week', 'home-week-change', 'home-left-to-spend']) {
+          for (const id of [...ids, 'home-today-total', 'home-week', 'home-week-change', 'home-left-to-spend', 'home-hero-categories']) {
             assert.equal(await page.getByTestId(id).count(), 0, `${id} is absent when amounts are hidden`);
           }
           const links = overview.getByTestId('home-overview-links');
@@ -153,6 +156,7 @@ try {
           if (width === 390 && mode === 'dark') await checkHiddenAmounts(page, language);
           await privacy.click();
           await hero.getByTestId('home-hero-card').waitFor();
+          await categories.waitFor();
           assert.equal(minor(await hero.getByTestId('home-spending-total').innerText()), spending, 'showing amounts restores spending');
           await overview.getByTestId('home-overview-income').click();
           await page.waitForURL(/transactions.*type=income/);
@@ -166,6 +170,7 @@ try {
           const summary = overview.getByTestId('reference-home-summary');
           await summary.waitFor({ state: 'visible' });
           assert.equal(await hero.count(), 0, 'the standalone overview works with the hero hidden');
+          assert.equal(await categories.count(), 0, 'the standalone overview does not include the Spent card’s categories');
           await page.evaluate(() => document.fonts.ready);
           const incoming = overview.getByTestId('home-income-summary');
           const outgoing = overview.getByTestId('home-spending-total');

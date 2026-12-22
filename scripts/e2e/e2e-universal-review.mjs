@@ -361,7 +361,7 @@ try {
 
   await scenario('mixed paste keeps supported preview and generic review separate', null, async (page) => {
     await fill(page, 'Paste bank messages', `${SUPPORTED_PASTE}\n\n${SOURCES.unresolved}`);
-    await click(page, 'Parse pasted text');
+    await click(page, 'Read message');
     await visible(button(page, 'Review 1 alert'));
     await visible(button(page, 'File 1 entry'));
     const staged = await waitForLedger(page, 0, 1);

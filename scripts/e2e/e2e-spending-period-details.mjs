@@ -114,7 +114,11 @@ try {
     const page = await context.newPage(); page.setDefaultTimeout(12000);
     page.on('pageerror', error => errors.push({ name, error: String(error) }));
     const label = (en, ar) => language === 'ar' ? ar : en;
+    const homeTab = page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true });
+    const spendingTab = page.getByRole('tab', { name: label('Spending', 'الإنفاق'), exact: true });
     const flow = page.getByTestId('reference-spending-screen');
+    const categoryList = flow.getByTestId('spending-categories');
+    const visibleCategoryIds = () => categoryList.getByTestId(/^spending-category-/).evaluateAll(nodes => nodes.map(n => n.dataset.testid));
     const amount = () => flow.getByTestId('spending-total');
     const period = () => flow.getByTestId('spending-period');
     const view = mode => tap(flow.getByTestId(`spending-view-${mode}`));
@@ -141,7 +145,7 @@ try {
       const bars = page.getByTestId(/^home-spend-bar-/);
       const categories = page.getByTestId('home-hero-categories');
       const groceries = categories.getByTestId('home-hero-category-groceries');
-      const toggleCategories = categories.getByTestId('home-hero-categories-toggle');
+      const allCategories = categories.getByTestId('home-categories-see-all');
       const privacy = page.getByTestId('home-toggle-amounts');
       const spokenMinor = async button => {
         const spoken = normalize(await button.getAttribute('aria-label'));
@@ -193,13 +197,28 @@ try {
       check(await bars.count(), 0, 'monthly Home does not duplicate the weekly chart');
       const categoryIds = () => categories.getByTestId(/^home-hero-category-/).evaluateAll(nodes =>
         nodes.map(node => node.dataset.testid.slice('home-hero-category-'.length)));
+      check((await categories.boundingBox()).y > (await page.getByTestId('home-widget-activity').boundingBox()).y, true,
+        'the compact breakdown follows recent transactions');
       check(await categoryIds(), ['rent', 'groceries', 'shopping'], 'monthly preview ranks the top three categories');
       check(await spokenMinor(groceries), 4100, 'category amount excludes other September purchases');
-      await tap(toggleCategories);
-      check(await categoryIds(), ['rent', 'groceries', 'shopping', 'dining'], 'See all adds the remaining categories in order');
-      check(await categories.getByTestId('home-hero-share-bar-legend').count(), 0, 'no second list of amounts under the coins');
-      await tap(toggleCategories);
-      check(await categoryIds(), ['rent', 'groceries', 'shopping'], 'collapsing restores the compact breakdown');
+      check(normalize(await groceries.innerText()).includes('41.00'), true, 'the whole grocery total shows its currency decimals');
+      const septemberCategories = ['rent', 'groceries', 'shopping', 'dining'].map(id => 'spending-category-' + id);
+      async function checkBreakdown(link, total, ids) {
+        await tap(link);
+        await categoryList.waitFor({ state: 'visible' });
+        await settle(page);
+        check(await spendingTab.getAttribute('aria-selected'), 'true', 'the Home link opens Spending');
+        check(minor(await amount().innerText()), total, 'the spending breakdown keeps the period total');
+        check(await visibleCategoryIds(), ids, 'the complete breakdown lists categories in order');
+        check(await categoryList.evaluate(node => node.getBoundingClientRect().top >= 0), true,
+          'the link starts above the first category even after scrolling down');
+        check(await flow.getByTestId('spending-share-bar-legend').count(), 0, 'no repeated category legend under the coins');
+      }
+      await checkBreakdown(allCategories, 15444, septemberCategories);
+      check(normalize(await categoryList.getByTestId('spending-category-groceries').innerText()).includes('41.00'), true,
+        'Spending shows the same grocery total with both decimal places');
+      await tap(homeTab);
+      check(await categoryIds(), ['rent', 'groceries', 'shopping'], 'returning to Home restores the compact breakdown');
       await verifyDetail(groceries, 4100, ['QA Today', 'QA Saturday', 'QA Monday']);
       await verifyMerchantLink(groceries);
       check(minor(await homeTotal.innerText()), 15444, 'closing the category leaves the month selected');
@@ -223,8 +242,9 @@ try {
       await verifyDetail(page.getByTestId('home-spend-bar-2026-09-22'), 0, []);
       await verifyMerchantLink(page.getByTestId('home-spend-bar-2026-09-27'));
       check(minor(await homeTotal.innerText()), 4100, 'a day drill-down leaves the selected week intact');
-      await tap(hero);
-      await categories.getByTestId('home-hero-share-bar').waitFor({ state: 'visible' });
+      await checkBreakdown(hero, 4100, ['spending-category-groceries']);
+      await tap(homeTab);
+      await categories.waitFor({ state: 'visible' });
       await tap(privacy);
       const hidden = await page.getByTestId('home-screen').evaluate(root =>
         [root.innerText, ...Array.from(root.querySelectorAll('[aria-label]'), el => el.getAttribute('aria-label'))].join(' '));
@@ -257,8 +277,8 @@ try {
         for (const other of shortcuts) check(await shortcut(other.id).isVisible(), true, `${other.id} remains available`);
         check(await categoryIds(), ['groceries'], `${id}: only categories in the selected period remain`);
         check(await spokenMinor(groceries), total, `${id}: the category breakdown follows the selected dates`);
-        check(normalize(await groceries.innerText()).includes((total / 100).toFixed(2)), false,
-          `${id}: a single category does not echo the headline`);
+        check(normalize(await groceries.innerText()).includes((total / 100).toFixed(2)), true,
+          `${id}: a single category shows the same exact value as its spoken amount`);
         await verifyDetail(groceries, total, payments);
         check(minor(await homeTotal.innerText()), total, `${id}: category drill-down preserves the applied period`);
         const next = page.getByTestId('home-range-next');
@@ -294,7 +314,7 @@ try {
       check(minor(await homeTotal.innerText()), 2200, 'the optional chart also opens the selected day');
       await tap(page.getByTestId('home-quick-month'));
       await shot(page, `${name}-home`, homeTotal);
-      await page.getByRole('tab', { name: label('Spending', 'الإنفاق'), exact: true }).click();
+      await spendingTab.click();
       await flow.getByTestId('spending-forecast').waitFor();
       check(normalize(await flow.getByTestId('spending-forecast').innerText()).includes('160.49'), true,
         'the pace estimate counts fixed rent once');
@@ -339,10 +359,10 @@ try {
       }
       check(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'no horizontal document overflow');
       await shot(page, `${name}-all-time`, flow.getByTestId('spending-calendar'));
-      await page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true }).click();
+      await homeTab.click();
       await settle(page);
       check(minor(await homeTotal.innerText()), 18219, 'Home inherits all time from Spending');
-      const homeFilter = page.getByTestId('home-period-filter');
+      const homeFilter = page.getByTestId('home-quick-custom');
       await tap(homeFilter);
       await tap(page.getByTestId('period-previous-year'));
       await tap(page.getByTestId('period-whole-year'));
@@ -357,11 +377,7 @@ try {
       await tap(page.getByTestId('period-sheet').getByRole('button', { name: label('Apply range', 'تطبيق النطاق'), exact: true }));
       await page.getByTestId('period-sheet').waitFor({ state: 'hidden' });
       check(minor(await homeTotal.innerText()), 555, 'custom range includes both days across New Year');
-      check((await homeFilter.innerText()).includes('2025'), true, 'past date is labelled with its year');
-      const homeTab = page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true });
-      const spendingTab = page.getByRole('tab', { name: label('Spending', 'الإنفاق'), exact: true });
-      const categoryList = flow.getByTestId('spending-categories');
-      const visibleCategoryIds = () => categoryList.getByTestId(/^spending-category-/).evaluateAll(nodes => nodes.map(n => n.dataset.testid));
+      check((await page.getByTestId('home-hero-label').innerText()).includes('2025'), true, 'past date is labelled with its year');
       async function openBudgets() {
         await tap(page.getByTestId('home-left-to-spend'));
         await categoryList.waitFor({ state: 'visible' });
@@ -375,11 +391,12 @@ try {
         }), true, 'the first limit is onscreen without having to scroll back');
       }
       await openBudgets();
-      await categoryList.evaluate(node => {
+      const scrollToEnd = () => categoryList.evaluate(node => {
         let parent = node.parentElement;
         while (parent && parent.scrollHeight <= parent.clientHeight + 4) parent = parent.parentElement;
         if (parent) parent.scrollTop = parent.scrollHeight;
       });
+      await scrollToEnd();
       await tap(homeTab);
       await openBudgets();
       await view('calendar');
@@ -393,6 +410,9 @@ try {
       await tap(homeTab);
       await tap(spendingTab);
       check((await visibleCategoryIds()).length, 3, 'an ordinary tab visit keeps No limits');
+      await scrollToEnd();
+      await tap(homeTab);
+      await checkBreakdown(allCategories, 15444, septemberCategories);
       await view('calendar');
       await tap(homeTab);
       await tap(spendingTab);
@@ -413,7 +433,7 @@ try {
       await shot(page, `${name}-dense-bills`, tiles.first());
       await tap(page.getByTestId('bills-segment-all'));
       await tap(page.getByTestId('bills-filter-cards'));
-      await page.getByRole('tab', { name: label('Home', 'الرئيسية'), exact: true }).click();
+      await homeTab.click();
       await settle(page);
       await tap(page.getByTestId('home-seven-day-bills'));
       await tiles.first().waitFor({ state: 'visible', timeout: 5000 });

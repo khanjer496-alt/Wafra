@@ -140,7 +140,7 @@ export function CardDetailSheet({ account, onClose, footer }: CardDetailSheetPro
                 <View style={styles.usage} testID="card-usage">
                   <StatusBar spentMinor={usage.usedFils} limitMinor={usage.limitFils} palette={band} />
                   <ThemedText type="meta" themeColor="textSecondary">
-                    {w.usedOfLimit(formatAED(usage.usedFils, { decimals: false }), formatAED(usage.limitFils, { decimals: false }))}
+                    {w.usedOfLimit(formatAED(usage.usedFils), formatAED(usage.limitFils, { decimals: false }))}
                   </ThemedText>
                 </View>
               )}

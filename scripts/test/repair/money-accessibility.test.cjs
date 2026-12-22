@@ -11,7 +11,7 @@ test('Money exposes exactly the displayed currency, sign and precision as one ac
     [{ fils: -12345 }, 'AED −123.45'],
     [{ fils: 12345, sign: 'plus' }, 'AED +123.45'],
     [{ fils: 12345, sign: 'minus' }, 'AED −123.45'],
-    [{ fils: 12356, decimals: false }, 'AED 124'],
+    [{ fils: 12356, decimals: false }, 'AED 123.56'],
     [{ fils: 0 }, 'AED 0.00'],
     [{ fils: 12345, prefix: false }, '123.45'],
   ]) {

@@ -73,7 +73,7 @@ function figureText(
   _localeKey: string,
 ): string {
   return denomination
-    ? formatMinorUnits(Math.round(Math.abs(fils)), denomination, decimals === true ? { decimals: true } : undefined)
+    ? formatMinorUnits(Math.round(Math.abs(fils)), denomination, { decimals })
     : formatAmount(Math.abs(fils), { decimals });
 }
 const placementFor = (currency: string, _localeKey: string) => currencyPlacement(currency);

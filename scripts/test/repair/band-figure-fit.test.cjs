@@ -47,7 +47,7 @@ for (const language of ['en', 'ar']) test(`spoken band runs keep exact signs and
   const h = createHarness({ language, width: 320 });
   const { BandFigure } = h.deps['@/components/ui/band/band-figure'];
   const palette = h.deps['@/constants/theme'].bandPalette('home', 'light');
-  for (const [fils, sign, figure] of [[-828, 'auto', '−0.828'], [828, 'plus', '+0.828'], [0, 'none', '0']]) {
+  for (const [fils, sign, figure] of [[-828, 'auto', '−0.828'], [828, 'plus', '+0.828'], [0, 'none', '0.000']]) {
     const expected = language === 'ar' ? `Net, \u2066${figure}\u00a0KWD\u2069. Today` : `Net, KWD ${figure}. Today`;
     for (const rolling of [false, true]) {
       const tree = BandFigure({ fils, sign, rolling, palette, moneySpec: { currency: 'KWD', exponent: 3 }, label: 'Net', qualifier: 'Today' });
@@ -60,7 +60,7 @@ test('short amounts retain their intended size and locale currency placement', (
   const h = createHarness({ width: 390 });
   const { BandFigure } = h.deps['@/components/ui/band/band-figure'];
   const tree = BandFigure({ fils: 4200, moneySpec: { currency: 'AED', exponent: 2 }, palette: h.deps['@/constants/theme'].bandPalette('home', 'light') });
-  const digits = walk(tree).find(node => node.type === 'Text' && text(node) === '42');
+  const digits = walk(tree).find(node => node.type === 'Text' && text(node) === '42.00');
   assert.ok(digits);
   assert.equal(flat(digits.props.style).fontSize, 48);
   assert.equal(flat(walk(tree).find(node => flat(node.props.style).direction === 'ltr').props.style).flexDirection, 'row');

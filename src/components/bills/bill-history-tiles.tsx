@@ -35,7 +35,7 @@ export function BillHistoryTiles({ months, palette, label, testID }: {
   const max = Math.max(1, ...months.map((month) => month.fils));
   const spoken = `${label}: ${months.map((month) => `${month.label} ${say.formatAED(month.fils)}`).join(', ')}`;
   const large = useLargeTextLayout();
-  const values = months.map((month) => formatAmount(month.fils));
+  const values = months.map((month) => formatAmount(month.fils, { decimals: false }));
   if (!large && values.every((value) => value.length <= COLUMN_CHARS)) {
     return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={spoken} style={styles.columns}>
       {months.map((month, index) => <View key={`${month.label}-${index}`} style={styles.cell}

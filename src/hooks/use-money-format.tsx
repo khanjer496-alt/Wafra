@@ -15,7 +15,7 @@ export const HIDDEN_AMOUNT = '••••';
 const HIDDEN_FIGURE = /••••(?! ?[0-9A-Z]{4})/g;
 
 /**
- * A drawn line as a screen reader should say it: "Statement left amount
+ * A drawn line as a screen reader should say it: "Net amount
  * hidden", never "bullet bullet bullet bullet". Unchanged while shown.
  */
 export function spokenAmounts(text: string): string {
@@ -65,8 +65,22 @@ const always = (text: () => string): Formatters => ({
   formatMinorUnits: text, formatMoneyText: text, formatOriginalCurrency: text,
 });
 
+/**
+ * One amount style on every screen: money that was recorded or added up always
+ * shows its currency's own decimals ("5,500.00" beside "1,234.56"), so figures
+ * line up and none looks rounded. `decimals: false` is for a number someone
+ * chose (a limit, a goal, a filter) and for the small labels over chart
+ * columns: short when whole, still exact when not. Nothing here rounds.
+ */
+const styled = <T extends { decimals?: boolean }>(options: T | undefined): T =>
+  ({ ...options, decimals: options?.decimals === false ? undefined : true }) as T;
+
 const real: Formatters = {
-  formatAED, formatAmount, formatCompactAED, formatMinorUnits, formatMoneyText, formatOriginalCurrency,
+  formatAED: (fils, options) => formatAED(fils, styled(options)),
+  formatAmount: (fils, options) => formatAmount(fils, styled(options)),
+  formatMinorUnits: (minor, spec, options) => formatMinorUnits(minor, spec, styled(options)),
+  formatMoneyText: (minor, spec, options) => formatMoneyText(minor, spec, styled(options)),
+  formatCompactAED, formatOriginalCurrency,
 };
 const SHOWN: MoneyFormat = { ...real, hidden: false, say: real, exact: real };
 const HIDDEN: MoneyFormat = {

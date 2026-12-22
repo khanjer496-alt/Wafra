@@ -1501,6 +1501,14 @@ const S = {
     en: `Paste one or more bank messages below, separated by a blank line. ${importProcessingDisclosure('en', 'web')}`,
     ar: `ألصق رسالة بنكية أو أكثر بالأسفل، بينها سطر فارغ. ${importProcessingDisclosure('ar', 'web')}`,
   },
+  importIntro: {
+    en: 'Paste one or more bank messages, or add a statement from your bank app.',
+    ar: 'ألصق رسالة بنكية أو أكثر، أو أضف كشفاً من تطبيق بنكك.',
+  },
+  importIntroPasteOnly: {
+    en: 'Paste one or more bank messages.',
+    ar: 'ألصق رسالة بنكية أو أكثر.',
+  },
   whereItWent: { en: 'Where it went', ar: 'أين ذهبت' },
   addedByHand: { en: 'Added by hand', ar: 'أُضيفت يدوياً' },
   appLockPhoneOnly: { en: 'App lock works on the phone app only.', ar: 'قفل التطبيق يعمل على تطبيق الهاتف فقط.' },
@@ -1521,7 +1529,7 @@ const S = {
   notifsForBill: { en: 'Wafra needs notification permission to warn you before a charge lands.', ar: 'يحتاج وفرة إذن الإشعارات لتنبيهك قبل خصم أي مبلغ.' },
   dataStillLoading: { en: 'Your data is still loading. Try again in a second.', ar: 'ما زال تحميل بياناتك جارياً. أعد المحاولة بعد لحظة.' },
   totalCreditLimit: { en: 'Total credit limit', ar: 'إجمالي حد الائتمان' },
-  parsePastedText: { en: 'Parse pasted text', ar: 'تحليل النص الملصق' },
+  parsePastedText: { en: 'Read message', ar: 'قراءة الرسالة' },
   billRemindersDetected: { en: 'Bill reminders detected', ar: 'تم اكتشاف تذكيرات فواتير' },
   searchMerchants: { en: 'Search merchants or categories', ar: 'ابحث في المتاجر أو التصنيفات' },
   searchAccounts: { en: 'Search accounts or last-four digits', ar: 'ابحث بالحساب أو آخر أربعة أرقام' },
@@ -1978,7 +1986,6 @@ const S = {
   // Messages, so a Shortcut forwards them. Describing it as "reads your SMS"
   // there would promise something the platform forbids.
   featAutoTrackingIosText: { en: 'Supported bank messages passed by your personal automation are processed locally into transactions, cards, dues, or review when needed. Set up once.', ar: 'تُعالج رسائل البنوك المدعومة التي تمررها أتمتتك الشخصية محلياً لتصبح عمليات أو بطاقات أو مستحقات، أو تُرسل للمراجعة عند الحاجة. إعداد مرة واحدة.' },
-  featPasteFreeText: { en: 'Reading a bank message you hand over — and typing entries — never needs a subscription, on any phone.', ar: 'قراءة رسالة بنكية تلصقها بنفسك وإضافة العمليات يدوياً لا تحتاج اشتراكاً أبداً على أي هاتف.' },
   // Onboarding
   getStarted: { en: 'Get started', ar: 'ابدأ الآن' },
 
@@ -2168,7 +2175,7 @@ const S = {
   pasteInstead: { en: 'Paste messages instead', ar: 'الصق الرسائل بدلاً من ذلك' },
   hideManualPaste: { en: 'Hide manual paste', ar: 'إخفاء اللصق اليدوي' },
   importBankActivity: { en: 'Import bank activity', ar: 'استيراد النشاط البنكي' },
-  trySample: { en: 'Try sample', ar: 'جرّب مثالاً' },
+  trySample: { en: 'Use an example', ar: 'استخدم مثالاً' },
   historyCardTitle: { en: 'Import past alerts', ar: 'استيراد التنبيهات السابقة' },
   historyLast30Days: { en: 'Last 30 days', ar: 'آخر ٣٠ يوماً' },
   historyThisYear: { en: 'This year', ar: 'هذا العام' },

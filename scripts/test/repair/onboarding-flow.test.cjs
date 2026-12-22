@@ -493,8 +493,24 @@ test('the result draws the watched limit as a whole stack, writes and speaks the
   assert.equal(gold.length, 8);
   const spoken = nodes.find((node) => node.props?.accessible && typeof node.props.accessibilityLabel === 'string');
   assert.match(spoken.props.accessibilityLabel, /^Dining, /);
-  assert.match(spoken.props.accessibilityLabel, /AED[\s\u00a0]*0 of AED[\s\u00a0]*600$/, 'spent of limit, this month, spoken in full');
+  assert.match(spoken.props.accessibilityLabel, /AED[\s\u00a0]*0\.00 of AED[\s\u00a0]*600$/, 'spent of limit, this month, spoken in full');
   assert.ok(/600/.test(text(tree)), 'the limit is written beside the coins');
+});
+
+test('a watched limit with minor units is written and spoken exactly, never rounded', () => {
+  const s = setup();
+  const { ArrivedCard, LimitResult } = s.deps['@/components/onboarding/e-first-payment'];
+  const palette = s.theme.BandPalettes.light.flow;
+  const transaction = { id: 't', title: 'Cafe', category: 'dining', amountFils: 0, type: 'expense', date: '2026-09-20', source: 'sms' };
+  for (const [currency, exponent, limitMinor, written] of [['AED', 2, 1275, '12\\.75'], ['AED', 2, 25, '0\\.25'], ['KWD', 3, 2500, '2\\.500'], ['AED', 2, 60000, '600']]) {
+    const money = { schemaVersion: 2, currency, exponent };
+    const watch = { category: 'dining', spentMinor: 0, limitMinor };
+    const expected = new RegExp(`of ${currency}[\\s\\u00a0]*${written}$`);
+    for (const tree of [LimitResult({ palette, watch, money }), ArrivedCard({ palette, watch, money, transaction })]) {
+      assert.ok(walk(tree).some((node) => node.props?.accessible && expected.test(node.props.accessibilityLabel ?? '')), `spoken ${currency} ${limitMinor}`);
+      assert.ok(walk(tree).some((node) => node.type === 'Text' && expected.test(text(node))), `written ${currency} ${limitMinor}`);
+    }
+  }
 });
 
 test('reduce motion shows the level now; with motion the stack starts before the payment, then drains', () => {

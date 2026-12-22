@@ -166,8 +166,8 @@ test('ShareBar: segments without a colour of their own fall back to one tone; sh
     fills.delete('#FFFFFF'); // the sheen
     assert.deepEqual([...fills], [blendHex(palette.onBand, palette.band, strengths[index])], `coin ${index}`);
   });
-  // Every coin has a legend line; with no amount formatter, its share alone.
-  assert.match(text(tree), /Other\s*14%/);
+  // The rows under the bar name every category, so the bar draws no words of its own.
+  assert.equal(text(tree).trim(), '');
 });
 
 test('StatusBar (limit): blue within, amber from 85%, red over', () => {

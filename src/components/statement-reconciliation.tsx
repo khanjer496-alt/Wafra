@@ -20,7 +20,7 @@ import type { Transaction } from '@/lib/types';
 const order: StatementGroup[] = ['check', 'matched', 'imported'];
 const pageSize = 5;
 const formatFacts = (row: Pick<Transaction, 'date' | 'amountFils' | 'type'>, words: typeof statementComparisonCopy.en) =>
-  [row.type === 'income' ? words.incoming : words.outgoing, formatAED(row.amountFils), shortDateWithYear(row.date)].join(' · ');
+  [row.type === 'income' ? words.incoming : words.outgoing, formatAED(row.amountFils, { decimals: true }), shortDateWithYear(row.date)].join(' · ');
 
 /** All retained statement evidence, independent of the latest upload's counters. */
 export function StatementReconciliation({ sentToReview }: { sentToReview: boolean }) {

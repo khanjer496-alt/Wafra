@@ -18,6 +18,8 @@ const executablePath = process.env.CHROMIUM_PATH ?? '/opt/pw-browsers/chromium';
 const browser = await chromium.launch(existsSync(executablePath) ? { executablePath } : {});
 const results = []; const errors = []; let assertions = 0;
 const check = (actual, expected, message) => { assert.deepEqual(actual, expected, message); assertions++; };
+const normalize = value => String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
+  .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/٬|,/g, '').replace(/٫/g, '.');
 
 async function expose(locator) {
   await locator.scrollIntoViewIfNeeded();
@@ -137,6 +139,26 @@ try {
       await checkHomeTools(page, false);
       const defaultRendered = await sections(page);
       check(defaultRendered, ['greeting', 'hero', 'activity'], 'Home v3 opens on the greeting, Spent and the transactions');
+      const activity = page.getByTestId('home-widget-activity');
+      const categories = page.getByTestId('home-hero-categories');
+      const [recent, breakdown, tools] = await Promise.all([activity, categories, page.getByTestId('home-payday')]
+        .map(locator => locator.boundingBox()));
+      check(recent.y + recent.height <= breakdown.y + 1 && breakdown.y + breakdown.height <= tools.y + 1, true,
+        'recent transactions come before category spending, then the Home shortcuts');
+      const payments = activity.getByTestId('transaction-details-link');
+      check(await payments.count(), 2, 'both transactions are on Home');
+      if (scale === 1) {
+        check(await payments.first().evaluate(row => {
+          const r = row.getBoundingClientRect();
+          return row.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }), true, 'the latest transaction can be tapped without scrolling');
+      }
+      if (!hugeIncome) {
+        for (const amount of [page.getByTestId('home-income-summary'), payments.last()]) {
+          check(normalize(await amount.innerText()).includes('500.00'), true, 'whole AED income keeps its decimals');
+          check(normalize(await amount.getAttribute('aria-label')).includes('500.00'), true, 'spoken income keeps the same decimals');
+        }
+      }
       check(await page.getByTestId('home-fill-past').count(), 0, 'the optional import prompt is off by default with capture status');
       check(await page.getByTestId('home-screen').getByRole('img', { name: language === 'ar' ? 'نمطك' : 'Your pattern', exact: true }).count(), 1,
         'personal pattern is present before hiding greeting');
@@ -188,8 +210,6 @@ try {
         await done();
         check(await page.getByTestId('home-section-hero').count(), 0, 'the overview now stands alone');
         const card = overview;
-        const normalize = value => String(value).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
-          .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0)).replace(/٬|,/g, '').replace(/٫/g, '.');
         check(normalize(await card.getByTestId('home-income-summary').innerText()).includes('1234567.89'), true, 'full million-size income is printed');
         check(normalize(await card.getByTestId('home-net-summary').innerText()).includes('1234555.55'), true, 'full net reconciles income minus 12.34');
         for (const id of ['home-spending-total', 'home-income-summary', 'home-net-summary']) {
@@ -235,6 +255,7 @@ try {
       for (const id of ids) await setVisible(id, false);
       await done();
       check(await sections(page), [], 'every optional Home section can be hidden');
+      check(await categories.count(), 0, 'the category breakdown follows the hidden Spent card');
       for (const id of ['home-fill-past', 'home-capture-ready', 'journal-import-controls']) {
         check(await page.getByTestId(id).count(), 0, `${id}: no optional capture card remains when all hidden`);
       }

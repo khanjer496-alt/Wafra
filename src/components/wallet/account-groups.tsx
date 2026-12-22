@@ -1,6 +1,6 @@
 import { accountGroupsCopy as copy } from '@/lib/reference-copy';
 import React from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { AccountTile } from '@/components/ui/tile';
@@ -8,7 +8,7 @@ import { Money } from '@/components/ui/money';
 import { type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
+import { spokenAmounts } from '@/hooks/use-money-format';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import type { Account } from '@/lib/types';
 
@@ -21,7 +21,7 @@ export interface AccountDisplayRow {
   kind: 'account' | 'credit' | 'card';
   /** The one figure; null when there is none to show (a debit card never has one). */
   figureFils: number | null;
-  /** What the figure is, said under it ("owed", "used") — empty for a balance. */
+  /** What the figure is ("owed", "used"), empty for a balance: in the group's heading when its cards agree, else on the row. */
   figureCaption: string;
   /** The row's status line: freshness for a balance, the statement for a credit card, the link for a debit card. */
   status: string;
@@ -42,8 +42,8 @@ type GroupKey = 'bank' | 'credit' | 'debit' | 'cash';
  * line, the figure at the end — grouped as bank accounts, credit cards,
  * debit cards and cash. A tap opens the account or card; the pencil at the
  * end (or a long press) opens its manage sheet. A credit card
- * shows one figure, the latest the bank reported, and its statement on the
- * status line; a debit card shows none, as it has no balance of its own.
+ * reads like a bank row: the latest figure the bank reported at the end, with
+ * "owed" in the group's heading, and its statement on the status line; a debit card shows none, as it has no balance of its own.
  * Card dues are never netted against the balances on the band.
  */
 export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide, palette }: {
@@ -55,11 +55,9 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   /** The slate band's sheet tokens. */
   palette: BandPalette;
 }) {
-  const { formatAED } = useMoneyFormat();
   const lang = useLanguage(); const large = useLargeTextLayout();
   const w = copy[lang === 'ar' ? 'ar' : 'en'];
   const m = moneyPlacesWords(lang);
-  const compactFigure = useWindowDimensions().width < 360;
   const groups: { key: GroupKey; rows: AccountDisplayRow[] }[] = [
     { key: 'bank', rows: [] }, { key: 'credit', rows: [] },
     { key: 'debit', rows: [] }, { key: 'cash', rows: [] },
@@ -69,6 +67,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
       : row.account.kind === 'cash' ? 'cash' : 'bank';
     groups.find((group) => group.key === key)!.rows.push(row);
   }
+  const captions = new Set(rows.filter((item) => item.kind === 'credit' && item.figureFils !== null).map((item) => item.figureCaption));
+  const sharedCaption = captions.size === 1 ? [...captions][0]! : '';
   const toneColor = (tone: AccountStatusTone) => tone === 'over' ? palette.statusOver
     : tone === 'near' ? palette.statusNear : tone === 'ok' ? palette.statusOk : palette.textSecondary;
   const pill = (label: string, a11y: string, onPress: () => void, testID: string, colors: { bg: string; fg: string; border?: string }) => (
@@ -96,24 +96,20 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
             line (full width, so a statement fits) with what the figure is. */}
         <View style={styles.body}>
           <View style={[styles.line, large && styles.lineStacked]}>
-            <ThemedText type="smallBold" numberOfLines={large ? undefined : 2} style={styles.name}>{a.name}</ThemedText>
-            {item.kind === 'card' || item.kind === 'credit' ? null : item.figureFils === null
+            <ThemedText type="smallBold" numberOfLines={large ? undefined : 3} style={styles.name}>{a.name}</ThemedText>
+            {item.kind === 'card' ? null : item.figureFils === null
               ? <ThemedText type="smallBold" style={{ color: palette.textSecondary }}>—</ThemedText>
               : <Money fils={item.figureFils} type="smallBold" style={styles.figure} />}
           </View>
-          {item.kind === 'credit' ? (
-            <ThemedText type="smallBold" testID={`wallet-figure-label-${a.id}`}
-              numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
-              style={{ color: palette.text, fontSize: compactFigure ? 13 : undefined }}>
-              {item.figureFils === null ? '—' : `${item.figureCaption}\u00a0${formatAED(item.figureFils).replace(/ /g, '\u00a0')}`}
-            </ThemedText>
-          ) : null}
           <View style={[styles.line, large && styles.lineStacked]}>
             <ThemedText type="meta"
               testID={item.quiet ? 'wallet-quiet-line' : `wallet-status-${a.id}`}
               style={[styles.status, { color: item.quiet ? palette.statusNear : toneColor(item.statusTone) }]}>
               {/* The last four is one left-to-right run, so Arabic never reorders it into "· ·". */}
               {a.last4 ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{`\u2066•• ${a.last4}\u2069 · `}</ThemedText> : null}
+              {/* What the figure is stays quiet; only the status itself takes a status colour. */}
+              {item.figureFils !== null && !sharedCaption && item.figureCaption
+                ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{`${item.figureCaption}${item.status ? ' · ' : ''}`}</ThemedText> : null}
               {item.status}
             </ThemedText>
           </View>
@@ -135,7 +131,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
 
   return <View style={styles.root} testID="account-groups">
     {groups.filter((group) => group.rows.length > 0).map((group) => {
-      const title = group.key === 'debit' && group.rows.every((r) => r.account.cardType === 'debit') ? w.debitCards : w[group.key];
+      const name = group.key === 'debit' && group.rows.every((r) => r.account.cardType === 'debit') ? w.debitCards : w[group.key];
+      const title = group.key === 'credit' && sharedCaption ? `${name} · ${sharedCaption}` : name;
       return <View key={group.key} style={styles.group} testID={`account-group-${group.key}`}>
         <View style={styles.groupHead}>
           <ThemedText type="heading" accessibilityRole="header" style={styles.groupTitle}>{title}</ThemedText>

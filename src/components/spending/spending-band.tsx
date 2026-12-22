@@ -28,8 +28,8 @@ function useMoneyLabel(): (fils: number) => string {
 /**
  * Spending · Categories on the near-black band: the period's total as the band's one
  * figure, the running month's "Day X of Y", then the share coins, each in its
- * category's colour, with a legend of every coin's amount and share. The rows
- * that add up to the figure are on the sheet below.
+ * category's colour. The sheet's rows below carry every coin's name, amount and
+ * share, so the band has no legend of its own.
  */
 export function SpendingCategoriesBand({ palette, label, totalFils, paceLabel, rows, showFigure = true }: {
   palette: BandPalette;

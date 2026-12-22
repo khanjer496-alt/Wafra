@@ -89,6 +89,7 @@ import { transferWaitingSummary } from '@/lib/transfer-people';
 import { isTransferCandidate } from '@/lib/transfer-reconciliation';
 import { HomeWeekChange } from '@/components/home/home-week-bars';
 import { HomeSpendingDetail, type HomeDetailSelection } from '@/components/home/home-spending-detail';
+import { HomeCategoryBreakdown } from '@/components/home/home-category-breakdown';
 import { HomeHero, HomeSpendShortcuts, type HeroMonth } from '@/components/home/home-hero';
 import { HomeRecent } from '@/components/home/home-recent';
 import { NEEDS_YOU_CLEARANCE, NeedsYouPill } from '@/components/home/needs-you-pill';
@@ -1361,6 +1362,11 @@ export default function JournalHomeScreen() {
             <Icon name="chevron-right" size={16} color={theme.textSecondary} /></Pressable> : null}
         </View>
   </View>);
+  /** Every category for the month or dates Home shows; last month's face carries its month along. */
+  const openSpending = (shown: Period) => {
+    if (shown !== period) setPeriod(shown);
+    router.push('/flow?view=categories&filter=all');
+  };
   const renderSection = (id: HomeWidgetId, onBand = false) => {
     if ((id === 'today' && !dayWidget) || (id === 'week' && !weekWidget)) return null;
     const props = { ...sectionProps, band: onBand ? band : sheetPalette, figureInset: onBand ? 0 : 32,
@@ -1380,10 +1386,10 @@ export default function JournalHomeScreen() {
         </View>
       : id === 'greeting' ? <ReferenceHomeGreeting {...props} />
       : id === 'hero' ? <HomeHero band={band} moneySpec={moneySpec} language={language} largeText={largeText}
-          period={period} choosePeriod={summaryWords.choosePeriod} onPeriod={setPeriodOpen} todayISO={projectionDay} onSelect={setPeriod}
-          current={heroCurrent} running={heroKey === runningMonth} previous={heroPrevious} onWantPrevious={wantHeroPrevious} budgets={state.budgets}
+          period={period} todayISO={projectionDay} onSelect={setPeriod}
+          current={heroCurrent} previous={heroPrevious} onWantPrevious={wantHeroPrevious}
           week={week} onDay={iso => { tapped(); setSpendDetail({ period: { mode: 'range', from: iso, to: iso }, category: null }); }}
-          onCategory={(category, selection) => { tapped(); setSpendDetail({ category, period: selection }); }}
+          onOpen={openSpending}
           warning={livePace === 'over'} hold={!revealReady} />
       : id === 'overview' ? <ReferenceHomeSummary {...props} onBand={onBand} linksOnly={linksOnly} />
       : id === 'today' ? <ReferenceHomeToday {...props} />
@@ -1406,6 +1412,13 @@ export default function JournalHomeScreen() {
         }} />}
     </View>;
   };
+
+  // With the Spent hero: its period's largest categories, under the transactions.
+  // They leave the screen with it when amounts are hidden, bars and shares included.
+  const categories = heroShown && !masked ? <HomeCategoryBreakdown periodName={periodName} summary={heroCurrent.summary} budgets={state.budgets} band={band}
+    monthScoped={period.mode === 'month'} moneySpec={moneySpec} language={language} largeText={largeText}
+    onCategory={category => { tapped(); setSpendDetail({ category, period }); }}
+    onSeeAll={() => { tapped(); openSpending(period); }} /> : null;
 
   return <>
     <BandScaffold band="home" tabbed testID="home-screen" contentStyle={styles.screen}
@@ -1476,6 +1489,14 @@ export default function JournalHomeScreen() {
               </View>
               <Icon name="chevron-right" size={16} color={band.textSecondary} />
             </Pressable> : null}
+        {/* The band holds the greeting and the Spent hero. The sheet leads
+            with the transactions, then the largest categories, then any
+            section switched on in Customize Home, in the saved order. The
+            shortcuts and stories come last, so the first transactions are on
+            screen without scrolling. */}
+        {layout.sheet.includes('activity') ? null : categories}
+        {layout.sheet.map(id => id === 'activity'
+          ? <React.Fragment key={id}>{renderSection(id)}{categories}</React.Fragment> : renderSection(id))}
         {state.onboarded && (hasActiveAccount || !state.captureOptOut)
           ? <View style={[styles.tools, largeText && styles.stackedTools]}>
               {hasActiveAccount && <Pressable accessibilityRole="button" testID="home-payday"
@@ -1497,12 +1518,6 @@ export default function JournalHomeScreen() {
         {stories.length > 0 && <View testID="home-stories" style={[styles.stories, largeText && styles.stackedTools]}>
           {stories.map((story) => <StoryTicket key={story.id} descriptor={story} band={band} onPress={() => showRecap(story)} />)}
         </View>}
-        {/* The band holds the greeting and the Spent hero. The sheet leads
-            with the transactions, then any section switched on in Customize
-            Home, in the saved order. */}
-        {layout.sheet.map(id => renderSection(id))}
-
-
         <Pressable testID="home-customize-link" onPress={() => router.push('/home-customize')} accessibilityRole="button"
           accessibilityHint={t('homeCustomizeDetail')} style={styles.customizeAction}>
           <Icon name="sliders" size={18} color={band.textSecondary} />

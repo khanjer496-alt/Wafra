@@ -68,7 +68,7 @@ export function MerchantMonthBars({ transactions, merchant, period, live, intern
   const columns = Math.ceil(months.length / lineCount);
   const columnWidth = (Math.min(width, MaxContentWidth) - BAND_GUTTERS - COLUMN_GAP * (COLUMNS_PER_LINE - 1)) / COLUMNS_PER_LINE;
   const glyph = GLYPH_WIDTH * Math.max(1, fontScale);
-  const values = months.map(month => formatAmount(month.fils));
+  const values = months.map(month => formatAmount(month.fils, { decimals: false }));
   // Both the amount and the month name (a full Arabic name) must fit their column.
   const fitsColumn = values.every(value => value.length * glyph <= columnWidth)
     && months.every(month => columnMonth(month.key).length * glyph <= columnWidth);

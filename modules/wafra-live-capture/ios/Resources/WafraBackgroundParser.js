@@ -1,4 +1,4 @@
-// Generated from normal shipping TypeScript. Source SHA-256: ceab887673387fbd275a6fe89a56a05b659575746256c145c216eb7e179fba6a
+// Generated from normal shipping TypeScript. Source SHA-256: 28a419340a3a86aa04d0cf90c469624fc477462ff805285aeeb6c3b95d2b1b91
 (function(){'use strict';
 const factories={
 "alert-draft":function(module,exports,require){
@@ -6732,6 +6732,14 @@ const S = {
         en: `Paste one or more bank messages below, separated by a blank line. ${(0, import_processing_disclosure_1.importProcessingDisclosure)('en', 'web')}`,
         ar: `ألصق رسالة بنكية أو أكثر بالأسفل، بينها سطر فارغ. ${(0, import_processing_disclosure_1.importProcessingDisclosure)('ar', 'web')}`,
     },
+    importIntro: {
+        en: 'Paste one or more bank messages, or add a statement from your bank app.',
+        ar: 'ألصق رسالة بنكية أو أكثر، أو أضف كشفاً من تطبيق بنكك.',
+    },
+    importIntroPasteOnly: {
+        en: 'Paste one or more bank messages.',
+        ar: 'ألصق رسالة بنكية أو أكثر.',
+    },
     whereItWent: { en: 'Where it went', ar: 'أين ذهبت' },
     addedByHand: { en: 'Added by hand', ar: 'أُضيفت يدوياً' },
     appLockPhoneOnly: { en: 'App lock works on the phone app only.', ar: 'قفل التطبيق يعمل على تطبيق الهاتف فقط.' },
@@ -6752,7 +6760,7 @@ const S = {
     notifsForBill: { en: 'Wafra needs notification permission to warn you before a charge lands.', ar: 'يحتاج وفرة إذن الإشعارات لتنبيهك قبل خصم أي مبلغ.' },
     dataStillLoading: { en: 'Your data is still loading. Try again in a second.', ar: 'ما زال تحميل بياناتك جارياً. أعد المحاولة بعد لحظة.' },
     totalCreditLimit: { en: 'Total credit limit', ar: 'إجمالي حد الائتمان' },
-    parsePastedText: { en: 'Parse pasted text', ar: 'تحليل النص الملصق' },
+    parsePastedText: { en: 'Read message', ar: 'قراءة الرسالة' },
     billRemindersDetected: { en: 'Bill reminders detected', ar: 'تم اكتشاف تذكيرات فواتير' },
     searchMerchants: { en: 'Search merchants or categories', ar: 'ابحث في المتاجر أو التصنيفات' },
     searchAccounts: { en: 'Search accounts or last-four digits', ar: 'ابحث بالحساب أو آخر أربعة أرقام' },
@@ -7188,7 +7196,6 @@ const S = {
     featAutoTracking: { en: 'Automatic tracking', ar: 'تتبع تلقائي' },
     featAutoTrackingText: { en: 'Bank SMS and app notifications become transactions, cards and dues by themselves.', ar: 'رسائل البنك والإشعارات تتحول تلقائياً إلى عمليات وبطاقات ومستحقات.' },
     featAutoTrackingIosText: { en: 'Supported bank messages passed by your personal automation are processed locally into transactions, cards, dues, or review when needed. Set up once.', ar: 'تُعالج رسائل البنوك المدعومة التي تمررها أتمتتك الشخصية محلياً لتصبح عمليات أو بطاقات أو مستحقات، أو تُرسل للمراجعة عند الحاجة. إعداد مرة واحدة.' },
-    featPasteFreeText: { en: 'Reading a bank message you hand over — and typing entries — never needs a subscription, on any phone.', ar: 'قراءة رسالة بنكية تلصقها بنفسك وإضافة العمليات يدوياً لا تحتاج اشتراكاً أبداً على أي هاتف.' },
     getStarted: { en: 'Get started', ar: 'ابدأ الآن' },
     saved: { en: 'Saved', ar: 'المدخر' },
     netAfterSpending: { en: 'Net after spending', ar: 'الصافي بعد الإنفاق' },
@@ -7348,7 +7355,7 @@ const S = {
     pasteInstead: { en: 'Paste messages instead', ar: 'الصق الرسائل بدلاً من ذلك' },
     hideManualPaste: { en: 'Hide manual paste', ar: 'إخفاء اللصق اليدوي' },
     importBankActivity: { en: 'Import bank activity', ar: 'استيراد النشاط البنكي' },
-    trySample: { en: 'Try sample', ar: 'جرّب مثالاً' },
+    trySample: { en: 'Use an example', ar: 'استخدم مثالاً' },
     historyCardTitle: { en: 'Import past alerts', ar: 'استيراد التنبيهات السابقة' },
     historyLast30Days: { en: 'Last 30 days', ar: 'آخر ٣٠ يوماً' },
     historyThisYear: { en: 'This year', ar: 'هذا العام' },
@@ -8353,7 +8360,7 @@ function structuralTitleLabel(title, override) {
 "import-processing-disclosure":function(module,exports,require){
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.IMPORT_PROCESSING_DISCLOSURE = exports.STATEMENT_PROCESSING_DISCLOSURE = void 0;
+exports.pasteOnlyDisclosure = exports.IMPORT_PROCESSING_DISCLOSURE = exports.STATEMENT_PROCESSING_DISCLOSURE = void 0;
 exports.importProcessingDisclosure = importProcessingDisclosure;
 exports.STATEMENT_PROCESSING_DISCLOSURE = {
     en: 'Statements are sent to Wafra’s import service, read, then deleted.',
@@ -8363,6 +8370,9 @@ exports.IMPORT_PROCESSING_DISCLOSURE = {
     en: `Pasted messages and SMS are read on this device. ${exports.STATEMENT_PROCESSING_DISCLOSURE.en}`,
     ar: `تُقرأ الرسائل الملصقة ورسائل SMS على هذا الجهاز. ${exports.STATEMENT_PROCESSING_DISCLOSURE.ar}`,
 };
+const pasteOnlyDisclosure = (language) => language === 'ar'
+    ? 'تُقرأ الرسائل الملصقة على هذا الجهاز.' : 'Pasted messages are read on this device.';
+exports.pasteOnlyDisclosure = pasteOnlyDisclosure;
 function importProcessingDisclosure(language, platform) {
     if (platform === 'android')
         return exports.IMPORT_PROCESSING_DISCLOSURE[language];

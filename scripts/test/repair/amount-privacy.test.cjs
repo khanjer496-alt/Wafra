@@ -149,19 +149,24 @@ const RAW = {
   'src/components/ui/band/week-tiles.tsx': 'weekColumnText, replaced by dots when hidden',
 };
 
-test('no other screen or component formats money around the hidden choice', () => {
+/** Every screen, component and hook, as repository paths. */
+function screenFiles() {
   const files = [];
   const visit = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) visit(file);
-      else if (/\.tsx?$/.test(entry.name)) files.push(file);
+      else if (/\.tsx?$/.test(entry.name)) files.push(path.relative(root, file).split(path.sep).join('/'));
     }
   };
   for (const dir of ['app', 'components', 'screens', 'hooks']) visit(path.join(root, 'src', dir));
+  return files;
+}
+
+test('no other screen or component formats money around the hidden choice', () => {
   const used = new Set();
-  for (const file of files) {
-    const name = path.relative(root, file).split(path.sep).join('/');
+  for (const name of screenFiles()) {
+    const file = path.join(root, name);
     // Onboarding shows example figures before there is a ledger to hide.
     if (name.startsWith('src/components/onboarding/')) continue;
     for (const match of fs.readFileSync(file, 'utf8').matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from '@\/lib\/(?:format|fx|ledger-money|ui-money-text)'/g)) {
@@ -183,6 +188,7 @@ const WRITTEN = {
   'src/lib/insights.ts': 'journal-home-screen.tsx covers the whole insight (protectedSection)',
   'src/lib/paste-sample.ts': 'an example message',
   'src/lib/reminders.ts': 'a notification',
+  'src/lib/wafra-assistant.ts': 'Ask answers the figure that was asked for (AmountsAlwaysShown); only assistant.tsx draws an answer',
 };
 
 test('no new library code writes an amount into a sentence unnoticed', () => {
@@ -194,6 +200,10 @@ test('no new library code writes an amount into a sentence unnoticed', () => {
   const home = fs.readFileSync(path.join(root, 'src/screens/journal-home-screen.tsx'), 'utf8');
   assert.match(home, /const protectedSection = [^;]*id === 'insight'/);
   assert.match(home, /const content = masked && protectedSection/);
+  // Ask's answers are shown on request, and only there: no other screen can ask it anything.
+  const asks = screenFiles().filter((name) => /import (?!type\b)[^;]*from '@\/lib\/wafra-assistant'/.test(fs.readFileSync(path.join(root, name), 'utf8')));
+  assert.deepEqual(asks, ['src/app/assistant.tsx']);
+  assert.match(fs.readFileSync(path.join(root, asks[0]), 'utf8'), /return <AmountsAlwaysShown>/);
 });
 
 test('the ledger is not shown before the choice is known', () => {

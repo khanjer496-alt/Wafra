@@ -75,7 +75,7 @@ test('Today: a coin per payment today beside the written figure, hidden from ass
   assert.equal(parent, tile.props.children, 'a direct child of the tile, not of the figure');
   const place = flat(stack.props.style);
   assert.deepEqual([place.position, place.end, place.bottom], ['absolute', 14, 10]);
-  assert.equal(tile.props.accessibilityLabel, 'Today, AED 2,040. 3 payments');
+  assert.equal(tile.props.accessibilityLabel, 'Today, AED 2,040.00. 3 payments');
   assert.match(text(tile), /2,040/);
 });
 
@@ -147,11 +147,11 @@ test('Month line: Spent and In each carry their coin stack beside their own labe
   // Harness: AED 8,300 in, AED 5,360 spent: In fills its 6 coins, Spent 4.
   assert.equal(gold(income, 'home-flow-coins-in').filter(Boolean).length, 6);
   assert.equal(gold(spent, 'home-flow-coins-spent').filter(Boolean).length, 4);
-  assert.equal(byId(line, 'home-net-summary').props.accessibilityLabel, 'Net, AED +2,940');
+  assert.equal(byId(line, 'home-net-summary').props.accessibilityLabel, 'Net, AED +2,940.00');
   assert.equal(walk(byId(line, 'home-net-summary')).some((node) => /home-flow-coins/.test(node.props?.testID ?? '')), false,
     'Net has no stack: it is the difference between the two');
-  assert.equal(spentCell.props.accessibilityLabel, 'Spending, AED 5,360. View spending breakdown');
-  assert.equal(inCell.props.accessibilityLabel, 'Income, AED 8,300');
+  assert.equal(spentCell.props.accessibilityLabel, 'Spending, AED 5,360.00. View spending breakdown');
+  assert.equal(inCell.props.accessibilityLabel, 'Income, AED 8,300.00');
   assert.match(text(line), /5,360/);
   // No money in: its stack is empty places; spending fills the other.
   const spentOnly = byId(home({ homeWidgets, state: { transactions: [expense('x', '2026-09-03', 1000)] } }), 'journal-summary');

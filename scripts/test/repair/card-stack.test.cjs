@@ -95,7 +95,7 @@ test('a credit card is drawn above the rows, hidden from assistive tech, with it
   assert.deepEqual(rows.map((n) => n.props.accessibilityLabel), ['NBD credit card, open statements and payments']);
   // Its written figures are unchanged: AED 2,800 outstanding, AED 7,200 of the limit left.
   assert.equal(text(rows[0]).replace(/\s+/g, ' ').trim(),
-    'Emirates NBD Credit ·· 0294 · due 10 Sept 2,800.00 Outstanding · 7,200 left');
+    'Emirates NBD Credit ·· 0294 · due 10 Sept 2,800.00 Outstanding · 7,200.00 left');
   // A single card is just the card: no stack toggle.
   assert.equal(byId(tree, 'card-stack-toggle'), undefined);
 });

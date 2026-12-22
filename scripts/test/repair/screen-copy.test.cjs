@@ -46,13 +46,15 @@ test('Arabic inline ledger money is one isolated number-then-code run', () => {
   assert.equal(format.formatAED(12345), 'AED 123.45');
 });
 
-for (const language of ['en', 'ar']) test(`${language}: credit-row label and owed amount share one text run`, () => {
+for (const language of ['en', 'ar']) test(`${language}: a credit card reads like a bank row, with what the figure is in its group heading`, () => {
   const tree = createHarness({ language }).render('wallet');
-  const figure = walk(tree).find(node => node.props?.testID === 'wallet-figure-label-credit');
-  assert.ok(figure, 'one labeled figure replaces the detached owed caption');
-  assert.match(text(figure), /2,800/);
-  assert.match(text(figure), language === 'ar' ? /عليك|مستحق/ : /owed/i);
-  assert.equal(figure.props.numberOfLines, 1);
+  const owed = language === 'ar' ? /عليك|مستحق/ : /owed/i;
+  const heading = walk(tree).find(node => node.props?.testID === 'account-group-credit');
+  assert.match(text(walk(heading).find(node => node.props?.accessibilityRole === 'header')), owed);
+  const row = walk(tree).find(node => node.props?.testID === 'wallet-card-credit');
+  assert.match(text(row), /2,800/);
+  // The row still says it whole to a screen reader.
+  assert.ok(walk(row).some(node => owed.test(node.props?.accessibilityLabel ?? '') && /2,800/.test(node.props.accessibilityLabel)));
 });
 
 test('Arabic hero figures match inline number-then-code order', () => {

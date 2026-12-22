@@ -31,9 +31,9 @@ for (const language of ['en', 'ar']) for (const largeText of [false, true]) {
     const money = { currency: 'KWD', exponent: 3 };
     const assistant = AssistantMonthChart({ series: months.map(month => ({ month: month.key, totalFils: month.fils })), money, language, largeText, palette });
     for (const month of months) {
-      const amount = h.deps['@/lib/ledger-money'].formatMinorUnits(month.fils, money);
+      const amount = h.deps['@/lib/ledger-money'].formatMinorUnits(month.fils, money, { decimals: true });
       const expected = language === 'ar' ? `\u2066${amount}\u00a0KWD\u2069`
-        : h.deps['@/lib/ledger-money'].formatMoneyText(month.fils, money);
+        : h.deps['@/lib/ledger-money'].formatMoneyText(month.fils, money, { decimals: true });
       assert.ok(walk(assistant).some(node => node.type === 'Text' && text(node) === expected),
         'the exact amount and code remain one visible run, including Arabic isolates');
       assert.ok(walk(assistant).some(node => node.props?.accessible && node.props.accessibilityLabel?.includes(expected)),
@@ -50,7 +50,7 @@ test('Arabic assistant rows retain exact isolates, minus sign, zero and KWD prec
   const before = JSON.stringify(series);
   const tree = AssistantMonthChart({ series, money: { currency: 'KWD', exponent: 3 }, language: 'ar', largeText: false,
     palette: h.deps['@/constants/theme'].bandPalette('spending', 'light') });
-  for (const expected of ['\u20660\u00a0KWD\u2069', '\u2066-0.007\u00a0KWD\u2069', '\u2066123,456.789\u00a0KWD\u2069']) {
+  for (const expected of ['\u20660.000\u00a0KWD\u2069', '\u2066-0.007\u00a0KWD\u2069', '\u2066123,456.789\u00a0KWD\u2069']) {
     assert.ok(walk(tree).some(node => node.type === 'Text' && text(node) === expected));
     assert.ok(walk(tree).some(node => node.props?.accessible && node.props.accessibilityLabel?.includes(expected)));
   }

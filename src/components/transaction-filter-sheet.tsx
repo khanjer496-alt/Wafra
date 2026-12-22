@@ -318,14 +318,14 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
           />
 </FilterSection>
 
-<FilterSection title={tr('minimumAmountFilter')} summary={filters.minFils ? `${formatAmount(filters.minFils)}+` : tr('anyLabel')}>
+<FilterSection title={tr('minimumAmountFilter')} summary={filters.minFils ? `${formatAmount(filters.minFils, { decimals: false })}+` : tr('anyLabel')}>
           <View style={styles.chipRow}>
             {/* AED 100 / 500 / 1,000, sized to the ledger currency (¥10,000 /
                 ¥50,000 / ¥100,000 for JPY) and printed at its exponent. */}
             {[null, ledgerTypicalMinor(100), ledgerTypicalMinor(500), ledgerTypicalMinor(1000)].map((value) => (
               <Chip
                 key={String(value)}
-                label={value === null ? tr('anyLabel') : `${formatAmount(value)}+`}
+                label={value === null ? tr('anyLabel') : `${formatAmount(value, { decimals: false })}+`}
                 active={filters.minFils === value}
                 onPress={() =>
                   setFilters((current) => ({ ...current, minFils: value }))
@@ -335,12 +335,12 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
           </View>
 </FilterSection>
 
-<FilterSection title={words.maxAmount} summary={filters.maxFils ? words.upTo(formatAmount(filters.maxFils)) : words.noMax}>
+<FilterSection title={words.maxAmount} summary={filters.maxFils ? words.upTo(formatAmount(filters.maxFils, { decimals: false })) : words.noMax}>
           <View style={styles.chipRow} testID="transaction-filter-max">
             {[null, ledgerTypicalMinor(50), ledgerTypicalMinor(100), ledgerTypicalMinor(500), ledgerTypicalMinor(1000)].map((value) => (
               <Chip
                 key={String(value)}
-                label={value === null ? words.noMax : words.upTo(formatAmount(value))}
+                label={value === null ? words.noMax : words.upTo(formatAmount(value, { decimals: false }))}
                 active={(filters.maxFils ?? null) === value}
                 onPress={() => setFilters((current) => ({ ...current, maxFils: value }))}
               />

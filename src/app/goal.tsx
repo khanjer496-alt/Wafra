@@ -105,7 +105,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
           <View style={styles.hero} testID="goal-progress">
             {/* The jar and its percent are one spoken image; the name below stays the screen's header. */}
             <View style={[styles.progress, large && styles.progressStacked]} accessible accessibilityRole="image"
-              accessibilityLabel={`${w.progressA11y(progress.percent)}. ${w.savedOf(say.formatAED(goal.savedFils), say.formatAED(goal.targetFils))}`}>
+              accessibilityLabel={`${w.progressA11y(progress.percent)}. ${w.savedOf(say.formatAED(goal.savedFils, { decimals: false }), say.formatAED(goal.targetFils, { decimals: false }))}`}>
               <GoalJar testID="goal-jar" savedFils={goal.savedFils} targetFils={goal.targetFils} palette={band} />
               <View style={[styles.percentBlock, large && styles.percentBlockStacked]}>
                 <ThemedText tabular maxFontSizeMultiplier={1.2} style={[styles.percent, { color: band.onBand }]}>{`${progress.percent}%`}</ThemedText>
@@ -117,7 +117,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
               <ThemedText accessibilityRole="header" maxFontSizeMultiplier={1.6} style={[styles.goalName, { color: band.onBand }]}>{goal.title}</ThemedText>
             </View>
             <ThemedText type="default" tabular style={[styles.center, { color: band.onBandSecondary }]}>
-              {w.savedOf(formatAED(goal.savedFils), formatAED(goal.targetFils))}
+              {w.savedOf(formatAED(goal.savedFils, { decimals: false }), formatAED(goal.targetFils, { decimals: false }))}
             </ThemedText>
           </View>
         )}>
@@ -127,8 +127,8 @@ function GoalScreen({ goalId }: { goalId: string }) {
         <View style={styles.section} testID="goal-left">
           <ThemedText type="heading" accessibilityRole="header">{progress.reached ? w.reached : w.leftToSave}</ThemedText>
           {progress.reached
-            ? <ThemedText type="small" style={{ color: band.statusOk }}>{w.savedOf(formatAED(goal.savedFils), formatAED(goal.targetFils))}</ThemedText>
-            : <BandFigure fils={progress.leftFils} palette={band} size="large" color={band.text} secondaryColor={band.textSecondary} />}
+            ? <ThemedText type="small" style={{ color: band.statusOk }}>{w.savedOf(formatAED(goal.savedFils, { decimals: false }), formatAED(goal.targetFils, { decimals: false }))}</ThemedText>
+            : <BandFigure fils={progress.leftFils} decimals={false} palette={band} size="large" color={band.text} secondaryColor={band.textSecondary} />}
         </View>
 
         <View style={styles.actions}>

@@ -230,7 +230,7 @@ function AmountEditor({ valueMinor, onChange, spec, label, palette, disabled, te
             opacity: pressed ? 0.7 : 1,
           }]}>
           <ThemedText type="smallBold" tabular style={{ color: on ? palette.band : palette.onBand }}>
-            {formatMinorUnits(minor, spec, { decimals: false })}
+            {formatMinorUnits(minor, spec)}
           </ThemedText>
         </Pressable>;
       })}

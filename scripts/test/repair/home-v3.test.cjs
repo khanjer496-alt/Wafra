@@ -112,16 +112,17 @@ test('the default spending card filters totals for whole years, custom dates and
     [{ mode: 'all' }, '379.34'],
   ]) {
     const { tree, events } = harness({ homeWidgets: 'default', period });
-    const button = byId(tree, 'home-period-filter');
-    assert.equal(button.props.accessibilityRole, 'button');
-    button.props.onPress();
-    assert.deepEqual(events.at(-1), ['state', period]);
+    // One row of dates chooses the period; the card repeats no second picker.
+    assert.equal(byId(tree, 'home-period-filter'), undefined);
     const card = byId(tree, 'home-hero-card');
+    card.props.onPress();
+    assert.deepEqual(events.at(-1), ['route', '/flow?view=categories&filter=all'], 'the card opens these dates in Spending');
+    assert.equal(events.some(([kind]) => kind === 'period'), false, 'without changing them');
     const spoken = card.props.accessibilityLabel;
     assert.ok(spoken.split('. In ')[0].endsWith(`, AED ${amount}`), spoken);
     if (period.mode === 'range') assert.equal(byId(tree, 'home-hero-flow'), undefined);
     assert.equal(card.props.accessibilityActions, undefined);
-    assert.equal(byId(tree, 'home-hero-previous'), undefined);
+    assert.equal(byId(tree, 'home-hero-current'), undefined);
     assert.equal(byId(tree, 'home-hero-line'), undefined);
   }
   const hidden = harness({ homeWidgets: { order: ALL, hidden: ['hero', 'overview'] } });
@@ -138,26 +139,35 @@ test('the hero speaks the month, the figure, the trend, In and Net in one label'
   const h = harness({ homeWidgets: 'default' });
   const card = byId(h.tree, 'home-hero-card');
   assert.equal(card.props.accessibilityRole, 'button');
-  assert.equal(card.props.accessibilityState.expanded, false);
+  assert.equal(card.props.accessibilityState, undefined, 'it opens Spending; nothing expands');
+  assert.equal(card.props.accessibilityHint, 'Opens Spending.');
   assert.match(card.props.accessibilityLabel, /^Spent in September, AED 379\.34\. In AED 0\.00\. Net AED −379\.34$/);
   // Named actions: increment/decrement reach VoiceOver only on an adjustable control, and the card is a button.
   assert.equal(card.props.accessibilityActions.map((action) => action.name).join(), 'previousMonth');
   assert.ok(card.props.accessibilityActions[0].label.startsWith('Show '));
-  assert.ok(byId(h.tree, 'home-hero-previous').props.accessibilityLabel.startsWith('Show '), 'a chevron button for last month');
+  assert.equal(byId(h.tree, 'home-hero-current'), undefined, 'the way back is drawn only while last month is up');
   // Decorative pieces are hidden from assistive tech.
   for (const id of ['home-hero-line', 'home-hero-flow']) assert.equal(byId(h.tree, id).props.accessibilityElementsHidden, true, id);
 });
 
-test('Home names its category action and keeps the spending card legible after a reorder', () => {
+test('Home names its categories under the transactions and keeps the spending card legible after a reorder', () => {
   const style = node => Object.assign({}, ...[node.props.style].flat().filter(Boolean));
   for (const language of ['en', 'ar']) {
-    const { tree } = harness({ language, width: 1024, homeWidgets: 'default' });
-    const card = byId(tree, 'reference-home-summary');
-    assert.ok(text(byId(card, 'home-category-disclosure')).includes(language === 'ar' ? 'الإنفاق حسب الفئة' : 'Spending by category'));
-    assert.equal(byId(card, 'home-hero-categories-toggle').props.accessibilityRole, 'button');
-    assert.deepEqual(ids(card).filter(id => id.startsWith('home-hero-category-')),
+    const { tree, events } = harness({ language, width: 1024, homeWidgets: 'default' });
+    const section = byId(tree, 'home-hero-categories');
+    const order = ids(tree);
+    assert.ok(order.indexOf('home-widget-activity') < order.indexOf('home-hero-categories'), 'after the transactions');
+    assert.ok(order.indexOf('home-hero-categories') < order.indexOf('home-payday'), 'before the shortcuts');
+    const header = walk(section).find(node => node.props?.accessibilityRole === 'header');
+    // The card can be turned to last month while these rows stay: they name their own dates.
+    assert.ok(header.props.accessibilityLabel.startsWith(language === 'ar' ? 'الإنفاق حسب الفئة، سبتمبر' : 'Spending by category, September'), header.props.accessibilityLabel);
+    assert.ok(text(byId(section, 'home-categories-period')).trim());
+    const seeAll = byId(section, 'home-categories-see-all');
+    assert.equal(seeAll.props.accessibilityRole, 'button');
+    seeAll.props.onPress();
+    assert.deepEqual(events.at(-1), ['route', '/flow?view=categories&filter=all']);
+    assert.deepEqual(ids(section).filter(id => id.startsWith('home-hero-category-')),
       ['home-hero-category-shopping', 'home-hero-category-transport', 'home-hero-category-dining']);
-    assert.ok(text(byId(tree, 'home-hero-previous')).trim().length > 0);
     const moved = harness({ language, width: 1024, homeWidgets: { order: ['activity', 'hero', 'greeting'], hidden: [] } }).tree;
     assert.equal(style(byId(moved, 'reference-home-summary')).backgroundColor, style(byId(tree, 'reference-home-summary')).backgroundColor);
     assert.equal(style(byId(moved, 'home-hero-label')).color, style(byId(tree, 'home-hero-label')).color);
@@ -267,10 +277,8 @@ test('Home: a quiet line for transfers the Needs you pill does not name; no head
   // With no rows, the empty state stands in for the footer: never two links to Transfers side by side.
   assert.match(recent, /count === 0 \? empty \?\? footer \?\? null/);
   assert.match(recent, /\{count > 0 \? footer \?\? null : null\}/);
-  // Last month's side says which month had nothing, not "this month".
-  const heroSource = fs.readFileSync(path.join(root, 'src/components/home/home-hero.tsx'), 'utf8');
-  assert.match(heroSource, /empty=\{front && running \? words\.noSpendingYet : words\.noSpendingIn\(month\.name\)\}/);
-  assert.match(home, /running=\{heroKey === runningMonth\}/, 'a past month chosen in Spending is not "this month"');
+  // Nor a category heading over nothing.
+  assert.equal(byId(harness({ homeWidgets: 'default', transactions: [] }).tree, 'home-hero-categories'), undefined);
   // The early return sits after every hook.
   assert.ok(recent.indexOf('return null;') > recent.lastIndexOf('useMemo('));
 });
@@ -372,4 +380,12 @@ test('Home motion follows the coin rules: one native clock per group, no JS time
   assert.match(tilt, /reducedMotion/);
   const screen = fs.readFileSync(path.join(root, 'src/screens/journal-home-screen.tsx'), 'utf8');
   assert.match(screen, /hold=\{!revealReady\}/);
+});
+
+test('a single category still shows its amount: Home\'s total is a screen away', () => {
+  const transactions = [{ id: 'one', category: 'groceries', title: 'Store', date: '2026-09-06', amountFils: 55000, accountId: 'bank', type: 'expense', source: 'manual' }];
+  const { tree } = harness({ homeWidgets: 'default', period: { mode: 'month', key: '2026-09' }, transactions, budgets: [] });
+  const row = byId(tree, 'home-hero-category-groceries');
+  assert.match(text(row), /100%/);
+  assert.match(text(row), /550\.00/);
 });

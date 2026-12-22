@@ -491,7 +491,9 @@ await tapLabel(page, 'Close', 900);
 // ── Wallet ────────────────────────────────────────────────────────────
 await tapTab(page, 'Accounts');
 ok('wallet shows the recorded-balance snapshot', !!(await visibleText(page, /^Recorded balances$/i)));
-ok('Accounts separates bank and credit accounts', !!(await visibleText(page, /^Bank accounts$/i)) && !!(await visibleText(page, /^Credit cards$/i)));
+ok('Accounts separates bank balances from amounts owed on credit cards',
+  await page.getByTestId('account-group-bank').getByRole('heading', { name: 'Bank accounts', exact: true }).isVisible()
+  && await page.getByTestId('account-group-credit').getByRole('heading', { name: 'Credit cards · owed', exact: true }).isVisible());
 ok('wallet lists goals', !!(await visibleText(page, /SAVINGS GOALS/i)));
 
 // ── Activity ──────────────────────────────────────────────────────────
@@ -587,8 +589,8 @@ await tapLabel(page, 'Back', 1200);
 await tapLabel(page, 'Back', 1200);
 await tapTab(page, 'Accounts');
 await tapText(page, /Paste a bank message|Inbox scanned/, 1600);
-ok('import page loads', !!(await visibleText(page, /^Parse pasted text$/i)));
-await tapText(page, /^Try sample$/i, 1200);
+ok('import page loads', !!(await visibleText(page, /^Read message$/i)));
+await tapText(page, /^Use an example$/i, 1200);
 ok('paste parse reports what matched', !!(await visibleText(page, /MATCHED/i)));
 const fileBtn = await visibleText(page, /FILE \d+ ENTR/i);
 ok('import offers to file the plan', !!fileBtn);

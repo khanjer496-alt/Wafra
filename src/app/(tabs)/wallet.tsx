@@ -41,7 +41,6 @@ import {
   isPaymentCard,
   linkedBankAccount,
 } from '@/lib/money-places';
-import { accountsBandCounts } from '@/lib/money-places-band';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
 import { parseAmountWithMoneySpec, shortDate, toISODate } from '@/lib/format';
@@ -206,8 +205,9 @@ function WalletScreen() {
       balanceFils: known.reduce((sum, account) => sum + (balances.balanceByAccountId[account.id] ?? 0), 0),
     };
   }, [state.accounts, balances.balanceByAccountId]);
-  const balanceCoverageText =
-    balanceAccountCoverage.total === 0
+  // Said only when the figure leaves something out: "2 of 2" adds nothing.
+  const balanceCoverageText = balanceAccountCoverage.total > 0 && balanceAccountCoverage.known === balanceAccountCoverage.total
+    ? null : balanceAccountCoverage.total === 0
       ? t('addAccountForBalances')
       : tf('balanceCoverage', {
           known: balanceAccountCoverage.known,
@@ -248,9 +248,6 @@ function WalletScreen() {
   const activeSources = accountActivity.active;
   const inactiveAccounts = accountActivity.inactive;
   const smsCount = accountActivity.smsCount;
-  // The band's second chip counts the credit cards listed below — the same
-  // active set Payment cards counts, so the two screens never disagree.
-  const bandCounts = useMemo(() => accountsBandCounts(activeSources), [activeSources]);
   const inactiveCardCount = inactiveAccounts.filter(isPaymentCard).length;
   const inactiveLabel = placeWords.inactiveSplit(inactiveAccounts.length - inactiveCardCount, inactiveCardCount);
   const inactiveDisclosureLabel = `${inactiveLabel}. ${showInactive ? t('hide') : t('show')}`;
@@ -429,10 +426,8 @@ function WalletScreen() {
             balanceFils={balanceAccountCoverage.balanceFils}
             knownBalanceCount={balanceAccountCoverage.known}
             activeSourceCount={activeSources.length}
-            creditCardCount={bandCounts.creditCards}
             sourceNote={accountGroupsCopy[language === 'ar' ? 'ar' : 'en'].sourceBody}
             language={language}
-            largeText={largeText}
             palette={band}
           />
         )}>

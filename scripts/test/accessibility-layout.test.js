@@ -72,10 +72,9 @@ ok('Bills reflows its header and segments for large text',
     !/<ScrollView[\s\S]*?horizontal/.test(billsSegments) && !/numberOfLines/.test(billsSegments));
 // Design language E: the headline is the slate band's BandFigure (which puts
 // the currency on its own line at large text) and its chips stack.
-ok('Wallet stacks its recorded-balance headline at accessibility text sizes',
-  /<BandFigure/.test(walletOverview) &&
-    /styles\.chips, p\.largeText && styles\.stack/.test(walletOverview) &&
-    /stack: \{ flexDirection: 'column', alignItems: 'flex-start' \}/.test(walletOverview));
+// BandFigure stacks its own currency; the coverage line is plain wrapping text.
+ok('Wallet keeps its recorded-balance headline readable at accessibility text sizes',
+  /<BandFigure/.test(walletOverview) && !/numberOfLines/.test(walletOverview) && !/flexDirection: 'row'/.test(walletOverview));
 ok('Bills uses the shared accessible sheet contract',
   /<BottomSheet/.test(bills) && !/<Modal/.test(bills) && /accessibilityLabel=\{t\('reminderName/.test(bills));
 ok('Wallet uses shared sheets and selected choice semantics',

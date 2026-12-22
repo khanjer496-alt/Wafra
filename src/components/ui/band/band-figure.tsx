@@ -28,7 +28,7 @@ type Sign = 'none' | 'auto' | 'minus' | 'plus';
 const placementFor = (currency: string, _localeKey: string) => currencyPlacement(currency);
 const labelFor = (currency: string, _localeKey: string) => currencyDisplayLabel(currency);
 const valueFor = ({ formatAmount, formatMinorUnits }: MoneyFormat['say'], fils: number, spec: LedgerMoneySpec | null, decimals: boolean | undefined, _localeKey: string) => spec
-  ? formatMinorUnits(Math.round(Math.abs(fils)), spec, decimals === true ? { decimals: true } : undefined)
+  ? formatMinorUnits(Math.round(Math.abs(fils)), spec, { decimals })
   : formatAmount(Math.abs(fils), { decimals });
 
 /*

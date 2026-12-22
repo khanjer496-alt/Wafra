@@ -5,12 +5,12 @@
  * comes from the shared projections (summarizeMonth, home-hero.ts); nothing
  * here adds money up.
  *
- * - Tap the heading to change the reporting period across screens.
- * - Three ranked categories are visible. Tap the amount or See all to expand
- *   the list, or a category or daily bar to inspect its payments.
- * - Swipe it sideways (or the chevron, or the increment/decrement actions):
- *   the card turns over (rotateY) to last month and back. Local to Home; the
- *   app's period does not change.
+ * - The row of dates above the card is the one place that changes the period.
+ * - Tap the card to open Spending for the month it shows.
+ * - Swipe it sideways (or use its named screen-reader action): the card turns
+ *   over (rotateY) to last month. The way back is drawn while last month is
+ *   up. Turning is local to Home; opening Spending from there chooses that
+ *   month, on Home too.
  * - The line draws itself once and the trend arrow flips into place, on one
  *   native-driven clock, after Home can be seen.
  * - It leans a few degrees with the phone when this build has the motion
@@ -29,7 +29,6 @@ import { Animated, Easing, PanResponder, Pressable, StyleSheet, View, useWindowD
 import { HomeSparkline } from '@/components/home/home-sparkline';
 import { ThemedText } from '@/components/themed-text';
 import { BandFigure, figureEms } from '@/components/ui/band/band-figure';
-import { HomeCategoryBreakdown } from '@/components/home/home-category-breakdown';
 import { HomeWeekBars, HomeWeekChange } from '@/components/home/home-week-bars';
 import { COIN_RISE_CURVE, coinTrack, nativeDriver, useCoinClock, useCoinRun, type CoinCurve, type CoinNode, type CoinRun } from '@/components/ui/coins/coin-motion';
 import { Icon } from '@/components/ui/icon';
@@ -45,7 +44,6 @@ import type { MonthSummary } from '@/lib/insights';
 import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import type { Period } from '@/lib/period';
 import { homeSummaryCopy } from '@/lib/reference-copy';
-import type { Budget, CategoryId } from '@/lib/types';
 
 export interface HeroMonth {
   key: string;
@@ -86,7 +84,7 @@ function easeOutCurve(ms: number): CoinCurve {
 }
 const LINE_CURVE = easeOutCurve(LINE_MS);
 
-/** Independent controls outside the flip gesture and the category disclosure. */
+/** Home's one row of dates, outside the card's swipe. */
 export function HomeSpendShortcuts({ band, language, largeText, period, totals, onSelect, onReset,
   currentMonth, onCustom }: {
   band: BandPalette;
@@ -143,27 +141,23 @@ export function HomeSpendShortcuts({ band, language, largeText, period, totals, 
   </View>;
 }
 
-export function HomeHero({ band, moneySpec, language, largeText, period, choosePeriod, onPeriod, todayISO, onSelect, current, running = true, previous, onWantPrevious, budgets,
-  warning, hold, week, onDay, onCategory }: {
+export function HomeHero({ band, moneySpec, language, largeText, period, todayISO, onSelect, current, previous, onWantPrevious,
+  warning, hold, week, onDay, onOpen }: {
   week: ReturnType<typeof recentSpending> | null;
   onDay: (iso: string) => void;
-  onCategory: (category: CategoryId, selection: Period) => void;
+  /** Opens Spending for the month or dates the card shows. */
+  onOpen: (shown: Period) => void;
   band: BandPalette;
   moneySpec: LedgerMoneySpec;
   language: string;
   largeText: boolean;
   period: Period;
-  choosePeriod: string;
-  onPeriod: (selection: Period) => void;
   todayISO: string;
   onSelect: (period: Period) => void;
   current: HeroMonth;
-  /** The current face is the running month (not a past month chosen in Spending). */
-  running?: boolean;
   /** Last month, computed only once the person asks for it (onWantPrevious). */
   previous: HeroMonth | null;
   onWantPrevious: () => void;
-  budgets: readonly Budget[];
   /** This month's spending is over last month's pace: the chip wears the warning colour. */
   warning: boolean;
   /** Home cannot be seen yet (splash, App Lock, background): motion waits. */
@@ -178,7 +172,6 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   const still = motion.reducedMotion;
   const rtl = isRTL();
   const [face, setFace] = useState<Face>('current');
-  const [expanded, setExpanded] = useState(false);
   // A turn asked for before last month was computed waits for it.
   const [pending, setPending] = useState<Period | null>(null);
   const monthly = period.mode === 'month';
@@ -213,7 +206,6 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   useEffect(() => {
     setFace('current');
     setPending(null);
-    setExpanded(false);
     return () => {
       // Invalidate first. Stopping the native driver can itself deliver a
       // completion, even after a newer period has already been selected.
@@ -267,6 +259,9 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   // The pan handlers are made once; they read the latest values through this.
   const latest = useRef({ face, show, still, live, width });
   latest.current = { face, show, still, live, width };
+  // A browser still clicks the card in the moment a drag ends on it. That click
+  // is not a tap; the next one, or a screen reader's activation, is.
+  const swipedAt = useRef(0);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>
       Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
@@ -277,6 +272,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
       turn.setValue(Math.max(-0.3, Math.min(0.3, gesture.dx / Math.max(1, wide))));
     },
     onPanResponderRelease: (_event, gesture) => {
+      swipedAt.current = Date.now();
       const { face: shown, show: go } = latest.current;
       const toward = gesture.dx * towardPrevious;
       if (Math.abs(gesture.dx) >= SWIPE_DISTANCE && toward > 0 && shown === 'current') { go('previous'); return; }
@@ -284,6 +280,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
       if (!turning.current) Animated.spring(turn, { toValue: 0, useNativeDriver: nativeDriver, overshootClamping: true }).start();
     },
     onPanResponderTerminate: () => {
+      swipedAt.current = Date.now();
       if (!turning.current) turn.setValue(0);
     },
     onPanResponderTerminationRequest: () => false,
@@ -299,8 +296,6 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
         .interpolate({ inputRange: [-180, 180], outputRange: ['-180deg', '180deg'] }) },
     ],
   }), [tilt, turn]);
-
-  const toggle = () => { tapped(); setExpanded(value => !value); };
 
   // ── Words and figures. ──
   const trend = month.series.trend;
@@ -334,21 +329,15 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   // and read home-spending-total / home-income-summary / home-net-summary.
   return <Animated.View testID="reference-home-summary" {...(monthly ? pan.panHandlers : {})} style={[styles.card, { backgroundColor: band.tile }, cardMotion]}>
     <View style={styles.head}>
-      <Pressable testID="home-period-filter" accessibilityRole="button" accessibilityLabel={`${choosePeriod}, ${month.name}`}
-        onPress={() => { tapped(); onPeriod(front ? period : { mode: 'month', key: month.key }); }}
-        style={({ pressed }) => [styles.periodTarget, { opacity: pressed ? 0.6 : 1 }]}>
-        <ThemedText type="smallBold" testID="home-hero-label" maxFontSizeMultiplier={innerWidth < 280 ? 2 : 2.6}
-          style={{ flexShrink: 1, color: band.onBand }}>{label}</ThemedText>
-        <Icon name="chevron-down" size={16} color={band.accentOnBand} />
-      </Pressable>
-      {monthly && <Pressable testID={front ? 'home-hero-previous' : 'home-hero-current'} accessibilityRole="button"
-        accessibilityLabel={front ? words.showMonth(otherName) : words.backTo(current.name)}
-        onPress={() => show(front ? 'previous' : 'current')}
+      <ThemedText type="smallBold" testID="home-hero-label" maxFontSizeMultiplier={innerWidth < 280 ? 2 : 2.6}
+        style={[styles.label, { color: band.onBand }]}>{label}</ThemedText>
+      {/* Only while last month is up: the dates above still say the current month. */}
+      {monthly && !front && <Pressable testID="home-hero-current" accessibilityRole="button"
+        accessibilityLabel={words.backTo(current.name)} onPress={() => show('current')}
         style={({ pressed }) => [styles.monthTarget, { opacity: pressed ? 0.6 : 1 }]}>
         <View style={[styles.monthChip, { backgroundColor: band.band }]}>
-          {front && <Icon name="chevron-left" size={16} color={band.onBand} />}
-          {showMonthName && <ThemedText type="meta" style={{ color: band.onBand }}>{otherName}</ThemedText>}
-          {!front && <Icon name="chevron-right" size={16} color={band.onBand} />}
+          {showMonthName && <ThemedText type="meta" style={{ color: band.onBand }}>{current.name}</ThemedText>}
+          <Icon name="chevron-right" size={16} color={band.onBand} />
         </View>
       </Pressable>}
       {!stackDates && weekDates}
@@ -368,10 +357,9 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
     </View>
     {stackDates && weekDates}
     <Pressable testID="home-hero-card" accessibilityRole="button" accessibilityLabel={heroSpoken}
-      accessibilityHint={expanded ? words.heroHintExpanded : monthly ? words.heroHintCollapsed : words.byCategory}
-      accessibilityState={{ expanded }} aria-expanded={expanded}
+      accessibilityHint={words.heroHint}
       // Named actions, not increment/decrement: those reach VoiceOver only on an
-      // adjustable control, and this card is a button (it opens the categories).
+      // adjustable control, and this card is a button (it opens Spending).
       accessibilityActions={!monthly ? undefined : front ? [{ name: 'previousMonth', label: words.showMonth(otherName) }]
         : [{ name: 'currentMonth', label: words.backTo(current.name) }]}
       onAccessibilityAction={(event) => {
@@ -379,7 +367,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
         if (event.nativeEvent.actionName === 'previousMonth') show('previous');
         else if (event.nativeEvent.actionName === 'currentMonth') show('current');
       }}
-      onPress={toggle} style={({ pressed }) => [styles.body, pressed && { opacity: 0.82 }]}>
+      onPress={() => { if (Date.now() - swipedAt.current < 60) return; tapped(); onOpen(front ? period : { mode: 'month', key: month.key }); }} style={({ pressed }) => [styles.body, pressed && { opacity: 0.82 }]}>
       <BandFigure testID="home-spending-total" fils={spent} moneySpec={moneySpec} palette={band} size="hero" decimals inlineCurrency fitInset={PAD * 2} />
       {trend && previousName ? <View style={[styles.trendRow, largeText && styles.stack]}>
         <View testID="home-hero-trend" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
@@ -413,11 +401,6 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
             maxFontSizeMultiplier={flowScale} style={[styles.flowValue, { color: net > 0 ? band.accentOnBand : band.onBand }]}>{netText}</ThemedText>
         </View>
     </View>}
-    <HomeCategoryBreakdown summary={month.summary} budgets={budgets} band={band} moneySpec={moneySpec}
-      monthScoped={!front || period.mode === 'month'}
-      language={language} largeText={largeText} expanded={expanded} onToggle={toggle}
-      onCategory={category => onCategory(category, front ? period : { mode: 'month', key: month.key })}
-      empty={front && running ? words.noSpendingYet : words.noSpendingIn(month.name)} />
   </Animated.View>;
 }
 
@@ -477,7 +460,7 @@ const styles = StyleSheet.create({
   rangeTarget: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   card: { borderRadius: 24, paddingHorizontal: PAD, paddingTop: 6, paddingBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  periodTarget: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center' },
+  label: { flex: 1, minWidth: 0 },
   monthTarget: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   monthChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 16, paddingHorizontal: 9, minHeight: 32 },
   body: { gap: 3 },
