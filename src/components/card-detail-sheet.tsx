@@ -13,8 +13,9 @@ import { AccountTile } from '@/components/ui/tile';
 import { Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { cardStatementView } from '@/lib/cards';
-import { formatAED, shortDate, shortDateWithYear } from '@/lib/format';
+import { shortDate, shortDateWithYear } from '@/lib/format';
 import { cardUsage } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { useStore } from '@/lib/store';
@@ -36,6 +37,7 @@ interface CardDetailSheetProps {
  * card, not a reason to change screens.
  */
 export function CardDetailSheet({ account, onClose, footer }: CardDetailSheetProps) {
+  const { formatAED } = useMoneyFormat();
   // Accounts' slate for the sheet's controls, and the ink card (a piece of
   // the Home band, dark in both schemes) for the statement itself.
   const band = useBand('accounts');

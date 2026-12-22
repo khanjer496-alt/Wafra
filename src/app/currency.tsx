@@ -17,11 +17,12 @@ import { Fonts, Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
 
 import { detailsWords } from '@/lib/details-copy';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED, shortDate } from '@/lib/format';
-import { formatOriginalCurrency, originalMoneyOf } from '@/lib/fx';
+import { shortDate } from '@/lib/format';
+import { originalMoneyOf } from '@/lib/fx';
 import { fxRowSource, summarizeForeignActivity, type CurrencyActivity } from '@/lib/fx-summary';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { ledgerStateHasMoney } from '@/lib/ledger-money';
@@ -51,6 +52,7 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
   group: CurrencyActivity; percent: number; selected: boolean; onPress: (currency: string) => void;
   palette: BandPalette; language: 'en' | 'ar';
 }) {
+  const { formatOriginalCurrency, say } = useMoneyFormat();
   const d = detailsWords(language);
   const words = spendingDetailsCopy(language);
   const colors = statTileColors(palette, 'band');
@@ -59,7 +61,7 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
   const original = formatOriginalCurrency(group.originalMinor, group.currency, language, group.originalExponent);
   const payments = d.payments(group.count);
   return <Pressable testID={`currency-tile-${group.currency}`} accessibilityRole="button" accessibilityState={{ selected }}
-    accessibilityLabel={words.tileSpoken(group.currency, original, formatAED(group.localFils, { decimals: true }), percent, payments)}
+    accessibilityLabel={words.tileSpoken(group.currency, say.formatOriginalCurrency(group.originalMinor, group.currency, language, group.originalExponent), say.formatAED(group.localFils, { decimals: true }), percent, payments)}
     onPress={() => onPress(group.currency)}
     style={({ pressed }) => [styles.tile, { backgroundColor: selected ? palette.selected : colors.bg, opacity: pressed ? 0.85 : 1 }]}>
     <ThemedText style={[styles.tileCode, { color: fg }]}>{group.currency}</ThemedText>
@@ -77,6 +79,7 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
  * figure and the currencies move onto the sheet as rows and scroll with it.
  */
 export default function CurrencyScreen() {
+  const { formatOriginalCurrency, formatAED, say } = useMoneyFormat();
   const { categoryLabel, getCategory } = useCategoryCatalog();
   const band = useBand('spending');
   const language = useLanguage();
@@ -157,7 +160,7 @@ export default function CurrencyScreen() {
         testID={`currency-row-${group.currency}`}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        accessibilityLabel={`${group.currency}. ${formatAED(group.localFils, { decimals: true })}. ${percent}%. ${meta}`}
+        accessibilityLabel={`${group.currency}. ${say.formatAED(group.localFils, { decimals: true })}. ${percent}%. ${d.currency.meta(say.formatOriginalCurrency(group.originalMinor, group.currency, lang, group.originalExponent), group.count)}`}
         onPress={() => toggleCurrency(group.currency)}
         android_ripple={{ color: band.card }}
         style={({ pressed }) => [
@@ -186,7 +189,8 @@ export default function CurrencyScreen() {
         </ThemedText>
       </Pressable>
     );
-  }, [d, lang, selectedCurrency, summary.totalLocalFils, band, toggleCurrency]);
+  }, [d, lang, selectedCurrency, summary.totalLocalFils, band, toggleCurrency,
+    formatAED, formatOriginalCurrency, say]);
 
   const renderTransaction = useCallback(({ item, index }: { item: Transaction; index: number }) => {
     const account = accountById.get(item.accountId);
@@ -205,8 +209,8 @@ export default function CurrencyScreen() {
       <Pressable
         accessibilityRole="button"
         testID="currency-transaction-row"
-        accessibilityLabel={[item.title, category, shortDate(item.date), accountCaption, original, rate, local]
-          .filter(Boolean).join(', ')}
+        accessibilityLabel={spokenAmounts([item.title, category, shortDate(item.date), accountCaption, original, rate, local]
+          .filter(Boolean).join(', '))}
         onPress={() => setEntry(item)}
         android_ripple={{ color: band.card }}
         style={({ pressed }) => [
@@ -232,7 +236,7 @@ export default function CurrencyScreen() {
         </View>
       </Pressable>
     );
-  }, [accountById, lang, largeText, band, words, categoryLabel, getCategory]);
+  }, [accountById, lang, largeText, band, words, categoryLabel, getCategory, formatAED, formatOriginalCurrency]);
 
   const figure = (colors?: { color: string; secondaryColor: string }) => <BandFigure testID="currency-total"
     palette={band} label={`${t('foreignConvertedTotal', language)} · ${periodLabel(period)}`}

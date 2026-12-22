@@ -140,7 +140,7 @@ assert.match(activeAccountRows,/accessibilityRole="button"/);
 assert.match(activeAccountRows,/onPress=\{\(\) => onOpen\(a\)\}/);
 assert.match(activeAccountRows,/onPress=\{\(\) => onManage\(a\)\}/);
 assert.match(activeAccountRows,/accessibilityLabel=\{item\.spoken\}/);
-assert.match(activeAccountRows,/export function accountRowSpoken\(name: string, figureFils: number \| null/);
+assert.match(activeAccountRows,/export function accountRowSpoken\(name: string, figure: string/);
 const inactiveAccountRows = interactionWallet.match(
   /inactiveAccounts\.map\([\s\S]*?(?=testID="wallet-goals")/,
 )?.[0] ?? '';

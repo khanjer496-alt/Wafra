@@ -641,6 +641,10 @@ const BRANDFETCH_CDN_HOST = 'cdn.brandfetch.io';
 const SITE_ICON_HOST = 't3.gstatic.com';
 const LOGO_IMAGE_HOSTS: readonly string[] = [BRANDFETCH_CDN_HOST, 'is1-ssl.mzstatic.com', SITE_ICON_HOST];
 
+/** The largest logo tile outside Recap's artwork, and its pixels at 3x. */
+const MAX_TILE_POINTS = 64;
+const TILE_LOGO_PIXELS = 192;
+
 let requestHeaders: Readonly<Record<string, string>> | null = null;
 
 /**
@@ -662,10 +666,19 @@ export function brandfetchRequestHeaders(): Readonly<Record<string, string>> {
  * terms require; Apple's icon CDN gets no extra header. Headers only where they
  * exist: on web, expo-image would otherwise fetch the image itself instead of
  * using an <img>.
+ *
+ * `size` is the tile in points. Brandfetch otherwise sends whatever the brand
+ * uploaded (Emirates NBD: 2048px, 136 KB, for a 36pt tile), so a tile asks for
+ * one size that is sharp on a 3x screen. Asked for here rather than in the
+ * resolver, so logos already remembered on the phone get it too. Without a
+ * size, or for the larger Recap artwork, the original is used.
  */
-export function logoImageSource(uri: string): { uri: string; headers?: Readonly<Record<string, string>> } {
+export function logoImageSource(uri: string, size = 0): { uri: string; headers?: Readonly<Record<string, string>> } {
+  if (!uri.startsWith(`https://${BRANDFETCH_CDN_HOST}/`)) return { uri };
   const headers = brandfetchRequestHeaders();
-  return headers.Referer && uri.startsWith(`https://${BRANDFETCH_CDN_HOST}/`) ? { uri, headers } : { uri };
+  const sized = size > 0 && size <= MAX_TILE_POINTS
+    ? uri.replace(/^(https:\/\/[^/]+\/domain\/[^/]+)\/fallback\/404\?/, `$1/w/${TILE_LOGO_PIXELS}/h/${TILE_LOGO_PIXELS}/fallback/404?`) : uri;
+  return headers.Referer ? { uri: sized, headers } : { uri: sized };
 }
 
 /**

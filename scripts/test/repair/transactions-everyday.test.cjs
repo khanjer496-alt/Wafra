@@ -234,6 +234,7 @@ test('entry detail: FX line labelled by its rate source, and a one-tap own-accou
   const tree = h.renderDetail(fx);
   const line = byId(tree, 'entry-fx-line');
   assert.match(text(line), /EUR/);
+  assert.match(text(line), /42\.00/);
   assert.match(text(line), /1\.0862/);
   assert.match(text(line), /Dated reference rate/);
   const bank = text(byId(h.renderDetail({ ...fx, fxSource: 'bank' }), 'entry-fx-line'));

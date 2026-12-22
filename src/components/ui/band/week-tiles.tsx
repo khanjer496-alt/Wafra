@@ -6,6 +6,7 @@ import { GrowBar } from '@/components/ui/grow-bar';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
+import { HIDDEN_AMOUNT, useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { formatAmount, shortDate } from '@/lib/format';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
@@ -20,9 +21,9 @@ interface WeekTileDay {
   today: boolean;
 }
 
-const valueText = (fils: number, spec: LedgerMoneySpec | null, _localeKey: string) => spec
-  ? formatMinorUnits(Math.round(fils), spec)
-  : formatAmount(fils);
+const valueText = (format: MoneyFormat['say'], fils: number, spec: LedgerMoneySpec | null, _localeKey: string) => spec
+  ? format.formatMinorUnits(Math.round(fils), spec)
+  : format.formatAmount(fils);
 
 /**
  * A column label in whole currency units ("142", "5,525"), as the design
@@ -65,13 +66,14 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
 }) {
   const contextMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const large = useLargeTextLayout();
   const spec = moneySpec ?? contextMoney;
   const { fontScale } = useWindowDimensions();
   const [availableWidth, setAvailableWidth] = useState(0);
   const max = Math.max(1, ...days.map((day) => day.fils));
-  const values = days.map(day => valueText(day.fils, spec, localeKey));
-  const columns = days.map(day => weekColumnText(day.fils, spec));
+  const values = days.map(day => valueText(format, day.fils, spec, localeKey));
+  const columns = days.map(day => format.hidden ? HIDDEN_AMOUNT : weekColumnText(day.fils, spec));
   const columnWidth = (availableWidth - Math.max(0, days.length - 1) * 7) / Math.max(1, days.length);
   // onLayout uses this component's width, including split-screen / card insets.
   const horizontal = large;
@@ -124,7 +126,7 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
         </View>;
         if (!onSelect) return content;
         return <Pressable key={day.key} testID={`home-spend-bar-${day.key}`} accessibilityRole="button"
-          accessibilityLabel={`${day.spokenLabel} ${dateLabel(day)}, ${spec?.currency ?? ledgerCurrencyDisplay()} ${values[index]}`}
+          accessibilityLabel={`${day.spokenLabel} ${dateLabel(day)}, ${spec?.currency ?? ledgerCurrencyDisplay()} ${valueText(format.say, day.fils, spec, localeKey)}`}
           onPress={() => onSelect(day.key)}
           style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, minHeight: 44 })}>
           {content}

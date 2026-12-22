@@ -19,6 +19,61 @@ const minor = value => {
   assert.ok(match, `No amount in ${value}`);
   return Math.round(Number(match[0].replace(/,/g, '')) * 100);
 };
+
+async function checkHiddenAmounts(page, language) {
+  const label = (en, ar) => language === 'ar' ? ar : en;
+  const tab = (en, ar) => page.getByRole('tab', { name: label(en, ar), exact: true }).click();
+  // Dates, payment counts and percentages are still useful. Check only numbers
+  // next to a currency marker and require the actual figure to be masked too.
+  const money = /(?:AED|د\.إ\.?)\p{Zs}*[+−-]?\p{Nd}|\p{Nd}\p{Zs}*(?:AED|د\.إ)/u;
+  async function checkScreen(id, figureId) {
+    const screen = page.getByTestId(id);
+    if (figureId) {
+      const figure = screen.getByTestId(figureId);
+      await figure.waitFor();
+      assert.match(await figure.innerText(), /••••/, `${figureId} masks its digits`);
+      assert.ok((await figure.getAttribute('aria-label'))?.includes(label('amount hidden', 'المبلغ مخفي')),
+        `${figureId} announces a hidden amount`);
+    }
+    const labels = await screen.locator('[aria-label]').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')));
+    const text = [await screen.innerText(), ...labels].join('\n').replace(/[\u061c\u200e\u200f\u2066-\u2069]/g, '');
+    assert.doesNotMatch(text, money, `${id} hides visible and spoken amounts`);
+  }
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByTestId('home-month-story').waitFor();
+  assert.equal(await page.getByTestId('home-toggle-amounts').getAttribute('aria-label'),
+    label('Show amounts', 'إظهار المبالغ'), 'the eye setting survives a reload');
+  const insight = page.getByTestId('home-section-insight');
+  assert.match(await insight.innerText(), /••••/, 'an insight can include an amount inside its sentence');
+  assert.equal(await insight.getByTestId('home-widget-insight').count(), 0, 'the spoken insight is replaced too');
+  await checkScreen('home-screen');
+  await tab('Spending', 'الإنفاق');
+  await checkScreen('reference-spending-screen', 'spending-total');
+  await tab('Bills', 'الفواتير');
+  await checkScreen('bills-screen', 'bills-summary');
+  await tab('Accounts', 'الحسابات');
+  await checkScreen('wallet-screen', 'wallet-balance-figure');
+  // Tabs remain mounted. Both the account row and its spoken label have to
+  // reformat even if no transaction or balance changed in the meantime.
+  const wallet = page.getByTestId('wallet-screen');
+  const rows = wallet.getByTestId('account-groups').locator('[aria-label]');
+  const rowLabels = () => rows.evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')).join('\n'));
+  await wallet.getByTestId('show-amounts').click();
+  await wallet.getByTestId('show-amounts').waitFor({ state: 'detached' });
+  assert.match(await rowLabels(), money, 'showing amounts also restores previously rendered account rows');
+  await tab('Home', 'الرئيسية');
+  await page.getByTestId('home-toggle-amounts').click();
+  await tab('Accounts', 'الحسابات');
+  await checkScreen('wallet-screen', 'wallet-balance-figure');
+  await tab('Home', 'الرئيسية');
+  await page.getByTestId('home-month-story').click();
+  await page.getByTestId('recap-month-next').click();
+  await checkScreen('recap-cover', 'recap-spend-total');
+  await page.getByTestId('recap-close').click();
+  await page.getByTestId('recap-story').waitFor({ state: 'hidden' });
+}
+
 try {
   for (const language of ['en', 'ar']) {
     for (const mode of ['light', 'dark']) {
@@ -29,7 +84,7 @@ try {
         // and switch off the hero to exercise the full overview separately.
         const layout = { version: 3,
           order: ['greeting', 'hero', 'today', 'overview', 'week', 'activity', 'due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'],
-          hidden: ['due', 'upcoming', 'transfers', 'insight', 'assistant', 'capture'] };
+          hidden: ['due', 'upcoming', 'transfers', 'assistant', 'capture'] };
         await context.addInitScript(prefs => {
           const key = 'wafra/ui/home-widgets/v1';
           if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(prefs));
@@ -95,8 +150,10 @@ try {
           const links = overview.getByTestId('home-overview-links');
           const linkLabels = await links.locator('[aria-label]').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')));
           assert.doesNotMatch([await links.innerText(), ...linkLabels].join(' '), /AED|د\.إ/);
+          if (width === 390 && mode === 'dark') await checkHiddenAmounts(page, language);
           await privacy.click();
           await hero.getByTestId('home-hero-card').waitFor();
+          assert.equal(minor(await hero.getByTestId('home-spending-total').innerText()), spending, 'showing amounts restores spending');
           await overview.getByTestId('home-overview-income').click();
           await page.waitForURL(/transactions.*type=income/);
           await page.goBack();

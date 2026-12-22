@@ -1,4 +1,3 @@
-import { formatMoneyText } from '@/lib/ui-money-text';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { spendingCopy } from '@/lib/reference-copy';
 import React from 'react';
@@ -14,10 +13,10 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
+import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
 import { categoryColors } from '@/lib/category-colors';
-import { formatAED } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
 import { limitStatus } from '@/lib/limit-status';
 import { limitedCategorySummary, spendingShare, spendingShareLabel, type SpendingCategoryRow } from '@/lib/reference-presentation';
@@ -52,11 +51,12 @@ type Props = {
  * one list.
  */
 export function SpendingOverview(p: Props) {
+  const format = useMoneyFormat();
   const { categoryLabel } = useCategoryCatalog();
   const band = useBand('spending');
   const language = useLanguage(); const large = useLargeTextLayout();
   const moneySpec = useLedgerMoney();
-  const moneyLabel = (fils: number) => moneySpec
+  const moneyLabel = (fils: number, { formatMoneyText, formatAED }: MoneyFormat['say'] = format) => moneySpec
     ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
   const w = spendingCopy[language === 'ar' ? 'ar' : 'en'];
   const words = everydayBandCopy(language);
@@ -93,14 +93,15 @@ export function SpendingOverview(p: Props) {
         const share = spendingShare(row.spentFils, p.totalFils);
         const shareLabel = spendingShareLabel(share, language);
         const status = row.limitFils !== null ? limitStatus(row.spentFils, row.limitFils) : null;
-        const limitCaption = row.limitFils !== null && row.ratio !== null
-          ? [w.limitOf(Math.round(row.ratio * 100), moneyLabel(row.limitFils)),
+        const captionWith = (from: MoneyFormat['say']) => row.limitFils !== null && row.ratio !== null
+          ? [w.limitOf(Math.round(row.ratio * 100), moneyLabel(row.limitFils, from)),
             status === 'near' ? words.nearLimit : status === 'over' ? words.overLimit : null].filter(Boolean).join(' · ')
           : null;
+        const limitCaption = captionWith(format);
         const remainingSpoken = row.remainingFils === null ? ''
-          : ` ${moneyLabel(Math.abs(row.remainingFils))} ${row.remainingFils < 0 ? w.over : w.left}`;
+          : ` ${moneyLabel(Math.abs(row.remainingFils), format.say)} ${row.remainingFils < 0 ? w.over : w.left}`;
         return <Pressable key={row.category} accessibilityRole="button" testID={`spending-category-${row.category}`}
-          accessibilityLabel={`${categoryLabel(row.category, language)}. ${moneyLabel(row.spentFils)}. ${shareLabel} ${w.share}. ${row.limitFils === null ? w.noLimit : `${limitCaption}.${remainingSpoken}`}`}
+          accessibilityLabel={`${categoryLabel(row.category, language)}. ${moneyLabel(row.spentFils, format.say)}. ${shareLabel} ${w.share}. ${row.limitFils === null ? w.noLimit : `${captionWith(format.say)}.${remainingSpoken}`}`}
           onPress={() => { tapped(); p.onCategory(row.category); }}
           style={({ pressed }) => [styles.category, large && styles.categoryStacked,
             { borderTopColor: band.rule, borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.7 : 1 }]}>

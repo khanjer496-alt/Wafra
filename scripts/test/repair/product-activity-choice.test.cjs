@@ -30,7 +30,7 @@ visit(source);
 const actions = ts.transpileModule(declarations.join(';\n') + ';\n({' + callbacks.join(',') + '})',
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function phone(os = 'android') {
+function phone(os = 'android', loadAmountPrivacy = async () => {}) {
   const data = new Map();
   const stateStorage = {
     withSnapshotRead: task => task(),
@@ -53,6 +53,7 @@ function phone(os = 'android') {
     block: () => assert.fail('A preference read must not block the ledger'),
   };
   const api = vm.runInNewContext(actions, {
+    loadAmountPrivacy,
     authoritativeState, stateGeneration, dispatch, persistence, stateStorage, productActivityRevision: { current: 0 },
     storageRecoveryStateRef: { current: null }, hydrationRun: { current: 0 },
     Platform: { OS: os }, E2E_DEMO_LEDGER: false, waitForAndroidBackgroundCaptureIdle: async () => {},
@@ -61,6 +62,17 @@ function phone(os = 'android') {
   });
   return { ...api, data, persistence, stateStorage, dispatch, observed, state: () => authoritativeState.current };
 }
+
+test('the ledger stays off screen until the amount visibility choice is ready', async () => {
+  const ready = Promise.withResolvers();
+  const p = phone('android', () => ready.promise);
+  const hydration = p.hydrate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(p.state().hydrated, false);
+  ready.resolve();
+  assert.equal(await hydration, true);
+  assert.equal(p.state().hydrated, true);
+});
 
 test('an empty ledger finishes hydration without inheriting a stale activity grant', async () => {
   const p = phone();

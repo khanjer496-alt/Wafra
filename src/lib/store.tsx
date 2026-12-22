@@ -51,6 +51,7 @@ import {
 import type { TransferDecisionRequest, TransferDecisionBatchRequest } from '@/lib/transfer-reconciliation-types';
 import { getMonthStartDay, monthStartISO, setMonthStartDay as applyMonthStartDay, toISODate } from '@/lib/format';
 import { setDateTimeLocale } from '@/lib/date-time-locale';
+import { loadAmountPrivacy } from '@/lib/amount-privacy';
 import { getThemePreference, setThemePreference as applyThemePreference } from '@/lib/theme-preference';
 import { detectLanguage, getLanguage, setLanguage, t } from '@/lib/i18n';
 import {
@@ -3239,6 +3240,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const hydrate = useCallback(async (): Promise<boolean> => {
     const run = ++hydrationRun.current;
     markLaunchPhase('ledger-load-start');
+    const amountPrivacy = loadAmountPrivacy();
     try {
       // A killed-process SMS/push wake can be finishing a short encrypted write
       // at the exact moment the user opens Wafra. Join that event-driven tail
@@ -3282,6 +3284,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         next = migratePersistedState(parsed, { reuseCompletedReparse: true });
       }
       markLaunchPhase('ledger-migration-complete');
+      // Known before the first figure is drawn. Reads one word and never rejects.
+      await amountPrivacy;
+      if (hydrationRun.current !== run) return false;
       // The read SUCCEEDED. This is the only place writes are reopened, and
       // `loaded === null` — a database that is genuinely empty — reaches it
       // exactly like a database full of rows, because "there is nothing here"

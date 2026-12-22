@@ -484,6 +484,7 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     '@/lib/format': { getMonthStartDay: () => 1, setMonthStartDay() {}, toISODate: () => '2026-08-03' },
     '@/lib/date-time-locale': { setDateTimeLocale() {} },
     '@/lib/theme-preference': { getThemePreference: () => 'system', setThemePreference() {} },
+    '@/lib/amount-privacy': { loadAmountPrivacy: async () => {} },
     '@/lib/i18n': { getLanguage: () => 'en', detectLanguage: () => 'en', setLanguage() {} },
     '@/lib/system-language': require('./build/system-language'),
     // `setActiveMarket` returns whether the pack was applied: it refuses a pack

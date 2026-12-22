@@ -64,6 +64,7 @@ function loadStore({ storePath = 'src/lib/store.tsx', counted = {} } = {}) {
     '@/lib/logo-cache-lifecycle': { setLogoLookupsAllowed() {} },
     '@/lib/widget-sync': { async invalidateWidgetSnapshotSync() {}, requestWidgetSnapshotSync: () => ({ done: Promise.resolve('unchanged') }) },
     '@/lib/theme-preference': { getThemePreference: () => 'system', setThemePreference() {} },
+    '@/lib/amount-privacy': { loadAmountPrivacy: async () => {} },
     '@/lib/ledger-persistence': {
       createLedgerPersistence: () => ({ load: async () => null, save: async () => true }),
       LedgerResetError: class LedgerResetError extends Error {},

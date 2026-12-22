@@ -8,10 +8,10 @@ import { CoinColors, Motion, Radius, type BandPalette } from '@/constants/theme'
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { bandCopy } from '@/lib/band-copy';
-import { formatAED, shiftISO, shortDate } from '@/lib/format';
+import { shiftISO, shortDate } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
-import { formatMinorUnits } from '@/lib/ledger-money';
 import { billsTimelinePins } from '@/lib/money-places-band';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import type { PaymentAgendaItem } from '@/lib/reference-presentation';
@@ -45,6 +45,7 @@ export function BillsTimeline({ items, todayISO, palette }: {
   todayISO: string;
   palette: BandPalette;
 }) {
+  const { formatMinorUnits, formatAED, say } = useMoneyFormat();
   const language = useLanguage();
   const w = moneyPlacesWords(language);
   const words = bandCopy(language);
@@ -60,8 +61,12 @@ export function BillsTimeline({ items, todayISO, palette }: {
     const amount = moneySpec
       ? `${moneySpec.currency} ${formatMinorUnits(Math.round(pin.amountFils), moneySpec)}`
       : formatAED(pin.amountFils);
-    return { ...pin, amount, spokenAmount: pin.estimated ? `${w.about} ${amount}` : amount };
-  }), [items, todayISO, moneySpec, w]);
+    const said = moneySpec
+      ? `${moneySpec.currency} ${say.formatMinorUnits(Math.round(pin.amountFils), moneySpec)}`
+      : say.formatAED(pin.amountFils);
+    const about = pin.estimated ? `${w.about} ` : '';
+    return { ...pin, amount: about + amount, spokenAmount: about + said };
+  }), [items, todayISO, moneySpec, w, formatMinorUnits, formatAED, say]);
   const selected = pins.findIndex((pin) => pin.key === selectedKey);
   // A selection whose payment left the window (paid, or a day passed) clears,
   // so it cannot come back later.
@@ -103,7 +108,7 @@ export function BillsTimeline({ items, todayISO, palette }: {
       <LiftedLabel ready={motion.ready} reducedMotion={motion.reducedMotion}>
         <View style={[styles.liftedChip, { backgroundColor: palette.selected }]}>
           <ThemedText type="meta" style={{ color: palette.onSelected }}>
-            {[lifted.displayLabel ?? lifted.title, dateOf(lifted.dayOffset), lifted.spokenAmount].join(' · ')}
+            {[lifted.displayLabel ?? lifted.title, dateOf(lifted.dayOffset), lifted.amount].join(' · ')}
           </ThemedText>
         </View>
       </LiftedLabel>
@@ -111,7 +116,7 @@ export function BillsTimeline({ items, todayISO, palette }: {
       importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <View style={[styles.liftedChip, styles.nextChip, { borderColor: palette.bandRule }]}>
         <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>
-          {[pins[0]!.displayLabel ?? pins[0]!.title, words.dueIn(pins[0]!.dayOffset), pins[0]!.spokenAmount].join(' · ')}
+          {[pins[0]!.displayLabel ?? pins[0]!.title, words.dueIn(pins[0]!.dayOffset), pins[0]!.amount].join(' · ')}
         </ThemedText>
       </View>
     </View>}

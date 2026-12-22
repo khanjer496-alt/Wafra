@@ -127,7 +127,7 @@ function BrandLogo({ name, domain, color, fallbackIcon, size = 36 }: {
       ? <Icon name={fallbackIcon} size={Math.round(size * 0.46)} color={night.primary} />
       : <ThemedText allowFontScaling={false}
         style={[styles.logoInitials, { color: initialsColor, fontSize: Math.max(9, Math.round(size * 0.28)) }]}>{initials(name)}</ThemedText>)}
-    {showImage && <Image source={logoImageSource(uri)} contentFit="contain" cachePolicy="memory-disk" transition={0}
+    {showImage && <Image source={logoImageSource(uri, size)} contentFit="contain" cachePolicy="memory-disk" transition={0}
       onLoad={() => setLoaded(true)} onError={() => setFailed(true)}
       style={StyleSheet.absoluteFillObject} accessible={false} />}
   </View>;

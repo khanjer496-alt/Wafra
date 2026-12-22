@@ -5,13 +5,13 @@ import { Fonts, Spacing } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
+import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
-import { formatAmount } from '@/lib/format';
 import { moneyCodeRun } from '@/lib/money-code-run';
 import { useLanguage } from '@/hooks/use-language';
 import { figureFontMultiplier, MIN_FIGURE_SCALE } from '@/lib/large-text-figure';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
-import { currencyDisplayLabel, currencyPlacement, formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { currencyDisplayLabel, currencyPlacement, type LedgerMoneySpec } from '@/lib/ledger-money';
 
 type Sign = 'none' | 'auto' | 'minus' | 'plus';
 
@@ -62,6 +62,7 @@ function signGlyph(fils: number, sign: Sign): string {
  * formatting itself reads the conventions ledger-money.ts has applied.
  */
 function figureText(
+  { formatAmount, formatMinorUnits }: MoneyFormat['say'],
   fils: number,
   denomination: LedgerMoneySpec | null,
   decimals: boolean | undefined,
@@ -139,11 +140,13 @@ export function Money({
   const language = useLanguage();
   const contextMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const denomination = moneySpec ?? contextMoney;
   const currency = denomination?.currency ?? ledgerCurrencyDisplay();
-  const value = figureText(fils, denomination, decimals, localeKey);
-  const amount = `${signGlyph(fils, sign)}${value}`;
-  const label = prefix ? moneyCodeRun(amount, currency, language) : amount;
+  const value = figureText(format, fils, denomination, decimals, localeKey);
+  const amount = `${format.hidden ? '' : signGlyph(fils, sign)}${value}`;
+  const said = format.hidden ? format.say.formatAmount(fils) : amount;
+  const label = prefix ? moneyCodeRun(said, currency, language) : said;
   // The locale's own pattern: "1.234,56 €" in de-DE, "$1,234.56" in en-US;
   // Arabic keeps one number-then-ISO-code run, matching inline ledger text. The screen
   // reader label always uses the ISO code.

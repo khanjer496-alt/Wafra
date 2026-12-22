@@ -8,7 +8,7 @@ import { Money } from '@/components/ui/money';
 import { type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { formatAED } from '@/lib/format';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import type { Account } from '@/lib/types';
 
@@ -55,6 +55,7 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   /** The slate band's sheet tokens. */
   palette: BandPalette;
 }) {
+  const { formatAED } = useMoneyFormat();
   const lang = useLanguage(); const large = useLargeTextLayout();
   const w = copy[lang === 'ar' ? 'ar' : 'en'];
   const m = moneyPlacesWords(lang);
@@ -148,9 +149,9 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   </View>;
 }
 
-/** The spoken label of a row: name, figure and what it is, status. */
-export function accountRowSpoken(name: string, figureFils: number | null, unknown: string, ...parts: string[]): string {
-  return [name, figureFils === null ? unknown : formatAED(figureFils), ...parts].filter(Boolean).join('. ');
+/** The spoken label of a row: name, figure (already said by the caller's formatter) and what it is, status. */
+export function accountRowSpoken(name: string, figure: string, ...parts: string[]): string {
+  return spokenAmounts([name, figure, ...parts].filter(Boolean).join('. '));
 }
 
 const styles = StyleSheet.create({

@@ -152,6 +152,17 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
   };
 }
 
+/** The same snapshot without its amounts: previews inside the app while amounts are hidden. */
+export function withoutWidgetAmounts(snapshot: WidgetSnapshot): WidgetSnapshot {
+  return {
+    ...snapshot, hidden: true, todayMinor: null, last7Minor: snapshot.last7Minor.map(() => null),
+    leftInBudgetsMinor: null, budgetTotalMinor: null, perDayMinor: null,
+    bills: snapshot.bills.map((bill) => ({ ...bill, amountMinor: null })),
+    spending: snapshot.spending && { ...snapshot.spending, totalMinor: null, otherMinor: null,
+      categories: snapshot.spending.categories.map((row) => ({ ...row, amountMinor: null })) },
+  };
+}
+
 function widgetSpending(
   spending: NonNullable<WidgetSnapshotInput['spending']>,
   money: (value: number) => number | null,

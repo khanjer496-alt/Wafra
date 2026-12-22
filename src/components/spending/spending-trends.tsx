@@ -1,4 +1,3 @@
-import { formatMoneyText } from '@/lib/ui-money-text';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { spendingCopy, spendingTrendsCopy as copy } from '@/lib/reference-copy';
 import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
@@ -15,8 +14,9 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { HIDDEN_AMOUNT, useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 
-import { formatAED, ledgerWholeMajor, monthLabel, weekdayShort } from '@/lib/format';
+import { ledgerWholeMajor, monthLabel, weekdayShort } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
 import {
   displayNumberConventions,
@@ -69,6 +69,7 @@ type Props = {
 /** The same ranking and denominator on Categories, Compare and the full directory. */
 export function SpendingMerchants({ merchants, totalFils, periodLabel, onMerchant }:
   Pick<Props, 'merchants' | 'totalFils' | 'periodLabel' | 'onMerchant'>) {
+  const { say } = useMoneyFormat();
   const lang = useLanguage() === 'ar' ? 'ar' : 'en';
   const w = copy[lang];
   const theme = useTheme();
@@ -81,7 +82,7 @@ export function SpendingMerchants({ merchants, totalFils, periodLabel, onMerchan
     </View>
     {merchants.map(m => {
       const share = `${spendingShareLabel(spendingShare(m.totalFils, totalFils), lang)} ${spendingCopy[lang].share}`;
-      const amount = moneySpec ? formatMoneyText(m.totalFils, moneySpec) : formatAED(m.totalFils);
+      const amount = moneySpec ? say.formatMoneyText(m.totalFils, moneySpec) : say.formatAED(m.totalFils);
       const count = lang === 'ar'
         ? m.count === 1 ? 'عملية واحدة' : m.count === 2 ? 'عمليتان' : m.count <= 10 ? `${m.count} عمليات` : `${m.count} عملية`
         : m.count === 1 ? '1 transaction' : `${m.count} ${w.records}`;
@@ -111,10 +112,11 @@ export function SpendingMerchants({ merchants, totalFils, periodLabel, onMerchan
  * (the former Trends and Stats content) stay reachable below them.
  */
 export function SpendingTrends(p: Props) {
+  const format = useMoneyFormat();
   const { categoryLabel } = useCategoryCatalog();
   const theme = useTheme(); const band = useBand('spending'); const lang = useLanguage(); const large = useLargeTextLayout();
   const moneySpec = useLedgerMoney();
-  const moneyLabel = (fils: number) => moneySpec
+  const moneyLabel = (fils: number, { formatMoneyText, formatAED }: MoneyFormat['say'] = format) => moneySpec
     ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
   const { width, fontScale } = useWindowDimensions();
   // Keep compact chart labels only when they fit. The visible detail list
@@ -127,7 +129,7 @@ export function SpendingTrends(p: Props) {
   const canReturnToLatest = !!latest && latest.key !== p.selectedKey;
   const hasActivity = (month: MonthFlow) => month.incomeFils !== 0 || month.expenseFils !== 0;
   const monthDescription = (month: MonthFlow) => hasActivity(month)
-    ? `${monthLabel(month.key)}. ${w.income}: ${moneyLabel(month.incomeFils)}. ${w.spending}: ${moneyLabel(month.expenseFils)}`
+    ? `${monthLabel(month.key)}. ${w.income}: ${moneyLabel(month.incomeFils, format.say)}. ${w.spending}: ${moneyLabel(month.expenseFils, format.say)}`
     : `${monthLabel(month.key)}. ${w.noData}`;
   const monthFigures = (month: MonthFlow) => hasActivity(month) ? (
     <View style={[styles.monthFigures, large && styles.stackColumn]}>
@@ -164,13 +166,13 @@ export function SpendingTrends(p: Props) {
             const scale = Math.max(1, m.currentFils, m.previousFils);
             return <Pressable key={m.category} accessibilityRole="button" onPress={() => p.onCategory(m.category)}
               testID={`spending-mover-${m.category}`}
-              accessibilityLabel={`${categoryLabel(m.category, lang)}. ${p.periodLabel} ${moneyLabel(m.currentFils)}. ${p.comparisonLabel ?? ''} ${moneyLabel(m.previousFils)}. ${m.deltaFils > 0 ? w.more : w.fewer} ${moneyLabel(Math.abs(m.deltaFils))}`}
+              accessibilityLabel={`${categoryLabel(m.category, lang)}. ${p.periodLabel} ${moneyLabel(m.currentFils, format.say)}. ${p.comparisonLabel ?? ''} ${moneyLabel(m.previousFils, format.say)}. ${m.deltaFils > 0 ? w.more : w.fewer} ${moneyLabel(Math.abs(m.deltaFils), format.say)}`}
               style={({ pressed }) => [styles.compareRow, styles.rule, { borderColor: band.rule, opacity: pressed ? 0.7 : 1 }]}>
               <View style={[styles.compareTop, large && styles.compareTopLarge]}>
                 <GlyphTile category={m.category} palette={band} size={34} tone="category" />
                 <ThemedText type="smallBold" style={[styles.grow, large && styles.compareNameLarge]}>{categoryLabel(m.category, lang)}</ThemedText>
                 <ThemedText type="smallBold" tabular>
-                  {m.deltaFils > 0 ? '+' : '−'}{moneyLabel(Math.abs(m.deltaFils))}</ThemedText>
+                  {format.hidden ? '' : m.deltaFils > 0 ? '+' : '−'}{moneyLabel(Math.abs(m.deltaFils))}</ThemedText>
               </View>
               {([[p.currentName ?? p.periodLabel, m.currentFils, band.tint], [p.previousName ?? p.comparisonLabel ?? '', m.previousFils, band.textSecondary]] as const).map(([label, fils, color], index) =>
                 <View key={index} style={styles.compareBarStack}>
@@ -200,8 +202,8 @@ export function SpendingTrends(p: Props) {
             the list below the chart); at the accessibility sizes its labels
             cannot fit a 34pt gutter, so the bars take the full width instead. */}
         {!large && <View style={styles.axis} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <ThemedText type="nano" themeColor="textTertiary" style={styles.axisLabel}>{shortAmount(max, moneySpec)}</ThemedText>
-          <ThemedText type="nano" themeColor="textTertiary" style={styles.axisLabel}>{shortAmount(max / 2, moneySpec)}</ThemedText>
+          <ThemedText type="nano" themeColor="textTertiary" style={styles.axisLabel}>{format.hidden ? HIDDEN_AMOUNT : shortAmount(max, moneySpec)}</ThemedText>
+          <ThemedText type="nano" themeColor="textTertiary" style={styles.axisLabel}>{format.hidden ? HIDDEN_AMOUNT : shortAmount(max / 2, moneySpec)}</ThemedText>
           <ThemedText type="nano" themeColor="textTertiary" style={styles.axisLabel}>0</ThemedText>
         </View>}
         <View style={styles.chartBody}>
@@ -304,7 +306,7 @@ export function SpendingTrends(p: Props) {
     </Pressable>
     {patterns && <View style={[styles.panel, { borderColor: theme.cardBorder, backgroundColor: 'transparent' }]}>
       <ThemedText type="meta" themeColor="textSecondary">{p.periodLabel}</ThemedText>
-      {p.weekdays.map((fils, day) => <View key={day} style={styles.weekday} accessible accessibilityLabel={`${weekdayShort(day)}, ${moneyLabel(fils)}`}>
+      {p.weekdays.map((fils, day) => <View key={day} style={styles.weekday} accessible accessibilityLabel={`${weekdayShort(day)}, ${moneyLabel(fils, format.say)}`}>
         <View style={[styles.compareBarHead, large && styles.stackColumn]}>
           <ThemedText type="meta">{weekdayShort(day)}</ThemedText>
           <Money fils={fils} type="meta" />

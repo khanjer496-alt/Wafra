@@ -1,4 +1,5 @@
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 /**
  * Structured parts of an Ask Wafra answer: upcoming payment rows with their
  * merchant logos, and a bar per recorded month. Both draw only what the
@@ -16,7 +17,6 @@ import { assistantScreenCopy } from '@/lib/assistant-screen-copy';
 
 import { structuralTitleLabel } from '@/lib/i18n';
 import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
-import { formatMoneyText } from '@/lib/ui-money-text';
 import type { AssistantMonthTotal, AssistantPaymentRow } from '@/lib/wafra-assistant';
 
 function shortDate(iso: string, language: 'en' | 'ar'): string {
@@ -52,6 +52,7 @@ export function AssistantPaymentRows({ payments, money, language, palette }: {
   language: 'en' | 'ar';
   palette: BandPalette;
 }) {
+  const { formatMoneyText } = useMoneyFormat();
   const { categoryLabel } = useCategoryCatalog();
   const copy = assistantScreenCopy(language);
   return (
@@ -92,6 +93,7 @@ export function AssistantMonthChart({ series, highlight, money, language, palett
   palette: BandPalette;
   largeText?: boolean;
 }) {
+  const { formatMoneyText } = useMoneyFormat();
   const copy = assistantScreenCopy(language);
   const largest = series.reduce((max, month) => Math.max(max, month.totalFils), 0);
   if (series.length < 2 || largest <= 0) return null;

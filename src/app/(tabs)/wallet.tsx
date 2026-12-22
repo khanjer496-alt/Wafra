@@ -27,6 +27,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useResumeClock, useToday } from '@/hooks/use-today';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
 import { isSmsScanningAvailable } from '@/lib/auto-import';
 import { isInactiveAccount, openDues, reissueSuggestions } from '@/lib/cards';
 import { tapped } from '@/lib/haptics';
@@ -42,13 +44,7 @@ import {
 import { accountsBandCounts } from '@/lib/money-places-band';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
-import {
-  formatAED,
-  formatAmount,
-  parseAmountWithMoneySpec,
-  shortDate,
-  toISODate,
-} from '@/lib/format';
+import { parseAmountWithMoneySpec, shortDate, toISODate } from '@/lib/format';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import type { Account, AccountKind, CardDue } from '@/lib/types';
 import { bankPickerOptions } from '@/lib/known-banks';
@@ -105,6 +101,7 @@ type Confirmation = {
 type AccountAction = 'visibility' | 'bank' | 'delete';
 
 function WalletScreen() {
+  const { formatAED, formatAmount, say } = useMoneyFormat();
   const theme = useTheme();
   // Design language E: Accounts wears the slate band.
   const band = useBand('accounts');
@@ -153,9 +150,11 @@ function WalletScreen() {
   const [optionsFor, setOptionsFor] = useState<Account | null>(null);
   const [bankFor, setBankFor] = useState<Account | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const showAmounts = useShowAmountsAction();
   const walletNav: BandNav = {
     title: t('walletTitle'),
     actions: [
+      ...showAmounts,
       {
         label: t('settingsTitle'),
         icon: 'gear',
@@ -298,7 +297,7 @@ function WalletScreen() {
       return {
         account, kind: 'credit', figureFils: standing.figureFils, figureCaption, status, statusTone,
         quiet: !statementLine && (reported?.quiet ?? false),
-        spoken: accountRowSpoken(account.name, standing.figureFils, unknown, figureCaption, status,
+        spoken: accountRowSpoken(account.name, standing.figureFils === null ? unknown : say.formatAED(standing.figureFils), figureCaption, status,
           statementLine && reported ? reported.label : ''),
       };
     }
@@ -320,11 +319,11 @@ function WalletScreen() {
     return {
       account, kind: 'account', figureFils, figureCaption: '', status, statusTone: 'neutral',
       quiet: reported?.quiet ?? false, balanceEditable: isAccountDetailTarget(account),
-      spoken: accountRowSpoken(account.name, figureFils, unknown, status),
+      spoken: accountRowSpoken(account.name, figureFils === null ? unknown : say.formatAED(figureFils), status),
     };
   // Captions also follow language; unrelated store metadata must not rescan rows.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [activeSources, balances.balanceByAccountId, dueByAccountId, latestStatementByAccount, state.accounts, language, now]);
+  }), [activeSources, balances.balanceByAccountId, dueByAccountId, latestStatementByAccount, state.accounts, language, now, formatAED, say]);
 
   const openingFils = openingText.trim() === ''
     ? 0
@@ -601,7 +600,7 @@ function WalletScreen() {
                     });
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`${goal.title}. ${ledgerCurrencyDisplay()} ${formatAmount(goal.savedFils, { decimals: false })} / ${formatAmount(goal.targetFils, { decimals: false })}`}
+                  accessibilityLabel={`${goal.title}. ${ledgerCurrencyDisplay()} ${say.formatAmount(goal.savedFils, { decimals: false })} / ${say.formatAmount(goal.targetFils, { decimals: false })}`}
                   style={({ pressed }) => [styles.goalRow,
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule },
                     { opacity: pressed ? 0.7 : 1 }]}>

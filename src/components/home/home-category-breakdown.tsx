@@ -7,10 +7,11 @@ import { ShareBar } from '@/components/ui/band/share-bar';
 import { Icon } from '@/components/ui/icon';
 import type { BandPalette } from '@/constants/theme';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { CATEGORY_REST, categoryColors } from '@/lib/category-colors';
 import { homeCopy } from '@/lib/home-copy';
 import type { MonthSummary } from '@/lib/insights';
-import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import { spendingCategoryRows, spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import type { Budget, CategoryId } from '@/lib/types';
 
@@ -33,6 +34,7 @@ type Props = {
 /** The visible hero face owns the period, currency and denominator, including when previewing last month. */
 export function HomeCategoryBreakdown({ summary, budgets, monthScoped, band, moneySpec, language, largeText,
   expanded, onToggle, onCategory, empty }: Props) {
+  const { formatMinorUnits } = useMoneyFormat();
   const { categoryLabel } = useCategoryCatalog();
   const words = homeCopy(language);
   const locale = language === 'ar' ? 'ar' : 'en';

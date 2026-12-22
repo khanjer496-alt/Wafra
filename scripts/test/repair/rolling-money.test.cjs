@@ -14,7 +14,7 @@ const walk = (node, out = []) => {
 const text = (node) => (Array.isArray(node) ? node.map(text).join('')
   : node && typeof node === 'object' ? text(node.props?.children) : node == null || node === false ? '' : String(node));
 
-function mount({ reducedMotion, platform = 'ios', language = 'en' }) {
+function mount({ reducedMotion, platform = 'ios', language = 'en', useAmountsHiddenPreference = () => false }) {
   let states = []; let index = 0;
   const react = {
     useState: (initial) => {
@@ -37,6 +37,8 @@ function mount({ reducedMotion, platform = 'ios', language = 'en' }) {
     '@/hooks/use-ledger-money': { useLedgerMoney: () => null, useMoneyLocaleKey: () => '' },
     '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-reduced-motion': { useReducedMotion: () => reducedMotion },
+    '@/lib/i18n': { getLanguage: () => language },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference },
     '@/lib/format': { formatAmount: () => { throw new Error('ledger spec is always passed here'); } },
     '@/lib/ledger-money': ledgerMoney,
     '@/lib/markets': { ledgerCurrencyDisplay: () => 'AED' },
@@ -59,7 +61,7 @@ function mount({ reducedMotion, platform = 'ios', language = 'en' }) {
 // Rolling positions are RollingGlyphView elements marked changed.
 const glyphs = (tree) => walk(tree).filter((n) => n.props?.glyph?.changed === true);
 
-test('the accessible value is always the full formatted amount with its ISO code', () => {
+test('the visible figure announces the full formatted amount with its ISO code', () => {
   const render = mount({ reducedMotion: false });
   const first = render({ fils: 4562 });
   assert.equal(first.props.accessibilityLabel, 'USD 45.62');
@@ -76,6 +78,22 @@ test('first appearance is static; a change rolls only the changed digits', () =>
   assert.deepEqual(glyphs(tree).map((n) => `${n.props.glyph.previous}>${n.props.glyph.char}`).join(' '), '8>9 4>0');
   assert.equal(walk(tree).filter((n) => n.props?.glyph).map((n) => n.props.glyph.char).join(''), '1,290.10');
   assert.equal(glyphs(render({ fils: 129010 })).length, 2, 'the same value does not start a new roll');
+});
+
+test('hiding amounts mid-roll removes the moving digits and replaces the spoken value', () => {
+  let hidden = false;
+  const render = mount({ reducedMotion: false, language: 'ar', useAmountsHiddenPreference: () => hidden });
+  render({ fils: 4562 });
+  assert.ok(glyphs(render({ fils: 5237 })).length > 0);
+  hidden = true;
+  for (const fils of [5237, 8300]) {
+    const tree = render({ fils });
+    assert.equal(walk(tree).some(n => n.props?.glyph), false);
+    assert.equal(text(tree), '••••USD');
+    assert.equal(tree.props.accessibilityLabel, '\u2066المبلغ مخفي\u00a0USD\u2069');
+  }
+  hidden = false;
+  assert.equal(render({ fils: 8300 }).props.accessibilityLabel, '\u206683.00\u00a0USD\u2069');
 });
 
 test('Reduce Motion or a screen reader keeps the figure static', () => {

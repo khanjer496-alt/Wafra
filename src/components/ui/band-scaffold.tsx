@@ -31,7 +31,7 @@ import { bandCopy } from '@/lib/band-copy';
 /** Side gutter inside the band and the sheet (the boards' 20pt). */
 export const BAND_GUTTER = 20;
 
-interface BandAction {
+export interface BandAction {
   icon: IconName;
   /** Spoken label; the action shows only its icon. */
   label: string;

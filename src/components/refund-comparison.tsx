@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { refundCopy } from '@/lib/comparison-copy';
-import { formatAED, shortDateWithYear } from '@/lib/format';
+import { shortDateWithYear } from '@/lib/format';
 import { compareRefunds } from '@/lib/refund-comparison';
 import type { Account, Transaction } from '@/lib/types';
 
@@ -12,6 +13,7 @@ export function RefundComparison({ transaction, transactions, account, language,
   transaction: Transaction; transactions: readonly Transaction[]; account?: Account;
   language: string; palette: BandPalette; onEdit: () => void;
 }) {
+  const { formatAED } = useMoneyFormat();
   const w = refundCopy[language === 'ar' ? 'ar' : 'en'];
   const [expanded, setExpanded] = useState(false);
   const [result, setResult] = useState<{

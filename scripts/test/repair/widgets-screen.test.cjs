@@ -161,7 +161,7 @@ const walk = (node) => !node || typeof node !== 'object' ? [] : Array.isArray(no
 const strings = (node) => !node ? [] : typeof node === 'string' ? [node] : typeof node !== 'object' ? []
   : Array.isArray(node) ? node.flatMap(strings) : strings(node.props?.children);
 
-async function screen({ platform = 'ios', pinnable = false, pinResult = true, language = 'en', state = ledgerState(), realLedger = false, scheme = 'light', snapshotOverride, syncPromise } = {}) {
+async function screen({ platform = 'ios', pinnable = false, pinResult = true, language = 'en', state = ledgerState(), realLedger = false, scheme = 'light', snapshotOverride, syncPromise, amountsHidden = false } = {}) {
   const slots = [], effects = [], events = [];
   let cursor = 0;
   const slot = (create) => slots[cursor++] ?? (slots[cursor - 1] = create());
@@ -198,6 +198,9 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
     '@/hooks/use-band': { useBand: (id) => theme.BandPalettes[scheme][id], useBandScheme: () => scheme },
     '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-today': { useResumeClock: () => NOW },
+    '@/lib/i18n': { getLanguage: () => language },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference: () => amountsHidden, amountsHidden: () => amountsHidden },
+    '@/lib/widget-snapshot': real('@/lib/widget-snapshot'),
     '@/lib/format': real('@/lib/format'),
     '@/constants/theme': theme,
     '@/lib/ledger-money': { ledgerMoneySpec: (currency) => ({ currency, exponent: 2 }) },
@@ -225,6 +228,23 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
   return { events, snapshots, flush, find, tree: () => tree, text: (node = tree) => strings(node).join(' '),
     buttons: () => walk(tree).filter((node) => node.type === 'Button') };
 }
+
+test('the eye masks the in-app widget previews and history without changing the phone widget', async () => {
+  const s = await screen({ realLedger: true, amountsHidden: true });
+  const original = s.snapshots.at(-1);
+  assert.equal(original.hidden, false);
+  assert.equal(original.todayMinor, 24435);
+  const history = walk(s.tree()).find(node => node.type === 'WidgetHistory').props.snapshot;
+  assert.equal(history.hidden, true);
+  assert.equal(history.todayMinor, null);
+  assert.ok(history.last7Minor.every(value => value === null));
+  assert.ok(history.bills.every(bill => bill.amountMinor === null));
+  for (const id of ['today', 'upcoming', 'spending']) {
+    const widget = s.find('widgets-preview-' + id);
+    assert.ok(widget);
+    assert.doesNotMatch(s.text(widget), /244\.35|AED\s*\d/);
+  }
+});
 
 test('previews draw the snapshot’s own figures in the widgets’ bands', async () => {
   const s = await screen({ realLedger: true });

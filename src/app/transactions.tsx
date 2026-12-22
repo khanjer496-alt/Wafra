@@ -35,8 +35,9 @@ import { useLanguage } from '@/hooks/use-language';
 import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useTheme } from '@/hooks/use-theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
 import { isRegisteredCategory } from '@/lib/categories';
-import { formatAED, formatAmount, friendlyDate, monthKey, shortDateWithYear, toISODate } from '@/lib/format';
+import { friendlyDate, monthKey, shortDateWithYear, toISODate } from '@/lib/format';
 import { periodLabel, periodRange } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
 import { displayNumberConventions } from '@/lib/ledger-money';
@@ -249,6 +250,7 @@ function useSeparateTransferIds(state: TransferSeparationState) {
 }
 
 export default function TransactionsScreen() {
+  const { formatAED, formatAmount, hidden, exact } = useMoneyFormat();
   const theme = useTheme();
   // Design language E: Transactions is a Home detail and wears the ink band.
   const band = useBand('home');
@@ -857,8 +859,8 @@ export default function TransactionsScreen() {
                 <ThemedText
                   type="smallBold"
                   tabular
-                  style={{ color: totalShown >= 0 ? theme.income : theme.text }}>
-                  {totalShown >= 0 ? '+' : '−'}
+                  style={{ color: !hidden && totalShown >= 0 ? theme.income : theme.text }}>
+                  {hidden ? '' : totalShown >= 0 ? '+' : '−'}
                   {formatAED(Math.abs(totalShown), { decimals: false })}
                 </ThemedText>
               </View>}
@@ -877,7 +879,7 @@ export default function TransactionsScreen() {
             </View>
               {separatedTransfers.count > 0 && <Pressable testID="transactions-separated-transfers"
                 accessibilityRole="button"
-                accessibilityLabel={[transferWords.strip.listed(separatedTransfers.count), stripDetail, transferWords.viewAll].filter(Boolean).join('. ')}
+                accessibilityLabel={[transferWords.strip.listed(separatedTransfers.count), spokenAmounts(stripDetail), transferWords.viewAll].filter(Boolean).join('. ')}
                 onPress={() => routerRef.current.push('/transfers')}
                 style={({ pressed }) => [styles.strip, largeText && styles.stripLarge, { backgroundColor: band.card, borderColor: band.rule, opacity: pressed ? 0.8 : 1 }]}>
                 <View style={[styles.stripIcon, { backgroundColor: band.glyphGround }]}>
@@ -918,8 +920,8 @@ export default function TransactionsScreen() {
               <ThemedText
                 type="small"
                 tabular
-                style={{ color: section.totalFils >= 0 ? theme.income : band.textSecondary }}>
-                {section.totalFils >= 0 ? '+' : '−'}
+                style={{ color: !hidden && section.totalFils >= 0 ? theme.income : band.textSecondary }}>
+                {hidden ? '' : section.totalFils >= 0 ? '+' : '−'}
                 {formatAED(Math.abs(section.totalFils), { decimals: false })}
               </ThemedText>
               </View>}
@@ -956,7 +958,7 @@ export default function TransactionsScreen() {
           }
         />
         </GestureHandlerRootView>
-  ), [sections, todayISO, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
+  ), [formatAED, formatAmount, hidden, sections, todayISO, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
     appliedFilters.datePreset, searching, filterActive, filters.accountId, period, activeFilterCount, totalShown, showResultTotal, excluded, clearFilters, renderRow,
     separatedTransfers, stripDetail, transferWords, scrollingSearchControls, words, accountLabelFor, narrowing, ledgerEmpty,
     state.checkingCorrections, state.ledgerMoney?.currency, dismissCheckingCorrections]);
@@ -1008,7 +1010,7 @@ export default function TransactionsScreen() {
         visible
         onClose={() => setDeleting(null)}
         question={tr('deleteThisEntry')}
-        body={`${deleting.title} · ${formatAmount(deleting.amountFils)}`}
+        body={`${deleting.title} · ${exact.formatAmount(deleting.amountFils)}`}
         confirmLabel={tr('delete')}
         destructive
         onConfirm={() => deleteTransaction(deleting.id)}

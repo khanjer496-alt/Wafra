@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { useRouter } from '@/hooks/use-app-router';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { AmountsAlwaysShown } from '@/hooks/use-money-format';
 import { statementComparisonCopy } from '@/lib/comparison-copy';
 import { formatAED, shortDateWithYear } from '@/lib/format';
 import { accountDisplayName } from '@/lib/ledger';
@@ -105,7 +106,7 @@ export function StatementReconciliation({ sentToReview }: { sentToReview: boolea
         })}
       </View>
     </>}
-    {entry && <EntryDetailSheet band="settings" transaction={entry} onClose={() => setSelected(null)} />}
+    {entry && <AmountsAlwaysShown><EntryDetailSheet band="settings" transaction={entry} onClose={() => setSelected(null)} /></AmountsAlwaysShown>}
   </View>;
 }
 

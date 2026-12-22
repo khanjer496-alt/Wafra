@@ -373,10 +373,14 @@ jobs:
   # with the rows under it. They existed for weeks and ran only when someone
   # remembered to — which is the same "nothing checks it" problem the contracts
   # suite is about, one level up.
-  e2e:
+  browser:
     runs-on: ubuntu-latest
-    # The full screen sweep reaches onboarding after ~25 minutes on a cold runner.
-    # Keep every scenario enabled and give the final journey time to complete.
+    # The original suite already took 39 minutes before the bilingual privacy
+    # sweep. Each group gets its own demo app, Chromium and artifact name.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [screens, navigation, privacy]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -396,6 +400,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end
+        env:
+          E2E_SUITE: ${{ matrix.suite }}
         run: npm run test:e2e
 
       - name: Preserve browser screenshots and verification results
@@ -405,7 +411,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: browser-evidence-${{ github.sha }}
+          name: browser-evidence-${{ github.sha }}-${{ matrix.suite }}
           path: |
             artifacts/e2e-redesign/
             artifacts/e2e-merchant-logos/
@@ -419,3 +425,11 @@ jobs:
             /tmp/wafra-transfer-review-e2e/
           if-no-files-found: warn
           retention-days: 3
+
+  # Keep the existing check name and require every browser group to pass.
+  e2e:
+    needs: browser
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.browser.result }}" = success

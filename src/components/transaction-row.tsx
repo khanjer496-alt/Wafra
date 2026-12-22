@@ -8,8 +8,9 @@ import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 
-import { clockTime, formatAmount } from '@/lib/format';
+import { clockTime } from '@/lib/format';
 import { ledgerCurrencyCode } from '@/lib/markets';
 import type { Account, Transaction } from '@/lib/types';
 import { t } from '@/lib/i18n';
@@ -47,8 +48,10 @@ interface TransactionRowProps {
  * with its category under it. Larger text stacks the amount; financial values
  * are never ellipsized. The merchant logo tile stays on every merchant row.
  */
-function TransactionRowInner({ transaction, account, onPress, internal, hideAmount, amountInSummary, merchantLinks = true,
+function TransactionRowInner({ transaction, account, onPress, internal, hideAmount: hideRowAmount, amountInSummary, merchantLinks = true,
   accessibilityActions, onAccessibilityAction, testID }: TransactionRowProps) {
+  const { formatAmount, hidden } = useMoneyFormat();
+  const hideAmount = hideRowAmount || hidden;
   const { getCategory, categoryLabel } = useCategoryCatalog();
   const router = useRouter();
   const theme = useTheme();
@@ -91,7 +94,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
   const detailLine = meaning ?? [clock, source, accountShort].filter(Boolean).join(' · ');
   const autoAdded = transaction.bestEffort
     ? t(isCheckingMarker(transaction.bestEffort) ? 'checkingMark' : 'autoAddedCheck', language) : null;
-  const label = [presentation.title, autoAdded, where, !hideAmount && presentation.note, accountLabel, clock, source,
+  const label = [presentation.title, autoAdded, where, !hideRowAmount && presentation.note, accountLabel, clock, source,
     !hideAmount && `${presentation.repayment ? '' : arrived ? t('plusWord', language) : t('minusWord', language)} ${formatAmount(transaction.amountFils, { decimals: true })} ${ledgerCurrencyCode()}`]
     .filter(Boolean).join(', ');
   const a11yActions = accessibilityActions && accessibilityActions.length > 0 && onAccessibilityAction
@@ -106,7 +109,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
   </ThemedText>;
   const secondary = <>
     <ThemedText testID={meaningTestID} type="meta" themeColor="textSecondary" style={styles.metadata}>{detailLine}</ThemedText>
-    {!hideAmount && presentation.note ? <ThemedText testID="transaction-purpose-note" type="meta" themeColor="textSecondary" style={styles.metadata}>{presentation.note}</ThemedText> : null}
+    {!hideRowAmount && presentation.note ? <ThemedText testID="transaction-purpose-note" type="meta" themeColor="textSecondary" style={styles.metadata}>{presentation.note}</ThemedText> : null}
     {accountReview ? <ThemedText type="meta" style={styles.metadata} themeColor="textSecondary">{accountReview}</ThemedText> : null}
     {autoAdded ? <ThemedText testID="best-effort-marker" type="meta" style={[styles.metadata, { color: theme.warning }]}>{autoAdded}</ThemedText> : null}
   </>;

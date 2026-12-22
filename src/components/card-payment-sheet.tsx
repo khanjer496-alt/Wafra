@@ -13,6 +13,7 @@ import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { AmountsAlwaysShown } from '@/hooks/use-money-format';
 import { dueWithStatus, duePaidFils, duePayments } from '@/lib/cards';
 import { formatAED, formatAmount, monthKey, parseAmountWithMoneySpec, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { internalTransferIdsForState, isSpending } from '@/lib/ledger';
@@ -206,6 +207,8 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
   ];
 
   return (
+    // A payment amount is being chosen and recorded.
+    <AmountsAlwaysShown>
     <BottomSheet visible onClose={onClose} title={w.cardPaymentTitle}>
       <View style={styles.head} testID="card-payment-status">
         <ThemedText type="small" themeColor="textSecondary">{w.cardPaymentFor(name, shortDate(live.dueDate))}</ThemedText>
@@ -372,6 +375,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
         />
       )}
     </BottomSheet>
+    </AmountsAlwaysShown>
   );
 }
 

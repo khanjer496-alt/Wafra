@@ -18,7 +18,8 @@ import { Fonts, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLanguage } from '@/hooks/use-language';
-import { formatAED, formatAmountForInput, parseAmountWithMoneySpec } from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { formatAmountForInput, parseAmountWithMoneySpec } from '@/lib/format';
 import { goalProgress } from '@/lib/money-places';
 import { moneyPlacesWords } from '@/lib/money-places-copy';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
@@ -45,6 +46,7 @@ export default function GoalRoute() {
 }
 
 function GoalScreen({ goalId }: { goalId: string }) {
+  const { formatAED, say } = useMoneyFormat();
   const router = useRouter();
   // Goals are money set aside by hand: the indigo flow band, a jar filling with gold coins.
   const band = useBand('flow');
@@ -103,7 +105,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
           <View style={styles.hero} testID="goal-progress">
             {/* The jar and its percent are one spoken image; the name below stays the screen's header. */}
             <View style={[styles.progress, large && styles.progressStacked]} accessible accessibilityRole="image"
-              accessibilityLabel={`${w.progressA11y(progress.percent)}. ${w.savedOf(formatAED(goal.savedFils), formatAED(goal.targetFils))}`}>
+              accessibilityLabel={`${w.progressA11y(progress.percent)}. ${w.savedOf(say.formatAED(goal.savedFils), say.formatAED(goal.targetFils))}`}>
               <GoalJar testID="goal-jar" savedFils={goal.savedFils} targetFils={goal.targetFils} palette={band} />
               <View style={[styles.percentBlock, large && styles.percentBlockStacked]}>
                 <ThemedText tabular maxFontSizeMultiplier={1.2} style={[styles.percent, { color: band.onBand }]}>{`${progress.percent}%`}</ThemedText>

@@ -17,12 +17,12 @@ import { SkeletonRows } from '@/components/ui/states';
 import { Fonts, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { topMerchants } from '@/lib/analytics';
 
 import { detailsWords } from '@/lib/details-copy';
 import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED } from '@/lib/format';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { newMerchantKeys, rankMerchants, type MerchantSort, type RankedMerchant } from '@/lib/merchant-insights';
@@ -43,10 +43,11 @@ type DirectoryView = MerchantSort | 'new';
 const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, share, onOpen, palette, first }: {
   item: RankedMerchant; meta: string; rankLabel: string; share: string; onOpen: (title: string) => void; palette: BandPalette; first: boolean;
 }) {
+  const { say } = useMoneyFormat();
   // At the accessibility sizes the logo sits above the name (as iOS Settings
   // stacks its icons), so a long name gets the full width.
   const largeText = useLargeTextLayout();
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${formatAED(item.totalFils)}. ${share}. ${meta}`}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${say.formatAED(item.totalFils)}. ${share}. ${meta}`}
     testID="merchant-spending-row" onPress={() => onOpen(item.title)}
     style={({ pressed }) => [styles.row, largeText && styles.rowStacked, {
       borderTopColor: palette.rule, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,

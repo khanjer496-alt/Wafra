@@ -37,14 +37,14 @@ import { Fonts, MaxContentWidth, type BandPalette } from '@/constants/theme';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useDeviceTilt } from '@/hooks/use-device-tilt';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { homeCopy } from '@/lib/home-copy';
 import { adjacentSpendRanges, type HeroMonthSeries, type recentSpending } from '@/lib/home-hero';
 import { isRTL } from '@/lib/i18n';
 import type { MonthSummary } from '@/lib/insights';
-import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import type { Period } from '@/lib/period';
 import { homeSummaryCopy } from '@/lib/reference-copy';
-import { formatMoneyText } from '@/lib/ui-money-text';
 import type { Budget, CategoryId } from '@/lib/types';
 
 export interface HeroMonth {
@@ -169,6 +169,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   /** Home cannot be seen yet (splash, App Lock, background): motion waits. */
   hold: boolean;
 }) {
+  const { formatMoneyText, say } = useMoneyFormat();
   const words = homeCopy(language);
   const { width, fontScale } = useWindowDimensions();
   const motion = useMotionPreference();
@@ -307,7 +308,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, chooseP
   const income = month.summary.incomeFils;
   const net = income - spent;
   // The sign sits with the digits ("AED −12.00"), as the month line speaks it.
-  const spoken = (fils: number, signed = false) => `${moneySpec.currency} ${signed && fils < 0 ? '−' : ''}${formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
+  const spoken = (fils: number, signed = false) => `${moneySpec.currency} ${signed && fils < 0 ? '−' : ''}${say.formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
   const shown = (fils: number) => formatMoneyText(Math.abs(Math.round(fils)), moneySpec, { decimals: true });
   const previousName = trend ? month.comparedName : null;
   const trendSpoken = trend && previousName ? words.spokenTrend(trend.direction, trend.percent, previousName, trend.partial) : null;

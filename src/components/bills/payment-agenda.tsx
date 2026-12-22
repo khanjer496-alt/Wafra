@@ -10,8 +10,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { formatAED, shiftISO, shortDate } from '@/lib/format';
-import { formatMinorUnits } from '@/lib/ledger-money';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
+import { shiftISO, shortDate } from '@/lib/format';
 import { moneyCodeRun } from '@/lib/money-code-run';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
 import {
@@ -52,6 +52,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
   upcomingFrom?: string;
   onAdd?: () => void;
 }) {
+  const { say } = useMoneyFormat();
   const theme = useTheme(); const lang = useLanguage(); const large = useLargeTextLayout();
   const moneySpec = useLedgerMoney();
   const accountById = useMemo(
@@ -59,7 +60,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
     [accounts],
   );
   const moneyLabel = (fils: number) => moneySpec
-    ? moneyCodeRun(formatMinorUnits(Math.round(fils), moneySpec), moneySpec.currency, lang) : formatAED(fils);
+    ? moneyCodeRun(say.formatMinorUnits(Math.round(fils), moneySpec), moneySpec.currency, lang) : say.formatAED(fils);
   const w = copy[lang === 'ar' ? 'ar' : 'en'];
   const headings = {
     ...w,
@@ -169,7 +170,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
         const cardAccount = item.kind === 'card' && item.accountId ? accountById.get(item.accountId) : undefined;
         return <Pressable key={item.id} accessibilityRole="button"
           accessibilityLabel={[`${item.displayLabel ?? item.title}. ${date}`, section.key === 'today' ? null : headings[section.key],
-            `${item.estimated ? w.estimate + ' ' : ''}${moneyLabel(item.amountFils)}`, spokenMeta?.(item)].filter(Boolean).join('. ')}
+            `${item.estimated ? w.estimate + ' ' : ''}${moneyLabel(item.amountFils)}`, spokenAmounts(spokenMeta?.(item) ?? '')].filter(Boolean).join('. ')}
           onPress={() => onOpen(item)} style={({ pressed }) => [styles.row,
             { borderColor: theme.cardBorder, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
           {cardAccount

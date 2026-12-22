@@ -13,13 +13,13 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useResumeClock } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { shortDateWithYear, toISODate } from '@/lib/format';
 import { formatMinorUnitsForInput } from '@/lib/ledger-money';
 import { paydayCopy } from '@/lib/payday-copy';
 import { lastSalaryDate, planAmount } from '@/lib/payday-input';
 import { calculatePaydayPlan, nextPayday, repricePaydayPlan } from '@/lib/payday-plan';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
-import { formatMoneyText } from '@/lib/ui-money-text';
 
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 
@@ -31,6 +31,7 @@ export default function PaydayScreen() {
 }
 
 function Planner() {
+  const { formatMoneyText } = useMoneyFormat();
   const band = useBand('accounts');
   const router = useRouter();
   const toast = useToast();

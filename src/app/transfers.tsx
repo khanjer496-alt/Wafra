@@ -26,10 +26,12 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
 import { useTransferAnswer } from '@/hooks/use-transfer-answer';
 import { useTransferBatch } from '@/hooks/use-transfer-batch';
-import { clockTime, formatAED, shortDateWithYear } from '@/lib/format';
+import { AmountsAlwaysShown, useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
+// Search matches the real amount whether or not it is drawn.
+import { clockTime, formatAED as searchableAED, shortDateWithYear } from '@/lib/format';
 import { t, tf } from '@/lib/i18n';
 import { accountDisplayName, transferReconciliationForState } from '@/lib/ledger';
-import { formatMinorUnits } from '@/lib/ledger-money';
 import { bankBrandForName } from '@/lib/markets';
 import { inPeriod, isCurrentMonth, periodLabel } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
@@ -94,6 +96,8 @@ function SelectControl({ label, disabled, onPress, palette, testID, stacked }: {
 }
 
 export default function TransfersScreen() {
+  const format = useMoneyFormat();
+  const showAmounts = useShowAmountsAction();
   const router = useRouter();
   const params = useLocalSearchParams<{ transactionId?: string | string[] }>();
   const linkedId = Array.isArray(params.transactionId) ? params.transactionId[0] : params.transactionId;
@@ -147,9 +151,11 @@ export default function TransfersScreen() {
     const account = accounts.get(id);
     return account ? accountDisplayName(account) : words.accountUnknown;
   };
-  const moneyLabel = (fils: number) => moneySpec
-    ? `${moneySpec.currency} ${formatMinorUnits(fils, moneySpec, { decimals: true })}`
-    : formatAED(fils, { decimals: true });
+  const moneyLabel = (fils: number, as?: 'say' | 'exact') => {
+    const { formatMinorUnits, formatAED } = as ? format[as] : format;
+    return moneySpec ? `${moneySpec.currency} ${formatMinorUnits(fils, moneySpec, { decimals: true })}`
+      : formatAED(fils, { decimals: true });
+  };
   const matchesSearch = (tx: Transaction) => {
     const account = accounts.get(tx.accountId);
     return [tx.title, account?.name, account?.bankName, account?.last4,
@@ -210,7 +216,7 @@ export default function TransfersScreen() {
   // entries they hold. Search narrows each group to its matching entries, as the bulk review did.
   const groupLabels = useMemo(() => new Map(state.accounts.map(account => [account.id, accountDisplayName(account)])), [state.accounts]);
   const projected = useMemo(() => projectTransferHistory({ groups: answerGroups, rowsById, accountLabels: groupLabels, scope: 'all',
-    todayISO: new Date().toISOString().slice(0, 10), query: search, moneyLabel: amount => formatAED(amount, { decimals: true }) }).groups,
+    todayISO: new Date().toISOString().slice(0, 10), query: search, moneyLabel: amount => searchableAED(amount, { decimals: true }) }).groups,
   [answerGroups, rowsById, groupLabels, search]);
   /** The other accounts the reconciler suggests these entries moved to or from. */
   const suggestedAccounts = (ids: readonly string[]) => {
@@ -228,7 +234,7 @@ export default function TransfersScreen() {
   };
   // What, when (the app's short date and its clock, as every Transfers line) and how much, each part isolated.
   const matchParts = (other: Transaction) => [other.title, words.dateTime(shortDateWithYear(other.date), clockTime(other)),
-    unbroken(moneyLabel(other.amountFils))];
+    unbroken(moneyLabel(other.amountFils, 'exact'))];
   const matchDetail = (other: Transaction) => transferMetaLine(matchParts(other));
   const groupViews = useMemo<TransferGroupView[]>(() => projected.map(group => {
     const account = accountName(group.accountId);
@@ -419,7 +425,7 @@ export default function TransfersScreen() {
       return { key: row.key, kind: 'pair', ids: [anchor.id], counterpartId: other.id, direction: 'between',
         expectedFingerprints: freezeTransferRows([anchor, other]), expectedGeneration: generation,
         preview: { ...preview, sign: 'none', count: 2,
-          ...(pair.in.amountFils !== pair.out.amountFils ? { note: `${words.incoming}: ${moneyLabel(pair.in.amountFils)}` } : {}) } };
+          ...(pair.in.amountFils !== pair.out.amountFils ? { note: `${words.incoming}: ${moneyLabel(pair.in.amountFils, 'exact')}` } : {}) } };
     }
     const entry = rowsById.get(row.transactionId);
     if (!entry || entry.transferDecision) return null;
@@ -560,7 +566,7 @@ export default function TransfersScreen() {
       const quiet = on ? band.onFill : band.textSecondary;
       return <Pressable key={key} testID={`transfers-tile-${key}`} accessibilityRole="button"
         accessibilityState={{ selected: on }}
-        accessibilityLabel={`${words.tiles[key]}. ${moneyLabel(fils)}${counted ? `. ${words.tiles.counted}` : ''}`}
+        accessibilityLabel={`${words.tiles[key]}. ${moneyLabel(fils, 'say')}${counted ? `. ${words.tiles.counted}` : ''}`}
         onPress={() => setTile(on ? null : key)}
         style={[styles.tile, { backgroundColor: ground, borderWidth: 1, borderColor: on ? band.fill : band.rule }]}>
         <Icon name={icon} size={15} color={ink} />
@@ -637,7 +643,7 @@ export default function TransfersScreen() {
 
   return <>
     <BandScaffold band="accounts" scroll={false} testID="transfers-screen" contentStyle={styles.sheet}
-      nav={{ back: () => { if (router.canGoBack()) router.back(); else router.replace('/wallet'); }, title: words.title, trailing: periodChip,
+      nav={{ back: () => { if (router.canGoBack()) router.back(); else router.replace('/wallet'); }, title: words.title, trailing: periodChip, actions: showAmounts,
         backDisabled: busy || (batch.needsDurability && !batch.stale) }}
       footer={selecting ? <View testID="transfer-selection-footer" style={styles.footer}>
         <ThemedText type="smallBold" accessibilityLiveRegion="polite">
@@ -774,11 +780,12 @@ export default function TransfersScreen() {
     <EntryDetailSheet transaction={selectedTransaction ?? null} transferAssessment={selectedAssessment} transferAnswers={answers}
       showMerchantLink={false} startWithAccountPicker={!!selectedId && pickFor === selectedId}
       onClose={() => { setSelectedId(null); setPickFor(null); }} />
-    {batch.batch ? <TransferAnswerSheet batch={batch.batch} palette={band} busy={batch.busy} stale={batch.stale} error={batch.error}
+    {/* Answering needs the amount: two transfers can differ by nothing else. */}
+    {batch.batch ? <AmountsAlwaysShown><TransferAnswerSheet batch={batch.batch} palette={band} busy={batch.busy} stale={batch.stale} error={batch.error}
       needsDurability={batch.needsDurability} suggestion={sheetSuggestion} entries={sheetEntries}
       suggestionDetail={sheetMatch ? matchDetail(sheetMatch) : undefined} entryMatch={entryMatch}
       onChoose={batch.choose} onSave={() => void batch.save(batch.batch)} onClose={batch.close}
-      onOpenEntry={id => { if (batch.close()) setSelectedId(id); }} /> : null}
+      onOpenEntry={id => { if (batch.close()) setSelectedId(id); }} /></AmountsAlwaysShown> : null}
   </>;
 }
 

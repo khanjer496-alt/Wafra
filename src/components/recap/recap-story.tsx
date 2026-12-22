@@ -30,11 +30,12 @@ import { useAppActive } from '@/hooks/use-app-active';
 import { useBandScheme } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { regionalCivilDate } from '@/lib/date-time-locale';
 import { monthLabel, shiftMonthKey, shortDate, weekdayName } from '@/lib/format';
 import { filledCoins, shareOf } from '@/lib/coin-math';
-import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import { tapped } from '@/lib/haptics';
 import { alignEnd, isRTL, t } from '@/lib/i18n';
 import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
@@ -94,7 +95,7 @@ export function recapScenes(snapshot: RecapSnapshot): SceneKey[] {
   return scenes;
 }
 
-const moneyLabel = (fils: number, moneySpec: LedgerMoneySpec) =>
+const moneyLabel = ({ formatMinorUnits }: MoneyFormat['say'], fils: number, moneySpec: LedgerMoneySpec) =>
   `${moneySpec.currency} ${fils < 0 ? '−' : ''}${formatMinorUnits(Math.abs(fils), moneySpec)}`;
 
 type SceneProps = { snapshot: RecapSnapshot; moneySpec: LedgerMoneySpec; palette: BandPalette; w: RecapWords; compact: boolean };
@@ -153,7 +154,8 @@ function previousLabelOf({ descriptor }: RecapSnapshot) {
 
 /** A row amount on a band: Geist Mono like every row amount in the app. */
 function MoneyText({ fils, moneySpec, color }: { fils: number; moneySpec: LedgerMoneySpec; color: string }) {
-  return <ThemedText type="smallBold" tabular style={{ color }}>{moneyLabel(fils, moneySpec)}</ThemedText>;
+  const format = useMoneyFormat();
+  return <ThemedText type="smallBold" tabular style={{ color }}>{moneyLabel(format, fils, moneySpec)}</ThemedText>;
 }
 
 /** The small plain label over a card's headline: what the card shows. */
@@ -176,11 +178,12 @@ function CountTile({ label, value, palette, stacked, testID }: {
 function MoneyTile({ label, fils, meta, moneySpec, palette, stacked, testID }: {
   label: string; fils: number; meta?: string; moneySpec: LedgerMoneySpec; palette: BandPalette; stacked: boolean; testID?: string;
 }) {
+  const format = useMoneyFormat();
   const { width } = useWindowDimensions();
   // BandFigure fits to (width - 40 - fitInset): leave it one tile's inner width.
   const tileInner = stacked ? width - BAND_GUTTER * 2 - 28 : (width - BAND_GUTTER * 2 - 10) / 2 - 28;
   return <StatTile palette={palette} label={label} meta={meta} testID={testID} style={stacked && styles.tileStacked}
-    accessibilityLabel={[label, moneyLabel(fils, moneySpec), meta].filter(Boolean).join(', ')}>
+    accessibilityLabel={[label, moneyLabel(format.say, fils, moneySpec), meta].filter(Boolean).join(', ')}>
     <BandFigure fils={fils} moneySpec={moneySpec} palette={palette} size="medium" fitInset={Math.max(0, width - 40 - tileInner)} />
   </StatTile>;
 }
@@ -336,22 +339,23 @@ function TimeOfDay({ snapshot, palette, w, compact }: Omit<SceneProps, 'moneySpe
 
 /** Ranked by money, independently of the repeat visits that follow. */
 function WhereWhenScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
+  const format = useMoneyFormat();
   const large = useLargeTextLayout();
   const top = snapshot.topMerchants[0];
   if (!top) return null;
-  const meta = `${w.paymentsCount(top.count)} · ${moneyLabel(top.spendFils, moneySpec)}`;
+  const metaWith = (from: MoneyFormat['say']) => `${w.paymentsCount(top.count)} · ${moneyLabel(from, top.spendFils, moneySpec)}`;
   return <View testID="recap-where-when" style={styles.scene}>
     <ThemedText type="title" accessibilityRole="header" style={[compact ? styles.compactTitle : styles.storyTitle, styles.centerText, { color: palette.onBand }]}>
       {w.topShops}
     </ThemedText>
     <View testID="recap-top-merchant" accessible accessibilityRole="text"
-      accessibilityLabel={`${w.merchant}: ${top.title}. ${meta}`} style={styles.merchantFeature}>
+      accessibilityLabel={`${w.merchant}: ${top.title}. ${metaWith(format.say)}`} style={styles.merchantFeature}>
       <View style={styles.heroLogo}>
         <StoryLogo merchant={top} size={compact ? 96 : 122} />
         <View style={styles.first}><ThemedText type="smallBold" style={styles.firstText}>#1</ThemedText></View>
       </View>
       <ThemedText type="title" style={[styles.cardTitle, styles.centerText, { color: palette.onBand }]}>{top.title}</ThemedText>
-      <ThemedText type="default" style={[styles.centerText, { color: palette.onBand }]}>{meta}</ThemedText>
+      <ThemedText type="default" style={[styles.centerText, { color: palette.onBand }]}>{metaWith(format)}</ThemedText>
     </View>
     {snapshot.topMerchants.length > 1 && <View testID="recap-runners-up">
       {snapshot.topMerchants.slice(1).map((merchant, index) =>
@@ -529,6 +533,7 @@ function RhythmScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
 }
 
 function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
+  const format = useMoneyFormat();
   const large = useLargeTextLayout();
   if (snapshot.descriptor.kind === 'year' && snapshot.monthlySeries.length) {
     const incomeOnly = snapshot.spendingCount === 0;
@@ -555,11 +560,11 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
       <View testID="recap-year-bars" style={styles.yearBars}>
         {months.map((month, index) => <View key={month.key} testID={`recap-year-month-${month.key}`}
           style={styles.yearColumn} accessible accessibilityRole="image"
-          accessibilityLabel={`${monthLabel(month.key)}, ${moneyLabel(month.amount, moneySpec)}`}>
+          accessibilityLabel={`${monthLabel(month.key)}, ${moneyLabel(format.say, month.amount, moneySpec)}`}>
           <View style={[styles.yearLabel, large && styles.yearLabelStacked]}>
             <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{monthLabel(month.key)}</ThemedText>
             <ThemedText type="meta" tabular style={[styles.yearAmount, { color: palette.onBand }]}>
-              {moneyLabel(month.amount, moneySpec)}
+              {moneyLabel(format, month.amount, moneySpec)}
             </ThemedText>
           </View>
           <View style={[styles.yearBarTrack, { backgroundColor: palette.tile }]}>
@@ -591,10 +596,13 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
 }
 
 function FinaleScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
+  const format = useMoneyFormat();
   const annual = snapshot.descriptor.kind === 'year';
-  const facts: [string, string][] = [[w.spentLabel, moneyLabel(snapshot.totalSpendFils, moneySpec)]];
-  facts.push([w.moneyIn, moneyLabel(snapshot.totalIncomeFils, moneySpec)],
-    [w.net, moneyLabel(snapshot.netFils, moneySpec)]);
+  // Label, what is drawn, and what is said when that differs (a hidden amount).
+  const money = (label: string, fils: number): [string, string, string] =>
+    [label, moneyLabel(format, fils, moneySpec), moneyLabel(format.say, fils, moneySpec)];
+  const facts: [string, string, string?][] = [money(w.spentLabel, snapshot.totalSpendFils)];
+  facts.push(money(w.moneyIn, snapshot.totalIncomeFils), money(w.net, snapshot.netFils));
   if (snapshot.spendingCount) {
     facts.push([w.payments, String(snapshot.spendingCount)], [w.merchants, String(snapshot.merchantCount)],
       [w.recordedQuietDays, String(snapshot.noSpendDays)]);
@@ -617,7 +625,7 @@ function FinaleScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
       </ThemedText>
     </View>
     <View style={styles.receipt}>
-      {facts.map(([label, value], index) => <View key={label} accessible accessibilityRole="text" accessibilityLabel={`${label}, ${value}`}
+      {facts.map(([label, value, said], index) => <View key={label} accessible accessibilityRole="text" accessibilityLabel={`${label}, ${said ?? value}`}
         style={[styles.finalFact, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.bandRule }]}>
         <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{label}</ThemedText>
         <ThemedText type="smallBold" tabular style={[styles.finalValue, { color: palette.onBand, textAlign: alignEnd() }]}>{value}</ThemedText>

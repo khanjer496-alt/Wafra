@@ -115,7 +115,9 @@ function createHarness(options = {}) {
     '@/components/ui/platform-symbol':{PlatformSymbol:p=>p.fallback},
     '@/hooks/use-auto-import':{usePullToRefresh:()=>({refreshing:false,onRefresh:()=>events.push(['refresh'])}),useAutoImport:()=>({captureState:'waiting-for-alert',needsPermission:false,runAutoImport:async()=>events.push(['refresh'])})},
     '@/lib/auto-import':{isSmsScanningAvailable:()=>false,openSmsPermissionSettings:async()=>{}},
-    '@/lib/fx':{buildReferenceFxUpdates:async()=>[]},'@/lib/fx-summary':{summarizeForeignActivity:()=>({groups:[],transactions:[],totalLocalFils:0})},
+    // The money hook captures the original-currency formatter when it first loads.
+    '@/lib/fx':{buildReferenceFxUpdates:async()=>[],formatOriginalCurrency:require('../build/fx.js').formatOriginalCurrency},
+    '@/lib/fx-summary':{summarizeForeignActivity:()=>({groups:[],transactions:[],totalLocalFils:0})},
     '@/lib/cash-flow':{summarizeCashOutflow:()=>({totalFils:536000,cardPaymentsFils:0,accountOutflowFils:536000})},
     '@/components/lock-gate':{usePrivacyGateCleared:()=>true},'@/lib/purchases':{isProActive:()=>true,proUsableOnThisDevice:()=>true},
     '@/lib/notifications':{syncPaymentReminders:async()=>{}},'@/lib/reminders':{reminderScheduleInputsChanged:(before,after)=>before!==after},'@/lib/launch-performance':{markLaunchPhase(){}},
@@ -281,7 +283,6 @@ function createHarness(options = {}) {
   // from source, and the saved layout every case starts from (home-v3-harness.cjs).
   require('./home-v3-harness.cjs').installHomeV3(deps,{load,jsx,language:lang,events,options,globals:{Date:Clock}});
   function loadDetail() {
-    deps['@/lib/fx'].formatOriginalCurrency=(f,c)=>c+' '+amount(f);
     // Reading a stored original is pure; use the shipping reader.
     deps['@/lib/fx'].originalMoneyOf=require('../build/fx.js').originalMoneyOf;
     deps['@/lib/sms-parser']={overrideFitsDirection:()=>false};

@@ -92,10 +92,9 @@ Note the naming trap: the **`flow` tab route** is Spending and wears the
 - Controls keep their accent fill; text set on an accent keeps its colour.
 - The pattern keeps its fills on the ink band; sand grounds become `#2E2A23`
   and glyph strokes take the lighter tints (`PatternPalette.dark`).
-- The segmented control's selected pill becomes the dark sheet with the band
-  tint as its text. Spending's pill is cream with logo-green text in both
-  schemes, as its band is near-black. Its sheet tint is ink (cream in dark),
-  as Home's: a green tint would read as success on every bar.
+- Selected chips and segments use a cream fill against the dark track. The
+  label picks up the deep band colour. Spending keeps its logo-green label.
+  Each selected fill needs at least 3:1 contrast against the track.
 
 ## Tokens — `src/constants/theme.ts`
 
@@ -186,6 +185,22 @@ Also exported: `BandHeader` and `BandSheetCap` (compose a band as a
 
 ## Band-level components — `src/components/ui/band/`
 
+### Amount visibility
+
+The eye on Home hides amounts across the main tabs, transaction details,
+in-app widget previews, payment banners and Stories. Each main tab offers
+a way to show them again. The choice stays on this device across launches.
+Use `useMoneyFormat()` to draw `••••` and its `say` formatters to announce
+“amount hidden”. Include the formatter in any memo or callback dependencies.
+Keep percentages and relative chart sizes visible.
+
+The eye is a display preference. Amounts stay readable in Ask answers and
+when entering, checking or confirming a value. Use `exact` for an individual
+amount in a decision such as deleting an entry, recording a payment or
+choosing a limit. Use `AmountsAlwaysShown` for a whole review form, such as
+matching transfers. Exports retain the original figures. Phone notifications
+and Home Screen widgets use their own privacy settings.
+
 ### `BandFigure` — `band-figure.tsx`
 
 Label, the amount in Geist SemiBold tabular digits with a demoted currency, an
@@ -202,8 +217,9 @@ and on Android. Sizes: `hero` 56, `large` 32, `medium` 22.
 
 ### `BandSegmented` — `band-segmented.tsx`
 
-Tablist on a band: track in the band tone, selected pill = sheet surface with
-band-colour text (ink pill + cream text on ochre and sand). Stacks at large text.
+The track uses the band tone. In light mode the selected pill uses the sheet
+surface with band-colour text, or ink with cream text on ochre and sand.
+In dark mode it uses the cream fill described above. It stacks at large text.
 The selected fill and text change together on activation. A short animation
 settles the edge of the pill when motion is enabled.
 

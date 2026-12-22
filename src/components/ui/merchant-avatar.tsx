@@ -145,7 +145,7 @@ function LogoTile({ id, uri, fallbackUri, letter, size, plate = false }: {
         key={current}
         // Hotlinked from Brandfetch's CDN (with the Referer its terms require), a
         // reviewed brand's fixed App Store icon, or the brand site's own icon.
-        source={logoImageSource(current)}
+        source={logoImageSource(current, size)}
         contentFit="contain"
         // Remote logos are decorative and can have very high cardinality on a
         // long ledger. On Android keep the durable disk cache but do not grow

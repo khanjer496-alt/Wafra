@@ -33,10 +33,12 @@ import { useLanguage } from '@/hooks/use-language';
 import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useReportingClock } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
 import { categoryTrend, dayOfWeekSpend, monthComparison, spendingThroughDay, topMerchants } from '@/lib/analytics';
 import { assistantCopy } from '@/lib/assistant-copy';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED, formatCompactAED, ledgerTypicalMinor, monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, shortDateWithYear, toISODate } from '@/lib/format';
+import { ledgerTypicalMinor, monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, shortDateWithYear, toISODate } from '@/lib/format';
 import { summarizeForeignActivity } from '@/lib/fx-summary';
 import { tapped } from '@/lib/haptics';
 import { summarizeMonth } from '@/lib/insights';
@@ -75,6 +77,7 @@ const ACTIVITY_PREVIEW_LIMIT = 8;
 const shortMonthLabel = (key: string) => monthLabel(key, true).replace(/\s+\d{4}$/, '');
 
 function FlowScreen() {
+  const { formatAED, formatCompactAED, say } = useMoneyFormat();
   const { categoryLabel, catalog } = useCategoryCatalog();
   useMoneyLocaleKey();
   const decimalMark = displayNumberConventions().decimal;
@@ -344,11 +347,13 @@ function FlowScreen() {
   const riseDetail = rise ? `${trendsWords.vs} ${comparisonLabel} · ${words.fixedLeftOut}` : '';
   const estimateLabel = forecast && trendsWords.forecastBy(shortDateWithYear(forecast.to));
 
-  // Reserve the search target and both nav gaps. Let wide date ranges wrap
-  // inside the chip instead of pushing the search action off-screen.
+  // Reserve the search target (and the eye while amounts are hidden) and the
+  // nav gaps. Let wide date ranges wrap inside the chip instead of pushing
+  // an action off-screen.
+  const showAmounts = useShowAmountsAction();
   const { width } = useWindowDimensions();
   const availableWidth = Math.min(width, MaxContentWidth) - 2 * BAND_GUTTER;
-  const periodWidth = availableWidth - 44 - 2 * Spacing.two;
+  const periodWidth = availableWidth - (1 + showAmounts.length) * (44 + Spacing.two) - Spacing.two;
   const estimateAmount = forecast ? formatAED(forecast.projected) : '';
   const estimateScale = Math.max(1, availableWidth / (Math.max(1, estimateAmount.length) * 11));
   const periodPill = <Pressable testID="spending-period" accessibilityRole="button" accessibilityLabel={words.choosePeriod(currentPeriodName)}
@@ -365,7 +370,7 @@ function FlowScreen() {
       {periodRange(period) ? <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{periodRange(period)}</ThemedText> : null}
       <BandFigure testID="spending-total" palette={band} label={words.totalSpent} fils={summary.expenseFils} />
       {forecast && <View testID="spending-forecast" style={styles.estimate} accessible accessibilityRole="text"
-        accessibilityLabel={`${estimateLabel}, ${formatAED(forecast.projected)}. ${trendsWords.forecastMethod}`}>
+        accessibilityLabel={`${estimateLabel}, ${say.formatAED(forecast.projected)}. ${trendsWords.forecastMethod}`}>
         <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{estimateLabel}</ThemedText>
         <ThemedText type="smallBold" tabular maxFontSizeMultiplier={estimateScale}
           style={{ color: band.onBand, flexShrink: 1 }}>{estimateAmount}</ThemedText>
@@ -409,12 +414,13 @@ function FlowScreen() {
   return <>
     <BandScaffold band="spending" tabbed testID="reference-spending-screen" contentStyle={styles.sheet} scrollRef={scrollRef}
       nav={{ title: t('tabFlow'), trailing: periodPill, actions: [
+        ...showAmounts,
         { icon: 'search', label: w.search, onPress: () => setViewMode('calendar'), testID: 'spending-search' },
       ] }}
       refreshControl={<CaptureRefreshControl />}
       bandContent={bandContent}>
       {view === 'categories' && rise && filter === 'all' && <Pressable testID="spending-biggest-increase" accessibilityRole="button"
-        accessibilityLabel={`${riseTitle}. ${categoryLabel(rise.category, language)}. ${trendsWords.more} ${formatAED(rise.deltaFils)}. ${riseDetail}.`}
+        accessibilityLabel={`${riseTitle}. ${categoryLabel(rise.category, language)}. ${trendsWords.more} ${say.formatAED(rise.deltaFils)}. ${riseDetail}.`}
         accessibilityHint={trendsWords.compareCategories}
         onPress={() => setViewMode('compare')}
         style={({ pressed }) => [styles.highlight, { backgroundColor: band.card, opacity: pressed ? 0.75 : 1 }]}>
@@ -441,7 +447,7 @@ function FlowScreen() {
         <Pressable
           testID="foreign-spending-entry"
           accessibilityRole="button"
-          accessibilityLabel={`${t('foreignSpending')}. ${formatAED(foreign.totalLocalFils)}`}
+          accessibilityLabel={`${t('foreignSpending')}. ${say.formatAED(foreign.totalLocalFils)}`}
           onPress={() => router.push('/currency')}
           style={[styles.foreignEntry, largeText && styles.foreignEntryStacked, { borderColor: band.rule }]}>
           <View style={styles.foreignCopy}>
@@ -561,7 +567,7 @@ function FlowScreen() {
             {categoryHistory.map((month) => {
               const selected = month.key === key;
               return <Pressable key={month.key} accessibilityRole="button" testID={`category-history-month-${month.key}`}
-                accessibilityLabel={`${monthLabel(month.key)}. ${formatAED(month.fils)}`}
+                accessibilityLabel={`${monthLabel(month.key)}. ${say.formatAED(month.fils)}`}
                 accessibilityState={{ selected }}
                 onPress={() => { tapped(); setPeriod({ mode: 'month', key: month.key }); }}
                 style={({ pressed }) => [styles.categoryHistoryItem, {
@@ -580,7 +586,7 @@ function FlowScreen() {
               const selected = month.key === key;
               const barHeight = month.fils <= 0 ? 3 : Math.max(8, Math.round(month.fils / categoryHistoryMax * 72));
               return <Pressable key={month.key} accessibilityRole="button" testID={`category-history-month-${month.key}`}
-                accessibilityLabel={`${monthLabel(month.key)}. ${formatAED(month.fils)}`}
+                accessibilityLabel={`${monthLabel(month.key)}. ${say.formatAED(month.fils)}`}
                 accessibilityState={{ selected }}
                 onPress={() => { tapped(); setPeriod({ mode: 'month', key: month.key }); }}
                 hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}

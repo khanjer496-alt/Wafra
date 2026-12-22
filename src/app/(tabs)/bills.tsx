@@ -51,13 +51,10 @@ import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { billsForMonth } from '@/lib/bills';
 import { openDues, recentlySettledDues } from '@/lib/cards';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
-import {
-  formatAED,
-  monthKey,
-  parseAmountWithMoneySpec,
-  shortDate,
-  toISODate,
-} from '@/lib/format';
+import { useMoneyFormat } from '@/hooks/use-money-format';
+import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
+// Shown even while amounts are hidden: this figure is about to be recorded.
+import { monthKey, parseAmountWithMoneySpec, shortDate, toISODate } from '@/lib/format';
 import { runAfterFirstFrames, type DeferredWork } from '@/lib/after-first-frames';
 import { historyImportIncomplete } from '@/lib/history-import';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
@@ -176,9 +173,9 @@ function scheduleWhen(days: number): string {
  * did. Still, so the timeline stays the screen's one moving part. The note's
  * words are what is read and spoken; the arrow is decoration.
  */
-function PriceUpNote({ color, testID, children }: { color: string; testID?: string; children: React.ReactNode }) {
+function PriceUpNote({ color, background, testID, children }: { color: string; background: string; testID?: string; children: React.ReactNode }) {
   return (
-    <View testID={testID} style={styles.priceUp}>
+    <View testID={testID} style={[styles.priceUp, { backgroundColor: background }]}>
       {children}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Icon name="arrow-up" size={12} color={color} />
@@ -273,6 +270,7 @@ const RecurringRow = React.memo(function RecurringRow({
   onOpen: (sub: Subscription) => void;
   onLongPress: (sub: Subscription) => void;
 }) {
+  const { formatAED, say } = useMoneyFormat();
   const theme = useTheme();
   const w = moneyPlacesWords(language);
   const i = index;
@@ -308,7 +306,7 @@ const RecurringRow = React.memo(function RecurringRow({
       entering={enter(FadeInDown.delay(Math.min(i, 8) * 40).duration(300))}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${subscriptionLabel(sub)}. ${schedule}. ${chargeLabel}: ${formatAED(charge.amountFils, { decimals: false })}`}
+        accessibilityLabel={`${subscriptionLabel(sub)}. ${schedule}. ${chargeLabel}: ${say.formatAED(charge.amountFils, { decimals: false })}`}
         onPress={() => onOpen(sub)}
         onLongPress={() => { tapped(); onLongPress(sub); }}
         style={({ pressed }) => [
@@ -325,12 +323,8 @@ const RecurringRow = React.memo(function RecurringRow({
                 {subscriptionLabel(sub)}
               </ThemedText>
               {sub.priceIncreased && (
-                <PriceUpNote color={theme.warning} testID={`bills-price-up-nudge-${subscriptionKey(sub)}`}>
-                  <View style={[styles.badge, { backgroundColor: theme.goldSoft }]}>
-                    <ThemedText type="micro" style={{ color: theme.warning }}>
-                      {w.priceWentUp}
-                    </ThemedText>
-                  </View>
+                <PriceUpNote color={theme.warning} background={theme.goldSoft} testID={`bills-price-up-nudge-${subscriptionKey(sub)}`}>
+                  <ThemedText type="micro" style={[styles.priceUpText, { color: theme.warning }]}>{w.priceWentUp}</ThemedText>
                 </PriceUpNote>
               )}
             </View>
@@ -363,6 +357,7 @@ const RecurringRow = React.memo(function RecurringRow({
 });
 
 function BillsScreen() {
+  const { formatAED, say, exact } = useMoneyFormat();
   const theme = useTheme();
   const largeText = useLargeTextLayout();
   const language = useLanguage();
@@ -455,9 +450,10 @@ function BillsScreen() {
     if (booked) setPaidStamp({ id: `${stampAsked.billId}-${stampAsked.month}`, title: stampAsked.title });
     setStampAsked(null);
   }, [stampAsked, state.bills]);
+  const showAmounts = useShowAmountsAction();
   const billsNav: BandNav = {
     title: t('billsTitle'),
-    actions: [{
+    actions: [...showAmounts, {
       label: t('newReminder'),
       icon: 'plus',
       onPress: openAdder,
@@ -888,7 +884,7 @@ function BillsScreen() {
     if (!accountId) return;
     setConfirmation({
       question: tf('markBillPaidTitle', { title: bill.title }),
-      body: tf('billRecordsExpense', { amount: formatAED(bill.amountFils, { decimals: false }) }),
+      body: tf('billRecordsExpense', { amount: exact.formatAED(bill.amountFils, { decimals: false }) }),
       confirmLabel: t('markPaid'),
       onConfirm: () => {
         markBillPaid(billId, monthKey(dueISO), {
@@ -1001,14 +997,14 @@ function BillsScreen() {
     const sub = item.kind === 'bill' ? trackedPriceChanges.get(id) : subByAgendaId.get(id);
     if (!sub?.priceIncreased || !(sub.priorTypicalFils > 0) || !(sub.lastAmountFils > sub.priorTypicalFils)) return undefined;
     return `${w.wasPrice(formatAED(sub.priorTypicalFils))} · ${w.priceWentUp}`;
-  }, [subByAgendaId, trackedPriceChanges, w]);
+  }, [subByAgendaId, trackedPriceChanges, w, formatAED]);
   const renderAgendaMeta = useCallback((item: PaymentAgendaItem) => {
     const change = agendaPriceChange(item);
     if (!change) return null;
     return (
-      <PriceUpNote color={theme.warning} testID={`bills-price-up-nudge-${item.id}`}>
-        <ThemedText type="smallBold" style={[styles.priceUpText, { color: theme.warning, backgroundColor: theme.goldSoft }]} testID={`bills-price-up-${item.id}`}>
-          {`· ${change}`}
+      <PriceUpNote color={theme.warning} background={theme.goldSoft} testID={`bills-price-up-nudge-${item.id}`}>
+        <ThemedText type="smallBold" style={[styles.priceUpText, { color: theme.warning }]} testID={`bills-price-up-${item.id}`}>
+          {change}
         </ThemedText>
       </PriceUpNote>
     );
@@ -1128,7 +1124,7 @@ function BillsScreen() {
         {agendaView === 'upcoming' ? <>
           {(subscriptionItems.length > 0 || stopped.length > 0) && <View style={styles.block} testID="bills-subscriptions">
             <View style={styles.blockHeader} accessible accessibilityRole="header"
-              accessibilityLabel={w.subscriptionsTotalA11y(formatAED(monthlySubscriptionsFils))}>
+              accessibilityLabel={w.subscriptionsTotalA11y(say.formatAED(monthlySubscriptionsFils))}>
               <ThemedText type="heading" style={styles.blockTitle}>{w.subscriptions}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 {w.perMonth(formatAED(monthlySubscriptionsFils))}
@@ -1461,8 +1457,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   // Wraps inside the meta line at large text rather than running past it.
-  priceUp: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 2 },
-  priceUpText: { flexShrink: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 7 },
+  priceUp: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 7 },
+  priceUpText: { flexShrink: 1 },
   // Over the screen, never in the way of a touch.
   stampLayer: { ...StyleSheet.absoluteFillObject, pointerEvents: 'none', alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
   stamp: {
@@ -1472,11 +1468,6 @@ const styles = StyleSheet.create({
   },
   stampCheck: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   stampText: { flexShrink: 1, gap: 0 },
-  badge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: Radius.full,
-  },
   inputRow: {
     flexDirection: 'row',
     gap: Spacing.two,

@@ -3,6 +3,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 
+/** One money-format hook per harness, so its formatters keep their identity across renders. */
+const moneyFormats = new WeakMap();
+
 /** Execute actual checked-in source; stubs are explicit native/UI boundaries. */
 module.exports = function loadTypescript(file, dependencies = {}, globals = {}) {
   const source = fs.readFileSync(file, 'utf8');
@@ -70,6 +73,29 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/hooks/use-app-router' && dependencies['expo-router']?.useRouter) {
         return { useRouter: dependencies['expo-router'].useRouter };
       }
+      // Screens take their money formatters from this hook. Run it as shipped
+      // over the harness's own formatter stubs; amounts are shown unless the
+      // harness supplies '@/lib/amount-privacy'.
+      if (name === '@/hooks/use-money-format') {
+        if (!moneyFormats.has(dependencies)) {
+          const src = (file) => require('node:path').resolve(__dirname, '../../../src', file);
+          const built = (id, module) => dependencies[id] ?? require(`../build/${module}.js`);
+          moneyFormats.set(dependencies, loadTypescript(src('hooks/use-money-format.tsx'), {
+            react: { __esModule: true, default: {}, createContext: () => ({ Provider: 'AmountsAlwaysShown' }), useContext: () => false },
+            'react/jsx-runtime': dependencies['react/jsx-runtime'] ?? { jsx: (type, props) => ({ type, props }) },
+            '@/lib/home-copy': loadTypescript(src('lib/home-copy.ts')),
+            '@/lib/format': built('@/lib/format', 'format'),
+            '@/lib/fx': built('@/lib/fx', 'fx'),
+            '@/lib/i18n': built('@/lib/i18n', 'i18n'),
+            '@/lib/ledger-money': built('@/lib/ledger-money', 'ledger-money'),
+            '@/lib/ui-money-text': dependencies['@/lib/ui-money-text'] ?? loadTypescript(src('lib/ui-money-text.ts'), dependencies, globals),
+            '@/lib/amount-privacy': { useAmountsHiddenPreference: () => false, amountsHidden: () => false, ...dependencies['@/lib/amount-privacy'] },
+          }, globals));
+        }
+        return moneyFormats.get(dependencies);
+      }
+      if (name === '@/hooks/use-show-amounts-action') return { useShowAmountsAction: () => [] };
+      if (name === '@/lib/amount-privacy') return { amountsHidden: () => false, useAmountsHiddenPreference: () => false, setAmountsHidden: async () => {}, loadAmountPrivacy: async () => {} };
       // Catalog labels are ledger-local. Run the shipping hook against this
       // harness's React and store so rerenders observe edits/restores, rather
       // than returning a fixed empty catalog or duplicating its lookup rules.

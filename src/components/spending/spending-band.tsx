@@ -1,4 +1,3 @@
-import { formatMoneyText } from '@/lib/ui-money-text';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,17 +8,18 @@ import { ShareBar } from '@/components/ui/band/share-bar';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney } from '@/hooks/use-ledger-money';
+import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
 import type { ComparableSpend } from '@/lib/analytics';
 
 import { CATEGORY_REST, categoryColors } from '@/lib/category-colors';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
-import { formatAED } from '@/lib/format';
 import { spendingTrendsCopy } from '@/lib/reference-copy';
 import { spendingShare, spendingShareLabel, type SpendingCategoryRow } from '@/lib/reference-presentation';
 import { compareDirection } from '@/lib/spending-compare';
 
 /** The ledger's own currency and minor units, as the sheet's rows write it. */
 function useMoneyLabel(): (fils: number) => string {
+  const { formatMoneyText, formatAED } = useMoneyFormat();
   const moneySpec = useLedgerMoney();
   return (fils) => moneySpec
     ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
@@ -94,7 +94,7 @@ export function SpendingCompareBand({ palette, comparison, otherName, partial, p
   const joined = [partial && paceDay ? words.compareWindow(paceDay) : null, words.fixedLeftOut].filter(Boolean).join(' · ');
   const detail = joined.charAt(0).toLocaleUpperCase() + joined.slice(1);
   return <View style={styles.block} testID="spending-compare-band" accessible accessibilityRole="text"
-    accessibilityLabel={`${sentence}. ${detail}`}>
+    accessibilityLabel={spokenAmounts(`${sentence}. ${detail}`)}>
     <ThemedText type="title" accessibilityRole="header" testID="spending-compare-sentence"
       style={[styles.sentence, { color: palette.onBand }]}>{sentence}</ThemedText>
     <ThemedText type="small" style={{ color: palette.onBandSecondary }}>{detail}</ThemedText>

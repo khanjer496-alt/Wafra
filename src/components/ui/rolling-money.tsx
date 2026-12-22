@@ -13,9 +13,9 @@ import Animated, {
 import { ThemedText, type TextType } from '@/components/themed-text';
 import { EASE, Fonts, Motion, Spacing } from '@/constants/theme';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
+import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import { formatAmount } from '@/lib/format';
-import { currencyDisplayLabel, currencyPlacement, formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { currencyDisplayLabel, currencyPlacement, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 import { diffRollingGlyphs, rollingDelay, type RollingGlyph } from '@/lib/rolling-digits';
 
@@ -66,6 +66,7 @@ function signGlyph(fils: number, sign: Sign): string {
 /* The same formatting Money uses, argument for argument: the locale key is an
  * argument only so a device settings change re-formats a memoized figure. */
 function figureText(
+  { formatAmount, formatMinorUnits }: MoneyFormat['say'],
   fils: number,
   denomination: LedgerMoneySpec | null,
   decimals: boolean | undefined,
@@ -153,11 +154,13 @@ export function RollingMoney({
   const language = useLanguage();
   const contextMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const reducedMotion = useReducedMotion();
   const denomination = moneySpec ?? contextMoney;
   const currency = denomination?.currency ?? ledgerCurrencyDisplay();
-  const amount = `${signGlyph(fils, sign)}${figureText(fils, denomination, decimals, localeKey)}`;
-  const label = prefix ? moneyCodeRun(amount, currency, language) : amount;
+  const amount = `${format.hidden ? '' : signGlyph(fils, sign)}${figureText(format, fils, denomination, decimals, localeKey)}`;
+  const said = format.hidden ? format.say.formatAmount(fils) : amount;
+  const label = prefix ? moneyCodeRun(said, currency, language) : said;
   const placement = language === 'ar' ? { position: 'after' as const, spaced: true } : placementFor(currency, localeKey);
   const motion = !reducedMotion && (Platform.OS !== 'android' || motionOnAndroid);
 

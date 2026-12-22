@@ -189,6 +189,7 @@ const themedText = source('src/components/themed-text.tsx');
       '@/hooks/use-font-scale': fontScaleModule,
       '@/hooks/use-language': { useLanguage: () => 'en' },
       '@/hooks/use-theme': { useTheme: () => ({ text: '#111', primary: '#090' }) },
+      '@/hooks/use-money-format': { HIDDEN_AMOUNT: '••••', spokenAmounts: value => value.replace('••••', 'amount hidden') },
       '@/lib/e2e-font-scale': { E2E_FONT_SCALE: null },
       '@/lib/i18n': { hasArabicScript: value => /[\u0600-\u06ff]/.test(value) },
     };
@@ -209,6 +210,10 @@ const themedText = source('src/components/themed-text.tsx');
       contexts[0].value = provider.props.value;
       return ThemedText({ type: 'title', children: 'A heading', accessibilityLabel: 'heading', maxFontSizeMultiplier: 2.5 });
     };
+    const spoken = props => ThemedText(props).props.accessibilityLabel;
+    ok('a line drawn with a hidden amount is spoken in words, and any other line is left alone',
+      spoken({ children: ['Left ', '••••', false] }) === 'Left amount hidden' && spoken({ children: 'Left' }) === undefined
+        && spoken({ children: '••••', accessibilityLabel: 'own label' }) === 'own label');
     const initial = render();
     dimensions = { ...dimensions, width: 844, height: 390 };
     const rotated = render();

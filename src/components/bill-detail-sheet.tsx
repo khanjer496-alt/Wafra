@@ -19,23 +19,10 @@ import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { useResumeClock } from '@/hooks/use-today';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import type { BillWithStatus } from '@/lib/bills';
 
-import {
-  formatAED,
-  formatAmount,
-  formatAmountForInput,
-  fullDateTime,
-  monthKey,
-  monthLabel,
-  parseAmountWithMoneySpec,
-  shiftISO,
-  shiftMonthKey,
-  shortDate,
-  shortDateWithYear,
-  toISODate,
-  totalAsShown,
-} from '@/lib/format';
+import { formatAmountForInput, fullDateTime, monthKey, monthLabel, parseAmountWithMoneySpec, shiftISO, shiftMonthKey, shortDate, shortDateWithYear, toISODate, totalAsShown } from '@/lib/format';
 import { daysPhrase } from '@/lib/leaving-soon';
 import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
 import { billLogoScope, subscriptionLogoScope } from '@/lib/merchant-logo-scope';
@@ -101,6 +88,7 @@ function SheetFigure({ fils, estimated, aboutWord, palette, testID }: {
  * sheet: the bank's own debit would count the same money twice.
  */
 export function BillDetailSheet({ subscription = null, bill = null, onClose, footer }: BillDetailSheetProps) {
+  const { formatAED, formatAmount } = useMoneyFormat();
   const { categoryLabel, getCategory } = useCategoryCatalog();
   const theme = useTheme();
   // Bills' sheet: its figure, bars, links and primary button take the ochre

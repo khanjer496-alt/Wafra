@@ -4,6 +4,7 @@ import { StyleSheet, Text, type StyleProp, type TextProps, type TextStyle } from
 import { Fonts, ThemeColor } from '@/constants/theme';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { useLanguage } from '@/hooks/use-language';
+import { HIDDEN_AMOUNT, spokenAmounts } from '@/hooks/use-money-format';
 import { useTheme } from '@/hooks/use-theme';
 import { E2E_FONT_SCALE, scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { hasArabicScript } from '@/lib/i18n';
@@ -80,6 +81,7 @@ export function ThemedText({
       style={E2E_FONT_SCALE === null
         ? composed
         : scaleTextStyleForE2E(composed, rest.allowFontScaling, maxFontSizeMultiplier)}
+      accessibilityLabel={hiddenAmountLabel(rest.children)}
       {...rest}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
     />
@@ -151,6 +153,16 @@ function arabicRescue(
 }
 
 /** Is any of this node's own text Arabic? */
+/** The words for a line drawn with hidden amounts in it; nothing for every other line. */
+function hiddenAmountLabel(children: ReactNode): string | undefined {
+  const line = typeof children === 'string' ? children
+    : Array.isArray(children) && children.every((child) => typeof child !== 'object' || child === null)
+      ? children.filter((child) => typeof child === 'string' || typeof child === 'number').join('') : '';
+  if (!line.includes(HIDDEN_AMOUNT)) return undefined;
+  const said = spokenAmounts(line);
+  return said === line ? undefined : said;
+}
+
 function holdsArabic(node: ReactNode): boolean {
   if (typeof node === 'string') return hasArabicScript(node);
   if (Array.isArray(node)) return node.some(holdsArabic);

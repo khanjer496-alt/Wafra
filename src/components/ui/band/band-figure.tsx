@@ -8,8 +8,8 @@ import { RollingMoney } from '@/components/ui/rolling-money';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
-import { formatAmount } from '@/lib/format';
-import { currencyDisplayLabel, currencyPlacement, formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { spokenAmounts, useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
+import { currencyDisplayLabel, currencyPlacement, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { ledgerCurrencyDisplay } from '@/lib/markets';
 
 type BandFigureSize = 'hero' | 'large' | 'medium';
@@ -27,7 +27,7 @@ type Sign = 'none' | 'auto' | 'minus' | 'plus';
  * only so a compiled memo re-formats when the device settings change (as Money). */
 const placementFor = (currency: string, _localeKey: string) => currencyPlacement(currency);
 const labelFor = (currency: string, _localeKey: string) => currencyDisplayLabel(currency);
-const valueFor = (fils: number, spec: LedgerMoneySpec | null, decimals: boolean | undefined, _localeKey: string) => spec
+const valueFor = ({ formatAmount, formatMinorUnits }: MoneyFormat['say'], fils: number, spec: LedgerMoneySpec | null, decimals: boolean | undefined, _localeKey: string) => spec
   ? formatMinorUnits(Math.round(Math.abs(fils)), spec, decimals === true ? { decimals: true } : undefined)
   : formatAmount(Math.abs(fils), { decimals });
 
@@ -99,11 +99,12 @@ export function BandFigure({
   const language = useLanguage();
   const contextMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const large = useLargeTextLayout();
   const { width, fontScale } = useWindowDimensions();
   const spec = moneySpec ?? contextMoney;
   const currency = spec?.currency ?? ledgerCurrencyDisplay();
-  const amount = `${signGlyph(fils, sign)}${valueFor(fils, spec, decimals, localeKey)}`;
+  const amount = `${format.hidden ? '' : signGlyph(fils, sign)}${valueFor(format, fils, spec, decimals, localeKey)}`;
   const placement = language === 'ar' ? { position: 'after' as const, spaced: true } : placementFor(currency, localeKey);
   const currencyLabel = language === 'ar' ? currency : labelFor(currency, localeKey);
   const metrics = SIZES[size];
@@ -127,7 +128,7 @@ export function BandFigure({
     fontSize: fittedSize, lineHeight: metrics.lineHeight * fitRatio, letterSpacing: metrics.letterSpacing * fitRatio, color: fg,
   }];
   const prefixStyle: TextStyle = { fontSize: metrics.prefix, lineHeight: Math.round(metrics.prefix * 1.25), color: fg2 };
-  const spoken = [label, moneyCodeRun(amount, currency, language)].filter(Boolean).join(', ') + (qualifier ? `. ${qualifier}` : '');
+  const spoken = [label, moneyCodeRun(format.hidden ? format.say.formatAmount(fils) : amount, currency, language)].filter(Boolean).join(', ') + (qualifier ? `. ${spokenAmounts(qualifier)}` : '');
 
   // Own the currency layout here for both static and rolling figures. A
   // rolling amount gets the identical fitted metrics and an isolated LTR row.

@@ -375,6 +375,12 @@ async function pressEverything(name, enter, { skip = [], fullScroll = false } = 
     if (await dialogOpen(page)) opened.push(key);
     await backToScreen(base, enter);
     if (await dialogOpen(page)) stuck.push(key);
+    // The remaining controls were collected with amounts shown. The eye now
+    // persists across re-entry, so restore the original labels with a real tap.
+    if (name === 'home' && key === 'Hide amounts') {
+      ok('home: the eye shows amounts again', await tapKey(page, 'Show amounts') === true
+        && Boolean(await waitForReachable(page, 'Hide amounts')));
+    }
   }
   ok(`${name}: every pressable leads somewhere (${pressed} pressed${disabled ? `, ${disabled} disabled` : ''})`,
     dead.length === 0 && unreachable.length === 0,
@@ -544,6 +550,7 @@ const resetPreferences = async () => {
     meta.themePreference = 'system';
     meta.language = 'en';
     localStorage.setItem(K, JSON.stringify(meta));
+    localStorage.removeItem('wafra/ui/amounts-hidden/v1');
   });
   await reload();
 };

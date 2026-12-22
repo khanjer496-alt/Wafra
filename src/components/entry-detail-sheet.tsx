@@ -29,9 +29,11 @@ import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 
-import { clockTime, formatAmount, formatAmountForInput, friendlyDate, fullDateTime, parseAmountToFils, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
-import { formatOriginalCurrency, originalMoneyOf } from '@/lib/fx';
+import { clockTime, formatAmountForInput, friendlyDate, fullDateTime, parseAmountToFils, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
+import { originalMoneyOf } from '@/lib/fx';
+import { homeCopy } from '@/lib/home-copy';
 import { ledgerCurrencyCode } from '@/lib/markets';
 import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import { overrideFitsDirection } from '@/lib/sms-parser';
@@ -91,6 +93,7 @@ interface EntryDetailSheetProps {
  * comes first now; editing is one tap away.
  */
 export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = onClose, showMerchantLink = true, transferAssessment: passedAssessment, initialMode = 'read', startWithAccountPicker = false, band: bandId = 'home', transferAnswers }: EntryDetailSheetProps) {
+  const { formatOriginalCurrency, formatAmount, hidden, exact } = useMoneyFormat();
   const { getCategory, categoryLabel, expenseCategories, incomeCategories } = useCategoryCatalog();
   const theme = useTheme();
   const band = useBand(bandId);
@@ -790,7 +793,7 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
                       label: t('retainedBankMessage'),
                       value: (
                         <ThemedText type="default" themeColor="textSecondary" style={styles.raw}>
-                          “{maskLedgerIdentifiers(transaction.raw)}”
+                          {hidden ? homeCopy(state.language).masked : `“${maskLedgerIdentifiers(transaction.raw)}”`}
                         </ThemedText>
                       ),
                     },
@@ -817,7 +820,7 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
           visible
           onClose={() => setConfirmingUndo(false)}
           question={t('autoAddedUndoConfirm')}
-          body={`${presentation.title} · ${formatAmount(transaction.amountFils)}. ${t('autoAddedUndoHint')}${
+          body={`${presentation.title} · ${exact.formatAmount(transaction.amountFils)}. ${t('autoAddedUndoHint')}${
             transaction.learnedFormatId ? ` ${t('possibleTxUnlearned')}` : ''}`}
           confirmLabel={t('autoAddedUndo')}
           destructive
@@ -829,7 +832,7 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
           visible
           onClose={() => setConfirmingDelete(false)}
           question={t('deleteThisEntry')}
-          body={`${presentation.title} · ${formatAmount(transaction.amountFils)}`}
+          body={`${presentation.title} · ${exact.formatAmount(transaction.amountFils)}`}
           confirmLabel={t('delete')}
           destructive
           onConfirm={removeEntry}

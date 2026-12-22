@@ -7,33 +7,34 @@ import { GrowBar } from '@/components/ui/grow-bar';
 import { Icon } from '@/components/ui/icon';
 import { Fonts, MaxContentWidth, type BandPalette } from '@/constants/theme';
 import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
+import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { shortDateWithYear } from '@/lib/format';
 import { homeCopy } from '@/lib/home-copy';
 import type { recentSpending } from '@/lib/home-hero';
-import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import { homeSummaryCopy } from '@/lib/reference-copy';
-import { formatMoneyText } from '@/lib/ui-money-text';
 
 type WeekProps = { band: BandPalette; moneySpec: LedgerMoneySpec; language: string };
 
 // Device conventions and the UI language are module state in the formatters.
 // Pass the keys through so compiled renders refresh when either changes.
-function spokenAmount(fils: number, spec: LedgerMoneySpec, _localeKey: string) {
-  return `${spec.currency} ${formatMinorUnits(fils, spec, { decimals: true })}`;
+function spokenAmount({ say }: MoneyFormat, fils: number, spec: LedgerMoneySpec, _localeKey: string) {
+  return `${spec.currency} ${say.formatMinorUnits(fils, spec, { decimals: true })}`;
 }
 
-function shownAmount(fils: number, spec: LedgerMoneySpec, _localeKey: string, _language: string) {
+function shownAmount({ formatMoneyText }: MoneyFormat, fils: number, spec: LedgerMoneySpec, _localeKey: string, _language: string) {
   return formatMoneyText(fils, spec, { decimals: true });
 }
 
 export function HomeWeekChange({ band, moneySpec, language, delta }: WeekProps & { delta: number | null }) {
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   if (delta === null) return null;
   const words = homeCopy(language);
-  const amount = shownAmount(Math.abs(delta), moneySpec, localeKey, language);
+  const amount = shownAmount(format, Math.abs(delta), moneySpec, localeKey, language);
   const color = delta < 0 ? band.accentOnBand : band.onBand;
   return <View testID="home-week-change" style={styles.change} accessible accessibilityRole="text"
-    accessibilityLabel={words.weeklyChange(spokenAmount(Math.abs(delta), moneySpec, localeKey), delta)}>
+    accessibilityLabel={words.weeklyChange(spokenAmount(format, Math.abs(delta), moneySpec, localeKey), delta)}>
     {delta !== 0 && <View style={[styles.chip, { backgroundColor: band.band }]}>
       <Icon name={delta < 0 ? 'arrow-down' : 'arrow-up'} size={14} color={color} />
       <ThemedText type="smallBold" style={[styles.amount, { color }]}>{amount}</ThemedText>
@@ -48,7 +49,7 @@ const HEIGHT = 72;
 const INSET = 2 * (20 + 16); // Home gutters and the hero's inner padding
 const BLEED = 5;
 
-function dayAmount(fils: number, spec: LedgerMoneySpec, _localeKey: string) {
+function dayAmount({ formatMinorUnits }: MoneyFormat, fils: number, spec: LedgerMoneySpec, _localeKey: string) {
   // Omit only zero fractions. Rounding values here would break reconciliation with the headline.
   return formatMinorUnits(fils, spec);
 }
@@ -61,13 +62,14 @@ export function HomeWeekBars({ band, moneySpec, language, largeText, totals, onD
 }) {
   const { width, fontScale } = useWindowDimensions();
   const localeKey = useMoneyLocaleKey();
+  const format = useMoneyFormat();
   const words = homeCopy(language);
   const labels = homeSummaryCopy[language === 'ar' ? 'ar' : 'en'];
   const max = Math.max(1, ...totals.days.map(day => day.fils));
   const unmatched = totals.week.fils - totals.days.reduce((sum, day) => sum + day.fils, 0);
   const available = Math.max(1, Math.min(width, MaxContentWidth) - INSET);
   const columnWidth = (available + BLEED * 2) / 7;
-  const values = totals.days.map(day => dayAmount(day.fils, moneySpec, localeKey));
+  const values = totals.days.map(day => dayAmount(format, day.fils, moneySpec, localeKey));
   const widest = Math.max(1, ...values.map(figureEms));
   const scale = Math.max(1, fontScale);
   const columnFont = Math.min(12, (columnWidth - 1.5) / (widest * scale));
@@ -80,7 +82,7 @@ export function HomeWeekBars({ band, moneySpec, language, largeText, totals, onD
         const fill = peak ? band.accentOnBand : band.onBandSecondary;
         const ink = peak ? band.accentOnBand : band.onBand;
         const name = labels.weekdayFull(weekday);
-        const spoken = spokenAmount(fils, moneySpec, localeKey);
+        const spoken = spokenAmount(format, fils, moneySpec, localeKey);
         const value = <ThemedText testID={`home-spend-value-${iso}`} type="smallBold" tabular
           maxFontSizeMultiplier={rows ? rowScale : scale}
           style={[styles.amount, { color: ink }, !rows && { fontSize: columnFont, lineHeight: 16, letterSpacing: -0.3 }]}>
@@ -113,7 +115,7 @@ export function HomeWeekBars({ band, moneySpec, language, largeText, totals, onD
       })}
     </View>
     {unmatched > 0 && <ThemedText type="meta" style={{ color: band.onBandSecondary }}>
-      {labels.invalidDateTotal(shownAmount(unmatched, moneySpec, localeKey, language))}
+      {labels.invalidDateTotal(shownAmount(format, unmatched, moneySpec, localeKey, language))}
     </ThemedText>}
   </View>;
 }

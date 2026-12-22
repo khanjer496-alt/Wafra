@@ -135,6 +135,14 @@ const empty = url => response(url.startsWith('https://itunes.apple.com/') ? { re
   assert.equal(m.identities.logoImageSource('https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=x').headers?.Referer,
     'https://wafra-app-azg.pages.dev/');
   assert.equal(m.identities.logoImageSource(m.identities.verifiedMerchantIdentity('keeta').logoUrl).headers, undefined);
+  // A tile asks for tile-sized artwork; Recap's large art, and a caller that gives no size, keep the original.
+  const plain = 'https://cdn.brandfetch.io/domain/talabat.com/fallback/404?c=x';
+  const tile = 'https://cdn.brandfetch.io/domain/talabat.com/w/192/h/192/fallback/404?c=x';
+  for (const size of [24, 44, 64]) assert.equal(m.identities.logoImageSource(plain, size).uri, tile, `${size}pt tile`);
+  assert.equal(m.identities.logoImageSource(plain).uri, plain);
+  assert.equal(m.identities.logoImageSource(plain, 122).uri, plain);
+  const apple = m.identities.verifiedMerchantIdentity('keeta').logoUrl;
+  assert.equal(m.identities.logoImageSource(apple, 44).uri, apple, 'other hosts are untouched');
 }
 
 (async () => {

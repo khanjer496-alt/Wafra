@@ -66,6 +66,7 @@ import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
+import { AmountsAlwaysShown } from '@/hooks/use-money-format';
 import {
   buildImportPlan,
   countInboxMessages,
@@ -1735,6 +1736,8 @@ export default function ImportSmsScreen() {
   ) : undefined;
 
   return (
+    // Amounts are being checked before they are saved.
+    <AmountsAlwaysShown>
     <BandScaffold
       band="flow"
       testID="import-sms"
@@ -2286,6 +2289,7 @@ export default function ImportSmsScreen() {
         onClose={() => setHistoryDetailsVisible(false)}
       />
     </BandScaffold>
+    </AmountsAlwaysShown>
   );
 }
 

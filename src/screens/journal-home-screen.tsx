@@ -43,6 +43,8 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { ThemeScope, useTheme } from '@/hooks/use-theme';
 import { useReportingClock } from '@/hooks/use-today';
 import { useBand } from '@/hooks/use-band';
+import { useAmountsHidden, useMoneyFormat } from '@/hooks/use-money-format';
+import { setAmountsHidden } from '@/lib/amount-privacy';
 import { projectDashboard, projectDashboardInsight } from '@/lib/dashboard-projection';
 import type { Insight } from '@/lib/insights';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
@@ -53,8 +55,7 @@ import { daysPhrase, leavingSoon, type Outgoing } from '@/lib/leaving-soon';
 import { nextSevenPayments } from '@/lib/upcoming-bills';
 import { markLaunchPhase } from '@/lib/launch-performance';
 import { ledgerCurrencyCode, marketCurrencyCode } from '@/lib/markets';
-import { formatMinorUnits, ledgerMoneySpec } from '@/lib/ledger-money';
-import { formatMoneyText } from '@/lib/ui-money-text';
+import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { accountDisplayName, internalTransferIdsForState, isSpending, liveAccountIds, transferReconciliationForStateInSlices } from '@/lib/ledger';
 import { hasRecordsBefore, liveCaptureTimes, pendingTransferSummary, summarizeHomeToday, type PendingTransferSummary } from '@/lib/home-today';
 import { detectCapturePause } from '@/lib/capture-pause';
@@ -300,6 +301,7 @@ function heroMonthFor(transactions: Transaction[], key: string, dayISO: string, 
 }
 
 export default function JournalHomeScreen() {
+  const { formatMoneyText, say } = useMoneyFormat();
   const theme = useTheme();
   // Design language E: Home wears the ink band in both schemes.
   const band = useBand('home');
@@ -328,7 +330,7 @@ export default function JournalHomeScreen() {
   const moneySpec = state.ledgerMoney ?? ledgerMoneySpec(marketCurrencyCode(state.marketId))!;
   /** Money for a screen reader: the ISO code, exact, and signed when asked. */
   const spokenMoney = (fils: number, signed = false) =>
-    `${signed && fils !== 0 ? (fils < 0 ? '−' : '+') : ''}${moneySpec.currency} ${formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
+    `${signed && fils !== 0 ? (fils < 0 ? '−' : '+') : ''}${moneySpec.currency} ${say.formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
   // The tab shell still owns capture. This screen only observes or explicitly joins it.
   const { runAutoImport, needsPermission, captureState } = useAutoImport(false, true);
   const [now, setNow] = useReportingClock();
@@ -1185,9 +1187,10 @@ export default function JournalHomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projectionDay, language]);
 
-  // Presentation only. Never alter capture, account scope, artwork or the saved privacy preference.
-  const [masked, setMasked] = useState(false);
-  const toggleAmounts = () => setMasked(value => !value);
+  // One remembered choice for every screen (amount-privacy.ts). Presentation
+  // only: never alters capture, account scope or artwork.
+  const masked = useAmountsHidden();
+  const toggleAmounts = () => { void setAmountsHidden(!masked); };
   const checkingRenewals = !state.privateMode && !recurringCurrent && !renewalsUnavailable && state.transactions.length > 0;
   const scheduledOnly = state.privateMode || renewalsUnavailable || (checkingRenewals && weekDue.count > 0);
   const weekDueLabel = masked ? '••••' : weekDue.count > 0
@@ -1238,7 +1241,7 @@ export default function JournalHomeScreen() {
             <Icon name="chevron-right" size={18} color={theme.text} /></Pressable></View>
         <View style={[styles.cardGroup, { borderColor: theme.cardBorder }]}>{due.slice(0, 3).map(item => <Pressable key={item.id} accessibilityRole="button"
           accessibilityLabel={masked ? `${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}`
-            : `${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}. ${item.kind !== 'card' ? `${paymentWords.estimate} ` : ''}${formatMoneyText(item.amountFils, moneySpec, { decimals: true })}`}
+            : `${item.displayLabel ?? item.title}. ${daysPhrase(item.daysLeft)}. ${item.kind !== 'card' ? `${paymentWords.estimate} ` : ''}${say.formatMoneyText(item.amountFils, moneySpec, { decimals: true })}`}
           onPress={() => openPayment(item)} style={[styles.paymentRow, { borderBottomColor: theme.cardBorder }]}>
           {/* Every payee row keeps its logo tile; the category glyph is only the fallback. */}
           <MerchantAvatar title={item.title} category={item.subscription?.category ?? 'other'} lookup={item.logoScope} size={40} />

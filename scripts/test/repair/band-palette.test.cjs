@@ -74,6 +74,9 @@ for (const scheme of ['light', 'dark']) {
         ['disabled secondary textSecondary/card', p.textSecondary, p.card],
       ];
       for (const [name, fg, bg] of pairs) assert.ok(contrast(fg, bg) >= 4.5, `${scheme} ${id} ${name}: ${contrast(fg, bg).toFixed(2)}`);
+      // The selected pill must stand out from the track it sits in: every dark band
+      // but Spending once drew it in the dark sheet colour, invisible on Home (1.02).
+      assert.ok(contrast(p.selected, p.tile) >= 3, `${scheme} ${id} selected pill on its track: ${contrast(p.selected, p.tile).toFixed(2)}`);
       // Week bars that are not today read as data: 3:1 against the band.
       assert.ok(contrast(p.bandMark, p.band) >= 3, `${scheme} ${id} bandMark ${contrast(p.bandMark, p.band).toFixed(2)}`);
       // The logo green is not drawn on Accounts' slate band (its button takes the cream pill instead).

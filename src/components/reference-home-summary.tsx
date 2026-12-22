@@ -13,9 +13,9 @@ import { WeekTiles } from '@/components/ui/band/week-tiles';
 import { CoinColors, Fonts, type BandPalette, type Colors } from '@/constants/theme';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
+import { useMoneyFormat } from '@/hooks/use-money-format';
 import { filledCoins, shareOf } from '@/lib/coin-math';
-import { formatMinorUnits, type LedgerMoneySpec } from '@/lib/ledger-money';
-import { formatMoneyText } from '@/lib/ui-money-text';
+import { type LedgerMoneySpec } from '@/lib/ledger-money';
 import type { HomeToday } from '@/lib/home-today';
 
 type Props = {
@@ -130,12 +130,13 @@ export function flowStackCoins(incomeFils: number, expenseFils: number, total = 
 
 /** Today | Left in budgets as band tiles, then the last seven days as bars. Amounts are the shared ledger figures. */
 function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToday; part?: 'today' | 'week' | 'both' }) {
+  const { formatMoneyText, say } = useMoneyFormat();
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
   const { width, fontScale } = useWindowDimensions();
   const currency = p.moneySpec.currency;
   // Spoken amounts keep the ISO code; visible text follows the same symbol and
   // placement as the band figures ("$75" beside "$15 a day", never "USD 15").
-  const money = (fils: number) => `${currency} ${formatMinorUnits(Math.round(Math.abs(fils)), p.moneySpec)}`;
+  const money = (fils: number) => `${currency} ${say.formatMinorUnits(Math.round(Math.abs(fils)), p.moneySpec)}`;
   const shown = (fils: number) => formatMoneyText(Math.round(Math.abs(fils)), p.moneySpec);
   const countLabel = today.todayCount === 0 ? w.noPaymentsToday
     : `${today.todayCount} ${today.todayCount === 1 ? w.payment : w.payments}`;
@@ -231,7 +232,7 @@ function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToda
       days={today.week.map(day => ({ key: day.dateISO, label: fullWeekdays ? w.weekdayFull(day.weekday) : w.weekday(day.weekday),
         spokenLabel: w.weekdayFull(day.weekday), fils: day.fils, today: day.today }))} />
     {unmatched > 0 && <ThemedText type="meta" style={{ color: p.band.onBandSecondary }}>
-      {w.invalidDateTotal(money(unmatched))}
+      {w.invalidDateTotal(shown(unmatched))}
     </ThemedText>}</> : null}
   </View>;
 }
@@ -437,6 +438,7 @@ export function ReferenceHomeWeek(p: BandProps) {
 
 /** A live budget stays on its own month even when spending is filtered to another period. */
 export function ReferenceHomeBudget(p: BandProps & { budgetMonthLabel: string }) {
+  const { formatMoneyText, say } = useMoneyFormat();
   const budget = p.today?.budget;
   if (!budget) return null;
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
@@ -446,7 +448,7 @@ export function ReferenceHomeBudget(p: BandProps & { budgetMonthLabel: string })
   // On the last day or when nothing is left, a daily figure would repeat the balance.
   const meta = budget.daysLeft > 1 && budget.leftFils > 0
     ? `${formatMoneyText(budget.perDayFils, p.moneySpec)} ${w.perDay} · ${status}` : status;
-  const spoken = `${p.moneySpec.currency} ${formatMinorUnits(Math.round(budget.leftFils), p.moneySpec)}`;
+  const spoken = `${p.moneySpec.currency} ${say.formatMinorUnits(Math.round(budget.leftFils), p.moneySpec)}`;
   const accent = statTileColors(p.band, 'accent');
   const coins = budget.limitFils > 0 && !p.largeText
     ? filledCoins(shareOf(budget.leftFils, budget.limitFils), LEFT_COINS) : null;
@@ -480,6 +482,7 @@ export function ReferenceHomeBudget(p: BandProps & { budgetMonthLabel: string })
  * Text stacks them.
  */
 function MonthLine(p: Props & { band: BandPalette }) {
+  const { formatMinorUnits, say } = useMoneyFormat();
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
   const { width, fontScale } = useWindowDimensions();
   const band = p.band;
@@ -488,9 +491,9 @@ function MonthLine(p: Props & { band: BandPalette }) {
   const netSign = p.netFils < 0 ? '−' : p.netFils > 0 ? '+' : '';
   const cells = [
     { id: 'home-spending-total', label: w.lineSpent, value: exact(p.expenseFils), color: band.onBand, onPress: p.onSpending,
-      spoken: `${w.moneyOut}, ${currency} ${formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}` },
+      spoken: `${w.moneyOut}, ${currency} ${say.formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}` },
     { id: 'home-income-summary', label: w.lineIn, value: exact(p.incomeFils), color: band.onBand, onPress: p.onIncome,
-      spoken: `${w.moneyIn}, ${currency} ${formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}` },
+      spoken: `${w.moneyIn}, ${currency} ${say.formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}` },
     { id: 'home-net-summary', label: w.lineNet, value: `${netSign}${exact(p.netFils)}`,
       color: p.netFils > 0 ? band.accentOnBand : band.onBand, onPress: undefined,
       spoken: `${w.netLabel}, ${currency} ${netSign}${exact(p.netFils)}` },
@@ -581,6 +584,7 @@ export function ReferenceHomeSummary(p: Props & { linksOnly?: boolean }) {
 
 /** The full card, where the person placed the overview on the sheet. Account balances belong in Accounts. */
 function SummaryCard(p: Props) {
+  const { say } = useMoneyFormat();
   const w = copy[p.language === 'ar' ? 'ar' : 'en'];
   const { width } = useWindowDimensions();
   const stackMetrics = p.largeText || width - 40 - (p.figureInset ?? 0) < 256;
@@ -605,7 +609,7 @@ function SummaryCard(p: Props) {
         </Pressable>
       </View>
       <Pressable accessibilityRole="button" onPress={p.onSpending} testID="home-spending-total"
-        accessibilityLabel={`${w.moneyOut}, ${currency} ${formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}`}
+        accessibilityLabel={`${w.moneyOut}, ${currency} ${say.formatMinorUnits(Math.round(p.expenseFils), p.moneySpec)}. ${w.viewSpending}`}
         style={styles.spending}>
         {p.band ? <BandFigure fils={p.expenseFils} moneySpec={p.moneySpec} palette={p.band} size="large" color={fg} secondaryColor={secondary} fitInset={p.figureInset ?? 0} /> : <Money fils={p.expenseFils} moneySpec={p.moneySpec} type="title" color={fg} />}
         <View style={styles.link}><ThemedText type="meta" style={{ color: positive }}>{w.viewSpending}</ThemedText>
@@ -613,14 +617,14 @@ function SummaryCard(p: Props) {
       </Pressable>
       <View style={[styles.metrics, { borderColor: rule }, stackMetrics && styles.stack]}>
       <Pressable accessibilityRole="button" onPress={p.onIncome} testID="home-income-summary"
-        accessibilityLabel={`${w.moneyIn}, ${currency} ${formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}`}
+        accessibilityLabel={`${w.moneyIn}, ${currency} ${say.formatMinorUnits(Math.round(p.incomeFils), p.moneySpec)}`}
         style={[styles.metric, stackMetrics && styles.metricStacked]}>
         <View style={styles.link}><Icon name="arrow-down-right" size={16} color={positive} />
           <ThemedText type="meta" style={{ color: secondary }}>{w.moneyIn}</ThemedText></View>
         {p.band ? <BandFigure fils={p.incomeFils} moneySpec={p.moneySpec} palette={p.band} size="medium" color={positive} secondaryColor={secondary} fitInset={(stackMetrics ? 0 : 180) + (p.figureInset ?? 0)} /> : <Money fils={p.incomeFils} moneySpec={p.moneySpec} type="smallBold" color={positive} />}
       </Pressable>
       <View testID="home-net-summary" accessible accessibilityRole="text"
-        accessibilityLabel={`${w.netLabel}, ${currency} ${netSign}${formatMinorUnits(Math.round(Math.abs(p.netFils)), p.moneySpec)}`}
+        accessibilityLabel={`${w.netLabel}, ${currency} ${netSign}${say.formatMinorUnits(Math.round(Math.abs(p.netFils)), p.moneySpec)}`}
         style={[styles.metric, stackMetrics && styles.metricStacked]}>
         <ThemedText type="meta" style={{ color: secondary }}>{w.netLabel}</ThemedText>
         {p.band ? <BandFigure fils={p.netFils} moneySpec={p.moneySpec} palette={p.band} size="medium" sign={p.netFils === 0 ? 'none' : 'auto'} color={netColor} secondaryColor={secondary} fitInset={(stackMetrics ? 0 : 180) + (p.figureInset ?? 0)} /> : <Money fils={p.netFils} moneySpec={p.moneySpec} type="smallBold" sign={p.netFils === 0 ? 'none' : 'auto'} color={netColor} />}

@@ -80,7 +80,7 @@ function BankAvatarInner({ account, size = 36 }: { account: Account; size?: numb
     <Image
       key={logoIdentity}
       // Hotlinked from Brandfetch's CDN (with the Referer its terms require) or a brand's fixed App Store icon.
-      source={logoImageSource(uri)}
+      source={logoImageSource(uri, size)}
       allowDownscaling={!isSiteIconUrl(uri)}
       contentFit="contain"
       cachePolicy={Platform.OS === 'android' ? 'disk' : 'memory-disk'}

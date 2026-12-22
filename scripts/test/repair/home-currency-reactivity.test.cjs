@@ -121,6 +121,10 @@ function harness() {
   // figure-fitting rule is pure and compiled for real.
   deps['@/lib/e2e-font-scale'] = { E2E_FONT_SCALE: null, scaleTextStyleForE2E: style => style };
   deps['@/lib/large-text-figure'] = compile('src/lib/large-text-figure.ts', false);
+  // The shipping money hook over the real formatters, with amounts shown.
+  Object.assign(deps, { '@/lib/home-copy': local('home-copy'), '@/lib/fx': { formatOriginalCurrency: () => { throw new Error('no original currency here'); } },
+    '@/lib/amount-privacy': { useAmountsHiddenPreference: () => false, amountsHidden: () => false } });
+  deps['@/hooks/use-money-format'] = compile('src/hooks/use-money-format.tsx', false);
   deps['@/components/ui/money'] = compile('src/components/ui/money.tsx');
   // Today's figure is the real RollingMoney, rendered as Reduce Motion shows it (no roll), so this
   // test still proves the figure re-formats when the denomination changes.
