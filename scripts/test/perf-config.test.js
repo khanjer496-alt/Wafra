@@ -1244,5 +1244,48 @@ function bodyOf(source, header) {
     'the preview is eight rows; copying the whole period of spending is wasted JS');
 }
 
+// ---------------------------------------------------------------------------
+// Android release R8: Play flags un-obfuscated dex ("DEX code optimization").
+// ---------------------------------------------------------------------------
+
+{
+  const expo = JSON.parse(read('app.json')).expo;
+  const buildProperties = expo.plugins.find((plugin) =>
+    Array.isArray(plugin) && plugin[0] === 'expo-build-properties')?.[1]?.android ?? {};
+  const rules = buildProperties.extraProguardRules ?? '';
+  const staticReport = read('scripts/ci/android-static-report.py');
+  const listenerManifest = read('modules/notification-reader/android/src/main/AndroidManifest.xml');
+  const resourceKeep = require('../../modules/wafra-android-resource-keep/plugin');
+
+  ok('release builds run R8 and the resource shrinker through Expo config',
+    buildProperties.enableMinifyInReleaseBuilds === true &&
+      buildProperties.enableShrinkResourcesInReleaseBuilds === true,
+    'a native-only build.gradle edit is lost by clean EAS/prebuild; expo-build-properties sets only the release build type');
+
+  ok('every class name the release static report reads from the dex survives obfuscation',
+    /b'WafraPlayBillingModule'/.test(staticReport) &&
+      /^-keepnames class expo\.modules\.wafraplaybilling\.WafraPlayBillingModule$/m.test(rules) &&
+      /b'BankNotificationListenerService'/.test(staticReport) &&
+      /android:name="expo\.modules\.notificationreader\.BankNotificationListenerService"/.test(listenerManifest) &&
+      /b"WafraFormatIntegrity"/.test(read('.github/workflows/build-apk.yml')) &&
+      /Name\("WafraFormatIntegrity"\)/.test(read('modules/wafra-format-integrity/android/src/main/java/expo/modules/wafraformintegrity/WafraFormatIntegrityModule.kt')),
+    'Expo modules are kept with allowobfuscation, so their class names need -keepnames (or a matching Name() string); manifest components keep theirs');
+
+  ok('scheduled reminders stored with Java serialization keep their class and field names',
+    /^-keep class expo\.modules\.notifications\.\*\* \{ \*; \}$/m.test(rules),
+    'expo-notifications persists NotificationRequest objects by class and field name and ships no consumer rules');
+
+  ok('no blanket rule hides missing classes or turns obfuscation off',
+    !/-dontwarn\s+\*\s*$/m.test(rules) && !/-dontobfuscate/.test(rules) && !/-keep class \*\*/.test(rules),
+    'Play measures the obfuscated share of the dex; fix each R8 warning with a specific rule');
+
+  ok('assets JavaScript loads by resource name are kept by the shrinker',
+    expo.plugins.includes('./modules/wafra-android-resource-keep/plugin') &&
+      /res\/raw/.test(read('modules/wafra-android-resource-keep/plugin/index.js')) &&
+      ['assets', 'node_modules'].every((prefix) =>
+        resourceKeep.KEEP_XML.includes(`@raw/${prefix}_*`) && resourceKeep.KEEP_XML.includes(`@drawable/${prefix}_*`)),
+    'fonts and images that JS require()s are found with getIdentifier, which the resource shrinker cannot see');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
