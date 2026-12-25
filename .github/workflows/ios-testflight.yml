@@ -235,6 +235,21 @@ jobs:
           # the Install dependencies step below.
           node "${args[@]}"
 
+      # ---- The checks guard.
+      #
+      #      A store-signed build only comes from a commit whose own CI run
+      #      passed, here as on the local route and for a Play bundle. This job
+      #      builds main, which may be older than this file, so the check is
+      #      taken from the revision this file came from.
+      - name: Require passed CI before a hosted store build
+        if: inputs.submit_build_id == '' && inputs.profile != 'preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/ci/require-green-ci.cjs" > "$RUNNER_TEMP/require-green-ci.cjs"
+          node "$RUNNER_TEMP/require-green-ci.cjs" --commit "$(git rev-parse HEAD)"
+
       # ---- The Apple credentials.
       #
       #      An App Store Connect API key is three things: a .p8 private key
@@ -1053,10 +1068,12 @@ jobs:
           assert 'ProbeWafraAutomationInputIntent' not in actions
           parser_meta=json.loads((app/'WafraLiveCaptureResources.bundle/WafraBackgroundParser.meta.json').read_text())
           number=str(info['CFBundleVersion']); version=info['CFBundleShortVersionString']
+          runtime=app/'EXUpdates.bundle/fingerprint'  # what an update must carry to reach this build
           source=temp/'Wafra-local.ipa'; target=temp/f'Wafra-{version}-{number}.ipa'
           shutil.copyfile(source,target)
           report={'sourceCommit':os.environ['SOURCE_COMMIT'],'buildHost':'github-macos','profile':os.environ.get('BUILD_PROFILE','history-beta'),
               'version':version,'buildNumber':number,'bundleIdentifier':info['CFBundleIdentifier'],
+              'runtimeVersion':runtime.read_text().strip() if runtime.is_file() else None,
               'sdkName':info['DTSDKName'],'xcode':info['DTXcode'],'xcodeBuild':info['DTXcodeBuild'],
               'sha256':hashlib.file_digest(target.open('rb'),'sha256').hexdigest(),'bytes':target.stat().st_size,
               'intentCount':len(actions),'storeSigningVerified':True,'physicalCaptureVerified':False,
@@ -1082,16 +1099,12 @@ jobs:
         run: |
           # The Release simulator launch and web suites can outlast the archive.
           # Keep the verified IPA on the runner while the same revision finishes.
-          for attempt in $(seq 1 105); do
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SOURCE_COMMIT" \
-              --limit 10 --json status,conclusion > "$RUNNER_TEMP/wafra-source-ci.json"
-            if node -e 'const r=require(process.argv[1]); process.exit(r.some(x=>x.status==="completed"&&x.conclusion==="success")?0:1)' "$RUNNER_TEMP/wafra-source-ci.json"; then
-              exit 0
-            fi
-            sleep 20
-          done
-          echo 'Exact-source CI has not passed. No TestFlight submission; rebuild once CI is green.'
-          exit 1
+          # A failed check ends the wait at once and is named. A pull request's
+          # run does not count: it checks the merge result, not this commit.
+          # The app source may be older than this file, so the check is taken
+          # from the revision this file came from.
+          git show "$GITHUB_SHA:scripts/ci/require-green-ci.cjs" > "$RUNNER_TEMP/require-green-ci.cjs"
+          node "$RUNNER_TEMP/require-green-ci.cjs" --commit "$SOURCE_COMMIT" --wait-minutes 35
 
       - name: Submit the verified existing IPA to TestFlight
         if: inputs.submit

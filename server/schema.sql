@@ -210,7 +210,8 @@ CREATE TABLE IF NOT EXISTS feedback (
 -- The `feedback` counter bounds writes (how much a flood can put in the
 -- database). The separate `dispatch` bucket bounds explicitly consented,
 -- client-redacted parser-research agent runs to five per hour. Ordinary
--- feedback never consumes that budget.
+-- feedback never consumes that budget. `notice` bounds mail to the owner about
+-- single reports, and `notice-held` counts the reports waiting for one summary.
 CREATE TABLE IF NOT EXISTS feedback_limits (
   id            TEXT PRIMARY KEY,
   window_start  INTEGER NOT NULL,

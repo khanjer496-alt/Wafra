@@ -394,6 +394,7 @@ What that costs, all enforced and all covered by tests:
 | **Rate limit** | 60 writes/hour globally, plus a separate **5 agent runs/hour** budget. A global window, same shape as `/v1/pair`, because a per-IP bucket would mean storing an IP. Cloudflare's edge rate limiting stays the production first line — it is the only layer that sees an address without this service keeping one. |
 | **Size** | 32 KiB whole body, 4 000 code points of text, 16 KiB of serialized diagnostic. **Refused, never truncated**: `413 too_large` / `400 text_too_long` / `413 diagnostic_too_large`. A diagnostic that does not fit is a client sending rows where it should send counts. |
 | **Contents** | No IP, no device id, no token, no fingerprint. An anonymous row. |
+| **Notice** | One short email to the owner per report: reference, platform and app version, never the message. At most 3 an hour. Later reports are counted and leave in one summary from the cron, about an hour after the first of them. With `REPORT_EMAIL` or `REPORT_FROM_EMAIL` unset no email is tried. |
 | **Logging** | Nothing in the request path logs anything at all; `server/test/schema.test.cjs` asserts the absence. |
 
 Under a flood the two budgets separate cheap from expensive: every accepted
@@ -424,6 +425,20 @@ data and is kept in the run record, but it contains only the report id. With
 stored and the row says `skipped_unconfigured` — nothing 500s. See the secrets
 block at the end of `wrangler.toml` for exactly which token, which scopes, and
 who sets which half.
+
+### Reading a report
+
+The notice carries the reference the app also shows the person who sent it. With
+the owner's own Cloudflare login, before the fourteen days are up:
+
+```sh
+cd server
+npx wrangler d1 execute wafra --remote --command \
+  "SELECT datetime(created_at, 'unixepoch') AS arrived, platform, app_version, text, diagnostic FROM feedback WHERE id = '<reference>'"
+```
+
+`SELECT id, datetime(created_at, 'unixepoch') AS arrived, platform, app_version
+FROM feedback ORDER BY created_at` lists what is still stored.
 
 ## Email and statement supplements
 

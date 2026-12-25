@@ -180,6 +180,18 @@ these three facts.
       the Play Store bundle** enabled. That run also checks the compiled
       bundle and APK: it fails if the Founder Pro unlock, automatic tester Pro
       or the SMS corpus exporter is compiled in (`scripts/android-build-flags.cjs`).
+- [x] **A Play bundle needs passed checks.** The run looks up CI for its exact
+      commit (`scripts/ci/require-green-ci.cjs`). It stops at the start if CI
+      failed or never ran, and names the check that failed. If CI is still
+      going, the bundle is built and then held for up to 45 minutes; it leaves
+      the run only after CI has passed. A pull request's CI run does not count,
+      because it checks the merge result, not the commit. If CI failed for a
+      reason outside the code, re-run it, and once it is green choose **Re-run
+      failed jobs** on the build. Test APKs without a bundle are not held.
+      - Emergency only: `emergency_ship_without_passed_checks` lets the bundle
+        out anyway. It is off by default, and the run page then shows a warning
+        with the checks it ignored. It does not open internal submission below,
+        which still needs passed CI.
 - **Optional Google Play internal testing** requires a separate manual
   submission choice. Select `bundle` and `submit_internal` on the reviewed
   release branch after push CI passes for its exact commit. Turn off the

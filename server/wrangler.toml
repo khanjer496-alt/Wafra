@@ -58,7 +58,14 @@ database_name = "wafra"
 # placeholder, so the failure is a sentence rather than a Cloudflare API error.
 database_id = "e0fcaf90-5eb3-4e5f-9b31-c4ed59803154"
 
-# Best-effort email copy of privacy-safe Android tester diagnostics.
+# Best-effort mail to the owner: a notice for each report sent from the app
+# (reference, platform and app version, never the message) and the privacy-safe
+# Android tester diagnostics. It also needs two secrets. Without either one, no
+# mail is tried and reports are stored as usual:
+#   npx wrangler secret put REPORT_EMAIL       # verified destination mailbox
+#   npx wrangler secret put REPORT_FROM_EMAIL  # sender on a domain in Email Service
+# deploy-relay.yml sets both from the repository secrets WAFRA_REPORT_EMAIL and
+# WAFRA_REPORT_FROM_EMAIL when they exist.
 [[send_email]]
 name = "DIAGNOSTIC_EMAIL"
 

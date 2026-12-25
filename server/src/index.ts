@@ -58,6 +58,8 @@ import {
   isFeedbackReject,
   MAX_FEEDBACK_BYTES,
   validateFeedback,
+  type FeedbackPlatform,
+  type FeedbackRecord,
 } from './feedback';
 import {
   decodeCsv,
@@ -104,7 +106,7 @@ interface DiagnosticEmailBinding {
     from: string;
     subject: string;
     text: string;
-    attachments: Array<{
+    attachments?: Array<{
       content: string;
       filename: string;
       type: string;
@@ -125,9 +127,9 @@ export interface Env extends PushEnv {
   AUTH_RATE_LIMITER?: RateLimitBinding;
   /** Tighter guard for CPU-heavy statement parsing. */
   IMPORT_RATE_LIMITER?: RateLimitBinding;
-  /** Optional Cloudflare Email Service binding for final-test diagnostic copies. */
+  /** Optional Cloudflare Email Service binding for mail to the owner about reports. */
   DIAGNOSTIC_EMAIL?: DiagnosticEmailBinding;
-  /** Verified destination mailbox that receives tester diagnostic attachments. */
+  /** Verified mailbox that receives report notices and tester diagnostic attachments. */
   REPORT_EMAIL?: string;
   /** Sender on a domain onboarded to Cloudflare Email Service. */
   REPORT_FROM_EMAIL?: string;
@@ -337,6 +339,12 @@ const MAX_QUEUED_ROWS = 10_000;
 const FEEDBACK_PER_HOUR = 60;
 /** Separate ceiling for the expensive feedback → coding-agent path. */
 const FEEDBACK_AGENT_RUNS_PER_HOUR = 5;
+/** Mails to the owner about single reports; the rest of the hour goes in one summary. */
+const OWNER_MAILS_PER_HOUR = 3;
+/** How long the first uncovered report waits before that summary is sent. */
+const OWNER_SUMMARY_WAIT_SECONDS = 60 * 60;
+/** References a summary names. The others are only counted. */
+const OWNER_SUMMARY_REFERENCES = 20;
 /** Fallback pack for a device paired before market selection existed. */
 const DEFAULT_MARKET = 'AE';
 /**
@@ -855,13 +863,14 @@ async function shortcutIngestEnabled(env: Env, deviceId: string): Promise<boolea
 }
 
 /**
- * Both feedback windows, in one helper over one table.
+ * The feedback windows, in one helper over one table.
  *
  * Same fixed-window UPSERT as the two above and for the same reason: the
  * counter is read back out of `RETURNING` in the SAME statement that increments
  * it, so two concurrent requests cannot both observe "not over yet" before
  * either writes. `id` is the bucket name — 'feedback' for writes, 'dispatch'
- * for agent runs — so the two budgets share the mechanism and nothing else.
+ * for agent runs, 'notice' for mail to the owner — so the budgets share the
+ * mechanism and nothing else.
  */
 async function overFeedbackWindow(env: Env, bucket: string, ceiling: number): Promise<boolean> {
   const windowStart = Math.floor(Date.now() / 3_600_000) * 3_600;
@@ -1088,20 +1097,13 @@ async function sendRepositoryDispatch(env: Env, feedbackId: string): Promise<voi
     .run();
 }
 
-/** Best-effort convenience copy for the owner's final-test inbox. */
+/** Best-effort convenience copy for the owner's final-test inbox. True once it is sent. */
 async function sendTesterDiagnosticEmail(
   env: Env,
   feedbackId: string,
-  record: {
-    appVersion: string;
-    platform: string;
-    locale: string | null;
-    text: string;
-    diagnostic: string | null;
-  },
-): Promise<void> {
-  if (!env.DIAGNOSTIC_EMAIL || !env.REPORT_EMAIL || !env.REPORT_FROM_EMAIL) return;
-  if (record.text !== ANDROID_TESTER_DIAGNOSTIC_TEXT || record.platform !== 'android') return;
+  record: FeedbackRecord,
+): Promise<boolean> {
+  if (!env.DIAGNOSTIC_EMAIL || !env.REPORT_EMAIL || !env.REPORT_FROM_EMAIL) return false;
 
   const diagnostic = (() => {
     if (!record.diagnostic) return null;
@@ -1138,8 +1140,141 @@ async function sendTesterDiagnosticEmail(
         disposition: 'attachment',
       }],
     });
+    return true;
   } catch {
     // D1 storage already succeeded. Email is only a convenience channel.
+    return false;
+  }
+}
+
+const FEEDBACK_PLATFORM_NAMES: Record<FeedbackPlatform, string> = {
+  ios: 'iOS', android: 'Android', web: 'Web',
+};
+
+/**
+ * The version as a mail may show it. Anyone can post a report, and mail apps
+ * turn a "version" like `login.example.com` into a link.
+ */
+const mailedVersion = (appVersion: string): string =>
+  /^\d{1,4}(?:\.\d{1,4}){1,2}$/.test(appVersion) ? appVersion : 'not given';
+
+/** Mail to the owner about reports. True once it is sent. */
+async function mailOwner(env: Env, subject: string, lines: string[]): Promise<boolean> {
+  if (!env.DIAGNOSTIC_EMAIL || !env.REPORT_EMAIL || !env.REPORT_FROM_EMAIL) return false;
+  try {
+    await env.DIAGNOSTIC_EMAIL.send({
+      to: env.REPORT_EMAIL,
+      from: env.REPORT_FROM_EMAIL,
+      subject,
+      text: [
+        ...lines,
+        '',
+        'What people wrote is not in this email. A report is deleted ' +
+          `${FEEDBACK_RETENTION_SECONDS / 86_400} days after it arrives.`,
+        'How to read one: server/README.md, "Reading a report".',
+      ].join('\n'),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Counts reports towards the summary. `since` is when the first of them arrived. */
+async function holdForSummary(env: Env, since: number, count: number): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO feedback_limits (id, window_start, request_count) VALUES ('notice-held', ?1, ?2)
+     ON CONFLICT(id) DO UPDATE SET
+       window_start = MIN(feedback_limits.window_start, excluded.window_start),
+       request_count = feedback_limits.request_count + excluded.request_count`,
+  ).bind(since, count).run();
+}
+
+/**
+ * Tells the owner a report arrived, while there is still time to read it.
+ *
+ * The mail names the report and never quotes it: reference, platform and app
+ * version. Only a few go out in an hour. A report past those, or one whose mail
+ * failed, is counted instead and `sendFeedbackSummary` covers it, so a flood of
+ * reports cannot become a flood of mail. This runs after the response and keeps
+ * its errors to itself: the report is already stored.
+ */
+async function tellOwnerAboutFeedback(
+  env: Env,
+  feedbackId: string,
+  record: FeedbackRecord,
+): Promise<void> {
+  if (!env.DIAGNOSTIC_EMAIL || !env.REPORT_EMAIL || !env.REPORT_FROM_EMAIL) return;
+  try {
+    // While a summary is waiting, later reports join it.
+    const waiting = await env.DB.prepare(
+      `UPDATE feedback_limits SET request_count = request_count + 1
+        WHERE id = 'notice-held' RETURNING request_count`,
+    ).first<{ request_count: number }>();
+    if (waiting) return;
+
+    if (!(await overFeedbackWindow(env, 'notice', OWNER_MAILS_PER_HOUR))) {
+      const tester = record.text === ANDROID_TESTER_DIAGNOSTIC_TEXT && record.platform === 'android';
+      const platform = FEEDBACK_PLATFORM_NAMES[record.platform];
+      const version = mailedVersion(record.appVersion);
+      const sent = tester
+        ? await sendTesterDiagnosticEmail(env, feedbackId, record)
+        : await mailOwner(env, `Wafra report · ${platform} ${version} · ${feedbackId.slice(0, 8)}`, [
+          'A report was sent from the app.',
+          '',
+          `Reference: ${feedbackId}`,
+          `Platform: ${platform}`,
+          `App version: ${version}`,
+        ]);
+      if (sent) return;
+    }
+
+    const stored = await env.DB.prepare('SELECT created_at FROM feedback WHERE id = ?1')
+      .bind(feedbackId)
+      .first<{ created_at: number }>();
+    if (stored) await holdForSummary(env, stored.created_at, 1);
+  } catch {
+    // D1 is unavailable. Nobody is waiting for this mail.
+  }
+}
+
+/** One mail for the reports `tellOwnerAboutFeedback` only counted. Runs from the cron. */
+async function sendFeedbackSummary(env: Env): Promise<void> {
+  if (!env.DIAGNOSTIC_EMAIL || !env.REPORT_EMAIL || !env.REPORT_FROM_EMAIL) return;
+  try {
+    // Read and removed in one statement, so two overlapping runs cannot both send it.
+    const held = await env.DB.prepare(
+      `DELETE FROM feedback_limits
+        WHERE id = 'notice-held' AND window_start <= unixepoch() - ?1
+        RETURNING window_start, request_count`,
+    )
+      .bind(OWNER_SUMMARY_WAIT_SECONDS)
+      .first<{ window_start: number; request_count: number }>();
+    if (!held) return;
+
+    let sent = false;
+    try {
+      const { results } = await env.DB.prepare(
+        `SELECT id, platform, app_version FROM feedback
+          WHERE created_at >= ?1 ORDER BY created_at, id LIMIT ?2`,
+      )
+        .bind(held.window_start, Math.min(held.request_count, OWNER_SUMMARY_REFERENCES))
+        .all<{ id: string; platform: FeedbackPlatform; app_version: string }>();
+      const reports = held.request_count === 1 ? '1 report' : `${held.request_count} reports`;
+      const unnamed = held.request_count - results.length;
+      sent = await mailOwner(env, `Wafra reports · ${reports} in one email`, [
+        `${reports} arrived without an email of their own.`,
+        '',
+        ...results.map((row) =>
+          `${row.id} · ${FEEDBACK_PLATFORM_NAMES[row.platform]} ${mailedVersion(row.app_version)}`),
+        ...(unnamed > 0 ? [`and ${unnamed} more`] : []),
+      ]);
+    } finally {
+      // Kept for the next run, with whatever arrived in the meantime.
+      if (!sent) await holdForSummary(env, held.window_start, held.request_count);
+    }
+  } catch {
+    // Best effort, and the rest of the half-hourly job has to go on.
   }
 }
 
@@ -3188,15 +3323,7 @@ export default {
       // The report is already durable. A GitHub/network failure updates the row
       // to `failed` without turning a successful submission into a client error.
       if (dispatched) ctx.waitUntil(sendRepositoryDispatch(env, id));
-      if (validated.text === ANDROID_TESTER_DIAGNOSTIC_TEXT && validated.platform === 'android') {
-        ctx.waitUntil(sendTesterDiagnosticEmail(env, id, {
-          appVersion: validated.appVersion,
-          platform: validated.platform,
-          locale: validated.locale,
-          text: validated.text,
-          diagnostic: validated.diagnostic,
-        }));
-      }
+      ctx.waitUntil(tellOwnerAboutFeedback(env, id, validated));
       return json({ id, dispatched }, 202);
     }
 
@@ -3661,5 +3788,7 @@ export default {
           .map((row) => wakeDevice(env, row.id)),
       );
     }
+    // Last, so a slow mail service never holds up a wake or a sweep.
+    await sendFeedbackSummary(env);
   },
 } satisfies ExportedHandler<Env>;

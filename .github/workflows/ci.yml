@@ -103,6 +103,8 @@ jobs:
               - 'scripts/test/kotlin-source.js'
               - 'scripts/test/instant-alert-reader.cjs'
               - 'scripts/test/export-instant-alert-fixture.cjs'
+              - 'scripts/test/bank-text-samples.cjs'
+              - 'scripts/test/fixtures/instant-alert-symbols.cjs'
               - 'scripts/test/native-instant-alert.swift'
               - 'scripts/test/fixtures/uae-accuracy-report*.txt'
               - 'scripts/test/fixtures/uae-bank-formats*'
@@ -275,7 +277,7 @@ jobs:
     # Stable current Apple toolchain. Host protocol checks explicitly model
     # unavailable iPhone protection metadata; the app build stays unmodified.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -351,7 +353,12 @@ jobs:
       - name: Install CocoaPods dependencies
         run: npx pod-install
 
+      # A healthy run takes 14 to 52 minutes. The simulator's first launch has
+      # its own limit and one retry (ios-scene-launch.sh). This limit is for
+      # anything else that hangs: GitHub keeps no log of a job that reaches the
+      # job's limit, so the step has to end first.
       - name: Verify host storage contracts and built iOS App Intent metadata
+        timeout-minutes: 60
         env:
           WAFRA_IOS_LAUNCH_PROOF: ${{ runner.temp }}/ios-scene-launch
         run: |

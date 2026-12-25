@@ -11,9 +11,65 @@ The installed binary selects updates using two independent boundaries:
 - The EAS channel keeps preview, corpus research, capture beta, production
   candidate, and production users isolated from one another.
 
-The launch wait is capped at 1.5 seconds. If an update cannot be fetched inside
-that window, Wafra opens its cached ledger immediately, finishes downloading in
-the background, and applies the update on the next cold start.
+Opening the app never waits for an update. Wafra starts from what is installed,
+downloads in the background, and applies the update on the next cold start.
+
+## Closed for now
+
+The update workflow has never run. It accepts `main` only, and `main` is far
+behind the store builds. Release branches stay closed until all of this is true
+(checked against the 1.0.8 store builds on 22 December 2026):
+
+1. **An Android store build can take an update.** None up to build 453 can. The
+   build worked out its runtime version last, after it had stamped its version
+   code into `app.json` and after Gradle had written into a folder the version
+   covers, so every bundle got a value that nothing else can have. `build-apk.yml`
+   now works it out first, from the clean source, and compares it with the one
+   inside the finished bundle. The next Play build should be the first that
+   matches; its run warns if it does not. iPhone 1.0.8 (208) already carries the
+   value its commit gives.
+2. **An update can be tried on a real phone first.** Today it would reach
+   customers untried. Every TestFlight upload needs a new build number, and that
+   number is part of the runtime version, so no `production-candidate` build from
+   TestFlight takes what the store build takes. Play bundles are all on the
+   `production` channel, and test APKs have no channel. What is missing is a
+   build of the store build's commit with the same runtime version, on the
+   `production-candidate` channel, installed outside the stores.
+3. **Someone has to approve it.** The `production-ota` environment does not
+   exist. GitHub creates an environment that a workflow names but cannot find,
+   without any protection. The workflow now checks for a required reviewer
+   before it gets that far, and stops. Setting it up is described below.
+4. **Someone watches the first days of an update.** `expo-updates` returns to
+   the last good bundle by itself only when the app crashes. Wafra's own error
+   screen catches a screen that fails while drawing, so an update that breaks its
+   first screen stays until someone uses `revert-rollout` or
+   `rollback-production`.
+5. **Signing is decided.** See Code signing below. Until then a phone runs
+   whatever is published with this project's Expo token.
+
+Then open the route in one reviewed change: accept the release branch in
+`ota-update.yml` ("Validate request before installing anything") and in
+`validatePublishRevision` (`scripts/lib/update-group.mjs`). Keep every other
+check: passed CI on the exact commit, a store build that takes the update, both
+platforms, a merged source commit, and the approval.
+
+### Set up the approval (owner, once)
+
+On GitHub, in this repository: **Settings → Environments → New environment**.
+
+1. Name it `production-ota` and choose **Configure environment**.
+2. Tick **Required reviewers** and add yourself. Leave **Prevent self-review**
+   off: with one person on the project, nobody else could approve.
+3. Untick **Allow administrators to bypass configured protection rules**.
+4. Choose **Save protection rules**.
+5. Under **Deployment branches and tags**, choose **Selected branches and tags**
+   and add `main`.
+
+GitHub offers required reviewers on public repositories, and on private ones
+only with an Enterprise plan. If this repository becomes private on a smaller
+plan, the approval disappears and the workflow refuses to send updates. The
+approval guards this workflow, not the Expo token: store builds use the same
+`EXPO_TOKEN`.
 
 ## One-time activation
 
@@ -21,6 +77,16 @@ the background, and applies the update on the next cold start.
 this setup landed. Produce and install a `production-candidate` build on both
 platforms, verify update delivery, and then ship new `production` binaries.
 Older installations cannot receive OTA updates retroactively.
+
+Each store build's runtime version is recorded in `docs/store-runtimes.json`. A
+Play build prints the line in its run summary; an iPhone build has the value in
+`verification.json`. Add it when the build goes to the store. To see what an
+update from a clean checkout would carry:
+
+```bash
+node scripts/store-runtime.mjs resolve ios
+node scripts/store-runtime.mjs check
+```
 
 The EAS `production` environment must define these exact public build values:
 
@@ -58,9 +124,8 @@ them and make the embedded and OTA bundles disagree.
    verified group UUID, and begin at 5–10%. Promotion republishes the already
    tested bundle; it does not generate a new one. The workflow verifies that
    the group came from `production-candidate`, contains both platform bundles,
-   and records a source commit already merged into the checked-out `main`.
-   Configure the workflow's `production-ota` GitHub environment with required
-   reviewers and keep `EXPO_TOKEN` scoped there before enabling production use.
+   can be taken by a store build on each platform, and records a source commit
+   already merged into the checked-out `main`.
 5. Review EAS Update insights, then use `expand-rollout` with the production
    update group UUID to move through 25%, 50%, and 100%.
 6. If a staged rollout regresses, use `revert-rollout`; Expo must end an active
@@ -72,9 +137,14 @@ them and make the embedded and OTA bundles disagree.
 
 ## Eligibility gate
 
-Appropriate OTA changes include copy, translations, styling, navigation fixes,
-bundled images, and fixes implemented entirely against native APIs already in
-the reviewed binary.
+Appropriate OTA changes include styling, navigation fixes, bundled images, and
+fixes implemented entirely against native APIs already in the reviewed binary.
+
+Some small changes look like JavaScript but alter the runtime version, so they
+need a store release: any text in `src/lib/i18n.ts` and any change to the shared
+parser (both are also built into the app for the iPhone's background parser),
+the version or a build number in `app.json`, `eas.json`, and the scripts in
+`package.json`.
 
 A new store build is mandatory for changes to either Wafra native capture
 module, permissions, entitlements, background modes, Expo config plugins,
@@ -90,10 +160,10 @@ tests, both-platform candidate evidence, a small rollout, and explicit review.
 End-to-end EAS Update signing is intentionally not enabled by repository config
 alone. Expo currently restricts it to Production and Enterprise plans, and its
 private key needs an agreed password-manager/KMS backup plus a GitHub secret
-restoration procedure. Enable it before the first OTA-enabled public binary if
-the Expo account has that plan and the signing key has durable custody; adding
-or rotating the certificate creates a new native runtime and requires another
-store build.
+restoration procedure. The store builds so far accept unsigned updates. Enable
+signing before the first update is sent if the Expo account has that plan and
+the signing key has durable custody; adding or rotating the certificate creates
+a new native runtime and requires another store build.
 
 References: [Expo SDK 55 Updates](https://docs.expo.dev/versions/v55.0.0/sdk/updates/),
 [deployment](https://docs.expo.dev/eas-update/deployment/),

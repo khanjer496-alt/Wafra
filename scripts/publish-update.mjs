@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { validatePublishRevision, validateUpdateGroup } from './lib/update-group.mjs';
 
 const [operation, ...rawArgs] = process.argv.slice(2);
@@ -49,6 +50,7 @@ if (operation === 'candidate') {
     console.error('--message is required and must describe the user-visible fix.');
     process.exit(2);
   }
+  run('node', ['scripts/store-runtime.mjs', 'check']);
   run('npm', ['run', 'typecheck']);
   run('npm', ['run', 'lint']);
   run('npm', ['test']);
@@ -91,6 +93,7 @@ const groupFailures = validateUpdateGroup({
   updates,
   expectedGroup: group,
   expectedBranch: 'production-candidate',
+  storeBuilds: JSON.parse(readFileSync(new URL('../docs/store-runtimes.json', import.meta.url), 'utf8')),
   isCommitMerged: (hash) => spawnSync(
     'git', ['merge-base', '--is-ancestor', hash, 'refs/remotes/origin/main'],
     { stdio: 'ignore' },

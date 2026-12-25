@@ -5,6 +5,9 @@ name: Mobile OTA update
 # to committed revisions. Candidate publishing and production promotion are two
 # separate operations so the exact artifact tested on iOS and Android is the
 # artifact that reaches customers.
+#
+# Closed for now: main is far behind the store builds, and no Android build up
+# to 453 can take any update. docs/ota-updates.md says what has to come first.
 on:
   workflow_dispatch:
     inputs:
@@ -39,6 +42,8 @@ on:
 
 permissions:
   contents: read
+  # Reads the CI result of this commit and the protection of production-ota.
+  actions: read
 
 concurrency:
   group: wafra-production-ota
@@ -49,7 +54,43 @@ defaults:
     shell: bash
 
 jobs:
+  # Names no environment on purpose. GitHub creates an environment that a job
+  # names but that does not exist, with no protection at all, so the first
+  # update would have gone out without anyone being asked.
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.3
+
+      # Taking an update back never waits for this.
+      - name: Require an approval before an update goes out
+        if: inputs.operation != 'revert-rollout' && inputs.operation != 'rollback-production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/production-ota" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length') || reviewers=0
+          if ! [[ "$reviewers" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error title=Nobody would be asked to approve this update::The production-ota environment is missing or has no Required reviewers. The owner sets it up once, as docs/ota-updates.md describes."
+            exit 1
+          fi
+
+      # CI runs the type check, lint and every suite. They take longer than
+      # this whole workflow may, and need tools it does not install.
+      - name: Require passed CI on this exact commit
+        if: inputs.operation == 'publish-candidate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/require-green-ci.cjs --commit "$GITHUB_SHA"
+
   update:
+    needs: guard
     runs-on: ubuntu-latest
     environment: production-ota
     timeout-minutes: 30
@@ -78,7 +119,7 @@ jobs:
             exit 1
           fi
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::OTA publishing and every production mutation must run from main."
+            echo "::error::OTA publishing and every production mutation must run from main. docs/ota-updates.md says why release branches are closed."
             exit 1
           fi
           case "$OPERATION" in
@@ -102,6 +143,10 @@ jobs:
       - name: Validate OTA configuration
         run: npm run update:check
 
+      - name: Require a store build that takes this update
+        if: github.event.inputs.operation == 'publish-candidate'
+        run: node scripts/store-runtime.mjs check
+
       - name: Authenticate to EAS
         run: npx --yes eas-cli@22.4.0 whoami
 
@@ -111,13 +156,6 @@ jobs:
           npx --yes eas-cli@22.4.0 env:exec production \
             "node scripts/check-update-config.mjs --environment production" \
             --non-interactive
-
-      - name: Verify candidate code
-        if: github.event.inputs.operation == 'publish-candidate'
-        run: |
-          npm run typecheck
-          npm run lint
-          npm test
 
       # The links setup opens live in the JavaScript an update replaces. A
       # candidate must still point at the Shortcut files the binaries bundle.
@@ -143,15 +181,15 @@ jobs:
         if: github.event.inputs.operation != 'publish-candidate'
         run: |
           if [ "$OPERATION" = "promote-candidate" ]; then
-            expected_branch=production-candidate
+            expected=(--branch production-candidate --store-builds)
           else
-            expected_branch=production
+            expected=(--branch production)
           fi
           set -o pipefail
           npx --yes eas-cli@22.4.0 update:view "$UPDATE_GROUP_ID" --json |
             node scripts/check-update-group.mjs \
               --group "$UPDATE_GROUP_ID" \
-              --branch "$expected_branch"
+              "${expected[@]}"
 
       - name: Promote exact candidate bundle to production
         if: github.event.inputs.operation == 'promote-candidate'

@@ -47,6 +47,12 @@ on:
         description: 'Internal test APK: local capture stage counts and timings only, no message content'
         type: boolean
         default: false
+      # The one way past the CI check on a Play bundle, for a fix that cannot
+      # wait. It prints a warning that names the checks it ignored.
+      emergency_ship_without_passed_checks:
+        description: 'EMERGENCY ONLY: make the Play bundle although CI has not passed on this commit. Leave off for every normal release.'
+        type: boolean
+        default: false
 # A push during a build was already cancelling it, but only after the runner
 # had burned 15 minutes on Gradle. Making it explicit kills the superseded run
 # immediately instead.
@@ -55,13 +61,16 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.submit_internal && 'play-internal' || github.ref }}
+  # A Play bundle can wait for CI at the end of its run, so it has its own
+  # group: a test APK started meanwhile on the same branch must not cancel it.
+  group: ${{ github.workflow }}-${{ inputs.submit_internal && 'play-internal' || github.ref }}${{ inputs.bundle && !inputs.submit_internal && '-bundle' || '' }}
   cancel-in-progress: ${{ !inputs.submit_internal }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A Play bundle may wait up to 45 minutes for CI after it is built.
+    timeout-minutes: ${{ inputs.bundle && 110 || 60 }}
     env:
       # playwright is a devDependency for the e2e scripts; this build never
       # launches a browser, so skip the browser download during npm ci.
@@ -152,6 +161,18 @@ jobs:
           node-version: 22.22.3
           cache: npm
 
+      # Every Play bundle has to come from a commit whose own CI run passed.
+      # 1.0.2 (build 431) did not: its end-to-end checks had failed, and
+      # nothing here looked. This first look only stops a bundle that can no
+      # longer pass, so a build may still start together with the push. The
+      # second look, just before the outputs are sealed, waits for CI.
+      - name: Stop a Play bundle whose commit failed CI
+        if: inputs.bundle && !inputs.corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHIP_WITHOUT_PASSED_CHECKS: ${{ inputs.emergency_ship_without_passed_checks }}
+        run: node scripts/ci/require-green-ci.cjs --commit "$GITHUB_SHA" --allow-running
+
       - name: Require a verified release for Play internal testing
         if: inputs.submit_internal
         env:
@@ -215,6 +236,22 @@ jobs:
       - name: Install the pinned submit client
         if: inputs.submit_internal
         run: npm install --prefix "$RUNNER_TEMP/play-tools" eas-cli@22.4.0 --no-audit --no-fund
+
+      # A phone takes only an update with the runtime version its own build was
+      # given. That value covers app.json and a folder Gradle writes into, so it
+      # is worked out here, from the clean source, as an update's is. Builds up
+      # to 453 did it last, and each got a value no update can have. A store
+      # release never stops for this.
+      - name: Give the Play bundle a runtime version that updates can match
+        if: inputs.bundle && !inputs.corpus
+        run: |
+          set -euo pipefail
+          if runtime=$(node scripts/store-runtime.mjs resolve android); then
+            echo "Runtime version: $runtime"
+            echo "EXPO_UPDATES_FINGERPRINT_OVERRIDE=$runtime" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=This build will not take updates::Its runtime version could not be worked out from the source. The bundle is still fine for Play."
+          fi
 
       # A fresh workflow run gets a new Play version code.
       - name: Stamp versionCode from the run number
@@ -458,6 +495,23 @@ jobs:
             --bundle=android/app/build/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/wafra-play-manifest.xml"
           node scripts/play-update-channel.cjs verify "$RUNNER_TEMP/wafra-play-manifest.xml"
 
+      - name: Record the runtime version in the packaged Play bundle
+        if: inputs.bundle && !inputs.corpus
+        run: |
+          set -euo pipefail
+          runtime=$(unzip -p android/app/build/outputs/bundle/release/app-release.aab base/assets/fingerprint) || runtime=
+          if [ -z "$runtime" ] || [ "$runtime" != "${EXPO_UPDATES_FINGERPRINT_OVERRIDE:-}" ]; then
+            echo "::warning title=This build will not take updates::The bundle carries runtime version '$runtime', its source '${EXPO_UPDATES_FINGERPRINT_OVERRIDE:-}'. The bundle is still fine for Play."
+          fi
+          echo "WAFRA_RUNTIME_VERSION=$runtime" >> "$GITHUB_ENV"
+          {
+            echo "### Runtime version"
+            echo "Once this bundle is sent to Play, add it to docs/store-runtimes.json:"
+            echo '```json'
+            node -p '`{ "version": "${require("./app.json").expo.version}", "build": "${process.env.GITHUB_RUN_NUMBER}", "runtimeVersion": "${process.argv[1]}", "commit": "${process.env.GITHUB_SHA}" }`' "$runtime"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Rename outputs
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk wafra.apk
@@ -537,6 +591,13 @@ jobs:
           if grep -Eqi 'unsigned entries|not signed by|treated as unsigned' "$RUNNER_TEMP/play-signature.txt"; then exit 1; fi
           install -m 600 wafra.aab "$RUNNER_TEMP/wafra-internal.aab"
 
+      - name: Hold the Play bundle until CI has passed on this commit
+        if: inputs.bundle && !inputs.corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHIP_WITHOUT_PASSED_CHECKS: ${{ inputs.emergency_ship_without_passed_checks }}
+        run: node scripts/ci/require-green-ci.cjs --commit "$GITHUB_SHA" --wait-minutes 45
+
       # The repository is PUBLIC: any signed-in GitHub user can download any
       # Actions artifact. Signed APKs and AABs therefore never leave the runner
       # in plaintext. They are encrypted to .github/android-artifact-recipient.pem,
@@ -554,6 +615,7 @@ jobs:
             --recipient .github/android-artifact-recipient.pem --out sealed \
             --meta "sourceCommit=$GITHUB_SHA" --meta "ref=$GITHUB_REF_NAME" \
             --meta "runId=$GITHUB_RUN_ID" --meta "versionCode=$GITHUB_RUN_NUMBER" \
+            --meta "runtimeVersion=${WAFRA_RUNTIME_VERSION:-}" \
             "${inputs[@]}"
           rm -f wafra.apk wafra.aab
           {
