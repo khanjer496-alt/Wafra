@@ -1,6 +1,7 @@
 import {
   isLogoCacheGenerationCurrent, logoCacheGeneration, logoLookupCallers, registerLogoCacheReset, type LogoLookupCallers,
 } from '@/lib/logo-cache-lifecycle';
+import { PAYMENT_SERVICE_PREFIX } from '@/lib/brand-categories';
 import { COUNTRY_UNKNOWN, getActiveCountry } from '@/lib/country';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 import { bankBrandForName, countryForDomain, merchantCountryNames, merchantPlaceWords } from '@/lib/markets';
@@ -122,7 +123,7 @@ const PHONE_NUMBER = /\s*(?:\+?\d{1,3}[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\
 // A phone wallet before the merchant ("APPLE PAY NOON") names the payment method, not the shop.
 const PAYMENT_PREFIX = /^(?:(?:pos|purchase|card purchase|debit card purchase|credit card purchase|payment|paid to|spent at|transaction at|visa|mastercard|mada|apple pay|google pay|samsung pay|gpay)(?=[\s:*\-])\s*[:*\-]?\s*)+/iu;
 // Payment facilitators that print their own name before the merchant's.
-const PROCESSOR_PREFIX = /^(?:paypal|pp|stripe|square|sq|sumup|zettle|iz|izettle|adyen|opn|2c2p|tst|sp|pag|pagseguro|mp|dlo|cko|paddle\.net|fs|2co\.com)\s*[*:/-]\s*/iu;
+const PROCESSOR_PREFIX = /^(?:paypal|pp|stripe|square|sq|sumup|zettle|iz|izettle|adyen|opn|2c2p|tst|sp|pag|pagseguro|mp|dlo|cko|paddle\.net|fs|2co\.com)[\s_]*[*:/-]\s*/iu;
 // A facilitator people also pay each other through: one word after it ("PAYPAL *JOHNSMITH")
 // is as likely an account holder as a shop, so it is never searched.
 const PERSON_TO_PERSON_PREFIX = /^(?:paypal|pp)\s*[*:/-]\s*/iu;
@@ -272,7 +273,7 @@ function cleanedBrandCandidate(title: string): string | null {
     .replace(PAYMENT_PREFIX, '');
   const personToPerson = PERSON_TO_PERSON_PREFIX.test(value);
   value = value
-    .replace(PROCESSOR_PREFIX, '')
+    .replace(PROCESSOR_PREFIX, '').replace(PAYMENT_SERVICE_PREFIX, '')
     .replace(/^at\s+/iu, '')
     .trim();
 
@@ -703,6 +704,47 @@ function lookupCountry(): string | null {
   return country && country !== COUNTRY_UNKNOWN ? country : null;
 }
 
+/** The reviewed identity a cleaned title names: the catalogue, then the bank table, then a brand before its branch. */
+function reviewedIdentity(title: string, candidate: string, country: string | null) {
+  // A card or account row ("ADCB Credit Card •2518") is its bank: use the bank's
+  // reviewed domain from the market table rather than searching the whole title.
+  // The parser's bank helper also matches substrings inside messages. For
+  // artwork, require the issuer's actual name, never "Liv" inside "Olive".
+  const issuer = bankBrandForName(candidate);
+  const name = normalized(candidate);
+  const bankName = issuer && normalized(issuer.name);
+  const bank = issuer && bankName && (name === bankName ||
+    (BANK_ROW.test(title) && ` ${name} `.includes(` ${bankName} `))) ? issuer : null;
+  return verifiedMerchantIdentity(candidate, country)
+    ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
+    ?? (issuer ? null : reviewedBrandPrefix(candidate, country));
+}
+
+function reviewedLogo(identity: NonNullable<ReturnType<typeof reviewedIdentity>>): RemoteMerchantLogo | null {
+  const logoUrl = identityLogoUrl(identity);
+  const fallback = fallbackLogoUrl(identity);
+  const artwork = identity.logoUrl ? 'official' : 'icon' in identity && identity.icon === 'site' ? 'site' : 'brandfetch';
+  return logoUrl ? Object.freeze({
+    id: `${artwork}:${identity.domain}`,
+    domain: identity.domain, canonicalName: identity.canonicalName, logoUrl,
+    ...(fallback ? { fallbackLogoUrl: fallback } : {}),
+    confidence: 1, source: 'verified',
+  }) : null;
+}
+
+/**
+ * What the lists on the phone alone say about a title, at once and without any
+ * request: the same answer resolveRemoteMerchantLogo gives for 'on-device'.
+ * The widget snapshot stores the address, so it may use only this: Brandfetch's
+ * terms forbid storing anything its search answers. The caller checks
+ * local-only mode.
+ */
+export function reviewedMerchantLogo(title: string): RemoteMerchantLogo | null {
+  const candidate = cleanedBrandCandidate(title);
+  const identity = candidate ? reviewedIdentity(title, candidate, lookupCountry()) : null;
+  return identity ? reviewedLogo(identity) : null;
+}
+
 /**
  * Resolve reviewed identities on device without a search. Only when the
  * caller passes 'search' (merchantLogoScope decided it is a purchase from a
@@ -724,33 +766,12 @@ export async function resolveRemoteMerchantLogo(
   // person check: "Carrefour by Majid Al Futtaim" is Carrefour on the phone.
   const candidate = cleanedBrandCandidate(title);
   if (!candidate) return null;
-  // A card or account row ("ADCB Credit Card •2518") is its bank: use the bank's
-  // reviewed domain from the market table rather than searching the whole title.
-  // The parser's bank helper also matches substrings inside messages. For
-  // artwork, require the issuer's actual name, never "Liv" inside "Olive".
-  const issuer = bankBrandForName(candidate);
-  const name = normalized(candidate);
-  const bankName = issuer && normalized(issuer.name);
-  const bank = issuer && bankName && (name === bankName ||
-    (BANK_ROW.test(title) && ` ${name} `.includes(` ${bankName} `))) ? issuer : null;
   const country = lookupCountry();
-  const identity = verifiedMerchantIdentity(candidate, country)
-    ?? (bank?.domain ? { canonicalName: bank.name, domain: bank.domain, logoUrl: bank.logoUrl } : null)
-    ?? (issuer ? null : reviewedBrandPrefix(candidate, country));
+  const identity = reviewedIdentity(title, candidate, country);
   if (!identity && (lookup === 'on-device' || hasNoReliableLogo(candidate) || namesAPersonUnlessReviewed(title, candidate))) {
     return null;
   }
-  if (identity) {
-    const logoUrl = identityLogoUrl(identity);
-    const fallback = fallbackLogoUrl(identity);
-    const artwork = identity.logoUrl ? 'official' : 'icon' in identity && identity.icon === 'site' ? 'site' : 'brandfetch';
-    return logoUrl ? Object.freeze({
-      id: `${artwork}:${identity.domain}`,
-      domain: identity.domain, canonicalName: identity.canonicalName, logoUrl,
-      ...(fallback ? { fallbackLogoUrl: fallback } : {}),
-      confidence: 1, source: 'verified',
-    }) : null;
-  }
+  if (identity) return reviewedLogo(identity);
   // The cleaned name has no digit by now; a reviewed brand's own digits are
   // matched above and never searched.
   if (/\p{N}/u.test(candidate)) return null;

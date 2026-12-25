@@ -33,10 +33,11 @@ function execute(rel, requireModule, append = '') {
 }
 
 /**
- * @param {{ storePath?: string, counted?: Record<string, string[]> }} [options]
+ * @param {{ storePath?: string, counted?: Record<string, string[]>, stubs?: Record<string, unknown> }} [options]
  *   `counted` wraps named exports of `@/lib/*` modules with call counters.
+ *   `stubs` replaces platform surfaces below, e.g. a React that keeps state.
  */
-function loadStore({ storePath = 'src/lib/store.tsx', counted = {} } = {}) {
+function loadStore({ storePath = 'src/lib/store.tsx', counted = {}, stubs: replaced = {} } = {}) {
   if (!fs.existsSync(path.join(BUILD, 'sms-parser.js'))) {
     throw new Error('Run `bash scripts/test/build.sh` first.');
   }
@@ -92,6 +93,7 @@ function loadStore({ storePath = 'src/lib/store.tsx', counted = {} } = {}) {
     './balances': {},
     // Pure Accounts/Bills helpers (applyBillEdit); not part of the shared build.
     '@/lib/money-places': execute('src/lib/money-places.ts', (id) => require(path.join(BUILD, id.slice(6)))),
+    ...replaced,
   };
   const calls = {};
   for (const [id, names] of Object.entries(counted)) {

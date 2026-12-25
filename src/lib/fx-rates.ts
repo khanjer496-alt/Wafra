@@ -228,8 +228,9 @@ export const statedLedgerAmount = (
   const candidates: UniversalMoney[] = [
     ...(event.amount?.evidence === 'explicit' && event.amount.value ? [event.amount.value] : []),
     ...(Array.isArray(event.observations) ? event.observations : [])
+      // A total for the day or a reward is explained by its own words: it is never what this payment was charged.
       .filter((observation) => observation?.role === 'transaction' ||
-        (options.includeUnknownRole === true && observation?.role === 'unknown'))
+        (options.includeUnknownRole === true && observation?.role === 'unknown' && !observation.field?.issues?.includes('aggregate-money-field')))
       .flatMap((observation) => [
         ...(observation.field?.value ? [observation.field.value] : []),
         ...(Array.isArray(observation.field?.alternatives) ? observation.field.alternatives : []),

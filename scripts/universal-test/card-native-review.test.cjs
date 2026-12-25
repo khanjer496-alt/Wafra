@@ -92,11 +92,13 @@ function undoReducer() {
   // Nor are the anonymous usage counts (usage-counts.ts): counting is off here.
   const usageCountsAllowed = () => false;
   const personUsage = (store) => store;
+  // Nor is what the ledger remembers of a removed payment (deleted-captures.ts), which has its own suite.
+  const withDeleted = () => ({});
   return Function('tombstonesForRemoved', 'recordRemovedNotificationObservations',
-    'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage',
+    'forgetLearnedFormats', 'demoteLibraryRows', 'usageCountsAllowed', 'personUsage', 'withDeleted',
     `${output}\nreturn reduceState;`)(
     undoPolicy.tombstonesForRemoved, recordRemovedNotificationObservations,
-    forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage);
+    forgetLearnedFormats, demoteLibraryRows, usageCountsAllowed, personUsage, withDeleted);
 }
 
 test('native total-of and minimum-of due clause retains two statement facts', () => {

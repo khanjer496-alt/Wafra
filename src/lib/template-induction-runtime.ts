@@ -564,6 +564,8 @@ export async function balanceProvenPosting(input: {
   session: SettlementCapableSession;
   induction: { proves: (message: InductionMessage) => Promise<InductionSettlement | null> };
   source: string;
+  /** The message as it is read, when an app's own name stood in front of it. The chain keeps `source`. */
+  told?: string;
   sender: string;
   observedAt: number;
   inspection?: UniversalAlertReview | null;
@@ -585,8 +587,9 @@ export async function balanceProvenPosting(input: {
   // A phone number, an e-mail or a generic "INFO" header is no proof of who
   // sent it: its own earlier messages are not a balance anyone can stand on.
   if (isUnverifiedAlertSender(input.sender)) return none;
+  const told = input.told ?? input.source;
   try {
-    const event = input.session.readForSettlement(input.source, input.sender, input.inspection ?? null, input.observedAt);
+    const event = input.session.readForSettlement(told, input.sender, input.inspection ?? null, input.observedAt);
     const amount = event?.amount.evidence === 'explicit' ? event.amount.value : null;
     const declines = event && amount && /^-?[1-9]\d{0,15}$/u.test(amount.minorUnits) &&
       (event.status === 'failed' || event.issues.includes('failed-not-posting'))
@@ -598,9 +601,10 @@ export async function balanceProvenPosting(input: {
     const settlement = await input.induction.proves({ source: input.source, sender: input.sender || null,
       observedAt: input.observedAt, reading, ...(input.strong ? { strong: true } : {}) });
     const post = (amountMinor: string, direction: 'debit' | 'credit', currency: string, extra: { twoSided?: boolean; basis?: 'checking' } = {}) => {
-      const row = input.session.parseUnproven(input.source, input.sender, input.inspection ?? null, input.observedAt,
+      const row = input.session.parseUnproven(told, input.sender, input.inspection ?? null, input.observedAt,
         { amountMinor, currency, direction, ...extra });
-      return row?.kind === 'transaction' ? row : null;
+      // The row keeps the whole notice, but nothing the parser itself left out of what it read.
+      return row?.kind === 'transaction' ? (told !== input.source && row.raw === told.trim() ? { ...row, raw: input.source } : row) : null;
     };
     if (settlement?.state === 'proven' && settlement.amountMinor) {
       return { ...none, parsed: post(settlement.amountMinor, settlement.direction, settlement.currency), reading, settlement, declines };

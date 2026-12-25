@@ -13,11 +13,13 @@ import Foundation
  message plainly states a completed movement, it returns nil and no banner is
  shown. The patterns are generated from InstantAlert.kt and
  SensitiveMessageFilter.kt (WafraInstantAlertPatterns.generated.swift); only
- the control flow below is restated, and it mirrors InstantAlert.read() and
- InstantAlert.merchant() line for line.
+ the control flow below is restated, and it mirrors InstantAlert.read(),
+ readCode(), readSymbol() and merchant() line for line.
  */
 public enum WafraInstantAlertReader {
   public struct Read: Equatable {
+    /// What the banner prints: "AED 150.00", or a symbol amount as the bank wrote it.
+    public let amount: String
     public let currency: String
     public let figure: String
     public let credit: Bool
@@ -38,6 +40,15 @@ public enum WafraInstantAlertReader {
     let merchant: NSRegularExpression
     let paymentMerchant: NSRegularExpression
     let bankWord: NSRegularExpression
+    let directionMark: NSRegularExpression
+    let spaces: NSRegularExpression
+    let symbolAmount: NSRegularExpression
+    let symbolDebit: NSRegularExpression
+    let symbolDebitEu: NSRegularExpression
+    let symbolCredit: NSRegularExpression
+    let symbolRefuse: NSRegularExpression
+    let symbolMerchant: NSRegularExpression
+    let symbolLast4: NSRegularExpression
   }
 
   // A pattern that fails to compile disables the banner entirely rather than
@@ -59,7 +70,16 @@ public enum WafraInstantAlertReader {
       last4: re(P.last4),
       merchant: re(P.merchant),
       paymentMerchant: re(P.paymentMerchant),
-      bankWord: re(P.bankWord)
+      bankWord: re(P.bankWord),
+      directionMark: re(P.directionMark),
+      spaces: re(P.spaces),
+      symbolAmount: re(P.symbolAmount),
+      symbolDebit: re(P.symbolDebit),
+      symbolDebitEu: re(P.symbolDebitEu),
+      symbolCredit: re(P.symbolCredit),
+      symbolRefuse: re(P.symbolRefuse),
+      symbolMerchant: re(P.symbolMerchant),
+      symbolLast4: re(P.symbolLast4)
     )
   }()
 
@@ -83,16 +103,21 @@ public enum WafraInstantAlertReader {
     return contains(credential.pattern, text)
   }
 
+  /// InstantAlert.MAX_LENGTH: no bank alert is longer.
+  private static let maxLength = 2000
+
   /// Nil when the message is not plainly a completed transaction.
   public static func read(_ body: String) -> Read? {
-    guard let p = compiled else { return nil }
+    guard let p = compiled, body.utf16.count <= maxLength else { return nil }
     if contains(p.unsafeTransaction, body) { return nil }
-    let text = contains(p.purchasePrefix, body)
-      ? p.promoFooter.stringByReplacingMatches(
-        in: body, range: NSRange(body.startIndex..., in: body), withTemplate: "")
-      : body
+    let text = contains(p.purchasePrefix, body) ? replacing(p.promoFooter, in: body, with: "") : body
     if contains(p.refuse, text) { return nil }
+    // A code decides first. A symbol can add a banner but never change one.
+    return readCode(text, p) ?? readSymbol(text, p)
+  }
 
+  /// "AED 150.00" and "150.00 درهم".
+  private static func readCode(_ text: String, _ p: Compiled) -> Read? {
     let credit = contains(p.credit, text)
     let debit = contains(p.debit, text)
     if credit == debit { return nil }
@@ -108,6 +133,7 @@ public enum WafraInstantAlertReader {
     if !figure.unicodeScalars.contains(where: { CharacterSet.decimalDigits.contains($0) }) { return nil }
 
     return Read(
+      amount: "\(code.uppercased()) \(figure)",
       currency: code.uppercased(),
       figure: figure,
       credit: credit,
@@ -117,12 +143,49 @@ public enum WafraInstantAlertReader {
     )
   }
 
+  /// "$45.20" and "12,50 €". Groups 1/2 are the sign in front, 3/4 the sign behind.
+  private static func readSymbol(_ text: String, _ p: Compiled) -> Read? {
+    let plain = replacing(p.spaces, in: replacing(p.directionMark, in: text, with: ""), with: " ")
+    let source = plain as NSString
+    let whole = NSRange(location: 0, length: source.length)
+    guard let amount = p.symbolAmount.firstMatch(in: plain, range: whole) else { return nil }
+    let figure = nonEmpty(group(amount, 2, in: plain)) ?? group(amount, 3, in: plain)
+    if !figure.contains(where: { ("1"..."9").contains($0) }) { return nil }
+    let before = source.substring(to: amount.range.location)
+    if contains(p.unsafeAmountPrefix, before) { return nil }
+    if contains(p.amount, before) { return nil }
+
+    if plain.contains("¤") { return nil }
+    let after = source.substring(from: NSMaxRange(amount.range))
+    let said = "\(before)¤\(after)"
+    let debit = contains(p.symbolDebit, said) || contains(p.symbolDebitEu, said)
+    let credit = contains(p.symbolCredit, said)
+    if credit == debit { return nil }
+    if contains(p.symbolRefuse, said) { return nil }
+    if contains(debit ? p.credit : p.debit, plain) { return nil }
+
+    return Read(
+      amount: "\u{2066}\(source.substring(with: amount.range))\u{2069}",
+      currency: nonEmpty(group(amount, 1, in: plain)) ?? group(amount, 4, in: plain),
+      figure: figure,
+      credit: credit,
+      merchant: p.symbolMerchant.firstMatch(in: after, range: NSRange(after.startIndex..., in: after))
+        .flatMap { shopName(group($0, 1, in: after), p) },
+      last4: p.symbolLast4.firstMatch(in: said, range: NSRange(said.startIndex..., in: said))
+        .map { group($0, 1, in: said) }
+    )
+  }
+
   private static func merchant(_ body: String, _ p: Compiled) -> String? {
     let range = NSRange(body.startIndex..., in: body)
     guard let match = p.paymentMerchant.firstMatch(in: body, range: range)
       ?? p.merchant.firstMatch(in: body, range: range)
     else { return nil }
-    var name = group(match, 1, in: body).trimmingCharacters(in: .whitespacesAndNewlines)
+    return shopName(group(match, 1, in: body), p)
+  }
+
+  private static func shopName(_ words: String, _ p: Compiled) -> String? {
+    var name = words.trimmingCharacters(in: .whitespacesAndNewlines)
     while let last = name.last, last == "," || last == "." || last == "-" || last == " " {
       name.removeLast()
     }
@@ -134,6 +197,10 @@ public enum WafraInstantAlertReader {
       .first.map(String.init) ?? name
     if fullyMatches(p.bankWord, firstWord) { return nil }
     return name
+  }
+
+  private static func replacing(_ regex: NSRegularExpression, in text: String, with template: String) -> String {
+    regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
   }
 
   private static func contains(_ regex: NSRegularExpression, _ text: String) -> Bool {

@@ -1,0 +1,99 @@
+# codes, limits, balances, statements, offers, points, rates, orders, parcels
+0|US|USD|sms|Chase|||Chase: Your one-time code is 432198 to approve $1,250.00 at BESTBUY.COM. We will never call to ask for it.
+0|GB|GBP|sms|Barclays|||Barclays: use 432198 to approve your payment of £45.60 to AMAZON. Never share it.
+0|DE|EUR|sms|Sparkasse|||Die TAN fuer Ihre Ueberweisung ueber 450,00 EUR an DE12***1234 lautet 432198.
+0|DE|EUR|push|S-pushTAN|||Bitte geben Sie die Zahlung über 45,60 € bei AMAZON EU mit Karte *1234 frei.
+0|FR|EUR|push|Boursorama|||Validez votre paiement de 45,60 € chez AMAZON avec la carte *1234 dans l'application.
+0|FR|EUR|sms|BNP|||432198 est votre code pour le paiement de 45,60 EUR chez CDISCOUNT. Ne le communiquez jamais.
+0|ES|EUR|sms|BBVA|||Tu clave de firma es 432198 para la compra de 45,60 EUR en AMAZON con tarjeta *1234.
+0|ES|EUR|push|CaixaBankNow|||Tienes una compra de 45,60 € en AMAZON pendiente de confirmar con tu tarjeta *1234
+0|PT|EUR|sms|Millennium|||Codigo de autorizacao 432198 para compra de 45,60 EUR em WORTEN com cartao *1234
+0|BR|BRL|sms|Itau|||Digite 432198 para confirmar a compra de R$ 450,00 em MAGALU com o cartao final 1234
+0|IT|EUR|push|Nexi|||Autorizza il pagamento di 45,60 € su ZALANDO con la carta *1234
+0|IT|EUR|sms|Poste|||Il codice 432198 autorizza il pagamento di Euro 45,60 presso EBAY. Non comunicarlo a nessuno.
+0|NL|EUR|push|ING|||Bevestig je betaling van € 45,60 aan BOL.COM in de app
+0|PL|PLN|push|mBank|||Potwierdź płatność 45,60 zł w ALLEGRO kartą *1234 w aplikacji
+0|PL|PLN|sms|PKO|||Kod: 432198 Operacja nr 3 z dn. 12-10-2026 przelew na kwote 450,00 PLN na rach. 12...1234
+0|CZ|CZK|push|KB Klíč|||Potvrďte platbu 450,00 Kč u ALZA.CZ kartou *1234
+0|HU|HUF|sms|OTP|||Jelszo: 432198. Vasarlas 12 990 Ft EMAG.HU kartya: *1234. Ne adja meg masnak!
+0|RO|RON|sms|BT|||Codul 432198 autorizeaza plata de 145,60 RON la EMAG.RO cu cardul *1234.
+0|GR|EUR|sms|Piraeus|||Ο κωδικός 432198 αφορά πληρωμή 45,60 EUR στο SKROUTZ με την κάρτα *1234
+0|TR|TRY|sms|GARANTI|||432198 sifresi ile 450,00 TL tutarindaki HEPSIBURADA alisverisinizi onaylayabilirsiniz. Kart *1234
+0|RU|RUB|sms|900|||Код 432198 для оплаты 450.00р OZON картой *1234. Никому не сообщайте.
+0|UA|UAH|sms|PrivatBank|||432198 - код підтвердження оплати 450.00 UAH ROZETKA карткою *1234
+0|IL|ILS|sms|CAL|||קוד 432198 לאישור עסקה בסך 450.00 ₪ באתר KSP בכרטיס 1234
+0|EG|EGP|sms|NBE|||رمز التحقق 432198 لعملية شراء بمبلغ 450.00 جنيه من JUMIA ببطاقة *1234
+0|IR|IRR|sms|MELLI|||رمز پویا: 432198 مبلغ: 450,000 ریال خرید از دیجی کالا کارت *1234
+0|IN|INR|sms|VM-HDFCBK|||432198 is OTP for txn of INR 456.00 at FLIPKART on HDFC Bank card ending 1234. Valid till 09:24. Do not share.
+0|BD|BDT|sms|CityBank|||432198 is the OTP for BDT 4,560.00 purchase at DARAZ with card ***1234
+0|TH|THB|sms|SCB|||OTP 432198 ชำระเงิน 450.00 บาท ที่ LAZADA บัตร *1234 (Ref: ABCD)
+0|VN|VND|sms|VCB|||Ma OTP 432198 giao dich 450,000 VND tai TIKI the *1234. Khong cung cap cho bat ky ai.
+0|ID|IDR|sms|MANDIRI|||Kode OTP 432198 transaksi Rp450.000 di TOKOPEDIA kartu *1234. JANGAN BERIKAN KE SIAPAPUN.
+0|JP|JPY|sms|SMCC|||認証コード432198 ご利用金額4,560円 AMAZON カード*1234
+0|KR|KRW|sms|15881688|||[KB국민카드] 인증번호 432198 쿠팡 45,600원 결제
+0|CN|CNY|sms|95588|||验证码432198，您正在京东支付45.60元，尾号1234卡，请勿泄露。
+0|GB|GBP|push|Barclaycard|||Your credit limit has gone up to £3,500.00.
+0|DE|EUR|push|ING|||Ihr Dispo wurde auf 1.500,00 € erhöht.
+0|FR|EUR|push|LCL|||Votre plafond de paiement passe à 3 000 € par mois.
+0|BR|BRL|push|Nubank|||Seu limite aumentou! Agora você tem R$ 5.000,00 para usar no cartão.
+0|TR|TRY|push|Akbank|||Kart limitiniz 25.000,00 TL olarak güncellendi.
+0|IN|INR|sms|VM-SBICRD|||Your SBI Card ending 1234 credit limit has been increased to Rs.1,50,000.
+0|US|USD|push|Capital One|||Your balance is $1,234.56 on your card ending in 1234.
+0|US|USD|push|Wells Fargo|||Your available balance is below $100.00. Account ending 1234.
+0|GB|GBP|push|Monzo|||You've spent £320.10 so far this month
+0|DE|EUR|push|N26|||Du hast diese Woche 210,40 € ausgegeben. Schau dir deine Statistik an.
+0|FR|EUR|push|Bankin'|||Vous avez dépensé 1 240,50 € ce mois-ci, dont 320 € en courses.
+0|ES|EUR|push|Fintonic|||Has gastado 540,20 € en supermercados este mes
+0|IT|EUR|push|Hype|||Questo mese hai speso 340,20 €
+0|PL|PLN|push|mBank|||W zeszłym tygodniu wydałeś 540,20 zł
+0|RU|RUB|push|Сбер|||За неделю вы потратили 12 340 ₽
+0|TR|TRY|push|Enpara|||Bu ay toplam 12.340,50 TL harcadınız.
+0|KR|KRW|push|토스|||이번 달 456,000원 썼어요
+0|JP|JPY|push|マネーフォワード ME|||今月の支出は45,600円です
+0|CN|CNY|push|支付宝|||你9月共支出3,456.70元，点击查看账单
+0|US|USD|push|Discover|||Your September statement is ready. New balance: $456.10. Minimum payment: $35.00. Due 10/25/26.
+0|AU|AUD|push|NAB|||Your statement is ready: closing balance $1,234.50, minimum $35.00 due 25 Oct.
+0|GB|GBP|push|Zopa|||You're pre-approved for a loan of £5,000. Apply in minutes.
+0|IN|INR|sms|VM-BAJAJF|||Rs.2,00,000 pre-approved loan waiting to be credited to your account! Apply now: bjf.in/x
+0|IN|INR|sms|AX-KREDTB|||Rs 50,000 can be credited to your bank A/c in 5 mins. Download KreditBee
+0|KE|KES|sms|TALA|||You qualify for a loan of KES 5,000. Dial *123# to receive it on M-PESA.
+0|NG|NGN|sms|FairMoney|||Hi Ada, N50,000 is ready for you! Open the app to receive it in your account now.
+0|PH|PHP|sms|Tala|||Congrats! PHP 5,000 has been approved for you. Claim it now in the app.
+0|MX|MXN|sms|KUESKI|||Tienes $3,000.00 aprobados. Recibelos hoy en tu cuenta.
+0|BR|BRL|push|PicPay|||Você tem R$ 1.500,00 de empréstimo pré-aprovado. Dinheiro na conta na hora!
+0|PL|PLN|sms|Vivus|||Masz przyznane 3000 zl. Pieniadze na koncie w 15 minut.
+0|RU|RUB|sms|MTSBANK|||Вам одобрен кредит 300 000р. Деньги на карту за 5 минут.
+0|US|USD|push|Chase|||Earn $200 bonus when you spend $500 on purchases in the first 3 months.
+0|US|USD|push|Rakuten|||You earned $4.50 Cash Back at Macy's
+0|GB|GBP|push|Quidco|||£12.40 cashback is tracking from Booking.com
+0|DE|EUR|push|Payback|||Du hast 125 Punkte bei REWE gesammelt. Wert: 1,25 €
+0|FR|EUR|push|Carrefour|||Vous avez cumulé 4,50 € sur votre carte de fidélité
+0|SG|SGD|push|Grab|||You have 1,250 GrabRewards points worth S$3.10 expiring soon
+0|IN|INR|push|CRED|||you won Rs 250 cashback! claim it before midnight
+0|GB|GBP|push|Wise|||£1 = €1.1523. Send money now.
+0|IN|INR|push|Remitly|||1 USD = 83.45 INR. Send $500 and your family receives ₹41,725
+0|PH|PHP|push|Western Union|||Great rate: 1 USD = 56.40 PHP. Send $200 = PHP 11,280
+0|US|USD|push|Amazon|||Price drop: Echo Dot is now $29.99 (was $49.99)
+0|DE|EUR|push|Idealo|||Preisalarm: Sony WH-1000XM5 jetzt für 279,00 €
+0|FR|EUR|push|Vinted|||Baisse de prix : Robe Zara 12,00 €
+0|GB|GBP|push|eBay|||You've been outbid. Current bid £45.00
+0|US|USD|push|DoorDash|||Your order from Chipotle ($23.45) is on its way!
+0|GB|GBP|push|Deliveroo|||Your order is confirmed. Total £18.40. Arriving 19:35
+0|DE|EUR|push|Lieferando|||Deine Bestellung bei Pizza Roma (23,40 €) ist unterwegs
+0|IN|INR|push|Swiggy|||Order placed! Rs 345 to be paid on delivery
+0|TR|TRY|push|Trendyol|||Siparişiniz kargoya verildi. Tutar: 345,90 TL
+0|GB|GBP|sms|RoyalMail|||Your parcel has a £2.99 customs fee to pay before delivery.
+0|DE|EUR|sms|DHL|||Ihr Paket: Zollgebuehr 3,50 EUR ist vor der Zustellung zu zahlen.
+0|FR|EUR|sms|Colissimo|||Votre colis est en attente: frais de douane de 2,99 EUR a regler.
+0|ES|EUR|sms|Correos|||Su paquete esta retenido: debe abonar 1,99 EUR de aduana.
+0|AU|AUD|sms|AusPost|||Your parcel is held. Pay $3.20 redelivery fee.
+0|US|USD|push|Robinhood|||AAPL is up 3% today at $234.56
+0|US|USD|push|Coinbase|||Bitcoin just crossed $100,000.00
+0|KR|KRW|push|업비트|||비트코인 145,000,000원 돌파
+0|DE|EUR|push|Trade Republic|||Deine Limit-Order: Apple bei 210,00 € wartet auf Ausführung.
+0|NG|NGN|sms|Glo|||Recharge N1,000 and get N8,000 bonus! Dial *777#
+0|KE|KES|sms|SAFARICOM|||Get 1GB for Ksh 50 only. Dial *544#
+0|IN|INR|sms|JZ-JIOINF|||Your plan of Rs 299 expires tomorrow. Recharge now to stay connected.
+0|ZA|ZAR|sms|Vodacom|||You have R12.50 airtime left. Buy 1GB for R85.
+0|EG|EGP|sms|Vodafone|||رصيدك الحالي 12.50 جنيه. اشحن بـ 50 جنيه واحصل على 100 جنيه
+0|ID|IDR|sms|TELKOMSEL|||Pulsa Anda Rp12.500 berlaku s.d. 20/10/2026. Isi ulang Rp50.000 dapat bonus!

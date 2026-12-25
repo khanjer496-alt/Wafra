@@ -23,12 +23,18 @@ const identity = load(read('capture-source-identity.ts'));
 const currency = load(read('currency-metadata.ts'));
 const money = load(read('ledger-money.ts'), { '@/lib/currency-metadata': currency });
 const generic = load(read('generic-review-entry.ts'), { '@/lib/ledger-money': money });
+const fx = load(read('fx.ts'), { '@/lib/currency-metadata': currency, '@/lib/ledger-money': money });
+const copies = load(read('message-copies.ts'), { '@/lib/fx': fx });
 const tray = load(read('alert-review-tray.ts'), {
   '@/lib/capture-source-identity': identity,
   '@/lib/generic-review-entry': generic,
+  '@/lib/message-copies': copies,
   '@/lib/universal-import': { canonicalUniversalSourceKey: identity.canonicalCaptureSourceKey },
   '@/lib/shared-alert-formats': require('../build/shared-alert-formats.js'),
 });
+const dedupe = load(read('dedupe.ts'), { '@/lib/capture-source-identity': identity });
+const names = load(read('inbox-names.ts'), { '@/lib/capture-source-identity': identity, '@/lib/dedupe': dedupe, '@/lib/fx': fx,
+  '@/lib/message-copies': copies, '@/lib/world-fold': require('../build/world-fold.js') });
 const source = read('review-source-bindings.ts');
 
 // Frozen original conflict rules. The surrounding validation, twin selection
@@ -63,6 +69,7 @@ function bindingsModule(text = source) {
       reads.canonical++; return identity.canonicalCaptureSourceKey(...args);
     } },
     '@/lib/alert-review-tray': tray,
+    '@/lib/dedupe': dedupe, '@/lib/inbox-names': names, '@/lib/message-copies': copies,
   });
   return { ...api, reads };
 }

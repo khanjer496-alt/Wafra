@@ -11,9 +11,10 @@ const { parseHistoricalMessageRecords } = load('@/lib/historical-import');
 const observedAt = '2026-10-08T14:00:00.000Z';
 const now = new Date('2026-10-08T14:01:00.000Z');
 const uuid = '5b076f8e-09d4-4b50-af1e-94060785613a';
-const sessionFor = currency => createLaunchAlertSession({
+/** `adds` false: the person turned automatic adding off, so every reading below waits in Review. */
+const sessionFor = (currency, adds = true) => createLaunchAlertSession({
   overrides: {}, pinnedCurrency: currency, activeMarket: 'ZZ', fxLookup: () => null,
-  bestEffort: { enabled: true, country: null },
+  bestEffort: { enabled: adds, country: null },
 });
 
 const examples = [
@@ -40,8 +41,18 @@ for (const [index, [source, currency, minorUnits, balance, direction]] of exampl
     const suggestion = readPossibleTransaction(source, null, { ledgerCurrency: currency });
     assert.equal(suggestion.direction, direction);
     assert.equal(suggestion.amounts.find(x => x.id === suggestion.amountId)?.money?.minorUnits, minorUnits);
+    const waits = sessionFor(currency, false);
+    assert.equal(waits.parseUnproven(source, '', waits.inspect(source, ''), now.getTime()), null);
+    // A signed amount, the card's own digits and a balance or a day: the worldwide reader books it, marked to be
+    // checked. Only a row that says exactly the same may be added.
     const session = sessionFor(currency);
-    assert.equal(session.parseUnproven(source, '', session.inspect(source, ''), now.getTime()), null);
+    const row = session.parseUnproven(source, '', session.inspect(source, ''), now.getTime());
+    assert.ok(row, source);
+    assert.equal(row.type, direction === 'debit' ? 'expense' : 'income');
+    assert.equal(String(row.amountFils), minorUnits);
+    assert.equal(row.currency, currency);
+    assert.equal(row.card?.last4, '4588');
+    assert.match(row.bestEffort?.format ?? '', /^world:/, 'always marked, never presented as proven');
   });
 }
 
@@ -60,7 +71,7 @@ test('signed magnitudes agree for known banks, notifications and senderless mess
 
 test('a bank heading with an instrument reaches structured Review for iOS history, live SMS and notifications', () => {
   const text = 'Compra de 18,35 EUR en PLAZA NORTE con tu tarjeta ****1187.';
-  const session = sessionFor('EUR');
+  const session = sessionFor('EUR', false);
   const event = review(text);
   assert.equal(event?.amount.value.minorUnits, '1835');
   assert.equal(event?.merchant.value, 'PLAZA NORTE');
@@ -113,7 +124,7 @@ test('live iPhone Review shows editable suggestions without recording a charge o
   country.setActiveCountry('SE');
   markets.setActiveMarket('ZZ');
   markets.setLedgerCurrency('SEK', 2);
-  const session = sessionFor('SEK');
+  const session = sessionFor('SEK', false);
   const formats = { read: async () => null };
   for (const source of ['message', 'notification']) {
     const sender = source === 'message' ? 'Wafra Shortcut' : LOCAL_NOTIFICATION_SENDER;

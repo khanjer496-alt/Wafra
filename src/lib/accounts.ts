@@ -521,6 +521,19 @@ export function removeDeclinedTransactions(state: AppState): AppState {
   return { ...state, transactions: state.transactions.filter((t) => !doomed.has(t.id)) };
 }
 
+/**
+ * What alerts called a card before the person joined it with the one that took
+ * its place: "Emirates NBD|credit|4821" (import-plan.ts hintKey), or only the
+ * number. Those hints point at the new card, also after a merge in 1.0.8.
+ */
+export const earlierCards = (account: Account, hints: Record<string, string>): Pick<Account, 'kind' | 'cardType' | 'bankName' | 'last4'>[] =>
+  !account.renewedFrom || account.renewedFrom === account.id ? [] : Object.keys(hints).flatMap((key) => {
+    const [last4, type, bankName = account.bankName] = key.split('|').reverse();
+    if (hints[key] !== account.id || !/^\d{4}$/.test(last4)) return [];
+    return [{ kind: type === 'account' ? 'bank' as const : account.kind, last4,
+      ...(type === 'credit' || type === 'debit' ? { cardType: type } : {}), ...(bankName && bankName !== '?' ? { bankName } : {}) }];
+  });
+
 export function mergeRenewedCard(state: AppState, oldId: string, newId: string): AppState {
   const older = state.accounts.find((a) => a.id === oldId);
   const newer = state.accounts.find((a) => a.id === newId);
@@ -563,8 +576,9 @@ export function mergeRenewedCard(state: AppState, oldId: string, newId: string):
     bills: (state.bills ?? []).map((b) =>
       b.accountId === oldId ? { ...b, accountId: newId } : b,
     ),
+    // Its alerts still say the old number: the next one belongs to the new card (import-plan.ts resolveAccount).
     accountHints: Object.fromEntries(
-      Object.entries(state.accountHints).map(([last4, id]) => [last4, to(id)]),
+      Object.entries({ ...(older.last4 ? { [older.last4]: oldId } : {}), ...state.accountHints }).map(([last4, id]) => [last4, to(id)]),
     ),
   };
 }

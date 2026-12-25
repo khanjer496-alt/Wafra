@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 21 December 2026_
+_Last updated: 22 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -296,6 +296,24 @@ A least-privilege sync credential and separate SQLCipher inbox key are
 available only after the first unlock; neither contains the Shortcut ingest
 token or email-forwarding token.
 
+When you delete a payment that Wafra added from a message, an app notification
+or Apple Pay, a card or account, or a bill that Wafra found by itself, Wafra
+remembers which one and when. Reading your messages again after an update then
+does not bring it back, and if the bank writes about that payment again, Wafra
+asks you first. A payment is remembered by its message's number and time in the inbox, or by its
+time and amount. A card or account is remembered by its bank
+and last digits. A bill is remembered by the company's name and, if a reminder
+gave them, the last digits of the customer number; a bill named after a person is
+not remembered. No message text and no shop name of a payment is kept. The list
+holds up to 2,000 messages, 100 cards or accounts and 100 bills. It stays on your
+phone and in any backup file you create, and **Erase all data** removes it.
+
+When you answer a question in Review, Wafra remembers the answer for 90 days,
+so that the same message is not asked about or added again. It keeps the
+message's number, its time and amount and whether money went out or came in, and
+no message text or merchant name. A backup file you create contains these
+answers, but not the questions still waiting. **Erase all data** removes them.
+
 iOS Keychain items can survive an uninstall. To erase the relay registration
 and its local key deterministically, use **Settings → Data and help → Erase all data** while
 online before uninstalling. If the relay cannot be reached, Wafra keeps the key
@@ -340,7 +358,9 @@ refreshes.
   identify a bank you use or a merchant you paid. Your phone may cache logo
   images. If no logo is found or you are offline, Wafra shows the name’s
   first letter.
-  Widgets show initials.
+  Home screen widgets load the same logo images from the same addresses, but
+  only for merchants and banks on Wafra’s reviewed list; any other shows its
+  first letter. The request says nothing about a payment.
 
 - **Exchange rates for foreign-currency spending:** when a purchase is in a
   currency other than the ledger's (travel, online shopping) and the bank alert
@@ -418,7 +438,11 @@ refreshes.
   Separate daily totals cover how many
   entries and statement files (with their file type and a row-count range such
   as "11 to 100") were added, and how many budgets were created or had their
-  limit changed. The counts never include receipts, order IDs, amounts,
+  limit changed. They can also say how many times Wafra's own error screen
+  was shown and how many times a save failed, up to ten of each a day. The
+  phone notes these two when they happen and adds them to a later report,
+  without the error text or the screen it happened on.
+  The counts never include receipts, order IDs, amounts,
   merchants, banks or senders, message text, or any account, card, device or
   user identifier. Each upload carries a fresh random code reused only for
   retries so a repeated upload is counted once. It is not tied to your
@@ -569,7 +593,9 @@ refreshes.
 - **Feedback and parser research:** if the user deliberately sends an ordinary
   report in Wafra, the exact redacted report is shown before confirmation. It
   is stored in Cloudflare D1 with a 14-day expiry and can be read by Wafra
-  maintainers; expired reports are removed by the next scheduled cleanup; ordinary feedback is not sent to third-party AI. Internal test
+  maintainers; expired reports are removed by the next scheduled cleanup; ordinary feedback is not sent to third-party AI.
+  A short email may tell us that a report arrived. It holds the report's
+  reference, the platform and the app version, not the report itself. Internal test
   builds also offer a separate parser-research tool. It keeps only likely
   financial-alert templates, masks every digit, removes timestamps, masks
   recipient and merchant spans, replaces words outside a strict financial

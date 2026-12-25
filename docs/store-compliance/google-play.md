@@ -75,6 +75,11 @@ and optional network features in the submitted AAB.
   first day. The date guards stay on the phone. Pulse compares daily totals
   without a persistent installation ID. Aggregate Play reports and internal
   issue emails add no new data sent by the app.
+- After 1.0.8 the same choice covers two daily failure counts: Wafra's error
+  screen was shown, and a save failed. No error text or screen name. Google
+  gives "the number of times your app has crashed" as its example of **Crash
+  logs**, so check that **Crash logs** and **Diagnostics** are both declared
+  as collected for Analytics before that release.
 - Review **App interactions**, **Device or other IDs** and **User IDs** for
   Analytics alongside the existing billing purposes. Check purchase history,
   diagnostics and approximate location against the shipped SDK and actual

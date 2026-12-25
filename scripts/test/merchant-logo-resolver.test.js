@@ -841,8 +841,7 @@ async function countryAndAppStore() {
       ...['ALICE SMITH', 'DANIEL WONG', 'FARAH ALI', 'LI WEI', 'VISHAL KAPOOR', 'MARIA GONZALEZ',
         'ALICE-SMITH', 'EVA_RODRIGUEZ', 'ALICESMITH'].map(name =>
         ['ENBD', `Purchase of AED 120.00 with Debit Card ending 1234 at ${name}, DUBAI. Avl Balance is AED 1,000.00`]),
-      ...['PAYMENT LINK EMMA HART', 'PAYLINK DAVID WONG TAXI', 'QR PAY ALEXA BROWN', 'PAY_LINK EMMA HART',
-        'YANGO*12 ALICE SMITH', 'YANGO* 12 ERIK BAUER'].map(name =>
+      ...['PAYMENT LINK EMMA HART', 'PAYLINK DAVID WONG TAXI', 'QR PAY ALEXA BROWN', 'PAY_LINK EMMA HART'].map(name =>
         ['ADCB', `Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`]),
       ['BOFA', 'BofA: You sent $250.00 to JOHN SMITH with Zelle(R). Ref# ABC123.'],
       ['BOFA', 'Bank of America: Zelle payment USD 95.00 to SAMPLE PERSON is paid.'],
@@ -868,6 +867,11 @@ async function countryAndAppStore() {
       const lookup = m.scope.merchantLogoScope(asRow(p));
       assert.equal(lookup, 'on-device', `${body} -> ${p.merchant}`);
       await m.resolveRemoteMerchantLogo(p.merchant, undefined, lookup);
+    }
+    // The platform in front of the star is the shop. The passenger's name never reaches the row, so it cannot be asked for.
+    for (const name of ['YANGO*12 ALICE SMITH', 'YANGO* 12 ERIK BAUER']) {
+      const p = parseSms(`Your Cr.Card XXX7720 was used for AED50.00 on 15/06/2024 17:49:27 at ${name},DUBAI-AE. Avl. Cr.limit is AED4322.45`, undefined, { sender: 'ADCB' });
+      assert.equal(p.merchant, 'Yango', name);
     }
     // Typed by hand, and a purchase the person renamed: on the phone too.
     for (const tx of [

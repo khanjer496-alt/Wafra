@@ -124,9 +124,17 @@ test('explicit Already recorded resolution changes only review state and retains
   assert.equal(JSON.stringify(before.transactions), old);
 });
 
-test('other review sources retain existing behavior and exact same-source replays remain duplicate', () => {
+test('a question about a text retains existing behavior, one about a notice asks within minutes, and exact same-source replays remain duplicate', () => {
   const generic = { ...item(), id: 'generic_review_id_123456', sourceKey: 'generic_review_source_123456' };
-  assert.equal(promote(state(generic)).outcome, 'added');
+  assert.equal(generic.channel, 'push');
+  // The bank's text about 25.00 at that café came five seconds after the notice (notice-copies.ts). A text can lag
+  // the notice by two minutes; a second notice comes within one.
+  assert.equal(promote(state(generic)).reason, 'possible-duplicate');
+  for (const [after, viaPush, outcome] of [[120_000, false, 'refused'], [120_001, false, 'added'], [60_000, true, 'refused'], [60_001, true, 'added']]) {
+    assert.equal(promote(state(generic, [sms({ ts: generic.observedAt + after, viaPush })])).outcome, outcome, `${after} ${viaPush}`);
+  }
+  // Two texts are two payments.
+  assert.equal(promote(state({ ...generic, channel: 'inbox' })).outcome, 'added');
   const own = item();
   assert.equal(promote(state(own, [sms({ smsKey: own.sourceKey })])).outcome, 'duplicate');
 });
@@ -233,7 +241,15 @@ test('a Wallet review after a manual entry of the same purchase asks instead of 
   assert.equal(added.outcome, 'added');
   const after = { ...state(wallet, [manual()]), transactions: [manual(), added.transaction], reviewTray: added.reviewTray };
   assert.equal(planReviewPromotion(after, confirmation(wallet, separate), 'again', now + 20000).reason, 'not-found');
-  // Only an Apple Pay review compares by date; other bank reviews keep their behavior.
+  // A bank's own message may be that lunch as well (F12). It names the row, and any account of the person's counts.
   const generic = { ...item(), id: 'generic_review_id_777777', sourceKey: 'generic_review_source_777777' };
-  assert.equal(promote(state(generic, [manual()])).outcome, 'added');
+  for (const row of [manual(), manual({ accountId: 'card2' })]) {
+    const asked = promote(state(generic, [row]));
+    assert.equal(asked.reason, 'possible-duplicate');
+    assert.equal(asked.transactionId, 'manual-1');
+  }
+  for (const other of [manual({ date: '2026-09-22' }), manual({ amountFils: 2600 }), manual({ type: 'income', category: 'salary' }),
+    manual({ absorbedSmsKeys: ['h' + 'e'.repeat(64)] })]) {
+    assert.equal(promote(state(generic, [other])).outcome, 'added', JSON.stringify(other));
+  }
 });

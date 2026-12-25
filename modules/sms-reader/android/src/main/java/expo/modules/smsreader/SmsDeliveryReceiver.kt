@@ -20,6 +20,9 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
     try {
       if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
       if (!InstantAlert.hasLiveSmsConsent(context)) return
+      // After the free days or the plan end, nothing is recorded, so nothing may
+      // be announced as spent. The text stays in the phone's inbox for a later scan.
+      if (!CaptureWindow.isOpen(context)) return
       val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
       if (parts.isEmpty()) return
 
@@ -27,7 +30,7 @@ class SmsDeliveryReceiver : BroadcastReceiver() {
       val address = parts[0].originatingAddress ?: ""
       val body = parts.joinToString("") { it.messageBody ?: "" }.trim()
       if (body.isEmpty() || SensitiveMessageFilter.shouldReject(body) ||
-        !MONEY_RE.containsMatchIn(body)) return
+        !(MONEY_RE.containsMatchIn(body) || LocalMoneyWords.appearIn(body))) return
       InstantAlert.post(context, address, body)
       // Do not scan the inbox here. This broadcast is only the event edge that
       // wakes one bounded headless pass when Wafra is not already foregrounded.

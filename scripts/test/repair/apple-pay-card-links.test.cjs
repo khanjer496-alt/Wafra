@@ -101,6 +101,13 @@ test('anything that may already be recorded asks first: bank row, pending review
     [item.id], 'past ten minutes a clearly different shop is a different purchase');
   assert.deepEqual(plan(state({ transactions: [{ ...bank, title: 'CARREFOUR' }] }), [item]).postedIds, [],
     'inside ten minutes any shop asks');
+  // 25.00 said the bank, and the person made it 27.50 with the tip. The tap still says 25.00.
+  const tipped = { ...bank, amountFils: 2750, announcedFils: 2500, userEdited: true };
+  assert.deepEqual(plan(state({ transactions: [tipped] }), [item]).postedIds, [], 'an amount the person corrected still asks');
+  const beside = { ...tipped, accountId: 'acc-liv', ts: item.observedAt + 20_000 };
+  const joined = plan(state({ transactions: [beside] }), [item]);
+  assert.deepEqual([joined.transactions.length, joined.receiptBindings.map(binding => binding.id)], [0, ['bank-row']],
+    'and is still this tap\'s bank alert');
   const pendingBank = { ...capture(2, { card: null }), id: 'notification_review_id_' + 'd'.repeat(16),
     sourceKey: 'local_review_source_' + 'e'.repeat(32), observedAt: item.observedAt + 2 * MIN };
   assert.deepEqual(plan(state({ reviewTray: { ...tray.emptyAlertReviewTray(), pending: [pendingBank] } }), [item]).postedIds, []);

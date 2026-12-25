@@ -1,0 +1,27 @@
+# one card payment, two alerts of the same bank app: first the authorisation, later the booking. country|ledger|app|first alert|second alert
+GB|GBP|Barclays|£45.60 at Tesco authorised on your card ending 1234|£45.60 paid to TESCO STORES 3021 from card ending 1234
+GB|GBP|Nationwide|You authorised a payment of £45.60 to TESCO on card ending 1234|Your card payment of £45.60 to TESCO STORES has left your account *9876
+US|USD|Citi|$45.60 was authorized at TARGET on card 1234|$45.60 transaction at TARGET posted to card 1234
+DE|EUR|DKB|Kartenzahlung 45,60 € bei REWE autorisiert. Karte *1234|Kartenzahlung 45,60 € REWE gebucht. Karte *1234
+DE|EUR|Commerzbank|Autorisierung 45,60 € REWE Karte *1234|Umsatz 45,60 € REWE Karte *1234 gebucht
+AT|EUR|Erste Bank|Kartenzahlung genehmigt: 45,60 € HOFER Karte *1234|Abbuchung 45,60 € HOFER Karte *1234
+FR|EUR|Boursorama|Paiement de 45,60 € chez FNAC autorisé. Carte *1234|Débit carte *1234 : 45,60 € FNAC PARIS
+ES|EUR|BBVA|Compra autorizada de 45,60 € en ZARA con tu tarjeta *1234|Cargo de 45,60 € de ZARA en tu tarjeta *1234
+IT|EUR|UniCredit|Autorizzato pagamento di 45,60 € presso ESSELUNGA con carta *1234|Addebitati 45,60 € ESSELUNGA carta *1234
+PT|EUR|Millennium bcp|Compra autorizada de 45,60 € em FNAC com o cartão *1234|Débito de 45,60 € FNAC cartão *1234
+PL|PLN|mBank|Autoryzacja 45,60 zł BIEDRONKA karta *1234|Obciążenie karty *1234: 45,60 zł BIEDRONKA
+CZ|CZK|Air Bank|Autorizace platby 456 Kč ALBERT karta *1234|Platba kartou *1234: 456 Kč ALBERT zaúčtována
+HU|HUF|OTP Bank|Kártyás vásárlás jóváhagyva: 4 560 Ft SPAR kártya *1234|Kártyás vásárlás könyvelve: 4 560 Ft SPAR kártya *1234
+RU|RUB|Альфа-Банк|Авторизация 450 ₽ Магнит карта *1234|Списание 450 ₽ Магнит карта *1234
+SE|SEK|Swedbank|Köp godkänt: 456,00 kr ICA kort *1234|Kortköp 456,00 kr ICA MAXI kort *1234
+NO|NOK|DNB|Kjøp godkjent: 456,00 kr REMA kort *1234|Varekjøp 456,00 kr REMA 1000 kort *1234
+DK|DKK|Danske Bank|Køb godkendt: 456,00 kr. NETTO kort *1234|Dankort-køb 456,00 kr. NETTO kort *1234
+FI|EUR|Nordea|Korttimaksu hyväksytty: 45,60 € PRISMA kortti *1234|Korttiosto 45,60 € PRISMA kortti *1234
+NL|EUR|ING|Betaling goedgekeurd: € 45,60 BOL pas *1234|Betaald € 45,60 aan BOL met pas *1234
+TR|TRY|Garanti BBVA|*1234 kartınızla MIGROS 450,00 TL provizyon alındı|*1234 kartınızdan MIGROS 450,00 TL harcama yapıldı
+JP|JPY|三井住友カード|ご利用のお知らせ 4,560円 アマゾン カード*1234|ご利用確定 4,560円 AMAZON.CO.JP カード*1234
+BR|BRL|Itaú|Compra autorizada R$ 45,60 IFOOD cartão final 1234|Compra R$ 45,60 IFOOD lançada no cartão final 1234
+MX|MXN|BBVA México|Compra autorizada por $450.00 en OXXO con tarjeta *1234|Cargo por $450.00 en OXXO a tu tarjeta *1234
+AU|AUD|CommBank|$45.60 authorised at COLES on card 1234|$45.60 debited for COLES 4321 card 1234
+GR|EUR|Eurobank|Εγκρίθηκε αγορά 45,60 € ΣΚΛΑΒΕΝΙΤΗΣ κάρτα *1234|Χρέωση κάρτας *1234: 45,60 € ΣΚΛΑΒΕΝΙΤΗΣ
+IL|ILS|בנק לאומי|אושרה עסקה בסך 450.00 ש"ח בשופרסל בכרטיס *1234|חויבת 450.00 ש"ח שופרסל כרטיס *1234

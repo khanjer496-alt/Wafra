@@ -22,7 +22,7 @@ import {
 } from '@/lib/best-effort-autopost';
 import { dateOrderForCountry } from '@/lib/country';
 import { ledgerCurrencyForCountry } from '@/lib/country-currency';
-import { hasGenericBankAlertContext, hasPersonalMessagePrefix, shouldTryUniversalPosting } from '@/lib/launch-alert-parser';
+import { AN_APP, hasGenericBankAlertContext, hasPersonalMessagePrefix, isToldElsewhere, shouldTryUniversalPosting, withToldSide } from '@/lib/launch-alert-parser';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { detectLaunchMarketFromAlert, detectLaunchMarketFromSender } from '@/lib/markets';
 import { sanitizeUniversalReviewEvent } from '@/lib/generic-review-entry';
@@ -34,6 +34,8 @@ import {
   type UniversalBankEvent, type UniversalField, type UniversalMoney, type UniversalMoneyObservation,
   type UniversalMoneyRole, type UniversalParseContext,
 } from '@/lib/universal-types';
+import { withoutGeneralNotes } from '@/lib/stated-outcome';
+import { withoutAdvice } from '@/lib/world-alert-doubt';
 
 /** A character range of the message (the same shape the parser's spans use). */
 export interface SourceSpan { start: number; end: number }
@@ -58,6 +60,8 @@ export interface PossibleTransactionContext {
    * language; every code, promotion, link and chat refusal still applies.
    */
   balanceProven?: boolean;
+  /** When the message arrived, to tell a payment announced for a later day. */
+  observedAt?: number;
 }
 
 export interface PossibleAmount {
@@ -102,7 +106,7 @@ const BARE_CODE = /(?<![\p{L}\p{N}.,*•xX])\d{4,8}(?![\p{L}\p{N}]|[.,]\d)/gu;
 /** Dates and times are not codes: "01/11/2026", "01 Nov 2026", "10:42". */
 const DATE_OR_TIME = /\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+\p{L}{3,9}\.?,?\s+\d{4}|\p{L}{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}:\d{2}(?::\d{2})?/gu;
 const hasSecurityCode = (source: string, amounts: readonly SourceSpan[]): boolean => {
-  const text = source.replace(BENIGN_CODE, (match) => ' '.repeat(match.length))
+  const text = withoutAdvice(source).replace(BENIGN_CODE, (match) => ' '.repeat(match.length))
     .replace(DATE_OR_TIME, (match) => ' '.repeat(match.length));
   if (!CODE_WORD.test(text) && !/(?<![\p{L}\p{N}])(?:TAN|mTAN|pushTAN)(?![\p{L}\p{N}])/u.test(text)) return false;
   return [...text.matchAll(BARE_CODE)].some((match) => {
@@ -269,7 +273,8 @@ export function readPossibleTransaction(source: string, sender: string | null,
   amounts.sort((a, b) => a.span.start - b.span.start);
   const principals = amounts.filter((amount) => PRINCIPAL_ROLES.includes(amount.role));
   if (principals.length === 0) return null;
-  const event = inspectUniversalBankEvent(source, { sender: sender ?? undefined, dateOrder });
+  // "£20.00 was sent to you by Alex": the card must not propose that the reader paid.
+  const event = withToldSide(inspectUniversalBankEvent(source, { sender: sender ?? undefined, dateOrder }), source, sender ?? '', country);
   const parsedPrincipal = event.amount.evidence === 'explicit' && event.amount.value
     ? principals.find((amount) => amount.money!.currency === event.amount.value!.currency &&
       amount.money!.minorUnits === event.amount.value!.minorUnits.replace(/^-/u, '')) ?? null
@@ -308,17 +313,18 @@ export function readPossibleTransaction(source: string, sender: string | null,
  * senders, personal chat) and the code/request/failure words above.
  */
 export function possibleTransactionRefusal(source: string, sender: string | null,
-  context: Pick<PossibleTransactionContext, 'country'> = {}, amountSpans?: readonly SourceSpan[]): boolean {
+  context: Pick<PossibleTransactionContext, 'country' | 'financeApp'> = {}, amountSpans?: readonly SourceSpan[]): boolean {
   const from = sender?.trim() ?? '';
   // Test warning words and links in their ASCII form. Fold only full-width
   // ASCII characters so the amount spans keep pointing into the same text.
   if (/[！-～]/u.test(source)) source = source.replace(/[！-～]/gu, ch => ch.normalize('NFKC'));
+  source = withoutGeneralNotes(source);
   // A BNPL provider restating the bank's charge, and a card balance that has
   // not posted, are refused on purpose by the capture policy.
   if (isBnplProviderSource(from) || isUnpostedCardBalanceClaim(source)) return true;
   if (nonPostingReason(source) || hasNonCompletedWording(source, context.country ?? null, from) ||
     isNotAutoPostableMoney(source) || hasLinkFromUnregisteredSender(source, from) ||
-    hasPersonalMessagePrefix(source, from) || NOT_YET_MOVED.test(source)) return true;
+    hasPersonalMessagePrefix(source, context.financeApp ? AN_APP : from) || NOT_YET_MOVED.test(source)) return true;
   const spans = amountSpans ?? extractUniversalMoney(source).observations.flatMap((observation) => observation.field.spans);
   return hasSecurityCode(source, spans);
 }
@@ -335,7 +341,7 @@ export function admitPossibleTransaction(source: string, sender: string | null,
   const from = sender?.trim() ?? '';
   // UAE and Saudi alerts keep their launch-tested parser and Review as they are.
   if (detectLaunchMarketFromAlert(source, from) || detectLaunchMarketFromSender(from)) return null;
-  if (possibleTransactionRefusal(source, from, context, reading.amounts.map((amount) => amount.span))) return null;
+  if (isToldElsewhere(source, from, context.observedAt) || possibleTransactionRefusal(source, from, context, reading.amounts.map((amount) => amount.span))) return null;
   // The parser's own reading: failed and future notices, repayments of a
   // card, and held credits (Review keeps those as information) are not
   // possible transactions.

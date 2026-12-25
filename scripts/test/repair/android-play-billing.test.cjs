@@ -147,3 +147,33 @@ test('a new billing session starts its own recovery instead of inheriting a stal
   await billing.recoverAndroidPlayAcknowledgements(() => true, {});
   assert.equal(calls, 2); releaseDelay(); await a;
 });
+
+const answers = load(path.join(root, 'src/lib/android-play-billing.ts'), {
+  'expo-modules-core': { requireOptionalNativeModule: () => null }, '@/lib/purchases': products,
+});
+const NOW = Date.UTC(2026, 11, 22, 9);
+const answer = (status, ...activeProductIds) => ({ status, activeProductIds, pendingProductIds: [], responseCode: 0 });
+
+test('only an active answer says which plan Play confirmed', () => {
+  const confirmation = (...args) => JSON.parse(JSON.stringify(answers.androidPlayConfirmation(...args) ?? null));
+  assert.deepEqual(confirmation(answer('active', 'wafra_pro_monthly'), NOW), { productId: 'wafra_pro_monthly', confirmedAt: NOW });
+  assert.equal(confirmation(answer('inactive'), NOW), null);
+  assert.equal(confirmation(unknown, NOW), null);
+  // A plan that is only pending was not paid for yet.
+  assert.equal(confirmation({ ...answer('inactive'), pendingProductIds: ['wafra_pro_yearly'] }, NOW), null);
+  // Weekly and the retired monthly plan have the same grace: always the same pick.
+  assert.equal(confirmation(answer('active', 'wafra_pro_weekly', 'wafra_pro_monthly'), NOW).productId,
+    confirmation(answer('active', 'wafra_pro_monthly', 'wafra_pro_weekly'), NOW).productId);
+});
+
+test('Play\'s answer is recorded again only when it says something new', () => {
+  const next = { productId: 'wafra_pro_yearly', confirmedAt: NOW };
+  const due = saved => answers.playConfirmationDue(saved, next);
+  const saved = proConfirmedAt => ({ proProductId: 'wafra_pro_yearly', proConfirmedAt });
+  assert.equal(due(saved(NOW)), false);
+  assert.equal(due(saved(NOW - 59 * 60_000)), false);
+  assert.equal(due(saved(NOW - 60 * 60_000)), true);
+  assert.equal(due({ proProductId: 'wafra_pro_weekly', proConfirmedAt: NOW }), true);
+  for (const broken of [undefined, NaN, Infinity, NOW + 1]) assert.equal(due(saved(broken)), true, String(broken));
+  assert.equal(due({}), true);
+});

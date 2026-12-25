@@ -12,6 +12,7 @@ import {
   isUnqualifiedCardCredit, isHedgedPrincipal, refundPrincipalStatus, isIncompletePrincipal, hasIncompletePrincipalReference,
   hasCompletedPrincipalReturn, hasSelectedRefundPredicate, hasClickLinkPrompt,
 } from '@/lib/principal-posting-guards';
+import { statedOutcome } from '@/lib/stated-outcome';
 import {
   isReviewOnlyLatamInstitution,
   latamTemplateEvent,
@@ -626,7 +627,7 @@ function readBankEvent(source: string, context: UniversalParseContext): Universa
       /(?:^|\n)\s*(?:amt|amount)\s*:/iu.test(structured)) {
       headingDirection = /^credit/iu.test(heading) ? 'credit' : 'debit';
     } else if (/(?:^|\n)\s*مبلغ\s*:/u.test(structured)) {
-      if (/^حوالة\s+واردة(?=$|[\s:؛])/u.test(heading)) headingDirection = 'credit';
+      if (/^حوالة\s+(?:(?:محلية|داخلية|دولية|سريعة|فورية)\s+)?واردة(?=$|[\s:؛])/u.test(heading)) headingDirection = 'credit';
       else if (/^(?:شراء|سحب\s*:\s*صراف\s+آلي|سداد\s+فاتورة|مدفوعات\s+وزارة\s+الداخلية)(?=$|[\s:؛])/u.test(heading)) headingDirection = 'debit';
     }
   }
@@ -701,12 +702,14 @@ function readBankEvent(source: string, context: UniversalParseContext): Universa
   // boundary too. A confirmation cannot manufacture settlement of this source.
   // Folding these Arabic letters is length-preserving, so money spans stay bound.
   const statusSource = source.replace(/[أإآٱ]/gu, 'ا').replace(/ة/gu, 'ه').replace(/[ىئ]/gu, 'ي').replace(/ؤ/gu, 'و');
+  // A status word of a language this reader does not know ("Status: Odobrena") is left to the reader that does.
   const selectedNonPosting = direction !== 'credit' && money.amount.spans.some(span =>
     isIncompletePrincipal(statusSource, span) || hasIncompletePrincipalReference(statusSource.slice(span.end)));
   const samePrincipalReturn = money.amount.spans.some(span => hasCompletedPrincipalReturn(source, span));
   const unresolvedReturnAccount = source.includes('استرداد') && money.amount.spans.some(span =>
     completedArabicPrincipalReturnTarget(source, span) === 'account');
-  if (selectedNonPosting) status = 'informational';
+  // "Was declined" is already the clearer answer: nothing is left to ask. "At THE CANCELLED" may be the shop.
+  if (selectedNonPosting && !(status === 'failed' && money.amount.spans.some((span) => statedOutcome(source, span) === 'refused'))) status = 'informational';
   if (samePrincipalReturn) {
     family = 'refund'; direction = 'credit'; status = 'informational';
   }

@@ -800,7 +800,6 @@ for (const [label, market, text, family] of [
     ['GR', 'EUR', 'NBG', 'Αγορά 32,50 EUR με κάρτα ****4821 στο AB VASILOPOULOS απορρίφθηκε.'],
     ['GR', 'EUR', 'NBG', 'Αγορά 32,50 EUR με κάρτα ****4821 στο AB VASILOPOULOS σε εκκρεμότητα.'],
     ['EG', 'EGP', 'InstaPay', 'هل قمت بتحويل 600 جنيه إلى ahmed.samir@instapay بنجاح؟'],
-    ['EG', 'EGP', 'VF-Cash', 'تم تحويل 500 جنيه إلى رصيد محفظتك بنجاح'],
     ['GB', 'GBP', 'Monzo', '£5.00 at Pret A Manger\nYour first coffee is on us'],
     ['GB', 'GBP', 'Monzo', '£5 off at Pret this week with Monzo Perks'],
     ['GB', 'GBP', 'Revolut', 'Refund from Amazon\n+£19.99 pending'],
@@ -830,6 +829,7 @@ for (const [label, market, text, family] of [
     ['DE', 'EUR', 'N26', 'Lisa und Tom: Sie haben 20 € an dich gesendet.', 'expense'],
     ['EG', 'EGP', 'VF-Cash', 'تم تحويل مبلغ 500 جنيه من 01012345678 إلى رقمك بنجاح', 'expense'],
     ['EG', 'EGP', 'VF-Cash', 'تم تحويل مبلغ 500 جنيه لرقمك من 01012345678 بنجاح', 'expense'],
+    ['EG', 'EGP', 'VF-Cash', 'تم تحويل 500 جنيه إلى رصيد محفظتك بنجاح', 'expense'],
   ]) {
     const parsed = capture(body, sender, cc, ledger);
     ok(`${cc} direction is never inverted: ${body.slice(0, 48)}`, parsed?.type !== wrong, JSON.stringify(parsed?.type));
@@ -886,10 +886,11 @@ for (const [label, market, text, family] of [
 }
 
 // Booked headings (feat/1.0.2-autoadd): the ledger noun a bank prints first,
-// closed in the same clause by the reader's own card or account. They are
-// Review evidence only: the draft is pre-filled, and nothing is auto-added
-// until the person teaches the format or its balance chain proves it. Every
-// one beside the decline, future, request, code and advert twins.
+// closed in the same clause by the reader's own card or account. The language
+// packs alone keep them as Review evidence, pre-filled. The worldwide reader
+// (world-alert-reader.ts) adds one, with the "check" marker, when it finds the
+// same money, the same side and the reader's own card or account beside it.
+// Every one beside the decline, future, request, code and advert twins.
 {
   const { createLaunchAlertSession } = require('./build/launch-alert-parser.js');
   const { inspectUniversalBankEvent } = require('./build/universal-parser.js');
@@ -936,10 +937,11 @@ for (const [label, market, text, family] of [
     const parsed = capture(body, sender, cc, ledger);
     const event = inspectUniversalBankEvent(body, { sender, dateOrder: 'DMY' });
     if (event.issues.includes('booked-heading-only')) {
-      // A pack-language heading is Review evidence only: the draft carries the
-      // exact money and the side, and nothing is added until a format is proven.
-      ok(`${cc} booked heading reaches Review pre-filled, never auto-added: ${body.slice(0, 48)}`,
-        parsed === null && event.amount.value?.minorUnits === String(minor) && event.amount.value?.currency === ledger &&
+      // The pack's draft carries the exact money and the side; what is added
+      // says the same and is marked as read by the worldwide reader.
+      ok(`${cc} booked heading is added by the worldwide reader, marked for checking: ${body.slice(0, 48)}`,
+        parsed?.type === type && parsed.amountFils === minor && parsed.currency === ledger && parsed.bestEffort?.format.startsWith('world:') &&
+          event.amount.value?.minorUnits === String(minor) && event.amount.value?.currency === ledger &&
           event.direction === (type === 'income' ? 'credit' : 'debit'),
         JSON.stringify({ parsed: parsed && parsed.amountFils, amount: event.amount.value, direction: event.direction }));
     } else {
@@ -958,7 +960,6 @@ for (const [label, market, text, family] of [
     ['DE', 'EUR', 'Revolut', 'Zahlung von 3,10 € an BAECKEREI'],
     ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR an Telekom geplatzt.'],
     ['NL', 'EUR', 'ING', 'Betaling van € 14,25 aan uw rekening ***4821 door Jan.'],
-    ['FR', 'EUR', 'SG', 'Paiement de 32,99 EUR à votre compte ****4821 par Camille.'],
     ['DE', 'EUR', '', 'Gutschrift 100,00 EUR. Auftraggeber: Max Mustermann. Konto ***1234.'],
     ['ES', 'EUR', '', 'Ingreso de 200,00 EUR de JUAN PEREZ. Cuenta ***1234.'],
     ['MX', 'MXN', 'Banorte', 'Promoción: compra a meses sin intereses con tu tarjeta desde MXN 250.00'],
@@ -973,7 +974,6 @@ for (const [label, market, text, family] of [
     ['NL', 'EUR', 'SNS', 'Betaling van € 14,25 aan ALBERT HEIJN met pas ****9902 is mislukt.'],
     ['PL', 'PLN', 'Pekao', 'Platnosc karta ****5530 na kwote 48,20 PLN w BIEDRONKA odrzucona.'],
     ['GR', 'EUR', 'Piraeus', 'Αγορά με κάρτα *4471 ποσού 25,60 EUR απορρίφθηκε.'],
-    ['BR', 'BRL', 'Itau', 'JOAO recebeu R$ 50,00 de você'],
     // Returned, refused, scheduled, in-process, code, click and instalment twins (independent review).
     ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR von Telekom zurückgebucht.'],
     ['DE', 'EUR', 'ING', 'Lastschrift über 34,99 EUR an Telekom angekündigt für den 15.10.'],
@@ -1013,6 +1013,15 @@ for (const [label, market, text, family] of [
   ]) {
     const parsed = capture(body, sender, cc, ledger);
     ok(`${cc} booked-heading twin never posts: ${body.slice(0, 56)}`, parsed === null, JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils }));
+  }
+  // Worded from the other side: a payment to the reader is money in, what somebody received from the reader is money out.
+  for (const [cc, ledger, sender, body, type, minor] of [
+    ['FR', 'EUR', 'SG', 'Paiement de 32,99 EUR à votre compte ****4821 par Camille.', 'income', 3299],
+    ['BR', 'BRL', 'Itau', 'JOAO recebeu R$ 50,00 de você', 'expense', 5000],
+  ]) {
+    const parsed = capture(body, sender, cc, ledger);
+    ok(`${cc} is read from the reader's own side: ${body.slice(0, 48)}`, parsed?.type === type && parsed.amountFils === minor && !!parsed.bestEffort,
+      JSON.stringify(parsed && { type: parsed.type, amount: parsed.amountFils }));
   }
 }
 

@@ -104,7 +104,7 @@ const NEVER = [
   { id: 'future-en', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'Purchase of KWD 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 25/12/2026.' },
   { id: 'future-bm1', market: 'OM', ledger: 'OMR', sender: 'BankMuscat', text: 'تم خصم 6.200 OMR من حسابك رقم XXXX5821 باستخدام بطاقة الخصم المباشر في SAMPLE TAILOR NIZWA بتاريخ 2026/12/14 16:38:20. رصيدك الحالي هو 74.905 OMR.' },
   // A template-shaped alert carrying OTP wording.
-  { id: 'bm1-otp', market: 'OM', ledger: 'OMR', sender: 'BankMuscat', text: 'تم خصم 1.900 OMR من حسابك رقم ******3307 بإستخدام بطاقة الخصم المباشر في SAMPLE LAUNDRY بتاريخ 2026/09/30 07:12:49. رصيدك الحالي هو 41.330 OMR. لا تشارك رمز التحقق' },
+  { id: 'bm1-otp', market: 'OM', ledger: 'OMR', sender: 'BankMuscat', text: 'تم خصم 1.900 OMR من حسابك رقم ******3307 بإستخدام بطاقة الخصم المباشر في SAMPLE LAUNDRY بتاريخ 2026/09/30 07:12:49. رصيدك الحالي هو 41.330 OMR. رمز التحقق 482913' },
   // A comma-written three-decimal figure stays ambiguous even when routed.
   { id: 'comma-kwd', market: 'KW', ledger: 'KWD', sender: 'NBK', text: 'Purchase of KWD 12,500 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026.' },
   // A three-digit dot tail in a two-decimal currency is never a decimal.

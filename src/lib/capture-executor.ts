@@ -415,6 +415,7 @@ export const createCaptureExecutor = ({
         new Date(),
         collected.declined,
         collected.proofOutcomes ?? [],
+        collected.automaticReread === true,
       );
       planMs = Date.now() - planStarted;
       recordRuntimeOperation('capture-plan', planMs);
@@ -448,6 +449,8 @@ export const createCaptureExecutor = ({
     const nearMatches = stageNearMatches(activeLedger, planned);
     const plan = nearMatches.plan;
     reviewAlerts += nearMatches.admitted;
+    // Without its receipt the re-read runs again, and asks the rest once Review has room.
+    deferInbox ||= nearMatches.held;
     captureTrace('plan:done', plan.txCount + plan.healedCount, tracing ? planMs : 0);
     // The parser version is a durable migration receipt. Only the collection
     // that actually started at the beginning of the Android inbox may carry

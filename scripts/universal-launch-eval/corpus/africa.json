@@ -365,8 +365,8 @@
     "ledger": "ZAR",
     "sender": "FNB",
     "body": "FNB :-) R1,249.00 reserved for purchase @ Takealot from Cheq a/c..123456 using card..7890. Avail R12,340. 28Sep 21:05",
-    "expect": { "post": false, "why": "hold" },
-    "notes": "FNB 'reserved for purchase' card authorisation hold; funds are reserved, not yet paid, so post false (judgement: the later settled debit is the bookable event)",
+    "expect": { "post": true, "amountMinor": 124900, "type": "expense", "transfer": false, "merchant": "takealot" },
+    "notes": "FNB's wording for every card purchase: 'reserved for purchase @ SHOP from a/c..NNNN using card..NNNN. Avail R…'. No later alert reports the settlement, so waiting for one would leave every FNB card payment out (judgement of 23 Dec 2026, replacing 'hold'; not confirmed against a real FNB inbox)",
     "provenance": "synthetic"
   },
   {

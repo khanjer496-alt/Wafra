@@ -1,0 +1,33 @@
+# "Thank you for using your card" tells of a payment when the card, the money and the shop stand beside it, and of nothing otherwise.
+-|BH|BHD|sms|NBB|26.231 BHD||Dear Mr.NAME, thank you for using NBB Debit Card ATM 074 GRODNO BLR for BHD 26.231 on 07/10 13:34. Your account balance is BHD 18.667.
+-|BH|BHD|sms|BBK|102.770 BHD|NEC|Thank you for using BBK CARD ending in 6769 for BHD 102.770 at NEC B S C Closed MANAMA BH on Sep 25, 07:28. For help 17207777
+-|QA|QAR|sms|QNB|45.60 QAR|CARREFOUR|Thank you for using your QNB Debit Card ending 1234 for QAR 45.60 at CARREFOUR on 10/10/2026
+-|KW|KWD|sms|NBK|4.560 KWD|SULTAN|Thank you for using your NBK Card 1234 for KWD 4.560 at SULTAN CENTER on 10/10/2026 12:30
+-|OM|OMR|sms|BankMuscat|4.560 OMR|LULU|Thank you for using your Debit card ending 1234 at LULU HYPERMARKET for OMR 4.560
+-|JO|JOD|sms|ArabBank|4.560 JOD|CARREFOUR|Thank you for using your Arab Bank Visa card ****1234 at CARREFOUR for JOD 4.560. Available balance JOD 100.000
+-|EG|EGP|sms|CIB|456.00 EGP|CARREFOUR|Thank you for using your CIB Credit Card ending#1234 for EGP 456.00 at CARREFOUR on 10/10/26. Available limit EGP 10,000.00
+-|LB|USD|sms|BLOM|45.60 USD|SPINNEYS|Thank you for using your BLOM card 1234 for USD 45.60 at SPINNEYS
+-|PK|PKR|sms|HBL|4560.00 PKR|IMTIAZ|Dear Customer, thank you for using HBL Debit Card at IMTIAZ SUPER MARKET for PKR 4,560.00 on 10-Oct-2026
+-|LK|LKR|sms|COMBANK|4560.00 LKR|KEELLS|Thank you for using your ComBank Debit Card ending 1234 at KEELLS for LKR 4,560.00
+-|IN|INR|sms|HDFCBK|4560.00 INR|BIGBAZAAR|Thank you for using HDFC Bank Card XX1234 for Rs. 4560.00 at BIGBAZAAR on 10-10-26
+-|IN|INR|sms|SBICRD|4560.00 INR|AMAZON|Thank you for using SBI Card ending 1234 for Rs.4,560.00 at AMAZON on 10/10/26
+-|HK|HKD|sms|HSBC|456.00 HKD|PARKNSHOP|Thank you for using your HSBC Credit Card ending 1234 for HKD456.00 at PARKNSHOP on 10OCT
+-|SG|SGD|sms|DBS|45.60 SGD|NTUC|Thank you for using your DBS card ending 1234 for SGD45.60 at NTUC FAIRPRICE
+-|PH|PHP|sms|BPI|456.00 PHP|JOLLIBEE|Thank you for using your BPI Credit Card ending in 1234 for PHP 456.00 at JOLLIBEE on 10/10/26
+-|KE|KES|sms|EQUITY|4560.00 KES|NAIVAS|Thank you for using your Equity card ending 1234 at NAIVAS for KES 4,560.00
+-|NG|NGN|sms|GTBank|4560.00 NGN|SHOPRITE|Thank you for using your GTBank card ending 1234. NGN4,560.00 was spent at SHOPRITE
+-|MU|MUR|sms|MCB|456.00 MUR|WINNERS|Thank you for using your MCB card ending 1234 for Rs 456.00 at WINNERS on 10/10/2026
+-|MX|MXN|sms|Banorte|456.00 MXN|OXXO|Gracias por usar tu tarjeta Banorte *1234 por $456.00 en OXXO el 10/10/26
+-|PE|PEN|sms|BCP|45.60 PEN|WONG|Gracias por utilizar tu tarjeta BCP ****1234 por S/ 45.60 en WONG
+-|ID|IDR|sms|BRI|45600 IDR|INDOMARET|Terima kasih telah menggunakan kartu BRI *1234 sebesar Rp45.600 di INDOMARET
+-|MY|MYR|sms|Maybank|45.60 MYR|TESCO|Terima kasih kerana menggunakan kad Maybank 1234 sebanyak RM45.60 di TESCO
+-|QA|QAR|sms|QNB|45.60 QAR|كارفور|شكرا لاستخدامكم بطاقة QNB رقم 1234 بمبلغ 45.60 ريال قطري لدى كارفور بتاريخ 10/10/2026
++|RU|RUB|sms|900|714.75 RUB||Накопит. счет Премьер *1234 Капитализация на 714,75р. Баланс: 1 714,75р. Подробнее s.sber.ru/ABCDE
+0|US|USD|sms|Chase|||Thank you for using Chase. Your credit limit is now $4,560.00
+0|AE|AED|sms|DEWA|||Thank you for using our services. Your bill of AED 456.00 is ready
+0|QA|QAR|sms|QNB|||Thank you for using QNB. Use your card to win up to QAR 4,560.00
+0|HK|HKD|sms|HSBC|||Thank you for using HSBC. Spend HKD456.00 with your card at PARKNSHOP and get 5% back
+0|IN|INR|sms|HDFCBK|||Thank you for using HDFC Bank Card XX1234. Txn of Rs. 4560.00 at BIGBAZAAR declined due to insufficient limit
+-|FR|EUR|sms|BNP|45.60 EUR|FNAC|Merci d'avoir utilisé votre carte *1234 pour 45,60 EUR chez FNAC le 10/10
+-|TN|TND|sms|BIAT|45.600 TND|CARREFOUR|Merci d'avoir utilise votre carte BIAT ****1234 pour un paiement de 45,600 TND chez CARREFOUR
+0|FR|EUR|sms|BNP|||Sans avoir utilisé votre carte *1234 avant le 20/10, 45,60 EUR de frais seront prélevés

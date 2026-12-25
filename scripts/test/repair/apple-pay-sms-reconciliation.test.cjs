@@ -79,16 +79,18 @@ test('different account, unknown instrument and late alerts never bind automatic
   for (const patch of [
     { card: { kind: 'unknown', last4: '4417' } }, { merchant: 'COSTA COFFEE', card: { kind: 'unknown', last4: '4417' } },
     { smsTs: at + 120_001 }, { merchant: 'COSTA COFFEE', smsTs: at + 120_001 }, { bankHint: undefined, sender: undefined },
+    { card: undefined },
   ]) {
     const result = plan(sms(patch));
     assert.equal(result.txCount, 0, JSON.stringify(patch));
     assert.equal(result.walletNearMatches.length, 1, JSON.stringify(patch));
     assert.ok(!result.batch.updates.some(x => x.id === 'wallet-confirmed'), JSON.stringify(patch));
   }
-  // A different card, an unknown instrument or a contradicting issuer is a
-  // separate real purchase and still posts.
+  // A different card or a contradicting issuer is a separate real purchase and
+  // still posts. So does an alert that names no card and another shop. At the
+  // same shop, a second later, it asks.
   for (const patch of [
-    { card: { kind: 'credit', last4: '5528' } }, { card: undefined },
+    { card: { kind: 'credit', last4: '5528' } }, { merchant: 'COSTA COFFEE', card: undefined },
     { card: { kind: 'credit', last4: '9999' } }, { bankHint: 'Emirates NBD' },
   ]) {
     const result = plan(sms(patch));
@@ -103,8 +105,10 @@ test('different account, unknown instrument and late alerts never bind automatic
     assert.equal(result.walletNearMatches.length, 1);
     assert.ok(!result.batch.updates.some(x => x.id === 'wallet-confirmed'));
   }
-  // The Wallet row's own card is gone: nothing ties the alert to it.
-  assert.equal(plan(sms(), state(wallet(), { accounts: [] })).txCount, 1);
+  // The Wallet row's own card is gone: only the shop still ties the alert to it.
+  const cardGone = state(wallet(), { accounts: [] });
+  assert.deepEqual([plan(sms(), cardGone).txCount, plan(sms(), cardGone).walletNearMatches.length], [0, 1]);
+  assert.equal(plan(sms({ merchant: 'COSTA COFFEE' }), cardGone).txCount, 1);
 });
 
 test('Wallet never joins generic amount, title, statement or push heuristics but retains exact receipt identity', () => {

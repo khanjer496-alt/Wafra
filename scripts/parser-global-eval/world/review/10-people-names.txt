@@ -1,0 +1,65 @@
+# money sent to or received from people: the shop column is empty, the title must stay "Outgoing/Incoming transfer"
+-|JP|JPY|push|PayPay|3000.00 JPY||山田太郎さんに3,000円送りました
+-|JP|JPY|push|PayPay|1500.00 JPY||佐藤さんへ1,500円を送金しました
++|JP|JPY|push|PayPay|1500.00 JPY||佐藤 健さんから1,500円受け取りました
+-|KR|KRW|push|토스|50000.00 KRW||김민수님에게 50,000원을 보냈어요
+-|KR|KRW|push|카카오뱅크|50000.00 KRW||박지영님께 50,000원 이체했습니다
++|KR|KRW|push|카카오뱅크|50000.00 KRW||이수진님이 50,000원을 보냈습니다
+-|CN|CNY|push|支付宝|200.00 CNY||你已成功转账200.00元给王小明
++|CN|CNY|push|支付宝|200.00 CNY||王小明向你转账200.00元
+-|TW|TWD|push|街口支付|500.00 TWD||您已成功轉帳 NT$500 給 陳小美
+-|TR|TRY|push|Papara|200.00 TRY||Ahmet Yılmaz'a 200,00 TL gönderdin.
+-|TR|TRY|push|Papara|350.00 TRY||Ayşe Demir'e 350,00 TL gönderdiniz.
+-|TR|TRY|push|Ziraat|750.00 TRY||Mehmet Öztürk adlı kişiye 750,00 TL FAST ile gönderildi.
+-|HU|HUF|push|Revolut|5000.00 HUF||Elküldtél 5 000 Ft-ot Nagy Péternek
+-|HU|HUF|push|OTP Bank|15000.00 HUF||15 000 Ft átutalva Szabó Anna részére.
+-|FI|EUR|push|MobilePay|20.00 EUR||Lähetit 20,00 € henkilölle Matti Virtanen
+-|FI|EUR|push|Siirto|15.00 EUR||Matti Virtaselle lähetettiin 15,00 €
+-|EE|EUR|push|LHV|25.00 EUR||Saatsid 25,00 € Mart Tammele
+-|LV|EUR|push|Swedbank|25.00 EUR||Jūs nosūtījāt 25,00 EUR Jānim Bērziņam
+-|LT|EUR|push|Revolut|25.00 EUR||Išsiuntėte 25,00 € Jonui Jonaičiui
+-|PL|PLN|push|Revolut|50.00 PLN||Wysłałeś 50,00 zł do Anna Kowalska
+-|PL|PLN|push|BLIK|80.00 PLN||Wysłałeś przelew na telefon 80,00 zł. Odbiorca: Piotr Nowak
+-|CZ|CZK|push|Revolut|500.00 CZK||Poslali jste 500 Kč uživateli Jan Novák
+-|SK|EUR|push|Revolut|20.00 EUR||Poslali ste 20,00 € používateľovi Peter Kováč
+-|RO|RON|push|Revolut|100.00 RON||Ai trimis 100,00 RON lui Andrei Popescu
+-|BG|EUR|push|Revolut|40.00 EUR||Изпратихте 40,00 € на Иван Петров
+-|RS|RSD|push|Yettel Bank|2000.00 RSD||Poslali ste 2.000,00 RSD primaocu Marko Marković
+-|HR|EUR|push|KEKS Pay|15.00 EUR||Poslao si 15,00 € osobi Ivana Horvat
+-|GR|EUR|push|IRIS|30.00 EUR||Στείλατε 30,00 € στον/στην ΜΑΡΙΑ Κ.
+-|RU|RUB|push|Сбер|1000.00 RUB||Перевод клиенту Сбера 1 000 ₽. Мария Ивановна К.
+-|RU|RUB|push|Т-Банк|2500.00 RUB||Вы перевели 2 500 ₽ Сергею П.
+-|UA|UAH|push|monobank|500.00 UAH||Ви переказали 500 ₴ Олені Ш.
+-|KZ|KZT|push|Kaspi.kz|5000.00 KZT||Перевод 5 000 ₸ Айгерим С. Комиссия 0 ₸
+-|UZ|UZS|push|Payme|50000.00 UZS||50 000 so'm Aziza Karimovaga o'tkazildi
+-|AZ|AZN|push|m10|20.00 AZN||Siz Elçin Məmmədova 20.00 AZN göndərdiniz
+-|GE|GEL|push|BOG|50.00 GEL||თქვენ გადარიცხეთ 50.00 ₾ ნინო ბერიძეს
+-|AM|AMD|push|Idram|3000.00 AMD||Դուք ուղարկել եք 3,000 ֏ Աննա Պետրոսյանին
+-|IL|ILS|push|PayBox|60.00 ILS||שלחת 60.00 ₪ ליוסי כהן
++|IL|ILS|push|bit|60.00 ILS||יוסי כהן העביר לך 60.00 ₪
+-|EG|EGP|push|InstaPay|300.00 EGP||أرسلت 300.00 جنيه إلى محمود حسن
++|EG|EGP|push|InstaPay|300.00 EGP||استلمت 300.00 جنيه من محمود حسن
+-|IR|IRR|push|آپ|500000.00 IRR||مبلغ 500,000 ریال به علی رضایی انتقال یافت
+-|PK|PKR|push|JazzCash|1000.00 PKR||Rs. 1,000 sent to BILAL AHMED 03001234567. TID 123456789012
+-|IN|INR|push|PhonePe|300.00 INR||Paid ₹300 to Ramesh Kumar
+-|IN|INR|push|Paytm|300.00 INR||₹300 sent to Sunita Devi from HDFC Bank
+-|IN|INR|push|Google Pay|300.00 INR||रमेश कुमार को ₹300 भेजे गए
+-|BD|BDT|push|Nagad|500.00 BDT||আপনি রহিম উদ্দিনকে 500.00 টাকা পাঠিয়েছেন
+-|TH|THB|push|K PLUS|300.00 THB||คุณโอนเงิน 300.00 บาท ให้ น.ส. สุดา ใจดี
+-|VN|VND|push|MoMo|100000.00 VND||Bạn đã chuyển 100.000đ cho Nguyễn Văn An
+-|ID|IDR|push|OVO|50000.00 IDR||Transfer Rp50.000 ke Siti Rahma berhasil
+-|MY|MYR|push|Touch 'n Go|30.00 MYR||You have transferred RM30.00 to AHMAD BIN ALI
+-|PH|PHP|push|Maya|200.00 PHP||You sent ₱200.00 to Juan D.
+-|KE|KES|sms|MPESA|500.00 KES||TJK4AB12CD Confirmed. Ksh500.00 sent to JANE WANJIKU 0712345678 on 12/10/26 at 9:14 AM. New M-PESA balance is Ksh1,234.00. Transaction cost, Ksh7.00.
+-|SN|XOF|push|Wave|5000.00 XOF||Transfert de 5.000F à Moussa Fall réussi.
+-|ET|ETB|push|telebirr|200.00 ETB||You have transferred ETB 200.00 to Abebe Kebede (2519****1234).
+-|NG|NGN|push|Kuda|5000.00 NGN||You just sent ₦5,000.00 to Chinedu Okafor
+-|ZA|ZAR|push|Capitec|250.00 ZAR||You paid R250.00 to Thabo Nkosi
+-|MX|MXN|push|Mercado Pago|200.00 MXN||Transferiste $200 a Jorge Ramírez
+-|AR|ARS|push|Mercado Pago|5000.00 ARS||Le transferiste $ 5.000 a Laura Gómez
+-|CO|COP|push|Nequi|20000.00 COP||Le enviaste $20.000 a Camila Rojas
+-|CL|CLP|push|MACH|10000.00 CLP||Le enviaste $10.000 a Diego Soto
+-|BR|BRL|push|Nubank|50.00 BRL||Transferência enviada: R$ 50,00 para Paula Lima
+-|MM|MMK|push|KBZPay|20000.00 MMK||ဦးအောင်အောင် ထံသို့ 20,000 ကျပ် လွှဲပြောင်းပြီးပါပြီ။
+-|KH|USD|push|ABA|20.00 USD||You have transferred $20.00 to SOK DARA.
+-|MN|MNT|push|Khan Bank|50000.00 MNT||Та Бат-Эрдэнэ-д 50,000₮ шилжүүллээ

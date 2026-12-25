@@ -97,11 +97,12 @@ export function isTransferMatch(value: unknown): value is TransferMatch {
 let passCache: {
   evidence: WeakMap<object, boolean>;
   decision: WeakMap<object, boolean>;
-  candidate: WeakMap<object, boolean>;
+  number: number;
 } | null = null;
+let passes = 0;
 
 function newPassCache(): NonNullable<typeof passCache> {
-  return { evidence: new WeakMap(), decision: new WeakMap(), candidate: new WeakMap() };
+  return { evidence: new WeakMap(), decision: new WeakMap(), number: ++passes };
 }
 
 function withPassCache<T>(work: () => T): T {
@@ -119,6 +120,7 @@ function withPassCache<T>(work: () => T): T {
  * projection and its transfer-id sweep). Inside it the per-row transfer verdicts are computed once per row
  * object instead of once per question asked about the row: the list asked up to five questions per row per
  * pass, 15,000 rows long. The memo is dropped when the pass ends, exactly like the graph build's.
+ * What a row's own fields decide (`transferVerdict`) is remembered beyond the pass as well.
  */
 export const withTransferRowCache: <T>(work: () => T) => T = withPassCache;
 
@@ -176,18 +178,92 @@ const excludedFromTransfers = (tx: Transaction): boolean =>
   NON_TRANSFER_TITLE.test(tx.title) ||
   CARD_SETTLEMENT_TITLE.test(tx.title);
 
-export function isTransferCandidate(tx: Transaction): boolean {
-  const cache = passCache?.candidate;
-  if (!cache || tx === null || typeof tx !== 'object') return transferCandidateUncached(tx);
-  let candidate = cache.get(tx);
-  if (candidate === undefined) {
-    candidate = transferCandidateUncached(tx);
-    cache.set(tx, candidate);
+/**
+ * What one row's own fields say about it as a transfer, with the fields read.
+ *
+ * Every total asks this about every row (`countsInTotals` alone asks five
+ * times), and each screen walks the ledger several times: on a 15k-row ledger
+ * a new period on Home spent most of its half second here, repeating the same
+ * regex and evidence checks.
+ *
+ * Remembered per row object, and answered from memory only while all ten
+ * fields are identical to the ones it was computed from, so a row still being
+ * built (heal.ts edits its fresh copy) is judged again after each edit. The
+ * evidence and decision are compared by content too: comparing a handful of
+ * fields is far cheaper than validating them, and a correction inside one is
+ * never answered from memory. A pass, in which nothing is edited, compares
+ * them once.
+ */
+interface TransferVerdict {
+  type: unknown; title: unknown; category: unknown; source: unknown; smsKey: unknown; isTransfer: unknown;
+  cardPaymentSide: unknown; paymentFlowSide: unknown; evidence: unknown; decision: unknown;
+  evidenceFields: unknown[]; instrumentFields: unknown[]; decisionFields: unknown[];
+  /** The last pass that computed this or found the two still the same. */
+  pass: number;
+  candidate: boolean;
+  declined: boolean;
+  ownership: Ownership;
+  /** An own-account transfer, or one whose ownership nobody has confirmed: in no Spending or Income total. */
+  outsideTotals: boolean;
+}
+const transferVerdicts = new WeakMap<object, TransferVerdict>();
+
+// What the strict readers above look at, and nothing else: an unknown extra field decides nothing.
+const EVIDENCE_FIELDS = ['version', 'currency', 'attribution', 'reference', 'counterparty', 'explicitOwn', 'explicitExternal', 'sourceBank',
+  'sourceAccountKey', 'sourceKindAmbiguous', 'counterpartyName', 'endpointProof', 'postingForm', 'statement'] as const;
+const INSTRUMENT_FIELDS = ['last4', 'kind', 'bankIdentity'] as const;
+const DECISION_FIELDS = ['version', 'ownership', 'decidedAt', 'counterpartId'] as const;
+const NO_FIELDS: unknown[] = [];
+
+const fieldsOf = (value: unknown, names: readonly string[]): unknown[] => record(value) ? names.map((name) => value[name]) : NO_FIELDS;
+/** Only for the very object the fields were read from; anything but an object has none to edit. */
+function sameFields(value: unknown, names: readonly string[], fields: unknown[]): boolean {
+  if (!record(value)) return true;
+  for (let i = 0; i < names.length; i++) if (value[names[i]!] !== fields[i]) return false;
+  return true;
+}
+const instrumentOf = (evidence: unknown): unknown => record(evidence) ? evidence.counterparty : undefined;
+
+function transferVerdict(tx: Transaction): TransferVerdict {
+  const row = tx as TransferRow;
+  const known = transferVerdicts.get(tx);
+  if (known !== undefined && known.type === tx.type && known.title === tx.title && known.category === tx.category &&
+    known.source === tx.source && known.smsKey === tx.smsKey && known.isTransfer === tx.isTransfer &&
+    known.cardPaymentSide === tx.cardPaymentSide && known.paymentFlowSide === tx.paymentFlowSide &&
+    known.evidence === row.transferEvidence && known.decision === row.transferDecision) {
+    const pass = passCache?.number ?? 0;
+    if (pass !== 0 && known.pass === pass) return known;
+    if (sameFields(row.transferEvidence, EVIDENCE_FIELDS, known.evidenceFields) &&
+      sameFields(instrumentOf(row.transferEvidence), INSTRUMENT_FIELDS, known.instrumentFields) &&
+      sameFields(row.transferDecision, DECISION_FIELDS, known.decisionFields)) {
+      known.pass = pass;
+      return known;
+    }
   }
-  return candidate;
+  const candidate = readTransferCandidate(tx);
+  const declined = decisionOf(row)?.ownership === 'none';
+  const ownership = candidate ? readTransferOwnership(tx) : null;
+  const verdict: TransferVerdict = {
+    type: tx.type, title: tx.title, category: tx.category, source: tx.source, smsKey: tx.smsKey, isTransfer: tx.isTransfer,
+    cardPaymentSide: tx.cardPaymentSide, paymentFlowSide: tx.paymentFlowSide,
+    evidence: row.transferEvidence, decision: row.transferDecision,
+    evidenceFields: fieldsOf(row.transferEvidence, EVIDENCE_FIELDS),
+    instrumentFields: fieldsOf(instrumentOf(row.transferEvidence), INSTRUMENT_FIELDS),
+    decisionFields: fieldsOf(row.transferDecision, DECISION_FIELDS),
+    pass: passCache?.number ?? 0,
+    candidate, declined, ownership,
+    outsideTotals: (!declined && (ownership === 'own' || (ownership === null && tx.isTransfer === true))) ||
+      (candidate && ownership === 'unknown'),
+  };
+  transferVerdicts.set(tx, verdict);
+  return verdict;
 }
 
-function transferCandidateUncached(tx: Transaction): boolean {
+export function isTransferCandidate(tx: Transaction): boolean {
+  return transferVerdict(tx).candidate;
+}
+
+function readTransferCandidate(tx: Transaction): boolean {
   const row = tx as TransferRow;
   if ((tx.type !== 'income' && tx.type !== 'expense') || typeof tx.title !== 'string') return false;
   // The person's choice remains authoritative after a parser/category edit,
@@ -234,7 +310,7 @@ export function isTransferInertTransaction(tx: Transaction): boolean {
 
 /** The person said this row is not a transfer. It stays a candidate only so Undo is reachable. */
 export function transferDeclined(tx: Transaction): boolean {
-  return decisionOf(tx as TransferRow)?.ownership === 'none';
+  return transferVerdict(tx).declined;
 }
 
 /**
@@ -258,9 +334,18 @@ export function transferAwaitsAnswer(tx: Transaction): boolean {
   return isTransferCandidate(tx) && transferOwnership(tx) === 'unknown' && tx.transferAnswerLapsed !== true;
 }
 
+/** `isTransfer(tx) || (isTransferCandidate(tx) && transferOwnership(tx) === 'unknown')`, asked once: every total asks it of every row. */
+export function transferOutsideTotals(tx: Transaction): boolean {
+  return transferVerdict(tx).outsideTotals;
+}
+
 /** Row-local ownership only. Persisted links require the ledger-aware reconciler. */
 export function transferOwnership(tx: Transaction): Ownership {
-  if (!isTransferCandidate(tx)) return null;
+  return transferVerdict(tx).ownership;
+}
+
+/** Of a candidate. */
+function readTransferOwnership(tx: Transaction): Ownership {
   const decision = decisionOf(tx);
   if (decision) return decision.ownership === 'none' ? null : decision.ownership;
   if (evidenceOf(tx)?.explicitExternal === true) return 'external';

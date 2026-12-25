@@ -10,7 +10,7 @@ import {
   type UniversalReviewAlert,
 } from '@/lib/alert-review-tray';
 import { categorySupportsType } from '@/lib/categories';
-import { APPLE_PAY_REVIEW_SOURCE_KEY, isApplePayWalletRow } from '@/lib/dedupe';
+import { APPLE_PAY_REVIEW_SOURCE_KEY, isApplePayWalletRow, saidAmount } from '@/lib/dedupe';
 import { toISODate, transactionTime } from '@/lib/format';
 import { issuerIdentityForName } from '@/lib/markets';
 import { planReviewPromotion } from '@/lib/review-promotion';
@@ -230,7 +230,7 @@ function mayAlreadyBeRecorded(
 ): boolean {
   const day = toISODate(new Date(item.observedAt));
   const ledgerOverlap = state.transactions.some((row) => {
-    if (row.type !== 'expense' || row.amountFils !== amountFils) return false;
+    if (row.type !== 'expense' || !saidAmount(row, amountFils)) return false;
     const time = transactionTime(row)?.getTime();
     if (time === undefined || !Number.isFinite(time)) return row.date === day;
     if (holdsApplePayReceipt(row)) return Math.abs(time - item.observedAt) <= APPLE_PAY_AUTO_POST_OVERLAP_MS;
@@ -300,7 +300,7 @@ function bankAlertOfTap(
   const day = toISODate(new Date(item.observedAt));
   let pair: Transaction | null = null;
   for (const row of state.transactions) {
-    if (row.type !== 'expense' || row.amountFils !== amountFils) continue;
+    if (row.type !== 'expense' || !saidAmount(row, amountFils)) continue;
     const time = transactionTime(row)?.getTime();
     if (time === undefined || !Number.isFinite(time)) {
       if (row.date === day) return null;
@@ -487,7 +487,7 @@ const unpairedBankAlertsNearTap = (
   amountFils: number,
   windowMs: number,
 ): Transaction[] => state.transactions.filter((row) => {
-  if (row.type !== 'expense' || row.amountFils !== amountFils || !isUnpairedBankAlert(row)) return false;
+  if (row.type !== 'expense' || !saidAmount(row, amountFils) || !isUnpairedBankAlert(row)) return false;
   const time = transactionTime(row)?.getTime();
   return time !== undefined && Number.isFinite(time) && Math.abs(time - observedAt) <= windowMs;
 });

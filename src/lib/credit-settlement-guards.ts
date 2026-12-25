@@ -35,13 +35,48 @@ const REVERSAL_NOTE_MENTION = /\b(?:refund(?:ed|ing)?|reversal|revers(?:e[ds]?|i
 // clearing" in its next sentence. Footers ("some cheques are under clearing", "conditional cashback offers", "بطلب من",
 // "لتسوية", "الخدمة غير متاحة حاليا") are not conditions on this credit.
 const UNSETTLED_EN = /\b(?:if|unless|subject|upon|provided|once|when|after|until|pending|awaiting|queued|queuing|queueing|scheduled|process|progress|review|request(?:s|ed)?|requir\w*|approval|approve|verification|verify|clearance|eligible|may|can|will|conditional(?:ly)?(?!\s+(?:cashback|offers?|rewards?|discounts?))|provisional(?:ly)?|(?:cheque|check|amount|credit|deposit|funds?)\s+(?:is|are)\s+under\s+(?:clearing|collection|reali[sz]ation))\b/iu;
-const UNSETTLED_AR = /(?<![ء-ي])(?:if_ar|[وف]?(?:اذا|لو|عند|بعد|فور|حين|شرط|بشرط|شريطه|رهن|مرهون|(?:في\s+|ب)?انتظار|قيد|جار[ي]?|طلب[ء-ي]*|يتطلب|تتطلب|موافقه|تحقق|تسويه|سوف|يمكن|(?:خاضع(?:ه)?|يخضع|تخضع)(?=(?:\s+[ء-ي]+){0,3}?\s+(?:(?:لل|ل|ال)?(?:تحصيل|تحقق|تدقيق)|(?:لل|ل)?عمليه\s+(?:ال)?(?:تحصيل|تحقق|تدقيق)|(?:لل|ل)?(?:موافقه|مراجعه)\s+(?:ال)?(?:تاجر|بنك))(?![ء-ي]))|مشروط(?:ه)?|مبديي(?:ه)?|تحت\s+(?:ال)?تحصيل|غير\s+متاح(?:ه)?\s+(?:حتي|لحين|الي\s+حين|بعد))|[وف]?(?:ال|بال|لل)(?:شرط|انتظار|طلب[ء-ي]*|موافقه|تحقق|تسويه))(?![ء-ي])/iu;
+const UNSETTLED_AR = /(?<![ء-ي])(?:if_ar|[وف]?(?:اذا|لو|عند|بعد|فور|حين|شرط|بشرط|شريطه|رهن|مرهون|(?:في\s+|ب)?انتظار|(?<!(?:تم|سند)\s)قيد(?!\s+ب?(?:مبلغ|راتب|حواله|ايداع|دفعه))|جار[ي]?|طلب[ء-ي]*|يتطلب|تتطلب|موافقه|تحقق|تسويه|سوف|يمكن|(?:خاضع(?:ه)?|يخضع|تخضع)(?=(?:\s+[ء-ي]+){0,3}?\s+(?:(?:لل|ل|ال)?(?:تحصيل|تحقق|تدقيق)|(?:لل|ل)?عمليه\s+(?:ال)?(?:تحصيل|تحقق|تدقيق)|(?:لل|ل)?(?:موافقه|مراجعه)\s+(?:ال)?(?:تاجر|بنك))(?![ء-ي]))|مشروط(?:ه)?|مبديي(?:ه)?|موقت(?:ا|ه)?|تحت\s+(?:ال)?تحصيل|غير\s+متاح(?:ه)?\s+(?:حتي|لحين|الي\s+حين|بعد))|[وف]?(?:ال|بال|لل)(?:شرط|انتظار|طلب[ء-ي]*|موافقه|تحقق|تسويه))(?![ء-ي])/iu;
+// What a bank prints under every alert is not a condition on this credit: whom to call about a movement the
+// reader did not make, message rates, what the app can show, an approval code. Nor is the month of May.
+const DISPUTE_CONTACT = String.raw`[^|]{0,28}(?:\|\s*)?(?:(?:please|pls|kindly|then|immediately|urgently|report|inform)\s+)*(?:call|dial|sms|text|fwd|forward|contact|report|inform|block|reply|chat|tap)\b`;
+const STANDING_ADVICE = new RegExp([
+  String.raw`\bif\s+(?:(?:this|it|(?:this\s+|the\s+)?transaction)\s+)?(?:(?:was|is|were|has)\s+)?(?:not|(?:was|is)n['’]?t)\s+(?:been\s+)?(?:done|used|made|initiated|authori[sz]ed|recogni[sz]ed|by\s+you|you)\b${DISPUTE_CONTACT}`,
+  String.raw`\bif\s+(?:(?:this|it)\s+(?:is|was)\s+)?(?:unauthori[sz]ed|fraudulent|suspicious)\b${DISPUTE_CONTACT}`,
+  String.raw`\bif\s+you\s+(?:did\s+not|didn['’]?t|have\s+not|haven['’]?t|do\s+not|don['’]?t)\s+(?:make|do|initiate|authori[sz]e|recogni[sz]e)\b${DISPUTE_CONTACT}`,
+  String.raw`\b(?:rates?|charges?|fees?)\s+may\s+apply\b`,
+  String.raw`\byou\s+can\s+(?:now\s+|also\s+)?(?:access|view|check|see|track|download|transact|deposit\s+another)\b`,
+  String.raw`\bapproval\s+(?:code|no|number|id)\b`,
+  String.raw`\b\d{1,2}(?:st|nd|rd|th)?\s*(?:\|\s*)?may\b(?=\s*(?:\|\s*)?(?:\d|\||$))|\bmay\s*(?:\|\s*)?\d{1,2}(?:st|nd|rd|th)?\b(?=\s*(?:\|\s*)?(?:\d|\||at\b|$))`,
+].join('|'), 'giu');
+// Productive سـ + present-tense prefix, including conjunctions and folded first-person alef. This is a conservative
+// Review hold, never proof of money. People, shops and time words begin the same way (سالم، ساره، سيف، سناء، ساعه،
+// ستاربكس), so a listed noun is never a verb, and in a name's place ("من: …") only a verb banks really use is one.
+const FUTURE_AR = /(?<![ء-ي])[وف]?س([يتنا])([ء-ي]{2,})(?![ء-ي])/gu;
+const FUTURE_STEM = /^(?:ت?تم|ت?صل|ضاف|ودع|قوم|ظهر|كون|عاد|حول|دفع|خصم|حتسب|حصل|س?ترد|رد|رجع|عود|نعكس|س?تلم|ستغرق|بدا|راجع|تصل|تلقي|بلغ|صدر|فعل|لغي|صبح|دخل|تاح|حين|طبق|رسل|سدد|قبل|رفض|نفذ|عالج|كتمل|توفر|سمح|مكن|ستحق|ستكمل|جري|نتهي|ضيف|عيد|ستخدم|تخذ|بقي|ستمر|نشر|شعر|علم|خطر|بعث|سوي|قيد|ضع|دع)(?:ون|ان|ها|ه|هم|ك|كم|نا)?$/u;
+const NOT_FUTURE = new RegExp(`^(?:${[
+  'ا(?:لم|لمه|لمين|ره|ري|ريه|مي|ميه|مر|مره|مح|جد|جده|جي|هر|هره|دن|بق|بقه|بقا|طع|عد|عي|لي|مان|مسونج|مسونغ|مبا|بك|كو|سكو|فكو|ند|نت|ندويتش|ندوتش|عه|عات|عتين|حه|حل|حات|يق|يل|يد|كن|خن|خنه|بع|بعه|دس|دسه|لف|لفه|فيولا|يبر|لون|وند)',
+  'ي(?:ف|فان|د|ده|دات|دي|تي|اره|ارات|نا|ناء|نما|رفس|رفيس|رفيسز|جما|منز|راميك|وله|احه|احي|احيه|اسه|لان|رين|كو|تروين|فورا|فوره|تيزن|كيوريتي|ل|لز|له|ستم|را|راج|هات|لا)',
+  'ت(?:اربكس|ار|ارز|اندرد|ور|ورز|وديو|ايل|ي|ين|ون|ه|ر|اره|اير|يشن|ريت|يفن|يف|يل|يك|اد|ديو|وري|رن)',
+  'ن(?:د|دس|دات|دي|ان|اء|ا|اب|ابل|ابشات|اك|ه|وات|وي|ويا|ويه|ت|تات|تر|ترال|غافوره|دوتش|بله|جر|بل|ام|يور|مار|اره|ديان|ون)',
+].join('|')})$`, 'u');
+const NAME_LEAD = /(?:^|[\s|])(?:من|الي|لصالح|باسم|اسم|حساب|المرسل|المستفيد|المحول|العميل|السيد|السيده|صاحب|from|to|by|name|sender|beneficiary)\s*(?:\|\s*)?(?:[ء-ي]+\s+){0,3}$/iu;
+const hasFutureArabic = (original: string): boolean => {
+  for (const found of original.matchAll(FUTURE_AR)) {
+    const [, prefix, rest] = found;
+    if (NOT_FUTURE.test(prefix + rest)) continue;
+    // No bank writes "I will": a word in سا is a name or a noun unless it is one of the verbs above.
+    const named = prefix === 'ا' || NAME_LEAD.test(original.slice(Math.max(0, found.index - 60), found.index));
+    if (!named || FUTURE_STEM.test(rest)) return true;
+  }
+  return false;
+};
+// "Cheque deposits in A/C are subject to clearing" is true of every cheque; under a salary or a transfer it says nothing.
+const CHEQUE_FOOTER = /\b(?:cheque|check|chq)\s+deposits\s+in\s+(?:your\s+)?(?:a\/?c|accounts?)\s+are\s+subject\s+to\s+(?:clearing|clearance|reali[sz]ation)\b/iu;
 export const hasUnsettledCreditToken = (source: string): boolean => {
-  const original = normalizeCreditText(source);
-  // Productive سـ + present-tense prefix, including conjunctions and folded
-  // first-person alef. This is a conservative Review hold, never proof of money.
-  const futureArabic = /(?<![ء-ي])[وف]?س[يتنا][ء-ي]{2,}(?![ء-ي])/u.test(original);
-  return UNSETTLED_EN.test(original) || UNSETTLED_AR.test(original) || futureArabic;
+  const text = normalizeCreditText(source).replace(STANDING_ADVICE, ' ');
+  const plain = text.replace(CHEQUE_FOOTER, ' ');
+  const original = /\b(?:cheques?|checks?|chqs?|clg|cts)\b/iu.test(plain) ? text : plain;
+  return UNSETTLED_EN.test(original) || UNSETTLED_AR.test(original) || hasFutureArabic(original);
 };
 const CREDIT_MENTION_SCAN = new RegExp(CREDIT_MENTION.source, 'giu');
 export function mentionsCredit(source: string): boolean {

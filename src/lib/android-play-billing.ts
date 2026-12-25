@@ -1,6 +1,8 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
 import { PRO_ENTITLEMENT_PRODUCT_IDS, proProductIdsForPlatform, PRO_SKUS, type ProPlan, type ProPlanOffer } from '@/lib/purchases';
+import { renewalGraceMs } from '@/lib/renewal-grace';
+import type { ProConfirmation } from '@/lib/types';
 
 export interface AndroidPlaySubscriptionSnapshot {
   status: 'active' | 'inactive' | 'unknown';
@@ -111,6 +113,37 @@ export async function queryAndroidPlaySubscriptions(): Promise<AndroidPlaySubscr
   }
 }
 
+/**
+ * What an "active" answer from Play says about the capture window: which plan,
+ * and when Play said so. Someone switching plans can briefly hold two; the one
+ * with the longer grace counts, whatever order Play lists them in.
+ */
+export function androidPlayConfirmation(
+  snapshot: AndroidPlaySubscriptionSnapshot,
+  nowMs: number = Date.now(),
+): ProConfirmation | undefined {
+  if (snapshot.status !== 'active') return undefined;
+  const held = PRO_ENTITLEMENT_PRODUCT_IDS.filter((id) => snapshot.activeProductIds.includes(id));
+  if (held.length === 0) return undefined;
+  const productId = held.reduce((best, id) => (renewalGraceMs(id) > renewalGraceMs(best) ? id : best));
+  return { productId, confirmedAt: nowMs };
+}
+
+const CONFIRMATION_FRESH_MS = 60 * 60 * 1000;
+
+/**
+ * Whether Play's answer is worth saving. Wafra asks Play on every return, and
+ * each saved answer rewrites the ledger file, so an answer from the last hour
+ * stands unless the plan changed. A missing or broken stamp, or one from the
+ * future (the clock was moved back), is replaced.
+ */
+export function playConfirmationDue(
+  saved: { proProductId?: string; proConfirmedAt?: number },
+  next: ProConfirmation,
+): boolean {
+  const ageMs = next.confirmedAt - (saved.proConfirmedAt ?? Number.NaN);
+  return saved.proProductId !== next.productId || !(ageMs >= 0 && ageMs < CONFIRMATION_FRESH_MS);
+}
 
 const acknowledgementRecoveries = new Map<object, Promise<void>>();
 const defaultRecoverySession = {};

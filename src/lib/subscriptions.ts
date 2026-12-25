@@ -489,6 +489,8 @@ export function isSubscriptionDismissed(
   sub: RecurringIdentity,
   dismissed: readonly string[] | ReadonlySet<string>,
 ): boolean {
+  // Most ledgers have dismissed nothing, and the detection scan asks this of every payment.
+  if ((Array.isArray(dismissed) ? dismissed.length : (dismissed as ReadonlySet<string>).size) === 0) return false;
   const keys: ReadonlySet<string> = Array.isArray(dismissed)
     ? new Set(dismissed.map((key) => key.trim().toLowerCase()))
     : dismissed as ReadonlySet<string>;

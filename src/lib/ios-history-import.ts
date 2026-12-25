@@ -379,7 +379,7 @@ export async function loadIosHistorySession(input: {
           const proven = await induction.read(record.text, sender || null).catch(() => null);
           requireActive();
           const reading = admitPossibleTransaction(record.text, sender || null,
-            { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact',
+            { ledgerCurrency: pinnedLedgerCurrencyCode(), country: formatContext.country, senderTrust: 'contact', observedAt,
               balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
           const priorEvent = event ?? (existing && isUniversalReviewAlert(existing) ? existing.event : null);
           const possible = reading ? prepareUniversalReviewAlert({ ...identity, observedAt, channel: 'shortcut',

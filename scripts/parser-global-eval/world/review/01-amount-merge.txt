@@ -1,0 +1,35 @@
+# a figure printed just before a three-digit amount: the time, the day, a shop's number
+-|SE|SEK|push|Swedbank|500.00 SEK|ICA|Kortköp 12/10 14:30 500 kr ICA MAXI
+-|SE|SEK|push|Handelsbanken|249.00 SEK|WILLYS|Kortköp 10:15 249,00 kr WILLYS HEMMA
+-|DK|DKK|push|Danske Bank|249.00 DKK|COOP|Dankort-køb: COOP 365 249,00 kr.
+-|DK|DKK|push|Nordea|500.00 DKK|LIDL|Køb hos Lidl 21 500 kr
+-|NO|NOK|push|DNB|349.00 NOK|REMA|Du har brukt kortet ditt hos REMA 1000 349,00 kr
+-|NO|NOK|push|SpareBank 1|120.00 NOK|KIWI|Varekjøp KIWI 505 120,00 kr
+-|RU|RUB|sms|900|450.00 RUB|MAGNIT|MIR-1234 10:15 450.00р MAGNIT Баланс: 12300.45р
+-|RU|RUB|sms|900|350.00 RUB|PYATEROCHKA|СЧЁТ1234 10:15 Покупка 350р PYATEROCHKA 5512 Баланс: 12 300.45р
+-|RU|RUB|sms|900|100.00 RUB||ECMC1234 14:05 Перевод 100р Баланс: 4100р
+-|PL|PLN|push|mBank|245.00 PLN|ŻABKA|Płatność kartą: Żabka 123 245,00 zł
+-|PL|PLN|sms|ING|120.00 PLN|BIEDRONKA|Karta 1234: BIEDRONKA 77 120,00 PLN, 12-10-2026
+-|HU|HUF|sms|OTPBank|456.00 HUF|SPAR|Kártyás vásárlás 1234: SPAR 123 456 Ft Egyenleg: 54 210 Ft
+-|HU|HUF|push|K&H|990.00 HUF|TESCO|Vásárlás TESCO 41 990 Ft
+-|CZ|CZK|push|Česká spořitelna|350.00 CZK|ALBERT|Platba kartou ALBERT 212 350,00 Kč
+-|CZ|CZK|sms|KB|180.00 CZK|LIDL|Karta *1234 12.10. 09:45 180 Kc LIDL
+-|SK|EUR|push|Tatra banka|120.00 EUR|LIDL|Platba kartou LIDL 14 120,00 €
+-|FI|EUR|push|OP|120.00 EUR|PRISMA|Korttiosto PRISMA 24 120,00 €
+-|FR|EUR|push|BNP Paribas|125.00 EUR|LECLERC|Paiement par carte E.LECLERC 44 125,00 € le 12/10
+-|FR|EUR|push|Boursorama|150.00 EUR|IKEA|Paiement carte 12/10 150,00 € IKEA NANTES
+-|SN|XOF|sms|OrangeMoney|500.00 XOF||Transfert effectue le 12/10/26 500 FCFA vers 771234567. Nouveau solde: 12 500 FCFA
+-|SN|XOF|sms|Wave|500.00 XOF||Paiement 14h30 500 FCFA a BOUTIQUE NDIAYE. Nouveau solde: 12 500 FCFA
+-|CI|XOF|sms|MTN MoMo|500.00 XOF||Vous avez paye le 12/10 500 FCFA a CIE PREPAID. Solde: 3 200 FCFA
+-|CM|XAF|sms|MobileMoney|700.00 XAF||Paiement du 11/10/2026 08:05 700 FCFA a ENEO effectue. Solde 9 100 FCFA
+-|UA|UAH|push|monobank|120.00 UAH|АТБ|АТБ 12 120.00 ₴ Баланс 1 200.00 ₴
+-|UA|UAH|sms|PrivatBank|350.00 UAH|АТБ|350.00UAH Супермаркет: АТБ 1234 10:15 Бал. 12350.00UAH
+-|KZ|KZT|push|Kaspi.kz|990.00 KZT|MAGNUM|Покупка: Magnum 45 990 ₸. Доступно: 12 000 ₸
+-|IS|ISK|push|Landsbankinn|890.00 ISK|BÓNUS|Kortafærsla: BÓNUS 12 890 kr.
+-|BE|EUR|push|KBC|125.00 EUR|DELHAIZE|Betaling met kaart Delhaize 12 125,00 EUR
+-|NL|EUR|push|ING|120.00 EUR|ALBERT HEIJN|Betaald bij Albert Heijn 1052 120,00 EUR
+-|CH|CHF|push|PostFinance|120.00 CHF|COOP|Kartenzahlung Coop-1234 12.10.2026 120.00 CHF
+-|UZ|UZS|sms|HUMO|500.00 UZS||Oplata 12.10.26 14:30 500 UZS karta *1234 Balans: 12 000 UZS
+-|BG|EUR|push|DSK Bank|120.00 EUR|LIDL|Плащане с карта LIDL 12 120,00 EUR
+-|RO|RON|sms|BT|150.00 RON|LIDL|Tranzactie POS LIDL 12 150,00 RON card *1234 sold 1.250,00 RON
+-|VN|VND|sms|Vietcombank|500.00 VND||TK 1234 GD 12/10 14:30 500 VND. SD: 1 200 000 VND

@@ -10,8 +10,12 @@ Bank SMS and bank-app push alerts use separate Android permissions. Wafra still
 respects the saved global tracking opt-out and existing Pro/trial entitlement.
 Native admission starts closed before hydration, then the eligible app enables it automatically;
 turning tracking off erases the encrypted notification queue. Android's system
-access can be revoked at any time. Wafra processes eligible alerts when the
-app opens or refreshes, not as an immediate background ledger write.
+access can be revoked at any time. An alert that arrives while Wafra is closed
+starts one short background task that records it and refreshes the home-screen
+widgets. If Android refuses to start that task, the alert waits in the encrypted
+queue for the next one or for the next time Wafra is opened. How long this keeps
+working without opening Wafra is described under "The Android capture window" in
+[billing.md](./billing.md).
 
 Because Android Notification access is device-wide, intake is layered. Wafra
 refuses non-Play/sideloaded apps. Exact package identities in
@@ -29,6 +33,15 @@ them only after the ledger or source-free review write is durable. A newly
 granted listener also checks notifications still posted in the shade. A
 dismissed alert cannot be recovered. Uncertain transaction facts go to Review;
 balance-only information and offers must never create spending.
+
+A background task reads the twelve newest alerts in the queue. One that needs
+the person stays there until Wafra is opened and puts it in Review; the settled
+ones around it are recorded and leave. Such an alert is lost if Wafra is not
+opened within the queue's seven days.
+
+If Android drops the listener, Wafra asks for it back at once, and again with
+the next bank text and each time Wafra is opened. Android decides whether to
+reconnect it.
 
 ## HSBC UAE qualification
 
@@ -54,7 +67,10 @@ evidence after installing the new build.
    to Wafra; verify the correct amount, merchant, card and date in the ledger
    or Review. Refresh twice to check deduplication.
 3. Receive a new real spending alert while Wafra is backgrounded, then open or
-   refresh it. Check the same fields and that no duplicate appears.
+   refresh it. Check the same fields and that no duplicate appears. Repeat with
+   Wafra closed: the home-screen widgets must show the payment before Wafra is
+   opened. Leave one alert that needs Review unopened and check that the next
+   payment is still recorded, and that both are there when Wafra opens.
 4. Check real OTP, marketing, balance-only, pending and declined alerts without
    putting source text in logs. Revoke access and the app's tracking choice;
    confirm no further capture and that queued candidates are erased on opt-out.

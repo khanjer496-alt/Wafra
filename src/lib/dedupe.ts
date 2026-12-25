@@ -1,4 +1,4 @@
-import { canonicalCaptureSourceKey, isUnboundAndroidSourceKey, isUsableCaptureSourceIdentity } from '@/lib/capture-source-identity';
+import { canonicalCaptureSourceKey, isUnboundAndroidSourceKey, isUsableCaptureSourceIdentity, liveMessageIdOf } from '@/lib/capture-source-identity';
 import type { CaptureInstrument, CaptureSource, StatementOccurrence, Transaction, TransactionType } from '@/lib/types';
 
 /**
@@ -284,6 +284,8 @@ export interface DuplicateCandidate {
   /** Parsed second-precision event time; different instants veto loose matches. */
   textClock?: number;
   channel?: CaptureChannel;
+  /** The app of a notice, where it is known. Not that of a UAE or Saudi bank, whose alerts keep their own rules. */
+  app?: string;
   /** Structured ingest provenance; PDF/CSV are statement rows. */
   captureSource?: CaptureSource;
   /**
@@ -308,6 +310,10 @@ export interface DuplicateCandidate {
   cashOutAccountId?: string;
   /** Set only for rows already in the ledger, so a later SMS can replace them. */
   id?: string;
+  /** A phone wallet's own notice of a tap (wallet-tap-pairs.ts). */
+  walletTap?: boolean;
+  /** The bank's alert has found its tap. */
+  walletTapTs?: number;
   /**
    * One GUID-less iOS live Message (queue-UUID observation). Never merged with
    * another live observation; bound to at most one History copy.
@@ -336,20 +342,42 @@ export interface DuplicateCandidate {
 
 /**
  * A message identity a stored row absorbed (Transaction.absorbedSmsKeys):
- * canonical, and only a form that is an identity with no clock beside it.
+ * canonical, and complete with no clock beside it. A notice or a live copy
+ * has no id of its own, only its clock and amount: "s1763100000000-2500".
  */
 // `[t]` (not `t(`) keeps the import-time translation contract's scanner quiet.
-const ABSORBED_SOURCE_KEY = /^h(?:[a-f0-9]{64}|a(?:0|[1-9]\d{0,39})[t](?:0|[1-9]\d{0,15}))$/;
+const ABSORBED_SOURCE_KEY = /^(?:h(?:[a-f0-9]{64}|a(?:0|[1-9]\d{0,39})[t](?:0|[1-9]\d{0,15}))|s\d{10,16}-[1-9]\d{0,15})$/;
 export const MAX_ABSORBED_SOURCE_KEYS = 8;
-export function absorbableSourceKey(smsKey: string | undefined, ts: number | undefined): string | undefined {
+/** The name under which a row remembers a message that told of it. */
+export function toldSourceKey(smsKey: string | undefined, ts: number | undefined): string | undefined {
   if (!smsKey || !isUsableCaptureSourceIdentity(smsKey, ts)) return undefined;
   const key = canonicalCaptureSourceKey(smsKey, ts);
   return ABSORBED_SOURCE_KEY.test(key) ? key : undefined;
+}
+/** Only a message that can be read again. */
+export function absorbableSourceKey(smsKey: string | undefined, ts: number | undefined): string | undefined {
+  const key = toldSourceKey(smsKey, ts);
+  return key?.startsWith('h') ? key : undefined;
 }
 export const validAbsorbedSourceKeys = (keys: unknown): string[] =>
   Array.isArray(keys)
     ? keys.slice(0, MAX_ABSORBED_SOURCE_KEYS).filter((key): key is string => typeof key === 'string' && ABSORBED_SOURCE_KEY.test(key))
     : [];
+
+/**
+ * What the row's message said. The person may have corrected the amount since:
+ * "4.50", with the tip 5.40. Rows corrected before `announcedFils` was kept
+ * still say it in a key of clock and amount.
+ */
+export const announcedAmount = (row: Pick<Transaction, 'amountFils' | 'announcedFils' | 'userEdited' | 'smsKey'>): number =>
+  row.announcedFils ?? (row.userEdited ? Number(/^s\d+-([1-9]\d*)$/.exec(row.smsKey ?? '')?.[1] ?? row.amountFils) : row.amountFils);
+/** Whether an alert of this amount can be about the row. */
+export const saidAmount = (row: Parameters<typeof announcedAmount>[0], amountFils: number): boolean =>
+  row.amountFils === amountFils || announcedAmount(row) === amountFils;
+
+/** A payment typed in by hand that no message has told of yet: "Lunch 25.00". It has a day and no clock. */
+export const isUntoldTypedRow = (t: Transaction): boolean =>
+  t.source !== 'sms' && !t.smsKey && t.captureSource === undefined && validAbsorbedSourceKeys(t.absorbedSmsKeys).length === 0;
 
 interface DuplicateGuard {
   /** True when the ledger already has this, by any of the three tests. */
@@ -365,9 +393,18 @@ interface DuplicateGuard {
    * After a `has` that dropped FAB's second alert of one transfer (see
    * ambiguousTransferPairs): the row the first alert is, as a stored id or the
    * in-batch candidate that becomes it. Reading clears the value. The planner
-   * keeps the dropped alert's identity on that row (absorbedSmsKeys).
+   * keeps the dropped alert's identity on that row (absorbedSmsKeys). `told`:
+   * the other copy of a message that row already remembers.
    */
-  takeAbsorbed(): { targetId: string | null; candidate: DuplicateCandidate | null } | null;
+  takeAbsorbed(): { targetId: string | null; candidate: DuplicateCandidate | null; told?: true } | null;
+  /** Who has told of a stored row, by its id, or of one this import adds, by its candidate. */
+  heardOf(row: Heard['row']): Heard | undefined;
+  /**
+   * After a `has`: the row that the alert turned out to be one more word about,
+   * and whether it is the first notice of its app there. The planner then keeps
+   * the app on that row. Reading clears the value.
+   */
+  takeJoined(): { row: Heard['row']; newApp: boolean } | null;
   /**
    * The id of an existing PUSH row this SMS is the better version of, if any.
    *
@@ -392,8 +429,11 @@ interface DuplicateGuard {
   consume(id: string): void;
   /** Consume ordinary capture indexes while preserving card-settlement pairing capacity. */
   consumeCapture(id: string): void;
-  /** Only a posting going into this very batch can accept a claim before it has a ledger id. */
-  add(c: DuplicateCandidate, posting?: Pick<Transaction, 'statementOccurrences'>): void;
+  /**
+   * Only a posting going into this very batch can accept a claim before it has a ledger id.
+   * `joined`: the row that `c` is one more word about.
+   */
+  add(c: DuplicateCandidate, posting?: Pick<Transaction, 'statementOccurrences'>, joined?: Heard): void;
   /** Mirror a planned claim on an existing transaction in the page-local index. */
   claimStatement(id: string, claim: PostedOccurrence): void;
   hasStatementOccurrence(key: string): boolean;
@@ -418,13 +458,20 @@ const CROSS_CHANNEL_EVENT_MS = 120_000;
  * window above booked it twice. Beyond two minutes a push and an SMS pair only
  * on evidence the bare money cannot supply: both alerts state the SAME card or
  * account digits, both NAME the same merchant (a generic "Card purchase" never
- * qualifies), neither row was edited, and the match is nearest-first and
+ * qualifies, unless the text prints the minute at which the other alert came),
+ * neither row was edited, and the match is nearest-first and
  * one-to-one. Two identical charges on one channel never use this path; they
  * keep the two-minute same-event rule, so two equal coffees stay two.
  */
 const CROSS_CHANNEL_INSTRUMENT_EVENT_MS = 15 * 60_000;
+/** A text can be held up for hours. When it prints the minute of the app's notice, it is still about that payment. */
+const HELD_UP_TEXT_MS = 12 * 60 * 60_000;
 /** Debit-account confirmation and card receipt can be several minutes apart. */
 export const CARD_PAYMENT_PAIR_MS = 30 * 60_000;
+
+/** How far apart two alerts are: by when they came, or by the minute that the bank prints in its text. */
+export const alertsApart = (a: { at: number; clock?: number }, b: { at: number; clock?: number }): number =>
+  Math.min(Math.abs(a.at - b.at), Math.abs((a.clock ?? a.at) - (b.clock ?? b.at)));
 
 /** Explicitly different bank event clocks must survive every loose match. */
 function differentTextClock(a: number | undefined, b: number | undefined): boolean {
@@ -441,7 +488,17 @@ function candidateTime(c: Pick<DuplicateCandidate, 'ts' | 'smsKey'>): number | n
   return Number.isFinite(c.ts) ? c.ts! : keyTime(c.smsKey);
 }
 
+/** The wallet posts its notice again within 20 seconds. Later, "TfL £1.75" is another tap, and is never folded into the first. */
+export const SAME_TAP_MS = 20_000;
+/** A phone wallet's tap (wallet-tap-pairs.ts): when it was, and whether it still waits for its bank alert. */
+export interface Tap { at: number; waiting: boolean }
+export const tapOf = (row: { walletTap?: boolean; walletTapTs?: number; ts?: number }): Tap | undefined =>
+  row.walletTap ? { at: row.ts ?? NaN, waiting: true } : row.walletTapTs !== undefined ? { at: row.walletTapTs, waiting: false } : undefined;
+/** Each has a tap of its own: two purchases, however alike the bank's alerts are. */
+export const anotherTap = (a: Tap | undefined, b: Tap | undefined): boolean => !!a && !!b && Math.abs(a.at - b.at) > SAME_TAP_MS;
+
 interface SeenEvent {
+  heard?: Heard;
   captureBalanceKey?: string;
   cashOutAccountId?: string;
   /** Only a changed title makes the stored merchant unavailable for matching. */
@@ -455,6 +512,7 @@ interface SeenEvent {
   captureInstrument?: CaptureInstrument;
   /** Any manual edit protects the row from lagged heuristic pairing. */
   userEdited?: boolean;
+  tap?: Tap;
   /** One capture explains one event on the other channel, not every one. */
   consumed?: boolean;
 }
@@ -493,10 +551,13 @@ export function isStatementCaptureSource(source: CaptureSource | undefined): boo
  *
  * A title the user typed is not a merchant name at all — the ledger row may
  * read "Weekly shop" — so only a title edit skips merchant comparison.
- * Category/account edits retain the original merchant evidence.
+ * Category/account edits retain the original merchant evidence. Beside a phone
+ * wallet's tap a typed title proves nothing: the tap's own rules
+ * (wallet-tap-pairs.ts) have looked at the pair before, and ask when unsure.
  */
-function crossChannelPair(row: SeenEvent, title: string): boolean {
-  return row.titleEdited === true || sameMerchantCapture(row.title, title);
+function crossChannelPair(row: SeenEvent, c: DuplicateCandidate): boolean {
+  if (anotherTap(tapOn(row), tapOf(c))) return false;
+  return (row.titleEdited === true && !row.tap?.waiting && !c.walletTap) || sameMerchantCapture(row.title, c.title);
 }
 
 const compatibleFunding = (a: { cashOutAccountId?: string }, b: { cashOutAccountId?: string }) =>
@@ -522,14 +583,20 @@ function sameNamedMerchant(a: string, b: string): boolean {
  * tests; callers still enforce opposite channels and one-to-one consumption.
  */
 function laggedCrossChannelEvent(
-  a: { ts: number | null; title: string; captureInstrument?: CaptureInstrument; userEdited?: boolean; textClock?: number },
-  b: { ts: number | null; title: string; captureInstrument?: CaptureInstrument; userEdited?: boolean; textClock?: number },
+  a: { ts: number | null; title: string; captureInstrument?: CaptureInstrument; userEdited?: boolean; textClock?: number; tap?: Tap },
+  b: { ts: number | null; title: string; captureInstrument?: CaptureInstrument; userEdited?: boolean; textClock?: number; tap?: Tap },
 ): boolean {
+  // A phone's tap comes at the till. Minutes after the bank's alert it is the next coffee (wallet-tap-pairs.ts has looked at the pair before).
+  const tapAfter = (tap: typeof a, bank: typeof a) => tap.tap?.waiting === true && tap.ts! - bank.ts! > CROSS_CHANNEL_EVENT_MS;
+  if (a.ts === null || b.ts === null || tapAfter(a, b) || tapAfter(b, a)) return false;
+  // "A/c XX1234 debited INR 250.00 Dt 12-10-26 12:05:05", which came at 12:12 and names no shop, was paid when the notice came.
+  const paidTogether = (a.textClock !== undefined || b.textClock !== undefined) &&
+    closeEnough(a.textClock ?? a.ts, b.textClock ?? b.ts, CROSS_CHANNEL_EVENT_MS);
   return !differentTextClock(a.textClock, b.textClock) &&
     a.userEdited !== true && b.userEdited !== true &&
     sameStatedInstrument(a.captureInstrument, b.captureInstrument) &&
-    sameNamedMerchant(a.title, b.title) &&
-    closeEnough(a.ts, b.ts, CROSS_CHANNEL_INSTRUMENT_EVENT_MS);
+    (paidTogether ? sameMerchantCapture(a.title, b.title) : sameNamedMerchant(a.title, b.title)) &&
+    closeEnough(a.ts, b.ts, paidTogether ? HELD_UP_TEXT_MS : CROSS_CHANNEL_INSTRUMENT_EVENT_MS);
 }
 
 /**
@@ -546,13 +613,110 @@ function nearestLaggedCrossChannel(
   if (mine === null) return undefined;
   let best: SeenEvent | undefined;
   for (const row of rows) {
-    if (row.consumed || row.ts === null || !compatibleFunding(row, c) || conflictingAlertBalances(row, c)) continue;
+    if (row.consumed || heardFrom(row.heard, c, mine) || row.ts === null || !compatibleFunding(row, c) || conflictingAlertBalances(row, c) || anotherTap(tapOn(row), tapOf(c))) continue;
     if (wanted === 'push' ? row.channel !== 'push' || !row.id : row.channel === 'push') continue;
-    if (!laggedCrossChannelEvent(row, { ts: mine, title: c.title, captureInstrument: c.captureInstrument, textClock: c.textClock })) continue;
-    if (!best || Math.abs(row.ts - mine) < Math.abs(best.ts! - mine)) best = row;
+    if (!laggedCrossChannelEvent({ ...row, tap: tapOn(row) }, { ts: mine, title: c.title, captureInstrument: c.captureInstrument, textClock: c.textClock, tap: tapOf(c) })) continue;
+    if (!best || nearer(row, best, c, mine)) best = row;
   }
   return best;
 }
+const nearer = (a: SeenEvent, b: SeenEvent, c: DuplicateCandidate, mine: number): boolean => {
+  const [first, second] = [a, b].map((row) => alertsApart({ at: row.ts!, clock: row.textClock }, { at: mine, clock: c.textClock }));
+  return first! < second!;
+};
+
+const NEXT_APP = ' · ';
+/** The apps that told of a row (Transaction.noticeApp). */
+export const appsOf = ({ noticeApp }: Pick<Transaction, 'noticeApp'>): string[] => noticeApp?.split(NEXT_APP) ?? [];
+/** "PhonePe" and "HDFC Bank" are "PhonePe · HDFC Bank". */
+export const withApp = (known: string | undefined, more: string | undefined): string | undefined => {
+  if (!known || !more) return known ?? more;
+  const all = [...new Set([...appsOf({ noticeApp: known }), ...appsOf({ noticeApp: more })])].join(NEXT_APP);
+  return all.length <= 120 ? all : known;
+};
+
+/** Who has told of a row so far. */
+export interface Heard {
+  /** The row's id or, in an import, its candidate. */
+  row: string | DuplicateCandidate;
+  apps: string[];
+  /** When the notices came. */
+  notices: number[];
+  /** Whether a text did. */
+  text: boolean;
+  /** The tap of the phone that it stands for. */
+  tap?: Tap;
+}
+export const heardOf = (t: Pick<Transaction, 'id' | 'viaPush' | 'ts' | 'absorbedSmsKeys' | 'noticeApp' | 'walletTap' | 'walletTapTs'>): Heard => {
+  const keys = validAbsorbedSourceKeys(t.absorbedSmsKeys);
+  const notices = keys.flatMap((key) => { const at = /^s(\d+)-/.exec(key); return at ? [Number(at[1])] : []; });
+  const apps = appsOf(t);
+  // A notice that came within two minutes of the bank's text left only the name of its app.
+  if (t.ts !== undefined && (t.viaPush === true || apps.length > notices.length)) notices.push(t.ts);
+  return { row: t.id, apps, notices, text: t.viaPush !== true || keys.some((key) => key.startsWith('h')), tap: tapOf(t) };
+};
+const tapOn = (row: Pick<SeenEvent, 'tap' | 'heard'>): Tap | undefined => row.heard?.tap ?? row.tap;
+type Teller = Pick<DuplicateCandidate, 'channel' | 'app'>;
+const hear = (heard: Heard | undefined, { channel, app }: Teller, at: number | null): void => {
+  if (heard && channel !== 'push') heard.text = true;
+  if (!heard || channel !== 'push' || at === null) return;
+  heard.notices.push(at);
+  if (app && !heard.apps.includes(app)) heard.apps.push(app);
+};
+/**
+ * Whoever told of a payment tells of another one the next time, however close
+ * and alike: a second text, or a second notice of one app. Within two minutes
+ * an app may only have posted its notice again.
+ */
+export const heardFrom = (heard: Heard | undefined, { channel, app }: Teller, at: number | null): boolean => {
+  if (!heard || at === null) return false;
+  if (channel !== 'push') return heard.text;
+  return (app && heard.apps.length > 0 ? heard.apps.includes(app) : heard.text && heard.notices.length > 0) &&
+    !heard.notices.some((notice) => Math.abs(notice - at) <= SAME_EVENT_MS);
+};
+/** The same of two stored rows, a notice's and a text's. */
+const toldApart = (a: Transaction, b: Transaction): boolean => {
+  const [notice, text] = a.viaPush ? [a, b] : [b, a];
+  return heardFrom(heardOf(notice), {}, text.ts ?? null) || heardFrom(heardOf(text), { channel: 'push', app: appsOf(notice)[0] }, notice.ts ?? null);
+};
+
+/** One message a row remembers (absorbedSmsKeys), by when it came. */
+interface ToldClock {
+  id: string;
+  /** A text of the inbox, not a notice or a live copy. */
+  retained: boolean;
+  /** The bank's notice, kept by the row of another app's (notice-copies.ts): a text can be its other copy. */
+  notice?: boolean;
+  /** That row knows its shop and, from the bank, its card. */
+  row?: Transaction;
+  ts: number;
+  amountFils: number;
+  type: TransactionType;
+  used: boolean;
+}
+
+/** The remembered messages whose other copy has not come yet: the notice without its text, the live copy without its History one. */
+function unpairedToldClocks(t: Transaction, keys: readonly string[]): ToldClock[] {
+  const clocks: ToldClock[] = keys.flatMap((key) => {
+    const own = /^s(\d+)-(\d+)$/.exec(key);
+    const inbox = /^ha\d+t(\d+)$/.exec(key);
+    if (!own && !inbox) return [];
+    return [{ id: t.id, retained: !own, ts: Number((own ?? inbox)![1]), amountFils: own ? Number(own[2]) : t.amountFils,
+      type: t.type, used: false }];
+  });
+  // Apple's id has no clock: it is the copy of one of the live messages beside it.
+  let history = keys.filter((key) => /^h[a-f0-9]{64}$/.test(key)).length;
+  return clocks.filter((clock) => {
+    if (clock.retained) return !clocks.some((other) => !other.retained && Math.abs(other.ts - clock.ts) <= SAME_EVENT_MS);
+    if (history > 0) { history -= 1; return false; }
+    return !clocks.some((other) => other.retained && Math.abs(other.ts - clock.ts) <= SAME_EVENT_MS);
+  });
+}
+
+/** "Boots", or another card, is not the bank's text about "Zalando", which its app told of too. The plan has the last word (import-plan.ts). */
+const namesAnother = (row: Transaction, c: DuplicateCandidate): boolean =>
+  !compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) ||
+  (!GENERIC_CAPTURE_TITLES.has(c.title.trim().toLowerCase()) && (row.titleEdited === true || !sameMerchantCapture(row.title, c.title)));
 
 /** One occurrence filed under a day/amount/title fingerprint. */
 interface SeenOccurrence {
@@ -575,6 +739,8 @@ interface SeenOccurrence {
   eventIdentity?: string;
   /** See DuplicateCandidate.statedBalanceFils. */
   statedBalanceFils?: number;
+  tap?: Tap;
+  heard?: Heard;
 }
 
 /** Two stated balances that both exist and disagree prove two movements. */
@@ -650,7 +816,9 @@ interface SeenIdentityEvent {
 /** Only facts from the alerts can prove two captures describe different instruments. */
 export function compatibleCaptureInstrument(a?: CaptureInstrument, b?: CaptureInstrument): boolean {
   if (!a || !b) return true;
-  if (a.last4 !== b.last4) return false;
+  // One bank's text ends its account in three digits ("072****318") and its app in four: the same end is no conflict.
+  if (a.last4 !== b.last4 && (a.last4.length === b.last4.length || Math.min(a.last4.length, b.last4.length) < 3 ||
+    !(a.last4.endsWith(b.last4) || b.last4.endsWith(a.last4)))) return false;
   if (a.bankIdentity && b.bankIdentity && a.bankIdentity !== b.bankIdentity) return false;
   return a.kind === 'unknown' || b.kind === 'unknown' || a.kind === b.kind;
 }
@@ -665,6 +833,7 @@ export function mergeCaptureInstrument(
   return {
     ...secondary,
     ...preferred,
+    last4: preferred.last4.length < secondary.last4.length ? secondary.last4 : preferred.last4,
     kind: preferred.kind === 'unknown' ? secondary.kind : preferred.kind,
     ...(preferred.bankIdentity || secondary.bankIdentity
       ? { bankIdentity: preferred.bankIdentity || secondary.bankIdentity } : {}),
@@ -705,19 +874,25 @@ export function sameOrAdjacentDate(a: string, b: string): boolean {
 
 const OBSERVATION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A stored GUID-less iOS live Message that has not yet bound a History identity. */
-function hasMessageObservationId(t: Transaction): boolean {
-  return t.source === 'sms' && t.viaPush !== true &&
-    typeof t.messageObservationId === 'string' && OBSERVATION_UUID_RE.test(t.messageObservationId);
+/** The GUID-less iOS live Message a row came from. Up to 1.0.8 a row confirmed in Review knew it only by its question's key. */
+export function messageObservationIdOf(
+  t: Pick<Transaction, 'source' | 'viaPush' | 'messageObservationId' | 'smsKey'>,
+): string | undefined {
+  if (t.source !== 'sms' || t.viaPush === true) return undefined;
+  const id = t.messageObservationId ?? liveMessageIdOf(t.smsKey);
+  return typeof id === 'string' && OBSERVATION_UUID_RE.test(id) ? id.toLowerCase() : undefined;
 }
 
+/** A live Message that has not yet bound a History identity. */
 function isLiveMessageObservationRow(t: Transaction): boolean {
-  return hasMessageObservationId(t) && t.smsKey?.startsWith('h') !== true;
+  return t.smsKey?.startsWith('h') !== true && messageObservationIdOf(t) !== undefined;
 }
 
 interface DuplicateGuardOptions {
   /** Only the planner's one ordinary alert may use a narrowed heuristic index. */
   singleAlert?: Pick<DuplicateCandidate, 'amountFils' | 'ts'>;
+  /** The reader these alerts went through. A live row another version read may carry a title this one would not give. */
+  parserVersion?: number;
   /** Issuer identity of a ledger account, for statement/alert compatibility. */
   accountBankIdentity?: (accountId: string) => string | undefined;
   /**
@@ -1014,7 +1189,7 @@ function heuristicInputs(rows: Transaction[], alert: DuplicateGuardOptions['sing
     if (!eligible(row)) continue;
     // Include all statement rows (including their one-minor-unit tolerance),
     // edited original amounts and evidence that survives money corrections.
-    if (row.amountFils === amountFils || row.cardPaymentNotifications?.amountFils === amountFils ||
+    if (saidAmount(row, amountFils) || row.cardPaymentNotifications?.amountFils === amountFils ||
       row.captureEventIdentity !== undefined || isStatementCaptureSource(row.captureSource) ||
       row.smsKey === legacyKey) candidates.push(row);
   }
@@ -1034,7 +1209,23 @@ export function duplicateGuard(
   const seen = new Map<string, SeenOccurrence[]>();
   /** The same stored row can appear in title and cross-channel indexes. */
   const seenById = new Map<string, SeenOccurrence>();
-  /** User-renamed, still-unbound live observations, for the title-free bind. */
+  /** Who has told of each row. Grows as alerts join it. */
+  const heardBy = new Map<Heard['row'], Heard>();
+  const heardOn = (t: Transaction): Heard => {
+    const heard = heardBy.get(t.id) ?? heardOf(t);
+    heardBy.set(t.id, heard);
+    return heard;
+  };
+  let lastJoined: ReturnType<DuplicateGuard['takeJoined']> = null;
+  /** The alert `c` tells of a row that is there. */
+  const joins = (heard: Heard | undefined, c: DuplicateCandidate, at: number | null): void => {
+    if (!heard) return;
+    lastJoined = { row: heard.row, newApp: c.channel === 'push' && c.app !== undefined && !heard.apps.includes(c.app) };
+    const tap = tapOf(c);
+    if (tap) heard.tap ??= { ...tap, waiting: false };
+    hear(heard, c, at);
+  };
+  /** Still-unbound live observations whose title is not this reader's own (renamed, or an older reading), for the title-free bind. */
   const renamedLiveObservations: { amountFils: number; occurrence: SeenOccurrence; renamed: boolean; balanceFils?: number }[] = [];
   const note = (
     key: string, ts: number | null, type: TransactionType, amountFils: number, smsKey?: string,
@@ -1043,15 +1234,20 @@ export function duplicateGuard(
       liveObservation?: boolean; renamed?: boolean; boundLiveCopy?: boolean; liveBalanceFils?: number;
       statement?: Pick<DuplicateCandidate, 'captureSource' | 'statementImportId'>;
       push?: boolean; eventIdentity?: string; textClock?: number; statedBalanceFils?: number; captureBalanceKey?: string;
+      told?: boolean; tap?: Tap; heard?: Heard;
+      /** The entry of this row under its other amount, "4.50" and the corrected "5.40": one row explains one message. */
+      same?: SeenOccurrence;
     } = {},
-  ) => {
+  ): SeenOccurrence | undefined => {
     // File row clocks are synthetic; only statement matching may use these rows.
-    if (isStatementCaptureSource(flags.statement?.captureSource)) return;
+    if (isStatementCaptureSource(flags.statement?.captureSource)) return undefined;
     const at = seen.get(key);
     const historyIdentity = smsKey?.startsWith('h') === true;
-    const occurrence: SeenOccurrence = {
+    const occurrence: SeenOccurrence = flags.same ?? {
       ts, id, type, captureInstrument, historyIdentity, textClock: flags.textClock,
       captureBalanceKey: flags.captureBalanceKey,
+      ...(flags.tap ? { tap: flags.tap } : {}),
+      ...(flags.heard ? { heard: flags.heard } : {}),
       ...(flags.push ? { push: true } : {}),
       ...(flags.eventIdentity ? { eventIdentity: flags.eventIdentity } : {}),
       ...(flags.statedBalanceFils !== undefined ? { statedBalanceFils: flags.statedBalanceFils } : {}),
@@ -1060,8 +1256,9 @@ export function duplicateGuard(
           statementImportId: flags.statement.statementImportId } } : {}),
       liveObservation: flags.liveObservation === true && !historyIdentity,
       // A History row promoted from a live observation has already explained
-      // its live copy; it can never absorb another live Message.
-      consumed: historyIdentity && flags.boundLiveCopy === true,
+      // its live copy; it can never absorb another live Message. A typed row
+      // that remembers its message has explained the one it can.
+      consumed: (historyIdentity && flags.boundLiveCopy === true) || flags.told === true,
     };
     if (at) at.push(occurrence);
     else seen.set(key, [occurrence]);
@@ -1072,14 +1269,16 @@ export function duplicateGuard(
       renamedLiveObservations.push({ amountFils, occurrence, renamed: flags.renamed === true,
         ...(flags.liveBalanceFils !== undefined ? { balanceFils: flags.liveBalanceFils } : {}) });
     }
+    return occurrence;
   };
   /**
    * Bind one incoming History Message to one GUID-less live Message the user
-   * renamed, or whose title a statement claim re-worded ("Outward remittance"
-   * became the statement's "Outgoing transfer") when both state the same
-   * running balance. An unedited live row parses to the History copy's own
-   * title and pairs through the title rule; these cannot, and its s-key carries
-   * the receipt time rather than the Message's own. Match by money,
+   * renamed or confirmed in Review, that another parser version read
+   * ("Purchase" then, "SHOPRITE IKEJA" now), or whose title a statement claim
+   * re-worded ("Outward remittance" became the statement's "Outgoing transfer")
+   * when both state the same running balance. An unedited live row parses to
+   * the History copy's own title and pairs through the title rule; these
+   * cannot, and its s-key carries the receipt time rather than the Message's own. Match by money,
    * direction, instrument and the same-event window, nearest first; the
    * occurrence is consumed so it explains exactly one History copy. Never the
    * reverse direction: a new live Message is not bound to History by money
@@ -1104,25 +1303,31 @@ export function duplicateGuard(
   // receipt identity (noteExact below). A non-exact alert near a bound row
   // goes to the planner's possible-duplicate Review, never a silent merge.
   const heuristicRows = heuristicInputs(existing, options.singleAlert);
-  // An edited repayment still represents the original notification. Never
-  // consume a different bank payment simply because it equals the correction.
-  const observedAmounts = (row: Transaction) => row.userEdited && row.cardPaymentNotifications &&
-    row.cardPaymentNotifications.amountFils !== row.amountFils
-    ? [row.cardPaymentNotifications.amountFils, row.amountFils] : [row.amountFils];
+  // An edited row still represents the original message. Never consume a
+  // different bank payment simply because it equals the correction.
+  const observedAmounts = (row: Transaction) => {
+    const announced = row.userEdited ? row.cardPaymentNotifications?.amountFils ?? announcedAmount(row) : row.amountFils;
+    return announced !== row.amountFils ? [announced, row.amountFils] : [row.amountFils];
+  };
   for (const t of heuristicRows) {
     // Locally-created and migrated rows may have no SMS fingerprint but still
     // carry a precise event clock. Treating those as timeless made every
     // identical purchase later that day look like the same event.
-    for (const amount of observedAmounts(t)) note(dedupeKey(t.date, amount, t.title), candidateTime(t), t.type, amount, t.smsKey, t.id,
+    let same: SeenOccurrence | undefined;
+    for (const amount of observedAmounts(t)) same = note(dedupeKey(t.date, amount, t.title), candidateTime(t), t.type, amount, t.smsKey, t.id,
       t.captureInstrument, {
+        same,
         liveObservation: isLiveMessageObservationRow(t),
-        renamed: t.userEdited === true || t.titleEdited === true,
+        renamed: t.userEdited === true || t.titleEdited === true ||
+          (options.parserVersion !== undefined && t.readByParser !== options.parserVersion),
         ...(Number.isSafeInteger(t.statedBalanceFils) ? { liveBalanceFils: t.statedBalanceFils } : {}),
-        boundLiveCopy: hasMessageObservationId(t),
+        boundLiveCopy: messageObservationIdOf(t) !== undefined,
         statement: t,
         push: t.source === 'sms' && t.viaPush === true,
         eventIdentity: t.captureEventIdentity, textClock: t.textClock,
         captureBalanceKey: t.captureBalanceKey ?? captureBalanceKey(t.raw),
+        told: t.source !== 'sms' && validAbsorbedSourceKeys(t.absorbedSmsKeys).length > 0,
+        tap: tapOf(t), ...(t.source === 'sms' ? { heard: heardOn(t) } : {}),
       });
   }
   // Delivery clocks can collide across cards; retain every candidate per key.
@@ -1151,11 +1356,39 @@ export function duplicateGuard(
   };
   for (const t of existing) noteExact(t);
   /** Canonical absorbed message identity → the stored row that absorbed it. */
-  const absorbedBy = new Map<string, string>();
+  const absorbedBy = new Map<string, { id: string; typed: boolean }>();
+  /**
+   * The messages typed rows remember, by their clock. "Lunch 25.00" was the
+   * bank app's notice of 12:00:03; the bank's text of 12:00:09, or Message
+   * History's copy of a live message, is that payment again: the other kind of
+   * copy, the same amount and side, within SAME_EVENT_MS, one for one. PayPal's
+   * notice that remembers the bank's waits for the bank's text in the same way.
+   */
+  const toldClocks: ToldClock[] = [];
   for (const t of existing) {
     if (t.absorbedSmsKeys === undefined) continue;
-    for (const key of validAbsorbedSourceKeys(t.absorbedSmsKeys)) if (!absorbedBy.has(key)) absorbedBy.set(key, t.id);
+    const keys = validAbsorbedSourceKeys(t.absorbedSmsKeys);
+    const typed = t.source !== 'sms';
+    for (const key of keys) if (!absorbedBy.has(key)) absorbedBy.set(key, { id: t.id, typed });
+    if (typed) toldClocks.push(...unpairedToldClocks(t, keys));
+    else if (t.viaPush === true && !keys.some((key) => key.startsWith('h'))) {
+      toldClocks.push(...unpairedToldClocks(t, keys).slice(-1).map((clock) => ({ ...clock, notice: keys.length === 1, row: t })));
+    }
   }
+  const toldCopy = (c: DuplicateCandidate, mine: number | null): ToldClock | undefined => {
+    if (toldClocks.length === 0 || mine === null || !c.smsKey || c.eventKind === 'cardPayment') return undefined;
+    const retained = c.smsKey.startsWith('h');
+    let best: ToldClock | undefined;
+    for (const clock of toldClocks) {
+      if (clock.used || (clock.notice ? c.channel === 'push' : clock.retained === retained) ||
+        clock.type !== c.type || clock.amountFils !== c.amountFils ||
+        Math.abs(clock.ts - mine) > SAME_EVENT_MS || (clock.row && namesAnother(clock.row, c)) ||
+        // A booking of days later has its own rules (import-plan.ts bookingCopyFor).
+        (clock.row && clock.ts - clock.row.ts! > CROSS_CHANNEL_INSTRUMENT_EVENT_MS)) continue;
+      if (!best || Math.abs(clock.ts - mine) < Math.abs(best.ts - mine)) best = clock;
+    }
+    return best;
+  };
   /** Rows of THIS import batch in exactRows (see balanceVeto). */
   const batchExactRows = new WeakSet<object>();
   /**
@@ -1311,7 +1544,7 @@ export function duplicateGuard(
   };
   /** Set by `consume`; the `add` right after it is that row's replacement. */
   let replacingId: string | null = null;
-  let lastAbsorbed: { targetId: string | null; candidate: DuplicateCandidate | null } | null = null;
+  let lastAbsorbed: ReturnType<DuplicateGuard['takeAbsorbed']> = null;
   const statementPairByDay = new Map<string | number, SeenStatementPairEvent[]>();
   const statementPairSeq = new Map<SeenStatementPairEvent, number>();
   const statementPairById = new Map<string, SeenStatementPairEvent>();
@@ -1566,11 +1799,13 @@ export function duplicateGuard(
         cashOutAccountId: t.cashOutAccountId,
         channel: t.viaPush ? 'push' : 'inbox',
         id: t.id,
+        heard: heardOn(t),
         title: t.title,
         captureInstrument: t.captureInstrument,
         userEdited: t.userEdited,
         textClock: t.textClock,
         titleEdited: t.titleEdited,
+        tap: tapOf(t),
         captureBalanceKey: t.captureBalanceKey ?? captureBalanceKey(t.raw),
       };
       for (const amount of observedAmounts(t)) noteCross(crossChannelKey(t.date, amount, t.type), cross);
@@ -1665,6 +1900,7 @@ export function duplicateGuard(
     has(c) {
       replacingId = null;
       lastAbsorbed = null;
+      lastJoined = null;
       if (!isUsableCaptureSourceIdentity(c.smsKey, c.ts)) { lastMatchedId = null; return false; }
       lastMatchedId = null;
       const statementKey = statementRowKey(c);
@@ -1698,10 +1934,13 @@ export function duplicateGuard(
       // FAB's second alert of a transfer, absorbed into a row on an earlier
       // import (ambiguousTransferPairs): the same Message again, whatever has
       // since happened to that row. Dropped as it was then, never a heal.
-      const absorbingId = absorbedBy.size > 0 && !isStatementCaptureSource(c.captureSource)
-        ? absorbedBy.get(absorbableSourceKey(c.smsKey, c.ts) ?? '') : undefined;
-      if (absorbingId) {
-        retireAmbiguousTransferAlerts(absorbingId);
+      const absorbing = absorbedBy.size > 0 && !isStatementCaptureSource(c.captureSource)
+        ? absorbedBy.get(toldSourceKey(c.smsKey, c.ts) ?? '') : undefined;
+      if (absorbing) {
+        retireAmbiguousTransferAlerts(absorbing.id);
+        // A typed row has its own words. What the message says is known for
+        // this scan, so a second delivery of it is recognised by its title.
+        if (absorbing.typed) this.add(c);
         return true;
       }
       // The live Shortcut/Android identity predates history GUID hashing, but
@@ -1817,7 +2056,10 @@ export function duplicateGuard(
           // state different ones (another second, or a different balance at
           // the same second), are two charges however close their delivery.
           const incomingPush = c.channel === 'push';
+          const tap = tapOf(c);
           const comparable = at.filter((row) =>
+            !anotherTap(tapOn(row), tap) &&
+            !(incomingPush && heardFrom(row.heard, c, mine)) &&
             !differentTextClock(row.textClock, c.textClock) &&
             !conflictingAlertBalances(row, c) &&
             !differentStatedBalance(row.statedBalanceFils, c.statedBalanceFils) &&
@@ -1835,17 +2077,19 @@ export function duplicateGuard(
           // of the day was silently dropped and the user's spending under-read
           // — the comment here claimed both rows survived; the code kept one.
           if (mine === null && comparable.length > 0) return true;
-          const timed = comparable.find(
+          // The nearest one: a text between two of PayPal's notices is of the first of them.
+          const timed = comparable.filter(
             (occurrence) =>
               (!oneToOne(occurrence) || !occurrence.consumed) &&
               occurrence.ts !== null &&
               Math.abs(occurrence.ts - mine!) <= SAME_EVENT_MS,
-          );
+          ).sort((a, b) => Math.abs(a.ts! - mine!) - Math.abs(b.ts! - mine!))[0];
           if (timed) {
             // Exact history/live overlap is one-to-one. Without consuming the
             // live occurrence it silences every distinct historical Message
             // the bank happened to timestamp in the same two-minute window.
             if (oneToOne(timed)) timed.consumed = true;
+            joins(timed.heard, c, mine);
             lastMatchedId = timed.id ?? null;
             return true;
           }
@@ -1904,22 +2148,32 @@ export function duplicateGuard(
         const match = rows.find(
           (row) =>
             row.channel !== 'push' &&
-            !row.consumed &&
+            !row.consumed && !heardFrom(row.heard, c, mine) &&
             !conflictingAlertBalances(row, c) &&
             compatibleFunding(row, c) &&
             compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) &&
             !differentTextClock(row.textClock, c.textClock) &&
-            crossChannelPair(row, c.title) &&
+            crossChannelPair(row, c) &&
             closeEnough(row.ts, mine, CROSS_CHANNEL_EVENT_MS),
         ) ?? nearestLaggedCrossChannel(rows, c, mine, 'inbox');
         if (match) {
           // One SMS row accounts for one notification. Left uncounted, a
           // single AED 25 SMS silenced every AED 25 push in the next two
           // minutes, and the second real charge was never imported at all.
-          match.consumed = true;
+          // Where the app is known, another app may still tell of this text's payment, but not of another shop.
+          if (!c.app || !match.heard) match.consumed = true;
+          else if (GENERIC_CAPTURE_TITLES.has(match.title.trim().toLowerCase())) match.title = c.title;
+          joins(match.heard, c, mine);
           lastMatchedId = match.id ?? null;
           return true;
         }
+      }
+      const told = toldCopy(c, mine);
+      // A captured notice this text replaces is the closer match.
+      if (told && !this.supersedes(c)) {
+        told.used = true;
+        lastAbsorbed = { targetId: told.id, candidate: null, told: true };
+        return true;
       }
       return false;
     },
@@ -1927,6 +2181,14 @@ export function duplicateGuard(
       const id = lastMatchedId;
       lastMatchedId = null;
       return id;
+    },
+    heardOf(row) {
+      return heardBy.get(row);
+    },
+    takeJoined() {
+      const joined = lastJoined;
+      lastJoined = null;
+      return joined;
     },
     takeAbsorbed() {
       const absorbed = lastAbsorbed;
@@ -1949,21 +2211,19 @@ export function duplicateGuard(
         if (
           row.channel !== 'push' ||
           !row.id ||
-          row.consumed ||
+          row.consumed || heardFrom(row.heard, c, mine) ||
           conflictingAlertBalances(row, c) ||
           !compatibleCaptureInstrument(row.captureInstrument, c.captureInstrument) ||
           differentTextClock(row.textClock, c.textClock) ||
-          !crossChannelPair(row, c.title) ||
+          !crossChannelPair(row, c) ||
           !closeEnough(row.ts, mine, CROSS_CHANNEL_EVENT_MS)
         ) {
           continue;
         }
-        if (!best || Math.abs(row.ts! - mine!) < Math.abs(best.ts! - mine!)) best = row;
+        if (!best || nearer(row, best, c, mine!)) best = row;
       }
-      if (!best) {
-        const lagged = nearestLaggedCrossChannel(rows, c, mine, 'push');
-        if (lagged?.id) best = lagged;
-      }
+      const lagged = nearestLaggedCrossChannel(rows, c, mine, 'push');
+      if (lagged?.id && (!best || nearer(lagged, best, c, mine!))) best = lagged;
       return best?.id ?? null;
     },
     consume(id) {
@@ -1976,6 +2236,8 @@ export function duplicateGuard(
       if (cardPayment) cardPayment.paired = true;
       const statementPair = statementPairById.get(id);
       if (statementPair) statementPair.consumed = true;
+      // It has its text now. The notice it remembers waits for no other.
+      for (const clock of toldClocks) if (clock.row && clock.id === id) clock.used = true;
     },
     consumeCapture(id) {
       // Exact source identity has accounted for this row in the ordinary
@@ -1996,7 +2258,7 @@ export function duplicateGuard(
       const row = statementPairById.get(id);
       if (row) rememberClaim(row, claim);
     },
-    add(c, posting) {
+    add(c, posting, joined) {
       if (!isUsableCaptureSourceIdentity(c.smsKey, c.ts)) return;
       const ts = candidateTime(c);
       // consume(id) then add(c): c replaces that stored row (a supersede, a
@@ -2005,12 +2267,15 @@ export function duplicateGuard(
       replacingId = null;
       if (replaced) retireAmbiguousTransferAlerts(replaced);
       noteAmbiguousTransferAlert(ambiguousTransferAlertOf(c, ts, c.id ?? replaced ?? null, c.id || replaced ? null : c));
+      const heard: Heard = joined ?? (replaced ? heardBy.get(replaced) : undefined) ?? { row: c, apps: [], notices: [], text: false, tap: tapOf(c) };
+      hear(heard, c, ts);
+      heardBy.set(c, heard);
       note(dedupeKey(c.date, c.amountFils, c.title), ts, c.type, c.amountFils, c.smsKey, c.id,
         c.captureInstrument, {
           liveObservation: c.liveObservation === true, statement: c,
           push: c.channel === 'push', eventIdentity: c.eventIdentity, textClock: c.textClock,
           captureBalanceKey: c.captureBalanceKey,
-          statedBalanceFils: c.statedBalanceFils,
+          statedBalanceFils: c.statedBalanceFils, tap: tapOf(c), heard,
         });
       batchExactRows.add(c);
       noteExact(c);
@@ -2023,6 +2288,8 @@ export function duplicateGuard(
         id: c.id,
         title: c.title,
         captureInstrument: c.captureInstrument,
+        tap: tapOf(c),
+        heard,
       };
       if (!isStatementCaptureSource(c.captureSource)) {
         noteCross(crossChannelKey(c.date, c.amountFils, c.type), cross);
@@ -2180,6 +2447,11 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     seenLagged.add(index);
     laggedCandidates.push(index);
   };
+  // A Wallet review decision, "Add as a separate payment", or a phone wallet's
+  // tap that import has compared with every bank alert (wallet-tap-pairs.ts):
+  // only the exact source identity may fold such a row.
+  const keptApart = (row: Transaction): boolean =>
+    isApplePayWalletRow(row) || row.walletBound === true || row.separatePayment === true || row.walletTap === true;
   const isOppositeCardPaymentPair = (
     row: Transaction,
     prior: Transaction,
@@ -2289,10 +2561,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       // amount/time heuristics cannot delete a decision or attach it to a
       // different event. Two independently reviewed rows require user review.
       if (row.transferDecision || prior.transferDecision) return false;
-      // Likewise a Wallet review decision: only exact receipt identity (above)
-      // may fold it. Import binds a proven SMS counterpart explicitly.
-      if (isApplePayWalletRow(row) || isApplePayWalletRow(prior) ||
-        row.walletBound === true || prior.walletBound === true) return false;
+      if (keptApart(row) || keptApart(prior) || anotherTap(tapOf(row), tapOf(prior))) return false;
       if (
         !pairedCardPayments.has(index) &&
         !row.userEdited &&
@@ -2312,7 +2581,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       if (
         isLiveMessageObservationRow(row) &&
         isLiveMessageObservationRow(prior) &&
-        row.messageObservationId!.toLowerCase() !== prior.messageObservationId!.toLowerCase()
+        messageObservationIdOf(row) !== messageObservationIdOf(prior)
       ) return false;
       // One stated bank event (explicit clock to the second, money, card)
       // captured again from the bank app — a re-posted notification, or the
@@ -2337,7 +2606,7 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       const priorTime = timeOf(prior);
       if (row.viaPush !== prior.viaPush && (row.viaPush || prior.viaPush)) {
         return (
-          !bothEdited &&
+          !bothEdited && !toldApart(row, prior) &&
           // Money, day and direction are not an event identity on their own.
           // A push that says only "Card purchase" pairs with any SMS title,
           // but two rows that each NAME a different merchant are two charges,
@@ -2364,20 +2633,20 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
     // user decision is ever folded by this rule.
     let laggedAt: number | undefined;
     if (laggedCandidates.length > 0 && primaryAt === undefined && rowTime !== null && !row.userEdited && !row.transferDecision &&
-      !isApplePayWalletRow(row) && row.walletBound !== true) {
+      !keptApart(row)) {
       for (const index of laggedCandidates) {
         const prior = kept[index];
         const priorTime = timeOf(prior);
         if (row.cardPaymentNotifications || prior.cardPaymentNotifications || !compatibleFunding(row, prior) ||
-          conflictingAlertBalances(row, prior)) continue;
+          conflictingAlertBalances(row, prior) || anotherTap(tapOf(row), tapOf(prior))) continue;
         if (laggedAbsorbed.has(index) || prior.source !== 'sms' || priorTime === null ||
-          prior.transferDecision || isApplePayWalletRow(prior) || prior.walletBound === true ||
+          prior.transferDecision || keptApart(prior) ||
           fromDifferentStatementUploads(row, prior) ||
-          Boolean(row.viaPush) === Boolean(prior.viaPush) ||
+          Boolean(row.viaPush) === Boolean(prior.viaPush) || toldApart(row, prior) ||
           row.date !== prior.date || row.amountFils !== prior.amountFils || row.type !== prior.type ||
           !laggedCrossChannelEvent(
-            { ts: rowTime, title: row.title, captureInstrument: row.captureInstrument, userEdited: row.userEdited, textClock: row.textClock },
-            { ts: priorTime, title: prior.title, captureInstrument: prior.captureInstrument, userEdited: prior.userEdited, textClock: prior.textClock },
+            { ts: rowTime, title: row.title, captureInstrument: row.captureInstrument, userEdited: row.userEdited, textClock: row.textClock, tap: tapOf(row) },
+            { ts: priorTime, title: prior.title, captureInstrument: prior.captureInstrument, userEdited: prior.userEdited, textClock: prior.textClock, tap: tapOf(prior) },
           )) continue;
         if (laggedAt === undefined ||
           Math.abs(priorTime - rowTime) < Math.abs(timeOf(kept[laggedAt])! - rowTime)) laggedAt = index;
@@ -2422,6 +2691,8 @@ export function reconcileCaptureDuplicates(transactions: Transaction[]): Transac
       // cross-channel branch above on the NEXT hydrate, and ate another
       // genuine charge. Every launch, compounding.
       viaPush: preferred.viaPush,
+      // Nor may the bank's text wait for a booking because PayPal's notice did.
+      unbooked: preferred.unbooked,
       captureInstrument: mergeCaptureInstrument(preferred.captureInstrument, secondary.captureInstrument),
       // A live/history merge must retain the stable Message identity. If the
       // live `s...` key wins, the next distinct history GUID can merge into

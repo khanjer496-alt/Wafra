@@ -184,7 +184,9 @@ function backgroundHarness(liveSmsConsent = true, historyAccess = true) {
       state = { ...state, ...next }; await durable;
       return { kind: 'imported', transactionIds: [] };
     } }) },
-    '@/lib/i18n': { setLanguage() {} }, '@/lib/ledger-import': {},
+    '@/lib/i18n': { setLanguage() {} }, '@/lib/ledger-import': {}, '@/lib/format': { setMonthStartDay() {} },
+    // The capture window is renewed in android-background-wake.test.cjs; this native build has no getter for its end.
+    '@/lib/android-play-billing': {}, '@/lib/trusted-bank-notification-packages': {},
     '@/lib/ledger-persistence': { createLedgerPersistence: () => ({}) },
     '@/lib/ledger-money': { isLedgerMoneySpec: () => true },
     '@/lib/markets': { setActiveMarket() {}, setLedgerCurrency() {} }, '@/lib/country': { setActiveCountry() {} },

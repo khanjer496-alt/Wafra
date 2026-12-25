@@ -36,6 +36,8 @@ function harness(permission, detect = async () => []) {
     '@/lib/format': built('format'),
     '@/lib/i18n': built('i18n'),
     '@/lib/ledger': built('ledger'),
+    '@/lib/notification-tap': load(path.join(root, 'src/lib/notification-tap.ts')),
+    '@/lib/payment-alert-switch': load(path.join(root, 'src/lib/payment-alert-switch.ts')),
     '@/lib/reminders': built('reminders'),
     '@/lib/reminder-schedule': load(path.join(root, 'src/lib/reminder-schedule.ts')),
     '@/lib/subscriptions': { detectSubscriptionsCooperatively: async () => { recurrenceCalls++; return detect(); } },

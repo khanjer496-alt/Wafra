@@ -1,0 +1,52 @@
+# the card's digits, a year, a time or a number right before an amount whose thousands are split by a space
+-|CZ|CZK|sms|CSOB|12990.00 CZK|ALZA|CSOB: Platba kartou *1234 12 990 Kč ALZA
+-|CZ|CZK|push|ČSOB|12990.00 CZK|ALZA|Platba kartou *1234 12 990 Kč v ALZA
+-|CZ|CZK|push|Česká spořitelna|1250.00 CZK|LIDL|Karta *1234 1 250,00 Kč LIDL
+-|CZ|CZK|push|Air Bank|2499.00 CZK|IKEA|Platba kartou 1234 2 499 Kč IKEA PRAHA
+-|SK|EUR|push|Tatra banka|1250.00 EUR|NAY|Platba kartou *1234 1 250,00 € NAY
+-|PL|PLN|push|mBank|1250.00 PLN|IKEA|Karta *1234 1 250,00 zł IKEA
+-|PL|PLN|push|PKO BP|1499.99 PLN|MEDIA EXPERT|Płatność kartą *1234 1 499,99 zł MEDIA EXPERT
+-|PL|PLN|sms|mBank|2300.00 PLN||mBank: Obciazenie rach. ..1234 2 300,00 PLN 12.10
+-|HU|HUF|push|OTP Bank|129990.00 HUF|MEDIA MARKT|Kártya *1234 129 990 Ft MEDIA MARKT vásárlás
+-|HU|HUF|push|K&H|12500.00 HUF|SPAR|Vásárlás kártyával *1234 12 500 Ft SPAR
+-|SE|SEK|push|Swedbank|1249.00 SEK|ELGIGANTEN|Kort *1234 1 249,00 kr ELGIGANTEN köp
+-|SE|SEK|push|SEB|12500.00 SEK|MIO|Kortköp *1234 12 500,00 kr MIO
+-|NO|NOK|push|DNB|1249.00 NOK|ELKJØP|Kort *1234 1 249,00 kr ELKJØP varekjøp
+-|FI|EUR|push|OP|1250.00 EUR|GIGANTTI|Korttiosto *1234 1 250,00 € GIGANTTI
+-|FR|EUR|push|Boursorama|1250.00 EUR|DARTY|Paiement carte *1234 1 250,00 € DARTY
+-|FR|EUR|push|BNP Paribas|2499.00 EUR|FNAC|Carte *1234 2 499,00 € chez FNAC
+-|FR|EUR|sms|LCL|1250.00 EUR|DARTY|LCL: paiement carte *1234 1 250,00 EUR DARTY le 12/10
+-|RU|RUB|sms|900|12500.00 RUB|DNS|Карта *1234 12 500 ₽ DNS Баланс 45 300 ₽
+-|RU|RUB|push|СберБанк|12500.00 RUB|DNS|Покупка по карте *1234 12 500 ₽ DNS
+-|RU|RUB|push|Т-Банк|1250.00 RUB|OZON|Покупка, карта *1234 1 250 ₽ Ozon
+-|RU|RUB|push|ВТБ|15300.00 RUB|LAMODA|Карта*1234 Оплата 15 300р LAMODA
+-|KZ|KZT|push|Halyk|12500.00 KZT|MAGNUM|Покупка по карте *1234 12 500 ₸ MAGNUM
+-|KZ|KZT|push|Kaspi.kz|145000.00 KZT|SULPAK|Оплата картой *1234 145 000 ₸ SULPAK
+-|UA|UAH|push|ПриватБанк|1250.00 UAH|ROZETKA|Картка *1234 1 250,00 ₴ ROZETKA
+-|UA|UAH|push|monobank|12500.00 UAH|COMFY|Оплата карткою *1234 12 500.00₴ COMFY
+-|UZ|UZS|sms|Uzcard|1250000.00 UZS|KORZINKA|Karta *1234 1 250 000 so'm KORZINKA to'lov
+-|UZ|UZS|push|Click|125000.00 UZS|MAKRO|To'lov *1234 125 000 so'm MAKRO
+-|BY|BYN|push|Беларусбанк|1250.00 BYN|5 ЭЛЕМЕНТ|Оплата картой *1234 1 250,00 BYN 5 ЭЛЕМЕНТ
+-|EE|EUR|push|LHV|1250.00 EUR|EURONICS|Kaardimakse *1234 1 250,00 € EURONICS
+-|LV|EUR|push|Citadele|1250.00 EUR|1A.LV|Karte *1234 1 250,00 € RIMI pirkums
+-|LT|EUR|push|Luminor|1250.00 EUR|VARLE|Kortelė *1234 1 250,00 € VARLE pirkimas
+-|BG|EUR|push|ДСК|1250.00 EUR|ТЕХНОПОЛИС|Покупка с карта *1234 1 250,00 € ТЕХНОПОЛИС
+-|AM|AMD|push|Ameriabank|45000.00 AMD|SAS|Քարտ *1234 45 000 ֏ SAS գնում
+-|GE|GEL|push|BOG|1250.00 GEL|ZOOMER|ბარათი *1234 1 250.00 ₾ ZOOMER გადახდა
+-|MD|MDL|push|maib|1250.00 MDL|LINELLA|Plata card *1234 1 250,00 MDL LINELLA
+-|CI|XOF|sms|Orange|12500.00 XOF|CARREFOUR|Paiement carte *1234 12 500 FCFA CARREFOUR
+-|CM|XAF|sms|Afriland|45000.00 XAF|CASINO|Carte *1234 45 000 FCFA debit CASINO
+-|MA|MAD|push|Attijariwafa|1250.00 MAD|MARJANE|Paiement carte *1234 1 250,00 DH MARJANE
+-|DZ|DZD|sms|BNA|12500.00 DZD|UNO|Paiement carte *1234 12 500,00 DA UNO
+-|TN|TND|sms|BIAT|1250.500 TND|MONOPRIX|Paiement carte *1234 1 250,500 DT MONOPRIX
+-|ZA|ZAR|sms|FNB|1250.00 ZAR|GAME|FNB: Card *1234 R1 250.00 GAME purchase
+-|ZA|ZAR|push|Nedbank|1250.00 ZAR|GAME|Card 1234 R 1 250.00 GAME
+-|CR|CRC|push|BAC|12500.00 CRC|WALMART|Compra tarjeta *1234 12 500 CRC WALMART
+-|NO|NOK|push|DNB|1249.00 NOK|ELKJØP|12.10.2026 1 249,00 kr ELKJØP kort *1234
+-|SE|SEK|push|Handelsbanken|1249.00 SEK|IKEA|Köp 2026-10-12 1 249,00 kr IKEA kort *1234
+-|FR|EUR|push|Crédit Agricole|1250.00 EUR|CASTORAMA|Paiement du 12/10/2026 1 250,00 € CASTORAMA carte *1234
+-|PL|PLN|push|ING|1250.00 PLN|CASTORAMA|Zakup 12.10.2026 1 250,00 PLN CASTORAMA karta *1234
+-|CZ|CZK|push|KB|1250.00 CZK|IKEA|12.10.2026 1 250,00 Kč IKEA karta *1234
+-|RU|RUB|sms|900|12500.00 RUB|DNS|MIR-1234 12.10.26 12 500р DNS Баланс: 45300р
+-|RU|RUB|sms|Raiffeisen|1250.00 RUB|OZON|Karta *1234; 12.10.2026 1 250.00 RUR OZON; Ostatok 12300.00 RUR
+-|HU|HUF|sms|OTP|12500.00 HUF|TESCO|OTP kartya 1234 2026.10.12 12 500 HUF TESCO vasarlas

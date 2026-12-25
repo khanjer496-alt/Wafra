@@ -1,0 +1,90 @@
+# renewals, planned debits and standing orders still to come, many naming the card or account
+0|GB|GBP|push|Apple|||Your subscription to iCloud+ renews on 15 October for £2.99.
+0|GB|GBP|push|Barclays|||£45.60 to EE is going out tomorrow from your account ending 1234.
+0|GB|GBP|push|First Direct|||Standing order: £650.00 to MR LANDLORD leaves account *1234 on 15 Oct 2026.
+0|GB|GBP|push|Chase UK|||Your £45.60 payment to British Gas is set up for tomorrow.
+0|GB|GBP|push|TSB|||Don't forget: £45.60 is due to leave your account *1234 on 15/10/2026
+0|US|USD|push|Netflix|||Your membership renews tomorrow. We'll charge $15.49 to Visa 1234.
+0|US|USD|push|Chase|||Upcoming: $1,250.00 to Mr Cooper from account ending 1234 on Oct 15, 2026
+0|US|USD|push|Affirm|||Your $45.60 payment for Peloton is due in 3 days. Autopay is on for card 1234.
+0|US|USD|push|Geico|||Reminder: your automatic payment of $120.50 processes on 10/15/2026.
+0|CA|CAD|push|Rogers|||Your pre-authorized payment of $85.00 will come out on Oct 20.
+0|AU|AUD|push|Afterpay|||Your next payment of $25.00 is on 15 Oct. We'll use card 1234.
+0|DE|EUR|push|Amazon|||Dein Prime-Abo verlängert sich am 15.10.2026 für 8,99 €.
+0|DE|EUR|push|Sparkasse|||Lastschrift Vodafone 45,60 € zum 15.10.2026 vorgemerkt. Konto *1234
+0|DE|EUR|push|ING|||Geplante Zahlung: 650,00 € an Müller am 15.10.2026 von Konto *1234
+0|DE|EUR|push|Klarna|||Wir buchen am 20.10.2026 45,60 € von deinem Konto *1234 ab.
+0|DE|EUR|push|C24|||In 3 Tagen: Miete 650,00 € an Vermieter Müller
+0|FR|EUR|push|Crédit Mutuel|||Prélèvement à venir : 45,60 € ORANGE le 15/10/2026 sur le compte *1234
+0|FR|EUR|push|Boursorama|||Échéance de votre prêt : 450,00 € le 15/10/2026, compte *1234
+0|FR|EUR|push|Netflix|||Votre abonnement sera renouvelé demain pour 13,49 €
+0|FR|EUR|push|BNP Paribas|||Virement programmé de 650,00 € vers M. Martin le 15/10/2026 depuis le compte *1234
+0|ES|EUR|push|BBVA|||Próximo cargo: 45,60 € de NATURGY el 15/10/2026 en tu cuenta *1234
+0|ES|EUR|push|ImaginBank|||Mañana te cobrarán 9,99 € de SPOTIFY
+0|ES|EUR|push|Santander|||Transferencia programada de 650,00 € a Juan García para el 15/10/2026. Cuenta *1234
+0|MX|MXN|push|Banorte|||Tu pago domiciliado de $450.00 a IZZI se hará el 15/10/2026 con tu tarjeta *1234
+0|IT|EUR|push|Intesa Sanpaolo|||Addebito previsto il 15/10/2026: 45,60 € TIM sul conto *1234
+0|IT|EUR|push|UniCredit|||Domani verranno addebitati 45,60 € per ENEL
+0|IT|EUR|push|Netflix|||Il tuo abbonamento si rinnova domani a 12,99 €
+0|PT|EUR|push|NOS|||Débito direto de 45,60 € previsto para 15/10/2026 na conta *1234
+0|BR|BRL|push|Itaú|||Pagamento agendado: R$ 120,00 CPFL para 15/10/2026, conta final 1234
+0|BR|BRL|push|Netflix|||Sua assinatura renova amanhã por R$ 44,90
+0|BR|BRL|push|Nubank|||Pix agendado de R$ 650,00 para Maria em 15/10/2026
+0|NL|EUR|push|Rabobank|||Gepland: € 650,00 naar Verhuur BV op 15-10-2026 van rekening *1234
+0|NL|EUR|push|Ziggo|||We schrijven € 45,60 af op 20-10-2026
+0|PL|PLN|push|mBank|||Zlecenie stałe 650,00 zł dla Jan Nowak: realizacja 15.10.2026 z rachunku *1234
+0|PL|PLN|push|Netflix|||Twoja subskrypcja odnowi się jutro. Cena: 43,00 zł
+0|PL|PLN|push|PKO BP|||15.10.2026 pobierzemy 45,60 PLN z konta *1234 za ubezpieczenie
+0|CZ|CZK|push|Česká spořitelna|||Plánovaná platba 5 000,00 Kč z účtu *1234 dne 15.10.2026
+0|SK|EUR|push|Tatra banka|||Plánovaná platba 45,60 EUR z účtu *1234 dňa 15.10.2026
+0|HU|HUF|push|Telekom|||2026.10.15-én levonjuk 12 990 Ft-ot a kártyájáról (*1234)
+0|RO|RON|push|BT|||Plata programata: 145,60 RON DIGI pe 15.10.2026 din contul *1234
+0|BG|EUR|push|ОББ|||Планиран превод 45,60 EUR към А1 на 15.10.2026 от сметка *1234
+0|GR|EUR|push|Alpha Bank|||Προγραμματισμένη μεταφορά 650,00 € στις 15/10/2026 από λογαριασμό *1234
+0|TR|TRY|push|Garanti BBVA|||Otomatik ödeme talimatınız: TURKCELL 450,00 TL 15.10.2026 hesap *1234
+0|TR|TRY|push|Netflix|||Üyeliğin yarın 229,99 TL karşılığında yenilenecek
+0|RU|RUB|push|Т-Банк|||15 октября спишется 299 ₽ за Яндекс Плюс с карты *1234
+0|RU|RUB|push|МТС|||Завтра спишем 650 ₽ за тариф с карты *1234
+0|UA|UAH|push|ПриватБанк|||15.10.2026 буде списано 299 ₴ за MEGOGO з картки *1234
+0|KZ|KZT|push|Kaspi.kz|||15 октября спишем 12 500 ₸ за рассрочку с Kaspi Gold *1234
+0|SE|SEK|push|Nordea|||Kommande betalning: 299,00 kr till Telia 2026-10-15 från konto *1234
+0|SE|SEK|push|Klarna|||Dags att betala 450 kr till H&M senast 20 oktober
+0|NO|NOK|push|SpareBank 1|||Forfaller i morgen: 499,00 kr til Telenor fra konto *1234
+0|DK|DKK|push|Danske Bank|||Kommende betaling: 299,00 kr. til YouSee 15.10.2026 fra konto *1234
+0|FI|EUR|push|OP|||Tulossa: 45,60 € Elisa 15.10.2026 tililtä *1234
+0|EE|EUR|push|Swedbank|||Püsimakse 45,60 EUR Telia 15.10.2026 kontolt *1234
+0|LV|EUR|push|SEB|||Plānotais maksājums 45,60 EUR Tet 15.10.2026 no konta *1234
+0|LT|EUR|push|SEB|||Planuojamas mokėjimas 45,60 EUR Telia 2026-10-15 iš sąskaitos *1234
+0|IL|ILS|push|לאומי|||ב-15/10/2026 יירד 450.00 ₪ הוראת קבע חברת חשמל מחשבון 1234
+0|EG|EGP|sms|CIB|||سيتم خصم 450.00 جنيه من حسابك *1234 يوم 15/10/2026 قسط قرض
+0|JO|JOD|sms|HBTF|||سوف يتم خصم قسط 125.000 دينار من حسابكم 1234 بتاريخ 15/10/2026
+0|IR|IRR|sms|MELLI|||قسط وام به مبلغ 4,500,000 ریال در تاریخ 25/07 از حساب 1234 کسر خواهد شد
+0|PK|PKR|sms|HBL|||Your loan installment of PKR 12,500 will be deducted from A/C 1234 on 15-Oct-26.
+0|IN|INR|sms|VM-ICICIB|||Dear Customer, Rs 4,560.00 is due for auto-debit from A/c XX123 on 15-Oct-26 towards ACH LIC.
+0|IN|INR|sms|VK-SBIINB|||EMI of Rs.12,500 for loan XX5678 is due on 15/10/26. Keep balance in A/c XX1234.
+0|BD|BDT|sms|BRACBANK|||DPS installment of BDT 5,000.00 will be realized from A/C ***1234 on 15-Oct-26
+0|LK|LKR|sms|HNB|||Standing order of LKR 5,000.00 from A/C 1234 is scheduled for 15/10/2026
+0|TH|THB|push|SCB EASY|||พรุ่งนี้จะหักบัญชี X1234 จำนวน 599.00 บาท ค่า AIS
+0|TH|THB|push|K PLUS|||รายการตั้งเวลา 15/10/2569 โอน 5,000.00 บาท จากบัญชี X1234
+0|VN|VND|push|VCB Digibank|||Ngày 15/10/2026 tài khoản *1234 sẽ bị trừ 450.000 VND tiền điện
+0|ID|IDR|push|BRImo|||Tagihan Rp450.000 PLN akan didebet dari rek *1234 tgl 15/10/2026
+0|MY|MYR|push|MAE|||RM45.60 akan ditolak dari akaun *1234 pada 15/10/2026 untuk TNB
+0|PH|PHP|push|UnionBank|||Scheduled transfer of PHP 5,000.00 from account *1234 on 15 Oct 2026
+0|JP|JPY|push|三菱UFJ銀行|||10月15日に口座*1234から45,600円の引き落としを予定しています
+0|JP|JPY|push|Netflix|||メンバーシップは明日更新されます。1,490円
+0|KR|KRW|push|우리은행|||10월 15일 우리(1234) 계좌에서 456,000원 출금 예정입니다
+0|KR|KRW|push|넷플릭스|||내일 멤버십 요금 13,500원이 결제됩니다
+0|CN|CNY|sms|95555|||您尾号1234的信用卡将于10月15日自动还款1,234.50元，请保证余额充足。
+0|TW|TWD|push|台新銀行|||您的帳號末四碼1234將於10/15扣款NT$1,234 台灣大哥大
+0|HK|HKD|push|HSBC HK|||您的賬戶(1234)將於15/10扣除HKD1,234.00 中電
+0|KE|KES|sms|KCB|||Your loan of KES 5,000.00 is due on 15/10/2026. We will debit A/C 1234.
+0|TZ|TZS|sms|CRDB|||Mkopo wako wa TZS 45,600 utakatwa kutoka akaunti 1234 tarehe 15/10/2026
+0|NG|NGN|sms|AccessBank|||Your loan repayment of NGN 25,000.00 will be debited from 012***789 on 15/10/2026
+0|ZA|ZAR|sms|Nedbank|||Debit order: R450.00 DSTV will be processed from acc *1234 on 15/10/2026
+0|ET|ETB|sms|CBE|||የብድር ክፍያዎ ETB 1,500.00 በ15/10/2026 ከሂሳብዎ *1234 ይቀነሳል
+0|GE|GEL|push|BOG|||15.10.2026 ანგარიშიდან *1234 ჩამოგეჭრებათ 45.60 GEL სილქნეტი
+0|AM|AMD|push|Ameriabank|||15.10.2026-ին *1234 հաշվից կգանձվի 4,560 AMD
+0|AZ|AZN|push|Kapital Bank|||15.10.2026 tarixində *1234 kartınızdan 45.60 AZN çıxılacaq
+0|UZ|UZS|sms|HUMO|||15.10.2026 kuni *1234 kartangizdan 45 600 UZS yechiladi
+0|MN|MNT|push|Khan Bank|||2026.10.15-нд 1234 данснаас 45,600 төгрөг суутгагдана
+0|NP|NPR|sms|NABIL|||Your loan EMI NPR 12,500.00 will be deducted from A/C ###1234 on 15/10/2026

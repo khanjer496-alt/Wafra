@@ -169,6 +169,13 @@ test('already-in-Wafra is not claimed while filing is still pending, and survive
  // 41 read = 35 added + 2 for review + 4 already there; the 3 unreadable rows are separate.
  assert.equal(h.summary.added,35);assert.equal(h.summary.review,2);assert.equal(h.summary.already,4);assert.equal(h.summary.skipped,3);
 });
+test('a file sent again after its question adds its already-in-Wafra rows to those of its batch', async () => {
+ const h=finishHarness([{complete:true,imported:2,review:0},{complete:true,imported:1,review:0}]);
+ await h.finish(1,3,0,1,0,[coverage],1);
+ assert.equal(h.summary.already,1);
+ await h.finish(1,4,0,1,0,[{...coverage,sourceKey:'second'}],1);
+ assert.equal(h.summary.added,3);assert.equal(h.summary.already,4);
+});
 test('the already-in-Wafra count never goes negative and leaves out new dues and bills', () => {
  const {alreadyInWafra}=load(path.join(root,'src/lib/statement-batch.ts'));
  assert.equal(alreadyInWafra(41,40,0),1);
@@ -216,7 +223,7 @@ test('a queue-full upload still drains accepted rows even when no file returned 
   Platform:{OS:'web'},File:class{},inFlightPickerUris:new Set(),nextUploadDelay:()=>0,
   uploadCsvStatement:async()=>{throw new contract.CloudImportError('queue_full',429)},
   uploadPdfStatement:async()=>{throw Error('wrong type')},syncQueued:async()=>{drains++;return{imported:2,review:1,complete:true}},
-  finishQueuedImport:async()=>{finishes++},rememberCoverage:async()=>{throw Error('failed file has no range')},
+  finishQueuedImport:async()=>{finishes++},rememberCoverage:async()=>{throw Error('failed file has no range')},needsDateOrder:flow().needsDateOrder,
   CloudImportError:contract.CloudImportError,copy:{fileFailed:'failed',fileLocked:'locked'},interpolate:s=>s,
   errorText:()=> 'queue full',failed:noop,sleep:async()=>{},RATE_LIMIT_RETRY_MS:1,
   stopRequestedRef:{current:false},stopWakeRef:{current:null},setStopping:noop,setPacing:noop,BatchStopped:class extends Error{},
@@ -230,12 +237,12 @@ function rereadHarness(responses, transactions = [], queued = []) {
  const ts=require('typescript'),vm=require('node:vm');
  const source=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  const body=source.slice(source.indexOf('  const recoverQueuedRows ='),source.indexOf('  /** What one successfully uploaded file')) + source.slice(source.indexOf('  const pickAndUpload ='),source.indexOf('  /** One tap:'));
- const calls=[]; const results=[]; const money={currency:'AED',exponent:2}; const noop=()=>{};
+ const calls=[]; const results=[]; const questions=[]; const money={currency:'AED',exponent:2}; const noop=()=>{};
  const ctx={useCallback:f=>f,queuedRetryNeededRef:{current:false},pendingPdfs:[],state:{ledgerMoney:money},
   getStateSnapshot:()=>({hydrated:true,privateMode:false,ledgerMoney:money,transactions}),
   getStateGeneration:()=>1,aliveRef:{current:true},queuedRetryContextRef:{current:null},dateOrder:null,
   setCurrencySheetVisible:noop,setError:noop,setStatus:noop,setFileResults:v=>results.push(...v),setSummary:noop,
-  setFilesOpen:noop,setBusy:noop,setLiveFiles:noop,setProgress:noop,setPendingPdfs:noop,setPdfPassword:noop,
+  setFilesOpen:noop,setBusy:noop,setLiveFiles:noop,setProgress:noop,setPendingPdfs:v=>questions.push(...v),setPdfPassword:noop,
   DocumentPicker:{getDocumentAsync:async()=>({canceled:false,assets:[{uri:'blob:fixture',name:'a.csv',mimeType:'text/csv'}]})},
   Platform:{OS:'web'},File:class{},inFlightPickerUris:new Set(),nextUploadDelay:()=>0,
   uploadCsvStatement:async(...args)=>{calls.push(args[5]);const next=responses.shift();if(next instanceof Error||next instanceof contract.CloudImportError)throw next;return next;},
@@ -243,14 +250,14 @@ function rereadHarness(responses, transactions = [], queued = []) {
   // Filing the relay queue lands its rows in the ledger.
   syncQueued:async()=>{const n=queued.length;transactions.push(...queued.splice(0));return {imported:n,review:0,complete:true};},
   finishQueuedImport:async()=>{},rememberCoverage:async()=>{},newStatementRange:flow().newStatementRange,
-  holdsStatementRows:flow().holdsStatementRows,fileImportedDetail:()=> 'ok',
-  CloudImportError:contract.CloudImportError,copy:{fileFailed:'failed',fileLocked:'locked'},interpolate:s=>s,
+  holdsStatementRows:flow().holdsStatementRows,needsDateOrder:flow().needsDateOrder,fileImportedDetail:()=> 'ok',
+  CloudImportError:contract.CloudImportError,copy:{fileFailed:'failed',fileLocked:'locked',fileDates:'dates'},interpolate:s=>s,
   errorText:(e)=>e.code,failed:noop,sleep:async()=>{},RATE_LIMIT_RETRY_MS:1,
   stopRequestedRef:{current:false},stopWakeRef:{current:null},setStopping:noop,setPacing:noop,BatchStopped:class extends Error{},
   statementBatches:{running:0,copies:new Set()},setSending:noop,
  };
  vm.runInNewContext(ts.transpileModule(body+'\nglobalThis.pick = pickAndUpload;', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
- return {pick:()=>ctx.pick({}, {pdf:{accepts:['application/pdf']},csv:{accepts:['text/csv']}}),calls,results};
+ return {pick:()=>ctx.pick({}, {pdf:{accepts:['application/pdf']},csv:{accepts:['text/csv']}}),calls,results,questions};
 }
 const ok202 = (id, alreadyProcessed=false) => ({acceptedRows:2,rejectedRows:0,totalRows:2,alreadyProcessed,statementImportId:id,coverage:null});
 test('a file already processed for an empty ledger (reinstall, erase, older backup) is read again, not left as a dead end', async () => {
@@ -269,11 +276,13 @@ test('a different-settings refusal about rows this phone does not hold is read a
  await h.pick();
  assert.deepEqual(h.calls,[false,true], JSON.stringify(h.results));
 });
-test('a different-settings refusal about rows this phone holds names the earlier order instead', async () => {
+test('a different-settings refusal about rows this phone holds asks for the order, naming the earlier one', async () => {
  const conflict=new contract.CloudImportError('statement_options_conflict',409,{statementImportId:'a'.repeat(32),previousDateOrder:'month-first'});
  const h=rereadHarness([conflict],[{statementOccurrences:[{importId:'a'.repeat(32),rowIndex:3}]}]);
  await h.pick();
  assert.deepEqual(h.calls,[false]);
+ assert.deepEqual(h.results.map(r=>[r.name,r.ok,r.detail]),[['a.csv',false,'dates']]);
+ assert.deepEqual(h.questions.map(q=>[q.asset.name,q.open,q.dates]),[['a.csv',true,'statement_options_conflict']]);
  assert.equal(contract.pdfImportError(409,{error:'statement_options_conflict',statementImportId:'a'.repeat(32),previousDateOrder:'month-first'}).detail.previousDateOrder,'month-first');
  const screen=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  assert.match(screen,/interpolate\(copy\.errOptionsConflictOrder, \{ order: order === 'day-first' \? copy\.dateDayFirst : copy\.dateMonthFirst \}\)/);
@@ -289,6 +298,7 @@ test('a parser-change refusal about rows this phone holds says so, and is not re
  const h=rereadHarness([conflict],[{statementImportId:'a'.repeat(32)}]);
  await h.pick();
  assert.deepEqual(h.calls,[false]);
+ assert.deepEqual(h.questions,[],'no order of the dates would change it, so none is asked for');
  assert.equal(contract.pdfImportError(409,{error:'statement_options_conflict',statementImportId:'a'.repeat(32),reason:'parser'}).detail.reason,'parser');
  const screen=fs.readFileSync(path.join(root,'src/components/supplement-imports.tsx'),'utf8');
  assert.match(screen,/value\.detail\?\.reason === 'parser'\) return copy\.errParserRead/);
@@ -345,5 +355,5 @@ test('statement screen errors say what happened: pairing failures, unusable pass
  assert.match(screen, /value\.code === 'pdf_password_incorrect' \|\| value\.code === 'pdf_password_required'\) return copy\.passwordWrong/);
  // The relay's statement budget is hourly; the copy must not promise a minute.
  assert.doesNotMatch(copy, /Wait a minute|انتظر دقيقة/);
- assert.match(screen, /returnKeyType="go"[\s\S]{0,120}onSubmitEditing=\{\(\) => \{ if \(pdfPassword && busy === null\) void retryProtectedPdf\(\); \}\}/);
+ assert.match(screen, /returnKeyType="go"[\s\S]{0,120}onSubmitEditing=\{\(\) => \{ if \(pdfPassword && passwordReady && busy === null\) void retryProtectedPdf\(\); \}\}/);
 });

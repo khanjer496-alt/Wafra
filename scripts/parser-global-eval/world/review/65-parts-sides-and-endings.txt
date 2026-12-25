@@ -1,0 +1,93 @@
+# Two payments in one sentence, a part of the amount, whose money it is, a number beside a unit that has its figure, case endings
+# on names: the second reviewer's attack and its controls. All texts are invented.
+-|PL|PLN|push|mBank|145.60 PLN|APTEKA|Płatność kartą APTEKA NR 5 145,60 zł
+-|PL|PLN|push|IKO|145.60 PLN|ZABKA|Płatność kartą *4412 ZABKA Z1234 K.1 145,60 zł
+-|FR|EUR|push|BoursoBank|145.60 EUR|PHARMACIE|Paiement par carte PHARMACIE N°5 145,60 €
+-|NO|NOK|push|DNB|249.00 NOK|CIRCLE K|Varekjøp CIRCLE K 123 249,00 kr kort *4412
+-|PL|PLN|push|Santander mobile|145.60 PLN|SHELL|Transakcja kartą SHELL-27 145,60 zł
+-|DK|DKK|push|Danske Bank|249.00 DKK||MobilePay til 20 12 34 56 249,00 kr.
+-|UA|UAH|push|ПриватБанк|500.00 UAH||Оплата АЗС №12 500,00 ₴ карта *4412
+-|DE|EUR|sms|Sparkasse|12.50 EUR|RELAY|Kartenzahlung RELAY TERMINAL 1 EUR 12,50 am 11.10.2026, Karte *4412
+-|IT|EUR|sms|Postepay|12.50 EUR|AUTOGRILL|Pagamento con carta *4412 AUTOGRILL AREA 5 EUR 12,50
+-|US|USD|sms|24273|48.00 USD|OLIVE GARDEN|Chase: You made a $48.00 purchase at OLIVE GARDEN (includes $8.00 tip) with card ending 4412.
+0|GB|GBP|push|Monzo|||You spent £12.40 at Tesco and £3.20 at Pret A Manger.
+-|US|USD|push|Afterpay|25.00 USD|NIKE|We've taken $25.00 for your $100.00 order at NIKE.
+-|DE|EUR|push|N26|45.60 EUR|ZALANDO|Du hast 45,60 € statt 57,00 € bei ZALANDO bezahlt.
+-|IR|IRR|sms|BMellat|1850000 IRR||پرداخت ۱۸۵٬۰۰۰ تومان به اسنپ از کارت ۴۴۱۲
+0|US|USD|push|Robinhood|||Your order to buy 2 shares of AAPL was filled at $227.40.
+0|DE|EUR|push|Trade Republic|||Kauf ausgeführt: 5 x Apple zu 201,30 €
+-|US|USD|push|Tangerine|12.50 CAD|TIM HORTONS|You spent $12.50 at TIM HORTONS.
+-|NO|NOK|push|ICA Banken|249.00 SEK|ICA MAXI|Köp 249,00 kr ICA MAXI, kort *4412
+-|GB|GBP|push|Monzo|20.00 GBP||Anna has received your £20.00.
+-|ES|EUR|push|BBVA|20.00 EUR||Ana ha recibido tu Bizum de 20,00 €.
+-|DE|EUR|push|PayPal|20.00 EUR||Anna hat deine 20,00 € erhalten.
+-|PL|PLN|push|Revolut|20.00 PLN||Anna odebrała Twoje 20,00 zł.
++|GB|GBP|push|PayPal|450.00 GBP||ACME LTD paid your invoice for £450.00.
++|US|USD|push|PayPal|450.00 USD||Your invoice for $450.00 has been paid by ACME LLC.
+0|GB|GBP|push|Lloyds Bank|||Netflix: £12.99 goes out on Thursday.
+0|US|USD|push|Chase Mobile|||Your $89.00 GEICO payment posts in 2 business days.
+0|ES|EUR|push|BBVA|||El jueves te cobran 12,99 € de Netflix.
+0|DE|EUR|push|N26|||Am Donnerstag gehen 12,99 € für Netflix ab.
+0|FR|EUR|push|BoursoBank|||Prélèvement FREE de 29,99 € prévu jeudi.
+0|GB|GBP|push|Revolut|||Emma spent £4.50 at GREGGS with her card.
+0|US|USD|push|Greenlight|||Emma spent $12.40 at TARGET.
+0|GB|GBP|sms|Barclays|||Barclays: You paid £899.99 to CURRYS from card ending 4412. Haven't made this payment? Go to barclays-help.com
+0|ES|EUR|sms|BBVA|||BBVA: Compra de 899,99 € en AMAZON con tarjeta *4412. ¿Cargo erróneo? Entre en bbva-ayuda.com
+0|DE|EUR|sms|Sparkasse|||Sparkasse: Zahlung 899,99 € an MEDIAMARKT, Karte *4412. Fehler? sparkasse-hilfe.com
+-|US|USD|sms|24273|12.00 USD|SUBWAY|Chase: You paid $12.00 at SUBWAY with card ending 4412. This purchase does not earn bonus points.
+-|SG|SGD|sms|DBS|12.00 SGD|FAIRPRICE|You paid S$12.00 to FAIRPRICE with card ending 4412. This is not a bill.
+-|AU|AUD|push|CommBank|12.00 AUD|REJECT SHOP|Purchase of $12.00 at THE REJECT SHOP, card ending 4412.
+-|TR|TRY|push|Papara|345.90 TRY|MIGROS|MIGROS'a 345,90 TL ödedin.
+-|GB|GBP|push|Monzo|12.40 GBP|Tesco|You spent £12.40 at Tesco. You've earned £0.12 cashback.
+-|GB|GBP|push|Monzo|12.40 GBP|Tesco|You spent £12.40 at Tesco and earned £0.12 cashback
+-|GB|GBP|push|Barclays|10.99 GBP|Netflix|Your Netflix subscription of £10.99 has been paid.
+-|AU|AUD|push|CommBank|45.60 AUD|Coles|You paid $45.60 to Coles. Your daily limit has been changed to $500.00.
++|GB|GBP|push|Tide|450.00 GBP||ACME LTD paid your invoice for £450.00
++|DE|EUR|push|Qonto|450.00 EUR||Muster GmbH hat deine Rechnung über 450,00 € bezahlt.
++|NL|EUR|push|ING|12.50 EUR||Jan heeft je Tikkie van € 12,50 betaald
+-|AU|AUD|push|CommBank|12.00 AUD|RETURNED SOLDIERS CLUB|You paid $12.00 at RETURNED SOLDIERS CLUB
+-|GB|GBP|push|Monzo|45.60 GBP|Netflix|[Payment sent] You paid £45.60 to Netflix
++|GB|GBP|push|Monzo|45.60 GBP|Amazon|[Refund] £45.60 from Amazon
++|GB|GBP|push|Monzo|45.60 GBP|Amazon|Amazon refunded £45.60. It's back in your account.
+-|GB|GBP|push|Revolut|20.00 GBP||[Transfer sent] You sent £20.00 to Emma Stone
+-|DE|EUR|push|Sparkasse|45.60 EUR|REWE|Kartenzahlung 45,60 € bei REWE, davon 19 % MwSt. 7,28 €, Karte *4412
+-|FR|EUR|push|BNP Paribas|45.60 EUR|DECATHLON|Paiement par carte de 45,60 € chez DECATHLON dont 1,20 € de frais, carte *4412
+-|ES|EUR|push|BBVA|45.60 EUR|REPSOL|Pago con tarjeta *4412 de 45,60 € en REPSOL, incluye 1,50 € de comisión
+-|GB|GBP|push|Monzo|18.00 GBP|Marks and Spencer|You paid £18.00 at Marks and Spencer
+-|GB|GBP|push|Monzo|18.00 GBP|Bill's|You spent £18.00 at Bill's and left a £2.00 tip
+-|GB|GBP|push|Starling|9.50 GBP|Pret A Manger|[Pret A Manger] £9.50 spent. You have £120.10 left.
+0|GB|GBP|push|Barclays|||£45.60 was taken from your account by mistake.
+0|DE|EUR|push|Sparkasse|||45,60 € wurden irrtümlich von Ihrem Konto abgebucht.
+0|FR|EUR|push|BNP Paribas|||45,60 € ont été prélevés par erreur sur votre compte.
+0|ES|EUR|push|BBVA|||Se cargaron 45,60 € por error en tu cuenta. El dinero ya está de vuelta en tu cuenta.
+0|IT|EUR|push|Intesa Sanpaolo|||Ti abbiamo addebitato 45,60 € per errore.
+0|US|USD|push|Chase|||You paid $45.60 to Shell. The payment has been adjusted to $38.20.
+0|GB|GBP|push|Monzo|||You spent £12.40 at Tesco, £3.20 at Pret A Manger and £8.00 at Boots
+0|DE|EUR|push|N26|||Du hast 12,40 € bei REWE und 3,20 € bei dm ausgegeben.
+0|FR|EUR|push|Revolut|||Vous avez dépensé 12,40 € chez Carrefour et 3,20 € chez Paul.
+0|ES|EUR|push|imagin|||Has gastado 12,40 € en Mercadona y 3,20 € en Dia.
+0|GB|GBP|push|GoHenry|||Emma spent £4.50 at GREGGS
+0|DE|EUR|push|Bling|||Emma hat 4,50 € bei Kaufland ausgegeben.
+-|GB|GBP|push|Barclays|45.60 GBP|TESCO|TESCO STORES £45.60 paid with your card ending 1234
+-|TR|TRY|sms|AKBANK|250.00 TRY||Hesabinizdan 250,00 TL 1234 nolu hesaba havale yapildi.
+-|TR|TRY|sms|GARANTI|345.90 TRY|MIGROS|MIGROS isyerinde 345,90 TL 1234 ile biten kartinizla harcama yapilmistir.
+-|TR|TRY|push|Papara|345.90 TRY|MIGROS|MIGROS’a 345,90 TL ödedin.
+-|TR|TRY|push|Enpara|120.00 TRY|A101|A101'de 120,00 TL harcadın.
+-|TR|TRY|push|Papara|89.90 TRY|McDonald's|McDonald's'ta 89,90 TL harcadın.
+-|TR|TRY|push|Papara|89.90 TRY|Starbucks|Starbucks'ta 89,90 TL harcadın.
+-|TR|TRY|push|Papara|59.00 TRY|Netflix|Netflix'e 59,00 TL ödeme yaptın.
+-|TR|TRY|push|Papara|100.00 TRY||Ahmet Yılmaz'a 100,00 TL gönderdin.
+-|AZ|AZN|push|Birbank|12.50 AZN|Bravo|Bravo'da 12,50 AZN ödədiniz.
+-|FR|EUR|push|Revolut|12.50 EUR|L'Occitane|Vous avez payé 12,50 € chez L'Occitane
+-|IL|ILS|push|ישראכרט|145.60 ILS|שופרסל|בוצעה עסקה בסך 145.60 ש"ח בכרטיס 1234 בשופרסל. תודה שבחרת בנו.
+-|IL|ILS|sms|leumi card|145.60 ILS|שופרסל|עסקה בכרטיס 1234 בסך 145.60 ש"ח בבית העסק שופרסל. לא ביצעת? התקשר 03-1234567
+-|KR|KRW|push|카카오뱅크|3500 KRW|CU|CU에서 3,500원 결제했어요
+-|GB|GBP|push|Monzo|12.50 GBP|Sainsbury's|You paid £12.50 at Sainsbury's
+-|TR|TRY|sms|GARANTI BBVA|345.90 TRY|MIGROS|1234 ile biten kartınızla MIGROS'tan 345,90 TL tutarında alışveriş yapıldı.
+-|IL|ILS|push|ישראכרט|145.60 ILS|שופרסל|בוצעה עסקה בסך 145.60 ש"ח בכרטיס 1234 בשופרסל
+-|IL|ILS|push|ישראכרט|145.60 ILS|שופרסל|בוצעה עסקה בסך 145.60 ש"ח בכרטיס 1234 ב-שופרסל. תודה שבחרת בנו.
+-|IL|ILS|push|מקס|89.90 ILS|רמי לוי|חויבת בסך 89.90 ש"ח ברמי לוי
+-|IL|ILS|push|cal|52.00 ILS|ארומה|עסקה בסך 52.00 ש"ח אושרה בארומה תל אביב
+-|IL|ILS|push|מקס|89.90 ILS||בוצעה עסקה בכרטיס 1234 בסך 89.90 ש"ח בחו"ל
+-|IL|ILS|push|cal|120.00 ILS||בוצע חיוב בסך 120.00 ש"ח בכרטיס 1234 בתאריך 12/10/2026
+-|IL|ILS|push|cal|120.00 ILS||אושרה עסקה בסך 120.00 ש"ח בכרטיסך 1234 בשעה 12:30

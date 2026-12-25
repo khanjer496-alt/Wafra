@@ -254,6 +254,37 @@ controller acknowledges successful purchase callbacks, but its startup/restore
 queries do not recover a failed acknowledgement. Wafra's separate recovery closes
 that gap; `shouldObservePurchases` does not gate the automatic controller's ACK.
 
+**The Android capture window.** Android hands bank texts and bank-app alerts to
+Wafra while it is closed, so they follow a window that Wafra saves on the phone
+(`bankNotificationAdmissionExpiresAt`). Google Play says that a plan is active,
+never when it ends. The window therefore runs from the last time Play itself
+confirmed the plan, for the grace the iPhone rule below gives that plan: thirty
+days for the yearly plan, seven for the weekly and the retired monthly plan
+(`src/lib/renewal-grace.ts` holds both). That can never outlast what an iPhone
+allows. The encrypted ledger keeps the confirmed product and time; they are
+this phone's own facts, so a backup does not contain them and a restore does not
+change them. Opening Wafra offline does not start those days again. A cached plan
+by itself is worth 25 hours from each opening, as before: that is the least a
+subscriber gets, and all there is until Play has confirmed the plan on this
+phone (the first opening after the update, for example, when it is offline).
+Founder access and the three free days are unchanged.
+
+An alert that arrives with less than half of the window left makes the
+background task ask Play again, once the payment is saved and for at most six
+seconds. Only a confirmed "active" moves the end. Inactive, unknown or no answer
+changes nothing: the window ends on its own, and the open app decides. Capture
+therefore goes on without opening Wafra as long as one alert arrives in the
+second half of each window while Play can answer. The cost is bounded as on
+iPhone: a plan cancelled after the last confirmation records for at most that
+plan's grace on a phone where Wafra is not opened.
+
+Outside the window Wafra does not read, announce or record a bank text: the text
+receiver checks the same saved window (`CaptureWindow.kt`), so no "spent" banner
+can appear for a payment Wafra did not record. The text stays in the phone's
+inbox for a later scan. A bank-app alert that arrives then is read only if it is
+still showing when capture starts again. An update installed over a version that
+never saved a window goes on as before until Wafra is opened.
+
 For iPhone automatic capture, a confirmed active subscription is mirrored into
 the native App Intent gate. When exact transaction expiration is not yet
 available, Wafra uses only a short bounded lease and replaces it when customer
@@ -318,6 +349,15 @@ reporting/audit; it is not the new runtime source.
   (`STORE_CAPTURE_YEARLY_RENEWAL_GRACE_MS`). Check that a weekly subscriber who
   opens Wafra once a week never loses capture, and that a cancelled plan of
   either length stops at its period end.
+- On Android, use a Play-installed build with a real plan; a license tester's
+  plan ends far too soon for this. Open Wafra once online, then leave it closed
+  for more than two days while bank texts or bank-app alerts arrive: each one
+  must be recorded, and the widgets must follow. On a weekly plan an alert after
+  day four makes Wafra ask Play in the background, so capture must still work on
+  day eight without opening Wafra.
+- On Android, let the free days end without a plan and receive a bank text with
+  Wafra closed: no Wafra banner may appear and nothing may be recorded. Opening
+  Wafra with a plan afterwards must still find that text in the inbox.
 - Test Restore for subscriptions created before the Superwall migration.
 - Test cancel/refund/expiry and verify revocation occurs only on confirmed inactive state.
 - Launch offline after a confirmed subscription and verify cached access is preserved.

@@ -26,6 +26,7 @@ import {
 } from '@/lib/store-selection';
 
 import {
+  earlierCards,
   markCardsDistinct,
   mergeDuplicateAccounts,
   mergeRenewedCard,
@@ -36,6 +37,7 @@ import {
 import { cleanupGeneratedExports } from '@/lib/share-text';
 import { cancelLocalSemanticBackgroundWork } from '@/lib/local-semantic-background-policy';
 import { isValidBackupState } from '@/lib/backup-validation';
+import { isRealISODate } from '@/lib/calendar-date';
 import { billsForMonth } from '@/lib/bills';
 import {
   applyTransferDecision,
@@ -49,7 +51,7 @@ import {
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
 import type { TransferDecisionRequest, TransferDecisionBatchRequest } from '@/lib/transfer-reconciliation-types';
-import { getMonthStartDay, monthStartISO, setMonthStartDay as applyMonthStartDay, toISODate } from '@/lib/format';
+import { daysInMonth, getMonthStartDay, monthStartISO, setMonthStartDay as applyMonthStartDay, toISODate, transactionTime } from '@/lib/format';
 import { setDateTimeLocale } from '@/lib/date-time-locale';
 import { loadAmountPrivacy } from '@/lib/amount-privacy';
 import { getThemePreference, setThemePreference as applyThemePreference } from '@/lib/theme-preference';
@@ -98,7 +100,8 @@ import { categorySupportsType, getCategory, readMerchantCategoryOverride, scoped
 import { categoryAssignmentAllowed, prepareCustomCategory, sanitizeCustomCategoryCatalog,
   type CreateCustomCategoryResult } from '@/lib/custom-categories';
 import { BNPL_CATEGORY_REPAIR_VERSION, bnplRepairNeedsParser, repairBnplCategories } from '@/lib/bnpl-category-repair';
-import { reconcileReviewSourceBindings, type ReviewSourceBinding } from '@/lib/review-source-bindings';
+import { rulesOfOldNames } from '@/lib/renamed-shop-rules';
+import { reconcileReviewSourceBindings, reviewAfterRestore, type ReviewSourceBinding } from '@/lib/review-source-bindings';
 import {
   createLedgerPersistence,
   LedgerResetError,
@@ -117,6 +120,7 @@ import { possibleReviewAccount, reviewInstrumentFor } from '@/lib/review-account
 import {
   planReviewPromotion,
   reviewPromotionFxNeed,
+  recordedPaymentBinding,
   walletDuplicateBinding,
   type PromoteReviewAlertInput,
   type ReviewPromotionFailure,
@@ -156,7 +160,7 @@ import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { accountBalanceFils, isCapturedRow } from '@/lib/balances';
 import { applyBillEdit, type BillEdit } from '@/lib/money-places';
 import { mergeImportedCardDues } from '@/lib/cards';
-import { APPLE_PAY_REVIEW_SOURCE_KEY, reconcileCaptureDuplicates, withoutCaptureText } from '@/lib/dedupe';
+import { announcedAmount, APPLE_PAY_REVIEW_SOURCE_KEY, isStatementCaptureSource, reconcileCaptureDuplicates, withoutCaptureText } from '@/lib/dedupe';
 import { reconcilePaymentFlows } from '@/lib/payment-flow';
 import {
   applyMaterializedImportBatch,
@@ -228,6 +232,8 @@ import { waitForAndroidBackgroundCaptureIdle } from '@/lib/android-live-backgrou
 import { bankNotificationAdmissionExpiresAt } from '@/lib/trusted-bank-notification-packages';
 import { overrideAppliesTo } from '@/lib/uncategorised';
 import { applyBillAliasToTransactions, billAliasKey, validBillAlias } from '@/lib/bill-alias';
+import { DELETIONS_KEPT_SINCE_PARSER, forgetDeletedCaptures, normalizeDeletedCaptures, rememberDeletedCaptures } from '@/lib/deleted-captures';
+import { backupFileTime } from '@/lib/backup-reminder';
 import {
   createHistoryImportProgress,
   historyImportIncomplete,
@@ -272,6 +278,7 @@ import {
   type LocalCaptureReviewQualificationCandidate,
   type OnboardingPlanPreferences,
   type OnboardingProfile,
+  type ProConfirmation,
   type Transaction,
   type TransactionType,
   type StatementCoverageEntry,
@@ -279,6 +286,7 @@ import {
 import { clearWidgetSnapshot, setAppPrivacy } from '../../modules/wafra-widgets';
 import { removeStoredLogoSearchResults, setLogoLookupsAllowed } from '@/lib/logo-cache-lifecycle';
 import { invalidateWidgetSnapshotSync, requestWidgetSnapshotSync } from '@/lib/widget-sync';
+import { settleConfirmedAlert } from '@/lib/wallet-tap-pairs';
 
 export type { ImportBatchInput } from '@/lib/types';
 
@@ -300,11 +308,14 @@ export class ClearAllError extends Error {
 
 export class ReviewPromotionError extends Error {
   readonly reason: ReviewPromotionFailure;
+  /** 'possible-duplicate': the stored row this may already be, when it is not an Apple Pay one. */
+  readonly transactionId?: string;
 
-  constructor(reason: ReviewPromotionFailure) {
+  constructor(reason: ReviewPromotionFailure, transactionId?: string) {
     super(`Review alert could not be added: ${reason}`);
     this.name = 'ReviewPromotionError';
     this.reason = reason;
+    this.transactionId = transactionId;
   }
 }
 
@@ -453,6 +464,44 @@ function sortTxs(transactions: Transaction[]): Transaction[] {
     : [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
+/** The real day of a row whose date does not exist, or null when nothing on it says. */
+function dayFromOwnClock(row: Transaction): string | null {
+  const clock = transactionTime(row);
+  const day = clock && toISODate(clock);
+  if (isRealISODate(day)) return day;
+  // Typed in by hand, so there is no bank clock. Keep the month the person
+  // wrote when it exists: "2026-02-30" was meant for the end of February.
+  const month = row.date.slice(0, 7);
+  if (isRealISODate(`${month}-01`)) {
+    const nearest = Math.min(Math.max(Number(row.date.slice(8)), 1), daysInMonth(month));
+    return `${month}-${String(nearest).padStart(2, '0')}`;
+  }
+  // Otherwise the id still holds the moment the payment was added (`makeId`).
+  const added = /^tx-(\d{13})-/.exec(row.id);
+  return added ? toISODate(new Date(Number(added[1]))) : null;
+}
+
+/**
+ * Edit once took any digits in the right shape, so a payment could be saved on
+ * "2026-13-45". It then belonged to no month, and one such row made the whole
+ * backup impossible to restore. Give it its own day back and leave every other
+ * row, and every other kind of bad date, exactly as it is.
+ */
+export function repairImpossibleDates(transactions: Transaction[]): Transaction[] {
+  // Rows are stored by date, so each day needs only one check.
+  let real = '';
+  const repaired = mapTransactionsPreservingIdentity(transactions, (row) => {
+    if (row.date === real) return row;
+    if (isRealISODate(row.date)) {
+      real = row.date;
+      return row;
+    }
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? dayFromOwnClock(row) : null;
+    return date ? { ...row, date } : row;
+  });
+  return repaired === transactions ? transactions : sortTxs(repaired);
+}
+
 /**
  * Insert one row into a newest-first ledger with exactly the result of
  * `sortTxs([row, ...transactions])`, without re-sorting 10k-20k rows.
@@ -497,9 +546,14 @@ function applyTransactionEdit(transaction: Transaction, patch: Partial<Transacti
   const { cashOutAccountId: _funding, cashOutDate: _day, cashOutTs: _clock, cardPaymentNotifications: _observations,
     notificationObservationId: _receipt, manualStatementDueDate: _statement, ...changes } = patch;
   // userEdited pins the row: nothing re-parsed may overwrite it later.
-  const edited = renamed || transaction.titleEdited
+  const edited: Transaction = renamed || transaction.titleEdited
     ? { ...transaction, ...changes, userEdited: true, titleEdited: true }
     : { ...transaction, ...changes, userEdited: true };
+  // "4.50", and 5.40 with the tip: the other copies of the message, and the tap, still say 4.50.
+  if (edited.amountFils !== transaction.amountFils && transaction.source === 'sms' && !isStatementCaptureSource(transaction.captureSource)) {
+    const announced = announcedAmount(transaction);
+    if (announced === edited.amountFils) delete edited.announcedFils; else edited.announcedFils = announced;
+  }
   if ((transaction.cashOutAccountId !== undefined || transaction.cashOutDate !== undefined ||
        transaction.manualStatementDueDate !== undefined) &&
       (edited.amountFils !== transaction.amountFils || edited.type !== transaction.type ||
@@ -617,6 +671,7 @@ export function migratePersistedState(
   // return, which uses it to tell "these are still the stored rows" from
   // "these have been rewritten under a receipt that predates them".
   const loadedTransactions = parsed.transactions;
+  if (parsed.transactions) parsed.transactions = repairImpossibleDates(parsed.transactions);
   const privateFormats = normalizePrivateAlertFormatStore(parsed.privateAlertFormats);
   parsed.privateAlertFormats = { ...privateFormats, templates: privateFormats.templates.filter(storedPrivateFormat) };
   parsed.templateInduction = normalizeTemplateInductionStore(parsed.templateInduction);
@@ -986,9 +1041,10 @@ export function migratePersistedState(
     const mustRepairSynchronously = options?.reuseCompletedReparse !== true ||
       (!completedRepair && !parserUpgradeWillUseHistory);
     if (mustRepairSynchronously) {
+      const byOldName = rulesOfOldNames(parsed.merchantOverrides);
       parsed.transactions = parsed.transactions.flatMap((t) => {
         if (t.userEdited || !t.raw || t.source !== 'sms') return [t];
-        const p = parseSms(t.raw, parsed.merchantOverrides);
+        const p = byOldName(parseSms(t.raw, parsed.merchantOverrides), t.raw);
         // Parser regressions and formats this release does not understand are
         // not evidence that a persisted transaction never happened. Preserve
         // the old row and its raw text for a future rescan instead of deleting
@@ -1000,7 +1056,7 @@ export function migratePersistedState(
           // until a rescan can atomically create that obligation.
           return [t];
         }
-        const patch = healPatch(t, p);
+        const patch = healPatch(t, p, parsed.merchantOverrides);
         return [patch ? applyHealPatch(t, patch) : t];
       });
     }
@@ -1144,16 +1200,21 @@ export function parseBackupForRestore(
       typeof parsed.data !== 'object' ||
       parsed.data === null ||
       !('transactions' in parsed.data) ||
-      !isValidBackupState(parsed.data)
+      // Checked as the migration below will leave them: a date Edit once let
+      // through must not cost the person the whole file.
+      !isValidBackupState({ ...parsed.data,
+        transactions: repairImpossibleDates(parsed.data.transactions as Transaction[]) })
     ) {
       return null;
     }
-    const incoming = parsed.data as Partial<Omit<AppState, 'hydrated'>>;
+    const { lastBackupAt: _own, backupReminderDismissedAt: _dismissed, ...incoming } = parsed.data as Partial<Omit<AppState, 'hydrated'>>;
+    const lastBackupAt = backupFileTime((parsed as { exportedAt?: unknown }).exportedAt);
     // Device keys are deliberately absent from portable backups. Even this
     // phone's own old export cannot resurrect an erased local teaching rule.
     return migratePersistedState(
       { ...incoming, privateAlertFormats: emptyPrivateAlertFormatStore(), templateInduction: emptyTemplateInductionStore(),
-        usageCounts: emptyUsageCountsStore(), formatLibrary: emptyFormatLibraryStore() },
+        usageCounts: emptyUsageCountsStore(), formatLibrary: emptyFormatLibraryStore(), ...(lastBackupAt ? { lastBackupAt } : {}),
+        ...(Array.isArray(incoming.reviewAnswers) ? {} : { reviewAnswers: [], ...(incoming.lastScanTs ? { answersUnknownUntil: incoming.lastScanTs } : {}) }) },
       { restoreRowsExactly: backupRowsAreFinal(incoming) },
     );
   } catch {
@@ -1175,6 +1236,8 @@ type Action =
   | { type: 'deleteTransaction'; id: string }
   | { type: 'resolveBestEffort'; id: string; outcome: 'confirm' | 'undo' }
   | { type: 'dismissCheckingCorrections' }
+  | { type: 'backupMade'; at: number }
+  | { type: 'dismissBackupReminder'; at: number }
   | { type: 'setBestEffortAutoPost'; enabled: boolean }
   | { type: 'setShareAlertFormats'; enabled: boolean | undefined }
   | { type: 'setShareUsageCounts'; enabled: boolean }
@@ -1239,7 +1302,7 @@ type Action =
   | { type: 'setMonthStartDay'; day: number }
   | { type: 'setPaydayPlan'; plan: AppState['paydayPlan'] }
   | { type: 'setThemePreference'; preference: string }
-  | { type: 'setPro'; pro: boolean }
+  | { type: 'setPro'; pro: boolean; confirmation?: ProConfirmation }
   | { type: 'setComplimentaryIssuedAt'; issuedAt?: number }
   | { type: 'unlockFounderPro' }
   | { type: 'setLedgerMoney'; ledgerMoney: LedgerMoneySpec }
@@ -1255,6 +1318,8 @@ type Action =
        * recorded" Wallet binding (see walletDuplicateBinding).
        */
       sourceKeyUpdates?: { id: string; smsKey: string; viaPush?: boolean; walletBound?: true }[];
+      /** "Already recorded" about any other row: it remembers the message (recordedPaymentBinding). */
+      recordedPayment?: NonNullable<ReturnType<typeof recordedPaymentBinding>>;
       localCaptureQualifications?: LocalCaptureQualificationReceipt[];
       learnedNotificationPackage?: string;
       /**
@@ -1524,6 +1589,18 @@ const withUsage = (state: AppState, delta: UsageDelta | null | undefined): Pick<
   return usageCounts ? { usageCounts } : {};
 };
 
+/** What the person deletes stays deleted when Wafra re-reads the inbox by itself (deleted-captures.ts). */
+const withDeleted = (state: AppState, rows: Transaction[], accounts: Account[] = [], bills: Bill[] = []): Pick<AppState, 'deletedCaptures'> | Record<string, never> => {
+  const withEarlier = accounts.flatMap((account) => [account, ...earlierCards(account, state.accountHints)]);
+  const deletedCaptures = rememberDeletedCaptures(state.deletedCaptures, rows, withEarlier, Date.now(), bills);
+  return deletedCaptures === state.deletedCaptures ? {} : { deletedCaptures };
+};
+/** A payment added again by hand or from Review is not deleted any more. Imports do the same in ledger-import.ts. */
+const withReturned = (state: AppState, rows: Transaction[]): Pick<AppState, 'deletedCaptures'> | Record<string, never> => {
+  const deletedCaptures = forgetDeletedCaptures(state.deletedCaptures, rows);
+  return deletedCaptures === state.deletedCaptures ? {} : { deletedCaptures };
+};
+
 function reducer(state: AppState, action: Action): AppState {
   const restoreMarket = captureMarketContext();
   const month = getMonthStartDay();
@@ -1758,6 +1835,12 @@ function reduceState(state: AppState, action: Action): AppState {
         : action.type === 'restore' && state.shareProductActivity === true);
       // A file import is not consent to share names or expose widget amounts.
       // Only local hydration may restore this device's explicit privacy choices.
+      if (action.type !== 'hydrate') {
+        // Neither a file nor the demo undoes a backup this phone already made.
+        const lastBackupAt = Math.max(state.lastBackupAt ?? 0, action.state.lastBackupAt ?? 0);
+        if (lastBackupAt) next.lastBackupAt = lastBackupAt;
+        if (state.backupReminderDismissedAt) next.backupReminderDismissedAt = state.backupReminderDismissedAt;
+      }
       if (action.type === 'restore') {
         // Security settings and interface language belong to this device.
         // Changing language mid-restore also remounts the navigator before durability is known.
@@ -1772,7 +1855,10 @@ function reduceState(state: AppState, action: Action): AppState {
         next.onlineLogosEnabled = state.onlineLogosEnabled === true;
         next.artworkConsentV1 = state.artworkConsentV1;
         next.hideWidgetAmountsWhenLocked = state.hideWidgetAmountsWhenLocked !== false;
+        // Only a file brings answers. An erase that failed puts this same ledger back, and its Review with it.
+        if (next.reviewAnswers) next.reviewTray = reviewAfterRestore(next.reviewTray, next, state.transactions, Date.now());
       }
+      delete next.reviewAnswers;
 
       next.privateAlertFormats = action.type === 'hydrate'
         ? normalizePrivateAlertFormatStore(next.privateAlertFormats)
@@ -1803,6 +1889,11 @@ function reduceState(state: AppState, action: Action): AppState {
 
       if (action.type === 'hydrate' && Platform.OS !== 'web' && isAutomaticFounderProBuild()) next.founderPro = true;
       next.historyImport = normalizeHistoryImportProgress(next.historyImport);
+      next.deletedCaptures = normalizeDeletedCaptures(next.deletedCaptures);
+      if (!next.deletedCaptures) delete next.deletedCaptures;
+      // Set once, at the update: until the re-read ends, `lastScanTs` moves on with every scan.
+      if (action.type === 'hydrate' && Platform.OS === 'android' && next.lastScanTs > 0 && next.deletionsUnknownUntil === undefined &&
+        (next.recentRereadParserVersion ?? 0) < DELETIONS_KEPT_SINCE_PARSER) next.deletionsUnknownUntil = next.lastScanTs;
       // Optional and code-owned: an unknown or malformed value is dropped, never guessed.
       next.wafraGoals = sanitizeGoalIds(next.wafraGoals);
       if (next.wafraGoals === undefined) delete next.wafraGoals;
@@ -1814,7 +1905,7 @@ function reduceState(state: AppState, action: Action): AppState {
         (next.parserVersion ?? 0) < PARSER_BACKFILL_VERSION &&
         (!next.historyImport || next.historyImport.status === 'complete')
       ) {
-        next.historyImport = createHistoryImportProgress(Date.now());
+        next.historyImport = { ...createHistoryImportProgress(Date.now()), automatic: true };
       }
       next.localCaptureQualifications = normalizeLocalCaptureQualifications(
         next.localCaptureQualifications,
@@ -1904,8 +1995,14 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'setComplimentaryIssuedAt':
       return state.complimentaryIssuedAt === action.issuedAt ? state : { ...state, complimentaryIssuedAt: action.issuedAt };
-    case 'setPro':
-      return { ...state, pro: action.pro };
+    case 'setPro': {
+      if (action.pro && !action.confirmation) return { ...state, pro: true };
+      // An ended plan forgets what Play said, so a later cached flag cannot use it.
+      const { proProductId: _proProductId, proConfirmedAt: _proConfirmedAt, ...rest } = state;
+      return action.pro && action.confirmation
+        ? { ...rest, pro: true, proProductId: action.confirmation.productId, proConfirmedAt: action.confirmation.confirmedAt }
+        : { ...rest, pro: false };
+    }
     case 'unlockFounderPro':
       return state.founderPro ? state : { ...state, founderPro: true };
     case 'setLedgerMoney': {
@@ -1971,8 +2068,14 @@ function reduceState(state: AppState, action: Action): AppState {
           ...(update.walletBound === true ? { walletBound: true as const } : {}),
         } : transaction;
       }) : state.transactions;
+      const recorded = action.recordedPayment;
+      const remembered = recorded ? identified.map((transaction) => transaction.id === recorded.id
+        ? applyHealPatch(transaction, { id: recorded.id, absorbedSmsKeys: [recorded.absorbedSmsKey], walletTapTs: recorded.walletTapTs,
+          // Whatever this row still waited for, a booking or a word from the bank, has come.
+          unbooked: false })
+        : transaction) : identified;
       const receipted = action.receiptBindings?.length
-        ? withApplePayReceipts(identified, action.receiptBindings) : identified;
+        ? withApplePayReceipts(remembered, action.receiptBindings) : remembered;
       return {
         ...state,
         reviewTray: action.reviewTray,
@@ -2018,11 +2121,13 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'setApplePayCardLinks':
       return { ...state, applePayCardLinks: normalizeApplePayCardLinks(action.links) };
-    case 'promoteReviewAlert':
+    case 'promoteReviewAlert': {
       assertImportBatchMoney(state, {
         importMoney: action.ledgerMoney, transactions: [action.transaction],
         newAccounts: [], newDues: [], newBills: [], snapshots: {}, updates: [],
       });
+      // The phone wallet may have reported the same purchase already.
+      const settled = settleConfirmedAlert(state, action.transaction);
       return {
         ...state,
         ...(action.applePayCardLinks ? { applePayCardLinks: normalizeApplePayCardLinks(action.applePayCardLinks) } : {}),
@@ -2033,14 +2138,16 @@ function reduceState(state: AppState, action: Action): AppState {
           ? [...new Set([...state.trustedNotificationPackages, action.learnedNotificationPackage])].slice(-64)
           : state.trustedNotificationPackages,
         ...withUsage(state, action.usage),
+        ...withReturned(state, [action.transaction]),
         transactions: sortTxs([
-          action.transaction,
-          ...state.transactions.map((transaction) =>
+          settled.row,
+          ...settled.ledger.map((transaction) =>
             transaction.id === action.counterpartId
               ? { ...transaction, isTransfer: true }
               : transaction),
         ]),
       };
+    }
     case 'setThemePreference': {
       // Applied here as well as on hydrate, so the palette turns over on the
       // same tick the setting is written rather than on the next launch.
@@ -2091,6 +2198,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...(requestedMoney && !ledgerStateHasMoney(state) ? { ledgerMoney: requestedMoney } : {}),
         transactions: insertSortedTransaction(action.transaction, state.transactions),
         ...withUsage(state, transactionsUsage([action.transaction], Date.now())),
+        ...withReturned(state, [action.transaction]),
       };
     }
     case 'editTransaction': {
@@ -2133,6 +2241,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
         reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
+        ...withDeleted(state, removed),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, removed, 'correctedOrDeleted', Date.now()) } : {}),
@@ -2152,6 +2261,8 @@ function reduceState(state: AppState, action: Action): AppState {
           reviewTray: recordRemovedNotificationObservations(state.reviewTray, [row], Date.now()),
           bestEffortUndone: tombstonesForRemoved(state.bestEffortUndone, [row], state.ledgerMoney?.currency) ??
             state.bestEffortUndone,
+          // The bank's other messages about it stay away as well.
+          ...withDeleted(state, [row]),
           // An undo of a row a taught format added un-learns that format.
           ...unlearnInductionOf(state, [row]),
           ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, [row], 'correctedOrDeleted', Date.now()) } : {}),
@@ -2168,6 +2279,10 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'dismissCheckingCorrections':
       return state.checkingCorrections?.length ? { ...state, checkingCorrections: undefined } : state;
+    case 'backupMade':
+      return { ...state, lastBackupAt: action.at };
+    case 'dismissBackupReminder':
+      return { ...state, backupReminderDismissedAt: action.at };
     case 'setBestEffortAutoPost':
       setBestEffortAutoPostEnabled(action.enabled);
       return { ...state, bestEffortAutoPost: action.enabled };
@@ -2229,6 +2344,7 @@ function reduceState(state: AppState, action: Action): AppState {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
         reviewTray: recordRemovedNotificationObservations(state.reviewTray, undone, Date.now()),
+        ...withDeleted(state, undone),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, undone, 'correctedOrDeleted', Date.now()) } : {}),
@@ -2283,6 +2399,7 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...state,
         reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
+        ...withDeleted(state, removed, state.accounts.filter((a) => a.id === action.id)),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
         // A Wallet card linked to this account asks in Review again.
         ...(state.applePayCardLinks?.some((link) => link.accountId === action.id)
@@ -2315,6 +2432,7 @@ function reduceState(state: AppState, action: Action): AppState {
     }
     case 'deleteBill':
       return { ...state, bills: state.bills.filter((b) => b.id !== action.id),
+        ...withDeleted(state, [], [], state.bills.filter((b) => b.id === action.id)),
         transactions: state.transactions.map((row) => {
           if (row.billPayment?.billId !== action.id) return row;
           const { billPayment: _link, ...unlinked } = row;
@@ -2517,9 +2635,10 @@ function reduceState(state: AppState, action: Action): AppState {
       let changed = false;
       const transactions = state.transactions.map((tx) => {
         const update = updates.get(tx.id);
-        // A bank-quoted AED equivalent is final. A late response from a
-        // reference request must never replace it.
-        if (!update || tx.fxSource !== 'fallback') return tx;
+        // A bank-quoted AED equivalent is final, and so is the amount the
+        // person set. A late response from a reference request must never
+        // replace it.
+        if (!update || tx.fxSource !== 'fallback' || tx.announcedFils !== undefined) return tx;
         changed = true;
         return { ...tx, ...update };
       });
@@ -2531,7 +2650,9 @@ function reduceState(state: AppState, action: Action): AppState {
       return {
         ...EMPTY_STATE,
         hydrated: true,
-        onboarded: true,
+        // False only for a ledger that never opened (storage-recovery.tsx):
+        // the first screen is where a backup file is restored.
+        onboarded: state.onboarded,
         // Erasing ledger data is not consent to restart capture. Android can
         // retain READ_SMS across this in-app erase, so preserve the explicit
         // opt-out or the forced post-erase scan would immediately rebuild the
@@ -2539,6 +2660,8 @@ function reduceState(state: AppState, action: Action): AppState {
         captureOptOut: state.captureOptOut,
         // Founder access belongs to this installation, not to ledger data.
         pro: state.pro,
+        proProductId: state.proProductId,
+        proConfirmedAt: state.proConfirmedAt,
         founderPro: state.founderPro,
         // Erasing a ledger must not mint another local trial on the next
         // hydrate or discard the original absolute entitlement deadline.
@@ -2603,6 +2726,12 @@ interface StoreValue {
    * that shows onboarding needs to check this before it offers a fresh start.
    */
   storageFailure: StorageFailure | null;
+  /**
+   * The newest change is on screen but not on this phone: its save failed and
+   * none has succeeded since. False while saving is off on purpose (an erase,
+   * the recovery screen), where nothing was lost.
+   */
+  unsavedChange: boolean;
   /** Whether recovery protects an intact ledger or rebuilds after a completed erase. */
   storageRecoveryState: StorageRecoveryState;
   /**
@@ -2634,6 +2763,14 @@ interface StoreValue {
   resolveBestEffort: (id: string, outcome: 'confirm' | 'undo') => void;
   /** The person read the "removed because the bank said it did not go through" notice. */
   dismissCheckingCorrections: () => void;
+  /**
+   * The person says a backup file made at `madeAt` is saved. Neither phone
+   * tells an app whether a share sheet was used or closed, so only their own
+   * answer may set this: a wrong "last backup" is worse than none.
+   */
+  recordBackup: (madeAt: number) => void;
+  /** "Not now" on the backup reminder (backup-reminder.ts). */
+  dismissBackupReminder: () => void;
   setBestEffortAutoPost: (enabled: boolean) => Promise<void>;
   /** Opt in or out of sharing the shape of formats this person teaches. */
   setShareAlertFormats: (enabled: boolean) => Promise<void>;
@@ -2678,11 +2815,13 @@ interface StoreValue {
    * purchase, the account the person had chosen for it. When the ledger holds
    * the bank's alert for that purchase on the same account, the Wallet card
    * is remembered there, so its later purchases settle on their own.
+   * `recordedTransactionId`: only with 'duplicate', the row a refused add named
+   * (ReviewPromotionError.transactionId). It remembers the message.
    */
   dismissReviewAlert: (
     id: string,
     outcome: ReviewResolutionOutcome,
-    options?: { recordedOnAccountId?: string },
+    options?: { recordedOnAccountId?: string; recordedTransactionId?: string },
   ) => Promise<void>;
   promoteReviewAlert: (input: PromoteReviewAlertInput) => Promise<'added' | 'duplicate'>;
   /**
@@ -2776,7 +2915,7 @@ interface StoreValue {
   setMonthStartDay: (day: number) => void;
   setPaydayPlan: (plan: AppState['paydayPlan']) => void;
   setThemePreference: (preference: string) => void;
-  setPro: (pro: boolean) => void;
+  setPro: (pro: boolean, confirmation?: ProConfirmation) => void;
   setComplimentaryIssuedAt: (issuedAt?: number) => Promise<void>;
   unlockFounderPro: () => Promise<void>;
   setLedgerMoney: (currency: string) => boolean;
@@ -3062,6 +3201,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    */
   const authoritativeState = useRef(EMPTY_STATE);
   const authoritativeRevision = useRef(0);
+  /** The newest revision whose save failed, or -1 (see `unsavedChange`). */
+  const [unsavedRevision, setUnsavedRevision] = useState(-1);
   const stateGeneration = useRef(0);
   const productActivityRevision = useRef(0);
   const dispatch = useCallback((action: Action): AppState => {
@@ -3074,6 +3215,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
     if (replacesLedger) {
       stateGeneration.current += 1;
+      setUnsavedRevision(-1);
     }
     const formatsOwnedByAction = replacesLedger || action.type === 'blockPersistence' || action.type === 'setPrivateAlertFormats' ||
         action.type === 'setPrivateMode' || action.type === 'setCaptureOptOut';
@@ -3422,14 +3564,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const revision = snapshot === authoritativeState.current
       ? authoritativeRevision.current
       : -1;
+    const generation = stateGeneration.current;
     const commit = (ok: boolean): boolean => {
       if (ok && revision >= 0) {
         persistedRevision.current = Math.max(persistedRevision.current, revision);
+        setUnsavedRevision((unsaved) => (revision >= unsaved ? -1 : unsaved));
       }
       return ok;
     };
     return persistence.save(snapshot).then(commit).catch((error) => {
       setStorageFailure(recordStorageFailure('write', error));
+      // An older snapshot (-1), one a newer save already covers, or one from a
+      // ledger that has since been replaced leaves nothing unsaved.
+      if (generation === stateGeneration.current && revision > persistedRevision.current) {
+        setUnsavedRevision((unsaved) => Math.max(unsaved, revision));
+      }
       return false;
     });
   }, [persistence]);
@@ -3566,6 +3715,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [dispatch]);
 
   const dismissCheckingCorrections = useCallback(() => dispatch({ type: 'dismissCheckingCorrections' }), [dispatch]);
+  const recordBackup = useCallback((madeAt: number) => dispatch({ type: 'backupMade', at: madeAt }), [dispatch]);
+  const dismissBackupReminder = useCallback(() => dispatch({ type: 'dismissBackupReminder', at: Date.now() }), [dispatch]);
   const resolveBestEffort = useCallback((id: string, outcome: 'confirm' | 'undo') => {
     dispatch({ type: 'resolveBestEffort', id, outcome });
   }, [dispatch]);
@@ -4014,13 +4165,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const dismissReviewAlert = useCallback(async (
     id: string,
     outcome: ReviewResolutionOutcome,
-    options?: { recordedOnAccountId?: string },
+    options?: { recordedOnAccountId?: string; recordedTransactionId?: string },
   ): Promise<void> => {
     // "Already recorded" on a possible Apple Pay duplicate also binds the bank
     // alert's identity to its Wallet row, in the same durable write, so a
     // rescan after the tray record expires still finds it. Identity only.
     const binding = outcome === 'duplicate'
       ? walletDuplicateBinding(authoritativeState.current, id)
+      : null;
+    const recordedPayment = outcome === 'duplicate' && !binding
+      ? recordedPaymentBinding(authoritativeState.current, id, options?.recordedTransactionId)
       : null;
     // "Not a transaction" on a Possible item: its layout's balance proofs
     // never bring it back to Review, and it never auto-adds.
@@ -4051,6 +4205,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       type: 'setReviewTray',
       reviewTray,
       ...(binding ? { sourceKeyUpdates: [binding] } : {}),
+      ...(recordedPayment ? { recordedPayment } : {}),
       ...(learned ? { applePayCardLinks: rememberApplePayCardLink(
         currentApplePayCardLinks(authoritativeState.current), learned.cardOrPass, learned.accountId, Date.now()) } : {}),
       ...(receipt ? { receiptBindings: [receipt] } : {}),
@@ -4085,7 +4240,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       Date.now(),
       fxQuote,
     );
-    if (plan.outcome === 'refused') throw new ReviewPromotionError(plan.reason);
+    if (plan.outcome === 'refused') throw new ReviewPromotionError(plan.reason, plan.transactionId);
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -4144,6 +4299,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       reviewId, type, title, category, accountId, date, betweenOwnAccounts: false,
       universal: { confirmed: true, postingStatus: 'posted', amount: confirmation.money,
         expectedSourceKey: item.sourceKey, expectedObservedAt: item.observedAt, ...(instrument ? { instrument } : {}) },
+    }).catch((error: unknown) => {
+      // The payment may already be there. The form asks which it is; one tap cannot.
+      if (error instanceof ReviewPromotionError && error.reason === 'possible-duplicate') return 'needs-details' as const;
+      throw error;
     });
     if (outcome !== 'added') return outcome;
     // Teaching never fails the add: an unteachable layout just stays a question next time.
@@ -4550,8 +4709,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [dispatch, persist]);
 
-  const setPro = useCallback((pro: boolean) => {
-    dispatch({ type: 'setPro', pro });
+  const setPro = useCallback((pro: boolean, confirmation?: ProConfirmation) => {
+    dispatch({ type: 'setPro', pro, confirmation });
   }, [dispatch]);
 
   const unlockFounderPro = useCallback(async () => {
@@ -4605,7 +4764,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       founderPro: _founderPro,
       complimentaryIssuedAt: _complimentaryIssuedAt,
       trialStartTs: _trial,
-      reviewTray: _reviewTray,
+      proProductId: _proProductId,
+      proConfirmedAt: _proConfirmedAt,
+      // When this phone last made a file, or was told "Not now", is its own.
+      lastBackupAt: _lastBackupAt,
+      backupReminderDismissedAt: _backupReminderDismissedAt,
+      // The questions stay on this phone. The answers go along (below).
+      reviewTray,
       // Wallet card names stay on this device; a backup carries no card link.
       applePayCardLinks: _applePayCardLinks,
       privateAlertFormats: _privateAlertFormats,
@@ -4632,7 +4797,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // A taught format's id is device-keyed; a backup carries no format link.
     const data = rest.transactions.some((row) => row.learnedFormatId)
       ? { ...rest, transactions: rest.transactions.map(({ learnedFormatId: _learned, ...row }) => row) } : rest;
-    return JSON.stringify({ app: 'wafra', version: 1, exportedAt: new Date().toISOString(), data });
+    // By number, time and amount, never a word: the next phone reads the same messages and must not ask or add them again.
+    // An arc1_ name is made with this phone's own key and says nothing elsewhere.
+    const reviewAnswers = (reviewTray?.tombstones ?? []).filter(({ outcome, sourceKey }) => !sourceKey.startsWith('arc1_') &&
+      (outcome === 'added' || outcome === 'dismissed' || outcome === 'duplicate'));
+    return JSON.stringify({ app: 'wafra', version: 1, exportedAt: new Date().toISOString(), data: { ...data, reviewAnswers } });
   }, []);
 
   const restoreBackup = useCallback((json: string): boolean => {
@@ -4649,6 +4818,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       founderPro: current.founderPro,
       complimentaryIssuedAt: current.complimentaryIssuedAt,
       trialStartTs: current.trialStartTs,
+      proProductId: current.proProductId,
+      proConfirmedAt: current.proConfirmedAt,
       reviewTray: current.reviewTray,
       captureOptOut: current.captureOptOut,
       bestEffortAutoPost: current.bestEffortAutoPost,
@@ -4680,6 +4851,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       state: {
         ...demoState(),
         pro: authoritativeState.current.pro,
+        proProductId: authoritativeState.current.proProductId,
+        proConfirmedAt: authoritativeState.current.proConfirmedAt,
         founderPro: authoritativeState.current.founderPro,
         complimentaryIssuedAt: authoritativeState.current.complimentaryIssuedAt,
         trialStartTs: authoritativeState.current.trialStartTs,
@@ -4721,6 +4894,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await step('destroy:exports', () => cleanupGeneratedExports({ eraseAll: true }));
       // Widgets hold a copy of a few figures; erasing the ledger erases those too.
       clearWidgetSnapshot();
+      // Error-screen and failed-save marks sit beside the ledger. Two small numbers never fail an erase.
+      await import('@/lib/usage-faults').then((faults) => faults.clearFaultNotes()).catch(() => {});
     };
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
@@ -4802,12 +4977,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'hydrate', state: persistedBlank });
   }, [dispatch, persistence]);
 
+  const unsavedChange = unsavedRevision >= 0 && state.hydrated && !hydrationFailed;
   const value = useMemo(
     () => ({
       state,
       getStateSnapshot,
       getStateGeneration,
       storageFailure,
+      unsavedChange,
       storageRecoveryState,
       hydrationFailed,
       retryingHydration,
@@ -4820,6 +4997,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteTransaction,
       resolveBestEffort,
       dismissCheckingCorrections,
+      recordBackup,
+      dismissBackupReminder,
       setBestEffortAutoPost,
       setShareAlertFormats,
       setShareUsageCounts,
@@ -4907,6 +5086,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       getStateSnapshot,
       getStateGeneration,
       storageFailure,
+      unsavedChange,
       storageRecoveryState,
       hydrationFailed,
       retryingHydration,
@@ -4919,6 +5099,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteTransaction,
       resolveBestEffort,
       dismissCheckingCorrections,
+      recordBackup,
+      dismissBackupReminder,
       setBestEffortAutoPost,
       setShareAlertFormats,
       setShareUsageCounts,

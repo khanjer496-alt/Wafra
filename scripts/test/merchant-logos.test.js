@@ -124,7 +124,7 @@ const monoDeps = {
   react: { memo: f => f }, 'react/jsx-runtime': { jsx, jsxs: jsx },
   'react-native': { View: 'View' }, '@/components/themed-text': { ThemedText: 'Text' },
   '@/hooks/use-theme': { useTheme: () => ({ text: '#111', primary: '#222', primarySoft: '#EEE' }) },
-  '@/constants/theme': { Radius: { tile: 8, control: 12 } },
+  '@/constants/theme': { Radius: { tile: 8, control: 12 }, Fonts: { sansSemi: 'sansSemi' } },
 };
 const { MonogramAvatar } = load(path.join(root, 'src/components/ui/monogram-avatar.tsx'), monoDeps);
 const initials = [['Careem', 'C'], ['كريم', 'ك'], ['  Noon One ', 'N'], ['', '—'], ['éclair', 'É'], ['\u200F\u200BExample', 'E'], ['e\u0301clair', 'E\u0301'], ['👩🏽‍💻 Cafe', 'C'], ['👩🏽‍💻', '—']];

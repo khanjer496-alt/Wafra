@@ -10,6 +10,6 @@
   <string name="wafra_alert_title_credit_named">وصل %1$s · %2$s</string>
   <string name="wafra_alert_card">··%1$s</string>
   <string name="wafra_alert_fallback">افتح وفرة</string>
-  <string name="wafra_alert_channel">تنبيهات المعاملات</string>
+  <string name="wafra_alert_channel">تنبيهات العمليات</string>
   <string name="wafra_alert_channel_description">تنبيه مرئي مع صوت واهتزاز عند وصول عملية بنكية.</string>
 </resources>

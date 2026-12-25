@@ -11,7 +11,7 @@ const load = require('./load-typescript.cjs');
 const root = path.resolve(__dirname, '../../..');
 const format = require('../build/format');
 const ledger = require('../build/ledger');
-const places = load(path.join(root, 'src/lib/money-places.ts'), { '@/lib/format': format, '@/lib/ledger': ledger });
+const places = load(path.join(root, 'src/lib/money-places.ts'), { '@/lib/format': format, '@/lib/ledger': ledger, '@/lib/period': require('../build/period') });
 const { moneyPlacesCopy } = load(path.join(root, 'src/lib/money-places-copy.ts'));
 
 const TODAY = '2026-10-08';

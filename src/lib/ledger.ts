@@ -11,6 +11,7 @@ import {
   reconcileTransfers,
   reconciliationInternalIds,
   transferDeclined,
+  transferOutsideTotals,
   transferOwnership,
   TRANSFER_NORMALIZATION_VERSION,
 } from '@/lib/transfer-reconciliation';
@@ -77,9 +78,8 @@ export function countsInTotals(
   internal?: Set<string>,
 ): boolean {
   if (transaction.accountId === UNASSIGNED_INCOME_ACCOUNT_ID && transaction.type !== 'income') return false;
-  if (isTransfer(transaction)) return false;
-  // Uncertain ownership is displayed separately from confirmed totals.
-  if (isTransferCandidate(transaction) && transferOwnership(transaction) === 'unknown') return false;
+  // A transfer, or one of uncertain ownership, which is displayed separately from confirmed totals.
+  if (transferOutsideTotals(transaction)) return false;
   if (isMoneyMovementOnly(transaction)) return false;
   if (live && !live.has(transaction.accountId) && !isUnassignedIncome(transaction) && !isUnassignedTransferAccount(transaction.accountId)) return false;
   if (internal?.has(transaction.id)) return false;

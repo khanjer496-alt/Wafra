@@ -1,5 +1,5 @@
-// Records what the charge banner says for every corpus message, using the
-// exact pattern strings the iPhone compiles (WafraInstantAlertPatterns, from
+// Records what the charge banner says for every sample text in the repo, using
+// the exact pattern strings the iPhone compiles (WafraInstantAlertPatterns, from
 // generate-ios-instant-alert.mjs) and the shared restatement of InstantAlert's
 // control flow. native-live-capture-store.sh feeds the result to
 // native-instant-alert.swift, which must read every message identically.
@@ -9,7 +9,9 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { createReader, corpusMessages } = require('./instant-alert-reader.cjs');
+const { phonePattern, createReader, corpusMessages, shownAmount } = require('./instant-alert-reader.cjs');
+const { bankTextSamples } = require('./bank-text-samples.cjs');
+const symbols = require('./fixtures/instant-alert-symbols.cjs');
 
 // The traps instant-alert.test.js pins by name, so the iPhone sees them too.
 const TRAPS = [
@@ -70,7 +72,7 @@ async function main() {
   if (!output) throw new Error('usage: export-instant-alert-fixture.cjs <output.json>');
   const generator = await import(pathToFileURL(path.join(__dirname, '../generate-ios-instant-alert.mjs')).href);
   const sources = generator.instantAlertPatternSources();
-  const re = (name) => new RegExp(sources[name], 'iu');
+  const re = (name) => phonePattern(sources[name]);
   const { read } = createReader({
     UNSAFE_TRANSACTION_RE: re('unsafeTransaction'),
     PURCHASE_PREFIX_RE: re('purchasePrefix'),
@@ -84,6 +86,15 @@ async function main() {
     MERCHANT_RE: re('merchant'),
     PAYMENT_MERCHANT_RE: re('paymentMerchant'),
     BANK_WORD_RE: re('bankWord'),
+    DIRECTION_MARK_RE: re('directionMark'),
+    SPACES_RE: re('spaces'),
+    SYMBOL_AMOUNT_RE: re('symbolAmount'),
+    SYMBOL_DEBIT_RE: re('symbolDebit'),
+    SYMBOL_DEBIT_EU_RE: re('symbolDebitEu'),
+    SYMBOL_CREDIT_RE: re('symbolCredit'),
+    SYMBOL_REFUSE_RE: re('symbolRefuse'),
+    SYMBOL_MERCHANT_RE: re('symbolMerchant'),
+    SYMBOL_LAST4_RE: re('symbolLast4'),
   });
   const credential = re('credential');
   const format = new RegExp(sources.credentialFormat, 'gu');
@@ -97,7 +108,15 @@ async function main() {
       throw new Error(`preview safety regression: ${body}`);
     }
   }
-  const messages = [...new Set([...corpusMessages(), ...TRAPS, ...previewSafety.map(([body]) => body)])];
+  // The table of symbol amounts, checked here so the iPhone is held to the
+  // answers written down and not only to another reader's.
+  const symbolTexts = symbols.texts();
+  for (const [body, shown] of symbolTexts) {
+    if (shownAmount(read(body)) !== shown) throw new Error(`symbol amount regression: ${body}`);
+  }
+  const messages = [...new Set([...corpusMessages(), ...TRAPS, ...previewSafety.map(([body]) => body),
+    ...bankTextSamples().map((sample) => sample.body), ...symbolTexts.map(([body]) => body),
+    ...Object.values(symbols.hostile(1900)), ...Object.values(symbols.hostile(40000))])];
   const fixture = {
     reads: messages.map((body) => ({ body, read: read(body) })),
     sensitive: SENSITIVE.map(([body, expected]) => {

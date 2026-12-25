@@ -634,7 +634,7 @@ suites.push((async () => {
     (capture.match(/await readProvenPosting\(/g) ?? []).length === 3 && /for \(const outcome of \[\.\.\.proofOutcomesOf\(resolved, contradicted\), \.\.\.takeFormatLibraryOutcomes\(\)\]\)/.test(capture) &&
       /if \(outcome\.outcome === 'contradict'\) parsed\.splice\(index, 1\);/.test(capture));
   ok('a bank app is a proven sender only when the OS verified its package and its identity is a known institution',
-    /readProvenPosting\(source, n\.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized\)/.test(capture));
+    /readProvenPosting\(source, n\.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized, undefined, told, doubtedByHeading\)/.test(capture));
   ok('the planner confirms or removes only a row Wafra marked itself, untouched by the person',
     /!t\.userEdited && !t\.transferDecision && !t\.splits && !!t\.bestEffort/.test(plan) && /remove: true, contradicted: true/.test(plan));
   ok('a contradicted row is tombstoned and reported', /tombstonesForRemoved\(state\.bestEffortUndone, contradicted/.test(ledger) &&

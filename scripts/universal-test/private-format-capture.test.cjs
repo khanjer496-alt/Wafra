@@ -216,8 +216,10 @@ test('actual Android delivery receiver uses local prefill without creating a led
   assert.equal(result.reviewCandidates[0].event.amount.value.minorUnits, '7325'); assert.deepEqual(h.aiCalls, []);
 });
 test('actual Android push learns no package trust and ACK waits for durable Review commit', async () => {
-  const load = createLoader(); common(load); await teach(load, { sender: '' });
-  const h = androidHarness(load, { rows: [], notifications: [notification(source.replace('46.80', '73.25'))] });
+  // "GBP 46.80 at CEDAR BAKERY" the reader understands by itself; this wording it does not.
+  const unread = source.replace('46.80 at', '46.80 /');
+  const load = createLoader(); common(load); await teach(load, { sender: '', sampleSource: unread });
+  const h = androidHarness(load, { rows: [], notifications: [notification(unread.replace('46.80', '73.25'))] });
   const result = await h.scan({ notificationOnly: true }); assert.equal(result.parsed.length, 0); assert.equal(result.reviewCandidates.length, 1);
   const item = result.reviewCandidates[0]; assert.equal(item.event.direction, 'debit'); assert.equal(item.channel, 'push');
   assert.ok(item.event.issues.includes('learned-format')); assert.equal(item.sourceClass, 'financial-candidate'); assert.equal(item.sourcePackage, 'com.example.alerts');

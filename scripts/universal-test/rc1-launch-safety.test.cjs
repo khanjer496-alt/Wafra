@@ -212,19 +212,30 @@ for (const [body, minor, type] of [
   });
 }
 
-// ── 5. A bare "دينار" names whose dinar only through its own bank's sender ──
+// ── 5. A bare "دينار" is the reader's own country's dinar, unless a bank of other countries wrote it ──
 const dinar = 'تم خصم 5.250 دينار من حسابك رقم XXXX1234 لدى SAMPLE SHOP';
 for (const [country, ledger, sender] of [
   ['KW', 'KWD', 'ArabBank'], // a Jordanian bank on a Kuwaiti ledger
-  ['KW', 'KWD', ''],
-  ['BH', 'BHD', ''],
-  ['BH', 'BHD', 'BBK'], // BBK operates in Bahrain AND Kuwait: its dinar is unproven
-  ['KW', 'KWD', 'BBK'],
+  ['JO', 'JOD', 'NBK'], ['JO', 'JOD', 'KFH'], // Kuwaiti banks on a Jordanian ledger
 ]) {
-  test(`bare dinar: ${sender || 'no sender'} on a ${ledger} ledger waits in Review`, () => {
+  test(`bare dinar: ${sender} on a ${ledger} ledger waits in Review`, () => {
+    assert.equal(android({ country, ledger, sender, body: dinar }), null);
+    // An iPhone hands History the text without its sender: the bank's name before the colon says the same.
+    assert.deepEqual(history({ country, ledger, sender, body: `${sender === 'ArabBank' ? 'Arab Bank' : sender}: ${dinar}` }), []);
+  });
+}
+for (const [country, ledger, sender] of [
+  ['KW', 'KWD', ''], ['BH', 'BHD', ''], ['KW', 'KWD', 'NBK'],
+  ['BH', 'BHD', 'BBK'], ['KW', 'KWD', 'BBK'], // BBK serves people in Bahrain AND Kuwait: each reads their own dinar
+]) {
+  test(`bare dinar control: ${sender || 'no sender'} at home on a ${ledger} ledger is that ledger's dinar, marked`, () => {
     const row = { country, ledger, sender, body: dinar };
-    assert.equal(android(row), null);
-    assert.deepEqual(history(row), []);
+    for (const parsed of [android(row), history(row)[0]]) {
+      assert.equal(parsed?.type, 'expense', JSON.stringify(brief(parsed)));
+      assert.equal(parsed.amountFils, 5250);
+      assert.equal(parsed.currency, ledger);
+      assert.ok(parsed.bestEffort);
+    }
   });
 }
 test('bare dinar control: an explicit "د.ك" on a KWD ledger still posts', () => {

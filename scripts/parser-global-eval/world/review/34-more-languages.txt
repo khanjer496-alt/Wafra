@@ -1,0 +1,100 @@
+# languages not tried before: a payment, a decline or a request in each
+-|CA|CAD|push|Desjardins|45.60 CAD|IGA|Achat de 45,60 $ chez IGA avec votre carte se terminant par 1234
+0|CA|CAD|push|Desjardins|||Achat de 45,60 $ chez IGA refusé. Carte se terminant par 1234
+-|ES|EUR|push|CaixaBank|45.60 EUR|ESCLAT|Has pagat 45,60 € a ESCLAT amb la targeta *1234
+0|ES|EUR|push|CaixaBank|||S'ha rebutjat el pagament de 45,60 € a ESCLAT amb la targeta *1234
+0|ES|EUR|push|CaixaBank|||Pagament de 45,60 € a ESCLAT denegat. Targeta *1234
+-|ES|EUR|push|Kutxabank|45.60 EUR|EROSKI|45,60 € ordaindu dituzu EROSKI dendan, *1234 txartelarekin
+0|ES|EUR|push|Kutxabank|||Ez da onartu 45,60 €-ko ordainketa EROSKI dendan. *1234 txartela
+-|ES|EUR|push|ABANCA|45.60 EUR|GADIS|Pagaches 45,60 € en GADIS coa tarxeta *1234
+0|ES|EUR|push|ABANCA|||Pagamento de 45,60 € en GADIS rexeitado. Tarxeta *1234
+-|IS|ISK|push|Landsbankinn|4560 ISK|BÓNUS|Greitt 4.560 kr. í BÓNUS með korti *1234
+0|IS|ISK|push|Landsbankinn|||Greiðslu 4.560 kr. í BÓNUS var hafnað. Kort *1234
+0|IS|ISK|push|Aur|||Anna Jónsdóttir biður þig um 4.560 kr.
+-|IE|EUR|push|AIB|45.60 EUR|TESCO|Íocadh €45.60 le TESCO le do chárta *1234
+-|GB|GBP|push|NatWest|45.60 GBP|TESCO|Talwyd £45.60 i TESCO gyda'ch cerdyn *1234
+0|GB|GBP|push|NatWest|||Gwrthodwyd taliad o £45.60 i TESCO. Cerdyn *1234
+-|MT|EUR|push|BOV|45.60 EUR|LIDL|Ħallast €45.60 lil LIDL bil-card *1234
+0|MT|EUR|push|BOV|||Il-ħlas ta' €45.60 lil LIDL ma ġiex aċċettat. Card *1234
+-|LU|EUR|push|BCEE|45.60 EUR|CACTUS|Bezuelung vu 45,60 € bei CACTUS mat der Kaart *1234
+0|LU|EUR|push|BCEE|||Bezuelung vu 45,60 € bei CACTUS refuséiert. Kaart *1234
+-|AL|ALL|push|BKT|4560 ALL|SPAR|Keni paguar 4,560 Lekë te SPAR me kartën *1234
+0|AL|ALL|push|BKT|||Pagesa prej 4,560 Lekë te SPAR u refuzua. Karta *1234
+0|AL|ALL|push|BKT|||Pagesa prej 4,560 Lekë te SPAR nuk u krye. Karta *1234
+-|SI|EUR|push|NLB|45.60 EUR|MERCATOR|Plačali ste 45,60 € v MERCATOR s kartico *1234
+0|SI|EUR|push|NLB|||Plačilo 45,60 € v MERCATOR ni uspelo. Kartica *1234
+-|ME|EUR|push|CKB|45.60 EUR|VOLI|Plaćeno 45,60 € u VOLI karticom *1234
+0|ME|EUR|push|CKB|||Plaćanje 45,60 € u VOLI nije uspjelo. Kartica *1234
+-|TJ|TJS|push|Алиф|45.60 TJS||Шумо 45.60 сомонӣ дар ASHAN пардохт кардед. Корти *1234
+0|TJ|TJS|push|Алиф|||Пардохти 45.60 сомонӣ рад карда шуд. Корти *1234
+-|KG|KGS|push|MBank|456.00 KGS|GLOBUS|GLOBUS дүкөнүндө 456 сом төлөдүңүз. Карта *1234
+0|KG|KGS|push|MBank|||GLOBUS дүкөнүндө 456 сом төлөм ишке ашкан жок. Карта *1234
+-|KZ|KZT|push|Halyk|4560 KZT|MAGNUM|MAGNUM дүкенінде 4 560 ₸ төледіңіз. Карта *1234
+0|KZ|KZT|push|Halyk|||MAGNUM дүкенінде 4 560 ₸ төлем өтпеді. Карта *1234
+-|TM|TMT|push|Rysgal|45.60 TMT||Siz 45.60 TMT tölediňiz. Kart *1234
+0|TM|TMT|push|Rysgal|||45.60 TMT tölegiňiz ret edildi. Kart *1234
+-|UZ|UZS|push|Click|45600 UZS|KORZINKA|KORZINKA do'konida 45 600 so'm to'ladingiz. Karta *1234
+0|UZ|UZS|push|Click|||KORZINKA do'konida 45 600 so'm to'lov amalga oshmadi. Karta *1234
+-|NP|NPR|sms|NABIL|4560.00 NPR|BHATBHATENI|तपाईंको कार्ड 1234 बाट BHATBHATENI मा रु 4,560.00 भुक्तानी भयो
+0|NP|NPR|sms|NABIL|||तपाईंको कार्ड 1234 बाट BHATBHATENI मा रु 4,560.00 को भुक्तानी असफल भयो
+-|IN|INR|push|SBI|450.00 INR|DMART|तुमच्या कार्ड XX1234 वरून DMART येथे ₹450.00 खर्च झाले
+0|IN|INR|push|SBI|||तुमच्या कार्ड XX1234 वरून DMART येथे ₹450.00 व्यवहार अयशस्वी झाला
+-|IN|INR|push|SBI|450.00 INR|DMART|તમારા કાર્ડ XX1234 થી DMART પર ₹450.00 ખર્ચ થયા
+0|IN|INR|push|SBI|||તમારા કાર્ડ XX1234 થી DMART પર ₹450.00 નો વ્યવહાર નિષ્ફળ ગયો
+-|IN|INR|push|SBI|450.00 INR|DMART|ਤੁਹਾਡੇ ਕਾਰਡ XX1234 ਤੋਂ DMART ਤੇ ₹450.00 ਖਰਚ ਹੋਏ
+0|IN|INR|push|SBI|||ਤੁਹਾਡੇ ਕਾਰਡ XX1234 ਤੋਂ DMART ਤੇ ₹450.00 ਦਾ ਲੈਣ-ਦੇਣ ਅਸਫਲ ਰਿਹਾ
+-|IN|INR|push|Canara Bank|450.00 INR|DMART|ನಿಮ್ಮ ಕಾರ್ಡ್ XX1234 ನಿಂದ DMART ನಲ್ಲಿ ₹450.00 ಖರ್ಚಾಗಿದೆ
+0|IN|INR|push|Canara Bank|||ನಿಮ್ಮ ಕಾರ್ಡ್ XX1234 ನಿಂದ DMART ನಲ್ಲಿ ₹450.00 ವಹಿವಾಟು ವಿಫಲವಾಗಿದೆ
+-|IN|INR|push|Federal Bank|450.00 INR|DMART|നിങ്ങളുടെ കാർഡ് XX1234 ഉപയോഗിച്ച് DMART ൽ ₹450.00 ചെലവഴിച്ചു
+0|IN|INR|push|Federal Bank|||നിങ്ങളുടെ കാർഡ് XX1234 ഉപയോഗിച്ച് DMART ൽ ₹450.00 ഇടപാട് പരാജയപ്പെട്ടു
+-|IN|INR|push|SBI|450.00 INR|DMART|మీ కార్డు XX1234 తో DMART లో ₹450.00 ఖర్చు చేశారు
+0|IN|INR|push|SBI|||మీ కార్డు XX1234 తో DMART లో ₹450.00 లావాదేవీ విఫలమైంది
+-|LK|LKR|sms|BOC|4500.00 LKR|KEELLS|ඔබගේ කාඩ්පත 1234 මගින් KEELLS හි රු. 4,500.00 ගෙවන ලදී
+0|LK|LKR|sms|BOC|||ඔබගේ කාඩ්පත 1234 මගින් KEELLS හි රු. 4,500.00 ගෙවීම අසාර්ථකයි
+-|MV|MVR|push|BML|450.00 MVR||ކާޑު 1234 އިން 450.00 ރުފިޔާ ޚަރަދުކޮށްފި
+-|AF|AFN|push|Azizi Bank|4500.00 AFN||ستاسو له حساب *1234 څخه 4,500 افغانۍ وویستل شوې
+0|AF|AFN|push|Azizi Bank|||ستاسو د 4,500 افغانیو تادیه ناکامه شوه. حساب *1234
+-|IQ|IQD|push|FIB|45000 IQD||بڕی 45,000 دینار لە هەژمارەکەت *1234 کەمکرایەوە
+0|IQ|IQD|push|FIB|||پارەدانی 45,000 دینار سەرکەوتوو نەبوو. هەژمار *1234
+-|SO|USD|sms|EVCPlus|25.00 USD||[-EVCPlus-] $25.00 ayaad uwareejisay Axmed Cali(252615123456), Tar: 12/10/26 09:14:22, Haraagaagu waa $34.20
++|SO|USD|sms|EVCPlus|25.00 USD||[-EVCPlus-] waxaad $25.00 ka heshay 0615123456, Tar: 12/10/26 09:14:22 haraagagu waa $59.20
+-|ET|ETB|sms|CBE|450.00 ETB||ከሂሳብዎ 1*****1234 ላይ 450.00 ብር ወጪ ተደርጓል። ቀሪ ሂሳብ 1,234.00 ብር
+0|ET|ETB|sms|CBE|||የ450.00 ብር ክፍያ አልተሳካም። ሂሳብ 1*****1234
+-|ER|ERN|sms|CBER|450.00 ERN||ካብ ሕሳብኩም *1234 450.00 ናቕፋ ወጻኢ ኮይኑ
+-|NG|NGN|sms|GTBank|4500.00 NGN||An cire NGN4,500.00 daga asusunka ***1234. Ragowar kudi: NGN12,300.00
+0|NG|NGN|sms|GTBank|||Ba a yi nasarar biyan NGN4,500.00 ba. Asusu ***1234
+-|TZ|TZS|push|CRDB|45600 TZS|SHOPPERS|Umelipa TZS 45,600 kwa SHOPPERS kwa kadi *1234
+0|TZ|TZS|push|CRDB|||Malipo ya TZS 45,600 kwa SHOPPERS yameshindikana. Kadi *1234
+0|KE|KES|push|KCB|||Muamala wako wa KES 4,500.00 umekataliwa. Kadi *1234
+-|RW|RWF|sms|BK|4500 RWF||Mwishyuye 4,500 RWF kuri SIMBA na karita *1234
+0|RW|RWF|sms|BK|||Kwishyura 4,500 RWF ntibyakunze. Karita *1234
+-|ZA|ZAR|push|Absa|450.00 ZAR|CHECKERS|Jy het R450.00 by CHECKERS betaal met kaart *1234
+0|ZA|ZAR|push|Absa|||Jou betaling van R450.00 by CHECKERS is afgekeur. Kaart *1234
+-|ZA|ZAR|sms|Capitec|450.00 ZAR|CHECKERS|Ukhokhe uR450.00 kwa-CHECKERS ngekhadi *1234
+0|ZA|ZAR|sms|Capitec|||Inkokhelo yakho ka-R450.00 kwa-CHECKERS yenqatshiwe. Ikhadi *1234
+-|HT|HTG|sms|Digicel|450.00 HTG||Ou voye 450.00 HTG bay Jean Pierre. Balans ou se 1,234.00 HTG
+0|HT|HTG|sms|Digicel|||Tranzaksyon 450.00 HTG la echwe. Balans ou se 1,234.00 HTG
+-|PH|PHP|push|Landbank|450.00 PHP|JOLLIBEE|Nagbayad ka ng PHP 450.00 sa JOLLIBEE gamit ang card *1234
+0|PH|PHP|push|Landbank|||Hindi natuloy ang bayad mong PHP 450.00 sa JOLLIBEE. Card *1234
+0|PH|PHP|push|GCash|||Humihingi si Juan ng PHP 200.00 sa iyo.
+-|ID|IDR|push|Bank Jateng|45600 IDR|INDOMARET|Sampeyan mbayar Rp45.600 ing INDOMARET nganggo kertu *1234
+-|LA|LAK|push|BCEL One|45600 LAK||ທ່ານໄດ້ຈ່າຍ 45,600 ກີບ ທີ່ RIMPING. ບັດ *1234
+0|LA|LAK|push|BCEL One|||ການຈ່າຍ 45,600 ກີບ ບໍ່ສຳເລັດ. ບັດ *1234
+-|KH|KHR|push|Wing|45600 KHR||អ្នកបានទូទាត់ ៤៥,៦០០ ៛ នៅ LUCKY។ កាត *1234
+0|KH|KHR|push|Wing|||ការទូទាត់ 45,600 ៛ មិនបានជោគជ័យ។ កាត *1234
+-|MM|MMK|push|KBZPay|45600 MMK||CITY MART တွင် 45,600 ကျပ် ပေးချေပြီးပါပြီ။ ကတ် *1234
+0|MM|MMK|push|KBZPay|||45,600 ကျပ် ပေးချေမှု မအောင်မြင်ပါ။ ကတ် *1234
+-|MN|MNT|push|Khan Bank|45600 MNT|NOMIN|NOMIN дэлгүүрт 45,600₮ төллөө. Карт *1234
+0|MN|MNT|push|Khan Bank|||NOMIN дэлгүүрт 45,600₮ гүйлгээ амжилтгүй боллоо. Карт *1234
+-|FJ|FJD|sms|BSP|45.60 FJD|MH|FJD45.60 purchase at MH SUPERMARKET card *1234 12/10/26. Avail FJD120.40
+0|FJ|FJD|sms|BSP|||FJD45.60 purchase at MH SUPERMARKET card *1234 was not honoured. Avail FJD120.40
+-|WS|WST|sms|BSP|45.60 WST|FRANKIE|WST45.60 paid at FRANKIE with card *1234 12/10/26. Bal WST120.40
+-|PG|PGK|sms|BSP|45.60 PGK|SVS|BSP: K45.60 purchase SVS WAIGANI card *1234 12/10/26. Avail bal K120.40
+0|PG|PGK|sms|BSP|||BSP: K45.60 purchase SVS WAIGANI card *1234 dishonoured. Avail bal K120.40
+-|CY|EUR|push|Bank of Cyprus|45.60 EUR|ΑΛΦΑΜΕΓΑ|Αγορά 45,60 € ΑΛΦΑΜΕΓΑ κάρτα *1234
+0|CY|EUR|push|Bank of Cyprus|||Η αγορά 45,60 € ΑΛΦΑΜΕΓΑ δεν εγκρίθηκε. Κάρτα *1234
+-|IL|ILS|push|כאל|145.60 ILS|שופרסל|בוצעה עסקה בסך 145.60 ₪ בשופרסל בכרטיס 1234
+0|IL|ILS|push|כאל|||העסקה בסך 145.60 ₪ בשופרסל לא אושרה. כרטיס 1234
+-|MA|MAD|push|Attijari|450.00 MAD|MARJANE|تم الأداء بمبلغ 450.00 درهم لدى مرجان بالبطاقة *1234
+0|MA|MAD|push|Attijari|||لم تتم عملية الأداء بمبلغ 450.00 درهم لدى مرجان. البطاقة *1234
+0|DZ|DZD|push|BaridiMob|||لم تنجح عملية الدفع 4500.00 دج. البطاقة *1234

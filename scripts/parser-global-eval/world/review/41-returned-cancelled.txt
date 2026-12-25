@@ -1,0 +1,71 @@
+# a direct debit or payment that was returned, and a payment that was cancelled, in plain full sentences: nothing left the account
+0|GB|GBP|push|Barclays|||Your Direct Debit of £45.60 to VODAFONE was returned. Account 1234
+0|GB|GBP|sms|Barclays|||Barclays: Direct Debit £45.60 VODAFONE returned on 12/10. Account ending 1234.
+0|GB|GBP|push|Lloyds Bank|||We've returned your Direct Debit of £45.60 to VODAFONE. Account ending 1234
+0|GB|GBP|push|Lloyds Bank|||Your standing order of £650.00 to MR LANDLORD wasn't sent. Account ending 1234
+0|IE|EUR|push|AIB|||Direct Debit of €45.60 to ELECTRIC IRELAND was returned. Account *1234
+0|US|USD|push|Wells Fargo|||ACH debit of $120.50 from DUKE ENERGY was returned. Account ending 1234
+0|US|USD|push|Chase|||Your payment of $120.50 to DUKE ENERGY was returned. Account ending 1234
+0|US|USD|push|Chase|||Check #1021 for $450.00 was returned. Account ending 1234
+0|US|USD|push|Bank of America|||We returned a $120.50 payment to DUKE ENERGY. Account ending 1234
+0|US|USD|push|Zelle|||Your $50.00 payment to Jane Doe was canceled.
+0|CA|CAD|push|RBC|||Your pre-authorized payment of $45.60 to ROGERS was returned. Account 1234
+0|AU|AUD|push|CommBank|||Your direct debit of $45.60 to TELSTRA was dishonoured. Account 1234
+0|AU|AUD|push|Westpac|||Direct debit of $45.60 to TELSTRA returned. Account 1234
+0|NZ|NZD|push|ANZ|||Direct debit of $45.60 to SPARK was returned. Account 1234
+0|ZA|ZAR|sms|Capitec|||Capitec: Debit order R450.00 VODACOM RETURNED Acc*1234
+0|ZA|ZAR|sms|FNB|||FNB:-) R450.00 debit order VODACOM returned to cheq a/c..1234. 12Oct 12:15
+0|ZA|ZAR|sms|StdBank|||Standard Bank: Debit order of R450.00 to VODACOM was returned. Acc..1234
+0|KE|KES|sms|KCB|||KES 4,500.00 standing order to JUBILEE was returned. A/C 1234
+0|IN|INR|sms|VM-HDFCBK|||Your cheque no 001234 for Rs.4,500.00 has been returned. A/c XX1234
+0|IN|INR|sms|VM-HDFCBK|||NACH debit of Rs.4,500.00 to BAJAJ FINANCE returned on 12-10-26. A/c XX1234
+0|IN|INR|sms|VM-HDFCBK|||ECS mandate of Rs.4,500.00 bounced on 12-10-26. A/c XX1234
+0|PK|PKR|sms|HBL|||Cheque No 00012345 of PKR 45,000.00 returned unpaid from A/C *1234
+0|DE|EUR|push|Sparkasse|||Lastschrift 45,60 € von VODAFONE zurückgegeben. Konto *1234
+0|DE|EUR|push|DKB|||Rücklastschrift: 45,60 € VODAFONE. Konto *1234
+0|DE|EUR|push|DKB|||Lastschrift über 45,60 € an VODAFONE nicht eingelöst. Konto *1234
+0|DE|EUR|push|N26|||Zahlung von 45,60 € an NETFLIX storniert. Karte *1234
+0|AT|EUR|push|Erste Bank|||Lastschrift 45,60 € A1 wurde rückgeleitet. Konto *1234
+0|CH|CHF|push|PostFinance|||Lastschrift CHF 45.60 SWISSCOM zurückgewiesen. Konto *1234
+0|FR|EUR|push|BNP Paribas|||Prélèvement EDF de 85,00 € rejeté. Compte *1234
+0|FR|EUR|push|BNP Paribas|||Votre prélèvement EDF de 85,00 € a été retourné. Compte *1234
+0|FR|EUR|push|LCL|||Paiement de 45,60 € à NETFLIX annulé. Carte *1234
+0|ES|EUR|push|BBVA|||Hemos devuelto el recibo de ENDESA de 45,60 €. Cuenta *1234
+0|ES|EUR|push|BBVA|||Recibo de ENDESA 45,60 € devuelto. Cuenta *1234
+0|ES|EUR|push|Santander|||Compra de 45,60 € en NETFLIX anulada. Tarjeta *1234
+0|IT|EUR|push|Intesa Sanpaolo|||Addebito diretto ENEL di 45,60 € insoluto. Conto *1234
+0|IT|EUR|push|Intesa Sanpaolo|||Addebito ENEL di 45,60 € stornato. Conto *1234
+0|IT|EUR|push|UniCredit|||Pagamento di 45,60 € a NETFLIX annullato. Carta *1234
+0|PT|EUR|push|CGD|||Débito direto EDP de 45,60 € devolvido. Conta *1234
+0|NL|EUR|push|ING|||Incasso VODAFONE van € 45,60 gestorneerd. Rekening *1234
+0|NL|EUR|push|Rabobank|||Incasso VODAFONE € 45,60 is teruggeboekt. Rekening *1234
+0|BE|EUR|push|KBC|||Domiciliëring PROXIMUS van € 45,60 geweigerd. Rekening *1234
+0|PL|PLN|push|mBank|||Polecenie zapłaty ORANGE 45,60 zł zwrócone. Konto *1234
+0|PL|PLN|push|mBank|||Płatność 45,60 zł NETFLIX anulowana. Karta *1234
+0|CZ|CZK|push|ČSOB|||Inkaso O2 456 Kč vráceno. Účet *1234
+0|SK|EUR|push|Tatra banka|||Inkaso ORANGE 45,60 € vrátené. Účet *1234
+0|HU|HUF|push|OTP Bank|||4 560 Ft NETFLIX vásárlás törölve. Kártya *1234
+0|HU|HUF|push|K&H|||Csoportos beszedés 4 560 Ft TELEKOM visszautasítva. Számla *1234
+0|RO|RON|push|BCR|||Debit direct ORANGE 45,60 RON returnat. Cont *1234
+0|SE|SEK|push|SEB|||Köpet 456,00 kr på NETFLIX har annullerats. Kort *1234
+0|SE|SEK|push|Swedbank|||Autogiro 456 kr TELIA återkallat. Konto *1234
+0|NO|NOK|push|DNB|||Kjøpet på 456,00 kr hos NETFLIX er kansellert. Kort *1234
+0|DK|DKK|push|Nordea|||Betalingen på 456,00 kr. til NETFLIX er annulleret. Kort *1234
+0|DK|DKK|push|Danske Bank|||Betalingsservice YOUSEE 456,00 kr. er tilbageført. Konto *1234
+0|FI|EUR|push|OP|||Osto 45,60 € NETFLIX peruttu. Kortti *1234
+0|FI|EUR|push|Nordea|||Maksu 45,60 € ELISA palautettu. Tili *1234
+0|GR|EUR|push|Eurobank|||Η πάγια εντολή ΔΕΗ 45,60 € επιστράφηκε. Λογαριασμός *1234
+0|TR|TRY|push|Akbank|||456,00 TL TURKCELL otomatik ödemesi iade edildi. Hesap *1234
+0|RU|RUB|push|Сбер|||Автоплатёж 450 ₽ МТС возвращён. Карта *1234
+0|UA|UAH|push|ПриватБанк|||Платіж 450 ₴ NETFLIX скасовано. Картка *1234
+0|BR|BRL|push|Itaú|||Débito automático VIVO de R$ 45,60 devolvido. Conta final 1234
+0|BR|BRL|push|Nubank|||Compra de R$ 45,60 em NETFLIX cancelada. Cartão final 1234
+0|MX|MXN|push|BBVA México|||Tu domiciliación de $450.00 a IZZI fue devuelta. Cuenta *1234
+0|MX|MXN|push|Banorte|||Cheque 1021 por $4,500.00 devuelto. Cuenta *1234
+0|CO|COP|push|Davivienda|||Débito automático CLARO por $45.000 devuelto. Cuenta *1234
+0|AR|ARS|push|Galicia|||Débito automático EDENOR $4.500,00 reversado. Cuenta *1234
+0|ID|IDR|push|BCA|||Autodebet PLN Rp45.600 dikembalikan. Rekening *1234
+0|JP|JPY|push|三井住友銀行|||東京電力の口座振替4,560円は振替不能でした。口座*1234
+0|KR|KRW|sms|15889999|||[KB국민] 자동이체 12,500원 SKT 미처리 계좌 1234
+0|EG|EGP|sms|NBE|||تم إرجاع شيك رقم 1021 بمبلغ 4500.00 جنيه. حساب *1234
+0|IL|ILS|push|לאומי|||הרשאה לחיוב בזק 145.60 ₪ הוחזרה. חשבון *1234

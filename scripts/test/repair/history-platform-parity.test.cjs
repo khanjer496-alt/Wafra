@@ -242,23 +242,26 @@ test('uncertain and unsupported messages enter the same source-free review while
 test('a pinned USD ledger auto-adds the same clear global purchase on both platforms, marked for checking', async () => {
   // Unverified formats may be auto-added only through the best-effort policy
   // (src/lib/best-effort-autopost.ts), identically on Android SMS and iOS
-  // History, and always marked. The undirected transfer stays in Review.
+  // History, and always marked. "Debited from your account and credited to the beneficiary" left the account.
   const { android, ios, androidState, iosState } = await harness([
     message('Chase', 'Chase Alert: Your card ending 1234 was charged USD 20.00 at TARGET.'),
     message('Chase', 'USD 100.00 was debited from your account and credited to the beneficiary by bank transfer', '2026-09-08T12:01:00.000Z'),
   ], 'US', { activeMarket: 'AE', currency: 'USD', unpinned: false }).run();
-  assert.equal(android.parsed.length, 1);
-  assert.equal(ios.parsed.length, 1);
-  for (const row of [android.parsed[0], ios.parsed[0]]) {
-    assert.equal(row.amountFils, 2000);
-    assert.equal(row.currency, 'USD');
-    assert.equal(row.bestEffort?.format, 'universal:purchase:debit');
+  assert.equal(android.parsed.length, 2);
+  assert.equal(ios.parsed.length, 2);
+  for (const rows of [android.parsed, ios.parsed]) {
+    const [purchase, transfer] = [...rows].sort((a, b) => a.amountFils - b.amountFils);
+    assert.equal(purchase.amountFils, 2000);
+    assert.equal(purchase.currency, 'USD');
+    assert.equal(purchase.bestEffort?.format, 'universal:purchase:debit');
+    assert.equal(transfer.amountFils, 10000);
+    assert.equal(transfer.type, 'expense', 'money that left is never income');
+    assert.equal(transfer.merchant, 'Outgoing transfer');
+    assert.equal(transfer.transferHint, true, 'a transfer, not spending at a shop');
+    assert.equal(transfer.bestEffort?.format, 'world:transfer:debit');
   }
-  assert.equal(ios.reviewCandidates.length, 1);
-  assert.deepEqual(businessReview(ios.reviewCandidates), businessReview(android.reviewCandidates));
-  assert.deepEqual(plain(ios.reviewCandidates.map(reviewMoney)), [
-    { currency: 'USD', minorUnits: '10000', exponent: 2 },
-  ]);
+  assert.equal(ios.reviewCandidates.length, 0);
+  assert.equal(android.reviewCandidates.length, 0);
   assert.deepEqual(businessState(iosState), businessState(androidState));
 });
 

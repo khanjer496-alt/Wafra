@@ -10,6 +10,8 @@ const { isValidBackupState: validate } = load(path.resolve(__dirname, '../../../
   '@/lib/transfer-reconciliation': build('transfer-reconciliation'),
   '@/lib/ledger-money': build('ledger-money'),
   '@/lib/ledger': build('ledger'),
+  '@/lib/types': build('types'),
+  '@/lib/calendar-date': build('calendar-date'),
 });
 const now = new Date(2026, 8, 20, 12);
 const payment = { id: 'payment', type: 'expense', amountFils: 30000, category: 'utilities',

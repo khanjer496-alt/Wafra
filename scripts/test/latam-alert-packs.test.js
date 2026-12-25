@@ -225,9 +225,18 @@ for (const row of fixtures.filter((item) => item.kind === 'post')) {
     unidentifiedNequi.parsed === null, unidentifiedNequi.parsed);
 }
 
-/* ── review-only templates and issuers ─────────────────────────────────── */
+/* ── review-only templates and issuers ─────────────────────────────────────
+ * A template that does not certify never posts by itself. `added` marks the
+ * alerts the worldwide reader (world-alert-reader.ts) adds from the bank's own
+ * words, with the "check" marker; every other one waits in Review. */
 for (const row of fixtures.filter((item) => item.kind === 'review')) {
   const decision = smsDecision(row.body, row.market, { sender: row.sender });
+  if (row.expect.added) {
+    ok(`#${row.n} ${row.id}: added by the worldwide reader, marked for checking`,
+      decision.parsed?.bestEffort?.format === `world:${row.expect.family}:${row.expect.direction}` && decision.parsed.type === (row.expect.direction === 'debit' ? 'expense' : 'income') &&
+        String(decision.parsed.amountFils) === row.expect.minor && decision.parsed.currency === LEDGER[row.market], decision.parsed);
+    continue;
+  }
   const candidate = decision.refusal?.kind === 'review' ? decision.refusal.candidate : null;
   const value = candidate?.event?.amount?.value ?? candidate?.event?.amount?.alternatives?.[0] ?? null;
   ok(`#${row.n} ${row.id}: Review, never posted`,
@@ -262,7 +271,11 @@ ok('never-post categories cover OTP, declines, bills, balances, loans, promos, o
   ok('#wrong-market a US alert\'s "$" never becomes COP on a Colombian ledger',
     usDollar.parsed === null || usDollar.parsed.currency !== 'COP' || usDollar.parsed.originalCurrency === 'USD', usDollar.parsed);
   const unrouted = smsDecision('Compraste $61.000 en VIVERO LAS ACACIAS con tu tarjeta', 'CO', { userCountry: null });
-  ok('#wrong-market a "$" with no route and no user country never posts', unrouted.parsed === null, unrouted.parsed);
+  // "$61.000" is grouped in thousands, which no dollar amount is: on a peso ledger it is the ledger's own money, marked for checking.
+  ok('#wrong-market "$61.000" with no route and no user country is the peso of a peso ledger, never dollars',
+    unrouted.parsed?.currency === 'COP' && unrouted.parsed.amountFils === 6100000 && !!unrouted.parsed.bestEffort && !unrouted.parsed.originalCurrency, unrouted.parsed);
+  const unroutedDollars = smsDecision('Compraste $61.00 en VIVERO LAS ACACIAS con tu tarjeta', 'CO', { userCountry: null });
+  ok('#wrong-market "$61.00" with no route and no user country never posts', unroutedDollars.parsed === null, unroutedDollars.parsed);
   const yapeCode = templates.matchLatamTemplate('RENATA ZEVALLOS te envió un pago por S/ 48. Código de seguridad: 715');
   ok('the Yape exemption removes only the receipt clause from what guards and storage see',
     yapeCode?.status === 'posted' && !yapeCode.policySource.includes('715') && yapeCode.policySource.startsWith('RENATA ZEVALLOS te envió'),
@@ -483,8 +496,9 @@ for (const row of fixtures.filter((item) => item.kind === 'card-payment')) {
     merchant: parsed.merchant, transferHint: !!parsed.transferHint,
   };
   const BASE = [
+    // PSE&G is an electricity company, so money sent to it was spent (business-payee.ts); a person's name stays a transfer.
     ['You sent $120.00 to PSE&G with Zelle.',
-      { kind: 'transaction', type: 'expense', amountFils: 12000, currency: 'USD', merchant: 'Outgoing transfer', transferHint: true }],
+      { kind: 'transaction', type: 'expense', amountFils: 12000, currency: 'USD', merchant: 'PSE&G', transferHint: false }],
     ['Your card ending 1234 was charged $45.00 at PSE HOLDINGS.',
       { kind: 'transaction', type: 'expense', amountFils: 4500, currency: 'USD', merchant: 'PSE HOLDINGS', transferHint: false }],
     ['Chase: You made a $45.00 transaction with your Apple Pay token at TARGET.',

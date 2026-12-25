@@ -3,6 +3,7 @@ import { CURRENCY_MINOR_UNITS, CURRENCY_SYMBOL_CANDIDATES } from '@/lib/currency
 import { getActiveMarket } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import { compileBrandTable, matchBrandCategory, normalizeBrandDescriptor } from '@/lib/brand-categories';
+import { statedOutcome, withoutGeneralNotes } from '@/lib/stated-outcome';
 
 /** Source-only qualifications of an already selected monetary value. */
 export interface PrincipalSpan { start: number; end: number }
@@ -208,6 +209,33 @@ function withoutPriceAnnotations(text: string): string {
   });
 }
 
+/** Another field of the receipt starts here, and the caller reads it by its own rule. */
+const AFTER_SHOP_FIELD = /^(?:visa|mada|mastercard|amex|debit|credit|covered|prepaid|payroll|cards?|account|acct?|a\/c|ref(?:erence)?|auth(?:orisation|orization)?|approval|on|at|with|using|from|to|by|via|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\S*|\d{1,2}-?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\S*)[.:#]*$/iu;
+/** What became of the money, or what it still depends on. Never a branch, whatever its capitals. */
+const NOT_A_BRANCH_WORD = /^(?:(?:un)?(?:fail|declin|cancel|void|revers|refund|return|pend|reject|block|incomplet|success|paid|approv|process|authori[sz]|schedul|await|expir|abort|suspend|disput|initiat|request|charg|debit|credit|deduct|complet|bounc|queu|delay|stopp|froz|deni|requir|remain|exceed|confirm|verif|attempt)|(?:held|hold|error|timeout|timed|out|off|retry|again|later|soon|today|tomorrow|due|not|no|never|yet|if|unless|when|once|until|after|before|subject|provided|please|pls|call|contact|sms|reply|otp|your|you|but|or|for|was|is|has|have|will|be|needs?|cashback|points?|rewards?|discount|offer|win|get|save|balance|bal|limit|avl|available)$)/iu;
+/** A verb that ends like a plural: "BLUE HARBOR REQUIRES approval". */
+const FINITE_IN_CAPITALS = /^(?:requires|needs|awaits|fails|expires|remains|gets|goes|does|says|shows|exceeds|lacks|asks|wants|applies|follows|depends|waits|stays|attempts)$/iu;
+/** "at BLUE HARBOR declined on 10/10/2026": behind the name stands what became of the money. In front of another name word
+ * the same word belongs to the shop ("ACCESS DENIED CAFE"). */
+const OUTCOME_BEHIND_NAME = /\s(?:declined|fail(?:s|ed)|cancell?ed|rejected|reversed|refunded|returned|unsuccessful(?:ly)?|void(?:ed)?|expired|aborted|blocked|denied|refused|disputed|bounced|stopped|suspended|timed\s+out|on\s+hold)$/iu;
+/**
+ * A shop's branch or district, written behind its name in the same field:
+ * "CARREFOUR MARINA, DUBAI", "KFC AL BARSHA with Debit Card", "BLUE HARBOR CAFE JBR".
+ * Only words written like the name itself count, so prose after a shop ("at NOON
+ * soared") is still unread and the alert still waits for the person.
+ */
+function shopBranchLength(rest: string): number {
+  let length = 0, words = 0;
+  for (const word of rest.matchAll(/\S+/gu)) {
+    if (/^[-–]$/u.test(word[0])) continue;
+    if (AFTER_SHOP_FIELD.test(word[0])) break;
+    if (++words > 6 || NOT_A_BRANCH_WORD.test(word[0]) || PREDICATE_AUXILIARY.test(word[0]) || Object.hasOwn(CURRENCY_MINOR_UNITS, word[0].toUpperCase()) ||
+      !(/^#?\d{1,6}$/u.test(word[0]) || /^(?=.*\p{Lu})[\p{Lu}\p{N}&#(*][\p{L}\p{N}&#()'’./_-]*$/u.test(word[0]))) return 0;
+    length = word.index! + word[0].length;
+  }
+  return length;
+}
+
 /**
  * A merchant is an entity, not an open-ended suffix of a receipt. Consume a
  * single descriptor token, a named business type, or an EXACT existing brand
@@ -236,7 +264,10 @@ function receiptMerchantLength(text: string, knownOnly = false, metadata = false
   }
   // A known identity ends before later prose. Existing brand aliases can
   // consume several words, but business nouns cannot swallow a later verb.
-  if (brandLength && !metadata) return text.slice(0, brandLength).replace(/\*+$/u, '').length;
+  if (brandLength && !metadata) {
+    const branch = knownOnly || text[brandLength - 1] === '*' ? 0 : shopBranchLength(text.slice(brandLength));
+    return branch ? brandLength + branch : text.slice(0, brandLength).replace(/\*+$/u, '').length;
+  }
   if (knownOnly) return 0;
   // A rendered merchant field is delimited by another typed field or the
   // acquirer's comma/location boundary. Its words are not a new sentence.
@@ -245,8 +276,13 @@ function receiptMerchantLength(text: string, knownOnly = false, metadata = false
   const record = text.trim();
   const descriptorWords = [...record.replace(/\bHOUES\s+HOLD\b/giu, 'HOUSEHOLD').replace(/\bSANDS(?=\s+SPORTS\b)/giu, 'SAND').matchAll(/[\p{L}\p{N}'’.-]+/gu)];
   const noun = /^(?:yours|ours|theirs|hers|his|its|motors|services|technologies|electronics|spices|sports|cinemas|traders|discounts|families|trading|building|clothing|holdings|systems|solutions)$/iu;
-  if (descriptorWords.some((word, index) => index > 0 && ((PREDICATE_AUXILIARY.test(word[0]) && !(commaBound && index === descriptorWords.length - 1 && /^pending$/iu.test(word[0]))) || (index < descriptorWords.length - 1 && /^[a-z]{3,}s$/iu.test(word[0]) && !/ss$/iu.test(word[0]) && !noun.test(word[0]))))) return atom[0].length;
-  if (business && !metadata) return business[0].length;
+  if (descriptorWords.some((word, index) => index > 0 && ((PREDICATE_AUXILIARY.test(word[0]) && !(commaBound && index === descriptorWords.length - 1 && /^pending$/iu.test(word[0]))) || (index < descriptorWords.length - 1 && /^[a-z]{3,}s$/iu.test(word[0]) && !/ss$/iu.test(word[0]) && !noun.test(word[0]) &&
+    // "THREE BROTHERS CAFE", "Golden Forks Deira": written like the name, it is the name. A verb is written small,
+    // or says what the money still waits for ("NOON REQUIRES APPROVAL").
+    !(/^[\p{Lu}\d]/u.test(record) && /^\p{Lu}/u.test(word[0]) && !FINITE_IN_CAPITALS.test(word[0]) &&
+      !descriptorWords.slice(index + 1).some(later => NOT_A_BRANCH_WORD.test(later[0]))))))) return atom[0].length;
+  if (!metadata && (OUTCOME_BEHIND_NAME.test(record) || (/^\p{Lu}/u.test(record) && descriptorWords.some((word, index) => index > 0 && /^[a-z]{3,}ed$/u.test(word[0]))))) return atom[0].length;
+  if (business && !metadata) return business[0].length + shopBranchLength(text.slice(business[0].length));
   // No free punctuation or sentence instruction can be accepted as a field.
   if (record && /^[\p{L}\p{N}\s.*&'’/+#@_%():·-]+$/u.test(record) &&
     !/\b(?:to\s+be|to\s+have|not\s+been|not\s+made)\b/iu.test(record)) return record.length;
@@ -437,7 +473,9 @@ function closedNominalReceipt(lead: string, tail: string, hasNextPrice: boolean)
     if (date) { rest = rest.slice(date[0].length).trim(); continue; }
     const time = /^(?:(?:at|time\s*:)\s*)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?(?!\d)/iu.exec(rest);
     if (time) { rest = rest.slice(time[0].length).trim(); continue; }
-    const identifier = merchant ? (branchNumber ? /^\d{1,20}(?![\p{L}\p{N}])/u : /^(?:[*xX·•]{2,}\d{2,12}|\d{4,20})(?![\p{L}\p{N}])/u).exec(rest) : null;
+    // An outlet of a known shop: "CARREFOUR 12, DUBAI", "ENOC SITE 1065". A short number counts only where the shop's own
+    // field ends, so a figure that opens the next words still has to be read as words.
+    const identifier = merchant ? (branchNumber ? /^\d{1,20}(?![\p{L}\p{N}])/u : /^(?:[*xX·•]{2,}\d{2,12}|\d{4,20}|\d{1,3}(?=\s*(?:,|$|on\s+\d))|(?:site|branch|outlet|station|store|shop)\s*[-#]?\s*\d{1,6})(?![\p{L}\p{N}])/iu).exec(rest) : null;
     if (identifier) { branchNumber = false; rest = rest.slice(identifier[0].length).trim(); continue; }
     if (instrument && /^at\s*(?:,|$)/iu.test(rest) && /\bwithdrawal\s+(?:of\s*)?$/iu.test(lead)) { rest = rest.replace(/^at\s*/iu, ''); continue; }
     let card = /^(?:(?:with|using|on|from)\s+)?(?:(?:your|the)\s+)?(?:(?:debit|credit|covered|prepaid|mada|payroll)\s+)?(?:card|account|acct?|a\/c)\s*:?\s*(?:(?:ending(?:\s+(?:with|in))?|number|no\.?)\s*)?[*xX•\d-]{1,32}(?![\p{L}\p{N}])/iu.exec(rest);
@@ -527,7 +565,8 @@ function completedPredicate(fragment: string, debitOnly = false, feePredicate = 
 
 /** Preserve all bytes/offsets except an earlier, money-free pending status
  * which cannot own a later positively completed independent principal. */
-export function withoutUnrelatedPendingTransactionStatus(source: string): string {
+export function withoutUnrelatedPendingTransactionStatus(told: string): string {
+  const source = withoutGeneralNotes(told);
   if (!/pending/iu.test(source)) return source;
   const status = /(?:^|[.!?;\n])\s*(?:(?:this|the|your)\s+)?(?:transaction|purchase|payment)\s+(?:(?:is|was|remains?)\s+)?(pending\s+(?:approval|authori[sz]ation|confirmation|processing))\b/giu;
   let scoped = source;
@@ -786,12 +825,27 @@ export function hasCompletedExpensePredicate(source: string, span: PrincipalSpan
     selectedPredicateCompletion(source.slice(clause.start, span.start), source.slice(span.end, clause.end), true) === true;
 }
 
+/** "Purchase of AED 50.00 at BLUE HARBOR refunded": the money came back. It is not spending, whatever the line begins with,
+ * and the amount is the one that came back, not another purchase's. */
+export function hasTerseReturn(source: string, span: PrincipalSpan): boolean {
+  return statedOutcome(source, span) === 'returned';
+}
+
+/** "The transaction of AED 500.00 at NOON … has been reversed" does not say which way that money had gone: a question, not a refusal.
+ * "PURCHASE of AED 50.00 at IKEA *Has Been Reversed*" does say it. */
+const OWN_PREDICATE_RETURN = /\b(?:has|have)\s+(?:now\s+|since\s+)?been\s+(?:reversed|refunded|returned)\b/iu;
+const NAMES_A_PAYMENT = /\b(?:purchase[ds]?|payments?|paid|spent|used|charged?|debited|withdraw(?:al|n))\b/iu;
+
 /** Scope indicative status to the selected movement, excluding conditional/previous-event footers. */
 export function isIncompletePrincipal(source: string, span: PrincipalSpan | undefined, expensePredicate = false): boolean {
   const clause = principalClause(source, span);
   if (!clause || !span) return false;
   const { start, end } = clause;
   if (hasNegatedPrincipalAssertion(source, span)) return true;
+  const stated = statedOutcome(source, span);
+  const openReturn = stated === 'returned' && (!expensePredicate ||
+    (OWN_PREDICATE_RETURN.test(source.slice(span.end, end)) && !NAMES_A_PAYMENT.test(source.slice(start, span.start))));
+  if (stated && !openReturn) return true;
   if (expensePredicate && hasIncompletePrincipalReference(source.slice(span.end))) return true;
   if (expensePredicate && hasCompletedPrincipalReturn(source, span)) return true;
   // A question that ends the selected completion verb is not an assertion.

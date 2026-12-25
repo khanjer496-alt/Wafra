@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 import CryptoKit
 
 @main
@@ -340,6 +341,15 @@ struct NativeBackgroundAlertParserTests {
       if let review { check("\(locale) Review uses distinct wording", WafraInstantAlert.content(for: review, sender: "CHASE", localize: { table[$0] })?.title == reviewText) }
       else { check("\(locale) Review uses distinct wording", false) }
     }
+    // A tap reads one word from the alert; the message itself never rides with it.
+    func carried(_ content: UNMutableNotificationContent?) -> [String: String]? { content?.userInfo as? [String: String] }
+    for (name, read, place) in [("sent", sent, "transactions"), ("received", received, "transactions"), ("review", review, "review")] {
+      check("a tap on a \(name) alert opens \(place)",
+        carried(read.flatMap { WafraInstantAlert.content(for: $0, sender: "ENBD", localize: { $0 }) }) == ["wafraOpen": place])
+    }
+    check("a tap on an Apple Pay notice opens transactions",
+      carried(WafraInstantAlert.applePayContent(amount: 24.86, currency: "USD", merchant: "SAMPLE STORE", cardOrPass: "Everyday",
+        localize: { $0 })) == ["wafraOpen": "transactions"])
     check("shipping resource refuses personal chat", await read(runtime, body: "Hi Ann, I have just spent USD 50.00 at Example Market.", sender: "+12025550190", context: context(hash: hash)) == nil)
     check("shipping resource refuses credentials", await read(runtime, body: "Your OTP for USD 24.86 purchase is 123456. Do not share.", context: context(hash: hash)) == nil)
   }

@@ -1,5 +1,8 @@
 import { isUsableCaptureSourceIdentity } from '@/lib/capture-source-identity';
-import { normalizeAlertReviewTray, type AlertReviewTrayState, type ReviewEntry } from '@/lib/alert-review-tray';
+import { asksAboutRefund, iosNotificationSourceKey, iosNotificationSourceKeys, normalizeAlertReviewTray, type AlertReviewTrayState, type ReviewEntry } from '@/lib/alert-review-tray';
+import { messageObservationIdOf, validAbsorbedSourceKeys } from '@/lib/dedupe';
+import { inboxNamesFor } from '@/lib/inbox-names';
+import { saidByReview } from '@/lib/message-copies';
 import { canonicalUniversalSourceKey } from '@/lib/universal-import';
 import type { AppState } from '@/lib/types';
 
@@ -37,25 +40,75 @@ export const collectLegacyReviewSourceKeys = (state: BindingState): string[] =>
  * Review candidates for a Message the ledger already holds, by its exact
  * source identity (or the legacy `s{exact-time}-{amount}` live key at the same
  * millisecond). Only the recovery re-read needs this: a routine scan reads
- * each Message once.
+ * each Message once. A Message whose payment the person deleted has had its
+ * answer too (deleted-captures.ts), so it is not offered again either.
  */
 export function withoutRecordedReviews(
   candidates: ReviewEntry[],
   transactions: BindingState['transactions'],
+  deletedAlerts: Readonly<Record<string, number>> = {},
 ): ReviewEntry[] {
   if (candidates.length === 0) return candidates;
   const recorded = new Set<string>();
   const legacyTimes = new Set<number>();
-  for (const row of transactions) {
-    if (typeof row.smsKey !== 'string') continue;
-    recorded.add(canonicalUniversalSourceKey(row.smsKey, row.ts));
-    const legacy = row.smsKey.match(/^s(\d+)-\d+$/);
+  const note = (smsKey: string, ts?: number) => {
+    recorded.add(canonicalUniversalSourceKey(smsKey, ts));
+    const legacy = smsKey.match(/^s(\d+)-\d+$/);
     if (legacy) legacyTimes.add(Number(legacy[1]));
+  };
+  for (const row of transactions) {
+    if (typeof row.smsKey === 'string') note(row.smsKey, row.ts);
+    if (row.absorbedSmsKeys) validAbsorbedSourceKeys(row.absorbedSmsKeys).forEach((smsKey) => note(smsKey));
   }
+  for (const smsKey of Object.keys(deletedAlerts)) note(smsKey);
   return candidates.filter((item) => (item.kind === 'universal' && item.event.status === 'informational' &&
     item.event.direction === 'none' && item.event.issues.includes('supplementary-reversal-info')) || typeof item.sourceKey !== 'string' || (
     !recorded.has(canonicalUniversalSourceKey(item.sourceKey, item.observedAt)) &&
     !legacyTimes.has(item.observedAt)));
+}
+
+/** Every message these payments stand for. */
+function recordedSources(rows: AppState['transactions']): Set<string> {
+  const sources = iosNotificationSourceKeys(rows);
+  for (const row of rows) {
+    const live = iosNotificationSourceKey(messageObservationIdOf(row));
+    if (live) sources.add(live);
+    if (row.smsKey) sources.add(canonicalUniversalSourceKey(row.smsKey, row.ts));
+    if (row.absorbedSmsKeys) validAbsorbedSourceKeys(row.absorbedSmsKeys).forEach((key) => sources.add(key));
+  }
+  return sources;
+}
+
+/**
+ * Review once a backup has replaced the ledger `before`. This phone's questions
+ * and answers stay, and the answers in the file join them, with two exceptions.
+ * "Added" and "Already recorded" lean on a payment: when the file does not have
+ * it, it went with the old ledger, and its message may be offered again. And a
+ * new phone may have read the inbox before the restore: what it asked about a
+ * text the file knows, under the number of the old phone, is settled.
+ */
+export function reviewAfterRestore(tray: AlertReviewTrayState, restored: AppState, before: AppState['transactions'], now: number): AlertReviewTrayState {
+  const kept = new Set(restored.transactions.map((row) => row.id));
+  // The file may be older than the answer: it has the payment, not yet the message the person said it was.
+  const sources = recordedSources([...restored.transactions, ...before.filter((row) => kept.has(row.id))]);
+  const keyOf = (answer: { sourceKey: string }) => canonicalUniversalSourceKey(answer.sourceKey);
+  const own = tray.tombstones.filter((answer) => !['added', 'duplicate'].includes(answer.outcome) || sources.has(keyOf(answer)));
+  const answered = new Set(own.map(keyOf));
+  const fromFile = normalizeAlertReviewTray({ ...tray, pending: [],
+    tombstones: Array.isArray(restored.reviewAnswers) ? restored.reviewAnswers : [] }, now).tombstones
+    .filter((answer) => ['added', 'dismissed', 'duplicate'].includes(answer.outcome) && !answered.has(keyOf(answer)));
+  const next = normalizeAlertReviewTray({ ...tray, tombstones: [...fromFile, ...own] }, now);
+
+  const texts = next.pending.flatMap((item) => {
+    const id = /^ha(\d+)t/.exec(canonicalUniversalSourceKey(item.sourceKey, item.observedAt))?.[1];
+    if (!id || asksAboutRefund(item)) return [];
+    const amounts = (saidByReview(item)?.amounts ?? []).map((amount) => amount.slice(amount.lastIndexOf(':') + 1));
+    const last4 = item.kind === 'universal' ? item.event.instrument.value?.last4 : item.instrument?.last4;
+    return [{ item, id, date: item.observedAt, body: [...amounts, last4 ?? ''].join(' ') }];
+  });
+  const names = inboxNamesFor({ ...restored, reviewTray: { ...next, pending: [] } })(texts);
+  const settled = new Set<ReviewEntry>(texts.filter(({ id }, index) => names[index] !== `a${id}`).map(({ item }) => item));
+  return settled.size === 0 ? next : { ...next, pending: next.pending.filter((item) => !settled.has(item)) };
 }
 
 const tupleKeys = ['id', 'legacyId', 'legacySourceKey', 'observedAt', 'sourceKey'];

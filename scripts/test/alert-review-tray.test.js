@@ -6,6 +6,7 @@ const {
   normalizeAlertReviewTray,
   pruneAlertReviewTray,
   resolveReviewAlert,
+  settlePostedReviews,
 } = require('./build/alert-review-tray.js');
 const { inspectUniversalAlert } = require('./build/alert-market-detection.js');
 
@@ -88,6 +89,26 @@ ok('dismissal deletes pending evidence and leaves only an opaque tombstone',
     !JSON.stringify(dismissed).includes('TARGET'), JSON.stringify(dismissed));
 const afterDismiss = admitReviewAlert(dismissed, purchase);
 ok('a dismissed source cannot reappear on rescan', afterDismiss.outcome === 'duplicate');
+
+// The same message can come back under another name (message-copies.ts). What it said about the payment stays with the answer.
+const saidOf = (tray) => JSON.stringify(tray.tombstones[0]?.said);
+const SAID = { at: NOW, amounts: ['USD:2:1850'], side: 'debit' };
+ok('an answer keeps the time, amount and side it was about', saidOf(dismissed) === JSON.stringify(SAID), saidOf(dismissed));
+const reloaded = (said) => normalizeAlertReviewTray(JSON.parse(JSON.stringify({ ...dismissed,
+  tombstones: [{ ...dismissed.tombstones[0], said }] })), NOW + 60_000);
+ok('…also after a restart, without anything else that was in it',
+  saidOf(reloaded({ ...SAID, words: 'TARGET' })) === JSON.stringify(SAID));
+for (const damaged of [undefined, 'USD', { ...SAID, at: -1 }, { ...SAID, amounts: [] }, { ...SAID, amounts: ['18.50 at TARGET'] }]) {
+  const tray = reloaded(damaged);
+  ok(`…and a damaged copy (${JSON.stringify(damaged)}) never costs the answer`,
+    tray.tombstones.length === 1 && saidOf(tray) === undefined && admitReviewAlert(tray, purchase).outcome === 'duplicate');
+}
+const settled = settlePostedReviews(admitted.state, [KEY_A], NOW + 60_000);
+ok('a question Wafra closes itself keeps nothing that could pass for an answer',
+  settled.pending.length === 0 && settled.tombstones[0]?.outcome === 'duplicate' && saidOf(settled) === undefined);
+const notice = admitReviewAlert(emptyAlertReviewTray(), { ...purchase, channel: 'push' });
+ok('nor does a bank-app notice, which is never read a second time', notice.outcome === 'admitted' &&
+  saidOf(resolveReviewAlert(notice.state, ID_A, 'dismissed', NOW + 60_000)) === undefined, JSON.stringify(notice));
 
 const expired = pruneAlertReviewTray(admitted.state, NOW + REVIEW_ALERT_TTL_MS + 1);
 ok('pending review evidence expires automatically', expired.pending.length === 0);
@@ -582,6 +603,18 @@ ok('hydration cannot relabel UAE review money as a foreign ledger amount',
     pending: [...fullLegacy.pending, ...currencyFull.pending] }, NOW + 1000);
   ok('fifty Message reviews and fifty foreign-currency reviews coexist without eviction',
     mixedLanes.pending.length === 100 && mixedLanes.tombstones.length === 0);
+  // A payment typed in by hand and then read from its message is a question of its own kind (F12): its own fifty.
+  const sameItem = (index) => ({ ...currencyItem(400 + index), currencyConflict: undefined,
+    attentionReason: 'possible-same-payment', walletTransactionId: `typed-${index}` });
+  let sameLane = fullLegacy;
+  for (let index = 0; index < 50; index += 1) sameLane = admitPreparedReviewAlert(sameLane, sameItem(index), NOW + 1000, 'hold-source').state;
+  ok('fifty possible same payments wait beside a full Message lane, each with its row',
+    sameLane.pending.length === 100 && sameLane.tombstones.length === 0 &&
+      normalizeAlertReviewTray(JSON.parse(JSON.stringify(sameLane)), NOW + 1000).pending.filter(tray.isSamePaymentReview)
+        .every((item) => /^typed-\d+$/.test(item.walletTransactionId)));
+  ok('…and the next one is held back, not dropped',
+    admitPreparedReviewAlert(sameLane, sameItem(50), NOW + 1000, 'hold-source').outcome === 'deferred' &&
+      tray.partitionReviewsByCapacity(sameLane, [sameItem(50)], NOW + 1000).deferred.length === 1);
   const protectedForeign = { ...currencyItem(300), channel: 'push',
     id: 'local_review_id_' + 'c'.repeat(32), sourceKey: 'local_review_source_' + 'c'.repeat(32) };
   const protectedFull = { ...emptyAlertReviewTray(), pending: Array.from({ length: 50 }, (_, index) => ({

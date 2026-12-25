@@ -1,0 +1,55 @@
+# PayPal's own word about a payment, and what the bank writes when it takes the money: both are read, and import-plan.ts makes one row of them
+-|US|USD|push|PayPal|23.40 USD|Target|You authorized a payment of $23.40 USD to Target
+-|US|USD|push|PayPal|23.40 USD|Target|You've authorized a payment of $23.40 USD to Target Corporation
+-|US|USD|push|PayPal|23.40 USD|Target|You paid $23.40 USD to Target
+-|US|USD|push|PayPal|23.40 USD|Target|You sent a payment of $23.40 USD to Target
+-|US|USD|push|PayPal|5.00 USD|Starbucks|You authorized a $5.00 purchase at Starbucks
+-|CA|CAD|push|PayPal|23.40 CAD|Best Buy|You authorized a payment of $23.40 CAD to Best Buy
+-|AU|AUD|push|PayPal|23.40 AUD|Kmart|You authorised a payment of $23.40 AUD to Kmart
+-|GB|GBP|push|PayPal|23.40 GBP|Zalando|You authorised a payment of £23.40 GBP to Zalando
+-|GB|GBP|push|PayPal|23.40 GBP|Zalando|You sent a payment of £23.40 GBP to Zalando
+-|GB|GBP|push|PayPal|23.40 GBP|Zalando|You've paid £23.40 GBP to Zalando
+-|DE|EUR|push|PayPal|23.40 EUR|Zalando|Du hast 23,40 € EUR an Zalando SE gezahlt
+-|DE|EUR|push|PayPal|23.40 EUR|Zalando|Sie haben eine Zahlung über 23,40 € EUR an Zalando SE autorisiert
+-|DE|EUR|push|PayPal|23.40 EUR|Zalando|Sie haben eine Zahlung über 23,40 € EUR an Zalando SE gesendet
+-|AT|EUR|push|PayPal|23.40 EUR|Zalando|Du hast eine Zahlung über 23,40 € EUR an Zalando SE autorisiert.
+-|FR|EUR|push|PayPal|23.40 EUR|Fnac|Vous avez autorisé un paiement de 23,40 € EUR à Fnac
+-|FR|EUR|push|PayPal|23.40 EUR|Fnac|Vous avez envoyé un paiement de 23,40 € EUR à Fnac
+-|FR|EUR|push|PayPal|23.40 EUR|Fnac|Vous avez payé 23,40 € EUR à Fnac
+-|BE|EUR|push|PayPal|23.40 EUR|Bol.com|Je hebt een betaling van € 23,40 EUR geautoriseerd aan Bol.com
+-|IT|EUR|push|PayPal|23.40 EUR|Esselunga|Hai autorizzato un pagamento di 23,40 € EUR a Esselunga
+-|IT|EUR|push|PayPal|23.40 EUR|Esselunga|Hai inviato un pagamento di 23,40 € EUR a Esselunga
+-|ES|EUR|push|PayPal|23.40 EUR|Zara|Has autorizado un pago de 23,40 € EUR a Zara
+-|ES|EUR|push|PayPal|23.40 EUR|Zara|Has pagado 23,40 € EUR a Zara
+-|PT|EUR|push|PayPal|23.40 EUR|Zara|Autorizou um pagamento de 23,40 € EUR a Zara
+-|NL|EUR|push|PayPal|23.40 EUR|Bol.com|Je hebt € 23,40 EUR betaald aan Bol.com
+-|NL|EUR|push|PayPal|23.40 EUR|Bol.com|Je hebt een betaling van € 23,40 EUR verzonden aan Bol.com
+-|PL|PLN|push|PayPal|23.40 PLN|Allegro|Autoryzowano płatność w wysokości 23,40 zł PLN na rzecz Allegro
+-|PL|PLN|push|PayPal|23.40 PLN|Allegro|Wysłano płatność w wysokości 23,40 zł PLN do Allegro
+-|SE|SEK|push|PayPal|234.00 SEK|IKEA|Du har godkänt en betalning på 234,00 kr SEK till IKEA
+-|SE|SEK|push|PayPal|234.00 SEK|IKEA|Du har betalat 234,00 kr SEK till IKEA
+-|DK|DKK|push|PayPal|234.00 DKK|Boozt|Du har godkendt en betaling på 234,00 kr. DKK til Boozt
+-|NO|NOK|push|PayPal|234.00 NOK|Komplett|Du har godkjent en betaling på 234,00 kr NOK til Komplett
+-|BR|BRL|push|PayPal|23.40 BRL|Netshoes|Você autorizou um pagamento de R$ 23,40 BRL para Netshoes
+-|BR|BRL|push|PayPal|23.40 BRL|Netshoes|Você enviou um pagamento de R$ 23,40 BRL para Netshoes
+-|MX|MXN|push|PayPal|234.00 MXN|Liverpool|Autorizaste un pago de $234.00 MXN a Liverpool
+-|MX|MXN|push|PayPal|234.00 MXN|Liverpool|Enviaste un pago de $234.00 MXN a Liverpool
+0|US|USD|push|PayPal|||Did you authorize a payment of $23.40 USD to Target?
+0|US|USD|push|PayPal|||You authorized a payment of $23.40 USD to Target but it was declined
+0|GB|GBP|push|PayPal|||You authorised future payments to Uber
+0|GB|GBP|push|Barclays|||You've authorised a Direct Debit of £20.00 to Netflix
+0|US|USD|sms|28777|||PayPal: You authorized a payment of $489.99 USD to Apple. If this was not you call +1 888 555 0123
+-|DE|EUR|push|DKB|23.40 EUR|PayPal|Abbuchung 23,40 € PayPal Europe S.a.r.l. et Cie S.C.A
+-|DE|EUR|push|Sparkasse|23.40 EUR|PayPal|Umsatz: -23,40 EUR PayPal (Europe) S.a.r.l. et Cie., S.C.A. Konto *1234
+-|DE|EUR|push|Commerzbank|23.40 EUR|PayPal|Lastschrift 23,40 € PayPal Europe S.a.r.l.
+-|DE|EUR|push|N26|23.40 EUR|PayPal|PayPal hat 23,40 € von deinem Konto abgebucht.
+-|DE|EUR|push|ING|23.40 EUR|PayPal|Lastschrift über 23,40 € von PayPal Europe wurde gebucht
+-|AT|EUR|push|George|23.40 EUR|PayPal|Lastschrift PayPal Europe S.a.r.l. -23,40 €
+-|GB|GBP|push|Barclays|23.40 GBP|PayPal|Direct debit of £23.40 to PAYPAL PAYMENT has left your account *1234
+-|GB|GBP|push|Lloyds Bank|23.40 GBP|PayPal|£23.40 paid to PAYPAL PAYMENT by Direct Debit from account ending 1234
+-|US|USD|push|Bank of America|23.40 USD|PayPal|A payment of $23.40 to PAYPAL INST XFER was made from your account ending 1234
+-|US|USD|push|Chase|23.40 USD|Target|You made a $23.40 transaction with PAYPAL *TARGET on card ending 1234
+-|FR|EUR|push|Boursorama|23.40 EUR|PayPal|Prélèvement PAYPAL EUROPE 23,40 € sur votre compte *1234
+-|IT|EUR|push|Intesa Sanpaolo|23.40 EUR|PayPal|Addebito diretto 23,40 € PayPal Europe S.a.r.l. sul conto *1234
+-|ES|EUR|push|BBVA|23.40 EUR|PayPal|Recibo PayPal Europe 23,40 € cargado en tu cuenta *1234
+-|NL|EUR|push|Rabobank|23.40 EUR|PayPal|Incasso PayPal Europe € 23,40 afgeschreven van rekening *1234

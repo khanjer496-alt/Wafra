@@ -22,7 +22,12 @@ export type BackupPreview = {
   accounts: number; transactions: number; bills: number;
   firstDate: string | null; lastDate: string | null;
 };
-export type BackupFile = LockedFile | BackupPreview;
+/** A real Wafra backup whose contents this version will not restore. Said on its
+ * own: calling it a wrong password, or not a backup, invites someone to throw
+ * away the only copy of their data. */
+type RefusedFile = { kind: 'refused' };
+const REFUSED: RefusedFile = { kind: 'refused' };
+export type BackupFile = LockedFile | BackupPreview | RefusedFile;
 
 export class BackupTooLargeError extends Error {}
 export function validBackupPassword(password: string): boolean {
@@ -106,9 +111,12 @@ export function readBackupFile(content: string, parse: ParseRestore): BackupFile
   try {
     const file = JSON.parse(content);
     if (!file || file.app !== PROFILE.app) return null;
+    // Written by a later Wafra, in a shape this one does not know.
+    if (Number.isInteger(file.version) && file.version > PROFILE.version) return REFUSED;
     if (file.version !== PROFILE.version) {
       if (['cipher', 'kdf', 'salt', 'nonce', 'ciphertext'].some(key => key in file)) return null;
-      return preview(content, file.exportedAt, parse);
+      if (!file.data || typeof file.data !== 'object' || !('transactions' in file.data)) return null;
+      return preview(content, file.exportedAt, parse) ?? REFUSED;
     }
     const { salt, nonce, ciphertext } = file;
     if (file.cipher !== PROFILE.cipher || file.kdf !== PROFILE.kdf || Object.keys(file).length !== 7 ||
@@ -123,20 +131,27 @@ export function readBackupFile(content: string, parse: ParseRestore): BackupFile
   }
 }
 
-export async function unlockBackup(file: LockedFile, password: string, parse: ParseRestore): Promise<BackupPreview | null> {
+export async function unlockBackup(
+  file: LockedFile, password: string, parse: ParseRestore,
+): Promise<BackupPreview | RefusedFile | null> {
   let key: Uint8Array | undefined;
-  let plaintext: Uint8Array | undefined;
+  let plaintext: Uint8Array;
   try {
     const bytes = decodeBody(file.ciphertext);
     key = await deriveKey(password, file.salt);
     plaintext = gcm(key, hexToBytes(file.nonce), aad(file.salt, file.nonce)).decrypt(bytes);
-    const result = readBackupFile(new TextDecoder().decode(plaintext), parse);
-    return result?.kind === 'preview' ? result : null;
   } catch {
     // A wrong password and a damaged or modified file give the same answer.
     return null;
   } finally {
     key?.fill(0);
-    plaintext?.fill(0);
+  }
+  try {
+    // It opened, so the password was right. Anything wrong from here is the
+    // content, and the person must not be sent back to the password.
+    const result = readBackupFile(new TextDecoder().decode(plaintext), parse);
+    return result?.kind === 'preview' ? result : REFUSED;
+  } finally {
+    plaintext.fill(0);
   }
 }

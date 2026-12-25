@@ -98,6 +98,35 @@ function marketBankLogo(known: { name: string; domain?: string; logoUrl?: string
   }) : null;
 }
 
+type KnownBank = NonNullable<ReturnType<typeof bankBrandForName>>;
+
+/** The known bank's whole name somewhere in the label; the parser's own match is looser. */
+function namesBank(candidate: string, known: KnownBank): boolean {
+  return ` ${normalized(candidate)} `.includes(` ${normalized(known.name)} `);
+}
+
+/**
+ * A known bank's name and something more ("Emirates NBD Sara", "Al Rajhi
+ * Bank - Nayef"): the rest may be the owner's name, so only the known bank
+ * is shown, from the phone.
+ */
+function namesBankAndMore(candidate: string, known: KnownBank): boolean {
+  return namesBank(candidate, known)
+    && withoutBankWords(` ${normalized(candidate)} `.replace(` ${normalized(known.name)} `, ' ')) !== '';
+}
+
+/**
+ * The logo of a bank on the phone's own list, at once and without any request:
+ * the part of resolveBankLogo that never searches. The widget snapshot stores
+ * the address, so it may use only this. The caller checks local-only mode.
+ */
+export function knownBankLogo(bankName: string | undefined): ResolvedBankLogo | null {
+  const candidate = bankName ? safeBankName(bankName) : null;
+  const known = candidate ? bankBrandForName(candidate) : null;
+  if (!candidate || !known) return null;
+  return normalized(known.name) === normalized(candidate) || namesBankAndMore(candidate, known) ? marketBankLogo(known) : null;
+}
+
 function cacheKey(name: string): string {
   return CACHE_PREFIX + encodeURIComponent(normalized(name));
 }
@@ -209,14 +238,8 @@ export async function resolveBankLogo(bankName: string | undefined, signal?: Abo
   // backup can hold any label ("Joint account with wife"), and a person's or a
   // pot's name ("Savings for family", "Ahmed personal") is never a bank's.
   // A known bank ("stc pay") matched above, on the phone.
-  const namesKnownBank = known !== null && known !== undefined
-    && ` ${normalized(candidate)} `.includes(` ${normalized(known.name)} `);
-  // A known bank's name and something more ("Emirates NBD Sara", "Al Rajhi
-  // Bank - Nayef"): the rest may be the owner's name, so only the known bank
-  // is shown, from the phone.
-  if (namesKnownBank && withoutBankWords(` ${normalized(candidate)} `.replace(` ${normalized(known.name)} `, ' '))) {
-    return marketBankLogo(known);
-  }
+  const namesKnownBank = !!known && namesBank(candidate, known);
+  if (known && namesBankAndMore(candidate, known)) return marketBankLogo(known);
   // A restored label can append a free-form account holder or note. The
   // local bank match above is still safe. Never search the annotated label.
   if (/[()[\]|:–—,،\/]|\s-|-\s/u.test(candidate)) return null;

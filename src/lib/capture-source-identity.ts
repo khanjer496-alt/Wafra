@@ -115,6 +115,22 @@ export const isUsableCaptureSourceIdentity = (key?: string, observedAt?: number)
     Number.isFinite(new Date(observedAt!).getTime()) && captureSourceTimeMatches(key, observedAt!);
 };
 
+const LIVE_QUESTION = /^local_review_source_([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/;
+/** The queue id of a live iPhone alert, from the key its question had: "local_review_source_a1b2c3d4…" is "a1b2c3d4-…". */
+export const liveMessageIdOf = (key: string | undefined): string | undefined =>
+  key?.startsWith('local_review_source_') ? LIVE_QUESTION.exec(key)?.slice(1).join('-') : undefined;
+
+/**
+ * The app a notice came from, by the name the scan gave its sender. An app the
+ * person taught has only its package: "com.example.bank Payment sent". An
+ * iPhone names no app and books only what a bank it knows says of itself
+ * (local-message-record.ts), so there it is that bank's app.
+ */
+export const noticeAppOf = ({ sender, bankHint }: { sender?: string; bankHint?: string }): string | undefined => {
+  const name = sender?.trim() || bankHint?.trim();
+  return name ? (/^[a-z]\w*(?:\.\w+)+(?= |$)/i.exec(name)?.[0] ?? name).slice(0, 120) : undefined;
+};
+
 /**
  * The event clock an alert states for itself, to the SECOND, as epoch ms.
  *

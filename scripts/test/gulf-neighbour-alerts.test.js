@@ -184,9 +184,11 @@ for (const row of POSTING) {
     converted?.currency === 'AED' && converted.amountFils === 14752 && converted.originalCurrency === 'KWD' &&
       converted.originalMinorUnits === 12345 && converted.originalExponent === 3 && converted.fxSource === 'reference' &&
       !!converted.bestEffort, converted);
-  // Bank Muscat's template with no sender is not certified: no route at all.
-  ok('a Bank Muscat-shaped alert with no sender is not posted (no route)',
-    capture(bm.text, '', bm.market, bm.ledger) === null);
+  // Bank Muscat's template with no sender is not certified: no route at all. The worldwide reader may still
+  // add the finished debit that names the reader's own account, marked as unproven.
+  const unsigned = capture(bm.text, '', bm.market, bm.ledger);
+  ok('a Bank Muscat-shaped alert with no sender is never certified, and what is added is right',
+    !!unsigned?.bestEffort && unsigned.type === 'expense' && unsigned.amountFils === 2375 && unsigned.currency === 'OMR', unsigned);
   // An extra sentence breaks the exact template; the grammar may still read it, marked.
   const tail = capture(`${bm.text} للاستفسار اتصل بنا`, bm.sender, bm.market, bm.ledger);
   ok('a Bank Muscat alert with extra text is never certified', !tail || !!tail.bestEffort, tail);
@@ -235,6 +237,8 @@ const VETO_AR = [
 const VETO_EN = ['Amount refunded.', 'To be debited on 06/10/2026.', 'Blocked.', 'Dispute raised.'];
 // A security footer on a genuine completed alert: never part of the exact template, but not a veto.
 const FOOTER_AR = 'إذا لم تقم بهذه العملية اتصل بنا';
+// "Do not share the code with anyone" without a code is the same kind of footer.
+const KEEP_IT_SECRET = 'لا تشارك الرمز مع أحد';
 const bmClean = POSTING.find((row) => row.id === 'om-bm1-prefix');
 const bmWith = (insert) => bmClean.text.replace('SAMPLE BOOKSHOP', `SAMPLE BOOKSHOP${insert}`);
 const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralization = false) => certifyUniversalTemplate({
@@ -272,7 +276,7 @@ const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralizat
 }
 {
   // MEDIUM 3: the same sentences after the merchant on the marked grammar path.
-  for (const veto of VETO_AR) {
+  for (const veto of VETO_AR.filter((words) => words !== KEEP_IT_SECRET)) {
     const text = `تم خصم 3.500 د.ك من حسابك رقم XXXX1234 لدى SAMPLE SHOP. ${veto}`;
     ok(`marked path sends "${veto}" to Review (KW)`, capture(text, 'KFH', 'KW', 'KWD') === null);
   }
@@ -280,8 +284,12 @@ const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralizat
     const text = `Purchase of KWD 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026. ${veto}`;
     ok(`marked path sends "${veto}" to Review (KW)`, capture(text, 'NBK', 'KW', 'KWD') === null);
   }
-  const footer = capture(`تم خصم 3.500 د.ك من حسابك رقم XXXX1234 لدى SAMPLE SHOP. ${FOOTER_AR}`, 'KFH', 'KW', 'KWD');
-  ok('a security footer alone does not veto a completed marked debit', footer?.amountFils === 3500 && !!footer.bestEffort, footer);
+  for (const words of [FOOTER_AR, KEEP_IT_SECRET, 'لا تشارك رمز التحقق']) {
+    const footer = capture(`تم خصم 3.500 د.ك من حسابك رقم XXXX1234 لدى SAMPLE SHOP. ${words}`, 'KFH', 'KW', 'KWD');
+    ok(`a security footer alone does not veto a completed marked debit: ${words}`, footer?.amountFils === 3500 && !!footer.bestEffort, footer);
+  }
+  const code = capture('تم خصم 3.500 د.ك من حسابك رقم XXXX1234 لدى SAMPLE SHOP. لا تشارك الرمز 482913 مع أحد', 'KFH', 'KW', 'KWD');
+  ok('the same footer with a code in it is a code, not a payment', code === null, code);
 }
 {
   // MEDIUM 2: a heading-only notice is semantic-generalizable, so the Gulf decision must own it.

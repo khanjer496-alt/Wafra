@@ -4,6 +4,7 @@ import { normalizeCountryCode, setActiveCountry } from '@/lib/country';
 import { detectLaunchMarketFromSender, setActiveMarket, setLedgerCurrency } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import { createLaunchAlertSession, inspectGenericBankEventForReview } from '@/lib/launch-alert-parser';
+import { couldBeAPerson, isFinanceTextSender } from '@/lib/text-sender';
 import { hasNonCompletedWording, isNotAutoPostableMoney } from '@/lib/best-effort-autopost';
 import { originalMoneyOf } from '@/lib/fx';
 import { withoutUnrelatedPendingTransactionStatus, isCompletedExpensePrincipal } from '@/lib/principal-posting-guards';
@@ -255,11 +256,13 @@ export function parseIosBackgroundAlert(input: NativeParserInput): NativeParserR
     // itself, as on Android; only a record with no sender reads the body.
     // A sender that names no launch bank is never previewed as money that
     // moved — the ledger sends it to Review at most — and gets no banner at
-    // all unless it is a bank-style sender ID (a known institution header or
-    // a carrier short code), never a person, number or e-mail handle.
+    // all unless it is a bank's or a wallet's, never a person, a private
+    // number or an e-mail handle. A bank writes its name in capitals: "CHASE"
+    // is announced, a friend saved as "Chase" is not.
     const senderMarket = sender ? detectLaunchMarketFromSender(sender) : null;
     const unbankedSender = sender !== '' && senderMarket === null;
-    if (unbankedSender && !hasUniversalInstitutionSender(sender) && !/^\d{3,6}$/.test(sender)) return ignore();
+    const banksHeader = sender === sender.toUpperCase() && hasUniversalInstitutionSender(sender);
+    if (unbankedSender ? !banksHeader && !isFinanceTextSender(sender, source) : couldBeAPerson(sender, source)) return ignore();
     const inspection = session.inspect(source, sender);
     let parsed = unbankedSender ? null
       : session.parse(source, sender, inspection, senderMarket ?? undefined, input.observedAt);
@@ -272,7 +275,7 @@ export function parseIosBackgroundAlert(input: NativeParserInput): NativeParserR
     const debitAliases: UniversalParseContext['currencyAliases'] = parsed && senderMarket === 'AE' ? { 'درهم': ['AED'], 'دراهم': ['AED'] }
       : parsed && senderMarket === 'SA' ? { 'ريال': ['SAR'] } : undefined;
     let event = inspectGenericBankEventForReview(principalSource, sender, undefined,
-      debitAliases ? { currencyAliases: debitAliases } : undefined);
+      debitAliases ? { currencyAliases: debitAliases } : undefined, false, input.observedAt);
     const completedExpense = parsed?.kind === 'transaction' && parsed.type === 'expense' && !unsafeMoney &&
       event?.amount.evidence === 'explicit' && event.amount.spans.length === 1 &&
       isCompletedExpensePrincipal(principalSource, event.amount.spans[0]);

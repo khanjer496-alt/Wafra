@@ -1,0 +1,38 @@
+# (a) a mask with two or three digits, right before the amount
+-|SE|SEK|push|Danske Bank|249.00 SEK|ICA|Kort **34 249,00 kr ICA
+-|DK|DKK|push|Lunar|249.00 DKK|NETTO|Kort **34 249,00 kr. NETTO
+-|DK|DKK|sms|Jyske Bank|500.00 DKK|IKEA|Jyske Bank: kortkøb kort XX34 500,00 kr. IKEA
+-|NO|NOK|push|Sbanken|499.00 NOK|REMA|Kort *34 499,00 kr REMA 1000
+-|FI|EUR|push|S-Pankki|145.60 EUR|PRISMA|Kortti **34 145,60 € PRISMA
+-|FR|EUR|push|Fortuneo|145.60 EUR|FNAC|Carte *123 145,60 € FNAC
+-|DE|EUR|push|comdirect|145.60 EUR|REWE|Karte *34 145,60 € REWE
+-|GR|EUR|push|Alpha Bank|145.60 EUR|ΣΚΛΑΒΕΝΙΤΗΣ|Κάρτα *123 145,60 € ΣΚΛΑΒΕΝΙΤΗΣ
+-|PL|PLN|push|Millennium|145.60 PLN|ALLEGRO|Karta *34 145,60 zł ALLEGRO
+-|CZ|CZK|push|mBank CZ|456.00 CZK|ALBERT|Karta *34 456 Kč ALBERT
+-|RU|RUB|push|Альфа-Банк|450.00 RUB|МАГНИТ|Карта *34 450 ₽ МАГНИТ
+-|TR|TRY|sms|ENPARA|450.00 TRY|MIGROS|ENPARA: *34 450,00 TL MIGROS harcama
+# (b) an ATM, a branch or a receipt number before an amount written with a space
+-|FR|EUR|push|La Banque Postale|1250.00 EUR||Retrait DAB 0123 1 250,00 € carte *1234
+-|MA|MAD|sms|BMCE|1500.00 MAD||Retrait GAB 4521 1 500,00 DH carte *1234
+-|CI|XOF|sms|Ecobank|25000.00 XOF||Retrait GAB 4521 25 000 FCFA carte *1234
+-|SE|SEK|push|SEB|1200.00 SEK||Bankomat 4521 1 200,00 kr kort *1234
+-|PL|PLN|push|mBank|1200.00 PLN||Wypłata bankomat 4521 1 200,00 zł karta *1234
+-|RU|RUB|push|СберБанк|15000.00 RUB||Выдача ATM 4521 15 000 ₽ карта *1234
+-|CZ|CZK|push|ČSOB|12000.00 CZK||Výběr ATM 4521 12 000 Kč karta *1234
+-|NO|NOK|push|DNB|1200.00 NOK||Minibank 4521 1 200,00 kr kort *1234
+# (c) a shop that begins with a digit, right behind an amount written with a space
+-|SE|SEK|push|SEB|1249.00 SEK|7-ELEVEN|Kortköp SEK 1 249,00 7-ELEVEN kort *1234
+-|SE|SEK|push|SEB|1249.00 SEK|24SEVENOFFICE|Kortköp SEK 1 249,00 24SEVENOFFICE kort *1234
+-|NO|NOK|push|DNB|1249.00 NOK|7-ELEVEN|Varekjøp NOK 1 249,00 7-ELEVEN kort *1234
+-|PL|PLN|push|mBank|1250.00 PLN|4F|Karta *1234: PLN 1 250,00 4F STORE
+-|CZ|CZK|push|KB|1250.00 CZK|4CAMPING|Karta *1234: CZK 1 250,00 4CAMPING
+-|CZ|CZK|push|KB|12500.00 CZK|4HOME|Karta *1234: CZK 12 500 4HOME
+-|FR|EUR|push|Hello bank|1250.00 EUR|3 SUISSES|Achat EUR 1 250,00 3 SUISSES carte *1234
+-|ZA|ZAR|sms|Capitec|1250.00 ZAR|4X4|Capitec: Purchase R1 250.00 4X4 MEGA WORLD Card *1234
+-|RU|RUB|sms|VTB|12500.00 RUB|5КА|Покупка RUB 12 500 5КА карта *1234
+-|UZ|UZS|sms|Humo|125000.00 UZS|7SABER|HUMOCARD *1234: oplata UZS 125 000 7SABER
+-|CH|CHF|push|TWINT|1250.00 CHF|25HOURS|Zahlung CHF 1 250.00 25HOURS HOTEL
+-|DK|DKK|push|Nordea|1249.00 DKK|3 STJERNET|Dankort-køb DKK 1 249,00 3 STJERNET
+# (d) the balance behind the amount without a word between them, as tables print it
+-|PL|PLN|sms|BNP|1250.00 PLN||BNP: karta *1234 PLN 1 250,00 saldo 5 300,00 PLN
+-|MU|MUR|sms|MCB|1250.00 MUR|WINNERS|MCB: Purchase MUR 1 250.00 WINNERS Card *1234 Bal MUR 5 300.00

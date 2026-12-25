@@ -54,9 +54,11 @@ export interface CapturedNotification {
   ts: number;
   /**
    * Native source provenance. JS still requires issuer/parser evidence before
-   * auto-import. Older native builds may return `messaging-review`; discard these rows.
+   * auto-import. `unverified-finance` calls itself a bank or a wallet but no
+   * known store installed it: it is asked about first, like any unknown app.
+   * Older native builds may return `messaging-review`; discard these rows.
    */
-  sourceClass: 'trusted-bank' | 'play-finance' | 'financial-candidate' | 'messaging-review';
+  sourceClass: 'trusted-bank' | 'play-finance' | 'financial-candidate' | 'unverified-finance' | 'messaging-review';
 }
 
 interface NotificationReaderModule {
@@ -66,6 +68,8 @@ interface NotificationReaderModule {
   isEnabled(): boolean;
   /** Source-free entitlement/admission lease, independent of Android Notification access. */
   isAdmissionActive?(): boolean;
+  /** When that lease ends, in epoch milliseconds; 0 when there is none. Absent on older binaries. */
+  getAdmissionExpiresAt?(): number;
   hasSystemAccess(): boolean;
   /** Persist the app's tracking choice; disabling also erases queued alerts. */
   setCaptureEnabled(enabled: boolean, expiresAtMs: number): Promise<boolean>;

@@ -18,6 +18,7 @@ import {
 import { bankFromSender, detectLaunchMarketFromSender, pinnedLedgerCurrencyCode, soleBankNamedInText, withMarketPackForParsing } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import { buildTransferEvidence } from '@/lib/transfer-evidence';
+import { rulesOfOldNames } from '@/lib/renamed-shop-rules';
 import type { CategoryId } from '@/lib/types';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
 
@@ -65,6 +66,7 @@ const inspectHistoricalRefusal = (input: {
   session: LaunchAlertSession;
   inspection: ReturnType<LaunchAlertSession['inspect']>;
   acceptedExpense?: NonNullable<ReturnType<LaunchAlertSession['parse']>>;
+  readAsIncome?: boolean;
 }): HistoricalRefusal => {
   const decision = inspectSourceFreeRefusedAlert({
     source: input.record.text,
@@ -74,6 +76,7 @@ const inspectHistoricalRefusal = (input: {
     session: input.session,
     existingInspection: input.inspection,
     acceptedExpense: input.acceptedExpense,
+    readAsIncome: input.readAsIncome,
   });
   if (decision.kind === 'declined') {
     return {
@@ -301,6 +304,7 @@ export function parseHistoricalMessageRecords(
   const parsed: ScannedSms[] = [];
   const reviewCandidates: ReviewEntry[] = [];
   const declined: DeclinedSms[] = [];
+  const byOldName = rulesOfOldNames(overrides);
   for (const input of limited) {
     const decoded = typeof input === 'string' ? decodeRecord(input, now.getTime()) : null;
     if (!decoded) {
@@ -355,6 +359,7 @@ export function parseHistoricalMessageRecords(
         session: launchSession,
         inspection,
         acceptedExpense: supplementary ? result : undefined,
+        readAsIncome: shouldReviewParsedIncome(result),
       });
       if (refusal.kind === 'declined') declined.push(refusal.row);
       if (refusal.kind === 'review') {
@@ -365,7 +370,7 @@ export function parseHistoricalMessageRecords(
 
     // Never spread `raw` across this boundary: historical source text is more
     // sensitive than an ordinary Android scan and is not needed after parse.
-    const { raw: _raw, ...structured } = result;
+    const { raw: _raw, ...structured } = byOldName(result, record.text);
     const balanceKey = result.kind === 'transaction' ? captureBalanceKey(_raw) : undefined;
     // Retain the same bounded bank/account facts the Android planner reads
     // from its ephemeral body. Resolve them in the parsed money's market,

@@ -1,0 +1,99 @@
+# the message says outright whose money it is, by its own sign or code; the ledger is another's
+-|US|USD|sms|Popular|1437.00 DOP||Consumo RD$1,437.00 en LA SIRENA tarjeta 1234 12/10/2026
+-|US|USD|sms|NCB|1500.00 JMD||J$1,500.00 purchase at HI-LO with card 1234
+-|US|USD|sms|Republic|145.00 TTD||TT$145.00 purchase at MASSY with card 1234
+-|US|USD|sms|Belize Bank|45.00 BZD||BZ$45.00 purchase at BRODIES card 1234
+-|US|USD|sms|RBC|45.00 BSD||B$45.00 purchase at SUPER VALUE card 1234
+-|US|USD|sms|1st National|45.00 XCD||EC$45.00 purchase at MASSY card 1234
+-|US|USD|sms|FNB Namibia|120.00 NAD||N$120.00 purchase at CHECKERS card 1234
+-|US|USD|push|LINE Bank|1250.00 TWD||NT$1,250 spent at 7-ELEVEN with card 1234
+-|US|USD|push|Mox|45.00 HKD||HK$45.00 spent at 7-Eleven with card 1234
+-|US|USD|push|Trust|6.50 SGD||S$6.50 spent at Toast Box with card 1234
+-|US|USD|push|ING Australia|45.60 AUD||A$45.60 spent at COLES with card 1234
+-|US|USD|push|Kiwibank|45.60 NZD||NZ$45.60 spent at COUNTDOWN with card 1234
+-|US|USD|push|EQ Bank|45.60 CAD||C$45.60 spent at METRO with card 1234
+-|US|USD|push|EQ Bank|45.60 CAD||CA$45.60 spent at METRO with card 1234
+-|US|USD|push|Nu México|450.00 MXN||Compra de MX$450.00 en OXXO con tu tarjeta *1234
+-|US|USD|push|Nu México|450.00 MXN||Compra de $450.00 MXN en OXXO con tu tarjeta *1234
+-|US|USD|push|Nu México|450.00 MXN||Compra de $450.00 M.N. en OXXO con tu tarjeta *1234
+-|US|USD|push|Banco de Chile|45600 CLP||Compra por CLP$45.600 en LIDER con tu tarjeta *1234
+-|US|USD|push|Banco de Chile|45600 CLP||Compra por $45.600 CLP en LIDER con tu tarjeta *1234
+-|US|USD|push|Galicia|4500.00 ARS||Compra de AR$4.500,00 en COTO con tu tarjeta *1234
+-|US|USD|push|Galicia|4500.00 ARS||Compra de $4.500,00 ARS en COTO con tu tarjeta *1234
+-|US|USD|push|Davivienda|45000 COP||Compra por COP $45.000 en EXITO tarjeta *1234
+-|US|USD|push|Davivienda|45000 COP||Compra por $45.000 COP en EXITO tarjeta *1234
+-|US|USD|push|BROU|450.00 UYU||Compra $U 450,00 en DISCO tarjeta 1234
+-|US|USD|push|Itaú|45.60 BRL||Compra aprovada R$45,60 no IFOOD cartão 1234
+-|US|USD|push|BAC|450.00 NIO||Compra C$450.00 en LA COLONIA tarjeta 1234
+-|US|USD|push|BAC|450.00 HNL||Compra L450.00 en LA COLONIA tarjeta 1234
+-|US|USD|push|BAC|4500.00 CRC||Compra ₡4.500,00 en AUTOMERCADO tarjeta 1234
+-|US|USD|push|BCP|45.90 PEN||Compra S/45.90 en TOTTUS con tarjeta 1234
+-|US|USD|push|BNB|45.90 BOB||Compra Bs 45,90 en HIPERMAXI tarjeta 1234
+-|US|USD|push|Mercantil|450.00 VES||Compra Bs.S 450,00 en FARMATODO tarjeta 1234
+-|US|USD|push|Itaú Paraguay|45000 PYG||Compra Gs. 45.000 en STOCK tarjeta 1234
+-|AR|ARS|push|Galicia|45.60 USD||Compra de U$S 45,60 en AMAZON con tu tarjeta *1234
+-|UY|UYU|push|Santander|45.60 USD||Compra U$S 45,60 en AMAZON tarjeta 1234
+-|CL|CLP|push|Santander|45.60 USD||Compra por US$45,60 en AMAZON con tu tarjeta *1234
+-|CO|COP|push|Davivienda|45.60 USD||Compra por USD 45.60 en AMAZON tarjeta *1234
+-|MX|MXN|push|Banorte|45.60 USD||Compra por $45.60 USD en AMAZON tarjeta *1234
+-|MX|MXN|push|Banorte|45.60 USD||Compra por US$45.60 en AMAZON tarjeta *1234
+-|MX|MXN|push|Banorte|45.60 USD||Compra por $45.60 dólares en AMAZON tarjeta *1234
+-|CA|CAD|push|RBC|45.60 USD||US$45.60 purchase at AMAZON with card 1234
+-|CA|CAD|push|RBC|45.60 USD||$45.60 USD purchase at AMAZON with card 1234
+-|CA|CAD|push|RBC|45.60 USD||$45.60 (USD) purchase at AMAZON with card 1234
+-|AU|AUD|push|ANZ|45.60 USD||US$45.60 at AMAZON with card 1234
+-|AU|AUD|push|ANZ|45.60 NZD||$45.60 NZD at COUNTDOWN with card 1234
+-|SG|SGD|push|DBS|45.60 USD||US$45.60 charged at AMAZON to card 1234
+-|SG|SGD|push|DBS|45.60 MYR||RM45.60 charged at AEON to card 1234
+-|HK|HKD|push|HSBC HK|1280 JPY||JPY1,280 charged at LAWSON to card 1234
+-|TW|TWD|push|國泰世華|45.60 USD||您卡號末四碼1234於AMAZON刷卡US$45.60
+-|JP|JPY|push|三井住友カード|45.60 USD||AMAZON.COMで45.60米ドルのご利用がありました カード*1234
+-|JP|JPY|push|三井住友カード|45.60 EUR||SNCFで45.60ユーロのご利用がありました カード*1234
+-|CN|CNY|sms|95588|1280 JPY||您尾号1234信用卡10月12日在LAWSON消费日元1,280。
+-|CN|CNY|sms|95588|45.60 USD||您尾号1234信用卡10月12日消费美元45.60。
+-|CN|CNY|sms|95588|45.60 HKD||您尾号1234信用卡10月12日消费港币45.60。
+-|KR|KRW|sms|15447200|45.60 USD||[신한카드] 해외승인 1234 45.60달러 AMAZON 10/12 12:15
+-|KR|KRW|sms|15447200|1280 JPY||[신한카드] 해외승인 1234 1,280엔 LAWSON 10/12 12:15
+-|RU|RUB|push|Т-Банк|45.60 USD||Покупка 45,60 $ в AMAZON. Карта *1234
+-|RU|RUB|push|Т-Банк|456.00 TRY||Покупка 456 лир в MIGROS. Карта *1234
+-|UA|UAH|push|monobank|45.60 EUR||LIDL 45,60 євро. Картка *1234
+-|KZ|KZT|push|Kaspi.kz|450.00 RUB||Покупка 450 рублей в OZON. Карта *1234
+-|TR|TRY|push|Akbank|45.60 USD||*1234 kartınızla AMAZON'da 45,60 dolar harcama yapıldı
+-|TR|TRY|push|Akbank|45.60 EUR||*1234 kartınızla LIDL'de 45,60 Euro harcama yapıldı
+-|EG|EGP|sms|CIB|45.60 USD||تم خصم 45.60 دولار من بطاقتك *1234 لدى AMAZON
+-|JO|JOD|sms|ArabBank|45.60 USD||تم خصم 45.60 دولار أمريكي من بطاقتك *1234 لدى AMAZON
+-|KW|KWD|sms|NBK|45.60 SAR||تم خصم 45.60 ريال سعودي من بطاقتك *1234 لدى PANDA
+-|KW|KWD|sms|NBK|45.60 AED||تم خصم 45.60 درهم إماراتي من بطاقتك *1234 لدى LULU
+-|QA|QAR|sms|QNB|45.600 OMR||تم خصم 45.600 ريال عماني من بطاقتك *1234 لدى LULU
+-|TN|TND|sms|BIAT|450.00 DZD||Paiement 450,00 dinars algériens chez UNO carte *1234
+-|GB|GBP|push|Monzo|450.00 EGP||E£450.00 at Carrefour Cairo
+-|GB|GBP|push|Monzo|450.00 EGP||EGP 450.00 at Carrefour Cairo
+-|GB|GBP|push|Monzo|45.60 CHF||CHF 45.60 at MIGROS
+-|GB|GBP|push|Monzo|450.00 SEK||450 SEK at ICA
+-|GB|GBP|push|Monzo|450.00 SEK||450 Swedish kronor at ICA
+-|SE|SEK|push|SEB|450.00 NOK||Du har betalat 450 norska kronor på REMA med kort *1234
+-|DK|DKK|push|Nordea|450.00 SEK||Du har betalt 450 svenske kroner i ICA med kort *1234
+-|DE|EUR|push|DKB|45.60 CHF||45,60 Franken bei MIGROS mit Karte *1234 bezahlt
+-|DE|EUR|push|DKB|45.60 USD||45,60 US-Dollar bei AMAZON mit Karte *1234 bezahlt
+-|FR|EUR|push|LCL|45.60 USD||Paiement de 45,60 dollars chez AMAZON carte *1234
+-|FR|EUR|push|LCL|45.60 GBP||Paiement de 45,60 livres sterling chez TESCO carte *1234
+-|FR|EUR|push|LCL|45.60 CHF||Paiement de 45,60 francs suisses chez MIGROS carte *1234
+-|FR|EUR|push|LCL|450.00 MAD||Paiement de 450,00 dirhams chez MARJANE carte *1234
+-|ES|EUR|push|BBVA|45.60 GBP||Has pagado 45,60 libras en TESCO con tu tarjeta *1234
+-|IT|EUR|push|UniCredit|45.60 USD||Hai pagato 45,60 dollari da AMAZON con la carta *1234
+-|PL|PLN|push|mBank|45.60 EUR||Zapłacono kartą *1234 45,60 euro w LIDL
+-|CZ|CZK|push|ČSOB|45.60 EUR||Platba kartou *1234 45,60 eur LIDL
+-|IN|INR|sms|VM-ICICIB|45.60 USD||USD 45.60 spent on ICICI Bank Card XX1234 on 12-Oct-26 at OPENAI
+-|IN|INR|sms|VM-HDFCBK|45.60 USD||Spent $45.60 on HDFC Bank Card XX1234 at OPENAI on 12-10-26
+-|IN|INR|sms|VM-HDFCBK|450.00 NPR||NPR 450.00 spent on HDFC Bank Card XX1234 at BHATBHATENI on 12-10-26
+-|LK|LKR|sms|COMBANK|45.60 USD||US$ 45.60 purchase at NETFLIX card ***1234 12/10/26
+-|NG|NGN|sms|GTBank|45.60 USD||$45.60 POS purchase NETFLIX card ***1234 12-Oct-2026
+-|KE|KES|sms|KCB|45.60 USD||USD 45.60 paid at NETFLIX with card *1234 on 12/10/26
+-|ZA|ZAR|sms|FNB|45.60 USD||FNB:-) $45.60 paid @ NETFLIX from card..1234
+-|TH|THB|push|KTC|45.60 USD||ใช้จ่าย 45.60 ดอลลาร์สหรัฐ ที่ AMAZON บัตร X1234
+-|TH|THB|push|KTC|1280 JPY||ใช้จ่าย 1,280 เยน ที่ LAWSON บัตร X1234
+-|VN|VND|push|VPBank|45.60 USD||Thẻ *1234 chi tiêu 45.60 USD tại AMAZON
+-|ID|IDR|push|BCA|45.60 USD||Transaksi kartu 1234 USD 45.60 di AMAZON berhasil
+-|IL|ILS|push|מקס|45.60 USD||עסקה בסך 45.60 דולר ב-AMAZON בכרטיס 1234
+-|IL|ILS|push|מקס|45.60 EUR||עסקה בסך 45.60 אירו ב-LIDL בכרטיס 1234
+-|IR|IRR|sms|SAMAN|45.60 USD||برداشت 45.60 دلار از کارت *1234

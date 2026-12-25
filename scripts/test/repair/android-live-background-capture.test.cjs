@@ -56,14 +56,14 @@ test('headless JS processes only a tiny event window and uses the normal durable
   assert.match(background, /createCaptureExecutor/);
   assert.match(background,
     /function applyLedgerContext[\s\S]*?setBestEffortAutoPostEnabled\(state\.bestEffortAutoPost\)[\s\S]*?return true;/,
-    'a killed-process wake must honour "Auto-add alerts from unverified bank formats" OFF');
+    'a killed-process wake must honour "Add new kinds of bank alerts automatically" OFF');
   assert.doesNotMatch(stripComments(background), /sweepVisible|sweepActiveNotifications|setInterval|WorkManager|PeriodicWorkRequest/);
 
   assert.match(autoImport, /maxNotificationRows\?: number/);
   assert.match(autoImport, /includeNotificationQueue\?: boolean/);
   assert.match(autoImport,
-    /retained[\s\S]*?filter\(\(row\) => !unresolvedNotificationIdsThisSession\.has\(row\.id\)\)[\s\S]*?slice\(0, notificationLimit\)/,
-    'headless/foreground queue bounds apply after same-session unresolved rows are skipped');
+    /retained[\s\S]*?filter\(\(row\) => !unresolvedNotificationIdsThisSession\.has\(row\.id\)\)[\s\S]*?slice\(-notificationLimit\)/,
+    'queue bounds apply after same-session unresolved rows are skipped, and keep the newest: the queue is oldest first');
 });
 
 test('background capture and foreground StoreProvider never become competing ledger owners', () => {
@@ -85,8 +85,11 @@ test('headless SMS leaves the normal cursor review-safe and push review rows rem
     'a background SMS pass must not hide a review-only row behind a new cursor');
   assert.doesNotMatch(background, /newestTs:[^\n]*result\.newestTs/,
     'a background push wake read no SMS and must never advance the SMS watermark');
-  assert.match(background, /const holdPushAcknowledgement = result\.reviewCandidates\.length > 0/);
-  assert.match(background, /commit: holdPushAcknowledgement \? async \(\) => \{\} : result\.commit/);
+  // Only the alerts that need Review stay queued; the settled ones around them
+  // leave, so the next wake reaches newer ones. android-background-wake.test.cjs
+  // runs both sides, and that nothing is acknowledged before the ledger write.
+  assert.match(background, /const heldForReview = result\.reviewCandidates\.map\(\(candidate\) => candidate\.sourceKey\)/);
+  assert.match(background, /commit: \(deferred = \[\]\) => result\.commit\(\[\.\.\.deferred, \.\.\.heldForReview\]\)/);
 });
 
 test('headless disk persistence stays byte-compatible with StoreProvider chunking', () => {
@@ -116,6 +119,7 @@ test('cold bundle entry registers live capture before Router without rendering a
       },
       '../../modules/notification-reader': {}, '../../modules/sms-reader': {},
       '@/lib/android-capture-sources': {}, '@/lib/auto-import': {},
+      '@/lib/android-play-billing': {}, '@/lib/trusted-bank-notification-packages': {}, '@/lib/format': {},
       '@/lib/capture-executor': {}, '@/lib/capture': {}, '@/lib/i18n': {},
       '@/lib/ledger-import': {}, '@/lib/ledger-money': {}, '@/lib/markets': {},
       '@/lib/private-alert-format-runtime': { activatePrivateAlertFormats() {}, invalidatePrivateAlertFormats() {} },

@@ -71,9 +71,13 @@ const valuesFor = (
     const numeric = token.match(/^(\d{1,2})([/.-])(\d{1,2})(?:\2(\d{2,4}))?$/u);
     if (numeric) {
       const a = Number(numeric[1]), b = Number(numeric[3]);
-      const ordered = (year: number) => order === 'DMY' ? [calendarDate(year, b, a)]
-        : order === 'MDY' ? [calendarDate(year, a, b)]
-          : [calendarDate(year, b, a), calendarDate(year, a, b)];
+      const dayFirst = (year: number) => calendarDate(year, b, a);
+      const monthFirst = (year: number) => calendarDate(year, a, b);
+      // "09/21/2026" is one day in every country: with the year in full, an order it cannot be gives way to the other.
+      const whole = numeric[4]?.length === 4;
+      const ordered = (year: number) => order === 'DMY' ? [dayFirst(year) ?? (whole ? monthFirst(year) : null)]
+        : order === 'MDY' ? [monthFirst(year) ?? (whole ? dayFirst(year) : null)]
+          : [dayFirst(year), monthFirst(year)];
       if (numeric[4]?.length !== 4) {
         // A bare "12.50" or "3/4" is not a date without a known order.
         const completed = order && order !== 'YMD' ? completeYear(referenceDay, numeric[4], ordered) : null;

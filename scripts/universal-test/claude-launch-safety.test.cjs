@@ -432,8 +432,16 @@ test('documented Omani decimal conventions preserve an exact bilingual principal
 test('a pinned three-decimal ledger never supplies missing source conventions or hides a competing amount', () => {
   const row = require('../universal-launch-eval/corpus/south-asia-mena.json').find(row => row.id === 'SAM-OM-BANKMUSCAT-1');
   load('@/lib/best-effort-autopost').setBestEffortAutoPostEnabled(true);
+  // Bank Muscat itself supplies the convention: "OMR 4.200" from an Omani bank is four rials and 200 baisa wherever its customer lives.
+  for (const country of ['US', null]) {
+    setActiveCountry(country); setActiveMarket('ZZ'); setLedgerCurrency('OMR', 3);
+    const session = createLaunchAlertSession({ overrides: {}, pinnedCurrency: 'OMR', regionHint: country,
+      fxLookup: () => null, bestEffort: { enabled: true, country } });
+    const parsed = session.parseUnproven(row.body, row.sender, session.inspect(row.body, row.sender), observedAt);
+    assert.equal(parsed?.type, 'expense'); assert.equal(parsed.amountFils, 4200); assert.equal(parsed.currency, 'OMR');
+    assert.ok(parsed.bestEffort);
+  }
   for (const [country, body] of [
-    ['US', row.body], [null, row.body],
     ['OM', row.body.replace('بمبلغ 4.200', 'بمبلغ 5.200')],
     ['OM', row.body.replace('بمبلغ 4.200', 'بمبلغ 4.201')],
     ['OM', row.body.replace('OMR 4.200', 'OMR 4,200')],

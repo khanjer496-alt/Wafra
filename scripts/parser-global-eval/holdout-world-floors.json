@@ -1,0 +1,26 @@
+{
+  "android": {
+    "payments": 386,
+    "others": 133,
+    "added": 375,
+    "shopRight": 211,
+    "dayRight": 219,
+    "cardRight": 230,
+    "wrong": 0,
+    "false": 0,
+    "silent": 2,
+    "cardWrong": 1
+  },
+  "iphone": {
+    "payments": 242,
+    "others": 98,
+    "added": 223,
+    "shopRight": 132,
+    "dayRight": 203,
+    "cardRight": 185,
+    "wrong": 0,
+    "false": 0,
+    "silent": 1,
+    "cardWrong": 1
+  }
+}

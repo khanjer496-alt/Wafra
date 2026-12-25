@@ -40,7 +40,8 @@ test('native notification admission is built into ordinary Android APKs', () => 
   assert.match(gradle, /buildConfigField 'boolean', 'WAFRA_ANDROID_NOTIFICATION_CAPTURE_ENABLED', 'true'/);
   const native = read('modules/notification-reader/android/src/main/java/expo/modules/notificationreader/TrustedBankNotificationPackages.kt');
   assert.match(native, /CAPTURE_ENABLED[^\n]*BuildConfig\.WAFRA_ANDROID_NOTIFICATION_CAPTURE_ENABLED/);
-  assert.match(native, /installer\(context, packageName\) == "com\.android\.vending"/);
+  assert.match(native, /private const val GOOGLE_PLAY = "com\.android\.vending"/);
+  assert.match(native, /installer\(context, packageName\) == GOOGLE_PLAY && FINANCIAL_CONTEXT_RE\.containsMatchIn\(body\)/);
   assert.match(native, /CAPTURE_ENABLED && markets\.containsKey\(packageName\)/);
 });
 
@@ -79,9 +80,12 @@ test('curated package identity remains exact while native intake can discover ne
 test('known bank packages survive OEM/restore installer metadata while unknown apps still require Play provenance', () => {
   const native = read('modules/notification-reader/android/src/main/java/expo/modules/notificationreader/TrustedBankNotificationPackages.kt');
   const trustedBranch = native.indexOf('if (isTrusted(context, packageName)) return SOURCE_TRUSTED_BANK');
-  const playBranch = native.indexOf('if (!playInstalled(context, packageName)) return null');
-  assert.ok(trustedBranch >= 0 && playBranch > trustedBranch,
+  // A bank or a wallet by its own name may come from any known store; a side-loaded one is asked about first.
+  const namedBranch = native.indexOf('if (isFinanceApp(context, packageName)) {');
+  const playBranch = native.indexOf('return if (installer(context, packageName) == GOOGLE_PLAY');
+  assert.ok(trustedBranch >= 0 && namedBranch > trustedBranch && playBranch > namedBranch,
     'exact curated package ids must be admitted before the unknown-app Play installer gate');
+  assert.match(native, /installer\(context, packageName\) in appStores \|\| isPreinstalled\(context, packageName\)\) \{\s*SOURCE_FINANCIAL_CANDIDATE\s*\} else SOURCE_UNVERIFIED_FINANCE/);
 });
 
 test('ordinary notification drains are sweep-free and shade recovery is explicit', () => {
@@ -205,12 +209,12 @@ test('the scanner reads only with native availability and granted notification a
     '../../modules/notification-reader': { __esModule: true, default: notification },
     '../../modules/sms-reader': { __esModule: true, default: { getInboxSms: async () => [] } },
     '@/lib/alert-review-tray': {}, '@/lib/format': { toISODate: () => '2026-09-08' },
-    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null },
+    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null, STRUCTURAL_TITLES: new Set() },
     '@/lib/alert-institution-grammars': { hasUniversalInstitutionSender: () => false },
     '@/lib/markets': { detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub,
     '@/lib/universal-categorization': globalCategoryStub,
-    '@/lib/launch-alert-parser': { inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
+    '@/lib/launch-alert-parser': { isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
     '@/lib/unparsed-launch-alert': {}, '@/lib/trusted-bank-notification-packages': moduleFor({}), '@/lib/import-plan': {},
   });
   const run = async () => { const result = await scanner.scanInbox(0, {}, undefined, null); await result.commit(); };
@@ -239,12 +243,12 @@ test('notification-only scan drains without touching the SMS inbox', async () =>
       getInboxSms: async () => { smsReads++; throw new Error('SMS must not be read'); },
     } },
     '@/lib/alert-review-tray': {}, '@/lib/format': { toISODate: () => '2026-09-08' },
-    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null },
+    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null, STRUCTURAL_TITLES: new Set() },
     '@/lib/alert-institution-grammars': { hasUniversalInstitutionSender: () => false },
     '@/lib/markets': { detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub,
     '@/lib/universal-categorization': globalCategoryStub,
-    '@/lib/launch-alert-parser': { inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
+    '@/lib/launch-alert-parser': { isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
     '@/lib/unparsed-launch-alert': {}, '@/lib/trusted-bank-notification-packages': moduleFor({}), '@/lib/import-plan': {},
   });
   const result = await scanner.scanInbox(0, {}, undefined, null, { notificationOnly: true });
@@ -260,19 +264,23 @@ test('real bank app identity can auto-import on first sight while ambiguous apps
   const bridge = read('modules/notification-reader/index.ts');
   const native = read('modules/notification-reader/android/src/main/java/expo/modules/notificationreader/TrustedBankNotificationPackages.kt');
   assert.match(scanner, /learnedPackages\.has\(n\.pkg\)/);
-  assert.match(scanner, /verifiedFinancialAppSender\(n\.appLabel \?\? ''\)/);
+  assert.match(scanner, /financeAppSender\(n\.appLabel \?\? ''\)/);
   assert.match(scanner, /sourceClass === 'trusted-bank' \|\| sourceClass === 'play-finance' \|\| learned/);
-  assert.match(scanner, /FINANCIAL_APP_LABEL_RE/);
-  assert.match(scanner, /KNOWN_FINTECH_LABEL_RE/);
-  assert.match(scanner, /NON_FINANCIAL_BANK_LABEL_RE/);
-  assert.match(scanner, /if \(NON_FINANCIAL_BANK_LABEL_RE\.test\(label\)\) return null/);
-  assert.match(scanner, /detectLaunchMarketFromSender\(candidate\) !== null \|\| hasUniversalInstitutionSender\(candidate\)/);
-  assert.match(scanner, /const launchParsed = trustedMarket === 'AE' \|\| trustedMarket === 'SA'/);
-  assert.match(scanner, /parsedUniversalPosting\(universalEvent, source, overrides, routedMarket\)/);
+  // The name rules themselves (src/lib/finance-app-identity.ts): a bank, card or wallet in any language, and
+  // never an app whose name only sounds like one.
+  const { financeAppSender } = require('../build/finance-app-identity.js');
+  for (const label of ['Emirates NBD', 'Chase', 'Revolut', '三菱UFJ銀行', 'Сбербанк', 'بنك مصر', 'GCash', 'Nubank', 'M-PESA', 'Halkbank', 'KB국민은행', 'TD (Canada)']) {
+    assert.ok(financeAppSender(label), label);
+  }
+  for (const label of ['', 'WhatsApp', 'Power Bank Monitor', 'Blood Bank', 'Bank Exam Quiz', 'Amazon Shopping', 'Expense Tracker', 'Piggy Bank Games', 'Wallpapers', 'Talabat', 'Cash Slots Casino', 'Fuel Rewards']) {
+    assert.equal(financeAppSender(label), null, label);
+  }
+  assert.match(scanner, /const launchRead = trustedMarket === 'AE' \|\| trustedMarket === 'SA'/);
+  assert.match(scanner, /parsedUniversalPosting\(universalEvent, told, source, overrides, routedMarket\)/);
   assert.match(scanner, /ledgerMoneySpec\(event\.amount\.value\.currency\)/);
   assert.match(scanner, /shouldReviewParsedIncome\(p\) \|\| !autoAuthorized/);
   assert.match(scanner, /p && autoAuthorized && !reviewed/);
-  assert.match(scanner, /trustedBankNotificationSender\(n\.pkg\) \?\? verifiedSender \?\?/);
+  assert.match(scanner, /trustedBankNotificationSender\(n\.pkg\) \?\? walletTap \?\? verifiedSender \?\?/);
   assert.match(promotion, /item\.sourceClass === 'financial-candidate'/);
   assert.match(promotion, /learnedNotificationPackage/);
   assert.match(types, /trustedNotificationPackages: string\[\]/);
@@ -314,12 +322,12 @@ test('500 queued notification candidates process without touching SMS and ACK on
       getInboxSms: async () => { smsReads++; return []; },
     } },
     '@/lib/alert-review-tray': {}, '@/lib/format': { toISODate: () => '2026-09-08' },
-    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null },
+    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null, STRUCTURAL_TITLES: new Set() },
     '@/lib/alert-institution-grammars': { hasUniversalInstitutionSender: () => false },
     '@/lib/markets': { detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub,
     '@/lib/universal-categorization': globalCategoryStub,
-    '@/lib/launch-alert-parser': { inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({
+    '@/lib/launch-alert-parser': { isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({
       inspect: () => null, detectedMarket: () => 'AE', parse: () => { parseCalls++; return parsed; },
     }) },
     '@/lib/unparsed-launch-alert': {}, '@/lib/trusted-bank-notification-packages': moduleFor({}), '@/lib/import-plan': {},
@@ -461,7 +469,7 @@ test(`${transport} shadow ${mode}: no discarded inspection, admission delay, or 
       buildLocalParserSemanticWindow: () => null,
     },
     '@/lib/alert-review-tray': {}, '@/lib/format': { toISODate: () => '2026-09-08' },
-    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null },
+    '@/lib/dedupe': { bodyPrint: value => value }, '@/lib/sms-parser': { completedDebitBesideCredit: () => null, STRUCTURAL_TITLES: new Set() },
     '@/lib/alert-institution-grammars': { hasUniversalInstitutionSender: () => false },
     '@/lib/markets': { detectLaunchMarketFromSender: () => 'AE', pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub, '@/lib/universal-categorization': globalCategoryStub,

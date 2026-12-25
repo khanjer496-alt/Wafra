@@ -108,7 +108,8 @@ test('iPhone Shortcut records keep the matched account through confirmation for 
     card('travel', undefined, '1187'), card('other', undefined, '0022')];
   for (const source of ['message', 'notification']) {
     const session = createLaunchAlertSession({ overrides: {}, pinnedCurrency: 'EUR', activeMarket: 'ZZ',
-      fxLookup: () => null, bestEffort: { enabled: true, country: null } });
+      // Off: with automatic adding on, a purchase as complete as this is a payment by itself (next test).
+      fxLookup: () => null, bestEffort: { enabled: false, country: null } });
     const record = JSON.stringify({ v: 1, id: '5b076f8e-09d4-4b50-af1e-94060785613a', source, observedAt, text,
       sender: source === 'message' ? 'Wafra Shortcut' : LOCAL_NOTIFICATION_SENDER });
     const parsed = parseLocalMessageRecord(record, now, null, session);
@@ -129,5 +130,32 @@ test('iPhone Shortcut records keep the matched account through confirmation for 
     assert.equal(plan.reviewTray.pending.length, 0);
     const replay = planReviewPromotion({ ...state, transactions: [plan.transaction] }, input, 'again', now.getTime());
     assert.equal(replay.outcome, 'duplicate');
+  }
+});
+
+test('an iPhone Shortcut text added by itself lands on the card it names, marked to be checked', () => {
+  const { createLaunchAlertSession } = require('../build/launch-alert-parser');
+  const { parseLocalMessageRecord } = require('../build/local-message-record');
+  const { buildImportPlan } = require('../build/import-plan');
+  const { applyMaterializedImportBatch, materializeImportBatch } = require('../build/ledger-import');
+  const { emptyAlertReviewTray } = require('../build/alert-review-tray');
+  const { ledgerMoneySpec } = require('../build/ledger-money');
+  const now = new Date('2026-10-08T14:01:00.000Z');
+  // The savings account ends in the same digits and comes first.
+  const accounts = [{ ...card('savings', undefined, '1187'), kind: 'bank' },
+    card('travel', undefined, '1187'), card('other', undefined, '0022')];
+  const state = { accounts, hydrated: true, ledgerMoney: ledgerMoneySpec('EUR'), transactions: [], budgets: [], bills: [], cardDues: [], goals: [],
+    accountHints: {}, merchantOverrides: {}, billAliases: {}, knownBanks: [], lastScanTs: 0, reviewTray: emptyAlertReviewTray() };
+  for (const text of ['Compra de 18,35 EUR en PLAZA NORTE con tu tarjeta ****1187.', 'You paid €18.35 at PLAZA NORTE with your card ending 1187.']) {
+    const session = createLaunchAlertSession({ overrides: {}, pinnedCurrency: 'EUR', activeMarket: 'ZZ',
+      fxLookup: () => null, bestEffort: { enabled: true, country: null } });
+    const parsed = parseLocalMessageRecord(JSON.stringify({ v: 1, id: '5b076f8e-09d4-4b50-af1e-94060785613a', source: 'message',
+      observedAt: '2026-10-08T14:00:00.000Z', text, sender: 'Wafra Shortcut' }), now, null, session);
+    assert.equal(parsed.kind, 'parsed', text);
+    const plan = buildImportPlan([parsed.row], state, 0, now);
+    const after = applyMaterializedImportBatch(state, materializeImportBatch(plan.batch, state, prefix => `${prefix}-1`));
+    assert.deepEqual(after.transactions.map(row => [row.accountId, row.amountFils, row.type, row.title]), [['travel', 1835, 'expense', 'PLAZA NORTE']], text);
+    assert.ok(after.transactions[0].bestEffort, text);
+    assert.equal(after.accounts.length, accounts.length, text);
   }
 });

@@ -162,7 +162,7 @@ final class WafraBackgroundAlertParserRuntime: @unchecked Sendable {
           let metadataData = Self.boundedData(urls.metadata, limit: 64 * 1024),
           let metadata = Self.metadata(metadataData), metadata.sourceHash == context.sourceHash,
           Self.valid(context, metadata: metadata),
-          let scriptData = Self.boundedData(urls.script, limit: 2 * 1024 * 1024),
+          let scriptData = Self.boundedData(urls.script, limit: 3 * 1024 * 1024),
           SHA256.hash(data: scriptData).map({ String(format: "%02x", $0) }).joined() == metadata.bundleSha256,
           let script = String(data: scriptData, encoding: .utf8),
           !cancellation.isCanceled, isTimely(started),

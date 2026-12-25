@@ -67,6 +67,11 @@ for (const [currency, country, sender, body, minor, format] of [
   ok('a directed transfer posts as a transfer, never as spending at a person',
     transfer?.transferHint === true && transfer.type === 'expense' && transfer.merchant === 'Outgoing transfer' &&
       transfer.bestEffort?.format === 'universal:transfer:debit', transfer);
+  // "from your account … to NAME" says which way it went even though "transferred" alone does not (worldwide reader).
+  const sent = unproven('USD', 'US', 'CHASE', 'Chase: USD 40.00 transferred from your account ending 4421 to JOHN SMITH.');
+  ok('"transferred from your account to NAME" is a transfer out, never spending at a person',
+    sent?.transferHint === true && sent.type === 'expense' && sent.amountFils === 4000 && sent.merchant === 'Outgoing transfer' &&
+      sent.bestEffort?.format === 'world:transfer:debit', sent);
 }
 
 /* ── Never posts: every non-completed or unclear message stays in Review ── */
@@ -80,7 +85,7 @@ for (const [label, body] of [
   ['future charge', 'Chase Bank alert: Your card ending 4421 will be charged USD 24.86 at NORTH STAR MARKET.'],
   ['reversal wording', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET. Reversed.'],
   ['two competing amounts', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 and USD 12.00 at NORTH STAR MARKET.'],
-  ['undirected transfer', 'Chase: USD 40.00 transferred from your account ending 4421 to JOHN SMITH.'],
+  ['undirected transfer', 'Chase: Transfer of USD 40.00, account ending 4421, JOHN SMITH.'],
   ['future-dated', 'Chase Bank alert: Your card ending 4421 was charged USD 24.86 at NORTH STAR MARKET on 2026-12-30.'],
   ['statement', 'Chase: Your statement is ready. Statement balance USD 1,024.86, minimum payment due USD 35.00.'],
 ]) {
@@ -410,7 +415,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   ok('iOS live capture builds its sessions from the persisted setting',
     /createLaunchAlertSession\(\{[\s\S]{0,600}?bestEffort: \{ enabled: bestEffortAutoPostEnabled\(\), country: getActiveCountry\(\) \}/.test(read('src/lib/ios-local-capture.ts')) &&
       !/bestEffort: \{ enabled: (?:true|false)/.test(read('src/lib/ios-local-capture.ts')) &&
-      (read('src/lib/local-message-record.ts').match(/\.parseUnproven\(/g) ?? []).length === 1);
+      // Once for the text itself, once more for each half of a notice that somebody other than the bank may have written.
+      (read('src/lib/local-message-record.ts').match(/\.parseUnproven\(/g) ?? []).length === 2 &&
+      /if \(above && toldBySomebody\(envelope\.text, above, parsed, \(part\) =>\s*session\.parseUnproven\(part,/.test(read('src/lib/local-message-record.ts')));
   ok('the killed-process Android wake mirrors the persisted setting before parsing',
     /function applyLedgerContext[\s\S]*?setBestEffortAutoPostEnabled\(state\.bestEffortAutoPost\)[\s\S]*?return true;/
       .test(read('src/lib/android-live-background.ts')));
@@ -422,7 +429,7 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     /onPress=\{\(\) => setConfirmingUndo\(true\)\}/.test(sheet) && /autoAddedUndoConfirm/.test(sheet));
   const autoImport = read('src/lib/auto-import.ts');
   ok('semantic generalisation posts only through the same policy',
-    /certification\?\.decision === 'semantic-generalized' && universalEvent(?:\s*&&\s*!gulfNeighbourOwned)?\s*\?\s*decideBestEffortAutoPost/.test(autoImport));
+    /certification\?\.decision === 'semantic-generalized' && universalEvent(?:\s*&&\s*!gulfNeighbourOwned)?(?:\s*&&\s*!isContradictedAlert\([^)]*\))?\s*\?\s*decideBestEffortAutoPost/.test(autoImport));
   // Qatar/Kuwait/Bahrain/Oman via a recognised institution are owned by
   // decideGulfNeighbourPosting: neither semantic generalization nor
   // certification may post them on the notification path.
@@ -570,8 +577,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['KWD', 'DE', 'MYBANK', 'MYBANK: Purchase of KWD 12.500 with card ending 1234 at TALABAT KUWAIT on 02/10/2026.'],
     // Pound STERLING written in Arabic is not the Egyptian pound.
     ['EGP', 'EG', 'CIB', 'تم خصم 100.00 جنيه استرليني من بطاقتك رقم 1234 لدى AMAZON UK'],
-    // A "compra aprobada" heading also opens holds and fraud questions; it stays in Review.
-    ['MXN', 'MX', 'BBVA', 'BBVA: Compra aprobada por $350.00 MXN en OXXO con tu tarjeta terminación 1234.'],
+    // A "compra aprobada" heading also opens holds and fraud questions; those stay in Review.
+    ['MXN', 'MX', 'BBVA', 'BBVA: ¿Reconoces la compra aprobada por $350.00 MXN en OXXO con tu tarjeta terminación 1234? Responde SI o NO.'],
+    ['MXN', 'MX', 'BBVA', 'BBVA: Compra aprobada por $350.00 MXN en HOTEL SOL con tu tarjeta terminación 1234. Importe retenido, pendiente de liquidar.'],
     // A statement in another currency than the ledger is never a due.
     ['EUR', 'DE', 'Chase', 'Chase: Your credit card ending 1005 statement is ready. Statement balance USD 1,234.56, minimum payment USD 35.00 due 10/25/2026.'],
     // A card payment that names no card cannot settle one.
@@ -607,7 +615,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['USD', 'US', 'FNB', 'FNB: R450.00 paid from Cheq a/c..1234 @ CHECKERS SANDTON. Avail R5,200.00. 02Oct 10:15'],
     // A currency-less figure is rupees only in India, and only on a UPI/IMPS/NEFT account alert.
     ['USD', 'US', 'AD-SBIINB', 'Dear UPI user A/C X1234 debited by 450.0 on date 02Oct26 trf to ZOMATO Refno 627512345678.'],
-    ['INR', 'IN', 'AD-SBIINB', 'Your A/C X1234 debited by 450.0 on 02Oct26 at ZOMATO.'],
+    // …nor beside a rail of another country, nor from nobody a bank answers for.
+    ['INR', 'IN', '+919812345678', 'Debited by 450.0 on 02Oct26 at ZOMATO.'],
+    ['EUR', 'DE', 'ING', 'Your A/C X1234 debited by 450.0 on 02Oct26 by UPI to ZOMATO.'],
     // "يتم" is in progress, not completed.
     ['EGP', 'EG', 'NBE', 'يتم تحويل مبلغ 1,500.00 جنيه من حسابك رقم ***1234 إلى أحمد محمد'],
   ]) {
@@ -806,9 +816,14 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     'PayPal has received your transfer of €500',
     'Wise has received your transfer of €500',
     'Revolut Ltd has received your transfer of €75 — your top-up is complete',
-    'Your savings space has received your transfer of €100',
     'Once JAMIE ROE has received your bank transfer of €75 we will notify you.',
   ]) never(body.slice(0, 60), 'EUR', 'DE', 'de.number26.android', body);
+  {
+    // The person's own savings space: it left one pocket for another, so it is neither spending nor income.
+    const row = worldwide('EUR', 'DE', 'de.number26.android', 'Your savings space has received your transfer of €100');
+    ok('a transfer into the own savings space is an own-account move, never spending or income',
+      row?.merchant === 'Own account transfer' && row.transferHint === true && row.amountFils === 10000 && row.type === 'expense', row);
+  }
   posts('a named person receiving your transfer is money out', 'EUR', 'DE', 'de.number26.android',
     'JAMIE ROE has received your bank transfer of €75 ║ N26', 7500, 'expense');
 
@@ -888,18 +903,20 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
 
   // Round 3: genuine footers must not cost a completed alert.
   for (const [label, currency, cc, sender, body, minor] of [
-    ['first direct hyphenated fraud link', 'GBP', 'GB', 'firstdirect', 'first direct: You spent £12.50 at Tesco Express. Not you? Visit www.first-direct.com/fraud', 1250],
+    ['first direct fraud link', 'GBP', 'GB', 'firstdirect', 'first direct: You spent £12.50 at Tesco Express. Not you? Visit www.firstdirect.com/fraud', 1250],
     ['Co-operative Bank fraud link', 'GBP', 'GB', 'CoopBank', 'Co-operative Bank: You spent £12.50 at Tesco Express. Not you? Visit www.co-operativebank.co.uk/fraud', 1250],
     ['Co-operative Bank help link', 'GBP', 'GB', 'CoopBank', 'You spent £12.50 at Tesco Express. For help visit https://www.co-operativebank.co.uk/help', 1250],
     ['a hyphenated bank domain', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. Manage cards at https://www.bank-abc.com/cards', 2486],
     ['a net-banking domain', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. Statements: www.net-banking.example.com/home', 2486],
     ['Crédit Agricole fraud link', 'EUR', 'FR', 'CA', 'Paiement par carte effectué : 32,00 EUR chez MARCHE BIO le 02/10/2026. Not you? Visit www.credit-agricole.fr/fraude', 3200],
-    ['Sparkasse block link', 'EUR', 'DE', 'Sparkasse', 'Kartenzahlung erfolgreich: 34,90 EUR bei REWE Markt GmbH am 02.10.2026. Not you? Visit www.sparkasse-koelnbonn.de/sperren', 3490],
     ['an authorisation code footer', 'INR', 'IN', 'VM-HDFCBK', 'Rs.420.00 spent on HDFC Bank Card x1234 at FOODAPP on 2026-10-02:20:10:10. Auth code 123456.', 42000],
     ['a merchant category code', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at TARGET with card ending 4421, merchant code 5411.', 2486],
     ['a lost-card locking tip', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. If your card is lost, it can be locked in the app.', 2486],
     ['a rewards tagline', 'USD', 'US', 'CHASE', 'Chase: You made a $24.86 purchase at NORTH STAR MARKET with card ending 4421. Earn 5% back on groceries.', 2486],
   ]) posts(label, currency, cc, sender, body, minor, 'expense');
+  // "Not you?" beside an address that only looks like the bank's: anybody may register one, so the person is asked.
+  never('a hyphen in an address the bank does not use', 'GBP', 'GB', 'firstdirect', 'first direct: You spent £12.50 at Tesco Express. Not you? Visit www.first-direct.com/fraud');
+  never('an address that only begins with the bank\'s name', 'EUR', 'DE', 'Sparkasse', 'Kartenzahlung erfolgreich: 34,90 EUR bei REWE Markt GmbH am 02.10.2026. Not you? Visit www.sparkasse-koelnbonn.de/sperren');
   never('a weak verb with "now" at a non-brand domain', 'USD', 'US', 'UNKNOWN',
     'Your card was charged $612.00 at LAPTOP WORLD. Log in now: http://chasebank.example/x');
   never('a branded header does not vouch for a different domain', 'USD', 'US', 'UNKNOWN',
@@ -952,8 +969,16 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   // B8. One dot and three digits in a two-decimal currency is 7.00 OR 7,000.00.
   ok('IN: "Rs. 7.000" is ambiguous and never auto-added',
     auto('INR', 'IN', 'Rs. 7.000 credited to your A/c xxxxxx5512 on 04/10/2026 through NEFT by NORTHWIND SUPPLY PVT LTD') === null);
-  ok('DE: "EUR 1.234" is ambiguous and never auto-added',
-    auto('EUR', 'DE', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.') === null);
+  {
+    // Where the comma is the decimal mark a dot can only group: German and Spanish alerts print whole euros as "1.234 €".
+    const row = auto('EUR', 'DE', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.');
+    ok('DE: "EUR 1.234" is 1,234 euros, never 1.23', row?.amountFils === 123400 && row.type === 'expense' && row.date === '2026-10-04', row);
+    ok('IE and US: the same "EUR 1.234" is ambiguous and never auto-added',
+      auto('EUR', 'IE', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.') === null &&
+        auto('USD', 'US', 'EUR 1.234 debited from your account on 04/10/2026 at MEDIAMARKT BERLIN.') === null);
+    ok('DE: a price per litre is never the payment',
+      auto('EUR', 'DE', 'EUR 1.679/l charged to card 1234 at SHELL BERLIN on 04/10/2026.') === null);
+  }
   for (const [currency, cc, body, minor, exponent] of [
     ['INR', 'IN', 'Rs. 7.00 credited to your A/c xxxxxx5512 on 04/10/2026 through NEFT by NORTHWIND SUPPLY PVT LTD', 700, 2],
     ['INR', 'IN', 'Rs. 7,000.00 credited to your A/c xxxxxx5512 on 04/10/2026 through NEFT by NORTHWIND SUPPLY PVT LTD', 700000, 2],
@@ -1149,15 +1174,15 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     }
     ok('US: a masked reference ("Ref *2207") is not an own account',
       auto('USD', 'US', 'You have received $1,450.00 from MARK JONES. Ref *2207.', 2, '+12025550147') === null);
-    // Own-instrument words with a tail still answer for it, in any script.
+    // Anyone can write from an ordinary phone number and print four digits as "your account", so the person is asked;
+    // with no sender at all (an iPhone's history) the tail still answers for it.
     for (const [currency, cc, body, minor] of [
-      ['INR', 'IN', 'Rs 1,800.00 credited to a/c *917 on 06-10-26 by IMPS from RAVI K. Ref 600123.', 180000],
       ['INR', 'IN', 'INR 2,250.00 credited to A/c XX5520 on 06-10-26 by NEFT. Ref 600124.', 225000],
       ['USD', 'US', 'Your refund of $31.00 from CITY BOOKS was credited to card ending 4421.', 3100],
     ]) {
-      const row = auto(currency, cc, body, 2, '+12025550147');
-      ok(`${cc}: an own account or card tail answers for a phone sender — ${body.slice(0, 40)}`,
-        row?.bestEffort && row.type === 'income' && row.amountFils === minor, row);
+      ok(`${cc}: an account tail does not answer for a private phone number — ${body.slice(0, 40)}`, auto(currency, cc, body, 2, '+12025550147') === null);
+      const row = auto(currency, cc, body);
+      ok(`${cc}: … and does where nobody is named as the sender`, row?.bestEffort && row.type === 'income' && row.amountFils === minor, row);
     }
     for (const [name, text] of [
       ['Arabic account number', 'تم إيداع مبلغ 500 في حساب رقم XXXX1234'],
@@ -1176,9 +1201,10 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ]) {
       ok(`not an own-instrument tail: ${name}`, policy.namesOwnInstrumentTail(text) === false);
     }
-    const tailed = auto('INR', 'IN', 'Rs. 2,400.00 credited to your A/c XX4410 on 05/10/2026 by A/c linked to VPA asha@upi (UPI Ref No 512233).', 2, '+919812345678');
-    ok('IN control: a credit naming the own account tail still auto-adds from a long number',
-      tailed?.bestEffort && tailed.type === 'income' && tailed.amountFils === 240000, tailed);
+    const credited = 'Rs. 2,400.00 credited to your A/c XX4410 on 05/10/2026 by A/c linked to VPA asha@upi (UPI Ref No 512233).';
+    ok('IN: a credit naming the own account tail is never auto-added from a private number', auto('INR', 'IN', credited, 2, '+919812345678') === null);
+    const tailed = auto('INR', 'IN', credited, 2, 'VM-HDFCBK');
+    ok('IN control: from the bank\'s own header it is', tailed?.bestEffort && tailed.type === 'income' && tailed.amountFils === 240000, tailed);
   }
   {
     // A senderless exact template posts like any senderless alert; from a
@@ -1588,6 +1614,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   ok('PH: a bare "P3200" and "Level P3" are not money',
     at('PHP', 'PH', 'Your card ending 5678 was used for P3200 at SHELL C5.') === null &&
     at('PHP', 'PH', 'Level P3 parking, spend 1000 more to win') === null);
+  ok('PH: "Gate P3200" and "Ref P3200" are not money',
+    at('PHP', 'PH', 'Your card ending 5678 was used at Gate P3200, SM MALL.') === null &&
+    at('PHP', 'PH', 'Your card ending 5678 was used at SM MALL. Ref P3200.') === null);
   ok('"P3,200.00" outside the Philippines is not pesos',
     at('USD', 'US', 'Your card ending 5678 was used for P3,200.00 at SHELL C5.') === null);
   // A shared bank name outside the Gulf (HSBC in Hong Kong) is not UAE evidence.

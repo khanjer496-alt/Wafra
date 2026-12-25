@@ -318,3 +318,9 @@ test('a recognised global bank sender off the launch markets previews Review at 
   const result = parse(globalUsd, 'CHASE', context('USD', 'US'));
   assert.notEqual(result.route, 'parsed');
 });
+test('a friend called Chase is no bank, a sender written CHASE is', () => {
+  const said = 'Your card ending 1234 was charged USD 12.50 at MARINA.';
+  assert.equal(parse(said, 'Chase', context('USD', 'US')).route, 'ignore');
+  assert.equal(parse(`Chase: ${said}`, 'Chase', context('USD', 'US')).route, 'review');
+  assert.equal(parse(said, 'CHASE', context('USD', 'US')).route, 'review');
+});

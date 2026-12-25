@@ -1,3 +1,4 @@
+import { LOCAL_BRANDS } from '@/lib/local-brands';
 import type { CategoryId } from '@/lib/types';
 
 /**
@@ -37,7 +38,7 @@ const TABLE: Readonly<Record<string, string>> = {
   GLOBAL: `
 sw: APPLE COM BILL; ITUNES COM; ITUNES; ICLOUD; GOOGLE (?:STORAGE|ONE|WORKSPACE|GSUITE|CLOUD|PLAY|DOMAINS); GSUITE; MICROSOFT; MSFT; ADOBE; DROPBOX; GITHUB; OPENAI; CHATGPT; ANTHROPIC; CLAUDE AI; NOTION (?:LABS|SO); CANVA; ZOOM (?:US|COM|VIDEO); SLACK; FIGMA; JETBRAINS; ATLASSIAN; 1PASSWORD; LASTPASS; NORDVPN; NORD SEC; EXPRESSVPN; GODADDY; NAMECHEAP; SQUARESPACE; WIX COM; SHOPIFY; AWS (?:EMEA|AMAZON|US); AMAZON WEB SERVICES; DIGITALOCEAN; HEROKU; VERCEL; CLOUDFLARE; MAILCHIMP; GRAMMARLY; EVERNOTE; TODOIST; CURSOR (?:AI|COM); ANYSPHERE; MIDJOURNEY; PERPLEXITY; KASPERSKY; NORTONLIFELOCK; MCAFEE; SURFSHARK; PROTON (?:AG|MAIL|VPN)
 en: NETFLIX; SPOTIFY; DISNEY (?:PLUS|\\+); HULU; HBO MAX; HBOMAX; YOUTUBE; YOUTUBE ?(?:PREMIUM|MUSIC|TV); PRIME VIDEO; AMAZON PRIME VIDEO; AMAZON MUSIC; AMZN DIGITAL; AMAZON DIGITAL; KINDLE (?:UNLIMITED|STORE|SVCS|EDITION); APPLE (?:TV|MUSIC|ARCADE); PARAMOUNT (?:PLUS|\\+); PEACOCK; CRUNCHYROLL; DAZN; STEAMGAMES; STEAM (?:GAMES|POWERED|PURCHASE|COM); STEAMPOWERED; PLAYSTATION; SONY PLAYSTATION; XBOX; NINTENDO; EPIC GAMES; RIOT GAMES; BLIZZARD; BATTLE NET; ELECTRONIC ARTS; ROBLOX; TWITCH; AUDIBLE; DEEZER; TIDAL (?:COM|MUSIC); SOUNDCLOUD; PATREON; TICKETMASTER; LIVE NATION; EVENTBRITE; STUBHUB; VIAGOGO; IMAX; SHOWMAX; SHAHID; STARZPLAY; ANGHAMI; OSN (?:PLUS|\\+|STREAMING); APPLE COM TV
-s: AMAZON; AMZN; AMZN MKTP; EBAY; ALIEXPRESS; ALIBABA; TEMU; SHEIN; ETSY; WISH COM; IKEA; ZARA; H & M; HM COM; UNIQLO; NIKE; ADIDAS; PUMA (?:STORE|COM|SE); APPLE (?:STORE|ONLINE STORE|RETAIL); SAMSUNG (?:STORE|ELECTRONICS|SHOP|COM); DECATHLON; PRIMARK; MASSIMO DUTTI; PULL (?:&|AND) BEAR; BERSHKA; STRADIVARIUS; OYSHO; LEVIS; LEVI STRAUSS; C & A; LEGO; TOYS R US; MUJI; SWAROVSKI; TK MAXX; TJ MAXX; FOREVER 21; ZALANDO; ASOS; FARFETCH; LOUIS VUITTON; GUCCI; SKECHERS; FOOT LOCKER; SUPERDRY; MINISO; DAISO; FLYING TIGER; LULULEMON; UNDER ARMOUR; NEW BALANCE; CONVERSE (?:COM|STORE); VANS STORE; CRATE (?:&|AND) BARREL; POTTERY BARN; WILLIAMS SONOMA; BIRKENSTOCK; PANDORA JEWEL
+s: AMAZON; AMZN; AMZN MKTP; EBAY; ALIEXPRESS; ALIBABA; TEMU; SHEIN; ETSY; WISH COM; IKEA; ZARA; H & M; HM COM; UNIQLO; NIKE; ADIDAS; PUMA (?:STORE|COM|SE); APPLE (?:STORE|ONLINE STORE|RETAIL); SAMSUNG (?:STORE|ELECTRONICS|SHOP|COM); DECATHLON; PRIMARK; ^RESERVED; MASSIMO DUTTI; PULL (?:&|AND) BEAR; BERSHKA; STRADIVARIUS; OYSHO; LEVIS; LEVI STRAUSS; C & A; LEGO; TOYS R US; MUJI; SWAROVSKI; TK MAXX; TJ MAXX; FOREVER 21; ZALANDO; ASOS; FARFETCH; LOUIS VUITTON; GUCCI; SKECHERS; FOOT LOCKER; SUPERDRY; MINISO; DAISO; FLYING TIGER; LULULEMON; UNDER ARMOUR; NEW BALANCE; CONVERSE (?:COM|STORE); VANS STORE; CRATE (?:&|AND) BARREL; POTTERY BARN; WILLIAMS SONOMA; BIRKENSTOCK; PANDORA JEWEL
 g: CARREFOUR; LIDL; ALDI; SPAR; EUROSPAR; INTERSPAR; 7 ELEVEN; SEVEN ELEVEN; COSTCO; WHOLE FOODS; WHOLEFDS; AMAZON FRESH; INSTACART; AUCHAN; SHOPRITE; FAMILYMART; FAMILY MART; LAWSON; GETIR; GORILLAS; FLINK; NETTO; MINISTOP; GRAB MART; GRABMART
 d: MCDONALDS; MC DONALDS; BURGER KING; KFC; PIZZA HUT; DOMINOS; DOMINO S PIZZA; PAPA JOHNS; LITTLE CAESARS; STARBUCKS; COSTA COFFEE; TIM HORTONS; DUNKIN; KRISPY KREME; WENDYS; TACO BELL; CHIPOTLE; FIVE GUYS; SHAKE SHACK; POPEYES; CHICK FIL A; DAIRY QUEEN; HARDEES; CARLS JR; JOLLIBEE; NANDOS; PRET A MANGER; WAGAMAMA; PANDA EXPRESS; OUTBACK STEAKHOUSE; TGI FRIDAYS; HARD ROCK CAFE; CHEESECAKE FACTORY; JOHNNY ROCKETS; BASKIN ROBBINS; COLD STONE; HAAGEN DAZS; CINNABON; AUNTIE ANNES; WINGSTOP; DELIVEROO; JUST EAT; UBER EATS; UBEREATS; DOORDASH; GRUBHUB; POSTMATES; FOODPANDA; GLOVO; WOLT; RAPPI; IFOOD; SWIGGY; ZOMATO; TALABAT; MENULOG; SKIPTHEDISHES; SKIP THE DISHES; LIEFERANDO; THUISBEZORGD; YEMEKSEPETI; PEDIDOSYA; PEDIDOS YA; DIDI FOOD; GRAB FOOD; GRABFOOD; GOFOOD; GO FOOD; SHOPEEFOOD; SHOPEE FOOD; BOLT FOOD; CAREEM FOOD; CAREEM NOW; CAFFE NERO; PAUL BAKERY; CHATIME; DIN TAI FUNG; SUBWAY; GRAB (?:AND|N) GO; PEETS COFFEE; BLUE BOTTLE; ARABICA COFFEE; % ARABICA
 t: UBER; LYFT; BOLT; BOLT EU; CAREEM; GRAB; GOJEK; GO JEK; GORIDE; GOCAR; DIDI; CABIFY; OLACABS; OLA CABS; INDRIVE; INDRIVER; YANGO; FREE NOW; FREENOW; MYTAXI; HEETCH; BLABLACAR; FLIXBUS; FLIXTRAIN; GREYHOUND; MEGABUS; NATIONAL EXPRESS; LIME (?:RIDE|SCOOTER|BIKE); LIMEBIKE; VOI (?:TECHNOLOGY|SCOOTER); SHELL; BP (?:OIL|CONNECT|EXPRESS|PULSE|SERVICE STATION|STATION|FUEL); BP \\d{3,}; ESSO; EXXON; EXXONMOBIL; MOBIL (?:OIL|\\d{3,}); CHEVRON; TEXACO; CALTEX; TOTALENERGIES; TOTAL ENERGIES; TOTAL ACCESS; Q8; REPSOL; CEPSA; MOEVE; GALP; AGIP; ENILIVE; OMV; CIRCLE K; PETRONAS; PETROBRAS; PERTAMINA; PUMA ENERGY; VIVO ENERGY; RUBIS; ENGEN; SASOL; ADNOC; ENOC; EPPCO; ALDREES; SASCO; PARKMOBILE; PAYBYPHONE; EASYPARK; Q PARK; APCOA; INDIGO PARK; INDIGO PARKING; SPOTHERO; TESLA SUPERCHARGER; CHARGEPOINT; IONITY
@@ -118,7 +119,7 @@ g: REWE; EDEKA; ALDI (?:NORD|SUED|SUD); KAUFLAND; PENNY (?:MARKT)?; !NORMA; !GLO
 d: BACKWERK; VAPIANO; NORDSEE; KAMPS; BACKFACTORY; DITSCH; L OSTERIA; BLOCK HOUSE; HANS IM GLUCK; HANS IM GLUECK; DEAN (?:&|AND) DAVID; JIM BLOCK; BACK FACTORY; WIENERWALD
 t: DB (?:VERTRIEB|BAHN|FERNVERKEHR|REGIO|NAVIGATOR); DEUTSCHE BAHN; BAHN DE; !BVG; !MVG; !HVV; !RMV; !KVB; !VRR; !VVS; !ARAL; ARAL STATION; JET (?:TANKSTELLE|DANKT); STAR TANKSTELLE; !AVIA; HEM TANKSTELLE; SHARE NOW; MILES MOBILITY; TIER MOBILITY; DEUTSCHLANDTICKET; !ADAC
 h: DOCMORRIS; SHOP APOTHEKE; CLEVER FIT; FITX; URBAN SPORTS CLUB; FIELMANN; APOLLO OPTIK; MEDPEX
-p: DM (?:DROGERIE|MARKT); MULLER DROGERIE; MUELLER DROGERIE; !MULLER; !MUELLER; BUDNI
+p: DM (?:DROGERIE|MARKT); MULLER DROGERIE; MUELLER DROGERIE; DROGERIE MULLER; DROGERIE MUELLER; !^MULLER; !^MUELLER; BUDNI
 s: MEDIA ?MARKT; !SATURN; SATURN ELECTRO; OTTO (?:GMBH|DE|VERSAND); !OBI; OBI BAUMARKT; HORNBACH; !BAUHAUS; TOOM BAUMARKT; HAGEBAU; !GALERIA; GALERIA KAUFHOF; KARSTADT; DEICHMANN; PEEK (?:&|AND) CLOPPENBURG; !ACTION; !TEDI; KIK TEXTIL; !KIK; !WOOLWORTH; THALIA; HUGENDUBEL; CONRAD ELECTRONIC; CYBERPORT; NOTEBOOKSBILLIGER; TCHIBO; DEPOT GMBH; JYSK; !POCO; XXXLUTZ; ROLLER GMBH; SPORTSCHECK; ABOUT YOU; EXPERT TECHNOMARKT
 tr: EUROWINGS; !CONDOR; CONDOR FLUGDIENST; !TUI; HOLIDAYCHECK; CHECK24 REISEN
 c: O2 (?:GERMANY|DE|TELEFONICA); !O2; 1 ?& ?1 (?:TELECOM|INTERNET|VERSATEL); 1UND1; CONGSTAR; ALDI TALK; FREENET; WINSIM; SIMYO; TELEFONICA GERMANY; VODAFONE KABEL; PYUR
@@ -438,11 +439,42 @@ export interface BrandMatch {
 interface CompiledBrand extends BrandMatch {
   regex: RegExp;
   gate: string | null;
+  /** From the national lists of `local-brands.ts`, not the table below. */
+  local: boolean;
 }
 
 const SEPARATOR = "[\\s./&+,-]*";
 
-function compilePattern(body: string): RegExp {
+/** Words of these scripts stand apart. Arabic and Hebrew glue "in", "from" and "the" to the front. Chinese, Japanese, Thai and Korean join everything. */
+const SPACED_SCRIPT = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
+const PREFIXED: readonly [RegExp, string][] = [[/\p{Script=Arabic}/u, '(?:[وبلفك]?(?:ال|لل)?)'], [/\p{Script=Hebrew}/u, '[בלמהושכ]{0,2}']];
+const OWN_SCRIPT = /[^\u0000-\u007F]/u;
+/** Letters that are no accented letter and so survive taking the accents off: "FØTEX" is printed "FOTEX" as often. */
+const LETTERS: Readonly<Record<string, string>> = { Ø: 'O', Ł: 'L', Æ: 'AE', Œ: 'OE', Đ: 'D', Ð: 'D', Þ: 'TH', Ħ: 'H' };
+const SPECIAL_LETTER = /[ØŁÆŒĐÐÞĦ]/gu;
+
+/** Upper-case letters without accents, as the patterns and every descriptor are compared. */
+const foldBrand = (upper: string): string => upper.normalize('NFKD').replace(/[̀-ͯ]/gu, '').replace(SPECIAL_LETTER, (letter) => LETTERS[letter]);
+
+/** Nothing but a branch number, a place behind a dash or comma, or a web ending may follow an ordinary word that is also a shop. */
+const WHOLE_NAME = String.raw`(?=\s*(?:$|\d|[,(]|[-–]\s|\.[A-Z]{2,3}\b))`;
+
+export function compilePattern(printed: string): RegExp {
+  const lead = /^[=^]/.exec(printed)?.[0] ?? '';
+  const body = printed.slice(lead.length).replace(SPECIAL_LETTER, (letter) => LETTERS[letter]);
+  if (lead) {
+    // "=GAME": the shop's whole name, so "BOARD GAME CAFE" stays its own. "^RAM": only the first word of a name.
+    const source = body.normalize('NFKD').replace(/[̀-ͯ]/gu, '').replace(/ /g, SEPARATOR);
+    return new RegExp(`^(?:${source})(?!\\p{L})${lead === '=' ? WHOLE_NAME : ''}`, 'u');
+  }
+  if (OWN_SCRIPT.test(body)) {
+    // "~美心": a shop's name that also ends a person's ("陳美心"), so not straight after another letter.
+    const source = body.replace(/^~/, '').normalize('NFKD').replace(/[̀-ͯ]/gu, '').replace(/ /g, SEPARATOR);
+    if (body.startsWith('~')) return new RegExp(`(?<!\\p{L})(?:${source})`, 'u');
+    if (SPACED_SCRIPT.test(body)) return new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?!\\p{L})`, 'u');
+    const prefix = PREFIXED.find(([script]) => script.test(body))?.[1];
+    return prefix ? new RegExp(`(?<!\\p{L})${prefix}(?:${source})(?!\\p{L})`, 'u') : new RegExp(source, 'u');
+  }
   const source = body.replace(/ /g, SEPARATOR);
   // A trailing store number is fine (TESCO3345) unless the brand itself ends
   // in a digit, where it would turn A101 into a prefix of A1012.
@@ -451,7 +483,8 @@ function compilePattern(body: string): RegExp {
 }
 
 let compiled: CompiledBrand[] | null = null;
-let index: { byKey: Map<string, CompiledBrand[]>; always: CompiledBrand[] } | null = null;
+interface BrandIndex { byKey: Map<string, CompiledBrand[]>; always: CompiledBrand[] }
+const indexes = new Map<string, BrandIndex>();
 
 /**
  * The literal characters every match of `pattern` must start with: two when
@@ -466,49 +499,64 @@ function literalKey(pattern: string): string | null {
     else if (ch === ')') depth--;
     else if (ch === '|' && depth === 0) return null;
   }
-  const plain = (i: number) => /[A-Z0-9]/.test(pattern[i] ?? '') && !/[?*{]/.test(pattern[i + 1] ?? '');
+  const plain = (i: number) => /[\p{L}\p{N}]/u.test(pattern[i] ?? '') && !/[?*{]/.test(pattern[i + 1] ?? '');
   if (!plain(0)) return null;
   return plain(1) ? pattern.slice(0, 2) : pattern[0];
 }
 
-function brandIndex(): NonNullable<typeof index> {
-  if (index) return index;
-  const byKey = new Map<string, CompiledBrand[]>();
-  const always: CompiledBrand[] = [];
-  for (const brand of compileBrandTable()) {
-    const key = literalKey(brand.pattern);
-    if (!key) { always.push(brand); continue; }
-    const list = byKey.get(key);
-    if (list) list.push(brand); else byKey.set(key, [brand]);
+/** The rows of one country, or of the shared table (''), by the letters they open with, so a name is held against a handful of them. */
+function brandIndex(country: string): BrandIndex {
+  const known = indexes.get(country);
+  if (known) return known;
+  const index: BrandIndex = { byKey: new Map(), always: [] };
+  for (const brand of country ? compileLocalBrands(country) : compileBrandTable()) {
+    const key = literalKey(foldBrand(brand.pattern.replace(/^[~=^]/, '')));
+    if (!key) { index.always.push(brand); continue; }
+    const list = index.byKey.get(key);
+    if (list) list.push(brand); else index.byKey.set(key, [brand]);
   }
-  index = { byKey, always };
+  indexes.set(country, index);
   return index;
+}
+
+/** A row compiles its pattern when a name first opens like it: a country has hundreds of names and a phone needs a few. */
+function brandRow(row: Omit<CompiledBrand, 'regex'>): CompiledBrand {
+  let regex: RegExp | null = null;
+  return { ...row, get regex() { return regex ??= compilePattern(row.pattern); } };
+}
+
+function compileBlock(table: string, block: string, local: boolean): CompiledBrand[] {
+  const out: CompiledBrand[] = [];
+  for (const rawLine of block.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const colon = line.indexOf(':');
+    const alias = line.slice(0, colon).trim();
+    const category = ALIAS[alias];
+    if (colon < 1 || !category) throw new Error(`brand-categories: bad alias "${alias}" in ${table}`);
+    for (const rawPattern of line.slice(colon + 1).split(';')) {
+      let pattern = rawPattern.trim();
+      if (!pattern) continue;
+      const gated = local || pattern.startsWith('!');
+      if (pattern.startsWith('!')) pattern = pattern.slice(1).trim();
+      if (gated && table === 'GLOBAL') throw new Error(`brand-categories: GLOBAL pattern cannot be gated: ${pattern}`);
+      out.push(brandRow({ table, pattern, category, gate: gated ? table : null, local }));
+    }
+  }
+  return out;
 }
 
 /** Parse the table. Throws on an unknown category alias so a typo cannot ship silently. */
 export function compileBrandTable(): CompiledBrand[] {
-  if (compiled) return compiled;
-  const out: CompiledBrand[] = [];
-  for (const [table, block] of Object.entries(TABLE)) {
-    for (const rawLine of block.split('\n')) {
-      const line = rawLine.trim();
-      if (!line) continue;
-      const colon = line.indexOf(':');
-      const alias = line.slice(0, colon).trim();
-      const category = ALIAS[alias];
-      if (colon < 1 || !category) throw new Error(`brand-categories: bad alias "${alias}" in ${table}`);
-      for (const rawPattern of line.slice(colon + 1).split(';')) {
-        let pattern = rawPattern.trim();
-        if (!pattern) continue;
-        const gated = pattern.startsWith('!');
-        if (gated) pattern = pattern.slice(1).trim();
-        if (gated && table === 'GLOBAL') throw new Error(`brand-categories: GLOBAL pattern cannot be gated: ${pattern}`);
-        out.push({ table, pattern, category, regex: compilePattern(pattern), gate: gated ? table : null });
-      }
-    }
-  }
-  compiled = out;
-  return out;
+  return compiled ??= Object.entries(TABLE).flatMap(([table, block]) => compileBlock(table, block, false));
+}
+
+const localCompiled = new Map<string, CompiledBrand[]>();
+/** The national names of one country outside the table (`local-brands.ts`), compiled when somebody there first needs them. */
+export function compileLocalBrands(country: string): CompiledBrand[] {
+  let brands = localCompiled.get(country);
+  if (!brands) localCompiled.set(country, brands = Object.prototype.hasOwnProperty.call(LOCAL_BRANDS, country) ? compileBlock(country, LOCAL_BRANDS[country], true) : []);
+  return brands;
 }
 
 /** Upper-case, accent-free, processor-delimiter-free text the patterns read. */
@@ -517,6 +565,7 @@ export function normalizeBrandDescriptor(descriptor: string): string {
     .normalize('NFKD')
     .replace(/[̀-ͯ]/gu, '')
     .toUpperCase()
+    .replace(SPECIAL_LETTER, (letter) => LETTERS[letter])
     .replace(/['’`]/gu, '')
     .replace(/[*_#|~]+/gu, ' ')
     .replace(/\s+/gu, ' ')
@@ -528,16 +577,61 @@ export function normalizeBrandDescriptor(descriptor: string): string {
  * `market` is an ISO country; gated (ambiguous) brands need it to match.
  */
 export function matchBrandCategory(descriptor: string, market?: string | null): BrandMatch | null {
+  const found = findBrand(descriptor, market);
+  return found && { table: found.brand.table, pattern: found.brand.pattern, category: found.brand.category };
+}
+
+/** The whole name is a brand's: "TESCO", "Transport for London", never "Nike wants" or "Tesco deal". */
+export function isBrandName(name: string, market?: string | null): boolean {
+  const found = findBrand(name, market);
+  return !!found && found.start === 0 && !/[\p{L}\p{N}]/u.test(found.text.slice(found.end));
+}
+
+/**
+ * Whoever carries a shop's card payments prints its own name or code first, then a star: "SQ *BLUE HARBOR",
+ * "PAYU*SWIGGY", "MERPAGO*TIENDA", "CRV*TESCO". The shop is behind the star. Not when it is the service's own: "GOOGLE
+ * *CLOUD 4BZ8" was paid to Google, "AFFIRM *PAY 4X3KZ" to Affirm.
+ */
+export const PAYMENT_SERVICE_PREFIX = /^(?!google\s*\*\s*(?:cloud|ads?(?!\p{L})|play(?!\p{L})|one(?!\p{L})|tv(?!\p{L})|fi(?!\p{L})|storage|workspace|g\s?suite|domains?|gemini|nest|pixel|store)|(?:paypal|gpay|stripe|paytm|klarna|afterpay|clearpay|affirm|zip|tabby|tamara|postpay|cashew|scalapay|sezzle|alma)\s*\*\s*(?:pay(?:ments?)?|auto\s?pay|bill|instal\p{L}*|inst|fees?|recharge|top-?up|subscr\p{L}*|\d+)(?!['’\p{L}]))(?:paypal|pp|google|gpay|stripe|square|sq|sumup|zettle|izettle|iz|ztl|tst|toast|sp|adyen|mollie|opn|2c2p|tap|ziina|mamo|qlub|stc\s?pay|pos|wl|alp|eig|web|pag|pagseguro|pg|mp|merpago|mercado\s?pago|dl|dlo|dlocal|ebanx|ec|htm|cko|paddle(?:\.net)?|fs|2co(?:\.com)?|eb|in|wpy|nya|nayax|crv|ifd|payu|pyu|paytm|ptm|raz|razorpay|cca|ccavenue|billdesk|cashfree|instamojo|klarna|afterpay|clearpay|affirm|zip|tabby|tamara|postpay|cashew|scalapay|sezzle|alma)[\s_]*\*\s*(?=\S)/iu;
+/** A platform's second service goes by both names: "NOON *FOOD", "GRAB *MART", "SWIGGY *INSTAMART". */
+const SECOND_SERVICE = /^(?:eats|foods?|mart|instamart|grocer(?:y|ies)|minutes|quik|fresh|flash|now|express|music|plus|prime|gold)$/iu;
+/** What a platform sells under its own name, or the number of the ride or the order. */
+const PLATFORM_ITEM = /^(?:trips?|rides?|orders?|bookings?|reservations?|payments?|pay|auto\s?pay|bill|services?|subscr\p{L}*|memberships?|instal\p{L}*|inst\s?xfer|fees?|one|pass|market\s?place|purchases?|pending|temp|help|cost|sales?|deliver(?:y|ies)|online|app|recharge|top-?up|www|https?)(?![\p{L}\p{N}])|^\S*\d\S*(?=\s|$)|^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:com|net|co|io|org|app|eu)(?![\p{L}\p{N}])/iu;
+
+/**
+ * "UBER *TRIP HELP.UBER.COM" and "LYFT *RIDE SUN 9AM" were paid to Uber and Lyft, "UBER *EATS" to Uber Eats and
+ * "DOORDASH*CHIPOTLE" to Chipotle through DoorDash. Null when the words behind the star are anybody's ("GRUBHUB*BLUE
+ * HARBOR", "PATREON *ANNA MEIER"): the line then keeps its star, so no name of a person goes to the logo search beside a
+ * brand's. A caller that shows no star asks for `nameOnly`. A name nobody knows says nothing: "FAT*THE VIOLE".
+ */
+export function platformOfDescriptor(descriptor: string, market?: string | null, alsoKnown?: (name: string) => boolean, nameOnly = false): string | null {
+  const line = descriptor.trim(), parts = /^([\p{L}\p{N}][\p{L}\p{N}.&'’ -]{1,24}?)\s*\*\s*(\S.*)$/u.exec(line);
+  if (!parts || PAYMENT_SERVICE_PREFIX.test(line)) return null;
+  // Who lends the price of a purchase takes it back under its own name: "AFFIRM *PAY 4X3KZ".
+  const known = (name: string): boolean => /^(?:apple|paypal|affirm|klarna|afterpay|clearpay|zip|sezzle|scalapay|alma|tabby|tamara|postpay|cashew|paytm)$/iu.test(name) || isBrandName(name, market) || alsoKnown?.(name) === true;
+  const name = parts[1].replace(/\.(?:com|net|co|io)$/iu, ''), item = parts[2].replace(/\s*\*\s*/gu, ' '), words = item.split(' ');
+  const shop = [2, 1].map((count) => words.slice(0, count).join(' ')).find((part) => isBrandName(part, market));
+  if (known(name)) {
+    if (SECOND_SERVICE.test(words[0])) return `${name} ${words[0]}`;
+    if (PLATFORM_ITEM.test(item)) return name;
+    return shop ? `${name} ${shop}` : nameOnly ? name : null;
+  }
+  // "DD *DOORDASH CHIPOTLE", "IC* INSTACART": the platform's short code, then the platform.
+  return name.length <= 4 && shop ? item : null;
+}
+
+function findBrand(descriptor: string, market?: string | null): { brand: CompiledBrand; start: number; end: number; text: string } | null {
   if (typeof descriptor !== 'string' || !descriptor.trim() || descriptor.length > 256) return null;
   const text = normalizeBrandDescriptor(descriptor);
   if (!text) return null;
   const country = typeof market === 'string' ? market.trim().toUpperCase() : null;
   const hits: { brand: CompiledBrand; start: number; end: number }[] = [];
-  const { byKey, always } = brandIndex();
-  const candidates = new Set<CompiledBrand>(always);
+  const tables = country ? [brandIndex(''), brandIndex(country)] : [brandIndex('')];
+  const candidates = new Set<CompiledBrand>(tables.flatMap((table) => table.always));
   for (let i = 0; i < text.length; i++) {
-    if (!/[A-Z0-9]/.test(text[i]) || (i > 0 && /[A-Z0-9]/.test(text[i - 1]))) continue;
-    for (const key of [text[i], text.slice(i, i + 2)]) for (const brand of byKey.get(key) ?? []) candidates.add(brand);
+    // A Latin name starts a word; Chinese, Thai or a word behind an Arabic "in" may start anywhere.
+    if (/[^\p{L}\p{N}]/u.test(text[i]) || (i > 0 && /[A-Z0-9]/.test(text[i]) && /[A-Z0-9]/.test(text[i - 1]))) continue;
+    for (const { byKey } of tables) for (const key of [text[i], text.slice(i, i + 2)]) for (const brand of byKey.get(key) ?? []) candidates.add(brand);
   }
   for (const brand of candidates) {
     if (brand.gate && brand.gate !== country) continue;
@@ -546,16 +640,21 @@ export function matchBrandCategory(descriptor: string, market?: string | null): 
   }
   if (!hits.length) return null;
   let best = hits[0];
-  for (const hit of hits) if (hit.end - hit.start > best.end - best.start) best = hit;
+  // The same name can be a grocer here and a phone company abroad: at one length the reader's own country decides.
+  const own = (hit: { brand: CompiledBrand }) => country !== null && hit.brand.table === country;
+  const length = (hit: { start: number; end: number }) => hit.end - hit.start;
+  for (const hit of hits) if (length(hit) > length(best) || (length(hit) === length(best) && own(hit) && !own(best))) best = hit;
   // Conflicting evidence outside the winning span means two different brands
   // (or a brand and a transit word) are present: decline rather than guess.
   for (const hit of hits) {
     if (hit.brand.category === best.brand.category) continue;
-    const inside = hit.start >= best.start && hit.end <= best.end;
-    if (!inside || hit.end - hit.start === best.end - best.start) return null;
+    // "E.LECLERC STATION": two names that share a word tell of one chain, and the longer one says more.
+    const apart = hit.end <= best.start || hit.start >= best.end;
+    // "MARJANE HAY RIAD": behind the shop that opens the name, a national name is more likely the street or the mall.
+    if (best.start === 0 && hit.brand.local && hit.start >= best.end) continue;
+    if (apart || (length(hit) === length(best) && !(own(best) && !own(hit)))) return null;
   }
-  const { table, pattern, category } = best.brand;
-  return { table, pattern, category };
+  return { ...best, text };
 }
 
 /** Size of the table, for tests and evaluation reports. */

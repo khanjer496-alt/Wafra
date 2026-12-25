@@ -2,16 +2,19 @@ package expo.modules.notificationreader
 
 import android.content.Intent
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.provider.Telephony
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Exact package identities from current official bank listings plus
  * launch-tested legacy bank packages. Known bank ids may come from Play, an OEM
- * store or an Android restore/clone. Unknown apps still require Google Play as
- * installer plus financial context before they can enter the encrypted queue.
+ * store or an Android restore/clone. An app that calls itself a bank, a card or
+ * a wallet enters the encrypted queue whatever language its alerts are in; any
+ * other app still requires Google Play as installer plus financial context.
  * JS parses every candidate. Curated package ids remain strongest; previously
- * unseen Play-installed apps may also auto-import when their installed app
+ * unseen store-installed apps may also auto-import when their installed app
  * identity is independently bank/finance-like and the real parser produces a
  * confident posted transaction. Ambiguous app identity remains review-only.
  *
@@ -25,6 +28,8 @@ object TrustedBankNotificationPackages {
 
   const val SOURCE_TRUSTED_BANK = "trusted-bank"
   const val SOURCE_FINANCIAL_CANDIDATE = "financial-candidate"
+  /** A bank or a wallet by its own name, but no known store installed it: always asked about first. */
+  const val SOURCE_UNVERIFIED_FINANCE = "unverified-finance"
   private val FINANCIAL_CONTEXT_RE = Regex(
     "\\b(?:debit(?:ed)?|credit(?:ed)?|purchase|payment|transaction|transfer|spent|withdraw(?:al|n)?|refund|card|account|balance|statement|merchant|pos|atm|iban|swift)\\b" +
       "|بطاق[هة]|حساب|رصيد|معامل[هة]|عملي[هة]|شراء|دفع|تحويل|سحب|استرداد" +
@@ -83,6 +88,43 @@ object TrustedBankNotificationPackages {
     "com.botim.im",
   )
 
+  /** Phone wallets that report a tap that went through. Keep aligned with WALLET_TAP_APPS in src/lib/finance-app-identity.ts. */
+  val walletTapPackages: Set<String> = setOf(
+    "com.google.android.apps.walletnfcrel",
+    "com.samsung.android.spay",
+  )
+
+  private const val GOOGLE_PLAY = "com.android.vending"
+  /**
+   * The phone makers' and countries' own app stores, and the makers' tools that
+   * move apps to a new phone: many people never get their bank's app from Play.
+   */
+  private val appStores: Set<String> = setOf(
+    GOOGLE_PLAY,
+    "com.sec.android.app.samsungapps",
+    "com.sec.android.easyMover",
+    "com.huawei.appmarket",
+    "com.hicloud.android.clone",
+    "com.hihonor.appmarket",
+    "com.xiaomi.mipicks",
+    "com.xiaomi.market",
+    "com.miui.huanji",
+    "com.heytap.market",
+    "com.oppo.market",
+    "com.coloros.backuprestore",
+    "com.vivo.appstore",
+    "com.bbk.appstore",
+    "com.transsnet.store",
+    "com.tencent.android.qqdownloader",
+    "com.amazon.venezia",
+    "ru.vk.store",
+    "com.farsitel.bazaar",
+    "ir.mservices.market",
+  )
+
+  private val figure = Regex("\\p{Nd}")
+  private val financeApps = ConcurrentHashMap<String, Boolean>()
+
   /** Exclude SMS and chat gateways before reading notification content, even if READ_SMS was denied.
    * Also recognize non-default/OEM SMS handlers by their package-scoped SMS_DELIVER receiver. */
   fun isMessagingApp(context: Context, packageName: String): Boolean {
@@ -108,8 +150,22 @@ object TrustedBankNotificationPackages {
       null
     }
 
-  private fun playInstalled(context: Context, packageName: String): Boolean =
-    CAPTURE_ENABLED && installer(context, packageName) == "com.android.vending"
+  /** Came with the phone, so no store is named as its installer. */
+  private fun isPreinstalled(context: Context, packageName: String): Boolean = try {
+    (context.packageManager.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_SYSTEM) != 0
+  } catch (_: Exception) {
+    false
+  }
+
+  /** The app is a phone wallet, or says by its own name or package id that it is a bank, a card or a wallet. */
+  fun isFinanceApp(context: Context, packageName: String): Boolean =
+    packageName in walletTapPackages || financeApps.getOrPut(packageName) {
+      val label = applicationLabel(context, packageName)
+      FinanceAppNames.holdsMoney(label) || FinanceAppNames.saysSoInItsPackage(label, packageName)
+    }
+
+  /** An alert says something about money only if it holds a figure, in any script. */
+  fun holdsFigure(text: String): Boolean = figure.containsMatchIn(text)
 
   /**
    * The user-visible label Android itself shows for this installed package.
@@ -130,16 +186,27 @@ object TrustedBankNotificationPackages {
 
   /**
    * Notification access is device-wide. Rank sources locally before queueing:
-   * exact known banks are strongest. Any other Google Play-installed app must
-   * carry clear financial context. Android does not expose the Google Play "Finance"
+   * exact known banks are strongest. An app that is a bank or a wallet by its
+   * own name needs only a figure: its words are its country's, and the parser
+   * reads them; its one-time codes stay out. Any other app must come from Google Play and carry clear
+   * financial context. Android does not expose the Google Play "Finance"
    * store category through ApplicationInfo, so never infer trust from an app
    * category that the platform cannot actually provide.
    */
   fun sourceClass(context: Context, packageName: String, body: String): String? {
     if (isMessagingApp(context, packageName)) return null
     if (isTrusted(context, packageName)) return SOURCE_TRUSTED_BANK
-    if (!playInstalled(context, packageName)) return null
-    return if (FINANCIAL_CONTEXT_RE.containsMatchIn(body)) SOURCE_FINANCIAL_CANDIDATE else null
+    if (!CAPTURE_ENABLED || !holdsFigure(body)) return null
+    if (isFinanceApp(context, packageName)) {
+      if (OneTimeCodes.appearIn(body)) return null
+      // Anyone can give a side-loaded app a bank's name, so one that no store installed is asked about first.
+      return if (installer(context, packageName) in appStores || isPreinstalled(context, packageName)) {
+        SOURCE_FINANCIAL_CANDIDATE
+      } else SOURCE_UNVERIFIED_FINANCE
+    }
+    return if (installer(context, packageName) == GOOGLE_PLAY && FINANCIAL_CONTEXT_RE.containsMatchIn(body)) {
+      SOURCE_FINANCIAL_CANDIDATE
+    } else null
   }
 
   private const val MAX_APPLICATION_LABEL_CHARS = 120

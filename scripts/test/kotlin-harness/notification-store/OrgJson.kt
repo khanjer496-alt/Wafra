@@ -113,6 +113,14 @@ class JSONObject() {
   fun optString(key: String): String = values[key]?.toString() ?: ""
   fun optLong(key: String, fallback: Long): Long = (values[key] as? Number)?.toLong() ?: fallback
   fun optInt(key: String): Int = (values[key] as? Number)?.toInt() ?: 0
+  // What the widgets' WidgetSnapshot reads. Android's optString answers "null" for a JSON null.
+  fun optString(key: String, fallback: String): String = if (values.containsKey(key)) values[key].toString() else fallback
+  fun optBoolean(key: String, fallback: Boolean): Boolean = values[key] as? Boolean ?: fallback
+  fun optJSONArray(key: String): JSONArray? = values[key] as? JSONArray
+  fun optJSONObject(key: String): JSONObject? = values[key] as? JSONObject
+  fun opt(key: String): Any? = values[key]
+  fun has(key: String): Boolean = values.containsKey(key)
+  fun isNull(key: String): Boolean = values[key] == null
   override fun toString() = values.entries.joinToString(",", "{", "}") { quote(it.key) + ":" + quote(it.value) }
 }
 
@@ -130,5 +138,7 @@ class JSONArray() {
   fun length() = items.size
   fun optJSONObject(index: Int) = items.getOrNull(index) as? JSONObject
   fun optString(index: Int) = items.getOrNull(index)?.toString() ?: ""
+  fun opt(index: Int): Any? = items.getOrNull(index)
+  fun isNull(index: Int): Boolean = items.getOrNull(index) == null
   override fun toString() = items.joinToString(",", "[", "]") { quote(it) }
 }

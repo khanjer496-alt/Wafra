@@ -16,12 +16,15 @@ import {
   type ReviewEntry,
 } from '@/lib/alert-review-tray';
 import { toISODate } from '@/lib/format';
-import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
+import { isUnforgeableSmsSender } from '@/lib/best-effort-autopost';
 import {
   iosBankSenderIdentity,
   type IosBankSenderRegistry,
 } from '@/lib/ios-bank-senders';
-import { hasBankAlertMoneyHint, hasPersonalMessagePrefix, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { AN_APP, hasBankAlertMoneyHint, hasPersonalMessagePrefix, isNameAboveNotice, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { isFinanceAppName, tellsOfPayment } from '@/lib/finance-app-identity';
+import { noticeParts } from '@/lib/notice-heading';
+import { couldBeAPerson, isFinanceTextSender } from '@/lib/text-sender';
 import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
 import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
 import {
@@ -542,7 +545,8 @@ async function possibleOutcome(
     const proven = await induction.read(envelope.text, sender || null).catch(() => null);
     if (cancelled?.()) return baseline;
     const reading = admitPossibleTransaction(envelope.text, sender || null,
-      { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact',
+      // A notice comes from the one app the person chose in their automation, for its payments: their question to answer.
+      { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact', financeApp: notification, observedAt,
         balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
     if (!reading) return baseline;
     const item = prepareUniversalReviewAlert({
@@ -699,6 +703,7 @@ function sanitizedRefusal(
   session: LaunchAlertSession,
   inspection: ReturnType<LaunchAlertSession['inspect']>,
   existingDecision?: ReturnType<typeof inspectSourceFreeRefusedAlert>,
+  readAsIncome = false,
 ): Exclude<LocalMessageParseOutcome, { kind: 'parsed' } | { kind: 'invalid' }> {
   const channel = envelope.source === 'notification' ? 'push' : 'inbox';
   const decision = existingDecision ?? inspectSourceFreeRefusedAlert({
@@ -708,6 +713,7 @@ function sanitizedRefusal(
     channel,
     session,
     existingInspection: inspection,
+    readAsIncome,
   });
   if (decision.kind === 'declined') {
     if (market === null) return { kind: 'ignored', market, milestone: 'none' };
@@ -755,44 +761,70 @@ function sanitizedRefusal(
  * waits in Review (as Android's delivery and push lanes hold it), and income
  * the launch policy reviews is reviewed here too.
  */
-const IPHONE_SHORT_CODE_SENDER = /^\d{3,6}$/;
 /** A forwarded message is someone else's alert, never the reader's own. */
 const FORWARDED_BODY = /^\s*(?:fwd?|fw)\s*:|-{2,}\s*forwarded\s+message|\bbegin\s+forwarded\s+message\b/i;
 /** The lure shape: "Not you? Call 1888…", "call +1 888 555 0100". */
 const CALL_A_NUMBER_LURE = /\bnot\s+you\b|\b(?:call|dial|contact)\b[^.\n]{0,30}?\+?\d[\d\s().-]{6,}\d/i;
+/** No bank says "I", "my" or "me" of its customer's money. */
+const FIRST_PERSON = /(?<![\p{L}'’])(?:i|i['’](?:ve|m|d|ll)|me|my|mine|ich|mir|mich|mein(?:e[mnrs]?)?|hab|j['’]ai|moi|mon|mes|yo|he|mis|mio|eu|meu|minha|ik|mij|mijn|jag|jeg|mitt)(?!\p{L})/iu;
+/**
+ * The reader picks the apps whose notices come here, and the iPhone does not say which one wrote. "Sam" over "Paid £20.00 to
+ * Leo", "Daily Mail" over "Woman charged £24.99 at Tesco": a name above that is not the shop is somebody telling of a payment.
+ */
+function toldBySomebody(notice: string, above: string, parsed: ParsedSms, alone: (text: string) => ParsedSms | null): boolean {
+  if (tellsOfPayment(above) || !isNameAboveNotice(notice, above)) return false;
+  const text = notice.slice(notice.indexOf(above) + above.length).trim();
+  if (parsed.type === 'income' || FIRST_PERSON.test(text) || parsed.merchant.trim().toLowerCase() !== above.trim().toLowerCase()) return true;
+  // "Anna" over "£24.99 at Tesco", and not "Tesco" over "£24.99 on Barclays": the text by itself has another shop.
+  const other = alone(text)?.merchant.trim().toLowerCase();
+  const at = other ? text.toLowerCase().indexOf(other) : -1;
+  return at > 0 && !isFinanceAppName(text.slice(at, at + other!.length)) &&
+    /(?<!\p{L})(?:at|to|@|bei|chez|à|au|en|a|da|em|no|na|bij|aan|hos|til|till|w|u|v|в|у|на)\s+$/iu.test(text.slice(0, at));
+}
 function unprovenMessageRow(
   envelope: LocalMessageEnvelope,
   observedAt: number,
   session: LaunchAlertSession,
   inspection: ReturnType<LaunchAlertSession['inspect']>,
 ): Extract<LocalMessageParseOutcome, { kind: 'parsed' }> | null {
-  const trimmed = envelope.sender.trim();
+  // The person chose the app whose notices come here, but the iPhone does not say which one wrote: it is read as an
+  // app's notice, and trusted as little as a text without a sender.
+  const notice = envelope.source === 'notification';
+  const trimmed = notice ? '' : envelope.sender.trim();
   const sender = trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? '' : envelope.sender;
+  const { text, above } = notice ? noticeParts(envelope.text, isFinanceAppName) : { text: envelope.text, above: null };
   // The iPhone Messages automation runs for EVERY text — iMessages, people
   // saved as contacts ("Mom", "John Smith"), phone numbers, e-mail handles —
   // which Android's SMS scan never hands this policy. A present sender must
-  // be a bank-style sender ID: a known institution header or a carrier short
-  // code. A forwarded body or a call-this-number lure never auto-adds, from
-  // anyone. All of these wait in Review instead.
-  if (sender !== '' && !hasUniversalInstitutionSender(trimmed) && !IPHONE_SHORT_CODE_SENDER.test(trimmed)) return null;
-  if (FORWARDED_BODY.test(envelope.text) || CALL_A_NUMBER_LURE.test(envelope.text)) return null;
-  const parsed = session.parseUnproven(envelope.text, sender,
-    sender === envelope.sender ? inspection : session.inspect(envelope.text, sender), observedAt);
+  // be a bank's or a wallet's (isFinanceTextSender). A forwarded body never
+  // auto-adds, from anyone, nor does a call-this-number lure, except under a
+  // header only the bank can use: India's HDFC, ICICI and SBI end every alert
+  // with "Not you? Call 1800…". All of these wait in Review instead.
+  if (sender !== '' && !isFinanceTextSender(trimmed, envelope.text)) return null;
+  if (FORWARDED_BODY.test(envelope.text) ||
+    (CALL_A_NUMBER_LURE.test(envelope.text) && !isUnforgeableSmsSender(trimmed, getActiveCountry()))) return null;
+  const parsed = session.parseUnproven(text, sender,
+    sender === envelope.sender ? inspection : session.inspect(text, sender), observedAt, null, notice ? { kind: 'app' } : undefined);
   if (!parsed || !parsed.bestEffort || parsed.kind !== 'transaction' || shouldReviewParsedIncome(parsed)) return null;
+  if (above && toldBySomebody(envelope.text, above, parsed, (part) =>
+    session.parseUnproven(part, sender, session.inspect(part, sender), observedAt, null, { kind: 'app' }))) return null;
   const { raw: _raw, sender: _sender, ...structured } = parsed as ParsedSms & { sender?: unknown };
-  const balanceKey = captureBalanceKey(_raw);
+  const balanceKey = notice ? undefined : captureBalanceKey(_raw);
   return {
     kind: 'parsed',
     market: null,
     row: {
       ...structured,
       ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
-      transferEvidence: buildTransferEvidence({ ...parsed, sender }, true),
+      transferEvidence: buildTransferEvidence({ ...parsed, sender }, !notice),
       date: structured.date ?? toISODate(new Date(observedAt)),
       smsTs: observedAt,
-      channel: 'inbox',
-      ...(SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
-      ...(UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
+      channel: notice ? 'push' : 'inbox',
+      // A notice's identity names one observation in the queue, never the bank's own event (parseLocalMessageRecord).
+      ...(notice ? { notificationObservationId: envelope.id } : {
+        ...(SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
+        ...(UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
+      }),
     },
     milestone: 'financial',
   };
@@ -827,10 +859,14 @@ export function parseLocalMessageRecord(
     // This consumes every currency while refusing only explicit personal chat.
     // Do not gate unknown bank formats on a generic-context vocabulary: real
     // compact field lists can lack those words and still carry sound evidence.
-    if (hasPersonalMessagePrefix(envelope.text, envelope.sender)) {
+    if (hasPersonalMessagePrefix(envelope.text, isNotification && expectedMarket === null ? AN_APP : envelope.sender)) {
       return { kind: 'ignored', market: expectedMarket, milestone: 'none' };
     }
     const inspection = session.inspect(envelope.text, envelope.sender);
+    // Outside the UAE and Saudi Arabia a finished payment is read first, as on Android: the best-effort policy keeps
+    // its own guard against codes, offers and refusals, and "Pay later?" behind a purchase does not undo it.
+    const unprovenNotice = isNotification && expectedMarket === null ? unprovenMessageRow(envelope, observedAt, session, inspection) : null;
+    if (unprovenNotice) return unprovenNotice;
     // Apply the same push promotion/non-posting policy as Android before a
     // permissive transaction grammar can mistake an offer for actual money.
     // Reuse this source-free decision on refusal; source text is never retained.
@@ -852,6 +888,9 @@ export function parseLocalMessageRecord(
     if (expectedMarket === null) {
       const unproven = isNotification ? null : unprovenMessageRow(envelope, observedAt, session, inspection);
       return unproven ?? sanitizedRefusal(envelope, observedAt, null, session, inspection, notificationDecision);
+    }
+    if (!isNotification && couldBeAPerson(envelope.sender, envelope.text)) {
+      return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
     const parsed = session.parse(
       envelope.text,
@@ -888,14 +927,8 @@ export function parseLocalMessageRecord(
     }
     if (shouldReviewParsedIncome(parsed) || (isNotification && parsed.type === 'income' &&
       parsed.categoryGuess === 'other' && !parsed.transferHint)) {
-      const refusal = sanitizedRefusal(
-        envelope,
-        observedAt,
-        expectedMarket,
-        session,
-        inspection,
-        notificationDecision,
-      );
+      // Asked again knowing the row: the decision above was made before the parser read this alert.
+      const refusal = sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, undefined, true);
       if (refusal.kind === 'review') return refusal;
     }
 

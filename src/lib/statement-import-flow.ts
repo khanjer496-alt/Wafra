@@ -91,6 +91,24 @@ export function holdsStatementRows(
     row.statementOccurrences?.some((claim) => claim.importId === importId) === true);
 }
 
+/**
+ * Whether a refused statement needs only one thing from the person: which
+ * comes first in its dates, the day or the month.
+ *  - `ambiguous_dates`: nothing in the file settles it. After an order was sent
+ *    the same refusal means the file contradicts itself, and asking again
+ *    would go round in a circle;
+ *  - `statement_options_conflict` naming an order: this file was read before in
+ *    that order, which is never the one just sent.
+ */
+export function needsDateOrder(
+  refusal: { code: string; detail?: { previousDateOrder?: string; reason?: string } },
+  sent: 'day-first' | 'month-first' | null,
+): boolean {
+  if (refusal.code === 'ambiguous_dates') return sent === null;
+  return refusal.code === 'statement_options_conflict' && refusal.detail?.previousDateOrder !== undefined &&
+    refusal.detail.reason !== 'parser';
+}
+
 /** A reupload cannot create a new range under changed interpretation settings. */
 export function newStatementRange(
   accepted: { statementImportId?: string; alreadyProcessed: boolean; coverage: StatementImportCoverage | null },

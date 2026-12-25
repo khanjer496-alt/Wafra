@@ -1,0 +1,285 @@
+# Refused, returned, not taken up, taken back by the title or by a later sentence: the second reviewer's attack. A cancelled
+# purchase in Japan and Korea is money that came back. All texts are invented.
+0|GB|GBP|push|Monzo|||[Netflix] Your £12.99 payment bounced because there wasn't enough in your account.
+0|GB|GBP|sms|Barclays|||Barclays: We couldn't take your Direct Debit of £45.60 for VODAFONE from account ending 1234. We'll try again on 14 Oct.
+0|GB|GBP|push|HSBC UK|||[Direct Debit unpaid] £45.60 to VODAFONE from account ending 1234 was left unpaid.
+0|US|USD|sms|Chase|||Chase: We blocked a $245.60 charge at BEST BUY on your card ending 1234. Reply YES if you made it.
+0|US|USD|push|Cash App|||Your $50 payment to Tom was undone.
+0|US|USD|push|Venmo|||Your payment of $50.00 to Tom Lee didn't make it through.
+0|US|USD|push|PayPal|||You cancelled your $45.60 payment to Nike.
+0|US|USD|push|Zelle|||Your $200.00 to Maria is on hold while we check it.
+0|US|USD|sms|Wells Fargo|||Wells Fargo: Check #1021 for $450.00 was returned unpaid on 10/09/2026. Acct ending 1234.
+0|AU|AUD|push|CommBank|||[Payment update] Your $45.60 payment to Telstra was undone and won't be taken.
+0|AU|AUD|push|NAB|||We've put your $500.00 transfer to J SMITH on hold for 24 hours.
+0|CA|CAD|push|RBC Mobile|||Marc Tremblay declined your Interac e-Transfer of $150.00.
+0|IN|INR|push|PhonePe|||Your payment of ₹450 to Swiggy is stuck. Don't worry, money will be returned in 3 days if debited.
+0|IN|INR|sms|VM-SBIINB|||Dear Customer, txn of Rs 2,500.00 at ATM on A/c X1234 was unsuccessful. If debited, the amount will be auto-reversed in 5 days.
+0|NG|NGN|sms|GTBank|||Your transfer of NGN5,000.00 to ADA OBI was not successful. Acct ****412 has been re-credited.
+0|ZA|ZAR|sms|Nedbank|||Nedbank: A debit order of R450.00 from VODACOM on acc ...1234 could not be honoured due to insufficient funds.
+0|ZA|ZAR|sms|FNB|||FNB:-( R245.60 @ Checkers Sandton was unsuccessful. Card ..1234. Insufficient funds.
+0|GH|GHS|sms|MobileMoney|||Your payment of GHS 120.00 to MELCOM has been terminated. Your current balance is GHS 342.10.
+0|PH|PHP|sms|BPI|||BPI: Your P1,250.00 transaction at SM SUPERMARKET using card 1234 was voided on 10/11/2026.
+0|SG|SGD|sms|DBS|||DBS: Your card ending 1234 transaction of SGD 45.90 at SHOPEE did not go through. Call 1800 111 1111.
+0|MY|MYR|push|Touch 'n Go eWallet|||Your payment of RM12.50 to Mydin timed out. No money was deducted.
+0|DE|EUR|push|Sparkasse|||[Lastschrift zurück] Die Lastschrift von VODAFONE über 45,60 EUR wurde mangels Deckung nicht eingelöst. Konto ...1234
+0|DE|EUR|push|N26|||Deine Zahlung über 45,60 € bei Rewe hat leider nicht geklappt.
+0|DE|EUR|push|DKB|||Kartenzahlung 45,60 € bei AMAZON wurde rückgängig gemacht. Karte *1234
+0|DE|EUR|push|PayPal|||Du hast deine Zahlung von 45,60 € an Nike storniert.
+0|DE|EUR|push|ING Banking to go|||Deine Überweisung über 50,00 € an Max Huber kam zurück. Konto ...1234
+0|AT|EUR|push|George|||[Zahlung gestoppt] 45,60 EUR an A1 Telekom wurden nicht abgebucht.
+0|CH|CHF|push|TWINT|||Zahlung von CHF 12.00 an Coop wurde abgebrochen.
+0|FR|EUR|sms|LCL|||LCL: Le prelevement de 45,60 EUR de FREE sur votre compte *1234 a ete rejete faute de provision.
+0|FR|EUR|push|Crédit Mutuel|||Votre paiement carte *1234 de 45,60 € chez DARTY n'a pas abouti.
+0|FR|EUR|push|Lydia|||Camille a refusé tes 15,00 €.
+0|FR|EUR|push|BNP Paribas Mes Comptes|||Vous avez annulé votre virement de 150,00 € à Jean Martin.
+0|BE|EUR|push|Belfius Mobile|||Le paiement de 45,60 EUR à Proximus est revenu impayé.
+0|CA|CAD|push|Desjardins|||Votre paiement de 45,60 $ à Hydro-Québec n'est pas passé.
+0|ES|EUR|sms|CaixaBank|||CaixaBank: El recibo de ENDESA de 45,60 EUR se ha devuelto por falta de saldo. Cuenta *1234.
+0|ES|EUR|push|BBVA|||Has anulado tu transferencia de 150,00 € a Juan Pérez.
+0|MX|MXN|sms|BANAMEX|||Citibanamex: Cargo de $450.00 en OXXO con tarjeta *1234 no procedio.
+0|CO|COP|sms|Bancolombia|||Bancolombia: No pudimos hacer tu pago de $45.900 a EPM desde tu cuenta *1234.
+0|AR|ARS|push|Mercado Pago|||Se cayó tu pago de $ 12.500 a Coto. Probá de nuevo.
+0|CL|CLP|push|BancoEstado|||Tu transferencia de $50.000 a Juan Pérez fue devuelta por el banco de destino.
+0|PE|PEN|push|Yape|||Tu yapeo de S/ 20.00 a Rosa M. no se completó.
+0|BR|BRL|push|Itaú|||Seu Pix de R$ 100,00 para Maria Silva voltou. O valor já está na sua conta.
+0|BR|BRL|push|Banco Inter|||Compra de R$ 45,90 em SHOPEE não passou. Cartão final 1234.
+0|PT|EUR|push|MB WAY|||A Ana recusou os seus 10,00 €.
+0|PT|EUR|sms|CGD|||O debito direto de 43,20 EUR de EDP na conta *1234 foi devolvido por falta de saldo.
+0|IT|EUR|sms|IntesaSP|||Pagamento di 45,60 EUR con carta *1234 presso ZARA stornato il 11/10/2026.
+0|IT|EUR|push|Postepay|||[Operazione fallita] I 9,50 € per Trenitalia non sono stati addebitati.
+0|IT|EUR|push|Satispay|||Giulia ha rifiutato i tuoi 10,00 €.
+0|IT|EUR|push|UniCredit|||L'addebito di VODAFONE di 45,60 € sul conto *1234 è stato respinto per mancanza fondi.
+0|NL|EUR|push|ING Bankieren|||Je incasso van € 45,60 van Vodafone is teruggedraaid. Rekening *1234
+0|NL|EUR|push|ABN AMRO|||De overboeking van € 150,00 naar J. Smit is afgebroken.
+0|SE|SEK|push|Swish|||Din betalning på 150 kr till Erik Andersson avbröts.
+0|SE|SEK|push|SEB|||Autogirot från Telia på 456,00 kr kunde inte dras från konto *1234.
+0|NO|NOK|push|Vipps|||Betalingen på 150 kr til Ola Nordmann ble avbrutt.
+0|NO|NOK|push|DNB|||Avtalegiro på 899,00 kr til Telenor fra konto *1234 ble stoppet. Ikke dekning.
+0|DK|DKK|push|MobilePay|||Din betaling på 75 kr. til Mette gik ikke igennem.
+0|FI|EUR|push|OP|||Korttimaksu 45,60 € K-MARKET ei onnistunut. Kortti *1234
+0|IS|ISK|push|Íslandsbanki|||Greiðsla að upphæð 3.450 kr. hjá Bónus tókst ekki. Kort *1234
+0|PL|PLN|sms|mBank|||mBank: Polecenie zaplaty 145,60 PLN dla ORANGE z rach. ..1234 nie zostalo zrealizowane z powodu braku srodkow.
+0|PL|PLN|push|Revolut|||Kasia odrzuciła Twoje 50 zł.
+0|PL|PLN|push|IKO|||Płatność BLIK na 89,99 zł w Allegro przerwana.
+0|CZ|CZK|sms|KB|||KB: Inkaso 456,00 CZK pro O2 z uctu *1234 nebylo provedeno pro nedostatek prostredku.
+0|SK|EUR|push|George SK|||Inkaso 35,90 EUR pre Orange sa nepodarilo zrealizovať. Účet *1234
+0|HU|HUF|sms|OTPBank|||OTPdirekt: Csoportos beszedés 12 990 Ft TELEKOM nem teljesült fedezethiány miatt. Számla: *1234
+0|RO|RON|push|George Romania|||Plata de 45,60 RON către Digi nu a putut fi procesată. Cont *1234
+0|BG|EUR|sms|DSK Bank|||Плащане 45,60 EUR в BILLA с карта *1234 е неуспешно.
+0|HR|EUR|push|m-zaba|||Trajni nalog 45,60 EUR za A1 s računa *1234 nije izvršen.
+0|RS|RSD|sms|BancaIntesa|||Transakcija 2.340,00 RSD MAXI karticom *1234 je ponistena.
+0|SI|EUR|push|NLB Klikin|||Plačilo 45,60 EUR A1 SLOVENIJA z računa *1234 ni bilo izvedeno.
+0|UA|UAH|push|monobank|||Платіж 345,00 ₴ Київстар скасовано
+0|KZ|KZT|push|Kaspi.kz|||Платёж 4 560 ₸ Beeline не прошёл
+0|GE|GEL|sms|TBC|||გადახდა 45.60 GEL CARREFOUR ბარათი *1234 ვერ შესრულდა
+0|AM|AMD|sms|Ameriabank|||Card *1234: 4,500.00 AMD at SAS SUPERMARKET was not honoured.
+0|AZ|AZN|sms|KapitalBank|||Kart *1234 ile 18.40 AZN odenis BRAVO ugursuz oldu.
+0|TR|TRY|sms|GARANTI|||1234 ile biten kartinizdan TURKCELL'e verdiginiz 345,90 TL otomatik odeme talimati bakiye yetersizliginden gerceklesmedi.
+0|TR|TRY|push|Papara|||Ahmet Yılmaz'a gönderdiğin 100,00 TL geri döndü.
+0|EG|EGP|sms|CIB|||عملية الشراء بمبلغ 450.00 جم ببطاقتك 1234 لدى JUMIA لم تكتمل.
+0|JO|JOD|sms|Arab Bank|||تعذر خصم مبلغ 12.750 دينار من بطاقتك 1234 لدى CAREEM.
+0|KW|KWD|sms|NBK|||تم إلغاء عملية بمبلغ 12.500 د.ك على بطاقتك 1234 لدى TALABAT.
+0|MA|MAD|sms|CIH BANK|||Paiement de 245,60 DH chez MARJANE avec la carte *1234 annule.
+0|IL|ILS|push|ישראכרט|||עסקה בסך 124.90 ₪ בשופרסל בכרטיס 1234 לא אושרה.
+0|TH|THB|sms|KBANK|||รายการใช้บัตร x1234 ที่ LOTUS'S 642.50 บาท ถูกยกเลิก
+0|VN|VND|push|MoMo|||Thanh toán 45.000đ cho Highlands Coffee không thành công.
+0|ID|IDR|push|Gojek|||Pembayaran Rp45.000 ke Kopi Kenangan dibatalkan.
+0|JP|JPY|push|PayPay|||ローソンへの540円の支払いは取り消されました
+0|CN|CNY|sms|95588|||您尾号1234卡10月11日18:22消费86.50元交易失败。【工商银行】
+0|TW|TWD|sms|國泰世華|||您的信用卡末四碼1234於全聯福利中心消費新臺幣485元，交易未成功。
+0|HK|HKD|sms|HSBC|||HSBC: A transaction of HKD 328.00 at WELLCOME on your card ending 1234 was not approved.
+0|IN|INR|sms|VK-ICICIT|||आपके खाते XX1234 से ₹450 का भुगतान विफल रहा।
+0|BD|BDT|sms|bKash|||Payment of Tk 540.00 to SHWAPNO has been cancelled. TrxID BJB4XK9L2M
+0|PK|PKR|sms|HBL|||PKR 3,450.00 at IMTIAZ on your HBL card 1234 was not processed.
+0|ET|ETB|sms|telebirr|||Your payment of ETB 350.00 to SHOA SUPERMARKET was rolled back.
+0|TZ|TZS|sms|M-PESA|||Muamala wa Tsh15,000.00 kwenda SHOPPERS PLAZA umeghairiwa. Salio lako ni Tsh42,300.00.
+0|PH|PHP|sms|GCash|||Your GCash payment of P 345.00 to JOLLIBEE was bounced.
+0|GB|GBP|push|Barclays|||You paid £45.60 to TESCO with card ending 1234, but it was later cancelled by the shop.
+0|US|USD|push|Chase Mobile|||You were charged $45.60 at TARGET by mistake. We've fixed it and you owe nothing.
+0|US|USD|push|Apple Card|||Your $45.60 at Target has been voided.
+0|GB|GBP|push|Revolut|||Tesco charged your card £45.60 and then released it.
+0|GB|GBP|push|Monzo|||You sent £50.00 to Tom, but it bounced back.
+0|IN|INR|sms|VM-HDFCBK|||Rs.450 debited from a/c XX1234 to SWIGGY on 11-10-26 is reversed. Not you? Call 18002586161
+0|DE|EUR|push|DKB|||45,60 € bei AMAZON mit Karte *1234 bezahlt, inzwischen aber storniert.
+0|FR|EUR|push|BoursoBank|||Vous avez payé 45,60 € chez DARTY, mais l'opération a été annulée.
+0|ES|EUR|push|Santander España|||Pagaste 45,60 € en ZARA, pero la compra se anuló.
+0|IT|EUR|push|Intesa Sanpaolo Mobile|||Hai pagato 45,60 € da ZARA ma l'operazione è stata annullata.
+0|PL|PLN|push|mBank|||Zapłaciłeś 45,60 zł w ŻABKA, ale transakcja została wycofana.
+0|BR|BRL|push|Nubank|||Você pagou R$ 45,90 em IFOOD, mas a compra foi cancelada.
+0|NL|EUR|push|bunq|||Je betaalde € 45,60 bij HEMA, maar de betaling is geannuleerd.
+0|TR|TRY|push|İşCep|||MIGROS'ta 345,90 TL harcadınız ancak işlem iptal edildi.
+0|RU|RUB|sms|900|||MIR-1234 18:22 Покупка 450р MAGNIT. Операция отменена. Баланс: 12300р
+0|GB|GBP|push|Monzo|||You paid £45.60 to TESCO. That payment has since been dropped.
+0|GB|GBP|push|Starling Bank|||You paid £45.60 at Tesco. The shop has since put it back on your card.
+0|GB|GBP|push|Barclays|||£45.60 was taken from your account *1234 by VODAFONE in error. It's back in your account now.
+0|GB|GBP|sms|Barclays|||Barclays: Your card *1234 was charged £45.60 at TESCO but the sale was called off at the till.
+0|GB|GBP|push|Revolut|||You sent £50.00 to Tom. He turned it down.
+0|GB|GBP|push|Revolut|||You sent £50.00 to Tom. Tom hasn't claimed it yet.
+0|US|USD|push|Cash App|||You sent $50.00 to 555-0134, but they don't have Cash App yet. We'll return it in 14 days.
+0|US|USD|push|Chase Mobile|||Purchase of $45.60 at TARGET on card 1234 was backed out.
+0|US|USD|sms|Chase|||Chase: Card 1234 charged $45.60 at SHELL. Charge dropped.
+0|US|USD|push|PayPal|||You paid $45.60 to Nike (voided)
+0|GB|GBP|push|Monzo|||[Refunded] You paid £45.60 to TESCO
+0|ZA|ZAR|sms|Capitec|||Capitec: POS purchase R245.60 CHECKERS Card*1234 - DECLINED (51)
+0|NG|NGN|sms|GTBank|||Debit Alert! NGN5,000.00 to ADA OBI. Acct ****412. Status: Failed
+0|NG|NGN|sms|AccessBank|||Txn: DEBIT\nAmt: NGN5,000.00\nAcc: 012***412\nDesc: POS SHOPRITE\nStatus: Reversed
+0|IN|INR|push|Paytm|||Rs 450 paid to Swiggy. Status: Failed
+0|IN|INR|push|PhonePe|||₹450 sent to Rahul Verma. Status - Pending
+0|IN|INR|push|Google Pay|||You paid ₹450.00 to Swiggy. Payment didn't reach Swiggy, it'll be refunded in 3 days.
+0|US|USD|push|Amazon Pay|||$45.60 charged to card 1234. Order cancelled by the seller.
+0|ES|EUR|push|BBVA|||Pagaste 45,60 € en ZARA. Compra anulada.
+0|ES|EUR|push|CaixaBankNow|||Has pagado 45,60 € en ZARA. El comercio ha cancelado la operación.
+0|ES|EUR|sms|BBVA|||BBVA: Se cobraron 45,60 EUR en ZARA con tu tarjeta *1234 por error; ya te los hemos devuelto.
+0|MX|MXN|push|Mercado Pago|||Enviaste $500.00 a Juan Pérez. Juan no los aceptó.
+0|AR|ARS|push|Mercado Pago|||Le enviaste $ 20.000 a Lucía M. pero volvió a tu cuenta.
+0|CO|COP|push|Nequi|||Pagaste $15.000 en Juan Valdez. El pago se echó para atrás.
+0|CL|CLP|push|MACH|||Pagaste $3.500 en Starbucks. La compra quedó nula.
+0|BR|BRL|push|Nubank|||Você pagou R$ 45,90 em IFOOD. A loja cancelou o pedido.
+0|BR|BRL|push|Banco Inter|||Você enviou R$ 100,00 para Maria Silva. O Pix voltou para a sua conta.
+0|PT|EUR|push|MB WAY|||Pagou 45,60 € na FNAC. Compra anulada.
+0|FR|EUR|push|BoursoBank|||Vous avez payé 45,60 € chez DARTY. Opération annulée.
+0|FR|EUR|push|Lydia|||Tu as envoyé 50,00 € à Jean Martin. Il ne les a pas acceptés.
+0|FR|EUR|push|Crédit Agricole|||45,60 € débités par erreur sur votre carte *1234 chez DARTY, nous vous les avons rendus.
+0|DE|EUR|push|N26|||Du hast 45,60 € bei REWE bezahlt. Vorgang storniert.
+0|DE|EUR|push|PayPal|||Du hast 50,00 € an Max Huber gesendet. Max hat sie noch nicht angenommen.
+0|DE|EUR|push|DKB|||45,60 € wurden irrtümlich von Karte *1234 abgebucht und wieder gutgeschrieben.
+0|DE|EUR|sms|Sparkasse|||Sparkasse: Karte *1234 wurde mit 45,60 EUR bei REWE belastet. Die Buchung wurde wieder aufgehoben.
+0|IT|EUR|push|Postepay|||Hai pagato 45,60 € da ZARA. Operazione annullata.
+0|IT|EUR|push|Satispay|||Hai inviato 50,00 € a Marco. Marco non li ha ancora accettati.
+0|IT|EUR|push|Fineco|||Ti abbiamo addebitato per errore 45,60 € sulla carta *1234. Te li abbiamo restituiti.
+0|NL|EUR|push|bunq|||Je hebt € 45,60 betaald bij HEMA. Betaling ingetrokken.
+0|NL|EUR|push|Rabobank|||€ 45,60 is per ongeluk afgeschreven van rekening *1234 en weer teruggestort.
+0|PL|PLN|push|mBank|||Zapłacono 45,60 zł w ŻABKA. Transakcja wycofana.
+0|PL|PLN|push|IKO|||Wysłałeś 50 zł do Kasi. Kasia jeszcze ich nie odebrała.
+0|SE|SEK|push|Swish|||Du betalade 456,00 kr till ICA. Köpet ångrades.
+0|NO|NOK|push|Vipps|||Du betalte 456,00 kr til KIWI. Kjøpet ble angret.
+0|DK|DKK|push|MobilePay|||Du betalte 456,00 kr. til NETTO. Købet er fortrudt.
+0|FI|EUR|push|OP|||Maksoit 45,60 € K-MARKET KALLIO. Maksu perutettiin.
+0|CZ|CZK|push|Air Bank|||Zaplatili jste 456 Kč v Albertu. Platba stornována.
+0|HU|HUF|push|Revolut|||Fizettél 4 560 Ft-ot itt: SPAR. A tranzakciót visszavonták.
+0|RO|RON|push|George Romania|||Ai plătit 45,60 lei la Kaufland. Tranzacție anulată.
+0|BG|EUR|push|UBB Mobile|||Платихте 45,60 EUR в BILLA. Плащането е отменено.
+0|HR|EUR|push|m-zaba|||Plaćeno 45,60 EUR u KONZUM. Transakcija stornirana.
+0|GR|EUR|push|NBG Mobile Banking|||Πληρώσατε 45,60€ στο EVEREST. Η συναλλαγή ακυρώθηκε.
+0|UA|UAH|push|monobank|||Сплачено 345,00 ₴ Сільпо. Операцію скасовано.
+0|KZ|KZT|push|Kaspi.kz|||Вы заплатили 4 560 ₸ в Магнум. Покупка отменена.
+0|TR|TRY|push|İşCep|||MIGROS'a 345,90 TL ödediniz. Harcama iptal edilmiştir.
+0|EG|EGP|push|InstaPay|||دفعت 450.00 جم إلى كارفور. تم إلغاء العملية.
+0|IL|ILS|push|ישראכרט|||שילמת 124.90 ₪ בשופרסל. העסקה בוטלה.
+0|JP|JPY|push|PayPay|||ローソンに540円支払いました。この取引は取消されました。
+0|KR|KRW|push|토스|||CU에서 4,800원 결제했어요. 결제가 취소됐어요.
+0|CN|CNY|sms|95588|||您尾号1234卡在盒马鲜生消费86.50元，该交易已撤销。【工商银行】
+0|TH|THB|push|K PLUS|||คุณชำระเงิน 185.00 บาท ให้ 7-Eleven รายการนี้ถูกยกเลิกแล้ว
+0|VN|VND|push|MoMo|||Bạn đã thanh toán 45.000đ cho Highlands Coffee. Giao dịch đã bị hủy.
+0|ID|IDR|push|Gojek|||Kamu bayar Rp45.000 ke Kopi Kenangan. Transaksi dibatalkan.
+0|MY|MYR|push|Touch 'n Go eWallet|||Anda telah membayar RM12.50 kepada MYDIN. Transaksi dibatalkan.
+0|TZ|TZS|sms|M-PESA|||Umelipa Tsh15,000.00 kwa SHOPPERS PLAZA. Malipo yamefutwa. Salio lako ni Tsh42,300.00.
+0|IN|INR|push|PhonePe|||आपने Swiggy को ₹450 का भुगतान किया। भुगतान रद्द कर दिया गया।
+0|BD|BDT|push|bKash|||আপনি Shwapno-এ ৳540.00 পেমেন্ট করেছেন। পেমেন্ট বাতিল হয়েছে।
+0|PH|PHP|sms|GCash|||Nagbayad ka ng P345.00 sa JOLLIBEE. Kinansela ang bayad.
+0|GB|GBP|push|HSBC UK|||[Card payment] £45.60 paid to SHELL from card ending 1234 has fallen off your account.
+0|AU|AUD|push|CommBank|||You paid $45.60 to Coles with card ending 1234. This has been corrected to $0.00.
+0|US|USD|push|Apple Card|||You paid $45.60 at Target. Target returned your money.
+0|CA|CAD|push|RBC Mobile|||You sent $150.00 to Marc Tremblay by Interac e-Transfer. Marc has not deposited it and it was cancelled.
+0|KE|KES|sms|MPESA|||TJB5MM1Q8R Confirmed. Ksh1,000.00 sent to JANE WANJIKU 0712345678 was reversed on 11/10/26 at 8:02 PM. New M-PESA balance is Ksh2,297.50.
+0|GH|GHS|sms|MobileMoney|||You have paid GHS 120.00 to MELCOM. Transaction rolled back. Current balance: GHS 462.10
+0|SG|SGD|push|Grab|||You paid S$7.50 to Ya Kun Kaya Toast. Your payment has been called back.
+0|DE|EUR|push|N26|||Du hast 45,60 € bei REWE bezahlt. Zahlung zurückgebucht.
+0|DE|EUR|push|DKB|||Karte *1234 wurde mit 45,60 € bei REWE belastet. Umsatz zurückgegeben.
+0|FR|EUR|push|BoursoBank|||Vous avez payé 45,60 € chez DARTY. Paiement rejeté.
+0|ES|EUR|push|BBVA|||Has pagado 45,60 € en ZARA. Compra devuelta.
+0|CO|COP|push|Nequi|||Pagaste $15.000 en Juan Valdez. Pago reversado.
+0|BR|BRL|push|Nubank|||Você pagou R$ 45,90 em IFOOD. Compra estornada.
+0|PT|EUR|push|Caixadirecta|||Pagou 45,60 € na FNAC. Pagamento devolvido.
+0|IT|EUR|push|Postepay|||Hai pagato 45,60 € da ZARA. Pagamento stornato.
+0|NL|EUR|push|bunq|||Je hebt € 45,60 betaald bij HEMA. Betaling teruggeboekt.
+0|PL|PLN|push|IKO|||Zapłacono 45,60 zł w ŻABKA. Płatność anulowana.
+0|PL|PLN|push|mBank|||Zapłacono 45,60 zł w ŻABKA. Płatność cofnięta.
+0|CZ|CZK|push|Air Bank|||Zaplatili jste 456 Kč v Albertu. Platba zrušena.
+0|SK|EUR|push|George SK|||Zaplatili ste 45,60 EUR v BILLA. Platba vrátená.
+0|HU|HUF|push|Revolut|||Fizettél 4 560 Ft-ot itt: SPAR. Vásárlás törölve.
+0|RO|RON|push|George Romania|||Ai plătit 45,60 lei la Kaufland. Plata stornată.
+0|TR|TRY|push|Papara|||MIGROS'a 345,90 TL ödedin. Ödeme iade edildi.
+0|SE|SEK|push|Swish|||Du betalade 456,00 kr till ICA. Köpet annullerat.
+0|NO|NOK|push|Vipps|||Du betalte 456,00 kr til KIWI. Kjøpet kansellert.
+0|DK|DKK|push|MobilePay|||Du betalte 456,00 kr. til NETTO. Købet tilbageført.
+0|FI|EUR|push|OP|||Maksoit 45,60 € K-MARKET KALLIO. Maksu peruttu.
+0|EE|EUR|push|LHV|||Maksid 45,60 EUR RIMI. Makse tühistatud.
+0|LV|EUR|push|Citadele|||Jūs samaksājāt 45,60 EUR RIMI. Maksājums atcelts.
+0|LT|EUR|push|Luminor|||Sumokėjote 45,60 EUR IKI. Mokėjimas atšauktas.
+0|RU|RUB|sms|900|||Карта *1234 Оплата 450р MAGNIT. Платеж возвращен.
+0|UA|UAH|push|monobank|||Ви сплатили 345,00 ₴ в Сільпо. Платіж анульовано.
+0|BG|EUR|push|UBB Mobile|||Платихте 45,60 EUR в BILLA. Плащането е сторнирано.
+0|RS|RSD|sms|BancaIntesa|||Placeno 2.340,00 RSD MAXI karticom *1234. Transakcija stornirana.
+0|SI|EUR|push|NLB Klikin|||Plačali ste 45,60 EUR v MERCATOR. Plačilo preklicano.
+0|MK|MKD|sms|Stopanska|||Платено 1.250,00 МКД во VERO со картичка *1234. Плаќањето е откажано.
+0|ID|IDR|push|Gojek|||Kamu bayar Rp45.000 ke Kopi Kenangan. Pembayaran dikembalikan.
+0|AZ|AZN|push|ABB mobile|||Siz BRAVO-da 18.40 AZN ödədiniz. Ödəniş ləğv edildi.
+0|IL|ILS|push|ישראכרט|||שילמת 124.90 ₪ בשופרסל. העסקה הוחזרה.
+0|KW|KWD|sms|NBK|||تم خصم 12.500 د.ك من بطاقتك 1234 لدى TALABAT. العملية ملغاة.
+0|IR|IRR|sms|BMellat|||خرید 1,850,000 ریال از کارت 1234. تراکنش برگشت خورد.
+0|GE|GEL|push|TBC Bank|||თქვენ გადაიხადეთ 12.80 GEL Wolt. გადახდა გაუქმდა.
+0|CN|CNY|sms|95588|||您尾号1234卡消费86.50元。该笔交易已冲正。【工商银行】
+0|KR|KRW|push|토스|||CU에서 4,800원 결제했어요. 거래 취소됨
+0|TH|THB|push|K PLUS|||คุณชำระเงิน 185.00 บาท ให้ 7-Eleven. รายการยกเลิก
+0|GB|GBP|push|Barclays|||[Payment cancelled] You paid £45.60 to TESCO from account ending 1234
+0|GB|GBP|push|Monzo|||[Payment returned] £45.60 paid to Netflix
+0|GB|GBP|push|HSBC UK|||[Transaction unsuccessful] £45.60 spent at TESCO on card ending 1234
+0|US|USD|push|Chase Mobile|||[Charge disputed] $45.60 charged at TARGET on card ending 1234
+0|US|USD|push|Capital One|||[Purchase not completed] $45.60 at TARGET, card ending 1234
+0|AU|AUD|push|CommBank|||[Payment not made] $45.60 paid to TELSTRA from account ending 1234
+0|DE|EUR|push|DKB|||[Zahlung storniert] Du hast 45,60 € bei AMAZON bezahlt. Karte *1234
+0|DE|EUR|push|Sparkasse|||[Rücklastschrift] 45,60 EUR VODAFONE, Konto ...1234
+0|DE|EUR|push|N26|||[Zahlung fehlgeschlagen] 45,60 € bei AMAZON bezahlt
+0|FR|EUR|push|Crédit Agricole|||[Paiement refusé] 45,60 € payés chez DARTY, carte *1234
+0|FR|EUR|push|BoursoBank|||[Prélèvement rejeté] FREE MOBILE -45,60 € compte *1234
+0|ES|EUR|push|BBVA|||[Compra anulada] Has pagado 45,60 € en ZARA con tu tarjeta *1234
+0|ES|EUR|push|CaixaBankNow|||[Recibo devuelto] ENDESA -45,60 € cuenta *1234
+0|MX|MXN|push|Nu|||[Compra no realizada] Pagaste $450.00 en OXXO
+0|AR|ARS|push|Mercado Pago|||[Pago cancelado] Pagaste $ 12.500 a Coto
+0|BR|BRL|push|Nubank|||[Compra cancelada] Você pagou R$ 45,90 em IFOOD
+0|BR|BRL|push|Itaú|||[Pix não realizado] Você enviou R$ 100,00 para Maria Silva
+0|IT|EUR|push|Postepay|||[Pagamento annullato] Hai speso 45,60 € presso ZARA
+0|IT|EUR|push|UniCredit|||[Addebito stornato] VODAFONE -45,60 € conto *1234
+0|NL|EUR|push|ING Bankieren|||[Incasso gestorneerd] Vodafone € 45,60 afgeschreven van rekening *1234
+0|NL|EUR|push|bunq|||[Betaling geannuleerd] Je hebt € 45,60 betaald bij HEMA
+0|PL|PLN|push|mBank|||[Transakcja wycofana] Zapłacono 45,60 zł w ŻABKA
+0|PL|PLN|push|IKO|||[Płatność odrzucona] Zapłacono 45,60 zł w ŻABKA
+0|CZ|CZK|push|Air Bank|||[Platba stornována] Zaplatili jste 456 Kč v Albertu
+0|SK|EUR|push|George SK|||[Platba zamietnutá] Zaplatili ste 45,60 EUR v BILLA
+0|HU|HUF|push|K&H|||[Sikertelen vásárlás] Fizettél 4 560 Ft-ot itt: SPAR
+0|HU|HUF|push|Revolut|||[Visszavont tranzakció] Fizettél 4 560 Ft-ot itt: SPAR
+0|RO|RON|push|George Romania|||[Plată anulată] Ai plătit 45,60 lei la Kaufland
+0|HR|EUR|push|m-zaba|||[Transakcija stornirana] Plaćeno 45,60 EUR, KONZUM ZAGREB, kartica *1234
+0|RS|RSD|push|Moj mBanking|||[Plaćanje odbijeno] Plaćeno 2.340,00 RSD, MAXI, kartica *1234
+0|SI|EUR|push|NLB Klikin|||[Plačilo zavrnjeno] Plačali ste 45,60 EUR v MERCATOR
+0|BG|EUR|push|UBB Mobile|||[Отказано плащане] Платихте 45,60 EUR в BILLA
+0|GR|EUR|push|NBG Mobile Banking|||[Ακύρωση συναλλαγής] Πληρώσατε 45,60€ στο EVEREST
+0|SE|SEK|push|Swedbank|||[Köp nekat] Du betalade 456,00 kr hos ICA MAXI
+0|SE|SEK|push|Klarna|||[Köpet ångrat] Du betalade 456,00 kr hos H&M
+0|NO|NOK|push|DNB|||[Betaling avvist] Du betalte 456,00 kr til KIWI
+0|DK|DKK|push|Lunar|||[Betaling afvist] Du betalte 456,00 kr. hos NETTO
+0|FI|EUR|push|OP|||[Maksu hylätty] Maksoit 45,60 € K-MARKET KALLIO
+0|FI|EUR|push|Nordea|||[Maksu peruttiin] Maksoit 45,60 € K-MARKET KALLIO
+0|EE|EUR|push|LHV|||[Makse ebaõnnestus] Maksid 45,60 EUR RIMI
+0|LV|EUR|push|Citadele|||[Maksājums noraidīts] Jūs samaksājāt 45,60 EUR RIMI
+0|LT|EUR|push|Luminor|||[Mokėjimas nepavyko] Sumokėjote 45,60 EUR IKI
+0|UA|UAH|push|monobank|||[Скасування] Сплачено 345,00 ₴ Сільпо
+0|KZ|KZT|push|Kaspi.kz|||[Оплата не прошла] Вы заплатили 4 560 ₸ в Магнум
+0|TR|TRY|push|Papara|||[İptal edilen işlem] MIGROS'a 345,90 TL ödedin
+0|TR|TRY|push|Yapı Kredi|||[İşlem başarısız] 1234 ile biten kartınızla MIGROS'ta 345,90 TL harcadınız
+0|EG|EGP|push|InstaPay|||[فشل التحويل] تم إرسال 500 جنيه إلى محمد أحمد
+0|IL|ILS|push|ישראכרט|||[עסקה בוטלה] שילמת 124.90 ₪ בשופרסל
+0|JP|JPY|push|PayPay|||[支払い失敗] ローソンに540円支払いました
++|JP|JPY|push|Vpass|864 JPY|セブン-イレブン|[ご利用取消のお知らせ] 2026/10/11 18:22 セブン-イレブン 864円
+0|KR|KRW|push|토스|||[결제 실패] CU에서 4,800원 결제했어요
++|KR|KRW|push|카카오뱅크|12500 KRW|스타벅스|[결제취소] 스타벅스 12,500원 체크카드(1234)
+0|TW|TWD|push|LINE Pay|||[付款失敗] 您已在全家便利商店付款 NT$89
+0|TH|THB|push|K PLUS|||[รายการไม่สำเร็จ] ชำระเงิน 185.00 บาท ให้ 7-Eleven
+0|VN|VND|push|MoMo|||[Giao dịch thất bại] Bạn đã thanh toán 45.000đ cho Highlands Coffee
+0|ID|IDR|push|Gojek|||[Pembayaran gagal] Kamu bayar Rp45.000 ke Kopi Kenangan
+0|MY|MYR|push|Touch 'n Go eWallet|||[Payment reversed] You have paid RM12.50 to MYDIN SUBANG
+0|IN|INR|push|PhonePe|||[Payment failed] ₹450 paid to Swiggy
+0|IN|INR|push|Google Pay|||[Payment processing] You paid ₹450.00 to Swiggy
+0|NG|NGN|push|OPay|||[Transfer Reversed] You have sent ₦10,000.00 to CHINEDU OKAFOR
+0|PH|PHP|push|Maya|||[Payment unsuccessful] You paid ₱345.00 to JOLLIBEE

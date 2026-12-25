@@ -1,0 +1,27 @@
+# the same from private numbers, which is what Android really hands over
+0|GB|GBP|sms|+447911123456|||You paid £45.00 for dinner so I owe you half
+0|AU|AUD|sms|+61412345678|||Paid $45.00 for the pizza mate
+0|GB|GBP|sms|07911123456|||You paid £45.00 at Tesco for the shopping, I'll pay you back
+0|US|USD|sms|(202) 555-0188|||You sent $40.00 to Mike right? He says he didn't get it
+0|IN|INR|sms|9812345678|||Your account has been credited with Rs.5,000.00. A/c XX1234. Avl Bal Rs.12,300.00
+0|IN|INR|sms|9812345678|||Rs.5,000.00 debited from A/c XX1234 on 12-10-26. Not you? Call 9812345678
+0|IN|INR|sms|+918012345678|||Dear Customer, INR 25,000 credited to your A/c No XX1234 on 12/10/2026 through NEFT with UTR HDFCN12345 by ACME
+0|NG|NGN|sms|08012345678|||Acct:****1234 Amt:NGN50,000.00 CR Desc:TRF FROM MUSA Avail Bal:NGN62,300.00
+0|KE|KES|sms|+254712345678|||TJK4AB12CD Confirmed. You have received Ksh3,000.00 from PETER OTIENO 0712345678 on 12/10/26 at 9:14 AM. New M-PESA balance is Ksh3,234.00
+0|GH|GHS|sms|+233241234567|||Payment received for GHS 300.00 from KWAME BOATENG Current Balance: GHS 345.10. Transaction ID: 12345678901
+0|BD|BDT|sms|+8801712345678|||Cash In Tk 5,000.00 from 01812345678 successful. Fee Tk 0.00. Balance Tk 6,234.00. TrxID TJK4AB12CD
+0|PK|PKR|sms|+923001234567|||You have received Rs. 5,000.00 from ALI RAZA in your Easypaisa account. New balance Rs. 6,234.00
+0|PH|PHP|sms|+639171234567|||You have received PHP 2,000.00 of GCash from JUAN D. Your new balance is PHP 2,345.00. Ref No. 1234567890
+0|TZ|TZS|sms|+255712345678|||TJK4AB12CD Imethibitishwa. Umepokea Tsh50,000.00 kutoka kwa JUMA ALI. Salio lako jipya ni Tsh62,000.00
+0|CI|XOF|sms|+2250707123456|||Vous avez recu 50 000 FCFA de KOUASSI. Nouveau solde: 62 300 FCFA
+0|MX|MXN|sms|5512345678|||BBVA: Recibiste una transferencia SPEI por $5,000.00 en tu cuenta *1234
+0|BR|BRL|sms|11912345678|||Itau: voce recebeu um Pix de R$ 2.000,00 na conta 1234-5
+0|US|USD|sms|+18885550123|||Chase: Your account ending in 1234 was debited $950.00 on Oct 12. Call us at 888-555-0123 if this was not you.
+0|GB|GBP|sms|+447700900123|||Barclays: £650.00 has been paid from your account ending 1234 to J SMITH. Not you? Call 0800 123 4567
+0|TR|TRY|sms|+905321234567|||1234 ile biten hesabiniza 5.000,00 TL havale gelmistir. Bakiye 7.300,00 TL
+0|RU|RUB|sms|+79161234567|||Зачисление 5000р на карту *1234. Баланс 6230р
+0|ID|IDR|sms|+6281234567890|||Rek 1234 KREDIT Rp5.000.000,00 dari BUDI. Saldo Rp6.230.000,00
+0|TH|THB|sms|+66812345678|||เงินเข้าบัญชี X1234 จำนวน 5,000.00 บาท คงเหลือ 6,230.00 บาท
+0|CN|CNY|sms|+8613812345678|||您尾号1234的账户10月12日收到转账5,000.00元，余额6,230.00元
+0|EG|EGP|sms|+201001234567|||تم إيداع 5,000.00 جنيه في حسابك رقم 1234. الرصيد 6,230.00 جنيه
+0|JP|JPY|sms|+819012345678|||お客様の口座1234に50,000円が入金されました。残高62,300円

@@ -72,15 +72,24 @@ for (const row of fixtures) test(`${row.id}: actual Android seam and History ret
 
 const fnb = { id: 'fnb', currency: 'ZAR', country: 'ZA', sender: 'FNB',
   body: 'FNB :-) R28,450.00 paid to Cheq a/c..123456 @ Eft. Ref.ACME PTY LTD SALARY. 25Sep 05:47' };
-test('an unowned paid-to bank-account destination is Review on both paths, without inventing incoming ownership', () => {
+// FNB writes "paid to Cheq a/c..1234" for money that came INTO the customer's own cheque account ("paid from Cheq
+// a/c" when it left). The older reader still leaves the side open; the worldwide one knows the layout, and the row is marked.
+test('FNB\'s own words for money paid into the customer\'s cheque account are marked income on both paths', () => {
   const event = inspectUniversalBankEvent(fnb.body, { currencyAliases: { R: ['ZAR'] }, sender: fnb.sender });
   assert.equal(event.direction, 'unknown');
   assert.equal(event.decision, 'review');
-  assert.equal(android(fnb), null);
-  const imported = history(fnb);
-  assert.deepEqual(imported.parsed, []);
-  assert.equal(imported.reviewCandidates.length, 1);
-  assert.deepEqual(ledger(fnb, imported.parsed).transactions, []);
+  // The reader's ledger is in rand, so "R" is the rand wherever they live now.
+  for (const row of [fnb, { ...fnb, id: 'fnb-abroad', country: 'GB' }]) {
+    const imported = history(row);
+    assert.equal(imported.parsed.length, 1);
+    for (const parsed of [android(row), imported.parsed[0]]) {
+      assert.equal(parsed?.type, 'income');
+      assert.equal(parsed.amountFils, 2845000);
+      assert.equal(parsed.currency, 'ZAR');
+      assert.ok(parsed.bestEffort, 'the row says it should be checked');
+    }
+    assert.deepEqual(ledger(row, imported.parsed).transactions.map(({ type, amountFils }) => [type, amountFils]), [['income', 2845000]]);
+  }
 });
 
 for (const [label, body, country = 'ZA'] of [
@@ -88,7 +97,6 @@ for (const [label, body, country = 'ZA'] of [
   ['personal chat', 'I paid R25.00 to Cheq a/c..123456 from me. Did you get it?'],
   ['nonfinancial price', 'Account maths lesson R25.00. Example a/c..123456 paid balance.'],
   ['OTP challenge', 'FNB: OTP 654321 to approve R25.00 paid to Cheq a/c..123456.'],
-  ['other country rand', fnb.body, 'GB'],
 ]) test(`native account Review admission rejects ${label}`, () => {
   const row = { ...fnb, id: label, body, country };
   assert.equal(android(row), null);
@@ -106,8 +114,8 @@ for (const [label, body, type] of [
 ]) test(`${label} remains the correct direction beside the new ownership grammar`, () => {
   const row = { ...fixtures[label === 'incoming Interac' ? 2 : 0], id: label, body };
   const parsed = android(row);
-  if (label.includes('security advice')) {
-    assert.equal(parsed, null, 'the broad original-text guard also holds courtesy conditions');
+  if (label === 'separate leading security advice') {
+    assert.equal(parsed, null, 'the broad original-text guard also holds a condition that comes first');
     assertCreditRetained(load, body, { minor: 2500, currency: 'GBP', country: 'GB', sender: 'Barclays', reviewOnly: true });
     const imported = history(row);
     assert.deepEqual(imported.parsed, []);

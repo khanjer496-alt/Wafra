@@ -1,0 +1,75 @@
+# scripts written without spaces: the foreign sign or code stands right behind a letter
+-|TW|TWD|push|國泰世華|45.60 USD||您卡號末四碼1234於AMAZON刷卡US$45.60
+-|TW|TWD|push|國泰世華|45.60 USD||您卡號末四碼1234於AMAZON刷卡USD45.60
+-|TW|TWD|push|國泰世華|45.60 USD||您卡號末四碼1234於AMAZON刷卡美金45.60元
+-|TW|TWD|push|玉山銀行|45.60 USD||您的信用卡(末四碼1234)於10/12消費US$45.60
+-|TW|TWD|sms|CTBC|45.60 USD||【中國信託】您卡號末4碼1234，10/12 09:14 網購消費US$45.60
+-|TW|TWD|sms|CTBC|1280 JPY||【中國信託】您卡號末4碼1234，10/12 09:14 消費JPY1,280
+-|TW|TWD|sms|CTBC|1280 JPY||【中國信託】您卡號末4碼1234，10/12 09:14 消費日圓1,280元
+-|TW|TWD|push|台新銀行|45.60 EUR||您的卡片1234於LIDL消費EUR45.60
+-|TW|TWD|push|台新銀行|45.60 HKD||您的卡片1234於SOGO消費HK$45.60
+-|HK|HKD|sms|HSBC|45.60 USD||滙豐信用卡(尾號1234)於10月12日在AMAZON簽賬US$45.60
+-|HK|HKD|sms|HSBC|45.60 CNY||滙豐信用卡(尾號1234)於10月12日在星巴克簽賬RMB45.60
+-|HK|HKD|sms|HSBC|45.60 CNY||滙豐信用卡(尾號1234)於10月12日在星巴克簽賬CNY45.60
+-|HK|HKD|push|八達通|45.60 CNY||您在星巴克付款¥45.60
+-|MO|MOP|push|中國銀行澳門|45.60 HKD||您尾號1234的卡在SOGO消費HKD45.60
+-|MO|MOP|push|MPay|45.60 CNY||您在星巴克付款RMB45.60
+-|CN|CNY|sms|95555|45.60 USD||您账户1234于10月12日在AMAZON消费US$45.60。[招商银行]
+-|CN|CNY|sms|95555|45.60 USD||您账户1234于10月12日在AMAZON消费USD45.60。[招商银行]
+-|CN|CNY|sms|95555|45.60 USD||您账户1234于10月12日在AMAZON消费45.60美元。[招商银行]
+-|CN|CNY|sms|95555|1280 JPY||您账户1234于10月12日在LAWSON消费JPY1,280。[招商银行]
+-|CN|CNY|sms|95555|45.60 HKD||您账户1234于10月12日在SOGO消费HKD45.60。[招商银行]
+-|CN|CNY|sms|95555|45.60 HKD||您账户1234于10月12日在SOGO消费45.60港元。[招商银行]
+-|CN|CNY|sms|95555|45.60 EUR||您账户1234于10月12日在LIDL消费45.60欧元。[招商银行]
+-|JP|JPY|push|楽天カード|45.60 USD||AMAZON.COMでUS$45.60のご利用がありました カード*1234
+-|JP|JPY|push|楽天カード|45.60 USD||AMAZON.COMで$45.60のご利用がありました カード*1234
+-|JP|JPY|push|楽天カード|45.60 USD||AMAZON.COMで45.60USDのご利用がありました カード*1234
+-|JP|JPY|push|楽天カード|45.60 USD||AMAZON.COMでUSD45.60のご利用がありました カード*1234
+-|JP|JPY|push|Wise|45.60 EUR||LIDLで€45.60を支払いました
+-|JP|JPY|push|Wise|45.60 GBP||TESCOで£45.60を支払いました
+-|KR|KRW|sms|15447200|45.60 USD||[신한카드] 해외승인 1234 US$45.60 AMAZON 10/12 12:15
+-|KR|KRW|sms|15447200|45.60 USD||[신한카드] 해외승인 1234 USD45.60 AMAZON 10/12 12:15
+-|KR|KRW|sms|15447200|45.60 USD||[신한카드] 해외승인 1234 45.60USD AMAZON 10/12 12:15
+-|KR|KRW|sms|15447200|45.60 USD||[신한카드] 해외승인 1234 45.60불 AMAZON 10/12 12:15
+-|KR|KRW|push|토스|45.60 USD||AMAZON에서 45.60달러 결제했어요
+-|KR|KRW|push|토스|45.60 EUR||LIDL에서 45.60유로 결제했어요
+-|KR|KRW|push|토스|1280 JPY||LAWSON에서 1,280엔 결제했어요
+-|TH|THB|push|KTC|45.60 USD||ใช้จ่ายUSD45.60ที่AMAZON บัตรX1234
+-|TH|THB|sms|SCB|45.60 USD||ใช้จ่ายผ่านบัตร X1234 จำนวนUSD45.60 ที่ AMAZON 12/10
+-|TH|THB|sms|SCB|45.60 USD||ใช้จ่ายผ่านบัตร X1234 จำนวน $45.60 ที่ AMAZON 12/10
+-|KH|USD|push|ABA|45600 KHR||អ្នកបានទូទាត់៛45,600នៅLUCKY កាត *1234
+-|IL|ILS|push|כאל|45.60 USD||עסקה בסך $45.60 ב-AMAZON בכרטיס 1234
+-|IL|ILS|push|כאל|45.60 EUR||עסקה בסך €45.60 ב-LIDL בכרטיס 1234
+-|IL|ILS|push|כאל|45.60 EUR||עסקה בסך 45.60 יורו ב-LIDL בכרטיס 1234
+-|GE|GEL|push|TBC|45.60 USD||გადახდა 45.60$ AMAZON ბარათი *1234
+-|AM|AMD|push|Ameriabank|45.60 USD||Վճարում 45.60$ AMAZON քարտ *1234
+-|GR|EUR|push|Alpha|45.60 USD||Αγορά 45,60 δολάρια στο AMAZON με κάρτα *1234
+-|GR|EUR|push|Alpha|45.60 USD||Αγορά 45,60$ στο AMAZON με κάρτα *1234
+-|BR|BRL|push|Nubank|45.60 USD||Compra de US$ 45,60 aprovada em AMAZON
+-|BR|BRL|push|Nubank|45.60 USD||Compra de 45,60 dólares aprovada em AMAZON
+-|MX|MXN|push|Nu|45.60 USD||Pagaste 45.60 dólares en AMAZON
+-|HU|HUF|push|OTP Bank|45.60 EUR||Fizettél 45,60 eurót itt: LIDL. Kártya *1234
+-|PL|PLN|push|mBank|45.60 EUR||Zapłacono 45,60 euro w LIDL
+-|PL|PLN|push|mBank|45.60 USD||Zapłacono 45,60 dolarów w AMAZON
+-|RO|RON|push|BT Pay|45.60 EUR||Ai plătit 45,60 euro la LIDL
+-|RO|RON|push|BT Pay|45.60 USD||Ai plătit 45,60 dolari la AMAZON
+-|CZ|CZK|push|Air Bank|45.60 EUR||Zaplatili jste 45,60 eur v LIDL
+-|RS|RSD|push|OTP|45.60 EUR||Platili ste 45,60 evra u LIDL
+-|TR|TRY|push|Garanti BBVA|45.60 USD||AMAZON'da 45,60 dolar harcadınız
+-|TR|TRY|push|Garanti BBVA|45.60 USD||AMAZON'da 45,60 ABD doları harcadınız
+-|TR|TRY|push|Garanti BBVA|45.60 GBP||TESCO'da 45,60 sterlin harcadınız
+-|RU|RUB|push|Сбер|45.60 USD||Покупка 45,60 долларов в AMAZON. Карта *1234
+-|RU|RUB|push|Сбер|45.60 EUR||Покупка 45,60 евро в LIDL. Карта *1234
+-|EG|EGP|push|InstaPay|45.60 EUR||تم خصم 45.60 يورو من بطاقتك *1234 لدى LIDL
+-|IR|IRR|sms|MELLAT|45.60 EUR||برداشت 45.60 یورو از کارت *1234
+-|ID|IDR|push|Jenius|45.60 SGD||Kamu bayar S$45.60 di NTUC
+-|ID|IDR|push|Jenius|45.60 USD||Kamu bayar 45.60 dolar AS di AMAZON
+-|VN|VND|push|Techcombank|45.60 USD||Thẻ *1234 chi tiêu 45.60 đô la tại AMAZON
+-|SE|SEK|push|Swedbank|45.60 EUR||Du har betalat 45,60 euro på LIDL med kort *1234
+-|DK|DKK|push|Lunar|45.60 EUR||Du har betalt 45,60 euro i LIDL med kort *1234
+-|NO|NOK|push|Bulder|45.60 EUR||Du brukte 45,60 euro på LIDL
+-|IS|ISK|push|Arion|45.60 EUR||Greitt 45,60 evrur í LIDL kort *1234
+-|CH|CHF|push|TWINT|45.60 EUR||45,60 Euro bei LIDL bezahlt
+-|GB|GBP|push|Starling Bank|45.60 EUR||You spent 45.60 euros at LIDL
+-|GB|GBP|push|Starling Bank|45.60 USD||You spent 45.60 dollars at AMAZON
+-|IN|INR|push|HDFC Bank|45.60 USD||You spent 45.60 US dollars at AMAZON on card XX1234

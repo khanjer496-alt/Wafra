@@ -32,7 +32,7 @@ function harness(items, occupied = [], options = {}) {
     requestSmsPermission: async () => true,
     getStateSnapshot: () => store.state, getStateGeneration: () => store.generation,
     pasteMounted: { current: true },
-    collectLegacyReviewSourceKeys: () => [],
+    collectLegacyReviewSourceKeys: () => [], inboxNamesFor: () => undefined,
     stageReviewAlerts: store.stage,
     scanInbox: async (_since, _overrides, _progress, _locale, scanOptions) => {
       const known = new Set(scanOptions.knownReviewSourceKeys ?? []);

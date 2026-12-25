@@ -590,6 +590,7 @@ export function useAutoImport(
     hydrated: s.hydrated, onboarded: s.onboarded, captureOptOut: s.captureOptOut,
     androidCaptureSources: s.androidCaptureSources, historyImport: historyStatusOnly(s.historyImport),
     pro: s.pro, founderPro: s.founderPro, complimentaryIssuedAt: s.complimentaryIssuedAt, trialStartTs: s.trialStartTs,
+    proProductId: s.proProductId, proConfirmedAt: s.proConfirmedAt,
     // Read only by the effects that return early unless watchForeground (a
     // constant per caller), so other callers do not follow every import page.
     lastScanTs: watchForeground ? s.lastScanTs : 0,
@@ -620,6 +621,7 @@ export function useAutoImport(
     clearIosCaptureWarning,
     postLinkedApplePay,
     recordUsageCounts,
+    setPro,
   } = useStoreActions();
   // Linked Wallet cards post on their own; the title matches Review's default.
   const postLinkedApplePayForCapture = useCallback(
@@ -636,6 +638,8 @@ export function useAutoImport(
     stageReviewAlerts,
     ensureDurable,
     setMarket,
+    // For an Android wake that asked Google Play while this owner is mounted.
+    setPro,
   }, Platform.OS === 'android' ? androidUsagePath : iosLiveUsagePath, recordUsageCounts), [
     ensureDurable,
     getStateGeneration,
@@ -643,6 +647,7 @@ export function useAutoImport(
     importBatch,
     recordUsageCounts,
     setMarket,
+    setPro,
     stageReviewAlerts,
   ]);
   const captureExecutor = useMemo(
@@ -844,11 +849,13 @@ export function useAutoImport(
     (): Promise<void> => statusRefresh.request(),
     [statusRefresh],
   );
+  // Each time Google Play confirms the plan the window's end moves, even though
+  // `pro` itself did not change; the listener has to hear of it.
   useEffect(() => {
     if (Platform.OS !== 'android' || !state.hydrated) return;
     void syncAndroidNotificationAdmission(getStateSnapshot()).catch(() => {});
   }, [entitlementActive, getStateSnapshot, state.captureOptOut, state.complimentaryIssuedAt, state.hydrated,
-    state.onboarded, syncAndroidNotificationAdmission]);
+    state.onboarded, state.proConfirmedAt, state.proProductId, syncAndroidNotificationAdmission]);
 
   useEffect(() => {
     if (Platform.OS !== 'android' || !watchForeground || androidNotificationAccessPromptShown) return;
@@ -1076,16 +1083,17 @@ export function useAutoImport(
       if (historyRunning && Platform.OS !== 'android') {
         return 'history-import-running';
       }
+      // The OS may still report READ_SMS as granted after the user opted out
+      // inside Wafra. Stop before even asking the native permission module;
+      // the explicit capture-card action is what turns this preference back
+      // on. Before the paywall too: someone who adds by hand only pulled to
+      // refresh, and has no tracking to pay for.
+      if (state.captureOptOut) return 'unavailable';
       // Hard paywall: tracking pauses when the trial ends without Pro.
       if (!isProActive(state)) {
         if (interactive) router.push('/pro');
         return 'not-pro';
       }
-      // The OS may still report READ_SMS as granted after the user opted out
-      // inside Wafra. Stop before even asking the native permission module;
-      // the explicit capture-card action is what turns this preference back
-      // on.
-      if (state.captureOptOut) return 'unavailable';
       if (!isCaptureAvailable()) return 'unavailable';
       const smsSourceEnabled = Platform.OS !== 'android' || androidSmsCaptureEnabled(state);
       const notificationSourceEnabled = Platform.OS === 'android' && androidNotificationCaptureEnabled(state);

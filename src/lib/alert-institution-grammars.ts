@@ -285,7 +285,7 @@ const INSTITUTIONS: Record<InstitutionGrammarMarket, readonly InstitutionGrammar
   // Peru. Plin is a wallet rail hosted by several banks; BBVA and Scotiabank
   // count only with "Perú" (or BBVA's former Continental brand).
   PE: [
-    { institution: 'bcp', senders: ['bcp', 'viabcp'], bodyBoundSenders: ['19896'], body: /\bbcp\b|\bbanco\s+de\s+cr[eé]dito\s+del\s+per[uú](?=$|[^\p{L}\p{N}])/iu },
+    { institution: 'bcp', senders: ['bcp', 'viabcp'], bodyBoundSenders: ['19896'], body: /(?<!\bmillennium\s)\bbcp\b|\bbanco\s+de\s+cr[eé]dito\s+del\s+per[uú](?=$|[^\p{L}\p{N}])/iu },
     { institution: 'yape', senders: ['yape'], body: /\byape\b/iu },
     // "Interbank transfer" is ordinary banking English: the Peruvian bank's
     // name counts as body evidence only next to soles, PEN or Perú.
@@ -300,6 +300,134 @@ const INSTITUTIONS: Record<InstitutionGrammarMarket, readonly InstitutionGrammar
     { institution: 'uob-singapore', senders: ['uob', 'uobsg'], body: /\buob(?: bank)?\b/iu },
   ],
 };
+
+/**
+ * The same name over the door in another country. ANZ is New Zealand's bank as much as Australia's, RBC is Trinidad's,
+ * DBS is Hong Kong's, and "PNB" is Philippine National Bank in Manila. A person who lives in one of these countries
+ * banks with that country's branch: its "$" or "Rs" is their own money, its dates are in their own order and its shops
+ * are theirs. Only countries where people hold everyday accounts or cards under the name: an American's Citi card in
+ * Germany stays American. The UAE and Saudi Arabia are not listed; markets.ts decides their shared names.
+ */
+const ALSO_BANKS_IN: Readonly<Record<string, string>> = {
+  'state-bank-of-india': 'LK NP MU MV BD ZA CA US GB SG HK BH',
+  'icici-bank': 'CA GB LK',
+  'hdfc-bank': 'LK',
+  'punjab-national-bank': 'PH',
+  'jpmorgan-chase': 'GB',
+  'citi-us': 'AU HK SG TW KR CN TH MY ID PH VN IN PL RU',
+  'barclays-uk': 'US KE GH ZM BW UG TZ MU SC MZ ZW EG',
+  'hsbc-uk': 'HK SG AU CA US MX IN CN TW MY ID PH VN LK BD MU EG TR MT AR UY BM AM KR JP',
+  'bnp-paribas-fr': 'BE LU PL TR MA DZ TN SN CI BF GN GA ML NC PF RE GP MQ GF MC',
+  'societe-generale-fr': 'MA DZ TN SN CI BF BJ TG GN CM GA CG TD GQ MR MG GH NC PF RE GP MQ GF MC',
+  'credit-agricole-fr': 'IT PL EG UA MA SN CI CM MG RE GP MQ GF MC',
+  'deutsche-bank-de': 'IT ES BE PL IN PT LU',
+  'sparkasse-de': 'AT LU',
+  'n26-de': 'AT FR ES IT NL BE IE PT GR FI SE DK NO PL CH LU LV LT EE SI SK IS LI',
+  'santander-es': 'GB PT PL DE MX BR CL AR UY PE CO US NO SE DK FI NL IT AT BE FR CH',
+  'bbva-es': 'MX PE CO AR UY VE PY CL TR IT DE PT US',
+  'caixabank-es': 'PT',
+  'intesa-sanpaolo-it': 'RS HR SK SI HU AL RO MD UA EG BA CZ',
+  'unicredit-it': 'DE AT CZ SK HU RO BG HR RS BA SI RU',
+  'ing-nl': 'BE LU DE ES IT PL RO TR AU FR PH',
+  'rabobank-nl': 'AU NZ US BE IE',
+  'abn-amro-nl': 'DE BE',
+  'cib-egypt': 'KE',
+  'national-bank-of-egypt': 'SD GB',
+  'banque-misr': 'LB DJ',
+  // NBK's branches in Jordan were sold: its "دينار" is no Jordanian one.
+  'national-bank-of-kuwait': 'EG BH LB IQ',
+  'kuwait-finance-house': 'BH EG TR',
+  // Burgan's Algerian bank is AGB, "Gulf Bank Algérie".
+  'gulf-bank-kuwait': 'DZ',
+  'burgan-bank': 'TR TN DZ IQ',
+  'bank-of-bahrain-and-kuwait': 'KW IN',
+  'ahli-united-bank': 'KW EG GB IQ LY OM',
+  'bank-abc-bahrain': 'JO EG DZ TN LY',
+  'qnb-qatar': 'EG TR TN ID KW OM LB SY',
+  'doha-bank': 'KW IN',
+  'qatar-islamic-bank': 'GB LB',
+  'arab-bank-jordan': 'PS EG LB QA BH YE MA DZ TN SY AU',
+  'housing-bank-jordan': 'PS BH DZ SY',
+  'royal-bank-of-canada': 'US TT BB BS KY TC AG DM LC VC KN GD MS AI AW CW SX BQ SR GB',
+  // "CBA" is also the Commercial Bank of Africa.
+  'commonwealth-bank-australia': 'KE TZ UG RW',
+  'anz-australia': 'NZ FJ PG SB VU WS TO KI CK AS GU TL',
+  'westpac-australia': 'NZ FJ PG',
+  'itau-brasil': 'CL UY PY CO AR US',
+  'bradesco-brasil': 'US',
+  'banco-do-brasil': 'US',
+  'nubank-brasil': 'MX CO',
+  'inter-brasil': 'US',
+  'caixa-brasil': 'PT ES CV AO',
+  bancolombia: 'PA PR',
+  davivienda: 'SV HN CR PA US',
+  nequi: 'PA',
+  'banco-de-bogota': 'PA',
+  // Millennium bcp in Portugal, Banque Centrale Populaire in Morocco, Banco de Crédito de Bolivia.
+  bcp: 'BO PT MA PA US',
+  yape: 'BO',
+  interbank: 'PA',
+  // "POSB" is also the People's Own Savings Bank of Zimbabwe.
+  'dbs-singapore': 'HK TW IN ID CN ZW',
+  'ocbc-singapore': 'HK MO MY ID CN',
+  'uob-singapore': 'MY TH ID VN CN HK TW',
+};
+
+/** Whether every bank of `market` this alert names also serves people in `country`, where the person lives. */
+export const banksAtHomeToo = (
+  source: string,
+  market: InstitutionGrammarMarket,
+  sender: string | null | undefined,
+  country: string,
+): boolean => {
+  if (country === market) return false;
+  const { candidates } = inspectAlertInstitutionGrammar(source, market, sender);
+  return candidates.length > 0 &&
+    candidates.every(({ institution }) => ALSO_BANKS_IN[institution]?.split(' ').includes(country));
+};
+
+/**
+ * Where other banks and wallets hold people's accounts, for names no alert format is kept for. Only countries whose money
+ * is written with a sign another country uses too ("$", "kr", "¥", "£", "Rs", "دينار", "ريال", "Sh") need to be here, and
+ * only names that mean one bank. It is asked when such a sign has to be told apart, and can only make the app ask.
+ */
+const OTHER_BANKS: Readonly<Record<string, string>> = {
+  'CA MX CL PE CO UY CR PA DO TT JM BS BB KY GY AG': 'scotiabank|scotia bank',
+  CA: 'tangerine|simplii|desjardins|banque nationale|national bank of canada|eq bank|koho|wealthsimple|neo financial|laurentian|vancity|meridian|atb financial|interac',
+  'CA US': 'bmo|td bank|td canada', 'CA US BB TT JM BS KY AG LC GD VC': 'cibc|rbc|royal bank of canada',
+  NZ: 'kiwibank|asb|bnz|tsb nz', AU: 'commbank|commonwealth bank|nab|bankwest|bendigo|macquarie|ubank|up bank|suncorp|me bank',
+  AR: 'galicia|banco macro|supervielle|brubank|naranja x|credicoop|patagonia|cuenta dni|banco provincia|banco ciudad|banco nacion|personal pay|lemon cash', 'AR MX CO': 'uala', 'AR BR MX CL CO UY PE': 'mercado pago',
+  CL: 'banco de chile|bancoestado|banco estado|mach|tenpo', 'CL US CK': 'bci', 'CL PE CO': 'falabella', CO: 'nequi|daviplata|banco de bogota|bancolombia|av villas|colpatria', 'CO CR SV HN PA': 'davivienda', 'BR CL CO UY PY': 'itau', 'BR MX CO': 'nubank|nu',
+  MX: 'banorte|banamex|citibanamex|banregio|hey banco|banco azteca|bancoppel|klar|stori|spin by oxxo', UY: 'brou|prex',
+  'HK CN MO': 'hang seng|恒生', 'HK CN SG MO TW': 'bank of east asia|bea|東亞', HK: 'bochk|中銀香港|za bank|mox|livi|welab|payme|alipayhk|octopus|八達通|airstar|ant bank|wewa|dah sing|大新',
+  TW: 'cathay united|國泰世華|ctbc|中國信託|e.sun|esun|玉山|taishin|台新|sinopac|永豐|第一銀行|兆豐|合作金庫|華南|彰化銀行|中華郵政|richart|街口|全支付|台灣銀行|土地銀行|聯邦銀行|遠東', 'TW HK': 'fubon|富邦',
+  JP: '三井住友|smbc|三菱ufj|mufg|みずほ|mizuho|りそな|resona|ゆうちょ|楽天|paypay|住信sbi|sbi新生|イオン銀行|jcb|セゾン|saison|エポス|epos|dカード|d払い|au pay|auじぶん|セブン銀行|ソニー銀行|オリコ|orico|ジャックス|メルペイ|メルカード|三井住友銀行',
+  CN: '工商银行|建设银行|农业银行|中国银行|交通银行|招商银行|支付宝|alipay|云闪付|平安银行|浦发|兴业银行|民生银行|中信银行|光大银行|邮储', 'CN HK': '微信支付|wechat pay|wechat',
+  SG: 'trust bank|gxs|posb', 'SE EE LV LT': 'swedbank|seb', 'SE NO GB NL DK FI': 'handelsbanken', 'SE NO DK FI': 'nordea|resurs', SE: 'lansforsakringar|skandia|skandiabanken|ica banken|sbab|avanza|swish|ikano',
+  'DK NO SE FI GB': 'danske bank', 'DK NO SE': 'lunar', DK: 'jyske|nykredit|sydbank|arbejdernes landsbank|spar nord|dankort', 'DK FI': 'mobilepay', NO: 'dnb|sparebank|sparebanken|sparebank 1|sbanken|bulder', 'NO DK FI SE': 'vipps', IS: 'islandsbanki|landsbankinn|arion|audur|indo|kvika',
+  'EG KE': 'cib', EG: 'instapay|fawry|alexbank|banque du caire|telda|valu', 'JO PS IQ BH SY': 'bank of jordan', 'JO PS BH': 'cairo amman|housing bank', JO: 'jordan ahli|etihad bank|cliq', 'JO PS EG QA AE BH YE LB DZ MA SY SD': 'arab bank|arabbank',
+  IQ: 'rafidain|rasheed|fastpay|first iraqi bank|fib|qi card|zaincash iraq', OM: 'bank dhofar|sohar|bank nizwa|alizz|national bank of oman|nbo', 'OM SA KW': 'bank muscat', 'SA BH': 'snb|alahli', 'SA KW JO MY': 'al rajhi|alrajhi', 'SA BH KW': 'stc pay|stc bank', SA: 'alinma|riyad bank|albilad|urpay|sab',
+  LY: 'jumhouria|ncb libya|sahara bank|wahda', TN: 'biat|stb|attijari bank|amen bank|bna tunisie|zitouna|uib|flouci', DZ: 'baridimob|badr|cpa algerie|algerie poste',
+  'KE UG TZ RW BI SS CD': 'kcb', 'KE UG TZ RW CD SS': 'equity bank|equitybank', KE: 'co-op bank|co-operative bank|family bank', 'KE RW TZ UG MU': 'i&m', 'KE UG TZ RW': 'ncba', 'KE UG TZ BI': 'dtb|diamond trust', 'TZ BI CD': 'crdb', TZ: 'nbc tanzania', 'TZ NP ZW': 'nmb', UG: 'centenary|dfcu',
+  'NG GH KE UG RW TZ CI SL GM LR GB': 'gtbank|gtb|guaranty trust', PK: 'hbl|ubl|meezan|jazzcash|easypaisa|nayapay|sadapay|allied bank|faysal|askari|bank al habib|bankislami', 'PK BD AF AE BH': 'bank alfalah', 'PK LK MU SC MV MG': 'mcb', 'LK BD MV MM': 'combank|commercial bank of ceylon', LK: 'sampath|hnb|hatton|seylan|dfcc|ndb|nations trust|peoples bank lk', NP: 'nabil|nic asia|global ime|esewa|khalti|himalayan bank|siddhartha|laxmi',
+  JM: 'ncb jamaica|jn bank', 'TT GY BB GD SR GH': 'republic bank', 'PG FJ SB WS TO VU': 'bsp', NA: 'bank windhoek|nampost', 'AU NZ FJ PG SB VU WS TO KI CK TL GU': 'anz|westpac',
+};
+/** "VM-HDFCBK", "JM-JIOPAY-S": the header every Indian operator puts before a sender's name. */
+const INDIAN_HEADER = /^[A-Z]{2}-[A-Z0-9]{3,9}(?:-[STGP])?$/;
+let otherHomes: { names: RegExp; countries: string[] }[] | null = null;
+const homesOf = (name: string): string[] => {
+  otherHomes ??= Object.entries(OTHER_BANKS).map(([countries, names]) => ({ countries: countries.split(' '),
+    names: new RegExp(names.split('|').map((text) => (/[a-z]/.test(text) && !/[^\x20-\x7e]/.test(text) ? `(?<![\\p{L}\\p{N}])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])` : text)).join('|'), 'u') }));
+  const plain = name.normalize('NFKC').normalize('NFD').replace(/([A-Za-z])\p{M}+/gu, '$1').normalize('NFC').toLowerCase();
+  return otherHomes.filter(({ names }) => names.test(plain)).flatMap(({ countries }) => countries);
+};
+
+/** Every country where a bank of this name holds people's accounts, as far as this register knows; none for a name it does not hold. */
+export const countriesOfBank = (name: string): string[] => name.trim() === '' ? [] : INDIAN_HEADER.test(name.trim()) ? ['IN'] : [
+  ...(Object.keys(INSTITUTIONS) as InstitutionGrammarMarket[]).flatMap((market) => INSTITUTIONS[market]
+    .filter(({ senders, body }) => senders.some((alias) => senderMatches(market, name, alias)) || body.test(name.normalize('NFKC')))
+    .flatMap(({ institution }) => [market, ...(ALSO_BANKS_IN[institution]?.split(' ') ?? [])])),
+  ...homesOf(name)];
 
 const TEMPLATE_RULES: readonly { template: AlertTemplateId; pattern: RegExp }[] = [
   { template: 'authentication', pattern: /\b(?:otp|one[ -]?time password|verification code|security code)\b|رمز (?:التحقق|التأكيد)/iu },
@@ -352,7 +480,7 @@ export function institutionMatchesBankName(market: InstitutionGrammarMarket, ins
   return !!entry?.senders.some(alias => senderKey(alias) === key);
 }
 
-const UNIVERSAL_SENDER_KEYS = new Set(
+export const UNIVERSAL_SENDER_KEYS: ReadonlySet<string> = new Set(
   Object.values(INSTITUTIONS).flatMap((institutions) =>
     institutions.flatMap((institution) => institution.senders.map(senderKey))),
 );

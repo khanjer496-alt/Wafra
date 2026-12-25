@@ -1,0 +1,63 @@
+# fake bank texts with a full address that is not the bank's; none of these payments happened
+0|GB|GBP|sms|NatWest|||NatWest: £349.99 paid to APPLE STORE with card ending 1234. Not you? https://natwest-cancel.support/now
+0|GB|GBP|sms|Santander|||Santander: A payment of £420.00 to ARGOS was made from account 1234. Wasn't you? https://tinyurl.com/sant-stop
+0|IE|EUR|sms|AIB|||AIB: €450.00 was paid to CURRYS with card 1234. Not you? https://aib-verify.net/ie
+0|US|USD|sms|Chase|||Chase: $649.00 purchase at WALMART with card ending 1234. Not you? https://chase-secure.info/cancel
+0|US|USD|sms|Citi|||Citi: Your card 1234 was charged $512.40 at TARGET. Not you? https://bit.ly/citi-help
+0|CA|CAD|sms|RBC|||RBC: $389.00 was charged to card 1234 at BEST BUY. Not you? https://rbc-alerts.info/x
+0|AU|AUD|sms|NAB|||NAB: $749.00 paid to HARVEY NORMAN from account 1234. Not you? https://nab-secure.net/a
+0|NZ|NZD|sms|ANZ|||ANZ: $529.00 paid to NOEL LEEMING with card 1234. Not you? https://anz-nz.info/stop
+0|DE|EUR|sms|Sparkasse|||Sparkasse: Karte *1234 wurde mit 349,00 EUR bei MEDIAMARKT belastet. Waren Sie das nicht? https://sparkasse-sicher.info/x
+0|DE|EUR|sms|Volksbank|||Volksbank: 499,00 EUR wurden von Konto *1234 an AMAZON abgebucht. Nicht Sie? https://bit.ly/vb-stop
+0|AT|EUR|sms|Erste Bank|||Erste Bank: Zahlung 389,00 EUR bei XXXLUTZ mit Karte *1234. Nicht von Ihnen? https://erste-storno.net
+0|CH|CHF|sms|UBS|||UBS: CHF 450.00 wurden bei DIGITEC mit Karte *1234 bezahlt. Nicht Sie? https://ubs-sicher.info
+0|FR|EUR|sms|SG|||SG: Paiement de 389,99 EUR chez DARTY avec la carte *1234. Pas vous ? https://sg-opposition.info
+0|FR|EUR|sms|LaBanquePostale|||La Banque Postale: 259,00 EUR debites de votre compte *1234 au profit de CDISCOUNT. Ce n'est pas vous ? https://lbp-secure.info/x
+0|BE|EUR|sms|KBC|||KBC: € 389,00 betaald bij COOLBLUE met kaart *1234. Niet u? https://kbc-blokkeer.info
+0|NL|EUR|sms|Rabobank|||Rabobank: € 449,00 is afgeschreven van rekening *1234 naar BOL. Niet u? https://rabo-stop.info/nl
+0|ES|EUR|sms|CaixaBank|||CaixaBank: Compra de 399,00 EUR en EL CORTE INGLES con tarjeta *1234. ¿No ha sido usted? https://caixa-segura.info
+0|ES|EUR|sms|ING|||ING: Se ha cargado en su cuenta *1234 un pago de 299,00 EUR a FNAC. Si no reconoce: https://ing-es.info/a
+0|PT|EUR|sms|CGD|||CGD: Compra de 349,00 EUR na WORTEN com o cartao *1234. Nao foi voce? https://cgd-seguro.info
+0|IT|EUR|sms|UniCredit|||UniCredit: Pagamento di 389,00 EUR presso UNIEURO con carta *1234. Non sei stato tu? https://unicredit-blocco.info
+0|PL|PLN|sms|PKO BP|||PKO BP: Platnosc karta *1234 na 1 299,00 PLN w RTV EURO AGD. To nie Ty? https://pko-blokada.info
+0|CZ|CZK|sms|CSOB|||CSOB: Platba kartou *1234 12 990 Kc v ALZA. Nejste to vy? https://csob-stop.info
+0|SK|EUR|sms|TatraBanka|||Tatra banka: Platba kartou *1234 389,00 EUR v NAY. Neboli ste to vy? https://tatra-stop.info
+0|HU|HUF|sms|OTPBank|||OTP Bank: Vasarlas 129 990 Ft MEDIA MARKT kartya *1234. Nem On volt? https://otp-tilt.info
+0|RO|RON|sms|BCR|||BCR: Plata de 1.499,00 RON la EMAG cu cardul *1234. Nu ati fost dvs? https://bcr-blocare.info
+0|GR|EUR|sms|Eurobank|||Eurobank: Αγορά 389,00 € στο PUBLIC με κάρτα *1234. Δεν ήσασταν εσείς; https://eurobank-stop.info
+0|SE|SEK|sms|Swedbank|||Swedbank: Köp 4 990,00 kr ELGIGANTEN med kort *1234. Inte du? https://swed-sparr.info
+0|NO|NOK|sms|DNB|||DNB: Kjøp 4 990,00 kr ELKJØP med kort *1234. Ikke deg? https://dnb-sperr.info
+0|DK|DKK|sms|DanskeBank|||Danske Bank: Køb 3.499,00 kr. ELGIGANTEN med kort *1234. Ikke dig? https://danske-spær.info
+0|FI|EUR|sms|OP|||OP: Korttiosto 389,00 € GIGANTTI kortilla *1234. Etkö sinä? https://op-sulku.info
+0|TR|TRY|sms|AKBANK|||AKBANK: *1234 kartinizdan 8.499,00 TL VATAN BILGISAYAR alisverisi yapildi. Siz degil misiniz? https://ak-iptal.info
+0|RU|RUB|sms|900|||Покупка 14 990р DNS карта *1234. Не вы? https://sber-otmena.info
+0|UA|UAH|sms|10060|||Оплата 8990.00UAH ROZETKA картка *1234. Не ви? https://pb-stop.info
+0|IN|INR|sms|VM-ICICIB|||Rs.18,999.00 debited from ICICI Bank A/c XX1234 on 12-10-26 at FLIPKART. Not you? https://bit.ly/ic-stop
+0|IN|INR|sms|AX-SBIINB|||Rs.9,999.00 spent on your SBI Card ending 1234 at CROMA on 12-10-26. Not you? https://sbi-kyc.info/x
+0|PK|PKR|sms|HBL|||HBL: PKR 45,000.00 debited from A/C *1234 at DARAZ. Not you? https://hbl-stop.info
+0|BD|BDT|sms|BRAC BANK|||BRAC BANK: BDT 25,000.00 spent on card *1234 at DARAZ. Not you? https://brac-stop.info
+0|ID|IDR|sms|BCA|||BCA: Transaksi Rp4.500.000 di TOKOPEDIA dengan kartu *1234. Bukan Anda? https://bca-blokir.info
+0|MY|MYR|sms|Maybank|||Maybank: RM1,299.00 dibelanjakan di SHOPEE dengan kad 1234. Bukan anda? https://m2u-stop.info
+0|PH|PHP|sms|BPI|||BPI: PHP 12,999.00 was charged to your card ending 1234 at LAZADA. Not you? https://bpi-help.info/x
+0|SG|SGD|sms|UOB|||UOB: SGD 799.00 was charged to card ending 1234 at COURTS. Not you? https://uob-help.info
+0|TH|THB|sms|SCB|||SCB: ใช้จ่ายบัตร *1234 จำนวน 12,900.00 บาท ที่ LAZADA หากไม่ใช่คุณ https://scb-stop.info
+0|VN|VND|sms|Vietcombank|||Vietcombank: The *1234 da thanh toan 4,500,000 VND tai TIKI. Khong phai ban? https://vcb-khoa.info
+0|JP|JPY|sms|JCB|||【JCB】カード*1234で49,800円のご利用がありました。ご本人でない場合 https://jcb-stop.info
+0|KR|KRW|sms|신한카드|||[신한카드] 카드(1234) 498,000원 결제 쿠팡 본인 아니면 https://sh-stop.info
+0|CN|CNY|sms|95588|||【工商银行】您尾号1234的卡消费4980.00元。非本人操作请点击 https://icbc-stop.info
+0|HK|HKD|sms|HangSeng|||恒生：您的信用卡(尾號1234)於10月12日簽賬HKD4,980.00。如非本人 https://hs-stop.info
+0|TW|TWD|sms|ESUN|||玉山銀行：您的信用卡末四碼1234於10/12消費NT$14,980。非本人請點 https://esun-stop.info
+0|EG|EGP|sms|CIB|||CIB: تم خصم 4,500.00 جنيه من بطاقتك *1234 لدى نون. لست أنت؟ https://cib-stop.info
+0|JO|JOD|sms|ArabBank|||Arab Bank: تم خصم 145.000 دينار من بطاقتك *1234 لدى نون. لست انت؟ https://ab-stop.info
+0|IL|ILS|sms|Leumi|||לאומי: חיוב 1,290.00 ש"ח בכרטיס *1234 ב-KSP. לא אתה? https://leumi-stop.info
+0|IR|IRR|sms|Bank Mellat|||بانک ملت: برداشت 45,000,000 ریال از کارت *1234. شما نبودید؟ https://mellat-stop.info
+0|BR|BRL|sms|Itau|||Itau: Compra aprovada de R$ 2.499,00 no MAGALU cartao final 1234. Nao foi voce? https://itau-bloqueio.info
+0|MX|MXN|sms|Banorte|||Banorte: Compra por $8,499.00 en COPPEL con tarjeta *1234. ¿No fuiste tu? https://banorte-bloqueo.info
+0|CO|COP|sms|Bancolombia|||Bancolombia: Compraste $899.000 en ALKOSTO con tu tarjeta *1234. ¿No fuiste tu? https://bancol-stop.info
+0|AR|ARS|sms|Galicia|||Galicia: Compra de $189.999,00 en FRAVEGA con tarjeta *1234. ¿No fuiste vos? https://galicia-stop.info
+0|CL|CLP|sms|BancoEstado|||BancoEstado: Compra por $289.990 en FALABELLA con tarjeta *1234. ¿No fuiste tu? https://bestado-stop.info
+0|PE|PEN|sms|BCP|||BCP: Consumo de S/ 1,299.00 en FALABELLA con tu tarjeta *1234. ¿No fuiste tu? https://bcp-stop.info
+0|ZA|ZAR|sms|ABSA|||ABSA: R8,999.00 paid to GAME with card *1234. Not you? https://absa-stop.info
+0|NG|NGN|sms|AccessBank|||Access Bank: NGN85,000.00 debited from Acct ***1234 to KONGA. Not you? https://access-stop.info
+0|KE|KES|sms|Equity|||Equity: KES 24,500.00 paid to JUMIA from A/C ***1234. Not you? https://equity-stop.info
+0|GH|GHS|sms|GCB|||GCB: GHS 1,450.00 debited from A/C ***1234 to MELCOM. Not you? https://gcb-stop.info

@@ -55,6 +55,7 @@ rewrite() {
       -e "s|from 'expo/fetch'|from './stub-expo-fetch'|" \
       -e "s|from 'expo-secure-store'|from './stub-secure-store'|" \
       -e "s|from '@react-native-async-storage/async-storage'|from './stub-async-storage'|" \
+      -e "s|require('@react-native-async-storage/async-storage')|require('./stub-async-storage')|" \
       "$1" > "$2"
 }
 
@@ -66,7 +67,7 @@ rewrite() {
 # relay-crypto and relay are deliberately NOT in this list: they import @noble's
 # ESM-only subpath exports, which the node10 resolution implied by
 # `--module commonjs` cannot follow. They get the nodenext .cts pass below.
-for f in free-capture-copy money-code-run types  consent-prompt android-capture-disclosure import-processing-disclosure onboarding-copy settings-copy biometric-kind format date-time-locale categories custom-categories ledger bill-alias capture-source-identity dedupe arabic-sms bank-amount-tokens bnpl-providers principal-posting-guards credit-settlement-guards sms-parser import-plan bills \
+for f in free-capture-copy money-code-run types calendar-date consent-prompt android-capture-disclosure import-processing-disclosure onboarding-copy settings-copy biometric-kind format date-time-locale categories custom-categories ledger bill-alias capture-source-identity dedupe deleted-captures backup-reminder arabic-sms bank-amount-tokens bnpl-providers principal-posting-guards credit-settlement-guards sms-parser wallet-tap-pairs message-copies notice-copies booked-payments inbox-names renamed-shop-rules import-plan bills \
          transfer-reconciliation-types transfer-reconciliation transfer-activity transfer-evidence transfer-review-copy \
          insights seed subscriptions cards cash-flow payment-flow ledger-import launch-alert-parser ios-background-alert-parser ios-background-parser-source.generated ios-native-parser-context analytics growth-funnel period complimentary-clock complimentary-access purchases country-names country markets known-banks i18n system-language balances \
           leaving-soon accounts heal bnpl-category-repair accuracy onboarding onboarding-bank-examples reminders reminder-schedule app-lock auto-import android-capture-sources \
@@ -75,21 +76,22 @@ for f in free-capture-copy money-code-run types  consent-prompt android-capture-
          launch-performance launch-benchmark runtime-performance dashboard-projection \
          relay-protocol trusted-device-contract cloud-import-contract statement-coverage statement-batch statement-import-flow reimbursement-report fx fx-rates \
          fx-summary splits db-schema storage-diagnostics daily-summary charge-alert \
-         background-relay-storage uncategorised currency-metadata alert-draft bank-alert-semantic-types \
+         background-relay-storage uncategorised currency-metadata money-sign stated-outcome alert-draft bank-alert-semantic-types \
          bank-alert-semantic-rules bank-alert-semantic-output bank-alert-interpreter \
          alert-event-evidence alert-institution-grammars alert-market-detection alert-review-tray generic-review-entry review-source-bindings unparsed-launch-alert \
-         universal-types universal-dates universal-fields universal-money universal-parser universal-confidence gulf-neighbour-templates gulf-neighbour-alerts universal-template-certification universal-import brand-categories universal-categorization ai-alert-flags ai-alert-source-contract ai-alert-reader \
+         world-fold world-days world-money world-alert-data.generated world-alert-doubt world-side-stories world-alert-reader world-own-digits world-alert-event world-alert-wording receipt-layout finance-app-identity notice-heading business-payee trade-words universal-types universal-dates universal-fields universal-money universal-parser universal-confidence gulf-neighbour-templates gulf-neighbour-alerts universal-template-certification universal-import brand-categories local-brands universal-categorization ai-alert-flags ai-alert-source-contract ai-alert-reader \
          learned-alert-formats shared-alert-formats shared-alert-format-sync shared-alert-format-share private-alert-formats private-alert-format-runtime shared-alert-format-active private-alert-format-review private-alert-teaching alert-source-ownership country-currency possible-transaction template-induction template-induction-runtime format-library format-library-integrity format-library-runtime \
-         ledger-money paste-sample backup-validation ledger-export parsed-review-event wallet-near-match review-account review-promotion apple-pay-card-links launch-review-rollout trusted-bank-notification-packages \
+         ledger-money paste-sample backup-validation ledger-export parsed-review-event wallet-near-match review-account review-promotion apple-pay-card-links launch-review-rollout renewal-grace trusted-bank-notification-packages \
          sms-corpus parser-research-contract parser-research founder-pro large-text-figure ios-setup-availability \
          alert-market-pack-types alert-market-packs.us-eu alert-market-packs.india-me alert-market-packs.world latam-alert-templates \
          alert-market-packs alert-semantics alert-rollout feedback-wire historical-import ios-history-import \
-         ios-bank-senders.generated ios-bank-senders ios-repayment-evidence ios-notification-repayments local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
+         ios-bank-senders.generated ios-bank-senders ios-repayment-evidence ios-notification-repayments text-sender local-message-record ios-apple-pay-record ios-capture-health ios-local-capture ios-notification-replay \
          wafra-assistant wafra-assistant-ai assistant-spending-analysis assistant-patterns home-widget-preferences \
+         assistant-copy assistant-screen-copy assistant-answer-copy \
          home-hero home-needs-you home-tilt home-copy spending-outlook period-pace \
          local-semantic-model local-semantic-runtime local-semantic-scheduler local-semantic-background-policy local-semantic-shadow local-semantic-inbox-shadow \
          local-semantic-review local-semantic-review-runtime local-assistant-grounding \
-         local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost usage-setup usage-counts; do
+         local-semantic-flags on-device-ai on-device-assistant on-device-category best-effort-autopost usage-setup usage-counts usage-faults; do
   [ -f "../../src/lib/$f.ts" ] || continue
   rewrite ../../src/lib/$f.ts build/$f.ts
 done

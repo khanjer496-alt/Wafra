@@ -103,6 +103,31 @@ test('every review staging call site is classified with its admission mode', () 
   assert.deepEqual(actual, expected,
     'A new or changed staging call site must be classified here. Use hold-source only when the caller keeps its source.');
 });
+test('every scan that can meet older texts knows them by the number the ledger has', () => {
+  // Without the numbers a copied inbox is a second ledger (inbox-names.ts).
+  const scans = files.flatMap((file) => {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    if (!text.includes('scanInbox(')) return [];
+    const found = [];
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && node.expression.getText(sf) === 'scanInbox') {
+        const options = node.arguments[4];
+        found.push(`${file} ${options?.properties.some((item) => item.name?.getText(sf) === 'inboxNames') ? 'by number' : 'as numbered here'}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  });
+  assert.deepEqual(scans.sort(), [
+    'src/app/import-sms.tsx by number',
+    'src/hooks/use-history-import.ts by number',
+    // Woken by a text that has just arrived; it reads back two minutes at most.
+    'src/lib/android-live-background.ts as numbered here',
+    'src/lib/capture.ts by number',
+  ]);
+});
 test('paste never uses strict deferral', () => {
   assert.ok(sites.some((site) => site === 'src/app/import-sms.tsx runParse stageReviewAlerts bounded'));
   assert.ok(!sites.some((site) => site.startsWith('src/app/import-sms.tsx runParse ') && site.endsWith(' hold-source')));

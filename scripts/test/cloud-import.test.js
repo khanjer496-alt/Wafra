@@ -192,7 +192,7 @@ ok('protected PDF retry keeps the picker copy only until password retry or cance
 // ledger persist inside the per-file loop was the "laggy import" report.
 const uploadLoop = surface.slice(
   surface.indexOf('for (let index = 0; index < picked.assets.length'),
-  surface.indexOf('if (aliveRef.current) setFileResults(fileResults)'),
+  surface.indexOf('if (aliveRef.current) setFileResults([...keptLines, ...fileResults])'),
 );
 ok('statement coverage is recorded after the upload loop, not per file',
   uploadLoop.length > 0 && !/rememberCoverage\(/.test(uploadLoop) &&
@@ -202,8 +202,8 @@ ok('password-protected PDFs are all deferred and the rest of the batch still upl
     !/return;/.test(uploadLoop));
 ok('multiple protected PDFs are queued for sequential passwords instead of being skipped',
   /const protectedPdfs: PendingProtectedPdf\[\] = \[\]/.test(surface) &&
-    /setPendingPdfs\(protectedPdfs\)/.test(surface) &&
-    /pendingPdfs\.length > 1/.test(surface) &&
+    /setPendingPdfs\(\[\.\.\.protectedPdfs, \.\.\.stillPending\]\)/.test(surface) &&
+    /lockedCount > 1/.test(surface) &&
     !/skippedProtected|passwordSkipped/.test(surface));
 ok('a failed post-upload sync is reported, not folded into the pending status',
   /copy\.syncFailed/.test(surface) && /syncFailureReason/.test(surface));

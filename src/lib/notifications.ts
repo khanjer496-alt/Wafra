@@ -15,6 +15,8 @@ import { toISODate } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { historyImportIncomplete } from '@/lib/history-import';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
+import { notificationData, reminderTarget } from '@/lib/notification-tap';
+import { phoneAlerts, type PhoneAlerts } from '@/lib/payment-alert-switch';
 import { buildPaymentReminders, MAX_REMINDERS } from '@/lib/reminders';
 import {
   applyReminderPlan,
@@ -102,6 +104,30 @@ export async function notificationDeliveryAllowed(): Promise<boolean> {
   return notificationsAllowed(await Notifications.getPermissionsAsync());
 }
 
+/** Android's channels for payment alerts, made by the native code that posts them. */
+const PAYMENT_ALERT_CHANNELS = ['instant-transactions-v2', 'wafra-live-bank-transactions-v2'];
+
+/**
+ * What the phone says about payment alerts, without asking it: they arrive, it
+ * can still be asked, or only its own settings can let them through. On
+ * Android 12 and earlier there is no question to ask, and expo reports that as
+ * `canAskAgain: false`; so does an iPhone that was refused.
+ */
+export async function paymentAlertsOnPhone(): Promise<PhoneAlerts> {
+  if (Platform.OS === 'web') return 'blocked';
+  const status = await Notifications.getPermissionsAsync();
+  const delivers = notificationsAllowed(status);
+  const channels = Platform.OS === 'android' && delivers
+    ? await Promise.all(PAYMENT_ALERT_CHANNELS.map((id) => Notifications.getNotificationChannelAsync(id)))
+    : [];
+  return phoneAlerts({
+    delivers,
+    canAskAgain: status.canAskAgain,
+    // A channel exists once its first alert was posted.
+    muted: channels.flatMap((channel) => channel ? [channel.importance === Notifications.AndroidImportance.NONE] : []),
+  });
+}
+
 /**
  * Ask specifically for user-visible iPhone notifications.
  *
@@ -185,7 +211,7 @@ const reminderScheduler: ReminderSchedulerApi = {
   schedule: async (identifier, n) => {
     await Notifications.scheduleNotificationAsync({
       identifier,
-      content: { title: n.title, body: n.body },
+      content: { title: n.title, body: n.body, data: notificationData(reminderTarget(n)) },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: n.date,
@@ -324,6 +350,9 @@ export const SUMMARY_HOUR = 21;
  * replaces it after foreground or background imports change the ledger.
  * It includes only charges durably captured before the last refresh; delayed
  * bank alerts cannot be included retroactively in a notification already sent.
+ * On an iPhone the last refresh is the last time Wafra was open: a payment
+ * captured in the background waits in its queue until then. The words name the
+ * time of the figure unless that was late in the evening (daily-summary.ts).
  *
  * Replaced under one fixed identifier rather than updated, for the same reason
  * payment reminders are: scheduling again under the same identifier swaps the
@@ -355,7 +384,7 @@ export async function syncDailySummary(state: AppState, now: Date = new Date()):
   // The outer daily-summary timer includes permission/channel/schedule waits.
   // This phase identifies actual synchronous ledger work in support exports.
   const projectionStarted = Date.now();
-  const summary = buildDailySummary(state, toISODate(now));
+  const summary = buildDailySummary(state, toISODate(now), now);
   recordRuntimeOperation('daily-summary-project', Date.now() - projectionStarted);
   // Nothing spent today (for instance the only charge was deleted): a summary
   // scheduled earlier with that charge in it must not still fire tonight. A
@@ -368,7 +397,7 @@ export async function syncDailySummary(state: AppState, now: Date = new Date()):
   await mutateSummary(generation, async () => {
     await Notifications.scheduleNotificationAsync({
       identifier: SUMMARY_ID,
-      content: { title: summary.title, body: summary.body },
+      content: { title: summary.title, body: summary.body, data: notificationData({ place: 'today' }) },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: at,

@@ -1,7 +1,8 @@
-import { inspectAlertInstitutionGrammar } from '@/lib/alert-institution-grammars';
+import { banksAtHomeToo, countriesOfBank, inspectAlertInstitutionGrammar } from '@/lib/alert-institution-grammars';
 import type { UniversalMarket } from '@/lib/alert-market-pack-types';
 import { inspectMarketAlert, type MarketAlertReview } from '@/lib/alert-semantics';
 import { MARKETS } from '@/lib/markets';
+import { WORLD_COUNTRIES } from '@/lib/world-alert-data.generated';
 
 export type DetectedMarket = 'AE' | 'SA' | UniversalMarket;
 export type MarketRouteEvidence = 'sender' | 'institution' | 'currency' |
@@ -17,6 +18,11 @@ export interface AlertMarketRoute {
   market: DetectedMarket | null;
   candidates: AlertMarketRouteCandidate[];
   reasons: string[];
+  /**
+   * No route, yet the bank that wrote is known to serve only countries with other money than the reader's own. "NBK: … 5.250 دينار" is no
+   * Jordanian dinar for somebody in Jordan, and nothing says which one it is.
+   */
+  foreignBank?: true;
 }
 
 export interface AlertMarketRoutingInput {
@@ -24,6 +30,15 @@ export interface AlertMarketRoutingInput {
   sender?: string | null;
   /** Device/SIM-derived region is a hint only; it can never create a route. */
   regionHint?: string | null;
+  /**
+   * The country the person said they live in. A bank that also serves people there ("ANZ" for a New Zealander, "DBS" in
+   * Hong Kong) is their own country's bank: the alert is not routed abroad, so a bare "$" stays their own dollar.
+   */
+  homeCountry?: string | null;
+  /** The codes of the money used there, the main one first. */
+  homeMoney?: readonly string[];
+  /** The ledger's currency when it is not the home country's: whoever kept Australian dollars in New Zealand banks in Australia. */
+  foreignLedger?: string | null;
 }
 
 export interface UniversalAlertReview {
@@ -129,6 +144,17 @@ interface MarketRouteEvidenceSummary {
   institutionConflict: boolean;
 }
 
+/**
+ * Who wrote the alert. An iPhone hands over a text without its sender; the bank's name before the colon says the same
+ * ("Chase: You made a $24.86 transaction"). UAE and Saudi banks have their own rule for that (detectLaunchMarketFromAlert).
+ */
+const HEADED_BY = /^\s*(\p{L}[\p{L}\d&.' -]{1,24}?)(?:\s+alerts?)?\s?:\s/iu;
+const signedBy = ({ source, sender }: AlertMarketRoutingInput): string =>
+  sender && !/^\s*(?:Wafra (?:Automation|Notification)\s*)?$/.test(sender) ? sender.slice(0, 256) : HEADED_BY.exec(source)?.[1] ?? '';
+
+/** Whether it is known where the bank that signed the alert, as its sender or before its first colon, is at home. */
+export const signedByKnownBank = (input: AlertMarketRoutingInput): boolean => countriesOfBank(signedBy(input)).length > 0;
+
 const evidenceFor = (input: AlertMarketRoutingInput): MarketRouteEvidenceSummary => {
   const evidence = new Map<DetectedMarket, Set<MarketRouteEvidence>>();
   let institutionConflict = false;
@@ -140,8 +166,9 @@ const evidenceFor = (input: AlertMarketRoutingInput): MarketRouteEvidenceSummary
   const source = input.source.slice(0, 4096);
   const sender = input.sender?.slice(0, 256) ?? '';
 
+  const signed = signedBy(input);
   for (const market of UNIVERSAL_MARKETS) {
-    const review = inspectAlertInstitutionGrammar(source, market, sender);
+    const review = inspectAlertInstitutionGrammar(source, market, signed);
     for (const candidate of review.candidates) {
       if (candidate.evidence.includes('sender')) add(market, 'sender');
       if (candidate.evidence.includes('body')) add(market, 'institution');
@@ -184,8 +211,29 @@ const candidatesFrom = (
   evidence: [...kinds].sort(),
 })).sort((a, b) => a.market.localeCompare(b.market));
 
+/**
+ * "Caixa: a sua conta foi creditada em CVE 68.500,00" in Cabo Verde, "CIB: 5 000 HUF" in Hungary: a short name that repeats
+ * around the world, the reader's own money and none of the other country's. That is the bank at home. "Bank Nizwa" is one
+ * bank only, and dollars are what every bank's customers pay with abroad.
+ */
+const isNamesakeAtHome = (input: AlertMarketRoutingInput, market: DetectedMarket): boolean => {
+  const { source, homeCountry, homeMoney = [] } = input;
+  if (homeCountry === 'AE' || homeCountry === 'SA' || homeMoney.includes(MARKET_CURRENCY[market]) || !/^\p{L}{2,6}$/u.test(signedBy(input).trim())) return false;
+  const printed = (code: string): boolean => new RegExp(`(?<!\\p{L})${code}(?=[\\s:.]{0,2}\\d)|(?<=\\d\\s?)${code}(?!\\p{L})`, 'u').test(source);
+  return homeMoney.some((code) => code !== 'USD' && printed(code)) && !currencyMarkets(source).has(market);
+};
+
 /** Resolve one alert's issuer/grammar market without retaining its source or sender. */
 export const routeAlertMarket = (input: AlertMarketRoutingInput): AlertMarketRoute => {
+  const route = routeByEvidence(input);
+  if (route.decision === 'single' || !input.homeCountry) return route;
+  const countries = countriesOfBank(signedBy(input));
+  // HSBC's "£" in Jersey and Citi's "$" in Ecuador are the reader's own money, whoever is registered there.
+  const sameMoney = (country: string): boolean => input.homeMoney?.includes(WORLD_COUNTRIES[country]?.split('~')[0]) ?? false;
+  return countries.length && !countries.some((country) => country === input.homeCountry || sameMoney(country)) ? { ...route, foreignBank: true } : route;
+};
+
+const routeByEvidence = (input: AlertMarketRoutingInput): AlertMarketRoute => {
   const { evidence, institutionConflict } = evidenceFor(input);
   const candidates = candidatesFrom(evidence);
   if (institutionConflict) {
@@ -195,6 +243,11 @@ export const routeAlertMarket = (input: AlertMarketRoutingInput): AlertMarketRou
     candidates.filter((candidate) => candidate.evidence.includes(kind));
   const sender = withKind('sender');
   const institution = withKind('institution');
+  const bankOf = (market: DetectedMarket): AlertMarketRoute =>
+    input.homeCountry && market !== 'AE' && market !== 'SA' && input.foreignLedger !== MARKET_CURRENCY[market] &&
+    (banksAtHomeToo(input.source, market, signedBy(input), input.homeCountry) || isNamesakeAtHome(input, market))
+      ? { decision: 'ambiguous', market: null, candidates, reasons: ['bank-of-home-country'] }
+      : { decision: 'single', market, candidates, reasons: [] };
 
   if (sender.length > 1) {
     return { decision: 'ambiguous', market: null, candidates, reasons: ['overlapping-sender'] };
@@ -204,10 +257,10 @@ export const routeAlertMarket = (input: AlertMarketRoutingInput): AlertMarketRou
     if (bodyConflict) {
       return { decision: 'ambiguous', market: null, candidates, reasons: ['sender-institution-conflict'] };
     }
-    return { decision: 'single', market: sender[0].market, candidates, reasons: [] };
+    return bankOf(sender[0].market);
   }
   if (institution.length === 1) {
-    return { decision: 'single', market: institution[0].market, candidates, reasons: [] };
+    return bankOf(institution[0].market);
   }
   if (institution.length > 1) {
     return { decision: 'ambiguous', market: null, candidates, reasons: ['multiple-institutions'] };

@@ -68,7 +68,8 @@ for (const body of [
 ]) test('seller request wording preserves a debit or retains a credit for Review: ' + body, () => {
   if (body.startsWith('Refund')) {
     assert.equal(inspect(body).status, 'informational', 'original request token also governs company fields');
-    assertCreditRetained(load, body, { minor: 1250, currency: 'USD', country: 'US', sender: 'Chase', reviewOnly: true });
+    // The bank's own header is in capitals. A contact saved as "Chase" may be a friend: Review still asks, without a banner.
+    assertCreditRetained(load, body, { minor: 1250, currency: 'USD', country: 'US', sender: 'CHASE', reviewOnly: true });
   } else assert.equal(inspect(body).status, 'posted');
 });
 for (const body of [

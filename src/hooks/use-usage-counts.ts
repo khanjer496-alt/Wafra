@@ -22,6 +22,7 @@ import { useStore, useStoreSelector } from '@/lib/store';
 import {
   buildUsageReport,
   dueUsageDays,
+  faultsCanJoin,
   funnelUsage,
   hasProgress,
   progressExpired,
@@ -33,6 +34,7 @@ import {
   usageCountsDue,
   usageDay,
 } from '@/lib/usage-counts';
+import { allowFaultNotes, readFaultNotes } from '@/lib/usage-faults';
 
 /** A fresh random id for one day's report (never derived from the phone or the day). */
 const randomBatchId = (): string =>
@@ -85,6 +87,7 @@ export function useUsageCounts(): void {
  */
 export function useUsageActivity(): void {
   useProgressUpload();
+  useFaultMarks();
   const { recordUsageCounts, allowed, firstOpenedAt, afterTrial, activity, openedDays } = useStoreSelector(({ state, recordUsageCounts: record }) => ({
     recordUsageCounts: record, allowed: usageCountsAllowed(state), firstOpenedAt: state.trialStartTs,
     activity: state.usageCounts?.activity, openedDays: state.usageCounts?.openedDays,
@@ -107,6 +110,33 @@ export function useUsageActivity(): void {
     if (!active || !allowed || openedDays?.[usageDay(now)] || activity?.[usageDay(now)]?.opened === 1) return;
     recordUsageCounts(openedUsage(firstOpenedAt, now, afterTrial));
   }, [active, activity, allowed, firstOpenedAt, afterTrial, openedDays, recordUsageCounts]);
+}
+
+/**
+ * An error screen or a failed save leaves a mark beside the ledger, which
+ * cannot be written when it happens (usage-faults.ts). A healthy start adds the
+ * marks to a day that still has something to send (addFaults); the store
+ * counts each once, so reading them again is harmless. While counting is off
+ * they are deleted. A ledger still loading, or one that could not be read, says
+ * nothing about that choice, so the marks are left alone.
+ */
+function useFaultMarks() {
+  const active = useAppActive();
+  const { ready, allowed, canJoin, record } = useStoreSelector(({ state, hydrationFailed, recordUsageCounts }) => ({
+    ready: state.hydrated && !hydrationFailed, allowed: usageCountsAllowed(state),
+    canJoin: faultsCanJoin(state.usageCounts, usageDay(Date.now())), record: recordUsageCounts,
+  }));
+  useEffect(() => {
+    if (ready) void allowFaultNotes(allowed);
+  }, [ready, allowed]);
+  useEffect(() => {
+    if (!active || !ready || !allowed || !canJoin) return;
+    let stopped = false;
+    void readFaultNotes().then((faults) => {
+      if (!stopped && Object.keys(faults).length) record({ day: usageDay(Date.now()), events: [], faults });
+    });
+    return () => { stopped = true; };
+  }, [active, ready, allowed, canJoin, record]);
 }
 
 /** Coalesce adjacent actions. Persist the frozen batch before the first POST.

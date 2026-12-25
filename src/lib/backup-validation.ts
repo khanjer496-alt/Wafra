@@ -1,6 +1,6 @@
-import type { AppState, Transaction } from '@/lib/types';
+import { BEST_EFFORT_FORMAT_PREFIXES, type AppState } from '@/lib/types';
+import { isRealISODate } from '@/lib/calendar-date';
 import { isValidPrivateAlertFormatStore } from '@/lib/private-alert-formats';
-import { isSpending } from '@/lib/ledger';
 import { isTransferEvidence, isTransferDecision, isTransferMatch } from '@/lib/transfer-reconciliation';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 import { isScopedSubscriptionKey } from '@/lib/subscriptions';
@@ -35,11 +35,7 @@ const optional = (row: RecordValue, checks: Record<string, Check>): boolean =>
   Object.entries(checks).every(([key, check]) => row[key] === undefined || check(row[key]));
 const required = (row: RecordValue, checks: Record<string, Check>): boolean =>
   Object.entries(checks).every(([key, check]) => check(row[key]));
-const isoDate: Check = (value) => {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-};
+const isoDate: Check = isRealISODate;
 // `payCardDue` records the moment a statement was marked paid
 // (`new Date().toISOString()`); readers use only its date part. Older builds and
 // the seed write the bare date, so both shapes restore.
@@ -67,11 +63,13 @@ const captureInstrument: Check = (value) => record(value) && required(value, {
   kind: oneOf('credit', 'debit', 'account', 'unknown'),
 }) && optional(value, { bankIdentity: id });
 // Code-owned identifiers only (e.g. `universal:purchase:debit`), never text.
+// The first part comes from the list the writers use, so neither can drift.
+const bestEffortFormat = new RegExp(`^(?:${BEST_EFFORT_FORMAT_PREFIXES.join('|')}):[a-z-]{1,32}:(?:debit|credit)$`);
 const bestEffortMarker: Check = (value) => record(value) &&
   Object.keys(value).every((key) => key === 'v' || key === 'format' || key === 'market') &&
   required(value, {
     v: oneOf(1),
-    format: (v) => typeof v === 'string' && /^(?:universal|semantic|ai):[a-z-]{1,32}:(?:debit|credit)$/.test(v),
+    format: (v) => typeof v === 'string' && bestEffortFormat.test(v),
     market: (v) => typeof v === 'string' && /^[A-Z]{2}$/.test(v),
   });
 const bestEffortUndoKey: Check = (v) => typeof v === 'string' && v.length > 0 && v.length <= 256;
@@ -104,6 +102,7 @@ const transaction: Check = (value) => {
     id, type: oneOf('expense', 'income'), amountFils: positive, category,
     accountId: id, title: text, date: isoDate,
   }) || !optional(value, {
+    announcedFils: positive,
     originalAmountMinor: positive, originalCurrency: (v) => typeof v === 'string' && /^[A-Z]{3}$/.test(v),
     originalMinorUnits: positive, originalExponent: oneOf(0, 2, 3),
     fxRate: finitePositive, fxRateDate: isoDate, fxSource: oneOf('bank', 'reference', 'fallback'),
@@ -111,9 +110,11 @@ const transaction: Check = (value) => {
     manualStatementDueDate: isoDate,
     notificationObservationId: notificationId, cardPaymentNotifications,
     messageObservationId: (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v),
+    readByParser: positive,
     captureEventIdentity: (v) => typeof v === 'string' && /^e1:[0-9a-f]{16}:(?:[0-9a-f]{16}|-)$/.test(v),
     captureBalanceKey: (v) => typeof v === 'string' && /^b1:[0-9a-f]{16}:[0-9a-f]{16}$/.test(v),
-    viaPush: boolean, walletBound: oneOf(true),
+    viaPush: boolean, noticeApp: (v) => text(v) && (v as string).length <= 120,
+    walletBound: oneOf(true), walletTap: oneOf(true), walletTapTs: positive, unbooked: oneOf(true), separatePayment: oneOf(true),
     applePayReceiptKey: (v) => typeof v === 'string' && /^apple_pay_review_source_[a-f0-9]{32}$/.test(v),
     captureInstrument, cardPaymentSide: oneOf('debit', 'receipt'),
     statementImportId: (v) => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v),
@@ -136,8 +137,11 @@ const transaction: Check = (value) => {
     (value.captureSource !== 'pdf' && value.captureSource !== 'csv'))) return false;
   if (value.statementBank !== undefined &&
     (value.captureSource !== 'pdf' && value.captureSource !== 'csv')) return false;
+  // "Mark paid" writes a hand-entered expense. The person may re-file it later
+  // as Investing or Cash withdrawal, which are not spending, and the bill stays
+  // paid on the phone, so the category is not part of this check.
   if (value.billPayment !== undefined &&
-    (value.source !== 'manual' || !isSpending(value as unknown as Transaction))) return false;
+    !(value.source === 'manual' && value.type === 'expense' && value.isTransfer !== true)) return false;
   // Exponent-correct originals travel as a pair and must agree with the
   // legacy two-decimal figure when both are present.
   if ((value.originalMinorUnits === undefined) !== (value.originalExponent === undefined)) return false;
@@ -183,7 +187,7 @@ const goal: Check = (value) => record(value) && required(value, {
 });
 const onboardingProfile: Check = (value) => record(value) && required(value, {
   v: oneOf(1),
-  stage: oneOf('welcome', 'focus', 'tracking', 'alerts', 'intention', 'preview', 'privacy', 'capture', 'complete'),
+  stage: oneOf('welcome', 'focus', 'tracking', 'alerts', 'intention', 'preview', 'remote-handoff', 'privacy', 'capture', 'complete'),
   focus: oneOf(null, 'spending', 'bills', 'cashflow', 'overview'),
   tracking: oneOf(null, 'none', 'bank-apps', 'spreadsheet', 'finance-app'),
   startedAt: nonnegative,
@@ -271,7 +275,7 @@ export function isValidBackupState(value: unknown): value is Partial<Omit<AppSta
       /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(v)),
     notSubscriptions: arrayOf(text), cancelledSubscriptions: subscriptionCancellations,
     lastScanTs: nonnegative, parserVersion: nonnegative,
-    recentRereadParserVersion: nonnegative,
+    recentRereadParserVersion: nonnegative, answersUnknownUntil: nonnegative, deletionsUnknownUntil: nonnegative,
     hydrationFinalizeVersion: nonnegative, bnplCategoryRepairVersion: nonnegative,
     transferNormalizationVersion: nonnegative, transferInternalIds: arrayOf(id),
     onboarded: boolean, userName: text, appLock: boolean, pro: boolean, founderPro: boolean,

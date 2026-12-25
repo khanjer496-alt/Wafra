@@ -1,0 +1,69 @@
+# whose digits: the shop column holds "#1234" for the reader's own card or account, "#" for none of their own printed
+-|GB|GBP|push|Barclays|50.00 GBP|#|You sent £50.00 to Sam Jones, account ending 9876
+-|GB|GBP|push|HSBC UK|50.00 GBP|#1234|£50.00 sent from account *1234 to Sam Jones account *9876
++|GB|GBP|push|Lloyds Bank|50.00 GBP|#1234|£50.00 received from Sam Jones (account ending 9876) into your account ending 1234
++|GB|GBP|push|NatWest|50.00 GBP|#|£50.00 received from account ending 9876
+-|US|USD|push|Chase|50.00 USD|#1234|You sent $50.00 to Jane Doe's account ending in 9876 from your account ending in 1234
+-|US|USD|push|Bank of America|50.00 USD|#|Transfer of $50.00 to account ending 9876 is complete
++|US|USD|push|Wells Fargo|50.00 USD|#1234|$50.00 from account ending 9876 was deposited to your account ending 1234
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|#1234|Rs.500.00 debited from A/c XX1234 on 12-10-26 and credited to A/c XX9876. UPI Ref 556677889900
+-|IN|INR|sms|AX-SBIINB|500.00 INR|#1234|Your A/C XX1234 debited by Rs.500.00 on 12Oct26 transfer to A/C XX9876 Ref 556677889900
++|IN|INR|sms|AX-ICICIB|500.00 INR|#1234|Dear Customer, Acct XX1234 is credited with Rs 500.00 on 12-Oct-26 from A/C XX9876. UPI:556677889900
+-|PK|PKR|sms|HBL|5000.00 PKR|#1234|PKR 5,000.00 sent to ALI KHAN A/C *9876 from your A/C *1234 on 12-10-26
+-|BD|BDT|sms|BRAC|5000.00 BDT|#1234|BDT 5,000.00 transferred from A/C *1234 to A/C *9876 on 12/10/26
+-|LK|LKR|sms|ComBank|5000.00 LKR|#1234|LKR 5,000.00 transferred to A/C *9876 from A/C *1234 on 12/10/26
+-|KE|KES|sms|KCB|5000.00 KES|#1234|KES 5,000.00 sent to A/C *9876 JANE W from A/C *1234. Bal KES 12,300.00
+-|NG|NGN|sms|GTBank|5000.00 NGN|#1234|Acct: ***1234 Amt: NGN5,000.00 DR Desc: TRF TO MUSA BELLO 9876543210 Bal: NGN12,300.00
++|NG|NGN|sms|ACCESS|5000.00 NGN|#1234|Credit Amt: NGN5,000.00 Acc: ***1234 Desc: FROM 9876543210 MUSA BELLO Bal: NGN12,300.00
+-|GH|GHS|sms|MTN|200.00 GHS|#|Payment made for GHS 200.00 to AMA MENSAH 0241239876. Current Balance: GHS 450.00
+-|ZA|ZAR|push|FNB|450.00 ZAR|#1234|R450.00 paid from cheq a/c..1234 to T Nkosi a/c..9876
+-|DE|EUR|push|Sparkasse|50.00 EUR|#1234|Überweisung 50,00 € von Konto *1234 an Anna Schmidt Konto *9876 ausgeführt
++|DE|EUR|push|DKB|50.00 EUR|#1234|50,00 € von Konto *9876 auf dein Konto *1234 eingegangen
+-|DE|EUR|push|Commerzbank|50.00 EUR|#|Überweisung 50,00 € an DE89 **** 9876 ausgeführt
+-|FR|EUR|push|BNP Paribas|50.00 EUR|#1234|Virement de 50,00 € du compte *1234 vers le compte *9876 effectué
++|FR|EUR|push|LCL|50.00 EUR|#1234|Virement reçu de 50,00 € du compte *9876 sur votre compte *1234
+-|FR|EUR|push|Boursorama|50.00 EUR|#|Virement de 50,00 € vers FR76 **** 9876 effectué
+-|ES|EUR|push|BBVA|50.00 EUR|#1234|Has enviado 50,00 € desde tu cuenta *1234 a la cuenta *9876 de Ana García
++|ES|EUR|push|Santander|50.00 EUR|#1234|Has recibido 50,00 € de la cuenta *9876 en tu cuenta *1234
+-|MX|MXN|sms|BBVA|500.00 MXN|#1234|BBVA: Transferencia SPEI por $500.00 de tu cuenta *1234 a la cuenta *9876 realizada 12/10/2026
+-|MX|MXN|push|Banorte|500.00 MXN|#|Enviaste $500.00 por SPEI a la tarjeta *9876 de Ana López
+-|CO|COP|sms|85540|50000 COP|#1234|Bancolombia: Transferiste $50.000 desde tu cuenta *1234 a la cuenta *9876 el 12/10/2026
+-|CO|COP|push|Nequi|50000 COP|#|Enviaste $50.000 a la cuenta *9876 de Ana
+-|PE|PEN|push|BCP|50.00 PEN|#1234|Transferiste S/ 50.00 de tu cuenta *1234 a la cuenta *9876
+-|CL|CLP|push|Banco de Chile|50000 CLP|#1234|Transferencia de $50.000 desde cuenta *1234 a cuenta *9876 realizada
+-|AR|ARS|push|Galicia|5000.00 ARS|#1234|Transferiste $5.000,00 desde tu cuenta *1234 a la cuenta *9876
+-|BR|BRL|push|Itaú|150.00 BRL|#1234|Pix enviado: R$ 150,00 da conta final 1234 para João Souza, conta final 9876
++|BR|BRL|push|Bradesco|150.00 BRL|#1234|Pix recebido: R$ 150,00 de João Souza (conta final 9876) na sua conta final 1234
+-|IT|EUR|push|Intesa Sanpaolo|50.00 EUR|#1234|Bonifico di 50,00 € dal conto *1234 al conto *9876 eseguito
+-|NL|EUR|push|ING|50.00 EUR|#1234|€ 50,00 overgemaakt van rekening *1234 naar rekening *9876
++|NL|EUR|push|Rabobank|50.00 EUR|#1234|€ 50,00 ontvangen van rekening *9876 op rekening *1234
+-|PL|PLN|push|mBank|100.00 PLN|#1234|Przelew 100,00 zł z konta *1234 na konto *9876 został wykonany
++|PL|PLN|push|PKO BP|100.00 PLN|#1234|Wpływ 100,00 zł z konta *9876 na konto *1234
+-|CZ|CZK|push|Air Bank|500.00 CZK|#1234|Odchozí platba 500 Kč z účtu *1234 na účet *9876
+-|HU|HUF|sms|OTP|15000 HUF|#1234|OTP: átutalás 15 000 Ft a *1234 számláról a *9876 számlára
+-|RO|RON|push|BCR|150.00 RON|#1234|Transfer 150,00 RON din contul *1234 în contul *9876 efectuat
+-|BG|EUR|push|ДСК|50.00 EUR|#1234|Превод 50,00 € от сметка *1234 към сметка *9876
+-|RU|RUB|sms|900|1000.00 RUB|#1234|СЧЁТ1234 Перевод 1000р на карту *9876 ИВАН И. Баланс: 12300р
+-|RU|RUB|push|Т-Банк|1000.00 RUB|#1234|Перевод 1 000 ₽ с карты *1234 на карту *9876 выполнен
++|RU|RUB|push|Альфа-Банк|1000.00 RUB|#1234|Зачисление 1 000 ₽ с карты *9876 на карту *1234
+-|UA|UAH|sms|10060|500.00 UAH|#1234|Переказ 500.00UAH з картки *1234 на картку *9876. Бал. 1234.56UAH
+-|TR|TRY|push|Garanti BBVA|500.00 TRY|#1234|*1234 hesabınızdan *9876 hesabına 500,00 TL gönderildi
++|TR|TRY|push|İş Bankası|500.00 TRY|#1234|*9876 hesabından *1234 hesabınıza 500,00 TL geldi
+-|EG|EGP|sms|NBE|500.00 EGP|#1234|تم تحويل 500.00 جنيه من حسابك *1234 إلى حساب *9876
++|EG|EGP|sms|CIB|500.00 EGP|#1234|تم إيداع 500.00 جنيه في حسابك *1234 من حساب *9876
+-|IL|ILS|push|בנק לאומי|500.00 ILS|#1234|העברה בסך 500.00 ש"ח מחשבון *1234 לחשבון *9876 בוצעה
+-|ID|IDR|push|BCA|500000 IDR|#1234|Transfer Rp500.000 dari rekening *1234 ke rekening *9876 BUDI berhasil
++|ID|IDR|push|BRI|500000 IDR|#1234|Dana masuk Rp500.000 dari rekening *9876 ke rekening *1234
+-|MY|MYR|push|Maybank|50.00 MYR|#1234|RM50.00 transferred from account *1234 to account *9876 ALI
+-|TH|THB|push|K PLUS|500.00 THB|#1234|โอนเงิน 500.00 บาท จากบัญชี *1234 ไปบัญชี *9876 สำเร็จ
++|TH|THB|push|SCB|500.00 THB|#1234|เงินเข้า 500.00 บาท จากบัญชี *9876 เข้าบัญชี *1234
+-|VN|VND|push|Vietcombank|500000 VND|#1234|Chuyển 500.000 VND từ TK *1234 đến TK *9876 thành công
+-|PH|PHP|push|BPI|500.00 PHP|#1234|You transferred PHP 500.00 from account *1234 to account *9876
+-|JP|JPY|push|三井住友銀行|50000 JPY|#1234|口座*1234から口座*9876へ50,000円を振り込みました
+-|KR|KRW|push|국민은행|50000 KRW|#1234|계좌 *1234에서 계좌 *9876으로 50,000원 이체 완료
+-|CN|CNY|sms|95588|500.00 CNY|#1234|您尾号1234的账户向尾号9876的账户转账500.00元
++|CN|CNY|sms|95533|500.00 CNY|#1234|您尾号1234的账户收到尾号9876的账户转入500.00元
+-|KZ|KZT|push|Halyk|5000 KZT|#1234|Перевод 5 000 ₸ с карты *1234 на карту *9876 выполнен
+-|GE|GEL|push|BOG|50.00 GEL|#1234|გადარიცხვა 50.00 ₾ ანგარიშიდან *1234 ანგარიშზე *9876
+-|ET|ETB|sms|CBE|500.00 ETB|#1234|You have transfered ETB 500.00 from your account 1*****1234 to ABEBE account 1*****9876 on 12/10/2026
+-|TZ|TZS|sms|NMB|50000 TZS|#1234|Umetuma TZS 50,000 kutoka akaunti *1234 kwenda akaunti *9876 JUMA. Salio TZS 123,000

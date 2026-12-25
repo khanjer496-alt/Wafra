@@ -4,7 +4,7 @@ import { isCaptureTimestamp } from '@/lib/ios-capture-health';
 
 import type { CaptureLedgerAdapter } from '@/lib/capture-executor';
 import { buildImportPlan, type ImportPlan } from '@/lib/import-plan';
-import { createLaunchAlertSession } from '@/lib/launch-alert-parser';
+import { createLaunchAlertSession, type LaunchAlertSession } from '@/lib/launch-alert-parser';
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
 import {
@@ -21,13 +21,14 @@ import {
   type ReviewStageReceipt,
 } from '@/lib/alert-review-tray';
 import { mayBeSamePurchase } from '@/lib/apple-pay-card-links';
-import { isApplePayWalletRow } from '@/lib/dedupe';
+import { isApplePayWalletRow, saidAmount } from '@/lib/dedupe';
 import { migrateLegacyLedgerMoney } from '@/lib/ledger-money';
 import { settleWalletNearMatches } from '@/lib/wallet-near-match';
 import { createRepaymentMessageCheck, planNotificationRepayments, resolveRepaymentAccounts, savedRepaymentIds } from '@/lib/ios-notification-repayments';
 import { createIosNotificationReplayGuard } from '@/lib/ios-notification-replay';
 import { carrierRedeliveryIndexesOf } from '@/lib/auto-import';
 import { bestEffortAutoPostEnabled } from '@/lib/best-effort-autopost';
+import { rulesOfOldNames } from '@/lib/renamed-shop-rules';
 import { getActiveCountry } from '@/lib/country';
 import {
   convertCurrencyConflictRow,
@@ -229,7 +230,7 @@ function nearestWalletRow(
   let best: AppState['transactions'][number] | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const transaction of state.transactions ?? []) {
-    if (!isWalletPurchaseRow(transaction) || transaction.amountFils !== row.amountFils) continue;
+    if (!isWalletPurchaseRow(transaction) || !saidAmount(transaction, row.amountFils)) continue;
     const distance = Math.abs(transaction.ts! - row.smsTs!);
     const same = transaction.walletBound === true && row.channel !== 'push'
       ? distance <= WALLET_REPEAT_NEAR_MS
@@ -637,7 +638,7 @@ export function createIosLocalCaptureCoordinator(
       aiGeneration = pageGeneration;
 
       const outcomes: LocalMessageParseOutcome[] = [];
-      const session = createLaunchAlertSession({
+      const reader = createLaunchAlertSession({
             overrides: input.ledger.getState().merchantOverrides ?? {},
             // The persisted "Auto-add alerts from unverified bank formats"
             // setting, as on Android: an unproven format posts only through
@@ -649,6 +650,13 @@ export function createIosLocalCaptureCoordinator(
               pinnedCurrency: pageMarket === 'AE' ? 'AED' : 'SAR',
             } : {}),
           });
+      // The planner gets no text from an iPhone, so a rule under a shop's older name is looked up while there is one.
+      const byOldName = rulesOfOldNames(input.ledger.getState().merchantOverrides);
+      const session: LaunchAlertSession = {
+        ...reader,
+        parse: (source, ...rest) => byOldName(reader.parse(source, ...rest), source),
+        parseUnproven: (source, ...rest) => byOldName(reader.parseUnproven(source, ...rest), source),
+      };
       // A carrier can deliver one SMS twice, minutes apart, and the native
       // queue then holds two Messages. Android folds them with
       // carrierRedeliveryIndexes; this is the same rule on the same facts

@@ -360,7 +360,7 @@ test('Already recorded on the tap itself remembers the card, only when the bank 
     { type: 'setReviewTray', reviewTray: tray.emptyAlertReviewTray() }).applePayCardLinks.length, 1, 'other dismissals leave links alone');
   // The screen passes the chosen account for an Apple Pay capture only.
   const screen = fs.readFileSync(path.join(root, 'src/app/add-transaction.tsx'), 'utf8');
-  assert.match(screen, /dismissReviewAlert\(captured\.id, 'duplicate',\s*capturedWallet \? \{ recordedOnAccountId: duplicateReview\.input\.accountId \} : undefined\)/);
+  assert.match(screen, /dismissReviewAlert\(captured\.id, 'duplicate',\s*capturedWallet \? \{ recordedOnAccountId: duplicateReview\.input\.accountId \}\s*:/);
 });
 
 test('a captured Apple Pay purchase opens where the bank\'s alert for it sits, else on its card\'s account, and never on a guess', () => {

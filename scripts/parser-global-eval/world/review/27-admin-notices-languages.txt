@@ -1,0 +1,105 @@
+# notices about money that did not move: refund asked for, dispute, mandate or standing order made or changed, budget, zero amounts, checks, investments, insurance
+0|GB|GBP|push|Barclays|||Your refund of £45.60 from ASOS is being processed. Card ending 1234
+0|GB|GBP|push|HSBC UK|||We've received your dispute for £45.60 at AMAZON on card *1234
+0|GB|GBP|push|Lloyds Bank|||New Direct Debit set up: EE £45.00 a month from account *1234
+0|GB|GBP|push|NatWest|||Your standing order to MR LANDLORD was changed to £650.00. Account *1234
+0|GB|GBP|push|Monzo|||You've used £180.00 of your £200.00 groceries budget
+0|GB|GBP|push|Revolut|||£0.00 at Netflix. We checked that your card is valid
+0|GB|GBP|push|Starling Bank|||A £1.00 card check by Uber on card 1234
+0|GB|GBP|push|Nationwide|||Your home insurance renews at £245.60 for account *1234
+0|GB|GBP|push|Freetrade|||Your order to buy £250.00 of Vanguard FTSE is queued
+0|US|USD|push|Chase|||We've opened a claim for $45.60 at TARGET on card 1234
+0|US|USD|push|Bank of America|||You set up a recurring transfer of $200.00 from account 1234
+0|US|USD|push|Capital One|||Your $45.60 refund from TARGET is on its way to card 1234
+0|US|USD|push|Robinhood|||Your limit order to buy 2 shares of AAPL at $145.60 is open
+0|US|USD|push|Wells Fargo|||Autopay enabled: COMCAST $89.99 monthly from account 1234
+0|US|USD|push|Citi|||A temporary hold of $100.00 by SHELL was removed from card 1234
+0|US|USD|push|Discover|||Your card 1234 has a new purchase limit of $500.00 at gas stations
+0|DE|EUR|push|Sparkasse|||Ihre Reklamation über 45,60 € bei AMAZON (Karte *1234) ist eingegangen
+0|DE|EUR|push|DKB|||Dauerauftrag über 650,00 € an Max Vermieter wurde geändert. Konto *1234
+0|DE|EUR|push|ING|||Neuer Dauerauftrag eingerichtet: 650,00 € monatlich an Max Vermieter
+0|DE|EUR|push|N26|||Du hast 180,00 € von deinem 200,00 € Budget für Lebensmittel verbraucht
+0|DE|EUR|push|Commerzbank|||Ihre Rückerstattung über 45,60 € von ZALANDO wird bearbeitet. Karte *1234
+0|DE|EUR|push|Trade Republic|||Deine Limit-Order über 250,00 € wurde erstellt
+0|AT|EUR|push|Erste Bank|||SEPA-Mandat angelegt: A1 TELEKOM 35,90 € monatlich, Konto *1234
+0|FR|EUR|push|BNP Paribas|||Votre contestation de 45,60 € chez AMAZON (carte *1234) est enregistrée
+0|FR|EUR|push|Crédit Agricole|||Virement permanent de 650,00 € vers M. DURAND modifié. Compte *1234
+0|FR|EUR|push|Boursorama|||Nouveau mandat de prélèvement FREE MOBILE 19,99 € par mois, compte *1234
+0|FR|EUR|push|LCL|||Votre remboursement de 45,60 € de ZARA est en cours de traitement. Carte *1234
+0|FR|EUR|push|Revolut|||Vous avez utilisé 180,00 € de votre budget de 200,00 €
+0|ES|EUR|push|BBVA|||Hemos recibido tu reclamación por 45,60 € en AMAZON con tarjeta *1234
+0|ES|EUR|push|CaixaBank|||Has creado una transferencia periódica de 650,00 € desde la cuenta *1234
+0|ES|EUR|push|Santander|||Tu devolución de 45,60 € de ZARA está en proceso. Tarjeta *1234
+0|MX|MXN|push|BBVA México|||Tu aclaración por $450.00 en LIVERPOOL fue registrada. Tarjeta *1234
+0|MX|MXN|push|Nu|||Llevas $1,800.00 de tu presupuesto de $2,000.00
+0|AR|ARS|push|Mercado Pago|||Tu reclamo por $4.500 en COTO está en revisión
+0|CO|COP|push|Bancolombia|||Programaste un pago de $45.000 a EPM desde tu cuenta *1234
+0|IT|EUR|push|Intesa Sanpaolo|||Contestazione di 45,60 € AMAZON con carta *1234 ricevuta
+0|IT|EUR|push|UniCredit|||Bonifico ricorrente di 650,00 € a Mario Rossi creato dal conto *1234
+0|IT|EUR|push|Fineco|||Ordine di acquisto 250,00 € VANGUARD inserito, conto *1234
+0|PT|EUR|push|CGD|||Autorização de débito direto criada: MEO 45,00 € conta *1234
+0|BR|BRL|push|Nubank|||Você já usou R$ 1.800,00 do seu orçamento de R$ 2.000,00
+0|BR|BRL|push|Itaú|||Contestação de R$ 45,60 em IFOOD no cartão final 1234 registrada
+0|BR|BRL|push|Bradesco|||Pix agendado de R$ 150,00 para João Souza. Conta final 1234
+0|NL|EUR|push|ING|||Je periodieke overboeking van € 650,00 naar J. de Vries is gewijzigd. Rekening *1234
+0|NL|EUR|push|Rabobank|||We hebben je klacht over € 45,60 bij BOL ontvangen. Pas *1234
+0|BE|EUR|push|KBC|||Nieuwe domiciliëring: PROXIMUS € 45,00 op rekening *1234
+0|PL|PLN|push|mBank|||Zmieniono zlecenie stałe na 1 500,00 zł dla Jan Kowalski. Konto *1234
+0|PL|PLN|push|PKO BP|||Przyjęliśmy reklamację transakcji 45,60 zł ALLEGRO, karta *1234
+0|PL|PLN|push|Revolut|||Wykorzystano 180,00 zł z budżetu 200,00 zł
+0|CZ|CZK|push|Air Bank|||Trvalý příkaz 9 500 Kč pro Jan Novák byl změněn. Účet *1234
+0|CZ|CZK|push|ČSOB|||Přijali jsme reklamaci platby 456 Kč ALZA kartou *1234
+0|HU|HUF|push|OTP Bank|||Állandó megbízás létrehozva: 45 000 Ft Szabó Anna részére, számla *1234
+0|RO|RON|push|BT Pay|||Am primit contestația pentru 45,60 RON la EMAG cu cardul *1234
+0|BG|EUR|push|ДСК|||Създадохте периодичен превод от 150,00 € от сметка *1234
+0|GR|EUR|push|Eurobank|||Η πάγια εντολή ΔΕΗ 85,00 € δημιουργήθηκε για τον λογαριασμό *1234
+0|HR|EUR|push|PBZ|||Trajni nalog od 150,00 € za Ana Horvat je kreiran, račun *1234
+0|SE|SEK|push|Swedbank|||Stående överföring på 5 500,00 kr till Anna Berg är ändrad. Konto *1234
+0|SE|SEK|push|Klarna|||Din retur på 456,00 kr hos H&M hanteras
+0|NO|NOK|push|DNB|||Fast overføring på 5 500,00 kr til Kari Hansen er opprettet. Konto *1234
+0|DK|DKK|push|Danske Bank|||Fast overførsel på 5.500,00 kr. til Mette Jensen er oprettet. Konto *1234
+0|FI|EUR|push|OP|||Toistuva maksu 650,00 € saajalle Matti Virtanen on luotu, tili *1234
+0|TR|TRY|push|Garanti BBVA|||*1234 kartınızla yapılan 450,00 TL TRENDYOL harcaması için itirazınız alındı
+0|TR|TRY|push|Ziraat|||Düzenli transfer talimatınız oluşturuldu: 5.000,00 TL Ahmet Yılmaz, hesap *1234
+0|RU|RUB|push|СберБанк|||Автоплатёж 500 ₽ МТС подключен. Карта *1234
+0|RU|RUB|push|Т-Банк|||Мы получили вашу претензию на 450 ₽ в Ozon по карте *1234
+0|UA|UAH|push|ПриватБанк|||Регулярний платіж 500.00 UAH Київстар створено. Картка *1234
+0|KZ|KZT|push|Kaspi.kz|||Автоплатеж 5 000 ₸ Beeline включен
+0|GE|GEL|push|BOG|||ავტომატური გადახდა 45.60 ₾ მაგთი ჩაირთო, ანგარიში *1234
+0|IL|ILS|push|בנק לאומי|||הוראת קבע חדשה ע"ס 450.00 ש"ח לבזק נפתחה בחשבון *1234
+0|EG|EGP|push|CIB|||تم تسجيل اعتراضك على عملية بمبلغ 450.00 جنيه لدى نون ببطاقة *1234
+0|MA|MAD|push|Attijariwafa|||Virement permanent de 1.500,00 DH créé depuis votre compte *1234
+0|IN|INR|push|HDFC Bank|||AutoPay mandate of Rs.499.00 for NETFLIX created on card XX1234
+0|IN|INR|sms|AX-ICICIB|||Dear Customer, UPI mandate for Rs.499.00 towards NETFLIX is registered on A/c XX1234
+0|IN|INR|sms|VM-HDFCBK|||Your dispute for Rs.1,245.00 at AMAZON on card XX1234 is registered. Ref 12345678
+0|IN|INR|push|Zerodha|||Buy order placed: INFY 10 qty at ₹1,456.00
+0|IN|INR|push|Groww|||SIP of ₹5,000 registered for 15th of every month
+0|PK|PKR|sms|HBL|||Standing instruction of PKR 5,000.00 has been set up on A/C *1234
+0|BD|BDT|push|bKash|||Auto Pay of Tk 500 for Robi has been activated
+0|ID|IDR|push|BCA|||Transfer terjadwal Rp500.000 ke Budi Santoso berhasil dibuat dari rekening *1234
+0|ID|IDR|push|Mandiri|||Komplain transaksi Rp450.000 di TOKOPEDIA kartu *1234 telah kami terima
+0|MY|MYR|push|Maybank|||Standing instruction RM150.00 to TENAGA created from account *1234
+0|TH|THB|push|K PLUS|||ตั้งรายการโอนอัตโนมัติ 5,000.00 บาท จากบัญชี *1234 เรียบร้อยแล้ว
+0|VN|VND|push|Vietcombank|||Quý khách đã đăng ký thanh toán tự động 450.000 VND cho EVN từ TK *1234
+0|PH|PHP|push|BPI|||Scheduled transfer of PHP 5,000.00 from account *1234 was created
+0|JP|JPY|push|三井住友銀行|||定額自動送金 50,000円 の登録が完了しました 口座*1234
+0|JP|JPY|push|楽天証券|||買い注文 25,000円 を受け付けました
+0|KR|KRW|push|국민은행|||자동이체 50,000원 등록이 완료되었습니다. 계좌 *1234
+0|KR|KRW|push|토스증권|||삼성전자 1주 71,200원 구매 주문을 접수했어요
+0|CN|CNY|push|招商银行|||您已成功设置自动还款450.00元，尾号1234
+0|CN|CNY|push|支付宝|||您的退款申请45.60元已提交，等待商家处理
+0|TW|TWD|push|國泰世華|||您已設定定期轉帳5,000元，帳戶1234
+0|HK|HKD|push|HSBC HK|||Standing instruction of HKD 5,000.00 has been set up for account *1234
+0|SG|SGD|push|DBS|||You've set up a recurring transfer of SGD 500.00 from account *1234
+0|AU|AUD|push|CommBank|||Your dispute for $45.60 at COLES on card 1234 has been lodged
+0|NZ|NZD|push|ANZ|||Automatic payment of $450.00 to J SMITH set up from account *1234
+0|ZA|ZAR|push|FNB|||Scheduled payment R450.00 to J Smith created from cheq a/c..1234
+0|KE|KES|sms|KCB|||Standing order of KES 5,000.00 has been created on A/C *1234
+0|NG|NGN|push|GTBank|||Your complaint on NGN 4,500.00 at JUMIA card *1234 has been logged
+0|GH|GHS|sms|GCB|||Your request to reverse GHS 200.00 on A/C *1234 has been received
+0|TZ|TZS|sms|CRDB|||Ombi lako la kurejeshewa TZS 45,600 kwenye akaunti *1234 limepokelewa
+0|CA|CAD|push|RBC|||Pre-authorized payment of $85.00 to ROGERS was added to account *1234
+0|CH|CHF|push|UBS|||Dauerauftrag CHF 1'450.00 an Peter Keller wurde erfasst. Konto *1234
+0|IE|EUR|push|AIB|||A new direct debit for ELECTRIC IRELAND €85.00 was set up on account *1234
+0|PE|PEN|push|BCP|||Registramos tu reclamo por S/ 45.60 en RAPPI con tarjeta *1234
+0|CL|CLP|push|Banco de Chile|||Tu pago automático PAC por $45.000 ENEL quedó inscrito en la cuenta *1234

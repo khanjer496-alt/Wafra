@@ -57,12 +57,14 @@ ok('founder unlock stays on the Support brand mark and never becomes a setting r
     !/linkRow\([\s\S]{0,180}onFounderLogoTap|<Row[^>]*onPress=\{[^}]*onFounderLogoTap/.test(settings));
 ok('Settings grants the dedicated founder entitlement instead of forging store Pro',
   /await unlockFounderPro\(\)/.test(settings) && !/setPro\(/.test(settings));
+// The erase case itself, however long its comments are.
+const clearAll = store.slice(store.indexOf("case 'clearAll':"), store.indexOf("case 'blockPersistence':"));
 ok('the founder grant is durable, excluded from backups, and preserved by ledger erase',
   /case 'unlockFounderPro':[\s\S]{0,100}founderPro: true/.test(store) &&
     /founderPro: _founderPro/.test(store) &&
     /founderPro: state\.founderPro/.test(store) &&
-    /case 'clearAll':[\s\S]{0,800}founderPro: state\.founderPro/.test(store) &&
-    /case 'clearAll':[\s\S]{0,800}trialStartTs: state\.trialStartTs/.test(store));
+    /founderPro: state\.founderPro/.test(clearAll) &&
+    /trialStartTs: state\.trialStartTs/.test(clearAll));
 ok('store/Superwall status cannot revoke founder access',
   /state\.pro \|\| state\.founderPro === true \|\|/.test(purchases));
 

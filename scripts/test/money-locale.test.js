@@ -265,7 +265,7 @@ try {
   money.setDisplayMoneyLocale({ locale: 'ar-AE', decimalSeparator: '.', groupSeparator: ',' });
   currency = 'AED'; exponent = 2; language = 'ar';
   assert.equal(display.formatAED(123456), '\u20661,234.56\u00a0AED\u2069', 'Arabic keeps the exact amount before its ISO code in one isolated run');
-  assert.equal(display.formatAED(-123456), '\u2066-1,234.56\u00a0AED\u2069', 'Arabic keeps the minus before the number');
+  assert.equal(display.formatAED(-123456), '\u2066−1,234.56\u00a0AED\u2069', 'Arabic keeps the minus before the number');
   assert.equal(display.parseAmountToFils('١٬٢٣٤٫٥٦'), 123456);
 } finally {
   money.setDisplayMoneyLocale(null);

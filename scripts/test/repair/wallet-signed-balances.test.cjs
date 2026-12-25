@@ -19,7 +19,7 @@ function project(accounts, transactions = []) {
     '@/lib/transfer-reconciliation': { reconcileTransfers() { throw Error('Unexpected reconciliation'); } },
   });
   const places = load(path.join(root, 'src/lib/money-places.ts'), {
-    '@/lib/format': format, '@/lib/ledger': {},
+    '@/lib/format': format, '@/lib/ledger': {}, '@/lib/period': {},
   });
   const deps = {
     react: { useMemo: f => f(), useState: initial => [initial, () => {}] },
@@ -55,7 +55,7 @@ function project(accounts, transactions = []) {
     ['capture-refresh-control', ['CaptureRefreshControl']], ['themed-text', ['ThemedText']],
     ['ledger-currency-sheet', ['LedgerCurrencySheet']], ['wallet/balance-overview', ['BalanceOverview']],
     ['wallet/account-groups', ['AccountGroups', 'accountRowSpoken']], ['ui/bottom-sheet', ['BottomSheet']],
-    ['ui/controls', ['Button']], ['ui/choice-sheet', ['ChoiceSheet']], ['ui/confirm-sheet', ['ConfirmSheet']],
+    ['ui/band/e-button', ['EButton']], ['ui/choice-sheet', ['ChoiceSheet']], ['ui/confirm-sheet', ['ConfirmSheet']],
     ['ui/tile', ['AccountTile']], ['ui/text-field', ['TextField']], ['ui/icon', ['Icon']],
     ['ui/progress-bar', ['ProgressBar']], ['ui/band-scaffold', ['BandScaffold']],
   ]) deps[`@/components/${module}`] = Object.fromEntries(names.map(name => [name, name]));

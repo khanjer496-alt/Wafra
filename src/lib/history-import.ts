@@ -27,6 +27,8 @@ export interface HistoryImportProgress {
   startedAt: number;
   updatedAt: number;
   error: HistoryImportError | null;
+  /** Wafra started this read by itself after an update, so what the person deleted stays deleted. */
+  automatic?: true;
 }
 
 /**
@@ -123,6 +125,7 @@ export function normalizeHistoryImportProgress(value: unknown): HistoryImportPro
       ? candidate.error
       : status === 'failed' && (candidate.error === 'page-failed' || candidate.error === 'inbox-access')
         ? candidate.error : null,
+    ...(candidate.automatic === true ? { automatic: true as const } : {}),
   };
 }
 

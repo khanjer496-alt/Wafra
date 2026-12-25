@@ -140,7 +140,7 @@ test('iOS write failure, cancellation and ledger replacement keep native payload
   }
 });
 
-function androidHarness(items, store) {
+function androidHarness(items, store, unanswered = []) {
   const history = source('lib/history-import'); let coordinator, acks = 0, allowed = true;
   store.update({ historyImport: history.createHistoryImportProgress(now), merchantOverrides: {}, marketId: 'AE',
     onboarded: true, captureOptOut: false });
@@ -168,7 +168,7 @@ function androidHarness(items, store) {
           deferredInboxReviews: unknown.length > 50,
           skippedKnownInboxReviewSourceKeys: items.filter(x => claims.has(canonical(x.sourceKey, x.observedAt))).map(x => canonical(x.sourceKey, x.observedAt)),
           commit: async () => { acks++; } };
-      }, buildImportPlan: () => ({ batch: {}, walletNearMatches: [] }) },
+      }, buildImportPlan: () => ({ batch: {}, walletNearMatches: [], unanswered }) },
     '@/lib/android-history-background': { historyBackground: { canContinue: () => allowed } },
     '@/lib/android-capture-sources': { androidSmsCaptureEnabled: () => true },
     '@/lib/purchases': { isProActive: () => true },
@@ -192,6 +192,16 @@ test('59-source actual Android History hook/coordinator holds cursor, then compl
   assert.equal(done.status, 'complete'); assert.equal(done.scanned, 59); assert.equal(done.found, 59);
   assert.equal(store.state.reviewTray.pending.length, 9); assert.equal(h.acks, 1);
   await h.run(); assert.equal(h.acks, 1);
+});
+test('Android History holds its page while a payment that may have been answered finds no room to be asked about', async () => {
+  // ImportPlan.unanswered: after a restore from an older version it is asked, never added instead.
+  const store = storeHarness(); const h = androidHarness([], store, Array.from({ length: 52 }, (_, i) => payment(i)));
+  const held = await h.run();
+  assert.equal(held.status, 'paused'); assert.equal(held.error, 'review-capacity'); assert.equal(h.acks, 0);
+  assert.equal(store.state.reviewTray.pending.length, 50);
+  for (const item of [...store.state.reviewTray.pending]) store.dismiss(item);
+  const done = await h.run();
+  assert.equal(done.status, 'complete'); assert.equal(h.acks, 1); assert.equal(store.state.reviewTray.pending.length, 2);
 });
 test('expiry is explicit, counted once, never resolved or renewed by replay', async () => {
   const item = payment(0); const expired = { ...item, expiresAt: now - 1, observedAt: now - tray.REVIEW_ALERT_TTL_MS - 1 };

@@ -31,6 +31,8 @@ function harness({ platform, detect, history = false } = {}) {
       MAX_REMINDERS: 24,
       buildPaymentReminders: (...args) => { calls.build.push(args); return [{ id: 'sub-netflix', kind: 'subscription', date: new Date(2026, 9, 1), title: 'Renews', body: 'Soon' }]; },
     },
+    '@/lib/notification-tap': load(path.join(root, 'src/lib/notification-tap.ts')),
+    '@/lib/payment-alert-switch': load(path.join(root, 'src/lib/payment-alert-switch.ts')),
     '@/lib/reminder-schedule': load(path.join(root, 'src/lib/reminder-schedule.ts')),
     '@/lib/runtime-performance': { recordRuntimeOperation() {} },
     '@/lib/subscriptions': { detectSubscriptionsCooperatively: async (...args) => { calls.detect.push(args); return detect ? detect(args) : [{ name: 'Netflix' }]; } },

@@ -9,13 +9,15 @@ import {
   MARKETS,
 } from '@/lib/markets';
 import type { BestEffortMarker, CategoryId, PaymentProcessor, TransactionType } from '@/lib/types';
-import { localMoneyPrefixPattern, malformedLocalMoneyTokens } from '@/lib/bank-amount-tokens';
+import { isCardNumberBeforeAmount, localMoneyPrefixPattern, malformedLocalMoneyTokens, opensADay } from '@/lib/bank-amount-tokens';
 import { convertMinorUnits, currencyExponent, originalMoneyFields, type MinorExponent } from '@/lib/fx';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 import { cachedReferenceQuote, quoteFitsDay } from '@/lib/fx-rates';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
 import { getActiveCountry } from '@/lib/country';
+import { platformOfDescriptor } from '@/lib/brand-categories';
 import { finalMovementRefusal, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, hasExplicitPersonalMoneyClaim, hasLocalizedVerificationCode, hasClickLinkPrompt, hasLinkCallToAction, hasMobileMoneyCallback, isLeadingNumericDiscountOffer, isUnqualifiedPeerTransferClaim, isUnpostedCardBalanceClaim, isQualifiedCardRepaymentReceipt, isUnqualifiedCardCredit, isUnqualifiedCardRepayment, isCompletedPrincipalRefund, isCompletedExpensePrincipal, hasCompletedExpensePredicate, hasIncompletePrincipalReference, hasSelectedPendingTransaction, isHedgedPrincipal, isIncompletePrincipal, refundPrincipalStatus, type PrincipalSpan } from '@/lib/principal-posting-guards';
+import { withoutGeneralNotes } from '@/lib/stated-outcome';
 import { extractUniversalMoney } from '@/lib/universal-money';
 
 /* ────────────────────────── Arabic normalisation ──────────────────────────
@@ -689,8 +691,17 @@ export interface ParsedCard {
  * service is marked `cardPurchase`, the only kind of row whose name may be
  * searched. Future captures and the bounded recent re-read, which adds the
  * markers to rows already stored. PARSER_BACKFILL_VERSION stays 50.
+ *
+ * 77: one reader for every country (world-alert-reader.ts), under the policy
+ * and the check marker of every other unverified format; see "The worldwide
+ * reader" in docs/universal-parser-rollout.md. UAE and Saudi alerts keep their
+ * grammar, with the printed riyal total of a foreign purchase and a shop's
+ * outlet number read as well. The bounded recent re-read adds payments older
+ * versions left out. A question they left in Review closes when its message is
+ * booked now; one the person answered "not a transaction" stays answered
+ * (import-plan.ts). PARSER_BACKFILL_VERSION stays 50.
  */
-export const PARSER_VERSION = 76;
+export const PARSER_VERSION = 77;
 /**
  * Historical-repair contract for already-saved data.
  *
@@ -717,6 +728,8 @@ export interface ParsedSms {
   currency: string;
   /** Set only by the unproven-format policy (best-effort-autopost.ts). */
   bestEffort?: BestEffortMarker;
+  /** The bank only authorised this card payment and may write again when it books it (booked-payments.ts). */
+  authorised?: true;
   /**
    * The device-keyed id of the format the person taught that added this row
    * (private-alert-format-review.ts privateAlertFormatPosting). On this device
@@ -1167,7 +1180,8 @@ const AR_DEBIT_WORDS =
   // ("سداد فاتورة" then "المفوتر: STC"). Only that standalone header line is
   // a settled payment; "يرجى سداد فاتورة" in a reminder is a sentence, not a
   // header, and must keep reading as a bill due.
-  '(?:^|\\n)\\s*سداد(?: فاتوره)?[ \\t]*(?=\\n)(?![\\s\\S]*(?:استحقاق|مستحق|يرجي|يرجى|جديده|قبل تاريخ|اخر موعد))';
+  // So are the card bill's own headings: "بطاقة ائتمانية:سداد", "سداد بطاقة ائتمانية".
+  '(?:^|\\n)\\s*(?:سداد(?: فاتوره)?|سداد (?:ال)?بطاقه (?:ال)?ايتمان(?:يه)?|(?:ال)?بطاقه (?:ال)?ايتمان(?:يه)?[ \\t]*:[ \\t]*سداد)[ \\t]*(?=\\n)(?![\\s\\S]*(?:استحقاق|مستحق|يرجي|يرجى|جديده|قبل تاريخ|اخر موعد))';
 // Bare "دفع" is NOT a debit verb anywhere in this file, and this is why:
 // "مستحقة الدفع" ("due for payment") contains it, and isBillDue requires
 // !hasDebit — so a bare pay-verb turned every Arabic bill REMINDER into a real
@@ -1864,6 +1878,8 @@ const AR_SHARE_TRADE_RE = /تم[ \t]+تنفيذ[ \t]+عمليه[ \t]+(?:شراء
  */
 const AR_OWN_ACCOUNT_OUTGOING_RE =
   /^حواله[ \t]+(?:(?:محليه|داخليه)[ \t]+)?صادره[ \t]*:?[ \t]*(?:بين[ \t]+حساباتك|ل?حسابك)(?![ء-ي])/;
+/** "تم تحويل 500.00 ر.س إلى حصالتك", "تم إيداع … في حصالة السفر": a savings jar of the user's own (STC Bank, D360, barq). */
+const AR_OWN_JAR_RE = /(?:تم[ \t]+(?:تحويل|نقل|ايداع|اضافه|سحب)|حولت|نقلت|اضفت)[^\n]{0,60}?(?:الي|في|من)[ \t]+(?:ال)?حصال(?:ه|ت[كي])(?![ء-ي])/;
 /**
  * A usage note under a government-support deposit ("حساب المواطن"): "يمكن
  * استخدامه في نقاط البيع ودفع الفواتير وسحب من مكائن المصرف" — it CAN BE USED
@@ -1936,7 +1952,7 @@ const AR_REFUND_NOTICE_HEADING_RE =
 /** "تم استلام طلب استرجاع|استرداد …" anywhere: a received refund REQUEST, not money. */
 const AR_REFUND_REQUEST_RECEIVED_RE = /تم\s+استلام\s+طلب(?:ك)?\s+(?:ال)?(?:استرجاع|استرداد)/;
 const PROMO_RE =
-  /cashback|voucher|promo|discount|t&cs?\b|terms apply|conditions apply|shop now|hurry|limited time|congratulations|you (?:could|can) win|opt-?out|\bdnd\d*\b|bit\.ly|wa\.me|tinyurl|payment plan|bonus|rewards? (?:on|program|draw)|earn \d+x|https?:\/\//i;
+  /cashback|voucher|promo|discount|t&cs?\b|terms apply|conditions apply|shop now|hurry|limited time|congratulations|you (?:could|can) win|opt-?out|\bdnd\d*\b|bit\.ly|wa\.me|tinyurl|payment plan|bonus|rewards? (?:on|program|draw)|earn \d+x|\boff (?:on )?your (?:next|first)\b|https?:\/\//i;
 /**
  * AN OFFER SENTENCE, taken out of the payee grammar's way.
  *
@@ -2154,6 +2170,10 @@ const ARABIC_OFFER_RE = /^\s*عرض(?:\s|$)/u;
  */
 const ARABIC_MARKETING_RE =
   /عرض|عروض|هديه|احصل\s+علي\s+(?:استرداد|استرجاع)\s+نقدي|لا\s+تفوت|تسوق\s+لدي|اشترك|للاشتراك|لعدم\s+استلام[^.\n]{0,40}الرسائل|قد\s+تربح|فرصه\s+(?:ربح|للفوز)|اربح|السحب\s+الكبير|اول\s+يوم\s+اشتراك\s+مجاني/i;
+/** "احصل على خصم …", "خصم 20% على مشترياتك القادمة": the offer's own sentence. "خصم" is also "deducted", so it
+ *  is taken out before anything is asked about the rest of the message. */
+const ARABIC_NEXT_ORDER_RE =
+  /احصل\s+علي\s+خصم[^.\n]*|خصم[^.\n]{0,48}(?:طلبك|شراءك|شرائك|مشترياتك|(?:عمليه\s+)?الشراء)\s+(?:ال)?(?:قادم|تالي|اول)[^.\n]*/i;
 // A monthly bill can carry a marketing sentence underneath it. The bill is
 // still an obligation, so its explicit total/deadline structure outranks any
 // offer vocabulary in the footer.
@@ -2965,7 +2985,6 @@ export function creditSettlement(sentence: string, clause: CreditClause, after =
   if (EN_CREDIT_WORDS.negatedBefore.test(lead)) return { verdict: 'not-settled', reason: 'negated' };
   if (clause.nounOnly) {
     if (isUncompletedRefundRequest(sentence)) return { verdict: 'not-settled', reason: 'pending' };
-    const tail = sentence.slice(clause.end);
     return hasSettledCreditReceipt(sentence + after)
       ? { verdict: 'settled' } : { verdict: 'not-settled', reason: 'pending' };
   }
@@ -3531,7 +3550,11 @@ function ensureCurrencyPatterns(): void {
       // CARD_PAYMENT_DEBIT_LEG_RE only ever runs inside this branch, so
       // dedupe.ts's settlement pairing had one of its two legs permanently
       // invisible.
-      `|towards?\\s+(?:the\\s+)?(?:payment|settlement|repayment)\\s+of\\s+(?:your\\s+)?${CARD_GAP}`, 'i');
+      `|towards?\\s+(?:the\\s+)?(?:payment|settlement|repayment)\\s+of\\s+(?:your\\s+)?${CARD_GAP}` +
+      // Al Rajhi's field list: "Credit Card:Payment / Card:Visa 7868 / Amount:SR 80".
+      `|^\\s*credit\\s+card\\s*:\\s*payment\\s*\\n(?![\\s\\S]*\\b(?:due|please|kindly|reminder)\\b)` +
+      // The same in Arabic: "بطاقة ائتمانية:سداد", Al Jazira's "بطاقة إئتمانية: تسديد", "سداد بطاقة ائتمانية".
+      `|^\\s*(?:(?:ال)?بطاقه\\s+(?:ال)?ايتمان(?:يه)?\\s*:\\s*(?:سداد|تسديد)|(?:سداد|تسديد)\\s+(?:ال)?بطاقه\\s+(?:ال)?ايتمان(?:يه)?)\\s*\\n(?![\\s\\S]*(?:استحقاق|مستحق|يرجي|يرجى|قبل تاريخ|اخر موعد))`, 'i');
   // The exact subject-first receipt alternative above, with its own date
   // captured. No other card-payment wording inherits this bank's date order.
   CARD_RECEIPT_DATE_RE = new RegExp(
@@ -3560,7 +3583,8 @@ function ensureCurrencyPatterns(): void {
   // account-side "A credit transaction of … Description: SALARY" is handled at
   // the call site (see creditTransactionOnly), not by weakening this list.
   DEBIT_WORDS = new RegExp(
-    `purchase|debit(?:ed)?|deducted|spent|\\bpaid\\b|payment(?!\\s+(?:due|of\\s+(?:${CUR})[\\d,. ]+(?:is\\s+)?received))|withdraw(?:n|al)?|\\bused\\b|utilis(?:e|ed)|utiliz(?:e|ed)|swiped|tapped|transacted|transaction\\s+(?:of|amount)|cash\\s+advance|charged|(?:via|using|through)\\s+(?:your\\s+)?(?:credit|debit|covered|charge|prepaid)\\s+card` +
+    // "You were paid AED 450.00 by ACME LLC" is the one use of "paid" where the reader gets it.
+    `purchase|debit(?:ed)?|deducted|spent|(?<!\\byou(?:\\s+(?:were|got|have\\s+been)|['’]ve\\s+been)\\s)\\bpaid\\b|payment(?!\\s+(?:due|of\\s+(?:${CUR})[\\d,. ]+(?:is\\s+)?received))|withdraw(?:n|al)?|\\bused\\b|utilis(?:e|ed)|utiliz(?:e|ed)|swiped|tapped|transacted|transaction\\s+(?:of|amount)|cash\\s+advance|charged|(?:via|using|through)\\s+(?:your\\s+)?(?:credit|debit|covered|charge|prepaid)\\s+card` +
       // "AED 500 has been TRANSFERRED from your account to MOHAMMED ALI" named
       // no verb either list knew — only the opposite-direction phrase
       // "transferred to your" was listed — so an outgoing transfer returned
@@ -3585,7 +3609,7 @@ function ensureCurrencyPatterns(): void {
   // the digits fit the currency's ISO exponent is decided per candidate in
   // extractForeignAmount, never by this pattern.
   const FX_FIGURE = String.raw`(?:[\d,]+(?:\.\d{1,3})?|\.\d{1,3})`;
-  FX_PREFIX_RE = new RegExp(`\\b(${codes})[^\\S\\r\\n]*(${FX_FIGURE})`, 'i');
+  FX_PREFIX_RE = new RegExp(`\\b(${codes})[^\\S\\r\\n]*(?:[$£€¥][^\\S\\r\\n]?)?(${FX_FIGURE})`, 'i');
   // Same line only. "Card No XXXX4777 \n USD .00" used to read the card's last
   // four digits as USD 8,722 and file a 32,031.55 purchase for a message whose
   // amount was masked out entirely.
@@ -3921,7 +3945,7 @@ const CARD_KIND_WORDS = /credit|covered|charge/i;
 // decimal figure: "Credit Card XXX 250.00 AED" and "card ** 100.00" are
 // amounts, not cards.
 const CARD_RE =
-  /(credit|debit|covered|charge|prepaid)?\s*card(?:\s*(?:no\.?|number))?\s*:?\s*(?:ending(?:\s+(?:in|with))?)?\s*(?:(?:\.\.+|x+|\*+|[·•]+)(?:\s*(?=\d{4}\b)|(?=\d{3}\b))(\d{3,4})|(\d{4}))\b(?![.,]\d)/i;
+  /(credit|debit|covered|charge|prepaid)?\s*card(?:\s*(?:no\.?|number))?\s*(?::\s*(?:visa|mada|master\s?card)\s+|:?\s*)(?:ending(?:\s+(?:in|with))?)?\s*(?:(?:\.\.+|x+|\*+|[·•]+)(?:\s*(?=\d{4}\b)|(?=\d{3}\b))(\d{3,4})|(\d{4}))\b(?![.,]\d)/i;
 // ADIB's "your account *917" is the same three-digit masked tail as its card
 // form; accepted only behind a mask run (group 1 masked, group 2 plain).
 // Same tail rule as CARD_RE: "a/c *** 250 has been credited" is not •250.
@@ -4045,7 +4069,7 @@ const MERCHANT_STOP =
   // simply failed and the row arrived titled "Account debit".
   // ON-PUTTHA in the real corpus is a surname, not an "on <date>" clause.
   // Keep the existing prose boundary everywhere except inside a hyphenated word.
-  String.raw`(?=\s*(?:[\u0600-\u06FF]|,|\.|;|\bon\b(?!-)|\bwith\b|\busing\b|\bvia\b|\bending\b|\bcard\b|\ba\/c\b|\bacc(?:ount)?\b|\bref\b|\btxn\b|\bdated\b|\bavl\b|\bavail(?:able)?\b|\bbal(?:ance)?\b|\botp\b|\bfor\b|\bis\b|\bhas\b|\bhave\b|\bwas\b|\bwere\b|\bare\b|\bbeen\b|\bwill\b|\bdid\b|\bdoes\b|\bcould\b|\bwould\b|\bshould\b|\bas\b|\band the\b|\bbut the\b|\baed\b|\bdhs\b|\bsar\b|\busd\b|\beur\b|\bgbp\b|$))`;
+  String.raw`(?=\s*(?:[\u0600-\u06FF]|,|\.|;|\bon\b(?!-)|\bwith\b|\busing\b|\bvia\b|\bending\b|\bcard\b|\ba\/c\b|\bacc(?:ount)?\b|\bref\b|\btxn\b|\bdated\b|\bavl\b|\bavail(?:able)?\b|(?<!\bat\s+new\s+)\bbal(?:ance)?\b|\botp\b|\bfor\b|\bis\b|\bhas\b|\bhave\b|\bwas\b|\bwere\b|\bare\b|\bbeen\b|\bwill\b|\bdid\b|\bdoes\b|\bcould\b|\bwould\b|\bshould\b|\bas\b|\band the\b|\bbut the\b|\baed\b|\bdhs\b|\bsar\b|\busd\b|\beur\b|\bgbp\b|$))`;
 /**
  * INTERIOR LABELS OF A HOST NAME: the ".shein" in "www.shein.com".
  *
@@ -4256,6 +4280,9 @@ const HSBC_DATE_RE = /\bfrom\s+hsbc:\s*(\d{1,2})([A-Za-z]{3})(\d{2})\b/i;
 
 // "الآلي" folds to "الالي" — a rule written with the madda can never fire.
 const ATM_RE = /\bcash\s+withdrawal\b[\s\S]{0,32}(?:\b(?:aed|sar|dhs?)\b|\d)|\bcash\s+advance\b[\s\S]{0,96}\bcredit\s+card\b[\s\S]{0,48}\batm\b|\bwithdraw(?:n|al)\b|\batm\b[^.\n]{0,40}\b(?:cash|withdraw)\w*\b|\b(?:cash|withdraw)\w*\b[^.\n]{0,40}\batm\b|(?:تم\s+)?سحب\s+نقدي[\s\S]{0,32}(?:\b(?:aed|sar)\b|\d)|سحب[\s\S]{0,32}(?:الصراف الالي|صراف الي|جهاز الصراف)/i;
+/** "حوالة محلية صادرة … رسوم:SR 0.58", "Debit transfer: International … Fees: .00": the fee line of a transfer, whose own title it is not. */
+const TRANSFER_HEADING_RE =
+  /^\s*(?:حوال[ةه]\s|تحويل\s|(?:debit|credit|outward|outgoing|inward|incoming|internal|local|international)\s+(?:(?:outward|outgoing|local|internal|international)\s+)?transfer\b)/iu;
 const FEE_RE =
   /\bfees?\b|\bcharges?\s+(?:of|:)|service charge|\bvat\b|annual membership|رسوم|رسم خدمه|ضريبه القيمه المضافه/i;
 const feeTitle = (raw: string): string => {
@@ -4369,12 +4396,29 @@ function peelPrefix(name: string, re: RegExp): string {
  * same shop arrived under a different name from every bank that reported it
  * and no merchant override could ever cover them all.
  */
+/**
+ * The field's own name in front of the shop's. Al Rajhi writes "لدى:Wasel" and "لـSTC Pay", bills write
+ * "Biller:002" beside "Service:SAUDI ELECTRIC COMPANY", and loans "For: Personal Loan".
+ */
+const FIELD_LABEL_RE = /^(?:لد[يى]|من|[إا]ل[يى]|ال[يى]|الخدم[هة]|(?:اسم\s+)?المتجر|التاجر|for|service|merchant|at|to)\s*[:：]\s*/iu;
+/** A field that never holds a shop: the country, the biller's number, the bill's number, a fee, a card. */
+const OTHER_FIELD_RE = /^(?:(?:دول[هة]|(?:ال)?مفوتر|الفاتور[هة]|biller|bill|country|fees?|charges?|vat|amount|balance|date|ref(?:erence)?|(?:ال)?رسوم|(?:ال)?مبلغ|(?:ال)?رصيد|المرجع|التاريخ)\s*[:：]|for\s+(?:account|consumer|customer)\s*$|card\s*[*•·]|\d[\dxX]*[*•·xX]{2,}[\dxX]*$)/iu;
+
 function cleanDescriptor(name: string): string {
+  if (OTHER_FIELD_RE.test(name.trim())) return '';
   let out = name
+    .trim()
+    .replace(FIELD_LABEL_RE, '')
+    .replace(/^ل(?=[A-Za-z\d])/u, '') // "لPETROLY C"
+    .replace(/^\d{2,};\s*(?=\p{L})/u, '') // "7700;NAME"
+    .replace(/^(?:لد[يى]|من|[إا]?ل[يى]|في)$/u, '')
+    .replace(/\s+(?:mada|apple|samsung|google)[\s-]pay\b.*$/i, '') // "KASBON CA / Mada-Pay *4179"
+    .replace(/(?<![+·•])\s*\*?\s*[·•]{2,}\d{3,}$/u, '') // "LinkedInPreC *····8106", not the phone in "MUZZ LTD +····1111"
     .replace(/\s*\([^)]*\)?\s*/g, ' ') // "noon Food(Noon ECommerce)" → "noon Food"
     // Leading acquirer terminal id, masked on export: "····8730 TGI FRIDAYS".
     .replace(/^[·•X]{2,}\d*\s+/i, '')
-    .replace(/^(?:pos|tap|wl|sq|alp|eig|web|google|paypal|apl|amzn|mamo|ziina)\s*\*\s*/i, '')
+    // ...and not when it is PayPal's own: "PAYPAL *INST XFER", "PAYPAL *PAY IN 4".
+    .replace(/^(?!paypal\s*\*\s*(?:inst(?:ant)?\s|pay\s+in\s))(?:pos|tap|wl|sq|alp|eig|web|google|paypal|apl|amzn|mamo|ziina)\s*\*\s*/i, '')
     // Google bills through a help URL, not a location: "GOOGLE*FINART AI EXPE
     // G.CO/HELPPAY#CA US".
     .replace(/\s+G\.CO\/\S+(?:\s+[A-Za-z]{2,3})?$/i, '')
@@ -4414,7 +4458,13 @@ function cleanDescriptor(name: string): string {
     (starred[1].match(/[A-Za-z]/g) ?? []).length >= 3) {
     out = starred[1].trim();
   }
-  out = peelPrefix(out, /^[A-Za-z0-9][A-Za-z0-9.\-& ]{0,14}\*\s*/);
+  // "PAPERBOX* I04112-28117733 CAMDEN DE": an invoice number, for the same reason.
+  const invoiced = /^([A-Za-z][A-Za-z0-9.\-& ]{2,24}?)\s*\*\s*[A-Z]{0,3}[-#]?(?:[\d·•][-·•]{0,2}){6,}/.exec(out);
+  if (invoiced) out = invoiced[1].trim();
+  // A name the vocabulary knows ("NOON *FOOD", "APPLE *SERVICES") is the shop's own, not the gateway's.
+  out = platformOfDescriptor(out, getActiveCountry(), (known) => normalizeServiceName(known) !== null ||
+    classifyMerchantDescription(known, 'expense').categoryDeliberate, true) ?? out;
+  out = peelPrefix(out, /^[A-Za-z0-9][A-Za-z0-9.\-&_ ]{0,14}\*\s*/);
   // "SP ALL-CHARMS", "SP LUETTI 1980", "SP TODD SNYDER" — one acquirer's
   // literal prefix, UPPER-CASE only so a mixed-case name starting with "Sp"
   // is left alone. "2C2P" is the Thai gateway behind WWW.2C2P.COM*2C2P BOLT.
@@ -4568,7 +4618,7 @@ const OUTGOING_MOVE_RE =
 // have to carry the hint, because it is the pair of them sharing a dedupe key
 // that stops one payment landing on the ledger twice.
 const TRANSFER_HINT_RE =
-  /(?:towards?|for)\s+(?:payment\s+of\s+)?(?:your\s+(?:(?:credit|covered|charge|prepaid)\s+)?card|(?:credit|covered|charge|prepaid)\s+card|cr\.?\s*card|card\s+(?:no\.?\s*)?[\dXx*•])|(?:credit|covered|charge)\s+card\s+(?:bill\s+)?payment|c\/?c\s+payment|cc\s*pymt|crd\s*pmt|card\s*e-?pay|card\s+settlement|own\s+account\s+transfer|transfer\s+to\s+(?:your\s+)?own\s+account|self\s+transfer|سداد بطاق|سداد البطاق|تسديد بطاق|دفعه لبطاق|سداد مبلغ(?:[^.\n]|\.\d){0,40}?ل(?:ل)?بطاق\S*\s+(?:ال)?ايتمان|تحويل بين حساباتك|تحويل الي حسابك|حواله داخليه/i;
+  /(?:towards?|for)\s+(?:payment\s+of\s+)?(?:your\s+(?:(?:credit|covered|charge|prepaid)\s+)?card|(?:credit|covered|charge|prepaid)\s+card|cr\.?\s*card|card\s+(?:no\.?\s*)?[\dXx*•])|(?:credit|covered|charge)\s+card\s+(?:bill\s+)?payment|c\/?c\s+payment|cc\s*pymt|crd\s*pmt|card\s*e-?pay|card\s+settlement|own\s+account\s+transfer|transfer\s+to\s+(?:your\s+)?own\s+account|self\s+transfer|سداد بطاق|سداد البطاق|تسديد بطاق|دفعه لبطاق|سداد مبلغ(?:[^.\n]|\.\d){0,40}?ل(?:ل)?بطاق\S*\s+(?:ال)?ايتمان|تحويل بين حساباتك|تحويل الي حسابك/i;
 
 /**
  * The payment service a card descriptor names before its payee's star:
@@ -4603,8 +4653,9 @@ const PAYMENT_SERVICE_RE =
 // Any gateway's name and its star before the payee ("PAYBY*JOHN SMITH",
 // "NETWORK*محمد", "ZETTLE_*X"), or after it ("JOHN SMITH*PAYPAL"):
 // cleanDescriptor peels such a prefix from every title, so what follows the
-// star may be a person.
-const STARRED_DESCRIPTOR_RE = /[A-Za-z][A-Za-z0-9.&_]*\s?[*＊∗]\s?\p{L}/u;
+// star may be a person. In every script and however it is spaced ("QLUB  *ANNA
+// MEIER"); the star behind a card's digits ("بطاقة5306* من") belongs to them.
+const STARRED_DESCRIPTOR_RE = /(?:[A-Za-z][A-Za-z0-9.&_]*|\p{L}[\p{L}\p{M}.&_]*)[^\S\n]*[*＊∗][^\S\n]*\p{L}/u;
 // A payee's account, phone or address inside the shop's descriptor:
 // "JOHN SMITH A/C 4521", "JOHN SMITH MOB 050...", "IBAN AE07...", an email.
 // A mobile number with its country code and no "+" ("971 50 123 4567",
@@ -4702,7 +4753,7 @@ const CATEGORY_KEYWORDS: [RegExp, CategoryId][] = [
   // iCloud storage and Microsoft 365 / Gemini / Workspace seats are tools,
   // and the first two arrive under billing names (APPLE.COM/BILL, MSBILL) the
   // entertainment rule below would otherwise claim or nothing would.
-  [/splitwise|camscanner|pixocial|pixelcut|\bfinart\b|scaleup|ar ruler|adobe|\bcanva\b|linkedin|\bzoho\b|\bcraft\s+docs?\b|google\s*\*?\s*domains|domains?\s+g\.co|icloud|microsoft(?!\s*\*?\s*(?:xbox|store\s+games))|msbill|office\s*365|google\s*\*?\s*(?:gemini|workspace|gsuite|cloud)|\bgemini\s+(?:advanced|pro|ultra)\b|\bfigma\b|\bnotion\b|\bdropbox\b|1password|lastpass|nordvpn|expressvpn|surfshark|grammarly|evernote|todoist|calendly|mailchimp|\bshopify\b|squarespace|\bwix\.com|godaddy|\bslack\b|zoom\.us|\bjetbrains\b|\bgithub\b/i, 'software'],
+  [/splitwise|camscanner|pixocial|pixelcut|\bfinart\b|scaleup|ar ruler|adobe|\bcanva\b|linkedin|\bzoho\b|\bcraft\s+docs?\b|google\s*\*?\s*domains|domains?\s+g\.co|icloud|(?:microsoft|\bmsft\b)(?!\s*\*?\s*(?:xbox|store\s+games))|msbill|office\s*365|google\s*\*?\s*(?:gemini|workspace|g\s?suite|cloud|ads?(?![a-z]))|\bgemini\s+(?:advanced|pro|ultra)\b|\bfigma\b|\bnotion\b|\bdropbox\b|1password|lastpass|nordvpn|expressvpn|surfshark|grammarly|evernote|todoist|calendly|mailchimp|\bshopify\b|squarespace|\bwix\.com|godaddy|\bslack\b|zoom\.us|\bjetbrains\b|\bgithub\b/i, 'software'],
   // Language and learning apps are education, not entertainment.
   [/duolingo|babbel|rosetta\s*stone|\bbusuu\b|brilliant\.org|masterclass|\bblinkist\b/i, 'education'],
   // Paid social and dating subscriptions are leisure spending.
@@ -4716,7 +4767,7 @@ const CATEGORY_KEYWORDS: [RegExp, CategoryId][] = [
   // users who send money home every month.
   [/carrefour|\blulu\b(?!\s*(?:exchange|money|intl|international))|spinneys|union coop|choithram|grandiose|waitrose|nesto|al maya|west zone|viva supermarket|\bcoop\b|noon minutes|instashop|careem quik|talabat mart|kibsons|park\s*n\s*shop|wellcome\s+supermarket|plaza\s+vea|tottus|biedronka|[zż]abka|kaufland|barakat|el\s?grocer|freshtohome|fresh\s+to\s+home|family\s*mart|lawson|\b7-?11\b|\b7[ -]?eleven\b|mini ?mart\b|shams al buhaira super|hypermarket|superm\w*|grocer|fresh market|baqala/i, 'groceries'],
   [/karam al sham gents/i, 'personal-care'],
-  [/uber\s*eats|talabat|deliveroo|zomato|noon food|careem food|eateasy|\bwolt\b|mamaesh|al deek al soori|restaurant|restoran|cafe|coffee|starbucks|costa|tim hortons|mc\s*donald|kfc|hardee|subway|shawarma|shaurma|cafeteria|dining|bakery|baklava|\bpide\b|pizza|burger|grill|chicken|broast|dunkin|krispy|baskin|papa john|pizza hut|domino|wingstop|five guys|shake shack|raising cane|jollibee|al ?baik|karak|chai|juice|catering|kitchen|bistro|donut|gelato|ice ?cream|sweets|pastr|foodcourt|food court|snack|falafel|biryani|mandi|machboos|kabab|kebab|hommus|manakish|allo beirut|wagamama|nando|chili|applebee|cheesecake|paul\b|shakespeare|arabian tea|barista|caribou|filli|karam|zaatar|maraheb|al safadi|automatic\b|\bkeeta\b|americana|kuwait food|restaur|\bsweets?\b|\bbake\b|bakeir|shawerm|noodle|sushi|ramen|bento|taco\b|wings\b|cookies|crumble|pinkberry|kcal\b|tortilla|arabica|hummus|galitos|\bfoods?\b|beverages/i, 'dining'],
+  [/uber\s*\*?\s*eats|talabat|deliveroo|zomato|noon food|careem food|eateasy|\bwolt\b|mamaesh|al deek al soori|restaurant|restoran|cafe|coffee|starbucks|costa|tim hortons|mc\s*donald|kfc|hardee|subway|shawarma|shaurma|cafeteria|dining|bakery|baklava|\bpide\b|pizza|burger|grill|chicken|broast|dunkin|krispy|baskin|papa john|pizza hut|domino|wingstop|five guys|shake shack|raising cane|jollibee|al ?baik|karak|chai|juice|catering|kitchen|bistro|donut|gelato|ice ?cream|sweets|pastr|foodcourt|food court|snack|falafel|biryani|mandi|machboos|kabab|kebab|hommus|manakish|allo beirut|wagamama|nando|chili|applebee|cheesecake|paul\b|shakespeare|arabian tea|barista|caribou|filli|karam|zaatar|maraheb|al safadi|automatic\b|\bkeeta\b|americana|kuwait food|restaur|\bsweets?\b|\bbake\b|bakeir|shawerm|noodle|sushi|ramen|bento|taco\b|wings\b|cookies|crumble|pinkberry|kcal\b|tortilla|arabica|hummus|galitos|\bfoods?\b|beverages/i, 'dining'],
   // `toll` carries a NEGATIVE LOOKAHEAD and it is not decoration: "call our
   // toll free number 600 54 0000" is a footer on ordinary purchase alerts from
   // several UAE banks, and a bare \btoll\b would have filed every one of them
@@ -4805,7 +4856,7 @@ const CATEGORY_KEYWORDS: [RegExp, CategoryId][] = [
   // have caught "DUBAI MEDIA C" — Dubai Media CITY, the free zone, which is the
   // CITY field on a real software purchase in this corpus, so the rule would
   // have filed a SaaS charge as a broadcaster.
-  [/playstation|\bpsn\b|xbox|steam|nintendo|app store|google play|itunes|apple\.com|you\s*tube|national park|cinema|vox\b|reel\b|novo\b|roxy\b|imax|netflix|spotify|anghami|shahid|osn\b|starz|game\b|gaming|arcade|bowling|magic planet|kidzania|global village|ferrari world|yas island|img world|wild wadi|aquaventure|dubai parks|adventure|entertainment|theme park|water ?park|pla[yi]?grou\w*|palygrou\w*|\bmalaeb\b|\bmalaieb\b|ball talent|alldebrid|real-?debrid|\bmuzz\b|pm connect|tod\.?\s?tv|abu ?dhabi ?media|museum|prison island|x ?strike|billiard|snooker|\bgolf\b|shooting|leisure|theentertainer|little fox|g2a\b|cdkeys|oculus|stadia|al futtaim cin|\bcin\b|bounce\b/i, 'entertainment'],
+  [/playstation|\bpsn\b|xbox|steam|nintendo|app store|google\s*\*?\s*(?:play|tv)\b|itunes|apple\.com|you\s*tube|national park|cinema|vox\b|reel\b|novo\b|roxy\b|imax|netflix|spotify|anghami|shahid|osn\b|starz|game\b|gaming|arcade|bowling|magic planet|kidzania|global village|ferrari world|yas island|img world|wild wadi|aquaventure|dubai parks|adventure|entertainment|theme park|water ?park|pla[yi]?grou\w*|palygrou\w*|\bmalaeb\b|\bmalaieb\b|ball talent|alldebrid|real-?debrid|\bmuzz\b|pm connect|tod\.?\s?tv|abu ?dhabi ?media|museum|prison island|x ?strike|billiard|snooker|\bgolf\b|shooting|leisure|theentertainer|little fox|g2a\b|cdkeys|oculus|stadia|al futtaim cin|\bcin\b|bounce\b/i, 'entertainment'],
   [/donat|charity|zakat|sadaqah|dubai cares|red crescent|beit al khair|dar al ber|gofundme/i, 'charity'],
   // Developer and AI tooling billed per seat. This rule already existed and
   // already carried a comment saying it was "a whole spending family the
@@ -5184,6 +5235,12 @@ function categoryOf(
     ) {
       return { id: 'other', deliberate: false };
     }
+    // STC Bank's and barq's English for the same: "Inward transfer (SARIE) … From KHALED OMAR". It was added as revenue
+    // until now, so it is still added, only no longer called that.
+    if (!ORIGINATOR_RE.test(text) && !BUSINESS_INCOME_EVIDENCE_RE.test(text) &&
+      /(?:^|\n)\s*(?:(?:inward|incoming|credit|internal\s+incoming)\s+transfer)\b/i.test(text)) {
+      return { id: 'other', deliberate: true };
+    }
     return { id: 'business', deliberate: true };
   }
   // Card-brand and processor labels do not describe the payee's business.
@@ -5341,6 +5398,8 @@ export function classifyMerchantDescription(
  * name per service also makes subscription detection group them correctly.
  */
 const SERVICE_NAMES: [RegExp, string][] = [
+  // A number that belongs to the name; longer ones behind a shop are its branch.
+  [/^rema\s?1000\b/i, 'Rema 1000'],
   // Strong UAE merchant identities must win before generic descriptor cleanup.
   // "EMIRATES PETROLEUM COM" is a fuel descriptor, never Emirates airline.
   [/\bemirates\s+petroleum(?:\s+(?:com|company|products?))?\b|\beppco\b|\benoc\b/i, 'ENOC'],
@@ -5414,6 +5473,7 @@ const SERVICE_NAMES: [RegExp, string][] = [
   [/\bgithub\b/i, 'GitHub'],
   [/\btelegram\b/i, 'Telegram Premium'],
   [/xbox\s*game\s*pass/i, 'Xbox Game Pass'],
+  [/\b(?:microsoft|msft)\s*\*?\s*xbox\b/i, 'Xbox'],
   // UAE names seen under three spellings each across HSBC, Liv and ENBD
   // descriptors. Canonicalising them is what lets one merchant override — and
   // subscription detection — cover all of them at once.
@@ -5493,6 +5553,14 @@ const SERVICE_NAMES: [RegExp, string][] = [
   [/\betihad\s*water|\bewe\b/i, 'Etihad Water & Electricity'],
   [/\bempower\b|emirates\s*central\s*cooling/i, 'Empower'],
   [/\btabreed\b/i, 'Tabreed'],
+  // What Google sells itself. Last, so that somebody else's app keeps its own name: "GOOGLE *Duolingo".
+  [/google\s*\*?\s*cloud\b/i, 'Google Cloud'],
+  [/google\s*\*?\s*(?:workspace|g\s?suite)/i, 'Google Workspace'],
+  [/google\s*\*?\s*ads?(?![a-z])/i, 'Google Ads'],
+  [/google\s*\*?\s*tv\b/i, 'Google TV'],
+  [/google\s*\*?\s*fi\b/i, 'Google Fi'],
+  [/google\s*\*?\s*play\b/i, 'Google Play'],
+  [/^msft\b(?!.*xbox)/i, 'Microsoft'],
 ];
 
 /**
@@ -5605,6 +5673,9 @@ const ACRONYMS = new Set([
   'VOX', 'PSN', 'NMC', 'DXB', 'AUH', 'HSBC', 'CBD', 'RAK', 'DIB', 'ATM', 'NOL', 'OSN',
 ]);
 
+/** The title the grammar gives a shop's printed name: a known service by its own name, any other in plain capitals. */
+export const displayMerchant = (name: string): string => normalizeServiceName(name) ?? titleCase(cleanDescriptor(name));
+
 function titleCase(s: string): string {
   // Arabic has no letter case, so the split/lowercase/re-capitalise round trip
   // is pure risk here: it would collapse whitespace inside a merchant name and
@@ -5648,9 +5719,11 @@ function titleCase(s: string): string {
  */
 /** The start of a field-list LINE labelling the TOTAL charged (post-fold). */
 const TOTAL_LINE_LABEL_RE = /^[ \t]*(?:total\b|اجمالي|المبلغ[ \t]+المستحق)[^\n\d]{0,40}$/i;
+/** The start of a field-list LINE that is only "Total:", as SNB prints beside a foreign amount (post-fold). */
+const BARE_TOTAL_LINE_RE = /^[ \t]*(?:total(?:[ \t]+amount)?|(?:ال)?اجمالي(?:[ \t]+المبلغ)?)[ \t]*:?[ \t]*(?:[A-Z]{3}[ \t]*)?$/i;
 /** The start of a field-list LINE labelling a fee or VAT figure (post-fold). */
 const FEE_LINE_LABEL_RE =
-  /^[ \t]*(?:fees?|vat|charges?|commission|رسوم|ضريبه)(?:[ \t&]+[^\n:\d]{0,24})?[ \t]*:?[ \t]*(?:[A-Z]{3}[ \t]*)?$/i;
+  /^[ \t]*(?:fees?|vat|charges?|commission|(?:ال)?رسوم|ضريبه)(?:[ \t&]+[^\n:\d]{0,24})?[ \t]*:?[ \t]*(?:[A-Z]{3}[ \t]*)?$/i;
 function extractAmountFils(raw: string): number | null {
   // Gather candidates from both currency positions, in message order.
   const candidates: { index: number; end: number; value: number }[] = [];
@@ -5658,7 +5731,7 @@ function extractAmountFils(raw: string): number | null {
   let match: RegExpExecArray | null;
   while ((match = AED_AMOUNT_RE.exec(raw))) {
     const at = match.index + match[0].length - match[1].length;
-    if (isMaskedFigure(raw, at)) continue;
+    if (isMaskedFigure(raw, at) || opensADay(match[1], raw.slice(match.index + match[0].length, match.index + match[0].length + 12))) continue;
     candidates.push({ index: match.index, end: match.index + match[0].length, value: Math.round(Number(match[1].replace(/,/g, '')) * 100) });
   }
   AED_SUFFIX_RE.lastIndex = 0;
@@ -5666,7 +5739,7 @@ function extractAmountFils(raw: string): number | null {
     // Skip digits glued to identifiers ("a/c XX9012 AED...", "041-339***-001
     // AED..." must not read the account fragment as an amount).
     const before = match.index > 0 ? raw[match.index - 1] : ' ';
-    if (/[A-Za-z0-9*•·.\-/]/.test(before)) continue;
+    if (/[A-Za-z0-9*•·.\-/]/.test(before) || isCardNumberBeforeAmount(raw, match[1], match.index, match.index + match[0].length)) continue;
     const identityPrefix = raw.slice(Math.max(0, match.index - 40), match.index);
     if (
       /(?:\bcard\s*(?:no\.?|number|ending(?:\s+with)?|#)\s*|\b(?:account|acct|a\/c)\s*(?:no\.?|number|ending(?:\s+with)?|#)?\s*)$/i.test(
@@ -5717,7 +5790,19 @@ function extractAmountFils(raw: string): number | null {
     // transaction. Refuse the message instead — an unimported alert is
     // visible, a AED 25 row standing in for AED 1.2M is not.
     if (c.value > MAX_PLAUSIBLE_AMOUNT_FILS) return null;
-    return c.value;
+    if (!yieldsFeeLine) return c.value;
+    // "Amount:16.25USD(60.96 SAR) / Fee &VAT: 1.40 SAR / Total due amount:62.36 SAR": what left the account is the total,
+    // when it is exactly the movement and the fees printed between them. A card statement prints no fee line.
+    const later = candidates.slice(i + 1).filter((other) => Number.isFinite(other.value) && other.value > 0 && other.index > c.index);
+    const total = later.find((other) => totalLine(other.index));
+    const fees = total ? later.filter((other) => other.index < total.index && feeLine(other.index)).map((other) => other.value) : [];
+    return total && fees.length > 0 && c.value + fees.reduce((sum, fee) => sum + fee, 0) === total.value ? total.value : c.value;
+  }
+  // "Amount: 24.99 USD / Total: 95.62 SAR": "total" usually heads a balance, but beside a foreign amount, on a line of its own
+  // and as the only local figure, it is what the bank took for the purchase. The rate table must not guess it.
+  if (yieldsFeeLine && extractForeignAmount(raw) !== null) {
+    const totals = new Set(candidates.filter((c) => Number.isFinite(c.value) && c.value > 0 && c.value <= MAX_PLAUSIBLE_AMOUNT_FILS && BARE_TOTAL_LINE_RE.test(lineBefore(c.index))).map((c) => c.value));
+    if (totals.size === 1) return [...totals][0];
   }
   return null;
 }
@@ -5927,7 +6012,8 @@ function extractMerchant(raw: string, re: RegExp): string {
   re.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = re.exec(raw))) {
-    const candidate = match[1].trim().replace(/\s{2,}/g, ' ');
+    // "at BLUE HARBOR reversed on 10/10": the small word behind the capitals is the news, not the shop.
+    const candidate = match[1].trim().replace(/\s{2,}/g, ' ').replace(/^(\p{Lu}.*\S)\s(?:reversed|refunded|returned|REVERSED|REFUNDED|RETURNED)$/u, '$1');
     if (/^your\b/i.test(candidate) || /^(?:the |an? )?account\b/i.test(candidate)) continue;
     if (/^\d+$/.test(candidate)) continue; // bare digits are a card number, not a merchant
     if (/\d{4}[Xx*•]{2,}/.test(candidate) || /^\d{6,}/.test(candidate)) continue; // masked PANs
@@ -5942,7 +6028,7 @@ function extractMerchant(raw: string, re: RegExp): string {
       continue;
     }
     if (/^\d+\s+(?:month|day|week|year|hr|hour|min)/i.test(candidate)) continue; // "up to 12 months"
-    if (/^acc[\s/]|^a\/?c\b|^cr\.?\s*card/i.test(candidate)) continue; // "from Acc/Cr.Card ..."
+    if (/^acc(?:[\s/.]|$)|^a\/?c\b|^cr\.?\s*card/i.test(candidate)) continue; // "from Acc/Cr.Card ...", "linked to acc. XXX"
     // "your funds transfer request of AED 4,070.80 to IBAN/Account/Card
     // XXXX8575" — the destination LABEL, not a payee. Thirty-six real
     // transfers in this corpus were filed against a merchant called "Iban/".
@@ -6173,7 +6259,7 @@ function nonPostingReasonInBody(
 export function nonPostingReason(message: string): NonPostingReason | null {
   const source = message.trim();
   if (!source) return null;
-  const body = foldOrthography(stripInvisible(source));
+  const body = foldOrthography(stripInvisible(withoutGeneralNotes(source).trimEnd()));
   const suppressible = blank(maskMerchantNames(body), FRAUD_FOOTER_RE);
   return nonPostingReasonInBody(body, suppressible);
 }
@@ -7067,7 +7153,8 @@ function moneyNoticeKindInBody(text: string): MoneyNoticeKind | null {
  * rebuild the posting parseSms refused from the same words.
  */
 export function moneyNoticeKind(message: string): MoneyNoticeKind | null {
-  return moneyNoticeKindInBody(foldOrthography(stripInvisible(message.trim())));
+  // "http://vf.eg/vfcash?id=…": the mark inside a link asks nobody anything.
+  return moneyNoticeKindInBody(foldOrthography(stripInvisible(message.trim())).replace(/((?:https?:\/\/|www\.)[^\s?]*)\?(?=[^\s?])/gi, '$1 '));
 }
 
 /**
@@ -7120,6 +7207,9 @@ function figureOf(m: RegExpMatchArray, from: number): number | null {
   return null;
 }
 
+/** A field list with a fee or VAT line of its own ("Fee &VAT: 1.40 SAR", "رسوم وضريبة: 1.99 SAR"). */
+const printsFeeLine = (raw: string): boolean => [...raw.matchAll(/^[^\n\d]{0,60}(?=\d)/gm)].some(([label]) => FEE_LINE_LABEL_RE.test(label));
+
 /** The balance / available-limit figure banks append to most alerts. */
 function extractSnapshot(raw: string): { fils: number; kind: SnapshotKind } | null {
   const m = raw.match(SNAPSHOT_RE);
@@ -7139,7 +7229,9 @@ function extractSnapshot(raw: string): { fils: number; kind: SnapshotKind } | nu
     if (fils !== null) return { fils, kind: 'balance' };
   }
   if (ARABIC_RE.test(raw)) {
-    const ar = raw.match(AR_SNAPSHOT_RE);
+    let ar = raw.match(AR_SNAPSHOT_RE);
+    // Beside its own fee line "اجمالي المبلغ المستحق" is what this purchase cost, never what the card owes: read on to the balance.
+    if (ar?.[1] === 'المبلغ المستحق' && getActiveMarket().id === 'SA' && printsFeeLine(raw)) ar = raw.slice(ar.index! + ar[0].length).match(AR_SNAPSHOT_RE);
     if (ar) {
       const fils = Math.round(Number(ar[2].replace(/,/g, '')) * 100);
       if (Number.isFinite(fils) && fils >= 0 && fils <= MAX_SNAPSHOT_FILS) {
@@ -7416,6 +7508,12 @@ function sliceUnfolded(clean: string, m: RegExpExecArray | RegExpMatchArray): st
   const start = (m.index ?? 0) + m[0].length - m[1].length;
   return clean.slice(start, start + m[1].length).trim();
 }
+
+/** Al Rajhi's transfer line: the payee's last digits, then the name ("لـ7700;خالد عمر", "لـ****; خالد عمر"). */
+const NUMBERED_PAYEE_RE = /(?:^|\n)\s*ل(?:ـ)?\s*[\d*xX]{2,}\s*;\s*([\p{L}][^\n;\d]{2,60})/u;
+
+/** STC Bank's SARIE transfer names the person and then the person's bank: "From KHALED OMAR / From AL RAJHI BANK". */
+const PARTY_AND_BANK_RE = /(?:^|\n)\s*(?:[Ff]rom|FROM|[Tt]o|TO)\s+(\p{L}[^\n:\d]{2,60})\n\s*(?:[Ff]rom|FROM|[Tt]o|TO)\s+(?:[^\n]*\b(?:BANK|[Bb]ank)\b[^\n]*|[A-Z]{3,5})\s*(?=\n|$)/u;
 
 /** The Arabic payee clause, read off `folded` and returned in `clean` spelling. */
 function extractArabicMerchant(folded: string, clean: string): string {
@@ -7916,7 +8014,8 @@ function parseSmsInner(
   // so they keep the bank's spelling.
   const source = message.trim();
   if (!source) return null;
-  const clean = issuerDigitGrouping(stripInvisible(source), options?.sender);
+  // "Your balance may not include pending transactions" is about others than this one.
+  const clean = issuerDigitGrouping(stripInvisible(withoutGeneralNotes(source).trimEnd()), options?.sender);
   const raw = sanitizeLocalMoney(foldOrthography(clean));
   if (raw === null) return null;
   const arabicPurchaseRefundHeader = AR_PURCHASE_REFUND_HEADER_RE.test(raw);
@@ -7998,7 +8097,10 @@ function parseSmsInner(
     card !== null &&
     extractDate(raw) !== null &&
     /\b(?:credit|debit|covered|prepaid)\s+card\s+purchase\b/i.test(raw);
+  if (ARABIC_NEXT_ORDER_RE.test(raw) && !hasPostedEvidence(blank(raw, ARABIC_NEXT_ORDER_RE), card)) return null;
   const marketingMovementText = blank(raw, REWARD_RATE_RE);
+  // "You spent AED 45.00 at NOON with Card 1234. Earn 2 points for every AED 1 spent.": the points are the footer.
+  const spentAtShop = /(?:^|[.!\n]\s*)you(?:['’]ve|\s+have)?\s+spent\s+(?:aed|dhs?|sar)\s?[\d,.]+\s+(?:at|from)\s+\S/i.test(marketingMovementText);
   if (
     (ARABIC_MARKETING_RE.test(raw) ||
       REWARD_RATE_RE.test(raw) ||
@@ -8011,6 +8113,7 @@ function parseSmsInner(
       APPLICATION_PURCHASE_OFFER_RE.test(raw)) &&
     !ARABIC_MONTHLY_BILL_RE.test(raw) &&
     !SETTLED_MOVEMENT_RE.test(marketingMovementText) &&
+    !spentAtShop &&
     !strongFieldListPosting &&
     !statementEvidence
   ) {
@@ -9319,7 +9422,7 @@ function parseSmsInner(
   const creditTransactionOnly =
     CREDIT_TRANSACTION_RE.test(stated) && !CREDIT_TRANSACTION_PURCHASE_RE.test(prose) &&
     !DEBIT_WORDS.test(blank(stated, CREDIT_TRANSACTION_ALL_RE));
-  const arabicOwnAccountOutgoing = AR_OWN_ACCOUNT_OUTGOING_RE.test(raw);
+  const arabicOwnAccountOutgoing = AR_OWN_ACCOUNT_OUTGOING_RE.test(raw) || AR_OWN_JAR_RE.test(raw);
   const saudiHeadings = getActiveMarket().id === 'SA';
   const statedCredit = CREDIT_WORDS.test(stated);
   // "PoS By:" is direction only when nothing else states one: "PoS By:… At:
@@ -9459,8 +9562,10 @@ function parseSmsInner(
     const namedBiller = normalizeServiceName(raw);
     if (namedBiller) merchant = namedBiller;
   } else {
-    merchant = extractMerchant(payeeText, MERCHANT_RE);
+    merchant = PARTY_AND_BANK_RE.exec(clean)?.[1].trim() ?? '';
+    if (!merchant) merchant = extractMerchant(payeeText, MERCHANT_RE);
     if (!merchant) merchant = extractArabicMerchant(payeeText, clean);
+    if (!merchant) merchant = NUMBERED_PAYEE_RE.exec(clean)?.[1].trim() ?? '';
     if (!merchant) {
       const gateway = raw.match(GATEWAY_URL_MERCHANT_RE);
       if (gateway) merchant = gateway[1].trim();
@@ -9489,7 +9594,7 @@ function parseSmsInner(
       if (billName) merchant = billName[1].trim();
     }
   }
-  const explicitOwnAccountMove = /\b(?:transferred|moved|sent)\b[^.\n]{0,96}\bfrom\s+(?:your|my)\s+(?:account|a\/?c)\b[^.\n]{0,96}\b(?:to|into)\s+(?:(?:your|my)(?:\s+(?:own|other))?|another\s+of\s+(?:your|my)|another|own)\s+(?:accounts?|a\/?c)\b/i.test(raw);
+  const explicitOwnAccountMove = /\b(?:transferred|moved|sent)\b[^.\n]{0,96}\bfrom\s+(?:your|my)\s+(?:account|a\/?c)\b[^.\n]{0,96}\b(?:to|into)\s+(?:(?:your|my)(?:\s+(?:own|other|new|second|current|salary|joint|call|fixed|i?-?sav(?:e|er|ings?)|investment|deposit|goal|usd|eur|gbp|multi-?currency)){0,3}|another\s+of\s+(?:your|my)|another|own)\s+(?:accounts?|a\/?c)\b/i.test(raw);
   const ownedDestinationMove = OWN_DESTINATION_RE.test(prose) && OUTGOING_MOVE_RE.test(prose);
   let transferHint =
     !isBillDue &&
@@ -9649,6 +9754,12 @@ function parseSmsInner(
       break;
     }
   }
+  // A Saudi purchase list names the shop on its own line: "Online Purchase / … / At: HARVARD B", "From: ANTHRO". Without it
+  // the list's own fee line titled the row "Bank fee".
+  if (!merchant && getActiveMarket().id === 'SA' && type === 'expense' && !transferHint && /^\s*(?:online|pos|e-?commerce|international|internet)\s+purchase\b/i.test(raw)) {
+    const named = /\n[ \t]*(?:at|from|merchant)[ \t]*:[ \t]*(\p{L}[^\n:]{1,58})(?=\n|$)/iu.exec(raw)?.[1].trim() ?? '';
+    if ((named.match(/\p{L}/gu) ?? []).length >= 3) merchant = named;
+  }
   if (!merchant) {
     // No "at/to/from" clause — but a known service named ANYWHERE in the
     // message still identifies the row (many card descriptors put the
@@ -9692,7 +9803,7 @@ function parseSmsInner(
               // government does not have.
               : /value\s+added\s+tax|\bvat\b\s*(?:@|¡)?\s*\d|\bvat\s+on\b|\bfor\s+vat\b/i.test(raw)
                 ? 'VAT fee'
-                : FEE_RE.test(raw)
+                : FEE_RE.test(raw) && !TRANSFER_HEADING_RE.test(raw)
                   ? feeTitle(raw)
                   : /instant\s+transfer|local\s+transfer|social\s+transfer/i.test(raw)
                     ? 'Outgoing transfer'
@@ -10141,6 +10252,8 @@ function hasUnsupportedPrincipal(raw: string, parsed: ParsedSms, selected: Princ
   if (local.length < 2 && !hasForeign) return false;
   if (/^bank fee$/i.test(parsed.merchant)) return false;
   if (!selected) return false;
+  // A Saudi field list's own total, chosen because its movement and fees add up to it (extractAmountFils).
+  if (getActiveMarket().id === 'SA' && TOTAL_LINE_LABEL_RE.test(raw.slice(raw.lastIndexOf('\n', selected.start - 1) + 1, selected.start)) && printsFeeLine(raw)) return false;
   const clause = (span: PrincipalSpan) => {
     const stop = (at: number) => /[\n;!?،]/.test(raw[at]) ||
       (raw[at] === '.' && /^(?:\s|$)/.test(raw[at + 1] ?? '')) ||

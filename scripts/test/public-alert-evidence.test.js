@@ -80,8 +80,28 @@ for (const row of evidence) {
   }
 
   // Nothing that is not a completed posting may leave the launch parser as a
-  // ledger row, whatever ledger it lands on.
-  if (current('status') !== 'posted') {
+  // ledger row, whatever ledger it lands on. Where only the generic reader
+  // cannot tell, the worldwide reader may add it: on a ledger in the alert's
+  // own currency, with the exact money and side, and marked for checking.
+  if (current('status') !== 'posted' && row.expected.status === 'posted') {
+    for (const pinnedCurrency of [null, 'USD', 'AED', 'CAD', 'AUD', 'BRL', 'MXN', 'SGD']) {
+      const session = createLaunchAlertSession({
+        overrides: {}, activeMarket: 'AE', pinnedCurrency, fxLookup: () => null,
+      });
+      const parsed = session.parse(row.body, row.sender, session.inspect(row.body, row.sender));
+      // A ledger with no currency yet takes the money as it is printed or not at all.
+      if (pinnedCurrency === null) {
+        ok(`${row.id}: a ledger without a currency never gets another figure or side`, parsed === null || (String(parsed.amountFils) === row.expected.minorUnits &&
+          parsed.currency === row.expected.currency && parsed.type === (row.expected.direction === 'debit' ? 'expense' : 'income')), JSON.stringify(parsed));
+        continue;
+      }
+      ok(`${row.id}: ${pinnedCurrency === row.expected.currency ? 'added with its exact money and side, marked for checking' : `never relabelled as ${pinnedCurrency}`}`,
+        pinnedCurrency === row.expected.currency
+          ? parsed?.bestEffort?.format === `world:${row.expected.family}:${row.expected.direction}` && String(parsed.amountFils) === row.expected.minorUnits &&
+            parsed.currency === pinnedCurrency && parsed.type === (row.expected.direction === 'debit' ? 'expense' : 'income')
+          : parsed === null, JSON.stringify(parsed));
+    }
+  } else if (current('status') !== 'posted') {
     for (const pinnedCurrency of [null, 'USD', 'AED', 'CAD', 'AUD', 'BRL', 'MXN', 'SGD']) {
       const session = createLaunchAlertSession({
         overrides: {}, activeMarket: 'AE', pinnedCurrency, fxLookup: () => null,

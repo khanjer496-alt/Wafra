@@ -33,7 +33,7 @@
  *   node scripts/parser-global-eval/run.cjs --json > out.json
  *   node scripts/parser-global-eval/run.cjs --gate  # exit 1 if floors.json regresses or is stale
  *   node scripts/parser-global-eval/run.cjs --holdout-fresh --gate  # the second held-out set (partly tuned on, see docs)
- *   node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate  # the sealed third held-out set
+ *   node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate  # the third held-out set (read since parser 77)
  *   node scripts/parser-global-eval/run.cjs --export-llm <dir>  # {id, body} JSONL for run-llm.py
  */
 'use strict';

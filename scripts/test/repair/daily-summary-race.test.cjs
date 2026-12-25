@@ -31,6 +31,8 @@ function harness({ platform = 'ios', permission, channel, schedule, getAll } = {
     '@/lib/format': { toISODate: () => '2026-09-27' }, '@/lib/i18n': { t: key => key },
     '@/lib/history-import': { historyImportIncomplete: () => false },
     '@/lib/ledger': { liveAccountIds: () => new Set(), internalTransferIdsForState: () => new Set() },
+    '@/lib/notification-tap': load(path.join(root, 'src/lib/notification-tap.ts')),
+    '@/lib/payment-alert-switch': load(path.join(root, 'src/lib/payment-alert-switch.ts')),
     '@/lib/reminders': { buildPaymentReminders: () => [], MAX_REMINDERS: 24 },
     '@/lib/reminder-schedule': load(path.join(root, 'src/lib/reminder-schedule.ts')),
     '@/lib/runtime-performance': { recordRuntimeOperation() {} },

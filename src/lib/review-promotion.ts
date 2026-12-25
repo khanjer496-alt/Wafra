@@ -1,4 +1,5 @@
-import { captureSourceTimeMatches, isUsableCaptureSourceIdentity } from '@/lib/capture-source-identity';
+import { BOOKED_WITHIN_MS } from '@/lib/booked-payments';
+import { captureSourceTimeMatches, isUsableCaptureSourceIdentity, liveMessageIdOf } from '@/lib/capture-source-identity';
 import { canonicalUniversalSourceKey, planConfirmedUniversalImport, type UniversalImportRefusal } from '@/lib/universal-import';
 import type { FxQuote } from '@/lib/fx';
 import { convertForeignConfirmation, quoteFitsDay, type ReferenceConversion } from '@/lib/fx-rates';
@@ -8,8 +9,11 @@ import { categorySupportsType } from '@/lib/categories';
 import { ledgerMoneySpec, migrateLegacyLedgerMoney, type LedgerMoneySpec } from '@/lib/ledger-money';
 import { toISODate, transactionTime } from '@/lib/format';
 import { accountMatchesInstrument, matchReviewAccount } from '@/lib/review-account';
-import { isApplePayWalletRow } from '@/lib/dedupe';
+import { announcedAmount, isApplePayWalletRow, isStatementCaptureSource, isUntoldTypedRow, saidAmount, tapOf, toldSourceKey } from '@/lib/dedupe';
+import { NOTICE_AND_TEXT_MS, TWO_NOTICES_MS } from '@/lib/notice-copies';
+import { isWalletTapReview, otherAlertOf, otherShop, WALLET_TAP_PAIR_MS } from '@/lib/wallet-tap-pairs';
 import {
+  isSamePaymentReview,
   isUniversalReviewAlert,
   prepareUniversalReviewAlert,
   REVIEW_ALERT_TTL_MS,
@@ -79,7 +83,9 @@ type ReviewPromotionPlan =
       reviewTray: AlertReviewTrayState;
       learnedNotificationPackage?: string;
     }
-  | { outcome: 'refused'; reason: ReviewPromotionFailure };
+  | { outcome: 'refused'; reason: ReviewPromotionFailure;
+      /** 'possible-duplicate' about a payment in other words: the stored row it may already be. */
+      transactionId?: string };
 
 const APPLE_PAY_REVIEW_SOURCE = /^apple_pay_review_source_[a-f0-9]{32}$/;
 /** Bank SMS/notification delivery can lag the Wallet observation by minutes. */
@@ -144,7 +150,7 @@ const possibleApplePayDuplicate = (
     ? new Set([candidate.date, toISODate(new Date(candidate.observedAt))])
     : null;
   return transactions.some((existing) => {
-    if (existing.type !== 'expense' || existing.amountFils !== candidate.amountFils) return false;
+    if (existing.type !== 'expense' || !saidAmount(existing, candidate.amountFils)) return false;
     const existingWallet = isWalletPurchaseRow(existing);
     const otherAccount = existing.accountId !== candidate.accountId && existing.id !== candidate.walletRowId;
     // On another account only two pairs are compared: a flagged bank alert
@@ -162,6 +168,82 @@ const possibleApplePayDuplicate = (
     if (!existingWallet) return distance <= APPLE_PAY_BANK_OVERLAP_MS;
     return distance <= APPLE_PAY_WALLET_OVERLAP_MS && merchants.has(normalizeMerchant(existing.title));
   });
+};
+
+type Money = Pick<Transaction, 'type' | 'amountFils'> & Partial<Pick<Transaction, 'title'>>;
+const sameAmount = (posting: Money) => (row: Transaction): boolean => row.type === posting.type && saidAmount(row, posting.amountFils);
+
+/**
+ * The nearest captured row of the same money that this question may be about
+ * again: PayPal's "Zalando" beside the bank's question about "LUX SERVICES"
+ * (notice-copies.ts). Two notices within one minute, a notice and a text
+ * within two; two texts are two payments. A phone wallet's tap is compared
+ * with other taps only: within two minutes, and not at another shop, which a
+ * tap that has its bank alert no longer tells (wallet-tap-pairs.ts).
+ */
+const toldInThatMinute = (transactions: readonly Transaction[], item: ReviewEntry, posting: Money): Transaction | undefined => {
+  if (item.attentionReason && !isSamePaymentReview(item)) return undefined;
+  const isTap = isWalletTapReview(item);
+  const shop = (isUniversalReviewAlert(item) ? item.event.merchant.value : null) ?? posting.title ?? '';
+  const apart = (row: Transaction) => Math.abs((isTap ? tapOf(row)?.at ?? NaN : row.ts ?? NaN) - item.observedAt);
+  const near = (row: Transaction) => {
+    if (isTap) return row.walletTap && !row.titleEdited && otherShop(row.title, shop) ? -1 : WALLET_TAP_PAIR_MS;
+    if (row.walletTap) return -1;
+    return item.channel === 'push' && row.viaPush ? TWO_NOTICES_MS : item.channel === 'push' || row.viaPush ? NOTICE_AND_TEXT_MS : -1;
+  };
+  return transactions.filter((row) => row.source === 'sms' && apart(row) <= near(row) &&
+    sameAmount(posting)(row) && !isWalletPurchaseRow(row) &&
+    !isStatementCaptureSource(row.captureSource)).sort((a, b) => apart(a) - apart(b))[0];
+};
+
+/**
+ * The row a possible same payment points at: by its id, or by its message when
+ * one scan read both and the row had no id yet. The bank's alert may have
+ * taken that row over since; then it is the row of that amount and minute.
+ */
+const pointedRow = (transactions: readonly Transaction[], item: ReviewEntry, posting?: Money): Transaction | undefined => {
+  if (!isSamePaymentReview(item)) return undefined;
+  const pointer = item.walletTransactionId;
+  return transactions.find((row) => (row.id === pointer || (row.source === 'sms' && row.smsKey !== undefined &&
+    canonicalUniversalSourceKey(row.smsKey, row.ts) === pointer)) && (!posting || sameAmount(posting)(row))) ??
+    (posting ? toldInThatMinute(transactions, item, posting) : undefined);
+};
+
+/**
+ * The stored row this alert may already be, in other words: "Lunch 25.00"
+ * typed that day, or what another app's notice made of it. Same amount and
+ * side; a typed row has no clock and any account, so the day is all it can
+ * share: the one chosen here, or the one the alert came. Only ever asks. An
+ * Apple Pay capture compares by its own rule above. A tap and the bank alert
+ * that is surely its own need no question: the store makes them one row.
+ */
+const recordedInOtherWords = (transactions: Transaction[], item: ReviewEntry, posting: Transaction): Transaction | undefined => {
+  if (APPLE_PAY_REVIEW_SOURCE.test(item.sourceKey)) return undefined;
+  const other = otherAlertOf({ transactions }, posting);
+  if (other?.sure) return undefined;
+  const pointed = pointedRow(transactions, item, posting);
+  if (pointed && (pointed.source === 'sms' || isUntoldTypedRow(pointed))) return pointed;
+  if (other) return other.row;
+  const days = [posting.date, toISODate(new Date(item.observedAt))];
+  return transactions.find((row) => sameAmount(posting)(row) && days.includes(row.date) && isUntoldTypedRow(row)) ??
+    toldInThatMinute(transactions, item, posting);
+};
+
+/**
+ * What the question knew about its own delivery stays on the row: Message
+ * History finds this payment instead of adding it again, a tap still looks for
+ * its bank alert, and a payment confirmed as a separate one stays separate.
+ */
+const deliveryOf = (
+  item: ReviewEntry, { type, betweenOwnAccounts }: PromoteReviewAlertInput, separate: boolean,
+): Pick<Transaction, 'viaPush' | 'messageObservationId' | 'walletTap' | 'separatePayment'> => {
+  const messageObservationId = item.channel === 'push' ? undefined : liveMessageIdOf(item.sourceKey);
+  return {
+    ...(item.channel === 'push' ? { viaPush: true } : {}),
+    ...(messageObservationId ? { messageObservationId } : {}),
+    ...(isWalletTapReview(item) && type === 'expense' && !betweenOwnAccounts ? { walletTap: true as const } : {}),
+    ...(separate ? { separatePayment: true as const } : {}),
+  };
 };
 
 const validDate = (value: string): boolean => {
@@ -347,10 +429,12 @@ export const planReviewPromotion = (
       anyWalletAccount: item.attentionReason === 'possible-apple-pay-duplicate',
       walletRowId: item.attentionReason === 'possible-apple-pay-duplicate' ? item.walletTransactionId : undefined,
     })) return { outcome: 'refused', reason: 'possible-duplicate' };
+    const posting: Transaction = { ...transaction, id: transactionId, ...deliveryOf(item, input, separatePurchaseConfirmed) };
+    const recorded = separatePurchaseConfirmed ? undefined : recordedInOtherWords(state.transactions, item, posting);
+    if (recorded) return { outcome: 'refused', reason: 'possible-duplicate', transactionId: recorded.id };
     return {
       outcome: 'added', ledgerMoney: money,
-      transaction: { ...transaction, id: transactionId,
-        ...(item.channel === 'push' ? { viaPush: true } : {}) },
+      transaction: posting,
       // Generic evidence never teaches a registered automatic template.
       reviewTray: resolveReviewAlert(state.reviewTray, item.id, 'added', now),
       ...(learnedNotificationPackage ? { learnedNotificationPackage } : {}),
@@ -420,6 +504,28 @@ export const planReviewPromotion = (
     anyWalletAccount: item.attentionReason === 'possible-apple-pay-duplicate',
     walletRowId: item.attentionReason === 'possible-apple-pay-duplicate' ? item.walletTransactionId : undefined,
   })) return { outcome: 'refused', reason: 'possible-duplicate' };
+  const posting: Transaction = {
+    id: transactionId,
+    type: input.type,
+    amountFils,
+    ...(conversion ? conversion.fields : {}),
+    category: input.category,
+    accountId: account.id,
+    title,
+    date: input.date,
+    ts: item.observedAt,
+    source: 'sms',
+    smsKey: sourceKey,
+    ...deliveryOf(item, input, separatePurchaseConfirmed),
+    ...(input.betweenOwnAccounts ? { isTransfer: true } : {}),
+    ...(item.family === 'transfer' || input.betweenOwnAccounts ? { transferDecision: {
+      version: 1 as const, ownership: input.betweenOwnAccounts ? 'own' as const : 'external' as const, decidedAt: now,
+    } } : {}),
+    userEdited: true,
+    titleEdited: true,
+  };
+  const recorded = separatePurchaseConfirmed ? undefined : recordedInOtherWords(state.transactions, item, posting);
+  if (recorded) return { outcome: 'refused', reason: 'possible-duplicate', transactionId: recorded.id };
 
   const resolvedTray = resolveReviewAlert(state.reviewTray, item.id, 'added', now);
   return {
@@ -427,26 +533,7 @@ export const planReviewPromotion = (
     ledgerMoney: state.ledgerMoney ?? expectedMoney,
     reviewTray: rememberTemplateRule(resolvedTray, item, input, now),
     ...(learnedNotificationPackage ? { learnedNotificationPackage } : {}),
-    transaction: {
-      id: transactionId,
-      type: input.type,
-      amountFils,
-      ...(conversion ? conversion.fields : {}),
-      category: input.category,
-      accountId: account.id,
-      title,
-      date: input.date,
-      ts: item.observedAt,
-      source: 'sms',
-      smsKey: sourceKey,
-      ...(item.channel === 'push' ? { viaPush: true } : {}),
-      ...(input.betweenOwnAccounts ? { isTransfer: true } : {}),
-      ...(item.family === 'transfer' || input.betweenOwnAccounts ? { transferDecision: {
-        version: 1 as const, ownership: input.betweenOwnAccounts ? 'own' as const : 'external' as const, decidedAt: now,
-      } } : {}),
-      userEdited: true,
-      titleEdited: true,
-    },
+    transaction: posting,
   };
 };
 
@@ -476,9 +563,13 @@ interface WalletDuplicateBinding {
  * follows; it keeps the tombstone only. Android provider keys embed their own
  * clock and are never moved onto a Wallet row.
  *
+ * The person has named the pair, so a slow text counts like a quick one, and
+ * an amount they corrected since is no other payment. Bound, the row does not
+ * make tomorrow's same purchase ask.
+ *
  * Returns null (tombstone only) unless the flagged row is still an unbound
- * Wallet expense of the same amount within the ten-minute window and no
- * other row already owns the alert's identity.
+ * Wallet expense told of the same amount within a week and no other row
+ * already owns the alert's identity.
  */
 export const walletDuplicateBinding = (
   state: Pick<AppState, 'reviewTray' | 'transactions'>,
@@ -492,8 +583,8 @@ export const walletDuplicateBinding = (
   if (item.event.amount.evidence !== 'explicit' || !amount || !/^[1-9]\d{0,15}$/.test(amount.minorUnits)) return null;
   const row = state.transactions.find((transaction) => transaction.id === item.walletTransactionId);
   if (!row || !isApplePayWalletRow(row) || row.type !== 'expense' ||
-    row.amountFils !== Number(amount.minorUnits) || !Number.isFinite(row.ts) ||
-    Math.abs(row.ts! - item.observedAt) > APPLE_PAY_BANK_OVERLAP_MS) return null;
+    !saidAmount(row, Number(amount.minorUnits)) || !Number.isFinite(row.ts) ||
+    Math.abs(row.ts! - item.observedAt) > BOOKED_WITHIN_MS) return null;
   const smsKey = canonicalUniversalSourceKey(item.sourceKey, item.observedAt);
   // Clock-free identities only: Apple's GUID digest or the timestamp s-key.
   if (!/^h[a-f0-9]{64}$/.test(smsKey) && !/^s\d{10,16}-[1-9]\d{0,15}$/.test(smsKey)) return null;
@@ -501,4 +592,32 @@ export const walletDuplicateBinding = (
     isUsableCaptureSourceIdentity(transaction.smsKey, transaction.ts) &&
     canonicalUniversalSourceKey(transaction.smsKey, transaction.ts) === smsKey)) return null;
   return { id: row.id, smsKey, viaPush: false, walletBound: true };
+};
+
+/**
+ * "Already recorded" about a payment the ledger has in other words. The row
+ * keeps its words, day, account and amount, and only remembers the message, so
+ * neither that message nor its other copy (dedupe.ts toldClocks) adds the
+ * payment again. A question about a live message or a notice has no id a later
+ * read could show: its clock and the amount are its name. A tap and its bank
+ * alert have then found each other: the next alert is the next payment.
+ */
+export const recordedPaymentBinding = (
+  state: Pick<AppState, 'reviewTray' | 'transactions'>,
+  reviewId: string,
+  transactionId?: string,
+): { id: string; absorbedSmsKey: string; walletTapTs?: number } | null => {
+  const item = state.reviewTray.pending.find((candidate) => candidate.id === reviewId);
+  if (!item || APPLE_PAY_REVIEW_SOURCE.test(item.sourceKey) || !captureSourceTimeMatches(item.sourceKey, item.observedAt)) return null;
+  const amount = isUniversalReviewAlert(item) ? item.event.amount.value : item.amount;
+  const direction = isUniversalReviewAlert(item) ? item.event.direction : item.direction;
+  const row = transactionId ? state.transactions.find((transaction) => transaction.id === transactionId)
+    : pointedRow(state.transactions, item) ?? (amount ? pointedRow(state.transactions, item,
+      { type: direction === 'credit' ? 'income' : 'expense', amountFils: Number(amount.minorUnits) }) : undefined);
+  if (!row) return null;
+  const absorbedSmsKey = toldSourceKey(canonicalUniversalSourceKey(item.sourceKey, item.observedAt), item.observedAt) ??
+    toldSourceKey(`s${item.observedAt}-${announcedAmount(row)}`, item.observedAt);
+  const walletTapTs = row.source !== 'sms' || row.walletTapTs !== undefined || isWalletTapReview(item) === (row.walletTap === true) ? undefined
+    : row.walletTap ? row.ts : item.observedAt;
+  return absorbedSmsKey ? { id: row.id, absorbedSmsKey, ...(walletTapTs !== undefined ? { walletTapTs } : {}) } : null;
 };

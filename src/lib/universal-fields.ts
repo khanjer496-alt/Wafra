@@ -72,7 +72,7 @@ const merchantFields = (text: string, moneySpans: readonly SourceSpan[]): Univer
   // line. "من:" is not a generic merchant preposition: the financial heading
   // and amount label must qualify it, and recipient/account labels stay out.
   const arabicStructuredLabel = /(?:^|\n)\s*(?:لدى|من|جهة|الجهة)\s*[:：]\s*/gu;
-  const arabicFinancialDocument = /^\s*(?:شراء|حوالة\s+واردة|سداد\s+فاتورة|مدفوعات\s+وزارة\s+الداخلية)(?=$|[\s:؛])/u.test(text) &&
+  const arabicFinancialDocument = /^\s*(?:شراء|حوالة\s+(?:(?:محلية|داخلية|دولية|سريعة|فورية)\s+)?واردة|سداد\s+فاتورة|مدفوعات\s+وزارة\s+الداخلية)(?=$|[\s:؛])/u.test(text) &&
     /(?:^|\n)\s*مبلغ\s*:/u.test(text);
   const refundFor = /\brefund\s+(?:processed|credited|received|completed|posted)\s+for\s+/giu;
   for (const pattern of [MERCHANT_LABEL, MERCHANT_PREPOSITION, refundFrom, symbolicAt, billSupplier, transactionWith,

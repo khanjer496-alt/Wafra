@@ -14,9 +14,11 @@ import {
 } from '@/lib/accounts';
 import { mergeImportedBills } from '@/lib/bills';
 import { mergeImportedCardDues } from '@/lib/cards';
+import { settlePostedReviews } from '@/lib/alert-review-tray';
 import { reconcileCaptureDuplicates } from '@/lib/dedupe';
 import { applyHealUpdates } from '@/lib/heal';
 import { tombstonesForRemoved } from '@/lib/best-effort-autopost';
+import { forgetDeletedCaptures } from '@/lib/deleted-captures';
 import { applyUsageDelta, usageCountsAllowed } from '@/lib/usage-counts';
 import { ImportMoneyError } from '@/lib/import-plan';
 import {
@@ -64,6 +66,7 @@ export interface MaterializedImportBatch {
   lastScanTs: number;
   updates: TxHealUpdate[];
   possibleDuplicatesPosted?: string[];
+  settledReviews?: string[];
   usage?: ImportBatchInput['usage'];
 }
 
@@ -131,6 +134,7 @@ export const materializeImportBatch = (
       ? { recentRereadParserVersion: input.recentRereadParserVersion } : {}),
     historyImport: input.historyImport,
     ...(input.possibleDuplicatesPosted?.length ? { possibleDuplicatesPosted: [...input.possibleDuplicatesPosted] } : {}),
+    ...(input.settledReviews?.length ? { settledReviews: [...input.settledReviews] } : {}),
     lastScanTs: input.lastScanTs,
     ...(input.usage ? { usage: input.usage } : {}),
     updates: (input.updates ?? []).map((update) => ({
@@ -266,6 +270,11 @@ const isMetadataOnlyImportBatch = (batch: MaterializedImportBatch): boolean =>
 const reuseUnchangedRows = <T>(prior: T[], next: T[]): T[] =>
   prior.length === next.length && next.every((row, index) => row === prior[index]) ? prior : next;
 
+/** Questions this batch answered leave Review in the same write as their rows. */
+const settledTray = (state: AppState, batch: MaterializedImportBatch): Partial<Pick<AppState, 'reviewTray'>> =>
+  batch.settledReviews?.length && state.reviewTray
+    ? { reviewTray: settlePostedReviews(state.reviewTray, batch.settledReviews, Date.now()) } : {};
+
 /** At most this many unread "removed by Wafra" notices are kept. */
 export const MAX_CHECKING_CORRECTIONS = 20;
 
@@ -298,6 +307,7 @@ export const applyMaterializedImportBatch = (
       historyImport: batch.historyImport ?? state.historyImport,
       parserVersion: batch.parserRereadComplete ? PARSER_BACKFILL_VERSION : state.parserVersion,
       recentRereadParserVersion: nextRecentReread(state, batch),
+      ...settledTray(state, batch),
       ...batchUsage(state, batch),
     };
   }
@@ -372,6 +382,7 @@ export const applyMaterializedImportBatch = (
     transactions: mergeSortedTransactions(batch.transactions, existing),
     accounts,
     accountHints: Object.keys(batch.newHints).length ? { ...state.accountHints, ...batch.newHints } : state.accountHints,
+    ...settledTray(state, batch),
     cardDues: dues,
     bills,
     lastScanTs: Math.max(state.lastScanTs, batch.lastScanTs),
@@ -383,6 +394,9 @@ export const applyMaterializedImportBatch = (
     recentRereadParserVersion: nextRecentReread(state, batch),
     ...(corrections ? { checkingCorrections: corrections } : {}),
     ...(bestEffortUndone ? { bestEffortUndone } : {}),
+    // What is in the ledger again is not deleted any more. Here rather than in
+    // the store, because a closed app writes its captures through this alone.
+    ...(state.deletedCaptures ? { deletedCaptures: forgetDeletedCaptures(state.deletedCaptures, batch.transactions, batch.newAccounts, batch.newBills) } : {}),
     // Counts only (usage-counts.ts), in the same write as the rows they count.
     ...batchUsage(state, batch),
   };

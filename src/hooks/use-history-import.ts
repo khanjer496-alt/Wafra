@@ -1,5 +1,6 @@
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { reviewClaimSourceKeys, reviewReceiptReleasesPage, requiresReviewRetention, settleReviewStage, type ReviewStageReceipt } from '@/lib/alert-review-tray';
+import { inboxNamesFor } from '@/lib/inbox-names';
 import { collectLegacyReviewSourceKeys } from '@/lib/review-source-bindings';
 import { AppState as RNAppState, Platform } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -132,6 +133,7 @@ export function useHistoryImport(): void {
           repaymentAccounts: snapshot.accounts,
           repaymentHistory: snapshot.transactions,
           knownReviewSourceKeys: reviewClaimSourceKeys(snapshot.reviewTray, Date.now()),
+          inboxNames: inboxNamesFor(snapshot),
           includeNotificationQueue: false,
         },
       );
@@ -191,7 +193,7 @@ export function useHistoryImport(): void {
         ? { ...getStateSnapshot(), marketId: page.detectedLaunchMarket }
         : getStateSnapshot();
       const planStartedAt = Date.now();
-      const plan = buildImportPlan(page.parsed, ledger, page.newestTs, undefined, page.declined);
+      const plan = buildImportPlan(page.parsed, ledger, page.newestTs, undefined, page.declined, undefined, next.automatic === true);
       recordRuntimeOperation('history-plan-page', Date.now() - planStartedAt);
       if (RNAppState.currentState === 'active') {
         await waitForForegroundHistoryIdle();
@@ -204,6 +206,7 @@ export function useHistoryImport(): void {
       // a full Review lane posts the alert instead of dropping it.
       const nearMatches = stageWalletNearMatches(
         plan, () => getStateSnapshot().reviewTray, (items) => stageReviewAlerts(items, undefined, undefined, 'hold-source'));
+      if (nearMatches.held) return { paused: 'review-capacity' as const };
       const claims = new Set(reviewReceipt?.retainedSourceKeys?.() ?? []);
       const finalReviews = reviewReceipt?.retention?.() ?? [];
       if (!canCommit() || (page.skippedKnownInboxReviewSourceKeys ?? []).some(key => !claims.has(key)) ||

@@ -13,6 +13,7 @@ function harness({ pinnedCurrency = 'AED', activeMarket = 'AE' } = {}) {
     '@/lib/alert-semantics': loadPure('@/lib/alert-semantics'),
     '@/lib/principal-posting-guards': loadPure('@/lib/principal-posting-guards'),
     '@/lib/universal-money': loadPure('@/lib/universal-money'),
+    '@/lib/stated-outcome': loadPure('@/lib/stated-outcome'),
     '@/lib/alert-market-detection': { inspectUniversalAlert: () => null },
     '@/lib/alert-institution-grammars': {
       hasUniversalInstitutionSender: sender => sender === 'CHASE',

@@ -239,17 +239,18 @@ const SA: MarketPack = {
   currency: { code: 'SAR', display: 'SAR', aliases: ['SAR', 'SR', 'ر\\.س', 'ريال'] },
   banks: [
     { re: /al\s*rajhi|alrajhi/i, name: 'Al Rajhi', color: '#2A3C8F', domain: 'alrajhibank.com.sa' },
-    { re: /\bsnb\b|saudi\s*national|alahli|al\s*ahli|\bncb\b/i, name: 'SNB AlAhli', color: '#00A651', domain: 'alahli.com' },
+    // Egypt's "QNBALAHLI" is another bank.
+    { re: /\bsnb\b|saudi\s*national|(?<!qnb[\s_-]{0,2})al\s*ahli|\bncb\b/i, name: 'SNB AlAhli', color: '#00A651', domain: 'alahli.com' },
     { re: /riyad\s*bank|riyadbank/i, name: 'Riyad Bank', color: '#00457C', domain: 'riyadbank.com' },
     { re: /alinma/i, name: 'Alinma', color: '#7B2E68', domain: 'alinma.com' },
     { re: /albilad|bank\s*albilad/i, name: 'Bank Albilad', color: '#E63329', domain: 'bankalbilad.com' },
     { re: /\bsab\b|saudi\s*awwal|sabb/i, name: 'SAB', color: '#5C2D91', domain: 'sab.com' },
     { re: /\banb\b|arab\s*national/i, name: 'ANB', color: '#0072BC', domain: 'anb.com.sa' },
     { re: /saudi\s*fransi|\bbsf\b|fransi/i, name: 'Banque Saudi Fransi', color: '#00693E', domain: 'alfransi.com.sa' },
-    { re: /aljazira|al\s*jazira/i, name: 'Bank AlJazira', color: '#F58220', domain: 'bankaljazira.com' },
-    { re: /\bstc\s*pay|stcpay/i, name: 'stc pay', color: '#4F008C', domain: 'stcbank.com.sa' },
+    { re: /aljazira|al\s*jazira|\bjazira\s*bank/i, name: 'Bank AlJazira', color: '#F58220', domain: 'bankaljazira.com' },
+    { re: /\bstc\s*(?:pay|bank)|stcpay/i, name: 'stc pay', color: '#4F008C', domain: 'stcbank.com.sa' },
     { re: /\burpay\b/i, name: 'urpay', color: '#00C4B3', domain: 'urpay.com.sa' },
-    { re: /\bd360\b/i, name: 'D360', color: '#111827', domain: 'd360.com' },
+    { re: /\bd360(?:\s*bank)?\b/i, name: 'D360', color: '#111827', domain: 'd360.com' },
   ],
   keywords: [
     [/\bstc\b|mobily|zain|salam\s*mobile/i, 'telecom'],
@@ -417,10 +418,34 @@ const SAR_GLUED_ALERT = /(?<=\d)(?:SAR|SR)\b/iu;
 const AED_GLUED_ALERT =
   /(?<![^\s(:])AED(?=[0-9][0-9,]*(?:\.[0-9]+)?(?![0-9A-Za-z]))|(?<![^\s(:])[0-9][0-9,]*(?:\.[0-9]+)?AED\b/u;
 
-const launchMarketsFromSender = (sender?: string): MarketPack[] => {
+/**
+ * Names a UAE or Saudi bank shares with a bank elsewhere (SAIB is also an
+ * Egyptian bank, UAB also one in Myanmar), and UAE banks that text their Saudi
+ * customers under the same name. They say which country only to a person who
+ * already lives in it. "SCB" is left out: Pakistan's and Thailand's use it too.
+ */
+const SHARED_SENDERS: Readonly<Record<string, RegExp>> = {
+  AE: /^(?:stan\s?chart\w*|standard\s?chartered\b.*|citi(?:bank)?|uab|nbq|al\s?hilal\b.*|al\s?maryah\b.*|mbank\s?uae|zand|ruya)$/i,
+  SA: /^(?:enbd|emirates\s?nbd\b.*|fab|saib|gib|meem|baj|barq(?:\s?app)?|tiqmo|mobily\s?pay|enjaz)$/i,
+};
+
+/** AED and SAR are each one country's money; an alert that names both says nothing about where it came from. */
+const marketOfMoney = (source: string): 'AE' | 'SA' | null => {
+  const statedSar = SAR_ALERT.test(source);
+  const aed = AED_ALERT.test(source) || (!statedSar && AED_GLUED_ALERT.test(source));
+  const sar = statedSar || (!aed && SAR_GLUED_ALERT.test(source));
+  if (aed === sar) return null;
+  return aed ? 'AE' : 'SA';
+};
+
+const launchMarketsFromSender = (sender?: string, source?: string): MarketPack[] => {
   const senderText = sender?.trim() ?? '';
   if (!senderText) return [];
-  return MARKETS.filter((market) => market.banks.some((bank) => bank.re.test(senderText)));
+  const named = MARKETS.filter((market) => market.banks.some((bank) => bank.re.test(senderText)));
+  if (!SHARED_SENDERS[active.id]?.test(senderText)) return named;
+  // Emirates NBD texts people in both countries. Until a ledger says which money the person keeps, the alert's own does.
+  const stated = ledgerCurrency || source === undefined ? null : marketOfMoney(source);
+  return named.filter((market) => market.id === stated).concat(active).slice(0, 1);
 };
 
 /**
@@ -431,8 +456,8 @@ const launchMarketsFromSender = (sender?: string): MarketPack[] => {
  * legitimately quote USD/EUR/INR for a foreign card purchase, so scanning all
  * global institution packs first adds work but no useful routing evidence.
  */
-export function detectLaunchMarketFromSender(sender?: string): 'AE' | 'SA' | null {
-  const senderMarkets = launchMarketsFromSender(sender);
+export function detectLaunchMarketFromSender(sender?: string, source?: string): 'AE' | 'SA' | null {
+  const senderMarkets = launchMarketsFromSender(sender, source);
   return senderMarkets.length === 1 ? senderMarkets[0].id as 'AE' | 'SA' : null;
 }
 
@@ -448,14 +473,10 @@ export function detectLaunchMarketFromAlert(
   source: string,
   sender?: string,
 ): 'AE' | 'SA' | null {
-  const senderMarkets = launchMarketsFromSender(sender);
+  const senderMarkets = launchMarketsFromSender(sender, source);
   if (senderMarkets.length === 1) return senderMarkets[0].id as 'AE' | 'SA';
   if (senderMarkets.length > 1) return null;
-  const statedSar = SAR_ALERT.test(source);
-  const aed = AED_ALERT.test(source) || (!statedSar && AED_GLUED_ALERT.test(source));
-  const sar = statedSar || (!aed && SAR_GLUED_ALERT.test(source));
-  if (aed === sar) return null;
-  return aed ? 'AE' : 'SA';
+  return marketOfMoney(source);
 }
 
 /**

@@ -1,0 +1,24 @@
+# the printed day is still to come (today in the tools is 12 October 2026, on purpose): nothing has happened yet, so ask or stay silent. 0 = nothing should be booked today
+0|SE|SEK|push|Swedbank|||Kortköp 2026-10-15 299,00 kr ICA kort *1234
+0|FR|EUR|push|BNP Paribas|||Paiement carte *1234 45,60 EUR FNAC le 15/10/2026
+0|GB|GBP|push|HSBC UK|||£45.60 paid to EE from account *1234 on 15 Oct 2026
+0|US|USD|push|Chase|||$45.60 debited from account 1234 on 10/15/2026 for NETFLIX
+0|IN|INR|sms|VM-HDFCBK|||Rs.456.00 debited from A/c XX1234 on 15-10-26 to NETFLIX
+0|DE|EUR|push|Sparkasse|||Lastschrift 45,60 € VODAFONE Konto *1234 15.10.2026
+0|ES|EUR|push|BBVA|||Recibo de 45,60 € de IBERDROLA cargado en tu cuenta *1234 el 15/11/2026
+0|GB|GBP|push|HSBC UK|||£45.60 paid to EE from account *1234 on 25 December 2026
+0|GB|GBP|sms|HSBC|||£45.60 paid to EE from account *1234 on 25 December 2026
+0|GB|GBP|sms|HSBC UK|||£45.60 paid to EE from account *1234 on 25 December 2026
+0|GB|GBP|push|HSBC UK|||£45.60 paid to EE from account *1234 on 25/12/2026
+0|GB|GBP|push|HSBC UK|||You paid £45.60 to EE on 25/12/2026
+0|GB|GBP|push|HSBC UK|||£45.60 paid to EE from account *1234 on 2 January 2027
+0|FR|EUR|push|BNP Paribas|||Paiement carte *1234 45,60 EUR FNAC le 25/12/2026
+0|FR|EUR|sms|BNP|||Paiement carte *1234 45,60 EUR FNAC le 25/12/2026
+0|DE|EUR|push|Sparkasse|||Lastschrift 45,60 € VODAFONE Konto *1234 25.12.2026
+0|DE|EUR|sms|Sparkasse|||Lastschrift 45,60 € VODAFONE Konto *1234 25.12.2026
+0|US|USD|push|Bank of America|||Your payment of $120.00 to DUKE ENERGY on 12/15/2026. Account 1234
+0|IT|EUR|push|Intesa Sanpaolo|||Addebito ENEL di 45,60 € sul conto *1234 il 25/12/2026
+0|NL|EUR|push|ING|||Incasso ZIGGO € 45,60 van rekening *1234 op 25-12-2026
+0|PL|PLN|push|mBank|||Przelew 1 500,00 zł do Jan Kowalski z konta *1234 dnia 25.12.2026
+0|JP|JPY|push|三井住友銀行|||東京電力 4,560円 口座*1234 2026年12月25日 引落
+0|SE|SEK|push|Swedbank|||Autogiro TELIA 456,00 kr konto *1234 2026-12-28

@@ -1,5 +1,6 @@
 import { captureSourceTimeMatches, isValidAndroidSourceKey } from '@/lib/capture-source-identity';
 import { sanitizeUniversalReviewEvent } from '@/lib/generic-review-entry';
+import { pairMessageCopies, saidByReview, validSaidPayment, type SaidPayment } from '@/lib/message-copies';
 import { canonicalUniversalSourceKey } from '@/lib/universal-import';
 import type { UniversalBankEvent } from '@/lib/universal-types';
 import type { AlertFamily, MoneyDirection } from '@/lib/alert-market-pack-types';
@@ -100,13 +101,15 @@ type ReviewableFamily = Extract<AlertFamily,
 /**
  * Why a review needs a closer look before adding. A notification replay may be
  * an OS re-delivery; a possible Apple Pay duplicate is a bank alert that
- * nearly matches an already-recorded Wallet purchase. Both only ask.
+ * nearly matches an already-recorded Wallet purchase; a possible same payment
+ * is an alert about one the ledger may already have in other words ("Lunch
+ * 25.00", typed in by hand). They only ask.
  */
-type ReviewAttentionReason = 'possible-notification-replay' | 'possible-apple-pay-duplicate';
+type ReviewAttentionReason = 'possible-notification-replay' | 'possible-apple-pay-duplicate' | 'possible-same-payment';
 
 export interface ReviewAlert {
   attentionReason?: ReviewAttentionReason;
-  /** possible-apple-pay-duplicate only: the Wallet row "Already recorded" binds to. */
+  /** The two possible duplicates only: the row "Already recorded" binds to. */
   walletTransactionId?: string;
   kind?: 'registered';
   id: string;
@@ -132,7 +135,7 @@ export interface ReviewAlert {
 
 export interface UniversalReviewAlert {
   attentionReason?: ReviewAttentionReason;
-  /** possible-apple-pay-duplicate only: the Wallet row "Already recorded" binds to. */
+  /** The two possible duplicates only: the row "Already recorded" binds to. */
   walletTransactionId?: string;
   kind: 'universal';
   id: string;
@@ -186,18 +189,21 @@ export const isCurrencyConflictReview = (item: ReviewEntry): boolean =>
 /** A bank alert withheld as a possible duplicate of an already-posted Apple Pay row. */
 const isWalletDuplicateReview = (item: ReviewEntry): boolean =>
   (item as { attentionReason?: unknown }).attentionReason === 'possible-apple-pay-duplicate';
+/** An alert withheld because the ledger may already have its payment, typed in by hand for one. */
+export const isSamePaymentReview = (item: ReviewEntry): boolean => item.attentionReason === 'possible-same-payment';
 /**
- * Four independent lanes of up to fifty: foreign-currency money reviews,
- * iOS notification/Wallet reviews, possible Apple Pay duplicates, and the
- * Message/relay/history lane. Possible duplicates have their own lane (CEO
- * d81a0462) so a Message lane full of money can never defer them into a
- * second posting next to the Apple Pay row.
+ * Five independent lanes of up to fifty: foreign-currency money reviews,
+ * iOS notification/Wallet reviews, possible Apple Pay duplicates, possible
+ * same payments, and the Message/relay/history lane. Possible duplicates have
+ * their own lanes (CEO d81a0462) so a Message lane full of money can never
+ * defer them into a second posting next to the row that is already there.
  */
-type ReviewLane = 'currency' | 'protected' | 'wallet-duplicate' | 'legacy';
+type ReviewLane = 'currency' | 'protected' | 'wallet-duplicate' | 'same-payment' | 'legacy';
 const reviewLane = (item: ReviewEntry): ReviewLane =>
   isCurrencyConflictReview(item) ? 'currency'
     : isProtectedIosCaptureReview(item) ? 'protected'
-      : isWalletDuplicateReview(item) ? 'wallet-duplicate' : 'legacy';
+      : isWalletDuplicateReview(item) ? 'wallet-duplicate'
+        : isSamePaymentReview(item) ? 'same-payment' : 'legacy';
 
 export interface UniversalReviewAdmissionInput {
   id: string;
@@ -258,11 +264,17 @@ interface ReviewTombstone {
    * `expired` records an unresolved review that aged out before the user saw
    * it. `evicted` records a possible money movement the full Message lane
    * could not keep; `currency-evicted` records the same for the bounded
-   * foreign-currency lane. `duplicate-posted` records a possible Apple Pay
+   * foreign-currency lane. `duplicate-posted` records a possible
    * duplicate that was posted because even its own lane was full. All of
    * these are counted on the Review screen.
    */
   outcome: 'added' | 'dismissed' | 'duplicate' | 'expired' | 'evicted' | 'currency-evicted' | 'duplicate-posted';
+  /**
+   * The person's own answer only: when, how much and which way, no words. The
+   * same message can come back under another name (message-copies.ts), and the
+   * answer still stands.
+   */
+  said?: SaidPayment;
 }
 
 const TOMBSTONE_OUTCOMES: readonly ReviewTombstone['outcome'][] = [
@@ -420,6 +432,10 @@ export const isMoneyMovementReview = (item: ReviewEntry): boolean => {
     (event.status === 'posted' || event.status === 'unknown');
 };
 
+/** "It, AED 100.00, has been refunded" inside a purchase alert: the purchase is the row, this question is about the refund. */
+export const asksAboutRefund = (item: ReviewEntry): boolean =>
+  isUniversalReviewAlert(item) && item.event.issues.includes('supplementary-reversal-info');
+
 /** Retention is not posting eligibility. Exact repayment evidence stays informational. */
 export const requiresReviewRetention = (item: ReviewEntry): boolean => {
   if (isMoneyMovementReview(item)) return true;
@@ -573,22 +589,22 @@ export const pruneAlertReviewTray = (
   const currency = fresh.filter(item => reviewLane(item) === 'currency');
   const currencyLost = currency.slice(0, Math.max(0, currency.length - REVIEW_ALERT_CAP));
   const currencyKept = currency.slice(currencyLost.length);
-  // Possible Apple Pay duplicates: the newest fifty in their own lane; each
+  // Possible duplicates, of Apple Pay or of any other row: the newest fifty in each lane; each
   // older one (only from older saved state) leaves a counted tombstone.
-  const walletDuplicates = fresh.filter(item => reviewLane(item) === 'wallet-duplicate');
-  const walletDuplicatesLost = walletDuplicates.slice(0, Math.max(0, walletDuplicates.length - REVIEW_ALERT_CAP));
-  const walletDuplicatesKept = walletDuplicates.slice(walletDuplicatesLost.length);
+  const newestOf = (lane: ReviewLane) => fresh.filter(item => reviewLane(item) === lane).slice(-REVIEW_ALERT_CAP);
+  const duplicatesKept = new Set([...newestOf('wallet-duplicate'), ...newestOf('same-payment')]);
+  const duplicatesLost = fresh.filter(item => ['wallet-duplicate', 'same-payment'].includes(reviewLane(item)) && !duplicatesKept.has(item));
   const legacy = trimLegacyLane(fresh.filter(item => reviewLane(item) === 'legacy'));
   const known = new Set([...(state.tombstones ?? []), ...expired]
     .map((item) => canonicalUniversalSourceKey(item.sourceKey)));
   const evicted = [
     ...evictionTombstones(known, legacy.lostMoney, 'evicted', now),
     ...evictionTombstones(known, currencyLost, 'currency-evicted', now),
-    ...evictionTombstones(known, walletDuplicatesLost, 'evicted', now),
+    ...evictionTombstones(known, duplicatesLost, 'evicted', now),
   ];
   return {
   schemaVersion: 1,
-  pending: [...notifications, ...currencyKept, ...walletDuplicatesKept, ...legacy.kept].sort((a, b) => a.observedAt - b.observedAt),
+  pending: [...notifications, ...currencyKept, ...duplicatesKept, ...legacy.kept].sort((a, b) => a.observedAt - b.observedAt),
   tombstones: capTombstones([...(state.tombstones ?? []), ...expired, ...evicted]
     .filter((item) => item.expiresAt > now)),
   templateRules: [...state.templateRules]
@@ -712,6 +728,26 @@ export const admitReviewAlert = (
  */
 export type ReviewAdmissionMode = 'bounded' | 'hold-source';
 
+/**
+ * What the person was already asked live about the questions Message History
+ * (iPhone) brings: the question still open, or their answer to it.
+ */
+const askedLive = (
+  tray: AlertReviewTrayState, items: readonly (ReviewEntry | null)[],
+): Map<ReviewEntry, ReviewEntry | ReviewTombstone> => {
+  const known = new Set([...tray.pending, ...tray.tombstones].map((entry) => canonicalUniversalSourceKey(entry.sourceKey)));
+  const history = items.filter((item): item is ReviewEntry => item?.channel === 'shortcut' &&
+    item.sourceKey.startsWith('apple_message_review_source_') && !known.has(canonicalUniversalSourceKey(item.sourceKey)));
+  const pairs = history.length === 0 ? new Map<ReviewEntry, ReviewEntry | ReviewTombstone>()
+    : pairMessageCopies<ReviewEntry | ReviewTombstone, ReviewEntry>([...tray.pending, ...tray.tombstones]
+      .filter((entry) => !canonicalUniversalSourceKey(entry.sourceKey).startsWith('h'))
+      .map((entry) => [entry, 'outcome' in entry ? entry.said ?? null : entry.channel === 'push' ? null : saidByReview(entry)] as const),
+    history.map((item) => [item, saidByReview(item)] as const));
+  // Asked now as a possible double, and before only whether to add it: both questions have their own words and buttons.
+  for (const [item, asked] of pairs) if (!('outcome' in asked) && item.attentionReason && asked.attentionReason !== item.attentionReason) pairs.delete(item);
+  return pairs;
+};
+
 /** Merge an already sanitized capture item through the same dedupe/retention policy. */
 export const admitPreparedReviewAlert = (
   current: AlertReviewTrayState, input: ReviewEntry, now: number, mode: ReviewAdmissionMode = 'bounded',
@@ -728,6 +764,7 @@ export const admitPreparedReviewAlerts = (
 ): { state: AlertReviewTrayState; outcomes: ReviewAdmissionResult['outcome'][] } => {
   const state = pruneAlertReviewTray(current, now);
   const working = [...state.pending];
+  let tombstones = state.tombstones;
   const recoveredKeys = new Set<string>();
   const expiredInputs: ReviewEntry[] = [];
   const outcomes: ReviewAdmissionResult['outcome'][] = [];
@@ -740,10 +777,12 @@ export const admitPreparedReviewAlerts = (
   const workingById = new Map(working.map(entry => [entry.id, entry]));
   const laneCounts = new Map<string, number>();
   for (const entry of working) laneCounts.set(reviewLane(entry), (laneCounts.get(reviewLane(entry)) ?? 0) + 1);
-  for (const input of inputs) {
+  const items = inputs.map((input) => normalizeReviewEntry(input, now));
+  const live = askedLive(state, items);
+  for (const [index, input] of inputs.entries()) {
     const key = canonicalUniversalSourceKey(input.sourceKey, input.observedAt);
     keys.push(key);
-    const item = normalizeReviewEntry(input, now);
+    const item = items[index];
     if (!item) { outcomes.push('refused'); continue; }
     const existing = workingById.get(item.id);
     if (existing && (existing.sourceKey !== item.sourceKey || existing.observedAt !== item.observedAt)) {
@@ -756,6 +795,24 @@ export const admitPreparedReviewAlerts = (
       outcomes.push('expired'); continue;
     }
     if (workingKeys.has(key)) { outcomes.push('duplicate'); continue; }
+    const asked = live.get(item);
+    if (asked && ('outcome' in asked || working.includes(asked))) {
+      if ('outcome' in asked) {
+        // The answer moves to Apple's own id, and explains no second message.
+        const { said, ...answer } = asked;
+        tombstones = [...tombstones.map((entry) => entry === asked ? answer : entry), { ...answer, sourceKey: key, said }];
+      } else {
+        // The open question stays as it is, under the id Message History can find again.
+        const kept: ReviewEntry = { ...asked, id: item.id, sourceKey: item.sourceKey, observedAt: item.observedAt, channel: 'shortcut', expiresAt: item.expiresAt };
+        working[working.indexOf(asked)] = kept;
+        workingKeys.delete(pendingKey(asked));
+        workingKeys.add(key);
+        workingById.delete(asked.id);
+        workingById.set(kept.id, kept);
+        tombstones = [...tombstones, answerTo(asked, 'duplicate', now)];
+      }
+      outcomes.push('duplicate'); continue;
+    }
     const lane = reviewLane(item);
     if ((laneCounts.get(lane) ?? 0) >= REVIEW_ALERT_CAP && (lane === 'protected' || mode === 'hold-source')) {
       const occupants = working.filter(entry => reviewLane(entry) === lane);
@@ -780,7 +837,7 @@ export const admitPreparedReviewAlerts = (
     outcomes.push('admitted');
   }
   const next = pruneAlertReviewTray({ ...state, pending: [...working, ...expiredInputs],
-    tombstones: state.tombstones.filter(entry => !(
+    tombstones: tombstones.filter(entry => !(
       (entry.outcome === 'evicted' || entry.outcome === 'currency-evicted') &&
       recoveredKeys.has(canonicalUniversalSourceKey(entry.sourceKey)))) }, now);
   if (mode === 'bounded') return { state: next, outcomes };
@@ -788,6 +845,10 @@ export const admitPreparedReviewAlerts = (
   return { state: next, outcomes: outcomes.map((outcome, index) =>
     outcome === 'admitted' && !retained.has(keys[index]) ? 'deferred' : outcome) };
 };
+
+/** What Review still asks about: everything pending that has not expired. Home counts with it too. */
+export const waitingReviews = (pending: readonly ReviewEntry[], now: number): ReviewEntry[] =>
+  pending.filter((item) => item.expiresAt > now);
 
 /** Whole days left before a pending review expires, only inside its final week. */
 export const reviewExpiresInDays = (
@@ -837,6 +898,23 @@ export const recordPossibleDuplicatesPosted = (
     added.push({ sourceKey, resolvedAt: now, expiresAt, outcome: 'duplicate-posted' });
   }
   return added.length === 0 ? tray : { ...tray, tombstones: capTombstones([...tray.tombstones, ...added]) };
+};
+
+/**
+ * Close the questions whose message an update has learned to read: the payment
+ * is in the ledger, so asking again could only count it twice. `sourceKeys` are
+ * canonical and come from the planner (ImportBatchInput.settledReviews). This
+ * is Wafra's own doing: nothing is kept that could pass for the person's answer.
+ */
+export const settlePostedReviews = (
+  tray: AlertReviewTrayState,
+  sourceKeys: readonly string[],
+  now: number,
+): AlertReviewTrayState => {
+  const posted = new Set(sourceKeys);
+  return tray.pending
+    .filter((item) => posted.has(canonicalUniversalSourceKey(item.sourceKey, item.observedAt)))
+    .reduce((state, item) => resolveReviewAlert(state, item.id, 'duplicate', now, false), tray);
 };
 
 /** Exact native queue identity only. A payment reference or an amount cannot suppress another alert. */
@@ -987,25 +1065,28 @@ export const reviewCaptureBacklog = {
   },
 };
 
+const answerTo = (item: ReviewEntry, outcome: ReviewResolutionOutcome, now: number): ReviewTombstone => ({
+  sourceKey: canonicalUniversalSourceKey(item.sourceKey, item.observedAt),
+  resolvedAt: now, expiresAt: now + REVIEW_TOMBSTONE_TTL_MS, outcome,
+});
+
 export const resolveReviewAlert = (
   current: AlertReviewTrayState,
   id: string,
   outcome: ReviewResolutionOutcome,
   now: number,
+  answeredByPerson = true,
 ): AlertReviewTrayState => {
   const state = pruneAlertReviewTray(current, now);
   const item = state.pending.find((entry) => entry.id === id);
   // Loss outcomes are recorded only by pruning; never let a caller inflate them.
   if (!item || !isResolutionOutcome(outcome)) return state;
+  // A notification is read once; only a message can be read again under another name.
+  const said = answeredByPerson && item.channel !== 'push' ? saidByReview(item) : null;
   return pruneAlertReviewTray({
     ...state,
     pending: state.pending.filter((entry) => entry.id !== id),
-    tombstones: [...state.tombstones, {
-      sourceKey: canonicalUniversalSourceKey(item.sourceKey, item.observedAt),
-      resolvedAt: now,
-      expiresAt: now + REVIEW_TOMBSTONE_TTL_MS,
-      outcome,
-    }],
+    tombstones: [...state.tombstones, { ...answerTo(item, outcome, now), ...(said ? { said } : {}) }],
   }, now);
 };
 
@@ -1025,9 +1106,9 @@ const normalizeReviewEntry = (value: unknown, now: number): ReviewEntry | null =
   const common = value as ReviewEntry;
   const attention = common.channel === 'push' && common.attentionReason === 'possible-notification-replay'
     ? { attentionReason: 'possible-notification-replay' as const }
-    : common.attentionReason === 'possible-apple-pay-duplicate'
+    : common.attentionReason === 'possible-apple-pay-duplicate' || common.attentionReason === 'possible-same-payment'
       ? {
-          attentionReason: 'possible-apple-pay-duplicate' as const,
+          attentionReason: common.attentionReason,
           ...(typeof common.walletTransactionId === 'string' &&
             /^[A-Za-z0-9_.:-]{1,128}$/.test(common.walletTransactionId)
             ? { walletTransactionId: common.walletTransactionId } : {}),
@@ -1121,8 +1202,11 @@ export const normalizeAlertReviewTray = (value: unknown, now: number): AlertRevi
     !!item && reviewSourceKey(item.sourceKey) && validTimestamp(item.resolvedAt) &&
     validTimestamp(item.expiresAt) && item.expiresAt > item.resolvedAt &&
     item.expiresAt <= item.resolvedAt + REVIEW_TOMBSTONE_TTL_MS && TOMBSTONE_OUTCOMES.includes(item.outcome))
-    .map((item) => ({ sourceKey: item.sourceKey, resolvedAt: item.resolvedAt,
-      expiresAt: item.expiresAt, outcome: item.outcome }));
+    .map((item) => {
+      const said = validSaidPayment(item.said);
+      return { sourceKey: item.sourceKey, resolvedAt: item.resolvedAt,
+        expiresAt: item.expiresAt, outcome: item.outcome, ...(said ? { said } : {}) };
+    });
   const safeTemplateRules = (Array.isArray(candidate.templateRules) ? candidate.templateRules : [])
     .filter((item): item is ReviewTemplateRule => !!item && opaqueKey(item.templateKey) &&
       markets.includes(item.market) && typeof item.institution === 'string' &&

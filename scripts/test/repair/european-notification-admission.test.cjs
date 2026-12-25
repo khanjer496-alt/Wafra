@@ -105,7 +105,7 @@ class Intent(val action: String) {
 }
 `,
   'PackageManager.kt': `package android.content.pm
-class ApplicationInfo
+class ApplicationInfo { @JvmField val flags = 0; companion object { const val FLAG_SYSTEM = 1 } }
 class InstallSourceInfo(val installingPackageName: String?)
 class PackageManager {
   var installer: String? = "com.android.vending"
@@ -196,6 +196,9 @@ test('European financial context and credential rejection execute in the product
     fs.writeFileSync(path.join(dir, 'AdmissionCheck.kt'), kotlin);
     execFileSync(compiler, [
       path.join(sources, 'TrustedBankNotificationPackages.kt'),
+      path.join(sources, 'FinanceAppNames.kt'),
+      path.join(sources, 'FinanceAppNameRules.kt'),
+      path.join(sources, 'OneTimeCodes.kt'),
       path.join(sources, 'SensitiveNotificationFilter.kt'),
       path.join(root, 'modules/sms-reader/android/src/main/java/expo/modules/smsreader/SensitiveMessageFilter.kt'),
       ...Object.keys(contextStubs).map(file => path.join(dir, file)),

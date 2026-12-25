@@ -1,0 +1,26 @@
+# the bank's first word about a card payment, in other forms than file 20 holds, and "debited for" a shop
+-|GB|GBP|push|Amex|45.60 GBP|TESCO|Purchase authorised: £45.60 at TESCO
+-|GB|GBP|push|Amex|45.60 GBP|TESCO|Card payment authorised - £45.60 at TESCO
+-|GB|GBP|push|Amex|45.60 GBP|TESCO|Payment authorised. £45.60 at TESCO
+-|GB|GBP|push|Amex|45.60 GBP|TESCO|Transaction authorised £45.60 TESCO
+-|GB|GBP|push|Amex|45.60 GBP|TESCO|Authorised: £45.60 at TESCO
+-|US|USD|push|Citi|45.60 USD|TARGET|Purchase Authorized: $45.60 at TARGET
+-|US|USD|push|Citi|45.60 USD|TARGET|Transaction authorized for $45.60 at TARGET
+-|US|USD|sms|CITI|45.60 USD|TARGET|Citi: Purchase authorized: $45.60 at TARGET card ending 1234
+-|JP|JPY|push|楽天カード|4560 JPY||【速報版】カード利用のお知らせ 利用日 2026/10/12 利用金額 4,560円
+-|JP|JPY|push|三井住友カード|4560 JPY|アマゾン|【速報】ご利用のお知らせ 4,560円 アマゾン カード*1234
+-|JP|JPY|push|三井住友カード|4560 JPY|Amazon|ご利用確定 4,560円 AMAZON.CO.JP カード*1234
+-|RU|RUB|push|Альфа-Банк|450.00 RUB|Магнит|Авторизация 450 ₽ Магнит карта *1234
+-|UA|UAH|push|ПриватБанк|450.00 UAH|Сільпо|Авторизація 450 UAH Сільпо картка *1234
+-|BG|EUR|push|DSK|45.60 EUR|LIDL|Авторизация 45,60 EUR LIDL карта *1234
+-|BR|BRL|push|Itaú|45.60 BRL|IFOOD|Compra R$ 45,60 IFOOD lançada no cartão final 1234
+-|GB|GBP|push|Barclays|15.99 GBP|Netflix|Your account was debited £15.99 for Netflix
+-|GB|GBP|push|Barclays|15.99 GBP|Netflix|Your account was debited £15.99 for Netflix on 12 Oct
+-|GB|GBP|push|Barclays|12.40 GBP|Greggs|£12.40 was debited from your account for Greggs
+-|AU|AUD|push|CommBank|45.60 AUD|IKEA|$45.60 debited for IKEA card 1234
+-|GB|GBP|push|Barclays|15.99 GBP||You paid £15.99 with your Amazon Visa card ending 1234
+0|US|USD|push|Citi|||Payment not authorized: $45.60 at TARGET
+0|RU|RUB|push|Альфа-Банк|||Авторизация отклонена 450 ₽ Магнит карта *1234
+0|US|USD|push|Citi|||Payment authorized? $45.60 at TARGET. Reply YES or NO
+0|US|USD|push|Citi|||Payment to be authorized: $45.60 at TARGET
+0|US|USD|push|Citi|||Authorization required: $45.60 at TARGET

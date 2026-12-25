@@ -2615,9 +2615,14 @@ t('a truncated government descriptor still reads as government',
   'Your Credit Card ending *** 6383 was used for AED 231.95 at BUSINESS HUB GOVERNMEN. Your available limit is AED 1659.58',
   { category: 'government', amountFils: 23195 });
 
-t('Lime scooters are transport under any of their three descriptors',
-  'Purchase of AED 33.00 with Debit Card ending 4502 at LIME*TEMP HOLD, +····3345. Avl Balance is AED 68.89.',
+t('Lime scooters are transport under the descriptor of the ride',
+  'Purchase of AED 33.00 with Debit Card ending 4502 at LIME*RIDE COST, +····3345. Avl Balance is AED 68.89.',
   { merchant: 'Lime', category: 'transport', amountFils: 3300 });
+
+// The card network prints a hold into the shop's own field, and the ride is charged on a line of its own.
+// Booking both would count the ride twice, so the hold is asked about.
+t('a temporary hold is not the ride',
+  'Purchase of AED 33.00 with Debit Card ending 4502 at LIME*TEMP HOLD, +····3345. Avl Balance is AED 68.89.', null);
 
 // A masked amount stays unreadable: a fragment of a figure is not the figure.
 t('a masked amount is still refused, not guessed',

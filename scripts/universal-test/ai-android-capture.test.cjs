@@ -98,8 +98,15 @@ test('parser-version repair skips model inference and retains its deterministic 
   const h = harness(); const result = await h.scan({ historyRepair: true });
   assert.equal(h.requests.length, 0); assert.equal(result.reviewCandidates[0].event.family, 'unknown'); assert.equal(result.parsed.length, 0);
 });
-test('actual Android push unknown-format AI remains Review and ACK waits for explicit durable commit', async () => {
+test('an app nobody can vouch for is asked about with everything the reader understood', async () => {
   const h = harness({ rows: [], notifications: [notification()] }); const result = await h.scan({ notificationOnly: true });
+  assert.equal(result.parsed.length, 0); assert.equal(result.reviewCandidates.length, 1); assert.equal(h.requests.length, 0);
+  const { event } = result.reviewCandidates[0];
+  assert.deepEqual([event.family, event.direction, event.amount.value.minorUnits, event.merchant.value, event.transactionDate.value],
+    ['purchase', 'debit', '4680', 'CEDAR BAKERY', '2026-10-10']);
+});
+test('actual Android push unknown-format AI remains Review and ACK waits for explicit durable commit', async () => {
+  const h = harness({ rows: [], notifications: [notification(source.replace('46.80 at', '46.80 /'))] }); const result = await h.scan({ notificationOnly: true });
   assert.equal(result.parsed.length, 0); assert.equal(result.reviewCandidates.length, 1); assert.equal(result.reviewCandidates[0].event.family, 'purchase');
   assert.equal(h.requests.length, 1); assert.deepEqual(h.acknowledgements, []);
   await result.commit([result.reviewCandidates[0].sourceKey]); assert.deepEqual(h.acknowledgements, []);
@@ -120,7 +127,8 @@ test('an exact Android provider duplicate remains declined and cannot be resurre
 });
 test('mature Gulf formats and native-language unavailability never gain an Android AI proposal', async () => {
   const gulf = harness({ rows: [row(source, { address: 'ADIB' })] }); await gulf.scan(); assert.equal(gulf.requests.length, 0);
-  const arabic = harness({ rows: [row('تنبيه حساب: بطاقة ****1357. GBP 46.80 لدى CEDAR BAKERY.', { address: 'UNLISTED-BANK' })] });
+  // An account's digits, like `source`: a card's digits beside a shop ("بطاقة ****1357 … لدى …") are a card purchase and need no model.
+  const arabic = harness({ rows: [row('تنبيه حساب: حساب ****1357. GBP 46.80 لدى CEDAR BAKERY.', { address: 'UNLISTED-BANK' })] });
   const result = await arabic.scan(); assert.equal(arabic.requests.length, 0); assert.equal(result.parsed.length, 0);
   assert.equal(result.reviewCandidates.length, 1);
 });

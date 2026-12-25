@@ -1,0 +1,51 @@
+# a shop's branch number right before the amount: "SHELL 5743 $45.60"
+-|US|USD|push|Bank of America|45.60 USD|Shell|Purchase at SHELL 5743 $45.60 on card 5678
+-|US|USD|push|Bank of America|45.60 USD|Walmart|Purchase WALMART 1234 $45.60 card 5678
+-|US|USD|push|Capital One|45.60 USD|Target|TARGET 1021 $45.60 card 5678
+-|US|USD|push|Google Wallet|45.60 USD|Costco|[COSTCO WHSE 0482] $45.60 with Visa •••• 5678
+-|US|USD|push|Google Wallet|45.60 USD|Costco|[COSTCO WHSE 482] $45.60 with Visa •••• 5678
+-|US|USD|push|Wells Fargo|45.60 USD|Kroger|Card 5678: KROGER 412 $45.60 approved
+-|US|USD|push|Citi|45.60 USD|CVS|Card ending 5678 was used at CVS PHARMACY 08123 $45.60
+-|US|USD|push|Apple Wallet|4.75 USD|Starbucks|[STARBUCKS 12345] $4.75
+-|US|USD|sms|73981|45.60 USD|Shell|BofA: Debit card purchase SHELL 5743 $45.60 card 5678 on 10/12
+-|US|USD|sms|24273|45.60 USD|7-Eleven|Debit Card 5678 purchase 7-ELEVEN 34567 $45.60 10/12/26
+-|CA|CAD|push|TD|45.60 CAD|Tim Hortons|Purchase TIM HORTONS 2345 $45.60 card 5678
+-|CA|CAD|push|CIBC|45.60 CAD|Petro-Canada|PETRO-CANADA 98765 $45.60 card 5678
+-|AU|AUD|push|NAB|45.60 AUD|Woolworths|WOOLWORTHS 1234 $45.60 card 5678
+-|AU|AUD|push|CommBank|45.60 AUD|Coles|Purchase at COLES 4567 $45.60 card 5678
+-|NZ|NZD|push|ANZ|45.60 NZD|Countdown|COUNTDOWN 9123 $45.60 card 5678
+-|GB|GBP|push|Barclays|45.60 GBP|Tesco|TESCO STORES 3021 £45.60 card ending 5678
+-|GB|GBP|push|HSBC UK|45.60 GBP|Sainsbury|Card purchase SAINSBURYS 4412 £45.60 card *5678
+-|GB|GBP|push|Google Wallet|2.80 GBP|TfL|[TFL 2024] £2.80 with Visa •••• 5678
+-|GB|GBP|push|Lloyds Bank|45.60 GBP|Shell|Payment SHELL 1234 £45.60 card 5678
+-|IE|EUR|push|AIB|45.60 EUR|Tesco|Card purchase TESCO 6012 €45.60 card 5678
+-|IE|EUR|push|Bank of Ireland|45.60 EUR|Dunnes|DUNNES STORES 1234 €45.60 card 5678
+-|NL|EUR|push|ING|45.60 EUR|Albert Heijn|Betaalautomaat ALBERT HEIJN 1512 € 45,60 pas *5678
+-|NL|EUR|push|Rabobank|45.60 EUR|Jumbo|Betaling JUMBO 3021 € 45,60 pas *5678
+-|BE|EUR|push|KBC|45.60 EUR|Colruyt|Betaling COLRUYT 2345 € 45,60 kaart *5678
+-|IT|EUR|push|Intesa Sanpaolo|45.60 EUR|Esselunga|Pagamento ESSELUNGA 1234 € 45,60 carta *5678
+-|IT|EUR|push|UniCredit|45.60 EUR|Conad|POS CONAD 4321 € 45,60 carta *5678
+-|AT|EUR|push|Erste Bank|45.60 EUR|Billa|Kartenzahlung BILLA 1234 € 45,60 Karte *5678
+-|AT|EUR|push|Bank Austria|45.60 EUR|Spar|SPAR DANKT 4567 € 45,60 Karte *5678
+-|ES|EUR|push|BBVA|45.60 EUR|Mercadona|Compra MERCADONA 2145 € 45,60 tarjeta *5678
+-|MX|MXN|push|BBVA México|45.60 MXN|Oxxo|Compra OXXO 5678 $45.60 tarjeta *1234
+-|MX|MXN|sms|BANORTE|45.60 MXN|Oxxo|BANORTE: Compra en OXXO 5678 $45.60 con tarjeta *1234 12/10/26
+-|CL|CLP|push|Banco de Chile|4500 CLP|Copec|Compra COPEC 1234 $4.500 tarjeta *5678
+-|CO|COP|push|Bancolombia|45000 COP|Exito|Compra EXITO 1234 $45.000 tarjeta *5678
+-|AR|ARS|push|Galicia|4500.00 ARS|YPF|Compra YPF 1234 $4.500,00 tarjeta *5678
+-|BR|BRL|push|Itaú|45.60 BRL|Droga Raia|Compra DROGA RAIA 1234 R$ 45,60 cartão final 5678
+-|PE|PEN|push|BCP|45.60 PEN|Tambo|Consumo TAMBO 1234 S/ 45.60 tarjeta *5678
+-|IN|INR|push|HDFC Bank|450.00 INR|HPCL|Card XX5678 used at HPCL 1234 ₹450.00 on 12-10-26
+-|IN|INR|sms|VM-HDFCBK|450.00 INR|HPCL|Txn at HPCL 1234 Rs.450.00 on card XX5678 12-10-26
+-|PH|PHP|push|BDO|450.00 PHP|Jollibee|JOLLIBEE 1234 ₱450.00 card 5678
+-|KR|KRW|push|신한카드|5600 KRW|GS25|신한카드(5678)승인 GS25 1234 ₩5,600 10/12 11:50
+-|JP|JPY|push|楽天カード|560 JPY|セブン|セブンイレブン 1234 ¥560 カード*5678 ご利用
+-|TH|THB|push|K PLUS|45.00 THB|7-Eleven|7-ELEVEN 12345 ฿45.00 บัตร *5678 ชำระเงิน
+-|SG|SGD|push|DBS|4.50 SGD|7-Eleven|7-ELEVEN 123 S$4.50 card *5678
+-|HK|HKD|push|HSBC HK|45.60 HKD|Wellcome|WELLCOME 123 HK$45.60 card *5678
+-|ZA|ZAR|push|Capitec|45.60 ZAR|Spar|SPAR 1234 R45.60 card *5678
+-|NG|NGN|push|GTBank|4500.00 NGN|Shoprite|POS SHOPRITE 1234 ₦4,500.00 card *5678
+-|IL|ILS|push|בנק לאומי|45.60 ILS|שופרסל|שופרסל 123 ₪45.60 כרטיס *5678
+-|US|USD|push|Chase|45.60 USD|Shell|You made a purchase at SHELL OIL 57444 $45.60 with card 5678
+-|US|USD|push|Discover|45.60 USD|Exxon|EXXONMOBIL 4711 $45.60. Card ending 5678
+-|US|USD|push|US Bank|45.60 USD|Home Depot|Debit card: THE HOME DEPOT 0912 $45.60. Card 5678

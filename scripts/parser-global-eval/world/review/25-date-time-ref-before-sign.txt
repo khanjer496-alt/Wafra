@@ -1,0 +1,64 @@
+# a day, a clock or a reference right before an amount whose sign stands in front
+-|US|USD|push|Capital One|4.50 USD|Starbucks|Card 5678 10/12 $4.50 STARBUCKS
+-|US|USD|push|Bank of America|4.50 USD|Starbucks|10/12/26 $4.50 at STARBUCKS on card 5678
+-|US|USD|push|Bank of America|45.60 USD|Target|10/12/26 $45.60 at TARGET on card 5678
+-|US|USD|push|Bank of America|45.60 USD|Target|10/12/2026 $45.60 at TARGET on card 5678
+-|US|USD|push|Bank of America|12.30 USD|Target|10/12/2026 $12.30 at TARGET on card 5678
+-|US|USD|push|Wells Fargo|12.30 USD|Target|Card 5678 used 10/12/2026 11:50 $12.30 TARGET
+-|US|USD|push|Wells Fargo|45.60 USD|Target|Card 5678 used 11:50 $45.60 TARGET
+-|US|USD|push|Wells Fargo|12.30 USD|Target|Card 5678 used 11:50 $12.30 TARGET
+-|US|USD|sms|73981|12.30 USD|Target|BofA: Card 5678 purchase 10/12/26 $12.30 TARGET
+-|US|USD|sms|24273|12.30 USD|Target|Auth 123456 $12.30 TARGET card 5678 approved
+-|US|USD|push|Citi|12.30 USD|Target|Purchase on Oct 12 $12.30 at TARGET card 5678
+-|US|USD|push|Citi|12.30 USD|Target|Purchase on Oct 12, 2026 $12.30 at TARGET card 5678
+-|MX|MXN|push|BBVA México|20.00 MXN|Oxxo|Compra 12/10/2026 $20.00 OXXO tarjeta *1234
+-|MX|MXN|push|Banorte|20.00 MXN|Oxxo|Compra 12/10/26 11:50 $20.00 en OXXO tarjeta *1234
+-|MX|MXN|sms|SANTANDER|450.00 MXN|Oxxo|Santander: Compra 12/10/2026 11:50 $450.00 OXXO tarjeta *1234
+-|MX|MXN|sms|SANTANDER|20.00 MXN|Oxxo|Santander: Compra tarjeta *1234 el 12/10/2026 $20.00 OXXO
+-|CL|CLP|push|Santander Chile|4500 CLP|Copec|Compra 12/10/2026 $4.500 COPEC tarjeta *5678
+-|CL|CLP|push|Santander Chile|990 CLP|Copec|Compra 12/10/2026 $990 COPEC tarjeta *5678
+-|CO|COP|sms|85540|45000 COP|Exito|Bancolombia: Compra 12/10/2026 11:50 $45.000 EXITO tarjeta *5678
+-|AR|ARS|push|Galicia|4500.00 ARS|Coto|Compra 12/10/2026 $4.500,00 COTO tarjeta *5678
+-|BR|BRL|push|Itaú|12.50 BRL|Ifood|Compra 12/10 11:50 R$ 12,50 IFOOD cartão final 5678
+-|BR|BRL|push|Bradesco|12.50 BRL|Ifood|Compra em 12/10/2026 R$ 12,50 IFOOD cartão final 5678
+-|BR|BRL|sms|Bradesco|45.60 BRL|Ifood|BRADESCO CARTOES: COMPRA CARTAO FINAL 5678 EM 12/10/2026 11:50 R$ 45,60 IFOOD
+-|PE|PEN|push|BCP|12.50 PEN|Wong|Consumo 12/10/2026 S/ 12.50 WONG tarjeta *5678
+-|GB|GBP|push|Barclays|3.40 GBP|Tesco|12/10/26 £3.40 TESCO card ending 5678
+-|GB|GBP|push|Barclays|45.60 GBP|Tesco|Card 5678 12 Oct £45.60 TESCO
+-|GB|GBP|push|HSBC UK|12.30 GBP|Tesco|12 Oct 2026 £12.30 TESCO card ending 5678
+-|IE|EUR|push|AIB|4.50 EUR|Centra|12/10/2026 €4.50 CENTRA card 5678
+-|NL|EUR|push|ING|4.50 EUR|Jumbo|12-10-2026 11:50 € 4,50 JUMBO pas *5678
+-|NL|EUR|push|ING|45.60 EUR|Jumbo|12-10-2026 € 45,60 JUMBO pas *5678
+-|IT|EUR|push|Intesa Sanpaolo|4.50 EUR|Esselunga|Pagamento 12/10/2026 € 4,50 ESSELUNGA carta *5678
+-|IT|EUR|push|UniCredit|45.60 EUR|Conad|POS 12/10 € 45,60 CONAD carta *5678
+-|AT|EUR|push|Erste Bank|12.30 EUR|Billa|12.10.2026 € 12,30 BILLA Karte *5678
+-|DE|EUR|push|Sparkasse|12.30 EUR|Rewe|Kartenzahlung 12.10. EUR 12,30 REWE Karte *5678
+-|IN|INR|sms|VM-HDFCBK|20.00 INR|Amazon|Card XX5678 12/10/26 Rs.20.00 AMAZON spent
+-|IN|INR|sms|AX-SBIINB|450.00 INR|Amazon|A/c XX1234 debited 12-10-26 Rs.450.00 AMAZON UPI
+-|IN|INR|sms|AX-SBIINB|20.00 INR|Amazon|A/c XX1234 debited 12-10-26 Rs.20.00 AMAZON UPI Ref 556677889900
+-|KE|KES|sms|KCB|4500.00 KES|Naivas|12/10/2026 KES 4,500.00 debited A/C *1234 NAIVAS
+-|KE|KES|sms|KCB|20.00 KES|Naivas|12/10/2026 11:50 KES 20.00 debited A/C *1234 NAIVAS
+-|NG|NGN|sms|GTBank|4500.00 NGN||Acct ***1234 debited 12/10/2026 NGN4,500.00. Bal NGN12,300.00
+-|ZA|ZAR|sms|ABSA|12.50 ZAR|Spar|Absa: CHEQ1234, Pur, 12/10/26 R12.50 SPAR, Available R450.00
+-|ZA|ZAR|push|Capitec|12.50 ZAR|Spar|12/10/2026 R12.50 SPAR card *5678
+-|JP|JPY|push|楽天カード|560 JPY|ローソン|ご利用 2026/10/12 ¥560 ローソン カード*5678
+-|JP|JPY|push|三井住友カード|560 JPY|ローソン|10/12 11:50 ¥560 ローソン カード*5678 ご利用
+-|JP|JPY|push|三井住友カード|4560 JPY|ローソン|10/12 11:50 ¥4,560 ローソン カード*5678 ご利用
+-|KR|KRW|push|신한카드|950 KRW|GS25|신한카드(5678)승인 10/12 11:50 ₩950 GS25
+-|KR|KRW|push|신한카드|5600 KRW|GS25|신한카드(5678)승인 10/12 11:50 ₩5,600 GS25
+-|CN|CNY|push|招商银行|12.50 CNY|星巴克|10/12 11:50 ¥12.50 星巴克 信用卡5678 消费
+-|CN|CNY|push|招商银行|12.50 CNY|星巴克|您信用卡5678于2026-10-12 ¥12.50 星巴克消费
+-|TW|TWD|push|國泰世華|65.00 TWD|全家|10/12 11:50 NT$65 全家 信用卡5678 消費
+-|TW|TWD|push|國泰世華|65.00 TWD|全家|2026/10/12 NT$65 全家 信用卡5678 消費
+-|HK|HKD|push|HSBC HK|12.50 HKD|7-Eleven|12/10/2026 HK$12.50 7-ELEVEN card *5678
+-|SG|SGD|push|DBS|4.50 SGD|Kopitiam|12 Oct 11:50 S$4.50 KOPITIAM card *5678
+-|PH|PHP|push|BDO|12.50 PHP|Jollibee|12/10/2026 ₱12.50 JOLLIBEE card 5678
+-|TH|THB|push|K PLUS|20.00 THB|7-Eleven|12/10/69 11:50 ฿20.00 7-ELEVEN บัตร *5678 ชำระเงิน
+-|IL|ILS|push|בנק לאומי|12.50 ILS|שופרסל|12/10/2026 ₪12.50 שופרסל כרטיס *5678 עסקה
+-|EG|EGP|push|CIB|20.00 EGP|كارفور|شراء 12/10/2026 EGP 20.00 كارفور بطاقة *5678
+-|CR|CRC|sms|BAC|4500.00 CRC|Automercado|BAC: Compra 12/10/2026 11:50 CRC 4,500.00 AUTOMERCADO tarjeta *5678
+-|GT|GTQ|sms|BI|20.00 GTQ|Paiz|BI: Consumo 12/10/2026 Q 20.00 PAIZ tarjeta *5678
+-|DO|DOP|sms|POPULAR|450.00 DOP|Sirena|Popular: Consumo 12/10/2026 RD$450.00 LA SIRENA tarjeta *5678
+-|TR|TRY|push|Garanti BBVA|20.00 TRY|Migros|12.10.2026 ₺20,00 MIGROS *1234 harcama
+-|PK|PKR|sms|HBL|20.00 PKR|Imtiaz|12/10/2026 PKR 20.00 IMTIAZ card *5678 purchase
+-|LK|LKR|sms|ComBank|20.00 LKR|Keells|12/10/2026 LKR 20.00 KEELLS card *5678 purchase

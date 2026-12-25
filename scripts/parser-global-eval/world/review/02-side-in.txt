@@ -1,0 +1,58 @@
+# money that came in, told as "a payment ... has been received"
++|DE|EUR|push|N26|50.00 EUR||Eine Zahlung von 50,00 € von Max Mustermann ist eingegangen.
++|DE|EUR|push|Sparkasse|1250.00 EUR||Zahlung in Höhe von 1.250,00 EUR von Muster GmbH ist auf Ihrem Konto eingegangen.
++|AT|EUR|push|George|80.00 EUR||Zahlungseingang: 80,00 EUR von Anna Huber
++|CH|CHF|push|TWINT|25.00 CHF||Du hast CHF 25.00 von Peter Meier erhalten.
++|CH|CHF|push|ZKB|400.00 CHF||Eine Zahlung über CHF 400.00 von Hans Keller wurde gutgeschrieben.
++|DE|EUR|push|PayPal|50.00 EUR||Du hast 50,00 € von Anna Schmidt geschickt bekommen.
++|DE|EUR|push|DKB|30.00 EUR||Sie haben 30,00 € von Jonas Weber überwiesen bekommen.
++|DE|EUR|push|PayPal|15.00 EUR||Anna Schmidt hat dir 15,00 € gesendet.
++|GB|GBP|push|Barclays|500.00 GBP||A payment of £500.00 from JOHN SMITH has been received.
++|GB|GBP|push|Lloyds Bank|500.00 GBP||Your payment of £500.00 from ACME LTD was received today.
++|GB|GBP|push|Monzo|20.00 GBP||Alex Turner paid you £20.00
++|GB|GBP|push|Starling Bank|45.00 GBP||£45.00 was received from Sam Jones
++|IE|EUR|push|AIB|300.00 EUR||A payment of €300.00 from MARY MURPHY has been credited to your account.
++|US|USD|push|Chase|50.00 USD||You received $50.00 from JOHN SMITH with Zelle.
++|US|USD|push|Bank of America|1200.00 USD||A payment of $1,200.00 from ACME PAYROLL has been received.
++|US|USD|push|Venmo|12.50 USD||Jane Doe paid you $12.50 for pizza
++|US|USD|push|Cash App|30.00 USD||Mike sent you $30
++|CA|CAD|push|RBC|200.00 CAD||INTERAC e-Transfer: A payment of $200.00 from PRIYA PATEL has been received and deposited.
++|AU|AUD|push|CommBank|150.00 AUD||You've received a payment of $150.00 from L NGUYEN.
++|NZ|NZD|push|ANZ|75.00 NZD||A payment of $75.00 has been received from T WILLIAMS.
++|FR|EUR|push|Boursorama|120.00 EUR||Un paiement de 120,00 € de Jean Dupont a été reçu.
++|FR|EUR|push|Lydia|20.00 EUR||Camille t'a envoyé 20,00 €
++|FR|EUR|push|Crédit Agricole|850.00 EUR||Virement de 850,00 EUR reçu de SARL DUPONT sur votre compte.
++|ES|EUR|push|BBVA|60.00 EUR||Un pago de 60,00 € de María López ha sido recibido.
++|ES|EUR|push|CaixaBank|25.00 EUR||Has recibido un Bizum de 25,00 € de LUCIA GARCIA.
++|PT|EUR|push|MB WAY|15.00 EUR||Recebeu 15,00 € de João Silva.
++|PT|EUR|push|Millennium bcp|100.00 EUR||Um pagamento de 100,00 € de Ana Costa foi recebido.
++|IT|EUR|push|Intesa Sanpaolo|250.00 EUR||Un pagamento di 250,00 € da Mario Rossi è stato ricevuto.
++|IT|EUR|push|Satispay|10.00 EUR||Giulia Bianchi ti ha inviato 10,00 €
++|NL|EUR|push|ING|25.00 EUR||Je hebt € 25,00 van Jan de Vries gestuurd gekregen.
++|NL|EUR|push|Rabobank|60.00 EUR||Een betaling van € 60,00 van P. Jansen is ontvangen.
++|NL|EUR|push|Tikkie|12.50 EUR||Sanne heeft je Tikkie van € 12,50 betaald.
++|BE|EUR|push|Payconiq|18.00 EUR||U heeft € 18,00 ontvangen van Tom Peeters
++|PL|PLN|push|mBank|100.00 PLN||Otrzymałeś przelew 100,00 zł od Pani Anny Kowalskiej.
++|PL|PLN|push|IKO|200.00 PLN||Przelew na telefon BLIK: otrzymałeś 200,00 PLN od JAN NOWAK
++|PL|PLN|push|Santander|1500.00 PLN||Wpłata od Pana Piotra Zielińskiego: 1 500,00 PLN została zaksięgowana na Twoim koncie.
++|CZ|CZK|push|Air Bank|500.00 CZK||Přijali jste 500 Kč od pana Nováka
++|CZ|CZK|push|ČSOB|2300.00 CZK||Na váš účet dorazila platba 2 300,00 Kč od Jana Svobodová.
++|SK|EUR|push|VÚB|70.00 EUR||Na účet Vám prišla platba 70,00 EUR od Peter Kováč
++|HU|HUF|push|OTP Bank|15000.00 HUF||15 000 Ft jóváírás érkezett a számlájára Kovács Jánostól.
++|RO|RON|push|BT Pay|100.00 RON||Ai primit 100,00 RON de la Andrei Popescu
++|BG|EUR|push|UBB|40.00 EUR||Получихте плащане от 40,00 EUR от Иван Петров
++|HR|EUR|push|PBZ|55.00 EUR||Uplata od 55,00 EUR od Marko Horvat je proknjižena na vaš račun.
++|RS|RSD|push|Banca Intesa|3000.00 RSD||Priliv 3.000,00 RSD od PETAR PETROVIC na vas racun
++|SI|EUR|push|NLB|80.00 EUR||Na vaš račun je prispelo plačilo 80,00 EUR od Maja Novak
++|GR|EUR|push|Eurobank|150.00 EUR||Λάβατε πληρωμή 150,00 € από ΓΙΩΡΓΟΣ ΠΑΠΑΔΟΠΟΥΛΟΣ
++|FI|EUR|push|Nordea|45.00 EUR||Saapunut maksu 45,00 € henkilöltä Matti Virtanen
++|SE|SEK|push|Swish|200.00 SEK||Du har fått 200 kr från Erik Svensson
++|SE|SEK|push|Swish|150.00 SEK||En betalning på 150,00 kr från Anna Karlsson har tagits emot.
++|NO|NOK|push|Vipps|300.00 NOK||Kari Nordmann har sendt deg 300 kr
++|DK|DKK|push|MobilePay|75.00 DKK||Du har modtaget 75,00 kr. fra Lars Hansen
++|DK|DKK|push|Danske Bank|450.00 DKK||En betaling på 450,00 kr. fra Mette Nielsen er modtaget.
++|EE|EUR|push|Swedbank|35.00 EUR||Teile on laekunud makse 35,00 EUR saatjalt MART TAMM
++|LV|EUR|push|SEB|20.00 EUR||Saņemts maksājums 20,00 EUR no JĀNIS BĒRZIŅŠ
++|LT|EUR|push|Luminor|60.00 EUR||Gautas mokėjimas 60,00 EUR iš JONAS JONAITIS
++|TR|TRY|push|Garanti BBVA|750.00 TRY||AHMET YILMAZ tarafından hesabınıza 750,00 TL gönderildi.
++|TR|TRY|push|Papara|100.00 TRY||Mehmet Kaya sana 100,00 TL gönderdi.

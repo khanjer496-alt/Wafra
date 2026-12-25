@@ -58,7 +58,7 @@ function harness(options = {}) {
       return next;
     };
   };
-  const calls = { attributes: [], tracking: [], configure: 0, configureOptions: [], pro: [], snapshots: [], appListeners: new Set(), deferred: [], productRequests: [], purchases: [], playQueries: 0, placements: [] };
+  const calls = { attributes: [], tracking: [], configure: 0, configureOptions: [], pro: [], confirmations: [], snapshots: [], appListeners: new Set(), deferred: [], productRequests: [], purchases: [], playQueries: 0, placements: [] };
   const state = { hydrated: true, privateMode: false, language: 'en', marketId: 'AE',
     onboarded: true, captureOptOut: false, trialStartTs: 0, pro: false,
     transactions: [], ...options.state };
@@ -117,7 +117,14 @@ function harness(options = {}) {
   });
   const placement = { state: { status: 'idle' }, registerPlacement: async request => { calls.placements.push(request); } };
   const resets = new Set();
-  const setPro = value => { calls.pro.push(value); state.pro = value; };
+  // As the store's reducer keeps it: Play's answer goes with the flag and is forgotten with it.
+  const setPro = (value, confirmation) => {
+    calls.pro.push(value);
+    calls.confirmations.push(confirmation);
+    state.pro = value;
+    if (!value) { delete state.proProductId; delete state.proConfirmedAt; }
+    else if (confirmation) { state.proProductId = confirmation.productId; state.proConfirmedAt = confirmation.confirmedAt; }
+  };
   const ensureDurable = async () => { await options.ensureDurable?.(); };
   const productContract = load(path.join(root, 'src/lib/purchases.ts'), {
     'react-native': rn, '@/lib/complimentary-access': { complimentaryAccessUntil: () => 0 },
@@ -158,6 +165,10 @@ function harness(options = {}) {
       } },
       '@/lib/purchases': productContract,
     }) : {
+      // The rules for remembering Play's answer are pure: always the shipping ones.
+      ...load(path.join(root, 'src/lib/android-play-billing.ts'), {
+        'expo-modules-core': { requireOptionalNativeModule: () => null }, '@/lib/purchases': productContract,
+      }),
       isAndroidPlayBillingAvailable: () => options.playQueryAvailable !== false,
       isAndroidPlayCatalogAvailable: () => false,
       isAndroidPlayBillingAcknowledgementAvailable: () => options.playAcknowledgementAvailable !== false,
@@ -1009,6 +1020,61 @@ test('Android foreground success with no owned subscriptions revokes paid access
   assert.equal(h.state.complimentaryIssuedAt, 123);
 });
 
+const returnToWafra = async h => { for (const listener of h.calls.appListeners) listener('active'); await tick(); };
+
+test('Android remembers which plan Play confirmed and when, without a ledger write on every return', async t => {
+  let clock = Date.UTC(2026, 11, 22, 9);
+  t.mock.method(Date, 'now', () => clock);
+  let reply = ownedPlaySubscription;
+  // Already Pro before Wafra kept this: the flag alone says nothing about Play.
+  const h = harness({ state: { pro: true }, querySubscriptions: async () => reply });
+  const remembered = () => ({ ...h.calls.confirmations.at(-1) });
+  await h.renderRuntime(3);
+  assert.deepEqual(h.calls.pro, [true]);
+  assert.deepEqual(remembered(), { productId: 'wafra_pro_yearly', confirmedAt: clock });
+  clock += 59 * 60_000;
+  await returnToWafra(h);
+  assert.equal(h.calls.pro.length, 1, 'an answer from the last hour stands');
+  clock += 2 * 60_000;
+  await returnToWafra(h);
+  assert.deepEqual(remembered(), { productId: 'wafra_pro_yearly', confirmedAt: clock });
+  assert.equal(h.calls.pro.length, 2);
+  // A changed plan has another grace, so it does not wait for the hour.
+  reply = { ...ownedPlaySubscription, activeProductIds: ['wafra_pro_weekly'] };
+  clock += 1000;
+  await returnToWafra(h);
+  assert.deepEqual(remembered(), { productId: 'wafra_pro_weekly', confirmedAt: clock });
+  // The clock was moved back: a stamp from the future is replaced, not kept.
+  clock -= 3 * 86_400_000;
+  await returnToWafra(h);
+  assert.deepEqual(remembered(), { productId: 'wafra_pro_weekly', confirmedAt: clock });
+  assert.deepEqual(h.calls.pro, [true, true, true, true]);
+});
+
+test('Android only a confirmed active answer is remembered, and an ended plan forgets it', async t => {
+  let clock = Date.UTC(2026, 11, 22, 9);
+  t.mock.method(Date, 'now', () => clock);
+  const saved = { pro: true, proProductId: 'wafra_pro_yearly', proConfirmedAt: clock - 20 * 86_400_000 };
+  let reply = unavailablePlaySubscriptions;
+  const h = harness({ state: { ...saved }, querySubscriptions: async () => reply });
+  await h.renderRuntime(3);
+  for (let i = 0; i < 5; i++) { clock += 86_400_000; await returnToWafra(h); }
+  assert.deepEqual(h.calls.pro, [], 'offline openings never stretch the window');
+  assert.equal(h.state.proConfirmedAt, saved.proConfirmedAt);
+  reply = emptyPlaySubscriptions;
+  await returnToWafra(h);
+  assert.deepEqual(h.calls.pro, [false]);
+  assert.deepEqual(h.calls.confirmations, [undefined]);
+});
+
+test('Android a person holding two plans gets the longer one, in whatever order Play lists them', async () => {
+  for (const activeProductIds of [['wafra_pro_weekly', 'wafra_pro_yearly'], ['wafra_pro_yearly', 'wafra_pro_monthly']]) {
+    const h = harness({ querySubscriptions: async () => ({ ...ownedPlaySubscription, activeProductIds }) });
+    await h.renderRuntime(3);
+    assert.equal(h.calls.confirmations[0].productId, 'wafra_pro_yearly');
+  }
+});
+
 test('Android query errors and SDK inactive callbacks cannot revoke the last confirmed paid access', async () => {
   const h = harness({ state: { pro: true }, querySubscriptions: async () => unavailablePlaySubscriptions });
   await h.renderRuntime(3);
@@ -1382,6 +1448,7 @@ test('acknowledged Pro foreground refreshes skip whole-ledger persistence and re
   await h.renderRuntime(2); await tick();
   for (let i = 0; i < 2; i++) { for (const listener of h.calls.appListeners) listener('active'); await tick(); }
   assert.equal(h.state.pro, true); assert.equal(durable, 0); assert.equal(acknowledgements, 0);
+  assert.deepEqual(h.calls.pro, [true], 'the plan is recorded once, not on every return');
 });
 
 

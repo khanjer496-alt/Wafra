@@ -148,6 +148,17 @@ function applyLikeStore(state, plan) {
 }
 
 {
+  // 1.0.8 called this shop "Linkedinprec *····8106". Each month prints another number.
+  const text = 'From HSBC: 03FEB19 LinkedInPreC *12342201 Purchase from 041-340***-001 AED 188.99- by Card Ending with 6737. Your available balance is AED 2,907.89';
+  const read = (overrides) => parseHistoricalMessageRecords([record({ id: id('b'), sender: 'HSBC', text })], overrides, NOW).parsed[0];
+  ok('history follows a category rule made under the shop\'s old name, and still keeps no text',
+    read({}).merchant === 'Linkedinprec' && read({}).categoryGuess !== 'education' &&
+      read({ 'expense:linkedinprec *····8106': 'education' }).categoryGuess === 'education' &&
+      read({ 'expense:linkedinprec *····8106': 'education' }).raw === undefined,
+    [read({}), read({ 'expense:linkedinprec *····8106': 'education' })]);
+}
+
+{
   const privateBody = 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE';
   const result = parseHistoricalMessageRecords([
     record({ id: id('b'), sender: 'FAB', text: privateBody }),
@@ -324,11 +335,15 @@ function applyLikeStore(state, plan) {
     }],
   };
   const manualPlan = buildImportPlan(parsed.parsed, manualState, 0, NOW, parsed.declined);
-  ok('history recognizes but never rewrites a matching hand-entered row',
-    manualPlan.txCount === 1 &&
-      manualPlan.batch.updates.length === 0 &&
-      manualState.transactions[0].category === 'shopping',
-    manualPlan.batch);
+  const manualAfter = applyLikeStore(manualState, manualPlan);
+  ok('history recognizes but never rewrites a matching hand-entered row, and remembers which Message it was',
+    manualPlan.txCount === 1 && manualPlan.walletNearMatches.length === 0 &&
+      JSON.stringify(manualPlan.batch.updates) === JSON.stringify([{ id: 'live', absorbedSmsKeys: [`h${id('a')}`] }]) &&
+      JSON.stringify({ ...manualAfter.find((row) => row.id === 'live'), absorbedSmsKeys: undefined }) ===
+        JSON.stringify(manualState.transactions[0]),
+    { plan: manualPlan.batch, manualAfter });
+  ok('…so another import of the same two Messages adds nothing',
+    buildImportPlan(parsed.parsed, { ...manualState, transactions: manualAfter }, 0, NOW, parsed.declined).txCount === 0);
 
   for (const userEdited of [false, true]) {
     const pushState = {
@@ -1287,7 +1302,7 @@ function importPreviewTests() {
       shortDate: date => date.slice(5), router: { push() { throw new Error('Preview must not navigate'); } },
       Animated: { View: 'Animated.View' },
       Section: 'Section', View: 'View', ThemedText: 'ThemedText', SectionHeader: 'SectionHeader',
-      Row: 'Row', CategoryTile: 'CategoryTile', Money: 'Money', Button: 'Button', Block: 'Block', Icon: 'Icon' };
+      Row: 'Row', CategoryTile: 'CategoryTile', Money: 'Money', EButton: 'EButton', band: {}, Block: 'Block', Icon: 'Icon' };
     const selected = new Set();
     function collect(n) {
       if (ts.isIdentifier(n) && !Object.hasOwn(input, n.text)) {

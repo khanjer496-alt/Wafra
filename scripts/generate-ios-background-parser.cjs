@@ -18,7 +18,8 @@ const OUTPUTS = {
   foregroundSource: 'src/lib/ios-background-parser-source.generated.ts',
 };
 const MAX_MODULES = 64;
-const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
+// WafraBackgroundAlertParser.swift refuses a larger file; keep both the same.
+const MAX_BUNDLE_BYTES = 3 * 1024 * 1024;
 const HOST_IDENTIFIERS = new Set([
   'process', 'Buffer', '__dirname', '__filename', 'fetch', 'XMLHttpRequest',
   'WebSocket', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage',
@@ -27,6 +28,8 @@ const HOST_IDENTIFIERS = new Set([
 ]);
 const DORMANT_HOST_IDENTIFIERS = new Set([
   'fetch', 'AbortController', 'AbortSignal', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
+  // i18n's alignEnd() asks whether a browser draws the page; the parser never aligns anything.
+  'document',
 ]);
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const compilerOptions = Object.freeze({
@@ -308,7 +311,7 @@ function buildParserResources(root = ROOT) {
     `const parse=load(${JSON.stringify(ENTRY)}).parseIosBackgroundAlert;\n` +
     `if(typeof parse!=='function')throw new Error('Parser adapter export missing');\n` +
     `globalThis.wafraNativeAlertParse=function(inputJson){return JSON.stringify(parse(JSON.parse(inputJson)));};\n})();\n`;
-  if (Buffer.byteLength(bundle, 'utf8') > MAX_BUNDLE_BYTES) throw new Error('Native parser bundle limit is 2 MiB');
+  if (Buffer.byteLength(bundle, 'utf8') > MAX_BUNDLE_BYTES) throw new Error('Native parser bundle limit is 3 MiB');
   // Validate all entry factories, not only the metadata modules, with the same
   // absence of host bindings as the shipping JavaScriptCore runtime.
   vm.runInNewContext(bundle, {}, { timeout: 2000 });

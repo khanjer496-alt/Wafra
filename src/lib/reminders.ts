@@ -41,6 +41,8 @@ export interface PaymentReminder {
   date: Date;
   title: string;
   body: string;
+  /** The card a statement is due on, so a tap can open it. */
+  cardAccountId?: string;
 }
 
 /** iOS caps pending local notifications at 64; this stays well inside it. */
@@ -92,11 +94,12 @@ export function buildPaymentReminders(
     dateISO: string,
     title: string,
     body: string,
+    cardAccountId?: string,
   ) => {
     const date = at9(dateISO);
     // A reminder for a moment that has already passed is not a reminder.
     if (date.getTime() <= now.getTime()) return;
-    pending.push({ id, kind, dateISO, date, title, body });
+    pending.push({ id, kind, dateISO, date, title, body, ...(cardAccountId && { cardAccountId }) });
   };
 
   const todayWord = t('today').toLocaleLowerCase();
@@ -183,6 +186,7 @@ export function buildPaymentReminders(
           : tf('notificationOutstanding', {
               amount: formatAED(remainingFils, { decimals: false }),
             }),
+        due.accountId,
       );
     }
   }

@@ -1,0 +1,57 @@
+# a number (branch, account, reference) and then the amount with its sign in front: amount that looks like a clock (12.30), ends the sentence, or has no cents
+-|US|USD|push|Bank of America|4.50 USD|Starbucks|Purchase at STARBUCKS 12345 $4.50 on card 5678
+-|US|USD|push|Bank of America|12.30 USD|Walgreens|Purchase at WALGREENS 4821 $12.30 on card 5678
+-|US|USD|push|Google Wallet|9.15 USD|CVS|[CVS PHARMACY 8123] $9.15 with Visa •••• 5678
+-|US|USD|push|Google Wallet|12.45 USD|Chipotle|[CHIPOTLE 2745] $12.45 with Mastercard •••• 5678
+-|US|USD|push|Google Wallet|8.49 USD|McDonald|[MCDONALD'S F1234] $8.49 with Visa •••• 5678
+-|US|USD|push|Capital One|20.00 USD|Shell|SHELL 5743 $20.00 on card 5678
+-|US|USD|push|Wells Fargo|15.10 USD|Subway|Card 5678 used at SUBWAY 22145 $15.10
+-|US|USD|sms|73981|10.25 USD|Dunkin|BofA: Purchase DUNKIN 345678 $10.25 card 5678 10/12/26
+-|US|USD|sms|24273|3.50 USD|7-Eleven|Debit card 5678 purchase at 7-ELEVEN 34567 $3.50 on 10/12/26
+-|US|USD|push|Citi|45.00 USD|Shell|Purchase at SHELL 5743 $45 on card 5678
+-|US|USD|push|Chase|45.60 USD|Costco|COSTCO 1021 $45.60. Card ending 5678
+-|US|USD|push|US Bank|7.20 USD|Taco Bell|Debit card TACO BELL 31245 $7.20 card 5678
+-|CA|CAD|push|TD|4.50 CAD|Tim Hortons|Purchase at TIM HORTONS 2345 $4.50 on card 5678
+-|CA|CAD|push|RBC|12.30 CAD|Shoppers|SHOPPERS DRUG MART 1234 $12.30 card 5678
+-|AU|AUD|push|NAB|4.50 AUD|7-Eleven|7-ELEVEN 2145 $4.50 card 5678
+-|AU|AUD|push|CommBank|12.30 AUD|Woolworths|Purchase at WOOLWORTHS 1234 $12.30 with card 5678
+-|NZ|NZD|push|ANZ|4.50 NZD|BP|BP CONNECT 1234 $4.50 card 5678
+-|GB|GBP|push|Barclays|3.40 GBP|Tesco|TESCO STORES 3021 £3.40 card ending 5678
+-|GB|GBP|push|Google Wallet|2.40 GBP|Greggs|[GREGGS 1234] £2.40 with Visa •••• 5678
+-|GB|GBP|push|HSBC UK|12.30 GBP|Boots|£ card purchase BOOTS 1234 £12.30 card 5678
+-|IE|EUR|push|AIB|4.50 EUR|Centra|CENTRA 1234 €4.50 card 5678
+-|NL|EUR|push|ING|4.50 EUR|Albert Heijn|ALBERT HEIJN 1512 € 4,50 pas *5678
+-|IT|EUR|push|Intesa Sanpaolo|4.50 EUR|Esselunga|Pagamento ESSELUNGA 1234 € 4,50 carta *5678
+-|AT|EUR|push|Erste Bank|12.30 EUR|Billa|BILLA 1234 € 12,30 Karte *5678
+-|MX|MXN|push|BBVA México|12.50 MXN|Oxxo|Compra OXXO 5678 $12.50 tarjeta *1234
+-|MX|MXN|sms|BANORTE|20.00 MXN|Oxxo|BANORTE: Compra en OXXO 5678 $20.00 con tarjeta *1234 12/10/26
+-|BR|BRL|push|Itaú|12.50 BRL|Droga Raia|Compra DROGA RAIA 1234 R$ 12,50 cartão final 5678
+-|PE|PEN|push|BCP|12.50 PEN|Tambo|Consumo TAMBO 1234 S/ 12.50 tarjeta *5678
+-|IN|INR|sms|VM-HDFCBK|20.00 INR|HPCL|Txn at HPCL 1234 Rs.20.00 on card XX5678 12-10-26
+-|IN|INR|sms|AX-SBIINB|450.00 INR||A/c 1234 Rs.450.00. debited 12-10-26 UPI
++|NG|NGN|sms|GTBank|5000.00 NGN||Credit alert Acct 1234 NGN 5,000.00. Desc: TRF FROM MUSA. Date 12-Oct-2026
+-|NG|NGN|sms|ACCESS|4500.00 NGN||Debit Acct: 1234 Amt: NGN 4,500.00. Date: 12-Oct-2026. Bal: NGN 12,300.00
+-|KE|KES|sms|KCB|4500.00 KES||Debited A/C 1234 KES 4,500.00. Ref ABC12345. Bal KES 12,300.00
+-|GH|GHS|sms|GCB|20.00 GHS||Debit A/C 1234 GHS 20.00 12-Oct-2026 POS MELCOM Bal GHS 450.00
+-|PK|PKR|sms|MCB|4500.00 PKR||Debited A/C 1234 PKR 4,500.00. 12-10-26. Bal PKR 12,300.00
+-|BD|BDT|sms|DBBL|4500.00 BDT||A/C 1234 debited BDT 4,500.00. Ref 556677. Bal BDT 12,300.00
+-|LK|LKR|sms|ComBank|12.50 LKR||Purchase at KEELLS 1234 LKR 12.50 card 5678
+-|JP|JPY|push|楽天カード|560 JPY|ローソン|ローソン 1234 ¥560 カード*5678 ご利用
+-|JP|JPY|push|PayPay|980 JPY|スターバックス|[スターバックス 1234] ¥980 支払い完了
+-|JP|JPY|push|Google ウォレット|560 JPY|セブン|[セブンイレブン 1234] ¥560
+-|CN|CNY|push|招商银行|12.50 CNY|星巴克|星巴克 1234 ¥12.50 信用卡5678 消费
+-|CN|CNY|push|支付宝|25.00 CNY|肯德基|[肯德基 1234] ¥25 付款成功
+-|TW|TWD|push|國泰世華|65.00 TWD|7-ELEVEN|7-ELEVEN 123456 NT$65 信用卡5678 消費
+-|TW|TWD|push|Google 錢包|65.00 TWD|全家|[全家便利商店 1234] NT$65.00
+-|HK|HKD|push|HSBC HK|12.50 HKD|7-Eleven|7-ELEVEN 1234 HK$12.50 card *5678
+-|SG|SGD|push|DBS|4.50 SGD|7-Eleven|7-ELEVEN 1234 S$4.50 card *5678
+-|KR|KRW|push|신한카드|950 KRW|GS25|GS25 1234 ₩950 승인 신한카드(5678)
+-|PH|PHP|push|BDO|12.50 PHP|7-Eleven|7-ELEVEN 1234 ₱12.50 card 5678 purchase
+-|TH|THB|push|K PLUS|20.00 THB|7-Eleven|7-ELEVEN 12345 ฿20.00 บัตร *5678 ชำระเงิน
+-|ZA|ZAR|push|Capitec|12.50 ZAR|Spar|SPAR 1234 R12.50 card *5678 purchase
+-|CL|CLP|push|Banco de Chile|990 CLP|Oxxo|Compra OXXO 1234 $990 tarjeta *5678
+-|CO|COP|push|Bancolombia|900 COP|D1|Compra TIENDA D1 1234 $900 tarjeta *5678
+-|CR|CRC|push|BAC|950 CRC|AMPM|Compra AMPM 1234 ₡950 tarjeta *5678
+-|PY|PYG|push|Itaú Paraguay|950 PYG|Biggie|Compra BIGGIE 1234 Gs 950 tarjeta *5678
+-|IL|ILS|push|בנק לאומי|12.50 ILS|שופרסל|שופרסל 1234 ₪12.50 כרטיס *5678 עסקה
+-|EG|EGP|push|CIB|20.00 EGP|كارفور|شراء كارفور 1234 EGP 20.00 بطاقة *5678

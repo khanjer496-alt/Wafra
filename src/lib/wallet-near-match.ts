@@ -8,12 +8,13 @@ import type { ImportPlan, WalletNearMatch } from '@/lib/import-plan';
 import { canonicalUniversalSourceKey } from '@/lib/universal-import';
 
 /**
- * How every capture collector turns an import plan's possible Apple Pay
- * duplicates into durable Review items.
+ * How every capture collector turns an import plan's possible duplicates into
+ * durable Review items.
  *
  * The planner withholds a bank alert that nearly matches an unbound Wallet
- * row. A collector stages the returned `reviews` in the SAME synchronous turn
- * as its importBatch (the store persists one ledger snapshot, so the batch's
+ * row, or that may tell of a payment typed in by hand or told by another app.
+ * A collector stages the returned `reviews` in the SAME synchronous turn as
+ * its importBatch (the store persists one ledger snapshot, so the batch's
  * durable write carries the tray too), awaits that durability, and only then
  * acknowledges the source or lets its cursor stand.
  *
@@ -110,6 +111,8 @@ interface StagedWalletNearMatches {
   plan: ImportPlan;
   /** Newly admitted review items (0 for replays of already staged ones). */
   admitted: number;
+  /** Review had no room for a question that must not be added instead (ImportPlan.unanswered): read its page again later. */
+  held: boolean;
   /**
    * Await before acknowledging, committing or discarding the source. Rejects
    * when an item is not durably retained, so the caller keeps its source.
@@ -118,9 +121,9 @@ interface StagedWalletNearMatches {
 }
 
 /**
- * Settle and stage a plan's possible Apple Pay duplicates. The staging write
- * is dispatched synchronously: call this in the same turn as the importBatch
- * that follows. Nothing is dispatched when there are none.
+ * Settle and stage a plan's possible duplicates, and its unanswered messages.
+ * The staging write is dispatched synchronously: call this in the same turn as
+ * the importBatch that follows. Nothing is dispatched when there are none.
  */
 export function stageWalletNearMatches(
   plan: ImportPlan,
@@ -128,19 +131,22 @@ export function stageWalletNearMatches(
   stage: ((items: ReviewEntry[]) => { admitted: number; durable: Promise<void> }) | undefined,
 ): StagedWalletNearMatches {
   const settled = settleWalletNearMatches(plan, getTray(), Date.now());
-  if (settled.reviews.length === 0) return { plan: settled.plan, admitted: 0, settle: async () => {} };
+  const unanswered = plan.unanswered ?? [];
+  const questions = [...settled.reviews, ...unanswered];
+  if (questions.length === 0) return { plan: settled.plan, admitted: 0, held: false, settle: async () => {} };
   if (!stage) throw new WalletNearMatchStagingError();
-  const receipt = stage(settled.reviews);
+  const receipt = stage(questions);
   // Staging dispatches synchronously. Any item the tray refused is posted in
   // this same batch, before a cursor or history checkpoint can move past it.
   const now = Date.now();
-  const kept = settled.reviews.filter((review) => walletNearMatchesRetained(getTray(), [review], now));
+  const kept = questions.filter((review) => walletNearMatchesRetained(getTray(), [review], now));
   const refused = new Set(settled.reviews.filter((review) => !kept.includes(review)));
   const fallback = (plan.walletNearMatches ?? []).filter((match) => refused.has(match.review));
   const staged = withFallbackPostings(settled.plan, fallback);
   return {
     plan: staged,
     admitted: receipt.admitted,
+    held: unanswered.some((review) => !kept.includes(review)),
     settle: async () => {
       await receipt.durable;
       if (!walletNearMatchesRetained(getTray(), kept, Date.now())) {

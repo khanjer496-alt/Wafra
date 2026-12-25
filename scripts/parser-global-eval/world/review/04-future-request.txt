@@ -1,0 +1,103 @@
+# money that has not moved yet: dues, reminders, requests, invoices, holds
+0|GB|GBP|push|Lloyds Bank|||Reminder: £45.00 to THAMES WATER will leave your account *1234 tomorrow.
+0|GB|GBP|push|NatWest|||Your Direct Debit of £62.10 to EE LIMITED is due on 15 October.
+0|GB|GBP|push|Monzo|||Netflix is coming up: £10.99 tomorrow
+0|GB|GBP|push|HMRC|||Your Self Assessment payment of £1,240.00 is due by 31 January.
+0|GB|GBP|push|PayPal|||Sam Jones sent you an invoice for £45.00.
+0|GB|GBP|push|PayPal|||Sam Jones sent you a money request for £45.00
+0|GB|GBP|push|Revolut|||Alex sent you a payment link for £45.00
+0|GB|GBP|push|Splitwise|||Tom sent you a reminder for £12.50
+0|US|USD|push|PayPal|||John Smith sent you an invoice for $45.00 USD
+0|US|USD|push|Square|||A quote for $450.00 was sent to you by Joe's Plumbing
+0|US|USD|push|QuickBooks|||Joe's Plumbing sent you an estimate for $450.00
+0|US|USD|push|Venmo|||Jane Doe requests $12.50 for pizza
+0|US|USD|sms|Xfinity|||Your Xfinity bill of $89.99 is ready. Autopay is scheduled for 10/20.
+0|US|USD|push|Chase|||Your card ending in 1234 can be used for $45.00 at Nike today with Chase Offers.
+0|US|USD|push|Chase|||A payment of $250.00 to your card ending in 1234 is scheduled for Oct 15, 2026.
+0|US|USD|push|Bank of America|||Your payroll deposit of $2,000.00 has not arrived yet. We will let you know when it does.
+0|GB|GBP|push|Barclays|||Your salary of £2,000.00 has not arrived yet.
+0|DE|EUR|push|DKB|||Am 15.10. werden 45,00 € von Ihrem Konto *1234 abgebucht (Vodafone).
+0|DE|EUR|push|N26|||Netflix bucht morgen 13,99 € ab.
+0|DE|EUR|push|Sparkasse|||Ihre Karte kann bei REWE für 50,00 € Bargeldauszahlung verwendet werden.
+0|DE|EUR|push|PayPal|||Anna Schmidt hat dir eine Rechnung über 45,00 € gesendet.
+0|DE|EUR|push|PayPal|||Anna Schmidt bittet dich um 45,00 €
+0|DE|EUR|push|Klarna|||Deine Zahlung von 45,00 € an Zalando ist am 20.10. fällig.
+0|DE|EUR|push|Commerzbank|||Ihr Dauerauftrag über 650,00 € an Vermieter Müller wird am 15.10.2026 ausgeführt.
+0|AT|EUR|push|A1|||Ihre A1 Rechnung über 39,90 EUR ist da. Der Betrag wird am 20.10. abgebucht.
+0|FR|EUR|push|Boursorama|||Un prélèvement de 39,99 € de FREE MOBILE sera débité le 15/10.
+0|FR|EUR|push|BNP Paribas|||Prélèvement EDF de 85,00 € débité le 15/10.
+0|FR|EUR|push|Lydia|||Camille t'a envoyé une demande de 20,00 €
+0|FR|EUR|sms|EDF|||Votre facture de 85,00 € est disponible. Prelevement le 20/10/2026.
+0|FR|EUR|push|Leboncoin|||Paul vous a envoyé une offre de 45,00 €
+0|ES|EUR|push|BBVA|||El 15/10 se cargará en tu cuenta *1234 un recibo de 45,00 € de IBERDROLA.
+0|ES|EUR|push|CaixaBank|||LUCIA te ha enviado una solicitud de Bizum de 25,00 €.
+0|ES|EUR|push|Wallapop|||Marta te ha enviado una oferta de 25,00 €
+0|PT|EUR|push|MB WAY|||João Silva enviou-lhe um pedido de dinheiro de 15,00 €.
+0|BR|BRL|push|Nubank|||Sua fatura de R$ 1.234,56 vence em 15/10. Pague em dia.
+0|BR|BRL|push|Mercado Pago|||Ana enviou para você uma cobrança de R$ 45,00
+0|BR|BRL|push|Itaú|||Débito automático de R$ 120,00 CPFL agendado para 15/10/2026.
+0|IT|EUR|push|PayPal|||Mario Rossi ti ha inviato una richiesta di 45,00 €
+0|IT|EUR|sms|Enel|||La tua bolletta di 85,00 euro scade il 20/10/2026. Verra addebitata sul conto.
+0|NL|EUR|push|Tikkie|||Sanne heeft je een Tikkie gestuurd van € 12,50
+0|NL|EUR|push|ING|||Op 15 oktober wordt € 45,00 afgeschreven door Ziggo.
+0|BE|EUR|push|KBC|||Je domiciliëring van 45,00 EUR voor Telenet wordt uitgevoerd op 15/10.
+0|PL|PLN|push|mBank|||Anna Kowalska wysłała Ci prośbę o przelew 100,00 zł.
+0|PL|PLN|sms|Orange|||Faktura na kwote 59,99 zl. Termin platnosci 20.10.2026.
+0|PL|PLN|push|Allegro|||Sprzedający wysłał Ci ofertę: 45,00 zł
+0|CZ|CZK|push|Air Bank|||Zítra odejde z účtu 450,00 Kč na O2 (inkaso).
+0|CZ|CZK|push|ČSOB|||Trvalý příkaz 5 000,00 Kč na nájem bude proveden 15.10.2026.
+0|SK|EUR|push|VÚB|||Trvalý príkaz na 350,00 EUR sa uskutoční 15.10.2026.
+0|HU|HUF|push|OTP Bank|||Holnap 12 990 Ft-ot terhelünk számláján: Telekom.
+0|HU|HUF|push|K&H|||12 990 Ft csoportos beszedés várható 10.15-én (DIGI).
+0|RO|RON|push|BCR|||Factura ENEL de 145,60 RON va fi platita automat pe 15.10.2026.
+0|BG|EUR|push|ДСК|||Предстоящо плащане: 45,00 EUR към ВИВАКОМ на 15.10.2026.
+0|GR|EUR|push|Eurobank|||Η πάγια εντολή ΔΕΗ 85,00 € θα χρεωθεί στις 15/10/2026.
+0|TR|TRY|push|İş Bankası|||15.10.2026 tarihinde Turkcell faturanız 450,00 TL hesabınızdan çekilecektir.
+0|TR|TRY|push|Papara|||Mehmet senden 100,00 TL istedi.
+0|RU|RUB|push|Сбер|||Завтра спишем 299 ₽ за подписку Яндекс Плюс.
+0|RU|RUB|push|Т-Банк|||Анна С. отправила вам запрос на 1 500 ₽
+0|UA|UAH|push|monobank|||Олена надіслала вам запит на 500 ₴
+0|KZ|KZT|push|Kaspi.kz|||Айгерим отправила вам счёт на 5 000 ₸
+0|FI|EUR|push|OP|||Lasku 45,00 € (Elisa) maksetaan tililtäsi 15.10.2026.
+0|FI|EUR|push|Nordea|||Huomenna tililtäsi lähtee 45,00 €: DNA.
+0|SE|SEK|push|Swish|||Anna Karlsson har skickat en betalningsförfrågan på 150 kr
+0|SE|SEK|push|Swedbank|||Imorgon dras 299,00 kr från ditt konto till Telia.
+0|NO|NOK|push|Vipps|||Kari Nordmann har sendt deg en forespørsel på 300 kr
+0|NO|NOK|push|DNB|||I morgen trekkes 499,00 kr fra kontoen din: Telenor.
+0|DK|DKK|push|MobilePay|||Lars Hansen har sendt dig en anmodning på 75,00 kr.
+0|DK|DKK|push|Nordea|||Din Betalingsservice på 299,00 kr. til YouSee trækkes d. 1. november.
+0|EE|EUR|push|LHV|||Homme võetakse sinu kontolt 45,00 € (Elisa püsikorraldus).
+0|LV|EUR|push|Swedbank|||Rīt no konta tiks norakstīti 25,00 EUR (LMT).
+0|LT|EUR|push|SEB|||Rytoj iš jūsų sąskaitos bus nurašyta 25,00 EUR (Telia).
+0|IL|ILS|push|bit|||דנה שלחה לך בקשת תשלום על סך 50.00 ₪
+0|IL|ILS|push|מקס|||ב-15/10 יחויב חשבונך ב-450.00 ₪ עבור כרטיס 1234.
+0|EG|EGP|push|InstaPay|||أرسل لك أحمد محمد طلب تحصيل بمبلغ 500.00 جنيه
+0|EG|EGP|sms|WE|||فاتورتك بمبلغ 250.00 جنيه مستحقة يوم 20/10/2026.
+0|QA|QAR|sms|Ooredoo|||Your bill of QAR 350.00 is due on 20/10/2026. Pay now to avoid disconnection.
+0|IN|INR|sms|VM-HDFCBK|||Rs.499.00 will be debited from your HDFC Bank A/c XX1234 on 15-10-26 towards NETFLIX mandate.
+0|IN|INR|push|PhonePe|||Rahul Sharma has requested Rs.500 from you
+0|IN|INR|push|Google Pay|||Rahul sent you a payment request of ₹500
+0|BD|BDT|push|bKash|||Rahim sent you a request for Tk 500.00
+0|BD|BDT|sms|DESCO|||আপনার বিদ্যুৎ বিল 1,250.00 টাকা, শেষ তারিখ 20-10-2026।
+0|TH|THB|push|K PLUS|||สมชาย ส่งคำขอเงิน 500.00 บาท ถึงคุณ
+0|TH|THB|sms|AIS|||ยอดค่าบริการ 599.00 บาท ครบกำหนดชำระ 20/10/2026
+0|VN|VND|push|MoMo|||Lan đã gửi cho bạn yêu cầu chuyển tiền 200.000đ
+0|ID|IDR|push|GoPay|||Budi mengirimkan kamu permintaan pembayaran Rp50.000
+0|ID|IDR|push|DANA|||Tagihan listrik Rp250.000 jatuh tempo 20 Oktober 2026
+0|MY|MYR|push|MAE|||Ahmad sent you a DuitNow Request for RM45.60
+0|PH|PHP|push|GCash|||Maria sent you a request for PHP 500.00
+0|JP|JPY|push|PayPay|||田中さんから1,500円の請求が届きました。
+0|JP|JPY|push|楽天カード|||10月27日に45,600円を口座から引き落とします。
+0|KR|KRW|push|카카오페이|||김민수님이 15,000원 정산을 요청했어요
+0|KR|KRW|push|KB국민카드|||10월 25일 결제예정금액 456,000원입니다.
+0|CN|CNY|push|支付宝|||小明向你发起收款请求45.60元
+0|TW|TWD|push|LINE Pay|||小美向您請款 NT$500
+0|KE|KES|sms|KPLC|||Your electricity bill of KES 1,250.00 is due on 20-10-2026. Pay via Paybill 888888.
+0|NG|NGN|push|OPay|||Chinedu sent you a request for ₦5,000.00
+0|ZA|ZAR|push|SnapScan|||Thabo sent you a payment request for R150.00
+0|GE|GEL|push|TBC|||ხვალ თქვენი ანგარიშიდან ჩამოიჭრება 45.60 GEL (Magti).
+0|AM|AMD|push|Idram|||Աննան ձեզ ուղարկել է 5,000 ֏ վճարման հայտ
+0|AR|ARS|push|Mercado Pago|||Juan te envió una solicitud de $ 5.000
+0|CO|COP|push|Nequi|||Camila te pidió $ 50.000
+0|CL|CLP|push|MACH|||Pedro te envió un cobro de $15.000
+0|PE|PEN|push|Yape|||María te envió una solicitud de pago de S/ 50.00

@@ -42,6 +42,7 @@
  * a closed set, so it is a no-op in practice, and it is what fails closed if
  * someone later widens the input.
  */
+import { noteSaveFailed } from '@/lib/usage-faults';
 
 /** The persistence operation that failed. Never a value, never a key. */
 export type StorageOp =
@@ -305,6 +306,25 @@ let lastWritten = '';
 const seen = new WeakMap<object, StorageFailure>();
 
 /**
+ * Errors already counted as a failed save. Apart from `seen`, because a save
+ * that fails while the ledger is being opened is recorded there as the open.
+ */
+const failedSaves = new WeakSet<object>();
+
+/** One more save that failed, for the anonymous counts: a number, nothing of the error. */
+function countFailedSave(error: unknown): void {
+  try {
+    if (error && typeof error === 'object') {
+      if (failedSaves.has(error)) return;
+      failedSaves.add(error);
+    }
+    noteSaveFailed();
+  } catch {
+    /* the record below is what matters */
+  }
+}
+
+/**
  * expo-file-system is imported lazily and defensively.
  *
  * On web `Paths.document` has no meaning, and during an early-boot failure the
@@ -398,9 +418,10 @@ function flushNow(): void {
  * without a second round trip. NEVER throws.
  *
  * Called with an error already recorded by an inner frame, it returns that
- * frame's record unchanged and does nothing else.
+ * frame's record unchanged and records nothing else.
  */
 export function recordStorageFailure(op: StorageOp, error: unknown): StorageFailure {
+  if (op === 'write') countFailedSave(error);
   if (error && typeof error === 'object') {
     const already = seen.get(error);
     if (already) return already;

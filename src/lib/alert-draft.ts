@@ -1,3 +1,4 @@
+import { isCardNumberBeforeAmount, opensADay } from '@/lib/bank-amount-tokens';
 import {
   CURRENCY_SYMBOL_CANDIDATES,
   SUFFIX_ONLY_CURRENCY_TOKENS,
@@ -6,6 +7,7 @@ import {
   currencyMinorUnits,
   type CurrencyCode,
 } from '@/lib/currency-metadata';
+import { codeBehindSign, sharesSign, signOwner } from '@/lib/money-sign';
 
 export const ALERT_DRAFT_VERSION = 1;
 
@@ -362,9 +364,34 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   found.push(...collectAliasRaw(normalized, aliases));
   scanSymbol(SYMBOL_PREFIX, true);
   scanSymbol(SYMBOL_SUFFIX, false);
+  // "USD $45.60": the code says whose dollars these are, whatever the ledger keeps. In "card 1234 USD $45.60" it is the
+  // figure's behind it, not the card's.
+  const spokenFor = new Set<number>();
+  const told: number[] = [];
+  const owned = found.map((item): RawCandidate => {
+    if (item.evidence === 'iso-code') return item;
+    const signFirst = normalized.startsWith(item.token, item.start);
+    // In "USD $45.60 CAD $62.10" the first figure has its code, so the second code is the second figure's.
+    const from = Math.max(0, item.start - 60, ...told.filter((end) => end <= item.start));
+    const owner = signOwner(item.token, signFirst ? normalized.slice(from, item.start) : '', normalized.slice(item.end, item.end + 48));
+    if (!owner || owner.doubt) {
+      // "$45.60 USD" was found by its code already; "45.60 $ NZD" and "kr45.60 SEK" were not.
+      const behind = codeBehindSign(item.token, normalized.slice(item.end, item.end + 14));
+      return behind && !found.some((other) => other.evidence === 'iso-code' && other.start < item.end && item.start < other.end)
+        ? { ...item, end: item.end + behind.tail, currencies: [behind.currency], evidence: 'iso-code' } : item;
+    }
+    told.push(item.end + owner.tail);
+    if (owner.lead) spokenFor.add(item.start - owner.lead);
+    return { ...item, start: item.start - owner.lead, end: item.end + owner.tail, currencies: [owner.currency], evidence: 'iso-code' };
+  }).filter((item, index) => !(found[index].evidence === 'iso-code' && (
+    [...spokenFor].some((at) => item.start < at && item.end === at + 3) ||
+    // "Card 1234 KWD 45.600": the same for a code with no sign.
+    (normalized.startsWith(item.amount, item.start) && isCardNumberBeforeAmount(normalized, item.amount, item.start, item.end)))));
   // A clock is never money: in "38.15 KRW 9:45 HANA STORE" the "KRW 9" reading
   // is the hour of a time, and it was booked in place of the real figure.
+  // Nor is the day in "1500 AED 12/10/2026".
   const clock = (item: RawCandidate): boolean =>
+    (!normalized.startsWith(item.amount, item.start) && opensADay(item.amount, normalized.slice(item.end, item.end + 12))) ||
     (normalized[item.end] === ':' && /\d/.test(normalized[item.end + 1] ?? '')) ||
     (normalized[item.start - 1] === ':' && /\d/.test(normalized[item.start - 2] ?? ''));
   // Malaysian bank SMS open with a zero-charge marker ("RM0 Maybank: ..."):
@@ -375,7 +402,7 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   const leading = normalized.length - normalized.trimStart().length;
   const zeroMarker = (item: RawCandidate): boolean =>
     item.start === leading && /^[+-]?0$/.test(item.amount) && /^\s+\p{L}/u.test(normalized.slice(item.end));
-  const sorted = found
+  const sorted = owned
     .filter((item) => !clock(item) && !zeroMarker(item))
     .sort((a, b) => a.start - b.start || b.end - a.end)
     .filter((item, index, all) => !all.slice(0, index).some((prior) => prior.start === item.start && prior.end === item.end));
@@ -389,7 +416,7 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   return sorted.filter((item) => (item.evidence === 'iso-code' || !sorted.some((other) =>
     other.evidence === 'iso-code' && other.start < item.end && item.start < other.end &&
     digitsOf(other) === digitsOf(item) &&
-    item.currencies.includes(other.currencies[0]))) &&
+    (item.currencies.includes(other.currencies[0]) || sharesSign(item.token, other.currencies[0])))) &&
     !(GENERIC_SUFFIX.has(item.token) && sorted.some((other) =>
       other !== item && other.token !== item.token && other.currencies.length === 1 &&
       other.start < item.end && item.start < other.end && digitsOf(other) === digitsOf(item))));

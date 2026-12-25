@@ -148,7 +148,7 @@ async function harness(options = {}) {
   const input = () => walk(render()).find(node => node.type === 'TextInput');
   const type = value => { const node = input(); assert.ok(node, 'shipping paste field'); node.props.onChangeText(value); return render(); };
   const parse = () => {
-    const node = walk(render()).find(node => node.type === 'Button' && node.props.label === d['@/lib/i18n'].t('parsePastedText'));
+    const node = walk(render()).find(node => node.type === 'EButton' && node.props.label === d['@/lib/i18n'].t('parsePastedText'));
     assert.ok(node, 'shipping paste button'); assert.notEqual(node.props.disabled, true); return node.props.onPress();
   };
   const settle = async () => { await tick(); await tick(); return render(); };
@@ -301,7 +301,7 @@ test('mixed paste cancellation clears the pending parsed row and preview copies 
 // until onboarding is finished; the pasted Review itself is still staged.
 test('first run keeps the paste form from linking past the onboarding gate', async () => {
   const words = d => ({ teach: d['@/lib/private-alert-format-copy'].privateAlertFormatCopy('en').teachABankFormat });
-  const reviewButton = (h, tree) => walk(tree).find(node => node.type === 'Button' && typeof node.props.label === 'string' &&
+  const reviewButton = (h, tree) => walk(tree).find(node => node.type === 'EButton' && typeof node.props.label === 'string' &&
     node.props.label === h.deps['@/lib/i18n'].tf('genericReviewCount', { count: 1, s: '' }));
   for (const onboarded of [false, true]) {
     const h = await harness({ platform: 'ios', onboarded });

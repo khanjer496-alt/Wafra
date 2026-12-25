@@ -277,7 +277,8 @@ setActiveMarket('AE');
   const home = () => projectDashboard(request(ledger, { surface: 'home' }));
   eq('eligible Home fallback exposes the exact unread-format count', home().unreadFormats, unread);
   ledger.reviewTray = { pending: [{ expiresAt: now.getTime() + 1 }] };
-  eq('a live parser exception no longer steals Home prompt priority', home().unreadFormats, unread);
+  // A waiting review has its own quiet line (home-needs-you.ts); it takes nothing from this one.
+  eq('a payment waiting in Review does not take the place of Home\'s clean-up prompt', home().unreadFormats, unread);
   ledger.reviewTray = { pending: [{ expiresAt: now.getTime() - 1 }] };
   eq('expired parser exceptions leave the unread fallback unchanged', home().unreadFormats, unread);
   ledger.reviewTray = { pending: [] };

@@ -1,0 +1,100 @@
+# the title says what the body does not
+0|GB|GBP|push|Barclays|||[Payment declined] £45.60 at Tesco
+0|GB|GBP|push|Monzo|||[Card declined] £45.60 at Tesco
+0|GB|GBP|push|HSBC UK|||[Unsuccessful payment] £45.60 to EE from account *1234
+0|GB|GBP|push|Lloyds Bank|||[Upcoming payment] £45.60 to EE from account *1234
+0|GB|GBP|push|NatWest|||[Payment due tomorrow] EE £45.60 from account *1234
+0|GB|GBP|push|Santander UK|||[Payment cancelled] £45.60 to EE from account *1234
+0|GB|GBP|push|Starling Bank|||[Payment request] Sam Jones £45.00
+0|GB|GBP|push|Revolut|||[Verify your payment] £45.60 at Amazon, card *1234
+0|GB|GBP|push|Nationwide|||[Is this you?] £45.60 at Amazon, card *1234
+0|US|USD|push|Chase|||[Transaction declined] $45.60 at TARGET. Card ending 1234
+0|US|USD|push|Bank of America|||[Fraud alert] $45.60 at TARGET on card 1234
+0|US|USD|push|Capital One|||[Purchase not approved] $45.60 at TARGET on card 1234
+0|US|USD|push|Wells Fargo|||[Payment scheduled] $45.60 to COMCAST from account 1234
+0|US|USD|push|Citi|||[Bill reminder] COMCAST $45.60 card 1234
+0|US|USD|push|Venmo|||[Jane Doe requests $12.50] Pizza
+0|US|USD|push|Cash App|||[Jane Doe requested $12.50] for pizza
+0|US|USD|push|PayPal|||[Money request] Jane Doe $12.50
+0|DE|EUR|push|Sparkasse|||[Zahlung abgelehnt] 45,60 € bei AMAZON, Karte *1234
+0|DE|EUR|push|N26|||[Zahlung fehlgeschlagen] 45,60 € AMAZON
+0|DE|EUR|push|DKB|||[Freigabe erforderlich] 45,60 € AMAZON Karte *1234
+0|DE|EUR|push|ING|||[Vorgemerkt] 45,60 € AMAZON Karte *1234
+0|DE|EUR|push|Commerzbank|||[Geplante Lastschrift] VODAFONE 45,60 € Konto *1234
+0|FR|EUR|push|BNP Paribas|||[Paiement refusé] 45,60 € chez FNAC, carte *1234
+0|FR|EUR|push|Boursorama|||[Prélèvement à venir] EDF 85,00 € compte *1234
+0|FR|EUR|push|Lydia|||[Demande de paiement] Marie Dupont 25,00 €
+0|ES|EUR|push|BBVA|||[Compra rechazada] 45,60 € en ZARA con tarjeta *1234
+0|ES|EUR|push|CaixaBank|||[Operación no autorizada] 45,60 € ZARA tarjeta *1234
+0|ES|EUR|push|Bizum|||[Solicitud de dinero] Ana García 25,00 €
+0|IT|EUR|push|Intesa Sanpaolo|||[Pagamento rifiutato] 45,60 € AMAZON carta *1234
+0|IT|EUR|push|Satispay|||[Richiesta di denaro] Marco Rossi 25,00 €
+0|PT|EUR|push|MB WAY|||[Pedido de dinheiro] Ana Silva 25,00 €
+0|BR|BRL|push|Nubank|||[Compra não aprovada] R$ 45,60 em IFOOD, cartão final 1234
+0|BR|BRL|push|Itaú|||[Compra negada] R$ 45,60 IFOOD cartão final 1234
+0|BR|BRL|push|Mercado Pago|||[Cobrança recebida] João Souza R$ 45,60
+0|MX|MXN|push|BBVA México|||[Compra declinada] $450.00 en OXXO con tarjeta *1234
+0|AR|ARS|push|Mercado Pago|||[Pago rechazado] $4.500 en COTO
+0|NL|EUR|push|ING|||[Betaling geweigerd] € 45,60 bij BOL, pas *1234
+0|NL|EUR|push|Tikkie|||[Nieuw betaalverzoek] Sanne € 12,50
+0|PL|PLN|push|mBank|||[Płatność odrzucona] 45,60 zł BIEDRONKA karta *1234
+0|PL|PLN|push|BLIK|||[Prośba o przelew] Anna Kowalska 100,00 zł
+0|SE|SEK|push|Swish|||[Betalningsförfrågan] Anna Berg 250 kr
+0|SE|SEK|push|Klarna|||[Dags att betala] H&M 456,00 kr
+0|NO|NOK|push|Vipps|||[Betalingsforespørsel] Kari Hansen 250 kr
+0|DK|DKK|push|MobilePay|||[Anmodning] Mette Jensen 250 kr.
+0|FI|EUR|push|MobilePay|||[Maksupyyntö] Matti Virtanen 25,00 €
+0|TR|TRY|push|Garanti BBVA|||[İşlem reddedildi] 450,00 TL MIGROS *1234
+0|TR|TRY|push|Papara|||[Para isteği] Ahmet Yılmaz 200,00 TL
+0|RU|RUB|push|Т-Банк|||[Отказ] Магнит 450 ₽ карта *1234
+0|RU|RUB|push|СберБанк|||[Запрос денег] Иван И. 1 000 ₽
+0|UA|UAH|push|monobank|||[Відхилено] АТБ 450.00 ₴
+0|IN|INR|push|PhonePe|||[Payment failed] ₹450 to Swiggy
+0|IN|INR|push|Google Pay|||[Ramesh requested ₹300] Pay now
+0|IN|INR|push|HDFC Bank|||[EMI due] Rs.4,500 a/c XX1234
+0|ID|IDR|push|GoPay|||[Pembayaran gagal] Rp45.600 ke Alfamart
+0|ID|IDR|push|BCA|||[Transaksi ditolak] Rp450.000 TOKOPEDIA kartu *1234
+0|TH|THB|push|K PLUS|||[รายการไม่สำเร็จ] 450.00 บาท LAZADA บัตร *1234
+0|VN|VND|push|MoMo|||[Giao dịch thất bại] 450.000đ SHOPEE
+0|JP|JPY|push|PayPay|||[支払い失敗] セブン-イレブン 450円
+0|JP|JPY|push|三井住友カード|||[ご利用が承認されませんでした] アマゾン 4,560円 カード*1234
+0|KR|KRW|push|신한카드|||[승인거절] 45,600원 쿠팡 카드*1234
+0|KR|KRW|push|토스|||[송금 요청] 김민수 30,000원
+0|CN|CNY|push|支付宝|||[付款失败] 京东 450.00元
+0|HK|HKD|push|PayMe|||[Request] Amy Chan HK$250.00
+0|EG|EGP|push|CIB|||[عملية مرفوضة] 450.00 جنيه كارفور بطاقة *1234
+0|IL|ILS|push|ביט|||[בקשת תשלום] דנה כהן 50 ₪
+0|ZA|ZAR|push|FNB|||[Declined] R450.00 at TAKEALOT card *1234
+0|KE|KES|push|KCB|||[Transaction failed] KES 4,500 to NAIVAS card *1234
+0|NG|NGN|push|Kuda|||[Transfer failed] ₦5,000.00 to Musa Bello
+-|SE|SEK|push|Swedbank|249.00 SEK|COOP|[COOP 365] 249,00 kr
+-|DK|DKK|push|Danske Bank|249.00 DKK||[Dankort 12:45] 249,00 kr. hos NETTO
+-|FR|EUR|push|Boursorama|150.00 EUR|IKEA|[Paiement du 12/10] 150,00 € IKEA NANTES
+-|NO|NOK|push|SpareBank 1|120.00 NOK|KIWI|[KIWI 505] 120,00 kr
+-|DE|EUR|push|Sparkasse|120.50 EUR|REWE|[Umsatz 12.10.] 120,50 € REWE Karte *1234
++|GB|GBP|push|Barclays|45.60 GBP||[Refund] £45.60 from Tesco
++|GB|GBP|push|Monzo|45.60 GBP||[Refund from ASOS] £45.60
++|US|USD|push|Chase|45.60 USD||[Refund] $45.60 from TARGET card 1234
++|DE|EUR|push|N26|45.60 EUR||[Rückerstattung] 45,60 € ZALANDO
++|DE|EUR|push|Sparkasse|2450.00 EUR||[Gehaltseingang] 2.450,00 € Konto *1234
++|FR|EUR|push|BNP Paribas|45.60 EUR||[Remboursement] 45,60 € FNAC carte *1234
++|FR|EUR|push|Boursorama|2450.00 EUR||[Virement reçu] 2 450,00 € ACME SAS
++|ES|EUR|push|BBVA|45.60 EUR||[Devolución] 45,60 € ZARA tarjeta *1234
++|IT|EUR|push|Intesa Sanpaolo|45.60 EUR||[Rimborso] 45,60 € ZARA carta *1234
++|BR|BRL|push|Nubank|150.00 BRL||[Transferência recebida] R$ 150,00 de João Souza
++|BR|BRL|push|Itaú|45.60 BRL||[Estorno] R$ 45,60 IFOOD cartão final 1234
++|NL|EUR|push|ING|2450.00 EUR||[Bijschrijving] € 2.450,00 ACME BV
++|PL|PLN|push|mBank|150.00 PLN||[Wpływ] 150,00 zł Jan Kowalski
++|SE|SEK|push|Swish|250.00 SEK||[Betalning mottagen] Anna Berg 250 kr
++|DK|DKK|push|MobilePay|250.00 DKK||[Du har modtaget penge] Mette Jensen 250 kr.
++|TR|TRY|push|Papara|200.00 TRY||[Para geldi] Ahmet Yılmaz 200,00 TL
++|RU|RUB|push|СберБанк|1000.00 RUB||[Зачисление] 1 000 ₽ Иван И.
++|JP|JPY|push|PayPay|3000 JPY||[受け取り完了] 山田太郎 3,000円
++|KR|KRW|push|토스|30000 KRW||[입금] 김민수 30,000원
++|ID|IDR|push|GoPay|50000 IDR||[Uang masuk] Rp50.000 dari Budi Santoso
++|IN|INR|push|PhonePe|300.00 INR||[Received] ₹300 from Ramesh Kumar
+-|GB|GBP|push|Monzo|4.35 GBP|Pret|[Pret A Manger] £4.35
+-|GB|GBP|push|Starling Bank|2.80 GBP|Tesco|[Tesco] £2.80 paid
+-|DE|EUR|push|N26|45.60 EUR|REWE|[REWE] -45,60 €
+-|FR|EUR|push|Revolut|12.50 EUR|Monoprix|[Monoprix] Payé 12,50 €
+-|BR|BRL|push|Nubank|45.60 BRL|IFOOD|[Compra no crédito aprovada] Compra de R$ 45,60 APROVADA em IFOOD para o cartão com final 1234.

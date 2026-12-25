@@ -52,10 +52,17 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       }
       if (Object.hasOwn(dependencies, name)) return dependencies[name];
       if (name === 'expo-device') return { isDevice: true };
+      // The phone's own calendar: a native boundary. date-entry.test.cjs reads what it is given.
+      if (name === '@react-native-community/datetimepicker') return { __esModule: true, default: 'DateTimePicker' };
+      // Speaks a form's error on iPhone; its own suite runs it (date-entry.test.cjs).
+      if (name === '@/hooks/use-announced-error') return { useAnnouncedError() {} };
+      // Measures and scrolls a real sheet: nothing to measure here (its rule runs in date-entry.test.cjs).
+      if (name === '@/hooks/use-reveal-in-sheet') return { SheetScroll: { Provider: 'SheetScroll' }, useRevealInSheet: () => () => {} };
       if (name === '@/lib/usage-setup') return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/usage-setup.ts'));
       if (['@/lib/comparison-copy', '@/lib/statement-reconciliation', '@/lib/refund-comparison', '@/lib/payday-copy', '@/lib/payday-input',
         '@/lib/backup-file', '@/components/backup-sheet', '@/components/statement-reconciliation',
-        '@/components/refund-comparison'].includes(name)) {
+        '@/components/refund-comparison', '@/lib/calendar-date', '@/lib/date-entry', '@/lib/date-entry-copy', '@/components/ui/date-field', '@/components/entry-date-sheet', '@/components/ui/search-field', '@/components/ui/band/action-pair',
+        '@/lib/currency-names', '@/lib/currency-search', '@/lib/currency-search-copy'].includes(name)) {
         const suffix = name.startsWith('@/components/') ? '.tsx' : '.ts';
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + suffix), dependencies, globals);
       }
@@ -64,10 +71,16 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       // Pure source policies run as shipped, including the card-receipt
       // guards imported by capture. Explicit fixture overrides above still
       // win, and custom globals follow the module.
-      if (name === '@/lib/date-time-locale' || name === '@/lib/transaction-search-date' || name === '@/lib/country-names' || name === '@/lib/import-processing-disclosure' || name === '@/lib/principal-posting-guards') {
+      if (name === '@/lib/date-time-locale' || name === '@/lib/transaction-search-date' || name === '@/lib/country-names' || name === '@/lib/import-processing-disclosure' || name === '@/lib/principal-posting-guards' || name === '@/lib/stated-outcome') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + '.ts'), dependencies, globals);
       }
       if (name === '@/lib/complimentary-access' || name === '@/lib/complimentary-copy' || name === '@/lib/complimentary-clock') return loadTypescript(require('node:path').resolve(__dirname, '../../../src', name.slice(2) + '.ts'));
+      // The grace each Pro plan has: pure, over the harness's product ids when it names its own.
+      if (name === '@/lib/renewal-grace') {
+        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/renewal-grace.ts'), {
+          '@/lib/purchases': { ...require('../build/purchases.js'), ...dependencies['@/lib/purchases'] },
+        });
+      }
       // Route-level tests keep their existing navigation boundary. The real app
       // router and SDK stack identity policy have their own behavioral suite.
       if (name === '@/hooks/use-app-router' && dependencies['expo-router']?.useRouter) {
@@ -179,10 +192,10 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
           '@/lib/large-text-figure': loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/large-text-figure.ts')),
         });
       }
-      // Widget snapshots resolve only bundled, allowlisted logo ids. Execute
-      // the pure resolver for screen harnesses that load the real snapshot.
+      // Which logo a widget row may show. Run the real rule, with its own resolvers, for
+      // screen harnesses that load the real snapshot.
       if (name === '@/lib/widget-logo') {
-        return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/widget-logo.ts'));
+        return (loadTypescript.widgetLogo ??= require('../../universal-test/load-ts.cjs').createLoader()('@/lib/widget-logo'));
       }
       // Pure selection helpers used by screens; always the real source.
       if (name === '@/lib/store-selection') {
@@ -451,6 +464,10 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
       if (name === '@/lib/local-semantic-assistant') {
         return { improveAssistantRequestLocally: async ({ deterministicRequest }) => deterministicRequest };
       }
+      if (name === '@/lib/assistant-copy' || name === '@/lib/assistant-answer-copy') {
+        // Pure wording for Ask Wafra: always the shipping modules.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
       if (name === '@/lib/local-assistant-grounding') {
         return loadTypescript(require('node:path').resolve(__dirname, '../../../src/lib/local-assistant-grounding.ts'), {
           '@/lib/wafra-assistant': require('../build/wafra-assistant.js'),
@@ -510,9 +527,16 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // forwards every call; journeys see their own adapter's behaviour.
         return require('../build/usage-counts.js');
       }
-      if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization') {
+      if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization' || name === '@/lib/finance-app-identity' || name === '@/lib/notice-heading' || name === '@/lib/business-payee' || name === '@/lib/local-brands' || name === '@/lib/trade-words' ||
+          name === '@/lib/world-alert-event' || name === '@/lib/world-side-stories' || name === '@/lib/world-own-digits' || name === '@/lib/world-alert-wording' || name === '@/lib/world-money' || name === '@/lib/world-days' || name === '@/lib/world-alert-doubt' || name === '@/lib/receipt-layout' ||
+          name === '@/lib/wallet-tap-pairs' || name === '@/lib/message-copies' || name === '@/lib/notice-copies' || name === '@/lib/inbox-names' || name === '@/lib/bills' || name === '@/lib/renamed-shop-rules' || name === '@/lib/booked-payments' || name === '@/lib/deleted-captures' || name === '@/lib/text-sender') {
         // "Never miss, teach once": the pure catch-all gate and the category
-        // suggestion the store's one-tap confirm uses.
+        // suggestion the store's one-tap confirm uses. And the pure name
+        // rules that say which installed app is a bank or a wallet, the pure
+        // worldwide reader and the pure rules that join a wallet's tap to
+        // the bank's own alert, a message's two copies, a text's two numbers,
+        // two reminders of one bill, a shop's old name, the bank's own names and
+        // what a person deleted (no storage, no network).
         return require('../build/' + name.slice('@/lib/'.length) + '.js');
       }
       if (name === '@/components/possible-transaction-card') {
@@ -535,6 +559,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
           clearLocalSemanticArtifacts() {},
           purgeLocalSemanticArtifacts() {},
         };
+      }
+      if (name === '@/components/ui/pressable') {
+        // The app's Pressable stands in for React Native's: journeys see the
+        // caller's own handlers. The tick has its own tests (press-haptics).
+        return { Pressable: dependencies['react-native']?.Pressable ?? 'Pressable', PRESSED_OPACITY: 0.7 };
       }
       if (name === '@/hooks/use-font-scale') {
         // Render at the default system scale unless the caller overrides it.

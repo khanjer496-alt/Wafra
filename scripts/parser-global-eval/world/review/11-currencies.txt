@@ -1,0 +1,61 @@
+# shared signs, foreign money, banks away from home
+-|CA|CAD|push|Wealthsimple|12.40 CAD|TIM|$12.40 at Tim Hortons with your card
+-|AU|AUD|push|ANZ|12.40 AUD|BUNNINGS|$12.40 at Bunnings with card 1234
+-|MX|MXN|push|Nu|120.00 MXN|OXXO|Pagaste $120.00 en OXXO
+-|CO|COP|push|Nequi|12000.00 COP|D1|Pagaste $12.000 en Tiendas D1
+-|CL|CLP|push|Tenpo|12500.00 CLP|LIDER|Pagaste $12.500 en Lider
+-|AR|ARS|push|Ualá|12500.50 ARS|CARREFOUR|Pagaste $12.500,50 en Carrefour
+-|EG|EGP|push|CIB|250.00 EGP|SPINNEYS|£E 250.00 spent at Spinneys with card 1234
+-|LB|LBP|sms|BankAudi|450000.00 LBP||LBP 450,000 POS purchase at SPINNEYS card ***1234 12/10/2026
+-|IS|ISK|push|Íslandsbanki|1250.00 ISK|KRÓNAN|Þú greiddir 1.250 kr. í KRÓNAN
+-|NO|NOK|push|DNB|125.00 NOK|COOP|125,00 kr betalt til COOP EXTRA
+-|LK|LKR|sms|SAMPATH|1250.00 LKR|CARGILLS|Rs. 1,250.00 spent at CARGILLS using card 1234
+-|MU|MUR|sms|MCB|1250.00 MUR|WINNERS|Rs 1,250.00 spent at WINNERS with card xx1234
+-|NP|NPR|push|Khalti|250.00 NPR||You have paid Rs. 250 to Daraz Nepal.
+-|SC|SCR|sms|MCB|250.00 SCR||SR 250.00 paid at STC SUPERMARKET card 1234
+-|IQ|IQD|push|ZainCash|15000.00 IQD||تم دفع 15,000 دينار إلى كارفور
+-|DZ|DZD|sms|CCP|2500.00 DZD||تم سحب 2500.00 دينار من حسابكم 1234
+-|LY|LYD|sms|NCB|45.500 LYD||تم خصم 45.500 دينار من حسابكم 1234
+-|TN|TND|push|D17|12.500 TND||Vous avez payé 12,500 DT à Monoprix
+-|KW|KWD|push|Boubyan|3.250 KWD|STARBUCKS|KD 3.250 spent at STARBUCKS with card 1234
+-|BH|BHD|push|BBK|3.250 BHD|LULU|BD 3.250 spent at LULU with card 1234
+-|YE|YER|sms|CAC|15000.00 YER||تم سحب 15,000 ريال من حسابك 1234
+-|OM|OMR|sms|BankDhofar|15.000 OMR||تم سحب 15.000 ريال من حسابك 1234
+-|QA|QAR|sms|QIB|150.00 QAR|CARREFOUR|تم استخدام بطاقتك 1234 بمبلغ 150.00 ريال لدى كارفور
+-|IR|IRR|push|بلو|150000.00 IRR||۱۵۰٬۰۰۰ ریال از حساب شما برداشت شد
+-|ZA|ZAR|push|Discovery Bank|120.00 ZAR|WOOLWORTHS|R120.00 paid at Woolworths with card 1234
+-|BR|BRL|push|Neon|45.60 BRL|IFOOD|Compra aprovada de R$45,60 no iFood
+-|BW|BWP|sms|FNBB|120.00 BWP|CHOPPIES|FNB:-) P120.00 purchase @ CHOPPIES from card..1234. Avail P1200.00
+-|ZM|ZMW|sms|ZANACO|250.00 ZMW||K250.00 debited from A/C 1234 on 12/10/26. Bal K1,200.00
+-|MW|MWK|sms|NBM|15000.00 MWK||MK15,000.00 debited from account 1234. Bal MK120,000.00
+-|NA|NAD|sms|BankWindhoek|120.00 NAD||N$120.00 paid at CHECKERS WINDHOEK card *1234
+-|HN|HNL|push|BAC|450.00 HNL|WALMART|Compra L450.00 en WALMART tarjeta 1234
+-|NI|NIO|push|BAC|450.00 NIO||Compra C$450.00 en LA COLONIA tarjeta 1234
+-|PA|USD|push|Banco General|12.50 USD||Compra B/.12.50 en REY tarjeta 1234
+-|GT|GTQ|push|Banrural|75.00 GTQ|TEXACO|Consumo Q75.00 en TEXACO tarjeta 1234
+-|PE|PEN|push|Interbank|45.90 PEN|TOTTUS|Compra S/45.90 en TOTTUS con tarjeta 1234
+-|AL|ALL|sms|Raiffeisen|1250.00 ALL||Blerje 1,250.00 LEK SPAR karta *1234
+-|MK|MKD|push|NLB|1250.00 MKD||Плаќање 1.250,00 ден. ВЕРО картичка *1234
+-|BA|BAM|push|UniCredit|45.60 BAM||Kupovina 45,60 KM BINGO kartica *1234
+-|MD|MDL|push|maib|145.60 MDL|LINELLA|Plata 145,60 lei Linella, card *1234
+-|BY|BYN|sms|Belarusbank|12.50 BYN|EVROOPT|Oplata 12.50 BYN EVROOPT karta *1234 Ostatok 120.40 BYN
+-|GE|GEL|sms|BOG|12.50 GEL||Gadakhda: GEL12.50 NIKORA barati *1234 nashti: GEL120.40
+-|TM|TMT|sms|Rysgal|45.60 TMT||Töleg 45.60 TMT kart *1234 galyndy 120.00 TMT
+-|AF|AFN|sms|AIB|1500.00 AFN||AFN 1,500.00 withdrawn from A/C 1234 on 12/10/26 Bal AFN 12,000.00
+-|MV|MVR|sms|BML|250.00 MVR|STO|MVR 250.00 was spent at STO SUPERMART with card *1234
+-|BN|BND|sms|BIBD|25.00 BND||BND 25.00 purchase at HUA HO with card 1234
+-|MO|MOP|push|BNU|120.00 MOP||您尾號1234的信用卡於百佳簽賬MOP120.00
+-|HK|HKD|push|Mox|45.00 HKD||You spent $45.00 at 7-Eleven
+-|TW|TWD|push|LINE Bank|120.00 TWD||您在全家便利商店消費 $120
+-|SG|SGD|push|Trust|6.50 SGD||You spent $6.50 at Toast Box
+-|NZ|NZD|push|Kiwibank|6.50 NZD||$6.50 paid at Z ENERGY with card 1234
+-|JM|JMD|push|Lynk|1500.00 JMD||You sent $1,500.00 to Andre Brown
+-|BB|BBD|sms|CIBC|45.00 BBD||BBD 45.00 purchase at MASSY card 1234
+-|BS|BSD|sms|RBC|45.00 BSD||B$45.00 purchase at SUPER VALUE card 1234
+-|BZ|BZD|sms|Atlantic|45.00 BZD||BZ$45.00 purchase at BRODIES card 1234
+# a figure in another country's money than the ledger's
+-|GB|GBP|push|Revolut|20.00 EUR||You spent €20.00 at Carrefour in Paris
+-|DE|EUR|push|N26|350.00 TRY||Du hast 350,00 TL bei Migros Istanbul bezahlt
+-|SE|SEK|push|Swedbank|120.00 DKK||Kortköp 120,00 DKK NETTO KOBENHAVN
+-|US|USD|push|Chase|1500.00 JPY||You made a ¥1,500 transaction with LAWSON
+-|IN|INR|sms|VM-ICICIB|45.00 USD||USD 45.00 spent on ICICI Bank Card XX1234 on 12-Oct-26 at OPENAI. Avl Lmt: INR 1,20,000.00

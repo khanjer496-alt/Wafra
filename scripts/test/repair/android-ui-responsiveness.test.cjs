@@ -42,7 +42,8 @@ function filterProbe(language = 'en', options = {}) {
   Object.assign(deps, {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
     '@/lib/store': { useStoreSelector: selector => selector({ state }) },
-    '@react-native-community/datetimepicker': { __esModule: true, default: 'DateTimePicker' },
+    // The shared date fields have their own suite (date-entry).
+    '@/components/ui/date-field': { DateRangeFields: 'DateRangeFields' },
     '@/components/themed-text': { ThemedText: 'Text' }, '@/components/ui/icon': { Icon: 'Icon' },
     '@/components/ui/bottom-sheet': { BottomSheet: 'Sheet' },
     '@/components/ui/controls': { Button: 'Button', Chip: 'Chip' },
@@ -83,7 +84,7 @@ for (const language of ['en', 'ar']) {
     assert.equal(h.props.initialFilters.type, null);
     const apply = walk(tree.props.footer).find(n => n.type === 'EButton');
     assert.equal(apply.props.disabled, false);
-    assert.ok(apply.props.label.includes('1'), 'canonical projection counts one matching income');
+    assert.equal(apply.props.label, language === 'ar' ? 'عرض نتيجة واحدة' : 'Show 1 result', 'canonical projection counts one matching income');
     apply.props.onPress();
     assert.equal(h.events.length, 1); assert.equal(h.events[0][1].type, 'income'); assert.equal(h.events[0][2], false);
   });
@@ -93,7 +94,7 @@ for (const language of ['en', 'ar']) {
     walk(tree.props.children).find(n => n.props?.accessibilityLabel === h.tr('reset')).props.onPress();
     tree = h.render(); assert.deepEqual(h.events, []);
     const apply = walk(tree.props.footer).find(n => n.type === 'EButton');
-    assert.ok(apply.props.label.includes('2'), 'reset preview includes manual income as well as the SMS purchase');
+    assert.equal(apply.props.label, language === 'ar' ? 'عرض نتيجتين' : 'Show 2 results', 'reset preview includes manual income as well as the SMS purchase');
     tree.props.onClose(); assert.deepEqual(h.events, [['close']]);
     apply.props.onPress(); assert.equal(h.events[1][2], true);
     assert.equal(h.props.options.merchant, 'Cafe'); assert.equal(h.props.options.smsOnly, true);
@@ -139,8 +140,7 @@ function transactionsProbe(options = {}) {
 test('typing and opening filters preserve the actual memoized SectionList element', () => {
   const { h, render } = transactionsProbe();
   let tree = render(); const original = walk(tree).find(n => n.type === 'SectionList'); assert.ok(original);
-  // The band's search field (its TextInput is inputMode="search").
-  walk(tree).find(n => n.props?.inputMode === 'search' || n.type?.name === 'BandSearchField').props.onChangeText('Cafe');
+  walk(tree).find(n => n.type?.name === 'SearchField').props.onChangeText('Cafe');
   tree = render(); assert.equal(walk(tree).find(n => n.type === 'SectionList'), original);
   walk(tree).find(n => n.props?.accessibilityLabel === h.deps['@/lib/i18n'].t('filtersButton')).props.onPress();
   tree = render(); assert.equal(walk(tree).find(n => n.type === 'SectionList'), original);

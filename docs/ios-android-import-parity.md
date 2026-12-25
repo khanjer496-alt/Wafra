@@ -28,8 +28,12 @@ the shared import planner and ledger reducer, alongside Android `scanInbox`.
   inbox/notification capture may auto-add an unverified format under the
   default best-effort setting (`src/lib/best-effort-autopost.ts`) when
   the policy proves a completed movement in the pinned ledger currency; the row
-  is marked "Auto-added — check". iOS live capture deliberately stays
-  review-only for unverified formats. The policy's unverified-sender rule
+  is marked "Auto-added — check". iOS live capture uses the same policy for a
+  text from a bank's sender ID or short code, and, outside the UAE and Saudi
+  Arabia, for a notice the person's own notification automation passes on.
+  The iPhone does not say which app wrote such a notice, so it is trusted as
+  little as a text without a sender: money in waits in Review, and no bank is
+  filled in for its card. The policy's unverified-sender rule
   applies to a sender that is a 7+ digit phone number, an e-mail address or a
   generic word, and to a BLANK sender (an iOS History record, since Find
   Messages exposes none, or pasted text): such a credit without the user's

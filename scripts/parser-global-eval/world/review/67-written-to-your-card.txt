@@ -1,0 +1,52 @@
+# "Posted to your card" says where the bank writes a purchase down. A deposit, a credit and a refund that are posted did arrive.
+-|US|USD|push|Chase|12.85 USD|MTA*NYCT PAYGO|[Chase] A $12.85 transaction at MTA*NYCT PAYGO posted to your card ending in 1234.
+-|US|USD|push|Chase|6.45 USD|STARBUCKS|[Chase] A $6.45 transaction at STARBUCKS posted to your card ending in 1234.
+-|US|USD|push|Chase|6.45 USD|STARBUCKS|[Chase] Your $6.45 transaction at STARBUCKS was posted to your card ending in 1234.
+-|US|USD|push|Chase|12.85 USD|Starbucks|[Chase] Your $12.85 transaction with Starbucks has posted to your card ending in 1234.
+-|US|USD|push|Chase|12.85 USD||[Chase] A $12.85 transaction was posted to your card ending in 1234.
+-|US|USD|push|Chase|12.85 USD|SAFEWAY|[Chase] A $12.85 charge at SAFEWAY #1711 posted to your account ending in 1234.
+-|US|USD|push|Chase|35.00 USD||[Chase] A $35.00 fee posted to your account ending in 1234.
+-|US|USD|push|Capital One|31.20 USD|TARGET|[Capital One] A $31.20 purchase at TARGET posted to your account ending in 1234.
+-|US|USD|push|Wells Fargo|31.20 USD|TARGET|[Wells Fargo] Your purchase of $31.20 at TARGET has been posted to your card ending in 1234.
+-|US|USD|push|Discover|88.10 USD|COSTCO|[Discover] A purchase of $88.10 at COSTCO has been posted to your account.
+-|US|USD|push|Discover|18.04 USD|SHELL OIL|[Discover] A transaction of $18.04 at SHELL OIL was charged to your card ending in 1234.
+-|US|USD|push|PNC|60.00 USD||[PNC] A $60.00 withdrawal posted to your account ending in 1234.
+-|US|USD|sms|DISCVR|88.10 USD|COSTCO|Discover: A $88.10 transaction at COSTCO posted to your account ending in 1234.
+-|CA|CAD|push|TD Canada|14.50 CAD|TIM HORTONS|[TD Canada] A $14.50 transaction at TIM HORTONS posted to your card ending in 1234.
+-|GB|GBP|push|Barclays|14.50 GBP|TESCO|[Barclays] A £14.50 transaction at TESCO was posted to your account ending 1234.
+-|IE|EUR|push|AIB|88.10 EUR|DUNNES STORES|[AIB] A transaction of €88.10 at DUNNES STORES was posted to your account ending 1234.
+-|AU|AUD|push|CommBank|14.50 AUD|WOOLWORTHS|[CommBank] A $14.50 transaction at WOOLWORTHS posted to your card ending 1234.
++|US|USD|push|Chase|500.00 USD||[Chase] A $500.00 direct deposit posted to your account ending in 1234.
++|US|USD|push|Chase|500.00 USD||[Chase] Your $500.00 deposit has posted to your account ending in 1234.
++|US|USD|push|Chase|500.00 USD||[Chase] Your payment of $500.00 has been posted to your account ending in 1234.
++|US|USD|push|Chase|25.00 USD||[Chase] A $25.00 credit from TARGET posted to your card ending in 1234.
++|US|USD|push|Chase|25.00 USD|TARGET|[Chase] A $25.00 refund from TARGET posted to your card ending in 1234.
++|US|USD|push|Chase|25.00 USD|TARGET|[Chase] A refund for your $25.00 purchase at TARGET posted to your card ending in 1234.
++|US|USD|push|Chase|25.00 USD|TARGET|[Chase] Your $25.00 transaction at TARGET was refunded to your card ending in 1234.
++|US|USD|push|Chase|18.20 USD||[Chase] A $18.20 return at AMAZON posted to your card ending in 1234.
+0|US|USD|push|Chase|||[Chase] A transaction at STARBUCKS will be posted to your card ending in 1234.
+0|US|USD|push|Chase|||[Chase] Your $20.00 transaction at STARBUCKS hasn't posted to your card yet.
+# A bank's name with a small word in it, as the title of its notice.
+-|US|USD|push|Bank of America|64.00 USD|WHOLE FOODS|[Bank of America] Purchase of $64.00 at WHOLE FOODS on your card ending in 1234.
+-|US|USD|push|Bank of America|64.00 USD|WHOLEFDS MKT|[Bank of America] Purchase of $64.00 at WHOLEFDS MKT 10233 on your card ending in 1234.
+-|US|USD|push|Bank of America|60.00 USD||[Bank of America] Withdrawal of $60.00 at BOA ATM on your card ending in 1234.
+-|CA|CAD|push|Bank of Montreal|64.00 CAD|LOBLAWS|[Bank of Montreal] Purchase of $64.00 at LOBLAWS with your card ending in 1234
+-|IE|EUR|push|Bank of Ireland|64.00 EUR|TESCO|[Bank of Ireland] Purchase of €64.00 at TESCO with card ending 1234
+-|GB|GBP|push|Bank of Scotland|64.00 GBP|TESCO|[Bank of Scotland] Card payment of £64.00 at TESCO, card ending 1234
+-|IN|INR|push|State Bank of India|640.00 INR|BIGBASKET|[State Bank of India] Purchase of Rs.640.00 at BIGBASKET on card ending 1234
+-|PH|PHP|push|Bank of the Philippine Islands|640.00 PHP|JOLLIBEE|[Bank of the Philippine Islands] Purchase of PHP 640.00 at JOLLIBEE with card ending 1234
+-|CL|CLP|push|Banco de Chile|6400 CLP|LIDER|[Banco de Chile] Compra por $6.400 en LIDER con tarjeta terminada en 1234
+-|CO|COP|push|Banco de Bogotá|64000 COP|EXITO|[Banco de Bogotá] Compra por $64.000 en EXITO con tarjeta terminada en 1234
+-|BR|BRL|push|Banco do Brasil|64.00 BRL|PÃO DE AÇÚCAR|[Banco do Brasil] Compra de R$ 64,00 em PÃO DE AÇÚCAR, cartão final 1234
+-|CY|EUR|push|Bank of Cyprus|64.00 EUR|ALPHAMEGA|[Bank of Cyprus] Purchase of €64.00 at ALPHAMEGA with card ending 1234
+0|US|USD|push|Bank of America|||[Bank of America] Track your $45.00 purchase in the app
+0|US|USD|push|Bank of America|||[Bank of America] Get $50.00 when you use your card at Nike
+0|US|USD|push|Bank of America|||[Bank of America] Bank of America customers save $50.00 at Nike
+# A slash inside a shop's name is no path.
+-|US|USD|push|Bank of America|8.11 USD|CVS|[Bank of America] Purchase of $8.11 at CVS/PHARMACY #02301 on your card ending in 1234.
+-|US|USD|push|Chase|8.11 USD|CVS|[Chase] Your $8.11 transaction with CVS/PHARMACY #02301 on Oct 12.
+-|US|USD|push|Citi|8.11 USD|EXXON|[Citi] A $8.11 purchase was made at EXXON/MOBIL on card ending 1234.
+-|DK|DKK|push|Danske Bank|88.10 DKK|NETTO A/S|[Danske Bank] Du har betalt 88,10 kr hos NETTO A/S med kort 1234.
+-|IN|INR|push|ICICI Bank|250.00 INR|M/S KUMAR STORES|[ICICI Bank] INR 250.00 spent on ICICI Bank Card XX1234 at M/S KUMAR STORES on 12-Oct-26
+-|BR|BRL|push|Nubank|25.00 BRL|PADARIA REAL S/A|[Nubank] Compra de R$ 25,00 aprovada em PADARIA REAL S/A cartão final 1234
+-|RU|RUB|push|Tinkoff|250.00 RUB|VKUSVILL|[Tinkoff] Покупка 250 ₽ RU/MOSCOW/VKUSVILL карта *1234

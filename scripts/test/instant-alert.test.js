@@ -42,39 +42,19 @@ function ok(name, cond, detail) {
 // because Java is the engine the app runs them on and this file's engine is
 // not.
 
-const { constant, patternSource } = require('./kotlin-source');
+const { constant } = require('./kotlin-source');
 
-const CUR_AR = constant('InstantAlert', 'CUR_AR');
-const CUR = constant('InstantAlert', 'CUR', { CUR_AR });
-
-function pattern(name) {
-  return new RegExp(patternSource('InstantAlert', name, { CUR, CUR_AR }), 'i');
-}
-
-const AMOUNT_RE = pattern('AMOUNT_RE');
-const UNSAFE_AMOUNT_PREFIX_RE = pattern('UNSAFE_AMOUNT_PREFIX_RE');
-const LAST4_RE = pattern('LAST4_RE');
-const MERCHANT_RE = pattern('MERCHANT_RE');
-const PAYMENT_MERCHANT_RE = pattern('PAYMENT_MERCHANT_RE');
-const DEBIT_RE = pattern('DEBIT_RE');
-const CREDIT_RE = pattern('CREDIT_RE');
-const REFUSE_RE = pattern('REFUSE_RE');
-const BANK_WORD_RE = pattern('BANK_WORD_RE');
-const PURCHASE_PREFIX_RE = pattern('PURCHASE_PREFIX_RE');
-const PROMO_FOOTER_RE = pattern('PROMO_FOOTER_RE');
-const UNSAFE_TRANSACTION_RE = pattern('UNSAFE_TRANSACTION_RE');
-
-ok('the Kotlin patterns can be read out of the source', CUR.includes('AED') && REFUSE_RE.source.includes('otp'));
-
-/* ── The ten lines of control flow, restated ─────────────────────────── */
+/* ── The control flow around them, restated ──────────────────────────── */
 // Shared with export-instant-alert-fixture.cjs, which checks the iPhone reader
 // against the same restatement.
 
-const { createReader, corpusMessages } = require('./instant-alert-reader.cjs');
-const { read } = createReader({
-  AMOUNT_RE, UNSAFE_AMOUNT_PREFIX_RE, LAST4_RE, MERCHANT_RE, PAYMENT_MERCHANT_RE, DEBIT_RE, CREDIT_RE,
-  REFUSE_RE, BANK_WORD_RE, PURCHASE_PREFIX_RE, PROMO_FOOTER_RE, UNSAFE_TRANSACTION_RE,
-});
+const { kotlinPatterns, createReader, shownAmount, corpusMessages } = require('./instant-alert-reader.cjs');
+const patterns = kotlinPatterns();
+const { BANK_WORD_RE } = patterns;
+const { read, announce } = createReader(patterns);
+
+ok('the Kotlin patterns can be read out of the source',
+  constant('InstantAlert', 'CUR').includes('AED') && patterns.REFUSE_RE.source.includes('otp'));
 
 for (const [body, expected] of require('./fixtures/instant-alert-preview-safety.cjs')) {
   const got = read(body);
@@ -191,6 +171,17 @@ ok('the ENBD banner merchant does not include card wording',
     ok(name, !!read(message) === expected, JSON.stringify(read(message)));
   }
 
+  // Arabic digits with their own decimal and thousands marks. The figure used to be cut
+  // at the mark, so "٨٤٫٦٠" was announced as 84 and "١٬٢٥٠٫٥٠" as 1.
+  for (const [text, amount] of [
+    ['تم خصم مبلغ ٨٤٫٦٠ درهم من بطاقتك المنتهية بـ ٤٤٢١ لدى كارفور', '٨٤٫٦٠'],
+    ['تم خصم مبلغ AED ٨٤٫٦٠ من بطاقتك المنتهية بـ ٤٤٢١ لدى كارفور', '٨٤٫٦٠'],
+    ['سحب نقدي بمبلغ ٥٠٠٫٠٠ درهم من بطاقتك المنتهية ٤٤٢١', '٥٠٠٫٠٠'],
+    ['تم خصم مبلغ ١٬٢٥٠٫٥٠ درهم من حسابك لدى كارفور', '١٬٢٥٠٫٥٠'],
+  ]) {
+    const whole = read(text);
+    ok(`Arabic digits are announced whole: ${amount}`, whole && whole.amount.replace(/[^\p{Nd}٫٬.,]/gu, '') === amount, whole && whole.amount);
+  }
   const r = read('تم خصم مبلغ 150.00 درهم من حسابك رقم 1234 لدى بيسان الطبي');
   ok('the Arabic banner quotes the charge', r?.figure === '150.00', r?.figure);
   ok('the Arabic banner names the shop', r?.merchant === 'بيسان الطبي', r?.merchant);
@@ -213,6 +204,38 @@ ok('the ENBD banner merchant does not include card wording',
   const r = read('Thank you for using your card ending 0000 for GHS 120.00 at MAC LEGENDARY ENTERPRISE. Avl.Limit: AED 56,458.26');
   ok('the native preview reads the GHS charge, not the AED limit',
     r?.currency === 'GHS' && r?.figure === '120.00', JSON.stringify(r));
+}
+
+/* ── Amounts written with a symbol: $45.20, £12.50, 12,50 € ──────────── */
+// The same table runs through Java, Swift and the shipping Kotlin; see its
+// header. Codes are read first and unchanged, so a symbol can only add a
+// banner where there was none.
+{
+  const table = require('./fixtures/instant-alert-symbols.cjs');
+  const said = (got) => JSON.stringify(got && [shownAmount(got), got.credit ? 'in' : 'out', got.merchant, got.last4]);
+  for (const [rows, credit] of [[table.SPENT, false], [table.RECEIVED, true]]) {
+    for (const [body, amount, shop, card, source] of rows) {
+      const got = read(body);
+      ok(`${source}: ${credit ? 'received' : 'spent'} ${amount}`,
+        said(got) === JSON.stringify([amount, credit ? 'in' : 'out', shop, card]), said(got));
+    }
+  }
+  for (const [written, shown] of table.AMOUNTS) {
+    const got = read(table.FRAME.replace('{}', () => written));
+    ok(`${JSON.stringify(written)} ${shown === null ? 'gets no banner' : `is repeated as ${shown}`}`, shownAmount(got) === shown, said(got));
+  }
+  for (const [body, shown] of table.TRAPS) ok(`the right number or none: ${body}`, shownAmount(read(body)) === shown, said(read(body)));
+  for (const [body, source] of table.SILENT) ok(`silent (${source}): ${body.replace(/\n/g, ' ⏎ ').slice(0, 70)}`, read(body) === null, said(read(body)));
+  for (const more of table.TAKEN_BACK) ok(`silent once the text adds: ${more}`, read(table.GENUINE + more) === null, said(read(table.GENUINE + more)));
+  for (const more of table.HARMLESS) ok(`still announced with: ${more}`, shownAmount(read(table.GENUINE + more)) === '$45.20', said(read(table.GENUINE + more)));
+  for (const [sender, may] of table.SENDERS) {
+    ok(`a symbol amount from ${JSON.stringify(sender)} is ${may ? 'announced' : 'held back'}`, (announce(sender, `${table.GENUINE}.`) !== null) === may);
+    ok(`the sender ${JSON.stringify(sender)} changes nothing for an amount with a code`,
+      announce(sender, 'Purchase of AED 50 at NOON with card 1234.')?.amount === 'AED 50');
+  }
+  // The marks keep "$45.20" in reading order inside an Arabic title.
+  ok('a symbol amount is wrapped so Arabic text cannot reorder it', read(`${table.GENUINE}.`)?.amount === '\u2066$45.20\u2069');
+  ok('an amount with a code is written as before', read('Purchase of AED 50 at NOON with card 1234.')?.amount === 'AED 50');
 }
 
 /* ── How much of the redacted corpus actually speaks ────────────────── */

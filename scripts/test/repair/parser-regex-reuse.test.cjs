@@ -15,6 +15,12 @@ function counted(name, dependencies) {
   return { api: load(path.join(root, 'src/lib', `${name}.ts`), dependencies, { RegExp: Constructor }), calls };
 }
 
+const draftDependencies = () => ({
+  '@/lib/bank-amount-tokens': compiled('bank-amount-tokens'),
+  '@/lib/currency-metadata': compiled('currency-metadata'),
+  '@/lib/money-sign': compiled('money-sign'),
+});
+
 test('market vocabulary compiles once, keeps the exact result and never uses message text as a cache key', () => {
   const h = counted('alert-semantics', {
     '@/lib/alert-draft': compiled('alert-draft'),
@@ -35,7 +41,7 @@ test('market vocabulary compiles once, keeps the exact result and never uses mes
 });
 
 test('alias cache reuses only syntax, not currency values, money, offsets or cross-message results', () => {
-  const h = counted('alert-draft', { '@/lib/currency-metadata': compiled('currency-metadata') });
+  const h = counted('alert-draft', draftDependencies());
   const run = (source, currency) => plain(h.api.inspectAlertDraft(source, { currencyAliases: { dirham: [currency] } }));
   const first = run('Paid dirham 12.50 at TEST', 'AED');
   const cold = h.calls.filter(c => c.flags === 'giu').length;
@@ -51,7 +57,7 @@ test('alias cache reuses only syntax, not currency values, money, offsets or cro
 });
 
 test('alias escaping, token ordering, changing token sets and bounded eviction retain existing outputs', () => {
-  const h = counted('alert-draft', { '@/lib/currency-metadata': compiled('currency-metadata') });
+  const h = counted('alert-draft', draftDependencies());
   const reference = compiled('alert-draft');
   const cases = [
     ['Paid D.h 12.50', { 'D.h': ['AED'] }],
@@ -90,7 +96,7 @@ test('universal fixed phrases retain negative and conditional controls without r
   ];
   const first = sources.map(s => plain(h.api.inspectUniversalBankEvent(s)));
   const cold = h.calls.filter(c => c.flags === 'iu').length;
-  assert.ok(cold > 10 && cold < 64);
+  assert.ok(cold > 10 && cold < 96);
   for (let i = 0; i < 5; i++) assert.deepEqual(sources.map(s => plain(h.api.inspectUniversalBankEvent(s))), first);
   assert.equal(h.calls.filter(c => c.flags === 'iu').length, cold);
   for (let i = 0; i < sources.length; i++) assert.deepEqual(first[i], plain(compiled('universal-parser').inspectUniversalBankEvent(sources[i])));

@@ -8,7 +8,7 @@ const { reducer, build } = loadStore();
 const cards = require('../../universal-test/load-ts.cjs').createLoader()('@/lib/cards');
 const validate = () => load(path.resolve(__dirname, '../../../src/lib/backup-validation.ts'), {
   '@/lib/transfer-reconciliation': build('transfer-reconciliation'), '@/lib/ledger-money': build('ledger-money'),
-  '@/lib/ledger': build('ledger'),
+  '@/lib/ledger': build('ledger'), '@/lib/types': build('types'), '@/lib/calendar-date': build('calendar-date'),
 }).isValidBackupState;
 const due = (id, date) => ({ id, accountId: 'card', totalDueFils: 100000, minDueFils: 5000,
   paidFils: 0, dueDate: date });

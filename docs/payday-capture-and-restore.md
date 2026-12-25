@@ -96,3 +96,48 @@ unencoded ledger data. The file picker and plain JSON export allow up to
    App Lock. Restore only on the disposable test ledger. Verify the local
    lock, language and privacy choices survive, raw message text stays out
    of Private Mode and the restored ledger survives restarting the app.
+4. A file that opens with the right password but can't be restored must say
+   that the backup can't be used here and keep the file, never "wrong
+   password". A wrong password and a damaged file can't be told apart, so they
+   share one message.
+5. After the share sheet closes, Wafra asks whether the file was saved.
+   Neither phone tells an app that, so only "Yes" sets the last backup date.
+   A restore sets it to the day the file was made. The date and the reminder's
+   "Not now" stay on the phone: they aren't in the file, and an erase clears
+   them.
+6. Payments waiting in Review aren't in the file. The person's answers there
+   are, by the message's number, time, amount and side and without a word of it,
+   so an answered message is neither asked again nor added on the next phone.
+   Payments, cards, accounts and bill reminders the person deleted are
+   remembered in it too, so they stay deleted when an update reads recent
+   messages again. A full scan the person asks for brings the deleted ones back,
+   but not a message answered "Not a transaction".
+7. A new Android phone gives the copied texts new numbers. Wafra knows a text
+   again by its exact time, its amount and its card digits, so nothing is added
+   twice. A file from 1.0.8 or older says nothing of answers or deletions: after
+   restoring one, a re-read that Wafra starts itself asks about a payment the
+   file doesn't have instead of adding it.
+
+### After an update from 1.0.8
+
+That version kept no list of what was deleted. The first time the new version
+reads the last 14 days again, a payment 1.0.8 would have added and that is no
+longer there is asked about in Review once, not added. A card payment and the
+statement of a card that is gone are shown there for reference. A bill whose
+reminder is still in the inbox isn't made again; the next reminder makes it.
+Check it on a disposable Android phone: in 1.0.8 delete one payment, one card and
+one bill of the last two weeks, then update and open the app.
+
+### Moving to a new iPhone
+
+The key that opens the ledger never leaves the phone that made it. A ledger
+copied to a new iPhone therefore opens on "This copy can't be opened on this
+phone". The way across is a backup file: make one on the old phone, choose
+**Remove this copy** on the new one, then **Restore from a backup** on the
+first screen. Test this on two real phones; a simulator can't show it.
+
+### A change that couldn't be saved
+
+When a save fails and no later one succeeds within four seconds, "Your last
+change isn't saved yet" stays above the tab bar with **Try again** until a save
+works. To see it on a disposable phone, fill the storage and edit a payment.

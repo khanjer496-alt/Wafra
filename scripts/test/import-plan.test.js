@@ -1822,6 +1822,70 @@ const DECLINE_SMS = [{
     creditPlan.batch.transactions[0]);
 }
 
+/* ── a rule survives an update that cuts the shop's name differently ─────
+ *
+ * The rule is saved under the name the row had, "SIMBA SUPERMARKET 048812". This version reads "SIMBA SUPERMARKET" in
+ * the same text. The person said nothing about names: their shop is their shop. */
+{
+  const ts = T0 + 6_700_000;
+  const accounts = [{ id: 'cash', name: 'Current account', kind: 'bank', openingFils: 0, color: '#fff' }];
+  const read = (raw, merchant, over) => ({
+    kind: 'transaction', type: 'expense', amountFils: 4200, currency: 'AED',
+    merchant, date: '2026-07-20', dueDay: null, minDueFils: null,
+    card: null, reference: null, transferHint: false, snapshotFils: null,
+    snapshotKind: null, categoryGuess: 'groceries', categoryDeliberate: true,
+    raw, smsTs: ts, sender: 'FAB', channel: 'inbox', ...over,
+  });
+  const plan = (row, merchantOverrides, transactions = []) => buildImportPlan([row], { ...BASE, accounts, merchantOverrides, transactions }, ts);
+  const filed = (raw, merchant, merchantOverrides, over) => plan(read(raw, merchant, over), merchantOverrides).batch.transactions[0]?.category;
+  const simba = 'Your payment of AED 42.00 to SIMBA SUPERMARKET 048812 has been completed.';
+  const rule = { 'expense:simba supermarket 048812': 'education' };
+
+  ok('the next payment at a shop follows the rule made under its old name', filed(simba, 'SIMBA SUPERMARKET', rule) === 'education',
+    filed(simba, 'SIMBA SUPERMARKET', rule));
+  ok('also when the old name held a date, and today is another day',
+    filed('BSP: EFTPOS purchase AED 42.00 at MH SUPERFRESH TAMAVUA 17/10/26 09:12 from A/C ending 4471.', 'MH SUPERFRESH TAMAVUA',
+      { 'expense:mh superfresh tamavua 10/10/26': 'education' }) === 'education' &&
+    filed('BSP: EFTPOS Purchase AED 42.00 at BULK SHOP POINT CRUZ 2-NOV-26. A/C ending 2207.', 'BULK SHOP POINT CRUZ',
+      { 'expense:bulk shop point cruz 10-oct-26': 'education' }) === 'education');
+  ok('also when words were cut from the old name, before or after the shop',
+    filed('AED 42.00 purchase at MASSY STORES WARRENS approved on card ending 9012.', 'MASSY STORES WARRENS',
+      { 'expense:massy stores warrens approved': 'education' }) === 'education' &&
+    filed('COMPRA NO VALOR DE AED 42,00 EM 6X NO(A) MAGAZINE LUIZA        CAMPINAS.', 'MAGAZINE LUIZA',
+      { 'expense:10x no(a) magazine luiza campinas': 'education' }) === 'education');
+  ok('also when an Arabic "to" was glued to the shop in the old name',
+    filed('شراء\nعبر:6543;مدى-ابل باي\nبـAED 42.00\nلـHALF MILLION COF\n26/10/12 08:47', 'Half Million Cof',
+      { 'expense:لhalf million cof': 'education' }) === 'education');
+  ok('a rule under the name the shop has now is the later word',
+    filed(simba, 'SIMBA SUPERMARKET', { ...rule, 'expense:simba supermarket': 'shopping' }, { categoryGuess: 'shopping' }) === 'shopping');
+  const branches = { 'expense:shell 4411': 'dining', 'expense:shell 5522': 'shopping' };
+  ok('each branch keeps its own rule, and two rules that disagree say nothing about a third branch',
+    filed('AED 42.00 at SHELL 5522.', 'SHELL', branches) === 'shopping' && filed('AED 42.00 at SHELL 4411.', 'SHELL', branches) === 'dining' &&
+    filed('AED 42.00 at SHELL 6633.', 'SHELL', branches) === 'groceries');
+  ok('a rule for a shop that only begins alike says nothing', filed('AED 42.00 at UBER TRIP.', 'Uber', { 'expense:uber eats': 'dining' }) === 'groceries' &&
+    filed('AED 42.00 at BP.', 'BP', { 'expense:abpark 12': 'transport' }) === 'groceries');
+  ok('nor does one whose name was not a shop\'s', filed('AED 42.00 Payment 9 done.', 'Payment', { 'expense:payment 4411': 'education' }) === 'groceries' &&
+    filed('AED 42.00 sent to DENNIS MUTUA 0733***905.', 'Outgoing transfer', { 'expense:dennis mutua 0733***905': 'charity' },
+      { transferHint: true, categoryGuess: 'other' }) === 'other');
+  ok('a rule for payments does not file the refund', filed('Refund of AED 42.00 from SIMBA SUPERMARKET 048812.', 'SIMBA SUPERMARKET', rule,
+    { type: 'income', categoryGuess: 'business' }) === 'business');
+
+  const stored = { id: 'simba', type: 'expense', amountFils: 4200, category: 'education', accountId: 'cash',
+    title: 'SIMBA SUPERMARKET 048812', date: '2026-07-20', source: 'sms', smsKey: `s${ts}-4200`, ts };
+  const again = plan(read(simba, 'SIMBA SUPERMARKET'), rule, [stored]);
+  ok('and the re-read after the update leaves the rule\'s category on the row it had',
+    again.txCount === 0 && again.batch.updates.every((u) => u.category === undefined), again.batch.updates);
+  const bySecond = plan(read('AED 42.00 paid at the till.', 'SIMBA SUPERMARKET'), rule, [stored]);
+  ok('even if the text no longer shows the old name',
+    bySecond.txCount === 0 && bySecond.batch.updates.every((u) => u.category === undefined), bySecond.batch.updates);
+
+  // A row without its text (iPhone, relay) is looked up here. What the sheet saves today is "expense:talabat".
+  const bare = (merchantOverrides) => filed(undefined, 'Talabat', merchantOverrides, { categoryGuess: 'dining', captureSource: 'shortcut' });
+  ok('a rule saved today reaches a row without text, and wins over an older one for the same shop',
+    bare({ 'expense:talabat': 'shopping' }) === 'shopping' && bare({ talabat: 'groceries', 'expense:talabat': 'shopping' }) === 'shopping' &&
+    bare({ 'income:talabat': 'business' }) === 'dining');
+}
+
 /* ── the watermark ───────────────────────────────────────────────────── */
 
 {
@@ -2646,8 +2710,9 @@ const DECLINE_SMS = [{
     new Date('2026-08-12T12:00:00Z'),
   );
   ok('a matching manual bill stays deduped without parser metadata or account reassignment',
-    manualFlowPlan.txCount === 0 &&
-      !manualFlowPlan.batch.updates.some((row) => row.id === 'manual-fishbasket'),
+    manualFlowPlan.txCount === 0 && manualFlowPlan.walletNearMatches.length === 0 &&
+      manualFlowPlan.batch.updates.every((row) => row.id !== 'manual-fishbasket' ||
+        Object.keys(row).sort().join() === 'absorbedSmsKeys,id'),
     manualFlowPlan.batch);
 
   const talabatTs = Date.parse('2026-08-11T08:00:00Z');

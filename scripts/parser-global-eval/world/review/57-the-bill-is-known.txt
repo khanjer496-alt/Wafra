@@ -1,0 +1,56 @@
+# The month's card bill is fixed, closed or ready: nothing was paid yet. Beside them, single purchases told with the same words.
+0|JP|JPY|push|楽天カード|||[お支払い金額確定のお知らせ] 10月のお支払い金額 45,600円 お支払日 10月27日
+0|JP|JPY|push|三井住友カード|||[三井住友カード] 10月のお支払金額が確定しました。45,600円
+0|JP|JPY|push|dカード|||[ご請求額確定のお知らせ] ご請求額 45,600円
+0|JP|JPY|push|PayPayカード|||[PayPayカード] 10月分の請求額が確定しました 45,600円
+0|JP|JPY|push|イオンカード|||[ご請求金額が確定しました] 45,600円（10月2日お引き落とし）
+0|JP|JPY|push|au PAY カード|||[au PAY カード] 今月のご請求額が確定しました。45,600円
+0|JP|JPY|push|三井住友カード|||[お知らせ] ご利用確定金額は45,600円です。お支払日は10月26日です
+0|JP|JPY|push|三井住友カード|||[お知らせ] ご利用確定金額 45,600円
+0|JP|JPY|push|三井住友カード|||[お知らせ] 今月のご利用確定額 45,600円
+0|JP|JPY|push|JCB|||[JCB] 10月お支払い分の確定金額は45,600円です
+0|JP|JPY|push|エポスカード|||[エポスカード] 10月ご利用分が確定しました 45,600円
+0|JP|JPY|push|セゾンカード|||[セゾンカード] ご利用明細が確定しました。ご請求金額：45,600円
+0|JP|JPY|push|ビューカード|||[ビューカード] お支払額確定 45,600円 11月4日引き落とし
+0|JP|JPY|push|メルカード|||[メルカード] 10月の利用確定 45,600円 清算してください
+0|JP|JPY|push|メルペイ|||[メルペイ] ご利用金額が確定しました。10月ご利用分：45,600円
+0|JP|JPY|push|Amazon|||[Amazon] ご注文が確定しました。合計 4,560円
+0|JP|JPY|push|楽天証券|||[楽天証券] 約定のお知らせ 確定損益 45,600円
+0|JP|JPY|push|住信SBIネット銀行|||[住信SBIネット銀行] 定期預金の金利が確定しました 1,000円
+-|JP|JPY|push|楽天カード|1200 JPY|セブン|[カード利用お知らせ] ご利用確定 セブン-イレブン 1,200円
+-|JP|JPY|push|JCB|1200 JPY|ローソン|[JCB] カードのご利用が確定しました。ローソン 1,200円
+0|BR|BRL|push|Nubank|||[Fatura fechada] Sua fatura de outubro fechou em R$ 456,00. Vence em 20/10
+0|BR|BRL|push|Inter|||[Fatura] Total lançado na fatura de outubro: R$ 456,00
+0|BR|BRL|push|C6 Bank|||[Fatura] Lançado na próxima fatura: R$ 456,00
+0|PT|EUR|push|ActivoBank|||[Extrato] Valor lançado no extrato de outubro: 456,00 €
+0|PT|EUR|sms|CGD|||Caixadirecta: valor a pagar do seu cartao 456,00 EUR, lancado em conta a 20/10
+0|KR|KRW|push|삼성카드|||[삼성카드] 10월 결제금액이 확정되었습니다. 456,000원
+0|KR|KRW|push|현대카드|||[현대카드] 10월 결제예정금액 456,000원 (10/25 출금)
+0|KR|KRW|push|신한카드|||[신한카드] 이번달 이용대금 확정 456,000원
+0|KR|KRW|push|토스|||[토스] 10월 카드값이 확정됐어요. 456,000원
+0|CN|CNY|sms|95555|||您10月账单已确定，本期应还456.00元，到期还款日10月25日
+0|TW|TWD|push|國泰世華|||[帳單通知] 10月帳單金額已確定 45,600元
+0|HK|HKD|push|HSBC HK|||[結單] 您的10月結單已備妥，結欠總額 HKD 4,560.00
+0|TH|THB|push|KTC|||[ยอดใช้จ่าย] สรุปยอดบัตรเดือนตุลาคม 4,560.00 บาท ชำระภายใน 25/10
+0|VN|VND|push|Techcombank|||[Sao kê] Sao kê thẻ tháng 10: số tiền đã chốt 4.560.000 VND
+0|ID|IDR|push|BCA|||[Tagihan] Tagihan kartu Oktober sudah final Rp456.000 jatuh tempo 25/10
+0|TR|TRY|push|Garanti BBVA|||[Ekstre] Ekim ekstreniz kesinleşti: 4.560,00 TL
+0|RU|RUB|push|Т-Банк|||[Выписка] Выписка за октябрь сформирована. Сумма к оплате 4 560 ₽
+0|PL|PLN|push|mBank|||[Karta] Wyciąg gotowy. Do spłaty 456,00 zł
+0|DE|EUR|push|Amex|||[Abrechnung] Ihre Abrechnung steht fest: 456,00 € werden am 20.10. eingezogen
+0|FR|EUR|push|Boursorama|||[Carte] Débit différé d'octobre arrêté à 456,00 €
+0|FR|EUR|push|Crédit Agricole|||[Carte] Votre encours carte d'octobre est de 456,00 €
+0|IT|EUR|push|Nexi|||[Estratto conto] Il tuo estratto conto di ottobre è pronto: 456,00 €
+0|ES|EUR|push|Santander|||[Tarjeta] Tu recibo de octubre ya está cerrado: 456,00 €
+0|NL|EUR|push|ICS|||[Afschrift] Je afschrift van oktober staat klaar: € 456,00
+0|SE|SEK|push|SEB|||[Faktura] Din faktura för oktober är klar: 4 560 kr
+0|IL|ILS|push|כאל|||[כאל] החיוב לחודש אוקטובר נסגר: ₪4,560
+0|IN|INR|sms|HDFCBK|||HDFC Bank Card 1234 statement for Oct generated. Total due Rs.4,560.00. Min due Rs.228.00
+0|US|USD|push|Citi|||[Statement] Your October statement closed with a balance of $456.00
+0|JP|JPY|push|Orico|||[Orico] 10月27日のお引落し金額が確定しました 45,600円
+0|JP|JPY|push|PayPay|||[PayPay] 10月分の利用額 45,600円が確定
+0|JP|JPY|push|楽天カード|||[楽天カード] 11月お支払い分の自動リボ手数料が確定 1,200円
+-|BR|BRL|push|Inter|45.60 BRL|IFOOD|[Compra] Compra de R$ 45,60 em IFOOD lançada na sua fatura
+-|BR|BRL|push|C6 Bank|45.60 BRL|PADARIA|[Compra lançada] R$ 45,60 em PADARIA SOL
+-|BR|BRL|push|Neon|45.60 BRL|UBER|[Neon] Lançado na fatura: UBER R$ 45,60
+-|BR|BRL|sms|Bradesco|45.60 BRL|ZAFFARI|BRADESCO CARTOES: COMPRA LANCADA NO CARTAO FINAL 1234 EM 10/10/2026. VALOR DE R$ 45,60 ZAFFARI PORTO ALEGRE

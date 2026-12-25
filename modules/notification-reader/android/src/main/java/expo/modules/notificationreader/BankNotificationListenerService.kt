@@ -43,8 +43,20 @@ class BankNotificationListenerService : NotificationListenerService() {
     scheduleSweep()
   }
 
+  /**
+   * Android can drop the listener on its own. While bank-app alerts are being
+   * recorded, ask for it back; onListenerConnected() then reads what is still
+   * in the shade. Android does nothing if the user took the access away.
+   */
   override fun onListenerDisconnected() {
     if (connected === this) connected = null
+    try {
+      if (NotificationCapturePolicy.isEnabled(applicationContext)) {
+        requestRebind(ComponentName(applicationContext, BankNotificationListenerService::class.java))
+      }
+    } catch (_: Exception) {
+      // The next bank text or the next time Wafra is opened asks again.
+    }
   }
 
   private fun sweepActiveNotifications() {
@@ -82,6 +94,17 @@ class BankNotificationListenerService : NotificationListenerService() {
       val extras = sbn.notification.extras
       val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
       val trustedPackage = TrustedBankNotificationPackages.isTrusted(this, sbn.packageName)
+      // An app that is a bank, a card or a wallet by its own name writes money
+      // the way its country does ("25,40 ლარი", "1 200 сом"), which no list
+      // here can hold. For it a figure is enough; the real parser decides.
+      // Not in a running notice, whose figure changes all the time: the progress
+      // of an upload, a live price, a timer. That one still has to show money.
+      val running = (sbn.notification.flags and
+        (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
+        extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+        extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+      val financeApp = !trustedPackage && !running &&
+        TrustedBankNotificationPackages.isFinanceApp(this, sbn.packageName)
       // Banks do not all populate EXTRA_TEXT. Some OEM-rendered notifications
       // put the visible body in BIG_TEXT, TEXT_LINES or SUB_TEXT instead. Read
       // the same bounded textual surfaces Android itself renders so a visible
@@ -168,6 +191,10 @@ class BankNotificationListenerService : NotificationListenerService() {
         ?: nonBlankTextCandidates
           .filter { MONEY_RE.containsMatchIn(it) }
           .maxByOrNull { it.length }
+        ?: if (financeApp) {
+          preferredCandidates.firstOrNull { TrustedBankNotificationPackages.holdsFigure(it) }
+            ?: nonBlankTextCandidates.firstOrNull { TrustedBankNotificationPackages.holdsFigure(it) }
+        } else null
       if (moneyCandidate != null && textCandidates.indexOf(moneyCandidate) >= standardCandidateCount) {
         recordAdmission("extendedMoneySurface", adcb)
       }
@@ -223,7 +250,8 @@ class BankNotificationListenerService : NotificationListenerService() {
       //
       // Unknown Google Play financial candidates remain review-only and still
       // require MONEY_RE. That keeps arbitrary apps from filling the bounded
-      // encrypted queue merely by using financial vocabulary.
+      // encrypted queue merely by using financial vocabulary. An app that is a
+      // bank or a wallet by name needs a figure in the alert, nothing more.
       val sourceClass = TrustedBankNotificationPackages.sourceClass(this, sbn.packageName, body)
       if (sourceClass == null) {
         recordAdmission("sourceRejected", adcb)
@@ -231,7 +259,8 @@ class BankNotificationListenerService : NotificationListenerService() {
       }
       recordAdmission("sourcePassed", adcb)
       if (sourceClass != TrustedBankNotificationPackages.SOURCE_TRUSTED_BANK &&
-          !MONEY_RE.containsMatchIn("$title $text")) {
+          !MONEY_RE.containsMatchIn("$title $text") &&
+          !(financeApp && TrustedBankNotificationPackages.holdsFigure("$title $text"))) {
         recordAdmission("moneyRejected", adcb)
         // A visible charge alert that fails this gate has two shapes, and they
         // need opposite fixes, so say which one happened. Structural facts

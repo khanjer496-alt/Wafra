@@ -265,12 +265,12 @@ const quoted = (s) => [...s.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   const stateTypes = code(read('src/lib/types.ts'));
   ok('strong installed bank identity can auto-import on first sight while ambiguous apps still require review',
     scanner.includes("sourceClass === 'financial-candidate' && learnedPackages.has(n.pkg)") &&
-      scanner.includes("verifiedFinancialAppSender(n.appLabel ?? '')") &&
+      scanner.includes("financeAppSender(n.appLabel ?? '')") &&
       scanner.includes("sourceClass === 'trusted-bank' || sourceClass === 'play-finance' || learned") &&
-      scanner.includes("const launchParsed = trustedMarket === 'AE' || trustedMarket === 'SA'") &&
+      scanner.includes("const launchRead = trustedMarket === 'AE' || trustedMarket === 'SA'") &&
       scanner.includes("shouldReviewParsedIncome(p) || !autoAuthorized") &&
       scanner.includes("p && autoAuthorized && !reviewed") &&
-      scanner.includes("sender = trustedBankNotificationSender(n.pkg) ?? verifiedSender") &&
+      scanner.includes("sender = trustedBankNotificationSender(n.pkg) ?? walletTap ?? verifiedSender") &&
       nativeModule.includes('"appLabel" to TrustedBankNotificationPackages.applicationLabel(context, row.pkg)') &&
       promotion.includes("item.sourceClass === 'financial-candidate'") &&
       promotion.includes('learnedNotificationPackage') &&
@@ -531,7 +531,7 @@ function ktSources(dir) {
       const wasComment = inComment;
       if (/\*\//.test(line)) inComment = false;
       const code = line.replace(/\/\/.*$/, '');
-      if (!wasComment && depth === 0 && /\bt\(|\btf\(/.test(code)) {
+      if (!wasComment && depth === 0 && /\btf?\((?!\?)/.test(code)) {
         frozen.push(`${rel}: ${line.trim().slice(0, 46)}`);
       }
       depth += (code.match(/[{([]/g) || []).length - (code.match(/[})\]]/g) || []).length;
@@ -749,9 +749,8 @@ function ktSources(dir) {
   ok('privacy copy names both local platform paths and protected retention',
     /Android SMS alerts are processed on this phone/.test(copy) &&
       /local iPhone capture never uploads SMS content/.test(copy) &&
-      /protected local capture queue/.test(copy) &&
-      /short-lived encrypted queue/.test(copy) &&
-      /Local capture works with your saved preferences/.test(copy));
+      /short-lived encrypted list on this phone/.test(copy) &&
+      /Automatic capture works with your saved preferences/.test(copy));
 }
 
 /* ── relay acknowledgement follows encrypted durability ─────────────── */
@@ -979,10 +978,10 @@ function ktSources(dir) {
     /default automation leaves Sender empty/.test(copy) &&
       /passes new messages containing a space, including personal texts/.test(copy) &&
       !/Apple requires a bank sender you select|alerts only from bank senders you select/.test(copy) &&
-      /protected queue on this iPhone/.test(copy) &&
-      /Once a result is saved, the queue deletes the original/.test(copy) &&
+      /protected list on this iPhone/.test(copy) &&
+      /Once a result is saved, the original is deleted from the list/.test(copy) &&
       /Review can keep its text and sender for up to 30 days/.test(copy) &&
-      /Unprocessed messages expire after 30 days and are removed on the next capture or queue check/.test(copy) &&
+      /Unprocessed messages expire after 30 days and are removed the next time Wafra checks for messages/.test(copy) &&
       /uploads no Message data/.test(copy));
   ok('local setup has no relay proof, test-limit, or captured-merchant state',
     !/(?:captured \|\| captureOn|iosTestLimit|refresh-proof|relay)/.test(
@@ -1017,8 +1016,8 @@ function ktSources(dir) {
       /معرّفات رسائل البنوك ليست جهات اتصال/.test(copy) &&
       /تحتوي على مسافة، بما فيها الرسائل الشخصية/.test(copy) &&
       /قائمة محمية على هذا الآيفون/.test(copy) &&
-      /بعد حفظ نتيجة محلية بشكل دائم تُحذف الرسالة من القائمة/.test(copy) &&
-      /في المراجعة حتى ٣٠ يوماً/.test(copy));
+      /بعد حفظ النتيجة تُحذف الرسالة من القائمة/.test(copy) &&
+      /في المراجعة حتى 30 يوماً/.test(copy));
   ok('the next production build rejects every exact retired Capture Shortcut snapshot',
     /03d2ab22a33f4fef9d503142575a70fb/.test(releaseCheck) &&
     /85bd1e080e5849b591049eccffb9a3a1/.test(releaseCheck) &&
@@ -1437,16 +1436,16 @@ function ktSources(dir) {
       /await clearAll\(cleanupCaptureQueue\)[\s\S]*?shortcutCleanupApplies\(hadLegacyShortcut\)[\s\S]*?openShortcutsApp\(\)/.test(recovery) &&
       /If this iPhone previously configured the old “Wafra Capture” automation/.test(copy));
   ok('generic relay pairing never claims that an old Shortcut definitely exists',
-    /If you previously installed the old “Wafra Capture” automation/.test(copy) &&
-      /If that device is an iPhone and its owner previously installed/.test(copy) &&
+    /If you installed the old “Wafra Capture” automation/.test(copy) &&
+      /If that device is an iPhone, it may still have the old Wafra Capture automation/.test(copy) &&
       !/The Wafra Capture Shortcut is still installed/.test(copy));
 
   for (const [key, english] of [
     ['captureIosNeedsAutomation', 'Finish the one-time Message automation'],
     ['captureIosWaitingForAlert', 'Ready — waiting for the first bank message'],
-    ['captureIosFirstAlertCaptured', 'First bank message captured locally'],
-    ['captureIosQueueWarning', 'Capture needs attention; open recovery'],
-    ['captureIosMigrationRetry', 'Local capture works; finish retiring the old Shortcut upload'],
+    ['captureIosFirstAlertCaptured', 'First bank message received'],
+    ['captureIosQueueWarning', 'Some bank alerts need your attention. Open to check.'],
+    ['captureIosMigrationRetry', 'Automatic capture works. Finish turning off the old shortcut’s uploads.'],
   ]) {
     ok(`${key} has exact English and genuine Arabic copy`,
       new RegExp(`${key}: \\{[\\s\\S]*?en: '${english.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'[\\s\\S]*?ar: '[^']*[\\u0600-\\u06ff][^']*'`)
@@ -1491,14 +1490,13 @@ function ktSources(dir) {
   )?.[0] || '';
   ok('privacy copy separates source-free UI counts from encrypted pending Message records',
     /capture status and warning/.test(privacyRetention) &&
-      /source-free counts/.test(privacyRetention) &&
+      /keep only counts/.test(privacyRetention) &&
       /do not keep Message text or sender/.test(privacyRetention) &&
-      /Pending Message records/.test(privacyRetention) &&
-      /protected local capture queue/.test(privacyRetention) &&
-      /short-lived encrypted queue/.test(privacyRetention));
+      /Messages still waiting/.test(privacyRetention) &&
+      /short-lived encrypted list on this phone/.test(privacyRetention));
   ok('privacy copy states exact opportunistic 30-day expiry and removal',
     /expire after 30 days/.test(privacyRetention) &&
-      /removed the next time capture runs or Wafra checks the queue/.test(privacyRetention) &&
+      /removed the next time automatic capture runs or Wafra checks the list/.test(privacyRetention) &&
       /(?:30|٣٠)[^\n]*يوماً/.test(privacyRetention));
   ok('privacy copy discloses that a legacy Shortcut can upload until removal or retirement',
     /old Wafra Shortcut automation/.test(privacySecurity) &&
@@ -1528,14 +1526,14 @@ function ktSources(dir) {
       /processed Message text is not retained in the ledger/.test(settingsAccuracyRow) &&
       /pending records expire after 30 days/.test(settingsAccuracyRow) &&
       /removed on the next queue access/.test(settingsAccuracyRow) &&
-      /parses new bank messages on this iPhone/.test(iosAccuracyCopy) &&
-      /Successfully processed raw text is deleted/.test(iosAccuracyCopy) &&
+      /reads new bank messages on this iPhone/.test(iosAccuracyCopy) &&
+      /its text is deleted before your ledger or this report can keep it/.test(iosAccuracyCopy) &&
       !/low-confidence text can remain/.test(iosAccuracyCopy) &&
-      /protected pending records expire after 30 days/.test(iosAccuracyCopy) &&
-      /removed on the next queue access/.test(iosAccuracyCopy) &&
-      /old Wafra Capture relay never included Message text/.test(iosAccuracyCopy) &&
-      /يعالج[^\n]*رسائل البنك الجديدة/.test(iosAccuracyCopy) &&
-      /٣٠ يوماً/.test(iosAccuracyCopy));
+      /Messages still waiting are protected\. They expire after 30 days/.test(iosAccuracyCopy) &&
+      /removed the next time Wafra checks the waiting list/.test(iosAccuracyCopy) &&
+      /old Wafra Capture shortcut never included their message text/.test(iosAccuracyCopy) &&
+      /يقرأ[^\n]*رسائل البنك الجديدة/.test(iosAccuracyCopy) &&
+      /30 يوماً/.test(iosAccuracyCopy));
 
   const purchases = read('src/lib/purchases.ts');
   const proScreen = proSurface();
@@ -1547,7 +1545,7 @@ function ktSources(dir) {
       /Platform\.OS === 'ios'\) return 'localAutomation'/.test(purchases) &&
       !/relayCapture/.test(purchases) && !/relayCapture/.test(proScreen) &&
       /autoCaptureMethod\(\) === 'localAutomation'/.test(proScreen) &&
-      /Supported bank messages passed by your personal automation are processed locally/.test(proIosCopy) &&
+      /supported bank messages your Shortcuts automation passes to it, all on this iPhone/.test(proIosCopy) &&
       /رسائل البنوك المدعومة/.test(proIosCopy));
 }
 
@@ -1979,11 +1977,11 @@ ok('the spoken label matches the visible repayment exception and direction',
     'a bill dated next month was listed and totalled under it');
 
   ok('a merchant drill-down opens in the period the figure was read in',
-    /datePreset: source === 'sms' \|\| accountFromLink \? 'all' : 'selected'/.test(tx) && !/merchantParam[^\n]*\? 'all'/.test(tx),
+    /datePreset: dayFromLink \? 'custom' : source === 'sms' \|\| accountFromLink \? 'all' : 'selected'/.test(tx) && !/merchantParam[^\n]*\? 'all'/.test(tx),
     'topMerchants is period-scoped; the drill-down was all-time');
 
   ok('a category or merchant drill-down is scoped to spending',
-    /deepCategories\.length > 0 \|\| merchantParam\s*\n?\s*\? 'expense'/.test(tx),
+    /deepCategories\.length > 0 \|\| merchantParam \|\| dayFromLink\s*\n?\s*\? 'expense'/.test(tx),
     'both rows are built from isSpending, so a refund must not net off the header');
 
   ok('the SMS restriction is state rather than a route param',
@@ -1998,8 +1996,11 @@ ok('the spoken label matches the visible repayment exception and direction',
     !/\.reverse\(\)/.test(tx),
     'sortTxs orders by date alone, so reversing gave reverse IMPORT order within a day');
 
+  // The range is the shared date field's now: on the web it answers with a typed
+  // field before it reaches the phone's calendar (run in repair/date-entry).
   ok('the custom range is usable where there is no native picker',
-    /Platform\.OS === 'web' \?/.test(fs.readFileSync(path.join(ROOT, 'src/components/transaction-filter-sheet.tsx'), 'utf8')) && /picking !== null && Platform\.OS !== 'web'/.test(fs.readFileSync(path.join(ROOT, 'src/components/transaction-filter-sheet.tsx'), 'utf8')),
+    /<DateRangeFields\b/.test(fs.readFileSync(path.join(ROOT, 'src/components/transaction-filter-sheet.tsx'), 'utf8')) &&
+      /if \(Platform\.OS === 'web'\) \{[^}]*?return <TextField/.test(fs.readFileSync(path.join(ROOT, 'src/components/ui/date-field.tsx'), 'utf8')),
     'datetimepicker has no web build; it warns and renders null');
 }
 
@@ -2529,6 +2530,14 @@ ok('the spoken label matches the visible repayment exception and direction',
     'format-library.ts',
     // Logo lookup strips "AED 55.00"-style amount text from a merchant name; it reads codes only, never money.
     'merchant-logo-resolver.ts',
+    // The worldwide reader reads each figure at its own currency's exponent (dinars three, yen none); it never posts.
+    'world-money.ts',
+    // Whose dollar a "$" is, by the code, country or name printed beside it. It reads codes only and never an amount's worth.
+    'money-sign.ts',
+    // Only the letters of scripts written without spaces, to find a shop's name in another alert; no currency and no money.
+    'notice-copies.ts',
+    // What a bank says became of a payment: a sentence with a figure of its own is about other money. It reads codes only.
+    'stated-outcome.ts',
   ]);
   ok('ISO metadata is confined to currency routing, exact money and transfer evidence validation',
     metadataConsumers.length === extraMetadataConsumers.size && metadataConsumers.every((file) => extraMetadataConsumers.has(path.basename(file))),

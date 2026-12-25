@@ -69,7 +69,7 @@ test('the Review label is the ledger formatter: exact minor units, device groupi
   assert.equal(label(money('AED', '5', 2)), 'AED 0.05');
   assert.equal(label(money('KWD', '1234567', 3)), 'KWD 1,234.567');
   assert.equal(label(money('JPY', '1234567', 0)), 'JPY 1,234,567');
-  assert.equal(label(money('AED', '-1234567', 2)), 'AED −12,345.67');
+  assert.equal(label(money('AED', '-1234567', 2)), '−AED 12,345.67', 'the sign leads, as on every screen');
   // The alert's own exponent is kept, never re-read from the currency.
   assert.equal(label(money('USD', '1234567', 3)), 'USD 1,234.567');
 

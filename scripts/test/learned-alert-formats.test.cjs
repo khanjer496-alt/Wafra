@@ -4,7 +4,10 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createLoader } = require('../universal-test/load-ts.cjs');
 
-const L = createLoader()('@/lib/learned-alert-formats');
+const load = createLoader();
+const L = load('@/lib/learned-alert-formats');
+// These readers live outside the UAE and Saudi Arabia, as the app sets it; there "CITI" would be the UAE's Citi.
+load('@/lib/markets').setActiveMarket('ZZ');
 const NOW = Date.parse('2026-09-25T10:00:00Z');
 
 const learnInto = (store, source, sender, confirmed, context = {}) => {

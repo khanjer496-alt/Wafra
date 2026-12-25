@@ -112,7 +112,7 @@ done
 #   1. every name below must have a file  — catches a deleted suite
 #   2. the count of *.test.js on disk must match  — catches an unwired suite
 #   3. the count must equal EXPECTED_SUITES  — catches a suite dropped from both
-EXPECTED_SUITES=98
+EXPECTED_SUITES=104
 SUITES=(parser bank-corpus invariants unit worker relay import-plan arabic instant-alert \
         charge-alert kotlin-regex routes perf-config contracts onboarding report \
         trusted-devices cloud-import fx db uncategorised bills categories feedback alert-draft)
@@ -122,6 +122,7 @@ SUITES+=(launch-performance)
 SUITES+=(screen-section-contract)
 SUITES+=(parser-capabilities)
 SUITES+=(accessibility-layout)
+SUITES+=(booked-payments)
 SUITES+=(ui-foundation-contract)
 SUITES+=(ui-polish-contract)
 SUITES+=(alert-market-packs)
@@ -180,12 +181,18 @@ SUITES+=(payment-reminders)
 SUITES+=(app-lock)
 SUITES+=(capture-event-identity)
 SUITES+=(biller-receipt-dedupe)
+SUITES+=(wallet-tap-pairs)
 SUITES+=(verification-challenge)
 SUITES+=(gulf-neighbour-alerts)
 SUITES+=(latam-alert-packs)
 SUITES+=(universal-launch-coverage)
 # The held-out worldwide set, per market and capture path (floors.json).
 SUITES+=(parser-global-eval)
+SUITES+=(world-alert-library)
+# One trap a row, pinned to what each phone shows: planned payments, offers, somebody else's account digits, shop names.
+SUITES+=(world-alert-cases)
+SUITES+=(world-alert-units)
+SUITES+=(world-review-cases)
 SUITES+=(teach-once)
 SUITES+=(template-induction)
 SUITES+=(usage-counts)

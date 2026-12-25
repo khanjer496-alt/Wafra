@@ -128,6 +128,16 @@ export interface CaptureInstrument {
 }
 
 /**
+ * Every way a row can be added from an unproven format: the first part of
+ * `BestEffortMarker.format`. The writers and the backup check both read this
+ * list. When they each had their own, two new names made every backup holding
+ * such a row impossible to restore. `ai` has no writer now, but older ledgers
+ * hold it.
+ */
+export const BEST_EFFORT_FORMAT_PREFIXES = ['universal', 'semantic', 'world', 'ai', 'balance', 'checking'] as const;
+export type BestEffortFormatPrefix = (typeof BEST_EFFORT_FORMAT_PREFIXES)[number];
+
+/**
  * Provenance of a row added automatically from an UNPROVEN bank-alert format
  * (anything other than the UAE/Saudi launch grammar or a certified template).
  * Code-owned identifiers only; never message text. Cleared when the person
@@ -136,7 +146,7 @@ export interface CaptureInstrument {
 export interface BestEffortMarker {
   v: 1;
   /** e.g. `universal:purchase:debit` or `semantic:refund:credit`. */
-  format: string;
+  format: `${BestEffortFormatPrefix}:${string}`;
   /** Routed market or the user's country (ISO 3166-1 alpha-2), `ZZ` if unknown. */
   market: string;
 }
@@ -174,6 +184,11 @@ export interface Transaction {
   type: TransactionType;
   /** Amount in fils, always positive. */
   amountFils: number;
+  /**
+   * What the message said, once the person has changed `amountFils`: its other
+   * copies, and the tap of the same purchase, still say this.
+   */
+  announcedFils?: number;
   /**
    * Original amount when the charge was denominated outside the ledger
    * currency, ALWAYS as two-decimal minor units (major × 100) whatever the
@@ -252,6 +267,33 @@ export interface Transaction {
    * beside it as a second charge.
    */
   viaPush?: boolean;
+  /**
+   * The app whose notice told of this payment ("PayPal"), so that the bank's
+   * alert about it can name the app. Each other app that told of it follows,
+   * "PhonePe · HDFC Bank": an app tells of a payment once (dedupe.ts). Absent
+   * on older rows, and where the text of a UAE or Saudi bank took the row over.
+   */
+  noticeApp?: string;
+  /**
+   * The row came from an Android phone wallet's own alert (Google Wallet,
+   * Samsung Wallet), and no bank alert has reported the purchase yet. When one
+   * does, it takes this row's place. See wallet-tap-pairs.ts.
+   */
+  walletTap?: true;
+  /** The phone-wallet tap this bank alert's row also stands for (epoch ms). */
+  walletTapTs?: number;
+  /**
+   * The bank only authorised this payment, or an app that takes the money later
+   * made it. The bank's booking may still come, and then it is this row's.
+   * See booked-payments.ts.
+   */
+  unbooked?: true;
+  /**
+   * The person answered "Add as a separate payment" in Review. Two payments of
+   * one price in one minute look like two copies of one, so no repair of the
+   * ledger folds this row into another.
+   */
+  separatePayment?: true;
   /** Local notification queue receipt, never a bank-event/deduplication identity. */
   notificationObservationId?: string;
   /** One queue receipt per side of a matched card payment. No message text or bank reference. */
@@ -300,6 +342,12 @@ export interface Transaction {
    */
   messageObservationId?: string;
   /**
+   * The parser version that read such a live Message. Another version may give
+   * its History copy a different title, so the title is then no proof that the
+   * two are different payments. Absent on rows saved before it existed.
+   */
+  readByParser?: number;
+  /**
    * Structured ingest provenance. PDF/CSV identify statement rows whose event
    * time and merchant wording are intentionally coarser than a live capture.
    */
@@ -318,8 +366,10 @@ export interface Transaction {
   /**
    * Canonical identities of other Messages this row already accounts for: the
    * second alert of a transfer the bank texted twice (dedupe.ts
-   * transferAlerts), dropped at import. Technical identity only (max 8); a
-   * re-read of that Message stays dropped however the row is later edited.
+   * transferAlerts), dropped at import, or the message that told of a payment
+   * typed in by hand ("s1763100000000-2500" for one with no id of its own).
+   * Technical identity only (max 8); a re-read of that Message stays dropped
+   * however the row is later edited.
    */
   absorbedSmsKeys?: string[];
   /** Canonical issuer stated by a PDF/CSV, retained even without account digits. */
@@ -902,6 +952,12 @@ export interface ApplePayCardLink {
   ambiguous?: true;
 }
 
+/** Google Play saying a plan is active: which product, and when it said so. */
+export interface ProConfirmation {
+  productId: string;
+  confirmedAt: number;
+}
+
 export interface AppState {
   /** Device-keyed source-free learned formats; only encrypted local state retains them. */
   privateAlertFormats?: import('@/lib/private-alert-formats').PrivateAlertFormatStore;
@@ -1020,6 +1076,25 @@ export interface AppState {
    * through the normal import pipeline, once per parser release.
    */
   recentRereadParserVersion?: number;
+  /**
+   * The ledger came from a file of 1.0.8 or older, which does not say what was
+   * answered in Review or deleted. For messages up to this time (epoch ms) a
+   * re-read of Wafra's own asks about a payment it does not find here instead
+   * of adding it: the person may have said it is none.
+   */
+  answersUnknownUntil?: number;
+  /**
+   * This phone's ledger comes from 1.0.8 or older, which kept no list of what
+   * was deleted. For messages up to this time (epoch ms), the last one that
+   * version read, a re-read of Wafra's own asks about a payment that version
+   * would have added and that is not here: the person may have deleted it.
+   */
+  deletionsUnknownUntil?: number;
+  /**
+   * Only in a backup file: the person's own answers in Review, without a word
+   * of the messages. A restore moves them into Review (reviewAfterRestore).
+   */
+  reviewAnswers?: AlertReviewTrayState['tombstones'];
   /** Local saved-SMS repair receipt; separate from full-inbox parserVersion. */
   hydrationReparseKey?: string;
   /**
@@ -1059,6 +1134,13 @@ export interface AppState {
   paydayPlan?: { day: number; reserveFils: number; currency: string };
   /** Cached Wafra Pro entitlement supplied by the platform stores via Superwall. */
   pro: boolean;
+  /**
+   * Android: the product Play last confirmed as active, and when. They set how
+   * long capture runs while Wafra is closed (bankNotificationAdmissionExpiresAt)
+   * and are cleared with `pro`. This phone's own facts: never exported or imported.
+   */
+  proProductId?: string;
+  proConfirmedAt?: number;
   /** Start of a bounded server grant, local to this installation; never imported or exported. */
   complimentaryIssuedAt?: number;
   /** Durable local founder grant, available only from explicitly enabled test builds. */
@@ -1089,6 +1171,12 @@ export interface AppState {
    * Bounded; rescans and history re-reads never re-add these alerts.
    */
   bestEffortUndone?: string[];
+  /** What the person deleted; see DeletedCaptures. */
+  deletedCaptures?: DeletedCaptures;
+  /** When the backup the person has was made: one they saved here, or the file they restored. This phone's own. */
+  lastBackupAt?: number;
+  /** When they put the backup reminder away ("Not now"). This phone's own. */
+  backupReminderDismissedAt?: number;
   /** Rows removed because the bank contradicted them, until the person reads the notice. Device only, at most 20. */
   checkingCorrections?: CheckingCorrection[];
   /**
@@ -1198,8 +1286,17 @@ export interface TxHealUpdate {
   captureBalanceKey?: string;
   smsKey?: string;
   viaPush?: boolean;
+  /** One more app that told of this payment, see Transaction.noticeApp. Identity-only. */
+  noticeApp?: string;
   /** Set by the strict Wallet binding: identity-only, like smsKey/ts. */
   walletBound?: true;
+  /** This row now stands on a bank's alert and for the tap made then: clears `walletTap`. Identity-only. */
+  walletTapTs?: number;
+  /** See Transaction.unbooked. False clears it. Identity-only. */
+  unbooked?: boolean;
+  /** What the bank charged, for a tap abroad that was priced at the day's rate. Never replaces an amount the person set. */
+  charge?: Pick<Transaction, 'amountFils' | 'originalAmountMinor' | 'originalCurrency' | 'originalMinorUnits' | 'originalExponent' |
+    'fxRate' | 'fxRateDate' | 'fxSource'>;
   captureInstrument?: CaptureInstrument;
   cardPaymentSide?: 'debit' | 'receipt';
   paymentFlowSide?: 'funding' | 'receipt';
@@ -1233,6 +1330,25 @@ export interface TxHealUpdate {
    */
   contradicted?: true;
 }
+
+/**
+ * Payments, cards and bill reminders the person deleted, so that an inbox read
+ * Wafra starts by itself does not bring them back (deleted-captures.ts).
+ * Message identities and times, a bank and last digits, the company a bill is
+ * from; never message text.
+ */
+export interface DeletedCaptures {
+  /** Message identity (a row's `smsKey`) to the time it was deleted, oldest first. */
+  alerts: Record<string, number>;
+  /** Cards and accounts deleted whole: a message from before then must not create one again. */
+  accounts: DeletedAccount[];
+  /** Bills Wafra had made from a reminder: one that came before then must not make it again. */
+  bills?: DeletedBill[];
+  /** Those of `alerts` whose payment the bank had not booked yet. Its booking comes days later, and Wafra asks about it. */
+  unbooked?: string[];
+}
+export type DeletedAccount = Pick<Account, 'kind' | 'cardType' | 'bankName' | 'last4'> & { at: number };
+export type DeletedBill = Pick<Bill, 'title' | 'importIdentity'> & { at: number };
 
 /** A row Wafra removed by itself because the bank contradicted it, shown once in plain words. */
 export interface CheckingCorrection {
@@ -1296,10 +1412,16 @@ export interface ImportBatchInput {
   lastScanTs: number;
   updates?: TxHealUpdate[];
   /**
-   * Canonical source keys of possible Apple Pay duplicates this batch posts
+   * Canonical source keys of possible duplicates this batch posts
    * because their Review lane was full; recorded as counted tray records.
    */
   possibleDuplicatesPosted?: string[];
+  /**
+   * Canonical source keys of Review questions this batch answers: an older
+   * parser could not read the message, this one can, and its payment is in the
+   * ledger. Closed in the same write, so it is never asked about twice.
+   */
+  settledReviews?: string[];
   /**
    * Anonymous usage counts of this capture (usage-counts.ts countingCaptureLedger),
    * applied in the same write as the rows. Counts only; never message content.

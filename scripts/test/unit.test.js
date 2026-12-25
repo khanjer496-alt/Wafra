@@ -26,10 +26,11 @@ eq('formatAED whole drops decimals', fmt.formatAED(120000), 'AED 1,200');
 eq('formatAED legacy false preserves fractional units', fmt.formatAED(123456, { decimals: false }), 'AED 1,234.56');
 eq('formatAED legacy false preserves lower fractional units', fmt.formatAED(123449, { decimals: false }), 'AED 1,234.49');
 eq('formatAED legacy false keeps a near-whole figure exact', fmt.formatAED(7699, { decimals: false }), 'AED 76.99');
-eq('formatAED negative', fmt.formatAED(-50000), 'AED -500');
+// On screen a sign leads the whole amount (docs/design/language-e.md, Amounts).
+eq('formatAED negative', fmt.formatAED(-50000), '−AED 500');
 // A net of -20 fils remains a real negative amount, never zero.
-eq('formatAED sub-dirham negative is not erased', fmt.formatAED(-20, { decimals: false }), 'AED -0.20');
-eq('formatAED sub-dirham negative keeps its sign with decimals', fmt.formatAED(-20), 'AED -0.20');
+eq('formatAED sub-dirham negative is not erased', fmt.formatAED(-20, { decimals: false }), '−AED 0.20');
+eq('formatAED sub-dirham negative keeps its sign with decimals', fmt.formatAED(-20), '−AED 0.20');
 // Displayed rows retain all minor units, so their exact sum equals the total.
 {
   const read = (fils) => fmt.parseAmountToFils(fmt.formatAmount(fils, { decimals: false }));
@@ -5879,6 +5880,33 @@ eq('analytics: the category trend follows the split too',
     healPatch(oldBusiness, { ...refund, categoryDeliberate: false })?.category === undefined);
   ok('user-edited refund categories remain untouched',
     healPatch({ ...oldBusiness, userEdited: true }, refund) === null);
+
+  // "SIMBA SUPERMARKET 048812 → Education, also for earlier payments" was said under the name 1.0.8 gave the shop.
+  const simba = { ...prior, title: 'SIMBA SUPERMARKET 048812', category: 'education' };
+  const reread = { ...parsed, merchant: 'SIMBA SUPERMARKET', categoryGuess: 'groceries', categoryPinned: undefined };
+  const rule = { 'expense:simba supermarket 048812': 'education' };
+  ok('an update that cuts the shop\'s name differently leaves the category the person\'s rule gave the row',
+    healPatch(simba, reread, rule)?.category === undefined, healPatch(simba, reread, rule));
+  ok('without a rule of the person the better reading still decides',
+    healPatch(simba, reread, { 'expense:costa': 'education' })?.category === 'groceries' && healPatch(simba, reread)?.category === 'groceries');
+  ok('a rule for the future only, under the row\'s old name, leaves the row as it was',
+    healPatch({ ...simba, category: 'dining' }, reread, rule)?.category === undefined);
+  ok('but a row still under Other was nobody\'s choice: the better reading places it',
+    healPatch({ ...simba, category: 'other' }, reread, rule)?.category === 'groceries' &&
+    healPatch({ ...simba, category: 'other' }, reread, { 'expense:simba supermarket 048812': 'other' })?.category === undefined);
+  ok('a cash withdrawal the person filed elsewhere stays there, whatever the reader calls cash',
+    healPatch({ ...prior, title: 'ATM withdrawal', category: 'groceries' }, { ...reread, merchant: 'ATM withdrawal', categoryGuess: 'cash-withdrawal' },
+      { 'expense:atm withdrawal': 'groceries' })?.category === undefined);
+  ok('a rule for payments says nothing about a row that turns out to be money in',
+    healPatch(simba, { ...reread, type: 'income', categoryGuess: 'other' }, rule)?.category === 'other' &&
+    healPatch({ ...simba, category: 'other' }, { ...reread, type: 'income', categoryGuess: 'business' }, { 'expense:simba supermarket 048812': 'other' })?.category === 'business');
+  ok('nor about one that turns out to pay a card',
+    healPatch(simba, { ...reread, kind: 'cardPayment', type: 'income', categoryGuess: 'other', transferHint: true, cardPaymentSide: 'receipt' }, rule)?.category === 'other');
+  const online = { kind: 'transaction', type: 'expense', merchant: 'Account debit', categoryGuess: 'other', categoryDeliberate: false, amountFils: 4500,
+    transferHint: false, raw: 'AED 45.00 was debited via online banking.' };
+  const debit = { ...prior, title: 'Account debit', category: 'telecom' };
+  ok('"Account debit → Telecom" of the person is not mistaken for the reader\'s own guess of the past',
+    healPatch(debit, online)?.category === 'other' && healPatch(debit, online, { 'expense:account debit': 'telecom' })?.category === undefined);
 }
 
 // ── Subscription detection regressions (audit 2026-10) ──

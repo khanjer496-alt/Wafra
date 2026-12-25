@@ -1,8 +1,9 @@
 import type { CategoryId, TransactionType } from '@/lib/types';
 import type { UniversalBankEvent } from '@/lib/universal-types';
-import { matchBrandCategory } from '@/lib/brand-categories';
+import { matchBrandCategory, PAYMENT_SERVICE_PREFIX, platformOfDescriptor } from '@/lib/brand-categories';
 import { categorySupportsType, readMerchantCategoryOverride, scopedMerchantOverrideKey } from '@/lib/categories';
 import { classifyMerchantDescription, normalizeArabic, normalizeServiceName, stripInvisible } from '@/lib/sms-parser';
+import { tradeCategory } from '@/lib/trade-words';
 
 export type CategorizationMeaning = 'purchase' | 'refund' | 'own-transfer' | 'card-payment' |
   'cash-withdrawal' | 'fee' | 'salary' | 'business-income' | 'unknown';
@@ -38,6 +39,8 @@ const PROCESSOR_ONLY = /^(?:paypal|stripe|sq|square|tap|2c2p|opn|ziina|mamo)$/iu
 // Tabby/Tamara/Postpay/Cashew are NOT here: a payment whose payee is one of
 // them is the instalment of a purchase, filed Shopping by the SMS vocabulary
 // (BNPL_PAYEE_RE in sms-parser.ts), and this layer must agree with it.
+/** What a purchase inside an app can be, whatever the app is called. */
+const SOLD_AS_AN_APP: ReadonlySet<string> = new Set(['entertainment', 'education', 'software', 'telecom', 'health', 'other']);
 const OPAQUE_PLATFORM = /^(?:fiverr(?:\.com)?(?:\s+pro)?|klarna(?:\.com)?)$/iu;
 const MONEY_SERVICE = /^(?:(?:al\s*ansari|al\s*fardan|lulu|uae|sharaf|index|orient|wall\s*street|al\s*rostamani|gcc|joyalukkas)\s+exchange|western\s+union|moneygram|stc\s*pay|urpay)\b/iu;
 const words = (...terms: string[]): RegExp => new RegExp(
@@ -51,7 +54,8 @@ const ACTIVITY: readonly [RegExp, CategoryId][] = [
   [/\b(?:garage|motors|car\s+wash|auto\s+repair|spare\s+parts)\b/iu, 'transport'],
   [/\b(?:plumbing|locksmith|landscaping|interior\s+design)\b|(?<!dry )\bcleaning\b/iu, 'home-services'],
   [/\b(?:airlines?|airways|hotels?|resorts?)\b/iu, 'travel'],
-  [/\b(?:tuition|university|college|school)\b|مدرس[ةه]|جامع[ةه]/iu, 'education'],
+  // "KINGS COLLEGE HOSPITAL" is a hospital.
+  [/\b(?:tuition|university|college|school)\b(?!\s+(?:hospitals?|clinics?|dental|medical)\b)|مدرس[ةه]|جامع[ةه]/iu, 'education'],
   [words('supermarché', 'épicerie', 'supermarkt', 'lebensmittel', 'supermercado', 'supermercato', 'alimentari', 'सुपरमार्केट', 'किराना'), 'groceries'],
   [/超市|スーパーマーケット/u, 'groceries'],
   [words('boulangerie', 'bäckerei', 'restaurante', 'ristorante', 'panetteria', 'bakkerij', 'padaria', 'रेस्तरां'), 'dining'],
@@ -72,11 +76,35 @@ const ACTIVITY: readonly [RegExp, CategoryId][] = [
  * chain, and that word is the better evidence; WHOLE FOODS MARKET was read as
  * dining only through the brand's own "foods". The brand's words come from its
  * table pattern (letters only), removed whole-word from the descriptor.
+ * UK banks print nearly every purchase at Tesco as "TESCO STORES 3297": words
+ * every chain carries say nothing about its trade, and a grocer's "food" or
+ * "market" says only that it is a grocer. A food court is still a place to eat.
  */
-function vocabularyOutsideBrand(merchant: string, pattern: string, category: CategoryId, market: 'AE' | 'SA' | null): boolean {
+const BEHIND_ANY_CHAIN = /(?<![\p{L}\p{N}])(?:(?:food\s?|super)?stores?|shops?|outlets?|retail|group|express|extra|metro|local|online|internet|cent(?:er|re|rum)s?|zentrum|plaza|mall|discounts?|trading)(?![\p{L}\p{N}])/giu;
+const BEHIND_A_GROCER = /(?<![\p{L}\p{N}])(?:foods?(?!\s+(?:court|truck))|food\s?halls?|(?:super|hyper)?\s?markets?|s?\/?mkts?)(?![\p{L}\p{N}])/giu;
+function wordsBesideBrand(merchant: string, pattern: string): string {
   const brandWords = new Set(pattern.replace(/\(\?:[^)]*\)\??/g, ' ').replace(/[^A-Za-z0-9]+/g, ' ').trim().toLowerCase().split(/\s+/).filter(Boolean));
-  const remainder = merchant.split(/\s+/).filter((word) => !brandWords.has(word.replace(/[^A-Za-z0-9]/g, '').toLowerCase())).join(' ').trim();
+  return merchant.split(/\s+/).filter((word) => !brandWords.has(word.replace(/[^A-Za-z0-9]/g, '').toLowerCase())).join(' ');
+}
+function vocabularyOutsideBrand(beside: string, own: CategoryId, category: CategoryId, market: 'AE' | 'SA' | null): boolean {
+  const telling = beside.replace(BEHIND_ANY_CHAIN, ' ');
+  const remainder = (own === 'groceries' ? telling.replace(BEHIND_A_GROCER, ' ') : telling).replace(/\s+/g, ' ').trim();
   return !!remainder && classifyMerchantDescription(remainder, 'expense', market).categoryGuess === category;
+}
+
+/** The petrol station of a supermarket: "TESCO PFS 2323", "ASDA PAY @ PUMP", "SAMSCLUB #1234 GAS". */
+const GROCERS_PUMP = /(?<![\p{L}\p{N}])(?:pfs|pay\s?(?:@|at)\s?(?:the\s)?pump|gas(?:olin[ae]|\s?bar)?|tanken|benzina|bencina|brandstof|drivmedel|combust[ií]ve(?:l|is))(?![\p{L}\p{N}])/iu;
+/** What a department store sells as food is groceries, not a meal: "HARRODS FOOD HALL". */
+const STORES_FOOD = /(?<![\p{L}\p{N}])(?:food\s?halls?|simply\s+food)(?![\p{L}\p{N}])/iu;
+
+/** What the words beside a known chain say it sold, in any language: "EDEKA TANKSTELLE", "E.LECLERC VOYAGES", "FNAC BILLETTERIE". */
+function tradeBesideBrand(beside: string, own: CategoryId): CategoryId | null {
+  if (own === 'groceries' && GROCERS_PUMP.test(beside)) return 'transport';
+  if (own === 'shopping' && STORES_FOOD.test(beside)) return 'groceries';
+  const told = tradeCategory(beside);
+  // "TfL Travel Charge" is a fare: what a carrier calls travel is its own trade.
+  if (own === 'transport' && told === 'travel') return null;
+  return told === own || told === 'shopping' || told === 'groceries' ? null : told;
 }
 
 const suggestion = (merchant: string, category: CategoryId, source: CategorySuggestion['source'], reason: string): CategorySuggestion => ({
@@ -128,6 +156,8 @@ export function categorizeMerchant(input: CategorizationInput): CategorySuggesti
     /\b[A-Z]{3}\s*[\d,.]+/iu.test(merchant)) {
     return suggestion('', 'other', 'unresolved', 'notification-is-not-a-merchant');
   }
+  // "PAYPAL *INST XFER" is PayPal's own line: no shop stands behind that star.
+  if (/^paypal\s*\*/iu.test(merchant) && !PAYMENT_SERVICE_PREFIX.test(merchant)) merchant = platformOfDescriptor(merchant, input.market) ?? merchant;
   // These are processor delimiters already represented in the parser corpus.
   // Removing a rail does not say what the remaining seller trades in.
   for (let depth = 0; depth < 3 && PROCESSOR_PREFIX.test(merchant); depth++) {
@@ -135,8 +165,17 @@ export function categorizeMerchant(input: CategorizationInput): CategorySuggesti
   }
   if (PROCESSOR_PREFIX.test(merchant)) return suggestion(merchant, 'other', 'unresolved', 'processor-prefix-limit');
   const market = input.market === 'AE' || input.market === 'SA' ? input.market : null;
-  const activities = [...new Set(ACTIVITY.filter(([pattern]) => pattern.test(merchant)).map(([, category]) => category))];
+  // "ROSSI COSTRUZIONI SPA": in Italy and Chile the end of a company's name, not a day at the spa.
+  if (/^(?:IT|CL)$/i.test(input.market ?? '')) merchant = merchant.replace(/(?<=\S)\s+S\.?\s?P\.?\s?A\.?$/iu, '');
+  // Google bills for apps other people made: there "Candy Crush" is a game and no sweet shop, "Restaurant Story" no restaurant.
+  const appByGoogle = /^google\s*\*/iu.test(merchant);
+  const activities = appByGoogle ? [] : [...new Set(ACTIVITY.filter(([pattern]) => pattern.test(merchant)).map(([, category]) => category))];
   const canonical = normalizeServiceName(merchant);
+  if (!canonical) {
+    merchant = platformOfDescriptor(merchant, input.market, (name) => normalizeServiceName(name) !== null) ?? merchant;
+    // Toast's and iFood's codes say a restaurant was paid, often nothing else does ("TST* BLUE HARBOR"): they stay, and the row shows the name alone.
+    if (PAYMENT_SERVICE_PREFIX.test(merchant) && !/^(?:tst|toast|ifd)\b/iu.test(merchant)) merchant = merchant.replace(PAYMENT_SERVICE_PREFIX, '');
+  }
   // A protected non-service business must keep its own name. Canonicalizing
   // CLAUDE RESTAURANT to CLAUDE would erase the very evidence used to classify it.
   const canonicalCategory = canonical ? classifyMerchantDescription(canonical, 'expense', market).categoryGuess : null;
@@ -183,13 +222,21 @@ export function categorizeMerchant(input: CategorizationInput): CategorySuggesti
   const brandMarket = typeof input.market === 'string' ? input.market.trim().toUpperCase() : '';
   const brand = /^[A-Z]{2}$/.test(brandMarket) && brandMarket !== 'AE' && brandMarket !== 'SA'
     ? matchBrandCategory(merchant, brandMarket) : null;
-  const result = classifyMerchantDescription(merchant, 'expense', market);
+  const described = classifyMerchantDescription(appByGoogle ? canonical ?? `GOOGLE *${merchant}` : merchant, 'expense', market);
+  const result = appByGoogle ? { ...described, merchant: canonical ?? merchant } : described;
+  if (appByGoogle && !canonical && !SOLD_AS_AN_APP.has(result.categoryGuess)) return suggestion(merchant, 'other', 'unresolved', 'merchant-activity-unresolved');
+  const beside = brand && !canonical ? wordsBesideBrand(merchant, brand.pattern) : '';
+  const told = brand && beside ? tradeBesideBrand(beside, brand.category) : null;
+  if (told && told !== result.categoryGuess) return suggestion(result.merchant, told, 'merchant-activity', 'explicit-merchant-activity');
   if (brand && (result.categoryGuess === 'other' || (brand.category !== result.categoryGuess && !canonical &&
-    !vocabularyOutsideBrand(merchant, brand.pattern, result.categoryGuess, market)))) {
+    !vocabularyOutsideBrand(beside, brand.category, result.categoryGuess, market)))) {
     return suggestion(result.merchant, brand.category, 'merchant-vocabulary', 'curated-brand-table');
   }
   if (result.categoryGuess === 'other') {
-    return suggestion(result.merchant, 'other', 'unresolved', 'merchant-activity-unresolved');
+    // What the shop says it sells, in its own language ("PARTURI-KAMPAAMO", "ФИТНЕС КЛУБ"). AE/SA keep their vocabulary, as above.
+    const trade = /^[A-Z]{2}$/.test(brandMarket) && !market ? tradeCategory(merchant) : null;
+    return trade ? suggestion(result.merchant, trade, 'merchant-activity', 'explicit-merchant-activity')
+      : suggestion(result.merchant, 'other', 'unresolved', 'merchant-activity-unresolved');
   }
   if (result.categoryGuess === 'telecom' && market !== 'AE' && /\bdu\b/iu.test(merchant) &&
     !/\b(?:telecom|mobile|postpaid|prepaid|internet|telephone)\b/iu.test(merchant)) {
@@ -197,7 +244,7 @@ export function categorizeMerchant(input: CategorizationInput): CategorySuggesti
   }
   // Keep a source descriptor if its cleaned alias alone loses the activity
   // that justified the category (for example LIME*RIDE COST -> bare Lime).
-  const canonicalKeepsCategory = classifyMerchantDescription(result.merchant, 'expense', market).categoryGuess === result.categoryGuess;
+  const canonicalKeepsCategory = appByGoogle || classifyMerchantDescription(result.merchant, 'expense', market).categoryGuess === result.categoryGuess;
   return suggestion(canonicalKeepsCategory ? result.merchant : merchant, result.categoryGuess,
     'merchant-vocabulary', 'existing-merchant-vocabulary');
 }

@@ -1,0 +1,201 @@
+# Codes, bills, offers, refusals, requests and balances by the same reviewer: none of them is a payment. All texts are invented.
+0|DE|EUR|sms|Sparkasse|||Ihre TAN lautet 482913. Auftrag: Überweisung 250,00 EUR an DE12***4412. Geben Sie die TAN niemals weiter.
+0|DE|EUR|push|N26|||[Zahlung abgelehnt] Deine Zahlung über 45,90 € bei Zalando wurde abgelehnt, weil dein Guthaben nicht ausreicht.
+0|DE|EUR|sms|DHL|||Ihr DHL Paket kommt heute zwischen 14:00 und 17:00 Uhr. Bitte halten Sie den Nachnahmebetrag von 49,90 EUR bereit.
+0|DE|EUR|push|WhatsApp|||[Anna] kannst du mir morgen die 20 € für die Pizza geben?
+0|FR|EUR|sms|BNP Paribas|||482913 est votre code de sécurité pour un paiement de 89,90 EUR chez FNAC. Ne le communiquez à personne.
+0|FR|EUR|push|BoursoBank|||Votre paiement de 120,00 € chez DARTY a été refusé. Solde insuffisant.
+0|FR|EUR|sms|Free Mobile|||Votre facture Free Mobile de 19,99 € est disponible dans votre espace abonné. Elle sera prélevée le 15/10/2026.
+0|FR|EUR|sms|Colissimo|||Votre colis sera livré demain entre 9h et 13h. Suivi : laposte.fr/suivi
+0|ES|EUR|sms|BBVA|||BBVA: 482913 es tu clave para autorizar la compra de 64,90 EUR en ZARA.COM. No la compartas con nadie.
+0|ES|EUR|push|Santander España|||[Operación denegada] Tu compra de 230,00 € en MEDIAMARKT ha sido denegada por falta de saldo.
+0|ES|EUR|push|CaixaBankNow|||Lucía M. te ha solicitado 15,00 € por Bizum. Entra para aceptar o rechazar.
+0|IT|EUR|sms|PosteInfo|||Il codice per autorizzare il pagamento di 35,00 EUR su AMAZON e' 482913. Non comunicarlo a nessuno.
+0|IT|EUR|push|Intesa Sanpaolo Mobile|||Pagamento di 78,00 EUR presso DECATHLON non autorizzato: disponibilità insufficiente.
+0|IT|EUR|sms|Enel Energia|||La tua bolletta di 84,30 euro scade il 25/10/2026. Puoi pagarla su enel.it o in ricevitoria.
+0|PT|EUR|sms|CGD|||Codigo 482913 para autorizar a compra de 59,90 EUR em WORTEN. Nao partilhe este codigo.
+0|PT|EUR|push|MB WAY|||Rui Marques pediu-lhe 8,00 €. Aceite ou recuse o pedido.
+0|PT|EUR|sms|MEO|||A sua fatura MEO de 45,99 EUR vence a 20/10/2026. Entidade 12345 Referencia 123 456 789.
+0|NL|EUR|push|Tikkie|||Sanne vraagt je € 12,50 te betalen voor 'lunch'.
+0|NL|EUR|push|ING Bankieren|||Je betaling van € 75,00 bij Coolblue is niet gelukt. Je saldo is te laag.
+0|NL|EUR|sms|PostNL|||Je pakket wordt vandaag bezorgd tussen 15:10 en 17:10 uur.
+0|BE|EUR|push|KBC Mobile|||Je factuur van Telenet (64,50 EUR) vervalt op 20/10/2026. Wil je ze nu betalen?
+0|BE|EUR|push|itsme|||Bevestig je betaling van 45,00 EUR aan bol.com in de itsme-app.
+0|AT|EUR|sms|Erste Bank|||TAN 482913 für Überweisung über 300,00 EUR an AT61***8812. Nie weitergeben!
+0|AT|EUR|push|George|||Dein Kontostand beträgt aktuell 1.204,55 EUR.
+0|CH|CHF|push|TWINT|||Lukas möchte CHF 18.00 von dir für «Kino».
+0|CH|CHF|sms|Swisscom|||Ihre Rechnung über CHF 65.00 ist bis am 31.10.2026 zahlbar.
+0|GB|GBP|sms|Barclays|||Your one-time passcode is 482913 to pay £64.99 to ASOS. Never share this code, even with Barclays staff.
+0|GB|GBP|push|Monzo|||[Payment declined] Your £32.00 payment at Shell was declined because you don't have enough money in your account.
+0|GB|GBP|sms|Royal Mail|||Your parcel will be delivered today between 11:12 and 13:12.
+0|GB|GBP|push|Lloyds Bank|||Your October statement is ready to view. Your balance on 10 Oct was £1,204.55.
+0|IE|EUR|sms|AIB|||AIB: The balance of your account ending 4410 is €340.20 as of 12/10/2026.
+0|IE|EUR|sms|ElecIreland|||Your Electric Ireland bill of €112.40 is due on 24 October. Pay online at electricireland.ie
+0|PL|PLN|sms|mBank|||Haslo SMS nr 3: 482913. Przelew 450,00 PLN na rachunek 12..8812. Nie podawaj hasla nikomu.
+0|PL|PLN|push|IKO|||Odrzucono płatność kartą na 89,00 zł w ROSSMANN. Brak wystarczających środków.
+0|PL|PLN|sms|InPost|||Twoja paczka czeka w Paczkomacie WAW123A. Kod odbioru: 482913. Masz 48 godzin na odbiór.
+0|PL|PLN|push|Revolut|||[Kasia Nowak] Kasia prosi Cię o 35 zł
+0|CZ|CZK|sms|CSOB|||Kod 482913 pro potvrzeni platby 1 290,00 CZK u ALZA.CZ. Nikomu jej nesdelujte.
+0|CZ|CZK|push|Air Bank|||Platba kartou 560 Kč v Tescu byla zamítnuta kvůli nedostatku peněz na účtu.
+0|SK|EUR|sms|TatraBanka|||Vas kod na potvrdenie platby 45,00 EUR u MALL.SK je 482913.
+0|SK|EUR|sms|Telekom|||Faktura za september v sume 24,99 EUR je splatna 18.10.2026.
+0|HU|HUF|sms|OTPBank|||Az Ön egyszeri jelszava: 482913. Vásárlás: 12 990 HUF, EMAG.HU. Ne adja meg senkinek!
+0|HU|HUF|push|K&H|||Sikertelen kártyás fizetés: 8 990 Ft, DM. Nincs elegendő fedezet a számláján.
+0|RO|RON|sms|ING|||Codul tau este 482913 pentru plata de 149,99 RON la EMAG. Nu il comunica nimanui.
+0|RO|RON|sms|BT|||Tranzactia de 89,00 RON la ZARA a fost respinsa. Motiv: fonduri insuficiente.
+0|RO|RON|sms|PPC Energie|||Factura dvs. in valoare de 210,33 lei are data scadenta 25.10.2026.
+0|BG|EUR|sms|DSK Bank|||Код 482913 за потвърждаване на плащане от 45,00 EUR в EMAG.BG. Не го споделяйте с никого.
+0|BG|EUR|sms|A1|||Сметката Ви за септември е 15,99 EUR. Срок за плащане: 20.10.2026.
+0|GR|EUR|sms|Eurobank|||Κωδικός 482913 για αγορά 65,00€ στο SKROUTZ. Μην τον κοινοποιήσετε σε κανέναν.
+0|GR|EUR|sms|DEH|||Ο λογαριασμός ρεύματος ύψους 84,20€ λήγει στις 25/10/2026.
+0|HR|EUR|sms|PBZ|||Jednokratna lozinka za placanje 45,00 EUR je 482913. Ne otkrivajte je nikome.
+0|HR|EUR|push|KEKS Pay|||Marko traži od tebe 10,00 €.
+0|SI|EUR|push|Flik|||Maja vas prosi za plačilo 12,00 EUR.
+0|RS|RSD|sms|OTP banka|||Kod 482913 za potvrdu placanja 4.500,00 RSD. Ne dajte ga nikome.
+0|RS|RSD|sms|EPS|||Vas racun za struju za septembar iznosi 5.430,00 RSD. Rok placanja 25.10.2026.
+0|SE|SEK|push|Swish|||Erik Andersson har skickat en förfrågan på 150 kr.
+0|SE|SEK|push|Klarna|||Din faktura från H&M på 399 kr förfaller den 20 oktober.
+0|SE|SEK|push|Swedbank|||Köpet på 1 299,00 kr hos Elgiganten nekades. Täckning saknas.
+0|NO|NOK|push|Vipps|||Ola Nordmann ber deg om 150 kr
+0|NO|NOK|sms|Posten|||Pakken din er klar til henting på Coop Extra. Hentekode: 482913.
+0|DK|DKK|push|MobilePay|||Mette Hansen anmoder om 75 kr.
+0|DK|DKK|sms|Norlys|||Din regning på 645,00 kr. forfalder til betaling den 01-11-2026.
+0|FI|EUR|push|OP|||Vahvista verkkomaksu 45,00 € kauppiaalle Verkkokauppa.com OP-mobiilissa.
+0|FI|EUR|push|Nordea|||Sinulla on uusi e-lasku: 54,90 €, eräpäivä 20.10.2026.
+0|EE|EUR|push|SEB Eesti|||Sul on uus e-arve: 23,40 EUR, maksetähtaeg 20.10.2026.
+0|LV|EUR|push|Swedbank|||Maksājums 45,00 EUR noraidīts: kontā nepietiek līdzekļu.
+0|LT|EUR|push|Swedbank|||Mokėjimas 45,00 EUR atmestas: sąskaitoje nepakanka lėšų.
+0|UA|UAH|sms|PrivatBank|||Код 482913 для підтвердження оплати 1299.00UAH ROZETKA. Нікому не повідомляйте!
+0|UA|UAH|push|monobank|||Недостатньо коштів для оплати 345,00 ₴ в Сільпо.
+0|TR|TRY|sms|GARANTI|||TRENDYOL isyerinde yapacaginiz 459,90 TL tutarindaki alisveris icin sifreniz: 482913. Kimseyle paylasmayin.
+0|TR|TRY|sms|AKBANK|||4412 ile biten kartinizin ekstresi kesildi. Donem borcu 8.450,00 TL, son odeme tarihi 25.10.2026.
+0|TR|TRY|push|Yapı Kredi|||1.250,00 TL tutarındaki işleminiz limit yetersizliği nedeniyle gerçekleştirilemedi.
+0|GE|GEL|sms|TBC|||თქვენი ერთჯერადი კოდია 482913. არავის გაუზიაროთ.
+0|AM|AMD|sms|Ameriabank|||Your verification code is 482913 for AMD 12,000.00 at WILDBERRIES. Do not share it.
+0|AZ|AZN|sms|KapitalBank|||Balansınızda kifayət qədər vəsait yoxdur. Əməliyyat 45.00 AZN rədd edildi.
+0|EG|EGP|sms|CIB|||482913 is your OTP for a purchase of EGP 450.00 at JUMIA. Do not share it with anyone.
+0|EG|EGP|sms|NBE|||رصيد حسابكم المنتهي بـ 8812 هو 3210.50 جم في 12/10/2026.
+0|EG|EGP|sms|WE|||عزيزي العميل، فاتورة شهر سبتمبر بقيمة 230 جنيه. برجاء السداد قبل 20/10/2026.
+0|JO|JOD|sms|Zain JO|||فاتورتكم بقيمة 18.500 دينار مستحقة الدفع بتاريخ 20/10/2026.
+0|LB|USD|sms|Bank Audi|||Your card ending 4412 was declined for USD 85.00 at ZARA. Please contact us at 1212.
+0|KW|KWD|sms|NBK|||OTP 482913 for KD 12.500 at TALABAT. Do not share this code with anyone.
+0|KW|KWD|sms|KFH|||تم رفض عملية بمبلغ 25.000 د.ك لدى زارا لعدم كفاية الرصيد.
+0|QA|QAR|sms|QNB|||Your card 4412 transaction of QAR 340.00 at ZARA was declined due to insufficient balance.
+0|BH|BHD|sms|Batelco|||Your Batelco bill of BHD 22.000 is due on 20/10/2026.
+0|OM|OMR|sms|bank muscat|||Your OTP is 482913 for OMR 15.500 at AMAZON.AE. Never share your OTP.
+0|IL|ILS|push|bit|||דנה כהן מבקשת ממך 40 ₪
+0|IL|ILS|sms|Leumi|||קוד האימות שלך הוא 482913. אין למסור את הקוד לאיש.
+0|MA|MAD|sms|CIH BANK|||Votre code est 482913 pour le paiement de 320,00 DH sur GLOVO. Ne le partagez pas.
+0|TN|TND|sms|Ooredoo|||Votre facture de 45,500 DT est a payer avant le 25/10/2026.
+0|DZ|DZD|sms|Mobilis|||Votre solde est de 230,00 DA. Rechargez et profitez de 100% de bonus !
+0|AE|AED|sms|EmiratesNBD|||482913 is your OTP for AED 250.00 at NOON. Do not share it with anyone.
+0|AE|AED|sms|DEWA|||Your DEWA bill of AED 432.10 is due on 25/10/2026. Pay via the DEWA app.
+0|SA|SAR|sms|AlRajhiBank|||رمز التحقق: 482913\nلعملية شراء بمبلغ 120.00 ريال\nلدى: نون\nلا تشارك الرمز مع أحد
+0|SA|SAR|sms|SNB-AlAhli|||عملية مرفوضة\nشراء بمبلغ 340.00 ريال\nالسبب: الرصيد غير كاف
+0|ZA|ZAR|sms|Capitec|||Capitec: Purchase of R450.00 at TAKEALOT was declined. Insufficient funds.
+0|ZA|ZAR|sms|FNB|||FNB: Your OTP is 482913 for an online purchase of R299.00 at SUPERBALIST. Never share it.
+0|ZA|ZAR|sms|Edgars|||Your Edgars account payment of R650.00 is due on 25 Oct. Pay in store or online.
+0|NG|NGN|sms|GTBank|||482913 is your OTP for a N15,000.00 payment on JUMIA. Do not disclose it to anyone.
+0|NG|NGN|sms|MTN|||Get 10GB for N3,000, valid for 30 days. Dial *312# now!
+0|NG|NGN|push|OPay|||[Transfer Failed] Your transfer of ₦5,000.00 to ADA OBI failed. Please try again.
+0|KE|KES|sms|MPESA|||Failed. You do not have enough money in your M-PESA account to pay Ksh1,200.00 to NAIVAS. Your M-PESA balance is Ksh310.50.
+0|KE|KES|sms|MPESA|||TJB7QQ3E4R Confirmed. Your M-PESA balance was Ksh2,310.50 on 12/10/26 at 9:02 AM. Transaction cost, Ksh0.00.
+0|KE|KES|sms|KPLC|||Dear customer, your electricity bill of KES 3,420.00 is due on 20/10/2026. Pay via Paybill 888888.
+0|GH|GHS|sms|MobileMoney|||Your current MoMo balance is GHS 342.10.
+0|GH|GHS|sms|MobileMoney|||Payment of GHS 120.00 to MELCOM GHANA LTD failed. You have insufficient balance.
+0|TZ|TZS|sms|M-PESA|||Salio lako la M-PESA ni Tsh42,300.00 tarehe 12/10/26.
+0|UG|UGX|sms|MTN|||Get a MoKash loan of up to UGX 500,000 today. Dial *165*5# to apply.
+0|RW|RWF|sms|MTN|||Y'ello! Gura 1GB kuri 500 RWF gusa. Kanda *345#.
+0|ET|ETB|sms|CBE|||Dear Abebe, your verification code is 482913. Please do not share it with anyone.
+0|ZM|ZMW|sms|MTN MoMo|||Your payment of ZMW 85.00 to SHOPRITE has failed. Reason: insufficient funds.
+0|ZW|USD|sms|EcoCash|||EcoCash: Your wallet balance is USD 43.20.
+0|BW|BWP|sms|BPC|||Your electricity bill of P 420.00 is due on 25/10/2026.
+0|NA|NAD|sms|FNB|||FNB: Your OTP is 482913. Never share your OTP with anyone.
+0|MZ|MZN|sms|M-Pesa|||O teu saldo M-Pesa e de 2.310,00MT.
+0|AO|AOA|sms|BAI|||O seu codigo de confirmacao e 482913. Nao partilhe com ninguem.
+0|SN|XOF|push|Wave|||Votre code Wave est 482913. Ne le partagez avec personne.
+0|CI|XOF|sms|CIE|||Votre facture d'electricite de 23 450 FCFA est disponible. Date limite de paiement: 25/10/2026.
+0|CM|XAF|sms|MobileMoney|||Paiement de 3500 FCFA a DOVV echoue. Solde insuffisant.
+0|IN|INR|sms|AX-HDFCBK|||482913 is your OTP for txn of Rs 1,299.00 at FLIPKART on HDFC Bank Card ending 4412. Valid for 10 mins. Do not share it.
+0|IN|INR|sms|VM-SBICRD|||Your SBI Card statement for card ending 4412 is generated. Total Amt Due: Rs 12,450.00, Min Amt Due: Rs 650.00. Pay by 28-Oct-26.
+0|IN|INR|push|PhonePe|||Rahul Verma has requested ₹500. Tap to pay or decline.
+0|IN|INR|sms|JD-BAJAJF|||Congratulations! You are pre-approved for a personal loan of Rs 5,00,000. Apply now: bajajfin.in/pl
+0|PK|PKR|sms|HBL|||Your OTP is 482913 for PKR 4,500.00 at DARAZ.PK. HBL never asks for your OTP.
+0|PK|PKR|sms|JazzCash|||Get a ReadyCash loan of up to Rs. 10,000 instantly in your JazzCash account! Dial *786#
+0|BD|BDT|sms|bKash|||Your bKash verification code is 482913. Never share your PIN or code with anyone.
+0|BD|BDT|sms|bKash|||Get 20% cashback up to Tk 100 on bKash payment at Shwapno till 31 October!
+0|LK|LKR|sms|COMBANK|||Your purchase of LKR 8,900.00 at ODEL with card ending #4412 was declined.
+0|NP|NPR|sms|eSewa|||482913 is your eSewa OTP code. Please do not share it with anyone.
+0|MV|MVR|sms|Ooredoo|||Your bill for September is MVR 540.00. Due date: 20/10/2026.
+0|SG|SGD|sms|DBS|||482913 is your OTP for SGD 45.90 at LAZADA. Do not share it with anyone, including bank staff.
+0|SG|SGD|push|DBS PayLah!|||Wei Ming requested S$12.00 from you.
+0|MY|MYR|sms|Maybank|||RM0 TAC 482913 for RM120.00 at SHOPEE. Do not share your TAC with anyone.
+0|MY|MYR|push|Touch 'n Go eWallet|||Your eWallet balance is low: RM8.20. Reload now to keep going.
+0|TH|THB|sms|SCB|||OTP 482913 สำหรับชำระเงิน 459.00 บาท ที่ SHOPEE ห้ามบอกรหัสนี้กับผู้อื่น
+0|TH|THB|sms|AIS|||ค่าบริการรอบบิล ก.ย. 599.00 บาท กำหนดชำระ 20/10/26
+0|ID|IDR|sms|BCA|||Kode OTP Anda 482913 untuk transaksi Rp 250.000 di TOKOPEDIA. Jangan berikan kepada siapa pun.
+0|ID|IDR|push|Gojek|||Saldo GoPay kamu tinggal Rp12.000. Yuk, isi saldo sekarang!
+0|PH|PHP|sms|GCash|||Your GCash authentication code is 482913. Do not share this with anyone.
+0|PH|PHP|sms|Meralco|||Your Meralco bill of P 2,340.50 is due on Oct 22, 2026.
+0|VN|VND|sms|Vietcombank|||Ma OTP 482913 cho giao dich 350,000 VND tai SHOPEE. Khong cung cap ma nay cho bat ky ai.
+0|VN|VND|push|MoMo|||Bạn có hóa đơn điện 450.000đ cần thanh toán trước ngày 20/10/2026.
+0|KH|USD|push|ABA Mobile|||Your account *812 has insufficient balance to pay $8.50 to BROWN COFFEE.
+0|HK|HKD|sms|HSBC|||482913 is your one-time code for HKD 560.00 at HKTVMALL. Never disclose it.
+0|HK|HKD|push|PayMe|||Chan Tai Man requested HK$80.00 from you
+0|TW|TWD|sms|國泰世華|||您的驗證碼為482913，用於網路交易NT$1,250，請勿提供給他人。
+0|TW|TWD|sms|台灣電力|||您本期電費為新臺幣1,230元，繳費期限為10/25。
+0|CN|CNY|sms|95588|||验证码482913，您正在进行人民币128.00元的支付，请勿泄露给他人。【工商银行】
+0|CN|CNY|sms|顺丰速运|||您的快递已到达丰巢柜，请凭取件码482913领取。
+0|JP|JPY|push|PayPay|||[残高不足] 残高が足りないため540円の支払いができませんでした。
+0|JP|JPY|sms|ヤマト運輸|||お荷物を本日14時から16時の間にお届けします。代金引換3,480円をご用意ください。
+0|KR|KRW|sms|15447200|||[Web발신]\n[신한카드] 인증번호 482913 결제금액 45,000원. 타인에게 알려주지 마세요.
+0|KR|KRW|sms|KB국민카드|||10월 결제금액은 345,600원이며 결제일은 10/25입니다.
+0|MN|MNT|sms|KhanBank|||Таны нэг удаагийн нууц код: 482913. Бусдад бүү дамжуулаарай.
+0|KZ|KZT|push|Kaspi.kz|||Недостаточно средств для оплаты 4 560 ₸ в Магнум.
+0|KZ|KZT|sms|Halyk|||Код подтверждения: 482913. Никому не сообщайте код, даже сотрудникам банка.
+0|UZ|UZS|sms|Click|||Tasdiqlash kodi: 482913. Uni hech kimga aytmang.
+0|KG|KGS|sms|MBANK|||Ваш код 482913 для входа в MBANK. Никому не сообщайте.
+0|AU|AUD|sms|CommBank|||Your NetCode is 482913 for a payment of $120.00 to J SMITH. Never share your NetCode.
+0|AU|AUD|push|Westpac|||Your Telstra bill of $89.00 is due tomorrow.
+0|AU|AUD|push|Messages|||[Mum] Did you transfer the $50 for Dad's present yet?
+0|NZ|NZD|sms|NZ Post|||Your parcel is out for delivery today with NZ Post.
+0|NZ|NZD|push|ASB|||Your payment of $120.00 to VECTOR could not be made because there wasn't enough money in your account.
+0|US|USD|sms|Chase|||Chase: Your one-time code is 482913. We'll never call and ask for this code.
+0|US|USD|push|Bank of America|||Reminder: your credit card payment of $250.00 is due on 10/20.
+0|US|USD|push|Venmo|||Jessica Lee requests $18.00 - 🌮 tacos
+0|US|USD|sms|Wells Fargo|||Wells Fargo: Your available balance for account ending 8812 is $1,204.55 as of 10/12/2026.
+0|CA|CAD|push|TD|||Your purchase of $230.00 at BEST BUY was declined. Please check your available balance.
+0|CA|CAD|sms|Rogers|||Your Rogers bill of $85.60 is now available. Payment is due Oct 28, 2026.
+0|CA|CAD|push|RBC Mobile|||Marc Tremblay sent you an Interac e-Transfer request for $40.00.
+0|MX|MXN|sms|BBVA MEXICO|||BBVA: Tu codigo de seguridad es 482913 para tu compra de $899.00 en AMAZON MX. No lo compartas.
+0|MX|MXN|push|Nu|||Tu compra de $450.00 en LIVERPOOL fue rechazada por saldo insuficiente.
+0|MX|MXN|sms|CFE|||Tu recibo de luz por $612.00 vence el 22/10/2026.
+0|BR|BRL|push|Nubank|||[Compra não aprovada] Sua compra de R$ 230,00 em MAGALU não foi aprovada por falta de limite.
+0|BR|BRL|push|Nubank|||Sua fatura fechou no valor de R$ 1.245,90. O vencimento é dia 20/10.
+0|BR|BRL|push|iFood|||Tem cupom de R$ 20 pra você! Só hoje, em pedidos acima de R$ 50.
+0|BR|BRL|sms|Correios|||Seu objeto saiu para entrega ao destinatário.
+0|AR|ARS|push|Mercado Pago|||Tu pago de $ 12.500 a Coto fue rechazado. Probá con otro medio de pago.
+0|AR|ARS|sms|Edenor|||Su factura de $ 23.450,00 vence el 20/10/2026.
+0|CL|CLP|sms|BancoChile|||Tu clave dinamica es 482913 para transferir $50.000 a JUAN PEREZ. No la compartas.
+0|CL|CLP|sms|Enel|||Tu boleta de $34.560 vence el 22/10/2026. Paga en enel.cl
+0|CO|COP|sms|Bancolombia|||Bancolombia: Tu clave dinamica es 482913. No la compartas con nadie.
+0|CO|COP|push|Nequi|||Andrés te está pidiendo $20.000. Entra a Nequi para enviárselos.
+0|PE|PEN|sms|BCP|||BCP: Tu consumo de S/ 120.00 en RIPLEY no se pudo realizar por saldo insuficiente.
+0|PE|PEN|push|Yape|||Tu código de aprobación es 482913. No lo compartas.
+0|UY|UYU|sms|Antel|||Su factura de $ 1.230 vence el 20/10/2026.
+0|PY|PYG|sms|ANDE|||Su factura de Gs. 245.000 vence el 22/10/2026.
+0|BO|BOB|sms|BNB|||Su codigo de verificacion es 482913. No lo comparta.
+0|EC|USD|sms|Pichincha|||Tu codigo de seguridad es 482913 para una transferencia de $50.00. No lo compartas.
+0|VE|VES|sms|Banesco|||Su clave temporal es 482913. No la comparta con terceros.
+0|CR|CRC|sms|BAC|||BAC Credomatic: Transaccion rechazada por CRC 15,000.00 en WALMART. Fondos insuficientes.
+0|GT|GTQ|sms|EEGSA|||Su factura de energia por Q.320.00 vence el 22/10/2026.
+0|DO|DOP|sms|Claro|||Su factura de RD$1,450.00 vence el 25/10/2026. Pague en Mi Claro.
+0|JM|JMD|sms|NCB|||NCB: Your one-time password is 482913. Do not share it with anyone.
+0|TT|TTD|sms|TTEC|||Your T&TEC bill of TT$310.00 is due on 25/10/2026.
+0|PA|USD|push|Yappy|||Luis C. te pidió $10.00 por Yappy.
+0|HN|HNL|sms|ENEE|||Su factura de L 845.00 vence el 22/10/2026.
+0|SV|USD|sms|BancoAgricola|||Su codigo de seguridad es 482913. No lo comparta con nadie.
+0|IS|ISK|sms|Landsbankinn|||Öryggisnúmerið þitt er 482913. Ekki deila því með öðrum.
+0|BA|BAM|sms|BH Telecom|||Vas racun za septembar iznosi 45,20 KM. Rok placanja je 25.10.2026.
+0|IQ|IQD|sms|Asiacell|||رصيدك الحالي 3,250 دينار.
+0|LU|EUR|sms|POST|||Votre facture de 45,00 EUR est disponible. Date limite de paiement: 25/10/2026.

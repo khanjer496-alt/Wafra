@@ -30,7 +30,9 @@
  * week and transactions the person added (by hand,
  * from Review, or Apple Pay on a linked card; bank alerts that post on their
  * own are already `autoAdded` above), statement files imported (with a
- * row-count range and the file type), and budgets created or updated. Whole
+ * row-count range and the file type), budgets created or updated, and two
+ * failures: Wafra's error screen was shown, and a save failed (no error text;
+ * they arrive as marks left beside the ledger, usage-faults.ts). Whole
  * numbers only, from the closed list in USAGE_ACTIVITY_COUNTERS.
  *
  * Device-only bookkeeping (`rows`): the random local ids of rows this phone
@@ -96,9 +98,18 @@ export const CHECKOUT_COUNTERS = [
   'play_restore_connection', 'play_restore_unavailable', 'play_restore_unknown', 'play_restore_recovered',
 ] as const;
 export type CheckoutCounter = (typeof CHECKOUT_COUNTERS)[number];
+
+/** Wafra's error screen was shown; a save failed. The ledger cannot be written then: see usage-faults.ts. */
+export const FAULT_COUNTERS = ['error_screen_shown', 'save_failed'] as const;
+export type FaultCounter = (typeof FAULT_COUNTERS)[number];
+/** Local day of the failure -> how many. Stays on the phone; a report carries only the sum. */
+export type FaultNotes = Record<string, Partial<Record<FaultCounter, number>>>;
+/** Counters of the same upload that every version of Pulse knows. */
+const FAULT_CARRIERS = ['opened', ...USAGE_FUNNEL_STEPS] as const;
+
 const PROGRESS_KEYS = [
   'opened', ...USAGE_FUNNEL_STEPS, ...CHECKOUT_COUNTERS, ...SETUP_COUNTERS, ...RETURN_COUNTERS,
-  ...COHORT_PROGRESS, 'weekly_active',
+  ...COHORT_PROGRESS, 'weekly_active', ...FAULT_COUNTERS,
 ] as const;
 const TRANSACTION_COUNTERS = ['tx_manual', 'tx_sms', 'tx_bank_notification', 'tx_shortcut', 'tx_apple_pay', 'tx_other'] as const;
 
@@ -133,6 +144,8 @@ export interface UsageDelta {
   activity?: UsageActivity;
   /** Device only. The first open has a known, valid timestamp on this local day. */
   firstDayOpen?: true;
+  /** Marks read from usage-faults.ts, counted or not. A recording of its own: nothing else is read beside it. */
+  faults?: FaultNotes;
 }
 
 interface UsageRowMemo {
@@ -165,6 +178,8 @@ export interface UsageCountsStore {
   /** One frozen batch and local open guards. No durable install identifier. */
   pendingProgress?: UsageReportDay & { version: string };
   openedDays?: Record<string, true>;
+  /** Device only: how many of each day's failure marks are already counted, so each counts once. */
+  faults?: FaultNotes;
   /** Random report id per day, drawn on the first send attempt and reused on retry. */
   batches: Record<string, string>;
   /** Last send attempt (epoch ms): at most one a day. */
@@ -296,6 +311,7 @@ export function applyUsageDelta(
 ): UsageCountsStore {
   const base = store ?? emptyUsageCountsStore();
   if (!delta || !validDay(delta.day)) return base;
+  if (delta.faults) return addFaults(base, delta.day, delta.faults);
   const events = Array.isArray(delta.events)
     ? delta.events.filter((event) => isPath(event?.path) && isMetric(event?.metric)) : [];
   const added = (delta.addedRows ?? []).flatMap((row, index) => {
@@ -339,6 +355,41 @@ export function applyUsageDelta(
   };
 }
 
+const carriesFaults = (activity: UsageActivity | undefined): boolean =>
+  !!activity && FAULT_CARRIERS.some((key) => !!activity[key]);
+
+/** This day still has an open or an onboarding step to send, so failure marks can leave with it. */
+export const faultsCanJoin = (store: UsageCountsStore | undefined, day: string): boolean =>
+  carriesFaults(store?.activity?.[day]);
+
+/**
+ * Adds the failure marks not counted yet to `day`, usually today's open.
+ *
+ * Pulse drops a counter it does not know, but refuses a report with a day that
+ * holds nothing else, and an older Pulse does not know these two. So they only
+ * ever join a day beside a counter it does know that leaves in the same upload;
+ * without one the marks wait where they are for the next day's open.
+ */
+function addFaults(base: UsageCountsStore, day: string, notes: FaultNotes): UsageCountsStore {
+  if (!faultsCanJoin(base, day)) return base;
+  const current: UsageActivity = { ...base.activity[day] };
+  // Only the days still marked: a mark that is gone cannot be counted again.
+  const counted: FaultNotes = {};
+  let changed = false;
+  for (const [noted, marks] of Object.entries(notes)) {
+    if (!validDay(noted)) continue;
+    for (const key of FAULT_COUNTERS) {
+      const before = base.faults?.[noted]?.[key] ?? 0;
+      const total = Math.max(before, count(marks?.[key]) ?? 0);
+      if (total) counted[noted] = { ...counted[noted], [key]: total };
+      if (total === before) continue;
+      current[key] = Math.min(MAX_ACTIVITY_COUNT, (current[key] ?? 0) + total - before);
+      changed = true;
+    }
+  }
+  return changed ? { ...base, activity: { ...base.activity, [day]: current }, faults: pruneDays(counted) } : base;
+}
+
 /**
  * The activity a delta adds to its day, or null when it adds nothing. `opened`
  * is set once per day with its install age; `onboarding_started` counts once
@@ -367,8 +418,8 @@ function addActivity(
   }
   for (const key of USAGE_ACTIVITY_COUNTERS) {
     const n = count(added[key]);
-    // Derived strictly from accepted opens and actions below.
-    if (!n || key === 'weekly_active' || key.startsWith('cohort_')) continue;
+    // Derived strictly from accepted opens and actions below; failures only from their marks (addFaults).
+    if (!n || key === 'weekly_active' || key.startsWith('cohort_') || (FAULT_COUNTERS as readonly string[]).includes(key)) continue;
     if (key === 'opened') {
       if (current.opened === 1 || base.openedDays?.[day] || !isInstallAge(added.installAge)) continue;
       current.opened = 1;
@@ -793,6 +844,11 @@ function cleanActivity(value: unknown, strict: boolean): UsageActivity | null {
     delete clean.checkout_coverage;
     delete clean.open_after_trial;
   }
+  // Pulse would refuse a day of nothing but counters it may not know yet.
+  if (FAULT_COUNTERS.some((key) => clean[key]) && !carriesFaults(clean)) {
+    if (strict) return null;
+    for (const key of FAULT_COUNTERS) delete clean[key];
+  }
   const returns = COHORT_RETURNS.filter((key) => clean[key]);
   if ((!clean.opened && (clean.weekly_active || returns.length)) || returns.length > 1 ||
       returns.some((key) => clean.installAge !== ageRange(Number(key.slice('cohort_d'.length)))) ||
@@ -847,6 +903,14 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
     for (const [day, flag] of Object.entries(record(raw.openedDays) ?? {})) {
       if (validDay(day) && flag === true) openedDays[day] = true;
     }
+    const faults: FaultNotes = {};
+    for (const [day, marks] of Object.entries(record(raw.faults) ?? {})) {
+      const saved = validDay(day) ? record(marks) : null;
+      for (const key of FAULT_COUNTERS) {
+        const n = count(saved?.[key]);
+        if (n) faults[day] = { ...faults[day], [key]: n };
+      }
+    }
     const pending = record(raw.pendingProgress);
     const seen: SeenMilestones = {};
     const saved = record(raw.seen);
@@ -862,6 +926,7 @@ export function normalizeUsageCountsStore(value: unknown): UsageCountsStore {
       days: pruneDays(days),
       activity: pruneDays(activity),
       ...(Object.keys(openedDays).length ? { openedDays: pruneDays(openedDays) } : {}),
+      ...(Object.keys(faults).length ? { faults: pruneDays(faults) } : {}),
       ...(pendingProgress ? { pendingProgress } : {}),
       ...(raw.onboardingStarted === true ? { onboardingStarted: true as const } : {}),
       ...(Object.keys(seen).length ? { seen } : {}),

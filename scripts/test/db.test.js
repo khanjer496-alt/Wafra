@@ -438,6 +438,10 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     'expo-crypto': { randomUUID: () => require('node:crypto').randomUUID() },
     '@/lib/founder-pro': require('./build/founder-pro'),
     '@/lib/custom-categories': require('./build/custom-categories'),
+    '@/lib/calendar-date': require('./build/calendar-date'),
+    '@/lib/deleted-captures': require('./build/deleted-captures'),
+    '@/lib/renamed-shop-rules': { rulesOfOldNames: () => (read) => read },
+    '@/lib/backup-reminder': require('./build/backup-reminder'),
     '@/lib/private-alert-formats': require('./build/private-alert-formats'),
     '@/lib/private-alert-format-runtime': require('./build/private-alert-format-runtime'),
     // "Teach once" (Possible transactions): the real teaching input builder
@@ -477,6 +481,7 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
       markCardsDistinct: identityState,
       mergeDuplicateAccounts: identityState,
       mergeRenewedCard: identityState,
+      earlierCards: () => [],
       repairCardPaymentAccounts: identityState,
       repairDuplicateStatements: identityState,
       removeDeclinedTransactions: identityState,
@@ -563,6 +568,8 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     // The real unproven-format policy: the store mirrors its setting and
     // writes its undo tombstones on hydrate/undo/delete.
     '@/lib/best-effort-autopost': require('./build/best-effort-autopost'),
+    // The pure rule that joins a wallet's tap to the bank's own alert.
+    '@/lib/wallet-tap-pairs': require('./build/wallet-tap-pairs'),
     // Public community bank shapes: pure validation, plus the on-device matcher switch.
     '@/lib/shared-alert-format-sync': require('./build/shared-alert-format-sync'),
     '@/lib/shared-alert-format-active': require('./build/shared-alert-format-active'),
@@ -2582,6 +2589,7 @@ if (!workflow) {
   const real = loadHydrationExports({
     '@/lib/sms-parser': require('./build/sms-parser'),
     '@/lib/heal': require('./build/heal'),
+    '@/lib/renamed-shop-rules': require('./build/renamed-shop-rules'),
     '@/lib/ledger': require('./build/ledger'),
     // The real pack module, with only the device-locale probe pinned. Naming
     // its exports one at a time here meant every export the hydration path
@@ -2664,6 +2672,16 @@ if (!workflow) {
     JSON.stringify({ title: unpinned.title, category: unpinned.category }));
   ok('and its raw IS dropped, because the parser really did learn that one',
     unpinned.raw === undefined, String(unpinned.raw));
+
+  // A shop no service table knows: 1.0.8 kept the charge's number in its name. The rule stays where the person made it.
+  const LINKEDIN_SMS = 'From HSBC: 09JUN25 LinkedInPreC *12342201 Purchase from 041-340***-001 AED 188.99- by Card Ending with 6737. Your available balance is AED 2,907.89';
+  const charge = { id: 'charge', type: 'expense', amountFils: 18899, category: 'education', accountId: 'main',
+    title: 'Linkedinprec *····2201', date: '2025-06-09', source: 'sms', raw: LINKEDIN_SMS };
+  const reread = (merchantOverrides) => real.migratePersistedState({ ...onDisk(), transactions: [charge], merchantOverrides }).transactions[0];
+  ok('the launch re-read leaves the category of a rule made under the name the shop had, and its message',
+    reread({ 'expense:linkedinprec *····2201': 'education' }).category === 'education' &&
+      reread({ 'expense:linkedinprec *····2201': 'education' }).raw === LINKEDIN_SMS && reread({}).category === 'software',
+    JSON.stringify([reread({ 'expense:linkedinprec *····2201': 'education' }), reread({})]));
 
   // Re-keying is idempotent and never overwrites an answer the user gave under
   // the canonical name themselves.

@@ -1,0 +1,85 @@
+# weekly and monthly sums
+0|GB|GBP|push|Monzo|||Last week you spent £320.10
+0|GB|GBP|push|Starling Bank|||You spent £45.20 at Tesco last month
+0|US|USD|push|Chase|||You spent $540.20 on dining in September.
+0|DE|EUR|push|N26|||Letzte Woche hast du 210,40 € ausgegeben
+0|DE|EUR|push|DKB|||Im September hast du 1.240,50 € ausgegeben.
+0|FR|EUR|push|Revolut|||La semaine dernière, vous avez dépensé 210,40 €
+0|ES|EUR|push|BBVA|||La semana pasada gastaste 210,40 €
+0|IT|EUR|push|Revolut|||La scorsa settimana hai speso 210,40 €
+0|PT|EUR|push|Revolut|||Na semana passada gastou 210,40 €
+0|BR|BRL|push|Nubank|||Em setembro você gastou R$ 1.240,50
+0|NL|EUR|push|bunq|||Vorige week heb je € 210,40 uitgegeven
+0|PL|PLN|push|Revolut|||W zeszłym miesiącu wydałeś 1 240,50 zł
+0|PL|PLN|push|ING|||W tym tygodniu wydałaś 340,20 zł na zakupy
+0|CZ|CZK|push|Revolut|||Minulý týden jste utratili 2 140 Kč
+0|SK|EUR|push|Revolut|||Minulý týždeň ste minuli 210,40 €
+0|HU|HUF|push|Revolut|||A múlt héten 45 600 Ft-ot költöttél
+0|RO|RON|push|Revolut|||Săptămâna trecută ai cheltuit 540,20 RON
+0|BG|EUR|push|Revolut|||Миналата седмица похарчихте 210,40 €
+0|GR|EUR|push|Revolut|||Την περασμένη εβδομάδα ξοδέψατε 210,40 €
+0|TR|TRY|push|Papara|||Geçen hafta 2.140,50 TL harcadın
+0|RU|RUB|push|Т-Банк|||На прошлой неделе вы потратили 12 340 ₽
+0|UA|UAH|push|monobank|||Минулого тижня ви витратили 2 140 ₴
+0|SE|SEK|push|Revolut|||Förra veckan spenderade du 2 140 kr
+0|NO|NOK|push|Revolut|||Forrige uke brukte du 2 140 kr
+0|DK|DKK|push|Revolut|||I sidste uge brugte du 2.140 kr.
+0|FI|EUR|push|Revolut|||Viime viikolla käytit 210,40 €
+0|HR|EUR|push|Revolut|||Prošli tjedan potrošili ste 210,40 €
+0|IN|INR|push|Google Pay|||You spent ₹12,340 last month
+0|TH|THB|push|MAKE|||สัปดาห์ที่แล้วคุณใช้จ่าย 2,140.00 บาท
+0|VN|VND|push|Cake|||Tuần trước bạn đã chi tiêu 1.240.000đ
+0|ID|IDR|push|Jago|||Minggu lalu kamu mengeluarkan Rp540.000
+0|MY|MYR|push|GXBank|||You spent RM340.20 last week
+0|JP|JPY|push|PayPay|||先月は45,600円支払いました
+0|KR|KRW|push|카카오뱅크|||지난주 234,000원을 사용했어요
+0|CN|CNY|push|微信支付|||上周你共支付了456.70元
+0|IL|ILS|push|מקס|||בחודש שעבר הוצאת 2,140.50 ₪
+0|EG|EGP|push|Thndr|||أنفقت الشهر الماضي 2,140.00 جنيه
+0|ZA|ZAR|push|TymeBank|||You spent R1 240.50 at Checkers this month
+# scams that pretend a payment happened
+0|IN|INR|sms|+919812345678|||Dear customer Rs.25,000 has been credited to your account by mistake. Please return it by UPI to 9812345678@ybl
+0|IN|INR|sms|VM-REWARD|||Congratulations! Rs 9,850 has been credited to your Paytm. Claim: bit.ly/3xyz
+0|GB|GBP|sms|+447911123456|||HSBC: A payment of £899.99 to MR A KHAN was made from your account. If this was NOT you visit hsbc-cancel-payee.com
+0|US|USD|sms|+12025550123|||Wells Fargo: $499.00 was charged at WALMART. If not you reply NO or call 888-555-0123
+0|US|USD|sms|+12025550124|||Zelle: You sent $950.00 to KEVIN M. If this wasn't you, reply NO.
+0|ES|EUR|sms|+34612345678|||BBVA: Se ha realizado un cargo de 450,00 EUR. Si no lo reconoce verifique en bbva-seguridad.info
+0|BR|BRL|sms|+5511912345678|||ITAU: Compra aprovada R$ 1.899,90 MAGAZINE LUIZA. Nao reconhece? Ligue 0800 123 4567
+0|FR|EUR|sms|+33612345678|||Votre carte a ete debitee de 489,99 EUR chez AMAZON. Si ce n'est pas vous: 0186123456
+0|KE|KES|sms|0712345678|||TJK4AB12CD Confirmed. You have received Ksh2,000.00 from JOHN KAMAU 0700123456. New M-PESA balance is Ksh2,345.00. Tafadhali rudisha
+0|PH|PHP|sms|+639171234567|||GCash: You have received PHP 5,000.00 from DSWD ayuda. Claim at gcash-claim.top
+0|NG|NGN|sms|+2348012345678|||Alert: Acct 012***789 credited with NGN500,000.00 CBN GRANT. Call 08012345678 to confirm
+0|DE|EUR|sms|+4915112345678|||Ihre Karte wurde mit 349,00 EUR belastet. Nicht Sie? Stornieren: sparkasse-storno.info
+# people talking about money
+0|GB|GBP|sms|Mum|||I sent you £20 for the taxi, did you get it?
+0|GB|GBP|push|WhatsApp|||Dad: Paid £450 for the car today, robbery!
+0|DE|EUR|push|WhatsApp|||Anna: Hab dir 50 € überwiesen
+0|ES|EUR|push|WhatsApp|||Luis: Te he enviado 20 € por Bizum
+0|BR|BRL|push|WhatsApp|||Ana: te mandei R$ 50,00 no pix
+0|IN|INR|push|WhatsApp|||Rohit: I paid Rs 500 for dinner, send me 250
+0|IT|EUR|push|Telegram|||Marco: ho pagato 45,00 € la cena
+0|RU|RUB|push|Telegram|||Маша: перевела тебе 1500 р
+0|SA|SAR|push|WhatsApp|||أحمد: حولت لك 500 ريال
+0|FR|EUR|push|Messenger|||Léa : j'ai payé 45 € au resto
+# news, sports, surveys, disputes, terms, guarantees about an earlier payment
+0|GB|GBP|push|BBC News|||Chelsea paid £45.5m for the striker, club confirms
+0|US|USD|push|CNN|||Fed: the average household spent $1,240.50 on groceries
+0|US|USD|push|Chase|||Your $45.00 purchase at Best Buy on card *1234 is covered by purchase protection.
+0|US|USD|push|Capital One|||We received your dispute of the $45.60 charge at TARGET on card 1234. We'll be in touch.
+0|US|USD|push|Capital One|||Good news: $45.60 at Target qualifies for a refund of the price difference. Card 1234
+0|GB|GBP|push|Barclays|||How did we do? Rate the £45.60 payment to Tom Baker you made on 10 October.
+0|GB|GBP|push|HSBC UK|||From 1 December the overdraft fee charged to your account *1234 will be £5.00.
+0|US|USD|push|Square|||Your receipt from Joe's Coffee: $4.50. Rate your experience
+0|US|USD|push|Expensify|||Add a receipt for your $45.60 purchase at Target
+0|DE|EUR|push|Sparkasse|||Bitte laden Sie den Beleg für die Zahlung von 45,60 € bei REWE hoch.
+0|FR|EUR|push|Qonto|||Il manque un justificatif pour votre paiement de 45,60 € chez Amazon
+0|GB|GBP|push|Monzo|||Add a note to your £12.50 payment to Pizza Express
+0|IN|INR|sms|VM-HDFCBK|||Convert your spend of Rs.12,345 at CROMA on card XX1234 into EMI. SMS EMI to 5676712
+0|TR|TRY|push|Bonus|||MIGROS'taki 1.450,00 TL'lik alışverişinizi 3 taksite bölebilirsiniz.
+0|BR|BRL|push|Nubank|||Parcele sua compra de R$ 450,00 em MAGALU em até 12x
+0|MX|MXN|push|BBVA México|||Difiere tu compra de $4,500.00 en LIVERPOOL a 6 meses. Tarjeta *1234
+0|KR|KRW|push|현대카드|||이마트 45,600원 결제건을 할부로 전환해 보세요
+0|US|USD|push|Uber|||Your Tuesday trip was $12.40. How was your driver?
+0|DE|EUR|push|Finanzamt|||Ihre Steuererstattung in Höhe von 845,00 € wurde berechnet.
+0|US|USD|push|TurboTax|||Your estimated refund is $1,240.00
+0|PL|PLN|push|Gov|||Twój zwrot podatku 845,00 zł zostanie wypłacony w ciągu 45 dni

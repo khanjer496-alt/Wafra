@@ -750,7 +750,8 @@ iPhone capture (the Shortcuts automation) does carry the sender.
 - `holdout-fresh-2/` (29 Nov, 323 rows: 188 tx, 135 non-tx, 42 markets, 21
   languages, many trap shapes): written by another independent author,
   committed on its own (7d3db265) before this parser change, and never read by
-  the person tuning. Only aggregate numbers are reported. **Sealed.**
+  the person tuning. Only aggregate numbers were reported until parser 77;
+  that round read its misses, so it is a practice set now.
 
 ### Numbers
 
@@ -833,6 +834,51 @@ results and limits in `docs/design/shared-format-library.md` section 8
 6 contributors, where every row is "Checking" and only balance layouts add;
 0 wrong money and 0 junk from the library, poisoning gate holds).
 
+## Parser 77: every country (23 December 2026)
+
+The sets above hold what could be collected. For most countries nothing public
+shows how a bank writes, so this round wrote the alerts from knowledge instead:
+bank texts, bank-app notices and Google Wallet taps for 190 countries in 83
+languages, each with the money, side, shop, day and card digits a person would
+read in it, and as many messages that are no payment. They are realistic, not
+real. Read every number as "how well the reader follows such wording", never as
+"this bank is supported".
+
+- `scripts/parser-global-eval/world/library/`: 1,609 rows, 1,200 of them
+  payments. The reader was built on these, so its score is a practice score.
+- `scripts/parser-global-eval/holdout-world/`: 519 further rows from 150
+  countries, sealed while the reader was built and scored once before anyone
+  read a row. First run on Android: 355 of 386 payments added (92 %), 2 with
+  the wrong money, 2 of 133 other messages added; version 1.0.8 on the same
+  rows adds 79 (20 %). iPhone texts: 209 of 242 (86 %) against 57 (24 %). The
+  misses were read afterwards, so the set is a practice set too, and its
+  README says how to make a new one.
+- `scripts/parser-global-eval/world/review/`: 67 files with 4,875 messages
+  that two reviewers who had not built the reader wrote to break it: lures,
+  adverts, refused and future payments, two stories in one message, other
+  people's accounts, odd figures and signs, hostile lengths. The first build let
+  380 of the first reviewer's messages through as payments that never happened
+  and gave 312 the wrong amount; every one of those was repaired or is listed
+  with its reason under `ACCEPTED` in `review-cases.cjs`.
+  `scripts/test/world-review-cases.test.js` runs one in five on every test run
+  and all of them with `--all`: nothing may be added that did not happen, or
+  with a wrong side, figure, currency or card, and at least 2,387 of 2,611
+  payments (Android) and 647 of 695 (iPhone) must still be added. These
+  messages were read while the repairs were made, so the score says that the
+  repairs hold, not how the reader does on messages nobody has seen.
+- The second reviewer also wrote 300 everyday payments and 200 other messages
+  from 122 countries that the reader had never seen. First run on Android: 281
+  of 300 payments added right (94 %), 14 asked, 5 with a wrong or missing shop,
+  none with a wrong amount or side; version 1.0.8 on the same messages gets 92
+  right. iPhone texts: 140 of 154 (91 %) against 66. None of the 200 other
+  messages was added. They are files 62 and 63 now, so they too have been read.
+- What still asks, by design: money received by text without the reader's own
+  account in it, card bills, loans, and anything whose words allow two
+  readings.
+
+How the reader works and which rules it follows is in
+`docs/universal-parser-rollout.md`, "The worldwide reader".
+
 ## How to run
 
 ```sh
@@ -843,7 +889,11 @@ node scripts/parser-global-eval/run.cjs --failures   # every non-pass, with what
 node scripts/parser-global-eval/run.cjs --gate       # exit 1 on a per-market regression or an unrecorded gain
 node scripts/parser-global-eval/run.cjs --holdout    # the held-out set (add --gate for holdout-floors.json)
 node scripts/parser-global-eval/run.cjs --holdout-fresh --gate     # second held-out set (partly tuned on)
-node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate   # sealed third held-out set
+node scripts/parser-global-eval/run.cjs --holdout-fresh-2 --gate   # third held-out set (read since parser 77)
+# Every country (after scripts/test/build.sh)
+node --js-regexp-modifiers scripts/parser-global-eval/world/run.cjs --gate [--failures]
+node --js-regexp-modifiers scripts/parser-global-eval/world/run.cjs --holdout --gate
+node --js-regexp-modifiers scripts/parser-global-eval/world/review-cases.cjs [08 14 …] --failures
 node scripts/parser-global-eval/teach-eval.cjs       # learn-once simulation
 node scripts/parser-global-eval/run.cjs --export-llm /tmp/sets
 python3 -I scripts/parser-ai/llm/run-llm.py --model <file.gguf> --sets /tmp/sets --names global --out /tmp/out --tag <tag>

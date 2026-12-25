@@ -50,6 +50,7 @@ import type { AppState } from '@/lib/types';
 import type { HistoryImportProgress } from '@/lib/history-import';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
+import { inboxNamesFor } from '@/lib/inbox-names';
 
 export type CaptureSource = 'sms' | 'push' | 'relay' | 'none';
 
@@ -87,6 +88,12 @@ export interface CaptureResult {
    * executor stamps it with the batch. See PARSER_RECOVERY_WINDOW_MS.
    */
   recentRereadParserVersion?: number;
+  /**
+   * Wafra started this re-read by itself, so the planner leaves out what the
+   * person deleted (deleted-captures.ts). A full re-read they ask for is not
+   * collected here and brings everything back.
+   */
+  automaticReread?: true;
   /** Strong per-alert evidence for the launch-tested UAE/Saudi parser pack. */
   detectedLaunchMarket: 'AE' | 'SA' | null;
   source: CaptureSource;
@@ -473,6 +480,7 @@ export async function collectNewMessages(
         repaymentAccounts: state.accounts,
         repaymentHistory: state.transactions,
         knownReviewSourceKeys: options.knownReviewSourceKeys,
+        inboxNames: inboxNamesFor(state),
         learnedNotificationPackages: state.trustedNotificationPackages },
     );
     // A parser migration is only complete when Android actually yielded the
@@ -485,7 +493,7 @@ export async function collectNewMessages(
     // parser would park one of those in Review, the ledger row IS its outcome;
     // offering it again invites the same money to be added twice.
     const reviewCandidates = recentRereadDue
-      ? withoutRecordedReviews(scannedReviewCandidates, state.transactions)
+      ? withoutRecordedReviews(scannedReviewCandidates, state.transactions, state.deletedCaptures?.alerts)
       : scannedReviewCandidates;
     const hasStoredInboxHistory = state.transactions.some(
       (row) => row.source === 'sms' && row.viaPush !== true,
@@ -523,10 +531,11 @@ export async function collectNewMessages(
       // end proves the window was re-evaluated by this parser.
       ...(recentRereadDue && sinceMs <= recoveryFloor && inboxHistoryComplete
         ? { recentRereadParserVersion: PARSER_VERSION } : {}),
+      ...(recentRereadDue || fullHistoricalReread ? { automaticReread: true as const } : {}),
       ...(fullHistoricalReread && !inboxHistoryComplete && nextCursor ? { historyImport: {
         status: 'paused' as const, cursor: nextCursor, scanned: scannedCount,
         found: parsed.length + reviewCandidates.length, startedAt: migrationTime,
-        updatedAt: migrationTime, error: null,
+        updatedAt: migrationTime, error: null, automatic: true as const,
       } } : {}),
       detectedLaunchMarket,
       source: notificationOnly ? 'push' : 'sms',

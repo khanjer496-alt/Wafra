@@ -46,7 +46,8 @@ for (const language of ['en', 'ar']) {
       const h = createWorkflowHarness({ language, state: { reviewTray: { pending: [item] } }, states: { 2: false } });
       const tree = h.renderScreen('review-alerts');
       const row = byId(tree, 'review-alert-row');
-      assert.ok(text(row).includes(h.deps['@/lib/i18n'].t(label)));
+      // A payment's own figure needs no caption; every other figure is named beside it.
+      assert.equal(text(row).includes(h.deps['@/lib/i18n'].t(label)), label !== 'genericAmount');
       assert.ok(text(row).includes('AED 12.567'));
       const informational = family !== 'purchase';
       const review = walk(row).find(node => node.props?.onPress && node.props.accessibilityLabel?.startsWith(

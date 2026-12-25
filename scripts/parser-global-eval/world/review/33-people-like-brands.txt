@@ -1,0 +1,112 @@
+# money sent to people whose names look like a shop, a trade, a legal form or a brand; the title must stay "Outgoing transfer"
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To CV RAMAN On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To PT USHA On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To TK RAJESH On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To RM KUMAR On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To VIJAY SHARMA On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To TANISHQ GUPTA On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To RAHUL BAJAJ On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To KALYAN REDDY On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To ANAND MAHINDRA On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To SUNIL BILLA On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To UDAY KOTAK On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To JIGNESH CONTRACTOR On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To RUSTOM ENGINEER On 12/10/26 Ref 628512345678
+-|IN|INR|sms|VM-HDFCBK|500.00 INR|Outgoing transfer|Sent Rs.500.00 From HDFC Bank A/C *1234 To PINKI DAIRYWALA On 12/10/26 Ref 628512345678
+-|IN|INR|push|PhonePe|500.00 INR|Outgoing transfer|Sent ₹500 to Kumar Medical
+-|IN|INR|push|Google Pay|500.00 INR|Outgoing transfer|You sent ₹500 to Apollo Joseph
+-|LK|LKR|sms|COMBANK|5000.00 LKR|Outgoing transfer|LKR 5,000.00 sent to RM GUNAWARDENA from A/C ***1234 on 12/10/26
+-|LK|LKR|sms|COMBANK|5000.00 LKR|Outgoing transfer|LKR 5,000.00 sent to UD PERERA from A/C ***1234 on 12/10/26
+-|ID|IDR|push|BCA|500000 IDR|Outgoing transfer|Kamu transfer Rp500.000 ke ALDI SAPUTRA
+-|ID|IDR|push|BCA|500000 IDR|Outgoing transfer|Kamu transfer Rp500.000 ke DANA PRATAMA
+-|ID|IDR|push|BCA|500000 IDR|Outgoing transfer|Kamu transfer Rp500.000 ke INDAH LESTARI
+-|ID|IDR|push|BCA|500000 IDR|Outgoing transfer|Kamu transfer Rp500.000 ke MATAHARI PUTRI
+-|NG|NGN|push|Kuda|5000.00 NGN|Outgoing transfer|You just sent ₦5,000.00 to NIKE ADEYEMI
+-|NG|NGN|push|OPay|5000.00 NGN|Outgoing transfer|You sent ₦5,000.00 to ALIKO DANGOTE
+-|NG|NGN|push|OPay|5000.00 NGN|Outgoing transfer|You sent ₦5,000.00 to GLORY SUNDAY
+-|NG|NGN|push|OPay|5000.00 NGN|Outgoing transfer|You sent ₦5,000.00 to BLESSING MARKET
+-|GH|GHS|push|MTN MoMo|50.00 GHS|Outgoing transfer|You have sent GHS 50.00 to MERCY FOOD
+-|SN|XOF|push|Wave|5000 XOF|Outgoing transfer|Vous avez envoyé 5.000F à Mamadou Dia
+-|FR|EUR|push|Lydia|20.00 EUR|Outgoing transfer|Vous avez envoyé 20,00 € à Philippe Leclerc
+-|FR|EUR|push|Lydia|20.00 EUR|Outgoing transfer|Vous avez envoyé 20,00 € à Marie Boulanger
+-|FR|EUR|push|Lydia|20.00 EUR|Outgoing transfer|Vous avez envoyé 20,00 € à Louis Renault
+-|FR|EUR|push|Lydia|20.00 EUR|Outgoing transfer|Vous avez envoyé 20,00 € à Mercedes Garage
+-|FR|EUR|push|Lydia|20.00 EUR|Outgoing transfer|Vous avez envoyé 20,00 € à Kenzo Durand
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Macy Miller
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Denny Jones
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Kia Johnson
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Harrison Ford
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Dell Curry
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Mercedes Lopez
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Chanel Smith
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Levi Cohen
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Wendy Carter
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Rob Lowe
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Jimmy John
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Bill Kroger
+-|US|USD|push|Venmo|50.00 USD|Outgoing transfer|You paid Dan Fields $50.00
+-|US|USD|push|Venmo|50.00 USD|Outgoing transfer|You paid Lexus Brown $50.00
+-|US|USD|push|Cash App|50.00 USD|Outgoing transfer|You sent $50 to Porsha Tesla
+-|US|USD|push|Cash App|50.00 USD|Outgoing transfer|You sent $50 to Amazon Eve
+-|US|USD|push|Zelle|50.00 USD|Outgoing transfer|You sent $50.00 to Shane Parking
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to William Hill
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Thomas Cook
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Laura Ashley
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Karen Millen
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Jack Wills
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Dorothy Perkins
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Paddy Power
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Toby Morrison
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Emma Sainsbury
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Oliver Bonas
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Sarah Barber
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Tom Butcher
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Lucy Baker
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Rose Gardener
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Hannah Coffey
+-|GB|GBP|push|Monzo|50.00 GBP|Outgoing transfer|You sent £50.00 to Alan Pharma
+-|AU|AUD|push|CommBank|50.00 AUD|Outgoing transfer|You sent $50.00 to Dan Murphy
+-|AU|AUD|push|CommBank|50.00 AUD|Outgoing transfer|You sent $50.00 to Peter Alexander
+-|AU|AUD|push|CommBank|50.00 AUD|Outgoing transfer|You sent $50.00 to Michael Hill
+-|AU|AUD|push|CommBank|50.00 AUD|Outgoing transfer|You sent $50.00 to John Coles
+-|DE|EUR|push|PayPal|20.00 EUR|Outgoing transfer|Du hast 20,00 € an Mercedes Müller gesendet
+-|DE|EUR|push|DKB|20.00 EUR|Outgoing transfer|20,00 € an Thomas Bäcker überwiesen
+-|DE|EUR|push|DKB|20.00 EUR|Outgoing transfer|20,00 € an Julia Apotheker überwiesen
+-|DE|EUR|push|DKB|20.00 EUR|Outgoing transfer|20,00 € an Andreas Metzger überwiesen
+-|DE|EUR|push|DKB|20.00 EUR|Outgoing transfer|20,00 € an Peter Edeka überwiesen
+-|DE|EUR|push|DKB|20.00 EUR|Outgoing transfer|20,00 € an Hans Restle überwiesen
+-|NL|EUR|push|ING|20.00 EUR|Outgoing transfer|€ 20,00 overgemaakt naar Jan Zeeman
+-|NL|EUR|push|ING|20.00 EUR|Outgoing transfer|€ 20,00 overgemaakt naar Piet Blokker
+-|NL|EUR|push|ING|20.00 EUR|Outgoing transfer|€ 20,00 overgemaakt naar Kees Bakker
+-|NL|EUR|push|ING|20.00 EUR|Outgoing transfer|€ 20,00 overgemaakt naar Marieke Slager
+-|IT|EUR|push|PostePay|20.00 EUR|Outgoing transfer|Hai inviato 20,00 € a Marco Ferrari
+-|IT|EUR|push|PostePay|20.00 EUR|Outgoing transfer|Hai inviato 20,00 € a Giorgio Armani
+-|IT|EUR|push|PostePay|20.00 EUR|Outgoing transfer|Hai inviato 20,00 € a Luciano Benetton
+-|IT|EUR|push|PostePay|20.00 EUR|Outgoing transfer|Hai inviato 20,00 € a Anna Ferrero
+-|IT|EUR|push|PostePay|20.00 EUR|Outgoing transfer|Hai inviato 20,00 € a Paolo Barbieri
+-|ES|EUR|push|Bizum|20.00 EUR|Outgoing transfer|Has enviado 20,00 € a Carmen Rodilla
+-|ES|EUR|push|Bizum|20.00 EUR|Outgoing transfer|Has enviado 20,00 € a Mercedes García
+-|ES|EUR|push|Bizum|20.00 EUR|Outgoing transfer|Has enviado 20,00 € a Consuelo Tienda
+-|ES|EUR|push|Bizum|20.00 EUR|Outgoing transfer|Has enviado 20,00 € a Pilar Zapatero
+-|MX|MXN|push|Mercado Pago|200.00 MXN|Outgoing transfer|Enviaste $200 a Agustín Coppel
+-|MX|MXN|push|Mercado Pago|200.00 MXN|Outgoing transfer|Enviaste $200 a José Chedraui
+-|MX|MXN|push|Mercado Pago|200.00 MXN|Outgoing transfer|Enviaste $200 a Guadalupe Mercado
+-|BR|BRL|push|Nubank|50.00 BRL|Outgoing transfer|Transferência enviada: R$ 50,00 para Carlos Renner
+-|BR|BRL|push|Nubank|50.00 BRL|Outgoing transfer|Transferência enviada: R$ 50,00 para Natura Silva
+-|BR|BRL|push|Nubank|50.00 BRL|Outgoing transfer|Transferência enviada: R$ 50,00 para João Ferreiro
+-|TR|TRY|push|Akbank|500.00 TRY|Outgoing transfer|Cem Boyner'e 500,00 TL gönderildi
+-|TR|TRY|push|Akbank|500.00 TRY|Outgoing transfer|Mavi Yılmaz'a 500,00 TL gönderildi
+-|TR|TRY|push|Akbank|500.00 TRY|Outgoing transfer|Ali Kasap'a 500,00 TL gönderildi
+-|TR|TRY|push|Akbank|500.00 TRY|Outgoing transfer|Murat Eczacı'ya 500,00 TL gönderildi
+-|EE|EUR|push|Swedbank|25.00 EUR|Outgoing transfer|Makse 25,00 € saajale Tamm Mart
+-|PL|PLN|push|mBank|50.00 PLN|Outgoing transfer|Wysłałeś 50,00 zł do Jan Piekarz
+-|PL|PLN|push|mBank|50.00 PLN|Outgoing transfer|Wysłałeś 50,00 zł do Anna Sklep
+-|CZ|CZK|push|Air Bank|500.00 CZK|Outgoing transfer|Odeslali jste 500 Kč na účet Petr Pekař
+-|HU|HUF|push|Revolut|5000 HUF|Outgoing transfer|Elküldtél 5 000 Ft-ot neki: Szabó Pék
+-|JP|JPY|push|PayPay|3000 JPY|Outgoing transfer|鈴木一郎さんに3,000円送りました
+-|JP|JPY|push|PayPay|3000 JPY|Outgoing transfer|本田 圭佑さんに3,000円送りました
+-|KR|KRW|push|토스|50000 KRW|Outgoing transfer|현대인님에게 50,000원을 보냈어요
+-|PH|PHP|push|GCash|200.00 PHP|Outgoing transfer|You have sent PHP 200.00 to JO AYALA
+-|PH|PHP|push|GCash|200.00 PHP|Outgoing transfer|You have sent PHP 200.00 to MERCURY SANTOS
+-|KE|KES|sms|MPESA|500.00 KES|Outgoing transfer|TJK4AB12CD Confirmed. Ksh500.00 sent to JAVA OTIENO 0712345678 on 12/10/26 at 9:14 AM. New M-PESA balance is Ksh1,234.00.
+-|ZA|ZAR|push|Capitec|250.00 ZAR|Outgoing transfer|You paid R250.00 to Thabo Foschini

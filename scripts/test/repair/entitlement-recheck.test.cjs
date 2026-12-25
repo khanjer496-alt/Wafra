@@ -69,7 +69,8 @@ function harness(overrides = {}, options = {}) {
     transactions: [], dailySummary: false, iosCaptureWarning: null,
     ...overrides,
   };
-  const calls = { scans: 0, permission: 0, intents: [], policy: [], routes: [], toasts: [], setup: 0 };
+  const calls = { scans: 0, permission: 0, intents: [], policy: [], windowEnds: [], lent: [], confirmed: [],
+    routes: [], toasts: [], setup: 0 };
   let notificationPolicy = false;
   const appListeners = new Set();
   const inboxListeners = new Set();
@@ -93,6 +94,7 @@ function harness(overrides = {}, options = {}) {
     undoBatch: () => {}, ensureDurable: async () => {}, setMarket: () => true,
     recordIosCaptureWarning: () => ({ durable: Promise.resolve() }),
     clearIosCaptureWarning: () => ({ cleared: false, durable: Promise.resolve() }),
+    setPro: (...answer) => { calls.confirmed.push(answer); },
   };
   const hook = load(path.join(root, 'src/hooks/use-auto-import.ts'), {
     '@/lib/inbox-refresh-scheduler': load(path.join(root, 'src/lib/inbox-refresh-scheduler.ts')),
@@ -112,10 +114,8 @@ function harness(overrides = {}, options = {}) {
     '@/components/ui/toast': { useToast: () => toast },
     // The capture toast names nothing while App Lock is up; these runs have no lock.
     '@/components/lock-gate': { usePrivacyGateCleared: () => true },
-    '@/lib/trusted-bank-notification-packages': {
-      bankNotificationAdmissionExpiresAt: current =>
-        (current.pro || current.founderPro || current.trialStartTs > 0) ? Clock.now() + 86_400_000 : 0,
-    },
+    '@/lib/trusted-bank-notification-packages':
+      load(path.join(root, 'src/lib/trusted-bank-notification-packages.ts'), {}, { Date: Clock }),
     '@/lib/auto-import': {
       hasBankNotificationAccess: () => options.notificationAccess === true && notificationPolicy,
       hasBankNotificationSystemAccess: () => options.notificationAccess === true,
@@ -134,7 +134,9 @@ function harness(overrides = {}, options = {}) {
       androidNotificationCaptureEnabled: current => !current.captureOptOut && (current.androidCaptureSources?.notifications ?? true),
     },
     '../../modules/notification-reader': { __esModule: true, default: {
-      setCaptureEnabled: async enabled => { notificationPolicy = enabled; calls.policy.push(enabled); return true; },
+      setCaptureEnabled: async (enabled, expiresAt) => {
+        notificationPolicy = enabled; calls.policy.push(enabled); calls.windowEnds.push(expiresAt); return true;
+      },
       addListener: () => ({ remove() {} }),
       postImportNotice: () => {},
     } },
@@ -158,7 +160,7 @@ function harness(overrides = {}, options = {}) {
       return { kind: 'up-to-date', source: intent === 'notification-only' ? 'push' : 'sms', transactions: 0, dues: 0,
         bills: 0, healed: 0, newAccounts: 0, transactionIds: [], reviewAlerts: 0 };
     } }) },
-    '@/lib/android-live-background-api': { installAndroidLiveCaptureLedger: () => () => {} },
+    '@/lib/android-live-background-api': { installAndroidLiveCaptureLedger: ledger => { calls.lent.push(ledger); return () => {}; } },
     '@/lib/haptics': { committed: () => {}, captured: () => {} },
     '@/lib/capture-toast': { captureToastContent: () => null },
     '@/lib/i18n': { t: key => key, tf: key => key },
@@ -201,7 +203,7 @@ function harness(overrides = {}, options = {}) {
     await new Promise(resolve => setImmediate(resolve));
   }
   return {
-    calls, runtime, render, settle,
+    calls, runtime, render, settle, now: () => now,
     get model() { return model; },
     update: async patch => { state = { ...state, ...patch }; render(); await settle(); },
     advance: ms => { now += ms; },
@@ -300,6 +302,20 @@ test('an entitlement refresh cannot enable a denied permission or bypass the int
   assert.equal(h.calls.permission, 1);
   assert.equal(h.calls.scans, 0);
   assert.equal(h.model.needsPermission, true);
+});
+
+test('pulling to refresh never reads messages or opens the paywall for someone who adds by hand', async t => {
+  // The free days are over and there is no Pro: the state that used to land on the paywall.
+  const h = harness({ captureOptOut: true }); t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  assert.equal(h.active(), false);
+  await h.model.runAutoImport(true);
+  assert.deepEqual([h.calls.routes, h.calls.toasts], [[], []]);
+  assert.deepEqual([h.calls.permission, h.calls.scans], [0, 0]);
+  // Turning automatic capture back on is what makes Pro matter again.
+  await h.update({ captureOptOut: false });
+  await h.model.runAutoImport(true);
+  assert.deepEqual(h.calls.routes, ['/pro']);
 });
 
 test('a Play bank notification scans with SMS denied and paused SMS history, then opt-out stops admission', async t => {
@@ -455,4 +471,38 @@ test('two mounted foreground owners and effect replay join one activation scan',
   finish(); await h.settle();
   await h.update({ transactions: [] });
   assert.equal(h.calls.scans, 1);
+});
+
+test('a new Google Play confirmation moves the native window at once; nothing else rewrites it', async t => {
+  const hour = 3_600_000, day = 24 * hour;
+  const h = harness({ pro: true }); t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  assert.equal(h.calls.windowEnds.at(-1), h.now() + 25 * hour, 'a cached plan alone earns 25 hours');
+  let writes = h.calls.windowEnds.length;
+  await h.update({ dailySummary: true });
+  assert.equal(h.calls.windowEnds.length, writes, 'an unrelated change does not write the window again');
+
+  await h.update({ proProductId: 'wafra_pro_yearly', proConfirmedAt: h.now() });
+  assert.equal(h.calls.windowEnds.at(-1), h.now() + 30 * day, 'the listener gets the yearly plan\'s 30 days');
+  assert.equal(h.calls.windowEnds.length, writes + 1);
+
+  h.advance(2 * day);
+  writes = h.calls.windowEnds.length;
+  await h.update({ proConfirmedAt: h.now() });
+  assert.equal(h.calls.windowEnds.at(-1), h.now() + 30 * day, 'a later confirmation moves the end along');
+  assert.equal(h.calls.windowEnds.length, writes + 1);
+
+  await h.update({ proProductId: 'wafra_pro_weekly' });
+  assert.equal(h.calls.windowEnds.at(-1), h.now() + 7 * day, 'a changed plan gets its own time');
+});
+
+test('a background wake can save a Play confirmation through the mounted store', async t => {
+  const h = harness({ pro: true }); t.after(h.runtime.cleanup);
+  h.render(); await h.settle();
+  assert.equal(h.calls.lent.length, 1);
+  const confirmation = { productId: 'wafra_pro_yearly', confirmedAt: h.now() };
+  h.calls.lent[0].setPro(true, confirmation);
+  assert.deepEqual(h.calls.confirmed, [[true, confirmation]]);
+  await h.update({ proProductId: confirmation.productId, proConfirmedAt: confirmation.confirmedAt });
+  assert.equal(h.calls.lent.length, 1, 'the wake keeps the same ledger while the store changes');
 });

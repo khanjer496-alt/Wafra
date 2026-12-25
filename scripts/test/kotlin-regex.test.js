@@ -68,6 +68,9 @@ const PATTERNS = [
   ['PROMO_FOOTER_RE', patternSource('InstantAlert', 'PROMO_FOOTER_RE', vars)],
   ['UNSAFE_TRANSACTION_RE', patternSource('InstantAlert', 'UNSAFE_TRANSACTION_RE', vars)],
   ['PAYMENT_MERCHANT_RE', patternSource('InstantAlert', 'PAYMENT_MERCHANT_RE', vars)],
+  ...['DIRECTION_MARK_RE', 'SPACES_RE', 'SYMBOL_AMOUNT_RE', 'SYMBOL_DEBIT_RE', 'SYMBOL_DEBIT_EU_RE', 'SYMBOL_CREDIT_RE',
+    'SYMBOL_REFUSE_RE', 'SYMBOL_MERCHANT_RE', 'SYMBOL_LAST4_RE', 'UNVERIFIED_SENDER_RE',
+  ].map((name) => [name, patternSource('InstantAlert', name, vars)]),
   ['MONEY_RE', patternSource('BankNotificationListenerService', 'MONEY_RE')],
   ['SMS_MONEY_RE', patternSource('SmsDeliveryReceiver', 'MONEY_RE')],
   ['SMS_CREDENTIAL_RE', patternSource('SensitiveMessageFilter', 'CREDENTIAL_RE')],
@@ -180,7 +183,7 @@ function javaString(s) {
 const src = `import java.util.regex.*;
 import java.util.*;
 public class WafraRegexCheck {
-  public static void main(String[] a) {
+  public static void main(String[] a) throws java.io.IOException {
     int bad = 0;
     Pattern amount = null;
     Pattern credential = null;
@@ -189,7 +192,8 @@ public class WafraRegexCheck {
     Map<String, Pattern> previewPatterns = new HashMap<>();
 ${PATTERNS.map(
   ([name, body]) => `    try {
-      Pattern p = Pattern.compile(${javaString(body)}, Pattern.CASE_INSENSITIVE);
+      // What Kotlin's IGNORE_CASE asks Java for.
+      Pattern p = Pattern.compile(${javaString(body)}, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
       previewPatterns.put(${javaString(name)}, p);
       if ("AMOUNT_RE".equals(${javaString(name)})) amount = p;
       if ("SMS_CREDENTIAL_RE".equals(${javaString(name)})) credential = p;
@@ -249,7 +253,39 @@ ${require('./fixtures/instant-alert-preview-safety.cjs').map(
       } else System.out.println("PREVIEW ok ${index}");
     }`,
 ).join('\n')}
+    List<String> symbols = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(a[0]), java.nio.charset.StandardCharsets.UTF_8);
+    for (int i = 0; i < symbols.size(); i += 2) {
+      String got = shown(symbols.get(i).replace("\\\\n", "\\n"), previewPatterns);
+      if (!symbols.get(i + 1).equals(got)) { bad++; System.out.println("SYMBOL wrong " + i / 2 + " " + got); }
+      else System.out.println("SYMBOL ok " + i / 2);
+    }
     System.exit(bad == 0 ? 0 : 1);
+  }
+
+  static boolean has(Map<String, Pattern> p, String name, String text) {
+    return p.get(name).matcher(text).find();
+  }
+
+  // InstantAlert.read(): what readCode leaves silent goes to readSymbol, whose
+  // checks these are, in its order.
+  static String shown(String body, Map<String, Pattern> p) {
+    String code = previewFigure(body, p);
+    if (!code.equals("(none)")) return code.substring(0, code.lastIndexOf(':')).replace(':', ' ');
+    if (has(p, "UNSAFE_TRANSACTION_RE", body)) return "(none)";
+    String text = has(p, "PURCHASE_PREFIX_RE", body) ? p.get("PROMO_FOOTER_RE").matcher(body).replaceAll("") : body;
+    if (has(p, "REFUSE_RE", text)) return "(none)";
+    String plain = p.get("SPACES_RE").matcher(p.get("DIRECTION_MARK_RE").matcher(text).replaceAll("")).replaceAll(" ");
+    Matcher amount = p.get("SYMBOL_AMOUNT_RE").matcher(plain);
+    if (!amount.find()) return "(none)";
+    String figure = amount.group(2) != null ? amount.group(2) : amount.group(3);
+    if (figure == null || !figure.matches(".*[1-9].*")) return "(none)";
+    String before = plain.substring(0, amount.start());
+    if (has(p, "UNSAFE_AMOUNT_PREFIX_RE", before) || has(p, "AMOUNT_RE", before) || plain.contains("¤")) return "(none)";
+    String said = before + "¤" + plain.substring(amount.end());
+    boolean debit = has(p, "SYMBOL_DEBIT_RE", said) || has(p, "SYMBOL_DEBIT_EU_RE", said);
+    boolean credit = has(p, "SYMBOL_CREDIT_RE", said);
+    if (credit == debit || has(p, "SYMBOL_REFUSE_RE", said) || has(p, debit ? "CREDIT_RE" : "DEBIT_RE", plain)) return "(none)";
+    return amount.group();
   }
 
   // The banner's amount-selection control flow on Android's actual engine.
@@ -275,13 +311,18 @@ ${require('./fixtures/instant-alert-preview-safety.cjs').map(
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wafra-kt-'));
 fs.writeFileSync(path.join(dir, 'WafraRegexCheck.java'), src, 'utf8');
+// Two lines each: the text and the amount shown. A file, because this many
+// texts would not fit inside one Java method.
+const SYMBOL_TEXTS = require('./fixtures/instant-alert-symbols.cjs').texts();
+fs.writeFileSync(path.join(dir, 'symbols.txt'),
+  SYMBOL_TEXTS.map(([body, want]) => `${body.replace(/\n/g, '\\n')}\n${want ?? '(none)'}`).join('\n'), 'utf8');
 
 let out = '';
 let compiled = false;
 try {
   execFileSync('javac', ['-encoding', 'UTF-8', 'WafraRegexCheck.java'], { cwd: dir, stdio: 'pipe' });
   compiled = true;
-  out = execFileSync('java', ['-Dfile.encoding=UTF-8', 'WafraRegexCheck'], {
+  out = execFileSync('java', ['-Dfile.encoding=UTF-8', 'WafraRegexCheck', 'symbols.txt'], {
     cwd: dir,
     encoding: 'utf8',
   });
@@ -305,6 +346,12 @@ for (const [index, [body]] of require('./fixtures/instant-alert-preview-safety.c
   ok(`Java preview amount is grounded: ${body}`,
     out.includes(`PREVIEW ok ${index}\n`),
     out.split('\n').find((line) => line.startsWith(`PREVIEW wrong ${index} `)));
+}
+
+for (const [index, [body, want]] of SYMBOL_TEXTS.entries()) {
+  ok(`Java ${want === null ? 'stays silent on' : `reads ${want} in`}: ${body.replace(/\n/g, ' ⏎ ').slice(0, 90)}`,
+    out.includes(`SYMBOL ok ${index}\n`),
+    out.split('\n').find((line) => line.startsWith(`SYMBOL wrong ${index} `)));
 }
 
 ok('the native money gate admits every spelling in the table',

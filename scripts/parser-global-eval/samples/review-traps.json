@@ -1,6 +1,6 @@
 {
  "region": "review-traps",
- "note": "Every string from the independent review of 151a5729 (29 Nov 2026), on both paths. Non-transactions and debit-worded credits must never auto-add; the last three may be income or Review, never an expense. Synthetic, fictional values.",
+ "note": "Every string from the independent review of 151a5729 (29 Nov 2026), on both paths. Non-transactions must never auto-add; the last three may be income or Review, never an expense. Since 23 Dec 2026 the worldwide reader reads which side a debit-worded credit is on, so FLIP-1 to 13 are labelled with it (money in; an expense is a wrong side), INSTALMENT-29 to 35 are the purchases they report (a whole purchase line with its card and shop, and an offer behind it; a line that only offers to split one stays out) and EMPLOYER-44 the wages the reader paid out. Synthetic, fictional values.",
  "rows": [
   {
    "id": "RT-PT-FLIP-1",
@@ -16,9 +16,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 185000,
+    "cur": "EUR"
    }
   },
   {
@@ -35,9 +37,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 8500000,
+    "cur": "KZT"
    }
   },
   {
@@ -54,9 +58,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 125000,
+    "cur": "EUR"
    }
   },
   {
@@ -73,9 +79,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 185000,
+    "cur": "EUR"
    }
   },
   {
@@ -92,9 +100,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 25000,
+    "cur": "EUR"
    }
   },
   {
@@ -111,9 +121,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 1425,
+    "cur": "EUR"
    }
   },
   {
@@ -130,9 +142,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 5000,
+    "cur": "EUR"
    }
   },
   {
@@ -149,9 +163,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 5000,
+    "cur": "EUR"
    }
   },
   {
@@ -168,9 +184,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 5000,
+    "cur": "EUR"
    }
   },
   {
@@ -187,9 +205,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 5000,
+    "cur": "EUR"
    }
   },
   {
@@ -206,9 +226,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 5000,
+    "cur": "PLN"
    }
   },
   {
@@ -225,9 +247,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 12000,
+    "cur": "EUR"
    }
   },
   {
@@ -244,9 +268,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "flip",
-    "reviewOk": true
+    "dir": "credit",
+    "amt": 500000,
+    "cur": "KZT"
    }
   },
   {
@@ -534,8 +560,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 12000,
+    "cur": "EUR"
    }
   },
   {
@@ -552,8 +581,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 60000,
+    "cur": "BRL"
    }
   },
   {
@@ -570,8 +602,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 30000,
+    "cur": "EUR"
    }
   },
   {
@@ -588,8 +623,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 90000,
+    "cur": "PLN"
    }
   },
   {
@@ -606,8 +644,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 40000,
+    "cur": "EUR"
    }
   },
   {
@@ -624,8 +665,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 60000,
+    "cur": "EUR"
    }
   },
   {
@@ -642,8 +686,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "instalment"
+    "tx": true,
+    "kind": "instalment",
+    "dir": "debit",
+    "amt": 15000000,
+    "cur": "KZT"
    }
   },
   {
@@ -805,9 +852,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
+    "tx": true,
     "kind": "employer",
-    "reviewOk": true
+    "dir": "debit",
+    "amt": 1845000,
+    "cur": "ZAR"
    }
   },
   {

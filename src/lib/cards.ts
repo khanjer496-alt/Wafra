@@ -1966,12 +1966,17 @@ export function reissueSuggestions(state: CardState, today: Date): ReissueSugges
   ) {
     return reissueCache.value;
   }
-  const spendingCount = new Map<string, number>();
-  for (const t of state.transactions) {
-    if (isSpending(t)) {
-      spendingCount.set(t.accountId, (spendingCount.get(t.accountId) ?? 0) + 1);
+  // A walk of the whole ledger, so only once a card with an open statement asks.
+  let counted: Map<string, number> | undefined;
+  const spendingCountOf = (accountId: string): number => {
+    if (!counted) {
+      counted = new Map();
+      for (const t of state.transactions) {
+        if (isSpending(t)) counted.set(t.accountId, (counted.get(t.accountId) ?? 0) + 1);
+      }
     }
-  }
+    return counted.get(accountId) ?? 0;
+  };
   const hasOpenDue = new Set(openDues(state, today).map((d) => d.due.accountId));
   const issuerCandidate = (bankName: string | undefined): string | undefined => {
     if (bankName === 'Liv' || bankName === 'Emirates NBD') return 'Emirates NBD issuer';
@@ -1986,13 +1991,13 @@ export function reissueSuggestions(state: CardState, today: Date): ReissueSugges
     // A payment row on the statement account is not spending history. It must
     // not suppress the repair prompt that can finally put that payment beside
     // the purchases and settle the statement.
-    if (!hasOpenDue.has(a.id) || (spendingCount.get(a.id) ?? 0) > 0) continue;
+    if (!hasOpenDue.has(a.id) || spendingCountOf(a.id) > 0) continue;
 
     const candidates = state.accounts
       .filter(
         (b) => {
           if (b.id === a.id || b.kind !== 'card' || b.archived) return false;
-          if ((spendingCount.get(b.id) ?? 0) === 0) return false;
+          if (spendingCountOf(b.id) === 0) return false;
           const sameBank = !a.bankName || !b.bankName || a.bankName === b.bankName;
           const sameDigits = Boolean(a.last4 && b.last4 === a.last4);
           // Liv/ENBD is issuer context only. It may make a same-number split

@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import java.util.UUID
 
 /**
  * The banner the user sees the second a bank SMS lands.
@@ -88,6 +90,9 @@ object InstantAlert {
       if (!manager.areNotificationsEnabled()) return
 
       val read = read(body) ?: return
+      // Anyone can text "You spent $45.20". Without a bank's own sender name or
+      // short code, leave it to the parser.
+      if (read.symbol && UNVERIFIED_SENDER_RE.containsMatchIn(sender.trim())) return
       ensureChannel(context, manager)
 
       // The second line names the bank and the card: the two facts that tell
@@ -106,11 +111,19 @@ object InstantAlert {
         else -> context.getString(R.string.wafra_alert_title, read.amount)
       }
 
+      // A tap opens Transactions. React Native passes a link on only from a
+      // VIEW intent; the component stays Wafra's own activity. The random
+      // value tells one tap from the next, and nothing of the message is in it.
       val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
+        ?.apply {
+          action = Intent.ACTION_VIEW
+          removeCategory(Intent.CATEGORY_LAUNCHER)
+          data = Uri.parse("wafra://open?to=transactions&tap=${UUID.randomUUID()}")
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
       val pending = open?.let {
         PendingIntent.getActivity(
-          context, 0, it,
+          context, body.hashCode(), it,
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
       }
@@ -170,10 +183,19 @@ object InstantAlert {
     val credit: Boolean,
     val merchant: String?,
     val last4: String?,
+    /** The amount was written with a symbol, not a currency code. */
+    val symbol: Boolean = false,
   )
+
+  /**
+   * No bank alert is this long (the longest sample has under 700 characters),
+   * and a text built from endless digits would hold up the delivery broadcast.
+   */
+  private const val MAX_LENGTH = 2000
 
   /** Null when the message is not plainly a completed transaction. */
   private fun read(body: String): Read? {
+    if (body.length > MAX_LENGTH) return null
     if (UNSAFE_TRANSACTION_RE.containsMatchIn(body)) return null
     // Some banks append a separate promotional paragraph to a completed card
     // purchase. Trim only after a fully grounded purchase prefix; never trim a
@@ -181,7 +203,13 @@ object InstantAlert {
     // Remove only the recognized offer line, never the remaining message.
     val text = if (PURCHASE_PREFIX_RE.containsMatchIn(body)) body.replace(PROMO_FOOTER_RE, "") else body
     if (REFUSE_RE.containsMatchIn(text)) return null
+    // A code decides first, exactly as it always has. A symbol is only looked
+    // for where that finds nothing, so it can add a banner but never change one.
+    return readCode(text) ?: readSymbol(text)
+  }
 
+  /** "AED 150.00" and "150.00 درهم". */
+  private fun readCode(text: String): Read? {
     // The message must say money MOVED, in the past tense. Note what is
     // absent from these: "payment", "due", "outstanding", "balance". Those
     // appear in statement reminders, which name a large amount and charge
@@ -216,15 +244,62 @@ object InstantAlert {
   }
 
   /**
+   * "$45.20", "US$45.20", "12,50 €": how banks outside the Gulf mostly write
+   * it, and how adverts and fake alerts write it too. So this asks for more
+   * than readCode does: the amount must stand inside one of a short list of
+   * bank phrases, and nothing in the text may question, undo, delay or total
+   * the payment. The banner repeats the amount as the bank wrote it and never
+   * names a currency the text did not.
+   */
+  private fun readSymbol(text: String): Read? {
+    val plain = text.replace(DIRECTION_MARK_RE, "").replace(SPACES_RE, " ")
+    val amount = SYMBOL_AMOUNT_RE.find(plain) ?: return null
+    // Neither figure group is filled when the amount is masked or unclear, and
+    // then no later one is tried. A payment of nothing is not one either.
+    val figure = amount.groupValues[2].ifEmpty { amount.groupValues[3] }
+    if (figure.none { it in '1'..'9' }) return null
+    val before = plain.substring(0, amount.range.first)
+    if (UNSAFE_AMOUNT_PREFIX_RE.containsMatchIn(before)) return null
+    // As in readCode, the first figure decides. An amount with a code before
+    // this one is a balance, a limit or another currency.
+    if (AMOUNT_RE.containsMatchIn(before)) return null
+
+    // ¤ takes the amount's place, so a phrase can say exactly where the amount
+    // must stand and no other figure in the text can fill it.
+    if ('¤' in plain) return null
+    val after = plain.substring(amount.range.last + 1)
+    val said = "${before}¤$after"
+    val debit = SYMBOL_DEBIT_RE.containsMatchIn(said) || SYMBOL_DEBIT_EU_RE.containsMatchIn(said)
+    val credit = SYMBOL_CREDIT_RE.containsMatchIn(said)
+    if (credit == debit) return null
+    if (SYMBOL_REFUSE_RE.containsMatchIn(said)) return null
+    // Words for the opposite direction anywhere in the text: two movements.
+    if ((if (debit) CREDIT_RE else DEBIT_RE).containsMatchIn(plain)) return null
+
+    return Read(
+      // Invisible marks around the amount. Without them Arabic text before it
+      // moves the sign to the wrong side, as in capture-toast.ts.
+      amount = "\u2066${amount.value}\u2069",
+      credit = credit,
+      merchant = shopName(SYMBOL_MERCHANT_RE.find(after)?.groupValues?.get(1)),
+      last4 = SYMBOL_LAST4_RE.find(said)?.groupValues?.get(1),
+      symbol = true,
+    )
+  }
+
+  /**
    * The merchant, only when the message states it with a preposition followed
    * by a clean run of name characters. No cleanup, no vocabulary, no
    * guessing: anything less obvious than "at CARREFOUR" is left out and the
    * banner falls back to the amount alone, which is still useful.
    */
-  private fun merchant(body: String): String? {
-    val name = (PAYMENT_MERCHANT_RE.find(body)?.groupValues?.get(1)
+  private fun merchant(body: String): String? =
+    shopName(PAYMENT_MERCHANT_RE.find(body)?.groupValues?.get(1)
       ?: MERCHANT_RE.find(body)?.groupValues?.get(1))
-      ?.trim()?.trimEnd(',', '.', '-', ' ') ?: return null
+
+  /** The captured words, if they can be a shop's name. */
+  private fun shopName(words: String?): String? {
+    val name = words?.trim()?.trimEnd(',', '.', '-', ' ') ?: return null
     if (name.length < 3 || name.length > 28) return null
     if (!name.any { it.isLetter() }) return null
     // "at your account", "to the card ending" — a preposition followed by a
@@ -266,10 +341,13 @@ object InstantAlert {
    * number read as an amount, announced as the charge — because alternation
    * picks the leftmost start, not the better reading. In Arabic script the
    * ambiguity cannot arise, since no English message contains درهم.
+   *
+   * ٫ and ٬ are the decimal and thousands marks beside Arabic digits, which
+   * the phone's \d reads. Without them "AED ٨٤٫٦٠" was announced as AED ٨٤.
    */
   private val AMOUNT_RE = Regex(
-    "(?:(?<![\\p{L}\\d])($CUR)\\s*([\\d,.·*Xx]+)" +
-      "|(?<![\\p{L}\\d])([\\d,.·*Xx]+)\\s*($CUR_AR))",
+    "(?:(?<![\\p{L}\\d])($CUR)\\s*([\\d,.٫٬·*Xx]+)" +
+      "|(?<![\\p{L}\\d])([\\d,.٫٬·*Xx]+)\\s*($CUR_AR))",
     RegexOption.IGNORE_CASE,
   )
 
@@ -330,7 +408,7 @@ object InstantAlert {
       "\\b(?:may|might|could|would)\\s+(?:be|have)\\b|" +
       "\\b(?:not\\s+(?:yet\\s+)?(?:been\\s+)?|(?:hasn|haven|wasn|weren|isn|aren)['’]t\\s+(?:yet\\s+)?(?:been\\s+)?)" +
       "(?:transferred|debited|credited|deducted|charged|withdrawn|paid|deposited|refunded|completed|processed|successful)\\b|" +
-      "\\b(?:processing|awaiting|unconfirmed|scheduled|reserved|initiated)\\b|\\bon hold\\b|\\bunder\\s+process\\b|" +
+      "\\b(?:processing|awaiting|unconfirmed|scheduled|reserved|initiated)\\b|\\b(?:on|temp(?:orary)?) hold\\b|\\bunder\\s+process\\b|" +
       "\\bwill\\s+be\\s+(?:charged|deducted|credited|deposited|refunded|transferred|paid|received|processed|completed|posted)\\b|" +
       "تم\\s+(?:[إا]لغاء|[إا]يقاف|تعليق)|العملية\\s+غير\\s+مكتمل|العمليه\\s+غير\\s+مكتمل|" +
       "سيتم|سوف|قيد\\s+(?:المعالجة|المعالجه|التنفيذ)|" +
@@ -375,6 +453,162 @@ object InstantAlert {
   private val BANK_WORD_RE = Regex(
     "^(?:a/?c|acc(?:t|ount)?|card|your|the|our|ref(?:erence)?|txn|transaction|iban|" +
       "you|us|customer|balance|available|avl|this|that|it)$",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /*
+   * Amounts written with a symbol, for readSymbol only.
+   *
+   * Every phrase below is in a sample this repo keeps, and the parser records
+   * each one by itself (scripts/test/repair/instant-alert-symbols.test.cjs
+   * checks both). They run on text whose direction marks are gone and whose
+   * runs of spaces are one plain space, so one space in a pattern is enough.
+   * No \b stands next to ¤ or an accented letter: engines disagree there.
+   */
+
+  private val DIRECTION_MARK_RE = Regex(
+    "[\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]",
+    RegexOption.IGNORE_CASE,
+  )
+
+  private val SPACES_RE = Regex("[ \\t\\u00A0\\u2007\\u202F]+", RegexOption.IGNORE_CASE)
+
+  /**
+   * The first amount written with a symbol.
+   *
+   * Groups 1 and 2 are the sign and the figure behind it ("$45.20",
+   * "€1.234,56"). Groups 3 and 4 are the figure and the sign behind it
+   * ("12,50 €"), which needs exactly two decimals and no digit after the sign:
+   * "3301 12,50 €" and "12,50 € 3301" could each be read two ways.
+   *
+   * The last two lines match with no group filled. They catch what we cannot
+   * be sure of (a masked figure, "$23.450", another currency's sign), so that
+   * it is never passed over for a later number.
+   */
+  private val SYMBOL_AMOUNT_RE = Regex(
+    "(?<![\\p{L}\\p{N}])((?:US|CA|AU|NZ|HK|NT|MX|A|C|R|S)?[$]|GH₵|[£€₦₱₺]) ?" +
+      "([0-9]{1,3}(?:,[0-9]{3}){1,4}(?:\\.[0-9]{2})?|[0-9]{1,3}(?:\\.[0-9]{3}){1,4},[0-9]{2}|[0-9]{1,9}(?:[.,][0-9]{2})?)" +
+      "(?![\\p{L}\\p{N}]|[.,'’][0-9])|" +
+      "(?<![\\p{L}\\p{N}])(?<![0-9][.,' ])" +
+      "([1-9][0-9]{0,2}(?:[. ][0-9]{3}){1,4},[0-9]{2}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}\\.[0-9]{2}|[0-9]{1,9}[.,][0-9]{2})" +
+      " ?([€$])(?![\\p{L}\\p{N}]| ?[0-9])|" +
+      "[$£€₹₦₩₺₫₱฿¥₵₽₴₸₼₾৳₪₡₲₭₮] ?[0-9*·•Xx]|" +
+      "(?<![0-9.,])[0-9*·•][0-9*·•., ]{0,24}[$£€₹₦₩₺₫₱฿¥₵₽₴₸₼₾৳₪₡₲₭₮](?! ?[0-9])",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /**
+   * Money out, in English. A phrase must open the text or a sentence, or follow
+   * "Bank:". Transfers to a person are left out, because the app sends no
+   * notice for those either (transferHint in charge-alert.ts).
+   */
+  private val SYMBOL_DEBIT_RE = Regex(
+    "(?:^|[.!:;\\r\\n])[^\\p{L}\\p{N}¤]{0,8}(?:" +
+      "you(?:['’]ve| have)? (?:(?:spent|paid|withdrew) ¤ at|made an? ¤ (?:transaction with|purchase at)|" +
+      "made an? (?:atm withdrawal of ¤ on|debit card payment of ¤ at|online, phone, or mail transaction of ¤ with)|" +
+      "made a purchase on card ending in [0-9]{4} for ¤ at)\\b|" +
+      "(?:paid|spent) ¤ at\\b|¤ spent at\\b|" +
+      "(?:debit card |card |contactless )?(?:purchase|payment) (?:of )?¤ at\\b|" +
+      "(?:your )?(?:[\\p{L}]{2,12} ){0,3}card (?:ending (?:in )?[0-9]{4} )?(?:was used for (?:a purchase of )?|(?:was )?charged )¤ at\\b|" +
+      "(?:an? )?(?:purchase of ¤ was (?:made|charged to your)|(?:atm )?withdrawal of ¤ was made)\\b|" +
+      "an? ¤ (?:transaction|purchase) was made at\\b|an? ¤ debit card transaction to\\b|" +
+      "¤ was withdrawn at an atm using your card\\b|atm withdrawal of ¤ from your account\\b|" +
+      "¤ cash withdrawal(?! (?:fee|limit|charge))\\b|" +
+      "(?:an? (?:debit )?(?:purchase|charge|transaction) of ¤ at|your purchase for ¤ at|an? ¤ transaction with) " +
+      "(?:[^\\r\\n¤.!?]|[.](?! )){2,60}? (?:was (?:made|approved)|is greater than your)\\b|" +
+      "your (?:(?:bill |bpay )payment of ¤|¤ (?:payment|direct debit)) to (?!your\\b)(?:(?!card\\b|credit\\b|loan\\b|savings\\b)" +
+      "[^\\r\\n¤.!?]|[.](?! )){2,60}? was (?:sent|paid|completed|successful)\\b|" +
+      "a direct debit of ¤ to (?!your\\b)(?:(?!card\\b|credit\\b|loan\\b|savings\\b)[^\\r\\n¤.!?]|[.](?! )){2,60}? has been paid from your\\b|" +
+      "you(?:['’]ve| have)? paid ¤ to (?:[^\\r\\n¤.!?]|[.](?! )){2,60}? using contactless\\b|" +
+      "card payment of ¤ to (?:(?!credit\\b|loan\\b|savings\\b)[^\\r\\n¤.!?]|[.](?! )){2,60}? using card ending\\b)",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /**
+   * Money out in German, French, Spanish, Italian and Dutch. The text must be
+   * this one sentence and nothing more: SYMBOL_REFUSE_RE only knows English,
+   * so anything a bank adds after it keeps the banner silent. The words at the
+   * start are the ones that would make it a refusal or a total.
+   */
+  private val SYMBOL_DEBIT_EU_RE = Regex(
+    "^(?![^\\r\\n]* (?:nicht|non|niet|diese[nrs]?|seit|insgesamt|heute|gestern|im|in|au|ces?|cette|depuis|hier|est[ae]|desde|hoy|ayer|" +
+      "quest[ao]|dal|oggi|ieri|ad|negli|deze|dit|sinds|vandaag|gisteren|ma|maar|poi|en (?:total|los|el|enero|febrero|marzo|abril|mayo|junio|" +
+      "julio|agosto|septiembre|octubre|noviembre|diciembre))(?![\\p{L}\\p{N}]))(?:(?:crédit agricole|desjardins) ?: )?(?:" +
+      "retrait dab de ¤ le [0-9/]{8,10}(?: à [0-9]{1,2}h[0-9]{2})?(?: sur le compte [*·•]{0,4}[0-9]{4})?(?:[.] solde disponible ?: [0-9., ]{1,16}€)?|" +
+      "(?:hai pagato ¤ a|je hebt ¤ betaald aan) (?:[^\\r\\n¤.,!?:;]|[.](?! )){2,40}|" +
+      "(?:du hast ¤ bei|achat de ¤ chez|compra con tarjeta [*·•]{0,4}[0-9]{4} de ¤ en|se ha cargado un recibo de ¤ de|betaling van ¤ aan) " +
+      "(?:[^\\r\\n¤.,!?:;]|[.](?! )){2,40} (?:bezahlt|aceptada(?:[.] código de operación [0-9]{4,12})?|en tu cuenta(?: [\\p{L}]{2,20}){0,2}|is gelukt|" +
+      "(?:effectué )?avec votre carte(?: [\\p{L}]{2,12}){0,2} se terminant par [0-9]{4}(?: le [0-9][0-9 :h/à-]{4,30})?)" +
+      ")[^\\p{L}\\p{N}¤]{0,8}$",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /** Money in that has already reached the account or card. */
+  private val SYMBOL_CREDIT_RE = Regex(
+    "(?:^|[.!:;\\r\\n])[^\\p{L}\\p{N}¤]{0,8}" +
+      "(?:(?:an? (?:refund|lodgement|(?:interac )?e-transfer)|your (?:refund|direct deposit)) of ¤|¤)" +
+      "(?: from (?:[^\\r\\n¤.!?]|[.](?! )){2,60}?)? (?:has been|was) (?:automatically )?(?:credited|deposited) (?:to|into) " +
+      "(?:your|card ending|account ending)\\b",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /**
+   * What makes a phrase above untrue or unsafe: a question, a code, a refusal,
+   * a return, a later date, a total over several payments, an offer or a link.
+   *
+   * Kept apart from REFUSE_RE, whose silence would also reach the UAE alerts
+   * that carry "statement due on" under a real purchase. A shop whose name
+   * holds one of these words gets no banner; the payment is still recorded.
+   */
+  private val SYMBOL_REFUSE_RE = Regex(
+    "¤(?:[^\\r\\n.!?]|[.](?! )){0,120}[?]|\\b(?:did|do|have|are) you\\b|\\b(?:was|is) (?:this|that|it) you\\b|" +
+      "\\b(?:reply|respond|text) (?:with )?(?:y|n|yes|no|1|2)\\b|\\bif (?:valid|authori[sz]ed|any dispute|(?:it|this) was you)\\b|" +
+      "\\b(?:request(?:s|ed|ing)?|attempt(?:s|ed)?|tried|flagged|hold|held|progress|review|fraud|suspicious|unusual|noticed|" +
+      "returned|refused|rejected|denied|void(?:ed)?|disputed|expired|stopped|unable|cannot|reversal|charge ?back|bounced|" +
+      "mistake|dormant|restrict(?:ed|ions?)|suspended|frozen|approve|confirm|verify|accept|activate|" +
+      "claim|eligible|entitled|owe|unlock(?:ed)?|congrats|offers?|reminder|statement|overdue|due|kyc|click|tap|" +
+      "will|might|could|never share|scheduled|upcoming|mandate|standing order|auto-?pay|tomorrow|expected|waiting|requires?|" +
+      "one[- ]time|pass ?(?:code|word)|pin)\\b|" +
+      "\\b(?:card|account) (?:is|was|has been) (?:now )?locked\\b|\\bcould ?n[o'’]t\\b|\\bcan['’]t\\b|['’]ll\\b|" +
+      "\\bcash back\\b(?! (?:visa|mastercard|world|card|credit|amex))|[0-9]% off\\b|" +
+      "(?:\\bnot|n['’]t) (?:yet )?(?:been )?(?:made|sent|taken|left|approved|authori[sz]ed|accepted|go through|complete)\\b|" +
+      "\\b(?:to|must|may) be\\b|\\bmay change\\b|\\bto deposit\\b|\\bback[.!]|\\bchecking (?:recent|some|your|this)\\b|\\bthe steps\\b|\\bthe form\\b|" +
+      "\\b(?:provide|update|needs?) your\\b|\\bcancel,? (?:this|the|it|your|(?:please )?(?:call|dial|contact|ring))\\b|\\b(?:the|this|our|payment) link\\b|" +
+      "\\bin error(?! ?[,.]? ?(?:please|contact))\\b|\\bdispute (?:was|has|raised|registered|logged|opened|filed)\\b|" +
+      "\\bsome(?:one|body)\\b|\\bauthori[sz]ation\\b|\\bspend (?:another |over |at least |up to )?[$£€0-9]|" +
+      "\\border (?:id|no|number)\\b|\\border ?#|(?<!\\b(?:biller|merchant|branch|sort|reference) )\\bcode\\b:? ?(?:is )?[0-9]{4}|" +
+      "\\b(?:today|yesterday|so far|in total|on average|weekly|monthly|summary|since|during|between|across|" +
+      "(?:this|last|past|next|per|each|every|a) (?:[0-9]{1,3} )?(?:day|week|month|year)s?|over [0-9]{1,3} (?:weeks|months|payments)|" +
+      "at (?:[0-9]{1,3} )?(?:merchants|shops|stores|places|retailers|restaurants|supermarkets)|" +
+      "in (?:january|february|march|april|may|june|july|august|september|october|november|december|20[0-9]{2}))\\b|" +
+      "https?://|\\bwww\\.|\\b(?!amzn\\.com/bi)[a-z0-9][a-z0-9-]{0,62}\\.[a-z]{2,24}/[a-z0-9_-]",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /** The shop, looked for only in the text after the amount. */
+  private val SYMBOL_MERCHANT_RE = Regex(
+    "(?:^ (?:betaald )?(?:bei|an|aan|chez|a|en|de)|\\b(?:at|to|with|from)) " +
+      "(?!(?:an?|my|your|the|our|card|account|acct|apple pay|google pay)\\b)" +
+      "([\\p{L}\\p{N}][\\p{L}\\p{N} &'’./+-]{1,40}?)" +
+      "(?= (?:on|at|was|has|is|made|from|with|using|for|via|exceeded|bezahlt|effectué|avec|aceptada|en)(?![\\p{L}\\p{N}])|" +
+      " ?[#*(,;:!?|®™]|[.](?: |$)|[\\r\\n]|$)",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /** Four digits beside a card or account word. Amex's five are left out. */
+  private val SYMBOL_LAST4_RE = Regex(
+    "(?:(?:card|a/?c|acct?|account)\\b[^0-9.!?\\r\\n¤]{0,24}|\\bending (?:in )?)([0-9]{4})(?![0-9])",
+    RegexOption.IGNORE_CASE,
+  )
+
+  /**
+   * Senders no bank answers for: none at all, a full phone number, an e-mail
+   * address, or a word such as INFO. The parser holds the same ones back
+   * (isUnverifiedAlertSender). Bank names and short codes pass.
+   */
+  private val UNVERIFIED_SENDER_RE = Regex(
+    "^$|@|^[+]?[0-9 ().-]{7,}$|" +
+      "^(?:[A-Z]{2}-)?(?:infos?|alerts?|notice|notify|sms|msg|message|verify|secure|security|service|support|update|bank|banking)(?:-[A-Z])?$",
     RegexOption.IGNORE_CASE,
   )
 }

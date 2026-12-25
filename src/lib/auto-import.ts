@@ -28,6 +28,8 @@ import {
   type ReviewAlert,
   type UniversalReviewAlert,
 } from '@/lib/alert-review-tray';
+import { financeAppSender, WALLET_TAP_APPS, tellsOfPayment } from '@/lib/finance-app-identity';
+import { readNoticeTitle } from '@/lib/notice-heading';
 import { toISODate } from '@/lib/format';
 import { bodyPrint, CARD_PAYMENT_PAIR_MS, SAME_EVENT_MS, sameOrAdjacentDate, statedBalanceInText, type CaptureChannel } from '@/lib/dedupe';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
@@ -42,6 +44,7 @@ import {
   parseForeignAwaitingRate,
   parseSms,
   PARSER_VERSION,
+  STRUCTURAL_TITLES,
   type NonPostingReason,
   type ParsedSms,
 } from '@/lib/sms-parser';
@@ -51,14 +54,21 @@ import {
   hasBankAlertMoneyHint,
   hasGenericBankAlertContext,
   inspectGenericBankEventForReview,
+  paymentToldAlone,
+  withToldSide,
+  isToldElsewhere,
+  isContradictedAlert, settledPaymentForReview,
   inspectSupplementaryReversal,
+  isDoubtedUnderHeading,
   isHeldLaunchMovement,
   isUnaccountableLaunchSender,
+  noticeWithoutTown,
   type LaunchAlertSession,
 } from '@/lib/launch-alert-parser';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import {
   inspectUnparsedLaunchAlert,
+  launchOutcomeStated,
   normalizeUnparsedLaunchTemplate,
 } from '@/lib/unparsed-launch-alert';
 import {
@@ -67,6 +77,7 @@ import {
   trustedBankNotificationSender,
 } from '@/lib/trusted-bank-notification-packages';
 import type { DeclinedSms, ScannedSms } from '@/lib/import-plan';
+import type { InboxNames } from '@/lib/inbox-names';
 import { iosRepaymentEvidence } from '@/lib/ios-repayment-evidence';
 import { resolveRepaymentAccounts } from '@/lib/ios-notification-repayments';
 import type { Account, Transaction } from '@/lib/types';
@@ -82,7 +93,7 @@ import {
 } from '@/lib/markets';
 import { inspectUniversalBankEvent } from '@/lib/universal-parser';
 import { dateOrderForCountry, getActiveCountry } from '@/lib/country';
-import { bestEffortAutoPostEnabled, decideBestEffortAutoPost, isSafeCardRepaymentReviewSource, isNotAutoPostableMoney, isCheckingMarker, isUnforgeableSmsSender } from '@/lib/best-effort-autopost';
+import { bestEffortAutoPostEnabled, decideBestEffortAutoPost, isSafeCardRepaymentReviewSource, isNotAutoPostableMoney, isOffer, isCheckingMarker, isUnforgeableSmsSender } from '@/lib/best-effort-autopost';
 import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { missingUniversalField, type UniversalBankEvent } from '@/lib/universal-types';
 import { certifyUniversalTemplate } from '@/lib/universal-template-certification';
@@ -126,33 +137,6 @@ interface AndroidNotificationImportDiagnostics {
   acknowledgementPlanned: number;
   acknowledged: number;
 }
-
-const FINANCIAL_APP_LABEL_RE = /\b(?:bank|banking|banque|banco|banca|credit\s*union|finance|financial|mobile\s*money|wallet)\b|بنك|مصرف|محفظة|बैंक/iu;
-const KNOWN_FINTECH_LABEL_RE = /\b(?:revolut|wise|monzo|n26|paypal|venmo|cash\s*app|cashapp|klarna|stc\s*pay|mada\s*pay)\b/iu;
-const NON_FINANCIAL_BANK_LABEL_RE = /\b(?:power\s*bank|blood\s*bank|food\s*bank|question\s*bank|test\s*bank|bank\s*(?:exam|quiz|questions?|dictionary|calculator|monitor|manager|wallpaper)|memory\s*bank)\b/iu;
-
-/**
- * Strong local identity for an unseen Play-installed finance app.
- *
- * This is deliberately based on the installed app's Android label rather than
- * the notification title/body, which any app can author. A known bank sender
- * alias is strongest; otherwise explicit banking/finance wording in the app's
- * own label is enough to let a confident posted parser result auto-import.
- */
-const verifiedFinancialAppSender = (appLabel: string): string | null => {
-  const label = appLabel.normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, 120);
-  if (!label) return null;
-  const candidates = [
-    label,
-    label.replace(/\b(?:mobile|personal|digital|online)\s+(?:banking|bank)\b/giu, '').trim(),
-    label.replace(/\b(?:mobile|banking|bank|app)\b/giu, '').trim(),
-  ].filter((value, index, all) => value.length >= 2 && all.indexOf(value) === index);
-  const registered = candidates.find((candidate) =>
-    detectLaunchMarketFromSender(candidate) !== null || hasUniversalInstitutionSender(candidate));
-  if (registered) return registered;
-  if (NON_FINANCIAL_BANK_LABEL_RE.test(label)) return null;
-  return FINANCIAL_APP_LABEL_RE.test(label) || KNOWN_FINTECH_LABEL_RE.test(label) ? label : null;
-};
 
 /** A capture path's settlement-proof result for one message (readProvenPosting). */
 interface ProvenNote {
@@ -578,6 +562,8 @@ interface ScanInboxOptions {
    * Routine live capture keeps its broader review behavior unchanged.
    */
   historyRepair?: boolean;
+  /** Reads a text copied from another phone under the number the ledger knows it by (inbox-names.ts). */
+  inboxNames?: InboxNames;
 }
 
 export interface ScanResult {
@@ -867,9 +853,15 @@ export const CHAT_APP_PACKAGES: ReadonlySet<string> = new Set([
 export const MESSAGING_APP_PACKAGES: ReadonlySet<string> =
   new Set([...SMS_APP_PACKAGES, ...CHAT_APP_PACKAGES]);
 
-const isPromotionalBankPush = (source: string): boolean =>
-  /\b(?:get|earn|save|enjoy|redeem)\b.{0,100}\b(?:cashback|discount|offers?|off)\b/i.test(source) &&
-  !/\b(?:has been used|was used|spent|charged|debited|credited|paid|completed|posted)\b/i.test(source);
+const OFFER_PHRASE = /\b(?:get|earn|save|enjoy|redeem)\b.{0,100}\b(?:cashback|discount|offers?|off)\b/i;
+/** "Purchase of AED 45.00 at NOON with Card 1234. Get AED 20 off your next order": what was paid is told before the offer. */
+const MOVEMENT_TOLD = /\b(?:purchase|payment|transaction|txn|transfer|withdrawal|refund|deposit|pos|sent|received|bought|withdrawn|withdrew|transferred|refunded|deposited)\b/i;
+const MONEY_TOLD = /(?:\b[A-Z]{3}|[$€£₹])\s?\d|\d[\d,]*\.\d{2}(?!\d)|\d\s?(?:[A-Z]{3}\b|[$€£₹])/;
+const isPromotionalBankPush = (source: string): boolean => {
+  const offer = OFFER_PHRASE.exec(source);
+  return !!offer && !/\b(?:has been used|was used|spent|charged|debited|credited|paid|completed|posted)\b/i.test(source) &&
+    !(MOVEMENT_TOLD.test(source.slice(0, offer.index)) && MONEY_TOLD.test(source.slice(0, offer.index)));
+};
 
 // A regional transaction parser can legitimately refuse a non-posting bank
 // fact that still belongs in Review (balance/limit/statement/bill). Those
@@ -934,6 +926,44 @@ const AUTOMATIC_UNIVERSAL_FAMILIES = new Set<UniversalBankEvent['family']>([
   'purchase', 'refund', 'cash-withdrawal', 'fee', 'utility', 'recurring-payment', 'transfer',
 ]);
 
+const sameWords = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+/** No name at all, or one that may be cut out of the place where a notice's heading ends and its text begins. */
+const isNamedAtTheSeam = (merchant: string, title: string, text: string): boolean => {
+  const at = text.trim().toLowerCase().indexOf(merchant.toLowerCase());
+  return STRUCTURAL_TITLES.has(merchant) || sameWords(merchant, title) || (at >= 0 && at <= 2) ||
+    title.toLowerCase().endsWith(merchant.toLowerCase().split(/\s/u)[0]);
+};
+/** Titles that leave open who was paid. "Bank fee", "ATM withdrawal" say it all. */
+const NAMES_NOBODY = new Set(['Account debit', 'Payment', 'Refund', 'Incoming transfer', 'Outgoing transfer']);
+/**
+ * The same money read twice, with its heading and without. A text that is whole by itself names its shop best. Where it
+ * knows none, the heading's name stays: "Starbucks" over "£4.35", "You paid foodpanda" over "Rs. 1,495.00 from your card".
+ * A transfer stays one, unless the text says it is a salary.
+ */
+const betterNamed = (titled: ParsedSms, alone: ParsedSms, title: string, text: string): ParsedSms => {
+  const same = titled.kind === 'transaction' && alone.kind === 'transaction' && alone.type === titled.type &&
+    alone.amountFils === titled.amountFils && alone.currency === titled.currency &&
+    (alone.merchant === 'Salary' || alone.transferHint === titled.transferHint);
+  if (!same || (STRUCTURAL_TITLES.has(titled.merchant) && !NAMES_NOBODY.has(titled.merchant))) return titled;
+  // "Tesco" over "£24.99 on Barclays ••1234", "REWE" over "-24,99 € Lebensmittel": read together, the whole heading is the
+  // shop, and what the text names is the bank, the town or the pot. "تمت عملية الدفع" ("the payment is done") is none.
+  if (sameWords(titled.merchant, title) && !tellsOfPayment(title)) return titled;
+  const told = { ...alone, date: titled.date ?? alone.date, card: titled.card ?? alone.card };
+  if (!STRUCTURAL_TITLES.has(alone.merchant)) {
+    // "BRITISH GAS took £96.00", "CFE por $743.00": the small words behind the name are the sentence's.
+    const rest = alone.merchant.startsWith(titled.merchant) ? alone.merchant.slice(titled.merchant.length) : '';
+    return /^(?:\s+\p{Ll}[\p{Ll}\p{M}]*)+$/u.test(rest) ? titled : told;
+  }
+  if (STRUCTURAL_TITLES.has(titled.merchant) ||
+    // …and "提醒" out of "入账提醒" is no name but "reminder".
+    (title.toLowerCase().includes(titled.merchant.toLowerCase()) && readNoticeTitle(titled.merchant) !== '') ||
+    // "Нафтогаз: 1 284,37 грн": a shop with its amount.
+    text.trimStart().startsWith(`${titled.merchant}:`)) return titled;
+  // "Πληρωμή ΔΕΗ" over "Η πληρωμή 87,43 € …": the name ends where the heading ends.
+  const kept = /(?<!\S)\p{Lu}[\p{Lu}\p{M}\d&.-]+$/u.exec(title)?.[0];
+  return kept && title !== title.toUpperCase() && titled.merchant.startsWith(`${kept} `) ? { ...titled, merchant: kept } : told;
+};
+
 /**
  * Convert one source-grounded worldwide event into the same structured row the
  * legacy launch parser emits. This is intentionally stricter than Review:
@@ -944,6 +974,8 @@ const AUTOMATIC_UNIVERSAL_FAMILIES = new Set<UniversalBankEvent['family']>([
  */
 function parsedUniversalPosting(
   event: UniversalBankEvent,
+  /** What was read, and the whole alert the row keeps. */
+  told: string,
   source: string,
   overrides: Record<string, import('@/lib/types').CategoryId>,
   market?: string | null,
@@ -988,7 +1020,7 @@ function parsedUniversalPosting(
   // transfer into ordinary spending merely because merchant extraction found it.
   // A LatAm card-bill payment or own-account move keeps its own-product title.
   const merchant = event.family === 'transfer'
-    ? latamOwnTransferTitle(source) ?? fallbackTitle
+    ? latamOwnTransferTitle(told) ?? fallbackTitle
     : suggestion.merchant || explicitMerchant || fallbackTitle;
   const instrument = event.instrument.evidence === 'explicit' ? event.instrument.value : null;
   const card = instrument?.last4
@@ -1014,7 +1046,7 @@ function parsedUniversalPosting(
     categoryGuess: suggestion.category,
     categoryDeliberate: !suggestion.needsReview,
     // Yape's receipt check never reaches the stored excerpt.
-    raw: latamPolicySource(source),
+    raw: latamPolicySource(told) === told ? latamPolicySource(source) : latamPolicySource(told),
   };
 }
 
@@ -1034,7 +1066,11 @@ function inspectSourceFreeRefusedAlertCore(input: {
   skipUniversalFallback?: boolean;
   /** Internal collector context: the primary debit is already accepted. Never authorizes it. */
   acceptedExpense?: ParsedSms;
-}): SourceFreeRefusedAlertDecision {
+  /** The parser read this alert as income that is added unless Review has a question about it. */
+  readAsIncome?: boolean;
+}, reportsPayment: boolean): SourceFreeRefusedAlertDecision {
+  const reviewEvent = (text: string, market?: string | null) =>
+    inspectGenericBankEventForReview(text, input.sender, market, undefined, input.readAsIncome, input.observedAt);
   // A footer made of link WORDS only ("If not you, tap here to block your card") names no address, so it cannot be a
   // phishing link; the debit above it must reach Review, never be dropped. It is blanked for this inspection only:
   // posting still refuses the original text, and a footer that names a real URL stays refused.
@@ -1042,10 +1078,19 @@ function inspectSourceFreeRefusedAlertCore(input: {
   // BNPL provider restatement (see bnpl-providers.ts): the bank's
   // card alert is the transaction, so this source never earns a Review card.
   if (isBnplProviderSource(input.sender)) return { kind: 'ignored', reason: 'non-financial' };
+  const alone = paymentToldAlone(input.source, input.sender);
+  if (alone) {
+    const asked = inspectSourceFreeRefusedAlertCore({ ...input, source: alone }, reportsPayment);
+    if (asked.kind === 'review') return asked;
+  }
   // An explicit non-credit/future balance claim must not acquire actionable
   // money through an unparsed-template fallback. This is no ledger deletion.
   if (isUnpostedCardBalanceClaim(source)) return { kind: 'ignored', reason: 'non-financial' };
   const reason = nonPostingReason(source);
+  // A refused payment and a security code are remembered as such: the row an older version made of one is taken back.
+  if (isOffer(source) || isToldElsewhere(source, input.sender, input.observedAt)) {
+    return reason ? { kind: 'declined', reason } : { kind: 'ignored', reason: 'non-financial' };
+  }
   // A debit whose own decline, failure, cancellation or reversal is a separate sentence did not stand. As for "… was
   // declined" in one sentence there is nothing to review; another refusal reason keeps its own outcome.
   if ((reason === null || reason === 'pending-processing' || reason === 'declined') && hasOwnMovementStatusSentence(input.source)) {
@@ -1056,7 +1101,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
     const accepted = input.acceptedExpense?.kind === 'transaction' && input.acceptedExpense.type === 'expense';
     const pair = completedDebitBesideCredit(input.source, { sender: input.sender })!;
     const note = inspectSupplementaryReversal(input.source, input.sender);
-    let event = accepted ? note : note ? inspectGenericBankEventForReview(pair.debit, input.sender) : null;
+    let event = accepted ? note : note ? reviewEvent(pair.debit) : null;
     if (!accepted && event) event = { ...event, decision: 'review', status: 'informational', direction: 'debit',
       issues: [...new Set([...event.issues, 'unsettled-credit-not-posting'])] };
     const review = event ? prepareUniversalReviewAlert({ id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001',
@@ -1078,7 +1123,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
         debitBesideRefusedCreditNote(input.source, { sender: input.sender, observedAt: input.observedAt }));
       debit = parsed ? parsedTransactionReviewEvent(parsed) : null;
     } else {
-      const read = (clause: string) => inspectGenericBankEventForReview(clause, input.sender);
+      const read = (clause: string) => reviewEvent(clause);
       const postedDebit = (event: UniversalBankEvent | null) => event?.direction === 'debit' && event.status === 'posted' &&
         event.amount.evidence === 'explicit' ? event : null;
       const letters = (text: string) => text.replace(/[^\p{L}]/gu, '');
@@ -1103,7 +1148,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
   // Prefer its typed informational Review before the legacy refusal/template path.
   if (canReviewCreditRefusal(source, reason) && hasBankAlertMoneyHint(source) &&
     !(input.channel === 'push' && isPromotionalBankPush(source))) {
-    const event = inspectGenericBankEventForReview(input.source, input.sender);
+    const event = reviewEvent(input.source);
     const heldMoney = event?.issues.includes('unsettled-credit-not-posting') || hasOnlyUnsettledCredit(input.source) ||
       hasUnsettledCreditToken(input.source) || mentionsCredit(input.source);
     const review = heldMoney && event?.decision === 'review' && event.status === 'informational' ? prepareUniversalReviewAlert({
@@ -1122,7 +1167,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
   if (input.channel === 'push' && isPromotionalBankPush(source)) {
     return { kind: 'ignored', reason: 'promotion' };
   }
-  if (!hasBankAlertMoneyHint(source) &&
+  if (!reportsPayment && !hasBankAlertMoneyHint(source) &&
     !hasGenericBankAlertContext(source, input.sender)) {
     return { kind: 'ignored', reason: 'non-financial' };
   }
@@ -1162,7 +1207,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
   // amount, direction or card identity is invented; missing fields stay open.
   if (isSafeCardRepaymentReviewSource(source) ||
     (isCompletedCardBalanceReceipt(source) && !isNotAutoPostableMoney(source))) {
-    const event = inspectGenericBankEventForReview(source, input.sender);
+    const event = reviewEvent(source);
     const review = event?.family === 'card-payment' && (event.status === 'posted' || event.status === 'unknown') ? prepareUniversalReviewAlert({
       id: 'capture_probe_id_0001', sourceKey: 'capture_probe_key_001',
       observedAt: input.observedAt, channel: input.channel, event,
@@ -1204,7 +1249,7 @@ function inspectSourceFreeRefusedAlertCore(input: {
     // Leave the encrypted row unresolved for a future parser instead.
     if (input.skipUniversalFallback) return { kind: 'ignored', reason: 'unrecognized' };
     // A Gulf-neighbour route reads its own currency spellings for the amount.
-    const event = inspectGenericBankEventForReview(source, input.sender,
+    const event = reviewEvent(source,
       inspection?.route.decision === 'single' ? inspection.route.market : null);
     // The only place the text and the generic reading meet: keep a value-free
     // shape (never the text) so confirming the reading unchanged can share it.
@@ -1258,7 +1303,14 @@ export function inspectSourceFreeRefusedAlert(
   input: Parameters<typeof inspectSourceFreeRefusedAlertCore>[0],
 ): SourceFreeRefusedAlertDecision {
   const hold = hasUnsettledCreditToken(input.source) || hasOnlyUnsettledCredit(input.source);
-  return guardIncomingReview(input.source, inspectSourceFreeRefusedAlertCore(input), hold);
+  const launchMarket = detectLaunchMarketFromAlert(input.source, input.sender);
+  // UAE and Saudi alerts keep the refusals of their own grammar.
+  const settled = input.skipUniversalFallback || launchMarket ? null : settledPaymentForReview(input.source, input.sender);
+  const decision = guardIncomingReview(input.source,
+    inspectSourceFreeRefusedAlertCore(settled === null ? input : { ...input, source: settled }, settled !== null), hold);
+  // "عملية شراء ملغاة بقيمة 50.00 درهم …": no reader can draft it, but the bank has said what became of it. That is remembered.
+  const outcome = launchMarket && decision.kind === 'ignored' && decision.reason !== 'promotion' ? launchOutcomeStated(input.source, launchMarket) : null;
+  return outcome ? { kind: 'declined', reason: outcome === 'waiting' ? 'pending-processing' : 'declined' } : decision;
 }
 
 /** Attach an opaque identity only after review admission has removed source. */
@@ -1460,9 +1512,9 @@ export async function scanInbox(
    * the person already answered in Review keeps that answer.
    */
   const readProvenPosting = async (body: string, ts: number, sender: string, channel: CaptureChannel,
-    inspection: UniversalAlertReview | null, strong: boolean, sourceEventId?: string): Promise<ProvenNote | null> => {
+    inspection: UniversalAlertReview | null, strong: boolean, sourceEventId?: string, told = body, doubted = false): Promise<ProvenNote | null> => {
     if (options.historyRepair || !hasBankAlertMoneyHint(body)) return null;
-    const proven = await balanceProvenPosting({ session: launchSession, induction: inductionSession, source: body, sender,
+    const proven = await balanceProvenPosting({ session: launchSession, induction: inductionSession, source: body, told, sender,
       observedAt: ts, inspection, strong, ledgerCurrency: pinnedLedgerCurrencyCode() });
     const note: Partial<InductionMessage> = {
       ...(proven.reading ? { reading: proven.reading } : {}),
@@ -1470,7 +1522,7 @@ export async function scanInbox(
       ...(proven.settleable ? {} : { settleable: false }),
       ...(proven.declines ? { declines: proven.declines } : {}),
     };
-    let posted = proven.parsed;
+    let posted = doubted ? null : proven.parsed;
     if (posted) {
       const legacy = await identifyCapture(body, sender, ts, channel);
       const identity = legacy ? await bindProviderReviewIdentity(legacy, sourceEventId) : null;
@@ -1576,10 +1628,13 @@ export async function scanInbox(
     /** The parser read an obligation that this transport may only review. */
     preferParsedFallback = false,
     acceptedExpense?: ParsedSms,
+    readAsIncome = false,
+    /** The message as it is read; `body` stays its identity. */
+    told = body,
   ): Promise<SourceFreeRefusedAlertDecision> => {
     const holdIncomingOriginal = hasUnsettledCreditToken(body) || hasOnlyUnsettledCredit(body);
     let decision = inspectSourceFreeRefusedAlert({
-      source: body,
+      source: told,
       sender,
       observedAt: ts,
       channel,
@@ -1587,11 +1642,17 @@ export async function scanInbox(
       existingInspection,
       skipUniversalFallback,
       acceptedExpense,
+      readAsIncome,
     });
     if (preferParsedFallback && parsedFallback && decision.kind === 'review') {
       decision = { kind: 'review', candidate: parsedFallback };
     }
     if (decision.kind === 'ignored' && decision.reason === 'unrecognized' && parsedFallback) {
+      decision = { kind: 'review', candidate: parsedFallback };
+    }
+    // An app nobody can vouch for: what the parser read whole is asked about whole, not as money of an unknown side.
+    if (!aiEligible && parsedFallback && 'kind' in parsedFallback && parsedFallback.kind === 'universal' && !isIncompleteReviewEvent(parsedFallback.event) &&
+      decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal' && isIncompleteReviewEvent(decision.candidate.event)) {
       decision = { kind: 'review', candidate: parsedFallback };
     }
     // "Never miss": a message no parser read (`aiEligible`) that the rules
@@ -1635,7 +1696,7 @@ export async function scanInbox(
         !decision.candidate.event.issues.includes('ai-proposed') && !decision.candidate.event.issues.includes('learned-format'))) {
       const country = getActiveCountry();
       const proven = await inductionSession.read(body, sender || null);
-      const reading = admitPossibleTransaction(body, sender || null, { ledgerCurrency: pinnedLedgerCurrencyCode(), country,
+      const reading = admitPossibleTransaction(told, sender || null, { ledgerCurrency: pinnedLedgerCurrencyCode(), country, observedAt: ts,
         channel, financeApp: pushSource?.sourceClass === 'trusted-bank' || pushSource?.sourceClass === 'play-finance',
         balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
       const prior = decision.kind === 'review' && 'kind' in decision.candidate && decision.candidate.kind === 'universal'
@@ -1706,10 +1767,10 @@ export async function scanInbox(
     if (isUniversalReviewAlert(reviewPrepared) && eligibleLocalReviewEvent(reviewPrepared.event)) {
       // The persisted tray intentionally has no source/spans. Reinspect while
       // source is in hand, and bind only an exact match to this review entry.
-      const inspected = inspectGenericBankEventForReview(body, sender);
+      const inspected = inspectGenericBankEventForReview(told, sender);
       if (inspected && eligibleLocalReviewEvent(inspected) &&
           JSON.stringify(sanitizeUniversalReviewEvent(inspected)) === JSON.stringify(reviewPrepared.event)) {
-        const window = buildLocalParserSemanticWindow(body, inspected);
+        const window = buildLocalParserSemanticWindow(told, inspected);
         if (window) void localReviewAdvisor.enqueue(reviewPrepared, inspected, window);
       }
     }
@@ -1803,6 +1864,7 @@ export async function scanInbox(
     inboxScannedCount += batch.length;
     scannedCount += batch.length;
     const pageYield = createParseYieldState();
+    const names = options.inboxNames?.(batch);
     // The two duplicate rules compose in one order. A run of adjacent
     // sub-second provider copies is the exact-provider rule's: it keeps the
     // run's NEWEST row (what every ledger stored before the carrier fold
@@ -1829,7 +1891,7 @@ export async function scanInbox(
         captureTrace('page:progress', i, traceCheckpoint - pageStarted, pagesRead);
       }
       const sms = batch[i];
-      const sourceEventId = `a${sms.id}`;
+      const sourceEventId = names?.[i] ?? `a${sms.id}`;
       if (sms.date > newestTs) newestTs = sms.date;
       inboxBodies.add(bodyPrint(sms.body));
       const previous = previousInboxSms;
@@ -1865,7 +1927,7 @@ export async function scanInbox(
         }
         continue;
       }
-      const launchSenderMarket = detectLaunchMarketFromSender(sms.address);
+      const launchSenderMarket = detectLaunchMarketFromSender(sms.address, sms.body);
       if (options.historyRepair) {
         // Every production parser path requires explicit money evidence before
         // it can materialize a transaction/card payment. Unknown senders also
@@ -1918,7 +1980,7 @@ export async function scanInbox(
         ? await inspectRefused(
             sms.body, sms.date, sms.address, 'inbox', worldwide, sourceEventId,
             undefined, paymentReview ? { ...paymentReview, channel: 'inbox' } : undefined, false, false,
-            undefined, !!holdRepayment, supplementary ? p : undefined,
+            undefined, !!holdRepayment, supplementary ? p : undefined, shouldReviewParsedIncome(p),
           )
         : null;
       const reviewed = holdRepayment || (!supplementary && reviewDecision?.kind === 'review');
@@ -2035,7 +2097,7 @@ export async function scanInbox(
         if (!inboxBodies.has(bodyPrint(sms.body)) && !isUaeAdvertisingSender(sms.address)) {
           const worldwide = inspectWorldwide(sms.body, sms.address);
           let provenNote: ProvenNote | null = null;
-          const launchSenderMarket = detectLaunchMarketFromSender(sms.address);
+          const launchSenderMarket = detectLaunchMarketFromSender(sms.address, sms.body);
           const reading = launchSenderMarket
             ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
             : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
@@ -2051,7 +2113,8 @@ export async function scanInbox(
           const supplementary = p?.kind === 'transaction' && p.type === 'expense' && !!completedDebitBesideCredit(sms.body, { sender: sms.address });
           const reviewDecision = p && (heldPayment || shouldReviewParsedIncome(p) || supplementary)
             ? await inspectRefused(sms.body, sms.date, sms.address, 'delivery', worldwide,
-                undefined, undefined, deliveryFallback, false, false, undefined, !!heldPayment, supplementary ? p : undefined)
+                undefined, undefined, deliveryFallback, false, false, undefined, !!heldPayment, supplementary ? p : undefined,
+                shouldReviewParsedIncome(p))
             : null;
           const reviewed = !supplementary && reviewDecision?.kind === 'review';
           if (p && !reviewed && !heldPayment) {
@@ -2115,7 +2178,10 @@ export async function scanInbox(
       }
       const captured = retained
         .filter((row) => !unresolvedNotificationIdsThisSession.has(row.id))
-        .slice(0, notificationLimit);
+        // The queue is oldest first and a bounded read takes its newest rows:
+        // alerts waiting for the person stay queued, and must not keep a
+        // payment that just arrived from being read.
+        .slice(-notificationLimit);
       notificationImportStats = {
         attemptedAt: Date.now(),
         captured: captured.length,
@@ -2145,7 +2211,9 @@ export async function scanInbox(
         if (typeof n.id !== 'string' || !/^[A-Za-z0-9-]{16,128}$/.test(n.id)) continue;
         const trustedMarket = trustedBankNotificationMarket(n.pkg);
         const knownLaunchBank = trustedMarket === 'AE' || trustedMarket === 'SA';
-        const nativeSourceClass = n.sourceClass;
+        // A bank or a wallet by its own name that no known store installed: read like any unknown app, never trusted by its name.
+        const unverified = n.sourceClass === 'unverified-finance';
+        const nativeSourceClass = unverified ? 'financial-candidate' : n.sourceClass;
         if (nativeSourceClass !== 'trusted-bank' && nativeSourceClass !== 'play-finance' &&
             nativeSourceClass !== 'financial-candidate' && nativeSourceClass !== 'messaging-review') continue;
         scannedCount += 1;
@@ -2170,10 +2238,11 @@ export async function scanInbox(
         // establish issuer trust. It still cannot authorize money by itself:
         // worldwide automatic import additionally requires a certified template.
         // Truly ambiguous apps remain review-first.
-        const verifiedSender = nativeSourceClass === 'financial-candidate'
-          ? verifiedFinancialAppSender(n.appLabel ?? '')
+        const verifiedSender = nativeSourceClass === 'financial-candidate' && !unverified
+          ? financeAppSender(n.appLabel ?? '')
           : null;
-        const sourceClass = nativeSourceClass === 'financial-candidate' && verifiedSender ? 'play-finance' : nativeSourceClass;
+        const walletTap = unverified ? undefined : WALLET_TAP_APPS.get(n.pkg);
+        const sourceClass = nativeSourceClass === 'financial-candidate' && (walletTap || verifiedSender) ? 'play-finance' : nativeSourceClass;
         const learned = sourceClass === 'financial-candidate' && learnedPackages.has(n.pkg);
         const autoAuthorized = sourceClass === 'trusted-bank' || sourceClass === 'play-finance' || learned;
         // Green semantic generalization needs independently verified installed-
@@ -2181,7 +2250,7 @@ export async function scanInbox(
         // certified template, but cannot generalize beyond what was confirmed.
         const semanticGeneralizationAuthorized = sourceClass === 'trusted-bank' ||
           (sourceClass === 'play-finance' && !!verifiedSender && hasUniversalInstitutionSender(verifiedSender));
-        const sender = trustedBankNotificationSender(n.pkg) ?? verifiedSender ??
+        const sender = trustedBankNotificationSender(n.pkg) ?? walletTap ?? verifiedSender ??
           (learned ? `${n.pkg} ${n.title}` : '');
         // A BNPL provider app is gated on its PACKAGE: an unlearned candidate
         // is parsed with no sender at all, so the parser cannot see it.
@@ -2205,9 +2274,35 @@ export async function scanInbox(
         // currency. Gold certified templates auto-import directly; a strongly
         // verified installed app may also use the stricter Green semantic path.
         // Anything incomplete/ambiguous remains Review-first.
-        const launchParsed = trustedMarket === 'AE' || trustedMarket === 'SA'
+        // A wallet or a card app often titles its notification with the shop; its own or a bank's name is not one.
+        const title = n.title?.trim();
+        const ownTitle = !!title && (title === n.appLabel?.trim() || !!financeAppSender(title));
+        // "Nexi" over "Autorizza il pagamento …", "Movimiento en tu cuenta" over "Has pagado 45,60 €": a bank's bare name
+        // or a mere heading is not the beginning of the sentence, and is not read with it. The row keeps the whole text.
+        // "Card declined" and "Credit posted" are no names, whatever `financeAppSender` hears in them, and are read.
+        const heading = !title || title === n.appLabel?.trim() || hasUniversalInstitutionSender(title) ? ''
+          : walletTap ? title : readNoticeTitle(title, n.appLabel);
+        const told = title && heading !== title && trustedMarket !== 'AE' && trustedMarket !== 'SA' && n.text.trim()
+          ? `${heading ? `${heading}: ` : ''}${n.text.trim()}` : source;
+        const titled = told === source ? title : undefined;
+        const origin = { kind: walletTap ? 'wallet' as const : 'app' as const, title: titled && !ownTitle ? titled : undefined, own: ownTitle ? titled : undefined };
+        const launchRead = trustedMarket === 'AE' || trustedMarket === 'SA'
           ? parseLaunchAlert(source, sender, worldwide, trustedMarket, n.ts)
-          : parseLaunchAlert(source, sender, worldwide, undefined, n.ts);
+          : parseLaunchAlert(told, sender, worldwide, undefined, n.ts, origin);
+        // "Achat" over "Paiement de 45,60 € chez FNAC": where the heading runs into the text, the text alone names the shop.
+        const alone = launchRead && titled && !walletTap && trustedMarket !== 'AE' && trustedMarket !== 'SA' &&
+          isNamedAtTheSeam(launchRead.merchant, titled, n.text)
+          ? parseLaunchAlert(n.text.trim(), sender, worldwide, undefined, n.ts, { kind: 'app' }) : null;
+        const launchNamed = launchRead && alone ? betterNamed(launchRead, alone, titled!, n.text) : launchRead;
+        const townless = launchNamed?.kind === 'transaction' && launchNamed.type === 'expense' && titled && !walletTap && trustedMarket !== 'AE' && trustedMarket !== 'SA'
+          ? noticeWithoutTown(titled, n.text.trim(), launchNamed.merchant) : null;
+        const shopRead = townless ? parseLaunchAlert(`${titled}: ${townless}`, sender, worldwide, undefined, n.ts, origin) : null;
+        const launchBest = shopRead?.kind === 'transaction' && launchNamed?.kind === 'transaction' && sameWords(shopRead.merchant, titled!) &&
+          shopRead.type === launchNamed.type && shopRead.amountFils === launchNamed.amountFils && shopRead.currency === launchNamed.currency
+          ? { ...shopRead, raw: launchNamed.raw } : launchNamed;
+        // The row keeps the whole notice, but nothing the parser itself left out of it (Yape's receipt check).
+        const launchParsed = launchBest && launchBest.raw !== source && (launchBest.raw === told || launchBest.raw === n.text.trim())
+          ? { ...launchBest, raw: source } : launchBest;
         const routedMarket = trustedMarket ??
           (worldwide?.route.decision === 'single' ? worldwide.route.market : null);
         const globalMarket = routedMarket && routedMarket !== 'AE' && routedMarket !== 'SA'
@@ -2218,13 +2313,13 @@ export async function scanInbox(
         // Review candidates still require event.decision === 'review'.
         const universalInspection = !launchParsed && autoAuthorized
           ? globalMarket
-            ? inspectUniversalBankEvent(source, {
+            ? inspectUniversalBankEvent(told, {
               sender,
               market: globalMarket,
               // A routed institution prints its own country's dates.
               dateOrder: dateOrderForCountry(globalMarket) ?? undefined,
             })
-            : inspectGenericBankEventForReview(source, sender)
+            : inspectGenericBankEventForReview(told, sender, undefined, undefined, false, n.ts)
           : null;
         // Local-AI shadow evaluation is deliberately outside import authority.
         // For launch-parser successes, build the same source-grounded universal
@@ -2232,9 +2327,9 @@ export async function scanInbox(
         // replace `launchParsed`, certification, money, status or direction.
         if (canCollectLocalSemanticShadow()) {
           const semanticShadowInspection = universalInspection ?? (
-            launchParsed && autoAuthorized ? inspectGenericBankEventForReview(source, sender) : null
+            launchParsed && autoAuthorized ? inspectGenericBankEventForReview(told, sender) : null
           );
-          if (semanticShadowInspection) queueLocalSemanticParserShadow(source, semanticShadowInspection);
+          if (semanticShadowInspection) queueLocalSemanticParserShadow(told, semanticShadowInspection);
         }
         const universalEvent = universalInspection?.decision === 'review'
           ? universalInspection
@@ -2250,7 +2345,7 @@ export async function scanInbox(
           ? certifyUniversalTemplate({
               market: globalMarket,
               institution: worldwide?.review?.institution.institution ?? null,
-              source,
+              source: told,
               event: universalInspection,
               rail: worldwide?.review?.rail ?? null,
               allowSemanticGeneralization: semanticGeneralizationAuthorized,
@@ -2281,7 +2376,7 @@ export async function scanInbox(
         // unproven alert, and carries the "Auto-added — check" marker. The
         // ledger-currency gate below still refuses any foreign row here.
         // Yape's receipt check is neither an OTP nor something to keep.
-        const policySource = latamPolicySource(source, { sender });
+        const policySource = latamPolicySource(told, { sender });
         const semanticDecision = certification?.decision === 'semantic-generalized' && universalEvent &&
           !gulfNeighbourOwned
           ? decideBestEffortAutoPost({
@@ -2297,9 +2392,11 @@ export async function scanInbox(
               formatPrefix: 'semantic',
             })
           : null;
-        const universalPosting = universalEvent && !gulfNeighbourOwned &&
-          (certification?.decision === 'automatic' || semanticDecision?.outcome === 'post')
-          ? parsedUniversalPosting(universalEvent, source, overrides, routedMarket)
+        // "Refund posted" over "Your card was charged $24.86 at …": the text by itself would be a plain purchase.
+        const doubtedByHeading = !launchParsed && !!titled && trustedMarket !== 'AE' && trustedMarket !== 'SA' && isDoubtedUnderHeading(told, titled);
+        const universalPosting = universalEvent && !gulfNeighbourOwned && !doubtedByHeading &&
+          (certification?.decision === 'automatic' || (semanticDecision?.outcome === 'post' && !isContradictedAlert(policySource, universalEvent, globalMarket, n.ts, semanticDecision.original)))
+          ? parsedUniversalPosting(universalEvent, told, source, overrides, routedMarket)
           : null;
         const universalParsed = universalPosting && semanticDecision?.outcome === 'post'
           ? { ...universalPosting, bestEffort: semanticDecision.marker }
@@ -2335,7 +2432,7 @@ export async function scanInbox(
           ? parsedFinancialCandidateReview(heldPayment, n.ts)
           : p && !autoAuthorized ? parsedFinancialCandidateReview(p, n.ts) : null;
         const universalCandidateFallback = !p && universalEvent
-          ? universalEventReviewCandidate(universalEvent, n.ts)
+          ? universalEventReviewCandidate(withToldSide(universalEvent, told, sender, globalMarket), n.ts)
           : null;
         const reviewFallback = parsedCandidateFallback ?? universalCandidateFallback;
         const supplementary = p?.kind === 'transaction' && p.type === 'expense' && autoAuthorized && !!completedDebitBesideCredit(source, { sender });
@@ -2343,7 +2440,7 @@ export async function scanInbox(
           ? await inspectRefused(
               source, n.ts, sender, 'push', worldwide, undefined, pushSource,
               reviewFallback, skipKnownLaunchUniversal,
-              false, n.id, false, supplementary ? p : undefined,
+              false, n.id, false, supplementary ? p : undefined, shouldReviewParsedIncome(p), told,
             )
           : null;
         const reviewed = !supplementary && refusal?.kind === 'review';
@@ -2357,19 +2454,20 @@ export async function scanInbox(
             smsTs: n.ts,
             sender,
             channel: 'push',
+            ...(walletTap ? { walletTap: true as const } : {}),
           });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
         } else if (!p && !heldPayment && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
-          parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
+          parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push', ...(walletTap ? { walletTap: true as const } : {}) });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
         } else if (!p && !heldPayment && autoAuthorized && sender && !gulfNeighbourOwned &&
           // The OS names a verified bank app's package: the source cannot be forged.
           // A finance app counts only when its verified identity is a known institution.
-          (provenNote = await readProvenPosting(source, n.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized))?.posted) {
+          (provenNote = await readProvenPosting(source, n.ts, sender, 'push', worldwide, semanticGeneralizationAuthorized, undefined, told, doubtedByHeading))?.posted) {
           const posted = provenNote.posted!;
-          parsed.push({ ...posted, date: posted.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push' });
+          parsed.push({ ...posted, date: posted.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push', ...(walletTap ? { walletTap: true as const } : {}) });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
         } else if (!p) {
@@ -2386,7 +2484,15 @@ export async function scanInbox(
             !heldPayment,
             n.id,
             !!heldPayment,
+            undefined,
+            false,
+            told,
           );
+          // "حركة على حسابك" over "AED 50.00 at CARREFOUR": the heading is all that tells of an account, and makes it worth a question.
+          if (refusal.kind === 'ignored' && refusal.reason === 'unrecognized' && told !== source && !heldPayment) {
+            const whole = await inspectRefused(source, n.ts, sender, 'push', worldwide, undefined, pushSource, reviewFallback, skipKnownLaunchUniversal, true, n.id);
+            if (whole.kind === 'review') refusal = whole;
+          }
         }
         if (refusal?.kind === 'review') {
           if (notificationImportStats) notificationImportStats.review += 1;

@@ -16,6 +16,7 @@ import type { ScannedSms } from '@/lib/auto-import';
 import { createCaptureExecutor } from '@/lib/capture-executor';
 import { buildChargeAlert } from '@/lib/charge-alert';
 import { detectLanguage, getLanguage, type Lang } from '@/lib/i18n';
+import { notificationData } from '@/lib/notification-tap';
 import { ensureNotificationHandler, notificationsAllowed } from '@/lib/notifications';
 import {
   getRelayConfig,
@@ -183,10 +184,11 @@ async function announceCharges(rows: ScannedSms[]): Promise<void> {
         ...(alert.body.length > 0 && { body: alert.body }),
         // A per-charge alert is user-facing, not a background implementation
         // detail. Use the platform's normal visible/sounding presentation when
-        // the user has granted it. No `data`: bank-derived content never needs
-        // to become a notification payload.
+        // the user has granted it. `data` names only the page a tap opens:
+        // bank-derived content never needs to become a notification payload.
         sound: 'default',
         interruptionLevel: 'active',
+        data: notificationData({ place: 'transactions' }),
       },
       // Immediately — there is nothing to schedule, the charge already
       // happened.

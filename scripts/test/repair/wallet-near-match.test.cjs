@@ -11,7 +11,7 @@ const load = require('./load-typescript.cjs');
 const root = path.resolve(__dirname, '../../..');
 const build = process.env.WAFRA_TEST_BUILD_DIR || path.join(root, 'scripts/test/build');
 const cache = new Map();
-const subjects = new Set(['import-plan', 'dedupe', 'wallet-near-match', 'parsed-review-event', 'review-promotion', 'alert-review-tray']);
+const subjects = new Set(['import-plan', 'dedupe', 'notice-copies', 'wallet-near-match', 'parsed-review-event', 'review-promotion', 'alert-review-tray']);
 function current(name) {
   if (cache.has(name)) return cache.get(name);
   if (!subjects.has(name)) return require(path.join(build, `${name}.js`));
@@ -26,7 +26,7 @@ function current(name) {
 }
 const { buildImportPlan } = current('import-plan');
 const { settleWalletNearMatches, walletNearMatchesRetained, stageWalletNearMatches } = current('wallet-near-match');
-const { planReviewPromotion, walletDuplicateBinding } = current('review-promotion');
+const { planReviewPromotion, recordedPaymentBinding, walletDuplicateBinding } = current('review-promotion');
 const { admitPreparedReviewAlert, emptyAlertReviewTray, pruneAlertReviewTray, resolveReviewAlert, REVIEW_ALERT_TTL_MS,
   recentlyLostReviewCount, recordPossibleDuplicatesPosted } = current('alert-review-tray');
 const { canonicalCaptureSourceKey } = current('capture-source-identity');
@@ -56,7 +56,7 @@ const reduceState = (() => {
   const js = ts.transpileModule(reduceNode.getText(storeSource) + '\nmodule.exports = reduceState;',
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
-  new Function('module', 'exports', js)(module, module.exports);
+  new Function('module', 'exports', 'applyHealPatch', js)(module, module.exports, applyHealPatch);
   return module.exports;
 })();
 const plan = (rows, s = state(), today = new Date(at + 10 * MIN)) => buildImportPlan(rows, s, 0, today);
@@ -113,8 +113,8 @@ test('strict automatic binding is unchanged', () => {
   assert.ok(result.batch.updates.some(u => u.id === 'wallet-confirmed'));
 });
 
-test('genuine separate purchases post: different amount, beyond ten minutes, other card, income, push or statements', () => {
-  for (const patch of [{ amountFils: 26000 }, { smsTs: at + 10 * MIN + 1 }, { smsTs: at - 10 * MIN - 1 },
+test('genuine separate purchases post: different amount, hours apart, other card, income, push or statements', () => {
+  for (const patch of [{ amountFils: 26000 }, { smsTs: at + 120 * MIN + 1 }, { smsTs: at - 10 * MIN - 1 },
     { card: { kind: 'credit', last4: '5528' } }, { card: { kind: 'credit', last4: '9999' } },
     { type: 'income', categoryGuess: 'salary' }, { transferHint: true }, { captureSource: 'pdf' },
     { bankHint: 'Emirates NBD', card: { kind: 'credit', last4: '4417' } }]) {
@@ -122,9 +122,13 @@ test('genuine separate purchases post: different amount, beyond ten minutes, oth
     assert.equal(result.walletNearMatches.length, 0, JSON.stringify(patch));
     assert.equal(result.txCount, 1, JSON.stringify(patch));
   }
-  // Boundaries: exactly ten minutes either side still asks.
-  for (const smsTs of [at + 10 * MIN, at - 10 * MIN]) {
-    assert.equal(plan([sms({ smsTs })]).walletNearMatches.length, 1);
+  // Boundaries: exactly ten minutes either side still asks. A slow text of the
+  // same card asks for two hours, as it does when it comes live: Message
+  // History used to add it as a second purchase.
+  for (const smsTs of [at + 10 * MIN, at - 10 * MIN, at + 10 * MIN + 1, at + 120 * MIN]) {
+    const { txCount, walletNearMatches: [near, ...more] } = plan([sms({ smsTs })]);
+    assert.deepEqual([txCount, more.length, near?.review.attentionReason, near?.walletTransactionId],
+      [0, 0, 'possible-apple-pay-duplicate', 'wallet-confirmed'], String(smsTs - at));
   }
 });
 
@@ -135,11 +139,12 @@ test('two SMS near one Wallet row are two Review items, never merged or silently
   assert.notEqual(result.walletNearMatches[0].review.sourceKey, result.walletNearMatches[1].review.sourceKey);
 });
 
-test('an SMS too old to stay reviewable keeps the old visible posting instead of an expiring review', () => {
+test('an SMS read a month late still asks, and its question gets the full time to be answered', () => {
   const late = new Date(at + REVIEW_ALERT_TTL_MS);
   const result = plan([sms()], state(), late);
-  assert.equal(result.walletNearMatches.length, 0);
-  assert.equal(result.txCount, 1);
+  assert.equal(result.txCount, 0);
+  assert.equal(result.walletNearMatches.length, 1);
+  assert.equal(result.walletNearMatches[0].review.expiresAt, late.getTime() + REVIEW_ALERT_TTL_MS);
 });
 
 // The near-match lane is its own lane of fifty (CEO d81a0462): only a full
@@ -250,7 +255,7 @@ test('a bank-app notification near an unbound Wallet row goes to Review exactly 
   assert.equal(admitPreparedReviewAlert(emptyAlertReviewTray(), near.review, at + 10 * MIN).outcome, 'admitted');
   // Same rule: other amounts and clocks still post; strict binding still ignores push.
   assert.equal(plan([{ ...push, amountFils: 26000 }]).txCount, 1);
-  assert.equal(plan([{ ...push, smsTs: at + 11 * MIN }]).txCount, 1);
+  assert.equal(plan([{ ...push, smsTs: at + 121 * MIN }]).txCount, 1);
   const exact = plan([{ ...push, merchant: 'Carrefour', smsTs: at + 1000 }]);
   assert.ok(!exact.batch.updates.some(u => u.id === 'wallet-confirmed'), 'push never binds automatically');
   assert.equal(exact.walletNearMatches.length, 1);
@@ -335,7 +340,9 @@ test('Already recorded binds only the still-unbound, still-matching Wallet row',
   assert.equal(binding([]), null, 'Wallet row deleted');
   assert.equal(binding([wallet({ smsKey: 'h' + 'c'.repeat(64) })]), null, 'already bound to another alert');
   assert.equal(binding([wallet({ amountFils: 26000 })]), null, 'amount edited');
-  assert.equal(binding([wallet({ ts: at + 20 * MIN })]), null);
+  assert.equal(binding([wallet({ ts: at - 20 * MIN })])?.id, 'wallet-confirmed', 'a slow text, and the person says it is this one');
+  assert.equal(binding([wallet({ ts: at - 8 * 86_400_000 })]), null);
+  assert.equal(binding([wallet({ amountFils: 26000, announcedFils: 25000 })])?.id, 'wallet-confirmed', 'told of 250.00, corrected since');
   assert.equal(binding([wallet(), { ...wallet(), id: 'owner', smsKey: near.transaction.smsKey, viaPush: false }]), null,
     'another row already owns this exact alert');
   assert.equal(walletDuplicateBinding(state([wallet()], { reviewTray: tray }), 'missing'), null);
@@ -544,4 +551,389 @@ test('a re-read after a residual posting adds no second row and no second count 
   const again = settleWalletNearMatches(reread, counted, at + 12 * MIN, 'post');
   assert.equal(again.plan.batch.possibleDuplicatesPosted, undefined, 'no second residual');
   assert.equal(recentlyLostReviewCount(recordPossibleDuplicatesPosted(counted, [key], at + 12 * MIN), at + 12 * MIN, 'duplicate-posted'), 1);
+});
+
+// "Weekly shop 250.00" typed in by hand, and then the bank's message about it (F12). A typed row has no clock and any
+// account, so nothing proves the two are one payment: Review asks, once, and the row stays as the person wrote it.
+const typed = extra => ({ id: 'typed', source: 'manual', date, amountFils: 25000, type: 'expense', title: 'Weekly shop',
+  category: 'gifts', accountId: 'cash', ...extra });
+const deliveries = { history: {}, live: { sourceEventId: undefined }, inbox: { sourceEventId: 'a123' },
+  notice: { sourceEventId: undefined, channel: 'push' } };
+/** The same message told once more: Message History after the live copy, the bank app's notice beside its text. */
+const otherCopy = { live: { sourceEventId: 'b'.repeat(64) }, inbox: deliveries.notice, notice: { sourceEventId: 'a999' } };
+const beside = (rows, reviewTray) => state(rows, reviewTray ? { reviewTray } : {});
+const inReview = (result, tray = emptyAlertReviewTray()) => result.walletNearMatches.reduce((kept, near) =>
+  admitPreparedReviewAlert(kept, near.review, at + 10 * MIN).state, tray);
+const nothing = (result, why) => {
+  assert.equal(result.txCount, 0, why);
+  assert.equal(result.walletNearMatches.length, 0, why);
+};
+const add = (before, extra, now = at + 11 * MIN) => {
+  const review = before.reviewTray.pending[0];
+  return planReviewPromotion(before, { reviewId: review.id, type: 'expense', title: 'CARREFOUR MOE DXB', category: 'groceries',
+    accountId: 'chosen-card', date, betweenOwnAccounts: false, universal: { confirmed: true, postingStatus: 'posted',
+      amount: review.event.amount.value, expectedSourceKey: review.sourceKey, expectedObservedAt: review.observedAt }, ...extra }, 'tx-new', now);
+};
+
+test('a payment typed in by hand and then read from its message is asked about, never added beside it', () => {
+  for (const [name, patch] of Object.entries(deliveries)) {
+    const row = sms(patch);
+    const result = plan([row], beside([typed()]));
+    assert.equal(result.txCount, 0, name);
+    assert.equal(result.batch.updates.length, 0, `${name}: nothing is joined unasked`);
+    assert.equal(result.walletNearMatches.length, 1, name);
+    const [near] = result.walletNearMatches;
+    assert.equal(near.row, row);
+    assert.equal(near.walletTransactionId, 'typed');
+    assert.equal(near.review.attentionReason, 'possible-same-payment');
+    assert.equal(near.review.walletTransactionId, 'typed');
+    assert.equal(near.transaction.amountFils, 25000);
+    const tray = inReview(result);
+    assert.equal(tray.pending.length, 1);
+    // Read again, or the bank's other copy of it, while the question waits.
+    nothing(plan([row], beside([typed()], tray)), `${name}, again`);
+    if (otherCopy[name]) nothing(plan([sms({ ...otherCopy[name], smsTs: row.smsTs + 9000 })], beside([typed()], tray)), `${name}, then its other copy`);
+  }
+  assert.equal(plan([sms({ type: 'income', merchant: 'ACME PAYROLL', categoryGuess: 'salary' })],
+    beside([typed({ type: 'income', category: 'salary', title: 'Pay' })])).walletNearMatches.length, 1, 'money in as well');
+});
+
+test('another amount, side or day than the typed payment is added without a question', () => {
+  for (const [name, row] of Object.entries({ amount: typed({ amountFils: 25100 }), side: typed({ type: 'income', category: 'salary' }),
+    'the day before': typed({ date: '2026-09-22' }), 'a captured payment': typed({ source: 'sms', smsKey: 'h' + 'e'.repeat(64), ts: at - 60 * MIN }) })) {
+    const result = plan([sms()], beside([row]));
+    assert.equal(result.txCount, 1, name);
+    assert.equal(result.walletNearMatches.length, 0, name);
+  }
+  assert.equal(plan([sms({ captureSource: 'pdf', statementImportId: 'f'.repeat(32) })], beside([typed()])).walletNearMatches.length, 0,
+    'a statement line has its own comparison');
+  // Paid on the 23rd, told on the 24th: both days count.
+  assert.equal(plan([sms({ smsTs: at + 24 * 60 * MIN })], beside([typed()]), new Date(at + 25 * 60 * MIN)).walletNearMatches.length, 1);
+  assert.equal(plan([sms({ smsTs: at + 24 * 60 * MIN })], beside([typed({ date: '2026-09-24' })]), new Date(at + 25 * 60 * MIN)).walletNearMatches.length, 1);
+});
+
+test('Already recorded keeps the typed payment as it was and remembers its message for every later read', () => {
+  for (const [name, patch] of Object.entries(deliveries)) {
+    const row = sms(patch);
+    const tray = inReview(plan([row], beside([typed()])));
+    const before = beside([typed()], tray);
+    assert.deepEqual({ reason: add(before).reason, row: add(before).transactionId }, { reason: 'possible-duplicate', row: 'typed' },
+      `${name}: Add asks first and names the row`);
+    const binding = recordedPaymentBinding(before, tray.pending[0].id);
+    assert.equal(binding.id, 'typed');
+    const after = reduceState(before, { type: 'setReviewTray', recordedPayment: binding,
+      reviewTray: resolveReviewAlert(tray, tray.pending[0].id, 'duplicate', at + 11 * MIN) });
+    const [{ absorbedSmsKeys, ...kept }] = after.transactions;
+    assert.deepEqual(kept, typed(), `${name}: words, day, account and amount are the person's`);
+    assert.equal(absorbedSmsKeys.length, 1);
+    // The question is long gone. The message, its other copy and a phone that delivers it twice add nothing.
+    const later = beside(after.transactions);
+    nothing(plan([row], later, new Date(at + 200 * 86_400_000)), `${name}: read again`);
+    nothing(plan([row, { ...row }], later), `${name}: twice`);
+    if (otherCopy[name]) nothing(plan([sms({ ...otherCopy[name], smsTs: row.smsTs + 9000 })], later), `${name}: its other copy`);
+    // The next 250.00 of that day is another payment, and the typed row has had its message.
+    const next = plan([sms({ smsTs: at + 60 * MIN, sourceEventId: 'd'.repeat(64) })], later, new Date(at + 61 * MIN));
+    assert.equal(next.txCount, 1, `${name}: the next payment`);
+    assert.equal(next.walletNearMatches.length, 0);
+  }
+});
+
+test('two payments of one amount: the separate answer adds the second once', () => {
+  const row = sms();
+  const before = beside([typed()], inReview(plan([row], beside([typed()]))));
+  const review = before.reviewTray.pending[0];
+  const separate = { separatePurchase: { confirmed: true, expectedSourceKey: review.sourceKey, expectedObservedAt: review.observedAt } };
+  const added = add(before, separate);
+  assert.equal(added.outcome, 'added');
+  const after = beside([typed(), added.transaction], added.reviewTray);
+  nothing(plan([row], after, new Date(at + 12 * MIN)), 'the added row owns the message');
+  // "Not a transaction" is an answer as well.
+  const dismissed = resolveReviewAlert(before.reviewTray, review.id, 'dismissed', at + 11 * MIN);
+  nothing(plan([row], beside([typed()], dismissed), new Date(at + 12 * MIN)), 'dismissed');
+});
+
+test('two typed payments and two messages: each message asks about a payment of its own', () => {
+  const rows = [typed(), typed({ id: 'typed-2', title: 'Shoes', accountId: 'chosen-card' })];
+  const both = plan([sms(), sms({ smsTs: at + 90 * MIN, sourceEventId: 'b'.repeat(64) })], beside(rows), new Date(at + 91 * MIN));
+  assert.equal(both.txCount, 0);
+  assert.deepEqual(Array.from(both.walletNearMatches, near => near.walletTransactionId).sort(), ['typed', 'typed-2']);
+  const first = plan([sms()], beside(rows));
+  assert.equal(first.walletNearMatches[0].walletTransactionId, 'typed-2', 'the one on the card the message names');
+  const second = plan([sms({ smsTs: at + 90 * MIN, sourceEventId: 'b'.repeat(64) })], beside(rows, inReview(first)), new Date(at + 91 * MIN));
+  assert.equal(second.walletNearMatches[0].walletTransactionId, 'typed');
+  // One typed payment and two messages: either could be it, so both are asked.
+  const either = plan([sms(), sms({ smsTs: at + 90 * MIN, sourceEventId: 'b'.repeat(64) })], beside([typed()]), new Date(at + 91 * MIN));
+  assert.equal(either.txCount, 0);
+  assert.equal(either.walletNearMatches.length, 2);
+});
+
+test('typed under the name the bank uses: the message is that row, and the next one is not', () => {
+  const same = typed({ title: 'Carrefour Moe Dxb' });
+  const first = plan([sms()], beside([same]));
+  nothing(first, 'joined by its name and day, as before');
+  assert.deepEqual(Array.from(first.batch.updates, update => ({ ...update, absorbedSmsKeys: [...update.absorbedSmsKeys] })),
+    [{ id: 'typed', absorbedSmsKeys: ['h' + 'a'.repeat(64)] }], 'only the message is remembered');
+  const later = beside([applyHealPatch(same, first.batch.updates[0])]);
+  nothing(plan([sms()], later), 'read again');
+  assert.equal(plan([sms({ smsTs: at + 90 * MIN, sourceEventId: 'b'.repeat(64) })], later, new Date(at + 91 * MIN)).txCount, 1,
+    'the second 250.00 there that evening used to disappear into the typed row');
+  // In one read the row's own message answers for it, wherever it stands in the inbox.
+  const other = sms({ smsTs: at + 90 * MIN, sourceEventId: 'b'.repeat(64), merchant: 'ZARA DUBAI MALL' });
+  for (const rows of [[sms(), other], [other, sms()]]) {
+    const read = plan(rows, beside([same]), new Date(at + 91 * MIN));
+    assert.equal(read.walletNearMatches.length, 0);
+    assert.deepEqual([...read.batch.transactions].map(row => row.smsKey), ['h' + 'b'.repeat(64)]);
+  }
+});
+
+test('a first scan of months of messages leaves the full time to answer', () => {
+  const now = at + 80 * 86_400_000;
+  const result = plan([sms()], beside([typed()]), new Date(now));
+  assert.equal(result.txCount, 0);
+  assert.equal(result.walletNearMatches[0].review.expiresAt, now + REVIEW_ALERT_TTL_MS);
+  assert.equal(admitPreparedReviewAlert(emptyAlertReviewTray(), result.walletNearMatches[0].review, now).outcome, 'admitted');
+});
+
+test('a question about a typed payment that has since been deleted or changed no longer stands in the way', () => {
+  const tray = inReview(plan([sms()], beside([typed()])));
+  for (const rows of [[], [typed({ amountFils: 9900 })], [typed({ date: '2026-09-20' })]]) {
+    const added = add(beside(rows, tray));
+    assert.equal(added.outcome, rows[0]?.date === '2026-09-20' ? 'refused' : 'added', JSON.stringify(rows));
+  }
+  assert.equal(recordedPaymentBinding(beside([], tray), tray.pending[0].id), null);
+});
+
+// PayPal says "You paid AED 250.00 to Zalando"; six seconds later the bank's app says "-250.00 PayPal Europe S.a.r.l. Zalando" (F16).
+// Two apps, two ways to write the shop, one payment.
+const told = at + 5 * MIN;
+const notice = (sender, merchant, raw, smsTs, extra) => sms({ channel: 'push', sourceEventId: undefined, bankHint: undefined, card: null,
+  sender, merchant, raw, smsTs, ...extra });
+const paypal = extra => notice('PayPal', 'Zalando', 'PayPal You paid AED 250.00 to Zalando', told, { categoryGuess: 'shopping', ...extra });
+const bankApp = extra => notice('Sparkasse', 'Europe S.a.r.l', 'Kontowecker -250.00 AED PayPal Europe S.a.r.l. Zalando', told + 6000,
+  { categoryGuess: 'other', ...extra });
+/** A bank app that prints neither the shop nor PayPal. */
+const plainBank = extra => bankApp({ merchant: 'LUX SERVICES', raw: 'Kontowecker -250.00 AED LUX SERVICES', ...extra });
+const { applyMaterializedImportBatch, materializeImportBatch } = current('ledger-import');
+let made = 0;
+/** One scan after another, with the rows and the questions each leaves on the phone. */
+const hear = (before, ...scans) => scans.reduce((kept, rows) => {
+  const result = plan(rows, kept, new Date(told + 3 * MIN));
+  return applyMaterializedImportBatch({ ...kept, reviewTray: inReview(result, kept.reviewTray) },
+    materializeImportBatch(result.batch, kept, prefix => `${prefix}-${++made}`));
+}, before);
+const shown = after => [...after.transactions].map(row => row.title).sort().concat(Array.from(after.reviewTray.pending, () => '?'));
+const counts = after => [after.transactions.length, after.reviewTray.pending.length];
+
+test('one payment told by two apps is one row with the shop\'s name, in either order and in one read', () => {
+  const orders = (first, second) => [[[first], [second]], [[second], [first]], [[first, second]], [[second, first]]];
+  // The bank's line opens with the wallet: "MOMO Highlands Coffee".
+  const momo = notice('MoMo', 'Highlands Coffee', 'MoMo You paid AED 250.00 to Highlands Coffee', told, { categoryGuess: 'dining' });
+  const vcb = notice('Vietcombank', 'MOMO Highlands Coffee', 'VCB -250.00 AED. Ref MOMO Highlands Coffee', told + 6000);
+  // The bank's text knows only the payment app.
+  const naver = notice('네이버페이', '스타벅스', '네이버페이 스타벅스에서 결제했어요', told, { categoryGuess: 'dining' });
+  const card = sms({ merchant: '네이버페이', raw: '신한카드(4417)승인 네이버페이', smsTs: told + 90_000, categoryGuess: 'shopping' });
+  for (const [title, category, first, second] of [['Highlands Coffee', 'dining', momo, vcb], ['스타벅스', 'dining', naver, card]]) {
+    for (const scans of orders(first, second)) {
+      const after = hear(state([]), ...scans);
+      assert.deepEqual(shown(after), [title], JSON.stringify(scans.map(rows => rows.map(row => row.merchant))));
+      const [row] = after.transactions;
+      assert.equal(row.category, category);
+      assert.equal(row.absorbedSmsKeys.length, 1, 'the other alert is remembered');
+      if (second === card) assert.equal(row.accountId, 'chosen-card', 'the card the bank names');
+      // Both alerts once more: still on the screen, still in the inbox.
+      assert.deepEqual(shown(hear(after, [first, second])), [title]);
+    }
+  }
+  for (const scans of [[[paypal()], [bankApp()]], [[paypal(), bankApp()]], [[bankApp(), paypal()]]]) {
+    assert.deepEqual(shown(hear(state([]), ...scans)), ['Zalando']);
+  }
+  // A stored row keeps no message text. "Europe S.a.r.l" alone names neither PayPal nor Zalando, so the person is asked.
+  assert.deepEqual(shown(hear(state([]), [bankApp()], [paypal()])), ['Europe S.a.r.l', '?']);
+});
+
+test('two apps in one minute that do not name each other: the person is asked, once', () => {
+  for (const scans of [[[paypal()], [plainBank()]], [[paypal(), plainBank()]]]) {
+    const before = hear(state([]), ...scans);
+    assert.deepEqual(shown(before), ['Zalando', '?'], `${scans.length} scans`);
+    const [row] = before.transactions;
+    const [review] = before.reviewTray.pending;
+    assert.equal(review.attentionReason, 'possible-same-payment');
+    assert.deepEqual(shown(hear(before, [plainBank()])), ['Zalando', '?'], 'the same notice again');
+    // Add warns and names the row, also after the bank's text took that row over.
+    const texted = { ...before, transactions: [{ ...row, viaPush: undefined, noticeApp: undefined, smsKey: `ha77t${told + 9000}`, ts: told + 9000 }] };
+    for (const now of [before, texted]) {
+      assert.deepEqual({ reason: add(now).reason, row: add(now).transactionId }, { reason: 'possible-duplicate', row: row.id });
+      assert.deepEqual({ ...recordedPaymentBinding(now, review.id) }, { id: row.id, absorbedSmsKey: `s${told + 6000}-25000` });
+    }
+    const separate = { separatePurchase: { confirmed: true, expectedSourceKey: review.sourceKey, expectedObservedAt: review.observedAt } };
+    const added = add(before, separate);
+    assert.equal(added.outcome, 'added');
+    const two = { ...before, transactions: [added.transaction, row], reviewTray: added.reviewTray };
+    assert.equal(hear(two, [plainBank()]).transactions.length, 2, 'the added row owns its notice');
+    // "Already recorded": the row is as it was and knows the notice, and the bank's text about it.
+    const recorded = { ...before, reviewTray: emptyAlertReviewTray(), transactions: [applyHealPatch(row,
+      { id: row.id, absorbedSmsKeys: [recordedPaymentBinding(before, review.id).absorbedSmsKey] })] };
+    const text = merchant => sms({ merchant, smsTs: told + 100_000, sourceEventId: 'a9' });
+    assert.deepEqual(counts(hear(recorded, [plainBank()], [text('Card payment')], [text('Card payment')])), [1, 0]);
+    // The row does not know what the bank's notice called the shop, so another name may be another payment.
+    assert.deepEqual(shown(hear(recorded, [plainBank()], [text('SERVICES SARL LUX')], [text('SERVICES SARL LUX')])), ['Zalando', '?']);
+  }
+});
+
+test('two apps and two payments of one price: nothing is joined that could be real twice', () => {
+  const shop = (sender, merchant, seconds, extra) => notice(sender, merchant, `${sender} You paid AED 250.00 to ${merchant}`, told + seconds * 1000, extra);
+  const both = (first, second) => {
+    const once = shown(hear(state([]), [first, second]));
+    assert.deepEqual(shown(hear(state([]), [first], [second])), once, 'one scan or two');
+    return once;
+  };
+  assert.deepEqual(both(shop('Monzo', 'Boots', 0), shop('Monzo', 'Greggs', 10)), ['Boots', 'Greggs'], 'one app never tells of a payment twice');
+  assert.deepEqual(both(paypal(), bankApp({ smsTs: told + MIN })), ['Zalando'], 'a minute is the limit');
+  assert.deepEqual(both(paypal(), bankApp({ smsTs: told + MIN + 1 })), ['Europe S.a.r.l', 'Zalando']);
+  assert.deepEqual(both(paypal(), plainBank({ smsTs: told + MIN + 1 })), ['LUX SERVICES', 'Zalando']);
+  assert.deepEqual(both(paypal(), bankApp({ amountFils: 25100 })), ['Europe S.a.r.l', 'Zalando'], 'another amount');
+  assert.deepEqual(both(paypal(), bankApp({ type: 'income', categoryGuess: 'business' })), ['Europe S.a.r.l', 'Zalando'], 'money in');
+  // Topped up from the bank, and sent on at once: two movements of one amount. The bank names the app, not who was paid.
+  assert.deepEqual(both(shop('Monzo', 'Revolut', 0), shop('Revolut', 'Mary Roe', 20, { transferHint: true })), ['Revolut', '?']);
+  // Two cards at one till.
+  const digits = last4 => ({ card: { kind: 'credit', last4 }, bankHint: 'ADIB' });
+  assert.deepEqual(both(shop('Curve', 'Tesco', 0, digits('4417')), shop('Monzo', 'Tesco Express', 5, digits('5528'))), ['Tesco', '?']);
+  // "with Apple Pay" does not name the shop Apple.
+  assert.deepEqual(both(shop('Monzo', 'Apple', 0), notice('Curve', 'Boots', 'Curve AED 250.00 at Boots with Apple Pay', told + 5000)), ['Apple', '?']);
+  // Two orders of one price through PayPal, and the bank's app about each: every notice finds its own.
+  const otto = paypal({ merchant: 'Otto', raw: 'PayPal You paid AED 250.00 to Otto', smsTs: told + 20_000 });
+  const ottoBank = bankApp({ raw: 'Kontowecker -250.00 AED PayPal Europe S.a.r.l. Otto', smsTs: told + 27_000 });
+  for (const scans of [[[paypal()], [bankApp()], [otto], [ottoBank]], [[paypal(), otto], [ottoBank, bankApp()]], [[paypal(), otto, bankApp(), ottoBank]]]) {
+    // Both of the bank's notices once more, still on the screen: nothing is added, and each row knows its own.
+    const after = hear(state([]), ...scans);
+    assert.deepEqual(shown(after), ['Otto', 'Zalando'], `${scans.length} scans`);
+    const again = hear(after, [bankApp()], [ottoBank]);
+    assert.deepEqual(shown(again), ['Otto', 'Zalando'], `${scans.length} scans, and the notices again`);
+    assert.deepEqual([...again.transactions].map(row => [row.title, [...row.absorbedSmsKeys].join()]).sort(),
+      [['Otto', `s${told + 27_000}-25000`], ['Zalando', `s${told + 6000}-25000`]]);
+  }
+});
+
+test('the bank\'s text beside another app\'s notice: two minutes when one names the other, otherwise asked within the minute', () => {
+  const text = extra => sms({ merchant: 'EUROPE SARL LUX', raw: 'Card 4417: AED 250.00 at PAYPAL EUROPE SARL LUX', smsTs: told + 9000, sourceEventId: 'a7', ...extra });
+  const mute = extra => text({ merchant: 'LUX SERVICES', raw: 'Card 4417: AED 250.00 at LUX SERVICES', ...extra });
+  assert.deepEqual(shown(hear(state([]), [paypal()], [text({ smsTs: told + 2 * MIN })])), ['Zalando']);
+  assert.deepEqual(shown(hear(state([]), [paypal()], [text({ smsTs: told + 2 * MIN + 1 })])), ['EUROPE SARL LUX', 'Zalando']);
+  assert.deepEqual(shown(hear(state([]), [paypal()], [mute()])), ['Zalando', '?']);
+  assert.deepEqual(shown(hear(state([]), [mute()], [paypal()])), ['LUX SERVICES', '?']);
+  assert.deepEqual(shown(hear(state([]), [paypal()], [mute({ smsTs: told + MIN + 1 })])), ['LUX SERVICES', 'Zalando']);
+  // A bank signs its own texts, and speaks of its own card. That names neither the app nor the shop of another payment.
+  const greggs = notice('Barclays', 'Greggs', 'Barclays AED 250.00 at Greggs', told);
+  const signed = extra => text({ merchant: 'Boots', raw: 'Barclays: AED 250.00 spent at Boots', ...extra });
+  assert.deepEqual(shown(hear(state([]), [greggs], [signed()])), ['Greggs', '?']);
+  assert.deepEqual(shown(hear(state([]), [greggs], [signed({ smsTs: told + 90_000 })])), ['Boots', 'Greggs']);
+  const topUp = notice('Barclays', 'Monzo', 'Barclays AED 250.00 to Monzo', told);
+  const spent = text({ merchant: 'Tesco', raw: 'Your Monzo card was used for AED 250.00 at Tesco', smsTs: told + 90_000 });
+  assert.deepEqual(shown(hear(state([]), [topUp], [spent])), ['Monzo', 'Tesco']);
+  // Two texts are two payments. The row has had its own.
+  const second = mute({ smsTs: told + 40_000, sourceEventId: 'a8' });
+  assert.deepEqual(shown(hear(state([]), [paypal()], [text()], [second])), ['LUX SERVICES', 'Zalando']);
+  // The app's notice, the bank's notice and the bank's text: one payment, on the card the text names.
+  const all = hear(state([]), [paypal()], [bankApp()], [mute({ merchant: 'Card payment', smsTs: told + 100_000 })]);
+  assert.deepEqual(counts(all), [1, 0]);
+  assert.equal(all.transactions[0].accountId, 'chosen-card');
+  // A UAE bank's own app beside its own text is compared by the shop's name alone, as ever.
+  const own = notice('EmiratesNBD', 'NOON', 'AED 250.00 spent at NOON', told + 3000);
+  assert.deepEqual(shown(hear(state([]), [text({ merchant: 'Noon.com', raw: 'AED 250.00 at Noon.com', bankHint: 'Emirates NBD', card: null })], [own])), ['NOON', 'Noon.com']);
+  // And two such banks are two payments.
+  assert.deepEqual(shown(hear(state([]), [own], [notice('HSBC', 'Carrefour', 'AED 250.00 at Carrefour', told + 9000)])), ['Carrefour', 'NOON']);
+});
+
+test('an iPhone names no app: the bank a notice speaks of is the app, and an unknown one is asked about', () => {
+  // local-message-record.ts books only a notice that names a bank it knows, and drops its sender and its text.
+  const phone = (bankHint, merchant, seconds, extra) => notice(undefined, merchant, undefined, told + seconds * 1000, { bankHint, ...extra });
+  const card = last4 => ({ card: { kind: 'credit', last4 } });
+  const first = phone('ADIB', 'Carrefour', 0, card('4417'));
+  assert.equal(hear(state([]), [first]).transactions[0].noticeApp, 'ADIB');
+  for (const second of [phone('ADIB', 'Costa Coffee', 1, card('4417')), phone('ADIB', 'Carrefour', 1, card('5528')), phone('HSBC', 'Greggs', 1)]) {
+    assert.deepEqual(shown(hear(state([]), [first], [second])).length, 2, second.merchant);
+    assert.equal(shown(hear(state([]), [first], [second])).includes('?'), false, second.merchant);
+  }
+  // A row saved before the app was kept.
+  const [{ noticeApp, ...old }] = hear(state([]), [paypal()]).transactions;
+  assert.deepEqual(shown(hear(state([old]), [bankApp()])), ['Zalando', '?']);
+  assert.deepEqual(shown(hear(state([old]), [sms({ smsTs: told + 9000, merchant: 'LUX SERVICES' })])), ['LUX SERVICES', 'Zalando'], 'beside a text as before');
+});
+
+test('a payment the person has edited keeps every word and only remembers the other app\'s notice', () => {
+  const [row] = hear(state([]), [paypal()]).transactions;
+  assert.equal(row.noticeApp, 'PayPal');
+  const mine = { ...row, title: 'Shoes', category: 'gifts', userEdited: true, titleEdited: true };
+  const [{ absorbedSmsKeys, ...kept }] = hear(state([mine]), [bankApp({ card: { kind: 'credit', last4: '4417' }, bankHint: 'ADIB' })]).transactions;
+  assert.deepEqual(kept, { ...mine, noticeApp: 'PayPal · Sparkasse' });
+  assert.deepEqual([...absorbedSmsKeys], [`s${told + 6000}-25000`]);
+  // 275.00 with the tip: the bank's notice and its text still say 250.00.
+  const tipped = { ...row, amountFils: 27_500, announcedFils: 25_000, userEdited: true };
+  const after = hear(state([tipped]), [bankApp()], [sms({ merchant: 'Card payment', smsTs: told + 100_000, sourceEventId: 'a9' })]);
+  assert.deepEqual([after.transactions[0].amountFils, ...shown(after)], [27_500, 'Zalando']);
+});
+
+test('a payment that PayPal and the bank\'s app told of takes the bank\'s text, and no other payment of that amount', () => {
+  const card = last4 => ({ card: { kind: 'credit', last4 }, bankHint: 'ADIB' });
+  const before = hear(state([]), [paypal()], [bankApp(card('4417'))]);
+  assert.deepEqual(shown(before), ['Zalando']);
+  assert.equal(before.transactions[0].captureInstrument.last4, '4417');
+  const text = (merchant, seconds, extra) => sms({ merchant, raw: `Card: AED 250.00 at ${merchant}`, smsTs: told + seconds * 1000, sourceEventId: 'a9', ...card('4417'), ...extra });
+  for (const seconds of [20, 100]) {
+    const later = `${seconds} seconds later`;
+    for (const shop of ['Card payment', 'Zalando', 'PAYPAL EUROPE SARL LUX']) {
+      assert.deepEqual(counts(hear(before, [text(shop, seconds)], [text(shop, seconds)])), [1, 0], `${shop}, ${later}`);
+    }
+    // "Boots" for the same price on the same card: the bank's other name for it, or a payment nobody has told of yet.
+    const asked = hear(before, [text('Boots', seconds)], [text('Boots', seconds)]);
+    assert.deepEqual(shown(asked), ['Zalando', '?'], later);
+    assert.equal(asked.reviewTray.pending[0].walletTransactionId, asked.transactions[0].id);
+    // Then the bank's own text comes: it is the row's, and the question stays.
+    assert.deepEqual(shown(hear(before, [text('Boots', seconds)], [text('Zalando', seconds + 5, { sourceEventId: 'aa' })])), ['Zalando', '?'], later);
+  }
+  // Two texts in one read are two payments, whether or not they name a shop.
+  for (const [first, second] of [['Card payment', 'Card payment'], ['Card payment', 'PAYPAL EUROPE SARL LUX'], ['Zalando', 'Zalando']]) {
+    const both = [text(first, 20), text(second, 60, { sourceEventId: 'aa' })];
+    assert.deepEqual(counts(hear(before, both, both)), [2, 0], `${first}, then ${second}`);
+  }
+  // Another card is another payment. One that went through PayPal is asked about.
+  assert.deepEqual(shown(hear(before, [text('Boots', 100, card('5528'))])), ['Boots', 'Zalando']);
+  for (const seconds of [20, 100]) assert.deepEqual(shown(hear(before, [text('PAYPAL EUROPE SARL LUX', seconds, card('5528'))])), ['Zalando', '?']);
+  // Three minutes after the bank's notice nothing waits for its text any more.
+  assert.deepEqual(shown(hear(before, [text('Boots', 187)])), ['Boots', 'Zalando']);
+});
+
+test('a payment added as a separate one stays one: after a restart, and when the next message comes', () => {
+  const bank = sms({ merchant: 'LUX SERVICES', raw: 'Card 4417: AED 250.00 at LUX SERVICES', smsTs: told, sourceEventId: 'a7' });
+  const shoes = paypal({ smsTs: told + 30_000 });
+  const before = hear(state([]), [bank], [shoes]);
+  assert.deepEqual(shown(before), ['LUX SERVICES', '?']);
+  const [review] = before.reviewTray.pending;
+  const separate = { separatePurchase: { confirmed: true, expectedSourceKey: review.sourceKey, expectedObservedAt: review.observedAt } };
+  for (const title of ['Zalando', 'Shoes for Sam']) {
+    const added = add(before, { ...separate, title });
+    assert.equal(added.transaction.separatePayment, true);
+    const two = { ...before, transactions: [added.transaction, ...before.transactions], reviewTray: added.reviewTray };
+    assert.equal(reconcileCaptureDuplicates([...two.transactions]).length, 2, `${title}: the next launch`);
+    const next = hear(two, [sms({ amountFils: 900, merchant: 'BOOTS', smsTs: told + 2 * MIN, sourceEventId: 'a8' })]);
+    assert.equal(next.transactions.length, 3, `${title}: the next message`);
+    assert.equal(hear(next, [shoes], [bank]).transactions.length, 3, `${title}: both alerts again`);
+  }
+});
+
+test('Add on any other question warns when an app told of that amount in the same minute', () => {
+  const before = hear(state([]), [paypal()], [plainBank()]);
+  const { attentionReason, walletTransactionId, ...plain } = before.reviewTray.pending[0];
+  const asked = { ...before, reviewTray: { ...before.reviewTray, pending: [plain] } };
+  const [row] = before.transactions;
+  const text = extra => ({ ...row, viaPush: undefined, noticeApp: undefined, smsKey: 'h' + 'c'.repeat(64), ts: told + 6000 + 2 * MIN, ...extra });
+  // The bank's text lags the notice by up to two minutes, and a tap that prints no card is a question of its own.
+  for (const [name, patch] of Object.entries({ 'the same minute': {}, 'the text, two minutes later': text(), 'a phone wallet\'s tap': { walletTap: true } })) {
+    const answer = add({ ...asked, transactions: [{ ...row, ...patch }] });
+    assert.deepEqual({ reason: answer.reason, row: answer.transactionId }, { reason: 'possible-duplicate', row: row.id }, name);
+  }
+  for (const [name, patch] of Object.entries({ 'a minute later': { ts: told + 6000 + MIN + 1 }, 'the text, later than that': text({ ts: told + 6001 + 2 * MIN }),
+    'another amount': { amountFils: 100 } })) {
+    assert.equal(add({ ...asked, transactions: [{ ...row, ...patch }] }).outcome, 'added', name);
+  }
 });
