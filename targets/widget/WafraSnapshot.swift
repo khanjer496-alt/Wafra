@@ -29,22 +29,55 @@ enum WafraLanguage: String {
   }
 }
 
-/// Only these bundled identities may name an asset; JSON never supplies a file path or URL.
-enum WafraLogo {
-  static let ids: Set<String> = []
-  static func validated(_ value: String?) -> String? {
-    guard let value, ids.contains(value) else { return nil }
+/// A logo address from the snapshot (src/lib/widget-logo.ts), checked again
+/// here: whatever the JSON says, the widget asks only the hosts the app draws
+/// logos from, over https. Anything else is no logo, and the tile is a letter.
+enum WafraLogoAddress {
+  /// LOGO_IMAGE_HOSTS in src/lib/verified-logo-identities.ts.
+  static let hosts: Set<String> = ["cdn.brandfetch.io", "is1-ssl.mzstatic.com", "t3.gstatic.com"]
+  /// The one host that asks for a Referer; no other is sent one.
+  static let refererHost = "cdn.brandfetch.io"
+  static let siteIconHost = "t3.gstatic.com"
+  static let maxLength = 512
+
+  static func validated(_ value: String?) -> URL? {
+    guard let value, value.utf8.count <= maxLength, isPlain(value),
+          // Read from the text first: with this exact start there is no room
+          // for a user name, a port or a longer host before the first slash.
+          hosts.contains(where: { value.hasPrefix("https://\($0)/") }),
+          let url = URL(string: value), allows(url)
+    else { return nil }
+    return url
+  }
+
+  /// The rule for a parsed address, so also for every redirect.
+  static func allows(_ url: URL) -> Bool {
+    url.scheme == "https" && url.user == nil && url.password == nil && url.port == nil && hosts.contains(url.host ?? "")
+  }
+
+  /// "https://site/" and nothing more, or nil.
+  static func referer(_ value: String?) -> String? {
+    guard let value, value.utf8.count <= 128, isPlain(value),
+          let host = URL(string: value)?.host, !host.isEmpty, value == "https://\(host)/"
+    else { return nil }
     return value
+  }
+
+  /// Printable ASCII, as everything the app writes here is: no space, line break or look-alike letter.
+  private static func isPlain(_ value: String) -> Bool {
+    value.utf8.allSatisfy { $0 > 0x20 && $0 < 0x7F }
   }
 }
 
 struct WafraBill: Hashable {
-  let logoId: String?
   let title: String
   let amountMinor: Int64?
   let estimated: Bool
   let dueISO: String
   let due: Date
+  /// Where to load the logo from, in the order to try. Empty when the tile is
+  /// a letter, as in every snapshot written before logos.
+  let logoURLs: [URL]
 }
 
 struct WafraSpendingCategory: Hashable {
@@ -155,6 +188,8 @@ struct WafraSnapshot {
   /// Screen widget draws a budget-used gauge; until then it shows the count.
   let budgetTotalMinor: Int64?
   let bills: [WafraBill]
+  /// What the app sends its logo host as the Referer.
+  let logoReferer: String?
   /// Nil in snapshots written before the Spending widget existed.
   let spending: WafraSpending?
 
@@ -247,23 +282,30 @@ private struct Tolerant<T: Decodable>: Decodable {
 }
 
 private struct RawBill: Decodable {
-  let logoId: String?
   let title: String?
   let amountMinor: Double?
   let estimated: Bool?
   let dueISO: String?
+  let logoUrl: String?
+  let logoFallbackUrl: String?
 
   enum CodingKeys: String, CodingKey {
-    case title, amountMinor, estimated, dueISO, logoId
+    case title, amountMinor, estimated, dueISO, logoUrl, logoFallbackUrl
   }
 
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
-    logoId = try? c.decodeIfPresent(String.self, forKey: .logoId)
     title = try? c.decodeIfPresent(String.self, forKey: .title)
     amountMinor = (try? c.decodeIfPresent(LenientNumber.self, forKey: .amountMinor))?.value
     estimated = try? c.decodeIfPresent(Bool.self, forKey: .estimated)
     dueISO = try? c.decodeIfPresent(String.self, forKey: .dueISO)
+    logoUrl = try? c.decodeIfPresent(String.self, forKey: .logoUrl)
+    logoFallbackUrl = try? c.decodeIfPresent(String.self, forKey: .logoFallbackUrl)
+  }
+
+  var logoURLs: [URL] {
+    let urls = [logoUrl, logoFallbackUrl].compactMap(WafraLogoAddress.validated)
+    return urls.first == urls.last ? Array(urls.prefix(1)) : urls
   }
 }
 
@@ -345,12 +387,13 @@ private struct RawSnapshot: Decodable {
   let budgetsOver: Double?
   let budgetTotalMinor: Double?
   let bills: [Tolerant<RawBill>]?
+  let logoReferer: String?
   let spending: RawSpending?
 
   enum CodingKeys: String, CodingKey {
     case version, generatedAt, language, todayISO, currency, exponent
     case amountsSensitive, hidden, todayMinor, todayCount, last7Minor
-    case leftInBudgetsMinor, perDayMinor, budgetsOver, budgetTotalMinor, bills, spending
+    case leftInBudgetsMinor, perDayMinor, budgetsOver, budgetTotalMinor, bills, logoReferer, spending
   }
 
   init(from decoder: Decoder) throws {
@@ -371,6 +414,7 @@ private struct RawSnapshot: Decodable {
     budgetsOver = try? c.decodeIfPresent(Double.self, forKey: .budgetsOver)
     budgetTotalMinor = (try? c.decodeIfPresent(LenientNumber.self, forKey: .budgetTotalMinor))?.value
     bills = try? c.decodeIfPresent([Tolerant<RawBill>].self, forKey: .bills)
+    logoReferer = try? c.decodeIfPresent(String.self, forKey: .logoReferer)
     spending = try? c.decodeIfPresent(RawSpending.self, forKey: .spending)
   }
 
@@ -400,12 +444,12 @@ private struct RawSnapshot: Decodable {
         let due = WafraDates.parse(dueISO)
       else { return nil }
       return WafraBill(
-        logoId: WafraLogo.validated(bill.logoId),
         title: title,
         amountMinor: amount(bill.amountMinor),
         estimated: bill.estimated ?? false,
         dueISO: dueISO,
-        due: due
+        due: due,
+        logoURLs: bill.logoURLs
       )
     }
 
@@ -427,6 +471,7 @@ private struct RawSnapshot: Decodable {
       budgetsOver: max(0, Self.wholeNumber(budgetsOver) ?? 0),
       budgetTotalMinor: amount(budgetTotalMinor),
       bills: parsedBills,
+      logoReferer: WafraLogoAddress.referer(logoReferer),
       spending: spending?.validated(amount: amount)
     )
   }

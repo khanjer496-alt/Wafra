@@ -3,6 +3,7 @@ package expo.modules.wafrawidgets
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -25,7 +26,8 @@ import java.util.TimeZone
 
 /**
  * Stores the snapshot and renders the three widgets from it. Nothing here reads the
- * ledger, messages or any other app data: the snapshot JSON is the only input.
+ * ledger, messages or any other app data: the snapshot JSON is the only input. The
+ * logos it names are loaded by [WidgetLogos].
  */
 internal object WafraWidgets {
   private const val TAG = "WafraWidgets"
@@ -47,7 +49,8 @@ internal object WafraWidgets {
   private val BILL_TILES = intArrayOf(R.id.wafra_bill_tile_1, R.id.wafra_bill_tile_2, R.id.wafra_bill_tile_3)
   private val BILL_GLYPHS = intArrayOf(R.id.wafra_bill_glyph_1, R.id.wafra_bill_glyph_2, R.id.wafra_bill_glyph_3)
   private val BILL_LOGOS = intArrayOf(R.id.wafra_bill_logo_1, R.id.wafra_bill_logo_2, R.id.wafra_bill_logo_3)
-  private val BILL_MONO_LOGOS = intArrayOf(R.id.wafra_bill_logo_mono_1, R.id.wafra_bill_logo_mono_2, R.id.wafra_bill_logo_mono_3)
+  /** The tile behind a letter or glyph; a logo has no ground, as in the app. */
+  private val BILL_GROUNDS = intArrayOf(R.id.wafra_bill_ground_1, R.id.wafra_bill_ground_2, R.id.wafra_bill_ground_3)
   private val SPENDING_TOP = intArrayOf(R.id.wafra_spending_top_1, R.id.wafra_spending_top_2, R.id.wafra_spending_top_3)
   private const val DAY_MS = 24L * 60L * 60L * 1000L
 
@@ -104,49 +107,95 @@ internal object WafraWidgets {
     if (!hidden) store(context, null)
   }
 
+  @Synchronized
   fun store(context: Context, json: String?) {
     val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     if (json == null) {
       prefs.edit().remove(KEY).apply()
+      // Local-only mode, or everything erased: the logos go too.
+      WidgetLogos.forget(context.applicationContext)
     } else {
       prefs.edit().putString(KEY, json).apply()
     }
     refreshAll(context)
   }
 
-  /** Re-renders every placed instance of both widgets. Never throws. */
-  fun refreshAll(context: Context) {
+  /**
+   * Re-renders every placed widget. Never throws.
+   *
+   * Coming up is drawn at once, with letters and the logos already in hand.
+   * Logos it still lacks load in the background, and it is drawn once more if
+   * any arrived. A widget's own update passes its [broadcast], which keeps the
+   * process alive that long; it is finished exactly once.
+   */
+  fun refreshAll(context: Context, broadcast: BroadcastReceiver.PendingResult? = null) {
+    val app = context.applicationContext ?: context
+    var loading = false
     try {
-      val app = context.applicationContext ?: context
-      val manager = AppWidgetManager.getInstance(app) ?: return
-      val todayIds = manager.getAppWidgetIds(ComponentName(app, TodayWidgetProvider::class.java)) ?: IntArray(0)
-      val upcomingIds = manager.getAppWidgetIds(ComponentName(app, UpcomingWidgetProvider::class.java)) ?: IntArray(0)
-      val spendingIds = manager.getAppWidgetIds(ComponentName(app, SpendingWidgetProvider::class.java)) ?: IntArray(0)
-      if (todayIds.isEmpty() && upcomingIds.isEmpty() && spendingIds.isEmpty()) return
-
-      val snapshot = WidgetSnapshot.parse(
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-      )
-      val now = System.currentTimeMillis()
-      val todayISO = isoDate(Calendar.getInstance())
-      for (id in todayIds) {
-        val width = widgetWidthDp(manager, id)
-        manager.updateAppWidget(id, sized(manager, id, TODAY_BREAKPOINTS) { height ->
-          renderToday(app, snapshot, now, todayISO, todayIsCompact(height), width)
-        })
+      // One step with store(): a summary just erased never has its logos asked for.
+      loading = synchronized(this) {
+        val (bills, referer) = draw(app)
+        WidgetLogos.load(app, bills, referer) { arrived ->
+          try {
+            if (arrived) draw(app, onlyUpcoming = true)
+          } catch (error: Exception) {
+            Log.w(TAG, "Widget logos not drawn", error)
+          } finally {
+            broadcast?.finish()
+          }
+        }
       }
-      for (id in upcomingIds) {
-        manager.updateAppWidget(id, sized(manager, id, UPCOMING_BREAKPOINTS) { height ->
-          renderUpcoming(app, snapshot, now, todayISO, upcomingRowsFor(height), upcomingShowsStrip(height), widgetWidthDp(manager, id))
-        })
-      }
-      for (id in spendingIds) {
-        manager.updateAppWidget(id, renderSpending(app, snapshot, now, widgetWidthDp(manager, id)))
-      }
-      scheduleNextRefresh(app, snapshot, now)
     } catch (error: Exception) {
       Log.w(TAG, "Widget refresh failed", error)
     }
+    if (!loading) broadcast?.finish()
+  }
+
+  /**
+   * Draws the placed widgets, or Coming up alone, from the stored snapshot.
+   * Reading it and drawing are one step, so a summary stored meanwhile is never
+   * covered by an older one. Returns the bills Coming up lists, none when it
+   * isn't placed, and the Referer for their logos.
+   */
+  @Synchronized
+  private fun draw(app: Context, onlyUpcoming: Boolean = false): Pair<List<WidgetBill>, String?> {
+    val manager = AppWidgetManager.getInstance(app)
+    fun placed(provider: Class<*>): IntArray = manager?.getAppWidgetIds(ComponentName(app, provider)) ?: IntArray(0)
+    val upcomingIds = placed(UpcomingWidgetProvider::class.java)
+    val todayIds = if (onlyUpcoming) IntArray(0) else placed(TodayWidgetProvider::class.java)
+    val spendingIds = if (onlyUpcoming) IntArray(0) else placed(SpendingWidgetProvider::class.java)
+    if (todayIds.isEmpty() && upcomingIds.isEmpty() && spendingIds.isEmpty()) return emptyList<WidgetBill>() to null
+
+    val snapshot = WidgetSnapshot.parse(
+      app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+    )
+    val now = System.currentTimeMillis()
+    val todayISO = isoDate(Calendar.getInstance())
+    val bills = if (upcomingIds.isEmpty()) emptyList() else upcomingBills(snapshot, now, todayISO, BILL_ROWS.size).orEmpty()
+    WidgetLogos.keep(bills)
+    for (id in todayIds) {
+      val width = widgetWidthDp(manager, id)
+      manager.updateAppWidget(id, sized(manager, id, TODAY_BREAKPOINTS) { height ->
+        renderToday(app, snapshot, now, todayISO, todayIsCompact(height), width)
+      })
+    }
+    for (id in upcomingIds) {
+      manager.updateAppWidget(id, sized(manager, id, UPCOMING_BREAKPOINTS) { height ->
+        renderUpcoming(app, snapshot, now, todayISO, upcomingRowsFor(height), upcomingShowsStrip(height), widgetWidthDp(manager, id))
+      })
+    }
+    for (id in spendingIds) {
+      manager.updateAppWidget(id, renderSpending(app, snapshot, now, widgetWidthDp(manager, id)))
+    }
+    if (!onlyUpcoming) scheduleNextRefresh(app, snapshot, now)
+    return bills to snapshot?.logoReferer
+  }
+
+  /** What Coming up lists, soonest first; null when the snapshot is missing or stale. */
+  private fun upcomingBills(snapshot: WidgetSnapshot?, now: Long, todayISO: String, maxRows: Int): List<WidgetBill>? {
+    if (snapshot == null || !snapshot.isFresh(now)) return null
+    // ISO dates compare correctly as strings; drop anything already past.
+    return snapshot.bills.filter { it.dueISO >= todayISO }.take(maxRows.coerceIn(1, BILL_ROWS.size))
   }
 
   /**
@@ -342,12 +391,7 @@ internal object WafraWidgets {
     val res = resourcesFor(context, snapshot?.language)
     views.setTextViewText(R.id.wafra_upcoming_label, res.getString(R.string.wafra_widget_upcoming))
 
-    // ISO dates compare correctly as strings; drop anything already past.
-    val bills = if (snapshot != null && snapshot.isFresh(now)) {
-      snapshot.bills.filter { it.dueISO >= todayISO }.take(maxRows.coerceIn(1, BILL_ROWS.size))
-    } else {
-      null
-    }
+    val bills = upcomingBills(snapshot, now, todayISO, maxRows)
     for (i in BILL_ROWS.indices) views.setViewVisibility(BILL_ROWS[i], View.GONE)
     views.setViewVisibility(R.id.wafra_upcoming_total, View.GONE)
     views.setViewVisibility(R.id.wafra_upcoming_strip, View.GONE)
@@ -378,10 +422,12 @@ internal object WafraWidgets {
     for ((i, bill) in bills.withIndex()) {
       views.setViewVisibility(BILL_ROWS[i], View.VISIBLE)
       views.setTextViewText(BILL_TITLES[i], bill.title.ifEmpty { WidgetSnapshot.DASH })
-      // Ignore legacy logo ids: 1.0 draws only local letters and generic glyphs.
+      // The shop's or bank's logo once it is loaded, otherwise the letter under it.
+      val logo = WidgetLogos.tile(bill)
+      if (logo != null) views.setImageViewBitmap(BILL_LOGOS[i], logo)
+      views.setViewVisibility(BILL_LOGOS[i], if (logo != null) View.VISIBLE else View.GONE)
+      views.setViewVisibility(BILL_GROUNDS[i], if (logo != null) View.GONE else View.VISIBLE)
       val initial = initialOf(bill.title)
-      views.setViewVisibility(BILL_LOGOS[i], View.GONE)
-      views.setViewVisibility(BILL_MONO_LOGOS[i], View.GONE)
       if (initial != null) {
         views.setTextViewText(BILL_TILES[i], initial)
         views.setViewVisibility(BILL_TILES[i], View.VISIBLE)
@@ -406,7 +452,7 @@ internal object WafraWidgets {
 
   /**
    * The listed bills on the next 30 days: each tile on its date, the soonest
-   * lifted. The same allowlisted logos as the rows; JSON never names a file.
+   * lifted. The same logos and letters as the rows.
    */
   private fun drawStrip(context: Context, views: RemoteViews, bills: List<WidgetBill>, todayISO: String, rtl: Boolean, widthDp: Int) {
     val density = context.resources.displayMetrics.density
@@ -417,8 +463,7 @@ internal object WafraWidgets {
       val initial = initialOf(bill.title)
       WidgetGraphics.StripPin(
         center = if (rtl) width - centers[index] else centers[index],
-        logo = null,
-        monoLogo = null,
+        logo = WidgetLogos.tile(bill),
         initial = initial,
         glyph = if (initial == null) context.getDrawable(R.drawable.wafra_widget_glyph_calendar)?.mutate() else null,
       )

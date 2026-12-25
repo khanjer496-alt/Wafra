@@ -14,6 +14,7 @@ import { futureAnnualBillAgendaItems } from '@/lib/upcoming-bills';
 import { upcomingWindowItems, type AgendaRecurrence } from '@/lib/upcoming-window';
 import { spendingCategoryRows, type PaymentAgendaItem } from '@/lib/reference-presentation';
 import type { AppState, Budget, Transaction } from '@/lib/types';
+import { widgetBillLogo, widgetLogoReferer } from '@/lib/widget-logo';
 import { buildWidgetSnapshot, WIDGET_UPCOMING_DAYS, type WidgetSnapshot, type WidgetSnapshotInput } from '@/lib/widget-snapshot';
 
 /**
@@ -102,9 +103,9 @@ export function widgetUpcomingForLedger(state: AppState, now: Date, detected: re
   const recurring = [...subs, ...fixed].filter(sub => !isSubscriptionDismissed(sub, state.notSubscriptions ?? []));
   const recurringById = new Map(recurring.map(sub => [`sub-${subscriptionKey(sub)}`, sub]));
   const billById = new Map(state.bills.map(bill => [bill.id, bill]));
-  const names = new Map(state.accounts.map(account => [account.id, account.name]));
+  const accounts = new Map(state.accounts.map(account => [account.id, account]));
   const items: PaymentAgendaItem[] = openDues(state, now).map(({ due, daysLeft, remainingFils }) => ({
-    id: `card-${due.id}`, kind: 'card', category: 'other', title: names.get(due.accountId) ?? '',
+    id: `card-${due.id}`, kind: 'card', accountId: due.accountId, category: 'other', title: accounts.get(due.accountId)?.name ?? '',
     dateISO: due.dueDate, daysLeft, amountFils: remainingFils, estimated: false, paid: false,
   }));
   for (const { bill, status, dueISO, daysLeft } of billsForMonth(state.bills, state.transactions, now, live, internal)) {
@@ -139,6 +140,8 @@ export function widgetUpcomingForLedger(state: AppState, now: Date, detected: re
     .filter(item => !item.paid && item.dateISO >= todayISO)
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO) || a.id.localeCompare(b.id))
     .map(item => ({ title: item.title, ...(item.displayLabel ? { displayLabel: item.displayLabel } : {}),
+      // A card's payment wears its bank's logo, as in Bills.
+      ...(item.kind === 'card' ? { bankName: accounts.get(item.accountId ?? '')?.bankName ?? '' } : {}),
       amountFils: item.amountFils, dateISO: item.dateISO, estimated: item.estimated }));
 }
 
@@ -156,5 +159,6 @@ export function widgetSnapshotForLedger(input: WidgetLedgerInput, detectedSubscr
     upcoming: widgetUpcomingForLedger(state, now, detectedSubscriptions),
     hideAmounts: state.appLock === true && state.hideWidgetAmountsWhenLocked !== false, language: input.language,
     spending: widgetMonthSpending({ state, now, liveAccounts, internalIds, language: input.language }),
+    logoFor: widgetBillLogo, logoReferer: widgetLogoReferer(),
   });
 }

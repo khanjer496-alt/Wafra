@@ -6,8 +6,8 @@ import type { WidgetsCopy } from '@/lib/widgets-copy';
  * Widgets screen previews the widget rather than a lookalike. Every rule here
  * mirrors targets/widget (WafraSnapshot.swift, WafraWidgetViews.swift) and
  * modules/wafra-widgets/android (WafraWidgets.kt, WidgetSnapshot.kt): the
- * "<CURRENCY> 1,234.56" format with Latin digits, the due words, the bundled logo or fallback
- * initial, three bills from today on, and the one line under Today's figure.
+ * "<CURRENCY> 1,234.56" format with Latin digits, the due words, the initial behind a
+ * bill's logo, three bills from today on, and the one line under Today's figure.
  * Pure; no React.
  */
 

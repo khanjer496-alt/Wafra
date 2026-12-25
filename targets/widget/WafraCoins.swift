@@ -249,6 +249,8 @@ struct WafraSpendingCoins: View {
 /// Today sits at the reading start; right to left mirrors.
 struct WafraBillStrip: View {
   let bills: [WafraBill]
+  /// One for each bill; nil draws its letter.
+  let logos: [CGImage?]
   let now: Date
   let band: WafraBand
   let rtl: Bool
@@ -285,7 +287,7 @@ struct WafraBillStrip: View {
         }
         // Later bills first, so the lifted next one is drawn over them.
         ForEach(Array(bills.indices.reversed()), id: \.self) { index in
-          WafraMerchantTile(title: bills[index].title, logoId: bills[index].logoId, band: band, size: tile)
+          WafraMerchantTile(title: bills[index].title, logo: logos[index], band: band, size: tile)
             .offset(x: centers[index] - tile / 2, y: index == 0 ? 0 : lift)
         }
       }

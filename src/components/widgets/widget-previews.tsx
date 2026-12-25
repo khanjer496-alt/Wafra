@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { LogoTile } from '@/components/ui/merchant-avatar';
 import { useFitText } from '@/hooks/use-fit-text';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import {
@@ -10,7 +11,7 @@ import {
   widgetMoneyText, widgetSpendingView, widgetTodayLine, widgetUpcomingBills, widgetWeekShares, widgetWeekTotal, widgetWholeMoney,
   WIDGET_SEGMENT_REST_ALPHA,
 } from '@/lib/widget-preview';
-import type { WidgetSnapshot } from '@/lib/widget-snapshot';
+import type { WidgetBill, WidgetSnapshot } from '@/lib/widget-snapshot';
 import type { WidgetsCopy } from '@/lib/widgets-copy';
 
 /**
@@ -32,6 +33,9 @@ import type { WidgetsCopy } from '@/lib/widgets-copy';
  * zero day a thin baseline), its budget bar, and a corner of three pattern
  * shapes; Coming up's due pills; Spending's share bar. The shapes are plain
  * views, so they need no graphics library and read the same everywhere.
+ *
+ * A bill's tile loads the logo address its snapshot carries, as the widget
+ * does, in the app's own logo tile. Without one it is the title's letter.
  */
 
 const SIZE = 164;
@@ -107,7 +111,8 @@ export function TodayWidgetPreview({ snapshot, palette, words, testID }: {
           maxFontSizeMultiplier={TEXT_SCALE} style={[styles.figure, fit.ratio < 1 && {
             fontSize: FIGURE_SIZE * fit.ratio, lineHeight: FIGURE_LINE * fit.ratio }, { color: palette.onBand }]}>
           {parts ? <>
-            <ThemedText style={[styles.currency, fit.ratio < 1 && { fontSize: CURRENCY_SIZE * fit.ratio },
+            <ThemedText style={[styles.currency, fit.ratio < 1 && {
+              fontSize: CURRENCY_SIZE * fit.ratio, lineHeight: FIGURE_LINE * fit.ratio },
               { color: palette.onBandSecondary }]}>{`‎${parts.currency} `}</ThemedText>
             {`${parts.number}‎`}
           </> : '—'}
@@ -131,6 +136,19 @@ export function TodayWidgetPreview({ snapshot, palette, words, testID }: {
   </View>;
 }
 
+/** A bill's logo, or its first letter (a masked card, a calendar) on the band's tile. */
+function BillTile({ bill, palette }: { bill: WidgetBill; palette: BandPalette }) {
+  const initial = widgetInitial(bill.title);
+  const letter = <View style={[styles.tile, { backgroundColor: palette.tile }]}>
+    {initial
+      ? <ThemedText inControl type="smallBold" maxFontSizeMultiplier={1} style={[styles.initial, { color: palette.onBand }]}>{initial}</ThemedText>
+      : <Icon name="calendar" size={14} color={palette.onBand} />}
+  </View>;
+  if (!bill.logoUrl) return letter;
+  return <LogoTile key={bill.logoUrl} id="widget-preview" uri={bill.logoUrl} fallbackUri={bill.logoFallbackUrl}
+    letter={letter} size={styles.tile.width} radius={styles.tile.borderRadius} />;
+}
+
 export function UpcomingWidgetPreview({ snapshot, palette, words, testID }: {
   snapshot: WidgetSnapshot | null;
   palette: BandPalette;
@@ -143,9 +161,9 @@ export function UpcomingWidgetPreview({ snapshot, palette, words, testID }: {
   const total = snapshot ? widgetBillsTotal(bills, snapshot) : null;
   const rows = snapshot ? bills.map((bill) => ({
     key: `${bill.dueISO}:${bill.title}`,
+    bill,
     title: widgetBillTitle(bill, snapshot),
     spokenTitle: bill.title || '—',
-    initial: widgetInitial(bill.title),
     due: widgetDueLabel(bill.dueISO, snapshot.todayISO, words),
     amount: widgetBillAmount(bill, snapshot),
   })) : [];
@@ -167,16 +185,12 @@ export function UpcomingWidgetPreview({ snapshot, palette, words, testID }: {
         style={[styles.emptyText, { color: palette.onBand }]}>{empty}</ThemedText>
     </View> : <View style={styles.rows}>
       {rows.map((row) => <View key={row.key} style={styles.row}>
-        <View style={[styles.tile, { backgroundColor: palette.tile }]}>
-          {row.initial
-            ? <ThemedText type="smallBold" maxFontSizeMultiplier={1} style={[styles.initial, { color: palette.onBand }]}>{row.initial}</ThemedText>
-            : <Icon name="calendar" size={14} color={palette.onBand} />}
-        </View>
+        <BillTile bill={row.bill} palette={palette} />
         <View style={styles.rowCopy}>
           <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={TEXT_SCALE}
             style={[styles.rowTitle, { color: palette.onBand }]}>{row.title}</ThemedText>
           <View style={[styles.pill, { backgroundColor: palette.tile }]}>
-            <ThemedText type="meta" numberOfLines={1} maxFontSizeMultiplier={TEXT_SCALE}
+            <ThemedText inControl type="meta" numberOfLines={1} maxFontSizeMultiplier={TEXT_SCALE}
               style={[styles.pillText, { color: palette.onBand }]}>{row.due}</ThemedText>
           </View>
         </View>
@@ -247,9 +261,10 @@ const styles = StyleSheet.create({
   weekRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, marginTop: 4 },
   label: { fontSize: 12, lineHeight: 16 },
   weekTotal: { fontSize: 13, lineHeight: 17, fontVariant: ['tabular-nums'], flexShrink: 0 },
-  logo: { width: 22, height: 22 },
   figure: { fontFamily: Fonts.sansSemi, fontSize: FIGURE_SIZE, lineHeight: FIGURE_LINE, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  currency: { fontFamily: Fonts.sansMedium, fontSize: CURRENCY_SIZE, letterSpacing: 0 },
+  // The figure's own line height: iOS sets the whole line by its first
+  // letters, so the smaller one cut the tops off the digits.
+  currency: { fontFamily: Fonts.sansMedium, fontSize: CURRENCY_SIZE, lineHeight: FIGURE_LINE, letterSpacing: 0 },
   fitBox: { alignSelf: 'stretch', minWidth: 0 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 2, marginBottom: 4 },
   fill: { height: 4, borderRadius: 2 },

@@ -1,5 +1,5 @@
 import { shiftISO, toISODate } from '@/lib/format';
-import { widgetLogoIdFor, type WidgetLogoId } from '@/lib/widget-logo';
+import type { WidgetLogo, WidgetLogoRequest } from '@/lib/widget-logo';
 import type { HomeToday } from '@/lib/home-today';
 
 /**
@@ -14,6 +14,9 @@ import type { HomeToday } from '@/lib/home-today';
  * user turns widget amounts off.
  * Bill titles are the ones Bills already shows (a card may appear as its masked
  * last four digits); no transaction text and no full account number is written.
+ * A bill may also carry the web address of its shop's or bank's logo
+ * (src/lib/widget-logo.ts): the one the app itself loads, with nothing about
+ * the payment in it.
  */
 export const WIDGET_SNAPSHOT_VERSION = 1;
 export const WIDGET_UPCOMING_DAYS = 30;
@@ -21,14 +24,20 @@ export const WIDGET_UPCOMING_DAYS = 30;
 const WIDGET_SPENDING_CATEGORIES = 6;
 
 export interface WidgetBill {
-  /** Optional, bundled artwork id. Older snapshots safely fall back to an initial. */
-  logoId?: WidgetLogoId | null;
   title: string;
   /** Minor units of the ledger currency; null when amounts are hidden. */
   amountMinor: number | null;
   estimated: boolean;
   /** YYYY-MM-DD */
   dueISO: string;
+  /**
+   * The shop's or bank's logo, as an https address on a host the app draws
+   * from. Absent when there is none, and in older snapshots: the widget then
+   * draws the title's first letter, as it does when the image can't be loaded.
+   */
+  logoUrl?: string;
+  /** Tried when logoUrl has no image. */
+  logoFallbackUrl?: string;
 }
 
 export interface WidgetSpendingCategory {
@@ -91,6 +100,8 @@ export interface WidgetSnapshot {
   perDayMinor: number | null;
   budgetsOver: number;
   bills: WidgetBill[];
+  /** The Referer the logo host asks for (the app sends the same one); only beside a logo address. */
+  logoReferer?: string;
   /** Null when the caller supplied no month (older callers and snapshots). */
   spending: WidgetSpending | null;
 }
@@ -100,7 +111,8 @@ export interface WidgetSnapshotInput {
   currency: string;
   exponent: number;
   now: Date;
-  upcoming: readonly { title: string; displayLabel?: string; amountFils: number; dateISO: string; estimated?: boolean; overdue?: boolean; paid?: boolean }[];
+  /** `bankName` marks a card's payment ('' when its account names no bank). */
+  upcoming: readonly { title: string; displayLabel?: string; bankName?: string; amountFils: number; dateISO: string; estimated?: boolean; overdue?: boolean; paid?: boolean }[];
   /** The user turned widget amounts off entirely. */
   hideAmounts: boolean;
   language: 'en' | 'ar';
@@ -113,6 +125,9 @@ export interface WidgetSnapshotInput {
     /** The pooled coin's colour. */
     restColor?: string;
   } | null;
+  /** The reviewed logo of a shop or bank (widgetBillLogo). Handed in, so this file stays free of the resolvers. */
+  logoFor?: (bill: WidgetLogoRequest) => WidgetLogo | null;
+  logoReferer?: string | null;
 }
 
 export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot {
@@ -121,6 +136,22 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
   const budget = input.today.budget;
   const todayISO = toISODate(input.now);
   const endISO = shiftISO(todayISO, WIDGET_UPCOMING_DAYS);
+  const bills = input.upcoming
+    .filter((item) => !item.overdue && !item.paid && item.dateISO >= todayISO && item.dateISO <= endISO)
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
+    .slice(0, 3)
+    .map((item): WidgetBill => {
+      const logo = input.logoFor?.({ title: item.title,
+        ...(item.bankName === undefined ? {} : { bankName: item.bankName }), ...(hidden ? { titleOnly: true } : {}) });
+      return {
+        title: item.displayLabel ?? item.title,
+        amountMinor: money(item.amountFils),
+        estimated: item.estimated ?? false,
+        dueISO: item.dateISO,
+        ...(logo ? { logoUrl: logo.url } : {}),
+        ...(logo?.fallbackUrl ? { logoFallbackUrl: logo.fallbackUrl } : {}),
+      };
+    });
   return {
     version: WIDGET_SNAPSHOT_VERSION,
     generatedAt: input.now.getTime(),
@@ -137,17 +168,8 @@ export function buildWidgetSnapshot(input: WidgetSnapshotInput): WidgetSnapshot 
     budgetTotalMinor: budget ? money(budget.limitFils) : null,
     perDayMinor: budget ? money(budget.perDayFils) : null,
     budgetsOver: budget?.overCount ?? 0,
-    bills: input.upcoming
-      .filter((item) => !item.overdue && !item.paid && item.dateISO >= todayISO && item.dateISO <= endISO)
-      .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
-      .slice(0, 3)
-      .map((item) => ({
-        title: item.displayLabel ?? item.title,
-        logoId: widgetLogoIdFor(item.title),
-        amountMinor: money(item.amountFils),
-        estimated: item.estimated ?? false,
-        dueISO: item.dateISO,
-      })),
+    bills,
+    ...(input.logoReferer && bills.some((bill) => bill.logoUrl) ? { logoReferer: input.logoReferer } : {}),
     spending: input.spending ? widgetSpending(input.spending, money) : null,
   };
 }

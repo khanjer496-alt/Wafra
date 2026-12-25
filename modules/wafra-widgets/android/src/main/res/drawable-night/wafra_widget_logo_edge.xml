@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hairline the app draws around a logo in dark mode, so a black one keeps
+     its edge: cardBorder in src/constants/theme.ts (widget-logos-android.test.cjs). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <corners android:radius="8dp" />
+  <stroke android:width="1px" android:color="#3B362E" />
+</shape>

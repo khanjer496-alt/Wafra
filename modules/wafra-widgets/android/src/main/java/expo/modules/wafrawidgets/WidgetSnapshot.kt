@@ -7,11 +7,15 @@ import java.text.NumberFormat
 import java.util.Locale
 
 internal data class WidgetBill(
-  val logoId: String?,
   val title: String,
   val amountMinor: Long?,
   val estimated: Boolean,
   val dueISO: String,
+  /**
+   * Where to load the logo from, in the order to try. Empty when the tile is a
+   * letter, as in every snapshot written before logos.
+   */
+  val logoUrls: List<String> = emptyList(),
 )
 
 /**
@@ -60,6 +64,8 @@ internal data class WidgetSnapshot(
   val budgetsOver: Int = 0,
   /** Null in snapshots written before the Spending widget existed. */
   val spending: WidgetSpending? = null,
+  /** The app's public site, sent to the one logo host that asks for it. */
+  val logoReferer: String? = null,
 ) {
   /** Fresh means generated within the last 36 hours and not from the future. */
   fun isFresh(nowMs: Long): Boolean =
@@ -89,7 +95,6 @@ internal data class WidgetSnapshot(
   }
 
   companion object {
-    val LOGO_IDS = emptySet<String>()
     const val DASH = "—"
     const val MAX_AGE_MS = 36L * 60L * 60L * 1000L
     private const val FUTURE_SKEW_MS = 60L * 60L * 1000L
@@ -129,11 +134,12 @@ internal data class WidgetSnapshot(
             if (!ISO_DATE.matches(dueISO)) continue
             bills.add(
               WidgetBill(
-                logoId = item.optString("logoId", "").takeIf { it in LOGO_IDS },
                 title = item.optString("title", "").trim(),
                 amountMinor = integerOrNull(item, "amountMinor"),
                 estimated = item.optBoolean("estimated", false),
                 dueISO = dueISO,
+                logoUrls = listOf("logoUrl", "logoFallbackUrl")
+                  .mapNotNull { WidgetLogoRules.address(item.optString(it, "")) }.distinct(),
               )
             )
           }
@@ -154,6 +160,7 @@ internal data class WidgetSnapshot(
           budgetTotalMinor = integerOrNull(root, "budgetTotalMinor"),
           budgetsOver = (integerOrNull(root, "budgetsOver") ?: 0L).coerceIn(0L, 9_999L).toInt(),
           spending = parseSpending(root.optJSONObject("spending")),
+          logoReferer = WidgetLogoRules.referer(root.optString("logoReferer", "")),
         )
       } catch (error: Exception) {
         null

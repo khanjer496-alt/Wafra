@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { SheetSectionTitle } from '@/components/capture/sheet-link-row';
-import { BandTitle } from '@/components/settings-band/band-title';
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
@@ -121,9 +120,9 @@ export default function WidgetsScreen() {
 
   return (
     <BandScaffold band="home" testID="widgets-screen"
-      nav={{ back: () => router.canGoBack() ? router.back() : router.replace('/settings') }}
+      nav={{ back: () => router.canGoBack() ? router.back() : router.replace('/settings'), title: words.title }}
       bandContent={<View style={styles.bandBlock}>
-        <BandTitle testID="widgets-title" title={words.title} body={words.body(platform)} palette={band} />
+        <ThemedText type="default" testID="widgets-body" style={{ color: band.onBandSecondary }}>{words.body(platform)}</ThemedText>
       </View>}
       scrollProps={{ showsVerticalScrollIndicator: false }}>
       {allowed && preparing ? <ThemedText testID="widgets-preparing" accessibilityLiveRegion="polite"
@@ -157,7 +156,7 @@ export default function WidgetsScreen() {
         {words.steps(platform).map((step, index) => <View key={step} style={styles.step} accessible
           accessibilityLabel={`${words.step(index + 1)}. ${step}`}>
           <View style={[styles.stepBadge, { borderColor: band.text }]}>
-            <ThemedText type="smallBold" style={{ color: band.text }}>{String(index + 1)}</ThemedText>
+            <ThemedText inControl type="smallBold" style={{ color: band.text }}>{String(index + 1)}</ThemedText>
           </View>
           <ThemedText type="small" style={[styles.stepText, { color: band.text }]}>{step}</ThemedText>
         </View>)}

@@ -8,8 +8,9 @@ or Compose):
   (currency code set smaller, tabular digits) and one line under it: what is
   left in budgets when they are set, otherwise today's payment count.
 - **Coming up** (`UpcomingWidgetProvider`, 4x2): on Bills' ochre band, up to
-  three upcoming bills (fewer when the widget is short), each with a bundled service logo (the title's initial
-  when unknown; a calendar glyph when the title has no letter), a due word
+  three upcoming bills (fewer when the widget is short), each with its shop's
+  or bank's logo (the title's initial until it is loaded or when there is
+  none; a calendar glyph when the title has no letter), a due word
   ("Today", "Tomorrow", the weekday within the coming week, otherwise
   "Mon 5 Oct") and the amount (`≈` when estimated).
 - **Spending this month** (`SpendingWidgetProvider`, 4x2): on Spending's clay
@@ -31,12 +32,30 @@ follow the launcher's light or dark mode.
 Colours follow design language E (`docs/design/language-e.md`): `values/` and
 `values-night/` carry the light and deepened dark bands from
 `src/constants/theme.ts`. The widgets do not follow the wallpaper palette;
-the band colour is the widget's identity. Service logos are copied unchanged
-from `assets/merchants/`; the snapshot carries only an allowlisted `logoId`,
-never a URL or path. No merchant lookup leaves the device. Unknown identities
-and older snapshots without a logo id retain their initial fallback.
+the band colour is the widget's identity.
 
 Tapping either widget opens the app.
+
+## Logos
+
+Coming up shows the logo the app shows for the same bill, or the bank's for a
+card payment. The snapshot carries its web address (and a second one to try),
+built on the phone from the app's reviewed lists; a shop the app knows only from
+a name search has none and keeps its letter.
+
+- Letters are drawn at once. Missing logos then load in the background and
+  Coming up is drawn once more (`WafraWidgets.refreshAll`, `WidgetLogos`). A
+  provider's `goAsync()` keeps the process alive meanwhile, at most 6 seconds.
+- `WidgetLogoRules` checks every address again, redirects included: https, the
+  three hosts the app uses, nothing else. A refused address is a letter.
+- `WidgetLogoHttp` is the only networking here: no cookies, the app's `Referer`
+  for Brandfetch only, 512 KB at most, and an ordinary HTTP cache. No image file
+  is saved. `clearSnapshot()` empties the cache.
+- There are no extra alarms. A logo that could not be loaded is tried again at
+  the next update, a minute later at the earliest.
+
+`scripts/test/repair/widget-logos-android.test.cjs` runs the rules and the
+loading with a stand-in client.
 
 ## Sizes
 
@@ -55,9 +74,7 @@ break across lines: the figures shrink to fit, and the budget amount is its own
 view beside the words, which give way instead.
 
 On Android 12+ the outer frame is `@android:id/background`, rounded to the
-launcher's own widget radius (`drawable-v31`) and clipped to it. Single-ink
-logos (Apple, GitHub, Notion, Uber, Vercel) sit in an `ImageView` tinted with
-`wafra_widget_upcoming_text`, so they follow the launcher's light or dark mode.
+launcher's own widget radius (`drawable-v31`) and clipped to it.
 
 ## Data
 
@@ -71,8 +88,9 @@ Contract (version 1; anything else shows the empty state):
 `version, generatedAt (ms), language ('en'|'ar'), todayISO, currency, exponent,
 amountsSensitive, hidden, todayMinor, todayCount, last7Minor[7] (oldest first),
 leftInBudgetsMinor, budgetTotalMinor?, perDayMinor, budgetsOver, bills[{title,
-amountMinor, estimated, dueISO, logoId?}], spending?{monthKey, totalMinor,
-categories[{label, amountMinor}] (largest first, at most six), otherMinor}`.
+amountMinor, estimated, dueISO, logoUrl?, logoFallbackUrl?}], logoReferer?,
+spending?{monthKey, totalMinor, categories[{label, amountMinor}] (largest
+first, at most six), otherMinor}`.
 Fields marked `?` are absent from older snapshots and are optional. Amounts are whole minor units shown as
 `<CURRENCY> 1,234.56` with exactly `exponent` decimals and Latin digits.
 

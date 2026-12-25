@@ -163,7 +163,7 @@ test('Coming up: tiles on their dates, nudged apart, next one lifted, mirrored i
   assert.match(swiftCoins, /\.offset\(x: centers\[index\] - tile \/ 2, y: index == 0 \? 0 : lift\)/);
   assert.match(swiftCoins, /\.map \{ CGFloat\(rtl \? width - \$0 : \$0\) \}/);
   assert.match(swiftViews, /listing\(bills, [^\n]*strip: true\)\s+listing\(bills, [^\n]*strip: false\)/);
-  assert.match(swiftViews, /if strip \{\s+WafraBillStrip\(bills: bills, now: entry\.date, band: band, rtl: snapshot\.language == \.ar\)/);
+  assert.match(swiftViews, /if strip \{\s+WafraBillStrip\(bills: bills, logos: bills\.map\(entry\.logo\), now: entry\.date, band: band, rtl: snapshot\.language == \.ar\)/);
   // Android: same, from 158dp with two rows and 198dp with three; rows never give way to it.
   assert.match(widgets, /internal const val UPCOMING_STRIP_DP = 28/);
   assert.match(widgets, /3 -> heightDp >= UPCOMING_THREE_ROWS_MIN_HEIGHT_DP \+ UPCOMING_STRIP_DP\s+2 -> heightDp >= UPCOMING_TWO_ROWS_MIN_HEIGHT_DP \+ UPCOMING_STRIP_DP\s+else -> false/);

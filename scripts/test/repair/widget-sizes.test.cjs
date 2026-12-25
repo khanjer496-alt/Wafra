@@ -3,8 +3,8 @@
 // breakpoints (Today drops its seven-day total below 152dp, Coming up lists
 // 3/2/1 bills from 170/130dp), the over-budget line on every surface, Arabic
 // ordering of masked cards and estimates, Arabic tile initials, Android 12+
-// corners, and dark-mode tinting of single-ink logos. Neither native platform
-// builds here, so Kotlin and XML are checked as source; the preview logic runs.
+// corners, and logos in their own colours. Neither native platform builds
+// here, so Kotlin and XML are checked as source; the preview logic runs.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -59,7 +59,7 @@ test('Android breakpoints: Today drops the week total below 152dp; Coming up lis
   assert.match(kotlin, /setViewVisibility\(R\.id\.wafra_today_week, if \(compact\) View\.GONE else View\.VISIBLE\)/);
   assert.match(kotlin, /take\(maxRows\.coerceIn\(1, BILL_ROWS\.size\)\)/);
   for (const provider of ['TodayWidgetProvider', 'UpcomingWidgetProvider']) {
-    assert.match(read(`${kotlinDir}/${provider}.kt`), /override fun onAppWidgetOptionsChanged\([\s\S]{0,200}WafraWidgets\.refreshAll\(context\)/,
+    assert.match(read(`${kotlinDir}/${provider}.kt`), /override fun onAppWidgetOptionsChanged\([\s\S]{0,200}WafraWidgets\.refreshAll\(context, goAsync\(\)\)/,
       `${provider} re-renders on resize`);
   }
   const upcoming = read(`${res}/xml/wafra_widget_upcoming_info.xml`);
@@ -164,7 +164,7 @@ test('the empty Coming up message is the same everywhere, and Arabic copy uses L
   assert.doesNotMatch(read(`${res}/values-ar/strings.xml`), /[٠-٩]/);
 });
 
-test('Android 12+ corners follow the launcher, and single-ink logos follow dark mode', () => {
+test('Android 12+ corners follow the launcher, and logos keep their own colours', () => {
   for (const name of ['today', 'upcoming']) {
     for (const file of [`wafra_widget_${name}.xml`, `wafra_widget_${name}_preview.xml`]) {
       const layout = read(`${res}/layout/${file}`);
@@ -176,14 +176,19 @@ test('Android 12+ corners follow the launcher, and single-ink logos follow dark 
       /android:radius="@android:dimen\/system_app_widget_background_radius"/);
   }
   assert.match(read(`${res}/drawable/wafra_widget_tile.xml`), /android:radius="8dp"/, 'tiles keep their own 8dp corners');
+  // The app draws a logo as it comes, so no view recolours one, in light or dark
+  // (the bundled single-ink logos that needed it are gone).
   const upcoming = read(`${res}/layout/wafra_widget_upcoming.xml`);
   for (const n of [1, 2, 3]) {
-    const start = upcoming.indexOf(`android:id="@+id/wafra_bill_logo_mono_${n}"`);
-    assert.ok(start >= 0, `row ${n} has a tinted logo view`);
-    assert.match(upcoming.slice(start, upcoming.indexOf('/>', start)), /android:tint="@color\/wafra_widget_upcoming_text"/);
+    const start = upcoming.indexOf(`android:id="@+id/wafra_bill_logo_${n}"`);
+    assert.ok(start >= 0, `row ${n} has a logo view`);
+    assert.doesNotMatch(upcoming.slice(start, upcoming.indexOf('/>', start)), /android:tint/);
   }
-  // No bitmap with the ink colour baked in at render time.
-  assert.doesNotMatch(kotlin, /setImageViewBitmap\(BILL_|tintedLogo|PorterDuff/);
+  assert.doesNotMatch(upcoming, /logo_mono/);
+  // The only picture a row shows is the one loaded for its bill (widget-logos-android.test.cjs).
+  assert.deepEqual([...kotlin.matchAll(/setImageViewBitmap\(BILL_\w+\[i\], (\w+)\)/g)].map((m) => m[1]), ['logo']);
+  assert.match(kotlin, /val logo = WidgetLogos\.tile\(bill\)/);
+  assert.doesNotMatch(kotlin, /tintedLogo|PorterDuff/);
 });
 
 test('iOS caps Dynamic Type, keeps figures whole and tints only tiles and initials', () => {
@@ -195,5 +200,6 @@ test('iOS caps Dynamic Type, keeps figures whole and tints only tiles and initia
   assert.match(tile, /\.fill\(band\.tile\)\s+\.widgetAccentable\(\)/);
   assert.match(tile, /Text\(initial\)[\s\S]{0,140}\.widgetAccentable\(\)/);
   assert.equal((tile.match(/\.widgetAccentable\(\)/g) || []).length, 2, 'only the tile shape and the initial');
-  assert.doesNotMatch(tile, /Image\("|WafraFullColorLogo|widgetAccentedRenderingMode/, 'no brand artwork is drawn in either widget rendering mode');
+  // A logo is only ever one loaded for this bill, and only where iOS keeps its colours (widget-native-e.test.cjs).
+  assert.doesNotMatch(tile, /Image\("|WafraFullColorLogo|widgetAccentedRenderingMode/, 'no bundled brand artwork, in either widget rendering mode');
 });

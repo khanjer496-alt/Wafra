@@ -1,7 +1,8 @@
 import Foundation
 
 // Logic checks for the iOS widget's Foundation-only code
-// (targets/widget/WafraSnapshot.swift), coins included. Compiled and run on macOS by
+// (targets/widget/WafraSnapshot.swift), coins included, and for its logo loader
+// (WafraLogoLoader.swift, in logo-loader.swift). Compiled and run on macOS by
 // scripts/test/repair/widget-native-e.test.cjs; synthetic figures only.
 
 var failures = 0
@@ -101,9 +102,53 @@ check(snapshot(hidden: false)?.weekTotalMinor == nil, "partial week never has a 
 check(snapshot(hidden: false, week: "[1,2,3,4,5,6,7]")?.weekTotalMinor == 28, "seven-day total retains minor units exactly")
 check(snapshot(hidden: true, week: "[1,2,3,4,5,6,7]")?.weekTotalMinor == nil, "hidden week has no total")
 check(snapshot(hidden: false, week: "[9007199254740991,1,0,0,0,0,0]")?.weekTotalMinor == nil, "unsafe week total is hidden")
-check(snapshot(hidden: false, billLogo: "\"logoId\":\"dewa\",")?.bills.first?.logoId == nil, "legacy brand id uses monogram")
-check(snapshot(hidden: false, billLogo: "\"logoId\":\"../../dewa\",")?.bills.first?.logoId == nil, "paths cannot select a logo")
-check(snapshot(hidden: false)?.bills.first?.logoId == nil, "older snapshots retain fallback")
+
+// Logo addresses: https on an exact host the app draws logos from, nothing
+// else. The cases, shared with Android, are in logo-addresses.cjs; every
+// address the app can write is among those to keep.
+let logoAddress = "https://cdn.brandfetch.io/domain/netflix.com/w/192/h/192/fallback/404?c=fixture"
+let siteIcon = "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fnetflix.com&size=128"
+let cases = CommandLine.arguments.count > 1 ? (try? String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)) ?? "" : ""
+var kept = 0
+for line in cases.split(separator: "\n") {
+  let parts = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
+  guard parts.count == 2, let data = Data(base64Encoded: String(parts[1])), let value = String(data: data, encoding: .utf8) else {
+    check(false, "unreadable case: \(line)")
+    continue
+  }
+  switch parts[0] {
+  case "keep":
+    kept += 1
+    check(WafraLogoAddress.validated(value)?.absoluteString == value, "the app may write it, so the widget must take it: \(value)")
+  case "refuse": check(WafraLogoAddress.validated(value) == nil, "refused: \(value)")
+  // A redirect is judged by the same rule once it is a URL.
+  case "follow": check(URL(string: value).map(WafraLogoAddress.allows) == true, "a redirect to \(value) is followed")
+  case "stop": check(URL(string: value).map(WafraLogoAddress.allows) != true, "a redirect to \(value) is not")
+  case "site": check(WafraLogoAddress.referer(value) == value, "a site: \(value)")
+  case "notSite": check(WafraLogoAddress.referer(value) == nil, "not a site: \(value)")
+  default: check(false, "an unknown verdict: \(parts[0])")
+  }
+}
+check(kept > 400, "the whole catalogue is listed: \(kept)")
+check(WafraLogoAddress.validated(nil) == nil && WafraLogoAddress.referer(nil) == nil, "nothing is nothing")
+
+// In the snapshot: first address, then its fallback; anything else is a letter.
+func logos(_ fields: String, extra: String = "") -> [String]? {
+  snapshot(hidden: false, extra: extra, billLogo: fields)?.bills.first?.logoURLs.map(\.absoluteString)
+}
+check(logos("\"logoUrl\":\"\(logoAddress)\",\"logoFallbackUrl\":\"\(siteIcon)\",") == [logoAddress, siteIcon], "both addresses, in order")
+check(logos("\"logoUrl\":\"\(logoAddress)\",") == [logoAddress], "no fallback")
+check(logos("\"logoUrl\":\"https://evil.test/x\",\"logoFallbackUrl\":\"\(siteIcon)\",") == [siteIcon], "a refused address leaves the other")
+check(logos("\"logoUrl\":\"\(logoAddress)\",\"logoFallbackUrl\":\"\(logoAddress)\",") == [logoAddress], "the same address is asked once")
+check(logos("\"logoUrl\":7,\"logoFallbackUrl\":{\"a\":1},") == [], "wrong types never break the bill")
+check(logos("") == [], "a snapshot from before logos draws letters")
+check(logos("\"logoId\":\"dewa\",") == [] && logos("\"logoId\":\"../../dewa\",") == [], "an old build's artwork id draws letters")
+check(snapshot(hidden: true, billLogo: "\"logoUrl\":\"\(logoAddress)\",")?.bills.first?.logoURLs.count == 1, "hidden amounts don't hide the logo the app wrote")
+check(snapshot(hidden: false, extra: ",\"logoReferer\":\"https://site.test/\"")?.logoReferer == "https://site.test/", "the Referer is read")
+check(snapshot(hidden: false, extra: ",\"logoReferer\":\"https://site.test/x\"")?.logoReferer == nil, "and checked")
+check(snapshot(hidden: false)?.logoReferer == nil && snapshot(hidden: false, extra: ",\"logoReferer\":7") != nil, "optional, and never fatal")
+
+checkLogoLoader()
 
 // The Spending month: optional, validated, hidden-safe.
 check(snapshot(hidden: false)?.spending == nil, "an older snapshot has no month")

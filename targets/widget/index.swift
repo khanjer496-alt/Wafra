@@ -4,6 +4,7 @@ import WidgetKit
 // Wafra widgets. Each reads only the App Group snapshot written by
 // modules/wafra-widgets; the app reloads every timeline when it writes a new
 // one, so the timeline itself only needs to notice midnight and staleness.
+// Coming up also loads the logos its bills name (WafraLogoLoader).
 
 @main
 struct WafraWidgetBundle: WidgetBundle {
@@ -18,6 +19,9 @@ struct WafraWidgetBundle: WidgetBundle {
 // MARK: - Provider
 
 struct WafraProvider: TimelineProvider {
+  /// Only Coming up draws logos, so only its timeline waits for them.
+  var loadsLogos = false
+
   func placeholder(in context: Context) -> WafraEntry {
     WafraEntry(date: Date(), snapshot: nil, isPlaceholder: true)
   }
@@ -43,8 +47,12 @@ struct WafraProvider: TimelineProvider {
       if staleAt > now, staleAt < refresh { dates.append(staleAt) }
     }
     let face = WafraProvider.todayFace()
-    let entries = dates.sorted().map { WafraEntry(date: $0, snapshot: snapshot, isPlaceholder: false, todayFace: face) }
-    completion(Timeline(entries: entries, policy: .after(refresh)))
+    let finish = { (logos: [URL: CGImage]) in
+      let entries = dates.sorted().map { WafraEntry(date: $0, snapshot: snapshot, isPlaceholder: false, todayFace: face, logos: logos) }
+      completion(Timeline(entries: entries, policy: .after(refresh)))
+    }
+    guard loadsLogos, !context.isPreview else { return finish([:]) }
+    WafraLogoLoader().start(for: snapshot, at: now, completion: finish)
   }
 
   /// The Today widget's stored face. Only iOS 17 can turn it (the flip is an
@@ -79,7 +87,7 @@ struct WafraComingUpWidget: Widget {
 
   var body: some WidgetConfiguration {
     let strings = WafraStrings.gallery
-    return StaticConfiguration(kind: kind, provider: WafraProvider()) { entry in
+    return StaticConfiguration(kind: kind, provider: WafraProvider(loadsLogos: true)) { entry in
       WafraComingUpView(entry: entry)
         .redacted(reason: entry.isPlaceholder ? .placeholder : [])
     }

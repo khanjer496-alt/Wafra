@@ -6,8 +6,13 @@ const path = require('node:path');
 const load = require('./load-typescript.cjs');
 
 const real = require('../../universal-test/load-ts.cjs').createLoader();
-const logos = real('@/lib/widget-logo');
-const { buildWidgetSnapshot, WIDGET_SNAPSHOT_VERSION } = load(path.join(__dirname, '../../../src/lib/widget-snapshot.ts'), { '@/lib/widget-logo': logos, '@/lib/format': real('@/lib/format') });
+// The builder stays pure: the logo choice is handed in, so nothing here may load
+// the logo resolvers (screen harnesses load the real builder without them).
+const { buildWidgetSnapshot, WIDGET_SNAPSHOT_VERSION } = load(path.join(__dirname, '../../../src/lib/widget-snapshot.ts'), {
+  '@/lib/widget-logo': new Proxy({}, { get() { throw new Error('widget-snapshot.ts must not run the logo resolvers'); } }),
+  '@/lib/format': real('@/lib/format'),
+});
+const plain = value => JSON.parse(JSON.stringify(value));
 const today = {
   todayFils: 5237, todayCount: 2, weekFils: 52877,
   week: [4200, 11800, 3600, 6400, 9500, 12140, 5237].map((fils, i) => ({ dateISO: `2026-09-${19 + i}`, weekday: (6 + i) % 7, fils, today: i === 6 })),
@@ -42,7 +47,7 @@ test('the snapshot carries only summary figures, marked sensitive', () => {
 test('bills: overdue items skipped, at most three in upcoming date order', () => {
   const s = buildWidgetSnapshot(base);
   assert.deepEqual([...s.bills.map(b => b.title)], ['Netflix', 'Electricity', 'Spotify']);
-  assert.deepEqual(Object.keys(s.bills[0]).sort(), ['amountMinor', 'dueISO', 'estimated', 'logoId', 'title']);
+  assert.deepEqual(Object.keys(s.bills[0]).sort(), ['amountMinor', 'dueISO', 'estimated', 'title'], 'no logo given, no logo field');
 });
 
 test('hidden amounts are null everywhere, never zero', () => {
@@ -96,14 +101,46 @@ test('a month without spending is an empty month, not a missing one', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(s.spending)), { monthKey: '2026-09', totalMinor: 0, categories: [], otherMinor: 0 });
 });
 
-test('only exact bundled identities enter the widget snapshot; no paths or network hints', () => {
-  const s = buildWidgetSnapshot(base);
-  assert.equal(s.bills[0].logoId, null);
-  assert.equal(s.bills[1].logoId, null);
-  for (const value of ['Cafe near Netflix', 'netflix.com/other', '../netflix', 'https://netflix.com', 'Netflix\u200e']) {
-    assert.equal(logos.widgetLogoIdFor(value), null, value);
-  }
-  assert.equal(logos.widgetLogoIdFor('نتفليكس'), null);
-  assert.equal(logos.widgetLogoIdFor('Apple.com/bill'), null);
-  assert.equal(logos.isWidgetLogoId('../../apple'), false);
+const LOGOS = {
+  Netflix: { url: 'https://logo.test/netflix', fallbackUrl: 'https://logo.test/netflix-icon' },
+  Spotify: { url: 'https://logo.test/spotify' },
+};
+
+test('a bill carries the logo address it is given, and no field when there is none', () => {
+  const asked = [];
+  const logoFor = bill => { asked.push(plain(bill)); return LOGOS[bill.title] ?? null; };
+  const s = buildWidgetSnapshot({ ...base, logoFor, logoReferer: 'https://site.test/' });
+  assert.deepEqual(asked, [{ title: 'Netflix' }, { title: 'Electricity' }, { title: 'Spotify' }], 'only the bills the widget shows are looked up');
+  assert.deepEqual(plain(s.bills.map(({ title, logoUrl, logoFallbackUrl }) => ({ title, logoUrl, logoFallbackUrl }))), [
+    { title: 'Netflix', logoUrl: LOGOS.Netflix.url, logoFallbackUrl: LOGOS.Netflix.fallbackUrl },
+    { title: 'Electricity' },
+    { title: 'Spotify', logoUrl: LOGOS.Spotify.url },
+  ]);
+  assert.deepEqual(Object.keys(s.bills[1]).sort(), ['amountMinor', 'dueISO', 'estimated', 'title'], 'a bill without a logo has no logo field at all');
+  assert.equal(s.logoReferer, 'https://site.test/', 'what the app sends its logo host travels once, beside them');
+  assert.equal(s.version, 1, 'optional fields: an older widget ignores them, a newer one treats them as missing');
+});
+
+test('the Referer is written only beside a logo address', () => {
+  const none = buildWidgetSnapshot({ ...base, logoFor: () => null, logoReferer: 'https://site.test/' });
+  assert.ok(!('logoReferer' in none));
+  const unknown = buildWidgetSnapshot({ ...base, logoFor: () => LOGOS.Spotify, logoReferer: null });
+  assert.ok(!('logoReferer' in unknown), 'no site configured, nothing to send');
+});
+
+test('a logo is looked up by the merchant, not by the line shown, and a card by its bank', () => {
+  const asked = [];
+  buildWidgetSnapshot({ ...base, upcoming: [
+    { title: 'E&', displayLabel: 'E& · •••• 1111', amountFils: 1, dateISO: '2026-09-28' },
+    { title: 'Visa ••4821', bankName: 'FAB', amountFils: 1, dateISO: '2026-09-29' },
+  ], logoFor: bill => { asked.push(plain(bill)); return null; } });
+  assert.deepEqual(asked, [{ title: 'E&' }, { title: 'Visa ••4821', bankName: 'FAB' }]);
+});
+
+test('with amounts hidden the logo may say no more than the title: the lookup is told so', () => {
+  const asked = [];
+  const s = buildWidgetSnapshot({ ...base, hideAmounts: true, logoFor: bill => { asked.push(plain(bill)); return LOGOS[bill.title] ?? null; } });
+  assert.deepEqual(asked, ['Netflix', 'Electricity', 'Spotify'].map(title => ({ title, titleOnly: true })));
+  assert.equal(s.bills[0].logoUrl, LOGOS.Netflix.url, 'the title is still shown there, so its logo is too');
+  assert.equal(s.bills[0].amountMinor, null);
 });

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Live "Coming up" widget on Bills' ochre band: up to three bills from the
-     snapshot, each with its bundled merchant logo (initial fallback),
-     due pill and amount, under a header with their total. Short widgets list fewer rows instead of clipping:
+     snapshot, each with its shop's or bank's logo (its letter until one is
+     loaded, or when there is none), due pill and amount, under a header with
+     their total. Short widgets list fewer rows instead of clipping:
      three from 170dp of height, two from 130dp, otherwise one
      (WafraWidgets.upcomingRowsFor).
 
@@ -58,10 +59,10 @@
 
     <!-- The next 30 days as a short strip: each listed bill's tile on its
          date, the soonest lifted (WidgetGraphics.billStrip). Three layers:
-         tiles in the tile tone, the baseline, marks, initials and single-ink
-         logos in the text tone, and brand logos in their own colours. Shown
-         only where the height leaves room after the rows
-         (WafraWidgets.upcomingShowsStrip). Decorative: the rows say it all. -->
+         tiles in the tile tone, the baseline, marks and initials in the text
+         tone, and logos in their own colours. Shown only where the height
+         leaves room after the rows (WafraWidgets.upcomingShowsStrip).
+         Decorative: the rows say it all. -->
     <FrameLayout
       android:id="@+id/wafra_upcoming_strip"
       android:layout_width="match_parent"
@@ -132,45 +133,41 @@
       <FrameLayout
         android:layout_width="28dp"
         android:layout_height="28dp"
-        android:background="@drawable/wafra_widget_tile"
         android:importantForAccessibility="noHideDescendants">
+
+        <FrameLayout
+          android:id="@+id/wafra_bill_ground_1"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="@drawable/wafra_widget_tile">
+
+          <TextView
+            android:id="@+id/wafra_bill_tile_1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/wafra_widget_upcoming_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+          <ImageView
+            android:id="@+id/wafra_bill_glyph_1"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/wafra_widget_glyph_calendar"
+            android:visibility="gone" />
+        </FrameLayout>
 
         <ImageView
           android:id="@+id/wafra_bill_logo_1"
-          android:layout_width="22dp"
-          android:layout_height="22dp"
-          android:layout_gravity="center"
-          android:scaleType="fitCenter"
-          android:importantForAccessibility="no"
-          android:visibility="gone" />
-
-        <ImageView
-          android:id="@+id/wafra_bill_logo_mono_1"
-          android:layout_width="22dp"
-          android:layout_height="22dp"
-          android:layout_gravity="center"
-          android:scaleType="fitCenter"
-          android:tint="@color/wafra_widget_upcoming_text"
-          android:importantForAccessibility="no"
-          android:visibility="gone" />
-
-        <TextView
-          android:id="@+id/wafra_bill_tile_1"
           android:layout_width="match_parent"
           android:layout_height="match_parent"
-          android:gravity="center"
-          android:maxLines="1"
-          android:textColor="@color/wafra_widget_upcoming_text"
-          android:textSize="14sp"
-          android:textStyle="bold" />
-
-        <ImageView
-          android:id="@+id/wafra_bill_glyph_1"
-          android:layout_width="16dp"
-          android:layout_height="16dp"
-          android:layout_gravity="center"
+          android:foreground="@drawable/wafra_widget_logo_edge"
           android:importantForAccessibility="no"
-          android:src="@drawable/wafra_widget_glyph_calendar"
+          android:scaleType="fitCenter"
           android:visibility="gone" />
       </FrameLayout>
 
@@ -233,45 +230,41 @@
       <FrameLayout
         android:layout_width="28dp"
         android:layout_height="28dp"
-        android:background="@drawable/wafra_widget_tile"
         android:importantForAccessibility="noHideDescendants">
+
+        <FrameLayout
+          android:id="@+id/wafra_bill_ground_2"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="@drawable/wafra_widget_tile">
+
+          <TextView
+            android:id="@+id/wafra_bill_tile_2"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/wafra_widget_upcoming_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+          <ImageView
+            android:id="@+id/wafra_bill_glyph_2"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/wafra_widget_glyph_calendar"
+            android:visibility="gone" />
+        </FrameLayout>
 
         <ImageView
           android:id="@+id/wafra_bill_logo_2"
-          android:layout_width="22dp"
-          android:layout_height="22dp"
-          android:layout_gravity="center"
-          android:scaleType="fitCenter"
-          android:importantForAccessibility="no"
-          android:visibility="gone" />
-
-        <ImageView
-          android:id="@+id/wafra_bill_logo_mono_2"
-          android:layout_width="22dp"
-          android:layout_height="22dp"
-          android:layout_gravity="center"
-          android:scaleType="fitCenter"
-          android:tint="@color/wafra_widget_upcoming_text"
-          android:importantForAccessibility="no"
-          android:visibility="gone" />
-
-        <TextView
-          android:id="@+id/wafra_bill_tile_2"
           android:layout_width="match_parent"
           android:layout_height="match_parent"
-          android:gravity="center"
-          android:maxLines="1"
-          android:textColor="@color/wafra_widget_upcoming_text"
-          android:textSize="14sp"
-          android:textStyle="bold" />
-
-        <ImageView
-          android:id="@+id/wafra_bill_glyph_2"
-          android:layout_width="16dp"
-          android:layout_height="16dp"
-          android:layout_gravity="center"
+          android:foreground="@drawable/wafra_widget_logo_edge"
           android:importantForAccessibility="no"
-          android:src="@drawable/wafra_widget_glyph_calendar"
+          android:scaleType="fitCenter"
           android:visibility="gone" />
       </FrameLayout>
 
@@ -334,45 +327,41 @@
       <FrameLayout
         android:layout_width="28dp"
         android:layout_height="28dp"
-        android:background="@drawable/wafra_widget_tile"
         android:importantForAccessibility="noHideDescendants">
+
+        <FrameLayout
+          android:id="@+id/wafra_bill_ground_3"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="@drawable/wafra_widget_tile">
+
+          <TextView
+            android:id="@+id/wafra_bill_tile_3"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/wafra_widget_upcoming_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+          <ImageView
+            android:id="@+id/wafra_bill_glyph_3"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/wafra_widget_glyph_calendar"
+            android:visibility="gone" />
+        </FrameLayout>
 
         <ImageView
           android:id="@+id/wafra_bill_logo_3"
-          android:layout_width="22dp"
-          android:layout_height="22dp"
-          android:layout_gravity="center"
-          android:scaleType="fitCenter"
-          android:importantForAccessibility="no"
-          android:visibility="gone" />
-
-        <ImageView
-          android:id="@+id/wafra_bill_logo_mono_3"
-          android:layout_width="22dp"
-          android:layout_height="22dp"
-          android:layout_gravity="center"
-          android:scaleType="fitCenter"
-          android:tint="@color/wafra_widget_upcoming_text"
-          android:importantForAccessibility="no"
-          android:visibility="gone" />
-
-        <TextView
-          android:id="@+id/wafra_bill_tile_3"
           android:layout_width="match_parent"
           android:layout_height="match_parent"
-          android:gravity="center"
-          android:maxLines="1"
-          android:textColor="@color/wafra_widget_upcoming_text"
-          android:textSize="14sp"
-          android:textStyle="bold" />
-
-        <ImageView
-          android:id="@+id/wafra_bill_glyph_3"
-          android:layout_width="16dp"
-          android:layout_height="16dp"
-          android:layout_gravity="center"
+          android:foreground="@drawable/wafra_widget_logo_edge"
           android:importantForAccessibility="no"
-          android:src="@drawable/wafra_widget_glyph_calendar"
+          android:scaleType="fitCenter"
           android:visibility="gone" />
       </FrameLayout>
 

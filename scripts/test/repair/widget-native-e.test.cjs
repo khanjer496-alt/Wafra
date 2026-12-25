@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const load = require('./load-typescript.cjs');
+const { writeLogoAddresses } = require('../widget-native/logo-addresses.cjs');
 
 const root = path.resolve(__dirname, '../../..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -189,26 +190,89 @@ test('Android keeps amount hiding, spoken hidden amounts and the tap-to-open lin
 test('the widget Foundation logic compiles and passes on macOS', { skip: os.platform() !== 'darwin' && 'needs xcrun swiftc' }, (t) => {
   const which = spawnSync('xcrun', ['--find', 'swiftc'], { encoding: 'utf8' });
   if (which.status !== 0) { t.skip('swiftc not available'); return; }
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wafra-widget-')), 'widget-logic');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wafra-widget-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const out = path.join(dir, 'widget-logic');
+  const addresses = path.join(dir, 'addresses.txt');
+  writeLogoAddresses(addresses);
   const build = spawnSync('xcrun', [
     'swiftc', '-o', out,
     path.join(root, 'targets/widget/WafraSnapshot.swift'),
+    path.join(root, 'targets/widget/WafraLogoLoader.swift'),
+    path.join(root, 'scripts/test/widget-native/logo-loader.swift'),
     path.join(root, 'scripts/test/widget-native/main.swift'),
   ], { encoding: 'utf8' });
   assert.equal(build.status, 0, build.stderr);
-  const run = spawnSync(out, [], { encoding: 'utf8' });
+  const run = spawnSync(out, [addresses], { encoding: 'utf8', timeout: 120_000 });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /all checks passed/);
 });
 
-test('native widgets reject all legacy brand identities and keep labelled totals', () => {
-  const logos = load(path.join(root, 'src/lib/widget-logo.ts'));
-  assert.equal(logos.WIDGET_LOGO_IDS.length, 0);
-  assert.match(swiftSnapshot, /static let ids: Set<String> = \[\]/);
-  const kotlin = read(`${kotlinDir}/WidgetSnapshot.kt`);
-  assert.match(kotlin, /val LOGO_IDS = emptySet<String>\(\)/);
-  assert.match(swiftSnapshot, /WafraLogo.validated\(bill.logoId\)/);
-  assert.match(kotlin, /takeIf \{ it in LOGO_IDS \}/);
+test('native widgets take logo addresses only from the hosts the app draws from, never an artwork id', () => {
+  const identities = read('src/lib/verified-logo-identities.ts');
+  const constants = new Map([...identities.matchAll(/const (\w+) = '([^']+)';/g)].map((m) => [m[1], m[2]]));
+  const hosts = identities.match(/const LOGO_IMAGE_HOSTS: readonly string\[\] = \[([^\]]+)\]/)[1]
+    .split(',').map((entry) => entry.trim()).map((entry) => constants.get(entry) ?? entry.replace(/'/g, '')).sort();
+  assert.equal(hosts.length, 3);
+  const listed = (text) => [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(listed(swiftSnapshot.match(/static let hosts: Set<String> = \[([^\]]+)\]/)[1]), hosts, 'iOS');
+  assert.match(swiftSnapshot, new RegExp(`static let refererHost = "${constants.get('BRANDFETCH_CDN_HOST').replace(/\./g, '\\.')}"`));
+  assert.match(swiftSnapshot, new RegExp(`static let siteIconHost = "${constants.get('SITE_ICON_HOST').replace(/\./g, '\\.')}"`));
+  const rules = read(`${kotlinDir}/WidgetLogoRules.kt`);
+  assert.deepEqual(listed(rules.match(/val HOSTS = setOf\(([^)]+)\)/)[1]), hosts, 'Android');
+  assert.match(rules, new RegExp(`const val REFERER_HOST = "${constants.get('BRANDFETCH_CDN_HOST').replace(/\./g, '\\.')}"`));
+  assert.match(rules, new RegExp(`const val SITE_ICON_HOST = "${constants.get('SITE_ICON_HOST').replace(/\./g, '\\.')}"`));
+  // An old build's artwork id is not read at all: those bills draw their letter.
+  assert.doesNotMatch(swiftSnapshot, /logoId/);
+  assert.doesNotMatch(read(`${kotlinDir}/WidgetSnapshot.kt`), /logoId|LOGO_IDS/);
+});
+
+test('iOS: only Coming up waits for logos, and it draws them as Bills does', () => {
+  const index = read('targets/widget/index.swift');
+  const body = (name) => {
+    const start = index.indexOf(`func ${name}(`);
+    assert.ok(start >= 0, `${name} exists`);
+    return index.slice(start, index.indexOf('\n  }\n', start));
+  };
+  // The gallery, the placeholder and a first draw answer at once, with letters.
+  for (const name of ['placeholder', 'getSnapshot']) assert.doesNotMatch(body(name), /logo/i, `${name} never waits for the network`);
+  assert.match(body('getTimeline'), /guard loadsLogos, !context\.isPreview else \{ return finish\(\[:\]\) \}\s+WafraLogoLoader\(\)\.start\(for: snapshot, at: now, completion: finish\)/);
+  assert.match(index, /var loadsLogos = false/);
+  const comingUp = index.slice(index.indexOf('struct WafraComingUpWidget'), index.indexOf('struct WafraSpendingWidget'));
+  assert.match(comingUp, /provider: WafraProvider\(loadsLogos: true\)/);
+  assert.equal((index.match(/loadsLogos: true/g) || []).length, 1, 'Today, Spending and the Lock Screen draw no logo and never wait');
+  // The loader is the extension's only way out.
+  for (const file of fs.readdirSync(path.join(root, 'targets/widget')).filter((name) => name.endsWith('.swift') && name !== 'WafraLogoLoader.swift')) {
+    assert.doesNotMatch(read(`targets/widget/${file}`), /URLSession|AsyncImage|contentsOf:|URLRequest/, `${file} makes no request`);
+  }
+
+  const tile = swiftViews.slice(swiftViews.indexOf('struct WafraMerchantTile'), swiftViews.indexOf('// MARK: - Lock Screen'));
+  // Tinted and clear Home Screens and StandBy flatten a logo to one tone, so the letter stays there.
+  assert.match(tile, /if let logo, !band\.isAdapted \{\s+Image\(decorative: logo, scale: 1\)/);
+  // LogoTile in merchant-avatar.tsx: no ground, no margin, the tile's own corner, a hairline in dark mode only.
+  assert.match(tile, /\.scaledToFit\(\)\s+\.frame\(width: size, height: size\)/);
+  assert.match(tile, /if colorScheme == \.dark \{\s+shape\.strokeBorder\(Color\(hex: 0x([0-9A-F]{6})\), lineWidth: 1 \/ displayScale\)/);
+  assert.equal(`#${tile.match(/strokeBorder\(Color\(hex: 0x([0-9A-F]{6})\)/)[1]}`, theme.Colors.dark.cardBorder);
+  assert.match(swiftViews, /WafraMerchantTile\(title: bill\.title, logo: entry\.logo\(for: bill\), band: band\)/, 'the rows');
+  assert.match(read('targets/widget/WafraCoins.swift'), /WafraMerchantTile\(title: bills\[index\]\.title, logo: logos\[index\], band: band, size: tile\)/, 'the date strip');
+});
+
+test('the iOS widget declares what a logo request can say, as the app does', () => {
+  const manifest = read('targets/widget/PrivacyInfo.xcprivacy');
+  const app = JSON.parse(read('app.json')).expo.ios.privacyManifests.NSPrivacyCollectedDataTypes;
+  // A logo's address names a shop the person pays or a bank they use.
+  for (const type of ['NSPrivacyCollectedDataTypePurchaseHistory', 'NSPrivacyCollectedDataTypeOtherFinancialInfo']) {
+    const entry = manifest.match(new RegExp(`<string>${type}</string>([\\s\\S]*?)</dict>`))?.[1];
+    assert.ok(entry, `${type} is declared`);
+    const linked = app.find((item) => item.NSPrivacyCollectedDataType === type).NSPrivacyCollectedDataTypeLinked;
+    assert.match(entry, new RegExp(`<key>NSPrivacyCollectedDataTypeLinked</key>\\s*<${linked}/>`), `${type} is linked as in the app's manifest`);
+    assert.match(entry, /<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/);
+    assert.deepEqual([...entry.matchAll(/NSPrivacyCollectedDataTypePurpose(?!s)\w+/g)].map((m) => m[0]), ['NSPrivacyCollectedDataTypePurposeAppFunctionality']);
+  }
+  assert.equal((manifest.match(/<key>NSPrivacyCollectedDataType<\/key>/g) || []).length, 2, 'and nothing else leaves from the widget');
+});
+
+test('the week\u2019s bars keep their labelled total', () => {
   // The week's bars never stand alone: the exact, labelled total sits under them.
   assert.match(swiftViews, /strings\.last7Total[\s\S]{0,600}WafraWeekBars\(snapshot: snapshot, band: band\)[\s\S]{0,400}Text\(weekTotal\(snapshot\)\)/);
   assert.match(swiftViews, /guard !snapshot\.hidden, let total = snapshot\.weekTotalMinor else \{ return "—" \}/);

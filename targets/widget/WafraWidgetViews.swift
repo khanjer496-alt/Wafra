@@ -180,9 +180,13 @@ struct WafraEntry: TimelineEntry {
   let isPlaceholder: Bool
   /// The Today widget's face (iOS 17 tap to flip); today everywhere else.
   var todayFace: WafraTodayFace = .today
+  /// Coming up's logos that loaded, each under its bill's first address.
+  var logos: [URL: CGImage] = [:]
 
   var language: WafraLanguage { snapshot?.language ?? WafraLanguage.device }
   var strings: WafraStrings { WafraStrings(language: language) }
+
+  func logo(for bill: WafraBill) -> CGImage? { bill.logoURLs.first.flatMap { logos[$0] } }
 
   /// A snapshot whose "today" figures are current at this entry's date.
   var todaySnapshot: WafraSnapshot? {
@@ -602,7 +606,7 @@ struct WafraComingUpView: View {
     VStack(alignment: .leading, spacing: 0) {
       header(WafraMoney.billsTotal(bills, in: snapshot), strings: strings, band: band, snapshot: snapshot)
       if strip {
-        WafraBillStrip(bills: bills, now: entry.date, band: band, rtl: snapshot.language == .ar)
+        WafraBillStrip(bills: bills, logos: bills.map(entry.logo), now: entry.date, band: band, rtl: snapshot.language == .ar)
           .padding(.bottom, 6)
       }
       rows(bills, snapshot: snapshot, strings: strings, band: band, amounts: amounts)
@@ -638,7 +642,7 @@ struct WafraComingUpView: View {
     VStack(alignment: .leading, spacing: 6) {
       ForEach(bills, id: \.self) { bill in
         HStack(spacing: 10) {
-          WafraMerchantTile(title: bill.title, logoId: bill.logoId, band: band)
+          WafraMerchantTile(title: bill.title, logo: entry.logo(for: bill), band: band)
           VStack(alignment: .leading, spacing: 0) {
             Text(WafraTitle.display(bill.title, snapshot.language))
               .font(.footnote.weight(.semibold))
@@ -679,33 +683,56 @@ struct WafraComingUpView: View {
   }
 }
 
-/// Offline bundled logo when the snapshot carries an allowlisted identity.
-/// Older/unknown identities keep their initial, or a calendar for masked cards.
+/// The bill's logo as Bills draws it: no ground and no margin of its own, and a
+/// hairline in dark mode so a dark mark keeps an edge (LogoTile in
+/// merchant-avatar.tsx). Without a logo it is the title's initial on the band's
+/// tile, or a calendar for masked cards.
 ///
-/// In accented (tinted) rendering only the tile and the initial take the
-/// accent; a full-colour logo is desaturated rather than flattened into a
-/// solid tinted block (iOS 18).
+/// Where iOS recolours the widget (tinted or clear Home Screen, StandBy) the
+/// initial stays: in one tone most logos would be a solid block. There only the
+/// tile and the initial take the accent.
 struct WafraMerchantTile: View {
   let title: String
-  let logoId: String?
+  let logo: CGImage?
   let band: WafraBand
   /// 28 in the rows; smaller on Coming up's date strip.
   var size: CGFloat = 28
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.displayScale) private var displayScale
 
   var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: size * 8 / 28, style: .continuous)
-        .fill(band.tile)
-        .widgetAccentable()
-      if let initial = WafraInitial.of(title) {
-        Text(initial)
-          .font(.system(size: size / 2, weight: .bold))
-          .foregroundColor(band.onBand)
-          .widgetAccentable()
+    let shape = RoundedRectangle(cornerRadius: size * 8 / 28, style: .continuous)
+    Group {
+      if let logo, !band.isAdapted {
+        Image(decorative: logo, scale: 1)
+          .resizable()
+          .interpolation(.high)
+          .scaledToFit()
+          .frame(width: size, height: size)
+          // The band's own colour: on the strip, a see-through logo hides the tile behind it.
+          .background(band.band)
+          .clipShape(shape)
+          .overlay {
+            if colorScheme == .dark {
+              shape.strokeBorder(Color(hex: 0x3B362E), lineWidth: 1 / displayScale)
+            }
+          }
       } else {
-        Image(systemName: "calendar")
-          .font(.system(size: size * 13 / 28, weight: .semibold))
-          .foregroundColor(band.onBand)
+        ZStack {
+          shape
+            .fill(band.tile)
+            .widgetAccentable()
+          if let initial = WafraInitial.of(title) {
+            Text(initial)
+              .font(.system(size: size / 2, weight: .bold))
+              .foregroundColor(band.onBand)
+              .widgetAccentable()
+          } else {
+            Image(systemName: "calendar")
+              .font(.system(size: size * 13 / 28, weight: .semibold))
+              .foregroundColor(band.onBand)
+          }
+        }
       }
     }
     .frame(width: size, height: size)
