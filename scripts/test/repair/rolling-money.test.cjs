@@ -96,6 +96,15 @@ test('hiding amounts mid-roll removes the moving digits and replaces the spoken 
   assert.equal(render({ fils: 8300 }).props.accessibilityLabel, '\u206683.00\u00a0USD\u2069');
 });
 
+test('the sign leads the currency and never rolls; it is said with the number', () => {
+  const render = mount({ reducedMotion: false });
+  assert.equal(text(render({ fils: -4562 })), '−USD45.62');
+  const tree = render({ fils: 5237, sign: 'plus' });
+  assert.equal(tree.props.accessibilityLabel, 'USD +52.37');
+  assert.ok(glyphs(tree).length > 0);
+  assert.equal(walk(tree).filter((n) => n.props?.glyph).map((n) => n.props.glyph.char).join(''), '52.37');
+});
+
 test('Reduce Motion or a screen reader keeps the figure static', () => {
   const render = mount({ reducedMotion: true });
   render({ fils: 4562 });

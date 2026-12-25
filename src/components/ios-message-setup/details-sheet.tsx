@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/controls';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing } from '@/constants/theme';
 import { t, type StringKey } from '@/lib/i18n';
 

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -11,6 +11,7 @@ import Animated, {
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Motion, MotionSpring, Radius, Spacing } from '@/constants/theme';
 import { tapped } from '@/lib/haptics';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -124,7 +125,9 @@ export function ChoiceSheet<T extends string>({
               key={option.value}
               accessibilityRole="button"
               accessibilityState={{ selected: active, disabled: off }}
-              accessibilityLabel={option.label}
+              // This label replaces what is written in the row: it says the
+              // explanation too, above all why a disabled option is off.
+              accessibilityLabel={option.detail ? `${option.label}. ${option.detail}` : option.label}
               // No handler at all rather than a guarded one: a Pressable with
               // an onPress still reports itself as pressable to a screen
               // reader and still animates under the thumb, which is the same

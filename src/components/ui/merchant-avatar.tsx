@@ -84,13 +84,16 @@ function MerchantMonogram({ title, size }: { title: string; size: number }) {
   return <MonogramAvatar name={title} size={size} ground={ground} />;
 }
 
-function LogoTile({ id, uri, fallbackUri, letter, size, plate = false }: {
+/** One resolved logo in its tile. Exported for the widget previews, which draw the address their snapshot carries. */
+export function LogoTile({ id, uri, fallbackUri, letter, size, plate = false, radius = size >= 40 ? Radius.control : Radius.tile }: {
   plate?: boolean;
   id: string;
   uri: string;
   fallbackUri?: string;
   letter: React.ReactElement;
   size: number;
+  /** Only where the tiles beside it have their own corner. */
+  radius?: number;
 }) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
@@ -133,7 +136,7 @@ function LogoTile({ id, uri, fallbackUri, letter, size, plate = false }: {
       importantForAccessibility="no-hide-descendants"
       style={[
         styles.tile,
-        { width: size, height: size, borderRadius: size >= 40 ? Radius.control : Radius.tile },
+        { width: size, height: size, borderRadius: radius },
         plate && { backgroundColor: LOGO_PLATE },
         // Off the plate, a hairline edge keeps a dark mark readable in dark mode, as on bank tiles.
         !plate && loaded && dark ? { borderWidth: StyleSheet.hairlineWidth, borderColor: theme.cardBorder } : null,

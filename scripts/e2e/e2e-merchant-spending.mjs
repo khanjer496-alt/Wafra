@@ -59,13 +59,14 @@ try {
       assert.equal(minor(await page.getByTestId('merchant-total-spent').innerText()), 3501, 'Home row -> sheet reaches merchant spending');
       await page.getByRole('button', { name: language === 'ar' ? 'رجوع' : 'Back', exact: true }).click();
       await page.waitForURL(url => !url.pathname.includes('/merchant'));
-      // The direct name/logo link to the merchant lives on the full Transactions list, reached from "See all".
+      // One row, one result on the full Transactions list too ("See all"): the row opens its payment,
+      // and the payment's sheet has the way to the merchant. Home stays mounted underneath.
       await page.getByTestId('home-see-all').click();
       await page.waitForURL(url => url.pathname.includes('/transactions'));
-      await page.getByRole('button', { name: `${language === 'ar' ? 'عرض تفاصيل التاجر' : 'View merchant details'}: Careem`, exact: true }).first().click();
+      await page.getByTestId('transactions-screen').getByRole('button', { name: /^Careem,.*(?:minus|ناقص)/ }).first().click();
+      await page.locator('[role="dialog"]:visible').last().getByTestId('view-merchant-spending').click();
       await page.getByTestId('merchant-total-spent').waitFor({ state: 'visible' });
-      assert.equal(minor(await page.getByTestId('merchant-total-spent').innerText()), 3501, 'Direct name/logo tap shows merchant spending');
-      assert.equal(await page.getByTestId('merchant-detail').getByTestId('transaction-merchant-link').count(), 0, 'Merchant page has no self-links');
+      assert.equal(minor(await page.getByTestId('merchant-total-spent').innerText()), 3501, 'Transactions row -> sheet shows merchant spending');
       await page.getByRole('button', { name: language === 'ar' ? 'رجوع' : 'Back', exact: true }).click();
       await page.waitForURL(url => !url.pathname.includes('/merchant'));
       await page.getByRole('button', { name: language === 'ar' ? 'رجوع' : 'Back', exact: true }).click();
@@ -93,7 +94,7 @@ try {
       assert.equal(background, mode === 'dark' ? 'rgb(12, 12, 12)' : 'rgb(20, 20, 20)');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.screenshot({ path: path.join(out, `detail-${name}.png`) });
-      await page.getByRole('tab', { name: language === 'ar' ? 'كل الحركات' : 'All activity', exact: true }).click();
+      await page.getByRole('tab', { name: language === 'ar' ? 'كل العمليات' : 'All activity', exact: true }).click();
       await page.getByText(language === 'ar' ? 'غير مشمولة في إجمالي الإنفاق' : 'Not included in spending totals', { exact: true }).first().waitFor({ state: 'visible' });
       assert.equal(minor(await page.getByTestId('merchant-total-spent').innerText()), 3501, 'Viewing transfers does not inflate spending');
       await page.getByTestId('merchant-detail').getByTestId('merchant-period').click();

@@ -1,6 +1,6 @@
-import { SpringPressable } from '@/components/ui/spring-pressable';
+import { Pressable } from '@/components/ui/pressable';
 import React from 'react';
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -10,34 +10,36 @@ import Animated, {
 
 import { ThemedText } from '@/components/themed-text';
 import { ActionIconButton } from '@/components/ui/action-icon-button';
-import { Icon, type IconName } from '@/components/ui/icon';
+import { EButton } from '@/components/ui/band/e-button';
+import type { IconName } from '@/components/ui/icon';
 import {
   SegmentedControl,
   type Segment as CanonicalSegment,
 } from '@/components/ui/segmented-control';
-import { EASE, Motion, Radius, Spacing } from '@/constants/theme';
+import { EASE, Motion, Radius, Spacing, type BandPalette } from '@/constants/theme';
+import { useBand } from '@/hooks/use-band';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '@/hooks/use-language';
-import { committed, tapped } from '@/lib/haptics';
+import { tapped } from '@/lib/haptics';
 
 const EASING = Easing.bezier(EASE[0], EASE[1], EASE[2], EASE[3]);
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 
-type ButtonVariant = 'filled' | 'outline' | 'ghost' | 'danger';
+const BUTTON_VARIANTS = { filled: 'primary', danger: 'primary', outline: 'secondary', ghost: 'quiet' } as const;
 
 interface ButtonProps {
   label: string;
   onPress?: () => void;
-  variant?: ButtonVariant;
+  variant?: keyof typeof BUTTON_VARIANTS;
   icon?: IconName;
   disabled?: boolean;
   /** Shares width in a row of actions. Omit in columns or standalone actions. */
   inline?: boolean;
   /** Overrides the label colour on surfaces that ignore the OS theme. */
   labelColor?: string;
-  /** Let long/localized labels grow the control instead of clipping to one line. */
+  /** Labels always wrap; accepted for the setup pages that still ask for it. */
   wrapLabel?: boolean;
   style?: StyleProp<ViewStyle>;
   /**
@@ -47,87 +49,58 @@ interface ButtonProps {
   haptic?: 'tap' | 'commit' | 'none';
 }
 
-/** The shared 48dp action. Sentence-case sans keeps controls human and calm. */
-export function Button({
-  label,
-  onPress,
-  variant = 'filled',
-  icon,
-  disabled,
-  inline,
-  labelColor: labelColorOverride,
-  wrapLabel = true,
-  style,
-  haptic = 'tap',
-}: ButtonProps) {
-  const theme = useTheme();
-
-  const surface: ViewStyle =
-    variant === 'filled'
-      ? { backgroundColor: theme.primary }
-      : variant === 'outline'
-        ? { borderWidth: 1, borderColor: theme.controlBorder }
-        : variant === 'danger'
-          ? { borderWidth: 1, borderColor: theme.expenseSoftBorder, backgroundColor: theme.expenseSoftBg }
-          : {};
-
-  const labelColor =
-    labelColorOverride ??
-    (variant === 'filled' ? theme.onPrimary : variant === 'danger' ? theme.expense : theme.text);
-
+/**
+ * The app's one button (`EButton`) for shared pieces that stand on no band of
+ * their own, such as an empty state or a setup sheet: Home's neutral ink. A
+ * screen that has a band draws `EButton` with its own palette instead.
+ */
+export function Button({ label, onPress, variant = 'filled', icon, disabled, inline, labelColor, style, haptic }: ButtonProps) {
+  const band = useBand('home');
+  const color = variant === 'danger' && !disabled ? { fill: band.statusOver, text: labelColor ?? band.onFill }
+    : labelColor ? { fill: band.fill, text: labelColor } : undefined;
   return (
-    <SpringPressable animatedFeedback
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
+    <EButton
+      label={label}
+      onPress={() => onPress?.()}
+      variant={BUTTON_VARIANTS[variant]}
+      palette={labelColor ? { ...band, text: labelColor, tint: labelColor } : band}
+      color={color}
+      icon={icon}
       disabled={disabled}
-      onPress={
-        onPress
-          ? () => {
-              if (haptic === 'commit') committed();
-              else if (haptic === 'tap') tapped();
-              onPress();
-            }
-          : undefined
-      }
-      style={[
-        styles.button,
-        inline ? styles.buttonInline : styles.buttonBlock,
-        surface,
-        disabled && { opacity: 0.4 },
-        style,
-      ]}>
-      {icon && <Icon name={icon} size={15} color={labelColor} />}
-      <ThemedText
-        type="smallBold"
-        numberOfLines={wrapLabel ? undefined : 1}
-        style={[styles.buttonLabel, { color: labelColor }]}>
-        {label}
-      </ThemedText>
-    </SpringPressable>
+      haptic={haptic}
+      size={inline ? 'compact' : 'regular'}
+      style={[inline && styles.buttonInline, style]}
+    />
   );
 }
 
 /* ── Switch ──────────────────────────────────────────────────────────── */
 
-/** 44×26 track, 20px thumb, 3px inset — the size in the design, not the OS one. */
+/**
+ * The app's one switch: 44×26 track, 20px thumb, 3px inset — the size in the
+ * design, not the OS one. On fills with the screen's own control colour
+ * (`fill`), like its buttons. Not the logo green, which says good news.
+ */
 export function Toggle({
   value,
   onChange,
   label,
+  palette,
   disabled = false,
+  testID,
 }: {
   value: boolean;
   onChange: (next: boolean) => void;
   label?: string;
+  palette: BandPalette;
   /** Shown but not changeable (another setting decides it). */
   disabled?: boolean;
+  testID?: string;
 }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   // The thumb rests at the start edge and slides to the end edge when on:
-  // right in English, left in Arabic — the platform's mirrored switch, and the
-  // same as Customize Home's switches (knob at the end when on).
+  // right in English, left in Arabic — the platform's mirrored switch.
   const travel = useLanguage() === 'ar' ? -18 : 18;
   const offset = useSharedValue(value ? travel : 0);
 
@@ -142,12 +115,13 @@ export function Toggle({
 
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={disabled ? { checked: value, disabled: true } : { checked: value }}
       aria-checked={value}
       {...(disabled ? { disabled: true, 'aria-disabled': true } : {})}
-      hitSlop={10}
+      hitSlop={11}
       onPress={() => {
         tapped();
         onChange(!value);
@@ -155,12 +129,12 @@ export function Toggle({
       style={[
         styles.track,
         {
-          backgroundColor: value ? theme.primary : theme.track,
-          borderColor: value ? theme.primary : theme.controlBorder,
+          backgroundColor: value ? palette.fill : theme.track,
+          borderColor: value ? palette.fill : theme.controlBorder,
         },
         ...(disabled ? [{ opacity: 0.5 }] : []),
       ]}>
-      <Animated.View style={[styles.thumb, { backgroundColor: value ? '#FFFFFF' : theme.backgroundElement }, thumb]} />
+      <Animated.View style={[styles.thumb, { backgroundColor: value ? palette.onFill : theme.backgroundElement }, thumb]} />
     </Pressable>
   );
 }
@@ -210,12 +184,13 @@ export function Chip({
             : highlighted
               ? theme.primaryBorder
               : theme.controlBorder,
-          opacity: pressed && onPress ? 0.75 : 1,
+          opacity: pressed && onPress ? 0.7 : 1,
           transform: [{ scale: pressed && onPress && !reducedMotion ? 0.97 : 1 }],
         },
       ]}>
       {leading}
       <ThemedText
+        inControl
         type="meta"
         style={{ color: active ? theme.background : theme.text }}>
         {label}
@@ -259,24 +234,7 @@ export function IconButton({
 }
 
 const styles = StyleSheet.create({
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    borderRadius: Radius.control,
-    minHeight: 48,
-  },
-  buttonBlock: {
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two + 4,
-  },
-  buttonInline: {
-    flex: 1,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two + 4,
-  },
-  buttonLabel: { flexShrink: 1, textAlign: 'center' },
+  buttonInline: { flex: 1, alignSelf: 'auto' },
   track: {
     width: 44,
     height: 26,
@@ -293,6 +251,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.two - 2,
     minHeight: 44,
     paddingHorizontal: Spacing.three - 2,

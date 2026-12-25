@@ -17,7 +17,7 @@ export function ImportSteps({ current }: { current: 'source' | 'review' | 'save'
       accessible accessibilityLabel={`${words[step]}${index === at ? `. ${words.stepCurrent}` : index < at ? `. ${words.stepComplete}` : ''}`}>
       <View style={[styles.stepNumber, { backgroundColor: index <= at ? theme.primary : theme.backgroundSelected }]}>
         {index < at ? <Icon name="check" size={16} color={theme.onPrimary} />
-          : <ThemedText type="smallBold" style={{ color: index === at ? theme.onPrimary : theme.textSecondary }}>{index + 1}</ThemedText>}
+          : <ThemedText inControl type="smallBold" style={{ color: index === at ? theme.onPrimary : theme.textSecondary }}>{index + 1}</ThemedText>}
       </View>
       <ThemedText type="meta" themeColor={index === at ? 'text' : 'textSecondary'} style={styles.stepLabel}>{words[step]}</ThemedText>
     </View>)}

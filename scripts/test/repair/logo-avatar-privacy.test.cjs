@@ -398,7 +398,9 @@ test('every merchant logo on screen either asks the catalogue only or passes a s
   }
   assert.ok(avatars >= 20, `found ${avatars} MerchantAvatar call sites`);
   const row = fs.readFileSync(path.join(root, 'src/components/transaction-row.tsx'), 'utf8');
-  assert.equal(row.match(/<MerchantAvatar [^>]*lookup=\{logoLookup\}/g)?.length, 2, 'both row layouts pass it');
+  // One row, one layout (the split row with its own shop link is gone): its one logo passes the rule.
+  assert.equal(row.match(/<MerchantAvatar /g)?.length, 1);
+  assert.equal(row.match(/<MerchantAvatar [^>]*lookup=\{logoLookup\}/g)?.length, 1, 'the row passes it');
   const sheet = fs.readFileSync(path.join(root, 'src/components/entry-detail-sheet.tsx'), 'utf8');
   assert.match(sheet, /<MerchantAvatar[^>]*\s+lookup=\{merchantLogoScope\(transaction\)\}/, 'the row and its sheet ask the same rule');
 });

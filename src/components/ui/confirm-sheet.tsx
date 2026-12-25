@@ -2,9 +2,10 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { ActionPair } from '@/components/ui/band/action-pair';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/controls';
-import { Spacing } from '@/constants/theme';
+import { Spacing, type BandPalette } from '@/constants/theme';
+import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { t } from '@/lib/i18n';
 
@@ -29,6 +30,8 @@ interface ConfirmSheetProps {
   cancelLabel?: string;
   /** Tints the committing button as a loss: delete, remove, erase. */
   destructive?: boolean;
+  /** The band of the screen it stands over. Home's neutral ink when left out. */
+  palette?: BandPalette;
   onConfirm: () => void;
 }
 
@@ -46,11 +49,10 @@ interface ConfirmSheetProps {
  * that was never drawn. A dead confirm reads as a broken app, and the user's
  * next move is to tap it again.
  *
- * So the confirmation is drawn, not delegated. Cancel comes first and the
- * commit second, which is the platform order in both writing directions —
- * `flexDirection: 'row'` flips under RTL, so Cancel stays on the reading-first
- * side. Both are real `Button`s, so both carry the shared 48dp target, the
- * accessibility role and label, and the tap haptic.
+ * So the confirmation is drawn, not delegated. Its two buttons are the app's
+ * one pair (`ActionPair`): Cancel quiet on the reading-first side in both
+ * writing directions, the commit at the end, and the commit on top when they
+ * stack.
  */
 export function ConfirmSheet({
   visible,
@@ -62,9 +64,11 @@ export function ConfirmSheet({
   title,
   cancelLabel,
   destructive,
+  palette,
   onConfirm,
 }: ConfirmSheetProps) {
   const language = useLanguage();
+  const home = useBand('home');
 
   // Close first, then commit. The sheet is gone before the store dispatches, so
   // a caller that unmounts on its own action — the card sheet closes itself
@@ -86,21 +90,11 @@ export function ConfirmSheet({
       onClose={cancel}
       title={title ?? confirmLabel}
       footer={
-        <View style={styles.actions}>
-          <Button
-            inline
-            variant="outline"
-            label={cancelLabel ?? t('cancel', language)}
-            onPress={cancel}
-          />
-          <Button
-            inline
-            variant={destructive ? 'danger' : 'filled'}
-            label={confirmLabel}
-            haptic="commit"
-            onPress={commit}
-          />
-        </View>
+        <ActionPair
+          palette={palette ?? home}
+          action={{ label: confirmLabel, onPress: commit, haptic: 'commit', destructive }}
+          wayOut={{ label: cancelLabel ?? t('cancel', language), onPress: cancel }}
+        />
       }>
       <View style={styles.copy}>
         <ThemedText type="subtitle" accessibilityRole="header">
@@ -119,9 +113,5 @@ export function ConfirmSheet({
 const styles = StyleSheet.create({
   copy: {
     gap: Spacing.two,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: Spacing.two + 2,
   },
 });

@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { homeSummaryCopy as copy } from '@/lib/reference-copy';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { Money } from '@/components/ui/money';
@@ -205,7 +206,7 @@ function TodayTiles({ p, today, part = 'both' }: { p: BandProps; today: HomeToda
           <ThemedText type="meta" style={{ color: accent.fgSecondary }}>{w.setBudgetBody}</ThemedText>
         </View>
         <Pressable testID="home-set-budget" accessibilityRole="button" accessibilityLabel={w.setBudget} onPress={p.onSetBudget}
-          hitSlop={4} style={({ pressed }) => [styles.inlineAction, { opacity: pressed ? 0.65 : 1 }]}>
+          hitSlop={4} style={({ pressed }) => [styles.inlineAction, { opacity: pressed ? 0.7 : 1 }]}>
           <ThemedText type="smallBold" style={[styles.underline, { color: accent.fg }]}>{w.setBudget}</ThemedText>
         </Pressable>
       </StatTile> : showRight ? <StatTile palette={p.band} tone="accent" label={rightLabel} testID="home-left-to-spend"
@@ -378,7 +379,7 @@ export function ReferenceHomeBand(p: BandProps) {
       accessibilityLabel={copy[p.language === 'ar' ? 'ar' : 'en'].founderUnlock}
       hitSlop={8}
       onPress={p.onFounderUnlock}
-      style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1 })}>
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       {p.pattern}
     </Pressable>
   ) : p.pattern;
@@ -390,16 +391,16 @@ export function ReferenceHomeBand(p: BandProps) {
         {p.amountPrivacy}
         {p.onAsk ? <Pressable testID="home-ask-chip" accessibilityRole="button" accessibilityLabel={w.ask} accessibilityHint={w.askHint}
           onPress={p.onAsk}
-          style={({ pressed }) => [styles.askChip, { backgroundColor: band.tile, opacity: pressed ? 0.75 : 1 }]}>
+          style={({ pressed }) => [styles.askChip, { backgroundColor: band.tile, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="spark" size={16} color={band.onBand} strokeWidth={2} />
-          <ThemedText type="smallBold" style={{ color: band.onBand }}>{w.ask}</ThemedText>
+          <ThemedText inControl type="smallBold" style={{ color: band.onBand }}>{w.ask}</ThemedText>
         </Pressable> : null}
         {p.hideHeaderAdd ? null : <Pressable testID="home-add" accessibilityRole="button" accessibilityLabel={w.add} onPress={p.onAdd}
-          style={({ pressed }) => [styles.round, { backgroundColor: band.accent, opacity: pressed ? 0.8 : 1 }]}>
+          style={({ pressed }) => [styles.round, { backgroundColor: band.accent, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="plus" size={22} color={band.onAccent} strokeWidth={2.4} />
         </Pressable>}
         <Pressable testID="home-settings" accessibilityRole="button" accessibilityLabel={w.settings} onPress={p.onSettings}
-          style={({ pressed }) => [styles.round, { backgroundColor: band.tile, opacity: pressed ? 0.75 : 1 }]}>
+          style={({ pressed }) => [styles.round, { backgroundColor: band.tile, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="gear" size={20} color={band.onBand} strokeWidth={2} />
         </Pressable>
       </View>
@@ -408,7 +409,7 @@ export function ReferenceHomeBand(p: BandProps) {
       accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`} onPress={p.onPeriod}
       style={({ pressed }) => [styles.filter, { backgroundColor: band.tile, opacity: pressed ? 0.7 : 1 }]}>
       <Icon name="calendar" size={16} color={band.onBand} />
-      <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
+      <ThemedText inControl type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{p.periodLabel}</ThemedText>
       <Icon name="chevron-down" size={16} color={band.onBand} />
     </Pressable>}
     {p.sections !== undefined ? p.sections : <>
@@ -456,7 +457,7 @@ export function ReferenceHomeBudget(p: BandProps & { budgetMonthLabel: string })
   return <Pressable testID="home-left-to-spend" accessible accessibilityRole={p.onBudgets ? 'button' : 'text'}
     accessibilityLabel={[`${label}, ${spoken}. ${meta}`, p.captureStopped ? w.mayBeHigh : null].filter(Boolean).join('. ')}
     accessibilityHint={p.onBudgets ? w.opensBudgets : undefined} onPress={p.onBudgets}
-    style={({ pressed }) => [styles.budget, { backgroundColor: accent.bg, opacity: pressed ? 0.85 : 1 }]}>
+    style={({ pressed }) => [styles.budget, { backgroundColor: accent.bg, opacity: pressed ? 0.7 : 1 }]}>
     <View style={styles.budgetHead} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <View style={styles.budgetFigure}>
         <View style={styles.link}>
@@ -564,13 +565,13 @@ function OverviewLinks(p: BandProps) {
   ];
   return <View testID="home-overview-links" style={[styles.overviewLinks, p.largeText && styles.stack]}>
     <Pressable testID="home-period" accessibilityRole="button" accessibilityLabel={`${w.choosePeriod}, ${p.periodLabel}`}
-      onPress={p.onPeriod} style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.65 : 1 }]}>
+      onPress={p.onPeriod} style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.7 : 1 }]}>
       <ThemedText type="meta" style={{ flexShrink: 1, color: p.band.onBandSecondary }}>{p.periodLabel}</ThemedText>
       <Icon name="chevron-down" size={14} color={p.band.onBandSecondary} />
     </Pressable>
     {links.map(link => <Pressable key={link.id} testID={`home-overview-${link.id}`} accessibilityRole="button"
       accessibilityLabel={`${link.label}, ${p.periodLabel}`} onPress={link.onPress}
-      style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.65 : 1 }]}>
+      style={({ pressed }) => [styles.linePeriod, { opacity: pressed ? 0.7 : 1 }]}>
       <ThemedText type="smallBold" style={{ flexShrink: 1, color: p.band.onBand }}>{link.label}</ThemedText>
       <Icon name="arrow-up-right" size={15} color={p.band.onBandSecondary} />
     </Pressable>)}

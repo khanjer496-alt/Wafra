@@ -148,7 +148,9 @@ for (const language of ['en', 'ar']) for (const largeText of [false, true]) {
     for (const month of monthlySeries) {
       const row = byId(tree, `recap-year-month-${month.key}`);
       assert.ok(text(row).includes(month.label));
-      assert.ok(text(row).includes(`KWD ${h.deps['@/lib/ledger-money'].formatMinorUnits(month.spendFils, spec)}`));
+      const amount = h.deps['@/lib/ledger-money'].formatMinorUnits(month.spendFils, spec, { decimals: true });
+      // Arabic reads number then code, as every other amount in the app does.
+      assert.ok(text(row).includes(language === 'ar' ? `\u2066${amount}\u00a0KWD\u2069` : `KWD ${amount}`));
     }
     assert.ok(bars.every(bar => bar.axis === 'width'));
     assert.equal(bars[0].size, 0);

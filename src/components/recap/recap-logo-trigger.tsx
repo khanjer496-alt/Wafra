@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/ui/pressable';
 import { WafraMark } from '@/components/wafra-logo';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -24,7 +25,7 @@ export function RecapLogoTrigger({
     onLongPress={onLongPress}
     delayLongPress={750}
     hitSlop={8}
-    style={({ pressed }) => [styles.target, { opacity: pressed ? 0.68 : 1 }]}>
+    style={({ pressed }) => [styles.target, { opacity: pressed ? 0.7 : 1 }]}>
     <View style={[styles.ring, {
       borderColor: unread ? theme.primary : theme.cardBorderStrong,
       backgroundColor: unread ? theme.primarySoft : 'transparent',

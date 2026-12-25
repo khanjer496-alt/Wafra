@@ -1,9 +1,9 @@
-import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui/icon';
+import { SpringPressable } from '@/components/ui/spring-pressable';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { tapped } from '@/lib/haptics';
 
 type ActionIconButtonProps = {
   icon: IconName;
@@ -37,24 +37,24 @@ export function ActionIconButton({
         : theme.textSecondary;
 
   return (
-    <Pressable
+    <SpringPressable
+      animatedFeedback
+      scaleTo={0.92}
+      opacityTo={0.72}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={() => {
-        tapped();
-        onPress();
-      }}
+      onPress={onPress}
       pressRetentionOffset={16}
-      style={({ pressed }) => [
+      style={[
         styles.frame,
         Platform.OS === 'android' && styles.androidFrame,
         surface,
-        { opacity: disabled ? 0.4 : pressed ? 0.72 : 1 },
+        { opacity: disabled ? 0.4 : 1 },
       ]}>
       <Icon name={icon} size={17} color={color} />
-    </Pressable>
+    </SpringPressable>
   );
 }
 

@@ -21,10 +21,11 @@
  * speaks "Spent in October, AED 1,234.00, up 12% versus the same days of
  * September. In AED …. Net …".
  */
+import { Pressable } from '@/components/ui/pressable';
 import { SpringPressable } from '@/components/ui/spring-pressable';
 import { tapped } from '@/lib/haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, PanResponder, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { HomeSparkline } from '@/components/home/home-sparkline';
 import { ThemedText } from '@/components/themed-text';
@@ -42,6 +43,7 @@ import { adjacentSpendRanges, type HeroMonthSeries, type recentSpending } from '
 import { isRTL } from '@/lib/i18n';
 import type { MonthSummary } from '@/lib/insights';
 import { type LedgerMoneySpec } from '@/lib/ledger-money';
+import { leadWithSign } from '@/lib/money-code-run';
 import type { Period } from '@/lib/period';
 import { homeSummaryCopy } from '@/lib/reference-copy';
 
@@ -134,7 +136,7 @@ export function HomeSpendShortcuts({ band, language, largeText, period, totals, 
         accessibilityState={{ selected: filter.active }} aria-pressed={filter.active} onPress={filter.apply}
         style={[styles.filter, compactRow && styles.compactFilter,
           { backgroundColor: filter.active ? band.tile : 'transparent' }]}>
-        <ThemedText type="smallBold" style={[compactRow && styles.compactLabel, { flexShrink: 1, color: filter.active ? band.accentOnBand : band.onBand }]}>
+        <ThemedText inControl type="smallBold" style={[compactRow && styles.compactLabel, { flexShrink: 1, color: filter.active ? band.accentOnBand : band.onBand }]}>
           {filter.label}
         </ThemedText>
       </SpringPressable>)}
@@ -314,7 +316,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, todayIS
   const heroSpoken = !showFlow ? `${label}${words.comma} ${spoken(spent)}` : words.spokenHero(`${label}${words.comma} ${spoken(spent)}`, trendSpoken, spoken(income), spoken(net, true));
   const innerWidth = Math.max(1, Math.min(width, MaxContentWidth) - BAND_GUTTER * 2 - PAD * 2);
   const incomeText = shown(income);
-  const netText = `${net < 0 ? '−' : net > 0 ? '+' : ''}${shown(net)}`;
+  const netText = leadWithSign(net < 0 ? '−' : net > 0 ? '+' : '', shown(net));
   // A cell can wrap to its own row. Keep even the larger amount and its
   // currency together when the system text scale exceeds the whole row.
   const flowScale = Math.max(1, innerWidth / (16 * Math.max(1, figureEms(incomeText), figureEms(netText))));
@@ -334,9 +336,9 @@ export function HomeHero({ band, moneySpec, language, largeText, period, todayIS
       {/* Only while last month is up: the dates above still say the current month. */}
       {monthly && !front && <Pressable testID="home-hero-current" accessibilityRole="button"
         accessibilityLabel={words.backTo(current.name)} onPress={() => show('current')}
-        style={({ pressed }) => [styles.monthTarget, { opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [styles.monthTarget, { opacity: pressed ? 0.7 : 1 }]}>
         <View style={[styles.monthChip, { backgroundColor: band.band }]}>
-          {showMonthName && <ThemedText type="meta" style={{ color: band.onBand }}>{current.name}</ThemedText>}
+          {showMonthName && <ThemedText inControl type="meta" style={{ color: band.onBand }}>{current.name}</ThemedText>}
           <Icon name="chevron-right" size={16} color={band.onBand} />
         </View>
       </Pressable>}
@@ -349,7 +351,7 @@ export function HomeHero({ band, moneySpec, language, largeText, period, todayIS
           return <Pressable key={direction} testID={`home-range-${direction}`} accessibilityRole="button"
             accessibilityLabel={name} disabled={!destination} accessibilityState={{ disabled: !destination }}
             onPress={() => { if (destination) { tapped(); onSelect(destination); } }}
-            style={({ pressed }) => [styles.rangeTarget, { opacity: !destination ? 0.3 : pressed ? 0.6 : 1 }]}>
+            style={({ pressed }) => [styles.rangeTarget, { opacity: !destination ? 0.3 : pressed ? 0.7 : 1 }]}>
             <Icon name={back ? 'chevron-left' : 'chevron-right'} size={18} color={band.onBand} />
           </Pressable>;
         })}
@@ -367,7 +369,9 @@ export function HomeHero({ band, moneySpec, language, largeText, period, todayIS
         if (event.nativeEvent.actionName === 'previousMonth') show('previous');
         else if (event.nativeEvent.actionName === 'currentMonth') show('current');
       }}
-      onPress={() => { if (Date.now() - swipedAt.current < 60) return; tapped(); onOpen(front ? period : { mode: 'month', key: month.key }); }} style={({ pressed }) => [styles.body, pressed && { opacity: 0.82 }]}>
+      // The end of a swipe is not a press: the card ticks for itself, after that check.
+      haptic="none"
+      onPress={() => { if (Date.now() - swipedAt.current < 60) return; tapped(); onOpen(front ? period : { mode: 'month', key: month.key }); }} style={({ pressed }) => [styles.body, pressed && { opacity: 0.7 }]}>
       <BandFigure testID="home-spending-total" fils={spent} moneySpec={moneySpec} palette={band} size="hero" decimals inlineCurrency fitInset={PAD * 2} />
       {trend && previousName ? <View style={[styles.trendRow, largeText && styles.stack]}>
         <View testID="home-hero-trend" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
@@ -464,9 +468,9 @@ const styles = StyleSheet.create({
   monthTarget: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   monthChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 16, paddingHorizontal: 9, minHeight: 32 },
   body: { gap: 3 },
-  trendRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, minHeight: 28 },
+  trendRow: { flexDirection: 'row', alignItems: 'center', alignContent: 'center', flexWrap: 'wrap', gap: 8, minHeight: 28 },
   trend: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  stack: { flexDirection: 'column', alignItems: 'flex-start' },
+  stack: { flexDirection: 'column', alignItems: 'flex-start', alignContent: 'flex-start' },
   qualifier: { flexShrink: 1 },
   chipFrame: { minHeight: 26 },
   chip: { minHeight: 26, borderRadius: 13, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', gap: 3 },

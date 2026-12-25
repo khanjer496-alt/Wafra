@@ -1,11 +1,11 @@
+import { Pressable } from '@/components/ui/pressable';
 import { workflowCopy } from '@/components/workflows/workflow-copy';
 import { useLanguage } from '@/hooks/use-language';
 import { useRouter } from '@/hooks/use-app-router';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ProPlanOptions } from '@/components/pro/pro-plan-options';
-import { BandTitle } from '@/components/settings-band/band-title';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
@@ -52,9 +52,9 @@ function features(copy: ReturnType<typeof proCopy>): FeatureRow[] {
 /**
  * Wafra's own Pro screen owns the subscription purchase.
  *
- * Design language E: the ink band carries the plain title, what Pro does in
- * one sentence and where the trial stands; the sheet holds what Pro gates,
- * the plan radios, what stays free and the store actions. The checkout itself
+ * Design language E: the ink band carries what Pro does in one sentence and
+ * where the trial stands; the sheet holds what Pro gates, the plan radios,
+ * what stays free and the store actions. The checkout itself
  * lives in `useProCheckout`, shared with the in-context Pro sheet over
  * Settings, so both surfaces charge through exactly one path. Every price on
  * it is the string the device's own store returned; a plan the store does not
@@ -75,7 +75,7 @@ export default function ProScreen() {
     state, billingAction, selectedPlan, selectedOffer, notice, entitled, sellable,
     privacyPolicyUrl, termsOfUseUrl, ctaMode, retryOffers, buySelectedPlan, restore, manage, openLegal,
   } = checkout;
-  const proNav: BandNav = { back: true };
+  const proNav: BandNav = { back: true, title: t('wafraPro') };
 
   const publicLinkRow = (
     title: string,
@@ -123,7 +123,7 @@ export default function ProScreen() {
       scrollProps={{ showsVerticalScrollIndicator: false }}
       bandContent={(
         <View style={styles.bandBody} testID="pro-band">
-          <BandTitle title={t('wafraPro')} body={t('proOutcomeTitle')} palette={band} />
+          <ThemedText type="default" style={{ color: band.onBandSecondary }}>{t('proOutcomeTitle')}</ThemedText>
           <ThemedText type="small" style={{ color: band.onBandSecondary }}>{status}</ThemedText>
           {!entitled && sellable && <ThemedText type="small" style={{ color: band.onBandSecondary }}>{freePeriod.after}</ThemedText>}
         </View>

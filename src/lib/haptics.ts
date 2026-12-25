@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { prioritizeForegroundNavigation } from '@/lib/foreground-history-priority';
 
 /**
- * The app's haptic vocabulary — three verbs, and a rule for when each applies.
+ * The app's haptic vocabulary — a few verbs, and a rule for when each applies.
  *
  * The app had three haptic calls in total: the tab bar's +, saving an entry,
  * and a finished import. Two of the three used `notificationAsync(Success)`,
@@ -17,11 +17,22 @@ import { prioritizeForegroundNavigation } from '@/lib/foreground-history-priorit
  * long pattern reserved for the one case it is designed for — telling the user
  * something went wrong when they are not looking at the thing that failed.
  *
- * All three are fire-and-forget and no-ops off native, so call sites do not
- * repeat a Platform check or a `.catch()`.
+ * All are fire-and-forget and no-ops off native, so call sites do not repeat a
+ * Platform check or a `.catch()`.
+ *
+ * One press plays once. The shared Pressable ticks for every press, and its
+ * handler may tick again or commit something in the same turn. The tick waits
+ * for the handler, and a stronger answer takes its place.
  */
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
+
+let tickWaiting = false;
+
+/** Called by every stronger haptic: the press it answers does not also tick. */
+function insteadOfTick(): void {
+  tickWaiting = false;
+}
 
 /** A choice registered: tab, chip, segment, toggle, period, row selection. */
 export function tapped(): void {
@@ -31,6 +42,8 @@ export function tapped(): void {
   // buttons, chips and rows as well as the tab bar without adding dozens of
   // separate scheduling hooks.
   prioritizeForegroundNavigation();
+  if (tickWaiting) return;
+  tickWaiting = true;
   if (Platform.OS === 'android') {
     // Give navigation/state handling the current frame, then ask Android for
     // its shortest contextual click. The old implementation called the bridge
@@ -39,16 +52,24 @@ export function tapped(): void {
     // responsive while restoring the physical feedback the app is designed to
     // have.
     requestAnimationFrame(() => {
+      if (!tickWaiting) return;
+      tickWaiting = false;
       Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Context_Click).catch(() => {});
     });
     return;
   }
-  Haptics.selectionAsync().catch(() => {});
+  // After this turn's handler, before React renders what it changed.
+  void Promise.resolve().then(() => {
+    if (!tickWaiting) return;
+    tickWaiting = false;
+    Haptics.selectionAsync().catch(() => {});
+  });
 }
 
 /** A commitment landed: saved, paid, imported, deleted, limit set. */
 export function committed(): void {
   if (!native) return;
+  insteadOfTick();
   if (Platform.OS === 'android') {
     Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
     return;
@@ -76,6 +97,7 @@ export function captured(): void {
  */
 export function keyed(): void {
   if (!native) return;
+  insteadOfTick();
   if (Platform.OS === 'android') {
     Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Keyboard_Tap).catch(() => {});
     return;
@@ -89,6 +111,7 @@ export function keyed(): void {
  */
 export function failed(): void {
   if (!native) return;
+  insteadOfTick();
   if (Platform.OS === 'android') {
     Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Reject).catch(() => {});
     return;

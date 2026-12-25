@@ -121,9 +121,8 @@ for (const language of ['en', 'ar']) {
     // The type chips' list and copy run from source.
     h.deps['@/lib/feedback-wire'] = load(path.join(root, 'src/lib/feedback-wire.ts'), {}, { TextEncoder });
     h.deps['@/lib/feedback-copy'] = load(path.join(root, 'src/lib/feedback-copy.ts'));
-    // Design language E: the band title and settings-style rows run from source.
+    // Design language E: the settings-style rows run from source.
     h.deps['@/lib/settings-e-copy'] = load(path.join(root, 'src/lib/settings-e-copy.ts'));
-    h.deps['@/components/settings-band/band-title'] = load(path.join(root, 'src/components/settings-band/band-title.tsx'), h.deps);
     h.deps['@/components/settings-rows'] = load(path.join(root, 'src/components/settings-rows.tsx'), h.deps);
     const tree = load(path.join(root, 'src/app/feedback.tsx'), h.deps).default();
     // The row speaks its title first, then its detail (SettingsLinkRow).

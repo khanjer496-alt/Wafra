@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { EButton } from '@/components/ui/band/e-button';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { TextField } from '@/components/ui/text-field';
 import { useToast } from '@/components/ui/toast';
 import { useRouter } from '@/hooks/use-app-router';
@@ -22,6 +23,8 @@ import { calculatePaydayPlan, nextPayday, repricePaydayPlan } from '@/lib/payday
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
+/** Empty cells that keep the last row on the columns above it (at most seven a row). */
+const GRID_FILL = [0, 1, 2, 3, 4, 5];
 
 export default function PaydayScreen() {
   // A restored ledger must not inherit a purchase or inputs from a previous session.
@@ -109,11 +112,12 @@ function Planner() {
               { backgroundColor: n === day ? band.fill : pressed ? band.glyphGround : band.card }]}>
             <ThemedText type="smallBold" tabular style={{ color: n === day ? band.onFill : band.text }}>{n}</ThemedText>
           </Pressable>)}
+          {GRID_FILL.map(n => <View key={`fill-${n}`} style={[styles.date, large && styles.largeDate, styles.fill]} />)}
         </View>
         {day !== null && <EButton variant="quiet" palette={band} label={w.cancel} onPress={() => setChoosing(false)} />}
       </> : <>
         {day && money ? <Pressable testID="payday-change" accessibilityRole="button" onPress={() => setChoosing(true)}
-          style={({ pressed }) => [styles.change, { opacity: pressed ? 0.65 : 1 }]}>
+          style={({ pressed }) => [styles.change, { opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="calendar" size={20} color={band.tint} />
           <ThemedText type="smallBold" style={styles.label}>{w.day(day)} · {due}</ThemedText>
           <ThemedText type="smallBold" style={{ color: band.tint }}>{w.change}</ThemedText>
@@ -175,13 +179,14 @@ const styles = StyleSheet.create({
   content: { gap: 18 },
   hero: { paddingVertical: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  date: { minWidth: 44, width: '14%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
-  largeDate: { minWidth: 64, width: '21%' },
+  date: { minWidth: 44, flexGrow: 1, flexBasis: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  largeDate: { minWidth: 64, flexBasis: 64 },
+  fill: { minHeight: 0, height: 0 },
   card: { borderRadius: 20, padding: 16, gap: 8 },
-  change: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  change: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: 10 },
   label: { flexGrow: 1, flexShrink: 1 },
-  line: { minHeight: 48, paddingVertical: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+  line: { minHeight: 48, paddingVertical: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
   amount: { flexShrink: 1 },
-  vertical: { flexDirection: 'column', alignItems: 'flex-start' },
+  vertical: { flexDirection: 'column', alignItems: 'flex-start', alignContent: 'flex-start' },
 });

@@ -98,7 +98,7 @@ function createPage({ language = 'en', transactions = [row('one'), row('two')], 
     // The decorative coin lane is its own suite (transfer-coins); here it is an opaque, hidden child.
     '@/components/transfer-coins/route-coin': { RouteCoinLane: props => jsx('Lane', { ...props, accessibilityElementsHidden: true,
       importantForAccessibility: 'no-hide-descendants' }) },
-    '@/components/ui/text-field': { TextField: props => jsx('TextInput', props) },
+    '@/components/ui/search-field': { SearchField: props => jsx('TextInput', props) },
     '@/components/ui/toast': { useToast: () => ({ show: (message, options) => { events.push(['toast', message]); toasts.push([message, options]); } }) },
     '@/components/ui/bottom-sheet': { BottomSheet: props => props.visible ? jsx('Sheet', props) : null },
     // The entry's own sheet is its own suite (entry-detail, the answer hook below); here it records what it was opened on.

@@ -295,7 +295,7 @@ test('the recap asks only from Done on the last card, for a period that went wel
 test('Home asks only once settled with nothing that needs the person, and only for capture working or limits kept', () => {
   const screen = read('src/screens/journal-home-screen.tsx');
   assert.match(screen, /const firstDays = moneyPicture !== null \|\| history !== null \|\| offerPast;/);
-  assert.match(screen, /const needsPerson = trackingNeed !== null \|\| earliestOverdueCard\(payments\) !== null\n\s+\|\| \(pendingTransfers\?\.questions \?\? 0\) > 0 \|\| limitsOver > 0;/,
+  assert.match(screen, /const needsPerson = trackingNeed !== null \|\| earliestOverdueCard\(payments\) !== null\n\s+\|\| \(pendingTransfers\?\.questions \?\? 0\) > 0 \|\| limitsOver > 0 \|\| reviewsWaiting > 0;/,
     'the facts a Needs you pill names, whether or not the pill was dismissed');
   assert.match(screen, /const homeSettled = revealReady && state\.hydrated && state\.onboarded && !firstDays && pendingTransfers !== null\n\s+&& !needsPerson && entry === null && spendDetail === null && cardDue === null && recurring === null && !periodOpen && !budgetSheetOpen;/,
     'never behind App Lock, the splash or in the background (revealReady), in the first days or a history import, or with a sheet open');

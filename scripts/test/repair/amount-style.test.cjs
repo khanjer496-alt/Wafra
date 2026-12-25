@@ -21,7 +21,8 @@ const hook = load(path.join(root, 'src/hooks/use-money-format.tsx'), {
   '@/lib/home-copy': { homeCopy: () => ({ hiddenAmount: 'amount hidden' }) },
   '@/lib/format': {
     formatAmount: (fils, options) => ledger.formatMinorUnits(fils, spec('AED', 2), { decimals: options?.decimals === true ? true : undefined }),
-    formatAED: (fils, options) => `AED ${ledger.formatMinorUnits(fils, spec('AED', 2), { decimals: options?.decimals === true ? true : undefined })}`,
+    formatAED: (fils, options) => run.leadWithSign(fils < 0 ? '−' : '',
+      `AED ${ledger.formatMinorUnits(Math.abs(fils), spec('AED', 2), { decimals: options?.decimals === true ? true : undefined })}`),
     formatCompactAED: String,
   },
   '@/lib/fx': { formatOriginalCurrency: String },
@@ -37,8 +38,39 @@ test('recorded money keeps the decimals of its own currency, whole or not', () =
     assert.equal(money.formatAED(550000), 'AED 5,500.00');
     assert.equal(money.formatMinorUnits(5500000, spec('KWD', 3)), '5,500.000');
     assert.equal(money.formatMinorUnits(5500, spec('JPY', 0)), '5,500');
-    assert.match(money.formatMoneyText(-550000, spec('AED', 2)), /-5,500\.00$/);
+    assert.match(money.formatMoneyText(-550000, spec('AED', 2)), /^(?:−AED |AED −)5,500\.00$/);
   }
+});
+
+test('in text the sign leads the whole amount, and a screen reader hears it with the number', () => {
+  const money = hook.useMoneyFormat();
+  for (const format of ['formatAED', 'formatMoneyText']) {
+    const args = format === 'formatAED' ? [-25027] : [-25027, spec('AED', 2)];
+    assert.equal(money[format](...args), '−AED 250.27');
+    assert.equal(money.exact[format](...args), '−AED 250.27');
+    assert.equal(money.say[format](...args), 'AED −250.27');
+  }
+  assert.equal(money.formatMoneyText(-25027, spec('AED', 2), { decimals: false }), '−AED 250.27');
+  assert.equal(run.leadWithSign('+', 'AED 7,993.64'), '+AED 7,993.64');
+  assert.equal(run.leadWithSign('', 'AED 7,993.64'), 'AED 7,993.64');
+  // Outside the Arabic run the line would draw it on the far side of the pair.
+  assert.equal(run.leadWithSign('+', run.moneyCodeRun('7,993.64', 'AED', 'ar')), '\u2066+7,993.64\u00a0AED\u2069');
+});
+
+test('any drawn line is said with its signs on the numbers; hyphens, dates and phone numbers are left alone', () => {
+  const { spokenAmounts } = hook;
+  assert.equal(spokenAmounts('12 Dec · −AED 45.00'), '12 Dec · AED −45.00');
+  assert.equal(spokenAmounts('Groceries (+AED 7,993.64)'), 'Groceries (AED +7,993.64)');
+  assert.equal(spokenAmounts('−KWD\u00a00.828'), 'KWD\u00a0−0.828');
+  for (const line of ['+7,993.64', '−$12.00', 'Apple Pay-AED 45.00', '2026-12-22', 'AED 45.00 - AED 60.00', '\u2066−45.00\u00a0AED\u2069']) {
+    assert.equal(spokenAmounts(line), line);
+  }
+  // ThemedText says it for every line drawn without a label of its own.
+  const { ThemedText } = createHarness().deps['@/components/themed-text'];
+  const label = (children) => ThemedText({ children }).props.accessibilityLabel;
+  assert.equal(label(['+', 'AED 7,993.64']), 'AED +7,993.64');
+  assert.equal(label('−AED 45.00'), 'AED −45.00');
+  assert.equal(label('AED 45.00'), undefined);
 });
 
 test('a chosen number is short when whole and exact when not: nothing is rounded', () => {

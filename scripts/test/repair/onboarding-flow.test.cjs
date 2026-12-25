@@ -283,6 +283,16 @@ test('Name wears slate, its own colour, so the wipe from Welcome\'s ink is seen'
   assert.doesNotMatch(lib, /Name clay|Goals and first payment green/);
 });
 
+test('an Arabic name keeps the height of its letters while it is typed', () => {
+  // The Arabic face stands 1.897 times its size tall; on the Latin 48-point line an iPhone cut the lam of "سلمى" (up to 1.0.8).
+  const field = (language) => flat(byID(nameStep(setup({ language }), { nameDraft: 'سلمى' }).nodes, 'onboarding-name-input').props.style);
+  const arabic = field('ar'), latin = field('en');
+  assert.equal(arabic.lineHeight, undefined);
+  assert.ok(arabic.minHeight - 2 * arabic.paddingVertical >= 1.897 * arabic.fontSize, JSON.stringify(arabic));
+  assert.equal(arabic.letterSpacing, 0);
+  assert.equal(latin.lineHeight, 48);
+});
+
 test('the first tile is a card hidden from assistive tech; the preview still speaks the same words', () => {
   const s = setup({ motion: 'moving' });
   const { nodes } = nameStep(s, { nameDraft: 'Sam' });

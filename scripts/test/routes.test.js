@@ -188,7 +188,7 @@ function sources(dir = SRC) {
   const settingsInventory = [
     ['Pro summary', /testID="settings-pro-card"[\s\S]{0,300}router\.push\('\/pro'\)/],
     ['daily notifications', /toggleDailySummary\(next\)/],
-    ['per-charge notifications', /toggleInstantAlerts\(next\)[\s\S]*toggleChargeAlerts\(next\)/],
+    ['per-charge notifications', /toggleInstantAlerts\(next\)[\s\S]*paymentAlerts\.setEnabled\(next\)/],
     ['SMS capture', /toggleSms/],
     ['iPhone local capture', /setIosAutomaticCapture/],
     ['history recovery', /beginHistoryImport\(\)[\s\S]*confirmIosCaptureRecovery/],
@@ -551,7 +551,8 @@ function sources(dir = SRC) {
       /<BottomSheet/.test(confirm) && !/\bAlert\b/.test(confirm));
     ok('the confirmation sheet offers a way out and a destructive variant',
       /cancelLabel \?\? t\('cancel'/.test(confirm) &&
-        /variant=\{destructive \? 'danger' : 'filled'\}/.test(confirm));
+        /<ActionPair[\s\S]*?action=\{\{[^}]*\bdestructive \}\}/.test(confirm) &&
+        /color=\{destructive && !press\.disabled \? \{ fill: palette\.statusOver/.test(code(read('components/ui/band/action-pair.tsx'))));
   }
 }
 

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GrowBar } from '@/components/ui/grow-bar';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
@@ -128,7 +129,7 @@ export function WeekTiles({ days, palette, moneySpec, height = 70, accessibility
         return <Pressable key={day.key} testID={`home-spend-bar-${day.key}`} accessibilityRole="button"
           accessibilityLabel={`${day.spokenLabel} ${dateLabel(day)}, ${spec?.currency ?? ledgerCurrencyDisplay()} ${valueText(format.say, day.fils, spec, localeKey)}`}
           onPress={() => onSelect(day.key)}
-          style={({ pressed }) => ({ opacity: pressed ? 0.65 : 1, minHeight: 44 })}>
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, minHeight: 44 })}>
           {content}
         </Pressable>;
       })}

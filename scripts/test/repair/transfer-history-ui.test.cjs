@@ -55,7 +55,7 @@ function renderTransfers({ language = 'en', transactions, accounts, adjust = () 
     '@/components/ui/action-icon-button': { ActionIconButton: boundary('ActionIconButton') },
     '@/components/ui/icon': { Icon: boundary('Icon') },
     '@/components/ui/money': { Money: boundary('Money') },
-    '@/components/ui/text-field': { TextField: boundary('TextField') },
+    '@/components/ui/search-field': { SearchField: boundary('SearchField') },
     '@/constants/theme': { Spacing: { one: 4, two: 8, three: 12, four: 16, five: 24 } },
     '@/hooks/use-band': { useBand: () => band },
     '@/hooks/use-language': { useLanguage: () => language },
@@ -163,7 +163,7 @@ for (const language of ['en', 'ar']) test(`${language}: a generic unknown needs 
   assert.equal(unnamed.props.accessibilityLabel, `${h.words.card.unnamedTitle(1)}. ${h.words.card.unnamedBody}`);
   assert.ok(text(unnamedTree).includes(h.words.card.unnamedTitle(1)));
   // Anything listed under the card can be searched: the field sits under the card, above the list head.
-  const order = walk(header).map(node => node.props?.testID ?? (node.type === 'TextField' ? 'search' : null)).filter(Boolean);
+  const order = walk(header).map(node => node.props?.testID ?? (node.type === 'SearchField' ? 'search' : null)).filter(Boolean);
   assert.ok(order.indexOf('transfer-question-card') < order.indexOf('search') && order.indexOf('search') < order.indexOf('transfers-list-head'),
     order.join(' '));
 
@@ -175,7 +175,7 @@ for (const language of ['en', 'ar']) test(`${language}: a generic unknown needs 
   assert.equal(byTestId(historyHeader, 'transfer-question-card'), undefined, 'History asks nothing');
   assert.equal(byTestId(historyHeader, 'transfers-select'), undefined);
   assert.ok(byTestId(historyHeader, 'transfers-tile-own'));
-  assert.ok(walk(historyHeader).find(node => node.type === 'TextField'), 'History can be searched');
+  assert.ok(walk(historyHeader).find(node => node.type === 'SearchField'), 'History can be searched');
   const routes = history.records.filter(item => !item.kind);
   const ids = Array.from(routes, item => item.transactionId);
   assert.deepEqual(ids.slice().sort(), ['generic', 'queued', 'sent'], 'archived and duplicate-id rows are not listed as transfers');

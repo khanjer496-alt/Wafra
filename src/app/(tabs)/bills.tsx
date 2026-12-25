@@ -9,7 +9,6 @@ import {
   // driver); Reanimated stays the rows' entering animation.
   Animated as CoreAnimated,
   Platform,
-  Pressable,
   StyleSheet,
   View,
 } from 'react-native';
@@ -32,10 +31,10 @@ import { ThemedText } from '@/components/themed-text';
 import { CategoryChips } from '@/components/ui/category-chips';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/controls';
 import { Icon } from '@/components/ui/icon';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
+import { Pressable } from '@/components/ui/pressable';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { COIN_POP, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { EButton } from '@/components/ui/band/e-button';
@@ -50,6 +49,8 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { billsForMonth } from '@/lib/bills';
 import { openDues, recentlySettledDues } from '@/lib/cards';
+import { typedDayOfMonth } from '@/lib/date-entry';
+import { dateEntryCopy } from '@/lib/date-entry-copy';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { useMoneyFormat } from '@/hooks/use-money-format';
 import { useShowAmountsAction } from '@/hooks/use-show-amounts-action';
@@ -791,12 +792,8 @@ function BillsScreen() {
     summary.estimated > 0 ? w.estimatesCount(summary.estimated) : null,
     summary.overdueCount > 0 ? w.plusPastDue(formatAED(summary.overdueFils)) : null,
   ].filter(Boolean).join(' · ');
-  const subscriptionItems = useMemo(
-    () => windowed.filter((item) => paymentGroupFor(item) === 'subscriptions'),
-    [windowed],
-  );
-  const billAndCardItems = useMemo(
-    () => windowed.filter((item) => paymentGroupFor(item) !== 'subscriptions'),
+  const subscriptionDue = useMemo(
+    () => windowed.some((item) => paymentGroupFor(item) === 'subscriptions'),
     [windowed],
   );
 
@@ -845,20 +842,17 @@ function BillsScreen() {
    * "12.5". Those left the Save button at full opacity and the tap silently did
    * nothing, with the sheet still open and no reason given.
    */
-  const draftDueDay = Number(dueDayText);
+  const draftDueDay = typedDayOfMonth(dueDayText);
   const draftAmountFils = state.ledgerMoney
     ? parseAmountWithMoneySpec(amountText, state.ledgerMoney)
     : null;
   const draftValid =
     Boolean(title.trim()) &&
     Boolean(draftAmountFils) &&
-    dueDayText.trim() !== '' &&
-    Number.isInteger(draftDueDay) &&
-    draftDueDay >= 1 &&
-    draftDueDay <= 31;
+    draftDueDay !== null;
 
   const saveBill = () => {
-    if (!draftValid || !draftAmountFils) return;
+    if (!draftValid || !draftAmountFils || draftDueDay === null) return;
     addBill({ title: title.trim(), category, amountFils: draftAmountFils, dueDay: draftDueDay });
     setTitle('');
     setAmountText('');
@@ -1032,8 +1026,8 @@ function BillsScreen() {
         testID={`bills-mark-cancelled-${subscriptionKey(sub)}`}
         onPress={() => onMarkCancelled(sub)} hitSlop={4}
         style={({ pressed }) => [styles.pill, { borderColor: band.rule,
-          backgroundColor: band.card, opacity: pressed ? 0.75 : 1 }]}>
-        <ThemedText type="smallBold">{w.markCancelled}</ThemedText>
+          backgroundColor: band.card, opacity: pressed ? 0.7 : 1 }]}>
+        <ThemedText inControl type="smallBold">{w.markCancelled}</ThemedText>
       </Pressable>
     </View>
   );
@@ -1122,7 +1116,19 @@ function BillsScreen() {
           </View>)}
         </View>}
         {agendaView === 'upcoming' ? <>
-          {(subscriptionItems.length > 0 || stopped.length > 0) && <View style={styles.block} testID="bills-subscriptions">
+          {/* One list in date order. Subscriptions had a block of their own on
+              top, so six renewals stood above a bill due in three days. */}
+          {(windowed.length > 0 || !needsAnalysis) && <PaymentAgenda
+            items={windowed}
+            accounts={state.accounts}
+            includePaid={false}
+            upcomingFrom={todayISO}
+            onAdd={openAdder}
+            renderMeta={renderAgendaMeta}
+            spokenMeta={agendaPriceChange}
+            onOpen={onOpenAgendaItem} />}
+          {/* What has no date to sort by: the monthly total, and subscriptions that look stopped. */}
+          {(subscriptionDue || stopped.length > 0) && <View style={styles.block} testID="bills-subscriptions">
             <View style={styles.blockHeader} accessible accessibilityRole="header"
               accessibilityLabel={w.subscriptionsTotalA11y(say.formatAED(monthlySubscriptionsFils))}>
               <ThemedText type="heading" style={styles.blockTitle}>{w.subscriptions}</ThemedText>
@@ -1130,33 +1136,12 @@ function BillsScreen() {
                 {w.perMonth(formatAED(monthlySubscriptionsFils))}
               </ThemedText>
             </View>
-            {subscriptionItems.length > 0 && <PaymentAgenda
-              items={subscriptionItems}
-              accounts={state.accounts}
-              includePaid={false}
-              showNote={billAndCardItems.length === 0}
-              upcomingFrom={todayISO}
-              renderMeta={renderAgendaMeta}
-              spokenMeta={agendaPriceChange}
-              onOpen={onOpenAgendaItem} />}
             {stopped.slice(0, stoppedLimit).map(renderStoppedRow)}
             {stopped.length > stoppedLimit && <EButton
               palette={band}
               variant="quiet"
               label={tf('showMoreRecurring', { count: stopped.length - stoppedLimit })}
               onPress={() => setStoppedLimit((limit) => limit + RECURRING_PAGE_SIZE)} />}
-          </View>}
-          {(billAndCardItems.length > 0 || (!needsAnalysis && subscriptionItems.length === 0)) && <View style={styles.block} testID="bills-and-cards">
-            {billAndCardItems.length > 0 && <ThemedText type="heading" accessibilityRole="header" style={styles.blockTitle}>{w.billsAndCards}</ThemedText>}
-            <PaymentAgenda
-              items={billAndCardItems}
-              accounts={state.accounts}
-              includePaid={false}
-              upcomingFrom={todayISO}
-              onAdd={openAdder}
-              renderMeta={renderAgendaMeta}
-              spokenMeta={agendaPriceChange}
-              onOpen={onOpenAgendaItem} />
           </View>}
         </> : <>
           <BillsGroupFilter value={groupFilter} onChange={setGroupFilter} palette={band} />
@@ -1212,8 +1197,8 @@ function BillsScreen() {
                       testID={`bills-still-paying-${subscriptionKey(sub)}`}
                       onPress={() => undoCancelled(subscriptionKey(sub))} hitSlop={4}
                       style={({ pressed }) => [styles.pill, { borderColor: band.rule,
-                        backgroundColor: band.sheet, opacity: pressed ? 0.75 : 1 }]}>
-                      <ThemedText type="smallBold">{w.stillPaying}</ThemedText>
+                        backgroundColor: band.sheet, opacity: pressed ? 0.7 : 1 }]}>
+                      <ThemedText inControl type="smallBold">{w.stillPaying}</ThemedText>
                     </Pressable>
                   </View>
                 );
@@ -1246,9 +1231,9 @@ function BillsScreen() {
                     }}
                   />
                 )}
-              <Button
-                variant="ghost"
-                labelColor={theme.expense}
+              <EButton
+                palette={{ ...band, tint: band.statusOver }}
+                variant="quiet"
                 label={t('notASubscription')}
                 style={styles.detailQuiet}
                 onPress={() => {
@@ -1282,9 +1267,9 @@ function BillsScreen() {
                   }}
                 />
               )}
-              <Button
-                variant="ghost"
-                labelColor={theme.expense}
+              <EButton
+                palette={{ ...band, tint: band.statusOver }}
+                variant="quiet"
                 label={t('delete')}
                 style={styles.detailQuiet}
                 onPress={() => {
@@ -1304,15 +1289,15 @@ function BillsScreen() {
         onClose={() => setAdderVisible(false)}
         title={t('newReminder')}
         footer={(
-          <Button
+          <EButton
+            palette={band}
             label={t('saveReminder')}
             disabled={!draftValid}
             onPress={saveBill}
           />
         )}>
         <TextField
-          label={t('reminderNamePlaceholder')}
-          accessibilityLabel={t('reminderNamePlaceholder')}
+          label={t('reminderNameLabel')}
           value={title}
           onChangeText={setTitle}
           placeholder={t('reminderNamePlaceholder')}
@@ -1339,7 +1324,7 @@ function BillsScreen() {
               label={t('amount')}
               value={amountText}
               onChangeText={setAmountText}
-              placeholder={t('amount')}
+              placeholder="0"
               leading={(
                 <ThemedText type="smallBold" themeColor="textSecondary">
                   {state.ledgerMoney?.currency ?? '—'}
@@ -1354,6 +1339,7 @@ function BillsScreen() {
               value={dueDayText}
               onChangeText={setDueDayText}
               placeholder="1-31"
+              errorText={dueDayText.trim() && draftDueDay === null ? dateEntryCopy[language].dayOfMonth : undefined}
             />
           </View>
         </View>
@@ -1382,6 +1368,7 @@ function BillsScreen() {
       {confirmation && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setConfirmation(null)}
           question={confirmation.question}
           body={confirmation.body}
@@ -1406,7 +1393,7 @@ const styles = StyleSheet.create({
   headerLarge: { alignItems: 'stretch' },
   block: { gap: Spacing.one },
   blockHeader: {
-    minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between',
     gap: Spacing.one, paddingTop: Spacing.one, paddingBottom: Spacing.one,
   },
   blockTitle: { flexShrink: 1 },

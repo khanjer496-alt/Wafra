@@ -6,7 +6,6 @@ import { StyleSheet, View } from 'react-native';
 import { BandCount } from '@/components/capture/band-count';
 import { SheetSectionTitle } from '@/components/capture/sheet-link-row';
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
-import { BandTitle } from '@/components/settings-band/band-title';
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
@@ -83,11 +82,11 @@ export default function AccuracyScreen() {
   const misses =
     coverage.measured - coverage.named + (coverage.categoryMeasured - coverage.categorised);
 
-  const accuracyNav: BandNav = { back: true };
+  const accuracyNav: BandNav = { back: true, title: t('improveAccuracy') };
   const words = accuracyBandCopy(state.language);
   const largeText = useLargeTextLayout();
   const tile = statTileColors(band, 'band');
-  // The title's count is the list below; where the text was never kept there
+  // The band's count is the list below; where the text was never kept there
   // is no list, and a zero would read as "nothing to check".
   const countLine = noFormats === 'none-found' || rows.length > 0 ? words.toCheck(rows.length) : null;
   // Counts, never a percentage: each tile names its own denominator.
@@ -107,7 +106,7 @@ export default function AccuracyScreen() {
         nav={accuracyNav}
         scrollProps={{ showsVerticalScrollIndicator: false }}
         bandContent={<View style={styles.bandBlock}>
-          <BandTitle testID="accuracy-title" title={t('improveAccuracy')} body={countLine} palette={band} />
+          {countLine ? <ThemedText type="default" testID="accuracy-count" style={{ color: band.onBandSecondary }}>{countLine}</ThemedText> : null}
           {tiles.length > 0 ? (
             <View testID="accuracy-coverage-tiles" style={[styles.tiles, largeText && styles.tilesStacked]}>
               {tiles.map((item) => (
@@ -149,10 +148,7 @@ export default function AccuracyScreen() {
                 </ThemedText>
                 {coverage.categoryMeasured > 0 && (
                   <ThemedText type="default" style={{ color: band.text }}>
-                    {tf('coverageCategories', {
-                      categorised: coverage.categorised,
-                      categoryMeasured: coverage.categoryMeasured,
-                    })}
+                    {words.sorted(coverage.categorised, coverage.categoryMeasured)}
                   </ThemedText>
                 )}
                 {/* `measured === categoryMeasured + decided`. Without this the
@@ -184,6 +180,7 @@ export default function AccuracyScreen() {
             )}
           </View>
 
+          {(noFormats !== 'none-found' || uncategorized.length > 0) && (
           <View testID="accuracy-actions" style={styles.section}>
             <ThemedText type="default" style={muted}>
               {t(
@@ -206,6 +203,7 @@ export default function AccuracyScreen() {
               />
             )}
           </View>
+          )}
 
           {([
             [t('couldNotRead'), unread] as const,

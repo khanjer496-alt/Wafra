@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { KeyValueRows } from '@/components/money-places/key-value-rows';
 import { ThemedText } from '@/components/themed-text';
@@ -8,6 +8,7 @@ import { EButton } from '@/components/ui/band/e-button';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { Money } from '@/components/ui/money';
+import { Pressable } from '@/components/ui/pressable';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing } from '@/constants/theme';
@@ -258,7 +259,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
                     borderColor: active ? band.tint : band.rule,
                     borderWidth: active ? 2 : 1,
                     backgroundColor: band.card,
-                    opacity: pressed ? 0.85 : 1,
+                    opacity: pressed ? 0.7 : 1,
                   },
                 ]}>
                 <View style={[styles.radio, { borderColor: active ? band.tint : band.textSecondary }]}>
@@ -367,6 +368,7 @@ export function CardPaymentSheet({ due, onClose, initialChoice = 'full' }: CardP
       {confirming && resolution.ok && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setConfirming(false)}
           question={resolution.settles ? t('markStatementPaid') : w.recordPartialQuestion}
           body={tf('fileCardPaymentBody', {

@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { paymentAgendaCopy as copy } from '@/lib/reference-copy';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { BankAvatar } from '@/components/ui/bank-avatar';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
@@ -37,7 +38,7 @@ const groupIcons: Record<PaymentGroup, IconName> = {
 // only needs to when its own inputs change (so onOpen and renderMeta must be
 // stable).
 export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts = EMPTY_ACCOUNTS, includePaid, group: selectedGroup,
-  onOpen, renderMeta, spokenMeta, showNote = true, upcomingFrom, onAdd }: {
+  onOpen, renderMeta, spokenMeta, upcomingFrom, onAdd }: {
   items: readonly PaymentAgendaItem[];
   accounts?: readonly Account[];
   includePaid: boolean;
@@ -46,8 +47,6 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
   /** An extra line under a row, e.g. "was AED 10.99 · Price went up". */
   renderMeta?: (item: PaymentAgendaItem) => React.ReactNode;
   spokenMeta?: (item: PaymentAgendaItem) => string | undefined;
-  /** The "only updates Wafra" footnote; one per screen is enough. */
-  showNote?: boolean;
   /** Today and the following six dates make up Home's rolling week. */
   upcomingFrom?: string;
   onAdd?: () => void;
@@ -141,7 +140,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
       {onAdd ? <Pressable accessibilityRole="button" testID="bills-empty-add" onPress={onAdd}
         style={({ pressed }) => [styles.emptyAction, { backgroundColor: theme.primarySoft, opacity: pressed ? 0.7 : 1 }]}>
         <Icon name="plus" size={16} color={theme.primary} />
-        <ThemedText type="smallBold" style={{ color: theme.primary, flexShrink: 1 }}>
+        <ThemedText inControl type="smallBold" style={{ color: theme.primary, flexShrink: 1 }}>
           {lang === 'ar' ? 'إضافة تذكير' : 'Add reminder'}
         </ThemedText>
       </Pressable> : !selectedGroup && <ThemedText type="meta" themeColor="textTertiary" style={styles.empty}>
@@ -188,7 +187,7 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
                 paddingHorizontal: isOverdue || isToday ? 8 : 0,
                 paddingVertical: isOverdue || isToday ? 2 : 0,
               }]}>
-                <ThemedText type="meta" style={{ color: dateChipColor }}>{date}</ThemedText>
+                <ThemedText inControl type="meta" style={{ color: dateChipColor }}>{date}</ThemedText>
               </View>
               {item.estimated && <ThemedText type="meta" style={{ color: theme.gold }}>{`· ${w.estimate}`}</ThemedText>}
               {item.accountName && <ThemedText type="meta" themeColor="textTertiary">{`· ${item.accountName}`}</ThemedText>}
@@ -210,12 +209,12 @@ export const PaymentAgenda = React.memo(function PaymentAgenda({ items, accounts
       <ThemedText type="smallBold">{w.showMore(hiddenCount)}</ThemedText>
       <Icon name="chevron-down" size={16} color={theme.textSecondary} />
     </Pressable>}
-    {showNote && visibleCount > 0 && <ThemedText type="meta" themeColor="textTertiary" style={styles.notice}>{w.noteBody}</ThemedText>}
+    {visibleCount > 0 && <ThemedText type="meta" themeColor="textTertiary" style={styles.notice}>{w.noteBody}</ThemedText>}
   </View>;
 });
 const styles = StyleSheet.create({
   root: { gap: 12 }, section: { gap: 0 },
-  sectionHeading: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2 },
+  sectionHeading: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   content: { flex: 1, minWidth: 0, gap: 2 }, top: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   grow: { flex: 1, minWidth: 0, gap: 3 }, metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 2 },

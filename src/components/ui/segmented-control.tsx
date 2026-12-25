@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { tapped } from '@/lib/haptics';
@@ -15,11 +16,11 @@ export function SegmentedControl<T extends string>({ segments, value, onChange, 
   return <View role="tablist" accessibilityLabel={label} style={[styles.track, large && styles.stack, { backgroundColor: theme.backgroundSelected }]}>
     {segments.map((segment) => {
       const active = segment.value === value;
-      return <Pressable key={segment.value} accessibilityRole="tab" accessibilityLabel={segment.label}
+      return <Pressable key={segment.value} haptic="none" accessibilityRole="tab" accessibilityLabel={segment.label}
         accessibilityHint={segment.accessibilityHint} accessibilityState={{ selected: active }}
         onPress={() => { if (!active) tapped(); onChange(segment.value); }}
         style={[styles.segment, { backgroundColor: active ? theme.inverseSurface : 'transparent' }]}>
-        <ThemedText type={active ? 'smallBold' : 'small'} style={[styles.label, { color: active ? theme.inverseText : theme.textSecondary }]}>
+        <ThemedText inControl type={active ? 'smallBold' : 'small'} style={[styles.label, { color: active ? theme.inverseText : theme.textSecondary }]}>
           {segment.label}</ThemedText>
       </Pressable>;
     })}

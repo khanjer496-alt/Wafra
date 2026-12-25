@@ -24,7 +24,7 @@ export function BandChip({ label, selected = false, onPress, icon, palette, test
   const fg = selected ? palette.onSelected : palette.onBand;
   const body = <>
     {icon ? <Icon name={icon} size={16} color={fg} strokeWidth={2} /> : null}
-    <ThemedText type={onPress ? (selected ? 'smallBold' : 'small') : 'meta'} style={[styles.label, { color: fg }]}>{label}</ThemedText>
+    <ThemedText inControl type={onPress ? (selected ? 'smallBold' : 'small') : 'meta'} style={[styles.label, { color: fg }]}>{label}</ThemedText>
   </>;
   const surface = { backgroundColor: selected ? palette.selected : palette.tile };
   if (!onPress) {

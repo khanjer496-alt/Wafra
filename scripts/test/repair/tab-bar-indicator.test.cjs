@@ -88,7 +88,9 @@ for (const language of ['en', 'ar']) for (const reducedMotion of [false, true]) 
     assert.equal(position.value, reducedMotion ? 1 : 1.25);
     assert.equal(lift.value, reducedMotion ? 0 : 1);
     assert.deepEqual(changes, []);
-    assert.equal(ticks, 0);
+    assert.equal(ticks, 1, 'the slide ticks on reaching a tab, not for the one it starts on');
+    pan.move(point(1.3));
+    assert.equal(ticks, 1, 'and is silent within one');
     pan.finish(point(1), true);
     assert.equal(position.value, 0, 'prevented navigation restores the current tab');
     prevented = false;
@@ -98,13 +100,42 @@ for (const language of ['en', 'ar']) for (const reducedMotion of [false, true]) 
       assert.equal(lift.value, 0);
     }
     assert.deepEqual(changes, []);
+    ticks = 0;
     pan.start(point(0)); pan.move(point(2)); pan.finish(point(2.9), true);
     assert.deepEqual(changes, ['wallet']);
     assert.equal(position.value, 3);
-    assert.equal(ticks, 1);
+    assert.equal(ticks, 2, 'the tab passed, then the one opened');
+    changes.length = 0; ticks = 0;
+    const again = walk(h.local('@/components/tab-bar').WafraTabBar({ state, navigation })).find(n => n.type === 'GestureDetector').props.gesture;
+    again.start(point(0)); again.move(point(1)); again.finish(point(1), true);
+    assert.deepEqual(changes, ['flow']);
+    assert.equal(ticks, 1, 'opening the tab it just ticked for does not tick again');
     assert.equal(springs.length === 0, reducedMotion);
   });
 }
+
+test('a press on the open tab is passed to its page, and opens, resets and ticks nothing', () => {
+  const h = createHarness({ language: 'en', platform: 'android' });
+  const told = [], changes = []; let ticks = 0;
+  h.deps['@/lib/haptics'].tapped = () => ticks++;
+  const state = { index: 1, routes: ['index', 'flow', 'bills', 'wallet'].map(name => ({ name, key: `key-${name}` })) };
+  const navigation = { emit: event => { told.push(event); return { defaultPrevented: false }; }, navigate: (...to) => changes.push(to) };
+  const tree = h.local('@/components/tab-bar').WafraTabBar({ state, navigation });
+  const open = walk(tree).filter(n => n.props?.accessibilityRole === 'tab')[1];
+  assert.equal(open.props.accessibilityState.selected, true);
+  open.props.onPress();
+  // BandScaffold listens for exactly this event and scrolls the page (band-foundation.test.cjs).
+  assert.deepEqual(told.map(event => [event.type, event.target]), [['tabPress', 'key-flow']]);
+  assert.deepEqual(changes, [], 'no navigation, so the page keeps its filters and its route');
+  assert.equal(ticks, 0);
+});
+
+test('iOS leaves the way to the top to the page, so both platforms do the same and Reduce Motion is kept', () => {
+  // The system bar's own effect always animates.
+  const source = fs.readFileSync(path.resolve(__dirname, '../../../src/components/app-tabs-layout.ios.tsx'), 'utf8');
+  const trigger = source.slice(source.indexOf('<NativeTabs.Trigger\n'), source.indexOf('listeners={{'));
+  assert.match(trigger, /\n\s+disableScrollToTop\n/);
+});
 
 test('iOS keeps the native tab bar and tints each tab with its own colour', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../../src/components/app-tabs-layout.ios.tsx'), 'utf8');

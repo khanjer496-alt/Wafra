@@ -117,7 +117,7 @@ await check('Bills filters subscriptions and utilities while preserving due-date
 });
 await check('Spending search responds to input and recovers', async () => {
   await go('/flow?view=activity'); await exists('spending-activity');
-  const input = page.getByRole('textbox', { name: 'Search spending', exact: true });
+  const input = page.getByRole('searchbox', { name: 'Search spending', exact: true });
   await input.fill('definitely-no-such-merchant-qa');
   await page.getByText('No matching expenses', { exact: true }).waitFor({ state: 'visible' });
   await input.fill('');

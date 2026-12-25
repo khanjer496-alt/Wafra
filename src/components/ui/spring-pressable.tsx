@@ -16,6 +16,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { PRESSED_OPACITY } from '@/components/ui/pressable';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { tapped } from '@/lib/haptics';
 
@@ -43,7 +44,7 @@ interface SpringPressableProps extends Omit<PressableProps, 'style'> {
   opacityTo?: number;
   /** Opt in for individual controls. Long Android lists keep their cheap pressed state. */
   animatedFeedback?: boolean;
-  /** A light tick on activation only, never on a cancelled press or a scroll. */
+  /** The light tick, on activation only: never on a cancelled press or a scroll. Off for a control that plays its own. */
   tapHaptic?: boolean;
 }
 
@@ -55,7 +56,7 @@ interface SpringPressableProps extends Omit<PressableProps, 'style'> {
  * Reduce Motion retains an immediate opacity cue without moving the surface.
  */
 export const SpringPressable = ({
-  animatedFeedback, tapHaptic, onPress,
+  animatedFeedback, tapHaptic = true, onPress, onLongPress,
   ...props
 }: SpringPressableProps) => {
   const Control = Platform.OS === 'android' && !animatedFeedback ? AndroidPressable : AnimatedSpringPressable;
@@ -63,8 +64,19 @@ export const SpringPressable = ({
     tapped();
     onPress(event);
   } : onPress;
-  return <Control {...props} onPress={props.disabled ? undefined : activate} />;
+  const hold = tapHaptic && onLongPress ? (event: GestureResponderEvent) => {
+    tapped();
+    onLongPress(event);
+  } : onLongPress;
+  return <Control {...props} onPress={props.disabled ? undefined : activate}
+    onLongPress={props.disabled ? undefined : hold} />;
 };
+
+/** A surface already faded, such as an inactive card, dims from there. */
+function restOpacity(style: SpringPressableProps['style']): number {
+  const opacity = StyleSheet.flatten(style)?.opacity;
+  return typeof opacity === 'number' ? opacity : 1;
+}
 
 const AndroidPressable = ({
   disabled,
@@ -82,7 +94,8 @@ const AndroidPressable = ({
     onPressOut={onPressOut}
     style={({ pressed }) => [
       style,
-      pressed && !disabled && { opacity: opacityTo },
+      // Nothing moves here, so a surface that only scales elsewhere has to dim.
+      pressed && !disabled && { opacity: restOpacity(style) * (opacityTo === 1 ? PRESSED_OPACITY : opacityTo) },
     ]}
   />
 );
@@ -99,11 +112,12 @@ const AnimatedSpringPressable = ({
   const { reducedMotion, ready } = useMotionPreference();
   const still = reducedMotion || !ready;
   const pressed = useSharedValue(0);
-  const opacity = StyleSheet.flatten(style)?.opacity;
-  const rest = typeof opacity === 'number' ? opacity : 1;
+  const rest = restOpacity(style);
+  // Reduce Motion takes the scale away; the dim is then the only answer to a touch.
+  const dimTo = still && opacityTo === 1 ? PRESSED_OPACITY : opacityTo;
 
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: disabled ? rest : interpolate(pressed.value, [0, 1], [rest, rest * opacityTo]),
+    opacity: disabled ? rest : interpolate(pressed.value, [0, 1], [rest, rest * dimTo]),
     transform: [
       {
         scale: still || disabled

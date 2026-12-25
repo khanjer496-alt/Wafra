@@ -22,9 +22,11 @@ import {
 } from '@/components/superwall-billing-context';
 import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import {
+  androidPlayConfirmation,
   isAndroidPlayBillingAvailable,
   isAndroidPlayBillingAcknowledgementAvailable,
   isAndroidPlayCatalogAvailable,
+  playConfirmationDue,
   queryAndroidPlayQuotes,
   queryAndroidPlaySubscriptions,
   recoverAndroidPlayAcknowledgements,
@@ -278,9 +280,12 @@ function SuperwallRuntime({ onValue }: {
     setAndroidSubscriptionStatus(snapshot.status);
     if (snapshot.status !== 'unknown') {
       const active = snapshot.status === 'active';
-      if (active !== currentPro.current) {
+      // The plan and the time of Play's answer set how long capture runs while
+      // Wafra is closed, so they are saved even when Pro itself did not change.
+      const confirmation = androidPlayConfirmation(snapshot);
+      if (active !== currentPro.current || (confirmation && playConfirmationDue(getStateSnapshot(), confirmation))) {
         currentPro.current = active;
-        setPro(active);
+        setPro(active, confirmation);
       }
     }
     if (snapshot.status === 'active' && snapshot.needsAcknowledgement !== false &&
@@ -299,7 +304,7 @@ function SuperwallRuntime({ onValue }: {
       }).catch(() => { /* Do not ACK content that could not be saved locally. */ });
     }
     return snapshot;
-  }, [ensureDurable, setPro]);
+  }, [ensureDurable, getStateSnapshot, setPro]);
 
   const finishAndroidAction = useCallback((action: AndroidMoneyAction) => {
     if (androidMoneyAction.current !== action) return;

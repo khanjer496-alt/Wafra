@@ -64,19 +64,19 @@ export function EButton({ label, onPress, variant = 'primary', palette, color, i
     : variant === 'primary' ? (color?.text ?? palette.onFill) : variant === 'secondary' ? palette.text : palette.tint;
   const border = variant === 'secondary' || muted ? palette.rule : 'transparent';
   const inactive = disabled || busy;
-  return <SpringPressable animatedFeedback testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint}
+  return <SpringPressable animatedFeedback tapHaptic={false} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled: inactive, busy }} disabled={inactive}
     onPress={() => { if (haptic === 'commit') committed(); else if (haptic === 'tap') tapped(); onPress(); }}
     style={[styles.button, size === 'compact' && styles.compact, { backgroundColor: fill, borderColor: border, opacity: disabled && !muted ? 0.45 : 1 }, style]}>
     {busy ? <ActivityIndicator color={fg} /> : <>
       {icon ? <Icon name={icon} size={size === 'compact' ? 18 : 20} color={fg} strokeWidth={2} /> : null}
       {reserveLabels && reserveLabels.length > 0 ? <View style={styles.labelStack}>
-        <ThemedText type="smallBold" style={[styles.label, styles.stacked, { color: fg }, size === 'compact' && styles.compactLabel]}>{label}</ThemedText>
+        <ThemedText inControl type="smallBold" style={[styles.label, styles.stacked, { color: fg }, size === 'compact' && styles.compactLabel]}>{label}</ThemedText>
         {/* The other labels, invisible and laid over it: the row is as tall as the tallest. */}
         {reserveLabels.filter((other) => other !== label).map((other) => <ThemedText key={other} type="smallBold"
           aria-hidden accessibilityElementsHidden importantForAccessibility="no"
           style={[styles.label, styles.stacked, styles.reserved, size === 'compact' && styles.compactLabel]}>{other}</ThemedText>)}
-      </View> : <ThemedText type="smallBold" style={[styles.label, { color: fg }, size === 'compact' && styles.compactLabel]}>{label}</ThemedText>}
+      </View> : <ThemedText inControl type="smallBold" style={[styles.label, { color: fg }, size === 'compact' && styles.compactLabel]}>{label}</ThemedText>}
     </>}
   </SpringPressable>;
 }

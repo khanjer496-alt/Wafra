@@ -1,8 +1,9 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState as NativeAppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState as NativeAppState, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AssistantMonthChart, AssistantPaymentRows } from '@/components/assistant-answer-extras';
@@ -91,9 +92,9 @@ function AskPill({ label, onPress, palette, primary = false, icon, testID }: {
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => { tapped(); onPress(); }}
     style={({ pressed }) => [styles.pill, primary
       ? { backgroundColor: palette.fill, borderColor: palette.fill }
-      : { backgroundColor: palette.card, borderColor: palette.rule }, { opacity: pressed ? 0.8 : 1 }]}>
+      : { backgroundColor: palette.card, borderColor: palette.rule }, { opacity: pressed ? 0.7 : 1 }]}>
     {icon ? <Icon name={icon} size={16} color={fg} strokeWidth={2} /> : null}
-    <ThemedText type="smallBold" style={[styles.pillText, { color: fg }]}>{label}</ThemedText>
+    <ThemedText inControl type="smallBold" style={[styles.pillText, { color: fg }]}>{label}</ThemedText>
   </Pressable>;
 }
 
@@ -551,7 +552,7 @@ export default function AssistantScreen() {
     {bandQuestion !== null ? <View testID="assistant-band-question"
       style={[styles.bandBubble, !largeText && styles.bandBubbleInset, { backgroundColor: band.tile }]}>
       <ThemedText selectable style={[styles.bandBubbleText, { color: band.onBand }]}>{assistantQuestionLabel(bandQuestion, screenLanguage)}</ThemedText>
-    </View> : <ThemedText type="title" style={{ color: band.onBand }}>{copy.heading}</ThemedText>}
+    </View> : <ThemedText type="title" maxFontSizeMultiplier={1.6} style={{ color: band.onBand }}>{copy.heading}</ThemedText>}
   </View>;
 
   // The person asked for these figures: Ask answers them even while amounts are hidden.
@@ -591,7 +592,7 @@ export default function AssistantScreen() {
             selectionColor={band.tint} autoComplete="off" textAlignVertical="top"
             onContentSizeChange={(event) => setInputHeight(event.nativeEvent.contentSize.height)}
             style={scaleTextStyleForE2E([styles.input, { height: Math.max(minInputHeight, Math.min(maxInputHeight, inputHeight)),
-              color: band.text }], undefined, undefined)} />
+              color: band.text }, screenLanguage === 'ar' && styles.inputArabic], undefined, undefined)} />
           <Pressable testID="assistant-send" accessibilityRole="button" accessibilityLabel={copy.send}
             accessibilityState={{ disabled: !question.trim() || !state.hydrated || isSending, busy: isSending }}
             disabled={!question.trim() || !state.hydrated || isSending} onPress={() => { tapped(); void ask(); }}
@@ -614,7 +615,7 @@ export default function AssistantScreen() {
         </View> : currentTurns.length === 0 ? <View style={styles.suggestions}>
           {suggestions.map((item) => <Pressable key={item} accessibilityRole="button" accessibilityLabel={assistantQuestionLabel(item, screenLanguage)}
             onPress={() => { tapped(); void ask(item); }}
-            style={({ pressed }) => [styles.suggestion, { borderColor: band.rule, backgroundColor: band.card, opacity: pressed ? 0.8 : 1 }]}>
+            style={({ pressed }) => [styles.suggestion, { borderColor: band.rule, backgroundColor: band.card, opacity: pressed ? 0.7 : 1 }]}>
             <ThemedText type="small" style={[styles.suggestionText, { color: band.text }]}>{assistantQuestionLabel(item, screenLanguage)}</ThemedText>
             <Icon name="chevron-right" size={16} color={band.textSecondary} />
           </Pressable>)}
@@ -726,12 +727,13 @@ const styles = StyleSheet.create({
   pillText: { flexShrink: 1, minWidth: 0 },
   composer: { gap: 6, paddingTop: 8 },
   context: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  period: { minHeight: 44, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  period: { minHeight: 44, flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', alignContent: 'center' },
   // The composer is one pill: the field, then Send inside its end.
   inputRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', borderWidth: 1.5, borderRadius: 28,
     paddingStart: 6, paddingEnd: 3, paddingVertical: 3 },
   input: { flex: 1, minWidth: 0, borderRadius: Radius.control,
-    paddingHorizontal: 12, paddingVertical: 12, fontSize: 15, lineHeight: 22, fontFamily: Fonts.sans },
+    paddingHorizontal: 12, paddingVertical: 12, fontSize: 15, lineHeight: 22, fontFamily: Fonts.sans, textAlign: 'left' },
+  inputArabic: { fontFamily: Fonts.arabic, textAlign: 'right' },
   send: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
   contextInline: { gap: 6 },
   aiStatus: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

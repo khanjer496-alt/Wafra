@@ -9,11 +9,12 @@
  * check pops in on the coin spring. Reduce Motion shows the picked state at once.
  */
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { COIN_POP, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import type { BandPalette } from '@/constants/theme';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { tapped } from '@/lib/haptics';
@@ -69,7 +70,7 @@ export function EChoiceRow({ label, checked, onPress, palette, disabled, testID 
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked, disabled: !!disabled }} aria-checked={checked} disabled={disabled} testID={testID}
     onPress={() => { tapped(); onPress(); }}
-    style={({ pressed }) => [styles.row, choiceSurface(palette, checked), { opacity: pressed ? 0.8 : 1 }]}>
+    style={({ pressed }) => [styles.row, choiceSurface(palette, checked), { opacity: pressed ? 0.7 : 1 }]}>
     <Animated.View testID={testID ? `${testID}-wash` : undefined}
       style={[styles.wash, { backgroundColor: palette.onBand }, paint.wash]} />
     <Animated.View style={paint.check}>

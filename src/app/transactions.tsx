@@ -1,36 +1,35 @@
 import { useLocalSearchParams } from 'expo-router';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import { runAfterFirstFrames, runSoon } from '@/lib/after-first-frames';
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Keyboard,
   Platform,
-  Pressable,
   ScrollView,
   SectionList,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
+  type TextInput,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ThemedText } from '@/components/themed-text';
 import { EntryDetailSheet, type EntryDetailMode } from '@/components/entry-detail-sheet';
-import { SwipeRow, type SwipeAction } from '@/components/swipe-row';
+import { SwipeArea, SwipeRow, type SwipeAction } from '@/components/swipe-row';
 import { TransactionRow } from '@/components/transaction-row';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { Chip } from '@/components/ui/controls';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { TransactionFilterSheet } from '@/components/transaction-filter-sheet';
 import { BAND_GUTTER, BandScaffold, useBandBottomInset } from '@/components/ui/band-scaffold';
 import { BandChip } from '@/components/ui/band/band-chip';
 import { EButton } from '@/components/ui/band/e-button';
 import { Icon } from '@/components/ui/icon';
-import { TextField } from '@/components/ui/text-field';
-import { Fonts, Radius, Spacing, type BandPalette } from '@/constants/theme';
+import { SearchField } from '@/components/ui/search-field';
+import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
+import { useFocusOnArrival } from '@/hooks/use-focus-on-arrival';
 import { useLanguage } from '@/hooks/use-language';
 import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useTheme } from '@/hooks/use-theme';
@@ -41,6 +40,7 @@ import { friendlyDate, monthKey, shortDateWithYear, toISODate } from '@/lib/form
 import { periodLabel, periodRange } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
 import { displayNumberConventions } from '@/lib/ledger-money';
+import { leadWithSign } from '@/lib/money-code-run';
 import {
   accountDisplayName,
   cachedTransferReconciliationForState,
@@ -102,47 +102,11 @@ interface DaySection {
   data: Transaction[];
 }
 
-const transactionKey = (transaction: Transaction) => transaction.id;
+/** Search text is written this long at a time, then the field and keyboard get a turn. */
+const SEARCH_WARM_SLICE_MS = 6;
+const SEARCH_WARM_YIELD_MS = 8;
 
-/**
- * The search field set on the ink band: a 48pt pill in the band's own tone,
- * light text, the search glyph at its start and a clear control at its end.
- * The label is spoken; the placeholder names what it matches.
- */
-function BandSearchField({ palette, value, onChangeText, onSubmit, busy, label, placeholder, clearLabel, arabic }: {
-  palette: BandPalette;
-  value: string;
-  onChangeText: (value: string) => void;
-  onSubmit: () => void;
-  busy: boolean;
-  label: string;
-  placeholder: string;
-  clearLabel: string;
-  arabic: boolean;
-}) {
-  return <View style={[styles.bandSearch, { backgroundColor: palette.tile }]}>
-    {busy ? <ActivityIndicator size="small" color={palette.onBandSecondary} style={styles.searchProgress} />
-      : <Icon name="search" size={18} color={palette.onBandSecondary} strokeWidth={2} />}
-    <TextInput
-      accessibilityLabel={label}
-      value={value}
-      onChangeText={onChangeText}
-      inputMode="search"
-      returnKeyType="search"
-      placeholder={placeholder}
-      placeholderTextColor={palette.onBandSecondary}
-      selectionColor={palette.onBand}
-      autoCorrect={false}
-      onSubmitEditing={onSubmit}
-      style={[styles.bandSearchInput, { color: palette.onBand, fontFamily: arabic ? Fonts.arabic : Fonts.sans,
-        textAlign: arabic ? 'right' : 'left' }]}
-    />
-    {value.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={clearLabel} hitSlop={8}
-      onPress={() => onChangeText('')} style={styles.bandSearchClear}>
-      <Icon name="close" size={16} color={palette.onBand} strokeWidth={2.2} />
-    </Pressable> : null}
-  </View>;
-}
+const transactionKey = (transaction: Transaction) => transaction.id;
 
 type TransferSeparationState = Parameters<typeof transferReconciliationForState>[0];
 
@@ -250,7 +214,7 @@ function useSeparateTransferIds(state: TransferSeparationState) {
 }
 
 export default function TransactionsScreen() {
-  const { formatAED, formatAmount, hidden, exact } = useMoneyFormat();
+  const { formatAED, hidden, exact } = useMoneyFormat();
   const theme = useTheme();
   // Design language E: Transactions is a Home detail and wears the ink band.
   const band = useBand('home');
@@ -286,6 +250,8 @@ export default function TransactionsScreen() {
     merchant: merchantParam,
     q: queryParam,
     account: accountParam,
+    focus: focusParam,
+    day: dayParam,
   } = useLocalSearchParams<{
     source?: string;
     type?: string;
@@ -294,8 +260,16 @@ export default function TransactionsScreen() {
     q?: string;
     /** `/transactions?account=<id>` from an account: that account, all time. */
     account?: string;
+    /** `focus=search` from Spending's search icon: the page opens ready to type. */
+    focus?: string;
+    /** `day=2026-12-23` from the evening summary: that day's spending. */
+    day?: string;
   }>();
+  const searchFirst = focusParam === 'search';
+  const searchInput = useRef<TextInput>(null);
+  useFocusOnArrival(searchInput, searchFirst);
   const accountFromLink = typeof accountParam === 'string' && accountParam.trim() ? accountParam.trim() : null;
+  const dayFromLink = typeof dayParam === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : null;
   // One category, or several — Flow's pooled "N more" slice hands over every
   // category behind it, so the drill-down covers exactly what the row totalled.
   const deepCategories = (categoryParam ?? '')
@@ -312,11 +286,14 @@ export default function TransactionsScreen() {
    * rebuilding every section, so typing a merchant name did that work once per
    * letter. 140ms is under the threshold where a search feels like it is
    * thinking, and it collapses a nine-letter word into one pass.
+   *
+   * The pass is a transition: drawing a new result list is the longest work on
+   * this screen, and the next letter typed must not wait for it.
    */
   const [appliedQuery, setAppliedQuery] = useState(query);
   useEffect(() => {
-    if (!query.trim()) { setAppliedQuery(''); return; }
-    const id = setTimeout(() => setAppliedQuery(query), 140);
+    if (!query.trim()) { startTransition(() => setAppliedQuery('')); return; }
+    const id = setTimeout(() => startTransition(() => setAppliedQuery(query)), 140);
     return () => clearTimeout(id);
   }, [query]);
   // Insights merchant rows deep-link here scoped to that exact merchant.
@@ -337,7 +314,9 @@ export default function TransactionsScreen() {
     // The category path was corrected first; the merchant path was left
     // all-time and disagreed exactly the same way, by a factor of five on a
     // busy merchant.
-    datePreset: source === 'sms' || accountFromLink ? 'all' : 'selected',
+    datePreset: dayFromLink ? 'custom' : source === 'sms' || accountFromLink ? 'all' : 'selected',
+    dateFrom: dayFromLink,
+    dateTo: dayFromLink,
     accountId: accountFromLink,
     // Home's In/Out figures deep-link here pre-filtered by type.
     //
@@ -351,7 +330,7 @@ export default function TransactionsScreen() {
         ? typeParam
         // A merchant profile can explicitly request both spending and credits.
         // Legacy category/merchant links remain spending-only unless requested.
-        : typeParam === 'all' ? null : deepCategories.length > 0 || merchantParam
+        : typeParam === 'all' ? null : deepCategories.length > 0 || merchantParam || dayFromLink
           ? 'expense'
           : null,
   }));
@@ -375,9 +354,10 @@ export default function TransactionsScreen() {
   const [entryMode, setEntryMode] = useState<EntryDetailMode>('read');
   const [deleting, setDeleting] = useState<Transaction | null>(null);
   // A drill-down must still reconcile to the figure tapped on the previous
-  // screen. A search started from the ordinary list can look beyond it.
+  // screen. A search started from the ordinary list, or from Spending's search
+  // icon (no figure was tapped), can look beyond it.
   const [periodPin, setPeriodPin] = useState<'link' | 'explicit' | null>(() =>
-    typeParam || merchantParam || categoryParam || source === 'sms' ? 'link' : null);
+    !searchFirst && (typeParam || merchantParam || categoryParam || dayFromLink || source === 'sms') ? 'link' : null);
   const resultsRef = useRef<SectionList<Transaction, DaySection>>(null);
   // A later account link (same screen, new param) scopes to that account.
   useEffect(() => {
@@ -385,6 +365,12 @@ export default function TransactionsScreen() {
     setFilters((current) => current.accountId === accountFromLink ? current
       : { ...current, accountId: accountFromLink, datePreset: 'all' });
   }, [accountFromLink]);
+  // So does the summary of another evening.
+  useEffect(() => {
+    if (!dayFromLink) return;
+    setFilters((current) => current.dateFrom === dayFromLink && current.dateTo === dayFromLink ? current
+      : { ...current, datePreset: 'custom', dateFrom: dayFromLink, dateTo: dayFromLink, type: 'expense' });
+  }, [dayFromLink]);
   const pendingFilterFrame = useRef<number | null>(null);
   const listBottom = useBandBottomInset();
 
@@ -432,6 +418,18 @@ export default function TransactionsScreen() {
     // monthKey follows the current stored salary-day boundary.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ready, state.transactions, language, state.monthStartDay, accountNames, state.customCategories]);
+  // The first letter used to write the search text of every row before it could
+  // show anything. Opening the field writes it in short turns while the
+  // keyboard rises, so most of it is there by the time a word is typed.
+  const [searchFocused, setSearchFocused] = useState(false);
+  useEffect(() => {
+    if (!searchFocused) return;
+    let timer = setTimeout(function warm() {
+      const until = Date.now() + SEARCH_WARM_SLICE_MS;
+      if (!filterIndex.warmSearch(() => Date.now() >= until)) timer = setTimeout(warm, SEARCH_WARM_YIELD_MS);
+    }, SEARCH_WARM_YIELD_MS);
+    return () => clearTimeout(timer);
+  }, [searchFocused, filterIndex]);
   const hasUnassignedIncome = useMemo(() => state.transactions.some(tx => tx.accountId === UNASSIGNED_INCOME_ACCOUNT_ID), [state.transactions]);
   // Only the sources this ledger actually has, in display order.
   const sourceKinds = useMemo(() => {
@@ -648,7 +646,7 @@ export default function TransactionsScreen() {
             ? (onBand ? band.selected : band.fill)
             : (onBand ? band.tile : band.card),
           borderColor: onBand || filterActive ? 'transparent' : band.rule,
-          opacity: pressed ? 0.72 : 1,
+          opacity: pressed ? 0.7 : 1,
         },
       ]}>
       <Icon
@@ -669,30 +667,9 @@ export default function TransactionsScreen() {
     <View style={[styles.searchContainer, !onBand && styles.searchContainerInList]} accessibilityState={{ busy: resultsPending }}>
       <View testID="transaction-search-toolbar" style={[styles.searchToolbar, (largeText || narrowSearch) && styles.searchToolbarLarge]}>
         <View style={largeText || narrowSearch ? styles.searchFieldLarge : styles.searchField}>
-          {onBand ? <BandSearchField palette={band} value={query} onChangeText={setQuery}
-            onSubmit={submitSearch} busy={resultsPending}
-            label={words.searchLabel} placeholder={words.searchHint}
-            clearLabel={tr('clearSearch')} arabic={language === 'ar'} /> : <TextField
-            label={tr('transactionSearchLabel')}
-            accessibilityLabel={words.searchLabel}
-            value={query}
-            onChangeText={setQuery}
-            inputMode="search"
-            returnKeyType="search"
-            placeholder={words.searchHint}
-            autoCorrect={false}
-            onSubmitEditing={submitSearch}
-            leading={resultsPending ? <ActivityIndicator size="small" color={theme.textSecondary} style={styles.searchProgress} />
-              : <Icon name="search" size={17} color={theme.textSecondary} />}
-            trailing={query.length > 0 ? (
-              <ActionIconButton
-                icon="close"
-                label={tr('clearSearch')}
-                variant="plain"
-                onPress={() => setQuery('')}
-              />
-            ) : undefined}
-          />}
+          <SearchField ref={searchInput} palette={band} onBand={onBand} label={words.searchLabel} placeholder={words.searchHint}
+            value={query} onChangeText={setQuery} busy={resultsPending} onSubmitEditing={submitSearch}
+            onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} />
         </View>
         {filterButton}
       </View>
@@ -708,10 +685,17 @@ export default function TransactionsScreen() {
     </View>
   );
   const scrollingSearchControls = largeText ? searchControls : null;
+  // A new search shows other rows from the top, so it gets a new list: 14 rows
+  // now and the rest in batches, instead of replacing every row the old window
+  // held in one turn. Adding letters to a word keeps the list and its rows.
+  // With the field inside the list (Larger Text) one list stays, for its focus.
+  const listKey = largeText ? 'all' : appliedQuery.trim().slice(0, 1).toLowerCase();
 
   const transactionResults = useMemo(() => (
         <GestureHandlerRootView style={styles.gestureRoot}>
+        <SwipeArea>
         <SectionList
+          key={listKey}
           ref={resultsRef}
           sections={sections}
           keyExtractor={transactionKey}
@@ -730,7 +714,7 @@ export default function TransactionsScreen() {
                   {state.checkingCorrections.map((row) => (
                     <ThemedText key={`${row.at}:${row.date}:${row.amountFils}:${row.title}`} type="small" themeColor="textSecondary">
                       {trf('checkingRemovedBody', { title: row.title,
-                        amount: `${row.type === 'income' ? '+' : '−'}${formatAmount(row.amountFils, { decimals: true })} ${state.ledgerMoney?.currency ?? ''}`.trim() })}
+                        amount: leadWithSign(row.type === 'income' ? '+' : '−', formatAED(row.amountFils, { decimals: true })) })}
                     </ThemedText>
                   ))}
                   <EButton palette={band} size="compact" label={tr('checkingRemovedDismiss')} onPress={dismissCheckingCorrections} />
@@ -854,14 +838,13 @@ export default function TransactionsScreen() {
               )}
             </ThemedText>
             {(showResultTotal || activeFilterCount > 0) && <View style={styles.netLine}>
-              {showResultTotal && <View testID="transactions-net-total" style={styles.netValue}>
+              {showResultTotal && <View testID="transactions-net-total" style={[styles.netValue, largeText && styles.netValueLarge]}>
                 <ThemedText type="small" themeColor="textSecondary">{transferWords.net}</ThemedText>
                 <ThemedText
                   type="smallBold"
                   tabular
                   style={{ color: !hidden && totalShown >= 0 ? theme.income : theme.text }}>
-                  {hidden ? '' : totalShown >= 0 ? '+' : '−'}
-                  {formatAED(Math.abs(totalShown))}
+                  {leadWithSign(hidden ? '' : totalShown >= 0 ? '+' : '−', formatAED(Math.abs(totalShown)))}
                 </ThemedText>
               </View>}
               {activeFilterCount > 0 && (
@@ -881,7 +864,7 @@ export default function TransactionsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={[transferWords.strip.listed(separatedTransfers.count), spokenAmounts(stripDetail), transferWords.viewAll].filter(Boolean).join('. ')}
                 onPress={() => routerRef.current.push('/transfers')}
-                style={({ pressed }) => [styles.strip, largeText && styles.stripLarge, { backgroundColor: band.card, borderColor: band.rule, opacity: pressed ? 0.8 : 1 }]}>
+                style={({ pressed }) => [styles.strip, largeText && styles.stripLarge, { backgroundColor: band.card, borderColor: band.rule, opacity: pressed ? 0.7 : 1 }]}>
                 <View style={[styles.stripIcon, { backgroundColor: band.glyphGround }]}>
                   <Icon name="repeat" size={16} color={band.text} />
                 </View>
@@ -921,8 +904,7 @@ export default function TransactionsScreen() {
                 type="small"
                 tabular
                 style={{ color: !hidden && section.totalFils >= 0 ? theme.income : band.textSecondary }}>
-                {hidden ? '' : section.totalFils >= 0 ? '+' : '−'}
-                {formatAED(Math.abs(section.totalFils))}
+                {leadWithSign(hidden ? '' : section.totalFils >= 0 ? '+' : '−', formatAED(Math.abs(section.totalFils)))}
               </ThemedText>
               </View>}
             </View>
@@ -957,11 +939,12 @@ export default function TransactionsScreen() {
             </View>
           }
         />
+        </SwipeArea>
         </GestureHandlerRootView>
-  ), [formatAED, formatAmount, hidden, sections, todayISO, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
+  ), [formatAED, hidden, sections, todayISO, listBottom, band, largeText, merchantFilter, smsOnly, autoAddedCount, autoAddedActive, theme, tr, trf, filtered.length,
     appliedFilters.datePreset, searching, filterActive, filters.accountId, period, activeFilterCount, totalShown, showResultTotal, excluded, clearFilters, renderRow,
-    separatedTransfers, stripDetail, transferWords, scrollingSearchControls, words, accountLabelFor, narrowing, ledgerEmpty,
-    state.checkingCorrections, state.ledgerMoney?.currency, dismissCheckingCorrections]);
+    separatedTransfers, stripDetail, transferWords, scrollingSearchControls, listKey, words, accountLabelFor, narrowing, ledgerEmpty,
+    state.checkingCorrections, dismissCheckingCorrections]);
 
   // The open entry's transfer assessment, from the reconciliation the screen
   // already shares (cached per stored receipt; null while a history import
@@ -1027,12 +1010,8 @@ const styles = StyleSheet.create({
   // Screen sections have a gap; virtualized header/row/footer cells must not.
   listContent: { gap: 0 },
   searchContainer: { gap: 12 },
-  searchProgress: { width: 18, height: 18 },
   // On the sheet at large text: the list header already carries the gutter.
   searchContainerInList: { paddingTop: Spacing.two },
-  bandSearch: { minHeight: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 10, paddingStart: 16, paddingEnd: 6 },
-  bandSearchInput: { flex: 1, minWidth: 0, fontSize: 17, minHeight: 48, paddingVertical: 10 },
-  bandSearchClear: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   filterBtnStacked: { alignSelf: 'flex-end' },
   filterBtn: {
     width: 48,
@@ -1058,7 +1037,10 @@ const styles = StyleSheet.create({
   },
   summaryStack: { gap: 2 },
   netLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  netValue: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: Spacing.two },
+  // No wrap at ordinary sizes: a wrapping row inside a wrapping row measures
+  // a hair too narrow on a phone and drops the amount below its label.
+  netValue: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
+  netValueLarge: { flexWrap: 'wrap' },
   strip: { marginTop: Spacing.two, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: Spacing.two,
     padding: Spacing.two, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   // Accessibility text sizes: icon, text and "Open" stack, so the text keeps the full width.

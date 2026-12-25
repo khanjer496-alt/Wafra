@@ -1,16 +1,19 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, StyleSheet, View } from 'react-native';
 
 import { usePrivacyGateCleared } from '@/components/lock-gate';
 import { ThemedText } from '@/components/themed-text';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
+import { ActionPair } from '@/components/ui/band/action-pair';
 import { EButton } from '@/components/ui/band/e-button';
 import { Icon } from '@/components/ui/icon';
 import { TextField } from '@/components/ui/text-field';
 import { Fonts, Radius, Spacing, type BandPalette } from '@/constants/theme';
+import { useAnnouncedError } from '@/hooks/use-announced-error';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -48,7 +51,7 @@ import { SUPPLEMENT_COPY } from '@/lib/supplement-copy';
 import { displayRegion } from '@/lib/ledger-money';
 import { summarizeCoverage } from '@/lib/statement-coverage';
 import { alreadyInWafra, countPhrase, nextUploadDelay } from '@/lib/statement-batch';
-import { drainStatementQueue, holdsStatementRows, newStatementRange } from '@/lib/statement-import-flow';
+import { drainStatementQueue, holdsStatementRows, needsDateOrder, newStatementRange } from '@/lib/statement-import-flow';
 import { statementsUsage } from '@/lib/usage-counts';
 import { t } from '@/lib/i18n';
 import { committed, failed } from '@/lib/haptics';
@@ -60,9 +63,14 @@ type StatementFileRead = { name: string; rows: number };
 
 type Busy = 'connect' | 'capabilities' | 'statement' | null;
 
+/** A picked copy kept until the person answers something: a PDF's password, or the order of a file's dates. */
 type PendingProtectedPdf = {
   asset: PickedStatement;
   file: File | null;
+  /** Its dates read both ways: why the day/month order is asked, in words. */
+  dates?: string;
+  /** Only its dates are asked about; it opens without a password. */
+  open?: boolean;
 };
 
 /** What one import did with every row it read, for the result summary. */
@@ -151,6 +159,12 @@ function discardStatementCopy(uri: string): void {
   }
 }
 
+/** The results without the line of one file that waited for an answer; two files may share a name. */
+function withoutLine(results: readonly FileResult[], name: string, detail: string): FileResult[] {
+  const at = results.findIndex((result) => result.name === name && result.detail === detail);
+  return results.filter((_, index) => index !== at);
+}
+
 function interpolate(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 }
@@ -168,7 +182,7 @@ export interface SupplementImportsPreview {
 interface SupplementImportsParts {
   /** The plain line, the upload disclosure and the choose-file control. */
   band: React.ReactNode;
-  /** Files, results, the password step, what to download and the date note. */
+  /** Files, results, the question a file needs answered (its password, its dates) and what to download. */
   sheet: React.ReactNode;
 }
 
@@ -264,7 +278,11 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     readFiles?: readonly StatementFileRead[];
   } | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
+  /** Chosen under "How it works" for the next imports; null lets the file's own dates decide. */
   const [dateOrder, setDateOrder] = useState<StatementDateOrder>(null);
+  /** The order given for one file whose dates read both ways; it never passes to the next file. */
+  const [dateAnswer, setDateAnswer] = useState<{ uri: string; order: StatementDateOrder } | null>(null);
+  const pendingOrder = pendingPdf && dateAnswer?.uri === pendingPdf.asset.uri ? dateAnswer.order : null;
   const [currencySheetVisible, setCurrencySheetVisible] = useState(false);
   /** Stop pressed during a batch: finish the file being read, send no more. */
   const [stopping, setStopping] = useState(false);
@@ -544,12 +562,16 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     // matched to something already in the ledger; the last is the remainder,
     // and is only known once filing has finished.
     const already = result.complete ? alreadyInWafra(accepted, imported, other) : undefined;
-    setSummary(current => ({
-      added: (current?.added ?? 0) + result.imported,
-      review: (current?.review ?? 0) + result.review,
-      skipped: (current?.skipped ?? 0) + rejected,
-      ...(already !== undefined ? { already } : {}),
-    }));
+    setSummary(current => {
+      // A file sent again after its question adds to the batch it came from.
+      const known = already === undefined ? current?.already : (current?.already ?? 0) + already;
+      return {
+        added: (current?.added ?? 0) + result.imported,
+        review: (current?.review ?? 0) + result.review,
+        skipped: (current?.skipped ?? 0) + rejected,
+        ...(known !== undefined ? { already: known } : {}),
+      };
+    });
     if (result.complete) {
       try {
         await rememberCoverage(ranges);
@@ -630,6 +652,10 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     return { ...progress, progressStored };
   }, [copy, getStateGeneration, syncQueued]);
 
+  /** Why the order of a file's dates is asked: they read both ways, or it was read before in the order named. */
+  const datesQuestion = (refusal: CloudImportError): string =>
+    refusal.code === 'ambiguous_dates' ? copy.datesBody : errorText(refusal);
+
   /** What one successfully uploaded file contributed, in words. */
   const fileImportedDetail = (accepted: {
     acceptedRows: number; rejectedRows: number; cardSignRowsSkipped: number; alreadyProcessed: boolean;
@@ -647,13 +673,14 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
 
   /**
    * Upload a batch. Without `incoming` the person picks the files; with it,
-   * the one statement iOS handed over is the whole batch.
+   * that one statement is the whole batch: the one iOS handed over or, with
+   * `answer`, a kept one whose day/month order the person has just given.
    */
   const pickAndUpload = async (
-    cfg: RelayConfig, capabilities: ImportCapabilities, incoming?: PickedStatement,
+    cfg: RelayConfig, capabilities: ImportCapabilities, incoming?: PickedStatement, answer: StatementDateOrder = null,
   ): Promise<boolean> => {
     // False: returned before taking the files (a handed-over copy is the caller's to delete).
-    if (pendingPdfs.length > 0) return false;
+    if (pendingPdfs.length > 0 && !answer) return false;
     if (!state.ledgerMoney) {
       setCurrencySheetVisible(true);
       return false;
@@ -662,10 +689,17 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     const current = getStateSnapshot();
     if (!current.hydrated || current.privateMode || !current.ledgerMoney) return false;
     const ledgerMoney = current.ledgerMoney;
+    const order = answer ?? dateOrder;
+    // A kept file joins the batch it came from: the other files keep their
+    // lines, their figures and their own questions.
+    const answered = answer && incoming ? incoming : null;
+    const keptLines = answered ? withoutLine(fileResults, answered.name, copy.fileDates) : [];
+    const stillPending = answered ? pendingPdfs.filter((item) => item.asset.uri !== answered.uri) : [];
     setError(null);
     setStatus(null);
-    setFileResults([]);
-    if (!queuedRetryContextRef.current) setSummary(null);
+    setFileResults(keptLines);
+    if (answered) setPendingPdfs(stillPending);
+    else if (!queuedRetryContextRef.current) setSummary(null);
     setFilesOpen(false);
     const pickedFiles: File[] = [];
     const retainedUris = new Set<string>();
@@ -785,8 +819,8 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             starts[format].push(Date.now());
             try {
               accepted = csv
-                ? await uploadCsvStatement(cfg, asset, capabilities, ledgerMoney, dateOrder, reread)
-                : await uploadPdfStatement(cfg, asset, capabilities, ledgerMoney, undefined, dateOrder, reread);
+                ? await uploadCsvStatement(cfg, asset, capabilities, ledgerMoney, order, reread)
+                : await uploadPdfStatement(cfg, asset, capabilities, ledgerMoney, undefined, order, reread);
               if (accepted.alreadyProcessed && !reread && accepted.statementImportId &&
                   !(await holdsAfterFiling(accepted.statementImportIds ?? [accepted.statementImportId]))) {
                 reread = true;
@@ -838,6 +872,15 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             protectedPdfs.push({ asset, file });
             continue;
           }
+          if (e instanceof CloudImportError && needsDateOrder(e, order)) {
+            // Only its dates are unclear: keep the copy, ask which comes
+            // first, and send this same file again with the answer.
+            retainedUris.add(asset.uri);
+            fileResults.push({ name: asset.name, ok: false, detail: copy.fileDates });
+            markFile(index, 'locked', copy.fileDates);
+            protectedPdfs.push({ asset, file, open: true, dates: datesQuestion(e) });
+            continue;
+          }
           // Any other failure is this file's, not the batch's: record why and
           // carry on, so the files that did import still get their coverage
           // and their rows filed below.
@@ -871,9 +914,9 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
       }
       // Sending is over: filing always completes, so Stop has nothing left to stop.
       setSending(false);
-      if (aliveRef.current) setFileResults(fileResults);
+      if (aliveRef.current) setFileResults([...keptLines, ...fileResults]);
       if (protectedPdfs.length > 0) {
-        setPendingPdfs(protectedPdfs);
+        setPendingPdfs([...protectedPdfs, ...stillPending]);
         setPdfPassword('');
         setError(null);
       }
@@ -882,19 +925,19 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
           recoveredImported, undefined, false, recoveredOther, readFiles);
       } else {
         // A file that was tried and failed is reported as a failure even
-        // when Stop ended the rest of the batch.
-        const triedAndFailed = fileResults.some((result) => !result.ok &&
-          result.detail !== copy.fileLocked && result.detail !== copy.fileNotTried);
-        if (stopRequestedRef.current && !triedAndFailed) {
+        // when Stop ended the rest of the batch. One with a question is neither.
+        const unread = fileResults.filter((result) => !result.ok &&
+          result.detail !== copy.fileLocked && result.detail !== copy.fileDates);
+        if (stopRequestedRef.current && unread.every((result) => result.detail === copy.fileNotTried)) {
           setStatus(copy.batchStopped);
         } else {
           setStatus(null);
-          if (fileResults.some((result) => !result.ok && result.detail !== copy.fileLocked)) failed();
+          if (unread.length > 0) failed();
         }
       }
     } catch (e) {
       if (protectedPdfs.length > 0) {
-        setPendingPdfs(protectedPdfs);
+        setPendingPdfs([...protectedPdfs, ...stillPending]);
         setPdfPassword('');
       }
       setError(e instanceof Error && e.message === copy.notHydrated ? e.message : errorText(e));
@@ -1069,12 +1112,14 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
 
   const retryProtectedPdf = async () => {
     if (!cfg || !capabilities || !pendingPdf || !pdfPassword || busy !== null || queuedRetryInFlightRef.current) return;
+    if (pendingPdf.dates && !pendingOrder) return;
     const current = getStateSnapshot();
     if (!current.hydrated || current.privateMode || !aliveRef.current) return;
     if (!current.ledgerMoney) {
       setCurrencySheetVisible(true);
       return;
     }
+    const order = pendingPdf.dates ? pendingOrder : dateOrder;
     const generation = getStateGeneration();
     inFlightPickerUris.add(pendingPdf.asset.uri);
     setBusy('statement');
@@ -1086,7 +1131,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
         capabilities,
         current.ledgerMoney,
         pdfPassword,
-        dateOrder,
+        order,
       );
       const unlockedName = pendingPdf.asset.name;
       setFileResults((current) => [
@@ -1105,6 +1150,13 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
         : current.filter((item) => item.asset.uri !== pendingPdf.asset.uri));
       setPdfPassword('');
     } catch (e) {
+      if (e instanceof CloudImportError && needsDateOrder(e, order)) {
+        // It opened, but its dates are unclear: the order is asked beside the
+        // password, which is typed again because it is never kept.
+        const dates = datesQuestion(e);
+        setPendingPdfs((current) => current.map((item) => item.asset.uri === pendingPdf.asset.uri ? { ...item, dates } : item));
+        return;
+      }
       if (e instanceof CloudImportError && e.code === 'queue_full') await recoverQueuedRows(generation);
       setError(errorText(e, capabilities.pdf.maxRows));
       // A wrong or unusable password is the person's to retype, not a failure.
@@ -1121,15 +1173,30 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     }
   };
 
+  /** Send a kept file again, now that the person has said which comes first in its dates. */
+  const importWithOrder = () => {
+    if (!cfg || !capabilities || !pendingPdf?.open || !pendingOrder || busy !== null || queuedRetryInFlightRef.current) return;
+    void pickAndUpload(cfg, capabilities, pendingPdf.asset, pendingOrder);
+  };
+
   const cancelProtectedPdf = () => {
     if (!pendingPdf) return;
     try { if (pendingPdf.file?.exists) pendingPdf.file.delete(); } catch { /* best effort */ }
+    // Its line pointed at the question, which goes now.
+    const { asset: { name }, open } = pendingPdf;
+    setFileResults((current) => [...withoutLine(current, name, open ? copy.fileDates : copy.fileLocked),
+      { name, ok: false, detail: copy.fileNotTried }]);
     setPendingPdfs((current) => current[0]?.asset.uri === pendingPdf.asset.uri
       ? current.slice(1)
       : current.filter((item) => item.asset.uri !== pendingPdf.asset.uri));
     setPdfPassword('');
     setError(null);
   };
+
+  // The question appears far from the button that led to it: say it on iPhone,
+  // where the card's live region does nothing.
+  useAnnouncedError(pendingPdf?.dates && busy === null
+    ? [copy.datesTitle, pendingPdf.asset.name, pendingPdf.dates].join(' ') : undefined);
 
   const locked = state.privateMode;
   const pdfMb = capabilities ? Math.round(capabilities.pdf.maxBytes / 1048576) : 0;
@@ -1141,6 +1208,13 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
   const showStop = reading && sending && (liveFiles.length > 1 || pacing);
   const failedFiles = fileResults.filter((result) => !result.ok);
   const shownFiles = filesOpen ? fileResults : failedFiles;
+  const resultLabel = (result: FileResult) =>
+    `${result.ok ? copy.resultOkLabel : copy.resultFailedLabel}: ${result.name}. ${result.detail}`;
+  // A file that could not be imported is only a line in the results, so it is
+  // said as well. One that waits for an answer or was never sent did not fail.
+  const refused = busy === null ? failedFiles.filter(({ detail }) =>
+    detail !== copy.fileLocked && detail !== copy.fileDates && detail !== copy.fileNotTried) : [];
+  useAnnouncedError(error ?? (refused.map(resultLabel).join(' ') || undefined));
   const numbers = summary
     ? [
         { key: 'added', value: summary.added, label: copy.resultAdded, tone: band.statusOk },
@@ -1169,6 +1243,24 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
     : reading ? copy.uploading : fileResults.length > 0 ? copy.chooseStatements : copy.chooseFile;
   const chooseDisabled = loadingConfig || busy !== null || pendingPdfs.length > 0 || !state.ledgerMoney;
 
+  const lockedCount = pendingPdfs.filter((item) => !item.open).length;
+  /** A locked PDF whose dates are unclear needs their order as well as its password. */
+  const passwordReady = !pendingPdf?.dates || pendingOrder !== null;
+  const datesHead = pendingPdf?.dates ? (
+    <View style={styles.lineRow}>
+      <FileTile palette={band} icon="calendar" />
+      <View style={styles.grow}>
+        <ThemedText type="smallBold" style={{ color: band.text }}>{copy.datesTitle}</ThemedText>
+        <ThemedText type="meta" numberOfLines={1} style={{ color: band.text }}>{pendingPdf.asset.name}</ThemedText>
+        <ThemedText type="meta" style={{ color: band.textSecondary }}>{pendingPdf.dates}</ThemedText>
+      </View>
+    </View>
+  ) : null;
+  const datesAnswer = pendingPdf?.dates ? (
+    <DateOrderChoices palette={band} copy={copy} label={copy.datesTitle} value={pendingOrder}
+      onChange={(order) => setDateAnswer({ uri: pendingPdf.asset.uri, order })} disabled={busy !== null} />
+  ) : null;
+
   const bandPart = (
     <View style={styles.bandPart} testID="statement-band">
       {/* First-run setup already said this one step earlier. */}
@@ -1190,19 +1282,6 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             </View>
           )}
           {disclosure}
-          <ThemedText type="meta" style={{ color: ink.secondary }}>{copy.dateFormatTitle}</ThemedText>
-          <View style={styles.dateChoices} accessibilityRole="radiogroup" accessibilityLabel={copy.dateFormatTitle}>
-            {([{ value: null, label: copy.dateDetect }, { value: 'day-first', label: copy.dateDayFirst },
-              { value: 'month-first', label: copy.dateMonthFirst }] as const).map(option => (
-              <Pressable key={option.label} accessibilityRole="radio"
-                aria-checked={dateOrder === option.value} aria-disabled={busy !== null}
-                accessibilityState={{ checked: dateOrder === option.value, disabled: busy !== null }}
-                onPress={() => setDateOrder(option.value)} disabled={busy !== null}
-                style={[styles.dateChoice, { borderColor: dateOrder === option.value ? ink.text : ink.rule }]}>
-                <ThemedText type="meta" style={{ color: ink.text }}>{option.label}</ThemedText>
-              </Pressable>
-            ))}
-          </View>
           <Pressable
             testID="statement-choose"
             accessibilityRole="button"
@@ -1216,6 +1295,12 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             <ThemedText type="smallBold" style={[styles.chooseLabel, { color: ink.text }]}>{chooseLabel}</ThemedText>
           </Pressable>
           <ThemedText type="meta" style={[styles.center, { color: ink.secondary }]}>{formats}</ThemedText>
+          {/* An order set beforehand stays for the next files; "How it works" is usually closed, so it is said here. */}
+          {dateOrder && (
+            <ThemedText type="meta" testID="statement-date-order" style={[styles.center, { color: ink.secondary }]}>
+              {interpolate(copy.dateOrderSet, { order: dateOrder === 'day-first' ? copy.dateDayFirst : copy.dateMonthFirst })}
+            </ThemedText>
+          )}
         </>
       )}
     </View>
@@ -1250,13 +1335,10 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
                   {copy.uploadDisclosure}
                 </ThemedText>
               </View>
-              <View style={[styles.actions, largeText && styles.actionsStacked]}>
-                <EButton testID="statement-incoming-cancel" palette={band} variant="secondary" label={copy.incomingCancel}
-                  onPress={cancelIncoming} style={!largeText && styles.action} />
-                <EButton testID="statement-incoming-import" palette={band} label={copy.incomingImport}
-                  accessibilityHint={copy.uploadDisclosure}
-                  onPress={confirmIncoming} disabled={busy !== null} style={!largeText && styles.action} />
-              </View>
+              <ActionPair palette={band}
+                action={{ testID: 'statement-incoming-import', label: copy.incomingImport, onPress: confirmIncoming,
+                  accessibilityHint: copy.uploadDisclosure, disabled: busy !== null }}
+                wayOut={{ testID: 'statement-incoming-cancel', label: copy.incomingCancel, onPress: cancelIncoming }} />
             </View>
           )}
 
@@ -1367,7 +1449,8 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
                   status={result.detail}
                   tone={result.ok ? 'ok' : 'over'}
                   last={index === shownFiles.length - 1}
-                  accessibilityLabel={`${result.ok ? copy.resultOkLabel : copy.resultFailedLabel}: ${result.name}. ${result.detail}`}
+                  live={refused.includes(result)}
+                  accessibilityLabel={resultLabel(result)}
                 />
               ))}
               {fileResults.length > failedFiles.length && (
@@ -1381,20 +1464,39 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             </View>
           )}
 
-          {pendingPdf && (
+          {/* Asked only about a file whose dates really read both ways. */}
+          {pendingPdf?.open && !reading && (
+            <View style={styles.section} testID="statement-dates" accessibilityLiveRegion="polite">
+              {datesHead}
+              {datesAnswer}
+              <ActionPair palette={band}
+                action={{ label: copy.incomingImport, onPress: importWithOrder, disabled: !pendingOrder || busy !== null }}
+                wayOut={{ label: copy.passwordCancel, onPress: cancelProtectedPdf, disabled: busy !== null }} />
+            </View>
+          )}
+
+          {pendingPdf && !pendingPdf.open && (
             <View style={styles.section} testID="statement-password">
-              <View style={styles.lineRow}>
-                <FileTile palette={band} icon="lock" />
-                <View style={styles.grow}>
-                  <ThemedText type="smallBold" style={{ color: band.text }}>{copy.passwordTitle}</ThemedText>
-                  <ThemedText type="meta" numberOfLines={1} style={{ color: band.text }}>{pendingPdf.asset.name}</ThemedText>
-                  <ThemedText type="meta" style={{ color: band.textSecondary }}>
-                    {pendingPdfs.length > 1
-                      ? interpolate(copy.passwordQueueBody, { count: pendingPdfs.length })
-                      : copy.passwordBody}
-                  </ThemedText>
+              {pendingPdf.dates ? (
+                <>
+                  {datesHead}
+                  {datesAnswer}
+                  <ThemedText type="meta" style={{ color: band.textSecondary }}>{copy.passwordBody}</ThemedText>
+                </>
+              ) : (
+                <View style={styles.lineRow}>
+                  <FileTile palette={band} icon="lock" />
+                  <View style={styles.grow}>
+                    <ThemedText type="smallBold" style={{ color: band.text }}>{copy.passwordTitle}</ThemedText>
+                    <ThemedText type="meta" numberOfLines={1} style={{ color: band.text }}>{pendingPdf.asset.name}</ThemedText>
+                    <ThemedText type="meta" style={{ color: band.textSecondary }}>
+                      {lockedCount > 1
+                        ? interpolate(copy.passwordQueueBody, { count: lockedCount })
+                        : copy.passwordBody}
+                    </ThemedText>
+                  </View>
                 </View>
-              </View>
+              )}
               <TextField
                 label={copy.passwordLabel}
                 value={pdfPassword}
@@ -1406,14 +1508,12 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
                 textContentType="password"
                 autoFocus
                 returnKeyType="go"
-                onSubmitEditing={() => { if (pdfPassword && busy === null) void retryProtectedPdf(); }}
+                onSubmitEditing={() => { if (pdfPassword && passwordReady && busy === null) void retryProtectedPdf(); }}
               />
-              <View style={[styles.actions, largeText && styles.actionsStacked]}>
-                <EButton palette={band} variant="secondary" label={copy.passwordCancel} onPress={cancelProtectedPdf}
-                  disabled={busy !== null} style={!largeText && styles.action} />
-                <EButton palette={band} label={busy === 'statement' ? copy.uploading : copy.passwordRetry}
-                  onPress={() => void retryProtectedPdf()} disabled={!pdfPassword || busy !== null} style={!largeText && styles.action} />
-              </View>
+              <ActionPair palette={band}
+                action={{ label: busy === 'statement' ? copy.uploading : copy.passwordRetry,
+                  onPress: () => void retryProtectedPdf(), disabled: !pdfPassword || !passwordReady || busy !== null }}
+                wayOut={{ label: copy.passwordCancel, onPress: cancelProtectedPdf, disabled: busy !== null }} />
             </View>
           )}
 
@@ -1444,16 +1544,6 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             ))}
           </View>
 
-          {/* How dates in the file are read (the upload disclosure itself sits above the choose control). */}
-          <View style={styles.section}>
-            <View style={styles.lineRow} testID="statement-date-note">
-              <Icon name="calendar" size={15} color={band.textSecondary} />
-              <ThemedText type="meta" style={[styles.grow, { color: band.textSecondary }]}>
-                {copy.dateAutoNote}
-              </ThemedText>
-            </View>
-          </View>
-
           {coverage.length > 0 && (
             <View style={styles.section} testID="statement-coverage">
               <ThemedText type="smallBold" accessibilityRole="header" style={[styles.sectionTitle, { color: band.text }]}>
@@ -1482,7 +1572,7 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
             accessibilityLabel={copy.howItWorks}
             accessibilityState={{ expanded: detailsOpen }}
             onPress={() => setDetailsOpen((value) => !value)}
-            style={({ pressed }) => [styles.howLink, { opacity: pressed ? 0.6 : 1 }]}>
+            style={({ pressed }) => [styles.howLink, { opacity: pressed ? 0.7 : 1 }]}>
             <ThemedText type="smallBold" style={{ color: band.tint }}>{copy.howItWorks}</ThemedText>
             <Icon name={detailsOpen ? 'chevron-down' : 'chevron-right'} size={14} color={band.tint} />
           </Pressable>
@@ -1501,6 +1591,13 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
                   })}
                 </ThemedText>
               )}
+              {/* How dates in the file are read, and the order for someone who knows it beforehand. */}
+              <ThemedText type="small" style={{ color: band.text }}>{copy.dateFormatTitle}</ThemedText>
+              <View testID="statement-date-note">
+                <ThemedText type="meta" style={{ color: band.textSecondary }}>{copy.dateAutoNote}</ThemedText>
+              </View>
+              <DateOrderChoices palette={band} copy={copy} label={copy.dateFormatTitle} detect
+                value={dateOrder} onChange={setDateOrder} disabled={busy !== null} />
             </View>
           )}
         </>
@@ -1535,8 +1632,52 @@ export function SupplementImports({ onboarding, preview, frame, incomingStatemen
   );
 }
 
+/**
+ * Which comes first in the file's dates, each answer with what 04/09 means in
+ * it. `detect` adds "Detect automatically" for choosing before an import; the
+ * question about one unclear file has no such answer, so it starts with none.
+ */
+function DateOrderChoices({ palette, copy, label, value, onChange, disabled, detect = false }: {
+  palette: BandPalette;
+  copy: { dateDetect: string; dateDayFirst: string; dateDayFirstExample: string; dateMonthFirst: string; dateMonthFirstExample: string };
+  label: string;
+  value: StatementDateOrder;
+  onChange: (order: StatementDateOrder) => void;
+  disabled: boolean;
+  detect?: boolean;
+}) {
+  const options: { order: StatementDateOrder; name: string; example?: string }[] = [
+    ...(detect ? [{ order: null, name: copy.dateDetect }] : []),
+    { order: 'day-first', name: copy.dateDayFirst, example: copy.dateDayFirstExample },
+    { order: 'month-first', name: copy.dateMonthFirst, example: copy.dateMonthFirstExample },
+  ];
+  return (
+    <View style={styles.dateChoices} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map(({ order, name, example }) => {
+        const on = value === order;
+        return (
+          <Pressable key={name} testID={`statement-dates-${order ?? 'detect'}`} accessibilityRole="radio"
+            accessibilityLabel={example ? `${name}. ${example}` : name}
+            aria-checked={on} aria-disabled={disabled} accessibilityState={{ checked: on, disabled }}
+            onPress={() => onChange(order)} disabled={disabled}
+            style={({ pressed }) => [styles.dateChoice, { backgroundColor: palette.card, borderColor: on ? palette.tint : palette.rule,
+              borderWidth: on ? 2 : 1, opacity: pressed || disabled ? 0.7 : 1 }]}>
+            <View style={[styles.radio, { borderColor: on ? palette.tint : palette.textSecondary }]}>
+              {on ? <View style={[styles.radioDot, { backgroundColor: palette.tint }]} /> : null}
+            </View>
+            <View style={styles.grow}>
+              <ThemedText type="smallBold" style={{ color: palette.text }}>{name}</ThemedText>
+              {example ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{example}</ThemedText> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** The statement's document tile: a small card with a rule, the glyph in the secondary ink. */
-function FileTile({ palette, icon = 'receipt' }: { palette: BandPalette; icon?: 'receipt' | 'lock' }) {
+function FileTile({ palette, icon = 'receipt' }: { palette: BandPalette; icon?: 'receipt' | 'lock' | 'calendar' }) {
   return (
     <View testID="statement-file-tile" style={[styles.fileTile, { backgroundColor: palette.card, borderColor: palette.rule }]}>
       <Icon name={icon} size={20} color={palette.textSecondary} strokeWidth={1.8} />
@@ -1549,13 +1690,15 @@ function FileTile({ palette, icon = 'receipt' }: { palette: BandPalette; icon?: 
  * status colour (added in green, a failure in red, locked in amber, waiting
  * and reading in the secondary ink).
  */
-function FileRow({ palette, name, status, tone, busy = false, last, accessibilityLabel }: {
+function FileRow({ palette, name, status, tone, busy = false, last, live = false, accessibilityLabel }: {
   palette: BandPalette;
   name: string;
   status: string;
   tone: 'ok' | 'near' | 'over' | 'quiet';
   busy?: boolean;
   last: boolean;
+  /** Read by TalkBack when it appears: bad news nobody would otherwise hear. */
+  live?: boolean;
   accessibilityLabel: string;
 }) {
   const color = tone === 'ok' ? palette.statusOk : tone === 'near' ? palette.statusNear
@@ -1564,6 +1707,7 @@ function FileRow({ palette, name, status, tone, busy = false, last, accessibilit
     <View
       style={[styles.fileRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.rule }]}
       accessible
+      accessibilityLiveRegion={live ? 'polite' : undefined}
       accessibilityLabel={accessibilityLabel}>
       <FileTile palette={palette} />
       <View style={styles.grow}>
@@ -1578,8 +1722,18 @@ function FileRow({ palette, name, status, tone, busy = false, last, accessibilit
 }
 
 const styles = StyleSheet.create({
-  dateChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  dateChoice: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderRadius: 12 },
+  dateChoices: { gap: Spacing.two },
+  dateChoice: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: Spacing.two + 2,
+    paddingHorizontal: Spacing.three - 2,
+    borderRadius: 16,
+  },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: 10, height: 10, borderRadius: 5 },
   root: { gap: Spacing.four },
   bandPart: { gap: Spacing.two + Spacing.one },
   choose: {

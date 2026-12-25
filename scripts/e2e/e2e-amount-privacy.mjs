@@ -14,7 +14,7 @@ const SCREENS = ['transactions', 'merchants', 'merchant?name=Carrefour', 'curren
 // Views and sheets opened by one tap on a screen.
 const TAPS = [['flow', 'spending-view-compare'], ['flow', 'spending-view-calendar'], ['flow', 'spending-category-groceries'],
   ['transactions', 'transaction-details-link'], ['bills', /^bills-timeline-tap-bill-/], ['bills', /^bills-timeline-tap-sub-/],
-  ['bills', 'bills-segment-all'], ['wallet', 'wallet-goal-goal-demo'], ['cards', 'card-stack-face-acc-card']];
+  ['bills', 'bills-segment-all'], ['wallet', 'wallet-goal-goal-demo'], ['cards', 'card-row-acc-card']];
 // The in-app widget previews show what a widget without amounts shows, which is no dots.
 const NO_DOTS = new Set(['widgets']);
 // Money is a currency beside a number, or a grouped or two-decimal number.

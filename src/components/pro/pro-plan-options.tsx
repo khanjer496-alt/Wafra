@@ -9,11 +9,12 @@
  * renewal terms for the store in use sit under the choice.
  */
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import type { ProPlanOffer } from '@/components/superwall-billing-context';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import type { BandPalette } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import type { ProCheckout } from '@/hooks/use-pro-checkout';
@@ -68,7 +69,7 @@ export function ProPlanOptions({ checkout, palette, testIDPrefix = 'pro-plan' }:
             borderColor: selected ? palette.tint : palette.rule,
             borderWidth: selected ? 2 : 1.5,
             backgroundColor: palette.card,
-            opacity: pressed ? 0.85 : 1,
+            opacity: pressed ? 0.7 : 1,
           },
         ]}>
         <View style={[styles.planMark, { borderColor: selected ? palette.tint : palette.textSecondary }]}>

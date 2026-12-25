@@ -1,7 +1,7 @@
 import type { PaydayPlanReason } from '@/lib/payday-plan';
 
 const en = {
-  title: 'Plan until payday', status: 'Capture status', savedEntry: 'Recorded automatically',
+  title: 'Plan until payday', status: 'Automatic capture status', savedEntry: 'Recorded automatically',
   savedHint: 'Opens the entry to check the account or correct the purchase.',
   when: 'When do you get paid?', pick: 'Choose your payday',
   schedule: 'Pick the day you usually get paid each month. If the month is shorter, the plan uses its last day.',
@@ -18,7 +18,7 @@ const en = {
   intro: 'Choose a reserve for expenses you want to protect. You can change it any time.',
   save: 'Save day and reserve', cancel: 'Cancel', zero: '0', invalid: 'Enter a valid amount of zero or more.',
   saved: 'Payday plan saved', check: 'Check your figures', accountLink: 'Review accounts', billLink: 'Review payments',
-  missing: 'Set a balance to start', ledger: 'Check your records', openCapture: 'Check capture status',
+  missing: 'Set a balance to start', ledger: 'Check your records', openCapture: 'Check automatic capture',
   remove: 'Clear saved plan', removed: 'Saved plan cleared',
   reason: {
     'no-cash-account': 'Add a bank or cash account and set its balance. A card limit cannot fund a plan.',
@@ -31,7 +31,7 @@ const en = {
   } satisfies Record<PaydayPlanReason, string>,
 };
 const ar: typeof en = {
-  title: 'خطّط حتى موعد الراتب', status: 'حالة الالتقاط', savedEntry: 'سُجّلت تلقائياً',
+  title: 'خطّط حتى موعد الراتب', status: 'حالة الالتقاط التلقائي', savedEntry: 'سُجّلت تلقائياً',
   savedHint: 'افتح العملية للتحقق من الحساب أو تصحيح تفاصيل الشراء.',
   when: 'متى ينزل راتبك؟', pick: 'اختر يوم الراتب',
   schedule: 'اختر اليوم الذي تستلم فيه راتبك عادةً كل شهر. إذا كان الشهر أقصر، نعتمد آخر يوم فيه.',
@@ -45,9 +45,9 @@ const ar: typeof en = {
   purchase: 'عملية شراء افتراضية', clear: 'مسح المبلغ', due: 'الدفعات المشمولة', noDues: 'لا توجد فواتير أو دفعات بطاقات مسجّلة تستحق خلال هذه الفترة.',
   math: 'طريقة الحساب', note: 'تشمل الخطة الفواتير ودفعات البطاقات المستحقة حتى يوم الراتب. لا تشمل الدخل المستقبلي أو التنبيهات غير المؤكدة أو التجديدات المتوقعة. تحقّق من أي دفعات مفقودة قبل الإنفاق.',
   intro: 'حدّد مبلغاً احتياطياً للمصاريف التي تريد حمايتها. يمكنك تغييره في أي وقت.',
-  save: 'حفظ يوم الراتب والاحتياطي', cancel: 'إلغاء', zero: '٠', invalid: 'أدخل مبلغاً صحيحاً لا يقلّ عن صفر.',
+  save: 'حفظ يوم الراتب والاحتياطي', cancel: 'إلغاء', zero: '0', invalid: 'أدخل مبلغاً صحيحاً لا يقلّ عن صفر.',
   saved: 'حُفظت خطة الراتب', check: 'تحقّق من الأرقام', accountLink: 'مراجعة الحسابات', billLink: 'مراجعة الدفعات',
-  missing: 'حدّد الرصيد للبدء', ledger: 'راجع سجلاتك', openCapture: 'تحقّق من حالة الالتقاط',
+  missing: 'حدّد الرصيد للبدء', ledger: 'راجع سجلاتك', openCapture: 'تحقّق من الالتقاط التلقائي',
   remove: 'مسح الخطة المحفوظة', removed: 'مُسحت الخطة المحفوظة',
   reason: {
     'no-cash-account': 'أضف حساباً بنكياً أو نقدياً وحدّد رصيده. لا يدخل الحد الائتماني في المبلغ المتاح.',

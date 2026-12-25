@@ -195,7 +195,7 @@ try {
         await press(page, 'onboarding-country-confirm');
         await (await exposed(page.getByRole('radio', { name: /الإمارات العربية المتحدة|United Arab Emirates/ }))).click();
         await press(page, 'onboarding-currency-confirm');
-        await (await exposed(page.getByRole('radio', { name: 'AED', exact: true }))).click();
+        await (await exposed(page.getByRole('radio', { name: /^AED[,،]/ }))).click();
         await page.waitForTimeout(850);
         saved = await assertNoInventedMoney(page, { currency: 'AED' });
         assert.equal(saved.onboardingProfile.country, 'AE');
@@ -244,7 +244,7 @@ try {
       // One button: Save 1 limit, or Skip for now when nothing was set.
       await press(page, 'onboarding-watch-continue');
       await stage(page, 'onboarding-reminders', words.remindersTitle, name);
-      for (const id of ['onboarding-remind-bills', 'onboarding-remind-cards', 'onboarding-remind-daily']) await exposed(page.getByTestId(id));
+      for (const id of ['onboarding-remind-bills', 'onboarding-remind-cards', 'onboarding-remind-payments', 'onboarding-remind-daily']) await exposed(page.getByTestId(id));
       const dailySwitch = page.getByRole('switch', { name: `${words.remindDailyTitle}. ${words.remindDailyWhen}`, exact: true });
       assert.equal(await dailySwitch.isChecked(), true);
       await dailySwitch.click();

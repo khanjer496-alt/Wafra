@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState, type ComponentType } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { requireOptionalNativeModule } from 'expo-modules-core';
@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/controls';
+import { Pressable } from '@/components/ui/pressable';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { getIosSetupVideo, iosSetupVideoCopy, isIosSetupVideoSupported, type IosSetupVideoKind } from '@/lib/ios-setup-video';
@@ -92,7 +93,7 @@ export function IosSetupVideoCard({ kind, language: explicitLanguage, compact = 
       accessibilityLabel={recorded ? `${actionLabel}. ${video.title}. ${duration}. ${video.recordingNote}` : `${actionLabel}. ${video.title}`}
       accessibilityState={{ disabled }} disabled={disabled} onPress={watch}
       style={({ pressed }) => [styles.card, compact && styles.compact,
-        { borderColor: theme.cardBorder, backgroundColor: theme.backgroundSelected, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }]}>
+        { borderColor: theme.cardBorder, backgroundColor: theme.backgroundSelected, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}>
       {recorded && <Image source={recorded.poster} contentFit="contain" style={compact ? styles.smallPoster : styles.poster}
         accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
       <View style={styles.cardCopy}>

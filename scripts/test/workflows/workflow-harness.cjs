@@ -68,7 +68,7 @@ function createWorkflowHarness(options={}) {
  d['@/lib/alert-review-tray']={isUniversalReviewAlert:item=>item.kind==='universal',
   isIosApplePayReview:require('../build/alert-review-tray.js').isIosApplePayReview,
   isIosNotificationReview:require('../build/alert-review-tray.js').isIosNotificationReview,
-  ...Object.fromEntries(['isCurrencyConflictReview','isPossibleTransactionReview','recentlyExpiredReviewCount','recentlyLostReviewCount','reviewCaptureBacklog','reviewExpiresInDays','reviewTrayCapacity']
+  ...Object.fromEntries(['isCurrencyConflictReview','isPossibleTransactionReview','waitingReviews','recentlyExpiredReviewCount','recentlyLostReviewCount','reviewCaptureBacklog','reviewExpiresInDays','reviewTrayCapacity']
    .map(name=>[name,require('../build/alert-review-tray.js')[name]]))};
  d['@/components/universal-review-fields']={universalMoneyLabel:v=>v?`${v.currency} ${v.amountMinor/100}`:''};
  d['@/lib/ledger-export']={buildLedgerCsv:()=>''};
@@ -77,6 +77,8 @@ function createWorkflowHarness(options={}) {
  d['@/lib/share-text']={BackupPickerSizeError:class BackupPickerSizeError extends Error{},readBackupPickerCopy:async()=>null,shareText:record('shareText'),shareTextFile:record('shareTextFile')};
  d['@/lib/accuracy']={unreadFormatCount:()=>0,noFormatsReason:()=>null};
  d['@/lib/background-relay']={clearBackgroundRelayRows:record('clearBackgroundRelayRows'),getChargeAlertPreference:async()=>false,setChargeAlertsEnabled:record('setChargeAlertsEnabled'),disableRelayBackgroundSync:record('disableRelayBackgroundSync')};
+ d['@/lib/notification-tap-inbox']={setNotificationSetupShowing(){}};
+ d['@/hooks/use-payment-alert-switch']={usePaymentAlertSwitch:()=>({available:false,value:false,busy:false,reason:null,setEnabled:record('setPaymentAlerts')})};
  Object.assign(d['@/lib/notifications'],{cancelDailySummary:record('cancelDailySummary'),requestNotificationPermission:async()=>false,syncDailySummary:record('syncDailySummary')});
  Object.assign(d['@/lib/auto-import'],{hasSmsPermission:async()=>false,requestSmsPermission:record('requestSmsPermission'),requestSmsDeliveryPermission:record('requestSmsDeliveryPermission'),hasBankNotificationSystemAccess:()=>false,openBankNotificationAccessSettings:async flow=>flow?.onAccepted ? flow.onAccepted() : true,isSmsScanningAvailable:()=>true});
  d['@/lib/founder-pro']={EMPTY_FOUNDER_TAP_SEQUENCE:[],isFounderUnlockBuild:()=>false,recordFounderTap:()=>({})};
@@ -106,14 +108,13 @@ function createWorkflowHarness(options={}) {
  h.local('@/lib/settings-status','src/lib/settings-status.ts');
  d['@/components/biometric-glyph']={useBiometricKind:()=>options.biometricKind??null,BiometricGlyph:p=>jsx('BiometricGlyph',p)};
  h.local('@/components/settings-rows');
- // Design language E (settings side): the band title, the Pro gate rules,
- // the layout figures and the new copy run from source. The Pro sheet is a
+ // Design language E (settings side): the Pro gate rules, the layout figures
+ // and the new copy run from source. The Pro sheet is a
  // boundary here (its own suite renders it); its open feature is a prop.
  h.local('@/lib/settings-e-copy','src/lib/settings-e-copy.ts');
  h.local('@/lib/widgets-copy','src/lib/widgets-copy.ts');
  h.local('@/lib/pro-gate','src/lib/pro-gate.ts');
  h.local('@/lib/settings-layout','src/lib/settings-layout.ts');
- h.local('@/components/settings-band/band-title');
  d['@/components/pro/pro-sheet']={ProSheet:p=>jsx('Boundary',{...p,name:'ProSheet'})};
  function renderScreen(screen,props={}){
   if(screen==='transfers'){
@@ -133,7 +134,12 @@ function createWorkflowHarness(options={}) {
    h.local('@/lib/review-reasons','src/lib/review-reasons.ts');
    h.local('@/components/universal-review-fields');
   }
-  if(screen==='categorise')h.local('@/lib/review-band-copy','src/lib/review-band-copy.ts');
+  if(screen==='categorise'){
+   h.local('@/lib/review-band-copy','src/lib/review-band-copy.ts');
+   // Leaving goes through React Navigation's removal guard; a test plays the attempt to leave.
+   d['@react-navigation/native']={...d['@react-navigation/native'],useNavigation:()=>({dispatch:action=>h.events.push(['leave',action])}),
+    usePreventRemove:(prevent,callback)=>{d.leaveGuard={prevent,attempt:action=>callback({data:{action}})}}};
+  }
   if(screen==='feedback'){
    d['@/lib/sms-parser']={STRUCTURAL_TITLES:new Set()};
    d['@/lib/feedback-wire']=load(path.join(root,'src/lib/feedback-wire.ts'),d,{TextEncoder});

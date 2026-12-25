@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getLocales } from 'expo-localization';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -15,6 +15,7 @@ import Animated, {
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { WafraMark } from '@/components/wafra-logo';
 import { Colors, Fonts, Radius } from '@/constants/theme';
 import { tapped } from '@/lib/haptics';
@@ -252,7 +253,7 @@ function MiniRow({ lead, label, pill, amount, tone }: { lead?: string; label: st
   return <View style={styles.miniRow}>
     {lead ? <ThemedText style={styles.miniLead} tabular>{lead}</ThemedText> : null}
     <ThemedText style={styles.miniLabel}>{label}</ThemedText>
-    {pill ? <View style={styles.miniPill}><ThemedText style={styles.miniPillText}>{pill}</ThemedText></View> : null}
+    {pill ? <View style={styles.miniPill}><ThemedText inControl style={styles.miniPillText}>{pill}</ThemedText></View> : null}
     <ThemedText style={[styles.miniAmount, tone === 'income' && { color: night.income }, tone === 'expense' && { color: night.expense }]} tabular>{amount}</ThemedText>
   </View>;
 }
@@ -618,7 +619,7 @@ const styles = StyleSheet.create({
 
   welcomeScene: { gap: 8 },
   posterStage: { minHeight: 204, justifyContent: 'center', gap: 6 },
-  posterAlert: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(15,23,20,0.88)' },
+  posterAlert: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(15,23,20,0.88)' },
   // Keep identity readable at large text sizes; the amount can use the next
   // line instead of squeezing bank and merchant names down to one character.
   posterAlertCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 104, minWidth: 104, gap: 1 },
@@ -643,7 +644,7 @@ const styles = StyleSheet.create({
   miniBigLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', paddingBottom: 2 },
   miniBig: { color: night.text, fontFamily: Fonts.monoSemi, fontSize: 28, letterSpacing: -0.5, writingDirection: 'ltr' },
   miniBigNote: { color: night.textSecondary, fontSize: 12 },
-  miniRow: { minHeight: 36, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: night.cardBorder },
+  miniRow: { minHeight: 36, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: night.cardBorder },
   miniLead: { minWidth: 22, flexShrink: 0, color: night.warning, fontFamily: Fonts.monoMedium, fontSize: 13 },
   miniLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 80, minWidth: 80, color: night.textSecondary, fontSize: 13 },
   miniPill: { maxWidth: '100%', paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.full, borderWidth: 1, borderColor: night.cardBorderStrong },

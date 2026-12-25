@@ -16,7 +16,7 @@ const en = {
   moneyOverviewDetail: 'Your totals for the selected period.',
   overviewLinks: 'Shortcuts to spending and income for the selected dates.',
   captureTitle: 'Automatic capture',
-  captureDetail: 'Bank-message capture status and setup.',
+  captureDetail: 'Whether automatic capture is working, and its setup.',
   shown: 'Shown',
   hidden: 'Hidden',
   resetLayout: 'Reset layout',
@@ -43,7 +43,7 @@ const en = {
     transfers: 'Transfers waiting for your answer.',
     assistant: 'Questions about the figures on this phone.',
     insight: 'An observation from your recorded spending.',
-    capture: 'Bank-message capture status and setup.',
+    capture: 'Whether automatic capture is working, and its setup.',
   } satisfies Record<HomeWidgetId, string>,
 };
 
@@ -62,7 +62,7 @@ const ar: CustomizeCopy = {
   moneyOverviewDetail: 'مجاميعك للفترة المختارة.',
   overviewLinks: 'اختصارات لتفاصيل الإنفاق والدخل خلال الفترة المختارة.',
   captureTitle: 'الالتقاط التلقائي',
-  captureDetail: 'حالة التقاط رسائل البنك وإعداده.',
+  captureDetail: 'حالة الالتقاط التلقائي وإعداده.',
   shown: 'ظاهر',
   hidden: 'مخفي',
   resetLayout: 'إعادة الترتيب الافتراضي',
@@ -74,7 +74,7 @@ const ar: CustomizeCopy = {
   done: 'تم',
   widgetTitle: {
     greeting: 'التحية والنمط', hero: 'إنفاق هذا الشهر', overview: 'ملخص أموالك', today: 'اليوم', week: 'آخر 7 أيام',
-    due: 'الدفعات المستحقة', upcoming: 'الدفعات القادمة', activity: 'المعاملات', transfers: 'تحويلات تنتظر ردك', assistant: 'اسأل وفرة',
+    due: 'الدفعات المستحقة', upcoming: 'الدفعات القادمة', activity: 'العمليات', transfers: 'تحويلات تنتظر ردك', assistant: 'اسأل وفرة',
     insight: 'معلومة عن الإنفاق', capture: 'رسائل البنك',
   },
   widgetDetail: {
@@ -85,11 +85,11 @@ const ar: CustomizeCopy = {
     week: 'المبالغ اليومية خلال آخر سبعة أيام.',
     due: 'دفعات مستحقة قريبًا أو متأخرة.',
     upcoming: 'الدفعات القادمة التالية.',
-    activity: 'آخر معاملاتك المسجّلة.',
+    activity: 'آخر عملياتك المسجّلة.',
     transfers: 'تحويلات تنتظر إجابتك.',
     assistant: 'أسئلة عن الأرقام الموجودة على هذا الهاتف.',
     insight: 'ملاحظة من إنفاقك المسجّل.',
-    capture: 'حالة التقاط رسائل البنك وإعداده.',
+    capture: 'حالة الالتقاط التلقائي وإعداده.',
   },
 };
 export const CUSTOMIZE_COPY: Record<Lang, CustomizeCopy> = { en, ar };

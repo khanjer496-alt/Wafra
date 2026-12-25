@@ -48,7 +48,7 @@ export const bandCopyTables = {
     shareOthers: (count: number, percent: string) =>
       `${arabicCount(count, 'فئة أخرى', 'فئتان أخريان', 'فئات أخرى', 'فئة أخرى')} ${percent}`,
     shareOf: 'حصة',
-    percent: (value: number) => `${value.toLocaleString('en-US')}٪`,
+    percent: (value: number) => `${value.toLocaleString('en-US')}%`,
     lastDays: (count: number) => `آخر ${arabicCount(count, 'يوم', 'يومين', 'أيام', 'يوماً')}`,
     today: 'اليوم',
     lower: (step: string) => `خفض بمقدار ${step}`,

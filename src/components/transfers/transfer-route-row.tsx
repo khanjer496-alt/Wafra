@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
@@ -6,6 +6,7 @@ import type { CoinCue } from '@/components/transfer-coins/coin-cues';
 import { RouteCoinLane } from '@/components/transfer-coins/route-coin';
 import { SelectionMark } from '@/components/transfers/transfer-select-mark';
 import { Money } from '@/components/ui/money';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -63,12 +64,12 @@ export function RouteChip({ end, label, palette, large, answered, slate, directi
       <View style={styles.answeredIcon}>
         <Icon name={own ? 'wallet' : direction === 'in' ? 'arrow-down-right' : 'arrow-up-right'} size={14} color={ink} />
       </View>
-      <ThemedText type="smallBold" style={{ color: ink }}>{label}</ThemedText>
+      <ThemedText inControl type="smallBold" style={{ color: ink }}>{label}</ThemedText>
     </View>;
   }
   if (unknown) {
     return <View style={[styles.chip, styles.unknownChip, { borderStyle: 'dashed', borderWidth: 1, borderColor: palette.textSecondary }]}>
-      <ThemedText type="smallBold" themeColor="textSecondary" style={styles.unknownMark}>?</ThemedText>
+      <ThemedText inControl type="smallBold" themeColor="textSecondary" style={styles.unknownMark}>?</ThemedText>
     </View>;
   }
   // The name yields (truncating at its own end, or wrapping at large text and in a sheet); the
@@ -76,15 +77,15 @@ export function RouteChip({ end, label, palette, large, answered, slate, directi
   const { name, digits } = splitAccountDigits(label);
   return <View style={[styles.chip, styles.namedChip, { backgroundColor: palette.glyphGround }]}>
     {initials ? <View style={[styles.initials, { backgroundColor: palette.fill }]}>
-      <ThemedText type="micro" style={{ color: palette.onFill }}>{initials}</ThemedText>
+      <ThemedText inControl type="micro" style={{ color: palette.onFill }}>{initials}</ThemedText>
     </View> : null}
     {large
       // Shown whole (a sheet, large text): one label that wraps as a phrase, the digits after the name.
-      ? <ThemedText type="smallBold" style={[styles.chipText, { writingDirection: nameDirection(name) }]}>{label}</ThemedText>
+      ? <ThemedText inControl type="smallBold" style={[styles.chipText, { writingDirection: nameDirection(name) }]}>{label}</ThemedText>
       : <>
-        <ThemedText type="smallBold" numberOfLines={1} ellipsizeMode="tail"
+        <ThemedText inControl type="smallBold" numberOfLines={1} ellipsizeMode="tail"
           style={[styles.chipText, { writingDirection: nameDirection(name) }]}>{name}</ThemedText>
-        {digits ? <ThemedText type="smallBold" numberOfLines={1} style={styles.chipDigits}>{digits}</ThemedText> : null}
+        {digits ? <ThemedText inControl type="smallBold" numberOfLines={1} style={styles.chipDigits}>{digits}</ThemedText> : null}
       </>}
   </View>;
 }
@@ -99,7 +100,7 @@ export function RouteTag({ tag, label, palette, slate }: { tag: TransferListItem
     : tag === 'external' ? { backgroundColor: palette.statusNearSoft, color: palette.statusNear }
       : { backgroundColor: palette.statusNear, color: palette.sheet };
   return <View style={[styles.tag, { backgroundColor: look.backgroundColor }]}>
-    <ThemedText type="meta" style={{ color: look.color }}>{label}</ThemedText>
+    <ThemedText inControl type="meta" style={{ color: look.color }}>{label}</ThemedText>
   </View>;
 }
 

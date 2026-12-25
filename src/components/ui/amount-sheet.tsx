@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { EButton } from '@/components/ui/band/e-button';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/controls';
 import { TextField } from '@/components/ui/text-field';
+import type { BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { parseAmountToFils } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -19,6 +20,8 @@ interface AmountSheetProps {
   /** What the number means. Shown as the field's placeholder. */
   placeholder: string;
   confirmLabel?: string;
+  /** The band of the screen that asks. */
+  palette: BandPalette;
   /** Called with a positive fils amount. Never called with 0 or NaN. */
   onSubmit: (fils: number) => void;
 }
@@ -53,6 +56,7 @@ export function AmountSheet({
   question,
   placeholder,
   confirmLabel,
+  palette,
   onSubmit,
 }: AmountSheetProps) {
   const language = useLanguage();
@@ -97,7 +101,7 @@ export function AmountSheet({
         through `if (fils && goal)` and the sheet closed as though it had
         worked.
       */}
-      <Button label={confirmLabel ?? t('save', language)} disabled={!valid} onPress={submit} />
+      <EButton palette={palette} label={confirmLabel ?? t('save', language)} disabled={!valid} onPress={submit} />
     </BottomSheet>
   );
 }

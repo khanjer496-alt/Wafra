@@ -253,7 +253,7 @@ test('Trusted devices shows the invite countdown as its hero and says what is re
   assert.match(screen, /const countdown = inviteCountdown\(secondsLeft\)/);
   assert.match(screen, /bandContent=\{inviteLive \? \([\s\S]{0,400}testID="trusted-invite-countdown"[\s\S]{0,900}\{countdown\.text\}/);
   assert.match(screen, /t\('trustedRelayOnly', language\)/);
-  assert.match(i18n, /trustedRelayOnly: \{\s*en: 'The phone that joins receives only new items relayed after it joins\. Older transactions are not copied\.'/);
+  assert.match(i18n, /trustedRelayOnly: \{\s*en: 'The phone that joins gets new imports only\. Older payments are not copied over\.'/);
   // The board's "Share one ledger" promise is not made anywhere.
   assert.doesNotMatch(i18n, /Share one ledger/);
 });

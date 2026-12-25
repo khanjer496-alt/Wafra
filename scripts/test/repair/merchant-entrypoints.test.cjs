@@ -48,47 +48,39 @@ function walk(node) {
 }
 const byId = (tree, id) => walk(tree).find(node => node.props?.testID === id);
 
-test('merchant identity and transaction amount have independent, non-nested actions', () => {
+// Owner decision, December 2026: one row, one result. The row always opens its
+// payment; the shop's page is reached from the link in the payment's sheet
+// (merchant-spending.test.cjs checks that link and its address).
+test('the whole row is one target, and it opens the payment', () => {
   const h = rowFixture(); const tree = h.render();
   assert.deepEqual(h.events, [], 'rendering must not navigate or edit');
-  const merchant = byId(tree, 'transaction-merchant-link');
-  const details = byId(tree, 'transaction-details-link');
-  assert.ok(merchant); assert.ok(details);
-  assert.equal(walk(merchant.props.children).filter(n => n.type === 'Pressable').length, 0);
-  assert.equal(walk(details.props.children).filter(n => n.type === 'Pressable').length, 0);
-  assert.match(merchant.props.accessibilityLabel, /Talabat/);
-  assert.match(details.props.accessibilityLabel, /Talabat.*Everyday card.*123\.45 AED/);
-  merchant.props.onPress(); details.props.onPress();
-  assert.equal(h.ticks, 2, 'one tap for each independent action');
-  assert.deepEqual(h.events, [['merchant', '/merchant?name=Talabat'], ['transaction', 'fixture']]);
+  const targets = walk(tree).filter(n => n.type === 'Pressable');
+  assert.equal(targets.length, 1, 'no second target inside or beside the row');
+  assert.equal(targets[0], tree);
+  assert.equal(tree.props.testID, 'transaction-details-link');
+  assert.equal(tree.props.accessibilityRole, 'button');
+  assert.match(tree.props.accessibilityLabel, /Talabat.*Everyday card.*123\.45 AED/);
+  tree.props.onPress();
+  assert.equal(h.ticks, 1, 'one tap, felt once');
+  assert.deepEqual(h.events, [['transaction', 'fixture']]);
 });
-test('merchant URL preserves Arabic, punctuation and reserved query characters', () => {
-  for (const name of ['مطعم عربي', 'R&D / Cafe? #2 + 20%', ' Talabat Business ']) {
-    const h = rowFixture(); byId(h.render({ title: name }), 'transaction-merchant-link').props.onPress();
-    const url = new URL(h.events[0][1], 'https://example.test');
-    assert.equal(url.pathname, '/merchant'); assert.equal(url.searchParams.get('name'), name.trim());
-    assert.equal([...url.searchParams].length, 1);
+test('a shop with an unusual name, an income source and money moved all open their payment, never a page', () => {
+  for (const overrides of [
+    { title: 'مطعم عربي' }, { title: 'R&D / Cafe? #2 + 20%' }, { title: ' Talabat Business ' }, { title: '' },
+    { type: 'income', title: 'Talabat sales', category: 'business' },
+    { title: 'ATM withdrawal', category: 'cash-withdrawal' },
+    { title: 'Sarwa', category: 'investing' },
+    { title: 'Cash deposit', category: 'other', type: 'income' },
+  ]) for (const language of ['en', 'ar']) {
+    const h = rowFixture({ language }); const tree = h.render(overrides);
+    assert.equal(walk(tree).filter(n => n.type === 'Pressable').length, 1, overrides.title);
+    tree.props.onPress();
+    assert.deepEqual(h.events, [['transaction', 'fixture']], overrides.title);
   }
 });
-for (const language of ['en', 'ar']) test(`${language}: an income source opens income activity with its own accessible action`, () => {
-  const title = 'Talabat sales / فرع? #2 +20%';
-  const h = rowFixture({ language });
-  const tree = h.render({ type: 'income', title, category: 'business' });
-  const source = byId(tree, 'transaction-merchant-link');
-  assert.match(source.props.accessibilityLabel, language === 'ar' ? /عرض مصدر الدخل/ : /View income source/);
-  source.props.onPress();
-  const url = new URL(h.events[0][1], 'https://example.test');
-  assert.equal(url.pathname, '/merchant');
-  assert.equal(url.searchParams.get('name'), title);
-  assert.equal(url.searchParams.get('type'), 'income');
-  assert.deepEqual([...url.searchParams.keys()].sort(), ['name', 'type']);
-  byId(tree, 'transaction-details-link').props.onPress();
-  assert.deepEqual(h.events[1], ['transaction', 'fixture'], 'amount still opens the income transaction itself');
-});
-test('transfers never masquerade as merchant-spending links', () => {
+test('transfers open their payment too', () => {
   for (const [overrides, props] of [[{ isTransfer: true }, {}], [{ type: 'income' }, { internal: true }]]) {
     const h = rowFixture(); const tree = h.render(overrides, props);
-    assert.equal(byId(tree, 'transaction-merchant-link'), undefined);
     tree.props.onPress(); assert.deepEqual(h.events, [['transaction', 'fixture']]);
   }
 });
@@ -118,55 +110,40 @@ test('a lapsed transfer still reads as not counted: lapsing only stops the quest
     transferEvidence: { version: 1, currency: 'AED', attribution: 'fallback' } });
   assert.match(String(byId(tree, 'pending-transfer-meaning').props.children), /not counted yet/);
 });
-test('merchant previews can disable their own merchant link without losing transaction details', () => {
-  const h = rowFixture(); const tree = h.render({}, { merchantLinks: false });
-  assert.equal(byId(tree, 'transaction-merchant-link'), undefined);
-  tree.props.onPress(); assert.deepEqual(h.events, [['transaction', 'fixture']]);
-});
-for (const language of ['en', 'ar']) for (const merchantLinks of [true, false]) {
-  test(`${language}/${merchantLinks}: unresolved income keeps its visible and accessible account warning`, () => {
+for (const language of ['en', 'ar']) {
+  test(`${language}: unresolved income keeps its visible and accessible account warning`, () => {
     const h = rowFixture({ language });
     const warning = language === 'ar' ? 'الحساب بحاجة إلى مراجعة' : 'Account needs review';
-    const tree = h.render({ type: 'income', category: 'business', accountId: '__unassigned-income__' },
-      { account: undefined, merchantLinks });
+    const tree = h.render({ type: 'income', category: 'business', accountId: '__unassigned-income__' }, { account: undefined });
     assert.ok(walk(tree).some(node => node.type === 'Text' && node.props.children === warning));
-    const details = merchantLinks ? byId(tree, 'transaction-details-link') : tree;
-    assert.ok(details.props.accessibilityLabel.includes(warning));
-    assert.match(details.props.accessibilityLabel, /123\.45 AED/);
-    if (merchantLinks) assert.ok(byId(tree, 'transaction-merchant-link').props.accessibilityLabel.includes(warning));
-    details.props.onPress();
+    assert.ok(tree.props.accessibilityLabel.includes(warning));
+    assert.match(tree.props.accessibilityLabel, /123\.45 AED/);
+    tree.props.onPress();
     assert.deepEqual(h.events, [['transaction', 'fixture']]);
-    const assigned = h.render({ type: 'income', category: 'business' }, { merchantLinks });
+    const assigned = h.render({ type: 'income', category: 'business' });
     assert.equal(walk(assigned).some(node => node.type === 'Text' && node.props.children === warning), false);
-    assert.ok((merchantLinks ? byId(assigned, 'transaction-details-link') : assigned).props.accessibilityLabel.includes('Everyday card'));
+    assert.ok(assigned.props.accessibilityLabel.includes('Everyday card'));
   });
 }
-test('non-interactive rows remain non-interactive', () => {
+test('a row with nothing to open is not a button and has no target id', () => {
   const h = rowFixture(); const tree = h.render({}, { onPress: undefined });
   assert.equal(tree.props.onPress, undefined);
-  assert.equal(byId(tree, 'transaction-merchant-link'), undefined);
+  assert.equal(tree.props.accessibilityRole, undefined);
+  assert.equal(tree.props.testID, undefined);
 });
-test('Arabic and large text preserve both minimum-size touch targets and exact money', () => {
+test('swipe actions are offered to screen readers on that one target', () => {
+  const h = rowFixture(); const done = [];
+  const tree = h.render({}, { accessibilityActions: [{ name: 'category', label: 'Category' }], onAccessibilityAction: name => done.push(name) });
+  assert.deepEqual([...tree.props.accessibilityActions].map(a => a.name), ['category']);
+  tree.props.onAccessibilityAction({ nativeEvent: { actionName: 'category' } });
+  assert.deepEqual(done, ['category']);
+});
+test('Arabic and large text keep a full-size target, whole words and exact money', () => {
   const h = rowFixture({ language: 'ar', large: true }); const tree = h.render();
-  const merchant = byId(tree, 'transaction-merchant-link'); const details = byId(tree, 'transaction-details-link');
-  assert.match(merchant.props.accessibilityLabel, /عرض تفاصيل التاجر/);
-  for (const target of [merchant, details]) {
-    assert.equal(target.props.accessibilityRole, 'button');
-    assert.equal(target.props.style({ pressed: false })[0].minHeight, 48);
-  }
+  assert.equal(tree.props.accessibilityRole, 'button');
+  assert.ok(tree.props.style({ pressed: false })[0].minHeight >= 48);
   assert.ok(walk(tree).filter(n => n.type === 'Text').every(n => n.props.numberOfLines === undefined));
-  assert.equal(tree.props.style[2].flexDirection, 'column');
-});
-test('money movements such as ATM cash do not open a merchant spending page', () => {
-  // Spending and merchant analytics exclude these by design, so the page
-  // would always report AED 0 and "no spending" for a row the user can see.
-  for (const overrides of [
-    { title: 'ATM withdrawal', category: 'cash-withdrawal' },
-    { title: 'Sarwa', category: 'investing' },
-    { title: 'Cash deposit', category: 'other', type: 'income' },
-  ]) {
-    const h = rowFixture(); const tree = h.render(overrides);
-    assert.equal(byId(tree, 'transaction-merchant-link'), undefined, overrides.title);
-    assert.equal(byId(tree, 'merchant-transaction-row'), undefined, overrides.title);
-  }
+  const stacked = walk(tree).find(n => n.type === 'View' && Array.isArray(n.props.style)
+    && n.props.style.some(style => style?.flexDirection === 'column'));
+  assert.ok(stacked, 'the amount goes under the name at the large text sizes');
 });

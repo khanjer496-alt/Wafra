@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { SelectionMark } from '@/components/transfers/transfer-select-mark';
 import { RouteTag, TransferRoute } from '@/components/transfers/transfer-route-row';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';

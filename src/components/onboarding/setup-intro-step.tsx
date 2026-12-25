@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/controls';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { tapped } from '@/lib/haptics';
 
@@ -74,7 +75,7 @@ export function SetupIntroStep({
             onHow();
           }}
           hitSlop={4}
-          style={({ pressed }) => [styles.how, { opacity: pressed ? 0.6 : 1 }]}>
+          style={({ pressed }) => [styles.how, { opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="lock" size={13} color={night.textTertiary} />
           <ThemedText style={styles.howText}>{howLabel}</ThemedText>
         </Pressable>

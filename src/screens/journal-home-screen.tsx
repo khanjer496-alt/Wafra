@@ -1,8 +1,9 @@
+import { Pressable } from '@/components/ui/pressable';
 import { SpringPressable } from '@/components/ui/spring-pressable';
 import { HistoryReadingStatus } from '@/components/history-reading-status';
 import { MoneyPictureProgress } from '@/components/money-picture-progress';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Platform, Pressable, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, Animated, Platform, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from '@/hooks/use-app-router';
 import { CoinToken } from '@/components/ui/coins/coin-token';
 import {
@@ -35,6 +36,7 @@ import { WidgetsHint } from '@/components/widgets/widgets-hint';
 import { EmptyMonth, SkeletonRows } from '@/components/ui/states';
 import { useToast } from '@/components/ui/toast';
 import { useAutoImport, type CaptureSurfaceState } from '@/hooks/use-auto-import';
+import { useCaptureNeverStarted } from '@/hooks/use-capture-never-started';
 import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import { prioritizeForegroundNavigation } from '@/lib/foreground-history-priority';
 import { useLaunchSplashHidden } from '@/lib/launch-splash';
@@ -50,7 +52,7 @@ import type { Insight } from '@/lib/insights';
 import { measureRuntimeOperation } from '@/lib/runtime-performance';
 import { openSmsPermissionSettings } from '@/lib/auto-import';
 import { buildReferenceFxUpdates } from '@/lib/fx';
-import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, toISODate } from '@/lib/format';
+import { monthEndISO, monthKey, monthLabel, monthStartISO, shiftMonthKey, shortDateWithYear, toISODate } from '@/lib/format';
 import { daysPhrase, leavingSoon, type Outgoing } from '@/lib/leaving-soon';
 import { nextSevenPayments } from '@/lib/upcoming-bills';
 import { markLaunchPhase } from '@/lib/launch-performance';
@@ -72,6 +74,7 @@ import { periodLabel, type Period } from '@/lib/period';
 import { usePeriod } from '@/lib/period-context';
 import { isProActive } from '@/lib/purchases';
 import { isFounderUnlockBuild } from '@/lib/founder-pro';
+import { waitingReviews } from '@/lib/alert-review-tray';
 import { useStoreActions, useStoreSelector } from '@/lib/store';
 import { fieldsEqual } from '@/lib/store-selection';
 import { detectSubscriptionsCooperatively, peekSubscriptionDetection, type Subscription } from '@/lib/subscriptions';
@@ -97,6 +100,8 @@ import { homeCopy } from '@/lib/home-copy';
 import { paydayCopy } from '@/lib/payday-copy';
 import { adjacentSpendRanges, nextPaceMemory, paceState, projectHeroMonth, recentSpending, type PaceMemory } from '@/lib/home-hero';
 import { loadPaceMemory, savePaceMemory } from '@/lib/home-pace-nudge';
+import { backupReminder } from '@/lib/backup-reminder';
+import { settingsCopy } from '@/lib/settings-copy';
 import { dismissedNeeds, dismissNeed, earliestOverdueCard, needsYouInline, pickNeed, subscribeDismissedNeeds, type Need } from '@/lib/home-needs-you';
 import { summarizeMonth } from '@/lib/insights';
 import { spendingCategoryRows } from '@/lib/reference-presentation';
@@ -107,15 +112,15 @@ const HOME_RECENT_ROWS = 12;
 
 /** Presentation-only vocabulary; every amount still comes from the shared ledger. */
 const copy = {
-  en: { journal: 'Your money, in view', month: 'THIS PERIOD', activity: 'Recent transactions',
+  en: { journal: 'Your money, in view', month: 'This period', activity: 'Recent transactions',
     add: 'Add an entry', breakdown: 'View spending', upcoming: 'Coming up',
     import: 'Bank messages', paused: 'History import paused', resume: 'Resume',
     more: 'View all payments', accounts: 'Your accounts',
     income: 'Money in', spent: 'Spent', netNote: 'Income minus spending · not your bank balance',
     progress: 'Reading history', attention: 'Needs your attention',
     dueTotal: (count: number, total: string) => `${count} ${count === 1 ? 'payment' : 'payments'}, ${total}` },
-  ar: { journal: 'أموالك بوضوح', month: 'هذه الفترة', activity: 'حركتك المالية',
-    add: 'إضافة حركة', breakdown: 'عرض الإنفاق', upcoming: 'الدفعات القادمة',
+  ar: { journal: 'أموالك بوضوح', month: 'هذه الفترة', activity: 'آخر العمليات',
+    add: 'إضافة عملية', breakdown: 'عرض الإنفاق', upcoming: 'الدفعات القادمة',
     import: 'رسائل البنك', paused: 'استيراد السجل متوقف مؤقتاً', resume: 'متابعة',
     more: 'عرض كل الدفعات', accounts: 'حساباتك',
     income: 'الدخل', spent: 'الإنفاق', netNote: 'الدخل ناقص الإنفاق · ليس رصيد البنك',
@@ -266,8 +271,9 @@ let manualReminderTail: Promise<void> = Promise.resolve();
  * Every AppState field Home reads, directly or through the helpers it hands
  * `state` to (dashboard projection and insight, leaving-soon, accuracy,
  * uncategorised, cash-flow, cards, transfer scope, recap, purchases). Home
- * re-renders only when one of these changes; scan timestamps, the review
- * tray, capture warnings and settings it never shows no longer re-render it.
+ * re-renders only when one of these changes; scan timestamps, capture
+ * warnings and settings it never shows no longer re-render it, and the review
+ * tray does so only when the number waiting changes (reviewsWaiting).
  * Import progress is listed: Home draws it. Add a field here whenever Home or
  * one of those helpers starts reading it.
  */
@@ -317,6 +323,11 @@ export default function JournalHomeScreen() {
   const router = useRouter();
   const toast = useToast();
   const state = useStoreSelector(({ state: s }) => s, homeStateEqual);
+  // Only the number, by Review's own rule: Home names how many wait, never what they are.
+  const reviewsWaiting = useStoreSelector(({ state: s }) => waitingReviews(s.reviewTray.pending, Date.now()).length);
+  // Whether it is time for a backup file, and the last one's date; the rule is backup-reminder.ts.
+  const backupDue = useStoreSelector(({ state: s }) => backupReminder(s));
+  const lastBackupAt = useStoreSelector(({ state: s }) => s.lastBackupAt);
   const {
     getStateSnapshot,
     getStateGeneration,
@@ -324,14 +335,15 @@ export default function JournalHomeScreen() {
     setCaptureOptOut,
     beginHistoryImport,
     unlockFounderPro,
+    dismissBackupReminder,
   } = useStoreActions();
   const { period, setPeriod, resetPeriod } = usePeriod();
   // Restores can change denomination while all three figures stay identical.
   // Make it a prop so compiled children cannot retain ambient currency text.
   const moneySpec = state.ledgerMoney ?? ledgerMoneySpec(marketCurrencyCode(state.marketId))!;
-  /** Money for a screen reader: the ISO code, exact, and signed when asked. */
-  const spokenMoney = (fils: number, signed = false) =>
-    `${signed && fils !== 0 ? (fils < 0 ? '−' : '+') : ''}${moneySpec.currency} ${say.formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
+  /** Money for a screen reader: the ISO code, exact. */
+  const spokenMoney = (fils: number) =>
+    `${moneySpec.currency} ${say.formatMinorUnits(Math.abs(Math.round(fils)), moneySpec, { decimals: true })}`;
   // The tab shell still owns capture. This screen only observes or explicitly joins it.
   const { runAutoImport, needsPermission, captureState } = useAutoImport(false, true);
   const [now, setNow] = useReportingClock();
@@ -988,6 +1000,7 @@ export default function JournalHomeScreen() {
     ? detectCapturePause({ captureTimes, nowMs: now.getTime(), snoozedAtMs: captureSnoozedAt }) : null;
   const captureStopped = capturePause?.stopped === true;
   const hasLiveCapture = useMemo(() => state.transactions.some(isLiveCapture), [state.transactions]);
+  const neverStarted = useCaptureNeverStarted({ ready: state.hydrated && state.onboarded, status, hasLiveCapture, nowMs: now.getTime() });
   const budgetMonthKey = period.mode === 'month' && period.key === monthKey(now) ? period.key : null;
   const periodStartISO = period.mode === 'month' ? monthStartISO(period.key)
     : period.mode === 'range' ? period.from : null;
@@ -1013,25 +1026,35 @@ export default function JournalHomeScreen() {
     ? Platform.OS === 'ios' ? summaryWords.stoppedIos(capturePause.silentDays) : summaryWords.stoppedAndroid(capturePause.silentDays)
     : '';
   const stoppedCause = Platform.OS === 'ios' ? summaryWords.stoppedCauseIos : summaryWords.stoppedCauseAndroid;
-  const captureStoppedNotice = captureStopped ? <View testID="home-capture-stopped" style={[styles.stoppedNotice, { borderColor: theme.cardBorder }]}>
-    <View accessible accessibilityRole="text" accessibilityLabel={[stoppedTitle, rhythmLine, stoppedCause].join(' ')} style={styles.stoppedCopy}>
+  // Both capture notices: what is wrong, what may be behind it, then the way to the setup and the harmless explanation.
+  const captureNotice = (testID: string, title: string, spoken: string, body: React.ReactNode,
+    answer: { testID: string; label: string; onPress: () => void }) => <View testID={testID} style={[styles.stoppedNotice, { borderColor: theme.cardBorder }]}>
+    <View accessible accessibilityRole="text" accessibilityLabel={spoken} style={styles.stoppedCopy}>
       <View style={styles.stoppedHeading}>
         <Icon name="alert" size={17} color={theme.warning} />
-        <ThemedText type="smallBold" style={styles.grow}>{stoppedTitle}</ThemedText>
+        <ThemedText type="smallBold" style={styles.grow}>{title}</ThemedText>
       </View>
-      <ThemedText type="meta" themeColor="textSecondary">{rhythmLine} {stoppedCause}</ThemedText>
+      <ThemedText type="meta" themeColor="textSecondary">{body}</ThemedText>
     </View>
     <View style={styles.stoppedActions}>
       <Pressable testID="home-capture-check" accessibilityRole="button" accessibilityLabel={summaryWords.checkSetup}
         onPress={checkCaptureSetup} style={({ pressed }) => [styles.stoppedAction, { backgroundColor: pressed ? theme.backgroundSelected : band.card }]}>
-        <ThemedText type="smallBold" themeColor="primary">{summaryWords.checkSetup}</ThemedText>
+        <ThemedText inControl type="smallBold" themeColor="primary">{summaryWords.checkSetup}</ThemedText>
       </Pressable>
-      <Pressable testID="home-capture-away" accessibilityRole="button" accessibilityLabel={summaryWords.away}
-        onPress={snoozeCapture} style={({ pressed }) => [styles.stoppedAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
-        <ThemedText type="smallBold">{summaryWords.away}</ThemedText>
+      <Pressable testID={answer.testID} accessibilityRole="button" accessibilityLabel={answer.label}
+        onPress={answer.onPress} style={({ pressed }) => [styles.stoppedAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
+        <ThemedText inControl type="smallBold">{answer.label}</ThemedText>
       </Pressable>
     </View>
-  </View> : null;
+  </View>;
+  const captureStoppedNotice = captureStopped ? captureNotice('home-capture-stopped', stoppedTitle, [stoppedTitle, rhythmLine, stoppedCause].join(' '),
+    `${rhythmLine} ${stoppedCause}`, { testID: 'home-capture-away', label: summaryWords.away, onPress: snoozeCapture }) : null;
+  const nothingYetBody = Platform.OS === 'android' ? summaryWords.nothingYetAndroid
+    : neverStarted.route === 'apple-pay' ? summaryWords.nothingYetIosApplePay
+      : neverStarted.route === 'notification' ? summaryWords.nothingYetIosApp : summaryWords.nothingYetIosTexts;
+  const nothingYetNotice = neverStarted.shown && !history ? captureNotice('home-capture-nothing-yet', summaryWords.nothingYet,
+    `${summaryWords.nothingYet}. ${nothingYetBody}`, nothingYetBody,
+    { testID: 'home-capture-not-paid-yet', label: summaryWords.notPaidYet, onPress: neverStarted.notPaidYet }) : null;
   // Transfers is the one page for the queue: its card asks one question at a time, and what the
   // card cannot ask (a likely card repayment, an archived account) waits there as a group row.
   const transferNotice = pendingTransfers && pendingTransfers.count > 0 ? <TransferReviewNotice
@@ -1060,6 +1083,8 @@ export default function JournalHomeScreen() {
     overdueCard: earliestOverdueCard(payments),
     transferQuestions: pendingTransfers?.questions ?? 0,
     limitsOver,
+    reviewsWaiting,
+    backup: backupDue,
     dismissed: dismissedNeedKeys,
   }) : null;
   const openNeed = (shown: Need) => {
@@ -1068,40 +1093,48 @@ export default function JournalHomeScreen() {
       else openCapture();
     } else if (shown.kind === 'card') setCardDue(state.cardDues.find((due) => due.id === shown.dueId) ?? null);
     else if (shown.kind === 'transfers') router.push('/transfers');
+    else if (shown.kind === 'review') router.push('/review-alerts');
+    else if (shown.kind === 'backup') router.push('/settings-data');
     else {
       // The notice always counts live limits, even while viewing a past year.
       if (heroKey !== runningMonth) resetPeriod();
       router.push('/flow?view=categories&filter=limited');
     }
   };
+  const backupWords = settingsCopy(language);
   const needLabel = (shown: Need) => shown.kind === 'tracking'
     ? shown.tracking === 'paused' ? homeWords.trackingPaused : shown.tracking === 'stopped' ? homeWords.trackingStopped : homeWords.trackingOff
     : shown.kind === 'card' ? homeWords.cardOverdue(shown.title)
-      : shown.kind === 'transfers' ? homeWords.transfersToAnswer(shown.count) : homeWords.limitsOver(shown.count);
+      : shown.kind === 'transfers' ? homeWords.transfersToAnswer(shown.count)
+        : shown.kind === 'review' ? homeWords.reviewsWaiting(shown.count)
+          : shown.kind === 'backup' ? `${backupWords.backupRemind}. ${shown.backup === 'first' || lastBackupAt === undefined
+            ? backupWords.backupWhy : backupWords.backupLast(shortDateWithYear(toISODate(new Date(lastBackupAt))))}`
+            : homeWords.limitsOver(shown.count);
   // The pill's one visible line; it speaks needLabel in full.
   const needShortLabel = (shown: Need) => shown.kind === 'tracking'
     ? shown.tracking === 'paused' ? homeWords.needShort.trackingPaused
       : shown.tracking === 'stopped' ? homeWords.needShort.trackingStopped : homeWords.needShort.trackingOff
-    : shown.kind === 'card' ? homeWords.needShort.cardOverdue : needLabel(shown);
+    : shown.kind === 'card' ? homeWords.needShort.cardOverdue : shown.kind === 'backup' ? backupWords.backupRemind : needLabel(shown);
   // Large text or a short window: the pill sits at the top of the sheet, so it never covers the first rows.
   const pillInline = needsYouInline({ largeText, fontScale, height: windowHeight });
   const needsYouPill = need ? <NeedsYouPill needKey={need.key} label={needShortLabel(need)} spokenLabel={needLabel(need)}
-    hint={homeWords.needHint[need.kind]} icon={need.kind === 'transfers' ? 'repeat' : need.kind === 'card' ? 'calendar' : 'alert'}
-    warning={need.kind === 'tracking' || need.kind === 'card'} dismissLabel={homeWords.dismiss} inline={pillInline}
-    onPress={() => openNeed(need)} onDismiss={() => dismissNeed(need.key)} band={band} hold={!revealReady} /> : null;
+    hint={homeWords.needHint[need.kind]} icon={need.kind === 'transfers' ? 'repeat' : need.kind === 'card' ? 'calendar' : need.kind === 'review' ? 'receipt' : need.kind === 'backup' ? 'upload' : 'alert'}
+    warning={need.kind === 'tracking' || need.kind === 'card'} dismissLabel={need.kind === 'backup' ? backupWords.backupRemindLater : homeWords.dismiss} inline={pillInline}
+    onPress={() => openNeed(need)} onDismiss={() => (need.kind === 'backup' ? dismissBackupReminder() : dismissNeed(need.key))} band={band} hold={!revealReady} /> : null;
   // Something going well on Home, once it has settled with nothing that needs
-  // the person (nothing a Needs you pill would name, dismissed or not; no
+  // the person (nothing a Needs you pill would name, dismissed or not, except
+  // the backup reminder, which is only advice; no
   // sheet, first-days card or history import; the transfer queue known):
   // automatic capture plainly working this week, or last month closed within
   // every limit set. A good moment for the OS rating prompt; store-review.ts
   // holds every other rule. Looked at once a day at most, and dropped if Home
   // is left or covered before it settles. A day Home first shows something
   // that needs the person (tracking paused or off, a late card, transfer
-  // questions, a limit over) is skipped, so the prompt never follows the
-  // paywall or an answered queue back to Home.
+  // questions, a limit over, a payment in Review) is skipped, so the prompt
+  // never follows the paywall or an answered queue back to Home.
   const firstDays = moneyPicture !== null || history !== null || offerPast;
   const needsPerson = trackingNeed !== null || earliestOverdueCard(payments) !== null
-    || (pendingTransfers?.questions ?? 0) > 0 || limitsOver > 0;
+    || (pendingTransfers?.questions ?? 0) > 0 || limitsOver > 0 || reviewsWaiting > 0;
   const homeSettled = revealReady && state.hydrated && state.onboarded && !firstDays && pendingTransfers !== null
     && !needsPerson && entry === null && spendDetail === null && cardDue === null && recurring === null && !periodOpen && !budgetSheetOpen;
   const reviewMomentDay = useRef<string | null>(null);
@@ -1136,12 +1169,13 @@ export default function JournalHomeScreen() {
   }, [homeSettled, projectionDay, state.budgets, state.transactions, state.trialStartTs, runningMonth, liveAccounts, heroInternal,
     captureSetUp, captureStopped, captureTimes, getStateSnapshot, privacyGateCleared]));
   // Capture shows by itself while it needs the person and the person can act
-  // on it (tracking off, or stopped arriving), and in the first week's
+  // on it (tracking off, stopped arriving, or set up for days with nothing
+  // ever arriving: "I haven't paid yet" quiets that one), and in the first week's
   // progress, even when switched off in Customize Home; it goes again once it
   // does not. Paused (Android without Pro) and "ready, no message yet" can
   // last for good, so they stay with the dismissable Needs you pill and in
   // the section; so does the offer to fill in the past.
-  const captureNeeded = state.hydrated && state.onboarded && (trackingNeed === 'off' || trackingNeed === 'stopped'
+  const captureNeeded = state.hydrated && state.onboarded && (trackingNeed === 'off' || trackingNeed === 'stopped' || nothingYetNotice !== null
     || (!importHistory && moneyPicture !== null));
   const drawnWidgets = withNeededHomeSections(homeWidgets, captureNeeded ? ['capture'] : []);
   // Transfers still waiting that the Needs you pill does not name (no question
@@ -1152,7 +1186,7 @@ export default function JournalHomeScreen() {
     ? <Pressable testID="home-transfers-waiting" accessibilityRole="button"
         accessibilityLabel={homeWords.transfersWaiting(pendingTransfers.count)} accessibilityHint={homeWords.needHint.transfers}
         onPress={() => router.push('/transfers')}
-        style={({ pressed }) => [styles.quietLine, { opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [styles.quietLine, { opacity: pressed ? 0.7 : 1 }]}>
         <Icon name="repeat" size={16} color={band.textSecondary} />
         <ThemedText type="meta" style={[styles.grow, { color: band.textSecondary }]}>{homeWords.transfersWaiting(pendingTransfers.count)}</ThemedText>
         <Icon name="chevron-right" size={16} color={band.textSecondary} />
@@ -1271,7 +1305,8 @@ export default function JournalHomeScreen() {
           dateFilter={state.transactions.length > 0 && heroKey !== runningMonth ? {
             message: homeWords.noEntries, label: homeWords.changeDates, onPress: () => setPeriodOpen(period),
           } : undefined}
-          onReadInbox={() => void onRefresh()} primaryLabel={t('checkBankAlerts')}
+          onReadInbox={state.captureOptOut ? undefined : () => void onRefresh()}
+          primaryLabel={t(state.captureOptOut ? 'addTransactionTitle' : 'checkBankAlerts')}
           onAddManually={() => router.push('/add-transaction')} />
         : hasPeriodTransfers ? transfersLink : null}
       footer={quietTransfers} />;
@@ -1307,8 +1342,9 @@ export default function JournalHomeScreen() {
     tile: band.glyphGround, bandMark: band.textSecondary, bandRule: band.rule };
   const renderCapture = () => (<View style={styles.captureBlock}>
     {captureStoppedNotice}
+    {nothingYetNotice}
     {!importHistory && moneyPicture ? <MoneyPictureProgress model={moneyPicture} onResume={retryHistory} /> : null}
-        {captureSetUp && !hasLiveCapture && !history ? <View testID="home-capture-ready" accessible accessibilityRole="text"
+        {captureSetUp && !hasLiveCapture && !history && !nothingYetNotice ? <View testID="home-capture-ready" accessible accessibilityRole="text"
           accessibilityLabel={`${Platform.OS === 'android' ? summaryWords.readyAndroid : summaryWords.readyIos}. ${summaryWords.readyBody}`}
           style={[styles.readyCard, { borderColor: theme.cardBorder }]}>
           <Icon name="mail" size={18} color={theme.primary} />
@@ -1469,7 +1505,7 @@ export default function JournalHomeScreen() {
         {justRecorded && !justRecorded.archived && homeWidgetVisible(homeWidgets, 'activity')
           ? <Pressable testID="home-capture-receipt" accessibilityRole="button" accessibilityHint={planWords.savedHint}
               onPress={() => setEntry(latest)}
-              style={({ pressed }) => [styles.receipt, { backgroundColor: band.statusOkSoft, opacity: pressed ? 0.65 : 1 }]}>
+              style={({ pressed }) => [styles.receipt, { backgroundColor: band.statusOkSoft, opacity: pressed ? 0.7 : 1 }]}>
               <Icon name="check" size={19} color={band.statusOk} />
               <View style={styles.grow}>
                 <ThemedText type="smallBold" style={{ color: band.statusOk }}>{planWords.savedEntry}</ThemedText>
@@ -1499,20 +1535,16 @@ export default function JournalHomeScreen() {
           ? <React.Fragment key={id}>{renderSection(id)}{categories}</React.Fragment> : renderSection(id))}
         {state.onboarded && (hasActiveAccount || !state.captureOptOut)
           ? <View style={[styles.tools, largeText && styles.stackedTools]}>
-              {hasActiveAccount && <Pressable accessibilityRole="button" testID="home-payday"
-                onPress={() => { tapped(); router.push('/payday'); }} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
-                  backgroundColor: pressed ? band.glyphGround : band.card,
-                }]}>
+              {hasActiveAccount && <SpringPressable animatedFeedback accessibilityRole="button" testID="home-payday"
+                onPress={() => { tapped(); router.push('/payday'); }} style={[styles.tool, largeText && styles.largeTool, { backgroundColor: band.card }]}>
                 <Icon name="calendar" size={18} color={band.tint} />
                 <ThemedText type="smallBold" style={{ flexShrink: 1, color: band.tint }}>{planWords.title}</ThemedText>
-              </Pressable>}
-              {!state.captureOptOut && <Pressable accessibilityRole="button" testID="home-capture-health"
-                onPress={() => { tapped(); router.push('/capture-health'); }} style={({ pressed }) => [styles.tool, largeText && styles.largeTool, {
-                  backgroundColor: pressed ? band.glyphGround : band.card,
-                }]}>
+              </SpringPressable>}
+              {!state.captureOptOut && <SpringPressable animatedFeedback accessibilityRole="button" testID="home-capture-health"
+                onPress={() => { tapped(); router.push('/capture-health'); }} style={[styles.tool, largeText && styles.largeTool, { backgroundColor: band.card }]}>
                 <Icon name="mail" size={18} color={band.tint} />
                 <ThemedText type="smallBold" style={{ flexShrink: 1, color: band.tint }}>{planWords.status}</ThemedText>
-              </Pressable>}
+              </SpringPressable>}
             </View> : null}
 
         {stories.length > 0 && <View testID="home-stories" style={[styles.stories, largeText && styles.stackedTools]}>
@@ -1572,7 +1604,7 @@ const styles = StyleSheet.create({
   dateDot: { height: 4, width: 4, borderRadius: 2 },
   dateRule: { height: StyleSheet.hairlineWidth, flex: 1 },
   importNotice: { borderStartWidth: 3, paddingStart: 14, paddingVertical: 10, marginBottom: 4, flexDirection: 'row', gap: 12, alignItems: 'center' },
-  paymentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, minHeight: 74, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  paymentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: 10, minHeight: 74, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   paymentDate: { width: 38, height: 38, borderWidth: 0, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   paymentAmount: { flexShrink: 1 },
   paymentMoney: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 4, marginStart: 'auto' },
@@ -1604,5 +1636,5 @@ const styles = StyleSheet.create({
   dayTitle: { fontFamily: Fonts.sansSemi },
   // Over the arriving row's logo tile, at its top end corner.
   arrivalCoin: { position: 'absolute', top: 0, start: 24, pointerEvents: 'none' },
-  customizeAction: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  customizeAction: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', gap: 8 },
 });

@@ -8,7 +8,6 @@ import { ThemedText } from '@/components/themed-text';
 import { AmountSheet } from '@/components/ui/amount-sheet';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Button } from '@/components/ui/controls';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { BandFigure } from '@/components/ui/band/band-figure';
@@ -97,7 +96,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
       <BandScaffold
         band="flow"
         testID="goal-screen"
-        nav={{ back: () => router.back(),
+        nav={{ back: () => router.back(), title: w.goalTitle,
           actions: [{ label: w.editGoal, icon: 'pencil', onPress: openEdit, testID: 'goal-edit-action' }] }}
         contentStyle={styles.content}
         scrollProps={{ showsVerticalScrollIndicator: false }}
@@ -133,7 +132,7 @@ function GoalScreen({ goalId }: { goalId: string }) {
 
         <View style={styles.actions}>
           <EButton palette={band} variant="secondary" label={w.editGoal} onPress={openEdit} testID="goal-edit" />
-          <Button variant="ghost" labelColor={band.statusOver} label={w.deleteGoal} onPress={() => setDeleting(true)} />
+          <EButton palette={{ ...band, tint: band.statusOver }} variant="quiet" label={w.deleteGoal} onPress={() => setDeleting(true)} />
         </View>
       </BandScaffold>
 
@@ -144,21 +143,23 @@ function GoalScreen({ goalId }: { goalId: string }) {
           title={w.addMoney}
           question={w.addMoneyQuestion(goal.title)}
           placeholder={t('amountInLedgerCurrency')}
+          palette={band}
           onSubmit={(fils) => editGoal(goal.id, { savedFils: goal.savedFils + fils })}
         />
       )}
       <BottomSheet visible={editing} onClose={() => setEditing(false)} title={w.editGoal}
         footer={<EButton palette={band} label={w.save} onPress={saveEdit} disabled={!editValid} testID="goal-save" />}>
-        <TextField label={w.goalName} value={title} onChangeText={setTitle} placeholder={w.goalName} />
-        <TextField numeric label={w.goalTarget} value={targetText} onChangeText={setTargetText} placeholder={w.goalTarget}
+        <TextField label={w.goalName} value={title} onChangeText={setTitle} placeholder={t('goalPlaceholder')} />
+        <TextField numeric label={w.goalTarget} value={targetText} onChangeText={setTargetText} placeholder="0"
           leading={<ThemedText type="smallBold" themeColor="textSecondary">{money?.currency ?? '—'}</ThemedText>} />
-        <TextField numeric label={w.goalSavedSoFar} value={savedText} onChangeText={setSavedText} placeholder={w.goalSavedSoFar}
+        <TextField numeric label={w.goalSavedSoFar} value={savedText} onChangeText={setSavedText} placeholder="0"
           leading={<ThemedText type="smallBold" themeColor="textSecondary">{money?.currency ?? '—'}</ThemedText>} />
         <ThemedText type="meta" themeColor="textSecondary">{w.noMoneyMoves}</ThemedText>
       </BottomSheet>
       {deleting && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setDeleting(false)}
           question={t('deleteGoalTitle')}
           body={goal.title}

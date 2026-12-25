@@ -7,7 +7,7 @@ const load = require('./load-typescript.cjs');
 const { reducer, build } = loadStore();
 const validate = load(path.resolve(__dirname, '../../../src/lib/backup-validation.ts'), {
   '@/lib/transfer-reconciliation': build('transfer-reconciliation'), '@/lib/ledger-money': build('ledger-money'),
-  '@/lib/ledger': build('ledger'),
+  '@/lib/ledger': build('ledger'), '@/lib/types': build('types'), '@/lib/calendar-date': build('calendar-date'),
 }).isValidBackupState;
 const key = 'service:["e&","consumer:1111"]';
 const base = () => reducer({ hydrated: false, accounts: [], transactions: [] }, { type: 'hydrate', state: {

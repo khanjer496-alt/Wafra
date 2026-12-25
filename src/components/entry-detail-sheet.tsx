@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { MerchantSpendingLink } from '@/components/merchant-spending-link';
@@ -17,13 +18,15 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { CategoryChips } from '@/components/ui/category-chips';
 import { ChoiceSheet } from '@/components/ui/choice-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
+import { DateField } from '@/components/ui/date-field';
+import { ActionPair } from '@/components/ui/band/action-pair';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { EButton } from '@/components/ui/band/e-button';
 import { Icon } from '@/components/ui/icon';
 import { LabelTable } from '@/components/ui/layout';
 import { Money } from '@/components/ui/money';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
-import { TextField } from '@/components/ui/text-field';
+import { SearchField } from '@/components/ui/search-field';
 import { BandLayout, Fonts, Radius, Spacing, type BandId } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -31,6 +34,7 @@ import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { useMoneyFormat } from '@/hooks/use-money-format';
 
+import { isEnteredDate } from '@/lib/date-entry';
 import { clockTime, formatAmountForInput, friendlyDate, fullDateTime, parseAmountToFils, shortDate, shortDateWithYear, toISODate } from '@/lib/format';
 import { originalMoneyOf } from '@/lib/fx';
 import { homeCopy } from '@/lib/home-copy';
@@ -271,7 +275,7 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
   const categories = income ? incomeCategories : expenseCategories;
 
   const amountFils = parseAmountToFils(amountText);
-  const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(dateText);
+  const dateValid = isEnteredDate(dateText);
   // PDF/CSV relay clocks are synthetic. Show the recorded date, not a fake time.
   const stamp = fullDateTime(sourceKind === 'statement' ? { date: transaction.date } : transaction);
   const canSave = !!amountFils && !!title.trim() && dateValid;
@@ -460,14 +464,14 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
       title={categoryPicking ? t('category') : editing ? t('editEntry') : t('entryDetail')}
       palette={band}
       footer={categoryPicking ? (
-          <View testID="entry-detail-actions" style={[styles.actions, largeText && styles.actionsLarge]}>
-            <EButton palette={band} size="compact" variant="secondary" label={t('cancel')} onPress={cancelCategory} style={styles.action} />
-            <EButton palette={band} size="compact" label={extra.done} onPress={commitCategory} style={styles.action} />
+          <View testID="entry-detail-actions">
+            <ActionPair palette={band} action={{ label: extra.done, onPress: commitCategory }}
+              wayOut={{ label: t('cancel'), onPress: cancelCategory }} />
           </View>
       ) : editing ? (
-          <View testID="entry-detail-actions" style={[styles.actions, largeText && styles.actionsLarge]}>
-            <EButton palette={band} size="compact" label={t('saveChanges')} onPress={save} disabled={!canSave} style={styles.action} />
-            <EButton palette={band} size="compact" variant="secondary" label={t('cancel')} onPress={() => setEditing(false)} style={styles.action} />
+          <View testID="entry-detail-actions">
+            <ActionPair palette={band} action={{ label: t('saveChanges'), onPress: save, disabled: !canSave }}
+              wayOut={{ label: t('cancel'), onPress: () => setEditing(false) }} />
           </View>
       ) : (
           // Reading an entry ends with Done; changing it is one step aside, in
@@ -520,27 +524,27 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
         {confirmedTransfer || pendingTransfer ? statusChip ? <View accessible accessibilityRole="text" testID="entry-transfer-status"
           style={[styles.chip, { backgroundColor: band.card, borderColor: band.rule }]}>
           <Icon name="repeat" size={16} color={band.text} />
-          <ThemedText type="small" style={[styles.chipText, { color: band.text }]}>{statusChip}</ThemedText>
+          <ThemedText inControl type="small" style={[styles.chipText, { color: band.text }]}>{statusChip}</ThemedText>
         </View> : null : <Pressable accessibilityRole="button" testID="entry-category-chip"
           accessibilityLabel={`${t('category')}: ${categoryLabel(meta)}`}
           onPress={() => { setPickedCategory(transaction.category); setCategoryPicking(true); }}
-          style={({ pressed }) => [styles.chip, { backgroundColor: band.fill, borderColor: band.fill, opacity: pressed ? 0.8 : 1 }]}>
+          style={({ pressed }) => [styles.chip, { backgroundColor: band.fill, borderColor: band.fill, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name={meta.icon} size={16} color={band.onFill} />
-          <ThemedText type="smallBold" style={[styles.chipText, { color: band.onFill }]}>{categoryLabel(meta)}</ThemedText>
+          <ThemedText inControl type="smallBold" style={[styles.chipText, { color: band.onFill }]}>{categoryLabel(meta)}</ThemedText>
         </Pressable>}
         {canMarkTransfer ? <Pressable accessibilityRole="button" testID="entry-mark-transfer"
           accessibilityLabel={answerLabels.own}
           onPress={markAsTransfer}
           style={({ pressed }) => [styles.chip, styles.actionChip, { borderColor: band.tint, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="wallet" size={16} color={band.tint} />
-          <ThemedText type="smallBold" style={[styles.chipText, { color: band.tint }]}>{answerLabels.own}</ThemedText>
+          <ThemedText inControl type="smallBold" style={[styles.chipText, { color: band.tint }]}>{answerLabels.own}</ThemedText>
         </Pressable> : null}
         {canUnmarkTransfer ? <Pressable accessibilityRole="button" testID="entry-unmark-transfer"
           accessibilityLabel={answerLabels.none}
           onPress={unmarkTransfer}
           style={({ pressed }) => [styles.chip, styles.actionChip, { borderColor: band.tint, opacity: pressed ? 0.7 : 1 }]}>
           <Icon name="close" size={16} color={band.tint} />
-          <ThemedText type="smallBold" style={[styles.chipText, { color: band.tint }]}>{answerLabels.none}</ThemedText>
+          <ThemedText inControl type="smallBold" style={[styles.chipText, { color: band.tint }]}>{answerLabels.none}</ThemedText>
         </Pressable> : null}
       </View> : null}
 
@@ -675,7 +679,7 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
             />
           </View>
 
-          <View style={[styles.pairRow, largeText && { flexDirection: 'column' }]}>
+          <View style={[styles.pairRow, largeText && { flexDirection: 'column', flexWrap: 'nowrap' }]}>
             <View style={[styles.field, styles.flex]}>
               <ThemedText type="meta" themeColor="textTertiary">
                 {t('amount')}
@@ -693,28 +697,19 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
                 ]}
               />
             </View>
-            <View style={[styles.field, styles.flex]}>
-              <ThemedText type="meta" themeColor="textTertiary">
-                {/* The field edits the DAY, so it stays YYYY-MM-DD. The label
-                    carries the full stamp — year included, and the clock the
-                    bank sent — because that is the part the row cannot show
-                    and the part that answers "which charge was this?". */}
-                {t('date')} · {stamp}
-              </ThemedText>
-              <TextInput
-                accessibilityLabel={t('date')}
-                value={dateText}
-                onChangeText={setDateText}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={theme.textTertiary}
-                selectionColor={theme.primary}
-                style={[
-                  styles.input,
-                  styles.mono,
-                  { borderColor: theme.cardBorderStrong, backgroundColor: theme.card, color: dateValid ? theme.text : theme.expense },
-                ]}
-              />
-            </View>
+            {/* The field edits the DAY. The label carries the full stamp, year
+                included, and the clock the bank sent, because that is the
+                part the row cannot show and the part that answers "which
+                charge was this?". */}
+            <DateField
+              testID="entry-date"
+              label={`${t('date')} · ${stamp}`}
+              accessibilityLabel={t('date')}
+              value={dateText}
+              onChange={setDateText}
+              compact
+              style={styles.flex}
+            />
           </View>
 
           {/* A transfer settles a balance rather than buying anything, so it
@@ -924,13 +919,7 @@ export function EntryDetailSheet({ transaction, onClose, onCloseForMerchant = on
         title={t('account')}
         testID="entry-detail-account-picker">
         <View style={styles.pickerContent}>
-          <TextField
-            label={t('searchLabel')}
-            value={accountSearch}
-            onChangeText={setAccountSearch}
-            placeholder={t('searchAccounts')}
-            autoCorrect={false}
-          />
+          <SearchField label={t('searchAccounts')} value={accountSearch} onChangeText={setAccountSearch} />
           <View style={styles.pickerList}>
             {state.accounts
               .filter((a) => {
@@ -991,8 +980,10 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  // Wraps so the date's month (iPhone) opens full width under both fields.
   pairRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: Spacing.two + 2,
   },
   input: {

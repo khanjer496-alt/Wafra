@@ -71,6 +71,7 @@ import {
 } from '@/lib/growth-funnel';
 import { loadHomeWidgetPreferences, saveHomeWidgetPreferences } from '@/lib/home-widgets';
 import { t } from '@/lib/i18n';
+import { setNotificationSetupShowing } from '@/lib/notification-tap-inbox';
 import { dispatchIosMessageSetup, loadIosMessageSetupProgress } from '@/lib/ios-message-onboarding';
 import { getIosCaptureNativeModule } from '@/lib/capture';
 import { iosCaptureChecklist, type IosChecklistEvidence } from '@/lib/ios-capture-checklist';
@@ -721,6 +722,11 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     (!state.onboarded || finishing || previewMode || revealAfterSetup || pendingRestore !== null) &&
     !isIosSetupRoute &&
     !isOnboardingStatementRoute;
+  // These screens cover every page, so a notification tapped now opens none.
+  useEffect(() => {
+    setNotificationSetupShowing(showOverlay);
+    return () => setNotificationSetupShowing(false);
+  }, [showOverlay]);
   // Time only visible setup screens. Ignore app background time (including
   // switches to Settings or Shortcuts), preview, recovery and locked screens.
   // Only a duration range reaches the counter sink, never a clock reading.
@@ -985,6 +991,8 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     if (Platform.OS !== 'android' || !NotificationReader?.setCaptureEnabled) return false;
     const expiresAt = bankNotificationAdmissionExpiresAt({
       pro: state.pro,
+      proProductId: state.proProductId,
+      proConfirmedAt: state.proConfirmedAt,
       founderPro: state.founderPro,
       complimentaryIssuedAt: state.complimentaryIssuedAt,
       trialStartTs: state.trialStartTs,
@@ -1002,7 +1010,8 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     } catch {
       return false;
     }
-  }, [state.pro, state.founderPro, state.complimentaryIssuedAt, state.trialStartTs]);
+  }, [state.pro, state.proProductId, state.proConfirmedAt, state.founderPro, state.complimentaryIssuedAt,
+    state.trialStartTs]);
 
   const connectAndroidNotifications = async () => {
     if (Platform.OS !== 'android') return;

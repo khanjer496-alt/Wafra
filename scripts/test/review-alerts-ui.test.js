@@ -82,7 +82,7 @@ ok('dismissal is an accessible 44-point confirmed action',
     /<ConfirmSheet[\s\S]*destructive/.test(route));
 ok('structured-only privacy is visible on the route, and names the one exception',
   /t\('reviewAlertsPrivacy'\)/.test(route) &&
-    /Only a structured summary is kept here\. A possible transaction keeps its message on this phone until you answer it\./.test(copy));
+    /Wafra keeps a summary of each alert here, not the message\. For a possible transaction, the message stays on this phone until you answer\./.test(copy));
 // "Never miss, teach once": only a Possible transaction carries its message,
 // and only the card component renders it. The route itself still never reads
 // the sender, the raw text or a source key.
@@ -100,13 +100,18 @@ ok('every tappable figure and direction on the card has an accessible radio equi
     /testID=\{`possible-direction-\$\{direction\}`\} accessibilityRole="radio"/.test(possibleCard));
 
 const captureAt = home.indexOf('testID="journal-import-controls"');
-ok('Home keeps parser exceptions out of the primary money experience',
+// The owner's rule since 22 December 2026 (it was "Home never mentions Review"):
+// one quiet line, through the Needs you pill, only while something waits.
+ok('Home names waiting reviews in one place only, the Needs you line, and that line opens Review',
   captureAt >= 0 &&
-    !/reviewCount/.test(home) &&
-    !/router\.push\('\/review-alerts'\)/.test(home));
-ok('review remains an exception workflow rather than a Home status concept',
-  !/state\.reviewTray\.pending/.test(home) &&
-    /state\.reviewTray\.pending/.test(settings));
+    (home.match(/\/review-alerts/g) ?? []).length === 1 &&
+    /shown\.kind === 'review'\) router\.push\('\/review-alerts'\)/.test(home) &&
+    !/warning=\{[^}]*'review'/.test(home) && !/BandCount|tabBarBadge/.test(home));
+ok('Home and Review count the same waiting items, with one shared rule',
+  /waitingReviews\(s\.reviewTray\.pending, Date\.now\(\)\)\.length/.test(home) &&
+    /waitingReviews\(state\.reviewTray\.pending, now\)/.test(route));
+ok('Review still has its own row in Settings while something waits',
+  /state\.reviewTray\.pending/.test(settings));
 ok('Settings exposes pending reviews without promoting an empty destination',
   /state\.reviewTray\.pending/.test(settings) &&
     /reviewAlertsSettingsCount/.test(settings) &&
@@ -135,10 +140,10 @@ ok('SMS access is visibly optional and the no-access path is explicit',
     /setCaptureOptOut\(true\)/.test(onboarding));
 ok('privacy copy explains filtering without alarming security-code language',
   /Android SMS alerts are processed on this phone/.test(copy) &&
-    /short-lived encrypted queue/.test(copy) &&
+    /short-lived encrypted list on this phone/.test(copy) &&
     /never uploads SMS content/.test(copy) &&
     /cannot sign in to a bank/.test(copy) &&
-    /encrypted relay parses them, discards raw text immediately/.test(copy) &&
+    /encrypted import service reads them, discards the raw text immediately/.test(copy) &&
     /privacySecurityExact/.test(settings));
 
 console.log(`\n${pass} passed, ${fail} failed`);

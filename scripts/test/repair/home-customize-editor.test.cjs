@@ -28,22 +28,33 @@ function harness({ language = 'en', large = false, initial, save } = {}) {
     useEffect(fn) { const index = cursor++; if (!(index in slots)) { slots[index] = true; effects.push(fn); } },
   };
   const jsx = (type, props) => ({ type, props: props ?? {} });
+  const native = { View: 'View', Pressable: 'Pressable', StyleSheet: { create: x => x, hairlineWidth: 1 } };
+  // The shipping switch, drawn where it stands.
+  const { Toggle } = load(path.join(root, 'src/components/ui/controls.tsx'), {
+    react: { useEffect() {} }, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
+    'react-native-reanimated': { __esModule: true, default: { View: 'View' }, useSharedValue: value => ({ value }),
+      useAnimatedStyle: style => style(), withTiming: value => value, Easing: { bezier() {} } },
+    '@/components/themed-text': {}, '@/components/ui/action-icon-button': {}, '@/components/ui/band/e-button': {}, '@/components/ui/segmented-control': {},
+    '@/constants/theme': { EASE: [], Motion: {}, Radius: {}, Spacing: {} }, '@/hooks/use-band': {}, '@/hooks/use-reduced-motion': { useReducedMotion: () => true },
+    '@/hooks/use-theme': { useTheme: () => ({ track: '#E3DED2', controlBorder: '#81796B' }) }, '@/hooks/use-language': { useLanguage: () => language },
+    '@/lib/haptics': { tapped() {} },
+  });
   const module = load(path.join(root, 'src/app/home-customize.tsx'), {
-    react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    react, 'react/jsx-runtime': { jsx: (type, props) => type === Toggle ? Toggle(props) : jsx(type, props), jsxs: jsx },
     'expo-router': { useRouter: () => ({ back: () => { if (removal?.prevent) removal.callback({ data: { action: { type: 'GO_BACK' } } }); else events.push('back'); } }) },
     '@react-navigation/native': {
       useNavigation: () => ({ dispatch: action => events.push(`dispatch:${action.type}`) }),
       usePreventRemove: (prevent, callback) => { removal = { prevent, callback }; },
     },
-    'react-native': { View: 'View', Pressable: 'Pressable', StyleSheet: { create: x => x, hairlineWidth: 1 } },
-    '@/components/settings-band/band-title': { BandTitle: 'BandTitle' },
+    'react-native': native,
+    '@/components/ui/controls': { Toggle },
     '@/components/settings-rows': { SettingsGroupTitle: 'GroupTitle', SettingsIconTile: 'IconTile' },
     '@/components/themed-text': { ThemedText: 'Text' },
     '@/components/ui/band-scaffold': { BandScaffold: 'Scaffold' },
     '@/components/ui/band/e-button': { EButton: 'EButton' },
     '@/components/ui/icon': { Icon: 'Icon' },
     '@/constants/theme': { Fonts: { sansSemi: 'Geist' } },
-    '@/hooks/use-band': { useBand: () => ({ band: '#16130F', onBand: '#FFFFFF', text: '#16130F', textSecondary: '#57524A' }) },
+    '@/hooks/use-band': { useBand: () => ({ band: '#16130F', onBand: '#FFFFFF', text: '#16130F', textSecondary: '#57524A', fill: '#16130F' }) },
     '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => large },
     '@/lib/customize-copy': copy,
@@ -70,6 +81,7 @@ for (const language of ['en', 'ar']) test(`all twelve sections are listed with i
     assert.equal(toggle.props.accessibilityRole, 'switch');
     assert.equal(toggle.props['aria-checked'], !model.DEFAULT_HOME_WIDGETS.hidden.includes(id));
     assert.equal(toggle.props.accessibilityLabel, copy.customizeCopy(language).widgetTitle[id]);
+    assert.equal(flat(toggle.props.style).backgroundColor, toggle.props['aria-checked'] ? '#16130F' : '#E3DED2');
     const up = byId(tree, `home-customize-up-${id}`);
     const style = flat(up.props.style({ pressed: false }));
     assert.ok(style.width >= 48 && style.height >= 48);

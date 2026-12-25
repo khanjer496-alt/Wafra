@@ -162,9 +162,9 @@ assert.match(task3Transactions, /<SectionList[\s\S]*?ListHeaderComponent=/);
 assert.match(task3Transactions, /contentContainerStyle=\{\[styles\.listContent, \{ paddingBottom: listBottom \}\]\}/);
 assert.match(task3Transactions, /listContent: \{ gap: 0 \}/);
 assert.match(task3Transactions, /scrollIndicatorInsets=\{\{ top: 0, bottom: listBottom \}\}/);
-assert.match(task3Transactions, /<BandSearchField[\s\S]*?label=\{words\.searchLabel\}[\s\S]*?clearLabel=\{tr\('clearSearch'\)\}/);
-assert.match(task3Transactions, /<TextField[\s\S]*?label=\{tr\('transactionSearchLabel'\)\}[\s\S]*?accessibilityLabel=\{words\.searchLabel\}/);
-assert.match(task3Transactions, /<ActionIconButton[\s\S]*?label=\{tr\('clearSearch'\)\}[\s\S]*?variant="plain"/);
+// One search box for the app, on the band and (large text) in the list alike;
+// it carries its own glass and clear button (search-field.test.cjs).
+assert.match(task3Transactions, /<SearchField ref=\{searchInput\} palette=\{band\} onBand=\{onBand\} label=\{words\.searchLabel\} placeholder=\{words\.searchHint\}/);
 assert.match(task3Transactions, /const clearFilters[\s\S]*?setSmsOnly\(false\)/);
 
 const task3Add = read('src/app/add-transaction.tsx');
@@ -259,7 +259,7 @@ assert.doesNotMatch(task5Segments,/numberOfLines/);
 for (const label of ['w.next30Days', 'w.allBills', 'w.everything', 'agenda.subscriptions', 'agenda.utilities', 'agenda.cards']) assert.ok(task5Segments.includes(label), label);
 assert.equal((task5Bills.match(/<TextField/g) ?? []).length, 3, 'Bills reminder adder has exactly three shared fields');
 assert.doesNotMatch(task5Bills, /<TextInput/);
-assert.match(task5Bills, /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<Button[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/);
+assert.match(task5Bills, /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<EButton[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/);
 
 const task6Wallet = read('src/app/(tabs)/wallet.tsx');
 assert.match(task6Wallet, /const walletNav: BandNav = \{/);
@@ -324,11 +324,11 @@ const task7I18n = read('src/lib/i18n.ts');
 const task7PublicLinksPath = path.join(ROOT, 'src/lib/public-links.ts');
 
 // Design language E: Settings and Pro are band screens. The band's nav row
-// holds Back; the plain title is set large on the band.
-assert.match(task7Settings, /const settingsNav: BandNav = \{ back: true \}/);
-assert.match(task7Settings, /<BandScaffold[\s\S]*?band="settings"[\s\S]*?nav=\{settingsNav\}[\s\S]*?<BandTitle title=\{t\('settingsTitle'\)\}/);
-assert.match(task7Pro, /const proNav: BandNav = \{ back: true \}/);
-assert.match(task7Pro, /<BandScaffold[\s\S]*?nav=\{proNav\}[\s\S]*?<BandTitle title=\{t\('wafraPro'\)\}/);
+// holds Back and, beside it, the page's name.
+assert.match(task7Settings, /const settingsNav: BandNav = \{ back: true, title: t\('settingsTitle'\) \}/);
+assert.match(task7Settings, /<BandScaffold[\s\S]*?band="settings"[\s\S]*?nav=\{settingsNav\}/);
+assert.match(task7Pro, /const proNav: BandNav = \{ back: true, title: t\('wafraPro'\) \}/);
+assert.match(task7Pro, /<BandScaffold[\s\S]*?nav=\{proNav\}/);
 assert.doesNotMatch(task7Pro, /footer=\{purchaseFooter\}/);
 assert.match(task7Pro, /<View style=\{styles\.actions\}>[\s\S]*?<View style=\{\[styles\.legalLinks/);
 
@@ -377,7 +377,7 @@ assert.match(task7Settings, /visible=\{preferenceSheet === 'appearance'\}[\s\S]*
 assert.doesNotMatch(task7Settings, /<Segmented\b|SectionHeader.*from '@\/components\/ui\/layout'/);
 
 for (const [key, en, ar] of [
-  ['settingsImportsHeader', 'Capture', 'الالتقاط'],
+  ['settingsImportsHeader', 'Bank alerts and statements', 'تنبيهات البنك والكشوف'],
   ['settingsNotificationsHeader', 'Notifications', 'الإشعارات'],
   ['settingsPreferencesHeader', 'Appearance', 'المظهر'],
   ['settingsDangerHeader', 'Danger zone', 'منطقة الخطر'],
@@ -517,14 +517,13 @@ assert.match(task8Currency, /styles\.currencyTrack[\s\S]*?styles\.currencyFill/,
 assert.match(task8Currency, /setSelectedCurrency\(\(current\) => current === currency \? null : currency\)/);
 assert.match(task8Currency, /transaction\.originalCurrency\?\.toUpperCase\(\) !== selectedCurrency/);
 const currencyHierarchy = task8Currency.match(
-  /<BandFigure[\s\S]*?<SectionHeader title=\{t\('currencyBreakdown'[\s\S]*?<SectionHeader title=\{t\('foreignRecent'[\s\S]*?<TextField/,
+  /<BandFigure[\s\S]*?<SectionHeader title=\{t\('currencyBreakdown'[\s\S]*?<SectionHeader title=\{t\('foreignRecent'[\s\S]*?<SearchField/,
 
 )?.[0] ?? '';
 assert.ok(currencyHierarchy.length > 0,
   'Currency hierarchy remains total → currencies → transactions/search');
 assert.match(task8Currency, /const showSearch = chargeCount >= 12/);
-assert.match(task8Currency, /<TextField[\s\S]*?label=\{t\('searchForeignSpending', language\)\}[\s\S]*?value=\{query\}[\s\S]*?onChangeText=\{setQuery\}/);
-assert.match(task8Currency, /leading=\{<Icon name="search"/);
+assert.match(task8Currency, /<SearchField[\s\S]*?label=\{t\('searchForeignSpending', language\)\}[\s\S]*?value=\{query\}[\s\S]*?onChangeText=\{setQuery\}/);
 assert.match(task8Currency, /originalMoneyOf\(item\)[\s\S]*?formatOriginalCurrency\(originalMoney\.minorUnits[\s\S]*?formatAED\(item\.amountFils/,
   'Foreign rows keep original and ledger amounts together');
 assert.doesNotMatch(task8Currency, /FadeInDown|Animated\.View/,
@@ -550,7 +549,9 @@ assert.match(task8Review, /const band = useBand\('flow'\)/);
 assert.match(task8Review, /const listBottom = useBandBottomInset\(\)/);
 assert.match(task8Review, /<BandScaffold[\s\S]*?band="flow"[\s\S]*?scroll=\{stepMode\}[\s\S]*?nav=\{\{ back: true,/);
 assert.match(task8Review, /<FlatList[\s\S]*?contentContainerStyle=\{\[styles\.listContent, \{ paddingBottom: listBottom \}[\s\S]*?scrollIndicatorInsets=\{\{ top: 0, bottom: listBottom \}\}/);
-assert.match(task8Review, /item\.expiresAt > now/);
+// What still waits is one rule, shared with Home's line (waitingReviews): expired items are out of both.
+assert.match(task8Review, /waitingReviews\(state\.reviewTray\.pending, now\)/);
+assert.match(read('src/lib/alert-review-tray.ts'), /export const waitingReviews = [^;]+\n\s+pending\.filter\(\(item\) => item\.expiresAt > now\);/);
 // Exact minor units, grouped like the ledger rows (#263): the row delegates to
 // the one Review label, which keeps the exact digit string beyond a safe integer.
 assert.match(task8Review, /return universalMoneyLabel\(item\.amount\);/);

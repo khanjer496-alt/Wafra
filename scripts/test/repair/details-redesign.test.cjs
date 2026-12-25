@@ -214,6 +214,7 @@ const facts = (ordinaryPosting = true, amountChoices = 1) => ({ ordinaryPosting,
 
 test('review reasons: consequence order, from structured fields only', () => {
   assert.equal(reasons.reviewReason(universal({}, { attentionReason: 'possible-apple-pay-duplicate', currencyConflict: true }), facts()), 'apple-pay-duplicate');
+  assert.equal(reasons.reviewReason(universal({}, { attentionReason: 'possible-same-payment', currencyConflict: true }), facts()), 'same-payment');
   assert.equal(reasons.reviewReason(universal({}, { attentionReason: 'possible-notification-replay' }), facts()), 'notification-replay');
   assert.equal(reasons.reviewReason(universal({}, { currencyConflict: true }), facts(false)), 'currency');
   assert.equal(reasons.reviewReason(universal(), facts(false)), 'not-a-payment');

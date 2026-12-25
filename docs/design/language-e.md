@@ -42,6 +42,9 @@ example of everything below.
 - **Tab bar.** Android and web: a floating ink pill; the selected tab shows its
   colour and name, the others are spoken icons. iOS: the system tab bar
   (NativeTabs), each item tinted with its tab colour.
+- **Search opens ready to type.** A search icon leads to a page whose field sits
+  at the top and has the keyboard (`useFocusOnArrival`): Spending's opens
+  Transactions on spending. Never a field further down, behind the tab bar.
 - **Buttons** are plain: 56pt, 16pt radius, centred label, no arrow in a
   circle (`EButton`). Chips are 38pt pills (`BandChip`).
 - **Motion.** Sheets rise 40pt on the 260/24 spring; bands never move; bars
@@ -183,6 +186,14 @@ Also exported: `BandHeader` and `BandSheetCap` (compose a band as a
 `useBandBottomInset({ tabbed, floatingClearance })` (bottom padding for a
 `scroll={false}` sheet's own list), `BAND_GUTTER` (20).
 
+### Page titles
+
+A page's name goes in `nav.title`: small, beside its back or close control, on
+every page that has one. It is not set again, larger, in the band. The band
+starts with what the page is about: a figure, one sentence, or a headline that
+says what the page found or asks ("12 names to place", an account's own name).
+`scripts/test/repair/page-titles.test.cjs` reads every page for this.
+
 ## Band-level components — `src/components/ui/band/`
 
 ### Amount visibility
@@ -257,6 +268,36 @@ when whole, exact when not. Nothing on screen is rounded to look shorter,
 except the whole-unit column labels in `week-tiles.tsx`, whose exact amounts
 are spoken.
 
+A sign comes before the whole amount: `+AED 7,993.64`, `−$12.00`, never
+`AED +7,993.64`. Where the number comes first (Arabic, and languages such as
+German) it stays right before the number. A minus is the real one (−), and an
+amount that shows as zero has no sign. `formatAED` and `formatMoneyText` do
+this from the number; anything that adds a sign to finished text uses
+`leadWithSign` (`money-code-run.ts`). A screen reader hears the sign on the
+number ("AED −250.27"), because one in front of a currency code is not spoken:
+use `say`, or `spokenAmounts` for a label built from drawn text.
+
+### Touch
+
+Import `Pressable` from `@/components/ui/pressable`, never from React Native
+(only the crash screen does, since it depends on nothing of the app's own).
+It ticks on activation (not on touch-down, a cancelled press or a scroll) and
+dims to 0.7 while held. Standalone buttons, tiles and chips use
+`SpringPressable animatedFeedback`, which also shrinks slightly and springs
+back; list rows stay on the plain dim so long lists stay cheap.
+
+One press plays once (`src/lib/haptics.ts`): a tick for a choice, `committed()`
+for something saved, `failed()` for a problem, `keyed()` for a keypad digit.
+The stronger one replaces the tick of the same press. Use `haptic="none"` only
+for what is not a choice (the space behind a sheet) and for a control that
+plays its own, such as a keypad key or a segment that stays silent when it is
+already selected. Sliding along the tab bar ticks on reaching each tab.
+Sliding sideways across Spending's monthly bars does the same for each month:
+the highlight and figures follow the finger, the period changes once on
+release, and the chart keeps its place on screen (`use-hold-in-place.ts`). A
+tap still selects a month, and an up or down movement still scrolls the page.
+`scripts/test/repair/press-haptics.test.cjs` guards all of this.
+
 ### `ShareBar` — `share-bar.tsx`
 
 A row of coins lying on their side (face toward the start edge, so it mirrors
@@ -302,7 +343,6 @@ one drawing per figure, always beside the written figure:
 | Goal | jar of up to 10 coins (`goals/goal-jar.tsx`) | share saved |
 | Limit sheet | 10-coin `CoinStack` under a limit line in the status colour | share of the limit spent |
 | Recap cover | row of 5 `CoinDisc` | share of money in that was spent (no row without both) |
-| Payment cards | 3D card stack (`card-stack/`), fans on tap | each card, with its usage along the edge |
 | Transfers | `CoinToken` travelling the route (`transfer-coins/`) | money moving source → destination |
 | Bills | logos drop onto their dates; Paid stamp after booking | when each payment is due; a payment just booked |
 | Add transaction | a coin into Save after an expense is written | the expense just recorded |
@@ -428,6 +468,59 @@ Transaction rows keep their native touch feedback without per-row springs.
   accessibilityLabel={t('editEntry')} onPress={edit} />
 ```
 
+A destructive one is filled with the red of a loss:
+`color={{ fill: band.statusOver, text: band.onFill }}`. `Button` in
+`ui/controls.tsx` is this same button in Home's neutral ink, for shared pieces
+that stand on no band of their own (an empty state, the period sheet, a setup
+video); a screen with a band draws `EButton` in its own palette.
+
+### `ActionPair` — `band/action-pair.tsx`
+
+An action and its way out, in the app's one order: Cancel quiet at the start,
+the action filling the end. When the labels cannot share a line, and at the
+accessibility sizes, the action is on top. `action.destructive` for a loss.
+`ConfirmSheet` draws it, and takes the screen's `palette`.
+`scripts/test/repair/one-button.test.cjs` finds any other order.
+
+```tsx
+<ActionPair palette={band} action={{ label: words.save, onPress: save }}
+  wayOut={{ label: words.cancel, onPress: close }} />
+```
+
+### `SearchField` — `src/components/ui/search-field.tsx`
+
+The one search box: a 48pt pill with the glass, what it matches as its
+placeholder, and a clear button while there is something to clear. It is
+filled with the raised tone of what it stands on (`onBand` on the colour band,
+otherwise the card) inside an edge that keeps 3:1 and takes the screen's
+accent while typing. Its name is spoken, never drawn above it. At the
+accessibility sizes the placeholder is one word. `busy` turns the glass into a
+spinner. `scripts/test/repair/search-field.test.cjs` finds any other.
+
+```tsx
+<SearchField palette={band} onBand label={words.search} placeholder={words.matches}
+  value={query} onChangeText={setQuery} />
+```
+
+### `Toggle` — `src/components/ui/controls.tsx`
+
+The one switch, 44 × 26 with a 48pt target. On is the screen's own `fill` with
+the knob in `onFill`, like its buttons; off is an empty track whose edge keeps
+3:1. Never green: green says good news, and a switch says neither. On the
+colour band itself (onboarding's one switch) the pair is `onBand` and `band`.
+`scripts/test/repair/one-switch.test.cjs` finds any other.
+
+```tsx
+<Toggle palette={band} label={words.appLock} value={locked} onChange={setLocked} />
+```
+
+### `DateField`, `DateRangeFields` — `src/components/ui/date-field.tsx`
+
+Every date is entered here. A phone opens its own calendar; the web is typed
+and refuses a day that does not exist, in words. `untilToday` for something
+that has already happened, `optional` when there may be no date. A form checks
+the value with `isEnteredDate` (`src/lib/date-entry.ts`) before it saves.
+
 ### Sheet density
 
 A sheet is read at a glance. On a 390 × 844 phone at the default text size its
@@ -441,11 +534,12 @@ takes at most one short scroll.
   large tile above it. Its amount is `BandFigure size="large"`; `hero` belongs
   to a band.
 - Footers are one row: the way out (quiet, at the start) and the primary (at
-  the end). A row of three uses `size="compact"`. Two actions of uneven width
-  use `flexDirection: 'row-reverse'` with `flexWrap: 'wrap'`, the primary first
-  in the source: when they cannot share a line the primary's line comes first,
-  and no label ever wraps inside its button. At the accessibility sizes the
-  actions stack and scroll with the content.
+  the end), which is `ActionPair`. A row of three uses `size="compact"`. Two
+  actions of uneven width use `flexDirection: 'row-reverse'` with
+  `flexWrap: 'wrap'`, the primary first in the source: when they cannot share a
+  line the primary's line comes first, and no label ever wraps inside its
+  button. At the accessibility sizes the actions stack and scroll with the
+  content.
 - Choice and answer rows are 56–64pt with 10pt vertical padding; read-only
   fact rows (`KeyValueRows`) are 44pt.
 
@@ -516,6 +610,11 @@ and kept from the phone when a restored backup predates it.
   band's `tabTint` (expo-router 55 applies these per item). The bar-wide
   `tintColor` is Home's tint as a fallback. Needs a device check on iOS 26
   Liquid Glass.
+- Tapping the tab that is already open takes its page to the top, on both
+  platforms, and changes nothing else: filters, search and the period stay. It
+  jumps under Reduce Motion. `BandScaffold tabbed` does it for its own scroll
+  view; a tab that scrolls by itself passes `scrollRef`. The iPhone's built-in
+  version is off, because it always glides.
 
 ## Copy
 
@@ -537,7 +636,7 @@ in `reference-harness.cjs` and `journal-harness.cjs`.
 
 - Home's default sheet order is due payments, coming up, activity, Ask, then insights. The selected period and Spending/Income/Net now lead the ink band above Today and the compact daily breakdown (following the owner's device feedback); saved custom Home ordering is preserved. Activity carries its selected period, and projected bill/subscription amounts are marked estimated.
 - Every monetary graph exposes exact amounts, currency and its dates without a tap. Merchant and bill history, Ask monthly answers, limit history and annual recap use readable labelled rows where narrow columns cannot fit. Limit reference markers and status meanings remain intact.
-- The Widgets screen previews Today and Coming up from the same snapshot as native widgets. Thirty-three recurring-service logo identities map to bundled artwork on iOS/Android; unknown or older identities retain a fallback. No logo network request is needed.
+- The Widgets screen previews Today and Coming up from the same snapshot as native widgets. Coming up shows the logo of each shop or bank that the app's reviewed lists know, the same one its row in Bills has, on the Widgets screen and on the Home Screen. A shop known only from a name search, a miss, no network, a tinted or clear Home Screen, StandBy and local-only privacy show the letter. The widget asks only the app's three logo hosts, over https and within a few seconds, and saves no picture.
 - A small Today widget shows the exact seven-day total instead of an unreadable seven-bar strip. The Widgets screen provides every dated daily value in a full-width chart. Hidden, incomplete or unsafe totals remain unavailable. Lock Screen/StandBy amount redaction remains unchanged.
 - Web controls expose checked/selected/pressed states explicitly alongside native accessibility state. Pending onboarding transitions ignore a second tap until the new step can act (its layer swallows touches and its handlers refuse) without drawing the wait: nothing dims or spins.
 
@@ -606,7 +705,7 @@ status) stays in Customize Home, switched off by default.
   the line (Net = In − Spent, signed); larger text stacks them. Spent, In, Net
   and the categories are `summarizeMonth`, the same projection the dashboard
   and Spending use. The card speaks one label: "Spent in October, AED …, up 12%
-  versus the same days of September. In AED …. Net −AED …".
+  versus the same days of September. In AED …. Net AED −…".
 - **Last month, locally.** Swipe the card sideways (`PanResponder`; mirrored
   right to left), or use the card's named screen-reader action: the card
   turns to last month (its own figures and its trend against the month before).
@@ -629,9 +728,9 @@ status) stays in Customize Home, switched off by default.
   any section switched on in Customize Home. The payday and bank-message
   shortcuts and the stories follow, above the Customize Home link.
 - **Transactions** (`home-recent.tsx`): the period's latest 12 rows grouped by
-  day under a quiet label (no day totals), "See all" to Transactions. On Home
-  each row is one target that opens the detail sheet (`TransactionRow
-  merchantLinks={false}`); the merchant page is reached from the sheet. An
+  day under a quiet label (no day totals), "See all" to Transactions. A row is
+  one target that opens its payment's sheet, here and on every other screen
+  (`TransactionRow`); the shop's page is reached from the link in that sheet. An
   arriving capture keeps its coin drop (`ArrivingRow`).
 - **Needs you** (`needs-you-pill.tsx`, `home-needs-you.ts`): one floating pill
   above the tab bar, only when something truly needs the person, highest
@@ -639,7 +738,9 @@ status) stays in Customize Home, switched off by default.
   iPhone capture not set up, alerts stopped arriving; a deliberate opt-out is
   never nagged) > an overdue card payment > transfers that need an answer
   (every transfer kept out of the totals, `transferWaitingSummary`: the
-  Transfers card's and the Transactions summary's number) > a monthly limit over. A tap goes where it is answered; ×
+  Transfers card's and the Transactions summary's number) > a monthly limit over >
+  payments waiting in Review (`waitingReviews`, the number Review shows; never
+  in the warning colours). A tap goes where it is answered; ×
   hides that need for the session. The pill is one short line (44pt, text
   scaling capped at 1.2x, the full sentence spoken). With large text (the
   large-text layout or a 1.2x text scale) or on a window under 700pt it sits
@@ -685,3 +786,22 @@ The recap projection tests cover reporting boundaries and totals.
 The year-story browser test uses a disposable ledger in English and Arabic
 and checks that local-only mode shows merchant initials. It also covers replay,
 monthly links and the New Year rollover.
+
+## Order, quiet rows and undo — 23 December 2026
+
+- Bills' Next 30 days is one list in date order: late first, then what is due
+  first, whatever kind it is. What has no date to sort by (the subscriptions'
+  monthly total, subscriptions that look stopped) comes after it.
+- Payment cards shows each card once, as a row. The figure and what is left
+  carry the currency, and the limit bar is drawn only where `cardUsage` knows
+  the share. Only the logo tile uses the bank's own colour.
+- An inactive account or card fades its logo tile and nothing else. Its words
+  stay at full strength in `textSecondary` and `textTertiary`: fading a whole
+  row took them to 2.4:1.
+- A change the store can put back exactly happens at once and offers Undo
+  (removing a limit). One it cannot put back asks first and names what it
+  changes (joining two cards).
+- A page that saves its answers together asks before it is left with any of
+  them unsaved (Improve categories).
+- A label that replaces what is written in a row says all of it: the figures
+  of a card, the explanation under a choice.

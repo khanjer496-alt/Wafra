@@ -13,7 +13,7 @@
  * the currency row suggests the chosen country's currency (the gate decides).
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Animated, Platform, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { CountryPickerSheet, countryPickerName } from '@/components/country-picker-sheet';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
@@ -22,6 +22,7 @@ import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
 import { COIN_MOVE, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -59,7 +60,7 @@ function ConfirmRow({ label, value, spoken, onPress, palette, testID, missing = 
   </Pressable>;
 }
 
-/** The tile's perspective, as the card stack's. */
+/** How deep the tile's turn looks. */
 const TILE_PERSPECTIVE = 900;
 
 /**
@@ -103,7 +104,7 @@ export function FlipTile({ initial, palette }: { initial: string; palette: BandP
       style={[styles.face, styles.tileEmpty, { borderColor: palette.bandRule }, faces.blank]} />
     <Animated.View testID="onboarding-name-tile-letter"
       style={[styles.face, { backgroundColor: palette.onBand }, faces.letter]}>
-      <ThemedText style={[styles.tileLetter, { color: palette.band }]} allowFontScaling={false}>{named ? initial : shown}</ThemedText>
+      <ThemedText inControl style={[styles.tileLetter, { color: palette.band }]} allowFontScaling={false}>{named ? initial : shown}</ThemedText>
     </Animated.View>
   </View>;
 }
@@ -175,7 +176,7 @@ export function NameStep({ nameDraft, onChangeName, onContinue, onSkip, onBack, 
           color: band.onBand,
           fontFamily: language === 'ar' ? Fonts.arabicBold : Fonts.sansSemi,
           textAlign: language === 'ar' ? 'right' : 'left',
-        }]}
+        }, language === 'ar' ? styles.inputArabic : null]}
       />
     </View>
     <View style={[styles.preview, largeText && styles.previewStacked]} testID="onboarding-name-preview" accessible
@@ -234,6 +235,12 @@ const styles = StyleSheet.create({
   /** The browser's focus box drawn round the field; the underline shows focus instead. */
   inputWeb: { outlineWidth: 0 },
   input: { minHeight: 64, fontSize: 40, lineHeight: 48, letterSpacing: -1, paddingVertical: 4 },
+  /**
+   * The Arabic face stands 1.9 times its size tall. On a 48-point line iOS
+   * cuts the typed name above the line, so "سلمى" lost its lam: Arabic keeps
+   * the face's own height, and its letters stay joined without spacing.
+   */
+  inputArabic: { minHeight: 84, lineHeight: undefined, letterSpacing: 0 },
   preview: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: 12 },
   previewStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 12 },
   tile: { width: 96, height: 96 },

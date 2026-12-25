@@ -47,7 +47,7 @@ for (const [code, digits, minor, exact, fixedWhole] of [
   assert.equal(display.formatAmount(minor, { decimals: false }), exact,
     `${code}: legacy false means optional decimals, never discarded minor units`);
   assert.equal(display.formatAmount(minor, { decimals: true }), exact);
-  assert.equal(display.formatAED(-minor, { decimals: false }), `${code} -${exact}`);
+  assert.equal(display.formatAED(-minor, { decimals: false }), `−${code} ${exact}`);
   assert.equal(display.formatAmount(10 ** digits), '1');
   assert.equal(display.formatAmount(10 ** digits, { decimals: true }), fixedWhole);
   assert.equal(display.formatAmount(0), '0');

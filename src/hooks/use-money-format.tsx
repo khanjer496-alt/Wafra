@@ -14,13 +14,23 @@ export const HIDDEN_AMOUNT = '••••';
 // Not the dots of a card number, "•••• 1234".
 const HIDDEN_FIGURE = /••••(?! ?[0-9A-Z]{4})/g;
 
+// "−AED 250.27", at the start of a line or after a space: not the hyphen in "Pay-AED".
+const SIGN_BEFORE_CODE = /(^|[\s(])([−+-])([A-Z]{3}[ \u00a0])(?=\d)/g;
+
 /**
- * A drawn line as a screen reader should say it: "Net amount
- * hidden", never "bullet bullet bullet bullet". Unchanged while shown.
+ * The sign is drawn before the currency and said with the number, "AED −250.27":
+ * a voice passes over a sign that stands in front of a currency code.
+ */
+const signWithNumber = (text: string) => text.replace(SIGN_BEFORE_CODE, '$1$3$2');
+
+/**
+ * A drawn line as a screen reader should say it: a sign with its number, and
+ * "Net amount hidden", never "bullet bullet bullet bullet".
  */
 export function spokenAmounts(text: string): string {
-  return text.includes(HIDDEN_AMOUNT) && amountsHidden()
-    ? text.replace(HIDDEN_FIGURE, homeCopy(getLanguage()).hiddenAmount) : text;
+  const said = signWithNumber(text);
+  return said.includes(HIDDEN_AMOUNT) && amountsHidden()
+    ? said.replace(HIDDEN_FIGURE, homeCopy(getLanguage()).hiddenAmount) : said;
 }
 
 const AlwaysShown = createContext(false);
@@ -51,7 +61,7 @@ interface Formatters {
 
 export interface MoneyFormat extends Formatters {
   hidden: boolean;
-  /** The same formatters for accessibility labels: a hidden amount is said in words, not as dots. */
+  /** The same formatters for accessibility labels: a sign is said with its number, a hidden amount in words, not as dots. */
   say: Formatters;
   /**
    * Always the real figure, for the amount an action is about: the question
@@ -82,7 +92,12 @@ const real: Formatters = {
   formatMoneyText: (minor, spec, options) => formatMoneyText(minor, spec, styled(options)),
   formatCompactAED, formatOriginalCurrency,
 };
-const SHOWN: MoneyFormat = { ...real, hidden: false, say: real, exact: real };
+const spoken: Formatters = {
+  ...real,
+  formatAED: (fils, options) => signWithNumber(real.formatAED(fils, options)),
+  formatMoneyText: (minor, spec, options) => signWithNumber(real.formatMoneyText(minor, spec, options)),
+};
+const SHOWN: MoneyFormat = { ...real, hidden: false, say: spoken, exact: real };
 const HIDDEN: MoneyFormat = {
   ...always(() => HIDDEN_AMOUNT), hidden: true,
   say: always(() => homeCopy(getLanguage()).hiddenAmount), exact: real,

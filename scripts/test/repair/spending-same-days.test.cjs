@@ -74,3 +74,27 @@ test('the comparison is labelled as the same days, in both languages', () => {
   assert.match(spendingTrendsCopy.ar.sameDaysOf('سبتمبر'), /الأيام نفسها/);
   assert.equal(spendingTrendsCopy.en.sameDaysOf('Sep'), 'vs the same days of Sep');
 });
+
+test('Compare works out the running month whichever month is selected, and only while the chart shows it', () => {
+  const { createHarness } = require('./reference-harness.cjs');
+  const transactions = [row('now', '2026-09-02', 9_000), row('like', '2026-08-02', 4_000), row('later', '2026-08-30', 50_000)]
+    .map((tx) => ({ ...tx, accountId: 'enbd' }));
+  const passed = (period, states) => {
+    const h = createHarness({ period, states, params: { view: 'compare' }, state: { transactions } });
+    let props;
+    h.deps['@/components/spending/spending-trends'].SpendingTrends = function SpendingTrends(given) { props = given; return null; };
+    h.render('flow');
+    return props;
+  };
+  const running = passed({ mode: 'month', key: '2026-09' });
+  assert.deepEqual({ ...running.sameDays }, { key: '2026-09', previousKey: '2026-08', currentFils: 9_000, previousFils: 4_000 });
+  assert.deepEqual({ ...passed({ mode: 'year', year: 2026 }).sameDays }, { ...running.sameDays });
+  // July selected on the chart that still ends in September: the finger can slide back there.
+  const july = passed({ mode: 'month', key: '2026-07' }, { 8: '2026-09' });
+  assert.equal(july.months.at(-1).key, '2026-09');
+  assert.equal(july.selectedKey, '2026-07');
+  assert.deepEqual({ ...july.sameDays }, { ...running.sameDays });
+  const old = passed({ mode: 'month', key: '2026-03' });
+  assert.ok(!old.months.some((month) => month.key === '2026-09'));
+  assert.equal(old.sameDays, null);
+});

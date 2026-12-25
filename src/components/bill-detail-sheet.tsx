@@ -7,21 +7,22 @@ import { MerchantSpendingLink } from '@/components/merchant-spending-link';
 import { KeyValueRows } from '@/components/money-places/key-value-rows';
 import { ThemedText } from '@/components/themed-text';
 import { BandFigure } from '@/components/ui/band/band-figure';
+import { ActionPair } from '@/components/ui/band/action-pair';
 import { EButton } from '@/components/ui/band/e-button';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Button } from '@/components/ui/controls';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { TextField } from '@/components/ui/text-field';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { useTheme } from '@/hooks/use-theme';
 import { useResumeClock } from '@/hooks/use-today';
 import { useMoneyFormat } from '@/hooks/use-money-format';
 import type { BillWithStatus } from '@/lib/bills';
 
+import { typedDayOfMonth } from '@/lib/date-entry';
+import { dateEntryCopy } from '@/lib/date-entry-copy';
 import { formatAmountForInput, fullDateTime, monthKey, monthLabel, parseAmountWithMoneySpec, shiftISO, shiftMonthKey, shortDate, shortDateWithYear, toISODate, totalAsShown } from '@/lib/format';
 import { daysPhrase } from '@/lib/leaving-soon';
 import { internalTransferIdsForState, isSpending, liveAccountIds } from '@/lib/ledger';
@@ -90,7 +91,6 @@ function SheetFigure({ fils, estimated, aboutWord, palette, testID }: {
 export function BillDetailSheet({ subscription = null, bill = null, onClose, footer }: BillDetailSheetProps) {
   const { formatAED, formatAmount } = useMoneyFormat();
   const { categoryLabel, getCategory } = useCategoryCatalog();
-  const theme = useTheme();
   // Bills' sheet: its figure, bars, links and primary button take the ochre
   // band's sheet tokens (ink fill on ochre's light scheme, ochre on dark).
   const band = useBand('bills');
@@ -278,7 +278,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     const defaultFooter = (
       <View style={styles.actions}>
         {reminderAction}
-        <Button variant="ghost" labelColor={theme.expense} label={t('notRecurring')} style={styles.quietAction}
+        <EButton palette={{ ...band, tint: band.statusOver }} variant="quiet" label={t('notRecurring')} style={styles.quietAction}
           onPress={() => setConfirming('not-recurring')} />
       </View>
     );
@@ -421,6 +421,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
         {confirming === 'not-recurring' && (
           <ConfirmSheet
             visible
+            palette={band}
             onClose={() => setConfirming(null)}
             question={t('notRecurringQ')}
             body={tf('stopRecurringBody', { title: subscriptionLabel(subscription) })}
@@ -434,6 +435,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
         {confirming === 'cancelled' && (
           <ConfirmSheet
             visible
+            palette={band}
             onClose={() => setConfirming(null)}
             question={w.markCancelledQuestion(subscriptionLabel(subscription))}
             body={w.markCancelledBody}
@@ -451,13 +453,12 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
   const editable = !reminder.autoDetected;
   const money = state.ledgerMoney;
   const draftAmount = money ? parseAmountWithMoneySpec(amountText, money) : null;
-  const draftDay = Number(dayText);
-  const draftShapeValid = Boolean(nameText.trim()) && draftAmount !== null && draftAmount > 0 &&
-    dayText.trim() !== '' && Number.isInteger(draftDay) && draftDay >= 1 && draftDay <= 31;
+  const draftDay = typedDayOfMonth(dayText);
+  const draftShapeValid = Boolean(nameText.trim()) && draftAmount !== null && draftAmount > 0 && draftDay !== null;
   // The store's own rule, asked before Save is offered: a yearly reminder
   // refuses a day its anniversary month does not have, and a refused edit
   // must not close the form as if it had saved.
-  const draftValid = draftShapeValid && draftAmount !== null &&
+  const draftValid = draftShapeValid && draftAmount !== null && draftDay !== null &&
     applyBillEdit(reminder, { title: nameText, amountFils: draftAmount, dueDay: draftDay }) !== null;
   const dayRefused = draftShapeValid && !draftValid;
   const openEdit = () => {
@@ -467,7 +468,7 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
     setEditing(true);
   };
   const saveEdit = () => {
-    if (!draftValid || draftAmount === null) return;
+    if (!draftValid || draftAmount === null || draftDay === null) return;
     editBill(reminder.id, { title: nameText.trim(), amountFils: draftAmount, dueDay: draftDay });
     setEditing(false);
   };
@@ -509,21 +510,19 @@ export function BillDetailSheet({ subscription = null, bill = null, onClose, foo
       {editable ? (
         editing ? (
           <View style={styles.edit} testID="bill-detail-edit">
-            <TextField label={w.billName} value={nameText} onChangeText={setNameText} placeholder={w.billName} />
-            <TextField numeric label={w.billAmount} value={amountText} onChangeText={setAmountText} placeholder={w.billAmount}
+            <TextField label={w.billName} value={nameText} onChangeText={setNameText} placeholder={t('reminderNamePlaceholder')} />
+            <TextField numeric label={w.billAmount} value={amountText} onChangeText={setAmountText} placeholder="0"
               leading={<ThemedText type="smallBold" themeColor="textSecondary">{money?.currency ?? '—'}</ThemedText>} />
-            <TextField numeric label={w.billDueDay} value={dayText} onChangeText={setDayText} placeholder="1-31" />
+            <TextField numeric label={w.billDueDay} value={dayText} onChangeText={setDayText} placeholder="1-31"
+              errorText={dayText.trim() && draftDay === null ? dateEntryCopy[language].dayOfMonth : undefined} />
             {dayRefused && reminder.yearlyOnISO && (
               <ThemedText type="meta" accessibilityLiveRegion="polite" style={{ color: band.statusOver }}>
                 {w.dayNotInMonth(shortDate(reminder.yearlyOnISO))}
               </ThemedText>
             )}
-            <View style={[styles.actionsRow, large && styles.stack]}>
-              <EButton palette={band} label={w.saveBill} disabled={!draftValid} onPress={saveEdit}
-                testID="bill-detail-save" style={!large && styles.rowButton} />
-              <EButton palette={band} variant="secondary" label={t('cancel')} onPress={() => setEditing(false)}
-                testID="bill-detail-cancel-edit" style={!large && styles.rowButton} />
-            </View>
+            <ActionPair palette={band}
+              action={{ label: w.saveBill, disabled: !draftValid, onPress: saveEdit, testID: 'bill-detail-save' }}
+              wayOut={{ label: t('cancel'), onPress: () => setEditing(false), testID: 'bill-detail-cancel-edit' }} />
           </View>
         ) : (
           // Secondary: the footer's Mark as paid is the sheet's one primary action.
@@ -547,7 +546,6 @@ const styles = StyleSheet.create({
   historyBlock: { gap: Spacing.one },
   sectionTitle: { paddingTop: Spacing.two },
   inlineButton: { alignSelf: 'auto', minWidth: 140 },
-  rowButton: { flex: 1, alignSelf: 'auto' },
   historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: Spacing.two },
   historyMore: { paddingVertical: Spacing.two },
   cancelled: {
@@ -557,7 +555,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
   quietAction: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', paddingHorizontal: Spacing.three },
   primaryAction: { flexGrow: 2, flexShrink: 1, flexBasis: 'auto', alignSelf: 'auto', maxWidth: '100%' },
-  actionsRow: { flexDirection: 'row', gap: Spacing.two },
   edit: { gap: Spacing.two },
   notice: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.sheet, padding: Spacing.three, gap: Spacing.half },
 });

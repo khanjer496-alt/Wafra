@@ -1,4 +1,4 @@
-import { moneyCodeRun } from '@/lib/money-code-run';
+import { leadWithSign, moneyCodeRun } from '@/lib/money-code-run';
 import { normalizeArabicNumerals } from '@/lib/arabic-sms';
 import {
   CANONICAL_NUMBER_CONVENTIONS,
@@ -132,7 +132,10 @@ export function ledgerCurrencyLabel(code?: string): string {
  * device's number conventions ("EUR 1.234,56" on a German phone).
  */
 export function formatAED(fils: number, opts?: { decimals?: boolean }): string {
-  return moneyCodeRun(formatAmount(fils, opts), ledgerCurrencyDisplay(), getLanguage());
+  const figure = formatAmount(fils, opts);
+  const negative = figure.startsWith('-');
+  return leadWithSign(negative ? '−' : '',
+    moneyCodeRun(negative ? figure.slice(1) : figure, ledgerCurrencyDisplay(), getLanguage()));
 }
 
 /**

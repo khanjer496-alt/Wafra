@@ -1,3 +1,4 @@
+import { PAYMENT_SERVICE_PREFIX } from '@/lib/brand-categories';
 import { structuralTitleLabel } from '@/lib/i18n';
 import type { Account, Transaction } from '@/lib/types';
 import { accountDisplayName, isTransfer } from '@/lib/ledger';
@@ -21,7 +22,7 @@ const ar: typeof en = {
   unclear: 'الغرض غير مؤكد',
   unclearBody: 'الوصف المحفوظ من البنك لا يوضح الغرض من هذه الدفعة. راجع التفاصيل قبل تغيير فئتها أو اعتبارها تحويلاً.',
   received: 'مبلغ مستلم', refund: 'مبلغ مسترد', cashback: 'استرداد نقدي',
-  recordedDescription: 'الوصف المحفوظ', kind: 'نوع المعاملة',
+  recordedDescription: 'الوصف المحفوظ', kind: 'نوع العملية',
 };
 export const transactionPresentationWords = (language: string) => language === 'ar' ? ar : en;
 
@@ -66,13 +67,16 @@ export function cardRepaymentLabel(
     : `From \u2068${from}\u2069 to \u2068${to}\u2069${debitDay ? ` · Debited ${debitDay}` : ''}`;
 }
 
-const ACRONYMS = new Set(['AE', 'UAE', 'LLC', 'FZE', 'FZCO', 'BR', 'RTA', 'KFC', 'HSBC', 'ADCB', 'ENBD', 'FAB', 'ENOC', 'ADNOC', 'DEWA', 'NMC', 'ATM']);
+const ACRONYMS = new Set(['AE', 'UAE', 'LLC', 'FZE', 'FZCO', 'BR', 'RTA', 'KFC', 'HSBC', 'ADCB', 'ENBD', 'FAB', 'ENOC', 'ADNOC', 'DEWA', 'NMC', 'ATM',
+  'CVS', 'UPS', 'USPS', 'DHL', 'DPD', 'BP', 'MTA', 'NYCT', 'ATT', 'SNCF', 'RATP', 'AMC', 'HBO', 'BBC', 'KLM', 'IKEA', 'OXXO', 'NHS', 'TV', 'USA', 'UK']);
 
 /** Formatting, not entity resolution. Keep unknown trade names and branch numbers. */
 export function readableBankDescription(value: string): string {
   const cleaned = maskLedgerIdentifiers(value).replace(/\s+/g, ' ').trim()
     .replace(/^(?:nfc|iap)\s*-\s*\(\s*g-pay\s*\)\s*-\s*/i, '')
-    .replace(/^(?:qlub|paypal|gpay|pos|tap|ziina|mamo)\s*\*\s*/i, '')
+    .replace(PAYMENT_SERVICE_PREFIX, '')
+    // "GEICO *AUTO", "VZWRLSS*APOCC": the star between two words is the card network's comma.
+    .replace(/(?<=[\p{L}.])\s*\*\s*(?=\p{L})/gu, ' ')
     // Only the explicit city + country suffix, not a city inside a trade name.
     .replace(/\s+(?:dubai|sharjah|abu\s+dhabi|ajman)\s+(?:ae|uae)$/i, '')
     .trim();

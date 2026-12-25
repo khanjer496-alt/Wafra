@@ -30,7 +30,7 @@ import { EButton } from '@/components/ui/band/e-button';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { useBand } from '@/hooks/use-band';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Fonts, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { getLanguage, t, tf, type StringKey } from '@/lib/i18n';
 import { isIosCaptureAttemptId, IOS_LOCAL_CAPTURE_SHORTCUT_NAME } from '@/lib/ios-local-capture-protocol';
@@ -1272,19 +1272,16 @@ export default function IosSetupScreen() {
     <View testID={onboardingPresentation ? 'onboarding-setup-shell' : 'settings-setup-shell'} style={{ flex: 1 }}>
     <BandScaffold band="flow" testID="ios-setup"
       nav={{ back: () => { if (!busy && !finishRetryRequired) void leave(); }, backDisabled: busy || finishRetryRequired,
-        trailing: <EButton palette={band} color={{ fill: band.tile, text: band.onBand }}
-          label={t('iosMessageLearnMore')} onPress={openHelp} disabled={busy}
-          style={{ minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 }} /> }}
+        title: historyMode ? t('iosPastSmsTitle') : shortcutCopy.liveTitle }}
       bandContent={<View style={styles.bandContent}>
-        <ThemedText accessibilityRole="header" style={[styles.bandTitle, { color: band.onBand }]}>
-          {historyMode ? t('iosPastSmsTitle') : shortcutCopy.liveTitle}
-        </ThemedText>
         {historyMode && <ThemedText style={{ color: band.onBandSecondary }}>{t('iosPastSmsDetail')}</ThemedText>}
         {guideVisible && messageMode && !messageAccessPaused && setup.supported && setup.failure !== 'load' &&
           (futureStep === 'ready' || (!askRoute && !oneSwitch)) && <ThemedText accessibilityLiveRegion="polite" type="small" style={{ color: band.onBandSecondary }}>
           {futureStep === 'ready' ? futureReadyLabel
             : shortcutCopy.stepOf.replace('{step}', String(typeof stage === 'number' ? stage : 3)).replace('{total}', '3')}
         </ThemedText>}
+        <EButton palette={band} color={{ fill: band.tile, text: band.onBand }} size="compact"
+          label={t('iosMessageLearnMore')} onPress={openHelp} disabled={busy} style={styles.help} />
       </View>}
       contentStyle={styles.content}
       scrollProps={{ showsVerticalScrollIndicator: false }}
@@ -1726,6 +1723,7 @@ export default function IosSetupScreen() {
     </BandScaffold>
         <ConfirmSheet
           visible={skipHistoryVisible}
+          palette={band}
           onClose={() => setSkipHistoryVisible(false)}
           question={t(historyRunning ? 'iosMessageResetHistoryTitle' : 'iosMessageSkipHistoryTitle')}
           body={t(historyRunning ? 'iosMessageSkipStoppedHistoryBody' : 'iosMessageSkipHistoryBody')}
@@ -1734,6 +1732,7 @@ export default function IosSetupScreen() {
         />
         <ConfirmSheet
           visible={resetHistoryVisible}
+          palette={band}
           onClose={() => setResetHistoryVisible(false)}
           question={t('iosMessageResetHistoryTitle')}
           body={t('iosMessageResetHistoryBody')}
@@ -1764,7 +1763,7 @@ const styles = StyleSheet.create({
   addStepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   addStepText: { flex: 1, flexShrink: 1 },
   bandContent: { gap: 12, paddingTop: 4, paddingBottom: 8 },
-  bandTitle: { fontFamily: Fonts.sansSemi, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
+  help: { alignSelf: 'flex-start' },
   content: { gap: 14 },
   checklist: { gap: Spacing.two },
   guide: { gap: Spacing.three },

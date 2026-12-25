@@ -755,13 +755,13 @@ eq('iOS automatic choice explains the Shortcut and keeps history optional', i18n
 eq('iOS automatic action names the bank-alert connection', i18n.t('onboardAutomaticChoiceIos', 'en'), 'Connect bank messages');
 eq('statement import is a first-run choice on either phone', i18n.t('onboardStatementChoice', 'en'), 'Import bank statements');
 eq('statement import discloses its secure relay before file selection', i18n.t('onboardStatementChoiceBody', 'en'), 'Send PDF, CSV, or TSV through Wafra’s secure relay. Raw files are parsed in memory, then discarded.');
-eq('capture trust distinguishes local alerts from cloud statement import', i18n.t('onboardCaptureLocalAutomaticBody', 'en'), 'SMS/Message capture is local. Statement import uses the secure relay only when you choose it.');
+eq('capture trust distinguishes local alerts from cloud statement import', i18n.t('onboardCaptureLocalAutomaticBody', 'en'), 'Bank messages are read on this phone. Importing a statement uses Wafra’s online service, and only when you choose it.');
 eq('iOS manual choice promises no Messages access', i18n.t('onboardManualChoiceIosBody', 'en'), 'Add entries yourself. No Messages access. Connect later.');
 eq('iOS onboarding keeps the privacy summary to one line', i18n.t('onboardCapturePrivacyIos', 'en'), 'Processed on this iPhone. Nothing uploaded.');
 eq(
   'Learn more distinguishes 30-day logical expiry from later physical cleanup',
   i18n.t('onboardCaptureLearnMoreRetention', 'en'),
-  'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted at the next capture or queue check.',
+  'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted the next time Wafra checks for messages.',
 );
 eq(
   'Learn more warns that the older automation can keep uploading selected alerts',
@@ -840,7 +840,7 @@ ok(
       const en = i18n.t(key, 'en');
       const ar = i18n.t(key, 'ar');
       return /first 3 app days/.test(en) && /Wafra Pro/.test(en) &&
-        /٣ أيام/.test(ar) && /وفرة برو/.test(ar);
+        /3 أيام/.test(ar) && /وفرة برو/.test(ar);
     }),
   );
 }

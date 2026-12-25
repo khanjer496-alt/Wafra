@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -68,7 +69,7 @@ export function MerchantCategoryRule({ merchant, kind, palette, currentCategory 
     <Pressable testID="merchant-category-rule" accessibilityRole="button"
       accessibilityLabel={`${title}. ${body}`} accessibilityHint={d.merchant.ruleAction}
       onPress={() => setOpen(true)}
-      style={({ pressed }) => [styles.row, { borderColor: palette.rule, backgroundColor: palette.card, opacity: pressed ? 0.8 : 1 }]}>
+      style={({ pressed }) => [styles.row, { borderColor: palette.rule, backgroundColor: palette.card, opacity: pressed ? 0.7 : 1 }]}>
       <GlyphTile category={rule.category ?? currentCategory ?? 'other'} palette={palette} size={36} />
       <View style={styles.copy}>
         <ThemedText type="smallBold" style={{ color: palette.text }}>{title}</ThemedText>
@@ -96,7 +97,7 @@ export function MerchantCategoryRule({ merchant, kind, palette, currentCategory 
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingVertical: 12,
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', alignContent: 'center', flexWrap: 'wrap', gap: 12, paddingVertical: 12,
     paddingHorizontal: 16, borderWidth: 1, borderRadius: 18 },
   copy: { flex: 1, minWidth: 160, gap: 2 },
   change: { fontFamily: Fonts.sansSemi },

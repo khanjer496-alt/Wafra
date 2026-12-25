@@ -8,7 +8,7 @@
  * Nothing was dropped on the way; the capability inventory test reads both
  * screens together.
  *
- * Design language E: the sand band carries the plain title; the sheet holds
+ * Design language E: the sand band carries the page's name; the sheet holds
  * the grouped rows. Erase is the one irreversible action in the app. Its
  * confirmation is a centred alert card on the sheet surface rather than a
  * bottom sheet, and the way out is named for what it keeps ("Keep my data"),
@@ -18,6 +18,7 @@ import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Print from 'expo-print';
 import { useFocusEffect } from 'expo-router';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,7 +28,6 @@ import {
   Linking,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -35,7 +35,6 @@ import {
 
 import { BackupSheet, type BackupRequest } from '@/components/backup-sheet';
 import { usePrivacyGateCleared } from '@/components/lock-gate';
-import { BandTitle } from '@/components/settings-band/band-title';
 import { SettingsGroupTitle, SettingsLinkRow } from '@/components/settings-rows';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
@@ -59,7 +58,7 @@ import {
   isFounderUnlockBuild,
   recordFounderTap,
 } from '@/lib/founder-pro';
-import { monthEndISO, monthKey, monthStartISO } from '@/lib/format';
+import { monthEndISO, monthKey, monthStartISO, shortDateWithYear, toISODate } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
 import { t, tf } from '@/lib/i18n';
 import {
@@ -109,6 +108,7 @@ export default function SettingsDataScreen() {
   const {
     state,
     exportBackup,
+    recordBackup,
     getStateSnapshot,
     getStateGeneration,
     clearAll,
@@ -268,6 +268,7 @@ export default function SettingsDataScreen() {
     setRestoreError(null);
     setRestored(false);
     try {
+      const madeAt = Date.now();
       const content = exportBackup();
       // The picker measures bytes, while JS string length counts UTF-16 units.
       if (content.length > BACKUP_FILE_LIMIT ||
@@ -278,7 +279,23 @@ export default function SettingsDataScreen() {
       shareTextFile('wafra-backup.json', content, {
         mimeType: 'application/json',
         shouldContinue: current,
-      }).catch(() => { if (current()) setRestoreError(copy.backupPlainFailed); });
+      }).then(() => {
+        // A closed share sheet looks the same as a saved file, so only the person can say it was kept.
+        // The share sheet has to be gone before the question can open.
+        runAfterFirstFrames(() => {
+          if (!current()) return;
+          setConfirmation({
+            question: copy.backupKeptTitle,
+            body: copy.backupKeptBody,
+            confirmLabel: copy.backupKeptYes,
+            cancelLabel: copy.backupKeptNo,
+            onConfirm: () => {
+              setConfirmation(null);
+              if (current()) recordBackup(madeAt);
+            },
+          });
+        }, { delayMs: 350, idle: false });
+      }, () => { if (current()) setRestoreError(copy.backupPlainFailed); });
     } catch {
       setRestoreError(copy.backupPlainFailed);
     }
@@ -589,7 +606,7 @@ export default function SettingsDataScreen() {
 
   /* ── Rows ───────────────────────────────────────────────────────────── */
 
-  const nav: BandNav = { back: true };
+  const nav: BandNav = { back: true, title: copy.dataAndHelp };
 
   const linkRow = (
     title: string,
@@ -626,8 +643,7 @@ export default function SettingsDataScreen() {
         testID="settings-data-screen"
         nav={nav}
         scrollProps={{ showsVerticalScrollIndicator: false }}
-        contentStyle={styles.content}
-        bandContent={<View style={styles.bandBody}><BandTitle title={copy.dataAndHelp} palette={band} /></View>}>
+        contentStyle={styles.content}>
         <View testID="settings-data-your-data" style={styles.panel}>
           <SettingsGroupTitle title={copy.yourData} palette={band} />
           {linkRow(t('exportExpensePdf'), copy.exportPdfDetail, () => setReportScopeSheet(true), { icon: 'receipt' })}
@@ -635,6 +651,12 @@ export default function SettingsDataScreen() {
           {linkRow(copy.encryptedBackup, copy.encryptedBackupDetail, createProtectedBackup, { icon: 'lock' })}
           {linkRow(copy.backupTitle, copy.backupDetail, backupJson, { icon: 'upload' })}
           {linkRow(copy.restoreTitle, copy.restoreDetail, restoreFromFile, { icon: 'repeat', last: !isInternalLaunchDiagnosticsEnabled() })}
+          <View testID="settings-last-backup" style={styles.lastBackup}>
+            <ThemedText type="smallBold" style={{ color: band.text }}>
+              {state.lastBackupAt === undefined ? copy.backupNone : copy.backupLast(shortDateWithYear(toISODate(new Date(state.lastBackupAt))))}
+            </ThemedText>
+            <ThemedText type="meta" style={{ color: band.textSecondary }}>{`${copy.backupWhy} ${copy.backupWithoutReview}`}</ThemedText>
+          </View>
           {restored && <ThemedText type="small" accessibilityLiveRegion="polite">{copy.backupRestored}</ThemedText>}
           {restoreError && <ThemedText type="small" accessibilityRole="alert"
             testID="settings-restore-error">{restoreError}</ThemedText>}
@@ -885,7 +907,6 @@ function EraseDialog({
 
 const styles = StyleSheet.create({
   content: { gap: Spacing.two },
-  bandBody: { paddingBottom: Spacing.two },
   panel: { gap: 0 },
   rowText: {
     flex: 1,
@@ -893,6 +914,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   tester: { gap: Spacing.two, paddingVertical: Spacing.two },
+  lastBackup: { gap: 2, paddingTop: Spacing.two },
   about: {
     alignItems: 'flex-start',
     paddingTop: Spacing.three,

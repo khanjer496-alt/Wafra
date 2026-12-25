@@ -123,7 +123,7 @@ for (const platform of ['android', 'ios']) for (const language of ['en', 'ar']) 
     assert.equal(pending.confirmLabel, copy.productActivityAllow);
     assert.equal(pending.body, copy.productActivityDetail);
     assert.match(pending.body, /Superwall.*SDK/);
-    assert.match(pending.body, language === 'ar' ? /معاملاتك البنكية/ : /account transactions/);
+    assert.match(pending.body, language === 'ar' ? /عملياتك البنكية/ : /account transactions/);
     const sheet = activitySettings({ ...options, states: { [slot]: pending } }, save);
     const dialog = walk(sheet.tree).find(node => node.props?.name === 'ConfirmSheet');
     dialog.props.onClose();

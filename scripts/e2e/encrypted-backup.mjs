@@ -6,8 +6,8 @@ import { readFile } from 'node:fs/promises';
 
 const password = randomBytes(24).toString('hex');
 const labels = {
-  en: ['Create encrypted backup', 'Encrypt and save'],
-  ar: ['إنشاء نسخة احتياطية مشفّرة', 'تشفير وحفظ'],
+  en: ['Create encrypted backup', 'Encrypt and save', 'Yes, it’s saved'],
+  ar: ['إنشاء نسخة احتياطية مشفّرة', 'تشفير وحفظ', 'نعم، حفظته'],
 };
 
 // Verify the downloaded version 2 envelope independently of the app. Even
@@ -27,7 +27,7 @@ function decrypt(text) {
 }
 
 export async function downloadEncryptedBackup(page, tap, { file, language = 'en' } = {}) {
-  const [open, save] = labels[language];
+  const [open, save, kept] = labels[language];
   await tap(page.getByText(open, { exact: true }));
   for (const id of ['backup-password', 'backup-repeat']) {
     const input = page.getByTestId(id);
@@ -40,6 +40,8 @@ export async function downloadEncryptedBackup(page, tap, { file, language = 'en'
   ]);
   assert.equal(download.suggestedFilename(), 'wafra-encrypted-backup.json');
   if (file) await download.saveAs(file);
+  // The phone never says whether the file was kept, so the sheet asks.
+  await page.getByRole('button', { name: kept, exact: true }).click();
   await page.getByTestId('backup-sheet').waitFor({ state: 'hidden' });
   return decrypt(await readFile(file ?? await download.path(), 'utf8'));
 }

@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import type { BandPalette } from '@/constants/theme';
 
 /**

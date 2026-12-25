@@ -120,6 +120,27 @@ test('a bank review matching a recorded Apple Pay purchase opens the same explic
   assert.equal(promotions(h).length, 1);
 });
 
+test('a bank review of a payment typed in by hand names that payment, and the answer is about that row', async () => {
+  const typed = { id: 'typed', source: 'manual', type: 'expense', amountFils: 2500, category: 'dining', accountId: 'card1',
+    title: 'Lunch with Sam', date: '2026-09-23' };
+  const h = harness(bankItem); const { t } = h.deps['@/lib/i18n'];
+  h.state.transactions = [typed];
+  const refuse = h.store.promoteReviewAlert;
+  h.store.promoteReviewAlert = async input => { try { return await refuse(input); } catch (error) { error.transactionId = 'typed'; throw error; } };
+  const answers = [];
+  h.store.dismissReviewAlert = async (...answer) => { answers.push(answer); };
+  const tree = await h.open();
+  assert.ok(text(tree).includes(t('reviewAlertRecordedQuestion')));
+  assert.ok(text(byId(tree, 'duplicate-review-body')).includes('Lunch with Sam'));
+  assert.ok(!text(tree).includes('Apple Pay'), 'nothing here is about Apple Pay');
+  byId(tree, 'apple-pay-add-separate').props.onPress();
+  assert.ok(text(h.render()).includes(t('duplicateSeparatePaymentConfirmBody')));
+  byId(h.render(), 'apple-pay-cancel-separate').props.onPress();
+  byId(h.render(), 'apple-pay-already-recorded').props.onPress(); await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(answers)), [[h.item.id, 'duplicate', { recordedTransactionId: 'typed' }]]);
+  assert.ok(h.events.some(event => event[0] === 'back'));
+});
+
 test('a stale possible-duplicate refusal never opens the choice and keeps the generic failure', async () => {
   for (const patch of [{}, bankItem]) {
     const h = harness(patch);

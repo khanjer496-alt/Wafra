@@ -10,12 +10,13 @@
  * later opens draw them in place. Reduce Motion or a screen reader: in place.
  */
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { TransactionRow } from '@/components/transaction-row';
 import { COIN_MOVE_CURVE, COIN_STAGGER, coinTrack, useCoinClock, useCoinRun, type CoinNode, type CoinRun } from '@/components/ui/coins/coin-motion';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
@@ -103,7 +104,7 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
         {note ? <ThemedText testID="home-activity-period" type="meta" style={{ color: band.textSecondary }}>{note}</ThemedText> : null}
       </View>
       <Pressable testID="home-see-all" onPress={onSeeAll} accessibilityRole="button" accessibilityLabel={seeAll}
-        accessibilityHint={seeAllHint} style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.6 : 1 }]}>
+        accessibilityHint={seeAllHint} style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.7 : 1 }]}>
         <ThemedText type="smallBold" style={{ color: band.tint }}>{seeAll}</ThemedText>
         <Icon name="chevron-right" size={16} color={band.tint} />
       </Pressable>
@@ -120,7 +121,7 @@ export function HomeRecent({ rows, accountById, internalIds, onPress, arrivedRow
         {day.rows.map((transaction) => {
           const at = index++;
           const row = <TransactionRow transaction={transaction} account={accountById.get(transaction.accountId)} onPress={onPress}
-            internal={internalIds.has(transaction.id)} hideAmount={masked} amountInSummary={summarized?.has(transaction.id)} merchantLinks={false} testID="transaction-details-link" />;
+            internal={internalIds.has(transaction.id)} hideAmount={masked} amountInSummary={summarized?.has(transaction.id)} />;
           // The row that just arrived carries the arrival; the first open settles the rest.
           return transaction.id === arrivedRowId
             ? <Arriving key={transaction.id} hold={hold}>{row}</Arriving>

@@ -1,7 +1,7 @@
 'use strict';
 // The All-time Transactions list asks up to five transfer questions of every row in each of two passes (the
-// transfer-id sweep and the projection). Outside a pass each question re-ran the row's regex checks; inside
-// withTransferRowCache the verdict is computed once per row object and dropped when the pass ends.
+// transfer-id sweep and the projection). Each question re-ran the row's regex checks; now the verdict is
+// computed once per row object, inside withTransferRowCache or out, until something in the row changes.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const { core, ledger } = require('./load-transfer-ledger.cjs');
 const root = path.resolve(__dirname, '../../..');
 const NOW = Date.parse('2026-09-08T10:00:00Z');
 
-/** A row whose `title` reads are counted: the transfer verdict reads it, so reads measure verdict work. */
+/** A row whose `title` reads are counted: the verdict reads it several times, asking whether it changed only once. */
 function countedRow(id, title = 'Carrefour') {
   let reads = 0;
   const row = { id, accountId: 'bank', type: 'expense', amountFils: 10000, category: 'groceries',
@@ -25,19 +25,21 @@ const askFiveQuestions = (row) => {
   ledger.isTransfer(row); core.isTransferCandidate(row);
 };
 
-test('outside a pass every question redoes the row work; inside the row cache the verdict is computed once', () => {
-  const plain = countedRow('plain');
-  askFiveQuestions(plain.row);
-  const outside = plain.reads();
-  assert.ok(outside > 1, `without a pass the title is read again for each question (${outside})`);
+const inPass = core.withTransferRowCache;
+const noPass = (work) => work();
 
-  const cached = countedRow('cached');
-  core.withTransferRowCache(() => askFiveQuestions(cached.row));
-  const inside = cached.reads();
-  assert.ok(inside < outside, `a pass reads it fewer times (${inside} < ${outside})`);
-  const single = countedRow('single');
-  core.withTransferRowCache(() => core.isTransferCandidate(single.row));
-  assert.equal(inside, single.reads(), 'five questions cost what one question costs');
+test('the row work is done for the first question only, inside the row cache or out', () => {
+  for (const pass of [inPass, noPass]) {
+    const probe = countedRow('probe');
+    pass(() => core.isTransferCandidate(probe.row));
+    assert.ok(probe.reads() > 1, `judging the row reads the title more than once (${probe.reads()})`);
+    probe.reset();
+    pass(() => core.isTransferCandidate(probe.row));
+    assert.equal(probe.reads(), 1, 'asking again only looks whether the title changed');
+    probe.reset();
+    pass(() => askFiveQuestions(probe.row));
+    assert.ok(probe.reads() <= 7, `five questions never judge it again (${probe.reads()})`);
+  }
 });
 
 test('the verdict never outlives the pass: a row changed afterwards is judged afresh', () => {
@@ -53,16 +55,18 @@ test('the verdict never outlives the pass: a row changed afterwards is judged af
 });
 
 test('a nested pass reuses the outer one and the cache is gone after an exception', () => {
-  const nested = countedRow('nested');
-  core.withTransferRowCache(() => { core.isTransferCandidate(nested.row); core.withTransferRowCache(() => core.isTransferCandidate(nested.row)); });
-  const once = nested.reads();
-  const single = countedRow('once');
-  core.withTransferRowCache(() => core.isTransferCandidate(single.row));
-  assert.equal(once, single.reads(), 'the inner pass shares the outer memo');
-  assert.throws(() => core.withTransferRowCache(() => { throw new Error('boom'); }), /boom/);
-  const after = countedRow('after');
-  core.isTransferCandidate(after.row); core.isTransferCandidate(after.row);
-  assert.ok(after.reads() >= 2, 'a throwing pass leaves no memo behind');
+  // The pass memo holds the evidence's validity: `version` is read to validate it, and once to compare it.
+  let checks = 0;
+  const evidence = { get version() { checks += 1; return 1; }, currency: 'AED', attribution: 'source' };
+  const row = (id) => ({ ...countedRow(id).row, transferEvidence: evidence });
+  inPass(() => { core.isTransferCandidate(row('one')); checks = 0; core.isTransferCandidate(row('two')); });
+  const shared = checks;
+  inPass(() => { core.isTransferCandidate(row('three')); inPass(() => { checks = 0; core.isTransferCandidate(row('four')); }); });
+  assert.equal(checks, shared, 'the inner pass shares the outer memo');
+  assert.throws(() => inPass(() => { core.isTransferCandidate(row('five')); throw new Error('boom'); }), /boom/);
+  checks = 0;
+  core.isTransferCandidate(row('six'));
+  assert.ok(checks > shared, `a throwing pass leaves no memo behind (${checks} > ${shared})`);
 });
 
 test('the Transactions screen runs both whole-ledger passes inside the row cache', () => {

@@ -38,7 +38,7 @@ const yieldToInput = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 /** Mount for one request only. Neither the file nor the password enters the
  * router, storage, analytics or the clipboard. A null file starts an export. */
 export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) {
-  const { state, getStateGeneration, getStateSnapshot, exportBackup, restoreBackup, ensureDurable } = useStore();
+  const { state, getStateGeneration, getStateSnapshot, exportBackup, restoreBackup, recordBackup, ensureDurable } = useStore();
   const cleared = usePrivacyGateCleared();
   const access = useRef(cleared);
   access.current = cleared;
@@ -49,7 +49,12 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // A real backup this version cannot read. There is nothing to type or retry,
+  // so the sheet explains it and only closes.
+  const [refused, setRefused] = useState<string | null>(request.file?.kind === 'refused' ? copy.backupRefused : null);
   const [busy, setBusy] = useState(false);
+  // When the shared file was made, while asking whether it was kept.
+  const [madeAt, setMadeAt] = useState<number | null>(null);
   const active = useRef(true);
   const working = useRef(false);
   const persisting = useRef(false);
@@ -79,7 +84,7 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
   const close = () => { if (!persisting.current) finish(); };
 
   const submit = async () => {
-    if (!active.current || working.current || write !== 'idle') return;
+    if (!active.current || working.current || write !== 'idle' || refused) return;
     const epoch = lockEpoch.current;
     const canContinue = () => active.current && access.current && epoch === lockEpoch.current &&
       getStateSnapshot().hydrated && getStateGeneration() === request.generation;
@@ -108,7 +113,8 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
           return;
         }
         if (!restoreBackup(preview.content)) {
-          setError(t('notAWafraBackup'));
+          setPreview(null);
+          setRefused(copy.backupRefused);
           return;
         }
         persisting.current = true;
@@ -135,11 +141,13 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
         if (!active.current) return;
         if (!canContinue()) setError(copy.backupChanged);
         else if (!result) setError(copy.backupLocked);
+        else if (result.kind === 'refused') setRefused(copy.backupRefusedUnlocked);
         else {
           setBefore(ledgerAtPreview(getStateSnapshot()));
           setPreview(result);
         }
       } else if (creating) {
+        const made = Date.now();
         const encrypted = await encryptBackup(exportBackup(), password);
         await yieldToInput();
         if (!active.current) return;
@@ -147,11 +155,13 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
         await shareTextFile('wafra-encrypted-backup.json', encrypted, {
           mimeType: 'application/json', dialogTitle: copy.encryptedBackup, shouldContinue: canContinue,
         });
-        finish();
+        // A share sheet that was closed looks the same as a saved file, on both
+        // phones. Only the person knows, and a wrong "last backup" is worse than none.
+        if (active.current) setMadeAt(made);
       }
     } catch (failure) {
       if (active.current) setError(failure instanceof BackupTooLargeError ? copy.backupExportTooLarge
-          : creating ? copy.backupFailed : t('notAWafraBackup'));
+          : creating ? copy.backupFailed : copy.backupRefused);
     } finally {
       working.current = false;
       if (active.current) setBusy(false);
@@ -174,7 +184,8 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
   const counts = (accounts: number, transactions: number, bills: number) => [
     [copy.backupAccounts, accounts], [copy.backupTransactions, transactions], [copy.backupBills, bills],
   ].map(([label, value]) => `${label} · ${value.toLocaleString(locale)}`).join('\n');
-  const title = preview || write !== 'idle' ? copy.backupPreview : creating ? copy.encryptedBackup : copy.backupUnlock;
+  const title = refused ? copy.restoreTitle : madeAt !== null ? copy.backupKeptTitle
+    : preview || write !== 'idle' ? copy.backupPreview : creating ? copy.encryptedBackup : copy.backupUnlock;
   const input = {
     secureTextEntry: true, autoCorrect: false, autoCapitalize: 'none', spellCheck: false,
     autoComplete: 'off', editable: !busy,
@@ -183,7 +194,11 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
   return (
     <BottomSheet visible title={title} onClose={close} testID="backup-sheet">
       <View style={styles.body}>
-        {preview ? (
+        {refused ? (
+          <ThemedText type="small" accessibilityRole="alert" accessibilityLiveRegion="polite">{refused}</ThemedText>
+        ) : madeAt !== null ? (
+          <ThemedText type="small" accessibilityLiveRegion="polite">{copy.backupKeptBody}</ThemedText>
+        ) : preview ? (
           <View style={styles.body} testID="backup-restore-preview">
             <View style={styles.group}>
               <ThemedText type="smallBold" accessibilityRole="header">{copy.backupIncoming}</ThemedText>
@@ -216,12 +231,17 @@ export function BackupSheet({ request, onClose, onRestored }: BackupSheetProps) 
         {(stale || error) && <ThemedText type="small" accessibilityRole="alert" themeColor="expense">
           {stale ? copy.backupChanged : error}
         </ThemedText>}
-        {preview && <Button variant="outline" label={copy.eraseKeep} onPress={close} disabled={busy} />}
-        {write === 'idle' && <Button variant={preview ? 'danger' : 'filled'}
+        {madeAt !== null && <Button variant="filled" label={copy.backupKeptYes} onPress={() => {
+          if (getStateGeneration() === request.generation) recordBackup(madeAt);
+          finish();
+        }} />}
+        {write === 'idle' && !refused && madeAt === null && <Button variant={preview ? 'danger' : 'filled'}
           label={preview ? copy.backupReplace : creating ? copy.backupSave : copy.backupUnlock}
           disabled={busy || stale || (!preview && (!password || (creating && !repeat)))}
           onPress={() => void submit()} />}
-        {!preview && <Button variant="ghost" label={t(write === 'failed' ? 'close' : 'cancel')} onPress={close} />}
+        {preview ? <Button variant="ghost" label={copy.eraseKeep} onPress={close} disabled={busy} />
+          : <Button variant="ghost" onPress={close}
+            label={madeAt !== null ? copy.backupKeptNo : t(write === 'failed' || refused ? 'close' : 'cancel')} />}
       </View>
     </BottomSheet>
   );

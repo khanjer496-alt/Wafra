@@ -1,7 +1,8 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { spendingCopy } from '@/lib/reference-copy';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
@@ -55,6 +56,8 @@ export function SpendingOverview(p: Props) {
   const { categoryLabel } = useCategoryCatalog();
   const band = useBand('spending');
   const language = useLanguage(); const large = useLargeTextLayout();
+  // On a small phone the amount goes under the name a little before that.
+  const under = useLargeTextLayout(310);
   const moneySpec = useLedgerMoney();
   const moneyLabel = (fils: number, { formatMoneyText, formatAED }: MoneyFormat['say'] = format) => moneySpec
     ? formatMoneyText(Math.round(fils), moneySpec) : formatAED(fils);
@@ -79,13 +82,13 @@ export function SpendingOverview(p: Props) {
         {([{ key: 'all', label: w.all }, { key: 'limited', label: w.withLimits }, { key: 'unlimited', label: w.noLimits }] as const)
           .map(({ key, label }) => {
             const on = p.filter === key;
-            return <Pressable key={key} accessibilityRole="button" accessibilityLabel={label}
+            return <Pressable key={key} haptic="none" accessibilityRole="button" accessibilityLabel={label}
               accessibilityState={{ selected: on }} aria-pressed={on} hitSlop={3}
               onPress={() => { if (!on) { tapped(); p.onFilter(key); } }}
               style={({ pressed }) => [styles.filter, {
-                backgroundColor: on ? band.text : band.card, borderColor: on ? band.text : band.rule, opacity: pressed ? 0.8 : 1,
+                backgroundColor: on ? band.text : band.card, borderColor: on ? band.text : band.rule, opacity: pressed ? 0.7 : 1,
               }]}>
-              <ThemedText type="meta" style={{ color: on ? band.sheet : band.text }}>{label}</ThemedText>
+              <ThemedText inControl type="meta" style={{ color: on ? band.sheet : band.text }}>{label}</ThemedText>
             </Pressable>;
           })}
       </View>}
@@ -110,8 +113,8 @@ export function SpendingOverview(p: Props) {
             { borderTopColor: band.rule, borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.7 : 1 }]}>
           <GlyphTile category={row.category} palette={band} size={40} tone="category" color={colors.get(row.category)} />
           <View style={[styles.categoryContent, large && styles.categoryContentStacked]}>
-            <View style={[styles.categoryTop, large && styles.stack]}>
-              <ThemedText type="smallBold" style={[styles.grow, styles.name]}>{categoryLabel(row.category, language)}</ThemedText>
+            <View style={[styles.categoryTop, under && styles.stack]}>
+              <ThemedText type="smallBold" style={[!under && styles.grow, styles.name]}>{categoryLabel(row.category, language)}</ThemedText>
               <Money fils={row.spentFils} type="smallBold" />
             </View>
             <View style={[styles.categoryBottom, large && styles.stack]}>

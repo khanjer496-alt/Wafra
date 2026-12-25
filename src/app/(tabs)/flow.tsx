@@ -1,7 +1,8 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 /** Spending owns categories, their limits, transactions and the former Stats insights. */
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLocalSearchParams } from 'expo-router';
 import { useRouter } from '@/hooks/use-app-router';
@@ -23,10 +24,9 @@ import { EButton } from '@/components/ui/band/e-button';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
 import { LimitStatusBar } from '@/components/ui/band/status-bar';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/controls';
 import { Icon } from '@/components/ui/icon';
 import { Money } from '@/components/ui/money';
-import { TextField } from '@/components/ui/text-field';
+import { SearchField } from '@/components/ui/search-field';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -335,12 +335,17 @@ function FlowScreen() {
       previousName: (() => { const previous = previousPeriod(period); return previous ? periodLabel(previous) : null; })(),
       weekdays: dayOfWeekSpend(state.transactions, period, live, internal),
       // The running month's chip: the same first days of it and the month before.
-      sameDays: runningDay !== null && period.mode === 'month' ? (() => {
-        const previousKey = shiftMonthKey(period.key, -1);
-        const totals = spendingThroughDay(state.transactions, [previousKey, period.key], runningDay, live, internal);
-        return { key: period.key, previousKey, currentFils: totals.get(period.key) ?? 0, previousFils: totals.get(previousKey) ?? 0 };
-      })() : null };
-  }, [view, trendWindowAnchorKey, state.transactions, period, live, internal, runningDay]);
+      // Worked out whichever month is selected, since a finger sliding along
+      // the bars can reach the running one.
+      sameDays: (() => {
+        const running = monthKey(todayISO);
+        const day = periodDayProgress(monthStartISO(running), monthEndISO(running), todayISO)?.day;
+        if (day === undefined || !buckets.has(running)) return null;
+        const previousKey = shiftMonthKey(running, -1);
+        const totals = spendingThroughDay(state.transactions, [previousKey, running], day, live, internal);
+        return { key: running, previousKey, currentFils: totals.get(running) ?? 0, previousFils: totals.get(previousKey) ?? 0 };
+      })() };
+  }, [view, trendWindowAnchorKey, state.transactions, period, live, internal, todayISO]);
 
   const currentPeriodName = periodLabel(period);
   const spentLabel = pace ? words.spentThisMonth : words.spentIn(currentPeriodName);
@@ -369,7 +374,7 @@ function FlowScreen() {
   const periodPill = <Pressable testID="spending-period" accessibilityRole="button" accessibilityLabel={words.choosePeriod(currentPeriodName)}
     onPress={() => { tapped(); setPeriodOpen(true); }} style={({ pressed }) => [styles.periodChip,
       { backgroundColor: band.tile, maxWidth: periodWidth, opacity: pressed ? 0.7 : 1 }]}>
-    <ThemedText type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{currentPeriodName}</ThemedText>
+    <ThemedText inControl type="smallBold" style={{ color: band.onBand, flexShrink: 1 }}>{currentPeriodName}</ThemedText>
     <Icon name="chevron-down" size={16} color={band.onBand} />
   </Pressable>;
   const bandContent = <View style={styles.band} onLayout={({ nativeEvent: { layout } }) => {
@@ -405,14 +410,14 @@ function FlowScreen() {
         <Pressable testID="spending-daily-previous" accessibilityRole="button"
           accessibilityLabel={words.previousMonth} disabled={!dailyView.previousMonthKey} accessibilityState={{ disabled: !dailyView.previousMonthKey }}
           onPress={() => { if (dailyView.previousMonthKey) { tapped(); setCalendarMonth(dailyView.previousMonthKey); setCalendarDay(null); } }}
-          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.previousMonthKey ? 0.35 : pressed ? 0.65 : 1 }]}>
+          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.previousMonthKey ? 0.35 : pressed ? 0.7 : 1 }]}>
           <Icon name="chevron-left" size={20} color={band.onBand} />
         </Pressable>
         <ThemedText type="smallBold" style={{ color: band.onBand }}>{monthLabel(dailyView.monthKey, true)}</ThemedText>
         <Pressable testID="spending-daily-next" accessibilityRole="button"
           accessibilityLabel={words.nextMonth} disabled={!dailyView.nextMonthKey} accessibilityState={{ disabled: !dailyView.nextMonthKey }}
           onPress={() => { if (dailyView.nextMonthKey) { tapped(); setCalendarMonth(dailyView.nextMonthKey); setCalendarDay(null); } }}
-          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.nextMonthKey ? 0.35 : pressed ? 0.65 : 1 }]}>
+          style={({ pressed }) => [styles.pagerAction, { opacity: !dailyView.nextMonthKey ? 0.35 : pressed ? 0.7 : 1 }]}>
           <Icon name="chevron-right" size={20} color={band.onBand} />
         </Pressable>
       </View> : null}
@@ -425,7 +430,8 @@ function FlowScreen() {
     <BandScaffold band="spending" tabbed testID="reference-spending-screen" contentStyle={styles.sheet} scrollRef={scrollRef}
       nav={{ title: t('tabFlow'), trailing: periodPill, actions: [
         ...showAmounts,
-        { icon: 'search', label: w.search, onPress: () => setViewMode('calendar'), testID: 'spending-search' },
+        // The full search, with its field at the top of its own page: nothing here can cover it.
+        { icon: 'search', label: w.search, onPress: () => router.push('/transactions?type=expense&focus=search'), testID: 'spending-search' },
       ] }}
       refreshControl={<CaptureRefreshControl />}
       bandContent={bandContent}>
@@ -433,7 +439,7 @@ function FlowScreen() {
         accessibilityLabel={`${riseTitle}. ${categoryLabel(rise.category, language)}. ${trendsWords.more} ${say.formatAED(rise.deltaFils)}. ${riseDetail}.`}
         accessibilityHint={trendsWords.compareCategories}
         onPress={() => setViewMode('compare')}
-        style={({ pressed }) => [styles.highlight, { backgroundColor: band.card, opacity: pressed ? 0.75 : 1 }]}>
+        style={({ pressed }) => [styles.highlight, { backgroundColor: band.card, opacity: pressed ? 0.7 : 1 }]}>
         <View style={styles.highlightBody}>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>{riseTitle}</ThemedText>
           <View style={[styles.estimate, largeText && styles.stack]}>
@@ -481,11 +487,11 @@ function FlowScreen() {
           {selectedDay ? <View testID="spending-day-total"><Money fils={selectedDay.fils + selectedDay.fixedFils} type="smallBold" /></View> : null}
         </View>
         {calendarDay ? <Pressable accessibilityRole="button" onPress={() => { tapped(); setCalendarDay(null); }}
-          style={({ pressed }) => [styles.clearDay, pressed && { opacity: 0.65 }]}
+          style={({ pressed }) => [styles.clearDay, pressed && { opacity: 0.7 }]}
           testID="spending-day-clear">
           <ThemedText type="meta" style={{ color: band.tint }}>{trendsWords.calendarAll}</ThemedText>
         </Pressable> : null}
-        <TextField label={w.search} placeholder={w.searchHint} value={query} onChangeText={setQuery} autoCorrect={false} />
+        <SearchField palette={band} label={w.search} placeholder={w.searchHint} value={query} onChangeText={setQuery} />
         {hasTransferSpending && <View style={styles.transferNote}>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>{transferWords.activityCountsNote}</ThemedText>
           <EButton palette={band} variant="quiet" icon="repeat" label={transferWords.viewAll} onPress={() => router.push('/transfers')} style={styles.quiet} />
@@ -504,7 +510,7 @@ function FlowScreen() {
         </View>
         <SpendingTrends months={analysis.months} merchants={merchants} totalFils={summary.expenseFils} movers={changes?.movers ?? []}
           weekdays={analysis.weekdays} comparisonLabel={comparisonLabel} previousName={comparisonLabel}
-          selectedKey={key} periodLabel={currentPeriodName} currentName={currentPeriodName} sameDays={analysis.sameDays}
+          scrollRef={scrollRef} selectedKey={key} periodLabel={currentPeriodName} currentName={currentPeriodName} sameDays={analysis.sameDays}
           onMonth={(monthKey) => {
             if (monthKey === key) return;
             setTrendWindowEndKey((anchor) => anchor ?? trendWindowAnchorKey);
@@ -526,7 +532,8 @@ function FlowScreen() {
       headerLeading={category ? <GlyphTile category={category} palette={band} size={40} /> : undefined}>
       {category && <View style={styles.categoryDetail}>
         <View style={styles.categoryHero}>
-          <Money fils={categorySpentFils} type="amount" />
+          <BandFigure fils={categorySpentFils} palette={band} size="large" color={band.text} secondaryColor={band.textSecondary}
+            inlineCurrency />
           <View style={styles.categoryHeroMeta}>
             <ThemedText type="meta" style={{ color: band.textSecondary }}>
               {categoryShareLabel} {w.share}
@@ -541,7 +548,7 @@ function FlowScreen() {
             ) : null}
           </View>
           <View style={[styles.categoryLimitPill, { borderColor: band.rule, backgroundColor: band.card }]}>
-            <ThemedText type="meta" style={{ color: band.textSecondary }}>
+            <ThemedText inControl type="meta" style={{ color: band.textSecondary }}>
               {selectedCategory?.limitFils != null
                 ? `${formatAED(selectedCategory.limitFils, { decimals: false })} · ${t('monthlyLimit')}`
                 : w.noLimit}
@@ -563,7 +570,7 @@ function FlowScreen() {
                   backgroundColor: pressed ? band.card : 'transparent',
                   borderColor: band.rule,
                 }]}>
-                <ThemedText type="meta" style={{ color: band.tint }}>{w.latest}</ThemedText>
+                <ThemedText inControl type="meta" style={{ color: band.tint }}>{w.latest}</ThemedText>
               </Pressable> : null}
               <ThemedText type="meta" style={[styles.shrinkText, { color: band.textSecondary }]}>
                 {w.average} {formatAED(categoryHistoryAverage)}
@@ -603,7 +610,7 @@ function FlowScreen() {
                 pressRetentionOffset={12}
                 style={({ pressed }) => [styles.categoryBarColumn, {
                   backgroundColor: selected ? band.card : 'transparent',
-                  opacity: pressed ? 0.82 : 1,
+                  opacity: pressed ? 0.7 : 1,
                 }]}>
                 <View style={styles.categoryBarPlot}>
                   <View style={styles.categoryBarValueSlot}>
@@ -626,7 +633,7 @@ function FlowScreen() {
             <Icon name="spark" size={16} color={band.tint} />
             <ThemedText type="meta" style={styles.categoryInsightText}>{categoryInsight}</ThemedText>
           </View>
-          <Button label={w.askWafra} variant="ghost" onPress={() => {
+          <EButton palette={band} variant="quiet" size="compact" label={w.askWafra} onPress={() => {
             const question = assistantCopy.categoryChangedQuestion(categoryLabel(category, 'en'));
             closeCategory();
             router.push({ pathname: '/assistant', params: { question } });

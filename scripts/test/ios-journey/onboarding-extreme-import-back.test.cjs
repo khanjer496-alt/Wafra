@@ -115,7 +115,8 @@ function screen(options = {}) {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { StyleSheet: { create: v => v }, View: 'View' },
     '@/components/themed-text': { ThemedText: 'Text' }, '@/components/ui/bottom-sheet': { BottomSheet: 'BottomSheet' },
-    '@/components/ui/controls': { Button: 'Button' }, '@/constants/theme': { Spacing: { two: 8 } },
+    '@/components/ui/band/e-button': { EButton: 'EButton' }, '@/constants/theme': { Spacing: { two: 8 } },
+    '@/hooks/use-band': { useBand: () => ({}) }, '@/hooks/use-large-text-layout': { useLargeTextLayout: () => false },
     '@/hooks/use-language': { useLanguage: () => 'en' }, '@/lib/i18n': { t: key => key },
   }).ConfirmSheet;
   const native = { async discardSession(id) { nativeCalls.push(id); events.push('discard'); if (services.discardSession) await services.discardSession(id); } };
@@ -136,7 +137,7 @@ function screen(options = {}) {
     dispatchIosMessageSetup: async event => { changes.push(event); events.push('mark-history'); return { returnToOnboarding: true }; },
     setHistoryCommitState: value => { input.historyCommitState = value; }, setNotice: value => notices.push(value),
     router: { replace: route => routes.push(['replace', route]), back: () => routes.push(['back']) },
-    t: key => key, ConfirmSheet: confirm,
+    t: key => key, ConfirmSheet: confirm, band: {},
     require: name => { assert.equal(name, 'react/jsx-runtime'); return { jsx, jsxs: jsx, Fragment: 'Fragment' }; },
   };
   const renderActual = vm.runInNewContext(importExitProgram(new Set(Object.keys(fixtures))), fixtures, { filename: sourceFile });
@@ -146,8 +147,10 @@ function screen(options = {}) {
   const dialog = () => walk(tree).find(node => node.type === 'BottomSheet' && node.props.visible);
   const confirmButton = () => {
     const sheet = dialog(); assert.ok(sheet, 'An explicit discard confirmation must be visible');
-    const buttons = walk(sheet.props.footer).filter(node => node.type === 'Button');
-    assert.equal(buttons.length, 2, 'Real ConfirmSheet exposes cancel and confirm'); return buttons[1].props;
+    const buttons = walk(sheet.props.footer).filter(node => node.type === 'EButton');
+    assert.equal(buttons.length, 2, 'Real ConfirmSheet exposes cancel and confirm');
+    const action = buttons.filter(node => node.props.variant !== 'quiet');
+    assert.equal(action.length, 1, 'Cancel is the quiet one, the discard is not'); return action[0].props;
   };
   return { input, services, nativeCalls, changes, routes, notices, events, controller, lock, flush, render, dialog, confirmButton,
     header: () => tree.find(node => node && typeof node.back === 'function'),

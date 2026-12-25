@@ -18,23 +18,18 @@
  * The answers this screen gives are drawn inline (`notice`) and the one
  * question it asks goes through ConfirmSheet.
  *
- * Design language E: the green band holds the plain title and the optional
- * topic chips; the sheet holds the message, the exact outbound report ("What
- * we'll send", truthful to the last field) and Send.
+ * Design language E: the green band holds the optional topic chips; the sheet
+ * holds the message, the exact outbound report ("What we'll send", truthful to
+ * the last field) and Send.
  */
+import { Pressable } from '@/components/ui/pressable';
 import { workflowCopy } from '@/components/workflows/workflow-copy';
 import Constants from 'expo-constants';
 import { type Href } from 'expo-router';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useMemo, useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
-import { BandTitle } from '@/components/settings-band/band-title';
 import { SettingsGroupTitle, SettingsLinkRow } from '@/components/settings-rows';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
@@ -184,7 +179,7 @@ export default function FeedbackScreen() {
 
   const words = workflowCopy(language);
   const eWords = settingsECopy(language);
-  const feedbackNav: BandNav = { back: true };
+  const feedbackNav: BandNav = { back: true, title: t('sendFeedback') };
 
   return (
     <>
@@ -197,7 +192,6 @@ export default function FeedbackScreen() {
         scrollProps={{ keyboardShouldPersistTaps: 'handled', showsVerticalScrollIndicator: false }}
         bandContent={(
           <View style={styles.bandBody}>
-            <BandTitle title={t('sendFeedback')} palette={band} testID="feedback-title" />
             <View style={styles.typeHead}>
               <ThemedText type="smallBold" style={{ color: band.onBand }}>{chipCopy.typeHeader}</ThemedText>
               <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{chipCopy.typeOptional}</ThemedText>
@@ -309,6 +303,7 @@ export default function FeedbackScreen() {
 
       <ConfirmSheet
         visible={confirming}
+        palette={band}
         onClose={() => setConfirming(false)}
         question={t('feedbackSendQ')}
         body={t('feedbackSendBody')}
@@ -335,8 +330,8 @@ function TopicChip({ label, selected, onPress, palette, testID }: {
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={label}
       accessibilityState={{ checked: selected, selected }} onPress={onPress} hitSlop={3}
-      style={({ pressed }) => [styles.chip, { backgroundColor: selected ? palette.selected : palette.tile, opacity: pressed ? 0.75 : 1 }]}>
-      <ThemedText type={selected ? 'smallBold' : 'small'} style={{ color: fg }}>{label}</ThemedText>
+      style={({ pressed }) => [styles.chip, { backgroundColor: selected ? palette.selected : palette.tile, opacity: pressed ? 0.7 : 1 }]}>
+      <ThemedText inControl type={selected ? 'smallBold' : 'small'} style={{ color: fg }}>{label}</ThemedText>
     </Pressable>
   );
 }

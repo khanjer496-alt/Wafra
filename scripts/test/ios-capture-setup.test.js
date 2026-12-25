@@ -621,8 +621,13 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
         alertSource.indexOf('await center.notificationSettings()') < alertSource.indexOf('await WafraBackgroundAlertParser.read') &&
         !/WafraInstantAlertReader\.read\(/.test(alertSource) &&
         /case \.authorized, \.provisional, \.ephemeral:/.test(alertSource) &&
-        !/listPendingRecords|StoredRecord|contentsOf|userInfo/.test(alertSource),
+        !/listPendingRecords|StoredRecord|contentsOf/.test(alertSource),
       alertSource);
+    // The payload beside a banner is one fixed word, where a tap goes.
+    eq('the charge banner carries only the page a tap opens', alertSource.match(/userInfo.*/g), [
+      'userInfo = ["wafraOpen": "transactions"]',
+      'userInfo = ["wafraOpen": read.style == "review" ? "review" : "transactions"]',
+    ]);
     eq('every automation that queues text posts the charge banner only after acceptance', [
       generatedIntent.match(/case \.accepted:\s*if let body \{ await WafraInstantAlert\.postIfReadable\(sender: sender, body: body, observedAt: observedAt \?\? Date\(\)\) \}/g)?.length || 0,
       generatedIntent.match(/case \.accepted:\s*await WafraInstantAlert\.postIfReadable\(body: body\)/g)?.length || 0,
@@ -665,7 +670,12 @@ const setupModule = execute('src/lib/ios-capture-setup.ts', (id) => {
         /claimCaptureOffNotice\(\)/.test(noticeSource) &&
         /case \.authorized, \.provisional, \.ephemeral:/.test(noticeSource) &&
         /UNNotificationRequest\(identifier: identifier, content: content, trigger: nil\)/.test(noticeSource) &&
-        !/listPendingRecords|StoredRecord|contentsOf|userInfo/.test(noticeSource),
+        !/listPendingRecords|StoredRecord|contentsOf/.test(noticeSource),
+      noticeSource);
+    ok('the capture notice carries only the page a tap opens: capture settings, or Pro when access needs confirming',
+      JSON.stringify(noticeSource.match(/userInfo.*/g)) === JSON.stringify(['userInfo = ["wafraOpen": keys.place]']) &&
+        /case \.off: keys = \("live\.notice\.off\.title", "live\.notice\.off\.body", "capture"\)/.test(noticeSource) &&
+        /case \.paused: keys = \("live\.notice\.paused\.title", "live\.notice\.paused\.body", "pro"\)/.test(noticeSource),
       noticeSource);
     ok('iOS 26 supportedModes references occur only in availability extensions', (() => {
       const modes = generatedIntent.match(/supportedModes:\s*IntentModes\s*\{\s*\.background\s*\}/g) || [];
@@ -2724,6 +2734,10 @@ struct WafraBankSenderRegistryTests {
     }
 
     {
+      // The Saudi page above moved the ledger to Saudi Arabia. Emirates NBD texts people in both countries, and there it
+      // would be the Saudi bank: this message belongs to a ledger in the UAE.
+      markets.setLedgerCurrency(null);
+      markets.setActiveMarket('AE');
       const sharedId = '8'.repeat(64);
       const localOutcome = productionLocalMessage.parseLocalMessageRecord(
         envelope({ id: sharedId, sender: 'EMIRATES NBD', text: AE_BODY }),

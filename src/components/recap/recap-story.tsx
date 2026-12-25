@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated as CoreAnimated, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated as CoreAnimated, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -14,6 +14,7 @@ import Animated, {
 
 import { CardFan, MonthCalendar, YearCoin, storyColors, storyPalette } from '@/components/recap/story-art';
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { WafraMark } from '@/components/wafra-logo';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { EButton } from '@/components/ui/band/e-button';
@@ -30,14 +31,15 @@ import { useAppActive } from '@/hooks/use-app-active';
 import { useBandScheme } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
-import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
+import { spokenAmounts, useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { regionalCivilDate } from '@/lib/date-time-locale';
 import { monthLabel, shiftMonthKey, shortDate, weekdayName } from '@/lib/format';
 import { filledCoins, shareOf } from '@/lib/coin-math';
 import { type LedgerMoneySpec } from '@/lib/ledger-money';
+import { leadWithSign, moneyCodeRun } from '@/lib/money-code-run';
 import { tapped } from '@/lib/haptics';
-import { alignEnd, isRTL, t } from '@/lib/i18n';
+import { alignEnd, getLanguage, isRTL, t } from '@/lib/i18n';
 import { spendingShare, spendingShareLabel } from '@/lib/reference-presentation';
 import { recapWords, type RecapWords } from '@/lib/recap-copy';
 import { RECAP_TIME_BUCKETS, type RecapSnapshot } from '@/lib/recap';
@@ -95,8 +97,12 @@ export function recapScenes(snapshot: RecapSnapshot): SceneKey[] {
   return scenes;
 }
 
-const moneyLabel = ({ formatMinorUnits }: MoneyFormat['say'], fils: number, moneySpec: LedgerMoneySpec) =>
-  `${moneySpec.currency} ${fils < 0 ? '−' : ''}${formatMinorUnits(Math.abs(fils), moneySpec)}`;
+const moneyLabel = ({ formatMinorUnits }: MoneyFormat['say'], fils: number, moneySpec: LedgerMoneySpec) => {
+  const figure = formatMinorUnits(Math.abs(fils), moneySpec);
+  // A hidden figure hides its sign too.
+  return leadWithSign(fils < 0 && /\d/.test(figure) ? '−' : '', moneyCodeRun(figure, moneySpec.currency, getLanguage()));
+};
+const moneySaid = (format: MoneyFormat, fils: number, moneySpec: LedgerMoneySpec) => spokenAmounts(moneyLabel(format.say, fils, moneySpec));
 
 type SceneProps = { snapshot: RecapSnapshot; moneySpec: LedgerMoneySpec; palette: BandPalette; w: RecapWords; compact: boolean };
 
@@ -138,7 +144,7 @@ type StoryMerchant = Pick<RecapSnapshot['topMerchants'][number], 'title' | 'cate
 function StoryLogo({ merchant, size }: { merchant: StoryMerchant; size: number }) {
   const initial = Array.from(merchant.title.trim())[0]?.toUpperCase() ?? '–';
   const fallback = <View style={[styles.initial, { width: size, height: size, borderRadius: size * 0.26 }]}>
-    <ThemedText allowFontScaling={false} style={[styles.initialText, { fontSize: size * 0.48, lineHeight: size * 0.7 }]}>
+    <ThemedText inControl allowFontScaling={false} style={[styles.initialText, { fontSize: size * 0.48, lineHeight: size * 0.7 }]}>
       {initial}
     </ThemedText>
   </View>;
@@ -183,8 +189,9 @@ function MoneyTile({ label, fils, meta, moneySpec, palette, stacked, testID }: {
   // BandFigure fits to (width - 40 - fitInset): leave it one tile's inner width.
   const tileInner = stacked ? width - BAND_GUTTER * 2 - 28 : (width - BAND_GUTTER * 2 - 10) / 2 - 28;
   return <StatTile palette={palette} label={label} meta={meta} testID={testID} style={stacked && styles.tileStacked}
-    accessibilityLabel={[label, moneyLabel(format.say, fils, moneySpec), meta].filter(Boolean).join(', ')}>
-    <BandFigure fils={fils} moneySpec={moneySpec} palette={palette} size="medium" fitInset={Math.max(0, width - 40 - tileInner)} />
+    accessibilityLabel={[label, moneySaid(format, fils, moneySpec), meta].filter(Boolean).join(', ')}>
+    <BandFigure fils={fils} moneySpec={moneySpec} palette={palette} size="medium" inlineCurrency
+      fitInset={Math.max(0, width - 40 - tileInner)} />
   </StatTile>;
 }
 
@@ -443,7 +450,9 @@ function CategoryScene({ snapshot, moneySpec, palette, w, compact }: SceneProps)
   const rest = snapshot.totalSpendFils - rows.reduce((sum, row) => sum + row.spendFils, 0);
   return <View testID="recap-categories" style={styles.scene}>
     {top && <View style={styles.heading}>
-      <ThemedText maxFontSizeMultiplier={1.3} style={[styles.bigPercent, { color: palette.onBand, fontSize: percentSize, lineHeight: percentSize * 1.15 }]}>{share(top.spendFils)}</ThemedText>
+      <ThemedText maxFontSizeMultiplier={1.3} style={[styles.bigPercent, { color: palette.onBand, fontSize: percentSize, lineHeight: percentSize * 1.15 },
+        // Drawn from the right, tight spacing would let the sign run over the edge.
+        language === 'ar' && { letterSpacing: 0 }]}>{share(top.spendFils)}</ThemedText>
       <ThemedText type={compact ? "default" : "heading"} style={{ color: palette.onBand }}>{w.categoryShare}</ThemedText>
       <ThemedText accessibilityRole="header" type="title" style={[compact ? styles.compactTitle : styles.storyTitle, { color: palette.onBand }]}>{top.label}</ThemedText>
     </View>}
@@ -560,7 +569,7 @@ function HighlightScene({ snapshot, moneySpec, palette, w, compact }: SceneProps
       <View testID="recap-year-bars" style={styles.yearBars}>
         {months.map((month, index) => <View key={month.key} testID={`recap-year-month-${month.key}`}
           style={styles.yearColumn} accessible accessibilityRole="image"
-          accessibilityLabel={`${monthLabel(month.key)}, ${moneyLabel(format.say, month.amount, moneySpec)}`}>
+          accessibilityLabel={`${monthLabel(month.key)}, ${moneySaid(format, month.amount, moneySpec)}`}>
           <View style={[styles.yearLabel, large && styles.yearLabelStacked]}>
             <ThemedText type="meta" style={{ color: palette.onBandSecondary }}>{monthLabel(month.key)}</ThemedText>
             <ThemedText type="meta" tabular style={[styles.yearAmount, { color: palette.onBand }]}>
@@ -600,7 +609,7 @@ function FinaleScene({ snapshot, moneySpec, palette, w, compact }: SceneProps) {
   const annual = snapshot.descriptor.kind === 'year';
   // Label, what is drawn, and what is said when that differs (a hidden amount).
   const money = (label: string, fils: number): [string, string, string] =>
-    [label, moneyLabel(format, fils, moneySpec), moneyLabel(format.say, fils, moneySpec)];
+    [label, moneyLabel(format, fils, moneySpec), moneySaid(format, fils, moneySpec)];
   const facts: [string, string, string?][] = [money(w.spentLabel, snapshot.totalSpendFils)];
   facts.push(money(w.moneyIn, snapshot.totalIncomeFils), money(w.net, snapshot.netFils));
   if (snapshot.spendingCount) {
@@ -780,7 +789,7 @@ export function RecapStory({ snapshot, moneySpec, name = null, onClose, onDone =
         onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => setContent(last =>
           last?.scene === current && last.height === height ? last : { scene: current, height })}>
-        <Pressable testID={`recap-${kind}-touch`} accessible={false} focusable={false}
+        <Pressable testID={`recap-${kind}-touch`} haptic="none" accessible={false} focusable={false}
           onPress={navigate} style={({ pressed }) => [styles.storyScroll, pressed && current !== 'final' && { opacity: 0.86 }]}>
           <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(140)}
             style={[styles.storySlide, readingYear && styles.readingSlide]}>
@@ -838,7 +847,7 @@ const styles = StyleSheet.create({
   dayBar: { borderRadius: 24 },
   wideTime: { flexBasis: '40%', flexGrow: 1 },
   wrap: { flexWrap: 'wrap' },
-  merchantRow: { flexWrap: 'wrap', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
+  merchantRow: { flexWrap: 'wrap', minHeight: 68, flexDirection: 'row', alignItems: 'center', alignContent: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
   timeBlock: { gap: 26 },
   timeBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   timeColumn: { flex: 1, alignItems: 'center', gap: 6, minWidth: 0 },
@@ -848,7 +857,7 @@ const styles = StyleSheet.create({
   shareStack: { height: 36, flexDirection: 'row', gap: 4, overflow: 'hidden', borderRadius: 18 },
   shareSegment: { minWidth: 2 },
   categoryList: { gap: 0 },
-  categoryRow: { minHeight: 52, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
+  categoryRow: { minHeight: 52, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
   rankSquare: { width: 12, height: 12, borderRadius: 3 },
   dayTape: { flexDirection: 'row', gap: 5 },
   dayCellLarge: { flexBasis: '22%', flexGrow: 1 },
@@ -887,6 +896,6 @@ const styles = StyleSheet.create({
   yearBarTrack: { height: 8, width: '100%', borderRadius: 4 },
   yearBar: { height: 8, borderRadius: 4 },
   finalAction: { marginTop: 'auto' },
-  finalFact: { minHeight: 42, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingVertical: 8 },
+  finalFact: { minHeight: 42, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', gap: 6, paddingVertical: 8 },
   finalValue: { flexShrink: 1 },
 });

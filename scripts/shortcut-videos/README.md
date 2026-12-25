@@ -2,7 +2,8 @@
 
 The app uses **actual simulator recordings only**, registered in
 `src/lib/ios-setup-recordings.ts` and verified by
-`assets/videos/ios-setup/recordings-manifest.json`.
+`assets/videos/ios-setup/recordings-manifest.json`. Android gets the empty
+`ios-setup-recordings.android.ts` instead, so the clips stay out of its download.
 
 Four clips are integrated, with English or Arabic captions over English iOS 26.1
 native UI:

@@ -6,7 +6,8 @@
 import type { TrendDirection } from '@/lib/home-hero';
 
 const arCount = (count: number, one: string, two: string, few: (n: number) => string, many: (n: number) => string) =>
-  count === 1 ? one : count === 2 ? two : count <= 10 ? few(count) : many(count);
+  // 103 to 110 take the small-number plural again, as 3 to 10 do.
+  count === 1 ? one : count === 2 ? two : count % 100 >= 3 && count % 100 <= 10 ? few(count) : many(count);
 
 const en = {
   spentIn: (month: string) => `Spent in ${month}`,
@@ -55,26 +56,30 @@ const en = {
   needsYou: 'Needs you',
   /** The pill's one visible line; the full sentence above is what it speaks. */
   needShort: {
-    trackingPaused: 'Tracking paused',
+    trackingPaused: 'Automatic capture paused',
     trackingStopped: 'Messages stopped',
-    trackingOff: 'Tracking off',
+    trackingOff: 'Automatic capture off',
     cardOverdue: 'Card payment overdue',
   },
   dismiss: 'Dismiss',
-  trackingPaused: 'Tracking is paused',
+  trackingPaused: 'Automatic capture is paused',
   trackingStopped: 'Bank messages stopped arriving',
-  trackingOff: 'Tracking is off',
+  trackingOff: 'Automatic capture is off',
   cardOverdue: (title: string) => `${title} payment overdue`,
   /** The one term for unanswered transfers, as Transfers and Transactions say it: "need an answer". */
   transfersToAnswer: (count: number) => `${count} ${count === 1 ? 'transfer needs' : 'transfers need'} an answer`,
   /** Transfers the card cannot ask about (a likely card repayment, an archived account): Home's quiet line. */
   transfersWaiting: (count: number) => `${count} ${count === 1 ? 'transfer' : 'transfers'} waiting`,
   limitsOver: (count: number) => `${count} ${count === 1 ? 'limit' : 'limits'} over`,
+  /** Payments Wafra could not add by itself, waiting in Review. */
+  reviewsWaiting: (count: number) => `${count} ${count === 1 ? 'payment' : 'payments'} to review`,
   needHint: {
-    tracking: 'Opens tracking setup',
+    tracking: 'Opens automatic capture setup',
     card: 'Opens the card payment',
     transfers: 'Opens Transfers',
     limit: 'Opens your limits',
+    review: 'Opens Review',
+    backup: 'Opens Data and help',
   },
 };
 
@@ -87,7 +92,7 @@ const ar: HomeCopy = {
   nextDay: 'اليوم التالي',
   previousWeek: 'الأيام السبعة السابقة',
   nextWeek: 'الأيام السبعة التالية',
-  applySpendFilter: 'يعرض الإنفاق والمعاملات لهذه الفترة.',
+  applySpendFilter: 'يعرض الإنفاق والعمليات لهذه الفترة.',
   resetSpendFilter: 'يعود إلى الشهر الحالي.',
   sevenDays: '7 أيام', month: 'الشهر', year: 'السنة', custom: 'تخصيص',
   showAmounts: 'إظهار المبالغ', hideAmounts: 'إخفاء المبالغ',
@@ -95,7 +100,7 @@ const ar: HomeCopy = {
   hiddenAmount: 'المبلغ مخفي',
   nextBills: 'المستحق خلال 7 أيام', checkingBills: 'جارٍ التحقق من التجديدات…',
   scheduledBills: 'البطاقات والتذكيرات خلال 7 أيام',
-  nothingDue: 'لا مستحقات', noEntries: 'لا معاملات في هذه الفترة.',
+  nothingDue: 'لا مستحقات', noEntries: 'لا عمليات في هذه الفترة.',
   changeDates: 'تغيير الفترة',
   weeklyChange: (amount, delta) => delta === 0 ? 'مثل الأيام السبعة السابقة'
     : `${delta > 0 ? 'أكثر' : 'أقل'} بـ${amount} مقارنة بالأيام السبعة السابقة`,
@@ -116,22 +121,22 @@ const ar: HomeCopy = {
   backTo: (month) => `العودة إلى ${month}`,
   heroHint: 'يفتح الإنفاق.',
   byCategory: 'الإنفاق حسب الفئة',
-  transactions: 'المعاملات',
+  transactions: 'العمليات',
   seeAll: 'عرض الكل', morePayments: 'المزيد من المدفوعات',
   versusPreviousWeek: 'مقارنة بالأسبوع السابق',
   spentToday: 'إنفاق اليوم', spentWeek: 'الإنفاق في 7 أيام',
-  seeAllHint: 'يفتح كل المعاملات',
+  seeAllHint: 'يفتح كل العمليات',
   needsYou: 'يحتاج إليك',
   needShort: {
-    trackingPaused: 'التتبع متوقف',
+    trackingPaused: 'الالتقاط التلقائي متوقف',
     trackingStopped: 'توقفت الرسائل',
-    trackingOff: 'التتبع غير مفعّل',
+    trackingOff: 'الالتقاط التلقائي غير مفعّل',
     cardOverdue: 'دفعة بطاقة متأخرة',
   },
   dismiss: 'إخفاء',
-  trackingPaused: 'التتبع متوقف مؤقتًا',
+  trackingPaused: 'الالتقاط التلقائي متوقف مؤقتًا',
   trackingStopped: 'توقف وصول رسائل البنك',
-  trackingOff: 'التتبع غير مفعّل',
+  trackingOff: 'الالتقاط التلقائي غير مفعّل',
   cardOverdue: (title) => `دفعة ${title} متأخرة`,
   transfersToAnswer: (count) => arCount(count, 'تحويل واحد بانتظار إجابتك', 'تحويلان بانتظار إجابتك',
     (n) => `${n} تحويلات بانتظار إجابتك`, (n) => `${n} تحويلًا بانتظار إجابتك`),
@@ -139,11 +144,15 @@ const ar: HomeCopy = {
     (n) => `${n} تحويلات قيد الانتظار`, (n) => `${n} تحويلًا قيد الانتظار`),
   limitsOver: (count) => arCount(count, 'تجاوزت حدًا واحدًا', 'تجاوزت حدّين',
     (n) => `تجاوزت ${n} حدود`, (n) => `تجاوزت ${n} حدًا`),
+  reviewsWaiting: (count) => arCount(count, 'عملية واحدة للمراجعة', 'عمليتان للمراجعة',
+    (n) => `${n} عمليات للمراجعة`, (n) => `${n} عملية للمراجعة`),
   needHint: {
-    tracking: 'يفتح إعداد التتبع',
+    tracking: 'يفتح إعداد الالتقاط التلقائي',
     card: 'يفتح دفعة البطاقة',
     transfers: 'يفتح التحويلات',
     limit: 'يفتح حدودك',
+    review: 'يفتح المراجعة',
+    backup: 'يفتح البيانات والمساعدة',
   },
 };
 

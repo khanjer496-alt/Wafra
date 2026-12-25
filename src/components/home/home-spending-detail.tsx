@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { tapped } from '@/lib/haptics';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { ThemedText } from '@/components/themed-text';
@@ -53,7 +54,7 @@ export function HomeSpendingDetail({ selection, transactions, live, internal, ba
       const presentation = transactionPresentation(transaction, language, false);
       return <Pressable key={transaction.id} accessibilityRole="button" testID="home-detail-payment"
         onPress={() => { tapped(); setEntry(transaction); }}
-        style={({ pressed }) => [styles.row, { borderTopColor: band.rule, opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [styles.row, { borderTopColor: band.rule, opacity: pressed ? 0.7 : 1 }]}>
         <MerchantAvatar title={transaction.title} category={transaction.category} lookup={merchantLogoScope(transaction)} size={36} />
         <View style={styles.label}>
           <ThemedText type="smallBold" style={{ color: band.text }}>{presentation.title}</ThemedText>
@@ -64,7 +65,7 @@ export function HomeSpendingDetail({ selection, transactions, live, internal, ba
         {rows.length > 1 && <Money fils={fils} moneySpec={moneySpec} decimals type="smallBold" color={band.text} />}
       </Pressable>;
     })}
-    {rows.length > limit && <Pressable accessibilityRole="button" style={({ pressed }) => [styles.more, pressed && { opacity: 0.65 }]}
+    {rows.length > limit && <Pressable accessibilityRole="button" style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
       onPress={() => { tapped(); setLimit(n => n + PAGE); }}>
       <ThemedText type="smallBold" style={{ color: band.tint }}>{words.morePayments}</ThemedText>
     </Pressable>}

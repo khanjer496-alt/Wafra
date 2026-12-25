@@ -72,7 +72,7 @@ test('F11 manual hint and visible validation select manual copy in both language
   const i18n = load(path.join(root, 'src/lib/i18n.ts'));
   const { motionAndroidCopy } = load(path.join(root, 'src/lib/motion-android-copy.ts'), { '@/lib/i18n': i18n });
   assert.equal(motionAndroidCopy('en').manualEntryChooseCategory, 'Choose the category before adding this transaction.');
-  assert.equal(motionAndroidCopy('ar').manualEntryChooseCategory, 'اختر التصنيف قبل إضافة هذه المعاملة.');
+  assert.equal(motionAndroidCopy('ar').manualEntryChooseCategory, 'اختر التصنيف قبل إضافة هذه العملية.');
 });
 
 test('F11 alert-review category wording remains unchanged', () => {
@@ -89,7 +89,7 @@ test('F11 manual account copy is the manual table; the Review account field keep
   const i18n = load(path.join(root, 'src/lib/i18n.ts'));
   const { motionAndroidCopy } = load(path.join(root, 'src/lib/motion-android-copy.ts'), { '@/lib/i18n': i18n });
   assert.equal(motionAndroidCopy('en').manualEntryChooseAccount, 'Choose the account this transaction belongs to.');
-  assert.equal(motionAndroidCopy('ar').manualEntryChooseAccount, 'اختر الحساب الذي تنتمي إليه هذه المعاملة.');
+  assert.equal(motionAndroidCopy('ar').manualEntryChooseAccount, 'اختر الحساب الذي تنتمي إليه هذه العملية.');
   assert.equal(i18n.t('reviewAlertChooseAccount', 'en'), 'Choose the account this alert belongs to.');
   assert.equal(i18n.t('reviewAlertChooseAccount', 'ar'), 'اختر الحساب الذي ينتمي إليه هذا التنبيه.');
 });

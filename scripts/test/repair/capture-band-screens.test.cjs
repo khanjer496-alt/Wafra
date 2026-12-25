@@ -293,9 +293,9 @@ test('Android capture honors opt-out and expired access, including in Arabic', a
 
 /* ── Statement import ─────────────────────────────────────────────────── */
 
-function statements({ language = 'en', privateMode = false, params = {}, preview, ledgerMoney = { schemaVersion: 2, currency: 'AED', exponent: 2 } } = {}) {
+function statements({ language = 'en', privateMode = false, params = {}, preview, states, ledgerMoney = { schemaVersion: 2, currency: 'AED', exponent: 2 } } = {}) {
   const { createWorkflowHarness } = require('../workflows/workflow-harness.cjs');
-  const h = createWorkflowHarness({ platform: 'ios', language, params, state: { privateMode,
+  const h = createWorkflowHarness({ platform: 'ios', language, params, states, state: { privateMode,
     ledgerMoney, country: 'AE' } });
   const deps = h.deps;
   deps.react.useEffect = () => {};
@@ -317,12 +317,12 @@ function statements({ language = 'en', privateMode = false, params = {}, preview
 }
 const idOrder = (tree, ids) => { const all = walk(tree).map((n) => n.props?.testID); return ids.map((id) => all.indexOf(id)); };
 
-test('Statement import: sand band with the title, the true privacy line above the choose control; the rest on the sheet', () => {
-  const { tree, copy } = statements();
+test('Statement import: sand band named beside its way back, the true privacy line above the choose control; the rest on the sheet', () => {
+  const { h, tree, copy } = statements();
   assert.equal(tree.type, 'BandScaffold');
   assert.equal(tree.props.band, 'settings');
+  assert.equal(tree.props.nav.title, 'Add bank statements');
   const band = tree.props.bandContent;
-  assert.match(text(band), /Add bank statements/);
   const [privacy, choose] = idOrder(band, ['statement-privacy', 'statement-choose']);
   assert.ok(privacy >= 0 && choose > privacy, 'the upload disclosure is read before the control');
   assert.match(text(byId(band, 'statement-privacy')), /Statements are sent to Wafra’s import service, read, then deleted\./);
@@ -332,9 +332,18 @@ test('Statement import: sand band with the title, the true privacy line above th
   assert.equal(control.props.accessibilityLabel, copy.chooseFile);
   const sheet = tree.props.children;
   assert.ok(byId(sheet, 'statement-download-hint'));
-  assert.match(text(byId(sheet, 'statement-date-note')), /choose the order your bank prints/);
-  assert.doesNotMatch(text(byId(sheet, 'statement-date-note')), /04\/09 is 4 September/);
-  assert.equal(byId(band, 'statement-date-note'), undefined);
+  // The order of the dates is a question about one unclear file (statement-dates.test.cjs), never the page's:
+  // its note and the choice made beforehand wait inside "How it works".
+  for (const id of ['statement-date-note', 'statement-dates-detect', 'statement-dates-day-first', 'statement-dates']) {
+    assert.equal(byId(tree.props.bandContent, id), undefined, id);
+    assert.equal(byId(sheet, id), undefined, id);
+  }
+  walk(sheet).find((n) => n.props?.accessibilityLabel === copy.howItWorks).props.onPress();
+  const [, slot] = h.events.findLast(([kind]) => kind === 'state');
+  const opened = byId(statements({ states: { [slot]: true } }).tree.props.children, 'statement-how-it-works');
+  assert.match(text(byId(opened, 'statement-date-note')), /asks you if none are clear.*choose the order here before you import/);
+  assert.doesNotMatch(text(byId(opened, 'statement-date-note')), /04\/09/);
+  for (const order of ['detect', 'day-first', 'month-first']) assert.ok(byId(opened, `statement-dates-${order}`), order);
   // Without a ledger currency the control is off, and the band says why first.
   const noCurrency = statements({ ledgerMoney: null });
   const [prompt, off] = idOrder(noCurrency.tree.props.bandContent, ['statement-currency-prompt', 'statement-choose']);

@@ -1,7 +1,8 @@
+import { Pressable } from '@/components/ui/pressable';
 import { tapped } from '@/lib/haptics';
 import { useRouter } from '@/hooks/use-app-router';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { useLanguage } from '@/hooks/use-language';

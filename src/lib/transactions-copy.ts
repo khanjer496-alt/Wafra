@@ -32,7 +32,7 @@ const en = {
 };
 
 const ar: typeof en = {
-  all: 'الكل', spending: 'الإنفاق', income: 'الدخل', transfers: 'التحويلات', review: 'بحاجة لمراجعة', types: 'نوع المعاملة',
+  all: 'الكل', spending: 'الإنفاق', income: 'الدخل', transfers: 'التحويلات', review: 'بحاجة لمراجعة', types: 'نوع العملية',
   source: { 'bank-text': 'رسالة البنك', notification: 'تنبيه تطبيق البنك', 'apple-pay': 'Apple Pay', statement: 'كشف حساب', email: 'بريد البنك', manual: 'يدوياً' },
   sourceTitle: { 'bank-text': 'رسالة البنك', notification: 'تنبيه تطبيق البنك', 'apple-pay': 'Apple Pay', statement: 'كشف حساب', email: 'بريد البنك', manual: 'يدوياً' },
   sourceFilter: 'المصدر', maxAmount: 'الحد الأقصى للمبلغ', noMax: 'أي مبلغ',

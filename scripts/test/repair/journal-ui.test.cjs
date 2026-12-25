@@ -135,7 +135,7 @@ test('incoming transfer remains positive but not coloured as earned income', () 
 });
 test('Arabic and larger text render the same controls without English journal headings', () => {
   const h = harness({ language: 'ar', largeText: true, theme: 'dark' });
-  assert.match(text(h.tree), /المعاملات/);
+  assert.match(text(h.tree), /العمليات/);
   assert.doesNotMatch(text(h.tree), /Your activity|Transactions|See all/);
   assert.ok(walk(h.tree).some((node) => node.props.testID === 'journal-import-controls'));
 });

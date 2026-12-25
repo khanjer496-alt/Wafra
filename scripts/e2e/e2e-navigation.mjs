@@ -511,7 +511,7 @@ await pressEverything('transactions', async () => {
 // backup, the clean-ups, feedback, public links and Erase). Assert that each
 // section is present, then sweep the complete scroll range of both.
 await settings();
-for (const section of ['Capture', 'Notifications', 'Appearance', 'Country and currency', 'Privacy and security']) {
+for (const section of ['Bank alerts and statements', 'Notifications', 'Appearance', 'Country and currency', 'Privacy and security']) {
   ok(`settings: ${section} section is reachable`, !!(await waitForReachable(page, section)));
 }
 const settingsSweep = await pressEverything('settings', settings, { fullScroll: true });
@@ -530,7 +530,7 @@ for (const section of ['Your data', 'Help Wafra get better', 'About', 'Danger zo
 const dataSweep = await pressEverything('data and help', settingsData,
   { skip: ['Erase all data'], fullScroll: true });
 for (const control of [
-  'Improve categories', 'Unread alerts', 'Create encrypted backup', 'Export plain JSON', 'Restore from a backup',
+  'Improve categories', 'Unread alerts', 'Create encrypted backup', 'Backup without a password', 'Restore from a backup',
   'Export transactions (CSV)', 'Expense report (PDF)', 'Send feedback', 'Erase all data',
 ]) {
   ok(`data and help: complete sweep includes ${control}`, dataSweep.controls.some(key => key === control || key.startsWith(control)));

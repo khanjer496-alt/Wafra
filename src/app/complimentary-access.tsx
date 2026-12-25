@@ -46,8 +46,7 @@ export default function ComplimentaryAccessScreen() {
     finally { working.current = false; if (live.current) setBusy(false); }
   }
   if (Platform.OS !== 'android') return null;
-  return <BandScaffold band="settings" nav={{ back: true }} keyboardAware
-    bandContent={<ThemedText type="title">{title}</ThemedText>}>
+  return <BandScaffold band="settings" nav={{ back: true, title }} keyboardAware>
     <View style={styles.body}>
       <ThemedText>{words.body}</ThemedText>
       {active && <ThemedText accessibilityLiveRegion="polite">{words.active}</ThemedText>}

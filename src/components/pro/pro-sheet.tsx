@@ -14,9 +14,10 @@
  * flight the sheet cannot be dismissed or left, so the store's answer is
  * always shown and no second checkout can start beside it.
  */
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ProPlanOptions } from '@/components/pro/pro-plan-options';
 import { ThemedText } from '@/components/themed-text';

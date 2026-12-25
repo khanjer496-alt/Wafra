@@ -88,7 +88,7 @@ interface BandFigureProps {
  * The one figure a band exists to show: a label, the amount in large Geist
  * SemiBold with tabular digits and a demoted currency, then an optional
  * qualifier. Formats exactly like Money (ledger minor units, device number
- * conventions, currency placement) and speaks "label, CUR amount. qualifier".
+ * conventions, currency placement, the sign first) and speaks "label, CUR amount. qualifier".
  * Exact figures fit the available band width at every text size. Currency takes
  * its own line when the pair cannot fit; no amount is clipped or abbreviated.
  */
@@ -104,7 +104,9 @@ export function BandFigure({
   const { width, fontScale } = useWindowDimensions();
   const spec = moneySpec ?? contextMoney;
   const currency = spec?.currency ?? ledgerCurrencyDisplay();
-  const amount = `${format.hidden ? '' : signGlyph(fils, sign)}${valueFor(format, fils, spec, decimals, localeKey)}`;
+  const glyph = format.hidden ? '' : signGlyph(fils, sign);
+  const value = valueFor(format, fils, spec, decimals, localeKey);
+  const amount = `${glyph}${value}`;
   const placement = language === 'ar' ? { position: 'after' as const, spaced: true } : placementFor(currency, localeKey);
   const currencyLabel = language === 'ar' ? currency : labelFor(currency, localeKey);
   const metrics = SIZES[size];
@@ -130,14 +132,20 @@ export function BandFigure({
   const prefixStyle: TextStyle = { fontSize: metrics.prefix, lineHeight: Math.round(metrics.prefix * 1.25), color: fg2 };
   const spoken = [label, moneyCodeRun(format.hidden ? format.say.formatAmount(fils) : amount, currency, language)].filter(Boolean).join(', ') + (qualifier ? `. ${spokenAmounts(qualifier)}` : '');
 
+  // The sign leads the currency, as small as it is. On a line of its own the
+  // currency would take the sign away from the number, so there it stays with the digits.
+  const signFirst = !stacked && placement.position === 'before';
   // Own the currency layout here for both static and rolling figures. A
   // rolling amount gets the identical fitted metrics and an isolated LTR row.
   const digits = rolling
-    ? <RollingMoney fils={fils} moneySpec={spec ?? undefined} sign={sign} decimals={decimals} type="amount"
+    ? <RollingMoney fils={signFirst ? Math.abs(fils) : fils} moneySpec={spec ?? undefined} sign={signFirst ? 'none' : sign} decimals={decimals} type="amount"
         figureStyle={figureStyle} maxFontSizeMultiplier={multiplier} prefix={false} style={styles.digits} />
-    : <ThemedText tabular maxFontSizeMultiplier={multiplier} style={figureStyle}>{amount}</ThemedText>;
-  const prefix = <ThemedText style={[styles.prefix, prefixStyle]}>{currencyLabel}</ThemedText>;
-  const figure = <View style={[styles.inline, stacked && styles.stacked, !placement.spaced && styles.tight]}>
+    : <ThemedText tabular maxFontSizeMultiplier={multiplier} style={figureStyle}>{signFirst ? value : amount}</ThemedText>;
+  const prefix = <ThemedText style={[styles.prefix, prefixStyle]}>
+    {signFirst && glyph ? <><ThemedText style={[styles.prefix, prefixStyle, styles.sign, { color: fg }]}>{glyph}</ThemedText>{currencyLabel}</> : currencyLabel}
+  </ThemedText>;
+  const figure = <View style={[styles.inline, stacked && styles.stacked, stacked && language === 'ar' && styles.stackedArabic,
+    !placement.spaced && styles.tight]}>
     {placement.position === 'after' ? digits : prefix}
     {placement.position === 'after' ? prefix : digits}
   </View>;
@@ -154,7 +162,9 @@ const styles = StyleSheet.create({
   inline: { flexDirection: 'row', direction: 'ltr', flexWrap: 'wrap', alignItems: 'baseline', gap: 6, maxWidth: '100%' },
   digits: { direction: 'ltr', maxWidth: '100%' },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
+  stackedArabic: { alignItems: 'flex-end' },
   tight: { gap: 1 },
   figure: { fontFamily: Fonts.sansSemi, fontVariant: ['tabular-nums'], flexShrink: 0, maxWidth: '100%', writingDirection: 'ltr' },
   prefix: { fontFamily: Fonts.sansMedium },
+  sign: { fontFamily: Fonts.sansSemi },
 });

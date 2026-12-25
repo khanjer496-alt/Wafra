@@ -1,11 +1,14 @@
+import { Pressable } from '@/components/ui/pressable';
 import { privateAlertFormatCopy } from '@/lib/private-alert-format-copy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState as NativeAppState, Platform, Pressable, TextInput, View } from 'react-native';
+import { AppState as NativeAppState, Platform, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
+import { DateField } from '@/components/ui/date-field';
 import { ThemedText } from '@/components/themed-text';
+import { useAnnouncedError } from '@/hooks/use-announced-error';
 import { useBand } from '@/hooks/use-band';
 import { useRouter } from '@/hooks/use-app-router';
 import { useStore, usePrivateMode } from '@/lib/store';
@@ -41,6 +44,7 @@ export default function TeachBankFormatScreen() {
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useAnnouncedError(error || undefined);
   const [saved, setSaved] = useState(false);
   const operation = useRef(0);
   const mounted = useRef(true);
@@ -189,7 +193,7 @@ export default function TeachBankFormatScreen() {
       <ThemedText type="small" style={{ color: band.onBandSecondary }}>{words.learnANewLayoutOnYour}</ThemedText>
     </View>} scrollProps={{ keyboardShouldPersistTaps: 'handled' }}>
     <Stack.Screen options={{ gestureEnabled: !(busy && saving.current) }} />
-    <View style={{ gap: 20, padding: 20 }}>
+    <View style={{ gap: 20 }}>
       {saved && <ThemedText testID="format-saved" accessibilityLiveRegion="polite">{words.formatSavedFutureMatchesWillBe}</ThemedText>}
       {privateMode && <ThemedText type="small">{words.privateModeStaysOnTeachingRuns}</ThemedText>}
       {Platform.OS === 'web' && <ThemedText type="small" themeColor="textSecondary">{words.savingBankFormatsRequiresTheIOS}</ThemedText>}
@@ -228,7 +232,7 @@ export default function TeachBankFormatScreen() {
         {selection.end > selection.start && selection.end - selection.start <= 96 && <EButton palette={band} variant="quiet"
           testID="format-use-selection" disabled={busy} label={words.useHighlightedTextAsPayee}
           onPress={() => setMerchant(source.slice(selection.start, selection.end).trim())} />}
-        {input(words.transactionDateOptionalYYYYMMDD, date, setDate, 'format-date', '2026-10-10')}
+        <DateField testID="format-date" label={words.transactionDateOptional} value={date} onChange={setDate} optional disabled={busy} />
         <ThemedText type="meta" themeColor="textSecondary">{words.leaveUnstatedFieldsBlankDoNot}</ThemedText>
         <EButton palette={band} testID="format-next" label={words.checkASecondAlert}
           busy={busy} disabled={!state.hydrated || Platform.OS === 'web' || !source.trim() || choices.reason === 'too-long'} onPress={() => void prepare()} />

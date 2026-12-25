@@ -50,7 +50,7 @@ test('Arabic assistant rows retain exact isolates, minus sign, zero and KWD prec
   const before = JSON.stringify(series);
   const tree = AssistantMonthChart({ series, money: { currency: 'KWD', exponent: 3 }, language: 'ar', largeText: false,
     palette: h.deps['@/constants/theme'].bandPalette('spending', 'light') });
-  for (const expected of ['\u20660.000\u00a0KWD\u2069', '\u2066-0.007\u00a0KWD\u2069', '\u2066123,456.789\u00a0KWD\u2069']) {
+  for (const expected of ['\u20660.000\u00a0KWD\u2069', '\u2066\u22120.007\u00a0KWD\u2069', '\u2066123,456.789\u00a0KWD\u2069']) {
     assert.ok(walk(tree).some(node => node.type === 'Text' && text(node) === expected));
     assert.ok(walk(tree).some(node => node.props?.accessible && node.props.accessibilityLabel?.includes(expected)));
   }

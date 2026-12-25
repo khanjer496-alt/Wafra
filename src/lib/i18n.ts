@@ -52,12 +52,12 @@ const S = {
     ar: 'عمليات مضافة تلقائيًا للمراجعة: {count}',
   },
   autoAddedSettingTitle: {
-    en: 'Auto-add alerts from unverified bank formats',
-    ar: 'إضافة رسائل البنوك غير المُتحقَّق منها تلقائيًا',
+    en: 'Add new kinds of bank alerts automatically',
+    ar: 'إضافة الأنواع الجديدة من تنبيهات البنك تلقائيًا',
   },
   autoAddedSettingBody: {
-    en: 'On: completed payments in these formats are added, marked “Auto-added — check”. Off: they wait in Review.',
-    ar: 'التشغيل: تُضاف الدفعات المكتملة من هذه الصيغ بعلامة «أُضيفت تلقائيًا — راجِعها». الإيقاف: تبقى للمراجعة.',
+    en: 'When this is on, Wafra adds payments from new kinds of alerts and marks them “Auto-added — check”. When it’s off, they wait in Review until you add them.',
+    ar: 'عند التشغيل، يضيف وفرة الدفعات من الأنواع الجديدة من التنبيهات بعلامة «أُضيفت تلقائيًا — راجِعها». وعند الإيقاف، تنتظر في المراجعة حتى تضيفها.',
   },
   shareFormatsSettingTitle: {
     en: 'Help other Wafra users with this bank',
@@ -72,8 +72,8 @@ const S = {
     ar: 'مشاركة أعداد استخدام مجهولة الهوية',
   },
   usageCountsSettingBody: {
-    en: 'Counts app opens and returns, setup steps, time ranges, goal categories, reminders and Pro checkout results. Also counts automatic capture, entries, imports and budget changes. No amounts, messages or personal identifiers. Off in Private Mode.',
-    ar: 'نشارك أعداد مرات الفتح والعودة وخطوات الإعداد وفئات المدة والأهداف وخيارات التذكير ونتائج شراء برو. تشمل الأعداد أيضاً الالتقاط التلقائي والعمليات والاستيراد وتغييرات الميزانية. لا نرسل مبالغ أو رسائل أو معرّفات شخصية. تتوقف المشاركة في الوضع الخاص.',
+    en: 'Counts app opens and returns, setup steps, time ranges, goal categories, reminders and Pro checkout results. Also counts automatic capture, entries, imports, budget changes, error screens and failed saves. No amounts, messages or personal identifiers. Off in Private Mode.',
+    ar: 'نشارك أعداد مرات الفتح والعودة وخطوات الإعداد وفئات المدة والأهداف وخيارات التذكير ونتائج شراء برو. تشمل الأعداد أيضاً الالتقاط التلقائي والعمليات والاستيراد وتغييرات الميزانية وظهور شاشة الخطأ وتعذّر الحفظ. لا نرسل مبالغ أو رسائل أو معرّفات شخصية. تتوقف المشاركة في الوضع الخاص.',
   },
   usageCountsSaveFailed: {
     en: 'The usage counts choice could not be saved. Try again.',
@@ -89,7 +89,7 @@ const S = {
   },
   messagePatternsSettingBody: {
     en: 'On Android, Wafra can share sealed bank-message layouts without message text or transaction details. Google Play and a hardware-backed key verify this installation. Shared layouts can help your Review, and layouts confirmed by 10 verified test phones can add transactions.',
-    ar: 'على Android، يمكن لوفرة مشاركة قوالب رسائل البنوك مشفّرة دون نص الرسائل أو تفاصيل المعاملات. يتحقق Google Play ومفتاح محمي بالأجهزة من هذا التثبيت. تساعد القوالب المشتركة في المراجعة، ويمكن للقوالب التي تؤكدها ١٠ هواتف اختبار متحقَّق منها إضافة المعاملات.',
+    ar: 'على Android، يمكن لوفرة مشاركة قوالب رسائل البنوك مشفّرة دون نص الرسائل أو تفاصيل العمليات. يتحقق Google Play ومفتاح محمي بالأجهزة من هذا التثبيت. تساعد القوالب المشتركة في المراجعة، ويمكن للقوالب التي تؤكدها 10 هواتف اختبار متحقَّق منها إضافة العمليات.',
   },
   messagePatternsSaveFailed: {
     en: 'The pattern sharing choice could not be saved. Try again.',
@@ -120,10 +120,10 @@ const S = {
   registeredBillPayment: { en: 'Bill payment', ar: 'دفعة فاتورة' },
   accountTransferHistory: { en: 'Transfers', ar: 'التحويلات' },
   transactionDateLabel: { en: 'Transaction date', ar: 'تاريخ العملية' },
-  ledgerCurrencyTitle: { en: 'Ledger currency', ar: 'عملة السجل' },
+  ledgerCurrencyTitle: { en: 'Main currency', ar: 'العملة الرئيسية' },
   ledgerCurrencyBody: {
-    en: 'Choose the currency your main ledger is recorded in. You can still track purchases made in other currencies.',
-    ar: 'اختر العملة التي يُسجّل بها سجلك الرئيسي. يمكنك مع ذلك تتبع المشتريات بعملات أخرى.',
+    en: 'Choose the currency Wafra keeps your totals in. You can still record purchases in other currencies.',
+    ar: 'اختر العملة التي يحسب بها وفرة إجمالياتك. يمكنك مع ذلك تسجيل المشتريات بعملات أخرى.',
   },
   chooseLedgerCurrency: { en: 'Choose currency', ar: 'اختر العملة' },
   ledgerCurrencyRequiredHint: {
@@ -143,12 +143,12 @@ const S = {
   searchCurrency: { en: 'Search currency code', ar: 'ابحث عن رمز العملة' },
   currencyCodeExample: { en: 'USD, EUR, JPY…', ar: 'USD، EUR، JPY…' },
   currencyNotSupported: {
-    en: 'That currency is not supported for a Wafra ledger yet.',
-    ar: 'هذه العملة غير مدعومة لسجل وفرة حالياً.',
+    en: 'Wafra doesn’t support that as a main currency yet.',
+    ar: 'هذه العملة غير مدعومة كعملة رئيسية حالياً.',
   },
   instantSmsDisclosureTitle: {
-    en: 'Enable live bank SMS tracking?',
-    ar: 'تفعيل تتبّع رسائل البنك فور وصولها؟',
+    en: 'Read new bank texts as they arrive?',
+    ar: 'قراءة رسائل البنك الجديدة فور وصولها؟',
   },
   instantSmsDisclosureBody: {
     en: 'Even when Wafra is closed, it checks incoming SMS on this phone for financial activity. Supported payments can update your ledger or appear in Review and can trigger an optional alert. This check stays on your device. For logos, Wafra sends only a cleaned merchant or bank name to Brandfetch and, if needed, Apple’s App Store search; they and Google can see the brand and your network address. You can skip it and still import SMS history.',
@@ -266,7 +266,7 @@ const S = {
   manage: { en: 'Manage', ar: 'إدارة' },
   trialEndedBanner: { en: 'Automatic capture is paused · Pro is not active', ar: 'الالتقاط التلقائي متوقف مؤقتاً · برو غير مفعّل' },
   trialEndedBannerSub: { en: 'Subscribe to keep importing your bank SMS', ar: 'اشترك لمواصلة قراءة رسائل البنك' },
-  turnOnTracking: { en: 'Turn on automatic tracking', ar: 'فعّل التتبع التلقائي' },
+  turnOnTracking: { en: 'Turn on automatic capture', ar: 'فعّل الالتقاط التلقائي' },
   trackingPrivacy: { en: 'Wafra reads bank SMS on this device only', ar: 'وفرة تقرأ رسائل البنك على هذا الجهاز فقط' },
   automaticCapture: { en: 'Automatic capture', ar: 'الالتقاط التلقائي' },
   captureAndroidOn: {
@@ -286,16 +286,16 @@ const S = {
     ar: 'جاهز — بانتظار أول تنبيه مصرفي',
   },
   captureIosFirstAlertCaptured: {
-    en: 'First bank message captured locally',
-    ar: 'تم التقاط أول تنبيه مصرفي محلياً',
+    en: 'First bank message received',
+    ar: 'وصلت أول رسالة بنكية',
   },
   captureIosQueueWarning: {
-    en: 'Capture needs attention; open recovery',
-    ar: 'يحتاج الالتقاط إلى انتباه؛ افتح الاسترداد',
+    en: 'Some bank alerts need your attention. Open to check.',
+    ar: 'تحتاج بعض تنبيهات البنك إلى انتباهك. افتح للتحقق.',
   },
   captureIosMigrationRetry: {
-    en: 'Local capture works; finish retiring the old Shortcut upload',
-    ar: 'يعمل الالتقاط المحلي؛ أكمل إيقاف رفع الاختصار القديم',
+    en: 'Automatic capture works. Finish turning off the old shortcut’s uploads.',
+    ar: 'يعمل الالتقاط التلقائي. أكمل إيقاف رفع الرسائل من الاختصار القديم.',
   },
   captureIosLocalPrivacy: {
     en: 'The new bank-message capture path processes Messages on this iPhone and does not upload their text. An old Wafra Capture automation may still upload until removed or retired.',
@@ -303,39 +303,39 @@ const S = {
   },
   captureIosQueueWarningDetail: {
     en: 'This status shows only source-free counts. Accepted pending records may keep Message text and sender protected and encrypted on this iPhone; they expire after 30 days and are removed the next time capture runs or Wafra checks the queue.',
-    ar: 'تعرض هذه الحالة أعداداً خالية من بيانات المصدر فقط. وقد تحتفظ السجلات المعلّقة المقبولة بنص الرسالة واسم المرسل محميَّين ومشفَّرين على هذا الآيفون؛ وتنتهي صلاحيتها بعد ٣٠ يوماً وتُزال عند تشغيل الالتقاط أو فحص وفرة للصف في المرة التالية.',
+    ar: 'تعرض هذه الحالة أعداداً خالية من بيانات المصدر فقط. وقد تحتفظ السجلات المعلّقة المقبولة بنص الرسالة واسم المرسل محميَّين ومشفَّرين على هذا الآيفون؛ وتنتهي صلاحيتها بعد 30 يوماً وتُزال عند تشغيل الالتقاط أو فحص وفرة للصف في المرة التالية.',
   },
   captureIosQueueCounts: {
-    en: 'Pending {pending} · dropped {dropped} · corrupt {corrupt}',
+    en: 'Waiting {pending} · missed {dropped} · damaged {corrupt}',
     ar: 'قيد الانتظار {pending} · مفقودة {dropped} · تالفة {corrupt}',
   },
   captureIosRecoveryTitle: {
-    en: 'Process pending alerts and finish recovery?',
-    ar: 'معالجة التنبيهات المعلّقة وإكمال الاسترداد؟',
+    en: 'Check the waiting alerts?',
+    ar: 'مراجعة التنبيهات المنتظرة؟',
   },
   captureIosRecoveryBody: {
-    en: 'Wafra will process the protected pending queue. If a dropped or corrupt warning exists, Wafra clears only that exact warning. Alerts already reported as dropped or corrupt cannot be restored; add any missing entries manually. Recovery works while tracking is paused and does not turn capture on.',
-    ar: 'ستعالج وفرة صف الانتظار المحمي. وإذا وُجد تحذير عن تنبيهات مفقودة أو تالفة، فستمحو وفرة ذلك التحذير المحدد فقط. لا يمكن استعادة التنبيهات التي أُبلغ بأنها مفقودة أو تالفة؛ أضف أي عمليات ناقصة يدوياً. يعمل الاسترداد أثناء توقف التتبع ولا يفعّل الالتقاط.',
+    en: 'Wafra will go through the bank alerts waiting on this iPhone. Alerts marked missed or damaged can’t be recovered, so add any missing payments yourself. Wafra then clears that warning and nothing else. This works while automatic capture is paused and does not turn it on.',
+    ar: 'سيراجع وفرة تنبيهات البنك المنتظرة على هذا الآيفون. لا يمكن استعادة التنبيهات المفقودة أو التالفة، لذا أضف أي دفعات ناقصة بنفسك. ثم يمحو وفرة هذا التحذير وحده. يعمل ذلك أثناء توقف الالتقاط التلقائي مؤقتاً ولا يفعّله.',
   },
   captureIosRecoveryAction: {
-    en: 'Process & recover',
-    ar: 'عالج واسترد',
+    en: 'Check now',
+    ar: 'راجع الآن',
   },
   captureIosRecoveryCompleteTitle: {
-    en: 'Capture recovery complete',
-    ar: 'اكتمل استرداد الالتقاط',
+    en: 'Waiting alerts checked',
+    ar: 'تمت مراجعة التنبيهات المنتظرة',
   },
   captureIosRecoveryCompleteBody: {
-    en: 'Recoverable pending alerts were processed. Check the ledger and add any alert that was previously dropped or corrupt.',
-    ar: 'تمت معالجة التنبيهات المعلّقة القابلة للاسترداد. تحقق من السجل وأضف يدوياً أي تنبيه كان مفقوداً أو تالفاً.',
+    en: 'Wafra added what it could. Check your transactions and add any payment whose alert was missed or damaged.',
+    ar: 'أضاف وفرة ما أمكنه. راجع عملياتك وأضف أي دفعة فُقد تنبيهها أو تلف.',
   },
   captureIosRecoveryRetryTitle: {
-    en: 'Recovery needs another try',
-    ar: 'يحتاج الاسترداد إلى محاولة أخرى',
+    en: 'Some alerts still need checking',
+    ar: 'ما زالت بعض التنبيهات تحتاج إلى مراجعة',
   },
   captureIosRecoveryRetryBody: {
-    en: 'A new warning arrived or some pending alerts could not be saved. Nothing was cleared early. Keep Wafra open and try recovery again.',
-    ar: 'وصل تحذير جديد أو تعذّر حفظ بعض التنبيهات المعلّقة. لم يُمسح شيء مبكراً. أبقِ وفرة مفتوحة وحاول الاسترداد مرة أخرى.',
+    en: 'A new warning arrived, or some waiting alerts could not be saved. No warning was cleared. Keep Wafra open and try again.',
+    ar: 'وصل تحذير جديد أو تعذّر حفظ بعض التنبيهات المنتظرة. لم يُمسح أي تحذير. أبقِ وفرة مفتوحاً وحاول مجدداً.',
   },
   captureIosMigrationRetryDetail: {
     en: 'The new capture path stays local, but the old Shortcut automation may keep uploading until cleanup succeeds or you remove it.',
@@ -359,9 +359,9 @@ const S = {
   captureFinish: { en: 'FINISH', ar: 'أكمل' },
   captureRecover: { en: 'RECOVER', ar: 'استرداد' },
   captureEnable: { en: 'ENABLE', ar: 'فعّل' },
-  capturePaused: { en: 'Tracking paused', ar: 'توقف التتبع' },
+  capturePaused: { en: 'Paused', ar: 'متوقف مؤقتاً' },
   pausedBadge: { en: 'PAUSED', ar: 'متوقف' },
-  captureChecking: { en: 'Checking capture…', ar: 'جارٍ التحقق من الالتقاط…' },
+  captureChecking: { en: 'Checking automatic capture…', ar: 'جارٍ التحقق من الالتقاط التلقائي…' },
   captureIosSetupDetail: { en: 'Past and future messages', ar: 'الرسائل السابقة والجديدة' },
   captureLatest: { en: 'Latest filed {date}', ar: 'آخر عملية مسجّلة {date}' },
   emptyPeriodBody: { en: 'Pull down to check for new bank activity. One transaction is enough to start the month.', ar: 'اسحب للأسفل للتحقق من نشاط بنكي جديد. تكفي عملية واحدة لبدء الشهر.' },
@@ -410,7 +410,7 @@ const S = {
   shareFormatTurnOff: { en: 'Turn off sharing bank wording', ar: 'إيقاف مشاركة صياغة البنك' },
   shareFormatTurnedOff: { en: 'Sharing turned off', ar: 'تم إيقاف المشاركة' },
   genericCompleteFields: { en: 'Complete the missing detail before adding.', ar: 'أكمل المعلومة الناقصة قبل الإضافة.' },
-  genericCurrencyMismatch: { en: 'Choose an amount in your ledger’s currency.', ar: 'اختر مبلغاً بعملة سجلك.' },
+  genericCurrencyMismatch: { en: 'Choose an amount in your main currency.', ar: 'اختر مبلغاً بعملتك الرئيسية.' },
   foreignReviewConversionNote: {
     en: 'Added in {ledger}: the card’s own {ledger} amount when the alert states it, otherwise a dated reference rate. The original amount is kept.',
     ar: 'تُضاف بعملة {ledger}: بمبلغ البطاقة بعملة {ledger} إن ذكره التنبيه، وإلا بسعر مرجعي مؤرّخ. ويُحفظ المبلغ الأصلي.',
@@ -444,8 +444,8 @@ const S = {
     ar: 'تعذّرت إضافة {count} تلقائياً',
   },
   reviewAlertsPrivacy: {
-    en: 'Only a structured summary is kept here. A possible transaction keeps its message on this phone until you answer it.',
-    ar: 'يُحفظ هنا ملخص منظّم فقط. تحتفظ العملية المحتملة برسالتها على هذا الهاتف حتى تجيب عنها.',
+    en: 'Wafra keeps a summary of each alert here, not the message. For a possible transaction, the message stays on this phone until you answer.',
+    ar: 'يحتفظ وفرة هنا بملخص لكل تنبيه، لا بالرسالة. أما العملية المحتملة فتبقى رسالتها على هذا الهاتف حتى تجيب عنها.',
   },
   // "Never miss, teach once": a bank message no rule could add, shown with its text.
   possibleTxTitle: { en: 'Possible transaction', ar: 'عملية محتملة' },
@@ -468,8 +468,8 @@ const S = {
   },
   possibleTxPayeeClear: { en: 'Clear payee', ar: 'مسح الجهة' },
   possibleTxCurrencyAssumed: {
-    en: 'The message does not name a currency Wafra knows. {currency} is your ledger’s.',
-    ar: 'لا تذكر الرسالة عملة يعرفها وفرة. {currency} هي عملة دفترك.',
+    en: 'The message does not name a currency Wafra knows. {currency} is your main currency.',
+    ar: 'لا تذكر الرسالة عملة يعرفها وفرة. {currency} هي عملتك الرئيسية.',
   },
   possibleTxChooseAccount: { en: 'Choose account', ar: 'اختر الحساب' },
   possibleTxAdd: { en: 'Add {amount}', ar: 'أضف {amount}' },
@@ -515,18 +515,18 @@ const S = {
   applePayReviewTitle: { en: 'Apple Pay purchase', ar: 'عملية Apple Pay' },
   applePayReviewSource: { en: 'Apple Pay via Shortcuts', ar: 'Apple Pay عبر الاختصارات' },
   applePayReviewHeader: { en: 'Check Apple Pay purchase', ar: 'تحقق من عملية Apple Pay' },
-  applePayReviewObserved: { en: 'Apple Pay capture date', ar: 'تاريخ التقاط Apple Pay' },
-  applePayReviewUseDate: { en: 'Use Apple Pay capture date', ar: 'استخدام تاريخ التقاط Apple Pay' },
+  applePayReviewObserved: { en: 'Apple Pay date', ar: 'تاريخ Apple Pay' },
+  applePayReviewUseDate: { en: 'Use the Apple Pay date', ar: 'استخدم تاريخ Apple Pay' },
   applePayReviewQuestion: { en: 'Is this purchase already recorded?', ar: 'هل هذه العملية مسجلة بالفعل؟' },
-  applePayReviewBody: { en: 'A matching purchase is already in your transactions. Choose Already recorded if they are the same purchase. If this is a different purchase, keep it in Review while you check your transactions.', ar: 'توجد عملية مطابقة في معاملاتك. اختر مسجلة بالفعل إذا كانت العملية نفسها. إذا كانت عملية مختلفة، احتفظ بها في المراجعة حتى تتحقق من معاملاتك.' },
+  applePayReviewBody: { en: 'A matching purchase is already in your transactions. Choose Already recorded if they are the same purchase. If this is a different purchase, keep it in Review while you check your transactions.', ar: 'توجد عملية مطابقة في سجلك. اختر مسجلة بالفعل إذا كانت العملية نفسها. إذا كانت عملية مختلفة، احتفظ بها في المراجعة حتى تتحقق من عملياتك.' },
   applePayReviewKeep: { en: 'Keep in Review', ar: 'الاحتفاظ في المراجعة' },
   applePayReviewRecorded: { en: 'Already recorded', ar: 'مسجلة بالفعل' },
   applePayReviewRetry: { en: 'Retry saving', ar: 'إعادة محاولة الحفظ' },
   applePayReviewFailed: { en: 'The decision could not be saved. Retry to finish recording it securely.', ar: 'تعذر حفظ القرار. أعد المحاولة لإكمال حفظه بأمان.' },
   iosApplePayWalletHelp: { en: 'Card taps use the Transaction trigger in Shortcuts. Check the amount, account and payment date in Review. A permission check does not prove that a payment was received.', ar: 'تستخدم عمليات الدفع ببطاقتك مشغّل المعاملة في الاختصارات. تحقق من المبلغ والحساب وتاريخ الدفع في المراجعة. فحص الإذن لا يثبت وصول عملية دفع.' },
-  reviewAlertCardEnding: { en: 'Card ending {last4}', ar: 'بطاقة تنتهي بـ {last4}' },
+  reviewAlertCardEnding: { en: 'Card ending {last4}', ar: 'بطاقة تنتهي بـ\u00a0{last4}' },
   reviewAlertAccountEnding: { en: 'Account ending {last4}', ar: 'حساب ينتهي بـ {last4}' },
-  reviewAlertWalletEnding: { en: 'Wallet ending {last4}', ar: 'محفظة تنتهي بـ {last4}' },
+  reviewAlertWalletEnding: { en: 'Wallet ending {last4}', ar: 'محفظة تنتهي بـ\u00a0{last4}' },
   reviewAlertDismissQuestion: { en: 'Dismiss this alert?', ar: 'تجاهل هذا التنبيه؟' },
   reviewAlertDismissBody: {
     en: 'It will remain outside your ledger and will not appear in this review list again.',
@@ -551,18 +551,28 @@ const S = {
   },
   reviewAlertMatchesApplePay: {
     en: 'A matching Apple Pay purchase is already in your transactions. Choose Already recorded if this alert is the same purchase. If you made two separate purchases, you can add it as a separate purchase.',
-    ar: 'توجد عملية Apple Pay مطابقة في معاملاتك بالفعل. اختر مسجلة بالفعل إذا كان هذا التنبيه للعملية نفسها. إذا أجريت عمليتين منفصلتين، يمكنك إضافته كعملية منفصلة.',
+    ar: 'توجد عملية Apple Pay مطابقة في سجلك بالفعل. اختر مسجلة بالفعل إذا كان هذا التنبيه للعملية نفسها. إذا أجريت عمليتين منفصلتين، يمكنك إضافته كعملية منفصلة.',
+  },
+  reviewAlertRecordedQuestion: { en: 'Is this payment already recorded?', ar: 'هل هذه العملية مسجلة بالفعل؟' },
+  reviewAlertMatchesRecorded: {
+    en: 'The same amount is already in your transactions on {date}: {title}. Choose Already recorded if this alert is about that payment. If there were two separate payments, you can add it as a separate payment.',
+    ar: 'المبلغ نفسه موجود في سجلك بتاريخ {date}: {title}. اختر مسجلة بالفعل إذا كان هذا التنبيه للعملية نفسها. إذا كانتا عمليتين منفصلتين، يمكنك إضافته كعملية منفصلة.',
+  },
+  duplicateAddSeparatePayment: { en: 'Add as a separate payment', ar: 'إضافة كعملية منفصلة' },
+  duplicateSeparatePaymentConfirmBody: {
+    en: 'This adds a second transaction for the same amount, next to the one already recorded. Only continue if there were two separate payments.',
+    ar: 'سيؤدي هذا إلى إضافة عملية ثانية بالمبلغ نفسه، إلى جانب العملية المسجلة بالفعل. تابع فقط إذا كانتا عمليتين منفصلتين.',
   },
   duplicateAddSeparate: { en: 'Add as a separate purchase', ar: 'إضافة كعملية منفصلة' },
-  duplicateSeparateConfirmTitle: { en: 'Add a second transaction?', ar: 'إضافة معاملة ثانية؟' },
+  duplicateSeparateConfirmTitle: { en: 'Add a second transaction?', ar: 'إضافة عملية ثانية؟' },
   duplicateSeparateConfirmBody: {
     en: 'This adds a second transaction for the same amount, next to the matching one already recorded. Only continue if these were two separate purchases.',
-    ar: 'سيؤدي هذا إلى إضافة معاملة ثانية بالمبلغ نفسه، إلى جانب المعاملة المطابقة المسجلة بالفعل. تابع فقط إذا كانت هاتان عمليتين منفصلتين.',
+    ar: 'سيؤدي هذا إلى إضافة عملية ثانية بالمبلغ نفسه، إلى جانب العملية المطابقة المسجلة بالفعل. تابع فقط إذا كانتا عمليتين منفصلتين.',
   },
-  duplicateSeparateConfirm: { en: 'Add second transaction', ar: 'إضافة المعاملة الثانية' },
+  duplicateSeparateConfirm: { en: 'Add second transaction', ar: 'إضافة العملية الثانية' },
   duplicateSeparateFailed: {
     en: 'The purchase could not be saved. Check your transactions before trying again.',
-    ar: 'تعذر حفظ العملية. تحقق من معاملاتك قبل المحاولة مرة أخرى.',
+    ar: 'تعذر حفظ العملية. تحقق من عملياتك قبل المحاولة مرة أخرى.',
   },
   reviewAlertChooseCategory: {
     en: 'Choose the category before adding this alert.',
@@ -631,7 +641,8 @@ const S = {
   paymentHistory: { en: 'Payment history', ar: 'سجل الدفعات' },
   notASubscription: { en: 'Not a subscription', ar: 'ليس اشتراكاً' },
   newReminder: { en: 'New reminder', ar: 'تذكير جديد' },
-  reminderNamePlaceholder: { en: 'Name (e.g. DEWA, Netflix, Rent)', ar: 'الاسم (مثل ديوا أو نتفلكس أو الإيجار)' },
+  reminderNameLabel: { en: 'Name', ar: 'الاسم' },
+  reminderNamePlaceholder: { en: 'e.g. Netflix or rent', ar: 'مثال: نتفلكس أو الإيجار' },
   amount: { en: 'Amount', ar: 'المبلغ' },
   day: { en: 'Day', ar: 'اليوم' },
   saveReminder: { en: 'Save reminder', ar: 'حفظ التذكير' },
@@ -770,8 +781,8 @@ const S = {
   readAs: { en: 'Read as', ar: 'قُرئت كـ' },
   noUnrecognized: { en: 'Everything reads clean', ar: 'كل الرسائل مقروءة' },
   noUnrecognizedText: {
-    en: 'No unrecognized bank formats in your data. Rows appear here after a scan when the parser has to guess.',
-    ar: 'لا توجد صيغ غير معروفة في بياناتك. تظهر الرسائل هنا بعد الفحص عندما يضطر التطبيق للتخمين.',
+    en: 'There are no bank messages Wafra had to guess. If it has to, they appear here after a scan.',
+    ar: 'لا توجد رسائل بنكية اضطر وفرة إلى تخمينها. إن حدث ذلك، فستظهر هنا بعد الفحص.',
   },
   // Zero unread formats means two opposite things, and the app used to report
   // the good one either way. On iPhone the relay drops the message text before
@@ -781,19 +792,19 @@ const S = {
   // noFormatsReason() in lib/accuracy.ts.
   formatsNotKeptRow: {
     en: 'Accuracy report · processed Message text is not retained in the ledger; protected pending records expire after 30 days and are removed on the next queue access',
-    ar: 'تقرير الدقة · لا يُحتفظ بنص الرسالة المعالَجة في السجل؛ وتنتهي صلاحية السجلات المعلّقة المحمية بعد ٣٠ يوماً وتُزال عند الوصول التالي إلى الصف',
+    ar: 'تقرير الدقة · لا يُحتفظ بنص الرسالة المعالَجة في السجل؛ وتنتهي صلاحية السجلات المعلّقة المحمية بعد 30 يوماً وتُزال عند الوصول التالي إلى الصف',
   },
   formatsNotKeptRelay: {
-    en: 'Rows delivered by the old Wafra Capture relay never included Message text, so they cannot appear in this list and an empty list does not audit them.',
-    ar: 'لم تتضمن العمليات التي سلّمها مُرحّل Wafra Capture القديم نص الرسالة، لذلك لا يمكن أن تظهر في هذه القائمة ولا يعني خلوّها أن تلك العمليات خضعت للتدقيق.',
+    en: 'Transactions from the old Wafra Capture shortcut arrived without their message text. They can’t appear in this list, so an empty list does not mean they were checked.',
+    ar: 'وصلت عمليات اختصار Wafra Capture القديم من دون نص رسائلها. لذلك لا يمكن أن تظهر في هذه القائمة، ولا يعني خلوّها أنها فُحصت.',
   },
   formatsNotKeptIosLocal: {
-    en: 'Local capture parses new bank messages on this iPhone. Successfully processed raw text is deleted before the ledger or accuracy report retains it; protected pending records expire after 30 days and are removed on the next queue access. Rows from the old Wafra Capture relay never included Message text, so this list cannot audit those legacy rows.',
-    ar: 'يعالج الالتقاط المحلي رسائل البنك الجديدة على هذا الآيفون. يُحذف النص الخام بعد نجاح المعالجة قبل أن يحتفظ به السجل أو تقرير الدقة؛ وتنتهي صلاحية السجلات المعلّقة المحمية بعد ٣٠ يوماً وتُزال عند الوصول التالي إلى الصف. لم تتضمن عمليات مُرحّل Wafra Capture القديم نص الرسالة، لذلك لا تستطيع هذه القائمة تدقيق تلك العمليات القديمة.',
+    en: 'Wafra reads new bank messages on this iPhone. Once a message is read, its text is deleted before your ledger or this report can keep it. Messages still waiting are protected. They expire after 30 days and are removed the next time Wafra checks the waiting list. Transactions from the old Wafra Capture shortcut never included their message text, so this list can’t check them.',
+    ar: 'يقرأ وفرة رسائل البنك الجديدة على هذا الآيفون. وبعد قراءة الرسالة يُحذف نصها قبل أن يحتفظ به سجلك أو هذا التقرير. الرسائل المنتظرة محمية، وتنتهي صلاحيتها بعد 30 يوماً وتُزال عندما يفحص وفرة قائمة الانتظار في المرة التالية. لم تتضمن عمليات اختصار Wafra Capture القديم نص رسائلها، لذلك لا تستطيع هذه القائمة التحقق منها.',
   },
   formatsNotKeptPrivate: {
-    en: 'Private Mode removes diagnostic Message text from the ledger and prevents new ledger entries from retaining it, so this list cannot identify misread formats. Local capture still works; protected pending records expire after 30 days and are removed on the next queue access.',
-    ar: 'يحذف الوضع الخاص نص الرسالة التشخيصي من السجل ويمنع العمليات الجديدة من الاحتفاظ به، لذلك لا تستطيع هذه القائمة تحديد الصيغ التي أسيءت قراءتها. ويستمر الالتقاط المحلي؛ وتنتهي صلاحية السجلات المعلّقة المحمية بعد ٣٠ يوماً وتُزال عند الوصول التالي إلى الصف.',
+    en: 'Private Mode removes message text from your ledger and stops new transactions from keeping it, so this list can’t show which formats were misread. Wafra still reads new bank messages on this iPhone. Messages still waiting are protected. They expire after 30 days and are removed the next time Wafra checks the waiting list.',
+    ar: 'يحذف الوضع الخاص نص الرسائل من سجلك ويمنع العمليات الجديدة من الاحتفاظ به، لذلك لا تستطيع هذه القائمة عرض الصيغ التي أسيءت قراءتها. ويستمر وفرة في قراءة رسائل البنك الجديدة على هذا الآيفون. الرسائل المنتظرة محمية، وتنتهي صلاحيتها بعد 30 يوماً وتُزال عندما يفحص وفرة قائمة الانتظار في المرة التالية.',
   },
   // ── the phone measuring its own parser ──
   //
@@ -809,16 +820,12 @@ const S = {
     ar: 'ما تقرأه وفرة من رسائل بنكك',
   },
   coverageShops: {
-    en: 'Wafra read {imported} bank message{s} into this ledger, and named the shop in {named} of the {measured} purchases that should carry a name.',
-    ar: 'قرأت وفرة {imported} رسالة بنكية إلى هذا السجل، وتعرّفت على اسم المتجر في {named} من {measured} عملية شراء يُفترض أن تحمل اسماً.',
+    en: 'Wafra read {imported} bank message{s}. It found the shop’s name in {named} of {measured} shop purchases.',
+    ar: 'الرسائل البنكية المقروءة: {imported}. تعرّف وفرة على اسم المتجر في {named} من أصل {measured} من مشتريات المتاجر.',
   },
   coverageNoShops: {
-    en: 'Wafra read {imported} bank message{s} into this ledger, and none of them is a purchase with a shop to name — they are all transfers, card payments and the like.',
-    ar: 'قرأت وفرة {imported} رسالة بنكية إلى هذا السجل، وليس بينها عملية شراء يُفترض أن تحمل اسم متجر — كلها تحويلات ودفعات بطاقات وما شابهها.',
-  },
-  coverageCategories: {
-    en: 'Of the {categoryMeasured} purchases whose category it was actually asked for, it filed {categorised} under a real category.',
-    ar: 'ومن بين {categoryMeasured} عملية شراء سُئلت وفرة عن تصنيفها فعلاً، وضعت {categorised} تحت تصنيف حقيقي.',
+    en: 'Wafra read {imported} bank message{s} and found no shop purchases, only transfers, card payments and similar.',
+    ar: 'الرسائل البنكية المقروءة: {imported}. ليس بينها شراء من متجر، بل تحويلات ودفعات بطاقات وما شابهها.',
   },
   // Without this line the screen loses rows between two sentences: "named the
   // shop in 100 of 100" followed by "of the 60 it was asked about" reads as a
@@ -830,20 +837,20 @@ const S = {
   // sentences saying "the other N" about different sets is how 60 + 60 + 40
   // came to be read against 100 messages.
   coverageDecided: {
-    en: 'You have already answered for {decided} of them yourself — a shop you pinned, or an entry you filed by hand — so Wafra is not scored on those.',
-    ar: 'وقد أجبت بنفسك عن {decided} منها — متجر ثبّتّه أو عملية صنّفتها بيدك — فلا تُحاسَب وفرة عليها.',
+    en: 'You sorted {decided} more yourself, so Wafra wasn’t asked.',
+    ar: 'وهناك مشتريات صنّفتها بنفسك، وعددها {decided}، فلم يُسأل وفرة عنها.',
   },
   coverageSkipped: {
-    en: 'A further {skipped} messages are transfers, card payments, ATM withdrawals, fees and money coming in. These are not shop purchases whose merchant or category Wafra needs to infer, so they are left out of both counts rather than counted as failures.',
-    ar: 'وهناك {skipped} رسالة أخرى هي تحويلات ودفعات بطاقات وسحوبات صراف ورسوم ومبالغ واردة. ليست هذه مشتريات من متجر تحتاج وفرة إلى استنتاج اسمه أو تصنيفه، لذا تُستثنى من العدّين بدل أن تُحسب أخطاءً.',
+    en: 'Messages left out of both counts: {skipped}. They are transfers, card payments, ATM withdrawals, fees and money coming in, not shop purchases.',
+    ar: 'الرسائل المستثناة من العدّين: {skipped}. هي تحويلات ودفعات بطاقات وسحوبات صراف ورسوم ومبالغ واردة، وليست مشتريات من متجر.',
   },
   coverageNoText: {
-    en: 'The misses are counted here, but the messages behind them were never kept on this phone, so they cannot be listed below or shared.',
-    ar: 'الأخطاء محسوبة هنا، لكن الرسائل التي وراءها لم تُحفظ على هذا الهاتف إطلاقاً، فلا يمكن عرضها بالأسفل ولا مشاركتها.',
+    en: 'The messages Wafra got wrong were never kept on this phone, so they can’t be listed below or shared.',
+    ar: 'الرسائل التي أخطأ فيها وفرة لم تُحفظ على هذا الهاتف إطلاقاً، فلا يمكن عرضها بالأسفل ولا مشاركتها.',
   },
   coverageNothingYet: {
-    en: 'No bank message has been read into this ledger yet, so there is nothing to measure.',
-    ar: 'لم تُقرأ أي رسالة بنكية إلى هذا السجل بعد، فلا يوجد ما يُقاس.',
+    en: 'Wafra hasn’t read any bank messages yet, so there is nothing to measure.',
+    ar: 'لم يقرأ وفرة أي رسالة بنكية بعد، فلا يوجد ما يُقاس.',
   },
   // Sort merchants — the other half of the accuracy problem, and the half the
   // developer cannot fix from here. "Improve accuracy" above collects message
@@ -857,8 +864,8 @@ const S = {
     ar: '{count} عملية · آخرها {date}',
   },
   categorisePaymentPurpose: {
-    en: 'BANK PAYMENT · PURPOSE UNKNOWN',
-    ar: 'دفعة بنكية · الغرض غير معروف',
+    en: 'Bank payment, purpose unknown',
+    ar: 'دفعة بنكية، الغرض غير معروف',
   },
   categorisePaymentPurposeHint: {
     en: 'This is the name saved in your bank, not necessarily the real biller. Choose what the payment was for. Wafra remembers only this bill reference — not every transaction with this name.',
@@ -915,7 +922,7 @@ const S = {
   statements: { en: 'Statements', ar: 'كشوف الحساب' },
   dueDate: { en: 'Due {date}', ar: 'مستحق {date}' },
   settled: { en: 'Settled', ar: 'مسدّد' },
-  percentPaid: { en: '{percent}% paid', ar: 'دُفع {percent}٪' },
+  percentPaid: { en: '{percent}% paid', ar: 'دُفع {percent}%' },
   paymentsMade: { en: 'Payments made', ar: 'الدفعات المسددة' },
   reminderSet: { en: 'Reminder set', ar: 'تم ضبط التذكير' },
   reminderFailed: { en: 'Reminder not set', ar: 'لم يُضبط التذكير' },
@@ -939,19 +946,19 @@ const S = {
   trustedTitle: { en: 'Trusted devices', ar: 'الأجهزة الموثوقة' },
   trustedSettingsRow: { en: 'Trusted devices & family', ar: 'الأجهزة الموثوقة والعائلة' },
   trustedAndroidTruth: {
-    en: 'Bank SMS still parse only on this Android and are not uploaded. Trusted devices receive only future items delivered through the relay.',
-    ar: 'تبقى رسائل البنك على هذا الأندرويد وتُحلَّل محلياً ولا تُرفع. تستقبل الأجهزة الموثوقة فقط العناصر المستقبلية المرسلة عبر المرحّل.',
+    en: 'Bank messages are read on this Android phone and are not uploaded. Only new imports reach your other devices. Older payments are not copied over.',
+    ar: 'تُقرأ رسائل البنك على هذا الهاتف ولا تُرفع. لا تصل إلى أجهزتك الأخرى إلا العمليات المستوردة الجديدة. ولا تُنسخ الدفعات الأقدم.',
   },
   trustedIosTruth: {
-    en: 'Local iPhone Message captures stay on this iPhone. Only separately relay-delivered supplemental imports can reach trusted devices, and joining never backfills older transactions.',
-    ar: 'تبقى التقاطات الرسائل المحلية على هذا الآيفون. لا تصل إلى الأجهزة الموثوقة إلا الواردات الإضافية المرسلة بشكل منفصل عبر المرحّل، ولا يسترجع الانضمام العمليات السابقة.',
+    en: 'Payments Wafra reads from messages on this iPhone stay on it. Only new imports reach your other devices. Older payments are not copied over.',
+    ar: 'تبقى الدفعات التي يقرؤها وفرة من رسائل هذا الآيفون عليه. لا تصل إلى أجهزتك الأخرى إلا العمليات المستوردة الجديدة. ولا تُنسخ الدفعات الأقدم.',
   },
   trustedPreview: { en: 'SAMPLE HOUSEHOLD', ar: 'عائلة تجريبية' },
   // Relay-only: trusted phones receive new relayed items after they join;
   // nothing already in a ledger is copied, so there is no "one shared ledger".
   trustedPreviewBody: {
-    en: 'See how a family’s trusted phones receive new relayed items. Older transactions are not copied. Invitations are disabled in this demo.',
-    ar: 'شاهد كيف تستقبل هواتف العائلة الموثوقة العناصر الجديدة المرسلة عبر المرحّل. لا تُنسخ العمليات السابقة. الدعوات معطلة في هذا العرض التجريبي.',
+    en: 'See how new imports reach a family’s trusted phones. Older payments are not copied over. Invitations are turned off in this demo.',
+    ar: 'شاهد كيف تصل العمليات المستوردة الجديدة إلى هواتف العائلة الموثوقة. لا تُنسخ الدفعات الأقدم. الدعوات متوقفة في هذا العرض التجريبي.',
   },
   trustedPreviewA11y: { en: 'Sample device, controls disabled', ar: 'جهاز تجريبي، عناصر التحكم معطلة' },
   trustedStartBody: {
@@ -974,61 +981,61 @@ const S = {
   trustedUnnamed: { en: 'Unnamed device', ar: 'جهاز بلا اسم' },
   trustedManageA11y: { en: 'Opens device controls', ar: 'يفتح عناصر التحكم بالجهاز' },
   trustedOfflineBody: {
-    en: 'Relay unavailable. Showing the last list on this screen; no changes were made.',
-    ar: 'المرحّل غير متاح. تُعرض آخر قائمة في هذه الشاشة ولم تُجرَ أي تغييرات.',
+    en: 'Wafra can’t connect right now. This is the last list it had. Nothing was changed.',
+    ar: 'لا يستطيع وفرة الاتصال الآن. هذه آخر قائمة لديه، ولم يتغيّر شيء.',
   },
-  trustedRetry: { en: 'RETRY', ar: 'أعد المحاولة' },
-  trustedInviteAction: { en: 'Create 10-minute invite', ar: 'أنشئ دعوة لمدة ١٠ دقائق' },
+  trustedRetry: { en: 'Try again', ar: 'أعد المحاولة' },
+  trustedInviteAction: { en: 'Create 10-minute invite', ar: 'أنشئ دعوة لمدة 10 دقائق' },
   trustedInviteCountdown: { en: 'Expires in {minutes}:{seconds}', ar: 'تنتهي خلال {minutes}:{seconds}' },
   trustedInviteExpired: { en: 'This invite has expired', ar: 'انتهت صلاحية هذه الدعوة' },
   // Relay-only: a phone that joins receives items relayed AFTER it joins.
   // Nothing already in the ledger is copied to it.
   trustedRelayOnly: {
-    en: 'The phone that joins receives only new items relayed after it joins. Older transactions are not copied.',
-    ar: 'يستقبل الهاتف المنضم فقط العناصر الجديدة المرسلة عبر المرحّل بعد انضمامه. لا تُنسخ العمليات السابقة.',
+    en: 'The phone that joins gets new imports only. Older payments are not copied over.',
+    ar: 'يستقبل الهاتف المنضم العمليات المستوردة الجديدة فقط. لا تُنسخ الدفعات الأقدم.',
   },
   trustedInvitePrivacy: {
-    en: 'The invite contains a short-lived enrollment token and relay address only—no balances, transactions, bank details, or device secrets.',
-    ar: 'تحتوي الدعوة فقط على رمز انضمام قصير الصلاحية وعنوان المرحّل — بلا أرصدة أو عمليات أو بيانات بنكية أو أسرار الجهاز.',
+    en: 'The invite holds only a short-lived joining code and the address of Wafra’s import service. It has no balances, transactions, bank details or device secrets.',
+    ar: 'تحتوي الدعوة فقط على رمز انضمام قصير الصلاحية وعنوان خدمة الاستيراد في وفرة. ليس فيها أرصدة ولا عمليات ولا بيانات بنكية ولا أسرار الجهاز.',
   },
   trustedShareInvite: { en: 'Share secure invite', ar: 'شارك الدعوة الآمنة' },
   trustedNewInvite: { en: 'Create a new invite', ar: 'أنشئ دعوة جديدة' },
   trustedShareTitle: { en: 'Wafra trusted-device invite', ar: 'دعوة جهاز موثوق من وفرة' },
   trustedShareMessage: {
     en: 'Join my Wafra trusted vault. Open or paste this one-use link in Wafra within 10 minutes:',
-    ar: 'انضم إلى خزنة وفرة الموثوقة. افتح أو الصق هذا الرابط الصالح لاستخدام واحد في وفرة خلال ١٠ دقائق:',
+    ar: 'انضم إلى خزنة وفرة الموثوقة. افتح أو الصق هذا الرابط الصالح لاستخدام واحد في وفرة خلال 10 دقائق:',
   },
   trustedVaultBody: {
-    en: 'Deleting the vault revokes every device and removes queued relay captures. Transactions already saved on each phone stay local to that phone.',
-    ar: 'حذف الخزنة يلغي وصول كل الأجهزة ويحذف عمليات الالتقاط المنتظرة في المرحّل. تبقى العمليات المحفوظة على كل هاتف محلياً فيه.',
+    en: 'Deleting the vault ends access for every device and deletes imports still waiting to arrive. Transactions already saved on a phone stay on that phone.',
+    ar: 'يؤدي حذف الخزنة إلى إنهاء وصول كل الأجهزة وحذف العمليات المستوردة التي لم تصل بعد. تبقى العمليات المحفوظة على كل هاتف في ذلك الهاتف.',
   },
   trustedDeleteVaultTitle: { en: 'Delete the trusted vault?', ar: 'حذف الخزنة الموثوقة؟' },
   trustedDeleteVaultBody: {
-    en: 'Every device will lose future relay delivery and all queued captures will be deleted. Local ledgers already saved on each device are not remotely erased.',
-    ar: 'ستفقد جميع الأجهزة عمليات الترحيل المستقبلية وستُحذف كل العمليات المنتظرة. لن تُمسح السجلات المحلية المحفوظة على الأجهزة عن بُعد.',
+    en: 'No device will get new imports, and imports still waiting to arrive will be deleted. What each device already saved stays on it.',
+    ar: 'لن تصل عمليات مستوردة جديدة إلى أي جهاز، وستُحذف العمليات التي لم تصل بعد. يبقى ما حفظه كل جهاز محفوظاً عليه.',
   },
   trustedDeleteVaultAction: { en: 'Delete trusted vault', ar: 'احذف الخزنة الموثوقة' },
-  trustedJoinSheetTitle: { en: 'JOIN TRUSTED VAULT', ar: 'الانضمام إلى خزنة موثوقة' },
+  trustedJoinSheetTitle: { en: 'Join a trusted vault', ar: 'الانضمام إلى خزنة موثوقة' },
   trustedJoinSheetBody: {
     en: 'Paste the one-use link shared by the owner. This phone creates its own encryption key; no private key is copied from another device.',
     ar: 'الصق رابط الاستخدام الواحد الذي شاركه المالك. ينشئ هذا الهاتف مفتاح تشفير خاصاً به؛ ولا يُنسخ أي مفتاح خاص من جهاز آخر.',
   },
-  trustedDeviceName: { en: 'DEVICE NAME', ar: 'اسم الجهاز' },
-  trustedInviteCode: { en: 'INVITE LINK OR CODE', ar: 'رابط الدعوة أو رمزها' },
+  trustedDeviceName: { en: 'Device name', ar: 'اسم الجهاز' },
+  trustedInviteCode: { en: 'Invite link or code', ar: 'رابط الدعوة أو رمزها' },
   trustedInvitePlaceholder: { en: 'Paste the Wafra invite', ar: 'الصق دعوة وفرة' },
   trustedJoining: { en: 'Joining…', ar: 'جارٍ الانضمام…' },
   trustedJoinAction: { en: 'Join trusted vault', ar: 'انضم إلى الخزنة الموثوقة' },
-  trustedManageDevice: { en: 'MANAGE DEVICE', ar: 'إدارة الجهاز' },
+  trustedManageDevice: { en: 'Manage device', ar: 'إدارة الجهاز' },
   trustedLeaveTitle: { en: 'Leave this trusted vault?', ar: 'مغادرة هذه الخزنة الموثوقة؟' },
   trustedLeaveBody: {
-    en: 'This device will stop receiving future relay captures. Its local ledger stays on this phone.',
-    ar: 'سيتوقف هذا الجهاز عن استقبال عمليات الالتقاط المستقبلية من المرحّل. يبقى سجله المحلي على هذا الهاتف.',
+    en: 'This device will stop getting new imports. Everything already saved on this phone stays here.',
+    ar: 'سيتوقف هذا الجهاز عن استقبال العمليات المستوردة الجديدة. ويبقى كل ما هو محفوظ على هذا الهاتف.',
   },
   trustedLeaveAction: { en: 'Leave vault', ar: 'غادر الخزنة' },
   trustedRemoveTitle: { en: 'Remove this device?', ar: 'إزالة هذا الجهاز؟' },
   trustedRemoveBody: {
-    en: '{name} will lose future relay access. Its already-saved local ledger cannot be erased remotely.',
-    ar: 'سيفقد {name} الوصول المستقبلي إلى المرحّل. لا يمكن مسح سجله المحلي المحفوظ مسبقاً عن بُعد.',
+    en: '{name} will stop getting new imports. Wafra can’t erase what is already saved on it.',
+    ar: 'سيتوقف {name} عن استقبال العمليات المستوردة الجديدة. لا يستطيع وفرة مسح ما هو محفوظ عليه.',
   },
   trustedRemoveAction: { en: 'Remove access', ar: 'أزل الوصول' },
   trustedOwnerProtected: { en: 'Owner protected', ar: 'المالك محمي' },
@@ -1044,7 +1051,7 @@ const S = {
   trustedLimitTitle: { en: 'Vault is full', ar: 'الخزنة ممتلئة' },
   trustedLimitBody: {
     en: 'A trusted vault supports up to 8 devices. Remove one before creating another invite.',
-    ar: 'تدعم الخزنة الموثوقة ما يصل إلى ٨ أجهزة. أزل جهازاً قبل إنشاء دعوة أخرى.',
+    ar: 'تدعم الخزنة الموثوقة ما يصل إلى 8 أجهزة. أزل جهازاً قبل إنشاء دعوة أخرى.',
   },
   trustedInviteExpiredTitle: { en: 'Invite did not work', ar: 'لم تنجح الدعوة' },
   trustedInviteExpiredBody: {
@@ -1058,15 +1065,15 @@ const S = {
   },
   trustedTryLater: { en: 'Try again shortly', ar: 'حاول مجدداً بعد قليل' },
   trustedTryLaterBody: {
-    en: 'Too many enrollment attempts were made. Wait a moment before retrying.',
-    ar: 'تمت محاولات انضمام كثيرة. انتظر قليلاً قبل إعادة المحاولة.',
+    en: 'There were too many tries to join. Wait a moment, then try again.',
+    ar: 'تمت محاولات انضمام كثيرة. انتظر قليلاً ثم حاول مجدداً.',
   },
   trustedNameInvalid: { en: 'Check the device name', ar: 'تحقق من اسم الجهاز' },
   trustedNameInvalidBody: {
-    en: 'Use between 1 and 40 characters, without control characters.',
-    ar: 'استخدم من حرف واحد إلى ٤٠ حرفاً، من دون محارف تحكم.',
+    en: 'Use 1 to 40 characters, on one line.',
+    ar: 'استخدم من حرف واحد إلى 40 حرفاً، في سطر واحد.',
   },
-  trustedUnavailableTitle: { en: 'Relay unavailable', ar: 'المرحّل غير متاح' },
+  trustedUnavailableTitle: { en: 'Couldn’t connect', ar: 'تعذّر الاتصال' },
   trustedUnavailableBody: {
     en: 'No change was made. Check your connection and try again.',
     ar: 'لم يُجرَ أي تغيير. تحقق من اتصالك وحاول مجدداً.',
@@ -1111,13 +1118,18 @@ const S = {
     en: 'Off · charges appear when Wafra next opens',
     ar: 'متوقف · تظهر العمليات عند فتح وفرة لاحقاً',
   },
+  // The switch is on in Wafra and the phone holds the alerts back.
+  paymentAlertsOffInPhone: {
+    en: 'Off in your phone’s settings',
+    ar: 'متوقف من إعدادات هاتفك',
+  },
   instantAlertsNeedBankSource: {
     en: 'Turn on bank SMS or bank app notifications first',
     ar: 'فعّل رسائل البنك أو إشعارات تطبيق البنك أولاً',
   },
   turnOnBankCaptureFirst: {
-    en: 'Turn on bank capture first',
-    ar: 'فعّل التقاط رسائل البنك أولاً',
+    en: 'Turn on automatic capture first',
+    ar: 'فعّل الالتقاط التلقائي أولاً',
   },
   turnOnBankCaptureFirstBody: {
     en: 'Enable bank SMS reading or bank app notifications, then turn on per-transaction alerts.',
@@ -1162,49 +1174,49 @@ const S = {
     ar: 'بياناتك محمية على هاتفك، ومشاركتها باختيارك.',
   },
   privacyBuiltInBody: {
-    en: 'Privacy is built into Wafra. Your ledger is encrypted on iPhone and Android. Local bank-message capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
-    ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على آيفون وأندرويد، ويعمل الالتقاط المحلي لرسائل البنك دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
+    en: 'Privacy is built into Wafra. Your ledger is encrypted on iPhone and Android. Automatic capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
+    ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على آيفون وأندرويد، ويعمل الالتقاط التلقائي دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
   },
   privacyBuiltInBodyIos: {
-    en: 'Privacy is built into Wafra. Your ledger is encrypted on this iPhone. Local bank-message capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
-    ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على هذا الآيفون، ويعمل الالتقاط المحلي لرسائل البنك دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
+    en: 'Privacy is built into Wafra. Your ledger is encrypted on this iPhone. Automatic capture works without uploading your messages. App lock adds protection when someone else is using your unlocked phone.',
+    ar: 'الخصوصية جزء أساسي من وفرة. سجلك مشفّر على هذا الآيفون، ويعمل الالتقاط التلقائي دون رفع رسائلك. ويضيف قفل التطبيق حماية عندما يستخدم شخص آخر هاتفك المفتوح.',
   },
   onlineLogosPaused: { en: 'Paused by your local-only preference.', ar: 'متوقفة بسبب تفضيل المعالجة المحلية.' },
   hideLockedWidgetAmountsTitle: { en: 'Hide widget amounts with App Lock', ar: 'إخفاء مبالغ الودجات مع قفل التطبيق' },
   hideLockedWidgetAmountsDetail: { en: 'While App Lock is on, amounts stay hidden on Home Screen widgets, even after you unlock Wafra. Names and dates remain visible.', ar: 'عند تشغيل قفل التطبيق تبقى المبالغ مخفية في ودجات الشاشة الرئيسية حتى بعد فتح وفرة. تبقى الأسماء والتواريخ ظاهرة.' },
   privacyLogosBody: {
-    en: 'Merchant and bank logos load online. Wafra first matches names to a reviewed list on your device. For eligible unmatched purchases, business bills, subscriptions and banks, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service. When Brandfetch has no confident match for a merchant, Wafra sends the same cleaned name and your country’s App Store region to Apple’s App Store search to find the brand’s website. Brandfetch and Apple can see that name and your network address. Logo images load from Brandfetch, Google’s site-icon service or Apple’s image servers, which can see the brand requested and your network address. Your phone may cache the image. If no logo is found or you are offline, Wafra shows the name’s first letter. A saved local-only preference turns online logos off.',
-    ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. تطابق وفرة الأسماء أولاً مع قائمة مراجَعة على جهازك. وعند غياب تطابق للمشتريات المؤهلة أو فواتير الشركات أو الاشتراكات أو البنوك، ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات. وإذا لم تجد Brandfetch تطابقاً موثوقاً للتاجر، ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple للعثور على موقع العلامة. ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة. تُحمَّل صور الشعارات من Brandfetch أو خدمة أيقونات المواقع لدى Google أو خوادم صور Apple، ويمكنها رؤية العلامة المطلوبة وعنوان اتصالك بالشبكة. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
+    en: 'Merchant and bank logos load online. Wafra first matches names to a reviewed list on your device. For eligible unmatched purchases, business bills, subscriptions and banks, Wafra sends only a cleaned merchant or bank name — not the amount, account or card number, or bank message — to Brandfetch, a logo service. When Brandfetch has no confident match for a merchant, Wafra sends the same cleaned name and your country’s App Store region to Apple’s App Store search to find the brand’s website. Brandfetch and Apple can see that name and your network address. Logo images load from Brandfetch, Google’s site-icon service or Apple’s image servers, which can see the brand requested and your network address. Your phone may cache the image. If no logo is found or you are offline, Wafra shows the name’s first letter. Home screen widgets load the same images for merchants and banks on the reviewed list, and show the first letter for any other. A saved local-only preference turns online logos off.',
+    ar: 'تُحمَّل شعارات التجّار والبنوك عبر الإنترنت. تطابق وفرة الأسماء أولاً مع قائمة مراجَعة على جهازك. وعند غياب تطابق للمشتريات المؤهلة أو فواتير الشركات أو الاشتراكات أو البنوك، ترسل وفرة اسماً منظّفاً للتاجر أو البنك فقط — دون المبلغ أو رقم الحساب أو البطاقة أو نص رسالة البنك — إلى Brandfetch، وهي خدمة شعارات. وإذا لم تجد Brandfetch تطابقاً موثوقاً للتاجر، ترسل وفرة الاسم المنظّف نفسه ومنطقة App Store الخاصة ببلدك إلى بحث App Store لدى Apple للعثور على موقع العلامة. ويمكن لـ Brandfetch وApple رؤية هذا الاسم وعنوان اتصالك بالشبكة. تُحمَّل صور الشعارات من Brandfetch أو خدمة أيقونات المواقع لدى Google أو خوادم صور Apple، ويمكنها رؤية العلامة المطلوبة وعنوان اتصالك بالشبكة. قد يحتفظ هاتفك بصورة الشعار مؤقتًا. وإذا لم يُعثر على شعار أو كنت غير متصل بالإنترنت، تعرض وفرة الحرف الأول من الاسم. وتُحمِّل أدوات الشاشة الرئيسية الصور نفسها للتجّار والبنوك في القائمة المراجَعة، وتعرض الحرف الأول لغيرهم. يوقف تفضيل المعالجة المحلية المحفوظ تحميل الشعارات عبر الإنترنت.',
   },
   privacyLegacyTitle: { en: 'Your earlier local-only choice is saved', ar: 'اختيارك السابق للمعالجة المحلية محفوظ' },
   privacyLegacyBody: {
-    en: 'Your earlier choice still pauses cloud imports, reference exchange rates and online logos, and prevents new diagnostic message text from being kept. Local capture still works. Wafra has not changed that choice.',
-    ar: 'يبقى اختيارك السابق بإيقاف الاستيراد السحابي وأسعار الصرف المرجعية والشعارات المتصلة ومنع الاحتفاظ بنصوص رسائل تشخيصية جديدة محفوظاً. ويستمر الالتقاط المحلي. لم تغيّر وفرة هذا الاختيار.',
+    en: 'Your earlier choice still pauses cloud imports, reference exchange rates and online logos, and prevents new diagnostic message text from being kept. Automatic capture still works. Wafra has not changed that choice.',
+    ar: 'يبقى اختيارك السابق بإيقاف الاستيراد السحابي وأسعار الصرف المرجعية والشعارات المتصلة ومنع الاحتفاظ بنصوص رسائل تشخيصية جديدة محفوظاً. ويستمر الالتقاط التلقائي. لم تغيّر وفرة هذا الاختيار.',
   },
   privacyLegacyReview: { en: 'Review online features', ar: 'مراجعة الميزات المتصلة' },
   privacyResumeTitle: { en: 'Resume optional online features?', ar: 'استئناف الميزات المتصلة الاختيارية؟' },
   privacyResumeBody: {
-    en: 'This turns online logos back on, restores reference exchange-rate requests only if you separately enabled them, allows you to set up cloud imports, and lets unclear message text stay on this phone for correction. A previously connected relay can resume syncing. Creating a connection or uploading a statement still needs its own action. Previously removed message text cannot be recovered.',
-    ar: 'يعيد هذا تشغيل الشعارات المتصلة، ويستأنف طلبات أسعار الصرف المرجعية فقط إذا فعّلتها بشكل منفصل، ويتيح إعداد الاستيراد السحابي والاحتفاظ بنص الرسائل غير الواضحة على هذا الهاتف لتصحيحها. وقد تستأنف خدمة مربوطة سابقاً المزامنة. ويتطلب إنشاء اتصال أو رفع كشف إجراءً منفصلاً. ولا يمكن استعادة نصوص الرسائل المحذوفة سابقاً.',
+    en: 'This turns online logos back on and lets you set up cloud imports. Reference exchange rates are requested again only if you turned them on separately. The text of unclear messages can stay on this phone so you can correct them. If Wafra’s import service was connected before, it can start syncing again. Creating a connection or uploading a statement still needs its own step. Message text that was already removed cannot be recovered.',
+    ar: 'يعيد هذا تشغيل الشعارات المتصلة، ويتيح إعداد الاستيراد السحابي. ولا تُطلب أسعار الصرف المرجعية من جديد إلا إذا فعّلتها بشكل منفصل. ويمكن أن يبقى نص الرسائل غير الواضحة على هذا الهاتف لتصحيحها. وإذا كانت خدمة الاستيراد في وفرة مربوطة من قبل، فقد تستأنف المزامنة. ويظل إنشاء اتصال أو رفع كشف بحاجة إلى خطوة منفصلة. ولا يمكن استعادة نصوص الرسائل التي أُزيلت سابقاً.',
   },
   privacyResumeAction: { en: 'Resume online features', ar: 'استئناف الميزات المتصلة' },
   privacyPreferenceFailed: { en: 'Wafra could not save this preference. Try again.', ar: 'تعذّر على وفرة حفظ هذا التفضيل. حاول مرة أخرى.' },
   privateMode: { en: 'Saved local-only preference', ar: 'تفضيل المعالجة المحلية المحفوظ' },
   capturePreferenceFailed: {
-    en: 'Capture setting didn’t save. Try again.',
-    ar: 'لم يُحفظ إعداد الالتقاط. حاول مجدداً.',
+    en: 'The automatic capture setting didn’t save. Try again.',
+    ar: 'لم يُحفظ إعداد الالتقاط التلقائي. حاول مجدداً.',
   },
   privacyRetentionExact: {
-    en: 'The capture status and warning on this screen keep only source-free counts; they do not keep Message text or sender. Pending Message records wait in the protected local capture queue—a short-lived encrypted queue. They expire after 30 days and are removed the next time capture runs or Wafra checks the queue. Local capture works with your saved preferences.',
-    ar: 'لا تحتفظ حالة الالتقاط والتنبيه في هذه الشاشة إلا بأعداد خالية من بيانات المصدر، ولا تحفظان نص الرسالة أو اسم المرسل. تبقى سجلات الرسائل المعلّقة في صف الالتقاط المحلي المحمي، وهو صف مشفّر قصير الأجل. وتنتهي صلاحيتها بعد ٣٠ يوماً وتُزال عند تشغيل الالتقاط أو فحص وفرة للصف في المرة التالية. ويستمر الالتقاط المحلي وفق تفضيلاتك المحفوظة.',
+    en: 'The automatic capture status and warning on this screen keep only counts. They do not keep Message text or sender. Messages still waiting stay in a short-lived encrypted list on this phone. They expire after 30 days and are removed the next time automatic capture runs or Wafra checks the list. Automatic capture works with your saved preferences.',
+    ar: 'لا تحتفظ حالة الالتقاط التلقائي والتنبيه في هذه الشاشة إلا بأعداد، ولا تحتفظان بنص الرسالة أو اسم المرسل. تبقى الرسائل المنتظرة في قائمة مشفّرة قصيرة الأجل على هذا الهاتف. وتنتهي صلاحيتها بعد 30 يوماً وتُزال عند تشغيل الالتقاط التلقائي أو فحص وفرة للقائمة في المرة التالية. ويعمل الالتقاط التلقائي وفق تفضيلاتك المحفوظة.',
   },
   privacySecurityExact: {
-    en: 'Automatic capture is optional. Android SMS alerts are processed on this phone, and local iPhone capture never uploads SMS content. However, an old Wafra Shortcut automation can continue uploading the bank messages you selected until you remove it or Wafra confirms retirement. On iPhone, Wafra cannot directly access the Messages inbox. Wafra cannot sign in to a bank, reply, approve a payment or move money. For separately connected email, PDF or CSV imports, the encrypted relay parses them, discards raw text immediately, and returns only structured rows.',
-    ar: 'الالتقاط التلقائي اختياري. تُعالج تنبيهات رسائل أندرويد على هذا الهاتف، ولا يرفع الالتقاط المحلي على الآيفون محتوى الرسائل. لكن أتمتة الاختصار القديمة «Wafra Capture» قد تستمر في رفع رسائل البنوك التي اخترتها إلى أن تحذفها أو تؤكد وفرة اكتمال إيقافها. على الآيفون، لا تستطيع وفرة الوصول مباشرةً إلى صندوق الرسائل. ولا تستطيع وفرة تسجيل الدخول إلى بنك أو الرد أو الموافقة على دفعة أو نقل الأموال. أما واردات البريد أو PDF أو CSV المربوطة منفصلةً، فيحللها المرحّل المشفّر ويحذف النص فوراً ويعيد عمليات منظّمة فقط.',
+    en: 'Automatic capture is optional. Android SMS alerts are processed on this phone, and local iPhone capture never uploads SMS content. However, an old Wafra Shortcut automation can continue uploading the bank messages you selected until you remove it or Wafra confirms retirement. On iPhone, Wafra cannot directly access the Messages inbox. Wafra cannot sign in to a bank, reply, approve a payment or move money. For email, PDF or CSV imports you connect separately, Wafra’s encrypted import service reads them, discards the raw text immediately, and returns only the transactions.',
+    ar: 'الالتقاط التلقائي اختياري. تُعالج تنبيهات رسائل أندرويد على هذا الهاتف، ولا يرفع الالتقاط المحلي على الآيفون محتوى الرسائل. لكن أتمتة الاختصار القديمة «Wafra Capture» قد تستمر في رفع رسائل البنوك التي اخترتها إلى أن تحذفها أو تؤكد وفرة اكتمال إيقافها. على الآيفون، لا تستطيع وفرة الوصول مباشرةً إلى صندوق الرسائل. ولا تستطيع وفرة تسجيل الدخول إلى بنك أو الرد أو الموافقة على دفعة أو نقل الأموال. أما واردات البريد أو PDF أو CSV المربوطة منفصلةً، فتقرؤها خدمة الاستيراد المشفّرة في وفرة وتحذف النص فوراً ولا تعيد إلا العمليات.',
   },
   privacySecurityExactIos: {
-    en: 'Automatic capture is optional. Local iPhone capture never uploads SMS content. However, an old Wafra Shortcut automation can continue uploading the bank messages you selected until you remove it or Wafra confirms retirement. On iPhone, Wafra cannot directly access the Messages inbox. Wafra cannot sign in to a bank, reply, approve a payment or move money. For separately connected email, PDF or CSV imports, the encrypted relay parses them, discards raw text immediately, and returns only structured rows.',
-    ar: 'الالتقاط التلقائي اختياري. لا يرفع الالتقاط المحلي على الآيفون محتوى الرسائل. لكن أتمتة الاختصار القديمة «Wafra Capture» قد تستمر في رفع رسائل البنوك التي اخترتها إلى أن تحذفها أو تؤكد وفرة اكتمال إيقافها. على الآيفون، لا تستطيع وفرة الوصول مباشرةً إلى صندوق الرسائل. ولا تستطيع وفرة تسجيل الدخول إلى بنك أو الرد أو الموافقة على دفعة أو نقل الأموال. أما واردات البريد أو PDF أو CSV المربوطة منفصلةً، فيحللها المرحّل المشفّر ويحذف النص فوراً ويعيد عمليات منظّمة فقط.',
+    en: 'Automatic capture is optional. Local iPhone capture never uploads SMS content. However, an old Wafra Shortcut automation can continue uploading the bank messages you selected until you remove it or Wafra confirms retirement. On iPhone, Wafra cannot directly access the Messages inbox. Wafra cannot sign in to a bank, reply, approve a payment or move money. For email, PDF or CSV imports you connect separately, Wafra’s encrypted import service reads them, discards the raw text immediately, and returns only the transactions.',
+    ar: 'الالتقاط التلقائي اختياري. لا يرفع الالتقاط المحلي على الآيفون محتوى الرسائل. لكن أتمتة الاختصار القديمة «Wafra Capture» قد تستمر في رفع رسائل البنوك التي اخترتها إلى أن تحذفها أو تؤكد وفرة اكتمال إيقافها. على الآيفون، لا تستطيع وفرة الوصول مباشرةً إلى صندوق الرسائل. ولا تستطيع وفرة تسجيل الدخول إلى بنك أو الرد أو الموافقة على دفعة أو نقل الأموال. أما واردات البريد أو PDF أو CSV المربوطة منفصلةً، فتقرؤها خدمة الاستيراد المشفّرة في وفرة وتحذف النص فوراً ولا تعيد إلا العمليات.',
   },
   country: { en: 'Country', ar: 'الدولة' },
   language: { en: 'Language', ar: 'اللغة' },
@@ -1291,7 +1303,7 @@ const S = {
   },
   fxRateValue: {
     en: '1 {from} = {to} {rate} · {source}',
-    ar: '١ {from} = {rate} {to} · {source}',
+    ar: '1 {from} = {rate} {to} · {source}',
   },
   retainedBankMessage: { en: 'Bank message', ar: 'رسالة البنك' },
   bankSmsSource: { en: 'Bank SMS', ar: 'رسالة بنكية' },
@@ -1319,7 +1331,7 @@ const S = {
   },
   proBenefitsTitle: { en: 'Included with Pro', ar: 'مشمول مع برو' },
   proChoosePlan: { en: 'Choose your plan', ar: 'اختر خطتك' },
-  proSavePercent: { en: 'Save {percent}%', ar: 'وفّر {percent}٪' },
+  proSavePercent: { en: 'Save {percent}%', ar: 'وفّر {percent}%' },
   proChargeTimingYear: {
     en: 'Charged {price} when you confirm. Renews yearly until cancelled.',
     ar: 'يُخصم {price} عند التأكيد، ثم يتجدد سنوياً حتى الإلغاء.',
@@ -1383,16 +1395,16 @@ const S = {
     ar: 'ستُحذف جميع الحسابات والعمليات والفواتير والأهداف نهائياً. أما رسائل بنكك فتبقى في صندوق رسائل هاتفك — ولا تستطيع وفرة حذفها — لذا ستُقرأ العمليات من جديد عند الفحص التالي. أما ما علّمته لوفرة فلن يعود.',
   },
   eraseEverythingIosBody: {
-    en: 'All accounts, entries, bills, goals, and this iPhone’s relay queue will be permanently deleted. If you previously installed the old Wafra Capture automation, Wafra cannot delete it — Apple gives no app that power — so you will get a link to check Shortcuts straight afterwards.',
-    ar: 'ستُحذف جميع الحسابات والعمليات والفواتير والأهداف وصف انتظار الترحيل لهذا الآيفون نهائياً. إذا سبق أن ثبّتَّ أتمتة Wafra Capture القديمة فلا تستطيع وفرة حذفها — لا تمنح آبل أي تطبيق هذه الصلاحية — لذلك ستحصل بعد ذلك مباشرةً على رابط للتحقق من تطبيق الاختصارات.',
+    en: 'All accounts, transactions, bills and goals will be permanently deleted, along with imports still waiting to reach this iPhone. If you installed the old Wafra Capture automation, only you can delete it, because Apple does not let apps do that. You will get a link to check Shortcuts afterwards.',
+    ar: 'ستُحذف نهائياً جميع الحسابات والعمليات والفواتير والأهداف، ومعها العمليات المستوردة التي لم تصل بعد إلى هذا الآيفون. إذا سبق أن ثبّتَّ أتمتة Wafra Capture القديمة، فلا يستطيع حذفها غيرك، لأن Apple لا تسمح للتطبيقات بذلك. ستحصل بعد ذلك على رابط للتحقق من تطبيق الاختصارات.',
   },
   eraseRelayFailedTitle: {
     en: 'Could not erase everything',
     ar: 'تعذّر مسح كل شيء',
   },
   eraseRelayFailedBody: {
-    en: 'The relay could not be reached, so nothing was erased. Connect to the internet and try again. Wafra kept this iPhone’s relay key so it can still delete the encrypted queue and revoke the token your Shortcut carries.',
-    ar: 'تعذّر الوصول إلى المرحّل، لذا لم يُمسح أي شيء. اتصل بالإنترنت وحاول مجدداً. احتفظت وفرة بمفتاح ترحيل هذا الآيفون كي تتمكن من حذف صف الانتظار المشفّر وإلغاء الرمز الذي يحمله اختصارك.',
+    en: 'Wafra couldn’t reach its import service, so nothing was erased. Connect to the internet and try again. Wafra kept this iPhone’s key to that service, so it can still delete what is waiting there and end your old shortcut’s access.',
+    ar: 'تعذّر على وفرة الوصول إلى خدمة الاستيراد، لذا لم يُمسح أي شيء. اتصل بالإنترنت وحاول مجدداً. احتفظ وفرة بمفتاح هذا الآيفون لدى الخدمة كي يستطيع حذف ما ينتظر فيها وإنهاء وصول اختصارك القديم.',
   },
   /**
    * The relay refuses to unpair an owner while other trusted devices still
@@ -1405,8 +1417,8 @@ const S = {
     ar: 'أجهزة موثوقة أخرى تعتمد على هذا الآيفون',
   },
   eraseVaultOwnerBody: {
-    en: 'This iPhone owns a trusted vault that other devices still use, so the relay will not release it and nothing has been erased. Remove the other devices, or delete the whole vault, then erase again.',
-    ar: 'يملك هذا الآيفون خزنة موثوقة ما زالت أجهزة أخرى تستخدمها، لذا لن يحرّرها المرحّل ولم يُمسح أي شيء. أزل الأجهزة الأخرى أو احذف الخزنة بالكامل، ثم أعد المسح.',
+    en: 'This iPhone owns a trusted vault that other devices still use, so nothing was erased. Remove the other devices or delete the vault, then erase again.',
+    ar: 'يملك هذا الآيفون خزنة موثوقة ما زالت أجهزة أخرى تستخدمها، لذا لم يُمسح أي شيء. أزل الأجهزة الأخرى أو احذف الخزنة، ثم أعد المسح.',
   },
   /**
    * The relay half succeeded and the local half did not. Saying "try again"
@@ -1417,8 +1429,8 @@ const S = {
     ar: 'بياناتك ما زالت على هذا الهاتف',
   },
   eraseLocalFailedBody: {
-    en: 'Wafra disconnected the relay and revoked this iPhone’s tokens, but the encrypted ledger on this phone could not be deleted. Restart Wafra and erase again.',
-    ar: 'فصلت وفرة المرحّل وألغت رموز هذا الآيفون، لكن تعذّر حذف السجل المشفّر الموجود على هذا الهاتف. أعد تشغيل وفرة ثم امسح مرة أخرى.',
+    en: 'Wafra ended this iPhone’s access to its import service, but could not delete the encrypted ledger on this phone. Restart Wafra and erase again.',
+    ar: 'أنهى وفرة وصول هذا الآيفون إلى خدمة الاستيراد، لكن تعذّر حذف السجل المشفّر على هذا الهاتف. أعد تشغيل وفرة ثم امسح مرة أخرى.',
   },
   eraseCaptureDisableFailedBody: {
     en: 'Wafra could not stop new local alerts before erasing. Nothing was erased. Restart Wafra and try again.',
@@ -1445,16 +1457,16 @@ const S = {
     ar: 'تحقق من وجود اختصار قديم',
   },
   shortcutCleanupErased: {
-    en: 'Everything on this phone is gone and the relay rejects this iPhone’s token from now on. If you previously installed the old “Wafra Capture” automation, it can remain in Shortcuts and keep sending selected bank messages over the network, where they are now refused. Check Shortcuts → Automation and My Shortcuts, and delete the old Wafra items if present.',
-    ar: 'حُذف كل شيء على هذا الهاتف وأصبح المرحّل يرفض رمز هذا الآيفون من الآن. إذا سبق أن ثبّتَّ أتمتة «Wafra Capture» القديمة فقد تبقى في تطبيق الاختصارات وتواصل إرسال رسائل البنوك المحددة عبر الشبكة، حيث تُرفض الآن. تحقق من «الاختصارات» ← «الأتمتة» ومن «اختصاراتي»، واحذف عناصر Wafra القديمة إن وُجدت.',
+    en: 'Everything on this phone is gone, and Wafra’s import service now refuses anything this iPhone sends. If you installed the old “Wafra Capture” automation, it can stay in Shortcuts and keep sending selected bank messages over the network, where they are now refused. Check Shortcuts → Automation and My Shortcuts, and delete any old Wafra items.',
+    ar: 'حُذف كل شيء على هذا الهاتف، وأصبحت خدمة الاستيراد في وفرة ترفض أي شيء يرسله هذا الآيفون. إذا سبق أن ثبّتَّ أتمتة «Wafra Capture» القديمة، فقد تبقى في تطبيق الاختصارات وتواصل إرسال رسائل بنكية محددة عبر الشبكة، حيث تُرفض الآن. تحقق من «الاختصارات» ← «الأتمتة» ومن «اختصاراتي»، واحذف أي عناصر Wafra قديمة.',
   },
   shortcutCleanupLeft: {
-    en: 'This iPhone’s relay token is revoked, so nothing it sends can be filed again. If you previously installed the old “Wafra Capture” automation, it can remain in Shortcuts and keep forwarding selected bank messages over the network, where they are now refused. Check Shortcuts → Automation and My Shortcuts, and delete the old Wafra items if present.',
-    ar: 'أُلغي رمز ترحيل هذا الآيفون، فلن يُسجَّل أي شيء يرسله بعد الآن. إذا سبق أن ثبّتَّ أتمتة «Wafra Capture» القديمة فقد تبقى في تطبيق الاختصارات وتواصل تمرير رسائل البنوك المحددة عبر الشبكة، حيث تُرفض الآن. تحقق من «الاختصارات» ← «الأتمتة» ومن «اختصاراتي»، واحذف عناصر Wafra القديمة إن وُجدت.',
+    en: 'Wafra’s import service now refuses anything this iPhone sends, so nothing more can be added. If you installed the old “Wafra Capture” automation, it can stay in Shortcuts and keep sending selected bank messages over the network, where they are now refused. Check Shortcuts → Automation and My Shortcuts, and delete any old Wafra items.',
+    ar: 'أصبحت خدمة الاستيراد في وفرة ترفض أي شيء يرسله هذا الآيفون، فلن يُضاف منه شيء بعد الآن. إذا سبق أن ثبّتَّ أتمتة «Wafra Capture» القديمة، فقد تبقى في تطبيق الاختصارات وتواصل إرسال رسائل بنكية محددة عبر الشبكة، حيث تُرفض الآن. تحقق من «الاختصارات» ← «الأتمتة» ومن «اختصاراتي»، واحذف أي عناصر Wafra قديمة.',
   },
   shortcutCleanupUncertain: {
-    en: 'Wafra could not confirm that this iPhone’s relay token was revoked. Automatic capture is off in Wafra. If you previously installed the old “Wafra Capture” automation, it may still forward selected bank messages over the network. Delete the old Wafra items if present in Shortcuts → Automation or My Shortcuts, then retry disconnection when you are online.',
-    ar: 'تعذّر على وفرة تأكيد إلغاء رمز ترحيل هذا الآيفون. الالتقاط التلقائي متوقف داخل وفرة. إذا سبق أن ثبّتَّ أتمتة «Wafra Capture» القديمة فقد تستمر في تمرير رسائل البنوك المحددة عبر الشبكة. احذف عناصر Wafra القديمة إن وُجدت من «الاختصارات» ← «الأتمتة» أو «اختصاراتي»، ثم أعد محاولة الفصل عند توفر الإنترنت.',
+    en: 'Wafra could not confirm that this iPhone’s access to its import service has ended. Automatic capture is off in Wafra. If you installed the old “Wafra Capture” automation, it may still send selected bank messages over the network. Delete any old Wafra items in Shortcuts → Automation or My Shortcuts, then try disconnecting again when you are online.',
+    ar: 'تعذّر على وفرة تأكيد انتهاء وصول هذا الآيفون إلى خدمة الاستيراد. الالتقاط التلقائي متوقف داخل وفرة. إذا سبق أن ثبّتَّ أتمتة «Wafra Capture» القديمة، فقد تستمر في إرسال رسائل بنكية محددة عبر الشبكة. احذف أي عناصر Wafra قديمة من «الاختصارات» ← «الأتمتة» أو «اختصاراتي»، ثم أعد محاولة الفصل عند توفر الإنترنت.',
   },
   /**
    * Removing SOMEBODY ELSE'S iPhone. Their Shortcut is on their phone, which
@@ -1462,8 +1474,8 @@ const S = {
    * button anyone here can press.
    */
   trustedRemoveShortcutNote: {
-    en: 'If that device is an iPhone and its owner previously installed the old Wafra Capture automation, it can remain there and keep sending selected bank messages to the relay — refused from now on, but still leaving that phone. Ask its owner to check the Shortcuts app and delete the old Wafra items if present.',
-    ar: 'إذا كان ذلك الجهاز آيفون وسبق لمالكه تثبيت أتمتة Wafra Capture القديمة، فقد تبقى هناك وتواصل إرسال رسائل البنوك المحددة إلى المرحّل — وهي مرفوضة من الآن، لكنها تغادر ذلك الهاتف فعلاً. اطلب من مالكه التحقق من تطبيق الاختصارات وحذف عناصر Wafra القديمة إن وُجدت.',
+    en: 'If that device is an iPhone, it may still have the old Wafra Capture automation. It could keep sending selected bank messages to Wafra’s import service. They are refused from now on, but they still leave that phone. Ask its owner to open Shortcuts and delete any old Wafra items.',
+    ar: 'إذا كان ذلك الجهاز آيفون، فقد تكون أتمتة Wafra Capture القديمة ما زالت عليه. وقد تواصل إرسال رسائل بنكية محددة إلى خدمة الاستيراد في وفرة. تُرفض هذه الرسائل من الآن، لكنها تغادر ذلك الهاتف فعلاً. اطلب من مالكه فتح تطبيق الاختصارات وحذف أي عناصر Wafra قديمة.',
   },
   activeOnThisDevice: { en: 'Active on this device', ar: 'مفعّل على هذا الجهاز' },
   founderProActive: { en: 'Founder access · active on this device', ar: 'وصول المؤسس · مفعّل على هذا الجهاز' },
@@ -1490,16 +1502,16 @@ const S = {
   stillLoading: { en: 'Still loading your data — try again in a second.', ar: 'ما زال تحميل بياناتك جارياً — أعد المحاولة بعد لحظة.' },
   upToDateNoNew: { en: 'Up to date. No new bank messages.', ar: 'كل شيء محدّث. لا رسائل بنكية جديدة.' },
   pasteHint: {
-    en: `Paste one or more bank messages below, separated by a blank line. ${IMPORT_PROCESSING_DISCLOSURE.en}`,
-    ar: `ألصق رسالة بنكية أو أكثر بالأسفل، بينها سطر فارغ. ${IMPORT_PROCESSING_DISCLOSURE.ar}`,
+    en: `Paste one or more bank messages, separated by a blank line. ${IMPORT_PROCESSING_DISCLOSURE.en}`,
+    ar: `ألصق رسالة بنكية أو أكثر، بينها سطر فارغ. ${IMPORT_PROCESSING_DISCLOSURE.ar}`,
   },
   pasteHintIos: {
-    en: `Paste one or more bank messages below, separated by a blank line. ${importProcessingDisclosure('en', 'ios')}`,
-    ar: `ألصق رسالة بنكية أو أكثر بالأسفل، بينها سطر فارغ. ${importProcessingDisclosure('ar', 'ios')}`,
+    en: `Paste one or more bank messages, separated by a blank line. ${importProcessingDisclosure('en', 'ios')}`,
+    ar: `ألصق رسالة بنكية أو أكثر، بينها سطر فارغ. ${importProcessingDisclosure('ar', 'ios')}`,
   },
   pasteHintWeb: {
-    en: `Paste one or more bank messages below, separated by a blank line. ${importProcessingDisclosure('en', 'web')}`,
-    ar: `ألصق رسالة بنكية أو أكثر بالأسفل، بينها سطر فارغ. ${importProcessingDisclosure('ar', 'web')}`,
+    en: `Paste one or more bank messages, separated by a blank line. ${importProcessingDisclosure('en', 'web')}`,
+    ar: `ألصق رسالة بنكية أو أكثر، بينها سطر فارغ. ${importProcessingDisclosure('ar', 'web')}`,
   },
   importIntro: {
     en: 'Paste one or more bank messages, or add a statement from your bank app.',
@@ -1570,16 +1582,33 @@ const S = {
   },
   // The one failure where "try again" would be a lie: the file is intact and
   // the key that opens it is gone, so no number of retries can decrypt it.
+  storageRecoveryKeyTitle: { en: 'This copy can’t be opened on this phone', ar: 'لا يمكن فتح هذه النسخة على هذا الهاتف' },
   storageRecoveryKeyBody: {
-    en: 'The encrypted ledger is still on this device, but the key that opens it is no longer in this phone’s secure storage. Nothing has been changed or deleted, and saving is paused. Trying again will not recover it.',
-    ar: 'السجل المشفّر ما زال على هذا الجهاز، لكن المفتاح الذي يفتحه لم يعد في التخزين الآمن للهاتف. لم يُغيَّر أو يُحذف أي شيء، وأُوقف الحفظ مؤقتاً. إعادة المحاولة لن تستعيده.',
+    en: 'Wafra’s data is locked to the phone that made it. You usually see this after moving to a new phone: the data came along, but its key stayed on the old one. Nothing was deleted or changed.',
+    ar: 'بيانات وفرة مرتبطة بالهاتف الذي أنشأها. يظهر هذا عادةً بعد الانتقال إلى هاتف جديد: انتقلت البيانات، لكن مفتاحها بقي على الهاتف القديم. لم يُحذف أو يُغيَّر أي شيء.',
   },
+  storageRecoveryKeyOldPhone: {
+    en: 'If you still have the old phone, open Wafra there and make a backup first.',
+    ar: 'إذا كان هاتفك القديم ما زال معك، فافتح وفرة عليه واحفظ نسخة احتياطية أولاً.',
+  },
+  storageRecoveryKeyBackup: {
+    en: 'If you have a Wafra backup file, remove this copy, then choose “Restore from a backup” on the first screen.',
+    ar: 'إذا كان لديك ملف نسخة احتياطية من وفرة، فأزل هذه النسخة ثم اختر «الاستعادة من نسخة احتياطية» في الشاشة الأولى.',
+  },
+  storageRecoveryKeyNoBackup: {
+    en: 'Without a backup file, this copy can’t be recovered.',
+    ar: 'من دون ملف نسخة احتياطية، لا يمكن استعادة هذه النسخة.',
+  },
+  storageRecoveryKeyEraseCta: { en: 'Remove this copy', ar: 'إزالة هذه النسخة' },
   storageRecoveryHint: {
     en: 'Unlocking this phone and trying again resolves most cases.',
     ar: 'فتح قفل الهاتف ثم إعادة المحاولة يحلّ معظم الحالات.',
   },
   storageRecoveryRetry: { en: 'Try again', ar: 'إعادة المحاولة' },
   storageRecoveryRetrying: { en: 'Trying again…', ar: 'جارٍ إعادة المحاولة…' },
+  // unsaved-change-notice.tsx. Spoken as well as shown; its button is the one above.
+  changeNotSaved: { en: 'Your last change isn’t saved yet.', ar: 'لم يُحفظ آخر تغيير بعد.' },
+  changeSaved: { en: 'Your last change is saved.', ar: 'حُفظ آخر تغيير.' },
   storageRecoveryRetryFailed: {
     en: 'Still could not open your ledger. Nothing has been changed.',
     ar: 'ما زال تعذّر فتح سجلك. لم يُغيَّر أي شيء.',
@@ -1607,8 +1636,8 @@ const S = {
   appName: { en: 'Wafra', ar: 'وفرة' },
   importMoneyMismatchTitle: { en: 'Check the currency', ar: 'تحقّق من العملة' },
   importMoneyMismatchBody: {
-    en: 'These alerts use a different currency from your ledger, or contain an amount Wafra cannot safely import. Nothing was added.',
-    ar: 'تستخدم هذه التنبيهات عملة مختلفة عن سجلك، أو تتضمن مبلغاً لا يمكن لوفرة استيراده بأمان. لم تُضف أي عملية.',
+    en: 'These alerts are in a currency other than your main one, or contain an amount Wafra cannot safely import. Nothing was added.',
+    ar: 'هذه التنبيهات بعملة غير عملتك الرئيسية، أو تتضمن مبلغاً لا يستطيع وفرة استيراده بأمان. لم تُضف أي عملية.',
   },
   recommended: { en: 'RECOMMENDED', ar: 'مقترح' },
   onboardRegionalExample: { en: 'Examples from your region', ar: 'أمثلة من منطقتك' },
@@ -1625,7 +1654,7 @@ const S = {
   onboardSceneStatement: { en: 'Statement', ar: 'كشف' },
   onboardSceneTelecom: { en: 'Telecom', ar: 'اتصالات' },
   onboardSceneThisMonth: { en: 'THIS MONTH', ar: 'هذا الشهر' },
-  onboardSceneDueBills: { en: 'due · 3 bills', ar: 'مستحق · ٣ فواتير' },
+  onboardSceneDueBills: { en: 'due · 3 bills', ar: 'مستحق · 3 فواتير' },
   onboardSceneElectricity: { en: 'Electricity', ar: 'الكهرباء' },
   onboardSceneCardDue: { en: 'Card due', ar: 'استحقاق البطاقة' },
   onboardSceneInternet: { en: 'Internet', ar: 'الإنترنت' },
@@ -1682,7 +1711,7 @@ const S = {
   onboardCountryShowing: { en: 'Country:', ar: 'البلد:' },
   settingsCountryTitle: { en: 'Country', ar: 'البلد' },
   settingsCountryDetail: { en: 'Date format for alerts and statements', ar: 'صيغة التاريخ في التنبيهات والكشوف' },
-  settingsCountrySheetBody: { en: 'Wafra reads a date like 03/04 the way your country writes it. It does not change your ledger currency or which banks Wafra can read.', ar: 'يقرأ وفرة تاريخاً مثل 03/04 بالطريقة التي يكتبها بلدك. ولا يغيّر ذلك عملة سجلك ولا البنوك التي يستطيع وفرة قراءتها.' },
+  settingsCountrySheetBody: { en: 'Wafra reads a date like 03/04 the way your country writes it. It does not change your main currency or which banks Wafra can read.', ar: 'يقرأ وفرة تاريخاً مثل 03/04 بالطريقة التي يكتبها بلدك. ولا يغيّر ذلك عملتك الرئيسية ولا البنوك التي يستطيع وفرة قراءتها.' },
   countrySearch: { en: 'Search countries', ar: 'ابحث عن بلد' },
   countryNoMatch: { en: 'No country matches that search.', ar: 'لا يوجد بلد يطابق هذا البحث.' },
   onboardCountryUnknown: { en: 'Choose your country', ar: 'اختر بلدك' },
@@ -1720,7 +1749,7 @@ const S = {
   onboardPrivacyNoLoginTitle: { en: 'No bank login', ar: 'دون تسجيل دخول للبنك' },
   onboardPrivacyNoLoginBody: { en: 'Wafra never asks for your banking password.', ar: 'لا يطلب وفرة كلمة مرور حسابك البنكي.' },
   onboardPrivacyChoiceTitle: { en: 'You can change this later', ar: 'يمكنك تغيير هذا لاحقاً' },
-  onboardPrivacyChoiceBody: { en: 'Automatic capture is optional. Manual tracking always remains available.', ar: 'الالتقاط التلقائي اختياري. ويظل الإدخال اليدوي متاحاً دائماً.' },
+  onboardPrivacyChoiceBody: { en: 'Automatic capture is optional. You can always add payments by hand.', ar: 'الالتقاط التلقائي اختياري. ويمكنك دائماً إضافة الدفعات بنفسك.' },
   onboardInsightSpendingTitle: { en: 'Start with where it went', ar: 'ابدأ من أين ذهبت أموالك' },
   onboardInsightSpendingBody: { en: 'Wafra will open Spending first, with categories and merchants ready as your activity arrives.', ar: 'سيفتح وفرة قسم المصروفات أولاً، مع التصنيفات والتجار كلما وصل نشاطك.' },
   onboardInsightBillsTitle: { en: 'Start with what is coming up', ar: 'ابدأ بما هو قادم' },
@@ -1769,7 +1798,7 @@ const S = {
   onboardPlanPending: { en: 'Plan saved. Waiting for real income.', ar: 'حُفظت الخطة. بانتظار دخل حقيقي.' },
   onboardCaptureTitleIos: { en: 'Choose how to add activity', ar: 'اختر كيف تضيف نشاطك' },
   onboardCaptureBodyIos: { en: 'Connect supported bank messages, or start manually. You can change this later.', ar: 'اربط رسائل البنوك المدعومة أو ابدأ يدوياً. يمكنك تغيير ذلك لاحقاً.' },
-  onboardAutomaticChoiceAndroidBody: { en: 'Import past SMS and capture new supported alerts. Needs SMS permission. Free for your first 3 app days, then Wafra Pro.', ar: 'استورد رسائل البنك السابقة والتقط التنبيهات المدعومة الجديدة. يتطلب إذن الرسائل. مجاني لأول ٣ أيام من استخدام التطبيق، ثم يتطلب وفرة برو.' },
+  onboardAutomaticChoiceAndroidBody: { en: 'Import past SMS and capture new supported alerts. Needs SMS permission. Free for your first 3 app days, then Wafra Pro.', ar: 'استورد رسائل البنك السابقة والتقط التنبيهات المدعومة الجديدة. يتطلب إذن الرسائل. مجاني لأول 3 أيام من استخدام التطبيق، ثم يتطلب وفرة برو.' },
   onboardAndroidSmsSourceTitle: { en: 'Bank SMS', ar: 'رسائل البنك' },
   onboardAndroidSmsSourceBody: { en: 'Bring in past messages and keep reading supported bank SMS on this phone.', ar: 'استورد الرسائل السابقة واستمر بقراءة رسائل البنوك المدعومة على هذا الهاتف.' },
   onboardAndroidPushSourceTitle: { en: 'Bank app alerts', ar: 'تنبيهات تطبيقات البنوك' },
@@ -1866,8 +1895,8 @@ const S = {
     ar: 'تبقى التنبيهات التلقائية على هاتفك',
   },
   onboardCaptureLocalAutomaticBody: {
-    en: 'SMS/Message capture is local. Statement import uses the secure relay only when you choose it.',
-    ar: 'يتم التقاط الرسائل محلياً. يستخدم استيراد الكشوف الخدمة الآمنة فقط عندما تختاره.',
+    en: 'Bank messages are read on this phone. Importing a statement uses Wafra’s online service, and only when you choose it.',
+    ar: 'تُقرأ رسائل البنك على هذا الهاتف. ولا يستخدم استيراد الكشوف خدمة وفرة عبر الإنترنت إلا عندما تختاره.',
   },
   onboardCaptureLearnMoreTitle: { en: 'About bank messages', ar: 'حول رسائل البنك' },
   onboardCaptureLearnMorePrivacy: {
@@ -1875,8 +1904,8 @@ const S = {
     ar: 'تمرّر الاختصارات الرسائل المطابقة ليفرزها وفرة على هذا الآيفون. لا يستطيع وفرة فتح صندوق رسائلك.',
   },
   onboardCaptureLearnMoreRetention: {
-    en: 'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted at the next capture or queue check.',
-    ar: 'قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى ٣٠ يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد ٣٠ يوماً وتُحذف عند الالتقاط أو الفحص التالي.',
+    en: 'Review can keep a possible transaction’s text and sender for up to 30 days. Unprocessed messages expire after 30 days and are deleted the next time Wafra checks for messages.',
+    ar: 'قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى 30 يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد 30 يوماً وتُحذف في المرة التالية التي يفحص فيها وفرة الرسائل.',
   },
   onboardCaptureLearnMoreLegacy: {
     en: 'An older Wafra Capture automation may continue uploading selected alerts until you remove or retire it.',
@@ -1887,12 +1916,12 @@ const S = {
     ar: 'تمرّر الأتمتة الافتراضية كل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. يفرزها وفرة على هذا الآيفون. لن تصل الرسائل الخالية من المسافات، ويمكنك لصقها يدوياً.',
   },
   onboardSmsDenied: {
-    en: 'SMS access was not granted. You can continue and enable capture later.',
-    ar: 'لم يُمنح إذن الرسائل. يمكنك المتابعة وتفعيل الالتقاط لاحقاً.',
+    en: 'SMS access was not granted. You can continue and turn on automatic capture later.',
+    ar: 'لم يُمنح إذن الرسائل. يمكنك المتابعة وتفعيل الالتقاط التلقائي لاحقاً.',
   },
   onboardCompleteManualBody: { en: 'A coffee, groceries, or your first income is enough to start.', ar: 'تكفي قهوة أو مشتريات أو أول دخل لتبدأ.' },
   onboardCompleteNeedsAttentionTitle: { en: 'Setup needs another look.', ar: 'الإعداد يحتاج إلى مراجعة.' },
-  onboardCompleteNeedsAttentionBody: { en: 'Setup could not finish. Try again, or choose manual tracking to continue without message capture.', ar: 'لم يكتمل الإعداد. حاول مجدداً، أو اختر التتبع اليدوي للمتابعة دون التقاط الرسائل.' },
+  onboardCompleteNeedsAttentionBody: { en: 'Setup could not finish. Try again, or add payments by hand for now.', ar: 'لم يكتمل الإعداد. حاول مجدداً، أو أضف الدفعات بنفسك الآن.' },
   openWafra: { en: 'Open Wafra', ar: 'افتح وفرة' },
   continueWord: { en: 'Continue', ar: 'متابعة' },
   noStatementYet: { en: 'No statement message has arrived for this card yet.', ar: 'لم تصل رسالة كشف حساب لهذه البطاقة بعد.' },
@@ -1980,12 +2009,12 @@ const S = {
     en: 'The store could not confirm Pro yet. Check your connection, then restore purchases before trying to buy again.',
     ar: 'لم يتمكن المتجر من تأكيد وفرة برو بعد. تحقق من الاتصال، ثم استعد المشتريات قبل محاولة الشراء مجدداً.',
   },
-  featAutoTracking: { en: 'Automatic tracking', ar: 'تتبع تلقائي' },
+  featAutoTracking: { en: 'Automatic capture', ar: 'الالتقاط التلقائي' },
   featAutoTrackingText: { en: 'Bank SMS and app notifications become transactions, cards and dues by themselves.', ar: 'رسائل البنك والإشعارات تتحول تلقائياً إلى عمليات وبطاقات ومستحقات.' },
   // iPhone gets the same feature by a different road — Apple lets no app read
   // Messages, so a Shortcut forwards them. Describing it as "reads your SMS"
   // there would promise something the platform forbids.
-  featAutoTrackingIosText: { en: 'Supported bank messages passed by your personal automation are processed locally into transactions, cards, dues, or review when needed. Set up once.', ar: 'تُعالج رسائل البنوك المدعومة التي تمررها أتمتتك الشخصية محلياً لتصبح عمليات أو بطاقات أو مستحقات، أو تُرسل للمراجعة عند الحاجة. إعداد مرة واحدة.' },
+  featAutoTrackingIosText: { en: 'Wafra adds payments from the supported bank messages your Shortcuts automation passes to it, all on this iPhone. Unclear ones wait in Review. You set it up once.', ar: 'يضيف وفرة الدفعات من رسائل البنوك المدعومة التي تمررها إليه أتمتة الاختصارات، وكل ذلك على هذا الآيفون. تنتظر غير الواضحة منها في المراجعة. تُعدّها مرة واحدة.' },
   // Onboarding
   getStarted: { en: 'Get started', ar: 'ابدأ الآن' },
 
@@ -2063,7 +2092,7 @@ const S = {
   selectedPeriod: { en: 'Selected period', ar: 'الفترة المختارة' },
   thisMonth: { en: 'This month', ar: 'هذا الشهر' },
   lastMonth: { en: 'Last month', ar: 'الشهر الماضي' },
-  lastThreeMonths: { en: 'Last 3 months', ar: 'آخر ٣ أشهر' },
+  lastThreeMonths: { en: 'Last 3 months', ar: 'آخر 3 أشهر' },
   dateRange: { en: 'Date range', ar: 'نطاق التاريخ' },
   fromLabel: { en: 'From', ar: 'من' },
   toLabel: { en: 'To', ar: 'إلى' },
@@ -2081,7 +2110,7 @@ const S = {
   },
   movementsExcluded: {
     en: '{count} money movement{s} not counted',
-    ar: '{count} حركة أموال مستبعدة من الإجمالي',
+    ar: 'عمليات نقل أموال مستبعدة من الإجمالي: {count}',
   },
   cashWithdrawalsExcluded: { en: '{count} cash withdrawal{s} not counted', ar: '{count} سحب نقدي مستبعد من الإجمالي' },
   investingExcluded: { en: '{count} investment{s} not counted', ar: '{count} استثمار مستبعد من الإجمالي' },
@@ -2158,7 +2187,7 @@ const S = {
   },
   historyImportLiveProgress: {
     en: '{scanned} messages checked · {found} money entries found. You can keep using Wafra.',
-    ar: 'تم فحص {scanned} رسالة · عُثر على {found} قيد مالي. يمكنك متابعة استخدام وفرة.',
+    ar: 'تم فحص {scanned} رسالة · عُثر على {found} عملية مالية. يمكنك متابعة استخدام وفرة.',
   },
   historyImportSettingsTitle: {
     en: 'First inbox import',
@@ -2169,15 +2198,15 @@ const S = {
   choiceIcon: { en: 'Icon {count}', ar: 'الأيقونة {count}' },
   findBankAlerts: { en: 'Find bank messages', ar: 'ابحث عن الرسائل البنكية' },
   scanBankAlertsPrivacy: {
-    en: 'Finds supported bank messages on this phone. They are parsed here; raw messages never leave.',
-    ar: 'يبحث عن رسائل البنوك المدعومة على هذا الهاتف. تُحلّل هنا ولا تغادر الرسائل الخام الجهاز.',
+    en: 'Finds supported bank messages on this phone. They are read here, and the messages never leave it.',
+    ar: 'يبحث عن رسائل البنوك المدعومة على هذا الهاتف. تُقرأ هنا، ولا تغادر الرسائل هذا الهاتف أبداً.',
   },
   pasteInstead: { en: 'Paste messages instead', ar: 'الصق الرسائل بدلاً من ذلك' },
   hideManualPaste: { en: 'Hide manual paste', ar: 'إخفاء اللصق اليدوي' },
   importBankActivity: { en: 'Import bank activity', ar: 'استيراد النشاط البنكي' },
   trySample: { en: 'Use an example', ar: 'استخدم مثالاً' },
   historyCardTitle: { en: 'Import past alerts', ar: 'استيراد التنبيهات السابقة' },
-  historyLast30Days: { en: 'Last 30 days', ar: 'آخر ٣٠ يوماً' },
+  historyLast30Days: { en: 'Last 30 days', ar: 'آخر 30 يوماً' },
   historyThisYear: { en: 'This year', ar: 'هذا العام' },
   historyChooseDates: { en: 'Choose dates', ar: 'اختيار التواريخ' },
   historyChooseYear: { en: 'Choose a year', ar: 'اختيار عام' },
@@ -2190,8 +2219,8 @@ const S = {
   historyReinstallAction: { en: 'Reinstall Shortcut', ar: 'إعادة تثبيت الاختصار' },
   historyPasteManually: { en: 'Paste messages manually', ar: 'لصق الرسائل يدوياً' },
   historyRequiresIos26: {
-    en: 'Automatic retained-Message search requires iOS 26 or later. Manual paste stays free.',
-    ar: 'يتطلب البحث التلقائي في الرسائل المحتفظ بها iOS 26 أو أحدث. يظل اللصق اليدوي مجانياً.',
+    en: 'Searching past messages automatically needs iOS 26 or later. Pasting them in stays free.',
+    ar: 'يتطلب البحث التلقائي في الرسائل السابقة iOS 26 أو أحدث. ويظل لصقها يدوياً مجانياً.',
   },
   historyInstallUnavailable: {
     en: 'History Import is unavailable in this build because its published Shortcut link is not configured.',
@@ -2234,24 +2263,24 @@ const S = {
   historyFirstRunGuidance: { en: 'Choose Always Allow. Keep the iPhone unlocked while Apple reads Messages. If the import stops, open it again to continue.', ar: 'اختر «السماح دائماً». أبقِ الآيفون مفتوح القفل أثناء قراءة Apple للرسائل. إذا توقف الاستيراد، افتحه مرة أخرى للمتابعة.' },
   historyContinueBody: { en: 'Continue in Shortcuts. Wafra keeps completed progress locally, so you can resume instead of starting over.', ar: 'تابع في الاختصارات. يحتفظ وفرة بالتقدم المكتمل محلياً، لذلك يمكنك الاستئناف بدلاً من البدء من جديد.' },
   historySourceCounts: {
-    en: '{understood} understood · {alreadyFiled} already filed · {notAlreadyFiled} understood, not previously filed · {unread} unread or non-financial',
-    ar: 'فُهمت {understood} · سُجّلت سابقاً {alreadyFiled} · فُهمت {notAlreadyFiled} ولم تُسجّل سابقاً · تعذّرت قراءة {unread} أو لم تكن مالية',
+    en: '{understood} read · {alreadyFiled} already in Wafra · {notAlreadyFiled} not in Wafra yet · {unread} not read, or not about money',
+    ar: 'قُرئت {understood} · موجودة في وفرة {alreadyFiled} · ليست في وفرة بعد {notAlreadyFiled} · تعذّرت قراءة {unread} أو لم تكن مالية',
   },
   historySourceCountsRead: {
-    en: '{understood} understood · {unread} unread or non-financial',
-    ar: 'فُهمت {understood} · تعذّرت قراءة {unread} أو لم تكن مالية',
+    en: '{understood} read · {unread} not read, or not about money',
+    ar: 'قُرئت {understood} · تعذّرت قراءة {unread} أو لم تكن مالية',
   },
   historySourceCountsFiled: {
-    en: '{alreadyFiled} already filed · {notAlreadyFiled} not previously filed',
-    ar: 'سُجّلت سابقاً {alreadyFiled} · لم تُسجّل سابقاً {notAlreadyFiled}',
+    en: '{alreadyFiled} already in Wafra · {notAlreadyFiled} not in Wafra yet',
+    ar: 'موجودة في وفرة {alreadyFiled} · ليست في وفرة بعد {notAlreadyFiled}',
   },
   historyImportNoNewSourceCounts: {
-    en: '{read} messages checked · {alreadyFiled} already filed · {notAlreadyFiled} understood but needed no new entry · {unread} unread or non-financial',
-    ar: 'فُحصت {read} رسالة · سُجّلت سابقاً {alreadyFiled} · فُهمت {notAlreadyFiled} ولم تحتج إلى قيد جديد · تعذّرت قراءة {unread} أو لم تكن مالية',
+    en: '{read} messages checked · {alreadyFiled} already in Wafra · {notAlreadyFiled} read, nothing new to add · {unread} not read, or not about money',
+    ar: 'فُحصت {read} رسالة · موجودة في وفرة {alreadyFiled} · قُرئت {notAlreadyFiled} دون شيء جديد يُضاف · تعذّرت قراءة {unread} أو لم تكن مالية',
   },
   historyImportReviewSourceCounts: {
-    en: '{understood} understood · {alreadyFiled} already filed · {notAlreadyFiled} understood, not previously filed · {unread} unread or non-financial',
-    ar: 'فُهمت {understood} · سُجّلت سابقاً {alreadyFiled} · فُهمت {notAlreadyFiled} ولم تُسجّل سابقاً · تعذّرت قراءة {unread} أو لم تكن مالية',
+    en: '{understood} read · {alreadyFiled} already in Wafra · {notAlreadyFiled} not in Wafra yet · {unread} not read, or not about money',
+    ar: 'قُرئت {understood} · موجودة في وفرة {alreadyFiled} · ليست في وفرة بعد {notAlreadyFiled} · تعذّرت قراءة {unread} أو لم تكن مالية',
   },
   historyImportPrivacy: { en: 'Nothing is uploaded. Wafra removes raw message and sender copies after saving or canceling completed imports. Unfinished copies expire and are removed on a later history check. Your Messages inbox is unchanged.', ar: 'لا يُرفع شيء. يحذف وفرة نسخ نص الرسالة والمرسل بعد حفظ الاستيراد المكتمل أو إلغائه. تنتهي صلاحية النسخ غير المكتملة وتُحذف عند فحص السجل لاحقاً. لا يتغير صندوق رسائلك.' },
   historyProgressPrivacy: {
@@ -2269,7 +2298,7 @@ const S = {
     en: 'Wafra checked {read} distinct readable retained Messages; {skipped} did not match a supported bank message. Nothing was filed.',
     ar: 'فحص وفرة {read} رسالة محتفظاً بها ومميزة وقابلة للقراءة؛ لم تطابق {skipped} منها تنبيهاً بنكياً مدعوماً. لم يُسجّل شيء.',
   },
-  historyImportMissing: { en: 'No staged messages found', ar: 'لم تُوجد رسائل مؤقتة' },
+  historyImportMissing: { en: 'No messages to import', ar: 'لا توجد رسائل لاستيرادها' },
   historyImportMissingBody: {
     en: 'Run {shortcut} again and keep Wafra installed while the Shortcut finishes.',
     ar: 'شغّل «{shortcut}» مجدداً واترك وفرة مثبتاً حتى ينتهي الاختصار.',
@@ -2288,20 +2317,20 @@ const S = {
   historyKeepReviewing: { en: 'Keep reviewing', ar: 'متابعة المراجعة' },
   historyDiscardAndLeave: { en: 'Discard and leave', ar: 'حذف ومغادرة' },
   historyImportFailedBody: {
-    en: 'The protected source session is still on this iPhone. Try reading it again or cancel to delete it.',
-    ar: 'ما زالت جلسة المصدر المحمية على هذا الآيفون. أعد قراءتها أو ألغِ لحذفها.',
+    en: 'Wafra’s copy of the messages is still protected on this iPhone. Try reading it again, or cancel to delete that copy.',
+    ar: 'ما زالت نسخة وفرة من الرسائل محمية على هذا الآيفون. حاول قراءتها مجدداً، أو ألغِ لحذف تلك النسخة.',
   },
   historySourceDiscarded: {
-    en: 'The staged session was removed after the import could not be read. Run the Shortcut again to start a new import.',
-    ar: 'حُذفت الجلسة المؤقتة بعد تعذّر قراءة الاستيراد. شغّل الاختصار مجدداً لبدء استيراد جديد.',
+    en: 'Wafra could not read this import and deleted its copy of the messages. Run the shortcut again to start over.',
+    ar: 'تعذّر على وفرة قراءة هذا الاستيراد فحذف نسخته من الرسائل. شغّل الاختصار مجدداً للبدء من جديد.',
   },
   historySourceCleanupFailed: {
-    en: 'The import could not be read, and Wafra could not delete its protected staged messages. Try deletion again, or leave them. They become eligible after one hour and are removed the next time Wafra checks history.',
-    ar: 'تعذّرت قراءة الاستيراد ولم يتمكن وفرة من حذف الرسائل المؤقتة المحمية. أعد محاولة الحذف أو اتركها. تصبح مؤهلة للحذف بعد ساعة وتُزال في المرة التالية التي يفحص فيها وفرة سجل الاستيراد.',
+    en: 'Wafra could not read this import or delete its protected copy of the messages. Try deleting again, or leave it. After one hour, Wafra deletes the copy the next time it checks past messages.',
+    ar: 'تعذّر على وفرة قراءة هذا الاستيراد أو حذف نسخته المحمية من الرسائل. أعد محاولة الحذف أو اتركها. بعد ساعة، يحذف وفرة النسخة في المرة التالية التي يفحص فيها الرسائل السابقة.',
   },
   historyCancelCleanupFailed: {
-    en: 'Nothing was filed. Wafra could not delete the protected staged messages you cancelled. Try deletion again, or leave them. They become eligible after one hour and are removed the next time Wafra checks history.',
-    ar: 'لم يُسجّل شيء. لم يتمكن وفرة من حذف الرسائل المؤقتة المحمية التي ألغيتها. أعد محاولة الحذف أو اتركها. تصبح مؤهلة للحذف بعد ساعة وتُزال في المرة التالية التي يفحص فيها وفرة سجل الاستيراد.',
+    en: 'Nothing was added. Wafra could not delete its protected copy of the messages you cancelled. Try deleting again, or leave it. After one hour, Wafra deletes the copy the next time it checks past messages.',
+    ar: 'لم يُضف شيء. تعذّر على وفرة حذف نسخته المحمية من الرسائل التي ألغيتها. أعد محاولة الحذف أو اتركها. بعد ساعة، يحذف وفرة النسخة في المرة التالية التي يفحص فيها الرسائل السابقة.',
   },
   iosSetupProgressReadFailed: {
     en: 'Saved setup progress couldn’t be read. Tap Try again.',
@@ -2317,27 +2346,27 @@ const S = {
   },
   historyStorageFailed: { en: 'Secure save failed', ar: 'فشل الحفظ الآمن' },
   historyStorageFailedBody: {
-    en: 'The review was applied in this open session but SQLCipher did not confirm the save. Retry the secure save, or leave; the protected source stays available for recovery and becomes eligible for cleanup after one hour.',
-    ar: 'طُبقت المراجعة في هذه الجلسة المفتوحة لكن SQLCipher لم يؤكد الحفظ. أعد محاولة الحفظ الآمن أو غادر؛ سيبقى المصدر المحمي متاحاً للاسترداد ويصبح مؤهلاً للتنظيف بعد ساعة.',
+    en: 'Your choices are in Wafra now, but this phone did not confirm that they were saved. Try saving again, or leave. Wafra keeps its protected copy of the messages for at least an hour in case you need it.',
+    ar: 'اختياراتك موجودة في وفرة الآن، لكن الهاتف لم يؤكد حفظها. أعد محاولة الحفظ أو غادر. يحتفظ وفرة بنسخته المحمية من الرسائل لمدة ساعة على الأقل تحسباً للحاجة إليها.',
   },
   importStorageFailedBody: {
-    en: 'The entries were applied in this open session but encrypted storage did not confirm the save. Do not repeat this import now.',
-    ar: 'طُبقت العمليات في هذه الجلسة المفتوحة لكن التخزين المشفر لم يؤكد الحفظ. لا تكرر الاستيراد الآن.',
+    en: 'The transactions are in Wafra now, but this phone did not confirm that they were saved. Do not repeat this import now.',
+    ar: 'العمليات موجودة في وفرة الآن، لكن الهاتف لم يؤكد حفظها. لا تكرر هذا الاستيراد الآن.',
   },
   notificationCleanupFailedTitle: {
     en: 'Saved, but notification cleanup needs attention',
     ar: 'تم الحفظ لكن تنظيف التنبيهات يحتاج إجراءً',
   },
   notificationCleanupFailedBody: {
-    en: 'Your ledger is safe, but Wafra could not clear its encrypted notification queue. A later scan may see the same alert again; duplicate protection will ignore it.',
-    ar: 'سجلك محفوظ، لكن تعذّر على وفرة مسح قائمة التنبيهات المشفرة. قد يرى الفحص اللاحق التنبيه نفسه مجدداً، وستتجاهله حماية التكرار.',
+    en: 'Your ledger is safe, but Wafra could not clear its encrypted list of notifications. A later scan may find the same alert again. Wafra will not add it twice.',
+    ar: 'سجلك محفوظ، لكن تعذّر على وفرة مسح قائمة الإشعارات المشفّرة. قد يجد فحص لاحق التنبيه نفسه مجدداً، ولن يضيفه وفرة مرتين.',
   },
   historyCleanupFailed: { en: 'Saved, but cleanup needs attention', ar: 'تم الحفظ لكن التنظيف يحتاج إجراءً' },
   historyCleanupFailedBody: {
-    en: 'Your ledger is saved. Retry deletion, or leave; the protected staged Message text becomes eligible for cleanup after one hour.',
-    ar: 'تم حفظ سجلك. أعد محاولة الحذف أو غادر؛ يصبح نص الرسائل المؤقت المحمي مؤهلاً للتنظيف بعد ساعة.',
+    en: 'Your ledger is saved. Try deleting again, or leave. Wafra can clear its protected copy of the messages after one hour.',
+    ar: 'سجلك محفوظ. أعد محاولة الحذف أو غادر. يمكن لوفرة مسح نسخته المحمية من الرسائل بعد ساعة.',
   },
-  deleteStagedMessages: { en: 'Delete staged messages', ar: 'حذف الرسائل المؤقتة' },
+  deleteStagedMessages: { en: 'Delete Wafra’s copy', ar: 'حذف نسخة وفرة' },
   retrySecureSave: { en: 'Retry secure save', ar: 'إعادة محاولة الحفظ الآمن' },
   leaveImportScreen: { en: 'Leave this screen', ar: 'مغادرة هذه الشاشة' },
   readyToFile: { en: 'Ready to file', ar: 'جاهز للتسجيل' },
@@ -2357,12 +2386,12 @@ const S = {
   legacyCapturePrivacyWarning: { en: 'An old Shortcut may still upload bank messages. Review it in Shortcuts.', ar: 'قد يواصل اختصار قديم رفع الرسائل البنكية. راجعه في تطبيق الاختصارات.' },
   messagesPrivacy: { en: 'Privacy and data', ar: 'الخصوصية والبيانات' },
   iosSetupTitle: {
-    en: 'Capture sources',
-    ar: 'مصادر الالتقاط',
+    en: 'Alert sources',
+    ar: 'مصادر التنبيهات',
   },
   iosMessageSettingsDetail: {
-    en: 'Set up and check capture',
-    ar: 'إعداد الالتقاط والتحقق منه',
+    en: 'Set up and check automatic capture',
+    ar: 'إعداد الالتقاط التلقائي والتحقق منه',
   },
   iosPastSmsTitle: {
     en: 'Import past SMS (experimental)',
@@ -2386,9 +2415,10 @@ const S = {
   iosNotificationSetupAction: { en: 'Set up bank app notifications', ar: 'إعداد إشعارات تطبيق البنك' },
   iosNotificationSetupSummary: { en: 'iOS 27 notification automation. Select your bank app in Shortcuts; Wafra will ask about unclear bank identities during review.', ar: 'أتمتة إشعارات iOS 27. اختر تطبيق البنك في الاختصارات؛ سيطلب وفرة توضيح هوية البنك غير الواضحة أثناء المراجعة.' },
   iosNotificationChooseSms: { en: 'Show SMS setup', ar: 'عرض إعداد الرسائل' },
-  reviewAlertPossibleNotificationReplay: { en: 'Possible repeat notification. Compare it with your saved transactions before adding.', ar: 'قد يكون هذا إشعاراً مكرراً. قارنه بمعاملاتك المحفوظة قبل إضافته.' },
+  reviewAlertPossibleNotificationReplay: { en: 'Possible repeat notification. Compare it with your saved transactions before adding.', ar: 'قد يكون هذا إشعاراً مكرراً. قارنه بعملياتك المحفوظة قبل إضافته.' },
   reviewAlertNotificationSource: { en: 'Notification capture', ar: 'التقاط الإشعارات' },
-  reviewAlertPossibleApplePayDuplicate: { en: 'Possible Apple Pay duplicate. A matching Apple Pay purchase is already in your transactions.', ar: 'قد تكون عملية Apple Pay مكررة. توجد عملية Apple Pay مطابقة في معاملاتك بالفعل.' },
+  reviewAlertPossibleApplePayDuplicate: { en: 'Possible Apple Pay duplicate. A matching Apple Pay purchase is already in your transactions.', ar: 'قد تكون عملية Apple Pay مكررة. توجد عملية Apple Pay مطابقة في سجلك بالفعل.' },
+  reviewAlertPossibleSamePayment: { en: 'Possible duplicate. The same amount is already in your transactions.', ar: 'قد تكون عملية مكررة. المبلغ نفسه موجود في سجلك.' },
   historyReviewCapacityBody: {
     en: 'Review is full. Review or dismiss saved alerts, then retry History. Existing expiry limits still apply.',
     ar: 'قائمة المراجعة ممتلئة. راجع التنبيهات المحفوظة أو تجاهلها، ثم أعد محاولة السجل. تبقى حدود انتهاء الصلاحية سارية.',
@@ -2403,12 +2433,12 @@ const S = {
   reviewAlertsExpiredCount: { en: 'Expired before review in the last 30 days: {count}', ar: 'انتهت صلاحيتها قبل المراجعة خلال آخر 30 يوماً: {count}' },
   reviewAlertsEvictedCount: { en: 'Alerts that could not be kept for review because Review was full, in the last 30 days: {count}', ar: 'تنبيهات تعذّر الاحتفاظ بها للمراجعة لأن قائمة المراجعة كانت ممتلئة خلال آخر 30 يوماً: {count}' },
   reviewAlertsCurrencyEvictedCount: { en: 'Other-currency alerts not kept for review in the last 30 days: {count}. Review keeps the newest 50 waiting for an exchange rate.', ar: 'تنبيهات بعملة أخرى لم يُحتفظ بها للمراجعة خلال آخر 30 يوماً: {count}. تحتفظ المراجعة بأحدث 50 تنبيهاً بانتظار سعر الصرف.' },
-  reviewAlertsDuplicatePostedCount: { en: 'Possible Apple Pay duplicates posted because Review was full, in the last 30 days: {count}. Check the Transactions screen for a double entry.', ar: 'عمليات قد تكون مكررة لعمليات Apple Pay سُجّلت لأن قائمة المراجعة كانت ممتلئة خلال آخر 30 يوماً: {count}. راجع شاشة «العمليات» للتحقق من وجود قيد مكرر.' },
-  reviewAlertsCurrencySkipped: { en: 'Statements and notices in another currency skipped: {count}. Purchases are converted into your ledger currency instead.', ar: 'كشوف وإشعارات بعملة أخرى تم تخطيها: {count}. أما المشتريات فتُحوَّل إلى عملة سجلك.' },
+  reviewAlertsDuplicatePostedCount: { en: 'Possible duplicates posted because Review was full, in the last 30 days: {count}. Check the Transactions screen for a double entry.', ar: 'عمليات قد تكون مكررة سُجّلت لأن قائمة المراجعة كانت ممتلئة خلال آخر 30 يوماً: {count}. راجع شاشة «العمليات» للتحقق من وجود عملية مكررة.' },
+  reviewAlertsCurrencySkipped: { en: 'Statements and notices in another currency skipped: {count}. Purchases are converted into your main currency instead.', ar: 'كشوف وإشعارات بعملة أخرى تم تخطيها: {count}. أما المشتريات فتُحوَّل إلى عملتك الرئيسية.' },
   reviewAlertExpiresIn: { en: 'Days left to review: {count}', ar: 'الأيام المتبقية للمراجعة: {count}' },
   iosNotificationHelpInput: { en: 'Pass notification text to Capture bank notification. Replace the setup test phrase with Shortcut Input before saving the automation.', ar: 'مرّر نص الإشعار إلى «التقاط إشعار بنكي». استبدل عبارة فحص الإعداد بمتغير إدخال الاختصار قبل حفظ الأتمتة.' },
   iosNotificationHelpStatus: { en: 'The permission check and your confirmation are separate from a real notification receipt. Check notification setup to see whether any text has arrived.', ar: 'فحص الأذونات وتأكيدك منفصلان عن استلام إشعار حقيقي. افحص إعداد الإشعارات لمعرفة ما إذا وصل نص فعلاً.' },
-  iosNotificationPrivacyBody: { en: 'Only text passed by your Apple Shortcuts automation is saved to Wafra’s protected local queue. Wafra cannot inspect other apps or read old notifications. No raw notification text is uploaded by this capture path.', ar: 'يُحفظ فقط النص الذي تمرّره أتمتة اختصارات Apple في قائمة وفرة المحلية المحمية. لا يستطيع وفرة فحص التطبيقات الأخرى أو قراءة الإشعارات القديمة. لا يرفع مسار الالتقاط هذا نصوص الإشعارات.' },
+  iosNotificationPrivacyBody: { en: 'Only text passed by your Apple Shortcuts automation is saved, in a protected list on this iPhone. Wafra cannot inspect other apps or read old notifications. It does not upload the notification text.', ar: 'يُحفظ فقط النص الذي تمرّره أتمتة اختصارات Apple، في قائمة محمية على هذا الآيفون. لا يستطيع وفرة فحص التطبيقات الأخرى أو قراءة الإشعارات القديمة. ولا يرفع نص الإشعارات.' },
   iosMessageGuideMessage: { en: 'Message', ar: 'رسالة' },
   iosMessageGuideEntry: {
     en: 'In New Automation, tap Message',
@@ -2454,12 +2484,12 @@ const S = {
   iosMessageHistoryUnavailableHelp: { en: 'You can continue to Wafra now and import past messages later from Settings.', ar: 'يمكنك متابعة استخدام وفرة الآن واستيراد الرسائل السابقة لاحقاً من الإعدادات.' },
   iosMessageSkipHistory: { en: 'Skip past messages for now', ar: 'تخطي الرسائل السابقة حالياً' },
   iosMessageSkipHistoryTitle: { en: 'Use future alerts only?', ar: 'استخدام التنبيهات الجديدة فقط؟' },
-  iosMessageSkipHistoryBody: { en: 'Past messages will stay unimported. Any unfinished import will be cleared; saved entries stay. Import later from Settings. A real bank message is still separate evidence.', ar: 'ستبقى الرسائل السابقة دون استيراد. سيُزال أي استيراد غير مكتمل وتبقى العمليات المحفوظة. استورد لاحقاً من الإعدادات. تظل الرسالة البنكية الحقيقية دليلاً منفصلاً.' },
+  iosMessageSkipHistoryBody: { en: 'Past messages will not be imported. Any unfinished import is cleared, and saved transactions stay. You can import later from Settings. Wafra still needs one real bank message to confirm that automatic capture works.', ar: 'لن تُستورد الرسائل السابقة. سيُزال أي استيراد غير مكتمل وتبقى العمليات المحفوظة. يمكنك الاستيراد لاحقاً من الإعدادات. ويظل وفرة بحاجة إلى رسالة بنكية حقيقية واحدة للتأكد من عمل الالتقاط التلقائي.' },
   iosMessageSkipStoppedHistoryBody: { en: 'Stop the history Shortcut first. This clears the unfinished import; saved entries stay. Past messages remain unimported. You can try again from Settings.', ar: 'أوقف اختصار السجل أولاً. سيُزال الاستيراد غير المكتمل وتبقى العمليات المحفوظة. ستبقى الرسائل السابقة دون استيراد. يمكنك المحاولة لاحقاً من الإعدادات.' },
   iosMessageFutureBeforeSkip: { en: 'Set up and confirm future alerts before skipping past messages.', ar: 'أعدّ التنبيهات الجديدة وأكّدها قبل تخطي الرسائل السابقة.' },
   iosMessageSkipHistoryChanged: { en: 'A history import has started. Stop it in Shortcuts, then try skipping again.', ar: 'بدأ استيراد السجل. أوقفه في الاختصارات، ثم حاول التخطي مجدداً.' },
   iosMessageHistoryDeferred: { en: 'Skipped for now · past messages not imported', ar: 'تم التخطي حالياً · لم تُستورد الرسائل السابقة' },
-  iosMessageHistoryDeferredHelp: { en: 'Future alerts are separate from past-message coverage. Resume history here whenever you are ready.', ar: 'التنبيهات الجديدة منفصلة عن تغطية الرسائل السابقة. استأنف استيراد السجل هنا عندما تكون مستعداً.' },
+  iosMessageHistoryDeferredHelp: { en: 'New alerts don’t need this. You can import past messages here whenever you are ready.', ar: 'لا تحتاج التنبيهات الجديدة إلى هذه الخطوة. يمكنك استيراد الرسائل السابقة هنا متى شئت.' },
   iosMessageResumeHistory: { en: 'Resume history import', ar: 'استئناف استيراد السجل' },
   iosMessageHistoryRunningHelp: { en: 'Keep the iPhone unlocked. If it stops, run it again; finished progress is kept.', ar: 'أبقِ الآيفون مفتوح القفل. إذا توقف، شغّله مرة أخرى؛ سيتم الاحتفاظ بالتقدم المكتمل.' },
   iosMessageResetHistory: { en: 'Reset import', ar: 'إعادة ضبط الاستيراد' },
@@ -2512,8 +2542,8 @@ const S = {
     ar: 'هذا الإصدار لا يلتقط الرسائل. حدّث وفرة.',
   },
   iosLocalPrivacyBody: {
-    en: 'Wafra cannot open your Messages inbox. Apple’s Sender picker lists contacts, so the default automation leaves Sender empty. Shortcuts passes new messages containing a space, including personal texts, to a protected queue on this iPhone. Wafra filters them locally and uploads no Message data. Once a result is saved, the queue deletes the original. A possible transaction in Review can keep its text and sender for up to 30 days. Unprocessed messages expire after 30 days and are removed on the next capture or queue check.',
-    ar: 'لا يستطيع وفرة فتح صندوق رسائلك. تعرض قائمة المرسلين لدى Apple جهات الاتصال فقط، ومعرّفات رسائل البنوك ليست جهات اتصال. لذلك تعمل الأتمتة بمرسل فارغ لكل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. تمرّر الاختصارات الرسائل إلى قائمة محمية على هذا الآيفون. يفرزها وفرة محلياً ولا يرفع بيانات الرسائل. بعد حفظ نتيجة محلية بشكل دائم تُحذف الرسالة من القائمة. قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى ٣٠ يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد ٣٠ يوماً وتُحذف عند الالتقاط أو الفحص التالي.',
+    en: 'Wafra cannot open your Messages inbox. Apple’s Sender picker lists contacts, so the default automation leaves Sender empty. Shortcuts passes new messages containing a space, including personal texts, to a protected list on this iPhone. Wafra filters them on this iPhone and uploads no Message data. Once a result is saved, the original is deleted from the list. A possible transaction in Review can keep its text and sender for up to 30 days. Unprocessed messages expire after 30 days and are removed the next time Wafra checks for messages.',
+    ar: 'لا يستطيع وفرة فتح صندوق رسائلك. تعرض قائمة المرسلين لدى Apple جهات الاتصال فقط، ومعرّفات رسائل البنوك ليست جهات اتصال. لذلك تعمل الأتمتة بمرسل فارغ لكل رسالة جديدة تحتوي على مسافة، بما فيها الرسائل الشخصية. تمرّر الاختصارات الرسائل إلى قائمة محمية على هذا الآيفون. يفرزها وفرة على هذا الآيفون ولا يرفع بيانات الرسائل. بعد حفظ النتيجة تُحذف الرسالة من القائمة. قد يبقى نص الرسالة واسم المرسل مع عملية محتملة في المراجعة حتى 30 يوماً. تنتهي صلاحية الرسائل غير المعالجة بعد 30 يوماً وتُحذف في المرة التالية التي يفحص فيها وفرة الرسائل.',
   },
   iosLocalMigrationBody: {
     en: 'If you still have the old “Wafra Capture” automation, it can continue uploading the bank messages you selected until you delete it or Wafra confirms retirement after the first local bank message.',
@@ -2565,7 +2595,7 @@ const S = {
 
   iosAutomationInput: {
     en: '5. Input: Received Message (not only Content)',
-    ar: '٥. الإدخال: «الرسالة المستلمة» (وليس «المحتوى» فقط)',
+    ar: '5. الإدخال: «الرسالة المستلمة» (وليس «المحتوى» فقط)',
   },
 
   iosTestLimit: {
@@ -2602,20 +2632,21 @@ const S = {
 
   newTransaction: { en: 'New transaction', ar: 'عملية جديدة' },
   saveTransaction: { en: 'Save transaction', ar: 'حفظ العملية' },
-  amountInLedgerCurrency: { en: 'Amount in your ledger currency', ar: 'المبلغ بعملة سجلك' },
+  amountInLedgerCurrency: { en: 'Amount', ar: 'المبلغ' },
+  amountMissing: { en: 'Enter an amount.', ar: 'أدخل مبلغاً.' },
   descriptionOptional: { en: 'Description (optional)', ar: 'الوصف (اختياري)' },
   descriptionOptionalA11y: { en: 'Description, optional', ar: 'الوصف، اختياري' },
   twoDaysAgo: { en: '2 days ago', ar: 'قبل يومين' },
-  threeDaysAgo: { en: '3 days ago', ar: 'قبل ٣ أيام' },
-  expenseExample: { en: 'e.g. Carrefour weekly shop', ar: 'مثال: مشتريات كارفور الأسبوعية' },
+  threeDaysAgo: { en: '3 days ago', ar: 'قبل 3 أيام' },
+  expenseExample: { en: 'e.g. Weekly groceries', ar: 'مثال: مشتريات الأسبوع' },
   incomeExample: { en: 'e.g. July salary', ar: 'مثال: راتب يوليو' },
 
   reportingPeriodTitle: { en: 'Reporting period', ar: 'فترة التقرير' },
   periodPreviousYear: { en: 'Previous year, {year}', ar: 'السنة السابقة، {year}' },
   periodNextYear: { en: 'Next year, {year}', ar: 'السنة التالية، {year}' },
-  lastSevenDays: { en: 'Last 7 days', ar: 'آخر ٧ أيام' },
-  lastThirtyDays: { en: 'Last 30 days', ar: 'آخر ٣٠ يوماً' },
-  lastNinetyDays: { en: 'Last 90 days', ar: 'آخر ٩٠ يوماً' },
+  lastSevenDays: { en: 'Last 7 days', ar: 'آخر 7 أيام' },
+  lastThirtyDays: { en: 'Last 30 days', ar: 'آخر 30 يوماً' },
+  lastNinetyDays: { en: 'Last 90 days', ar: 'آخر 90 يوماً' },
   thisYear: { en: 'This year', ar: 'هذا العام' },
   allTimeTitle: { en: 'All time', ar: 'كل الفترات' },
   customRange: { en: 'Custom range', ar: 'نطاق مخصص' },
@@ -2647,9 +2678,10 @@ const S = {
     ar: ' مع بقاء {days} يوم.',
   },
   threeMonthAverageNote: { en: 'your 3-month average', ar: 'متوسطك لثلاثة أشهر' },
-  tenPercentUnderMonth: { en: '10% under this month', ar: 'أقل ١٠٪ من هذا الشهر' },
+  tenPercentUnderMonth: { en: '10% under this month', ar: 'أقل بنسبة 10% من هذا الشهر' },
   moreMerchants: { en: '{count} more merchant{s}', ar: '{count} متجر إضافي' },
   saveLimit: { en: 'Save limit', ar: 'حفظ الحد' },
+  limitRemoved: { en: '{category} limit removed', ar: 'أُزيل حد {category}' },
 
   hideCard: { en: 'Hide card', ar: 'إخفاء البطاقة' },
   deleteCardTitle: { en: 'Delete card?', ar: 'حذف البطاقة؟' },
@@ -2680,7 +2712,7 @@ const S = {
   homeDuePayments: { en: 'Due & overdue', ar: 'المستحق والمتأخر' },
 
   importOneMoment: { en: 'One moment', ar: 'لحظة واحدة' },
-  inboxAlreadyFiled: { en: 'No new supported transactions.', ar: 'لا توجد معاملات جديدة مدعومة.' },
+  inboxAlreadyFiled: { en: 'No new supported transactions.', ar: 'لا توجد عمليات جديدة مدعومة.' },
   importProgress: { en: 'Progress', ar: 'التقدم' },
   importProgressCounts: { en: '{read} read · {matched} matched', ar: 'قُرئت {read} · طابقت {matched}' },
   importProgressPrivacy: {
@@ -2692,23 +2724,23 @@ const S = {
     en: 'Purchase of AED 187.50 with Debit Card ending 1234 at CARREFOUR…',
     ar: 'شراء بقيمة 187.50 AED ببطاقة خصم تنتهي بـ 1234 لدى CARREFOUR…',
   },
-  alreadyFiledSkipped: { en: 'already filed · skipped', ar: 'مسجّلة سابقاً · تم تخطيها' },
+  alreadyFiledSkipped: { en: 'already in Wafra · skipped', ar: 'موجودة في وفرة · تم تخطيها' },
   improvedExistingEntries: {
-    en: '{count} existing entr{ending} re-read better — renamed or recategorised in place.',
-    ar: 'أُعيدت قراءة {count} من العمليات الحالية بدقة أفضل — وعُدّل الاسم أو التصنيف مباشرة.',
+    en: '{count} saved entr{ending} read again and given a better name or category.',
+    ar: 'أُعيدت قراءة {count} من العمليات المحفوظة وصُحّح اسمها أو تصنيفها.',
   },
   unknownMessageFormats: {
     en: '{count} message{s} in a format we do not know',
     ar: '{count} رسالة بصيغة لا نعرفها',
   },
   shareMaskedFormatsHint: {
-    en: 'Send the shapes — digits masked — and they parse next release',
-    ar: 'أرسل الصيغ — مع إخفاء الأرقام — لتصبح قابلة للتحليل في الإصدار القادم',
+    en: 'Send the layout of these messages, with digits hidden, to help Wafra read them',
+    ar: 'أرسل شكل هذه الرسائل مع إخفاء الأرقام لمساعدة وفرة على قراءتها',
   },
   smsPermissionNeeded: { en: 'Permission needed', ar: 'الإذن مطلوب' },
   smsPermissionNeededBody: {
-    en: 'SMS access is optional and used only for on-device bank-message import. Anything that is not supported financial activity is discarded before storage. You can keep access off and paste messages manually below.',
-    ar: 'إذن الرسائل اختياري ويُستخدم فقط لاستيراد رسائل البنك على الجهاز. يُتخلص من أي محتوى لا يمثل نشاطاً مالياً مدعوماً قبل الحفظ. يمكنك إبقاء الإذن مغلقاً ولصق الرسائل يدوياً أدناه.',
+    en: 'SMS access is optional and used only for on-device bank-message import. Anything that is not supported financial activity is discarded before storage. You can keep access off and paste messages instead.',
+    ar: 'إذن الرسائل اختياري ويُستخدم فقط لاستيراد رسائل البنك على الجهاز. يُتخلص من أي محتوى لا يمثل نشاطاً مالياً مدعوماً قبل الحفظ. يمكنك إبقاء الإذن مغلقاً ولصق الرسائل بدلاً من ذلك.',
   },
   matchedLabel: { en: 'Matched', ar: 'مطابقة' },
   unreadLabel: { en: 'Unread', ar: 'غير مقروءة' },
@@ -2749,19 +2781,19 @@ const S = {
   longPressInactive: { en: 'Long-press to unhide or delete', ar: 'اضغط مطولاً للإظهار أو الحذف' },
   setSavingsGoal: { en: 'Set a savings goal', ar: 'ضع هدفاً للادخار' },
   savingsGoalHint: {
-    en: 'Umrah, a car, a rainy-day fund — track it here.',
-    ar: 'عمرة أو سيارة أو صندوق للطوارئ — تابع هدفك هنا.',
+    en: 'A trip, a car, a rainy-day fund: track it here.',
+    ar: 'رحلة أو سيارة أو صندوق للطوارئ: تابع هدفك هنا.',
   },
   newAccount: { en: 'New account', ar: 'حساب جديد' },
   accountNameLabel: { en: 'Account name', ar: 'اسم الحساب' },
   accountColorLabel: { en: 'Account color', ar: 'لون الحساب' },
-  accountNamePlaceholder: { en: 'Account name (e.g. ADCB Savings)', ar: 'اسم الحساب (مثال: حساب ادخار ADCB)' },
+  accountNamePlaceholder: { en: 'e.g. Everyday savings', ar: 'مثال: حساب التوفير' },
   openingBalanceOptional: { en: 'Opening balance (optional)', ar: 'الرصيد الافتتاحي (اختياري)' },
   addAccount: { en: 'Add account', ar: 'إضافة حساب' },
   newGoalTitle: { en: 'New goal', ar: 'هدف جديد' },
   goalNameLabel: { en: 'Goal name', ar: 'اسم الهدف' },
   goalIconLabel: { en: 'Goal icon', ar: 'رمز الهدف' },
-  goalPlaceholder: { en: 'Goal (e.g. Umrah trip, new car)', ar: 'الهدف (مثال: رحلة عمرة أو سيارة جديدة)' },
+  goalPlaceholder: { en: 'e.g. a trip or a new car', ar: 'مثال: رحلة أو سيارة جديدة' },
   targetAmount: { en: 'Target amount', ar: 'المبلغ المستهدف' },
   createGoal: { en: 'Create goal', ar: 'إنشاء الهدف' },
   deleteGoalTitle: { en: 'Delete goal?', ar: 'حذف الهدف؟' },
@@ -2778,6 +2810,12 @@ const S = {
   linkCardsA11y: { en: 'Link {old} to {next}', ar: 'اربط {old} بـ {next}' },
   sameAsCard: { en: 'Yes · same as •{last4}', ar: 'نعم · نفسها •{last4}' },
   keepCardSeparateA11y: { en: 'Keep {last4} separate', ar: 'أبقِ {last4} منفصلة' },
+  linkCardsQuestion: { en: 'Link these two cards?', ar: 'ربط هاتين البطاقتين؟' },
+  linkCardsBody: {
+    en: 'Everything recorded under “{old}” moves to “{next}”, and “{old}” leaves your list. This cannot be undone.',
+    ar: 'سينتقل كل ما سُجّل تحت «{old}» إلى «{next}»، وستختفي «{old}» من قائمتك. لا يمكن التراجع عن ذلك.',
+  },
+  linkCardsConfirm: { en: 'Link cards', ar: 'ربط البطاقتين' },
   daysAgo: { en: '{count} days ago', ar: 'قبل {count} يوم' },
   inboxScannedAgo: { en: 'Inbox scanned {time}', ar: 'فُحصت الرسائل {time}' },
   entriesReadLocally: {
@@ -2819,8 +2857,8 @@ const S = {
   // terms of what it DOES.
   sendFeedback: { en: 'Send feedback', ar: 'إرسال ملاحظة' },
   sendFeedbackDetail: {
-    en: 'Send a note or improve the bank parser',
-    ar: 'أرسل ملاحظة أو ساعد في تحسين محلّل البنك',
+    en: 'Report a problem or a bank message Wafra misread',
+    ar: 'أبلغ عن مشكلة أو رسالة بنكية لم يقرأها وفرة جيداً',
   },
   parserResearchTitle: { en: 'Parser samples', ar: 'عينات المحلّل' },
   parserResearchUnavailable: {
@@ -2926,7 +2964,7 @@ const S = {
     ar: 'لم يُرفع شيء. أبقِ وفرة مفتوحاً وحاول مرة أخرى.',
   },
   settingsStatusHeader: { en: 'Current state', ar: 'الحالة الحالية' },
-  settingsImportsHeader: { en: 'Capture', ar: 'الالتقاط' },
+  settingsImportsHeader: { en: 'Bank alerts and statements', ar: 'تنبيهات البنك والكشوف' },
   settingsNotificationsHeader: { en: 'Notifications', ar: 'الإشعارات' },
   insightsTitle: { en: 'Insight', ar: 'معلومة' },
   homeWidgetAssistantTitle: { en: 'Ask Wafra', ar: 'اسأل وفرة' },
@@ -2944,14 +2982,14 @@ const S = {
   settingStatusChecking: { en: 'Checking', ar: 'جارٍ التحقق' },
   settingStatusYes: { en: 'yes', ar: 'نعم' },
   settingStatusNo: { en: 'no', ar: 'لا' },
-  feedbackParserTitle: { en: 'Improve the bank parser', ar: 'تحسين محلّل البنك' },
+  feedbackParserTitle: { en: 'Report bank messages Wafra misread', ar: 'الإبلاغ عن رسائل بنكية لم يقرأها وفرة جيداً' },
   feedbackParserDetail: {
-    en: 'Prepare a redacted JSON file, then attach it to Codex yourself.',
-    ar: 'جهّز ملف JSON منقّحاً، ثم أرفقه بنفسك في Codex.',
+    en: 'Make a file with personal details removed, then send it yourself.',
+    ar: 'أنشئ ملفاً بلا بيانات شخصية، ثم أرسله بنفسك.',
   },
   feedbackPlaceholder: {
-    en: 'Tuesday’s charge was filed twice.',
-    ar: 'سُجّلت عملية الثلاثاء مرتين.',
+    en: 'Tuesday’s charge was added twice.',
+    ar: 'أُضيفت عملية الثلاثاء مرتين.',
   },
   feedbackInputA11y: { en: 'Describe what went wrong', ar: 'اكتب ما الذي حدث' },
   feedbackDigitsMasked: {
@@ -3020,8 +3058,8 @@ const S = {
   },
   feedbackTooLargeTitle: { en: 'Too much attached', ar: 'المرفقات كبيرة جداً' },
   feedbackTooLargeBody: {
-    en: 'The report is over the size the server accepts. Choose a smaller option under WHAT TO ATTACH, or shorten the message, then send again.',
-    ar: 'حجم التقرير يتجاوز ما يقبله الخادم. اختر خياراً أصغر ضمن «ما الذي يُرفق»، أو اختصر الرسالة، ثم أعد الإرسال.',
+    en: 'This report is too big to send. Choose a smaller option under “What we’ll send”, or shorten your message, then try again.',
+    ar: 'هذا التقرير أكبر من أن يُرسل. اختر خياراً أصغر ضمن «ما سنرسله»، أو اختصر رسالتك، ثم حاول مجدداً.',
   },
   feedbackRefusedTitle: { en: 'The server refused it', ar: 'رفضه الخادم' },
   feedbackRefusedBody: {
@@ -3033,26 +3071,26 @@ const S = {
     en: 'The server is limiting how many reports it takes per hour. Save a copy and send it again in a while.',
     ar: 'يحدّ الخادم عدد التقارير المقبولة في الساعة. احفظ نسخة وأعد الإرسال بعد قليل.',
   },
-  insightTrendingHigher: { en: 'Trending {percent}% higher', ar: 'يتجه للارتفاع {percent}٪' },
-  insightTrendingLower: { en: 'Trending {percent}% lower', ar: 'يتجه للانخفاض {percent}٪' },
+  insightTrendingHigher: { en: 'Trending {percent}% higher', ar: 'يتجه للارتفاع {percent}%' },
+  insightTrendingLower: { en: 'Trending {percent}% lower', ar: 'يتجه للانخفاض {percent}%' },
   insightPaceBody: {
     en: 'At today’s pace you will spend about {projected} this month, vs {previous} in {period}.',
     ar: 'بهذه الوتيرة ستنفق نحو {projected} هذا الشهر، مقابل {previous} في {period}.',
   },
-  insightSpentMore: { en: 'Spent {percent}% more', ar: 'أنفقت أكثر بنسبة {percent}٪' },
-  insightSpentLess: { en: 'Spent {percent}% less', ar: 'أنفقت أقل بنسبة {percent}٪' },
+  insightSpentMore: { en: 'Spent {percent}% more', ar: 'أنفقت أكثر بنسبة {percent}%' },
+  insightSpentLess: { en: 'Spent {percent}% less', ar: 'أنفقت أقل بنسبة {percent}%' },
   insightComparisonBody: { en: '{current} vs {previous} in {period}.', ar: '{current} مقابل {previous} في {period}.' },
   insightBudgetExceeded: { en: '{category} budget exceeded', ar: 'تجاوزت ميزانية {category}' },
   insightBudgetExceededBody: { en: '{spent} spent of your {limit} limit.', ar: 'أنفقت {spent} من حدك البالغ {limit}.' },
   insightBudgetNear: { en: '{category} almost at limit', ar: 'اقترب {category} من الحد' },
-  insightBudgetNearBody: { en: '{percent}% used — {left} left for the month.', ar: 'استخدمت {percent}٪ — متبقي {left} لهذا الشهر.' },
+  insightBudgetNearBody: { en: '{percent}% used — {left} left for the month.', ar: 'استخدمت {percent}% — متبقي {left} لهذا الشهر.' },
   insightCategoryLeads: { en: '{category} leads your spending', ar: '{category} يتصدر مصروفاتك' },
-  insightCategoryLeadsBody: { en: '{amount} — {percent}% of this month’s expenses.', ar: '{amount} — {percent}٪ من مصروفات هذا الشهر.' },
+  insightCategoryLeadsBody: { en: '{amount} — {percent}% of this month’s expenses.', ar: '{amount} — {percent}% من مصروفات هذا الشهر.' },
   // Income minus spending, stated as such: no cheer, and no claim that the
   // difference was saved anywhere. Mirrors the overspend lines below.
   insightSavingRate: {
     en: '{percent}% of income not spent',
-    ar: 'لم يُنفق \u2066{percent}٪\u2069 من الدخل',
+    ar: 'لم يُنفق \u2066{percent}%\u2069 من الدخل',
   },
   insightSavingBodyLive: { en: 'Income is {amount} above expenses so far this month.', ar: 'يزيد الدخل على المصروفات بمقدار {amount} حتى الآن هذا الشهر.' },
   insightSavingBodyPeriod: { en: 'Income is {amount} above expenses in this period.', ar: 'يزيد الدخل على المصروفات بمقدار {amount} في هذه الفترة.' },
@@ -3061,8 +3099,8 @@ const S = {
   insightOverspendPeriod: { en: 'Expenses are {amount} above income in this period.', ar: 'تزيد المصروفات على الدخل بمقدار {amount} في هذه الفترة.' },
   insightBiggestPurchase: { en: 'Biggest purchase', ar: 'أكبر عملية شراء' },
   insightBiggestPurchaseBody: { en: '{merchant} — {amount} on {date}.', ar: '{merchant} — {amount} في {date}.' },
-  insightSubscriptionsCost: { en: '{count} subscriptions cost {amount}/mo', ar: '{count} اشتراكاً تكلف {amount} شهرياً' },
-  insightSubscriptionsShare: { en: 'That is {percent}% of this month’s income. Review them in Bills.', ar: 'يمثل ذلك {percent}٪ من دخل هذا الشهر. راجعها في الفواتير.' },
+  insightSubscriptionsCost: { en: '{count} subscriptions cost {amount}/mo', ar: '{count} اشتراكاً بتكلفة {amount} شهرياً' },
+  insightSubscriptionsShare: { en: 'That is {percent}% of this month’s income. Review them in Bills.', ar: 'يمثل ذلك {percent}% من دخل هذا الشهر. راجعها في الفواتير.' },
   insightActiveSubscriptions: { en: '{count} active subscriptions', ar: '{count} اشتراكات نشطة' },
   insightActiveSubscriptionsBody: { en: 'About {amount} per month combined.', ar: 'نحو {amount} شهرياً إجمالاً.' },
   insightGotPricier: { en: '{name} got pricier', ar: 'ارتفع سعر {name}' },
@@ -3080,6 +3118,11 @@ const S = {
   dailySummaryTitle: {
     en: '{amount} spent today · {count} transaction{s}',
     ar: 'صرفت {amount} اليوم · {count} عملية',
+  },
+  // The same, for a figure that is hours old by the time it is shown.
+  dailySummaryTitleAsOf: {
+    en: '{amount} spent today as of {time} · {count} transaction{s}',
+    ar: 'صرفت {amount} اليوم حتى الساعة {time} · {count} عملية',
   },
   dailySummaryLine: { en: '{amount} — {merchant}', ar: '{amount} — {merchant}' },
   dailySummaryMore: { en: '+{count} more', ar: '+{count} أخرى' },
@@ -3109,7 +3152,7 @@ const S = {
   chargeAlertLineCredit: { en: '+{amount} — {merchant}', ar: '+{amount} — {merchant}' },
   // For the Settings row that switches the banner off. Off unless turned on,
   // as on Android: this is an interruption, not a default.
-  chargeAlertsSetting: { en: 'Transaction alerts', ar: 'تنبيهات المعاملات' },
+  chargeAlertsSetting: { en: 'Transaction alerts', ar: 'تنبيهات العمليات' },
   chargeAlertsOn: {
     en: 'A silent note the moment a charge syncs',
     ar: 'تنبيه صامت فور مزامنة أي عملية',
@@ -3117,7 +3160,7 @@ const S = {
   dailySummarySetting: { en: 'Daily spend summary', ar: 'ملخص الصرف اليومي' },
   dailySummaryOn: {
     en: 'Every evening at 9pm, if you spent anything',
-    ar: 'كل مساء الساعة ٩، إذا صرفت شيئاً',
+    ar: 'كل مساء الساعة 9، إذا صرفت شيئاً',
   },
   dailySummaryOff: { en: 'Off', ar: 'متوقف' },
   notificationBillDue: { en: '{name} due {when}', ar: '{name} مستحق {when}' },
@@ -3204,13 +3247,13 @@ export function isRTL(): boolean {
 /**
  * textAlign for a column of figures.
  *
- * They line up on the END of their column — the right in English, the left in
- * Arabic. React Native's textAlign has no 'end' value, only the physical
- * 'left' and 'right', so the direction has to be resolved here rather than
- * left to the layout engine.
+ * They line up on the END of their column: the right in English, the left in
+ * Arabic. React Native's textAlign has no 'end' value, only 'left' and
+ * 'right'. A phone turns those two over by itself in a right-to-left layout;
+ * a browser does not.
  */
 export function alignEnd(): 'left' | 'right' {
-  return lang === 'ar' ? 'left' : 'right';
+  return lang === 'ar' && 'document' in globalThis ? 'left' : 'right';
 }
 
 /** Device language → app language (Arabic devices get Arabic). */
@@ -3253,9 +3296,61 @@ export function tf(
   vars: Record<string, string | number>,
   override?: Lang,
 ): string {
-  return t(key, override).replace(/\{(\w+)\}/g, (whole, name) =>
+  const text = t(key, override);
+  return ((override ?? lang) === 'ar' ? arabicCounts(text, vars) : text).replace(/\{(\w+)\}/g, (whole, name) =>
     name in vars ? String(vars[name]) : whole,
   );
+}
+
+/**
+ * The words that are counted, as the strings above write them after a
+ * placeholder, and what Arabic makes of them: one, two (as a subject, and after
+ * a verb or a preposition), three to ten, eleven to ninety-nine, a hundred.
+ */
+const COUNTED_WORDS: readonly (readonly [written: string, one: string, two: string, ofTwo: string, few: string, many: string, hundred: string])[] = [
+  ['شهر', 'شهر واحد', 'شهران', 'شهرين', 'أشهر', 'شهراً', 'شهر'],
+  ['يوماً|يوم|أيام', 'يوم واحد', 'يومان', 'يومين', 'أيام', 'يوماً', 'يوم'],
+  ['سنة', 'سنة واحدة', 'سنتان', 'سنتين', 'سنوات', 'سنة', 'سنة'],
+  ['عمليات بنكية', 'عملية بنكية واحدة', 'عمليتان بنكيتان', 'عمليتين بنكيتين', 'عمليات بنكية', 'عملية بنكية', 'عملية بنكية'],
+  ['عمليات خصم أقدم', 'عملية خصم أقدم', 'عمليتا خصم أقدم', 'عمليتي خصم أقدم', 'عمليات خصم أقدم', 'عملية خصم أقدم', 'عملية خصم أقدم'],
+  ['عملية مالية', 'عملية مالية واحدة', 'عمليتان ماليتان', 'عمليتين ماليتين', 'عمليات مالية', 'عملية مالية', 'عملية مالية'],
+  ['عملية|عمليات', 'عملية واحدة', 'عمليتان', 'عمليتين', 'عمليات', 'عملية', 'عملية'],
+  ['عملة', 'عملة واحدة', 'عملتان', 'عملتين', 'عملات', 'عملة', 'عملة'],
+  ['دفعة', 'دفعة واحدة', 'دفعتان', 'دفعتين', 'دفعات', 'دفعة', 'دفعة'],
+  ['رسالة', 'رسالة واحدة', 'رسالتان', 'رسالتين', 'رسائل', 'رسالة', 'رسالة'],
+  ['نتيجة', 'نتيجة واحدة', 'نتيجتان', 'نتيجتين', 'نتائج', 'نتيجة', 'نتيجة'],
+  ['بطاقة جديدة', 'بطاقة جديدة', 'بطاقتان جديدتان', 'بطاقتين جديدتين', 'بطاقات جديدة', 'بطاقة جديدة', 'بطاقة جديدة'],
+  ['حالات تحتاج', 'حالة واحدة تحتاج', 'حالتان تحتاجان', 'حالتين تحتاجان', 'حالات تحتاج', 'حالة تحتاج', 'حالة تحتاج'],
+  ['تصنيفات غير واضحة', 'تصنيفاً واحداً غير واضح', 'تصنيفان غير واضحين', 'تصنيفين غير واضحين', 'تصنيفات غير واضحة', 'تصنيفاً غير واضح', 'تصنيف غير واضح'],
+  ['تنبيه مالي', 'تنبيه مالي واحد', 'تنبيهان ماليان', 'تنبيهين ماليين', 'تنبيهات مالية', 'تنبيهاً مالياً', 'تنبيه مالي'],
+  ['تحويل مستبعد', 'تحويل واحد مستبعد', 'تحويلان مستبعدان', 'تحويلين مستبعدين', 'تحويلات مستبعدة', 'تحويلاً مستبعداً', 'تحويل مستبعد'],
+  ['سحب نقدي مستبعد', 'سحب نقدي واحد مستبعد', 'سحبان نقديان مستبعدان', 'سحبين نقديين مستبعدين', 'سحوبات نقدية مستبعدة', 'سحباً نقدياً مستبعداً', 'سحب نقدي مستبعد'],
+  ['إيداع نقدي مستبعد', 'إيداع نقدي واحد مستبعد', 'إيداعان نقديان مستبعدان', 'إيداعين نقديين مستبعدين', 'إيداعات نقدية مستبعدة', 'إيداعاً نقدياً مستبعداً', 'إيداع نقدي مستبعد'],
+  ['استثمار مستبعد', 'استثمار واحد مستبعد', 'استثماران مستبعدان', 'استثمارين مستبعدين', 'استثمارات مستبعدة', 'استثماراً مستبعداً', 'استثمار مستبعد'],
+  ['عامل تصفية', 'عامل تصفية واحد', 'عاملا تصفية', 'عاملي تصفية', 'عوامل تصفية', 'عامل تصفية', 'عامل تصفية'],
+  ['متجر إضافي', 'متجر إضافي واحد', 'متجران إضافيان', 'متجرين إضافيين', 'متاجر إضافية', 'متجراً إضافياً', 'متجر إضافي'],
+  ['مستحق بطاقة', 'مستحق بطاقة واحد', 'مستحقا بطاقتين', 'مستحقي بطاقتين', 'مستحقات بطاقات', 'مستحق بطاقة', 'مستحق بطاقة'],
+  ['تذكير فواتير', 'تذكير واحد بفاتورة', 'تذكيران بفاتورتين', 'تذكيرين بفاتورتين', 'تذكيرات فواتير', 'تذكير فواتير', 'تذكير فواتير'],
+  ['منازل عشرية', 'منزلة عشرية واحدة', 'منزلتان عشريتان', 'منزلتين عشريتين', 'منازل عشرية', 'منزلة عشرية', 'منزلة عشرية'],
+  ['اشتراكات نشطة', 'اشتراك نشط واحد', 'اشتراكان نشطان', 'اشتراكين نشطين', 'اشتراكات نشطة', 'اشتراكاً نشطاً', 'اشتراك نشط'],
+  ['اشتراكاً', 'اشتراك واحد', 'اشتراكان', 'اشتراكين', 'اشتراكات', 'اشتراكاً', 'اشتراك'],
+];
+const COUNTED_IN_TEXT = new RegExp(`\\{(\\w+)\\} (?:${COUNTED_WORDS.map(([written]) => `(${written})`).join('|')})(?![\\u0600-\\u06FF])`, 'g');
+/** Before the number: nothing, or a word whose subject the counted thing is. Any other word asks for the second form of "two". */
+const AS_SUBJECT = /(?:^|[·+،:(]\s*|متبقي |قُرئت |\} \S+ و)$/;
+
+/** "3 شهر" is "3 أشهر" and "2 شهر" is "شهران". Only what a placeholder counts is touched, never the person's own words. */
+function arabicCounts(text: string, vars: Record<string, string | number>): string {
+  return text.replace(COUNTED_IN_TEXT, (whole: string, name: string, ...rest: (string | number | undefined)[]) => {
+    const said = String(vars[name] ?? '');
+    if (!/^\d{1,3}(?:,?\d{3})*$/.test(said)) return whole;
+    const count = Number(said.replace(/,/g, ''));
+    const [, one, two, ofTwo, few, many, hundred] = COUNTED_WORDS[rest.findIndex((word) => word !== undefined)];
+    if (count === 1) return one;
+    if (count === 2) return AS_SUBJECT.test(text.slice(0, rest[COUNTED_WORDS.length] as number)) ? two : ofTwo;
+    const last = count % 100;
+    return `{${name}} ${last >= 3 && last <= 10 ? few : last > 10 ? many : hundred}`;
+  });
 }
 
 /**

@@ -1,9 +1,10 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
-import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, Motion, Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { keypadHasDecimal, type KeypadDigit, type KeypadKey } from '@/lib/amount-keypad';
@@ -71,7 +72,7 @@ export function AmountKeypad({
       opacity: disabled ? 0.4 : 1 },
   ];
   const digit = (value: KeypadDigit) => (
-    <Pressable key={value} testID={`${testID}-${value}`} accessibilityRole="button"
+    <Pressable haptic="none" key={value} testID={`${testID}-${value}`} accessibilityRole="button"
       accessibilityLabel={value} accessibilityState={{ disabled }} disabled={disabled}
       onPress={() => press(value)} style={keyStyle}>
       <ThemedText style={[styles.keyText, { color: keyInk }]}>{value}</ThemedText>
@@ -84,14 +85,14 @@ export function AmountKeypad({
       ))}
       <View style={styles.row}>
         {keypadHasDecimal(exponent) ? (
-          <Pressable testID={`${testID}-decimal`} accessibilityRole="button"
+          <Pressable haptic="none" testID={`${testID}-decimal`} accessibilityRole="button"
             accessibilityLabel={labels.decimal} accessibilityState={{ disabled }} disabled={disabled}
             onPress={() => press('decimal')} style={keyStyle}>
             <ThemedText style={[styles.keyText, { color: keyInk }]}>{decimalMark}</ThemedText>
           </Pressable>
         ) : <View style={styles.key} importantForAccessibility="no" />}
         {digit('0')}
-        <Pressable testID={`${testID}-backspace`} accessibilityRole="button"
+        <Pressable haptic="none" testID={`${testID}-backspace`} accessibilityRole="button"
           accessibilityLabel={labels.backspace} accessibilityState={{ disabled }} disabled={disabled}
           onPress={() => press('backspace')} style={keyStyle}>
           <BackspaceGlyph color={keyInk} />

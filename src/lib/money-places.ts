@@ -8,6 +8,7 @@
  */
 import { daysBetweenISO, monthKey } from '@/lib/format';
 import { isSpending } from '@/lib/ledger';
+import { periodScanWindow } from '@/lib/period';
 import type { Account, Bill, CardDue, Goal, Transaction } from '@/lib/types';
 
 /** Wallet opens the account screen for bank and cash accounts; cards keep their statement sheet. */
@@ -161,9 +162,11 @@ export function capturedCardSpendFils(
   const totals = new Map<string, number>();
   if (cardIds.size === 0) return totals;
   const key = monthKey(now);
-  for (const transaction of transactions) {
-    if (!cardIds.has(transaction.accountId)) continue;
-    if (!isSpending(transaction, undefined, internal) || monthKey(transaction.date) !== key) continue;
+  const { start, end } = periodScanWindow(transactions, key);
+  for (let i = start; i < end; i++) {
+    const transaction = transactions[i]!;
+    if (!cardIds.has(transaction.accountId) || monthKey(transaction.date) !== key) continue;
+    if (!isSpending(transaction, undefined, internal)) continue;
     totals.set(transaction.accountId, (totals.get(transaction.accountId) ?? 0) + transaction.amountFils);
   }
   return totals;

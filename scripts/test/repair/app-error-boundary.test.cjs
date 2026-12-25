@@ -54,11 +54,13 @@ function boundary({ languageCode = 'en', scheme = 'light', locales, os = 'ios', 
   const effects = [];
   const announcements = [];
   const queuedAnnouncements = [];
+  const counted = [];
   const react = real
     ? require('react')
     : { __esModule: true, default: { Component, useEffect: (effect) => { effects.push(effect); } }, Component };
   const module = load(path.join(root, 'src/components/app-error-boundary.tsx'), {
     '@/lib/app-error-copy': copyModule,
+    '@/lib/usage-faults': { noteErrorScreenShown: (...given) => { counted.push(given); } },
     expo: { reloadAppAsync: reload ?? (async (reason) => { reloads.push(reason); }) },
     react,
     'react/jsx-runtime': real ? require('react/jsx-runtime') : { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -74,7 +76,7 @@ function boundary({ languageCode = 'en', scheme = 'light', locales, os = 'ios', 
     },
     'expo-localization': { getLocales: locales ?? (() => [{ languageCode }]) },
   }, globals);
-  return Object.assign(module, { reloads, effects, announcements, queuedAnnouncements });
+  return Object.assign(module, { reloads, effects, announcements, queuedAnnouncements, counted });
 }
 
 test('both root layouts put the whole app inside the guard', () => {
@@ -93,10 +95,45 @@ test('both root layouts put the whole app inside the guard', () => {
 test('it depends on nothing of the app: no store, theme, language or copy module', () => {
   const source = read('src/components/app-error-boundary.tsx');
   const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
-  assert.deepEqual(imports.sort(), ['@/lib/app-error-copy', 'expo', 'expo-localization', 'react', 'react-native']);
+  assert.deepEqual(imports.sort(), ['@/lib/app-error-copy', '@/lib/usage-faults', 'expo', 'expo-localization', 'react', 'react-native']);
   assert.doesNotMatch(source, /error\.message|error\.stack|console\./, 'the error text is neither shown nor logged');
   // Its words are the one thing it takes from the app, from a module that itself imports nothing.
   assert.doesNotMatch(read('src/lib/app-error-copy.ts'), /^import |require\(/m);
+  // The counter is the other. It loads nothing until it is called, and then only the phone's own storage.
+  const counter = read('src/lib/usage-faults.ts');
+  assert.deepEqual([...counter.matchAll(/^import .*$/gm)].map(([line]) => line), ["import type { FaultCounter, FaultNotes } from '@/lib/usage-counts';"]);
+  assert.deepEqual([...counter.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]), ['@react-native-async-storage/async-storage']);
+});
+
+test('a caught crash is counted, and nothing about it is handed over', () => {
+  const module = boundary();
+  const guard = new module.AppCrashGuard({ children: null });
+  module.AppCrashGuard.getDerivedStateFromError(new Error('boom'));
+  assert.deepEqual(module.counted, [], 'a render React threw away is not counted');
+  guard.componentDidCatch(new Error('boom'));
+  assert.deepEqual(module.counted, [[]], 'one mark, with no error, no words and no screen name');
+});
+
+test('the real counter marks the day once a start, and a disk that fails never reaches the screen', async () => {
+  const start = (storage) => load(path.join(root, 'src/lib/usage-faults.ts'), { '@react-native-async-storage/async-storage': { default: storage } });
+  const saved = new Map();
+  const disk = {
+    getItem: async (key) => saved.get(key) ?? null,
+    setItem: async (key, value) => { saved.set(key, value); },
+    removeItem: async (key) => { saved.delete(key); },
+  };
+  const first = start(disk);
+  first.noteErrorScreenShown();
+  first.noteErrorScreenShown(); // The router can mount a second guard; it is the same crash.
+  const marks = Object.values(await first.readFaultNotes());
+  assert.deepEqual(marks.map((mark) => ({ ...mark })), [{ error_screen_shown: 1 }]);
+  const second = start(disk);
+  second.noteErrorScreenShown();
+  assert.deepEqual(Object.values(await second.readFaultNotes()).map((mark) => ({ ...mark })), [{ error_screen_shown: 2 }]);
+  const refuses = async () => { throw new Error('disk full'); };
+  const broken = start({ getItem: refuses, setItem: refuses, removeItem: refuses });
+  assert.doesNotThrow(() => broken.noteErrorScreenShown());
+  await broken.readFaultNotes();
 });
 
 test('the guard draws the app until a screen throws, and after that only the restart screen', () => {

@@ -114,7 +114,6 @@ test('list, accessibility and detail use the same repayment label and retain 101
   assert.doesNotMatch(tree.props.accessibilityLabel, /plus|minus/i);
   assert.match(tree.props.accessibilityLabel, /101\.75/);
   assert.match(tree.props.accessibilityLabel, /Credit-card repayment/);
-  assert.equal(byId(tree, 'transaction-merchant-link'), undefined);
   const details = h.renderDetail(transaction);
   assert.match(text(byId(details, 'entry-detail-head')), /Credit-card repayment/);
   assert.match(text(byId(details, 'entry-purpose-explainer')), /excluded from spending and income/);
@@ -123,17 +122,18 @@ test('list, accessibility and detail use the same repayment label and retain 101
 
 test('readable merchant navigation still uses the original key, and opening never writes', () => {
   const h = createHarness();
-  h.deps['expo-router'].useRouter = () => ({ navigate: route => h.events.push(['navigate', route]) });
-  h.local('@/components/transaction-row');
   const transaction = row('IAP - (G-PAY)- Qlub*Friends Avenue dubai AE', { category: 'dining', amountFils: 7758 });
   const tree = h.deps['@/components/transaction-row'].TransactionRow({ transaction, onPress() {} });
-  const link = byId(tree, 'transaction-merchant-link');
+  assert.match(tree.props.accessibilityLabel, /Friends Avenue/);
+  assert.doesNotMatch(tree.props.accessibilityLabel, /IAP|G-PAY/);
+  const detail = h.renderDetail(transaction);
+  // The row opens the payment; its sheet has the way to the shop.
+  const link = byId(detail, 'view-merchant-spending');
   assert.match(link.props.accessibilityLabel, /Friends Avenue/);
   assert.doesNotMatch(link.props.accessibilityLabel, /IAP|G-PAY/);
   link.props.onPress();
-  assert.equal(h.events.at(-1)[1], `/merchant?name=${encodeURIComponent(transaction.title)}`);
+  assert.deepEqual(h.events.at(-1), ['route', `/merchant?name=${encodeURIComponent(transaction.title)}`]);
   h.events.length = 0;
-  const detail = h.renderDetail(transaction);
   assert.equal(text(byId(detail, 'entry-recorded-description')), transaction.title);
   assert.match(text(byId(detail, 'entry-detail-head')), /Friends Avenue/);
   assert.doesNotMatch(text(byId(detail, 'entry-detail-head')), /IAP|G-PAY/);
@@ -200,7 +200,7 @@ for (const platform of ['android', 'ios']) for (const language of ['en', 'ar']) 
     const h = createHarness({ platform, language });
     const t = h.deps['@/lib/i18n'].t;
     const render = transaction => h.deps['@/components/transaction-row'].TransactionRow({
-      transaction, merchantLinks: false, onPress() {},
+      transaction, onPress() {},
     });
     for (const type of ['income', 'expense']) {
       const glyph = type === 'income' ? '+' : '−';

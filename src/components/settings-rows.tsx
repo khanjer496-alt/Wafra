@@ -13,12 +13,13 @@
  * move below the title. Locks and navigation indicators remain visible.
  */
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
 import { Toggle } from '@/components/ui/controls';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -216,7 +217,7 @@ export function SettingsSwitchRow({
             </ThemedText>
           ) : null}
         </Pressable>
-        <Toggle value={value} onChange={onChange} label={title} {...(disabled ? { disabled: true } : {})} />
+        <Toggle value={value} onChange={onChange} label={title} palette={band} {...(disabled ? { disabled: true } : {})} />
       </View>
       {disclosure && expanded && (
         <ThemedText type="small" style={[styles.explanation, { color: band.textSecondary }]}>{subtitle}</ThemedText>

@@ -35,6 +35,7 @@ function gateModule({ platform = 'ios', focused = () => true, react = React, glo
     '@/lib/after-first-frames': { runAfterFirstFrames: () => ({ cancel() {} }) },
     // Structure only here; the real pause is proven in tab-held-frame.test.cjs.
     '@/lib/store': { StorePauseBoundary: ({ children }) => children },
+    '@/lib/period-context': { PeriodPauseBoundary: ({ children }) => children },
     '@/lib/tab-prewarm': { scheduleTabPrewarm: () => ({ cancel() {} }) },
   }, globals);
 }

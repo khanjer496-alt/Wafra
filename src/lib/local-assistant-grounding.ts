@@ -1,3 +1,4 @@
+import { assistantQuestionFromLabel } from '@/lib/assistant-copy';
 import { planAssistantQuestion, type AssistantToolRequest } from '@/lib/wafra-assistant';
 import type { AppState } from '@/lib/types';
 import type { Period } from '@/lib/period';
@@ -34,7 +35,8 @@ const REWRITES: readonly { tool: AssistantToolRequest['tool']; pattern: RegExp; 
 
 /** Bounded language aliases are deterministic and never need a model download. */
 export function normalizeLocalAssistantQuestion(question: string): string {
-  const q = question.trim();
+  // An Arabic question the app itself offers arrives as Arabic when it is typed.
+  const q = assistantQuestionFromLabel(question.trim());
   for (const rewrite of REWRITES) {
     if (rewrite.pattern.test(q)) return q.replace(rewrite.pattern, rewrite.replacement);
   }

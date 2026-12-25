@@ -50,10 +50,14 @@ async function dataScreen(page) {
 async function plainBackup(page, file) {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    tap(page.getByText('Export plain JSON', { exact: true })),
+    tap(page.getByText('Backup without a password', { exact: true })),
   ]);
   assert.equal(download.suggestedFilename(), 'wafra-backup.json');
   await download.saveAs(file);
+  // The phone never says whether the file was kept, so Settings asks.
+  const saved = page.getByRole('button', { name: 'Yes, it’s saved', exact: true });
+  await saved.click();
+  await saved.waitFor({ state: 'hidden' });
   return JSON.parse(await readFile(file, 'utf8'));
 }
 // The demo contains legacy merchant labels. Backup restore intentionally runs

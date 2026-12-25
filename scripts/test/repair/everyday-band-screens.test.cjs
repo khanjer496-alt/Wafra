@@ -49,8 +49,8 @@ test('Transactions: swipe actions wear Category ochre, Transfer slate and Delete
     ['category:bills', 'transfer:accounts', 'delete:undefined']);
   assert.equal(swipe.props.actions.find((action) => action.name === 'delete').destructive, true, 'Delete is clay via the danger token');
   const source = fs.readFileSync(path.join(root, 'src/components/swipe-row.tsx'), 'utf8');
-  assert.match(source, /BandPalettes\[scheme\]\[tone\]/, 'the colour comes from the band palette for the current scheme');
-  assert.match(source, /danger\.danger/, 'a destructive action takes the danger token, not a band');
+  assert.match(source, /BandPalettes\[scheme\]\[action\.band\]\.band/, 'the colour comes from the band palette for the current scheme');
+  assert.match(source, /action\.destructive\) return \{ fill: BandPalettes\[scheme\]\.home\.danger/, 'a destructive action takes the danger token, not a band');
   assert.doesNotMatch(source, /#[0-9A-Fa-f]{6}/, 'no hard-coded colours');
 });
 

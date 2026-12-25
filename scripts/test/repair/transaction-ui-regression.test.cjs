@@ -46,11 +46,10 @@ for (const language of ['en', 'ar']) {
       const input = walk(h.tree).find(n => n.type === 'TextInput' && n.props.inputMode === 'search');
       assert.ok(input);
       assert.equal(input.props.accessibilityLabel, words.searchLabel);
-      assert.equal(input.props.placeholder, words.searchHint);
+      // The shared box: its placeholder names what it matches, and is one
+      // short word where the largest letters leave no room for more.
+      assert.equal(input.props.placeholder, largeText ? h.deps['@/lib/i18n'].t('searchLabel') : words.searchHint);
       assert.notEqual(input.props.placeholder, words.searchLabel);
-      // On the band the pill's placeholder names what it matches and the label
-      // is spoken; on the sheet (large text) the field keeps its visible label.
-      if (largeText) assert.ok(text(h.tree).includes(h.deps['@/lib/i18n'].t('transactionSearchLabel')));
       input.props.onChangeText('Noon');
       assert.ok(h.events.some(e => e[0] === 'state' && e[2] === 'Noon'));
       input.props.onSubmitEditing();
@@ -145,7 +144,7 @@ test('opening a row or filters dismisses the search keyboard before presenting a
   assert.equal(h.events[0][0], 'keyboard-dismiss');
   const row = h.list.props.renderItem({ item: h.state.transactions[0], index: 0 });
   const action = walk(row).find(n => n.props?.testID === 'transaction-details-link');
-  assert.ok(action, 'the amount/Details target, not the separate merchant link, opens the edit sheet');
+  assert.ok(action, 'the row opens its payment');
   h.events.length = 0;action.props.onPress();
   assert.equal(h.events[0][0], 'keyboard-dismiss');
   assert.ok(h.events.some(e => e[0] === 'state' && e[2]?.id === h.state.transactions[0].id));
@@ -321,7 +320,7 @@ for (const language of ['en', 'ar']) {
   test(`${language}: one day with multiple transactions shows one combined total`, () => {
     const rows = [fixtureRow('one'), fixtureRow('two', { amountFils: 7500 })];
     const h = transactions({ language, state: { transactions: rows } });
-    assert.ok(netSummary(h));
+    assert.match(text(netSummary(h)), language === 'ar' ? /\u2066−200\.00/ : /−AED 200\.00$/, 'the sign leads the whole amount');
     assert.equal(h.list.props.sections[0].totalFils, -20000);
     assert.equal(dayTotal(sectionHeader(h, h.list.props.sections[0])), undefined);
     assert.equal(h.list.props.sections[0].data.length, 2);

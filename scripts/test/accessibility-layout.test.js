@@ -76,7 +76,7 @@ ok('Bills reflows its header and segments for large text',
 ok('Wallet keeps its recorded-balance headline readable at accessibility text sizes',
   /<BandFigure/.test(walletOverview) && !/numberOfLines/.test(walletOverview) && !/flexDirection: 'row'/.test(walletOverview));
 ok('Bills uses the shared accessible sheet contract',
-  /<BottomSheet/.test(bills) && !/<Modal/.test(bills) && /accessibilityLabel=\{t\('reminderName/.test(bills));
+  /<BottomSheet/.test(bills) && !/<Modal/.test(bills) && /label=\{t\('reminderNameLabel'\)\}/.test(bills));
 ok('Wallet uses shared sheets and selected choice semantics',
   /<BottomSheet/.test(wallet) && !/<Modal/.test(wallet) &&
     /accessibilityRole="radio"/.test(wallet) && /accessibilityState=\{\{ selected:/.test(wallet));
@@ -141,7 +141,8 @@ ok('onboarding action targets retain native accessibility size floors',
     declaredStyleValue(source('src/components/onboarding/e-watch.tsx'), 'stepper', 'height') >= 44 &&
     declaredStyleValue(source('src/components/onboarding/e-watch.tsx'), 'remove', 'height') >= 44 &&
     declaredStyleValue(source('src/components/onboarding/e-first-payment.tsx'), 'source', 'minHeight') >= 48 &&
-    declaredStyleValue(controls, 'button', 'minHeight') >= 48);
+    // The shared Button draws the E button; its compact size is the smallest a label gets.
+    /<EButton\b/.test(controls) && declaredStyleValue(eButton, 'compact', 'minHeight') >= 48);
 ok('name personalization exposes a labelled optional input and skip action to assistive technology',
   /testID="onboarding-name-input"[\s\S]{0,260}accessibilityLabel=\{words\.namePlaceholder\}/.test(source('src/components/onboarding/e-name.tsx')) &&
     /<ETextAction palette=\{band\} label=\{t\('onboardNameSkip'\)\}/.test(source('src/components/onboarding/e-name.tsx')) &&
@@ -171,7 +172,7 @@ const themedText = source('src/components/themed-text.tsx');
   };
   const jsx = (type, props, key) => ({ type, props, key });
   const native = {
-    Text: 'Text', useWindowDimensions: () => dimensions,
+    Platform: { OS: 'ios' }, Text: 'Text', useWindowDimensions: () => dimensions,
     StyleSheet: { create: styles => styles, flatten: styles => Array.isArray(styles)
       ? Object.assign({}, ...styles.filter(Boolean).map(style => native.StyleSheet.flatten(style))) : styles },
   };
@@ -312,7 +313,8 @@ ok('Add invalid groups and fields announce adjacent localized errors politely',
     /categoryInvalid && \([\s\S]*?accessibilityLiveRegion="polite"/.test(addTransaction) &&
     /accountInvalid && \([\s\S]*?accessibilityLiveRegion="polite"/.test(addTransaction) &&
     /invalid=\{amountInvalid\}/.test(addTransaction) &&
-    /errorText=\{amountInvalid \?/.test(addTransaction) &&
+    /const amountError = amountInvalid \? tUi\('amountMissing'\)/.test(addTransaction) &&
+    /errorText=\{amountError\}/.test(addTransaction) &&
     /reviewItem \? validReviewDate\(reviewDate\)/.test(addTransaction) &&
     /event\.transactionDate\.evidence !== 'explicit' && hasRealDateChoice/.test(
       source('src/components/universal-review-fields.tsx'),
@@ -345,7 +347,7 @@ ok('Bills agenda tabs retain 44 point targets',
 ok('Bills reminder entry exposes three labelled shared fields and a disabled Save footer',
   (bills.match(/<TextField/g) ?? []).length === 3 &&
     !/<TextInput/.test(bills) &&
-    /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<Button[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/.test(bills));
+    /<BottomSheet[^>]*visible=\{adderVisible\}[\s\S]*?footer=\{\([\s\S]*?<EButton[\s\S]*?label=\{t\('saveReminder'\)\}[\s\S]*?disabled=\{!draftValid\}/.test(bills));
 
 ok('Wallet uses the typed band nav row and labels its remaining disclosure',
   /const walletNav: BandNav = \{/.test(wallet) &&

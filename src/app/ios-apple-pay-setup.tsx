@@ -9,7 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { IosSetupVideoCard } from '@/components/ios-setup-video-card';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
-import { Fonts, type BandPalette } from '@/constants/theme';
+import type { BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -44,7 +44,7 @@ function Step({ index, title, body, done, palette, spoken, children, last = fals
     <View style={styles.stepHead}>
       <View accessible accessibilityRole="text" accessibilityLabel={spoken}
         style={[styles.stepBadge, done ? { backgroundColor: palette.fill, borderColor: palette.fill } : { borderColor: palette.text }]}>
-        <ThemedText type="smallBold" style={[styles.stepNumber, { color: done ? palette.onFill : palette.text }]}>{done ? '\u2713' : String(index)}</ThemedText>
+        <ThemedText inControl type="smallBold" style={[styles.stepNumber, { color: done ? palette.onFill : palette.text }]}>{done ? '\u2713' : String(index)}</ThemedText>
       </View>
       <View style={styles.stepCopy}>
         <ThemedText type="smallBold" accessibilityRole="header" style={[styles.stepTitle, { color: palette.text }]}>{title}</ThemedText>
@@ -365,7 +365,6 @@ function ApplePaySetupScreen() {
   const ready = supported && available;
   const muted = { color: band.textSecondary };
   const bandContent = <View style={styles.bandBlock}>
-    <ThemedText accessibilityRole="header" style={[styles.bandTitle, { color: band.onBand }]}>{w.title}</ThemedText>
     <ThemedText type="meta" style={{ color: band.onBandSecondary }}>{w.subtitle}</ThemedText>
     {ready ? <ThemedText type="default" style={{ color: band.onBandSecondary }}>{w.intro}</ThemedText> : null}
     {/* Marked as an example: no card identity is captured, and a real
@@ -388,7 +387,7 @@ function ApplePaySetupScreen() {
   </View>;
 
   return <BandScaffold band="home" testID="apple-pay-setup"
-    nav={{ back: () => { if (!busy) back(); } }}
+    nav={{ back: () => { if (!busy) back(); }, title: w.title }}
     bandContent={bandContent}
     scrollProps={{ showsVerticalScrollIndicator: false }}>
     <Stack.Screen options={{ gestureEnabled: !busy }} />
@@ -491,7 +490,6 @@ function ApplePaySetupScreen() {
 
 const styles = StyleSheet.create({
   bandBlock: { gap: 12, paddingTop: 4, paddingBottom: 8 },
-  bandTitle: { fontFamily: Fonts.sansSemi, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
   example: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20 },
   exampleStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   exampleBadge: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },

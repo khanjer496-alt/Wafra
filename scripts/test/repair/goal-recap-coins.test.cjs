@@ -67,10 +67,10 @@ test('under large text the jar and its percent stack', () => {
 
 /* ── Recap cover ──────────────────────────────────────────────────────── */
 
-function renderCover({ reducedMotion = true, largeText = false, spend = 354_000, income = 830_000 } = {}) {
-  const h = createHarness({ largeText });
+function renderCover({ reducedMotion = true, largeText = false, spend = 354_000, income = 830_000, scene = 1, net = 476_000, language = 'en' } = {}) {
+  const h = createHarness({ largeText, language });
   let slot = 0;
-  h.deps.react = { ...h.deps.react, useState: (initial) => [slot++ === 0 ? 1 : initial, () => {}] };
+  h.deps.react = { ...h.deps.react, useState: (initial) => [slot++ === 0 ? scene : initial, () => {}] };
   h.deps['react-native-reanimated'] = { ...h.deps['react-native-reanimated'],
     FadeInLeft: { duration() { return this; } }, FadeInRight: { duration() { return this; } },
     cancelAnimation() {}, runOnJS: (fn) => fn, withTiming: (value) => value };
@@ -87,11 +87,23 @@ function renderCover({ reducedMotion = true, largeText = false, spend = 354_000,
   const { RecapStory } = load(path.join(root, 'src/components/recap/recap-story.tsx'), h.deps);
   return RecapStory({ snapshot: {
     descriptor: { id: 'month:2026-08', kind: 'month', key: '2026-08', label: 'August 2026' },
-    from: '2026-08-01', to: '2026-08-31', totalSpendFils: spend, totalIncomeFils: income, netFils: 476_000,
+    from: '2026-08-01', to: '2026-08-31', totalSpendFils: spend, totalIncomeFils: income, netFils: net,
     spendChangePercent: -12, spendingCount: 20, merchantCount: 9, noSpendDays: 4,
     topMerchants: [], topCategories: [], mostUsedAccount: null, largestPurchase: null, timedCount: 0,
   }, moneySpec: { schemaVersion: 2, currency: 'AED', exponent: 2 }, name: 'Sara', onClose() {} });
 }
+
+test('the last recap card draws a loss sign first and says it with the number', () => {
+  // intro, cover, rhythm, then the last card: this month has no other ranking.
+  const net = (language) => walk(byId(renderCover({ scene: 3, net: -20_000, language }), 'recap-final'))
+    .map((node) => node.props).find((props) => /200\.00/.test(props?.accessibilityLabel ?? ''));
+  const english = net('en');
+  assert.match(text(english.children), /−AED 200\.00/);
+  assert.match(english.accessibilityLabel, /AED −200\.00$/);
+  const arabic = net('ar');
+  assert.match(text(arabic.children), /\u2066−200\.00\u00a0AED\u2069/, 'one run, number first, as every Arabic amount');
+  assert.match(arabic.accessibilityLabel, /\u2066−200\.00\u00a0AED\u2069$/);
+});
 
 test('the recap cover keeps its content and adds a hidden row of coins under the title', () => {
   const tree = renderCover();

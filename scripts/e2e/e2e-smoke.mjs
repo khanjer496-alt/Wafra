@@ -515,7 +515,7 @@ await tapLabel(page, 'Settings', 1400);
  // Settings now presents task sections in one scrollable screen. Read each
  // actual heading sequentially: parallel scroll attempts race one another.
  const sections=[];
- for (const title of ['Capture','Notifications','Appearance','Country and currency','Privacy and security']) {
+ for (const title of ['Bank alerts and statements','Notifications','Appearance','Country and currency','Privacy and security']) {
    sections.push(!!(await visibleText(page,new RegExp(`^${title}$`,'i'))));
  }
  ok('Settings exposes its capture, notification, appearance, region and privacy sections',sections.every(Boolean));

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { useMoneyFormat } from '@/hooks/use-money-format';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { refundCopy } from '@/lib/comparison-copy';
 import { shortDateWithYear } from '@/lib/format';
+import { leadWithSign } from '@/lib/money-code-run';
 import { compareRefunds } from '@/lib/refund-comparison';
 import type { Account, Transaction } from '@/lib/types';
 
@@ -45,13 +47,13 @@ export function RefundComparison({ transaction, transactions, account, language,
       </ThemedText>}
       {expanded && [comparison.purchase, ...comparison.credits].map(row =>
         <ThemedText key={row.id} type="small" themeColor="textSecondary">
-          {`${shortDateWithYear(row.date)} · ${row.type === 'expense' ? '−' : '+'}${formatAED(row.amountFils)}`}
+          {`${shortDateWithYear(row.date)} · ${leadWithSign(row.type === 'expense' ? '−' : '+', formatAED(row.amountFils))}`}
         </ThemedText>)}
     </> : null}
     <ThemedText type="meta" themeColor="textSecondary">{matched ? w.hint : w[comparison.kind]}</ThemedText>
     <Pressable accessibilityRole="button" accessibilityLabel={action}
       accessibilityState={matched ? { expanded } : undefined} testID="entry-refund-action"
-      style={({ pressed }) => [styles.action, { opacity: pressed ? 0.65 : 1 }]}
+      style={({ pressed }) => [styles.action, { opacity: pressed ? 0.7 : 1 }]}
       onPress={matched ? () => setExpanded(value => !value) : onEdit}>
       <ThemedText type="smallBold" style={{ color: palette.tint }}>{action}</ThemedText>
     </Pressable>

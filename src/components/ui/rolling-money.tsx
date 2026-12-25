@@ -158,10 +158,14 @@ export function RollingMoney({
   const reducedMotion = useReducedMotion();
   const denomination = moneySpec ?? contextMoney;
   const currency = denomination?.currency ?? ledgerCurrencyDisplay();
-  const amount = `${format.hidden ? '' : signGlyph(fils, sign)}${figureText(format, fils, denomination, decimals, localeKey)}`;
-  const said = format.hidden ? format.say.formatAmount(fils) : amount;
+  const glyph = format.hidden ? '' : signGlyph(fils, sign);
+  const value = figureText(format, fils, denomination, decimals, localeKey);
+  const said = format.hidden ? format.say.formatAmount(fils) : `${glyph}${value}`;
   const label = prefix ? moneyCodeRun(said, currency, language) : said;
   const placement = language === 'ar' ? { position: 'after' as const, spaced: true } : placementFor(currency, localeKey);
+  // As Money: the sign leads the currency, so it is not one of the rolling glyphs.
+  const signFirst = prefix && placement.position === 'before';
+  const amount = signFirst ? value : `${glyph}${value}`;
   const motion = !reducedMotion && (Platform.OS !== 'android' || motionOnAndroid);
 
   // Derived during render (not in an effect) so the frame that first shows a
@@ -190,9 +194,10 @@ export function RollingMoney({
   // always static), is how far a digit travels. Unmeasured → cross-fade only.
   const [lineHeight, setLineHeight] = useState(0);
 
+  const currencyLabel = language === 'ar' ? currency : labelFor(currency, localeKey);
   const currencyNode = prefix ? (
     <ThemedText themeColor="textSecondary" style={[styles.currencyPrefix, prefixStyle]}>
-      {language === 'ar' ? currency : labelFor(currency, localeKey)}
+      {signFirst && glyph ? <><ThemedText style={[styles.currencyPrefix, prefixStyle, styles.sign, color ? { color } : undefined]}>{glyph}</ThemedText>{currencyLabel}</> : currencyLabel}
     </ThemedText>
   ) : null;
   const figure = activeRoll ? (
@@ -213,7 +218,7 @@ export function RollingMoney({
   const [first, second] = placement.position === 'after' ? [figure, currencyNode] : [currencyNode, figure];
   return (
     <View testID={testID} accessible accessibilityRole="text" accessibilityLabel={label}
-      style={[styles.inline, { direction: 'ltr' }, !placement.spaced && styles.tight, style]}>
+      style={[styles.inline, { direction: 'ltr' }, language === 'ar' && styles.arabicStart, !placement.spaced && styles.tight, style]}>
       {first}
       {second}
     </View>
@@ -226,6 +231,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 19,
   },
+  sign: { fontFamily: Fonts.sansSemi },
   inline: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -233,6 +239,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two - 2,
   },
   tight: { gap: 1 },
+  arabicStart: { justifyContent: 'flex-end' }, // as Money
   value: { flexShrink: 1, minWidth: 0 },
   // Figures read left to right in every language, Arabic included.
   glyphRow: { flexDirection: 'row', direction: 'ltr', alignItems: 'baseline' },

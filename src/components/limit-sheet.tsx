@@ -1,7 +1,8 @@
 import { CategoryChips } from '@/components/ui/category-chips';
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
@@ -14,6 +15,7 @@ import { ghostTone } from '@/components/ui/coins/coin-disc';
 import { CoinStack } from '@/components/ui/coins/coin-stack';
 import { SectionHeader } from '@/components/ui/period-pill';
 import { TextField } from '@/components/ui/text-field';
+import { useToast } from '@/components/ui/toast';
 import { Radius, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -67,7 +69,8 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
   const language = useLanguage();
   const words = limitSheetCopy[language === 'ar' ? 'ar' : 'en'];
   const bandWords = everydayBandCopy(language);
-  const { state, upsertBudget, deleteBudget, setLedgerMoney } = useStore();
+  const { state, getStateGeneration, getStateSnapshot, upsertBudget, deleteBudget, setLedgerMoney } = useStore();
+  const toast = useToast();
 
   const [picked, setPicked] = useState<CategoryId | null>(category);
   const [text, setText] = useState('');
@@ -271,8 +274,23 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
 
   const removeExisting = () => {
     if (!existing) return;
+    const removed = existing;
+    const generation = getStateGeneration();
     deleteBudget(existing.category);
     onClose();
+    toast.show(tf('limitRemoved', { category: categoryLabel(getCategory(removed.category)) }), {
+      tone: 'success',
+      actions: [{
+        label: t('undo'),
+        // A limit is only its category and amount, so this restores it exactly.
+        // One set again since, or another ledger, is left as it is.
+        onPress: () => {
+          if (getStateGeneration() !== generation
+            || getStateSnapshot().budgets.some((b) => b.category === removed.category)) return;
+          upsertBudget(removed);
+        },
+      }],
+    });
   };
 
   return (
@@ -421,7 +439,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                         borderColor: s.highlight ? band.tint : band.rule,
                       },
                     ]}>
-                    <ThemedText type="meta" tabular>
+                    <ThemedText inControl type="meta" tabular>
                       {exact.formatAED(s.fils, { decimals: false })}
                       {s.note ? (
                         <ThemedText type="meta" themeColor="textTertiary">

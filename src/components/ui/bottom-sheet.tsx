@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -28,11 +27,13 @@ import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { BandLayout, EASE, Elevation, Motion, MotionSpring, Radius, ScreenPadding, Spacing, type BandPalette } from '@/constants/theme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { SheetScroll } from '@/hooks/use-reveal-in-sheet';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
@@ -106,6 +107,7 @@ export function BottomSheet({
   const dragStartY = useSharedValue(screenHeight);
   const dragging = useSharedValue(false);
   const opened = useRef(false);
+  const scroll = useRef<ScrollView>(null);
 
   // Every caller passes an inline `onClose`, and a sheet that reads the store
   // re-renders on every ledger update while open. Holding the callback in a
@@ -298,6 +300,8 @@ export function BottomSheet({
         />
         <Pressable
           accessible={false}
+          haptic="none"
+          dim={false}
           disabled={!dismissible}
           style={StyleSheet.absoluteFill}
           onPress={requestImplicitDismiss}
@@ -359,6 +363,7 @@ export function BottomSheet({
                 </Animated.View>
               </GestureDetector>
               <ScrollView
+                ref={scroll}
                 style={styles.scroll}
                 showsVerticalScrollIndicator={false}
                 bounces={false}
@@ -366,7 +371,7 @@ export function BottomSheet({
                 // Or a tap on a chip while the keyboard is up only dismisses it.
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[styles.content, hasFooter && !pinFooter && styles.contentWithInlineFooter]}>
-                {children}
+                <SheetScroll.Provider value={scroll}>{children}</SheetScroll.Provider>
                 {pinFooter ? null : footerNode}
               </ScrollView>
               {pinFooter ? footerNode : null}

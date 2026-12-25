@@ -320,7 +320,7 @@ try {
         'the pace estimate counts fixed rent once');
       check(await flow.getByTestId('spending-merchant-share').count() > 0, true, 'the top merchant rows show shares');
       await sameTotal(15444);
-      await preset('Last 7 days', 'آخر ٧ أيام');
+      await preset('Last 7 days', 'آخر 7 أيام');
       await sameTotal(4100);
       check(await flow.locator('[data-testid^="spending-calendar-day-"]').count(), 7, 'last seven days populate Calendar');
       await tap(flow.getByTestId('spending-calendar-day-2026-09-21'));
@@ -330,7 +330,7 @@ try {
       check((await flow.getByTestId('spending-activity').innerText()).includes('QA Today'), false, 'selected day excludes another day');
       check(minor(await amount().innerText()), 4100, 'day selection does not replace period total');
       await shot(page, `${name}-seven-days`, flow.getByTestId('spending-calendar'));
-      await preset('Last 30 days', 'آخر ٣٠ يوماً');
+      await preset('Last 30 days', 'آخر 30 يوماً');
       await sameTotal(16776);
       check(await flow.locator('[data-testid^="spending-calendar-day-"]').count(), 30, 'last thirty days populate Calendar');
       check(await flow.getByTestId('spending-calendar-month-2026-08').count(), 1, 'August dates have a month heading');

@@ -11,6 +11,10 @@
  * app except its own words (a module that imports nothing): the language and
  * the colours come from the device itself, not from Wafra's settings. It shows
  * no error text, which could carry a fragment of whatever was being drawn.
+ *
+ * That it was shown is counted (usage-faults.ts, a module that imports nothing
+ * when it loads and never throws): a whole number for the day, never the error,
+ * its words or the screen it happened on.
  */
 import { reloadAppAsync } from 'expo';
 import { getLocales } from 'expo-localization';
@@ -18,6 +22,7 @@ import React from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 
 import { APP_ERROR_COPY, APP_RESTART_REASON, type AppErrorLanguage } from '@/lib/app-error-copy';
+import { noteErrorScreenShown } from '@/lib/usage-faults';
 
 /** The device's language, as nothing of the app's own can be trusted here. */
 export function appErrorLanguage(): AppErrorLanguage {
@@ -90,10 +95,11 @@ export class AppCrashGuard extends React.Component<{ children: React.ReactNode }
 
   componentDidCatch(error: unknown) {
     crashed = true;
+    noteErrorScreenShown();
     // The browser suites find a broken screen by its uncaught page error. In
     // their seeded web export the error is thrown on, so a caught crash cannot
     // pass for a screen that rendered. On a phone that would end the app, so
-    // it is never done there; a shipped app reports nothing.
+    // it is never done there; a shipped app only counts that the screen was up.
     if (Platform.OS === 'web' && process.env.EXPO_PUBLIC_WAFRA_E2E_DEMO === '1') {
       setTimeout(() => { throw error; }, 0);
     }
@@ -143,7 +149,7 @@ export function AppErrorScreen({ onRestart }: { onRestart: () => Promise<void> }
         accessibilityLabel={copy.restart}
         testID="app-error-restart"
         onPress={() => { void onRestart(); }}
-        style={({ pressed }) => [styles.button, { backgroundColor: palette.button, opacity: pressed ? 0.85 : 1 }]}>
+        style={({ pressed }) => [styles.button, { backgroundColor: palette.button, opacity: pressed ? 0.7 : 1 }]}>
         <Text style={[styles.buttonLabel, { color: palette.onButton }]}>{copy.restart}</Text>
       </Pressable>
     </ScrollView>

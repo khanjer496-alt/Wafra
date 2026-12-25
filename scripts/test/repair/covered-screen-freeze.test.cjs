@@ -163,7 +163,7 @@ test('capture and History hooks stay live while covered: they are not under any 
 
 test('root stack: ordinary pushed screens freeze on Android; the exempt routes are pinned live', () => {
   const rootLayout = read('src/components/app-root-layout.tsx');
-  assert.match(rootLayout, /<Stack screenOptions=\{\{ headerShown: false, freezeOnBlur: freezeCoveredScreens\(Platform\.OS\) \}\}>/);
+  assert.match(rootLayout, /<Stack screenOptions=\{\{ headerShown: false, animation, freezeOnBlur: freezeCoveredScreens\(Platform\.OS\) \}\}>/);
   assert.match(rootLayout, /from '@\/lib\/covered-screen-freeze'/);
   for (const route of policy().FREEZE_EXEMPT_ROUTES) {
     const at = rootLayout.search(new RegExp(`<Stack\\.Screen\\s+name="${route.replace(/[()]/g, '\\$&')}"`));

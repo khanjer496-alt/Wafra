@@ -41,7 +41,7 @@ function renderCurrency({ largeText = false, language = 'en', states = {} } = {}
     '@/components/ui/icon': { Icon: boundary('Icon') },
     '@/components/ui/merchant-avatar': { MerchantAvatar: boundary('Avatar') },
     '@/components/ui/section-header': { SectionHeader: boundary('SectionHeader') },
-    '@/components/ui/text-field': { TextField: boundary('TextField') },
+    '@/components/ui/search-field': { SearchField: boundary('SearchField') },
     '@/constants/theme': { Fonts: {}, Radius: { full: 999 }, Spacing: { one: 4, two: 8, three: 12, four: 16, five: 24 } },
     '@/hooks/use-band': { useBand: () => palette },
     '@/hooks/use-language': { useLanguage: () => language },

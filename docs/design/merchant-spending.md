@@ -6,10 +6,11 @@ the four primary tabs.
 
 ## Entry points
 
-- Tap a transaction's merchant name or logo to open its merchant summary.
-  The sibling amount / Details target retains the original receipt and edit
-  flow. There are no nested pressables and no merchant links on transfer rows.
-- Transaction details also offer View merchant spending when not editing.
+- A transaction row is one target and opens its payment, on every screen (since
+  December 2026; the name used to open the merchant and the amount the payment).
+- The payment's sheet has the link to its merchant: View merchant spending, or
+  View income activity for money in. It is left out while editing, on transfers
+  and other money movements, and on the merchant's own page.
 - Spending offers a searchable Spending by merchant directory. Merchants are
   sorted by total spending. Existing Trends merchant rows open the same summary.
 
@@ -55,7 +56,7 @@ back to itself through its own rows.
 
 Focused synthetic tests live in `scripts/test/repair/merchant-*.test.cjs`.
 `scripts/e2e/e2e-merchant-spending.mjs` exercises real browser navigation,
-name/receipt targets, search, period changes, exact cents, incoming-money
+the row's payment and the sheet's merchant link, search, period changes, exact cents, incoming-money
 separation, explicit all-type handoff, and light/dark English/Arabic layouts.
 The normal browser test runner includes this suite. Existing merchant-logo and
 Trends navigation checks target the new entry points without losing their

@@ -526,13 +526,15 @@ async function main() {
     };
     let generation = 1, snapshot = { hydrated: true, transactions: [{ id: 'current', date: '2026-11-07' }], accounts: [],
       ledgerMoney: { currency: 'AED', exponent: 2 }, language: 'en' };
-    const shares = []; let csvRows, pdfRows, pdfOptions, printed = 0;
+    const shares = [], questions = [], backupsKept = []; let csvRows, pdfRows, pdfOptions, printed = 0;
+    const settled = () => new Promise(resolve => setImmediate(resolve));
     const backupAccess = { current: true };
     let backupError;
     const env = { getStateSnapshot: () => snapshot, getStateGeneration: () => generation,
       backupAccess, BACKUP_FILE_LIMIT: 32 * 1024 * 1024,
       setRestoreError: error => { backupError = error; }, setRestored: () => {},
-      copy: { backupPlainTooLarge: 'too large', backupPlainFailed: 'export failed' },
+      copy: { backupPlainTooLarge: 'too large', backupPlainFailed: 'export failed', backupKeptTitle: 'saved?', backupKeptYes: 'yes', backupKeptNo: 'no' },
+      runAfterFirstFrames: task => task(), setConfirmation: question => { questions.push(question); }, recordBackup: madeAt => { backupsKept.push(madeAt); },
       state: { transactions: [{ id: 'stale' }] }, buildLedgerCsv: rows => { csvRows = rows; return 'csv'; },
       exportBackup: () => JSON.stringify(snapshot), shareTextFile: async (...args) => { shares.push(args); },
       liveAccountIds: () => new Set(), internalTransferIdsForState: () => new Set(), isSpending: () => true,
@@ -544,7 +546,12 @@ async function main() {
       TextFileShareError: class extends Error {}, Alert: { alert: () => {} }, t: key => key,
     };
     const csv = handler('exportCsv', env), backup = handler('backupJson', env), pdf = handler('createExpenseReport', env);
-    csv(); backup(); await pdf('all');
+    const before = Date.now(); csv(); backup(); await pdf('all'); await settled();
+    ok('a closed share sheet looks like a saved file, so the person is asked and nothing is recorded yet',
+      questions.length === 1 && questions[0].question === 'saved?' && questions[0].cancelLabel === 'no' && backupsKept.length === 0);
+    questions[0].onConfirm();
+    ok('only "Yes, it\'s saved" records the backup, from the moment the file was made',
+      questions.at(-1) === null && backupsKept.length === 1 && backupsKept[0] >= before && backupsKept[0] <= Date.now());
     ok('CSV and PDF use the current authoritative snapshot rather than a stale render', csvRows === snapshot.transactions && pdfRows === snapshot.transactions);
     ok('all public file exports retain a generation check until sharing', shares.length === 2 && shares.every(args => args[2].shouldContinue()) && pdfOptions.shouldContinue());
     backupAccess.current = false; backup();
@@ -552,7 +559,11 @@ async function main() {
     backupAccess.current = true;
     handler('backupJson', { ...env, BACKUP_FILE_LIMIT: 12, exportBackup: () => 'مرحبا بك' })();
     ok('plain JSON refuses files beyond the restore limit measured in UTF-8 bytes', shares.length === 2 && backupError === 'too large');
-    generation++;
+    handler('backupJson', { ...env, shareTextFile: async () => { throw new Error('refused'); } })(); await settled();
+    ok('a failed share is said and never asks whether the file was saved', backupError === 'export failed' && questions.length === 2);
+    let finish; handler('backupJson', { ...env, shareTextFile: () => new Promise(resolve => { finish = resolve; }) })();
+    generation++; finish(); await settled();
+    ok('an erase or a restore while sharing asks nothing about the old ledger\'s file', questions.length === 2 && backupsKept.length === 1);
     ok('a restore or erase invalidates every pending public file export', shares.every(args => !args[2].shouldContinue()) && !pdfOptions.shouldContinue());
     snapshot = { ...snapshot, hydrated: false }; const previousPrints = printed;
     csv(); backup(); await pdf('all');

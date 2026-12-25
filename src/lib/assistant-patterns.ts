@@ -19,6 +19,10 @@ export interface AssistantPattern {
   baselineFils?: number;
   deltaFils?: number;
   direction?: 'increase' | 'decrease';
+  /** How often the charge repeats, and whether duplicates share one bank alert:
+   * what `reason` says in English, for wording the finding in another language. */
+  cadence?: 'weekly' | 'monthly' | 'yearly';
+  sameAlert?: boolean;
   reason: string;
 }
 
@@ -187,7 +191,7 @@ export function findRecurringChanges(
     findings.push({ id: patternId('recurring-change', [latest.id]), kind: 'recurring-change',
       title: subscriptionLabel({ title: recurringProviderTitle(latest), billIdentity: latest.billIdentity }), accountId: latest.accountId, date: latest.date,
       transactionIds: [latest.id], baselineTransactionIds: priorRun.map(transaction => transaction.id),
-      amountFils: latest.amountFils, baselineFils: baseline, deltaFils: delta, direction,
+      amountFils: latest.amountFils, baselineFils: baseline, deltaFils: delta, direction, cadence: cadence.name,
       reason: `The latest recorded charge is ${delta > 0 ? 'higher' : 'lower'} than the median of ${priorRun.length} earlier charges on a ${cadence.name} pattern. Amounts alone do not show whether price, usage, or plan changed.` });
   }
   return findings.sort(resultOrder).slice(0, MAX_FINDINGS);
@@ -325,7 +329,7 @@ export function findPossibleDuplicates(history: Transaction[], selected: Transac
         const ids = cluster.map(transaction => transaction.id);
         findings.push({ id: patternId('possible-duplicate', ids), kind: 'possible-duplicate',
           title: selectedLatest.title.trim(), accountId: selectedLatest.accountId, date: selectedLatest.date,
-          transactionIds: ids, baselineTransactionIds: [], amountFils: amount,
+          transactionIds: ids, baselineTransactionIds: [], amountFils: amount, sameAlert: sameSource,
           reason: `These ${cluster.length} records have the same merchant, account and charge amount, and ${sameSource ? 'the same recorded bank alert' : 'recorded times within two minutes of one another'}. Review whether these were separate purchases. No records have been changed.` });
       }
     }

@@ -41,7 +41,22 @@ version, name, udid = max(phones)[-3:]
 print(name, version, file=sys.stderr)
 print(udid)
 ' "$sdk")"
-trap 'xcrun simctl shutdown "$udid" || true' EXIT
+
+# ---- Start the simulator and open Wafra twice.
+#
+# Right after a cold start the simulator can block an install or a launch for
+# many minutes, long after it reports that it has started: 5 to 28 minutes in
+# healthy CI runs, and in six runs of December 2026 until the whole job was
+# stopped. So every simctl command ends with the current try.
+xcrun() {
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$((deadline > SECONDS ? deadline - SECONDS : 1))" xcrun "$@"
+}
+
+shut_down() {
+  deadline=$((SECONDS + 120))
+  xcrun simctl shutdown "$udid" || true
+}
+trap shut_down EXIT
 
 capture_screen() {
   # On iPhone Duo the display numbers are assigned at runtime. simctl lists
@@ -58,18 +73,49 @@ capture_screen() {
   xcrun simctl io "$udid" screenshot --display="$display" "$1"
 }
 
-xcrun simctl bootstatus "$udid" -b
-xcrun simctl install "$udid" "$app"
-for pass in first relaunch; do
-  launch="$(xcrun simctl launch "$udid" "$bundle")"
+open_app() {
+  local launch pid captured=0
+  launch="$(xcrun simctl launch "$udid" "$bundle")" || return
   pid="${launch##* }"
-  [[ "$pid" =~ ^[1-9][0-9]*$ ]]
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return
   sleep 15
-  capture_screen "$out/$pass.png"
+  capture_screen "$out/$1.png" || captured=$?
   if ! kill -0 "$pid" 2>/dev/null; then
-    echo "::error::Wafra exited during $pass launch"
+    echo "::error::Wafra exited during $1 launch"
     exit 1
   fi
-  xcrun simctl terminate "$udid" "$bundle"
-  echo "Wafra completed $pass launch"
+  [ "$captured" = 0 ] || return "$captured"
+  xcrun simctl terminate "$udid" "$bundle" || return
+  echo "Wafra completed $1 launch"
+}
+
+first_launch() {
+  xcrun simctl bootstatus "$udid" -b || return
+  echo "Simulator started, ${SECONDS} s in"
+  xcrun simctl install "$udid" "$app" || return
+  echo "Wafra installed, ${SECONDS} s in"
+  open_app first
+}
+
+# Only a try that ran out of time gets a second one. A command that fails, or
+# an app that exits, ends the check at once.
+try_seconds="${WAFRA_SIMULATOR_TRY_SECONDS:-900}"
+for try in 1 2; do
+  deadline=$((SECONDS + try_seconds))
+  if first_launch; then break; fi
+  if ((SECONDS < deadline)); then
+    echo "::error::Wafra did not complete its first launch"
+    exit 1
+  fi
+  if [ "$try" = 2 ]; then
+    echo "::error::The simulator did not open Wafra within $((try_seconds / 60)) minutes, twice"
+    exit 1
+  fi
+  echo "::warning::The simulator did not open Wafra within $((try_seconds / 60)) minutes. Trying once more."
+  shut_down
+  # CI's simulator holds nothing worth keeping. A developer's may.
+  if [ "${CI:-}" = true ]; then xcrun simctl erase "$udid" || true; fi
 done
+
+deadline=$((SECONDS + 300))
+open_app relaunch

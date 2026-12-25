@@ -250,8 +250,8 @@ check('the Arabic face also carries Latin', glyphIds('NotoKufiArabic-Regular.ttf
 // cannot skip. The rescue has to come AFTER `style` to undo that.
 {
   const src = read('src/components/themed-text.tsx');
-  // The array is built as `composed` so the E2E font-scale harness can wrap it.
-  const array = src.match(/const composed: StyleProp<TextStyle> = \[([\s\S]*?)\n  \];/)[1];
+  // The array is built as `words` so a button's label can be lowered and the E2E font-scale harness can wrap it.
+  const array = src.match(/const words: StyleProp<TextStyle> = \[([\s\S]*?)\n  \];/)[1];
   const entries = array
     .split('\n')
     .map((l) => l.trim())
@@ -269,7 +269,7 @@ check('the Arabic face also carries Latin', glyphIds('NotoKufiArabic-Regular.ttf
   check('the rescue also drops the negative tracking', /letterSpacing: 0/.test(src));
 }
 
-check('hasArabicScript sees Arabic', i18n.hasArabicScript('كل مساء الساعة ٩'));
+check('hasArabicScript sees Arabic', i18n.hasArabicScript('كل مساء الساعة 9'));
 check('hasArabicScript leaves the wordmark alone', !i18n.hasArabicScript('Wafra'));
 check('hasArabicScript leaves a figure alone', !i18n.hasArabicScript('AED 12,000.00'));
 
@@ -299,7 +299,7 @@ check('hasArabicScript leaves a figure alone', !i18n.hasArabicScript('AED 12,000
 // t() hands a screen.
 check(
   'the daily-summary line is spelled correctly',
-  i18n.t('dailySummaryOn', 'ar') === 'كل مساء الساعة ٩، إذا صرفت شيئاً',
+  i18n.t('dailySummaryOn', 'ar') === 'كل مساء الساعة 9، إذا صرفت شيئاً',
   i18n.t('dailySummaryOn', 'ar'),
 );
 // ta marbuta on الساعة, hamza on إذا, tanween on شيئاً — three errors in one

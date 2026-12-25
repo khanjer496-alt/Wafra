@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { SectionHeader as CanonicalSectionHeader } from '@/components/ui/section-header';
 import { SpringPressable } from '@/components/ui/spring-pressable';
 import { Motion, Radius, Spacing } from '@/constants/theme';

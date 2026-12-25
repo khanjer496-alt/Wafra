@@ -72,7 +72,7 @@ test('capture stopped: notice, "I was away" snooze and the Left to spend caveat'
   assert.match(text(notice), /No payments captured for 5 days/);
   assert.match(text(notice), /several are captured a day/);
   assert.doesNotMatch(text(notice), /No bank texts/, 'Wafra sees captures, not the inbox');
-  assert.match(text(byId(tree, 'home-left-caveat')), /May be too high until capture resumes/);
+  assert.match(text(byId(tree, 'home-left-caveat')), /May be too high until automatic capture resumes/);
   byId(tree, 'home-capture-check').props.onPress();
   assert.deepEqual(h.events.at(-1), ['route', '/ios-setup']);
   byId(tree, 'home-capture-away').props.onPress();

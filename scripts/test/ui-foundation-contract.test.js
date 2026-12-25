@@ -184,11 +184,12 @@ const footerStart = finalSheet.indexOf('{pinFooter ? footerNode : null}', scroll
 assert.ok(scrollEnd >= 0 && footerStart > scrollEnd, 'fixed footer must follow and sit outside the ScrollView');
 // Only at the accessibility text sizes does the footer scroll with the content.
 assert.match(finalSheet, /const pinFooter = hasFooter && !largeText;/);
-assert.match(finalSheet, /\{children\}\n\s+\{pinFooter \? null : footerNode\}\n\s+<\/ScrollView>/);
+assert.match(finalSheet, /\{children\}<\/SheetScroll\.Provider>\n\s+\{pinFooter \? null : footerNode\}\n\s+<\/ScrollView>/);
 assert.doesNotMatch(finalSheet, /footer \?/);
 
 const confirmSheet = read('src/components/ui/confirm-sheet.tsx');
-assert.match(confirmSheet, /footer=\{[\s\S]*<View style=\{styles\.actions\}>/);
-assert.match(confirmSheet, /variant="outline"[\s\S]*variant=\{destructive \? 'danger' : 'filled'\}/);
+// The app's one pair of buttons, in the footer: the action, then the quiet way out.
+assert.match(confirmSheet, /footer=\{\s*<ActionPair\b/);
+assert.match(confirmSheet, /action=\{\{ label: confirmLabel,[^}]*\bdestructive \}\}\s*wayOut=\{\{ label: cancelLabel \?\? t\('cancel', language\), onPress: cancel \}\}/);
 
 console.log('✓ UI foundation baseline contract');

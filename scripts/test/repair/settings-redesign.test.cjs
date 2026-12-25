@@ -36,15 +36,16 @@ test('settings copy has identical keys and value kinds in English and Arabic', (
 test('backup, trusted-devices and lock copy stay truthful', () => {
   for (const lang of ['en', 'ar']) {
     const copy = copyModule.settingsCopy(lang);
-    // The backup is a plain JSON file: it may say so, but never "encrypted backup".
+    // The backup without a password is readable by anyone: its row says both, in
+    // plain words, and never calls it an encrypted backup.
     assert.doesNotMatch(copy.backupDetail, /encrypted backup|نسخة احتياطية مشفّرة/i);
-    assert.match(copy.backupDetail, /JSON/);
+    assert.match(copy.backupTitle, lang === 'ar' ? /بلا كلمة مرور/ : /without a password/);
+    assert.match(copy.backupDetail, lang === 'ar' ? /يمكن لأي شخص لديه الملف قراءته/ : /Anyone who has the file can read it/);
     // The lock hides the ledger; it never claims the ledger stays encrypted.
     assert.doesNotMatch(copy.lockedBody, /encrypt|مشفّر|تشفير/i);
-    // Trusted devices share new relayed items only.
+    // Trusted devices share new imports only.
     assert.doesNotMatch(copy.trustedDetail, /one ledger|ledger/i);
   }
-  assert.match(copyModule.settingsCopy('en').backupDetail, /not encrypted/);
 });
 
 test('Arabic counts use singular, dual and plural forms', () => {

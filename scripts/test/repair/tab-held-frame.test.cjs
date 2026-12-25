@@ -125,6 +125,7 @@ function gate({ afterFrames, prewarmJobs }) {
       return { cancel() { job.cancelled = true; } };
     } },
     '@/lib/store': { StorePauseBoundary },
+    '@/lib/period-context': { PeriodPauseBoundary: ({ children }) => children },
     '@/lib/tab-prewarm': { scheduleTabPrewarm: (run) => {
       const job = { run, cancelled: false }; prewarmJobs.push(job);
       return { cancel() { job.cancelled = true; } };

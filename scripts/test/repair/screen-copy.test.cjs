@@ -41,7 +41,8 @@ test('Arabic inline ledger money is one isolated number-then-code run', () => {
   i18n.setLanguage('ar');
   assert.equal(format.formatAED(12345), '\u2066123.45\u00a0AED\u2069');
   const uiMoney = load('@/lib/ui-money-text');
-  assert.equal(uiMoney.formatMoneyText(-12345, { currency: 'AED', exponent: 2 }), '\u2066-123.45\u00a0AED\u2069');
+  // The sign is a real minus and stays inside the run, right before the number.
+  assert.equal(uiMoney.formatMoneyText(-12345, { currency: 'AED', exponent: 2 }), '\u2066\u2212123.45\u00a0AED\u2069');
   i18n.setLanguage('en');
   assert.equal(format.formatAED(12345), 'AED 123.45');
 });

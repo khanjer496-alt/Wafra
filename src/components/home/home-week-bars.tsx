@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { figureEms } from '@/components/ui/band/band-figure';
 import { GrowBar } from '@/components/ui/grow-bar';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, MaxContentWidth, type BandPalette } from '@/constants/theme';
 import { useMoneyLocaleKey } from '@/hooks/use-ledger-money';
 import { useMoneyFormat, type MoneyFormat } from '@/hooks/use-money-format';
@@ -91,7 +92,7 @@ export function HomeWeekBars({ band, moneySpec, language, largeText, totals, onD
         return <Pressable key={iso} testID={`home-spend-bar-${iso}`} accessibilityRole="button"
           accessibilityLabel={`${name}${words.comma} ${shortDateWithYear(iso)}${words.comma} ${spoken}`}
           accessibilityHint={words.applySpendFilter} onPress={() => onDay(iso)}
-          style={({ pressed }) => [rows ? styles.row : styles.column, { opacity: pressed ? 0.55 : 1 }]}>
+          style={({ pressed }) => [rows ? styles.row : styles.column, { opacity: pressed ? 0.7 : 1 }]}>
           {rows ? <>
             <View style={styles.rowLabels}>
               <ThemedText type="meta" style={{ color: band.onBand }}>{name}</ThemedText>

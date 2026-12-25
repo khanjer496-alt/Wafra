@@ -1,3 +1,4 @@
+import { Pressable } from '@/components/ui/pressable';
 import { complimentaryCopy } from '@/lib/complimentary-copy';
 /**
  * Settings.
@@ -28,17 +29,14 @@ import {
   AppState as RNAppState,
   I18nManager,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 
 import { BiometricGlyph, useBiometricKind } from '@/components/biometric-glyph';
 import { ProSheet } from '@/components/pro/pro-sheet';
-import { BandTitle } from '@/components/settings-band/band-title';
 import {
   SettingsGroupTitle,
   SettingsIconTile,
@@ -55,11 +53,13 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { EButton } from '@/components/ui/band/e-button';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Block } from '@/components/ui/layout';
+import { SearchField } from '@/components/ui/search-field';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
-import { bandPalette, Colors, Fonts, Spacing } from '@/constants/theme';
+import { bandPalette, Fonts, Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useAutoImport } from '@/hooks/use-auto-import';
+import { usePaymentAlertSwitch } from '@/hooks/use-payment-alert-switch';
 import {
   getChargeAlertPreference,
   setChargeAlertsEnabled,
@@ -95,10 +95,8 @@ import {
   type RelayConfig,
 } from '@/lib/relay';
 import {
-  getIosInstantAlertsEnabled,
   isCaptureAvailable,
   resumeIosCaptureIfSetUp,
-  setIosInstantAlertsEnabled,
 } from '@/lib/capture';
 import type { OnboardingAlertDelivery } from '@/lib/types';
 import {
@@ -110,7 +108,6 @@ import {
 import { useStore } from '@/lib/store';
 import { ledgerStateHasMoney } from '@/lib/ledger-money';
 import { detailsWords } from '@/lib/details-copy';
-import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { settingsCopy } from '@/lib/settings-copy';
 import { settingsECopy } from '@/lib/settings-e-copy';
 import { settingsSectionScrollY } from '@/lib/settings-layout';
@@ -261,7 +258,6 @@ export default function SettingsScreen() {
   const [currencySheetVisible, setCurrencySheetVisible] = useState(false);
   const [countrySheetVisible, setCountrySheetVisible] = useState(false);
 
-  const [instantAlerts, setInstantAlerts] = useState(false);
   const [notificationDeliveryEnabled, setNotificationDeliveryEnabled] = useState(false);
   // Only builds carrying the delivery receiver can post at delivery time.
   const instantAvailable = isSmsScanningAvailable() && SmsReader?.setInstantAlerts != null;
@@ -271,13 +267,11 @@ export default function SettingsScreen() {
   // and on the web by neither, so the notification group's closing hairline
   // has to be drawn under whichever row is actually last.
   const legacyChargeAlertsAvailable = isLegacyShortcutCaptureActive(relay);
-  // iPhone local capture posts its banner from the App Intent, natively, like
-  // Android's delivery receiver. Null until read, or on a binary without it.
-  const [iosInstantAlerts, setIosInstantAlertsState] = useState<boolean | null>(null);
-  const iosInstantAlertsAvailable = Platform.OS === 'ios' && !legacyChargeAlertsAvailable &&
-    iosInstantAlerts !== null;
-  const chargeAlertsAvailable = instantAvailable || notifAvailable || legacyChargeAlertsAvailable ||
-    iosInstantAlertsAvailable;
+  // Whichever of them this phone uses, the row is on only when Wafra's switch
+  // is on and the phone lets the alert through.
+  const paymentAlerts = usePaymentAlertSwitch(legacyChargeAlertsAvailable);
+  const iosPaymentAlertsAvailable = Platform.OS === 'ios' && paymentAlerts.available;
+  const chargeAlertsAvailable = instantAvailable || notifAvailable || iosPaymentAlertsAvailable;
 
   const refreshRelayStatus = useCallback(async (): Promise<void> => {
     const generation = ++relayStatusRefreshGeneration.current;
@@ -315,47 +309,8 @@ export default function SettingsScreen() {
   }, [refreshRelayStatus]);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    let current = true;
-    void getIosInstantAlertsEnabled()
-      .then((enabled) => {
-        if (current) setIosInstantAlertsState(enabled);
-      })
-      .catch(() => {
-        // Unreadable: keep the switch hidden rather than guess its state.
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const toggleIosInstantAlerts = async (enabled: boolean) => {
-    if (enabled) {
-      const allowed = await requestNotificationPermission().catch(() => false);
-      if (!allowed) {
-        Alert.alert(t('notificationsOff'), t('notificationsOffBody'));
-        return;
-      }
-    }
-    setIosInstantAlertsState(enabled);
-    try {
-      await setIosInstantAlertsEnabled(enabled);
-    } catch {
-      // Show what the device actually stored, not what was asked for.
-      setIosInstantAlertsState(!enabled);
-    }
-  };
-
-  useEffect(() => {
     if (!isSmsScanningAvailable()) return;
     hasSmsPermission().then(setSmsGranted).catch(() => {});
-    // The native side owns this one — the receiver reads it from
-    // SharedPreferences long after this screen is gone.
-    try {
-      setInstantAlerts(SmsReader?.getInstantAlerts?.() ?? false);
-    } catch {
-      // An older build without the function: leave it off.
-    }
   }, []);
 
   /* ── Pro gating ─────────────────────────────────────────────────────── */
@@ -566,24 +521,10 @@ export default function SettingsScreen() {
           return;
         }
       }
-      // Android 13 needs the notification permission before anything can be
-      // posted. Asking here rather than at delivery time means the failure is
-      // visible now, instead of as banners that silently never arrive.
-      const allowed = await requestNotificationPermission();
-      if (!allowed) {
-        Alert.alert(
-          t('notificationsOff'),
-          t('notificationsOffBody'),
-        );
-        return;
-      }
     }
-    try {
-      SmsReader?.setInstantAlerts?.(enabled);
-      setInstantAlerts(enabled);
-    } catch {
-      // Nothing to recover: the toggle stays where it was.
-    }
+    // Asks for Android 13's notification permission too, or opens the phone's
+    // settings when it was refused before, so a missing one is visible now.
+    await paymentAlerts.setEnabled(enabled);
   };
 
   /**
@@ -680,20 +621,9 @@ export default function SettingsScreen() {
       // status refresh retries the same source-free preference cleanup.
     });
   }, [chargeAlerts, legacyChargeAlertsAvailable, relay]);
-  const toggleChargeAlerts = async (enabled: boolean) => {
-    setChargeAlerts(enabled);
-    try {
-      await setChargeAlertsEnabled(enabled);
-    } catch {
-      // Put the switch back where it was rather than showing a state the
-      // device did not actually store.
-      setChargeAlerts(!enabled);
-    }
-  };
 
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [query, setQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
   useEffect(() => {
     // A link back into Capture or Privacy must always reveal its target.
     if (section) setQuery('');
@@ -834,7 +764,7 @@ export default function SettingsScreen() {
 
   /* ── Rows ───────────────────────────────────────────────────────────── */
 
-  const settingsNav: BandNav = { back: true };
+  const settingsNav: BandNav = { back: true, title: t('settingsTitle') };
   const eWords = settingsECopy(state.language);
   // The Pro card is the one dark surface on the sand band: the ink band's own
   // colours, with the mint accent on its action.
@@ -1046,23 +976,8 @@ export default function SettingsScreen() {
             bandContentBottom.current = nativeEvent.layout.y + nativeEvent.layout.height;
             scrollToRequestedSection();
           }}>
-            <BandTitle title={t('settingsTitle')} palette={band} testID="settings-title" />
-            <View style={[styles.search, { backgroundColor: band.card,
-              borderColor: searchFocused ? band.statusOk : Colors[band.scheme].controlBorder }]}>
-              <Icon name="search" size={18} color={band.textSecondary} />
-              <TextInput testID="settings-search" inputMode="search" returnKeyType="search"
-                autoCorrect={false} autoCapitalize="none" autoComplete="off" accessibilityLabel={copy.search}
-                placeholder={largeText ? t('searchLabel') : copy.search} placeholderTextColor={band.textSecondary}
-                value={query} onChangeText={setQuery} selectionColor={band.statusOk}
-                onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)}
-                style={scaleTextStyleForE2E([styles.searchInput, Platform.OS === 'web' && styles.searchWeb, { color: band.text,
-                  fontFamily: language === 'ar' ? Fonts.arabic : Fonts.sans, textAlign: language === 'ar' ? 'right' : 'left' }], true, undefined)} />
-              {query.length > 0 && <Pressable testID="settings-search-clear" accessibilityRole="button"
-                accessibilityLabel={t('clearSearch')} onPress={() => setQuery('')}
-                style={({ pressed }) => [styles.searchClear, { opacity: pressed ? 0.6 : 1 }]}>
-                <Icon name="close" size={18} color={band.text} />
-              </Pressable>}
-            </View>
+            <SearchField testID="settings-search" palette={band} onBand label={copy.search}
+              value={query} onChangeText={setQuery} autoCapitalize="none" autoComplete="off" />
             {general.has('pro') && <Pressable
               testID="settings-pro-card"
               accessibilityRole="button"
@@ -1074,7 +989,7 @@ export default function SettingsScreen() {
               style={({ pressed }) => [
                 styles.proCard,
                 (largeText || width / Math.max(1, fontScale) < 360) && styles.proCardStacked,
-                { backgroundColor: proInk.band, opacity: pressed ? 0.9 : 1 },
+                { backgroundColor: proInk.band, opacity: pressed ? 0.7 : 1 },
               ]}>
               <View style={styles.proText}>
                 <ThemedText type="smallBold" style={[styles.proTitle, { color: proInk.onBand }]}>{proTitle}</ThemedText>
@@ -1322,11 +1237,9 @@ export default function SettingsScreen() {
             switchRow(
               t('alertEveryCharge'),
               instantAlertSourceReady
-                ? instantAlerts
-                  ? t('instantAlertsOn')
-                  : t('instantAlertsOff')
+                ? paymentAlerts.reason ?? t(paymentAlerts.value ? 'instantAlertsOn' : 'instantAlertsOff')
                 : t('instantAlertsNeedBankSource'),
-              instantAlerts && instantAlertSourceReady,
+              paymentAlerts.value && instantAlertSourceReady,
               (next) => {
                 if (!instantAlertSourceReady) {
                   Alert.alert(t('turnOnBankCaptureFirst'), t('turnOnBankCaptureFirstBody'));
@@ -1339,16 +1252,14 @@ export default function SettingsScreen() {
             )}
           {/* iPhone has one per-charge row: the legacy relay's while that
               Shortcut is active, otherwise the local capture banner's. */}
-          {notifications.has('charges') && (legacyChargeAlertsAvailable || iosInstantAlertsAvailable) &&
+          {notifications.has('charges') && iosPaymentAlertsAvailable &&
             switchRow(
               t('alertEveryCharge'),
-              legacyChargeAlertsAvailable
-                ? chargeAlerts ? t('chargeAlertsOn') : t('dailySummaryOff')
-                : iosInstantAlerts ? t('instantAlertsOn') : t('instantAlertsOff'),
-              legacyChargeAlertsAvailable ? chargeAlerts : iosInstantAlerts === true,
-              (next) => void (legacyChargeAlertsAvailable
-                ? toggleChargeAlerts(next)
-                : toggleIosInstantAlerts(next)),
+              paymentAlerts.reason ?? (legacyChargeAlertsAvailable
+                ? t(paymentAlerts.value ? 'chargeAlertsOn' : 'dailySummaryOff')
+                : t(paymentAlerts.value ? 'instantAlertsOn' : 'instantAlertsOff')),
+              paymentAlerts.value,
+              (next) => void paymentAlerts.setEnabled(next),
               true,
               'bolt',
             )}
@@ -1565,13 +1476,6 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   content: { gap: Spacing.two },
   bandBody: { gap: 14, paddingBottom: Spacing.two },
-  search: {
-    flexDirection: 'row', alignItems: 'center', borderRadius: 18, borderWidth: 1,
-    gap: Spacing.two, paddingHorizontal: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, minHeight: 46, fontSize: 16, paddingVertical: Spacing.two },
-  searchWeb: { outlineWidth: 0 },
-  searchClear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   searchEmpty: { alignItems: 'center', paddingVertical: Spacing.four, gap: Spacing.three },
   // The rows carry their own rules; a group is its title and its rows.
   settingsPanel: { gap: 0 },

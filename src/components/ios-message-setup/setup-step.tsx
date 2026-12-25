@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
@@ -84,7 +85,7 @@ function GuideChips({ labels, spokenPrefix, palette }: { labels: readonly string
           {/* Icon mirrors directional chevrons for Arabic itself. */}
           {index > 0 && <Icon name="chevron-right" size={14} color={theme.textTertiary} />}
           <View style={[styles.chip, { backgroundColor: theme.backgroundSelected, borderColor: theme.cardBorder }]}>
-            <ThemedText type="smallBold" style={[styles.chipText, { color: theme.text }]}>{label}</ThemedText>
+            <ThemedText inControl type="smallBold" style={[styles.chipText, { color: theme.text }]}>{label}</ThemedText>
           </View>
         </View>
       ))}
@@ -149,7 +150,7 @@ export function SetupStep({ badge, badgeLabel, title, body, chips, chipsPrefix, 
       <View style={styles.head}>
         <View style={[styles.badge, { backgroundColor: theme.primarySoft }]}
           accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <ThemedText type="smallBold" style={{ color: theme.primary }} tabular>{badge}</ThemedText>
+          <ThemedText inControl type="smallBold" style={{ color: theme.primary }} tabular>{badge}</ThemedText>
         </View>
         <ThemedText type="heading" accessibilityRole="header" accessibilityLabel={`${badgeLabel ?? badge}. ${title}`}
           style={[styles.title, { color: theme.text }]}>{title}</ThemedText>

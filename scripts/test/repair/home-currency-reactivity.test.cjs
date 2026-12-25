@@ -45,6 +45,7 @@ function harness() {
         providerMemo = { value: factory(), dependencies }; return providerMemo.value;
       },
       useState: initial => [initial, () => {}],
+      useRef: current => ({ current }), useCallback: fn => fn,
       useEffect: () => {},
       // PaymentAgenda is React.memo-wrapped; render it as the plain component.
       memo: component => component,
@@ -74,6 +75,7 @@ function harness() {
     '@/constants/theme': { Fonts: {}, Spacing: { two: 8 },
       CoinColors: { face: '#EDC85E', side: '#B98F2E', rim: '#5E4610', shine: '#FFF4CF', shadow: '#000000' },
       DataViz: { light: { neutral: '#E3DED2' }, dark: { neutral: '#3B362E' } } },
+    '@/hooks/use-hold-in-place': { useHoldInPlace: () => ({ anchor: { current: null }, hold() {} }) },
     '@/hooks/use-theme': { useTheme: () => theme }, '@/lib/reference-copy': local('reference-copy'),
     '@/hooks/use-language': { useLanguage: () => i18n.getLanguage() },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => false },
@@ -115,6 +117,8 @@ function harness() {
     }, module.exports, module);
     return module.exports;
   };
+  // The app's Pressable: only its tick and dim differ from React Native's.
+  deps['@/components/ui/pressable'] = { Pressable: deps['react-native'].Pressable };
   // Bars render at their final size, as Reduce Motion shows them.
   deps['@/components/ui/grow-bar'] = { GrowBar: (p) => ({ type: 'View', props: { style: [p.style, p.axis === 'width' ? { width: `${p.size}%` } : { height: p.size }] } }) };
   // Large-text helpers used by Money: the E2E font scale is inert here; the
@@ -132,7 +136,9 @@ function harness() {
   Object.assign(deps['@/constants/theme'], { EASE: [0.2, 0.8, 0.2, 1], Motion: { digitStagger: 60, change: 240 }, BandLayout: { chipHeight: 38 } });
   deps['react-native-reanimated'] = { __esModule: true, default: { View: 'Animated.View', Text: 'Animated.Text' },
     Easing: { bezier: () => (t) => t }, useAnimatedStyle: () => ({}), useSharedValue: (value) => ({ value }),
-    withDelay: (_delay, value) => value, withTiming: (value) => value };
+    withDelay: (_delay, value) => value, withTiming: (value) => value, runOnJS: (fn) => fn };
+  const gesture = new Proxy({}, { get: () => () => gesture });
+  deps['react-native-gesture-handler'] = { Gesture: { Pan: () => gesture }, GestureDetector: ({ children }) => children };
   deps['@/hooks/use-reduced-motion'] = { useReducedMotion: () => true, useMotionPreference: () => ({ ready: true, reducedMotion: true }) };
   deps['@/lib/rolling-digits'] = local('rolling-digits');
   // Spending's per-category colours (pure): the coins and the row tiles share them.

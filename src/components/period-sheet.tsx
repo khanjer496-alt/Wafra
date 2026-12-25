@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button, Chip } from '@/components/ui/controls';
+import { DateRangeFields } from '@/components/ui/date-field';
 import { Icon } from '@/components/ui/icon';
-import { TextField } from '@/components/ui/text-field';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing } from '@/constants/theme';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { useReportingClock } from '@/hooks/use-today';
+import { isEnteredDate } from '@/lib/date-entry';
 import { regionalCivilDate } from '@/lib/date-time-locale';
 import { monthKey, shiftMonthKey, toISODate } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
@@ -24,21 +26,6 @@ interface PeriodSheetProps {
   /** A contextual view can show its active period without changing the shared selection until Apply. */
   selectedPeriod?: Period;
   onApply?: (period: Period) => void;
-}
-
-function formatDateInput(input: string): string {
-  const value = input.trim().replace(/[\u200e\u200f\u061c]/g, '')
-    .replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15));
-  // Insert separators only when the next digit arrives so backspace works.
-  if (!/^\d{4}[-/]?\d{0,2}[-/]?\d{0,2}$/.test(value)) return value;
-  const digits = value.replace(/[-/]/g, '');
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)].filter(Boolean).join('-');
-}
-
-function dateValid(value: string): boolean {
-  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 /** The reporting period every screen reads from: presets, month grid, range. */
@@ -76,11 +63,8 @@ function PeriodChoices({ period, apply }: { period: Period; apply: (p: Period) =
   });
   const [fromText, setFromText] = useState(period.mode === 'range' ? period.from : '');
   const [toText, setToText] = useState(period.mode === 'range' ? period.to : '');
-  const datesValid = dateValid(fromText) && dateValid(toText);
-  const reversed = datesValid && fromText > toText;
-  const rangeValid = datesValid && !reversed;
+  const rangeValid = isEnteredDate(fromText) && isEnteredDate(toText) && fromText <= toText;
   const words = periodSheetCopy[arabic ? 'ar' : 'en'];
-  const invalidDate = words.invalidDate;
   const wholeYear = words.wholeYear(gridYear);
   const yearActive = period.mode === 'year' && period.year === gridYear;
 
@@ -133,7 +117,7 @@ function PeriodChoices({ period, apply }: { period: Period; apply: (p: Period) =
           onPress={() => { tapped(); apply({ mode: 'year', year: gridYear }); }}
           style={({ pressed }) => [
             styles.yearButton, styles.wholeYear,
-            { backgroundColor: yearActive ? theme.primary : theme.primarySoft, opacity: pressed ? 0.75 : 1 },
+            { backgroundColor: yearActive ? theme.primary : theme.primarySoft, opacity: pressed ? 0.7 : 1 },
           ]}>
           <ThemedText type="smallBold" style={[styles.yearLabel, { color: yearActive ? theme.onPrimary : theme.primary }]}>
             {wholeYear}
@@ -178,38 +162,16 @@ function PeriodChoices({ period, apply }: { period: Period; apply: (p: Period) =
         <ThemedText type="micro" themeColor="textTertiary">
           {t('customRange')}
         </ThemedText>
-        <View style={[styles.rangeRow, largeText && styles.rangeRowLarge]}>
-          {(
-            [
-              ['from', t('fromLabel'), t('fromDate'), t('fromDatePlaceholder'), fromText, setFromText],
-              ['to', t('toLabel'), t('toDate'), t('toDatePlaceholder'), toText, setToText],
-            ] as const
-          ).map(([id, label, accessibilityLabel, placeholder, value, set]) => (
-            <View key={id} style={!largeText && styles.rangeField}>
-              <TextField
-                testID={`period-range-${id}`}
-                label={label}
-                accessibilityLabel={accessibilityLabel}
-                value={value}
-                onChangeText={text => set(formatDateInput(text))}
-                placeholder={placeholder}
-                inputMode="numeric"
-                maxFontSizeMultiplier={largeText ? 2 : 1.15}
-                selectTextOnFocus
-                errorText={value.length >= 10 && !dateValid(value) ? invalidDate : undefined}
-                invalid={reversed}
-                autoCorrect={false}
-                autoCapitalize="none"
-                style={styles.dateInput}
-              />
-            </View>
-          ))}
-        </View>
-        {reversed && (
-          <ThemedText type="meta" themeColor="expense" accessibilityLiveRegion="polite">
-            {words.reversed}
-          </ThemedText>
-        )}
+        <DateRangeFields
+          testID="period-range"
+          from={fromText}
+          to={toText}
+          onChange={(side, value) => (side === 'from' ? setFromText : setToText)(value)}
+          labels={{
+            from: { label: t('fromLabel'), accessibilityLabel: t('fromDate') },
+            to: { label: t('toLabel'), accessibilityLabel: t('toDate') },
+          }}
+        />
         <Button
           label={t('applyRange')}
           disabled={!rangeValid}
@@ -258,12 +220,4 @@ const styles = StyleSheet.create({
   range: {
     gap: Spacing.two + 2,
   },
-  rangeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  rangeRowLarge: { flexDirection: 'column', flexWrap: 'nowrap' },
-  rangeField: { flexGrow: 1, flexBasis: 146 },
-  dateInput: { fontVariant: ['tabular-nums'], writingDirection: 'ltr', textAlign: 'center' },
 });

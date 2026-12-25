@@ -92,6 +92,8 @@ const en = {
   remindBillsWhen: 'The day before a bill or renewal, and on a bill’s due day',
   remindCardsTitle: 'Card payments',
   remindCardsWhen: 'Three days before the due date, and on the day',
+  remindPaymentsTitle: 'New payments',
+  remindPaymentsWhen: 'When Wafra reads one from your bank alerts',
   remindIncludedTitle: 'Included when notifications are on',
   remindOptional: 'Optional',
   remindDailyTitle: 'Daily summary',
@@ -116,7 +118,7 @@ const en = {
   importStatements: 'Import statements',
   importStatementsBody: 'PDF or CSV from your bank, for the months before today',
   addByHand: 'I’ll add by hand',
-  addByHandBody: 'No message access. You can turn capture on later.',
+  addByHandBody: 'No message access. You can turn automatic capture on later.',
   manualTitle: 'You’ll add by hand.',
   // 7 · Pattern
   patternTitle: (name: string | null) => name ? `This is ${name}’s Wafra.` : 'This is your Wafra.',
@@ -138,9 +140,9 @@ const en = {
       : 'Wafra turns supported bank alerts into spending entries. No bank login needed.';
   },
   trialToday: 'Today',
-  freeUntil: (date: string) => `Free capture until ${date}`,
-  afterFree: 'After day 3, capture needs Pro. Manual entry, pasted alerts, imports and backups stay free.',
-  trialTodayBody: 'Capture is on. No card needed.',
+  freeUntil: (date: string) => `Free automatic capture until ${date}`,
+  afterFree: 'After day 3, automatic capture needs Pro. Manual entry, pasted alerts, imports and backups stay free.',
+  trialTodayBody: 'Automatic capture is on. No card needed.',
   /** For someone who chose to add by hand, or has not set capture up yet. */
   trialTodayBodyOff: 'Switch it on without a card.',
   /** trialDaysLeft rounds up, so the end is "within", never an exact count. */
@@ -213,6 +215,8 @@ const ar: OnboardingECopy = {
   remindBillsWhen: 'قبل الفاتورة أو التجديد بيوم، وفي يوم استحقاق الفاتورة',
   remindCardsTitle: 'دفعات البطاقات',
   remindCardsWhen: 'قبل موعد الاستحقاق بثلاثة أيام، وفي يومه',
+  remindPaymentsTitle: 'العمليات الجديدة',
+  remindPaymentsWhen: 'عندما يقرأ وفرة عملية من تنبيهات البنك',
   remindIncludedTitle: 'مشمولة عند تفعيل الإشعارات',
   remindOptional: 'اختياري',
   remindDailyTitle: 'الملخص اليومي',
@@ -235,7 +239,7 @@ const ar: OnboardingECopy = {
   importStatements: 'استيراد كشوف الحساب',
   importStatementsBody: 'ملف PDF أو CSV من بنكك، للأشهر التي سبقت اليوم',
   addByHand: 'سأضيف بنفسي',
-  addByHandBody: 'دون وصول للرسائل. يمكنك تفعيل الالتقاط لاحقاً.',
+  addByHandBody: 'دون وصول للرسائل. يمكنك تفعيل الالتقاط التلقائي لاحقاً.',
   manualTitle: 'ستضيف عملياتك بنفسك.',
   patternTitle: (name: string | null) => name ? `هذه وفرة ${name}.` : 'هذه وفرتك.',
   legendYou: 'أنت',
@@ -254,10 +258,10 @@ const ar: OnboardingECopy = {
       : 'يحوّل وفرة تنبيهات البنك المدعومة إلى مصاريف مسجّلة دون تسجيل الدخول إلى البنك.';
   },
   trialToday: 'اليوم',
-  freeUntil: (date: string) => `التقاط مجاني حتى ${date}`,
-  afterFree: 'بعد اليوم الثالث يتطلب الالتقاط اشتراك برو. يبقى الإدخال اليدوي ولصق التنبيهات والاستيراد والنسخ الاحتياطي مجانياً.',
+  freeUntil: (date: string) => `التقاط تلقائي مجاني حتى ${date}`,
+  afterFree: 'بعد اليوم الثالث يتطلب الالتقاط التلقائي اشتراك برو. يبقى الإدخال اليدوي ولصق التنبيهات والاستيراد والنسخ الاحتياطي مجانياً.',
   trialTodayBody: 'الالتقاط التلقائي يعمل. دون بطاقة.',
-  trialTodayBodyOff: 'يمكنك تفعيل الالتقاط دون بطاقة.',
+  trialTodayBodyOff: 'يمكنك تفعيل الالتقاط التلقائي دون بطاقة.',
   trialEnd: (days: number) => days === 1 ? 'خلال يوم'
     : `خلال ${arabicCount(days, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يوماً', hundreds: 'يوم' })}`,
   trialEndBody: 'يتوقف الالتقاط التلقائي مؤقتاً. لا يُخصم أي مبلغ، ويبقى سجلك كما هو، ويبقى الإدخال اليدوي والاستيراد مجانيَّين.',

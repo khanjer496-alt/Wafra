@@ -1,3 +1,4 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 /**
  * Improve categories — only the low-confidence cases the user can answer.
@@ -22,7 +23,8 @@ import { useCategoryCatalog } from '@/hooks/use-category-catalog';
  * merchant at a time — see useCategorySuggestions) and a "Choose…" chip that
  * opens the full twenty-category picker for that row only. Answers are STAGED:
  * nothing is written until "Save N answers", which applies every staged
- * answer in one go.
+ * answer in one go. Leaving with answers still staged asks what to do with
+ * them: Back used to drop them without a word.
  *
  * APPLY TO EXISTING IS NOT OPTIONAL HERE. `setMerchantOverride(m, c, true)`.
  * The entry sheet asks "just future, or update all?" because the user is
@@ -39,13 +41,15 @@ import { useCategoryCatalog } from '@/hooks/use-category-catalog';
  * computed with `overrideAppliesTo` — the same predicate `setMerchantOverride`
  * applies.
  */
+import { useNavigation, usePreventRemove, type NavigationAction } from '@react-navigation/native';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useCategorySuggestions } from '@/components/category-suggestion';
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { CategoryChips } from '@/components/ui/category-chips';
 import { Icon } from '@/components/ui/icon';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
@@ -86,10 +90,10 @@ function Chip({ label, selected, onPress, testID, icon, palette }: {
     style={({ pressed }) => [styles.chip, {
       borderColor: selected ? palette.fill : palette.rule,
       backgroundColor: selected ? palette.fill : palette.card,
-      opacity: pressed ? 0.8 : 1,
+      opacity: pressed ? 0.7 : 1,
     }]}>
     {icon ? <Icon name={icon} size={14} color={selected ? palette.onFill : palette.textSecondary} /> : null}
-    <ThemedText type="smallBold" style={{ color: selected ? palette.onFill : palette.text }}>{label}</ThemedText>
+    <ThemedText inControl type="smallBold" style={{ color: selected ? palette.onFill : palette.text }}>{label}</ThemedText>
   </Pressable>;
 }
 
@@ -136,6 +140,12 @@ export default function CategoriseScreen() {
 
   const staged = items.filter((item) => answers[itemId(item)] !== undefined);
 
+  // Back, a swipe or the phone's own Back while answers are not saved. The
+  // captured action finishes the same departure once the person has decided.
+  const navigation = useNavigation();
+  const [leaving, setLeaving] = useState<NavigationAction | null>(null);
+  usePreventRemove(staged.length > 0, ({ data }) => setLeaving(data.action));
+
   const stage = (item: CategoriseItem, category: CategoryId) => {
     tapped();
     setAnswers((current) => ({ ...current, [itemId(item)]: category }));
@@ -171,12 +181,21 @@ export default function CategoriseScreen() {
     toast.show(d.categorise.saved(moved), { tone: 'success' });
   };
 
+  // The sheet goes first, so it never animates out of a page already gone.
+  const leave = (saveFirst: boolean) => {
+    if (!leaving) return;
+    setLeaving(null);
+    if (saveFirst) save();
+    navigation.dispatch(leaving);
+  };
+
   // The band: how many names wait (bank-payment nicknames are not merchants,
   // so a mixed list says "names"), and what an answer does to their entries.
   const headline = items.length === 0 ? t('categoriseDone')
     : summary.paymentPurposes.length > 0 ? bandWords.namesToPlace(items.length) : d.merchants.count(items.length);
 
   return (
+    <>
     <BandScaffold
       band="settings"
       testID="categorise-screen"
@@ -324,6 +343,22 @@ export default function CategoriseScreen() {
         </View>
       )}
     </BandScaffold>
+    {/* Closing it is staying, with every answer still here. Mounted only while
+        it asks, like the confirm sheets, so it never counts the answers down
+        to nothing on its way out. */}
+    {leaving && (
+      <BottomSheet visible onClose={() => setLeaving(null)} palette={band} testID="categorise-leave"
+        title={d.categorise.pending(staged.length)}
+        footer={(
+          <View style={styles.leaveActions}>
+            <EButton palette={band} label={d.categorise.save(staged.length)} onPress={() => leave(true)} haptic="none" />
+            <EButton palette={band} variant="quiet" label={d.categorise.leave} onPress={() => leave(false)} />
+          </View>
+        )}>
+        <ThemedText type="default" style={{ color: band.textSecondary }}>{d.categorise.leaveBody}</ThemedText>
+      </BottomSheet>
+    )}
+    </>
   );
 }
 
@@ -356,6 +391,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   purposeHint: { paddingHorizontal: Spacing.one },
+  leaveActions: { gap: Spacing.two },
   empty: {
     alignItems: 'flex-start',
     gap: Spacing.two,

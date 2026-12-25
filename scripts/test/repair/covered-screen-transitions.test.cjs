@@ -175,6 +175,8 @@ function gateModule() {
     // After the first frames: the next macrotask here.
     '@/lib/after-first-frames': { runAfterFirstFrames: (task) => { const id = setTimeout(task, 0); return { cancel: () => clearTimeout(id) }; } },
     '@/lib/store': { StorePauseBoundary: pause.createStorePauseBoundary(ValueContext, HandleContext) },
+    // The period's own pause is proven in hidden-tab-period.test.cjs.
+    '@/lib/period-context': { PeriodPauseBoundary: ({ children }) => children },
     '@/lib/tab-prewarm': { scheduleTabPrewarm: () => ({ cancel() {} }) },
   }, { setTimeout, clearTimeout });
 }

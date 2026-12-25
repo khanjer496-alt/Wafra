@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlyphTile } from '@/components/ui/band/glyph-tile';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import type { BandPalette } from '@/constants/theme';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { spokenAmounts, useMoneyFormat } from '@/hooks/use-money-format';
@@ -56,7 +57,7 @@ export function HomeCategoryBreakdown({ periodName, summary, budgets, monthScope
       </View>
       <Pressable testID="home-categories-see-all" accessibilityRole="button"
         accessibilityLabel={`${words.seeAll}${words.comma} ${words.byCategory}`} accessibilityHint={words.heroHint} onPress={onSeeAll}
-        style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [styles.seeAll, { opacity: pressed ? 0.7 : 1 }]}>
         <ThemedText type="smallBold" style={{ color: band.tint }}>{words.seeAll}</ThemedText>
         <Icon name="chevron-right" size={16} color={band.tint} />
       </Pressable>
@@ -70,7 +71,7 @@ export function HomeCategoryBreakdown({ periodName, summary, budgets, monthScope
       return <Pressable key={category} testID={`home-hero-category-${category}`} accessibilityRole="button"
         accessibilityLabel={spokenAmounts(`${label}${words.comma} ${percent}${words.comma} ${moneySpec.currency} ${say.formatMinorUnits(Math.round(spentFils), moneySpec, { decimals: true })}`)}
         onPress={() => onCategory(category)}
-        style={({ pressed }) => [styles.row, largeText && styles.stack, { opacity: pressed ? 0.65 : 1 }]}>
+        style={({ pressed }) => [styles.row, largeText && styles.stack, { opacity: pressed ? 0.7 : 1 }]}>
         <GlyphTile category={category} palette={band} size={34} tone="category" color={color} />
         <View style={[styles.body, largeText && styles.bodyStacked]}>
           <View style={styles.values}>

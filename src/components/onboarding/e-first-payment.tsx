@@ -1,3 +1,4 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 /**
  * E8 · First payment (green): the pieces of step 5. The gate owns every
@@ -19,7 +20,7 @@ import { useCategoryCatalog } from '@/hooks/use-category-catalog';
  * coins lift off, so the drawing shows the payment coming out of the limit.
  */
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { StatusBar as LimitBar } from '@/components/ui/band/status-bar';
@@ -30,6 +31,7 @@ import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
+import { spokenAmounts } from '@/hooks/use-money-format';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { filledCoins, shareOf } from '@/lib/coin-math';
 import { tapped } from '@/lib/haptics';
@@ -103,7 +105,7 @@ export function SourceRow({ icon, title, body, ready, onPress, disabled, palette
     onPress={() => { tapped(); onPress(); }}
     style={({ pressed }) => [styles.source, {
       backgroundColor: ready ? palette.onBand : palette.tile,
-      opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+      opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
     }]}>
     <View style={[styles.sourceIcon, { backgroundColor: ready ? palette.band : palette.bandRule }]}>
       <Icon name={icon} size={20} color={palette.onBand} />
@@ -154,7 +156,7 @@ export function ArrivedCard({ transaction, money, watch, palette }: {
   return <View style={styles.arrived} testID="onboarding-first-payment">
     <View style={[styles.card, { backgroundColor: palette.sheet }]}>
       <View style={[styles.row, largeText && styles.rowStacked]} accessible
-        accessibilityLabel={[transaction.title, category, amount].filter(Boolean).join(', ')}>
+        accessibilityLabel={spokenAmounts([transaction.title, category, amount].filter(Boolean).join(', '))}>
         <MerchantAvatar title={transaction.title} category={transaction.category} lookup={merchantLogoScope(transaction)} size={40} />
         <View style={styles.grow}>
           <ThemedText type="smallBold" style={{ color: palette.text }}>{transaction.title}</ThemedText>

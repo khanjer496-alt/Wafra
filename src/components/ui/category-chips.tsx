@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
@@ -115,7 +116,7 @@ export function CategoryChips({
           },
         ]}>
         <Icon name={c.icon} size={13} color={on ? theme.background : theme.textSecondary} />
-        <ThemedText type="meta" style={{ color: on ? theme.background : theme.text }}>
+        <ThemedText inControl type="meta" style={{ color: on ? theme.background : theme.text }}>
           {label}
         </ThemedText>
       </Pressable>
@@ -127,7 +128,7 @@ export function CategoryChips({
     onPress={() => { setCreating(true); setError(undefined); }}
     style={[styles.chip, { borderColor: theme.controlBorder }]}>
     <Icon name="plus" size={13} color={theme.textSecondary} />
-    <ThemedText type="meta">{copy.newCategory}</ThemedText>
+    <ThemedText inControl type="meta">{copy.newCategory}</ThemedText>
   </Pressable> : null;
 
   return <View style={{ gap: Spacing.three }}>

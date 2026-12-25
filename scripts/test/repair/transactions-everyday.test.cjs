@@ -113,16 +113,46 @@ test('an account link scopes the list to that account across all time, and can b
   assert.equal(clear({ accountId: 'adcb' }).accountId, null);
 });
 
+test('the evening summary opens the spending of the day it told of, and only that', () => {
+  const one = { id: 'that-day', title: 'Noon', amountFils: 9900, category: 'shopping', type: 'expense', accountId: 'enbd', date: '2026-06-02', source: 'sms' };
+  const ids = (day) => plain(screen({ params: { day }, state: { transactions: [...createHarness().state.transactions, one,
+    { ...one, id: 'next-day', date: '2026-06-03' }, { ...one, id: 'refund', type: 'income', category: 'other' }] } }).rows.map((r) => r.id));
+  assert.deepEqual(ids('2026-06-02'), ['that-day']);
+  assert.ok(!ids('yesterday').includes('that-day'), 'a day it cannot read leaves the page as it always opens');
+});
+
+test('Spending\'s search icon lands on this page\'s own search field, which then takes the keyboard', () => {
+  for (const largeText of [false, true]) {
+    const h = screen({ largeText, params: { type: 'expense', focus: 'search' } });
+    const [, field] = h.events.find((e) => e[0] === 'focus-on-arrival');
+    const input = walk(h.tree).find((n) => n.type === 'TextInput' && n.props.inputMode === 'search');
+    assert.ok(input, `largeText ${largeText}: the field is on the page`);
+    assert.equal(input.props.ref ?? input.ref, field, `largeText ${largeText}: and it is the one asked to focus`);
+  }
+  for (const params of [{}, { type: 'expense' }]) assert.deepEqual(plain(screen({ params }).events), [], 'an ordinary visit leaves the keyboard alone');
+});
+
+test('a search started from Spending can find older spending; a tapped figure still keeps to its period', () => {
+  const older = { id: 'older', title: 'Noon', amountFils: 9900, category: 'shopping', type: 'expense', accountId: 'enbd', date: '2026-06-02', source: 'sms' };
+  const income = { ...older, id: 'refund', type: 'income', category: 'other', date: '2026-09-02' };
+  const find = (params) => plain(screen({ params, states: { 0: 'noon', 1: 'noon' },
+    state: { transactions: [...createHarness().state.transactions, older, income] } }).rows.map((r) => r.id));
+  assert.deepEqual(find({ type: 'expense', focus: 'search' }), ['older'], 'spending only, whatever the date');
+  assert.deepEqual(find({ type: 'expense' }), []);
+});
+
 test('rows read "time · source" beside the logo tile and put the category under the amount', () => {
   const h = screen();
   const item = { ...h.state.transactions[1], viaPush: true };
   const rendered = h.list.props.renderItem({ item, index: 0 });
-  const merchant = byId(rendered, 'transaction-merchant-link');
-  assert.match(text(merchant), /app alert/);
   const rowSource = require('node:fs').readFileSync(path.join(root, 'src/components/transaction-row.tsx'), 'utf8');
-  assert.equal((rowSource.match(/<MerchantAvatar title=\{transaction\.title\} category=\{transaction\.category\} lookup=\{logoLookup\} size=\{36\} \/>/g) || []).length, 2,
-    'both row shapes keep the merchant logo tile');
+  assert.equal((rowSource.match(/<MerchantAvatar title=\{transaction\.title\} category=\{transaction\.category\} lookup=\{logoLookup\} size=\{36\} \/>/g) || []).length, 1,
+    'the one row shape keeps the merchant logo tile');
+  // One row, one result: the name, the logo, the amount and the category are the same target.
   const details = byId(rendered, 'transaction-details-link');
+  assert.equal(walk(rendered).filter((n) => n.type === 'Pressable').length, 1);
+  // No time was printed, so the source begins the line and takes a capital.
+  assert.match(text(details), /App alert/);
   assert.match(text(details), /Dining/);
   assert.match(details.props.accessibilityLabel, /app alert/);
 });

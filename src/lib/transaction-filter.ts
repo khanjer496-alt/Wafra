@@ -207,6 +207,7 @@ export function createTransactionFilterIndex(rows: readonly Transaction[], langu
   const newestDateOrdered = entries.every((item, index) =>
     index === 0 || (entries[index - 1].row.date >= item.row.date && entries[index - 1].month >= item.month));
   let oldestMonthsOrdered = false;
+  let warmed = 0;
   // The filter sheet previews the exact result count before Apply. Without a
   // per-index memo, tapping Apply immediately repeated the same complete-ledger
   // projection while Android was dismissing the sheet. Keep only one exact
@@ -222,6 +223,18 @@ export function createTransactionFilterIndex(rows: readonly Transaction[], langu
     newestDateOrdered,
     get oldestMonthsOrdered() { return oldestMonthsOrdered; },
     search,
+    /**
+     * Writes the rows' search text ahead of the first letter, a few rows at a
+     * time, until `stop` says so. True once every row has it. A search that
+     * starts sooner writes the rest itself.
+     */
+    warmSearch(stop: () => boolean): boolean {
+      while (warmed < entries.length) {
+        search(entries[warmed++]);
+        if ((warmed & 15) === 0 && stop()) break;
+      }
+      return warmed >= entries.length;
+    },
     ordered(sort: SortMode) {
       const prior = ordered.get(sort);
       if (prior) return prior;

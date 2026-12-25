@@ -1,11 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useMemo, useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { CaptureRefreshControl } from '@/components/capture-refresh-control';
 import { ThemedText } from '@/components/themed-text';
@@ -13,7 +9,7 @@ import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
 import { BalanceOverview } from '@/components/wallet/balance-overview';
 import { AccountGroups, accountRowSpoken, type AccountDisplayRow } from '@/components/wallet/account-groups';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/controls';
+import { EButton } from '@/components/ui/band/e-button';
 import { ChoiceSheet } from '@/components/ui/choice-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
 import { AccountTile } from '@/components/ui/tile';
@@ -366,6 +362,19 @@ function WalletScreen() {
     });
   };
 
+  // Joining moves everything off the older card and drops it from the list, and
+  // the store cannot take it apart again: ask first, naming both cards.
+  const askToLinkCards = (prior: Account, fresh: Account) => {
+    const named = (card: Account) =>
+      card.last4 && !card.name.includes(card.last4) ? `${card.name} •${card.last4}` : card.name;
+    setConfirmation({
+      question: t('linkCardsQuestion'),
+      body: tf('linkCardsBody', { old: named(prior), next: named(fresh) }),
+      confirmLabel: t('linkCardsConfirm'),
+      onConfirm: () => mergeRenewedCard(prior.id, fresh.id),
+    });
+  };
+
   // Hide/unhide applies straight away; delete asks first, exactly as the two
   // stacked alerts did.
   const onAccountAction = (account: Account, action: AccountAction) => {
@@ -466,10 +475,10 @@ function WalletScreen() {
                       })}
                       onPress={() => {
                         tapped();
-                        mergeRenewedCard(prior.id, fresh.id);
+                        askToLinkCards(prior, fresh);
                       }}
                       style={[styles.reissueBtn, { backgroundColor: band.fill, borderColor: band.fill }]}>
-                      <ThemedText type="smallBold" style={{ color: band.onFill }}>
+                      <ThemedText inControl type="smallBold" style={{ color: band.onFill }}>
                         {tf('sameAsCard', { last4: prior.last4 ?? '••••' })}
                       </ThemedText>
                     </Pressable>
@@ -483,7 +492,7 @@ function WalletScreen() {
                         markCardsDistinct(fresh.id);
                       }}
                       style={[styles.reissueBtn, { backgroundColor: band.sheet, borderColor: band.rule }]}>
-                      <ThemedText type="smallBold">
+                      <ThemedText inControl type="smallBold">
                         {t('differentCard')}
                       </ThemedText>
                     </Pressable>
@@ -547,13 +556,15 @@ function WalletScreen() {
                       onLongPress={() => setOptionsFor(account)}
                       style={({ pressed }) => [
                         styles.accountRow,
-                        styles.inactiveRow,
                         pressed && { backgroundColor: theme.backgroundSelected },
                         i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: band.rule },
                       ]}>
-                      <AccountTile account={account} />
+                      {/* Only the logo is faded. Fading the row took its words below 4.5:1. */}
+                      <View style={styles.inactiveTile}>
+                        <AccountTile account={account} />
+                      </View>
                       <View style={styles.accountInfo}>
-                        <ThemedText type="default" numberOfLines={1}>
+                        <ThemedText type="default" themeColor="textSecondary" numberOfLines={1}>
                           {account.name}
                         </ThemedText>
                         <ThemedText type="small" themeColor="textSecondary">
@@ -694,7 +705,7 @@ function WalletScreen() {
 
       {/* Add account sheet */}
       <BottomSheet visible={adderVisible} onClose={() => setAdderVisible(false)} title={t('newAccount')}
-        footer={<Button label={t('addAccount')} onPress={saveAccount} disabled={!accountDraftValid} />}>
+        footer={<EButton palette={band} label={t('addAccount')} onPress={saveAccount} disabled={!accountDraftValid} />}>
             <TextField
               label={t('accountNameLabel')}
               value={name}
@@ -743,7 +754,7 @@ function WalletScreen() {
               value={openingText}
               onChangeText={setOpeningText}
               keyboardType="numeric"
-              placeholder={t('openingBalanceOptional')}
+              placeholder="0"
               leading={<ThemedText type="smallBold" themeColor="textSecondary">{state.ledgerMoney?.currency ?? '—'}</ThemedText>}
             />
 
@@ -768,7 +779,7 @@ function WalletScreen() {
 
       {/* New goal sheet */}
       <BottomSheet visible={goalVisible} onClose={() => setGoalVisible(false)} title={t('newGoalTitle')}
-        footer={<Button label={t('createGoal')} onPress={saveGoal}
+        footer={<EButton palette={band} label={t('createGoal')} onPress={saveGoal}
           disabled={!goalTitle.trim() || !goalTargetFils} />}>
             <TextField
               label={t('goalNameLabel')}
@@ -795,7 +806,7 @@ function WalletScreen() {
               value={goalTarget}
               onChangeText={setGoalTarget}
               keyboardType="numeric"
-              placeholder={t('targetAmount')}
+              placeholder="0"
               leading={<ThemedText type="smallBold" themeColor="textSecondary">{state.ledgerMoney?.currency ?? '—'}</ThemedText>}
             />
 
@@ -837,7 +848,7 @@ function WalletScreen() {
               value: 'visibility' as AccountAction,
               label: optionsFor.archived ? t('unhide') : t('hideFromLists'),
             },
-            { value: 'bank' as AccountAction, label: t('accountSetBank'), detail: optionsFor.bankName },
+            ...(optionsFor.kind === 'cash' ? [] : [{ value: 'bank' as AccountAction, label: t('accountSetBank'), detail: optionsFor.bankName }]),
             { value: 'delete' as AccountAction, label: t('delete') },
           ]}
           onSelect={(action) => onAccountAction(optionsFor, action)}
@@ -859,6 +870,7 @@ function WalletScreen() {
       {confirmation && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setConfirmation(null)}
           question={confirmation.question}
           body={confirmation.body}
@@ -884,7 +896,7 @@ const styles = StyleSheet.create({
   linkRowRule: { borderTopWidth: StyleSheet.hairlineWidth },
   // One glyph ground for every tile on the sheet (design language E).
   linkTile: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.two, minHeight: 44 },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', alignContent: 'center', flexWrap: 'wrap', gap: Spacing.two, minHeight: 44 },
   sectionAction: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
   reissue: {
     borderWidth: StyleSheet.hairlineWidth,
@@ -1018,9 +1030,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     marginStart: Spacing.two,
   },
-  inactiveRow: {
-    opacity: 0.55,
-  },
+  inactiveTile: { opacity: 0.6 },
   goalRow: {
     flexDirection: 'row',
     alignItems: 'center',

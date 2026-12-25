@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -9,6 +10,7 @@ import React, {
 } from 'react';
 
 import { useToday } from '@/hooks/use-today';
+import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import { currentMonthPeriod, type Period } from '@/lib/period';
 import { useStoreSelector } from '@/lib/store';
 
@@ -93,6 +95,27 @@ export function PeriodProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <PeriodContext.Provider value={value}>{children}</PeriodContext.Provider>;
+}
+
+/**
+ * Keeps a tab nobody can see out of the tap that changes the period.
+ *
+ * Every tab reads this context, so choosing a year on Home also recomputed the
+ * hidden Spending tab in the same turn, which was most of the freeze after the
+ * tap. While `paused`, the tab below keeps the period it last showed and moves
+ * to the new one once the app is idle again. Shown before that, it renders the
+ * live period at once.
+ */
+export function PeriodPauseBoundary({ paused, children }: { paused: boolean; children: React.ReactNode }) {
+  const live = usePeriod();
+  const [shown, setShown] = useState(live);
+  if (!paused && shown !== live) setShown(live);
+  useEffect(() => {
+    if (!paused || shown === live) return undefined;
+    const job = runAfterFirstFrames(() => startTransition(() => setShown(live)), { delayMs: 600 });
+    return () => job.cancel();
+  }, [live, paused, shown]);
+  return <PeriodContext.Provider value={paused ? shown : live}>{children}</PeriodContext.Provider>;
 }
 
 export function usePeriod(): PeriodContextValue {

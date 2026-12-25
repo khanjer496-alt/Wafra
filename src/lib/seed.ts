@@ -332,7 +332,8 @@ export function generateSeedTransactions(now: Date): Transaction[] {
         amountFils: 50_000,
         category: 'other',
         accountId,
-        title: 'ATM Withdrawal',
+        // The title an imported withdrawal gets, so Arabic shows it translated too.
+        title: 'ATM withdrawal',
         date: dateOn(2),
         isTransfer: true,
         // The bank side arrives by SMS; the cash side is the user counting

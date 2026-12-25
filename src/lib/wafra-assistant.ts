@@ -1,8 +1,11 @@
+import { assistantAnswerCopy, type AnswerScope } from '@/lib/assistant-answer-copy';
+import { assistantQuestionFromLabel } from '@/lib/assistant-copy';
 import { billsForMonth } from '@/lib/bills';
 import { categoryLabel, getCategory, isCustomCategoryId, isRegisteredCategory } from '@/lib/categories';
 import { duePayments, dueWithStatus } from '@/lib/cards';
 import { summarizeCashOutflow } from '@/lib/cash-flow';
 import { formatAED, getMonthStartDay, monthEndISO, toISODate } from '@/lib/format';
+import { getLanguage } from '@/lib/i18n';
 import { internalTransferIdsForState, isIncome, isSpending, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
 import { leavingSoon, outgoingTotalFils } from '@/lib/leaving-soon';
@@ -44,6 +47,8 @@ import type { Account, AppState, Bill, CategoryId, CustomCategory, Transaction }
 
 /** Amounts in an answer keep the currency's decimals, like every other amount on screen. */
 const formatLedgerMoney = (fils: number): string => formatAED(fils, { decimals: true });
+/** The answer's words, in the language its money, dates and category names already follow. */
+const words = () => assistantAnswerCopy(getLanguage());
 
 export type AssistantTool =
   | 'help'
@@ -169,7 +174,8 @@ export interface AssistantAnswer {
   headline?: string;
   /** Short scope/context line rendered below a compact headline. */
   meta?: string;
-  facts?: { label: string; value: string }[];
+  /** `merchant` is the recorded name when `label` shows a translated one. */
+  facts?: { label: string; value: string; merchant?: string }[];
   evidence?: AssistantEvidence[];
   findings?: AssistantFinding[];
   coverage?: AssistantCoverage;
@@ -1152,6 +1158,16 @@ function correctionCategory(text: string, catalog: readonly CustomCategory[] = [
   return afterCategories.length === 1 ? afterCategories[0] : undefined;
 }
 
+/** An Arabic question the app offers, back in the English the planner reads. Its name must be in this ledger. */
+function offeredQuestion(state: AppState, question: string): string {
+  return assistantQuestionFromLabel(question, (name) => {
+    const wanted = normalize(name);
+    return [...state.accounts.flatMap((account) => [account.name, accountChoiceLabel(account)]), ...state.bills.map((bill) => bill.title),
+      ...(state.customCategories ?? []).map((category) => category.name), ...merchantIndex(state.transactions).titles]
+      .some((known) => normalize(known) === wanted);
+  });
+}
+
 function answerTransactionIds(answer?: AssistantAnswer): string[] {
   if (!answer?.evidence?.length) return [];
   return [...new Set(answer.evidence.flatMap((group) => group.transactionIds))];
@@ -1160,14 +1176,16 @@ function answerTransactionIds(answer?: AssistantAnswer): string[] {
 function answerMerchantCandidates(state: AppState, answer?: AssistantAnswer): string[] {
   if (!answer) return [];
   const names = new Set<string>();
-  if (answer.tool === 'merchant-breakdown' && answer.title.trim()) names.add(answer.title.trim());
+  // The title is display text: it may be translated, or already say "Updated · …".
+  const asked = answer.tool === 'merchant-breakdown' ? String(answer.data?.merchant ?? answer.title).trim() : '';
+  if (asked) names.add(asked);
   for (const id of answerTransactionIds(answer)) {
     const row = state.transactions.find((transaction) => transaction.id === id);
     if (row?.title.trim()) names.add(row.title.trim());
   }
-  if (answer.tool === 'subscriptions' && answer.facts?.length === 1 && answer.facts[0].label.trim()) {
-    names.add(answer.facts[0].label.trim());
-  }
+  const subscription = answer.tool === 'subscriptions' && answer.facts?.length === 1
+    ? (answer.facts[0].merchant ?? answer.facts[0].label).trim() : '';
+  if (subscription) names.add(subscription);
   return [...names];
 }
 
@@ -1181,7 +1199,7 @@ export function planAssistantCorrection(
   question: string,
   previousAnswer?: AssistantAnswer,
 ): AssistantCorrectionPlan | undefined {
-  let q = normalize(question).replace(/[?!]+$/, '').trim();
+  let q = normalize(offeredQuestion(state, question)).replace(/[?!]+$/, '').trim();
   q = q.replace(/\bxfer\b/g, 'transfer');
   if (!q) return undefined;
 
@@ -1405,7 +1423,7 @@ function evidenceFor(state: AppState, now: Date, label: string, rows: Transactio
     transactionIds: rows.map((row) => row.id),
     contributions: Object.fromEntries(rows.map((row) => [row.id, row.amountFils])),
     totalFils: total(rows),
-    accountNames: [...new Set(rows.map((row) => state.accounts.find((account) => account.id === row.accountId)?.name ?? 'Unassigned'))],
+    accountNames: [...new Set(rows.map((row) => state.accounts.find((account) => account.id === row.accountId)?.name ?? words().unassigned))],
   };
 }
 
@@ -1419,25 +1437,20 @@ function coverageForDistinctRows(state: AppState, unique: Transaction[], filters
   const selected = selectedAccountIds(state, filters);
   const selectedAccounts = new Set(state.accounts.filter((account) => selected.has(account.id)).map((account) => account.id));
   const unassignedCount = unique.filter((row) => !selectedAccounts.has(row.accountId)).length;
-  const status = state.historyImport?.status;
-  const importNote = status === 'complete'
-    ? 'The last inbox import finished. This does not confirm that all financial activity is recorded.'
-    : status === 'running' ? 'An inbox import is running; recorded totals may change as it continues.'
-      : status === 'paused' ? 'An inbox import is paused; more records may remain to import.'
-        : status === 'failed' ? 'The last inbox import did not finish; additional records may be unavailable.'
-          : 'There is no completed inbox import status available for this view.';
+  const copy = words();
   return {
     recordCount: unique.length,
     ...(dates.length ? { firstDate: dates[0], lastDate: dates[dates.length - 1] } : {}),
     accountCount: new Set(unique.filter((row) => selectedAccounts.has(row.accountId)).map((row) => row.accountId)).size,
     totalAccounts: selectedAccounts.size,
-    notes: [...(unassignedCount ? [`${unassignedCount} record${unassignedCount === 1 ? '' : 's'} have no assigned account.`] : []), importNote, 'Recorded dates show observed activity. Days without transactions do not prove missing imports.', ...extraNotes],
+    notes: [...(unassignedCount ? [copy.noAccountNote(unassignedCount)] : []), copy.importNote(state.historyImport?.status), copy.datesNote, ...extraNotes],
   };
 }
 
 function driverFinding(state: AppState, now: Date, request: AssistantFilters & { period: Period },
   period: Period, previous: Period, driver: SpendingChangeDriver, dimension: 'category' | 'merchant'): AssistantFinding {
-  const title = dimension === 'category' ? categoryLabel(driver.key as CategoryId, 'en', state.customCategories) : driver.displayTitle ?? driver.key;
+  const copy = words();
+  const title = dimension === 'category' ? categoryLabel(driver.key as CategoryId, undefined, state.customCategories) : driver.displayTitle ?? driver.key;
   const fromMap = (contributions: Record<string, number>) => state.transactions.filter((row) => Object.prototype.hasOwnProperty.call(contributions, row.id))
     .map((row) => ({ ...row, amountFils: contributions[row.id] }));
   const filter = copyFilters(request);
@@ -1445,16 +1458,13 @@ function driverFinding(state: AppState, now: Date, request: AssistantFilters & {
   else { delete filter.merchants; filter.merchant = title; }
   return {
     id: `${dimension}:${driver.key}`,
-    title: `${title} · ${dimension}`,
+    title: copy.driverTitle(dimension, title),
     // A side with no purchases is said in words: "compared with AED 0 across 0" read as a broken sentence.
-    body: driver.previousCount === 0
-      ? `${formatLedgerMoney(driver.currentFils)} across ${driver.currentCount} purchase${driver.currentCount === 1 ? '' : 's'}, with none recorded in the earlier period.`
-      : driver.currentCount === 0
-        ? `None recorded this period, after ${formatLedgerMoney(driver.previousFils)} across ${driver.previousCount} purchase${driver.previousCount === 1 ? '' : 's'} in the earlier period.`
-        : `${formatLedgerMoney(driver.currentFils)} across ${driver.currentCount} purchase${driver.currentCount === 1 ? '' : 's'}, compared with ${formatLedgerMoney(driver.previousFils)} across ${driver.previousCount}. ${formatLedgerMoney(Math.abs(driver.deltaFils))} ${driver.deltaFils >= 0 ? 'higher' : 'lower'} in recorded spending.`,
-    evidence: [evidenceFor(state, now, 'Current contributions', fromMap(driver.currentContributionsFils), period),
-      evidenceFor(state, now, 'Earlier contributions', fromMap(driver.previousContributionsFils), previous)],
-    question: `Explore ${title}`,
+    body: copy.driverBody(formatLedgerMoney(driver.currentFils), driver.currentCount, formatLedgerMoney(driver.previousFils), driver.previousCount,
+      driver.deltaFils, formatLedgerMoney(Math.abs(driver.deltaFils))),
+    evidence: [evidenceFor(state, now, copy.currentContributions, fromMap(driver.currentContributionsFils), period),
+      evidenceFor(state, now, copy.earlierContributions, fromMap(driver.previousContributionsFils), previous)],
+    question: copy.exploreQuestion(title),
     request: { tool: 'compare-periods', period, comparisonPeriod: previous, ...filter },
   };
 }
@@ -1462,21 +1472,17 @@ function driverFinding(state: AppState, now: Date, request: AssistantFilters & {
 function patternFinding(state: AppState, now: Date, pattern: AssistantPattern): AssistantFinding {
   const currentRows = state.transactions.filter((row) => pattern.transactionIds.includes(row.id));
   const earlierRows = state.transactions.filter((row) => pattern.baselineTransactionIds.includes(row.id));
-  const current = evidenceFor(state, now, pattern.kind === 'possible-duplicate' ? 'Charges to review' : 'Recorded charge', currentRows);
+  const copy = words();
+  const current = evidenceFor(state, now, pattern.kind === 'possible-duplicate' ? copy.chargesToReview : copy.recordedCharge, currentRows);
   return {
-    id: pattern.id, title: pattern.title,
-    body: pattern.kind === 'possible-duplicate'
-      ? `${currentRows.length} similar recorded charges are candidates for review. ${pattern.reason} They may be separate purchases; no transaction has been changed.`
-      : `${formatLedgerMoney(pattern.amountFils)} recorded, compared with an earlier median of ${formatLedgerMoney(pattern.baselineFils ?? 0)} from ${earlierRows.length} charge${earlierRows.length === 1 ? '' : 's'}. ${pattern.reason}`,
-    evidence: [current, ...(earlierRows.length ? [evidenceFor(state, now, 'Earlier charges used for the median', earlierRows)] : [])],
+    id: pattern.id, title: copy.title(pattern.title),
+    body: copy.patternBody(pattern, currentRows.length, formatLedgerMoney(pattern.amountFils), formatLedgerMoney(pattern.baselineFils ?? 0), earlierRows.length),
+    evidence: [current, ...(earlierRows.length ? [evidenceFor(state, now, copy.earlierCharges, earlierRows)] : [])],
   };
 }
 
 function reviewPatternFinding(state: AppState, now: Date, pattern: AssistantPattern): AssistantFinding {
-  const finding = patternFinding(state, now, pattern);
-  const kind = pattern.kind === 'possible-duplicate' ? 'Possible duplicate'
-    : pattern.kind === 'unusual-charge' ? 'Unusual purchase' : 'Recurring change';
-  return { ...finding, title: `${kind} · ${finding.title}` };
+  return { ...patternFinding(state, now, pattern), title: words().reviewFindingTitle(pattern.kind, pattern.title) };
 }
 
 function groupedTotals<T extends string>(
@@ -1565,27 +1571,30 @@ function medianInteger(values: number[]): number {
 }
 
 function accountName(state: AppState, id: string): string {
-  return state.accounts.find((account) => account.id === id)?.name ?? 'Unknown account';
+  return state.accounts.find((account) => account.id === id)?.name ?? words().unknownAccount;
 }
 
-function answerScope(period: Period, now: Date): string {
-  if (period.mode === 'month' && isCurrentMonth(period, now) && toISODate(now) < monthEndISO(period.key)) {
-    return `${periodLabel(period)} so far`;
-  }
-  return periodLabel(period);
+function answerScope(period: Period, now: Date): AnswerScope {
+  const soFar = period.mode === 'month' && isCurrentMonth(period, now) && toISODate(now) < monthEndISO(period.key);
+  return words().scope(period, periodLabel(period), soFar);
 }
 
 function displayISODate(value: string): string {
   if (!validISODate(value)) return value;
-  return new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', {
+  return words().date(value, new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', {
     month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-  });
+  }));
 }
 
 function fullMonthLabel(period: Period | null): string | null {
   if (!period || period.mode !== 'month') return null;
   const [year, month] = period.key.split('-').map(Number);
   return `${MONTHS[month - 1][0].toUpperCase()}${MONTHS[month - 1].slice(1)} ${year}`;
+}
+
+/** The month a card statement is due in, or null for the latest one. */
+function statementMonthName(monthKey?: string): string | null {
+  return monthKey ? words().month(monthKey, fullMonthLabel({ mode: 'month', key: monthKey }) ?? monthKey) : null;
 }
 
 function previousScopeQuestion(period: Period): string | null {
@@ -1628,6 +1637,7 @@ function executeAssistantToolResult(
 ): AssistantAnswer {
   const period = 'period' in request ? comparisonPrimaryPeriod(request, now, state) : currentMonthPeriod(now);
   const scope = answerScope(period, now);
+  const copy = words();
   const filters: AssistantFilters = 'period' in request ? request : {};
   const noSpending = new Set<AssistantTool>([
     'help', 'account-inventory', 'credit-card-settlement-summary', 'obligation-status',
@@ -1643,8 +1653,8 @@ function executeAssistantToolResult(
     case 'help':
       return {
         tool: request.tool,
-        title: request.clarification ? 'Let’s clarify that' : 'What you can ask',
-        body: request.clarification ?? 'Ask Wafra about spending, income, merchants, categories, accounts/cards, card and bill status, historical monthly baselines, subscriptions, upcoming payments, cash outflow, period comparisons, daily averages, largest purchases, or a month forecast.',
+        title: request.clarification ? copy.clarifyTitle : copy.helpTitle,
+        body: copy.clarification(request.clarification ?? copy.helpBody),
         suggestions: request.suggestions ?? ['How much did I spend?', 'Why did my spending change?', 'What payments are due soon?'],
       };
 
@@ -1668,23 +1678,15 @@ function executeAssistantToolResult(
         const accountBank = bankBrandForName(account.bankName ?? account.name)?.name ?? account.bankName;
         return !!accountBank && normalize(accountBank) === bankIdentity;
       });
-      const singular = request.accountKind === 'credit-card' ? 'credit card'
-        : request.accountKind === 'debit-card' ? 'debit card'
-          : request.accountKind === 'card' ? 'card'
-            : request.accountKind === 'bank' ? 'bank account' : 'account';
-      const plural = `${singular}${singular.endsWith('account') ? 's' : 's'}`;
-      const label = matches.length === 1 ? singular : plural;
-      const bankPrefix = bankName ? `${bankName} ` : '';
+      const kind = request.accountKind ?? 'all';
       return {
         tool: request.tool,
-        title: bankName ? `${bankName} ${matches.length === 1 ? singular : plural}` : `Recorded ${matches.length === 1 ? singular : plural}`,
-        headline: `${matches.length} ${label}`,
-        body: matches.length
-          ? `I found ${matches.length} recorded ${bankPrefix}${label} in Wafra.`
-          : `I do not see any recorded ${bankPrefix}${plural} in Wafra.`,
+        title: copy.inventoryTitle(kind, matches.length, bankName),
+        headline: copy.inventoryHeadline(kind, matches.length),
+        body: copy.inventoryBody(kind, matches.length, bankName),
         facts: matches.slice(0, 10).map((account) => ({
           label: accountChoiceLabel(account),
-          value: account.bankName ?? bankBrandForName(account.name)?.name ?? (account.kind === 'card' ? 'Card' : 'Account'),
+          value: account.bankName ?? bankBrandForName(account.name)?.name ?? (account.kind === 'card' ? copy.aCard : copy.anAccount),
         })),
         suggestions: matches.length > 1 && request.accountKind === 'credit-card'
           ? ['Which card did I use most?', 'Did I settle my credit card?']
@@ -1695,12 +1697,10 @@ function executeAssistantToolResult(
 
     case 'credit-card-settlement-summary': {
       const cards = creditCards(state);
-      const statementMonth = request.monthKey
-        ? fullMonthLabel({ mode: 'month', key: request.monthKey }) ?? request.monthKey
-        : null;
+      const statementMonth = statementMonthName(request.monthKey);
       if (!cards.length) return {
-        tool: request.tool, title: 'Credit card status', headline: 'No recorded credit cards',
-        body: 'I do not see any active recorded credit cards in Wafra.', destination: '/bills',
+        tool: request.tool, title: copy.cardsTitle, headline: copy.cardsNone,
+        body: copy.cardsNoneBody, destination: '/bills',
         suggestions: ['Show me my credit cards', 'What payments are due soon?'],
         data: { cardCount: 0, statementCount: 0, settledCount: 0, unsettledCount: 0, unknownCount: 0, remainingFils: 0, allSettled: false },
       };
@@ -1718,22 +1718,14 @@ function executeAssistantToolResult(
       const unknownCount = details.length - known.length;
       const remainingFils = checkedMinorSum(known.map((item) => item.remainingFils ?? 0));
       const allSettled = details.length > 0 && unsettledCount === 0 && unknownCount === 0;
-      const scopeText = statementMonth ? ` for ${statementMonth}` : '';
-      const headline = allSettled
-        ? `All ${details.length} settled`
-        : unknownCount > 0
-          ? `${settledCount} settled · ${unsettledCount} due · ${unknownCount} unconfirmed`
-          : `${unsettledCount} of ${details.length} still due`;
-      const body = allSettled
-        ? `All ${details.length} recorded credit-card statements${scopeText} are settled based on Wafra's recorded statement totals and matched payments.`
-        : `Across ${details.length} recorded credit cards${scopeText}, ${settledCount} ${settledCount === 1 ? 'is' : 'are'} settled, ${unsettledCount} ${unsettledCount === 1 ? 'still has' : 'still have'} an amount due${unknownCount ? `, and ${unknownCount} ${unknownCount === 1 ? 'does' : 'do'} not have a recorded statement total to confirm` : ''}.`;
+      const counts = { total: details.length, settled: settledCount, unsettled: unsettledCount, unknown: unknownCount };
       return {
-        tool: request.tool, title: 'Credit card status', headline,
-        meta: statementMonth ?? 'Latest recorded statements', body,
+        tool: request.tool, title: copy.cardsTitle, headline: copy.cardsHeadline(counts),
+        meta: statementMonth ?? copy.cardsLatest, body: copy.cardsBody(counts, statementMonth),
         facts: details.map((item) => ({
           label: accountChoiceLabel(item.account),
-          value: item.due === null ? 'No statement recorded'
-            : item.settled ? 'Settled' : `${formatLedgerMoney(item.remainingFils ?? 0)} remaining`,
+          value: item.due === null ? copy.noStatement
+            : item.settled ? copy.settled : copy.remaining(formatLedgerMoney(item.remainingFils ?? 0)),
         })),
         destination: '/bills',
         suggestions: ['What payments are due soon?', 'Which card did I use most?', 'Show me my credit cards'],
@@ -1744,24 +1736,20 @@ function executeAssistantToolResult(
     case 'obligation-status': {
       if (request.obligation === 'card') {
         const account = state.accounts.find((item) => item.id === request.accountId && item.cardType === 'credit');
-        if (!account) return { tool: 'help', title: 'Let’s clarify that',
-          body: 'I cannot find that recorded credit card anymore. Choose a card from Accounts.' };
+        if (!account) return { tool: 'help', title: copy.clarifyTitle, body: copy.cardMissing };
         const due = state.cardDues.filter((item) => item.accountId === account.id &&
           (!request.monthKey || item.dueDate.slice(0, 7) === request.monthKey))
           .slice().sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
-        const statementMonth = request.monthKey
-          ? fullMonthLabel({ mode: 'month', key: request.monthKey }) ?? request.monthKey
-          : null;
-        const statementDescriptor = statementMonth ? `statement due in ${statementMonth}` : 'latest statement';
+        const statementMonth = statementMonthName(request.monthKey);
         if (!due || due.totalDueFils <= 0) {
           const snapshot = account.snapshotKind === 'outstanding' && account.snapshotFils !== undefined
-            ? [{ label: 'Latest bank outstanding', value: formatLedgerMoney(account.snapshotFils) }] : [];
+            ? [{ label: copy.bankOutstanding, value: formatLedgerMoney(account.snapshotFils) }] : [];
           return {
             tool: request.tool,
-            title: 'Card status',
-            headline: 'Can’t confirm settlement',
-            meta: statementMonth ? `${account.name} · ${statementMonth}` : account.name,
-            body: `I do not have a recorded statement total for ${account.name}${statementMonth ? ` for ${statementMonth}` : ''}, so I cannot confirm whether it is settled.${snapshot.length ? ' I do have a bank-reported outstanding snapshot, but that is not the same as a statement settlement.' : ''}`,
+            title: copy.cardStatus,
+            headline: copy.cardUnconfirmed,
+            meta: copy.cardUnconfirmedMeta(account.name, statementMonth),
+            body: copy.cardUnconfirmedBody(account.name, statementMonth, snapshot.length > 0),
             facts: snapshot,
             destination: '/bills',
             suggestions: ['What payments are due soon?', 'What is my data coverage?'],
@@ -1776,26 +1764,26 @@ function executeAssistantToolResult(
         const recordedSettlementDate = due.settledAt?.slice(0, 10) || undefined;
         const latestPaymentDate = latestMatchedPaymentDate ?? recordedSettlementDate;
         const settled = status.status === 'settled';
-        const paymentEvidence = payments.length ? [evidenceFor(state, now, 'Matched card payments', payments)] : undefined;
+        const paymentEvidence = payments.length ? [evidenceFor(state, now, copy.matchedCardPayments, payments)] : undefined;
         const dueLabel = displayISODate(due.dueDate);
+        const statement = { card: account.name, statement: copy.statement(statementMonth), total: formatLedgerMoney(due.totalDueFils),
+          paid: formatLedgerMoney(paidFils), remaining: settled ? null : formatLedgerMoney(status.remainingFils) };
         const commonFacts = [
-          { label: 'Statement total', value: formatLedgerMoney(due.totalDueFils) },
-          { label: 'Recorded paid', value: formatLedgerMoney(paidFils) },
-          { label: 'Remaining', value: formatLedgerMoney(status.remainingFils) },
-          { label: 'Due date', value: dueLabel },
-          ...(latestPaymentDate ? [{ label: latestMatchedPaymentDate ? 'Latest matched payment' : 'Recorded payment date',
+          { label: copy.statementTotal, value: formatLedgerMoney(due.totalDueFils) },
+          { label: copy.recordedPaid, value: formatLedgerMoney(paidFils) },
+          { label: copy.remainingLabel, value: formatLedgerMoney(status.remainingFils) },
+          { label: copy.dueDate, value: dueLabel },
+          ...(latestPaymentDate ? [{ label: latestMatchedPaymentDate ? copy.latestMatchedPayment : copy.recordedPaymentDate,
             value: displayISODate(latestPaymentDate) }] : []),
         ];
 
         if (request.query === 'paid-date') {
           return {
             tool: request.tool,
-            title: 'Card payment timing',
-            headline: latestPaymentDate ? displayISODate(latestPaymentDate) : 'Payment date unavailable',
-            meta: `${account.name} · ${settled ? 'statement settled' : `${formatLedgerMoney(status.remainingFils)} remaining`}`,
-            body: latestPaymentDate
-              ? `${latestMatchedPaymentDate ? `The latest payment Wafra matched to ${account.name}'s ${statementDescriptor}` : `Wafra's recorded payment date for ${account.name}'s ${statementDescriptor}`} is ${displayISODate(latestPaymentDate)}. ${settled ? 'The recorded statement is settled.' : `${formatLedgerMoney(status.remainingFils)} is still remaining.`}`
-              : `I do not have a dated payment transaction matched to ${account.name}'s ${statementDescriptor}.`,
+            title: copy.cardPaidDateTitle,
+            headline: latestPaymentDate ? displayISODate(latestPaymentDate) : copy.paidDateUnavailable,
+            meta: copy.cardPaidDateMeta(statement),
+            body: copy.cardPaidDateBody(statement, latestPaymentDate ? displayISODate(latestPaymentDate) : null, !!latestMatchedPaymentDate),
             facts: commonFacts,
             evidence: paymentEvidence,
             destination: '/bills',
@@ -1809,10 +1797,10 @@ function executeAssistantToolResult(
         if (request.query === 'payments') {
           return {
             tool: request.tool,
-            title: 'Card payments',
+            title: copy.cardPayments,
             headline: formatLedgerMoney(paidFils),
-            meta: `${account.name} · ${payments.length} matched payment${payments.length === 1 ? '' : 's'} · ${statementDescriptor}`,
-            body: `Wafra has ${formatLedgerMoney(paidFils)} recorded against ${account.name}'s ${statementDescriptor} of ${formatLedgerMoney(due.totalDueFils)}.${status.remainingFils ? ` ${formatLedgerMoney(status.remainingFils)} remains.` : ' The statement is settled.'}`,
+            meta: copy.cardPaymentsMeta(statement, payments.length),
+            body: copy.cardPaymentsBody({ ...statement, remaining: status.remainingFils ? formatLedgerMoney(status.remainingFils) : null }),
             facts: commonFacts,
             evidence: paymentEvidence,
             destination: '/bills',
@@ -1823,15 +1811,12 @@ function executeAssistantToolResult(
           };
         }
 
-        const headline = settled ? 'Settled' : `${formatLedgerMoney(status.remainingFils)} remaining`;
         return {
           tool: request.tool,
-          title: request.query === 'remaining' ? 'Card balance due' : 'Card status',
-          headline,
-          meta: `${account.name} · ${formatLedgerMoney(paidFils)} recorded paid of ${formatLedgerMoney(due.totalDueFils)} · due ${dueLabel}`,
-          body: settled
-            ? `${account.name}'s ${statementDescriptor} is settled. Wafra records enough payment against the ${formatLedgerMoney(due.totalDueFils)} statement to bring its remaining amount to zero.`
-            : `${account.name}'s ${statementDescriptor} is not fully settled. Wafra has ${formatLedgerMoney(paidFils)} recorded paid against ${formatLedgerMoney(due.totalDueFils)}, leaving ${formatLedgerMoney(status.remainingFils)} due.`,
+          title: request.query === 'remaining' ? copy.cardBalanceDue : copy.cardStatus,
+          headline: settled ? copy.settled : copy.remaining(formatLedgerMoney(status.remainingFils)),
+          meta: copy.cardStatusMeta(statement, dueLabel),
+          body: copy.cardStatusBody(statement),
           facts: commonFacts,
           evidence: paymentEvidence,
           destination: '/bills',
@@ -1843,15 +1828,14 @@ function executeAssistantToolResult(
       }
 
       const bill = state.bills.find((item) => item.id === request.billId);
-      if (!bill) return { tool: 'help', title: 'Let’s clarify that',
-        body: 'I cannot find that bill reminder anymore. Choose a bill from Bills.' };
+      if (!bill) return { tool: 'help', title: copy.clarifyTitle, body: copy.billMissing };
       const { live, internal } = ledgerScope(state);
       const current = billsForMonth(state.bills, state.transactions, now, live, internal)
         .find((item) => item.bill.id === bill.id);
       if (!current) {
         return {
-          tool: request.tool, title: 'Bill status', headline: 'Not due this month', meta: bill.title,
-          body: `${bill.title} is not scheduled in the current Wafra month.`, destination: '/bills',
+          tool: request.tool, title: copy.billStatus, headline: copy.billNotDue, meta: copy.title(bill.title),
+          body: copy.billNotDueBody(bill.title), destination: '/bills',
           suggestions: ['What payments are due soon?'],
           data: { obligationKind: 'bill', paid: false, dueThisMonth: false, amountFils: bill.amountFils },
         };
@@ -1860,29 +1844,25 @@ function executeAssistantToolResult(
       const remaining = paid ? 0 : bill.amountFils;
       const dueDate = displayISODate(current.dueISO);
       const facts = [
-        { label: 'Expected amount', value: formatLedgerMoney(bill.amountFils) },
-        { label: 'Remaining', value: formatLedgerMoney(remaining) },
-        { label: 'Due date', value: dueDate },
+        { label: copy.expectedAmount, value: formatLedgerMoney(bill.amountFils) },
+        { label: copy.remainingLabel, value: formatLedgerMoney(remaining) },
+        { label: copy.dueDate, value: dueDate },
       ];
       if (request.query === 'paid-date') {
         return {
-          tool: request.tool, title: 'Bill payment timing',
-          headline: paid ? 'Paid this month' : 'No paid status recorded', meta: bill.title,
-          body: paid
-            ? `${bill.title} is marked paid for the current Wafra month${current.autoReconciled ? ' from a matching recorded transaction' : ''}, but this reminder does not store an exact payment date.`
-            : `${bill.title} is not marked paid for the current Wafra month.`,
+          tool: request.tool, title: copy.billPaidDateTitle,
+          headline: paid ? copy.paidThisMonth : copy.noPaidStatus, meta: copy.title(bill.title),
+          body: copy.billPaidDateBody(bill.title, paid, !!current.autoReconciled),
           facts, destination: '/bills', suggestions: ['How much is left?', 'What payments are due soon?'],
           data: { obligationKind: 'bill', paid, dueThisMonth: true, amountFils: bill.amountFils,
             remainingFils: remaining, dueDate: current.dueISO, autoReconciled: !!current.autoReconciled },
         };
       }
       return {
-        tool: request.tool, title: 'Bill status',
-        headline: paid ? 'Paid' : `${formatLedgerMoney(remaining)} due`,
-        meta: `${bill.title} · due ${dueDate}`,
-        body: paid
-          ? `${bill.title} is marked paid for the current Wafra month${current.autoReconciled ? ' from a matching recorded transaction' : ''}.`
-          : `${bill.title} is not marked paid for the current Wafra month. ${formatLedgerMoney(remaining)} is still due.`,
+        tool: request.tool, title: copy.billStatus,
+        headline: paid ? copy.paid : copy.amountDue(formatLedgerMoney(remaining)),
+        meta: copy.billMeta(bill.title, dueDate),
+        body: copy.billBody(bill.title, paid ? null : formatLedgerMoney(remaining), !!current.autoReconciled),
         facts, destination: '/bills',
         suggestions: paid ? ['When did I pay it?', 'What payments are due soon?'] : ['How much is left?', 'What payments are due soon?'],
         data: { obligationKind: 'bill', paid, dueThisMonth: true, amountFils: bill.amountFils,
@@ -1894,8 +1874,8 @@ function executeAssistantToolResult(
       const accounts = selectedAccountIds(state, request);
       const rows = filterRows(state.transactions.filter((row) => accounts.has(row.accountId) && inPeriod(row.date, period)), request);
       const coverage = observedCoverage(state, rows, request);
-      return { tool: request.tool, title: 'Recorded history',
-        body: `${coverage.recordCount} recorded transaction${coverage.recordCount === 1 ? '' : 's'} match this view in ${scope}, across ${coverage.accountCount} account${coverage.accountCount === 1 ? '' : 's'} represented out of ${coverage.totalAccounts} available. This describes the records available to Wafra, not complete financial coverage.`,
+      return { tool: request.tool, title: copy.historyTitle,
+        body: copy.historyBody(coverage.recordCount, scope, coverage.accountCount, coverage.totalAccounts),
         coverage, data: { recordCount: coverage.recordCount, accountCount: coverage.accountCount, totalAccounts: coverage.totalAccounts } };
     }
     case 'money-review': {
@@ -1919,15 +1899,10 @@ function executeAssistantToolResult(
       };
       return {
         tool: request.tool,
-        title: 'Things to review',
-        body: shown.length
-          ? `I found ${shown.length} recorded pattern${shown.length === 1 ? '' : 's'} worth reviewing in ${scope}: ${counts.duplicateCount} possible duplicate group${counts.duplicateCount === 1 ? '' : 's'}, ${counts.unusualCount} unusual purchase${counts.unusualCount === 1 ? '' : 's'}, and ${counts.recurringChangeCount} recurring charge change${counts.recurringChangeCount === 1 ? '' : 's'}. These are conservative signals, not proof that anything is wrong.`
-          : `I did not find a duplicate, unusual-purchase, or recurring-change candidate that met the conservative checks in ${scope}. That does not confirm every charge was expected or that the recorded history is complete.`,
+        title: copy.reviewTitle,
+        body: copy.reviewBody(shown.length, scope, counts.duplicateCount, counts.unusualCount, counts.recurringChangeCount),
         findings: shown.map((pattern) => reviewPatternFinding(state, now, pattern)),
-        coverage: observedCoverage(state, spending, request, [
-          'Combined review checks duplicates, unusually large same-merchant charges, and recurring amount changes only when enough comparable history exists.',
-          'Split receipts and charges with conversion metadata may be excluded from pattern checks.',
-        ]),
+        coverage: observedCoverage(state, spending, request, [copy.reviewNote, copy.reviewExcludedNote]),
         suggestions: ['Show possible duplicate charges', 'Show unusual charges', 'Which recurring charges changed?'],
         data: { ...counts, candidateCount: shown.length, additionalCandidates: combined.length > shown.length,
           eligibleChargeCount: coverage.eligibleCount, skippedFxCount: coverage.skippedFxCount, skippedSplitCount: coverage.skippedSplitCount },
@@ -1943,17 +1918,16 @@ function executeAssistantToolResult(
       const shownPatterns = patterns.slice(0, 3);
       const coverage = patternAnalysisCoverage(spending, now);
       const notes = [
-        'This view shows up to 3 recent candidates; additional candidates may not be shown.',
-        'Pattern checks use comparable whole charges. Split receipts and charges with currency conversion metadata are excluded.',
-        ...(coverage.skippedFxCount ? [`${coverage.skippedFxCount} charge${coverage.skippedFxCount === 1 ? '' : 's'} excluded because of currency conversion metadata.`] : []),
-        ...(coverage.skippedSplitCount ? [`${coverage.skippedSplitCount} split receipt${coverage.skippedSplitCount === 1 ? '' : 's'} excluded.`] : []),
-        ...(!patterns.length ? ['No candidate met the conservative checks. Missing candidates can reflect insufficient comparable earlier history.'] : []),
+        copy.patternsLimitNote,
+        copy.patternsWholeNote,
+        ...(coverage.skippedFxCount ? [copy.convertedNote(coverage.skippedFxCount)] : []),
+        ...(coverage.skippedSplitCount ? [copy.splitNote(coverage.skippedSplitCount)] : []),
+        ...(!patterns.length ? [copy.patternsNoneNote] : []),
       ];
       return {
         tool: request.tool,
-        title: request.tool === 'recurring-changes' ? 'Recurring charge changes' : request.tool === 'unusual-charges' ? 'Unusual purchases' : 'Possible duplicate charges',
-        body: patterns.length ? `Showing ${shownPatterns.length} recent candidate${shownPatterns.length === 1 ? '' : 's'} in ${scope}. ${request.tool === 'possible-duplicates' ? 'Review the original records before deciding whether charges are duplicates.' : 'These patterns compare recorded charges; they do not establish fraud or a merchant price change.'}`
-          : `No ${request.tool === 'possible-duplicates' ? 'possible duplicate' : request.tool === 'unusual-charges' ? 'unusual purchase' : 'recurring change'} candidates met the checks in ${scope}. This does not confirm that every charge was expected or that the imported history is complete.`,
+        title: copy.patternsTitle(request.tool),
+        body: copy.patternsBody(request.tool, shownPatterns.length, scope),
         findings: shownPatterns.map((pattern) => patternFinding(state, now, pattern)),
         coverage: observedCoverage(state, spending, request, notes),
         data: { candidateCount: shownPatterns.length, additionalCandidates: patterns.length > shownPatterns.length, eligibleChargeCount: coverage.eligibleCount, skippedFxCount: coverage.skippedFxCount, skippedSplitCount: coverage.skippedSplitCount },
@@ -1970,13 +1944,12 @@ function executeAssistantToolResult(
       const monthly = checkedMinorSum(subs.map((item) => item.monthlyEquivalentFils));
       return {
         tool: request.tool,
-        title: 'Subscriptions',
-        body: subs.length
-          ? `I found ${subs.length} active subscription${subs.length === 1 ? '' : 's'}, about ${formatLedgerMoney(monthly)} per month.`
-          : 'I do not see any active subscriptions yet.',
+        title: copy.subscriptionsTitle,
+        body: copy.subscriptionsBody(subs.length, formatLedgerMoney(monthly)),
         facts: subs.slice(0, 5).map((item) => ({
-          label: item.title,
+          label: copy.title(item.title),
           value: formatLedgerMoney(item.monthlyEquivalentFils),
+          ...(copy.title(item.title) === item.title ? {} : { merchant: item.title }),
         })),
         data: { subscriptionCount: subs.length, monthlyEquivalentFils: monthly },
       };
@@ -1991,13 +1964,13 @@ function executeAssistantToolResult(
         tool: request.tool,
         title: label,
         body: rows.length
-          ? `In ${scope}, you spent ${formatLedgerMoney(amount)} across ${rows.length} transaction${rows.length === 1 ? '' : 's'} in ${label}.`
-          : `No recorded ${label.toLowerCase()} spending in ${scope}.`,
-        headline: rows.length ? formatLedgerMoney(amount) : 'No recorded spending',
-        meta: `${label} · ${rows.length} transaction${rows.length === 1 ? '' : 's'} · ${scope}`,
+          ? copy.categoryBody(formatLedgerMoney(amount), request.category, label, scope, rows.length)
+          : copy.noCategoryBody(request.category, label, scope),
+        headline: rows.length ? formatLedgerMoney(amount) : copy.noSpending,
+        meta: copy.namedAmount(label, copy.transactionsMeta(rows.length, scope)),
         facts: groupedCategoryMerchants(rows, request.category)
           .slice(0, 5)
-          .map((item) => ({ label: item.key, value: formatLedgerMoney(item.totalFils) })),
+          .map((item) => ({ label: copy.title(item.key), value: formatLedgerMoney(item.totalFils) })),
         ...(rows.length ? {} : { suggestions: [previous, 'What is my data coverage?'].filter((value): value is string => !!value) }),
         data: { totalFils: amount, transactionCount: rows.length, category: request.category },
       };
@@ -2011,15 +1984,15 @@ function executeAssistantToolResult(
       const previous = previousScopeQuestion(period);
       return {
         tool: request.tool,
-        title: request.merchant,
+        title: copy.title(request.merchant),
         body: rows.length
-          ? `In ${scope}, you spent ${formatLedgerMoney(amount)} at ${request.merchant} across ${rows.length} transaction${rows.length === 1 ? '' : 's'}.`
-          : `No recorded ${request.merchant} transactions in ${scope}.`,
-        headline: rows.length ? formatLedgerMoney(amount) : 'No recorded transactions',
-        meta: `${request.merchant} · ${rows.length} transaction${rows.length === 1 ? '' : 's'} · ${scope}`,
+          ? copy.merchantBody(formatLedgerMoney(amount), request.merchant, scope, rows.length)
+          : copy.noMerchantBody(request.merchant, scope),
+        headline: rows.length ? formatLedgerMoney(amount) : copy.noTransactions,
+        meta: copy.namedAmount(request.merchant, copy.transactionsMeta(rows.length, scope)),
         facts: rows.length ? [
-          { label: 'Average purchase', value: formatLedgerMoney(average) },
-          { label: 'Largest purchase', value: formatLedgerMoney(largest) },
+          { label: copy.averagePurchase, value: formatLedgerMoney(average) },
+          { label: copy.largestPurchase, value: formatLedgerMoney(largest) },
         ] : [],
         ...(rows.length ? {} : { suggestions: [previous, 'What is my data coverage?'].filter((value): value is string => !!value) }),
         data: { totalFils: amount, transactionCount: rows.length, averageFils: average, largestFils: largest, merchant: request.merchant },
@@ -2028,7 +2001,7 @@ function executeAssistantToolResult(
 
     case 'compare-periods': {
       const previous = effectiveComparisonPeriod(request, now, state);
-      const previousScope = previous ? periodLabel(previous) : null;
+      const previousScope = previous ? copy.scope(previous, periodLabel(previous), false) : null;
       const prior = previous ? total(filterRows(spendingRows(state, previous), filters)) : 0;
       const current = total(spending);
       const delta = checkedMinorSum([current, -prior]);
@@ -2055,29 +2028,27 @@ function executeAssistantToolResult(
       const primaryMerchant = merchantDrivers.find(sameDirection);
       const largestCurrent = [...spending].sort((a, b) => b.amountFils - a.amountFils || b.date.localeCompare(a.date))[0];
       const purchaseDelta = analysis.currentCount - analysis.previousCount;
-      const purchaseCountSummary = purchaseDelta === 0
-        ? `There were ${analysis.currentCount} purchases in both periods.`
-        : `There were ${analysis.currentCount} purchases, ${Math.abs(purchaseDelta)} ${purchaseDelta > 0 ? 'more' : 'fewer'} than before.`;
-      const driverSummary = prior > 0 && delta !== 0
-        ? [primaryCategory ? `${categoryLabel(primaryCategory.key, 'en', state.customCategories)} was the biggest category driver (${primaryCategory.deltaFils >= 0 ? '+' : '−'}${formatLedgerMoney(Math.abs(primaryCategory.deltaFils))})` : '',
-          primaryMerchant ? `${primaryMerchant.displayTitle ?? primaryMerchant.key} was the biggest merchant driver (${primaryMerchant.deltaFils >= 0 ? '+' : '−'}${formatLedgerMoney(Math.abs(primaryMerchant.deltaFils))})` : '']
-          .filter(Boolean).join('; ')
-        : '';
+      const change = (fils: number) => copy.signed(fils >= 0, formatLedgerMoney(Math.abs(fils)));
+      const merchantDriver = primaryMerchant && { name: primaryMerchant.displayTitle ?? primaryMerchant.key, change: change(primaryMerchant.deltaFils) };
+      const largest = largestCurrent && { title: largestCurrent.title, money: formatLedgerMoney(largestCurrent.amountFils) };
       return {
         tool: request.tool,
-        title: 'Spending change',
-        body: prior === 0
-          ? `You spent ${formatLedgerMoney(current)} in ${scope}. I do not have enough earlier spending to make a reliable comparison.`
-          : `You spent ${formatLedgerMoney(current)} in ${scope}, ${pct}% ${delta >= 0 ? 'more' : 'less'} than ${previousScope}. ${driverSummary ? `${driverSummary}. ` : ''}${purchaseCountSummary}${largestCurrent ? ` The largest recorded purchase was ${formatLedgerMoney(largestCurrent.amountFils)} at ${largestCurrent.title}.` : ''} Category and merchant drivers are two views of the same spending, so they should not be added together.`,
+        title: copy.compareTitle,
+        // With no difference to explain there are no primary drivers either.
+        body: copy.compareBody({
+          money: formatLedgerMoney(current), scope, previous: previousScope, percent: pct, delta,
+          category: primaryCategory && { name: categoryLabel(primaryCategory.key, undefined, state.customCategories), change: change(primaryCategory.deltaFils) },
+          merchant: merchantDriver, purchases: analysis.currentCount, purchaseDelta, largest,
+        }),
         facts: [
-          { label: scope, value: formatLedgerMoney(current) },
-          { label: previousScope ?? 'Previous period', value: formatLedgerMoney(prior) },
-          { label: 'Purchase count change', value: `${purchaseDelta >= 0 ? '+' : '−'}${Math.abs(purchaseDelta)}` },
-          ...(primaryMerchant ? [{ label: 'Top merchant driver', value: `${primaryMerchant.displayTitle ?? primaryMerchant.key} · ${primaryMerchant.deltaFils >= 0 ? '+' : '−'}${formatLedgerMoney(Math.abs(primaryMerchant.deltaFils))}` }] : []),
-          ...(largestCurrent ? [{ label: 'Largest current purchase', value: `${largestCurrent.title} · ${formatLedgerMoney(largestCurrent.amountFils)}` }] : []),
+          { label: scope.label, value: formatLedgerMoney(current) },
+          { label: previousScope?.label ?? copy.previousPeriod, value: formatLedgerMoney(prior) },
+          { label: copy.purchaseCountChange, value: copy.signed(purchaseDelta >= 0, String(Math.abs(purchaseDelta))) },
+          ...(merchantDriver ? [{ label: copy.topMerchantDriver, value: copy.namedAmount(merchantDriver.name, merchantDriver.change) }] : []),
+          ...(largest ? [{ label: copy.largestCurrentPurchase, value: copy.namedAmount(largest.title, largest.money) }] : []),
           ...categoryChanges.slice(0, 3).map((item) => ({
-            label: `${categoryLabel(item.key, undefined, state.customCategories)} change`,
-            value: `${item.delta >= 0 ? '+' : '−'}${formatLedgerMoney(Math.abs(item.delta))}`,
+            label: copy.categoryChange(item.key, categoryLabel(item.key, undefined, state.customCategories)),
+            value: change(item.delta),
           })),
         ],
         findings: previous ? drivers : [],
@@ -2091,20 +2062,21 @@ function executeAssistantToolResult(
       const months = monthlySpendingGroups(state, request);
       const currentRows = filterRows(spendingRows(state, period), request);
       const currentTotal = total(currentRows);
-      if (!months.length) return { tool: request.tool, title: 'Spending history',
-        body: 'I do not have recorded spending history for that scope yet.', data: { monthsAnalyzed: 0, currentFils: currentTotal } };
+      const monthName = (key: string) => copy.month(key, key);
+      if (!months.length) return { tool: request.tool, title: copy.baselineTitle,
+        body: copy.baselineNone, data: { monthsAnalyzed: 0, currentFils: currentTotal } };
       if (request.baseline === 'highest-month') {
         const highest = [...months].sort((a, b) => b.totalFils - a.totalFils || b.key.localeCompare(a.key))[0];
         const selectedKey = period.mode === 'month' ? period.key : (periodStartISO(period, state.transactions) ?? '').slice(0, 7);
         const selectedIsHighest = selectedKey === highest.key;
         const selectedMonth = months.find((month) => month.key === selectedKey);
+        const narrowed = hasContentFilter(request) || !!request.accountIds || !!request.excludedAccountIds;
         return {
-          tool: request.tool, title: 'Highest recorded month',
-          body: selectedIsHighest
-            ? `Yes. ${scope} is the highest recorded monthly spending for this scope at ${formatLedgerMoney(highest.totalFils)} across ${months.length} month${months.length === 1 ? '' : 's'} with recorded spending. Months with no recorded transactions are not treated as zero.`
-            : `No. ${scope} recorded ${formatLedgerMoney(selectedMonth?.totalFils ?? currentTotal)}. ${highest.key} is the highest recorded month at ${formatLedgerMoney(highest.totalFils)} across ${months.length} month${months.length === 1 ? '' : 's'} with recorded spending.`,
-          facts: [{ label: 'Highest month', value: `${highest.key} · ${formatLedgerMoney(highest.totalFils)}` },
-            { label: 'Current selection', value: formatLedgerMoney(currentTotal) }],
+          tool: request.tool, title: copy.highestTitle,
+          body: copy.highestBody(selectedIsHighest, scope, formatLedgerMoney(selectedMonth?.totalFils ?? currentTotal),
+            monthName(highest.key), formatLedgerMoney(highest.totalFils), months.length, narrowed),
+          facts: [{ label: copy.highestMonth, value: `${monthName(highest.key)} · ${formatLedgerMoney(highest.totalFils)}` },
+            { label: copy.currentSelection, value: formatLedgerMoney(currentTotal) }],
           data: { monthsAnalyzed: months.length, baselineFils: highest.totalFils, currentFils: currentTotal, monthKey: highest.key,
             selectedIsHighest },
           monthlySeries: monthlySeriesOf(months, highest.key),
@@ -2114,24 +2086,24 @@ function executeAssistantToolResult(
       if (request.baseline === 'typical-month') {
         const currentStart = periodStartISO(period, state.transactions) ?? toISODate(now);
         const priorMonths = months.filter((month) => month.key < currentStart.slice(0, 7)).slice(-12);
-        if (priorMonths.length < 3) return { tool: request.tool, title: 'Typical recorded month',
-          body: `I only have ${priorMonths.length} earlier month${priorMonths.length === 1 ? '' : 's'} with recorded spending for this scope. I need at least 3 earlier recorded months before calling a monthly level typical.`,
+        if (priorMonths.length < 3) return { tool: request.tool, title: copy.typicalTitle,
+          body: copy.typicalTooFew(priorMonths.length),
           data: { monthsAnalyzed: priorMonths.length, currentFils: currentTotal, baselineFils: null } };
         const typical = medianInteger(priorMonths.map((month) => month.totalFils));
         const delta = checkedMinorSum([currentTotal, -typical]);
         return {
-          tool: request.tool, title: 'Typical recorded month',
-          body: `The median across the ${priorMonths.length} most recent earlier months with recorded spending is ${formatLedgerMoney(typical)}. Your selected period is ${formatLedgerMoney(currentTotal)}, ${formatLedgerMoney(Math.abs(delta))} ${delta >= 0 ? 'above' : 'below'} that recorded median. Months with no recorded transactions are excluded rather than assumed to be zero.`,
-          facts: [{ label: 'Recorded monthly median', value: formatLedgerMoney(typical) },
-            { label: 'Selected period', value: formatLedgerMoney(currentTotal) }],
+          tool: request.tool, title: copy.typicalTitle,
+          body: copy.typicalBody(priorMonths.length, formatLedgerMoney(typical), formatLedgerMoney(currentTotal), delta, formatLedgerMoney(Math.abs(delta))),
+          facts: [{ label: copy.monthlyMedian, value: formatLedgerMoney(typical) },
+            { label: copy.selectedPeriod, value: formatLedgerMoney(currentTotal) }],
           data: { monthsAnalyzed: priorMonths.length, baselineFils: typical, currentFils: currentTotal, deltaFils: delta },
           monthlySeries: monthlySeriesOf(priorMonths),
         };
       }
       const currentStart = periodStartISO(period, state.transactions) ?? toISODate(now);
       const earlier = months.filter((month) => month.key < currentStart.slice(0, 7));
-      if (!earlier.length) return { tool: request.tool, title: 'Closest earlier month',
-        body: 'I do not have an earlier recorded month for that scope to compare with this amount.',
+      if (!earlier.length) return { tool: request.tool, title: copy.closestTitle,
+        body: copy.closestNone,
         data: { monthsAnalyzed: months.length, currentFils: currentTotal, baselineFils: null } };
       if (request.baseline === 'last-similar-month') {
         const tolerance = Math.max(1, Math.round(Math.abs(currentTotal) * 0.1));
@@ -2140,29 +2112,29 @@ function executeAssistantToolResult(
           ? recentFirst.find((month) => Math.abs(month.totalFils - currentTotal) <= tolerance)
           : undefined;
         if (similar) return {
-          tool: request.tool, title: 'Last similar month',
-          body: `${similar.key} is the most recent earlier recorded month within 10% of this amount: ${formatLedgerMoney(similar.totalFils)} versus ${formatLedgerMoney(currentTotal)} now.`,
-          facts: [{ label: similar.key, value: formatLedgerMoney(similar.totalFils) },
-            { label: 'Selected period', value: formatLedgerMoney(currentTotal) }],
+          tool: request.tool, title: copy.similarTitle,
+          body: copy.similarBody(monthName(similar.key), formatLedgerMoney(similar.totalFils), formatLedgerMoney(currentTotal)),
+          facts: [{ label: monthName(similar.key), value: formatLedgerMoney(similar.totalFils) },
+            { label: copy.selectedPeriod, value: formatLedgerMoney(currentTotal) }],
           data: { monthsAnalyzed: earlier.length, baselineFils: similar.totalFils, currentFils: currentTotal,
             deltaFils: checkedMinorSum([currentTotal, -similar.totalFils]), monthKey: similar.key, similarFound: true },
         };
         const nearest = [...earlier].sort((a, b) => Math.abs(a.totalFils - currentTotal) - Math.abs(b.totalFils - currentTotal) || b.key.localeCompare(a.key))[0];
         return {
-          tool: request.tool, title: 'No similar earlier month',
-          body: `I do not see an earlier recorded month within 10% of ${formatLedgerMoney(currentTotal)}. The closest recorded month was ${nearest.key} at ${formatLedgerMoney(nearest.totalFils)}, so I am not calling it the last time you spent this much.`,
-          facts: [{ label: 'Closest recorded month', value: `${nearest.key} · ${formatLedgerMoney(nearest.totalFils)}` },
-            { label: 'Selected period', value: formatLedgerMoney(currentTotal) }],
+          tool: request.tool, title: copy.similarNoneTitle,
+          body: copy.similarNoneBody(formatLedgerMoney(currentTotal), monthName(nearest.key), formatLedgerMoney(nearest.totalFils)),
+          facts: [{ label: copy.closestRecorded, value: `${monthName(nearest.key)} · ${formatLedgerMoney(nearest.totalFils)}` },
+            { label: copy.selectedPeriod, value: formatLedgerMoney(currentTotal) }],
           data: { monthsAnalyzed: earlier.length, baselineFils: null, currentFils: currentTotal,
             nearestFils: nearest.totalFils, nearestMonthKey: nearest.key, similarFound: false },
         };
       }
       const closest = [...earlier].sort((a, b) => Math.abs(a.totalFils - currentTotal) - Math.abs(b.totalFils - currentTotal) || b.key.localeCompare(a.key))[0];
       return {
-        tool: request.tool, title: 'Closest earlier month',
-        body: `${closest.key} is the earlier recorded month closest to your selected period: ${formatLedgerMoney(closest.totalFils)} versus ${formatLedgerMoney(currentTotal)} now. This is the nearest recorded monthly total, not a claim that the histories are complete.`,
-        facts: [{ label: closest.key, value: formatLedgerMoney(closest.totalFils) },
-          { label: 'Selected period', value: formatLedgerMoney(currentTotal) }],
+        tool: request.tool, title: copy.closestTitle,
+        body: copy.closestBody(monthName(closest.key), formatLedgerMoney(closest.totalFils), formatLedgerMoney(currentTotal)),
+        facts: [{ label: monthName(closest.key), value: formatLedgerMoney(closest.totalFils) },
+          { label: copy.selectedPeriod, value: formatLedgerMoney(currentTotal) }],
         data: { monthsAnalyzed: earlier.length, baselineFils: closest.totalFils, currentFils: currentTotal,
           deltaFils: checkedMinorSum([currentTotal, -closest.totalFils]), monthKey: closest.key },
       };
@@ -2173,15 +2145,14 @@ function executeAssistantToolResult(
       const groups = accountSpendingGroups(state, period, request, request.accountKind ?? 'all', metric);
       const limit = Math.max(1, Math.min(request.limit ?? 5, 10));
       const shown = groups.slice(0, limit);
-      const kind = request.accountKind === 'card' ? 'card' : request.accountKind === 'bank' ? 'account' : 'account/card';
+      const kind = request.accountKind ?? 'all';
       return {
-        tool: request.tool, title: `Top ${kind}${kind === 'account/card' ? 's' : 's'}`,
-        body: shown.length ? metric === 'count'
-          ? `${accountName(state, shown[0].id)} was used for the most recorded purchases in ${scope}: ${shown[0].count} transaction${shown[0].count === 1 ? '' : 's'}, totaling ${formatLedgerMoney(shown[0].totalFils)}.`
-          : `${accountName(state, shown[0].id)} has the most recorded spending in ${scope} at ${formatLedgerMoney(shown[0].totalFils)}.`
-          : `I do not see recorded spending on matching ${kind}s in ${scope}.`,
+        tool: request.tool, title: copy.accountsTitle(kind, metric),
+        body: shown.length
+          ? copy.accountsBody(accountName(state, shown[0].id), metric, formatLedgerMoney(shown[0].totalFils), shown[0].count, scope)
+          : copy.accountsNone(kind, scope),
         facts: shown.map((group) => ({ label: accountName(state, group.id),
-          value: metric === 'count' ? `${group.count} · ${formatLedgerMoney(group.totalFils)}` : formatLedgerMoney(group.totalFils) })),
+          value: metric === 'count' ? copy.countedAmount(group.count, formatLedgerMoney(group.totalFils)) : formatLedgerMoney(group.totalFils) })),
         data: { accountCount: groups.length, spendingFils: checkedMinorSum(groups.map((group) => group.totalFils)), metric },
       };
     }
@@ -2195,8 +2166,9 @@ function executeAssistantToolResult(
       const delta = checkedMinorSum([left, -right]);
       const leftName = accountName(state, request.leftAccountId), rightName = accountName(state, request.rightAccountId);
       return {
-        tool: request.tool, title: 'Account comparison',
-        body: `${leftName} recorded ${formatLedgerMoney(left)} of spending in ${scope}; ${rightName} recorded ${formatLedgerMoney(right)}. ${delta === 0 ? 'They are equal in this view.' : `${delta > 0 ? leftName : rightName} is higher by ${formatLedgerMoney(Math.abs(delta))}.`}`,
+        tool: request.tool, title: copy.accountComparison,
+        body: copy.accountComparisonBody(leftName, formatLedgerMoney(left), rightName, formatLedgerMoney(right),
+          delta === 0 ? null : delta > 0 ? leftName : rightName, formatLedgerMoney(Math.abs(delta)), scope),
         facts: [{ label: leftName, value: formatLedgerMoney(left) }, { label: rightName, value: formatLedgerMoney(right) }],
         data: { leftFils: left, rightFils: right, deltaFils: delta },
       };
@@ -2208,11 +2180,9 @@ function executeAssistantToolResult(
       const top = groups.slice(0, limit);
       return {
         tool: request.tool,
-        title: 'Top merchants',
-        body: top.length
-          ? `${top[0].key} is your biggest merchant in ${scope} at ${formatLedgerMoney(top[0].totalFils)}.`
-          : `I do not see any spending in ${scope} yet.`,
-        facts: top.map((item) => ({ label: item.key, value: formatLedgerMoney(item.totalFils) })),
+        title: copy.merchantsTitle,
+        body: top.length ? copy.merchantsBody(top[0].key, formatLedgerMoney(top[0].totalFils), scope) : copy.noSpendingYet(scope),
+        facts: top.map((item) => ({ label: copy.title(item.key), value: formatLedgerMoney(item.totalFils) })),
         data: { merchantCount: groups.length, spendingFils: total(spending) },
       };
     }
@@ -2223,10 +2193,10 @@ function executeAssistantToolResult(
       const top = groups.slice(0, limit);
       return {
         tool: request.tool,
-        title: 'Top categories',
+        title: copy.categoriesTitle,
         body: top.length
-          ? `${categoryLabel(top[0].key, undefined, state.customCategories)} is your biggest spending category in ${scope} at ${formatLedgerMoney(top[0].totalFils)}.`
-          : `I do not see any spending in ${scope} yet.`,
+          ? copy.categoriesBody(categoryLabel(top[0].key, undefined, state.customCategories), formatLedgerMoney(top[0].totalFils), scope)
+          : copy.noSpendingYet(scope),
         facts: top.map((item) => ({ label: categoryLabel(item.key, undefined, state.customCategories), value: formatLedgerMoney(item.totalFils) })),
         data: { categoryCount: groups.length, spendingFils: total(spending) },
       };
@@ -2239,11 +2209,9 @@ function executeAssistantToolResult(
         .slice(0, limit);
       return {
         tool: request.tool,
-        title: 'Largest purchases',
-        body: rows.length
-          ? `Your largest purchase in ${scope} was ${formatLedgerMoney(rows[0].amountFils)} at ${rows[0].title}.`
-          : `I do not see any spending in ${scope} yet.`,
-        facts: rows.map((row) => ({ label: row.title, value: formatLedgerMoney(row.amountFils) })),
+        title: copy.largestTitle,
+        body: rows.length ? copy.largestBody(rows[0].title, formatLedgerMoney(rows[0].amountFils), scope) : copy.noSpendingYet(scope),
+        facts: rows.map((row) => ({ label: copy.title(row.title), value: formatLedgerMoney(row.amountFils) })),
         data: {
           purchaseCount: spending.length,
           displayedPurchaseCount: rows.length,
@@ -2259,11 +2227,11 @@ function executeAssistantToolResult(
       const average = elapsed > 0 ? Math.round(spent / elapsed) : 0;
       return {
         tool: request.tool,
-        title: 'Daily average',
-        body: `In ${scope}, you averaged ${formatLedgerMoney(average)} of spending per day across ${elapsed} day${elapsed === 1 ? '' : 's'}.`,
+        title: copy.dailyAverageTitle,
+        body: copy.dailyAverageBody(formatLedgerMoney(average), scope, elapsed),
         facts: [
-          { label: 'Total spending', value: formatLedgerMoney(spent) },
-          { label: 'Days counted', value: String(elapsed) },
+          { label: copy.totalSpending, value: formatLedgerMoney(spent) },
+          { label: copy.daysCounted, value: String(elapsed) },
         ],
         data: { totalFils: spent, elapsedDays: elapsed, dailyAverageFils: average },
       };
@@ -2275,14 +2243,12 @@ function executeAssistantToolResult(
       const net = checkedMinorSum([received, -spent]);
       return {
         tool: request.tool,
-        title: 'Income minus spending',
-        body: net >= 0
-          ? `In ${scope}, income was ${formatLedgerMoney(net)} higher than spending.`
-          : `In ${scope}, spending was ${formatLedgerMoney(Math.abs(net))} higher than income.`,
+        title: copy.netTitle,
+        body: copy.netBody(net, formatLedgerMoney(Math.abs(net)), scope),
         facts: [
-          { label: 'Income', value: formatLedgerMoney(received) },
-          { label: 'Spending', value: formatLedgerMoney(spent) },
-          { label: 'Difference', value: `${net >= 0 ? '+' : '−'}${formatLedgerMoney(Math.abs(net))}` },
+          { label: copy.incomeTitle, value: formatLedgerMoney(received) },
+          { label: copy.spendingTitle, value: formatLedgerMoney(spent) },
+          { label: copy.difference, value: copy.signed(net >= 0, formatLedgerMoney(Math.abs(net))) },
         ],
         data: { incomeFils: received, spendingFils: spent, netFils: net },
       };
@@ -2299,12 +2265,10 @@ function executeAssistantToolResult(
       const amount = outgoingTotalFils(items);
       return {
         tool: request.tool,
-        title: 'Upcoming payments',
-        body: items.length
-          ? `You have ${items.length} payment${items.length === 1 ? '' : 's'} due within ${withinDays} days, totaling ${formatLedgerMoney(amount)}.`
-          : `I do not see any payments due within the next ${withinDays} days.`,
+        title: copy.upcomingTitle,
+        body: copy.upcomingBody(items.length, withinDays, formatLedgerMoney(amount)),
         facts: items.slice(0, 6).map((item) => ({
-          label: `${item.title} · ${item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d late` : item.daysLeft === 0 ? 'today' : `in ${item.daysLeft}d`}`,
+          label: copy.upcomingLabel(item.title, item.daysLeft),
           value: formatLedgerMoney(item.amountFils),
         })),
         payments: items.slice(0, 6).map((item) => ({
@@ -2329,11 +2293,11 @@ function executeAssistantToolResult(
       });
       return {
         tool: request.tool,
-        title: 'Cash out',
-        body: `${formatLedgerMoney(summary.totalFils)} actually left your accounts in ${scope}.`,
+        title: copy.cashOutTitle,
+        body: copy.cashOutBody(formatLedgerMoney(summary.totalFils), scope),
         facts: [
-          { label: 'Card repayments', value: formatLedgerMoney(summary.cardPaymentsFils) },
-          { label: 'Other account outflow', value: formatLedgerMoney(summary.accountOutflowFils) },
+          { label: copy.cardRepayments, value: formatLedgerMoney(summary.cardPaymentsFils) },
+          { label: copy.otherOutflow, value: formatLedgerMoney(summary.accountOutflowFils) },
         ],
         data: {
           totalFils: summary.totalFils,
@@ -2357,13 +2321,14 @@ function executeAssistantToolResult(
         ledgerScope(state).internal)?.projected ?? null;
       return {
         tool: request.tool,
-        title: 'Month forecast',
+        title: copy.forecastTitle,
+        // The estimate is for the whole month, so it is not "so far".
         body: projected === null
-          ? `Recorded spending in ${scope} is ${formatLedgerMoney(spent)}. ${isCurrentMonth(period, now) ? "The recorded dates do not provide enough recent coverage for a useful pace estimate." : "A pace estimate is available only for the current reporting month."}`
-          : `If the everyday spending pace continues, estimated spending for ${scope} is about ${formatLedgerMoney(projected)}. This counts paid fixed costs once. Missing transactions or one-off purchases can change this estimate.`,
+          ? copy.noForecastBody(formatLedgerMoney(spent), scope, isCurrentMonth(period, now))
+          : copy.forecastBody(periodLabel(period), formatLedgerMoney(projected)),
         facts: [
-          { label: 'Spent so far', value: formatLedgerMoney(spent) },
-          ...(projected === null ? [] : [{ label: 'Projected total', value: formatLedgerMoney(projected) }]),
+          { label: copy.spentSoFar, value: formatLedgerMoney(spent) },
+          ...(projected === null ? [] : [{ label: copy.projectedTotal, value: formatLedgerMoney(projected) }]),
         ],
         data: { spentFils: spent, projectedFils: projected, elapsedDays: elapsed, periodDays: days },
       };
@@ -2375,13 +2340,11 @@ function executeAssistantToolResult(
       const previous = previousScopeQuestion(period);
       return {
         tool: request.tool,
-        title: 'Income',
-        body: income.length
-          ? `In ${scope}, you received ${formatLedgerMoney(amount)} across ${income.length} income transaction${income.length === 1 ? '' : 's'}.`
-          : `No recorded income in ${scope}.`,
-        headline: income.length ? formatLedgerMoney(amount) : 'No recorded income',
-        meta: `${income.length} transaction${income.length === 1 ? '' : 's'} · ${scope}`,
-        facts: sources.slice(0, 3).map((item) => ({ label: item.key, value: formatLedgerMoney(item.totalFils) })),
+        title: copy.incomeTitle,
+        body: income.length ? copy.incomeBody(formatLedgerMoney(amount), scope, income.length) : copy.noIncomeBody(scope),
+        headline: income.length ? formatLedgerMoney(amount) : copy.noIncome,
+        meta: copy.transactionsMeta(income.length, scope),
+        facts: sources.slice(0, 3).map((item) => ({ label: copy.title(item.key), value: formatLedgerMoney(item.totalFils) })),
         ...(income.length ? {} : { suggestions: [previous, 'What is my data coverage?'].filter((value): value is string => !!value) }),
         data: { totalFils: amount, transactionCount: income.length, sourceCount: sources.length },
       };
@@ -2395,15 +2358,13 @@ function executeAssistantToolResult(
       const previous = previousScopeQuestion(period);
       return {
         tool: 'spending-total',
-        title: 'Spending',
-        body: spending.length
-          ? `In ${scope}, you spent ${formatLedgerMoney(amount)} across ${spending.length} transaction${spending.length === 1 ? '' : 's'}.`
-          : `No recorded spending in ${scope}.`,
-        headline: spending.length ? formatLedgerMoney(amount) : 'No recorded spending',
-        meta: `${spending.length} transaction${spending.length === 1 ? '' : 's'} · ${scope}`,
+        title: copy.spendingTitle,
+        body: spending.length ? copy.spentBody(formatLedgerMoney(amount), scope, spending.length) : copy.noSpendingBody(scope),
+        headline: spending.length ? formatLedgerMoney(amount) : copy.noSpending,
+        meta: copy.transactionsMeta(spending.length, scope),
         facts: [
-          ...(categories[0] ? [{ label: 'Top category', value: `${categoryLabel(categories[0].key, undefined, state.customCategories)} · ${formatLedgerMoney(categories[0].totalFils)}` }] : []),
-          ...(spending.length ? [{ label: 'Average transaction', value: formatLedgerMoney(average) }] : []),
+          ...(categories[0] ? [{ label: copy.topCategory, value: copy.namedAmount(categoryLabel(categories[0].key, undefined, state.customCategories), formatLedgerMoney(categories[0].totalFils)) }] : []),
+          ...(spending.length ? [{ label: copy.averageTransaction, value: formatLedgerMoney(average) }] : []),
         ],
         ...(spending.length ? {} : { suggestions: [previous, 'What is my data coverage?'].filter((value): value is string => !!value) }),
         data: { totalFils: amount, transactionCount: spending.length, averageTransactionFils: average },
@@ -2430,13 +2391,14 @@ export function executeAssistantTool(
     }
   }
   const cashRows: Transaction[] | undefined = request.tool === 'cash-outflow' ? [] : undefined;
+  const copy = words();
   const answer = measureRuntimeOperation('ask-execute', () =>
     executeAssistantToolResult(state, request, now, derived, cashRows));
   if (request.tool === 'help' || request.tool === 'data-coverage' || request.tool === 'obligation-status' ||
       request.tool === 'credit-card-settlement-summary' || request.tool === 'account-inventory') return answer;
   if (request.tool === 'subscriptions' || request.tool === 'upcoming-payments') return {
     ...answer,
-    body: `${answer.body} ${request.tool === 'subscriptions' ? 'These are estimates from recurring recorded charges; actual renewals may differ.' : 'Includes recorded bills and predicted recurring charges; amounts or dates may change.'}`,
+    body: `${answer.body} ${request.tool === 'subscriptions' ? copy.subscriptionsNote : copy.upcomingNote}`,
     destination: '/bills',
   };
   const evidenceStartedAt = Date.now();
@@ -2450,10 +2412,10 @@ export function executeAssistantTool(
     // Detail sheets open by id. A single ambiguous id makes a complete proof
     // unsafe, even if the other row was outside the selected period.
     const proof = duplicates && !cashRows.some(row => duplicates.has(row.id)) ? {
-      ...evidenceFor(state, now, 'Cash out', cashRows, period.mode === 'all' ? undefined : period),
+      ...evidenceFor(state, now, copy.cashOutTitle, cashRows, period.mode === 'all' ? undefined : period),
       effectiveDates: Object.fromEntries(cashRows.map(row => [row.id, row.date])),
       effectiveAccountNames: Object.fromEntries(cashRows.map(row =>
-        [row.id, state.accounts.find(account => account.id === row.accountId)?.name ?? 'Unassigned'])),
+        [row.id, state.accounts.find(account => account.id === row.accountId)?.name ?? copy.unassigned])),
     } : null;
     recordRuntimeOperation('ask-evidence', Date.now() - evidenceStartedAt);
     return { ...answer, coverage, ...(proof ? { evidence: [proof] } : {}) };
@@ -2461,15 +2423,15 @@ export function executeAssistantTool(
   const spending = observedSpending(filterRows(spendingRows(state, period), request), request.tool, now);
   const income = filterRows(incomeRows(state, period), request);
   let groups: AssistantEvidence[];
-  if (request.tool === 'income-total') groups = [evidence('Income', income)];
-  else if (request.tool === 'net-income-spending') groups = [evidence('Income', income), evidence('Spending', spending)];
+  if (request.tool === 'income-total') groups = [evidence(copy.incomeTitle, income)];
+  else if (request.tool === 'net-income-spending') groups = [evidence(copy.incomeTitle, income), evidence(copy.spendingTitle, spending)];
   else if (request.tool === 'compare-periods') {
     const previous = effectiveComparisonPeriod(request, now, state);
-    groups = [evidence('First period', spending), ...(previous ? [evidence('Comparison period', filterRows(spendingRows(state, previous), request), previous)] : [])];
+    groups = [evidence(copy.firstPeriod, spending), ...(previous ? [evidence(copy.comparisonPeriod, filterRows(spendingRows(state, previous), request), previous)] : [])];
   } else if (request.tool === 'largest-purchases') {
     const shown = [...spending].sort((a, b) => b.amountFils - a.amountFils || b.date.localeCompare(a.date))
       .slice(0, Math.max(1, Math.min(request.limit ?? 5, 10)));
-    groups = [{ ...evidence('Largest purchases shown', shown), ordered: true }];
+    groups = [{ ...evidence(copy.largestShown, shown), ordered: true }];
   } else if (request.tool === 'historical-baseline') {
     const history = filterRows(spendingRows(state, { mode: 'all' }), request);
     const monthKey = typeof answer.data?.monthKey === 'string' ? answer.data.monthKey : undefined;
@@ -2479,10 +2441,10 @@ export function executeAssistantTool(
         .slice(-12).map((month) => month.key)) : null;
     const proof = monthKey ? history.filter((row) => row.date.startsWith(monthKey))
       : typicalKeys ? history.filter((row) => typicalKeys.has(row.date.slice(0, 7))) : history;
-    groups = [evidenceFor(state, now, monthKey ? `Recorded spending in ${monthKey}` : 'Recorded months used for baseline', proof)];
+    groups = [evidenceFor(state, now, monthKey ? copy.spendingInMonth(copy.month(monthKey, monthKey)) : copy.baselineMonths, proof)];
   } else if (request.tool === 'top-accounts') {
     const rankingRows = accountSpendingGroups(state, period, request, request.accountKind ?? 'all').flatMap((group) => group.rows);
-    groups = [evidence('All spending used to rank accounts', rankingRows)];
+    groups = [evidence(copy.rankedSpending('accounts'), rankingRows)];
   } else if (request.tool === 'compare-accounts') {
     const rows = filterRows(spendingRows(state, period), filtersWithoutAccounts(request));
     groups = [
@@ -2491,10 +2453,10 @@ export function executeAssistantTool(
     ];
   } else if (['recurring-changes', 'unusual-charges', 'possible-duplicates', 'money-review'].includes(request.tool)) {
     const ids = new Set((answer.findings ?? []).flatMap((finding) => finding.evidence[0]?.transactionIds ?? []));
-    groups = [evidenceFor(state, now, 'Charges to review', state.transactions.filter((row) => ids.has(row.id)))];
-  } else groups = [evidence(request.tool === 'top-merchants' ? 'All spending used to rank merchants'
-    : request.tool === 'top-categories' ? 'All spending used to rank categories'
-      : request.category ? categoryLabel(request.category, 'en', state.customCategories) : 'Spending', spending)];
+    groups = [evidenceFor(state, now, copy.chargesToReview, state.transactions.filter((row) => ids.has(row.id)))];
+  } else groups = [evidence(request.tool === 'top-merchants' ? copy.rankedSpending('merchants')
+    : request.tool === 'top-categories' ? copy.rankedSpending('categories')
+      : request.category ? categoryLabel(request.category, undefined, state.customCategories) : copy.spendingTitle, spending)];
   const previousDates = request.tool === 'compare-periods' ? groups[1] : undefined;
   const coverageRows = request.tool === 'historical-baseline'
     ? filterRows(spendingRows(state, { mode: 'all' }), request)
@@ -2506,7 +2468,7 @@ export function executeAssistantTool(
     ...(evidenceGroups.length ? { evidence: evidenceGroups } : {}),
     coverage: answer.coverage ?? observedCoverage(state, coverageRows, request,
       request.tool === 'compare-periods' && !previousDates?.transactionIds.length
-        ? ['No earlier spending records match the comparison. A zero recorded baseline cannot establish a complete spending change.'] : []),
+        ? [copy.noEarlierNote] : []),
   };
   recordRuntimeOperation('ask-evidence', Date.now() - evidenceStartedAt);
   return result;
@@ -2624,6 +2586,7 @@ export function planAssistantQuestion(
   previousRequest?: AssistantToolRequest | null,
   defaultPeriod?: Period,
 ): AssistantToolRequest {
+  question = offeredQuestion(state, question);
   let q = normalize(question);
   if (/\bcustomcategorytoken\d+end\b/.test(q)) return clarification('Use a category name from Transactions.');
   q = protectCustomCategoryNames(q, state.customCategories ?? []);
@@ -2691,7 +2654,7 @@ export function planAssistantQuestion(
   for (const clause of clauses) clause.rest = clause.rest.replace(/\bselectedreportingperiod\b/g, ' ');
   q = clauses.map((clause) => clause.rest).join(' ');
   if (/\b(?:afford|should i|can i|budget left|safe to spend|balance|save|saving|recommend|refund|over\s+\d|under\s+\d|above\s+\d|below\s+\d)\b/.test(q)) {
-    return clarification('I can explain recorded spending and income, but cannot reliably answer that condition. Try a spending total or an income comparison.');
+    return clarification('I can explain recorded spending and income, but cannot reliably answer that condition. Try a spending total or an income total.');
   }
   if ([...q.matchAll(/\btop\s+\d+\b/g)].length > 1) return clarification('Ask for one ranking and one result count at a time.');
   const limit = requestedLimit(q);

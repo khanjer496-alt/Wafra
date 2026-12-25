@@ -24,6 +24,7 @@
  *     one names what it destroys. It is the only irreversible thing the app
  *     can do to itself.
  */
+import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -79,12 +80,13 @@ export function StorageRecovery({
    */
   const [retriedInVain, setRetriedInVain] = useState(false);
 
-  // A key that no longer opens the file is not a transient failure, so the
-  // screen does not imply that pressing the button again might help.
-  const keyMismatch = failure?.category === 'key-mismatch';
   const erasedButUninitialized = recoveryState === 'erased-initialize';
   const erasedButUncleared = recoveryState === 'erased-cleanup';
   const erased = erasedButUninitialized || erasedButUncleared;
+  // The key never leaves the phone that made it, so this is what a ledger
+  // copied to a new phone looks like. Trying again cannot help. A backup file
+  // can, and the first screen, which an erase leads to here, is where it goes.
+  const keyMismatch = !erased && failure?.category === 'key-mismatch';
 
   const onRetry = async () => {
     setRetriedInVain(false);
@@ -153,9 +155,33 @@ export function StorageRecovery({
     }
   };
 
+  const retryAction = (
+    <Button
+      variant={keyMismatch ? 'ghost' : 'filled'}
+      label={retryingHydration ? t('storageRecoveryRetrying') : t('storageRecoveryRetry')}
+      disabled={retryingHydration}
+      onPress={() => void onRetry()}
+      labelColor={keyMismatch ? night.textSecondary : night.onPrimary}
+      style={keyMismatch ? styles.ghost : { backgroundColor: night.primary }}
+    />
+  );
+  // Erase never fires from here. It opens the question below, which is the
+  // only place the destructive call exists.
+  const eraseAction = !erased && (
+    <Button
+      variant="ghost"
+      label={t(keyMismatch ? 'storageRecoveryKeyEraseCta' : 'storageRecoveryEraseCta')}
+      disabled={retryingHydration}
+      onPress={() => setConfirmingErase(true)}
+      labelColor={keyMismatch ? night.text : night.textSecondary}
+      style={styles.ghost}
+    />
+  );
+
   if (confirmingErase) {
     return (
       <View style={[StyleSheet.absoluteFillObject, styles.root]}>
+        <StatusBar style="light" />
         <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
             <View style={styles.top}>
@@ -198,6 +224,8 @@ export function StorageRecovery({
 
   return (
     <View style={[StyleSheet.absoluteFillObject, styles.root]}>
+      {/* Night whatever the phone's appearance says, the clock included. */}
+      <StatusBar style="light" />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={styles.top}>
@@ -207,7 +235,7 @@ export function StorageRecovery({
             <ThemedText
               style={styles.headline}
               accessibilityRole="header">
-              {t(erased ? 'storageRecoveryInitializeTitle' : 'storageRecoveryTitle')}
+              {t(erased ? 'storageRecoveryInitializeTitle' : keyMismatch ? 'storageRecoveryKeyTitle' : 'storageRecoveryTitle')}
             </ThemedText>
             <ThemedText style={styles.sub} accessibilityLiveRegion="polite">
               {erasedButUncleared
@@ -218,6 +246,13 @@ export function StorageRecovery({
                   ? t('storageRecoveryKeyBody')
                   : t('storageRecoveryBody')}
             </ThemedText>
+            {keyMismatch && (
+              <>
+                <ThemedText style={styles.sub}>{t('storageRecoveryKeyOldPhone')}</ThemedText>
+                <ThemedText style={styles.sub}>{t('storageRecoveryKeyBackup')}</ThemedText>
+                <ThemedText style={styles.sub}>{t('storageRecoveryKeyNoBackup')}</ThemedText>
+              </>
+            )}
             {/* This hint describes the iOS protected-storage case. Android's
                 transient SQLite failures are not fixed by "unlocking the phone",
                 so showing it there sends the user toward the wrong remedy. */}
@@ -241,26 +276,10 @@ export function StorageRecovery({
           </View>
 
           <View style={styles.actions}>
-            <Button
-              label={retryingHydration ? t('storageRecoveryRetrying') : t('storageRecoveryRetry')}
-              disabled={retryingHydration}
-              onPress={() => void onRetry()}
-              labelColor={night.onPrimary}
-              style={{ backgroundColor: night.primary }}
-            />
+            {keyMismatch && eraseAction}
+            {retryAction}
             {retryingHydration && <ActivityIndicator color={night.primary} />}
-            {/* Erase never fires from here. It opens the question above, which
-                is the only place the destructive call exists. */}
-            {!erased && (
-              <Button
-                variant="ghost"
-                label={t('storageRecoveryEraseCta')}
-                disabled={retryingHydration}
-                onPress={() => setConfirmingErase(true)}
-                labelColor={night.textSecondary}
-                style={styles.ghost}
-              />
-            )}
+            {!keyMismatch && eraseAction}
           </View>
         </ScrollView>
       </SafeAreaView>

@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync, readdirSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const path = require('node:path');
 const load = require('./load-typescript.cjs');
@@ -85,4 +85,24 @@ test('real recording policy preserves version-specific setup exposure', () => {
   for (const version of [null, undefined, '26oops', '', 18, 27, '27.0']) assert.equal(api.isIosSetupVideoSupported(version), false);
   for (const version of [17, 26, '26.6.2', null, '27beta', '27.x']) assert.equal(api.isIosSetupVideoSupported(version, 'apple-pay'), false);
   for (const version of [27, '27.0', '27.1.2', 28]) assert.equal(api.isIosSetupVideoSupported(version, 'apple-pay'), true);
+});
+
+test('the Android app carries none of the iPhone recordings', () => {
+  const android = load(path.join(root, 'src/lib/ios-setup-recordings.android.ts'), {}).iosSetupRecordings;
+  assert.deepEqual(Object.keys(android), []);
+  const policy = load(path.join(root, 'src/lib/ios-setup-video.ts'), {
+    './ios-setup-video-content.json': content,
+    './ios-setup-recordings': { iosSetupRecordings: android },
+    './ios-setup-availability': load(path.join(root, 'src/lib/ios-setup-availability.ts')),
+  });
+  for (const language of ['en', 'ar']) {
+    const guide = policy.getIosSetupVideo('capture', language);
+    assert.equal(guide.recording, null);
+    assert.ok(guide.title && guide.transcript.length > 0, 'the written steps do not depend on a clip');
+  }
+  // A clip required anywhere else would come back with that module.
+  const users = readdirSync(path.join(root, 'src'), { recursive: true })
+    .filter((file) => /\.tsx?$/.test(file) && /require\([^)]*videos\/ios-setup/.test(readFileSync(path.join(root, 'src', file), 'utf8')));
+  assert.deepEqual(users, [path.join('lib', 'ios-setup-recordings.ts')]);
+  assert.ok(existsSync(path.join(root, 'src/lib/ios-setup-recordings.android.ts')));
 });

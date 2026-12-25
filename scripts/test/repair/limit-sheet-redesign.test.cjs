@@ -9,6 +9,8 @@ const TEXT = 1; // limit-sheet.tsx useState order: 0 picked, 1 text, 2 currencyS
 function sheet(options = {}) {
   const h = createHarness(options);
   Object.assign(h.deps['@/lib/period'], { daysInPeriod: () => 30, elapsedDays: () => 6, daysLeftInPeriod: () => 25 });
+  if (options.toast) h.deps['@/components/ui/toast'] = { useToast: () => ({ show: options.toast }) };
+  if (options.generation) h.deps['@/lib/store'].useStore().getStateGeneration = options.generation;
   delete h.deps['@/components/limit-sheet'];
   const { LimitSheet } = h.local('@/components/limit-sheet');
   const tree = LimitSheet({ category: 'dining', open: true, monthKey: '2026-09', onClose: () => h.events.push(['close']) });
@@ -90,4 +92,46 @@ test('a ledger that began last month shows that month as the usual, with no 3-mo
   const fresh = sheet({ states: { [TEXT]: '1500' }, state: { transactions: withHistoryFrom(base, '2026-08-02') } });
   assert.equal(byId(fresh.tree, 'limit-usual'), undefined);
   assert.equal(byId(fresh.tree, 'limit-history'), undefined);
+});
+
+/** Removes the Dining limit in the sheet and hands back what the message offers. */
+function removeDining(language = 'en') {
+  const shown = [];
+  let generation = 0;
+  const h = sheet({ language, states: { [TEXT]: '1500' }, toast: (...args) => shown.push(args), generation: () => generation });
+  const removed = h.state.budgets.find((b) => b.category === 'dining');
+  byId(h.tree, 'limit-remove').props.onPress();
+  assert.deepEqual(h.events.filter((e) => e[0] === 'deleteBudget' || e[0] === 'close'), [['deleteBudget', 'dining'], ['close']]);
+  assert.equal(shown.length, 1);
+  // What the store does with it.
+  h.state.budgets = h.state.budgets.filter((b) => b.category !== 'dining');
+  const [message, options] = shown[0];
+  return { h, removed, message, undo: options.actions[0], actions: options.actions, replaceLedger: () => { generation += 1; } };
+}
+const savedLimits = (h) => h.events.filter((e) => e[0] === 'upsertBudget').map((e) => e[1]);
+
+test('removing a limit names it and can be undone: the same limit comes back', () => {
+  const { h, removed, message, undo, actions } = removeDining();
+  assert.equal(message, 'Dining limit removed');
+  assert.equal(actions.length, 1);
+  assert.equal(undo.label, 'Undo');
+  undo.onPress();
+  assert.deepEqual(savedLimits(h), [removed]);
+});
+
+test('undo never replaces a limit set again since, and never writes into another ledger', () => {
+  const again = removeDining();
+  again.h.state.budgets = [...again.h.state.budgets, { category: 'dining', limitFils: 90000 }];
+  again.undo.onPress();
+  assert.deepEqual(savedLimits(again.h), []);
+  const restored = removeDining();
+  restored.replaceLedger();
+  restored.undo.onPress();
+  assert.deepEqual(savedLimits(restored.h), []);
+});
+
+test('the removed-limit message is in Arabic too', () => {
+  const { message, undo } = removeDining('ar');
+  assert.match(message, /^أُزيل حد /);
+  assert.equal(undo.label, 'تراجع');
 });

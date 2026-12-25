@@ -16,7 +16,7 @@ for(const language of ['en','ar']) for(const width of [320,390]) {
   const rows=all.filter(n=>String(n.props.testID||'').startsWith('cashflow-detail-'));
   assert.equal(rows.length,6);
   assert.equal(rows[0].props.accessibilityState.selected,true);
-  assert.match(rows[0].props.accessibilityLabel, language==='ar'?/لا توجد حركات مسجلة/:/No recorded activity/);
+  assert.match(rows[0].props.accessibilityLabel, language==='ar'?/لا توجد عمليات مسجلة/:/No recorded activity/);
   assert.doesNotMatch(rows[0].props.accessibilityLabel,/0\.00/);
   rows[3].props.onPress();assert.deepEqual(h.events.at(-1),['month','2026-07']);
   assert.match(text(rows[0]),/—/);

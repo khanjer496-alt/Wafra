@@ -11,11 +11,12 @@
  * never under it.
  */
 import React, { useEffect, useRef } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { nativeDriver } from '@/components/ui/coins/coin-motion';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Elevation, type BandPalette } from '@/constants/theme';
 import { useAppActive } from '@/hooks/use-app-active';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
@@ -84,11 +85,11 @@ export function NeedsYouPill({ needKey, label, spokenLabel, hint, icon, warning,
         onPress={onPress} style={({ pressed }) => [styles.open, { opacity: pressed ? 0.7 : 1 }]}>
         <Icon name={icon} size={16} color={ink} strokeWidth={2.2} />
         {/* One line at every text size: capped scaling, then an ellipsis; the full sentence is spoken. */}
-        <ThemedText type="smallBold" numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={1.2}
+        <ThemedText inControl type="smallBold" numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={1.2}
           style={[styles.text, { color: ink }]}>{label}</ThemedText>
       </Pressable>
       <Pressable testID="home-needs-you-dismiss" accessibilityRole="button" accessibilityLabel={dismissLabel}
-        onPress={onDismiss} hitSlop={4} style={({ pressed }) => [styles.close, { opacity: pressed ? 0.6 : 1 }]}>
+        onPress={onDismiss} hitSlop={4} style={({ pressed }) => [styles.close, { opacity: pressed ? 0.7 : 1 }]}>
         <Icon name="close" size={16} color={ink} />
       </Pressable>
     </View>

@@ -1,7 +1,8 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
@@ -10,7 +11,6 @@ import { TransactionRow } from '@/components/transaction-row';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ChoiceSheet } from '@/components/ui/choice-sheet';
 import { ConfirmSheet } from '@/components/ui/confirm-sheet';
-import { Button } from '@/components/ui/controls';
 import { Icon } from '@/components/ui/icon';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
 import { BandFigure } from '@/components/ui/band/band-figure';
@@ -63,6 +63,9 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
   const band = useBand('accounts');
   const language = useLanguage();
   const large = useLargeTextLayout();
+  // Two tiles share the band: the other tile, the 10pt gap and this tile's padding are the figure's inset.
+  const { width } = useWindowDimensions();
+  const tileInset = large ? 28 : Math.ceil((width - 40) / 2 + 5 + 28);
   const w = moneyPlacesWords(language);
   const now = useToday();
   const state = useStoreSelector(({ state: s }) => ({
@@ -114,15 +117,16 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
   );
   const openEntry = useCallback((transaction: Transaction) => setEntry(transaction), []);
 
-  // The account's name is the band's headline; the nav row keeps back and Manage.
+  // The nav row names the page, as on a card or a merchant; the account's own name leads the band.
   const nav: BandNav = {
     back: () => router.back(),
+    title: w.accountTitle,
     actions: account ? [{ label: w.manage, icon: 'pencil', onPress: () => setManaging(true), testID: 'account-manage' }] : [],
   };
 
   if (!account) {
     return (
-      <BandScaffold band="accounts" testID="account-screen" nav={{ ...nav, title: w.accountTitle }} contentStyle={styles.content}>
+      <BandScaffold band="accounts" testID="account-screen" nav={nav} contentStyle={styles.content}>
         <ThemedText type="default" themeColor="textSecondary">{w.accountMissing}</ThemedText>
       </BandScaffold>
     );
@@ -208,13 +212,13 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
                 accessibilityLabel={`${w.recordedIn}, ${say.formatAED(flow.inFils)}`}
                 style={large && styles.tileStacked}>
                 <BandFigure fils={flow.inFils} sign={flow.inFils > 0 ? 'plus' : 'none'} palette={band} size="medium"
-                  fitInset={large ? 28 : 200} />
+                  inlineCurrency fitInset={tileInset} />
               </StatTile>
               <StatTile palette={band} label={w.recordedOut} testID="account-detail-out"
                 accessibilityLabel={`${w.recordedOut}, ${say.formatAED(flow.outFils)}`}
                 style={large && styles.tileStacked}>
                 <BandFigure fils={flow.outFils} sign={flow.outFils > 0 ? 'minus' : 'none'} palette={band} size="medium"
-                  fitInset={large ? 28 : 200} />
+                  inlineCurrency fitInset={tileInset} />
               </StatTile>
             </View>
           </View>
@@ -246,7 +250,7 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
             accessibilityLabel={`${w.balanceWrong} ${w.setTodaysBalance}`} accessibilityHint={w.setBalanceBody}
             onPress={openBalance}
             style={({ pressed }) => [styles.correction, large && styles.stack,
-              { borderColor: band.rule, backgroundColor: band.card, opacity: pressed ? 0.8 : 1 }]}>
+              { borderColor: band.rule, backgroundColor: band.card, opacity: pressed ? 0.7 : 1 }]}>
             <ThemedText type="small" style={styles.grow}>{w.balanceWrong}</ThemedText>
             <ThemedText type="smallBold" style={{ color: band.tint }}>{w.setTodaysBalance}</ThemedText>
           </Pressable>
@@ -258,14 +262,14 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
         <ThemedText type="subtitle" accessibilityRole="header">{w.setBalanceQuestion(account.name)}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">{w.setBalanceBody}</ThemedText>
         {!state.ledgerMoney && (
-          <Button label={t('chooseLedgerCurrency')} variant="outline" onPress={() => setCurrencyOpen(true)} />
+          <EButton palette={band} variant="secondary" label={t('chooseLedgerCurrency')} onPress={() => setCurrencyOpen(true)} />
         )}
         <TextField
           numeric
           label={w.balanceToday}
           value={balanceText}
           onChangeText={setBalanceText}
-          placeholder={w.balanceToday}
+          placeholder="0"
           onSubmitEditing={saveBalance}
           leading={<ThemedText type="smallBold" themeColor="textSecondary">{state.ledgerMoney?.currency ?? '—'}</ThemedText>}
         />
@@ -280,7 +284,7 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
           body={account.archived ? t('hiddenFromLists') : undefined}
           options={[
             { value: 'visibility', label: account.archived ? t('unhide') : t('hideFromLists') },
-            { value: 'bank', label: t('accountSetBank'), detail: account.bankName },
+            ...(account.kind === 'cash' ? [] : [{ value: 'bank' as const, label: t('accountSetBank'), detail: account.bankName }]),
             { value: 'delete', label: t('delete'), destructive: true },
           ]}
           onSelect={onManage}
@@ -303,6 +307,7 @@ function AccountScreen({ accountId, askBalance }: { accountId: string; askBalanc
       {confirmingDelete && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setConfirmingDelete(false)}
           question={t('removeAccountTitle')}
           body={tf('removeAccountBody', { name: account.name })}
@@ -350,7 +355,7 @@ function ManageSheet({ palette, title, body, options, onSelect, onClose }: {
             onPress={() => { tapped(); onSelect(option.value); }}
             style={({ pressed }) => [styles.manageRow, index > 0 && {
               borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.rule,
-            }, { opacity: pressed ? 0.6 : 1 }]}>
+            }, { opacity: pressed ? 0.7 : 1 }]}>
             <ThemedText type="small" style={{ color: option.destructive ? palette.statusOver : palette.text }}>
               {option.label}
             </ThemedText>
@@ -371,10 +376,10 @@ const styles = StyleSheet.create({
   noBalance: { gap: 4 },
   dash: { fontFamily: Fonts.sansSemi, fontSize: 56, lineHeight: 62 },
   flow: { flexDirection: 'row', gap: 10 },
-  stack: { flexDirection: 'column', alignItems: 'stretch' },
+  stack: { flexDirection: 'column', alignItems: 'stretch', alignContent: 'flex-start' },
   tileStacked: { flexBasis: 'auto', flexGrow: 0, alignSelf: 'stretch' },
   correction: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, minHeight: 56,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: Spacing.two, minHeight: 56,
     paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, marginTop: Spacing.two,
   },
   section: { gap: Spacing.one },

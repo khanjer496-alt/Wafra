@@ -109,7 +109,7 @@ export const recapCopy = {
     monthFinale: 'شهرك بالأرقام',
     returnTitle: 'هنا تكرّرت دفعاتك',
     paidMonths: 'الأشهر التي دفعت فيها هنا',
-    purchaseShare: (n: number) => `شكّلت هذه الدفعة وحدها ${n}٪ من إنفاقك الشهري.`,
+    purchaseShare: (n: number) => `شكّلت هذه الدفعة وحدها ${n}% من إنفاقك الشهري.`,
     returnDays: (n: number) => n === 2 ? 'دفعت هنا في يومين مختلفين.' : `دفعت هنا في ${arCount(n, { one: 'يوم واحد', two: 'يومين', few: 'أيام', many: 'يوماً' })}.`,
     biggestChange: 'أكبر تغيّر بين الفئات',
     up: 'زيادة في الإنفاق',

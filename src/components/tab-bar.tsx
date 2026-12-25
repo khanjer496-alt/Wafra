@@ -1,6 +1,6 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   interpolateColor, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { useTabBarMetrics } from '@/components/ui/tab-bar-metrics';
 import { Elevation, Fonts, Spacing, TabPill } from '@/constants/theme';
 import { useBandScheme } from '@/hooks/use-band';
@@ -137,6 +138,8 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
   const lift = useSharedValue(0);
   const hover = useSharedValue(-1);
   const scrubbed = React.useRef(false);
+  /** The tab this slide last ticked for, so opening it on release does not tick again. */
+  const clicked = React.useRef(-1);
   const peekLimit = Math.max(0, (trackWidth - 146 * fontScale) / 2);
   const peekStyle = useAnimatedStyle(() => {
     const offset = (position.value - (count - 1) / 2) * cellWidth * (rtl ? -1 : 1);
@@ -159,7 +162,7 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
     lift.value = 0;
   }, [instant, lift, position, selected]);
 
-  const select = React.useCallback((index: number) => {
+  const select = React.useCallback((index: number, ticked = false) => {
     const route = tabs[index];
     if (!route) return;
     const focused = index === selected;
@@ -177,7 +180,7 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
     }
     // Navigation starts in this turn. No animation callback gates the switch.
     position.value = settle(index, instant);
-    tapped();
+    if (!ticked) tapped();
     navigationPendingRef.current = route.key;
     navigationGuardTimer.current = setTimeout(() => {
       if (navigationPendingRef.current === route.key) {
@@ -189,14 +192,18 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
     navigation.navigate(route.name);
   }, [instant, navigation, position, selected, tabs]);
 
-  const preview = React.useCallback((index: number) => {
+  const preview = React.useCallback((index: number, started: boolean) => {
     // A captured pointer can still deliver a web click to the original button.
     scrubbed.current = true;
+    // Sliding along the bar ticks on reaching each tab, as a picker does, but
+    // not for the one the finger is already on.
+    if (!started) tapped();
+    clicked.current = started ? -1 : index;
     setPeek(tabs[index]?.label ?? null);
   }, [tabs]);
   const drop = React.useCallback((index: number) => {
     setPeek(null);
-    if (index >= 0 && index !== selected) select(index);
+    if (index >= 0 && index !== selected) select(index, clicked.current === index);
   }, [select, selected]);
 
   const pan = React.useMemo(() => {
@@ -206,8 +213,9 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
       const next = Math.round(slot);
       position.value = instant ? next : slot;
       if (hover.value !== next) {
+        const started = hover.value < 0;
         hover.value = next;
-        runOnJS(preview)(next);
+        runOnJS(preview)(next, started);
       }
     };
     return Gesture.Pan().minDistance(6).maxPointers(1)
@@ -253,7 +261,7 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
             }}>
             {tabs.map(({ key, name, label, icon }, index) => {
               const focused = selected === index;
-              return <Pressable key={key} testID={`main-tab-${name}`} role="tab" aria-selected={focused} accessibilityRole="tab"
+              return <Pressable key={key} haptic="none" testID={`main-tab-${name}`} role="tab" aria-selected={focused} accessibilityRole="tab"
                 accessibilityLabel={label} accessibilityState={{ selected: focused }}
                 onPressIn={() => {
                   scrubbed.current = false;
@@ -261,6 +269,7 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
                 }}
                 onLongPress={() => {
                   if (scrubbed.current) return;
+                  tapped();
                   setPeek(label);
                   hover.value = index;
                   lift.value = instant ? 0 : withTiming(1, LIFT);
@@ -282,7 +291,7 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
                   }
                   select(index);
                 }}
-                style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.75 : 1 }]}>
+                style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.7 : 1 }]}>
                 <TabFace testID={`main-tab-${name}-indicator`} icon={icon} label={label}
                   labelScale={labelScale} ink={colors.inactive} />
               </Pressable>;

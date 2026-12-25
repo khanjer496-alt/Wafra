@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t, type StringKey } from '@/lib/i18n';
@@ -36,7 +37,7 @@ export function universalMoneyLabel(money: UniversalMoney): string {
     const digits = unsigned.padStart(exponent + 1, '0');
     number = exponent === 0 ? digits : digits.slice(0, -exponent) + '.' + digits.slice(-exponent);
   }
-  return money.currency + ' ' + (negative ? '−' : '') + number;
+  return (negative ? '−' : '') + money.currency + ' ' + number;
 }
 
 function universalChoices<T>(field: UniversalField<T>, key: (value: T) => string): T[] {
@@ -74,7 +75,7 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
       accessibilityState={{ selected, checked: selected }} onPress={onPress}
       style={[styles.choice, { borderColor: selected ? theme.primary : theme.controlBorder,
         backgroundColor: selected ? theme.backgroundSelected : theme.background }]}>
-      <ThemedText type="smallBold" style={styles.choiceText}>{label}</ThemedText>
+      <ThemedText inControl type="smallBold" style={styles.choiceText}>{label}</ThemedText>
       <View style={[styles.selectionMark, { borderColor: selected ? theme.primary : theme.controlBorder }]}>{selected ? <Icon name="check" size={14} color={theme.primary} /> : null}</View>
     </Pressable>
   );

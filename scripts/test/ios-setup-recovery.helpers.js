@@ -120,6 +120,7 @@ module.exports = async ({ execute, ok, eq, translated }) => {
       '@/components/themed-text': { ThemedText: 'ThemedText' },
       '@/components/ui/controls': { Button: 'Button' },
       '@/components/ui/bottom-sheet': { BottomSheet: 'BottomSheet' },
+      '@/components/ui/pressable': { Pressable: 'Pressable' },
       '@/constants/theme': { Spacing: {} },
       '@/lib/i18n': execute('src/lib/i18n.ts'),
     }).DetailsSheet;

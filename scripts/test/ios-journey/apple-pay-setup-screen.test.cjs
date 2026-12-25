@@ -141,18 +141,18 @@ async function screen({ version = '27.0', nativePresent = true, capability = tru
 test('unsupported iOS and missing native capability expose no capture action', async () => {
   for (const options of [{ version: '16.6' }, { nativePresent: false }, { capability: false }]) {
     const h = await screen(options);
-    assert.equal(h.button('Enable capture on this iPhone'), undefined);
+    assert.equal(h.button('Turn on automatic capture on this iPhone'), undefined);
     assert.deepEqual(h.events, []);
   }
 });
 test('capture requires explicit opt-in and active entitlement', async () => {
   const blocked = await screen({ entitled: false });
-  blocked.button('Enable capture on this iPhone').onPress(); await blocked.flush();
+  blocked.button('Turn on automatic capture on this iPhone').onPress(); await blocked.flush();
   assert.equal(blocked.events.some(e => typeof e === 'string' && /^(enabled|opt-out):/.test(e)), false);
-  assert.match(blocked.text(), /Capture access is inactive/);
+  assert.match(blocked.text(), /Automatic capture is not active/);
   const active = await screen();
   assert.equal(active.events.includes('enabled:true'), false);
-  active.button('Enable capture on this iPhone').onPress(); await active.flush();
+  active.button('Turn on automatic capture on this iPhone').onPress(); await active.flush();
   assert.ok(active.events.indexOf('opt-out:false') < active.events.indexOf('enabled:true'));
 });
 test('sharing does not confirm installation; permission callback is not native proof', async () => {
@@ -425,7 +425,7 @@ test('manual automation confirmation is separate from native proof and actual re
   assert.match(h.routes[0].params.applePayReturn, /^\d{13}$/);
   assert.equal(h.routes[0].params.fromOnboarding, '1');
   await h.foreground({ firstApplePayReceivedAt: Date.now(), lastApplePayReceivedAt: Date.now() });
-  assert.match(h.text(), /not a payment-settlement confirmation/);
+  assert.match(h.text(), /does not confirm that the payment went through/);
 });
 test('incomplete events and manual older-binary fallback remain actionable', async () => {
   const h = await screen({ enabled: true, bundled: false });
@@ -438,7 +438,7 @@ test('incomplete events and manual older-binary fallback remain actionable', asy
 test('stale ledger generation cannot enable capture after an awaited status read', async () => {
   const h = await screen();
   const release = h.holdRead();
-  h.button('Enable capture on this iPhone').onPress();
+  h.button('Turn on automatic capture on this iPhone').onPress();
   h.replaceLedger(); release(); await h.flush();
   assert.equal(h.events.includes('enabled:true'), false);
   assert.equal(h.events.includes('opt-out:false'), false);
@@ -454,7 +454,7 @@ test('setting up Apple Pay keeps a finished SMS setup recorded until Apple Pay i
   const sms = { version: 1, activeSection: 'future', futureShortcutConfirmed: true, futureShortcutVersion: 3,
     futureAutomationConfirmed: true, futureStatus: 'complete', historyShortcutConfirmed: false, historyStatus: 'not-started', returnToOnboarding: false };
   const h = await screen({ saved: sms });
-  h.button('Enable capture on this iPhone').onPress(); await h.flush();
+  h.button('Turn on automatic capture on this iPhone').onPress(); await h.flush();
   h.button('Add Apple Pay Shortcut').onPress(); await h.flush();
   h.button('I added the Shortcut').onPress(); await h.flush();
   assert.equal(h.events.some(e => e.type === 'future-source-changed'), false);
@@ -469,7 +469,7 @@ test('setting up Apple Pay keeps a finished SMS setup recorded until Apple Pay i
   assert.equal(h.saved().parkedSources.message.automationConfirmed, true, 'SMS progress is parked, not erased');
 });
 
-test('the ink band shows the plain title, one line and an example marked as one; steps and gates stay on the sheet', async () => {
+test('the page is named beside its way back; the ink band shows one line and an example marked as one; steps and gates stay on the sheet', async () => {
   const h = await screen({ enabled: true });
   const scaffold = h.tree();
   assert.equal(scaffold.type, 'BandScaffold');
@@ -479,7 +479,7 @@ test('the ink band shows the plain title, one line and an example marked as one;
   assert.ok(example, 'the example sits on the band');
   assert.match(example.props.accessibilityLabel, /^Example only\..*waits in Review/);
   const bandText = band.filter(n => n.type === 'Text').map(n => n.props.children).join(' ');
-  assert.match(bandText, /Apple Pay purchases/);
+  assert.equal(scaffold.props.nav.title, 'Apple Pay purchases');
   assert.match(bandText, /first purchase from each card asks which account it belongs to/);
   assert.match(bandText, /added automatically/);
   assert.match(bandText, /Example/);
@@ -493,12 +493,12 @@ test('the ink band shows the plain title, one line and an example marked as one;
   // What turning capture on covers is read before the button that turns it on.
   const off = walk((await screen()).tree().props.children);
   const scopeAt = off.findIndex(n => n.props?.testID === 'apple-pay-scope');
-  const enableAt = off.findIndex(n => n.props?.testID === 'apple-pay-enable' || (n.type === 'Button' && n.props.label === 'Enable capture on this iPhone'));
+  const enableAt = off.findIndex(n => n.props?.testID === 'apple-pay-enable' || (n.type === 'Button' && n.props.label === 'Turn on automatic capture on this iPhone'));
   assert.ok(scopeAt >= 0 && enableAt > scopeAt, `scope ${scopeAt} precedes enable ${enableAt}`);
   // The back control is inert while a step is running.
   const busy = await screen();
   const release = busy.holdRead();
-  busy.button('Enable capture on this iPhone').onPress();
+  busy.button('Turn on automatic capture on this iPhone').onPress();
   await new Promise(r => setImmediate(r));
   await busy.flush();
   busy.tree().props.nav.back();

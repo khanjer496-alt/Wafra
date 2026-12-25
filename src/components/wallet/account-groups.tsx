@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { accountGroupsCopy as copy } from '@/lib/reference-copy';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { AccountTile } from '@/components/ui/tile';
@@ -74,9 +75,9 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   const pill = (label: string, a11y: string, onPress: () => void, testID: string, colors: { bg: string; fg: string; border?: string }) => (
     <Pressable key={testID} accessibilityRole="button" accessibilityLabel={a11y} testID={testID} onPress={onPress}
       style={({ pressed }) => [styles.pill, {
-        backgroundColor: colors.bg, borderColor: colors.border ?? colors.bg, opacity: pressed ? 0.8 : 1,
+        backgroundColor: colors.bg, borderColor: colors.border ?? colors.bg, opacity: pressed ? 0.7 : 1,
       }]}>
-      <ThemedText type="smallBold" numberOfLines={1} style={{ color: colors.fg }}>{label}</ThemedText>
+      <ThemedText inControl type="smallBold" numberOfLines={1} style={{ color: colors.fg }}>{label}</ThemedText>
     </Pressable>
   );
 

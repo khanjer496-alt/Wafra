@@ -7,6 +7,7 @@ const load = require('./load-typescript.cjs');
 const source = file => path.resolve(__dirname, '../../../src', file);
 
 // Keep hook state across presses, with native controls as inert boundaries.
+// Dates are typed here, as on the web; a phone's calendar is tested in date-entry.
 function open(selectedPeriod, language = 'en', month = '2026-06', today = '2026-06-15') {
   const i18n = load(source('lib/i18n.ts'));
   i18n.setLanguage(language);
@@ -21,16 +22,20 @@ function open(selectedPeriod, language = 'en', month = '2026-06', today = '2026-
         if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial;
         return [states[slot], value => { states[slot] = value; }];
       },
+      useRef: current => ({ current }),
+      useCallback: fn => fn,
     },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { Pressable: 'Pressable', View: 'View', StyleSheet: { create: styles => styles } },
+    'react-native': { Pressable: 'Pressable', View: 'View', Platform: { OS: 'web' }, StyleSheet: { create: styles => styles } },
     '@/components/themed-text': { ThemedText: 'Text' },
     '@/components/ui/bottom-sheet': { BottomSheet: 'Sheet' },
     '@/components/ui/controls': { Button: 'Button', Chip: 'Chip' },
     '@/components/ui/icon': { Icon: 'Icon' },
     '@/components/ui/text-field': { TextField: 'Field' },
     '@/lib/haptics': { tapped() {} },
-    '@/constants/theme': { Spacing: { one: 4, two: 8 } },
+    '@/constants/theme': { Spacing: { one: 4, two: 8 }, Radius: {} },
+    '@/hooks/use-band': { useBandScheme: () => 'light' },
+    '@/hooks/use-language': { useLanguage: () => language },
     '@/hooks/use-large-text-layout': { useLargeTextLayout: () => false },
     '@/hooks/use-theme': { useTheme: () => ({}) },
     '@/hooks/use-today': { useReportingClock: () => [new Date(today + 'T12:00:00Z')] },

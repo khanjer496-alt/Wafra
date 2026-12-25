@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTabBarClearance } from '@/hooks/use-tab-bar-clearance';
 import { useTheme } from '@/hooks/use-theme';
@@ -25,7 +26,7 @@ export function HomeAddButton({ label, onPress }: { label: string; onPress: () =
   const clearance = useTabBarClearance();
   return <Pressable testID="home-add-fab" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
     android_ripple={{ color: theme.primaryBorder, borderless: false }}
-    style={({ pressed }) => [styles.fab, { bottom: clearance, backgroundColor: theme.primary, opacity: pressed ? 0.88 : 1 }]}>
+    style={({ pressed }) => [styles.fab, { bottom: clearance, backgroundColor: theme.primary, opacity: pressed ? 0.7 : 1 }]}>
     <Icon name="plus" size={24} color={theme.onPrimary} />
   </Pressable>;
 }

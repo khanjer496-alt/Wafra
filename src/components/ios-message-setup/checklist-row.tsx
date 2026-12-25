@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { tapped } from '@/lib/haptics';
@@ -70,7 +71,7 @@ export const ChecklistRow = ({
         }}
         style={({ pressed }) => [
           styles.header,
-          { opacity: pressed ? 0.72 : 1 },
+          { opacity: pressed ? 0.7 : 1 },
         ]}>
         <View
           style={[

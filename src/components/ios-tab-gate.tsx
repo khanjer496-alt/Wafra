@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { useCoverFreeze, type CoverTransitionNavigation, type CoverTransitionSource } from '@/components/freeze-when-covered';
 import { runAfterFirstFrames } from '@/lib/after-first-frames';
 import { gateTabsUntilFocus } from '@/lib/covered-screen-freeze';
+import { PeriodPauseBoundary } from '@/lib/period-context';
 import { StorePauseBoundary } from '@/lib/store';
 import { scheduleTabPrewarm } from '@/lib/tab-prewarm';
 
@@ -13,6 +14,9 @@ import { scheduleTabPrewarm } from '@/lib/tab-prewarm';
  * tab view, but store changes re-render and recompute nothing below it. When
  * the tab is shown again, the first frames are the frame it was paused on (no
  * catch-up work on the tap); it catches up with the store after those frames.
+ * A period chosen on another tab reaches it once the app is idle, or with the
+ * first shown frame if that comes sooner: Home's budget links choose a period
+ * and open Spending in one tap, and Spending must not open on the old one.
  */
 function PauseWhenCovered({
   covered,
@@ -37,7 +41,9 @@ function PauseWhenCovered({
     const resume = runAfterFirstFrames(() => setHeld(false), { delayMs: 0, idle: false });
     return () => resume.cancel();
   }, [held, pausedNow]);
-  return <StorePauseBoundary paused={held}>{children}</StorePauseBoundary>;
+  return <StorePauseBoundary paused={held}>
+    <PeriodPauseBoundary paused={pausedNow}>{children}</PeriodPauseBoundary>
+  </StorePauseBoundary>;
 }
 
 /**

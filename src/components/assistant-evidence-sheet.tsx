@@ -1,17 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/controls';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
+import { Pressable } from '@/components/ui/pressable';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { useTheme } from '@/hooks/use-theme';
 import { assistantCopyFor } from '@/lib/assistant-copy';
+import { assistantScreenCopy } from '@/lib/assistant-screen-copy';
 import { useLanguage } from '@/hooks/use-language';
 import { useMoneyFormat } from '@/hooks/use-money-format';
 import { tapped } from '@/lib/haptics';
+import { structuralTitleLabel } from '@/lib/i18n';
 import { merchantLogoScope } from '@/lib/merchant-logo-scope';
 import type { AppState } from '@/lib/types';
 import type { AssistantEvidence } from '@/lib/wafra-assistant';
@@ -28,7 +31,9 @@ export function AssistantEvidenceSheet({ evidence, state, stale, onClose, onRefr
 }) {
   const { formatAED: formatLedgerMoney, say } = useMoneyFormat();
   const theme = useTheme();
-  const copy = assistantCopyFor(useLanguage());
+  const language = useLanguage();
+  const copy = assistantCopyFor(language);
+  const sheet = assistantScreenCopy(language);
   const largeText = useLargeTextLayout();
   const [groupIndex, setGroupIndex] = useState(0);
   const [page, setPage] = useState(0);
@@ -67,8 +72,8 @@ export function AssistantEvidenceSheet({ evidence, state, stale, onClose, onRefr
         <ThemedText type="smallBold">{group.label}</ThemedText>
         <ThemedText type="heading" tabular selectable testID="assistant-evidence-total">{formatLedgerMoney(group.totalFils)}</ThemedText>
         <ThemedText type="meta" themeColor="textSecondary" selectable>
-          {[group.from && group.to ? `${group.from} – ${group.to}` : null,
-            `${rows.length} recorded transaction${rows.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+          {[group.from && group.to ? sheet.evidenceDates(group.from, group.to) : null,
+            sheet.evidenceCount(rows.length)].filter(Boolean).join(' · ')}
         </ThemedText>
         {group.accountNames.length > 0 ? <ThemedText type="meta" themeColor="textSecondary" selectable>
           {group.accountNames.join(' · ')}
@@ -81,18 +86,18 @@ export function AssistantEvidenceSheet({ evidence, state, stale, onClose, onRefr
         const accountName = group.effectiveAccountNames?.[row.id] ?? account?.name;
         const attributed = date !== row.date || accountName !== account?.name;
         return <Pressable key={row.id} testID="assistant-evidence-row" accessibilityRole="button"
-          accessibilityLabel={`${row.title}, ${date}, ${say.formatAED(contribution)} included. View transaction details`}
+          accessibilityLabel={sheet.evidenceRow(structuralTitleLabel(row.title, language), date, say.formatAED(contribution))}
           onPress={() => { tapped(); setEntryId(row.id); }}
           style={[styles.row, { borderBottomColor: theme.cardBorder }]}>
           <MerchantAvatar title={row.title} category={row.category} lookup={merchantLogoScope(row)} size={32} />
           <View style={styles.content}>
             <View style={[styles.headline, largeText && styles.headlineLarge]}>
-              <ThemedText type="smallBold" style={styles.name}>{row.title}</ThemedText>
+              <ThemedText type="smallBold" style={styles.name}>{structuralTitleLabel(row.title, language)}</ThemedText>
               <ThemedText type="smallBold" tabular testID="assistant-evidence-contribution">{formatLedgerMoney(contribution)}</ThemedText>
             </View>
-            <ThemedText type="meta" themeColor="textSecondary">{[date, accountName].filter(Boolean).join(' · ')}</ThemedText>
+            <ThemedText type="meta" themeColor="textSecondary">{[sheet.evidenceDate(date), accountName].filter(Boolean).join(' · ')}</ThemedText>
             {attributed ? <ThemedText type="meta" themeColor="textSecondary">
-              {copy.originalCashRecord([row.date, account?.name].filter(Boolean).join(' · '))}
+              {copy.originalCashRecord([sheet.evidenceDate(row.date), account?.name].filter(Boolean).join(' · '))}
             </ThemedText> : null}
             {contribution !== row.amountFils ? <ThemedText type="meta" themeColor="textSecondary">
               {copy.includedPortion(formatLedgerMoney(row.amountFils))}
@@ -102,7 +107,7 @@ export function AssistantEvidenceSheet({ evidence, state, stale, onClose, onRefr
       })}
       {rows.length === 0 ? <ThemedText themeColor="textSecondary">{copy.noRecords}</ThemedText> : null}
       {pages > 1 ? <View style={styles.section}>
-        <ThemedText type="meta" themeColor="textSecondary">{`Page ${currentPage + 1} of ${pages}`}</ThemedText>
+        <ThemedText type="meta" themeColor="textSecondary">{sheet.evidencePage(currentPage + 1, pages)}</ThemedText>
         <View style={styles.groups}>
           <Button label={copy.previous} variant="outline" inline disabled={currentPage === 0} onPress={() => setPage(currentPage - 1)} />
           <Button label={copy.next} variant="outline" inline disabled={currentPage + 1 === pages} onPress={() => setPage(currentPage + 1)} />

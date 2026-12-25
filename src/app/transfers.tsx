@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Keyboard, Platform, StyleSheet, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { PeriodSheet } from '@/components/period-sheet';
@@ -13,12 +14,11 @@ import { TransferGroupRow, type TransferGroupView } from '@/components/transfers
 import { TransferPeopleToggle, TransferPersonRow, type TransferPersonView } from '@/components/transfers/transfer-person-row';
 import { TransferQuestionCard } from '@/components/transfers/transfer-question-card';
 import { TransferRouteRow } from '@/components/transfers/transfer-route-row';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { BandFigure } from '@/components/ui/band/band-figure';
 import { BandScaffold, useBandBottomInset } from '@/components/ui/band-scaffold';
 import { Icon } from '@/components/ui/icon';
 import { Money } from '@/components/ui/money';
-import { TextField } from '@/components/ui/text-field';
+import { SearchField } from '@/components/ui/search-field';
 import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -91,7 +91,7 @@ function SelectControl({ label, disabled, onPress, palette, testID, stacked }: {
     style={({ pressed }) => [styles.control, stacked && styles.controlStacked,
       { backgroundColor: palette.sheet, borderWidth: 1, borderColor: disabled ? palette.rule : palette.textSecondary,
         opacity: !disabled && pressed ? 0.7 : 1 }]}>
-    <ThemedText type="smallBold" style={[styles.controlLabel, { color: disabled ? palette.textSecondary : palette.text }]}>{label}</ThemedText>
+    <ThemedText inControl type="smallBold" style={[styles.controlLabel, { color: disabled ? palette.textSecondary : palette.text }]}>{label}</ThemedText>
   </Pressable>;
 }
 
@@ -580,7 +580,7 @@ export default function TransfersScreen() {
   const periodChip = <Pressable testID="transfers-period" accessibilityRole="button"
     accessibilityLabel={tf('reportingPeriod', { period: periodLabel(period) }, language)}
     onPress={() => setPeriodOpen(true)} style={[styles.periodChip, { backgroundColor: band.tile }]}>
-    <ThemedText type="smallBold" style={[styles.periodLabel, { color: band.onBand }]}>{periodLabel(period)}</ThemedText>
+    <ThemedText inControl type="smallBold" style={[styles.periodLabel, { color: band.onBand }]}>{periodLabel(period)}</ThemedText>
     <Icon name="chevron-down" size={16} color={band.onBand} />
   </Pressable>;
   // To answer | History. Switching clears the search and a History filter, so neither narrows the other view unseen.
@@ -599,7 +599,7 @@ export default function TransfersScreen() {
       return <Pressable key={key} testID={`transfers-view-${key}`} accessibilityRole="tab" accessibilityState={{ selected: on, disabled: busy }}
         aria-selected={on} disabled={busy} accessibilityLabel={key === 'answer' && answerCount > 0 ? `${words.views.answer}. ${words.card.title(answerCount)}` : words.views[key]}
         onPress={() => showView(key)} style={[styles.viewTab, on && { backgroundColor: band.fill }]}>
-        <ThemedText type="smallBold" numberOfLines={large ? undefined : 1} style={{ color: on ? band.onFill : band.text, textAlign: 'center' }}>{label}</ThemedText>
+        <ThemedText inControl type="smallBold" numberOfLines={large ? undefined : 1} style={{ color: on ? band.onFill : band.text, textAlign: 'center' }}>{label}</ThemedText>
       </Pressable>;
     })}
   </View>;
@@ -691,12 +691,8 @@ export default function TransfersScreen() {
               <ThemedText type="small" style={{ color: band.tint }}>{words.card.seeAllPlain}</ThemedText>
             </Pressable> : null}
           {/* Under the card in To answer (it narrows the list below), above the transfers in History. */}
-          {tab === 'history' || selecting || listedPeople.length + groupRows.length > 0 || query ? <TextField label={words.search} value={query} onChangeText={setQuery}
-            inputMode="search" returnKeyType="search" placeholder={words.searchPlaceholder}
-            onSubmitEditing={() => Keyboard.dismiss()}
-            leading={<Icon name="search" size={17} color={band.textSecondary} />}
-            trailing={query ? <ActionIconButton icon="close" label={t('clearSearch', language)}
-              variant="plain" onPress={() => setQuery('')} /> : undefined} /> : null}
+          {tab === 'history' || selecting || listedPeople.length + groupRows.length > 0 || query ? <SearchField palette={band} label={words.search}
+            placeholder={words.searchPlaceholder} value={query} onChangeText={setQuery} onSubmitEditing={() => Keyboard.dismiss()} /> : null}
           {listHead}
         </View>}
         renderItem={({ item, index }) => {
@@ -795,15 +791,15 @@ const styles = StyleSheet.create({
   tilesStack: { flexDirection: 'column' },
   tile: { flex: 1, minHeight: 72, borderRadius: 14, padding: Spacing.two, gap: 2 },
   sheet: { paddingTop: Spacing.two },
-  content: { gap: 0 }, controls: { gap: Spacing.three, paddingBottom: Spacing.two },
+  content: { gap: 0, paddingTop: Spacing.two }, controls: { gap: Spacing.three, paddingBottom: Spacing.two },
   periodChip: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%', flexShrink: 1 },
   periodLabel: { flexShrink: 1 },
   clearTile: { minHeight: 44, justifyContent: 'center' },
   reviewLink: { minHeight: 56, borderWidth: 1, borderRadius: 18, padding: Spacing.three, flexDirection: 'row', flexWrap: 'wrap',
-    alignItems: 'center', gap: Spacing.two },
+    alignItems: 'center', alignContent: 'center', gap: Spacing.two },
   notice: { minHeight: 48, borderWidth: 1, borderRadius: 14, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   grow: { flexGrow: 1, flexShrink: 1 },
-  listHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
+  listHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: Spacing.two, minHeight: 44 },
   headAction: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, flexDirection: 'row', alignItems: 'center', gap: 6 },
   sectionHead: { paddingTop: Spacing.four, paddingBottom: Spacing.two },
   selectControls: { gap: Spacing.two },

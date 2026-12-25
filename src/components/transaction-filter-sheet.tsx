@@ -1,18 +1,21 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Chip } from '@/components/ui/controls';
 import { EButton } from '@/components/ui/band/e-button';
 import { CategoryChips } from '@/components/ui/category-chips';
+import { DateRangeFields } from '@/components/ui/date-field';
 import { Icon } from '@/components/ui/icon';
-import { Fonts, Radius, Spacing } from '@/constants/theme';
+import { Pressable } from '@/components/ui/pressable';
+import { Spacing } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
-import { formatAmount, ledgerTypicalMinor, shiftMonthKey, shortDate, toISODate } from '@/lib/format';
+import { isEnteredDate } from '@/lib/date-entry';
+import { dateEntryCopy } from '@/lib/date-entry-copy';
+import { formatAmount, ledgerTypicalMinor, shiftMonthKey, toISODate } from '@/lib/format';
 import { t, tf, type StringKey } from '@/lib/i18n';
 import { UNASSIGNED_INCOME_ACCOUNT_ID } from '@/lib/ledger';
 import { periodLabel } from '@/lib/period';
@@ -57,7 +60,6 @@ function FilterSection({ title, summary, children }: { title: string; summary: s
 /** Draft controls own their state. Editing a chip cannot rebuild the ledger behind
  * the modal. Close discards the draft; Show results applies it once. */
 export function TransactionFilterSheet({ initialFilters, resetFilters, accounts, hasUnassignedIncome, index, options, sourceKinds, onClose, onApply }: TransactionFilterSheetProps) {
-  const theme = useTheme();
   const { expenseCategories, incomeCategories } = useCategoryCatalog();
   // Opens over Transactions: the ink band's sheet, lifted.
   const band = useBand('home');
@@ -74,7 +76,6 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
   const visibleCategories = [...suggestedCategories, ...allCategories.filter(c =>
     filters.categories.has(c.id) && !suggestedCategories.some(suggested => suggested.id === c.id))];
   const [resetScope, setResetScope] = useState(false);
-  const [picking, setPicking] = useState<'dateFrom' | 'dateTo' | null>(null);
   const [rangeDraft, setRangeDraft] = useState({ dateFrom: initialFilters.dateFrom ?? '', dateTo: initialFilters.dateTo ?? '' });
   const [dateEdited, setDateEdited] = useState(false);
   const appliedFilters = useDeferredValue(filters);
@@ -82,6 +83,12 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
     resetScope ? { ...options, merchant: null, smsOnly: false, bestEffortOnly: false } : options), [index, appliedFilters, options, resetScope]);
   const { filtered } = preview;
   const resultsPending = appliedFilters !== filters;
+  // A date the fields refuse is not in `filters`, so results wait for a real
+  // one instead of quietly answering for the last.
+  const today = toISODate(new Date());
+  const { dateFrom, dateTo } = rangeDraft;
+  const rangeReady = [dateFrom, dateTo].every((date) => date === '' || (isEnteredDate(date) && date <= today)) &&
+    !(dateFrom && dateTo && dateFrom > dateTo);
   const period = options.period;
   // The screen's period ("Oct 2026") often IS one of the fixed presets: this
   // month, last month, or all time. Two chips for one range read as two
@@ -117,7 +124,6 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
   const clearFilters = () => {
     setFilters({ ...resetFilters, categories: new Set(resetFilters.categories), sources: new Set(resetFilters.sources ?? []) });
     setRangeDraft({ dateFrom: '', dateTo: '' });
-    setPicking(null);
     setResetScope(true);
     setDateEdited(false);
   };
@@ -127,7 +133,7 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
         onClose={onClose}
         testID="transaction-filter-sheet"
         palette={band}
-        footer={<EButton palette={band} disabled={resultsPending} testID="transaction-filter-apply"
+        footer={<EButton palette={band} disabled={resultsPending || (filters.datePreset === 'custom' && !rangeReady)} testID="transaction-filter-apply"
           label={trf('showResults', { count: filtered.length, s: filtered.length === 1 ? '' : 's' })}
           onPress={() => onApply(filters, resetScope, dateEdited)} />}>
         {/* Reset clears the draft, including the restrictions the screen was
@@ -179,102 +185,30 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
           </View>
 
           {filters.datePreset === 'custom' && (
-            <View style={styles.rangeRow}>
-              {(['dateFrom', 'dateTo'] as const).map((field) => {
-                const label = field === 'dateFrom' ? tr('fromLabel') : tr('toLabel');
-                return (
-                  <View key={field} style={styles.rangeColumn}>
-                    <ThemedText type="micro" themeColor="textSecondary">
-                      {label}
-                    </ThemedText>
-                    {Platform.OS === 'web' ? (
-                      // Typed, because there is no picker to open here. The
-                      // bound only moves on a complete ISO date, so the list
-                      // is not re-filtered against "2026-0".
-                      <TextInput
-                        accessibilityLabel={`${label}: ${
-                          filters[field] ? shortDate(filters[field]!) : tr('anyLabel')
-                        }`}
-                        value={rangeDraft[field]}
-                        onChangeText={(text) => {
-                          setRangeDraft((current) => ({ ...current, [field]: text }));
-                          const iso = text.trim();
-                          const whole = /^\d{4}-\d{2}-\d{2}$/.test(iso);
-                          if (whole || iso === '') {
-                            setFilters((current) => ({ ...current, [field]: whole ? iso : null }));
-                          }
-                        }}
-                        placeholder="YYYY-MM-DD"
-                        placeholderTextColor={theme.textSecondary}
-                        inputMode="numeric"
-                        style={[
-                          styles.rangeInput,
-                          styles.rangeTextInput,
-                          { backgroundColor: theme.backgroundSelected, color: theme.text },
-                        ]}
-                      />
-                    ) : (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${label}: ${
-                          filters[field] ? shortDate(filters[field]!) : tr('anyLabel')
-                        }`}
-                        onPress={() => setPicking(field)}
-                        style={[styles.rangeInput, { backgroundColor: theme.backgroundSelected }]}>
-                        <ThemedText
-                          type="small"
-                          themeColor={filters[field] ? 'text' : 'textSecondary'}>
-                          {filters[field] ? shortDate(filters[field]!) : tr('anyLabel')}
-                        </ThemedText>
-                      </Pressable>
-                    )}
-                  </View>
-                );
-              })}
-              {filters.dateFrom || filters.dateTo ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tr('clearFilter')}
-                  onPress={() => {
-                    setRangeDraft({ dateFrom: '', dateTo: '' });
-                    setFilters((current) => ({
-                      ...current,
-                      dateFrom: null,
-                      dateTo: null,
-                    }));
-                  }}
-                  style={styles.rangeClear}
-                  hitSlop={8}>
-                  <ThemedText type="small" style={{ color: theme.primary }}>
-                    {tr('clearFilter')}
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-          {/* Never mounted on web: the package has no web build, so this
-              renders null after a console warning. The typed fields above are
-              the web path. */}
-          {picking !== null && Platform.OS !== 'web' && (
-            <DateTimePicker
-              mode="date"
-              display="calendar"
-              value={filters[picking] ? new Date(`${filters[picking]}T12:00:00`) : new Date()}
-              minimumDate={
-                picking === 'dateTo' && filters.dateFrom
-                  ? new Date(`${filters.dateFrom}T12:00:00`)
-                  : undefined
-              }
-              maximumDate={
-                picking === 'dateFrom' && filters.dateTo
-                  ? new Date(`${filters.dateTo}T12:00:00`)
-                  : new Date()
-              }
-              onChange={(event, picked) => {
-                const field = picking;
-                setPicking(null);
-                if (event.type !== 'set' || !picked || !field) return;
-                setFilters((current) => ({ ...current, [field]: toISODate(picked) }));
+            <DateRangeFields
+              testID="transaction-filter"
+              from={dateFrom}
+              to={dateTo}
+              onChange={(side, value) => {
+                const field = side === 'from' ? 'dateFrom' : 'dateTo';
+                setRangeDraft((current) => ({ ...current, [field]: value }));
+                // The list moves on a whole date only, never on "2026-0".
+                if (value === '' || isEnteredDate(value)) {
+                  setFilters((current) => ({ ...current, [field]: value || null }));
+                }
+              }}
+              labels={{
+                from: { label: tr('fromLabel'), accessibilityLabel: tr('fromDate') },
+                to: { label: tr('toLabel'), accessibilityLabel: tr('toDate') },
+              }}
+              emptyLabel={dateEntryCopy[language].any}
+              untilToday
+              clear={{
+                label: tr('clearFilter'),
+                onPress: () => {
+                  setRangeDraft({ dateFrom: '', dateTo: '' });
+                  setFilters((current) => ({ ...current, dateFrom: null, dateTo: null }));
+                },
               }}
             />
           )}
@@ -384,31 +318,6 @@ export function TransactionFilterSheet({ initialFilters, resetFilters, accounts,
 const styles = StyleSheet.create({
   filterGroup: {
     gap: Spacing.two,
-  },
-  rangeRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: Spacing.two,
-  },
-  rangeColumn: {
-    flex: 1,
-    gap: Spacing.one,
-  },
-  rangeInput: {
-    minHeight: 44,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two + 2,
-    justifyContent: 'center',
-  },
-  rangeTextInput: {
-    fontSize: 14,
-    fontFamily: Fonts.sansMedium,
-  },
-  rangeClear: {
-    minHeight: 44,
-    justifyContent: 'flex-end',
-    paddingBottom: Spacing.two,
   },
   chipRow: {
     flexDirection: 'row',

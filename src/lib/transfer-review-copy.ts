@@ -17,18 +17,18 @@ const en = {
   // An unanswered transfer whose 30 days passed (transferAnswerLapsed; TRANSFER_ANSWER_WINDOW_MS in
   // transfer-reconciliation.ts): no longer asked about, still not counted, still answerable here.
   lapsedBody: 'Not answered within 30 days, so Wafra stopped asking. It isn’t counted in spending or income until you answer.',
-  knownAccountEvidence: 'Recognised automatically: other bank SMS identify this account as yours. No matching receipt is required for ownership.',
-  knownCardEvidence: 'Recognised automatically: other bank SMS identify the receiving credit card as yours. The bank payment is recorded; a card receipt has not been linked.',
+  knownAccountEvidence: 'Recognised automatically: other bank messages show that this account is yours. Wafra does not need to see the other side of the transfer.',
+  knownCardEvidence: 'Recognised automatically: other bank messages show that this credit card is yours. The payment from your bank is recorded. No message from the card has confirmed it yet.',
 };
 
 const ar: typeof en = {
   noticeBody: 'لا تستطيع وفرة أن تعرف هل انتقلت هذه بين حساباتك أم مع شخص آخر. حتى تجيب، لا تُحتسب ضمن المصروفات أو الدخل أو الصافي.',
   ownershipUnknown: 'بانتظار إجابتك · غير محتسب حالياً',
   confirmedOwn: 'بين حساباتك · ليس مصروفاً',
-  ownBody: 'ليست مصروفاً ولا دخلاً. تستبعد وفرة هذه المبالغ من المصروفات والدخل والصافي، مع إبقائها مسجلة كحركة بين حساباتك.',
+  ownBody: 'ليست مصروفاً ولا دخلاً. تستبعد وفرة هذه المبالغ من المصروفات والدخل والصافي، مع إبقائها مسجلة كتحويل بين حساباتك.',
   pendingBody: 'تستبعده وفرة من المصروفات والدخل والصافي حتى تجيب.',
-  lapsedBody: 'لم تتم الإجابة خلال ٣٠ يوماً، لذا توقفت وفرة عن السؤال. لا يُحتسب ضمن المصروفات أو الدخل حتى تجيب.',
-  knownAccountEvidence: 'تم التعرّف عليه تلقائياً: رسائل بنكية أخرى تثبت أن هذا الحساب لك. لا يلزم إشعار استلام مطابق لإثبات الملكية.',
+  lapsedBody: 'لم تتم الإجابة خلال 30 يوماً، لذا توقفت وفرة عن السؤال. لا يُحتسب ضمن المصروفات أو الدخل حتى تجيب.',
+  knownAccountEvidence: 'تم التعرّف عليه تلقائياً: رسائل بنكية أخرى تثبت أن هذا الحساب لك. لا يحتاج وفرة إلى رؤية الطرف الآخر من التحويل.',
   knownCardEvidence: 'تم التعرّف عليه تلقائياً: رسائل بنكية أخرى تثبت أن بطاقة الائتمان المستلمة لك. الدفعة البنكية مسجلة، ولم يُربط بها إشعار استلام من البطاقة.',
 };
 

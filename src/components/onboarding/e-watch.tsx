@@ -19,7 +19,7 @@
  * written beside it and spoken by the row; the coins are decorative.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, TextInput, View } from 'react-native';
 
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
 import { choiceSurface } from '@/components/onboarding/e-choice-row';
@@ -30,6 +30,7 @@ import { ghostTone } from '@/components/ui/coins/coin-disc';
 import { COIN_RISE, COIN_STAGGER, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { CoinStack } from '@/components/ui/coins/coin-stack';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, Motion, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
@@ -357,7 +358,7 @@ export function WatchStep({ draft, open, onOpen, onLimit, moneySpec, currency, o
             {amount ? <Pressable accessibilityRole="button" accessibilityLabel={words.watchRemove(name)} hitSlop={6}
               disabled={disabled} testID={`onboarding-watch-${category}-remove`}
               onPress={() => { tapped(); onLimit(category, 0); }}
-              style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
+              style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.7 : 1 }]}>
               <Icon name="close" size={16} color={band.onBand} />
             </Pressable> : null}
           </View>

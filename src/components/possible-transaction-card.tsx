@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { universalMoneyLabel } from '@/components/universal-review-fields';
 import { Radius, Spacing, type BandPalette } from '@/constants/theme';
 import type { PossibleTransactionSource, UniversalReviewAlert } from '@/lib/alert-review-tray';
@@ -268,8 +269,8 @@ export function PossibleTransactionCard({ item, reading, selection, onChange, pa
           return <Pressable key={choice.id} testID="possible-amount-choice" accessibilityRole="radio" accessibilityLabel={label}
             accessibilityState={{ selected, checked: selected }} onPress={() => setAmount(choice.id)}
             style={({ pressed }) => [styles.chip, { borderColor: selected ? palette.tint : palette.rule,
-              backgroundColor: selected ? palette.glyphGround : palette.card, opacity: pressed ? 0.78 : 1 }]}>
-            <ThemedText type="smallBold" tabular style={{ color: palette.text }}>{label}</ThemedText>
+              backgroundColor: selected ? palette.glyphGround : palette.card, opacity: pressed ? 0.7 : 1 }]}>
+            <ThemedText inControl type="smallBold" tabular style={{ color: palette.text }}>{label}</ThemedText>
             {selected ? <Icon name="check" size={14} color={palette.tint} /> : null}
           </Pressable>;
         })}
@@ -289,9 +290,9 @@ export function PossibleTransactionCard({ item, reading, selection, onChange, pa
           return <Pressable key={direction} testID={`possible-direction-${direction}`} accessibilityRole="radio" accessibilityLabel={label}
             accessibilityState={{ selected, checked: selected, disabled }} disabled={disabled} onPress={() => setDirection(direction)}
             style={({ pressed }) => [styles.chip, styles.directionChip, { borderColor: selected ? palette.tint : palette.rule,
-              backgroundColor: selected ? palette.glyphGround : palette.card, opacity: disabled ? 0.4 : pressed ? 0.78 : 1 }]}>
+              backgroundColor: selected ? palette.glyphGround : palette.card, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
             <Icon name={direction === 'debit' ? 'arrow-up' : 'arrow-down'} size={15} color={palette.text} />
-            <ThemedText type="smallBold" style={{ color: palette.text }}>{label}</ThemedText>
+            <ThemedText inControl type="smallBold" style={{ color: palette.text }}>{label}</ThemedText>
           </Pressable>;
         })}
       </View>

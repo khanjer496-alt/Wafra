@@ -22,14 +22,26 @@
  * "How it works".
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent, type StyleProp,
-  type TextStyle, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  Easing,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStepPhase } from '@/components/onboarding/e-motion';
 import { ThemedText } from '@/components/themed-text';
 import { nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { Icon } from '@/components/ui/icon';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useLanguage } from '@/hooks/use-language';
@@ -94,13 +106,13 @@ export function ETopRow({ palette, step, onBack, onClose, disabled }: {
     {onBack ? <Pressable accessibilityRole="button" accessibilityLabel={words.back} testID="onboarding-back"
       accessibilityState={{ disabled: !!disabled }} disabled={disabled} hitSlop={8}
       onPress={() => { tapped(); onBack(); }}
-      style={({ pressed }) => [styles.iconButton, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}>
+      style={({ pressed }) => [styles.iconButton, { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
       <Icon name="chevron-left" size={22} color={palette.onBand} strokeWidth={2.2} />
     </Pressable> : <View style={styles.iconButton} />}
     {step !== null ? <EProgressDots step={step} palette={palette} /> : <View />}
     {onClose ? <Pressable accessibilityRole="button" accessibilityLabel={words.close} testID="onboarding-close"
       onPress={onClose} hitSlop={8}
-      style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.6 : 1 }]}>
+      style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.7 : 1 }]}>
       <Icon name="close" size={20} color={palette.onBand} />
     </Pressable> : <View style={styles.iconButton} />}
   </View>;
@@ -148,7 +160,7 @@ export function ETextAction({ label, onPress, palette, disabled, testID, accessi
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint}
     accessibilityState={{ disabled: !!disabled }} disabled={disabled} testID={testID}
     onPress={() => { tapped(); onPress(); }}
-    style={({ pressed }) => [styles.textAction, { opacity: disabled ? 0.45 : pressed ? 0.6 : 1 }]}>
+    style={({ pressed }) => [styles.textAction, { opacity: disabled ? 0.45 : pressed ? 0.7 : 1 }]}>
     <ThemedText type="smallBold" style={[styles.textActionLabel, { color: palette.onBand }]}>{label}</ThemedText>
   </Pressable>;
 }

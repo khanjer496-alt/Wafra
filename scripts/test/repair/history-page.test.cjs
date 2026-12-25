@@ -60,7 +60,7 @@ function harness(options = {}) {
     '@/lib/auto-import': {
       hasSmsPermission: async () => options.permission !== false,
       isSmsInboxAccessError: () => false, scanInbox: async () => { events.push('scan'); return page; },
-      buildImportPlan: () => { events.push('plan'); return { batch: { transactions: [] } }; },
+      buildImportPlan: (...args) => { events.push('plan'); options.onPlan?.(args); return { batch: { transactions: [] } }; },
     },
     '@/lib/android-capture-sources': {
       androidSmsCaptureEnabled: current => !current.captureOptOut && (current.androidCaptureSources?.sms ?? true),
@@ -93,6 +93,15 @@ test('empty-review page saves only the ledger/cursor, after a UI yield', async (
   const h = harness();
   assert.equal(await h.commit(), true);
   assert.deepEqual(h.events, ['yield', 'plan', 'yield', 'ledger', 'mark', 'ack']);
+});
+test('the planner is told when Wafra started the re-read itself, so deleted payments stay deleted', async () => {
+  for (const [automatic, expected] of [[true, true], [undefined, false]]) {
+    let planned;
+    const h = harness({ onPlan: (args) => { planned = args; } });
+    if (automatic) h.next.automatic = automatic;
+    await h.commit();
+    assert.equal(planned[6], expected);
+  }
 });
 test('review candidates retain their required durability before ledger planning', async () => {
   const h = harness({ reviews: [{ id: 'review' }] });

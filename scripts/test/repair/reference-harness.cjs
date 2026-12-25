@@ -11,7 +11,7 @@ function createHarness(options = {}) {
   const events=[]; const lang=options.language??'en'; const theme=themes.Colors[options.theme??'light'];
   let hookIndex=0;
   const react = { memo: f=>f, isValidElement: n=>!!n?.props, Fragment:'Fragment', useMemo:f=>f(),  useCallback:f=>f, useDeferredValue:v=>v, startTransition:work=>work(),
-    useRef:v=>({current:v}), useEffect(){}, useId:()=>`id-${hookIndex++}`, forwardRef:f=>p=>f(p,null),
+    useRef:v=>({current:v}), useEffect(){}, useImperativeHandle(){}, useId:()=>`id-${hookIndex++}`, forwardRef:f=>p=>f(p,p?.ref??null),
     useState: initial => { const i=hookIndex++; return [Object.hasOwn(options.states??{},i) ? options.states[i] : typeof initial==='function'?initial():initial,
       value=>events.push(['state',i,value])]; },
   };
@@ -89,8 +89,10 @@ function createHarness(options = {}) {
   for(const name of ['editTransaction','deleteTransaction','setMerchantOverride','setBillAlias','addAccount','editAccount','deleteAccount','addGoal','editGoal','deleteGoal','mergeRenewedCard','markCardsDistinct','addBill','editBill','deleteBill','markBillPaid','setNotSubscription','setSubscriptionCancelled','setAccountBalance','payCardDue','upsertBudget','deleteBudget','applyFxUpdates','setCaptureOptOut','beginHistoryImport','setLedgerMoney'])store[name]=(...args)=>{events.push([name,...args]);return Promise.resolve()};
   const harnessToday=options.now??new Date('2026-09-15T09:00:00Z');
   const deps={react,'react/jsx-runtime':runtime,'@/lib/assistant-copy':assistantCopy,'react-native':native,'@/constants/theme':themes,'@/global.css':{},
-    'expo-router':{useRouter:()=>({push:p=>events.push(['route',p]),back:()=>events.push(['back'])}),useLocalSearchParams:()=>options.params??{},Redirect:p=>jsx('Redirect',p)},
+    'expo-router':{useRouter:()=>({push:p=>events.push(['route',p]),back:()=>events.push(['back']),
+      setParams:p=>{options.params=Object.fromEntries(Object.entries({...options.params,...p}).filter(([,v])=>v!==undefined));events.push(['params',p]);}}),useLocalSearchParams:()=>options.params??{},Redirect:p=>jsx('Redirect',p)},
     'expo-linear-gradient':{LinearGradient:p=>jsx('Gradient',p)},
+    '@/hooks/use-hold-in-place':{useHoldInPlace:()=>({anchor:{current:null},hold(){}})},
     '@/hooks/use-theme':{useTheme:()=>theme},'@/hooks/use-language':{useLanguage:()=>lang},'@/hooks/use-large-text-layout':{useLargeTextLayout:()=>!!options.largeText},
     '@/hooks/use-ledger-money':{useLedgerMoney:()=>null},
     // Bills/Wallet/Cards read "today" through this hook rather than freezing a
@@ -101,8 +103,9 @@ function createHarness(options = {}) {
     // render — which is what the render-cost tests exist to catch.
     '@/hooks/use-today':{useToday:()=>harnessToday,useResumeClock:()=>harnessToday},
     '@/hooks/use-screen-entering':{useScreenEntering:()=>()=>undefined},'@/hooks/use-color-scheme':{useColorScheme:()=>options.theme??'light'},
-    '@/hooks/use-reduced-motion':{useReducedMotion:()=>true,useMotionPreference:()=>({ready:true,reducedMotion:true})},'@/lib/haptics':{tapped(){},committed(){}},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect:()=>{}},
+    '@/hooks/use-reduced-motion':{useReducedMotion:()=>true,useMotionPreference:()=>({ready:true,reducedMotion:true})},'@/lib/haptics':{tapped(){},committed(){}},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect:()=>{},useScrollToTop:()=>{}},
     '@/lib/foreground-history-priority':{prioritizeForegroundNavigation(){}},
+    '@/hooks/use-focus-on-arrival':{useFocusOnArrival:(field,wanted)=>{if(wanted)events.push(['focus-on-arrival',field]);}},
     '@/lib/i18n':i18n,
     '@/lib/format':format,'@/lib/markets':{ledgerCurrencyCode:()=> 'AED',ledgerCurrencyDisplay:()=>lang==='ar'?'د.إ':'AED'},
     '@/lib/period':periodModule,'@/lib/period-context':{usePeriod:()=>({period,setPeriod:p=>events.push(['period',p])})},
@@ -128,7 +131,7 @@ function createHarness(options = {}) {
   };
   const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this}};
   deps['react-native-reanimated']={__esModule:true,default:animated,FadeIn:fade,FadeInDown:fade,FadeInUp:fade,ReduceMotion:{System:'system'},
-    useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
+    useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),runOnJS:f=>f,withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
   deps['react-native-svg']={__esModule:true,default:'svg',Circle:'circle',Line:'line',Path:'path',Rect:'rect',Defs:'defs',LinearGradient:'linearGradient',Stop:'stop'};
   const local=(name,filename)=>deps[name]=load(path.join(root,filename??name.replace('@/', 'src/')+'.tsx'),deps,{Date:Clock});
   deps['@/hooks/use-today'].useReportingClock = load(path.join(root, 'src/hooks/use-today.ts'), deps,
@@ -146,11 +149,17 @@ function createHarness(options = {}) {
   local('@/lib/transaction-source','src/lib/transaction-source.ts');
   local('@/lib/transactions-copy','src/lib/transactions-copy.ts');
   // Swipe gestures are native; the row inside is the real component.
-  deps['react-native-gesture-handler']={GestureHandlerRootView:p=>jsx('View',p)};
-  deps['@/components/swipe-row']={SwipeRow:p=>jsx('SwipeRow',{...p,children:p.children})};
+  const gesture=new Proxy({},{get:()=>()=>gesture});
+  deps['react-native-gesture-handler']={GestureHandlerRootView:p=>jsx('View',p),Gesture:{Pan:()=>gesture},GestureDetector:p=>p.children};
+  deps['@/components/swipe-row']={SwipeArea:p=>p.children,SwipeRow:p=>jsx('SwipeRow',{...p,children:p.children})};
   local('@/lib/capture-pause','src/lib/capture-pause.ts');
   deps['@/components/home-add-button']={HomeAddButton:p=>jsx('HomeAddButton',p)};
-  deps['@/lib/capture-pause-state']={loadCapturePauseSnooze:async()=>options.snoozedAtMs??null,saveCapturePauseSnooze:async at=>{events.push(['snooze',at]);}};
+  deps['@/lib/capture-pause-state']={loadCapturePauseSnooze:async()=>options.snoozedAtMs??null,saveCapturePauseSnooze:async at=>{events.push(['snooze',at]);},
+    trackCaptureReadySince:async()=>null,loadCaptureNotPaidYet:async()=>null,saveCaptureNotPaidYet:async at=>{events.push(['not-paid-yet',at]);}};
+  // The rule itself: last-backup.test.cjs.
+  deps['@/lib/backup-reminder']={backupReminder:()=>options.backupDue??null};
+  // Its own rules and memory: capture-never-started.test.cjs. Home's tests say what it answers.
+  deps['@/hooks/use-capture-never-started']={useCaptureNeverStarted:()=>({shown:false,route:null,notPaidYet:()=>{events.push(['not-paid-yet']);},...options.neverStarted})};
   local('@/lib/widget-snapshot','src/lib/widget-snapshot.ts');
   deps['@/lib/widget-sync']={requestWidgetSnapshotSync:()=>({cancel(){},done:Promise.resolve('written')}),invalidateWidgetSnapshotSync:async()=> 'cleared'};
   deps['../../modules/wafra-widgets']={setWidgetSnapshot(){},clearWidgetSnapshot(){}};
@@ -218,7 +227,7 @@ function createHarness(options = {}) {
   deps['@/components/ui/merchant-avatar']={MerchantAvatar:p=>deps['@/components/ui/category-avatar'].CategoryAvatar(p)};
   deps['@/components/ui/tile']={AccountTile:({account,size=32})=>jsx('AccountIcon',{account,size}),CategoryTile:p=>deps['@/components/ui/category-avatar'].CategoryAvatar(p)};
   deps['@/components/ui/action-icon-button']={ActionIconButton:p=>jsx('Pressable',{...p,children:deps['@/components/ui/icon'].Icon({name:p.icon,size:20,color:theme.text})})};
-  local('@/components/ui/segmented-control');local('@/components/ui/controls');local('@/components/ui/progress-bar');local('@/components/ui/text-field');
+  local('@/components/ui/segmented-control');local('@/components/ui/progress-bar');local('@/components/ui/text-field');
   deps['@/components/ui/charts']={useRamp:()=>['#1F6B52','#488269','#779E89','#A7BFAC','#C8D8C9'],ProgressBar:deps['@/components/ui/progress-bar'].ProgressBar};
   deps['@/components/ui/period-pill']={SectionHeader:p=>jsx('SectionHeader',p)};
   for(const [module,name] of [['period-sheet','PeriodSheet'],['entry-detail-sheet','EntryDetailSheet'],['card-payment-sheet','CardPaymentSheet'],['bill-detail-sheet','BillDetailSheet'],
@@ -257,7 +266,7 @@ function createHarness(options = {}) {
   local('@/lib/coin-math','src/lib/coin-math.ts');local('@/components/ui/coins/coin-motion','src/components/ui/coins/coin-motion.ts');
   local('@/lib/spending-calendar-tiles','src/lib/spending-calendar-tiles.ts');local('@/components/ui/coins/coin-disc');local('@/components/ui/coins/coin-stack');local('@/components/ui/coins/coin-token');
   local('@/components/ui/band/band-segmented');local('@/components/ui/band/band-chip');local('@/components/ui/band/share-bar');
-  local('@/components/ui/band/glyph-tile');local('@/components/ui/band/status-bar');local('@/components/ui/band/e-button');
+  local('@/components/ui/band/glyph-tile');local('@/components/ui/band/status-bar');local('@/components/ui/band/e-button');local('@/components/ui/controls');
   // Transfers' select mode: the tick box its rows and group rows draw.
   local('@/components/transfers/transfer-select-mark');
   // The category creation form uses the real field/button and band palette;

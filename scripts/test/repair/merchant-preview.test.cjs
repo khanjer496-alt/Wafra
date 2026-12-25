@@ -89,7 +89,7 @@ test('the merchant preview is bounded while its headline and purchase count cove
   assert.equal(recentIds(h.tree)[0], 'purchase-19');
   assert.equal(byId(h.tree, 'merchant-total-spent').props.fils, 2020);
   assert.equal(byId(h.tree, 'merchant-purchase-count').props.children, 20);
-  assert.equal(walk(recentRows(h.tree)[0]).find(n => n.type === 'TransactionRow').props.merchantLinks, false);
+  assert.equal(walk(h.tree).find(n => n.type === 'EntryDetailSheet').props.showMerchantLink, false, 'no link back to the page it is on');
   assert.deepEqual(h.events, []);
 });
 
@@ -126,7 +126,7 @@ for (const language of ['en', 'ar']) test(`${language}: View all hands the exact
   const name = 'Cedar & Cafe / فرع? #2 +20%';
   const h = renderMerchant({ name, language });
   const action = walk(byId(h.tree, 'merchant-view-all-transactions')).find(n => n.type === 'EButton');
-  assert.equal(action.props.label, language === 'ar' ? 'عرض كل الحركات' : 'View all transactions');
+  assert.equal(action.props.label, language === 'ar' ? 'عرض كل العمليات' : 'View all transactions');
   action.props.onPress(); assert.equal(h.events.length, 1);
   const url = new URL(h.events[0][1], 'https://example.test');
   assert.equal(url.pathname, '/transactions'); assert.equal(url.searchParams.get('merchant'), name);
@@ -153,7 +153,7 @@ for (const language of ['en', 'ar']) test(`${language}: the reported income-only
   const h = renderMerchant({ name: 'Talabat sales', type: 'income', language, period: { mode: 'all' },
     transactions: [receipt('sales', 101188997)] });
   const screen = byId(h.tree, 'merchant-detail');
-  assert.equal(screen.props.nav.title, language === 'ar' ? 'حركات الدخل' : 'Income activity');
+  assert.equal(screen.props.nav.title, language === 'ar' ? 'عمليات الدخل' : 'Income activity');
   const hero = byId(h.tree, 'merchant-total-received');
   assert.ok(hero.props.label.startsWith(language === 'ar' ? 'إجمالي المبالغ المستلمة' : 'Total received'));
   assert.equal(hero.props.fils, 101188997);
@@ -188,7 +188,7 @@ test('mixed source income preview, count, average and footer all use exact name,
   assert.deepEqual(recentIds(h.tree), ['receipt-7', 'receipt-6', 'receipt-5', 'receipt-4', 'receipt-3', 'receipt-2']);
   assert.equal(walk(h.tree).find(n => n.props?.accessibilityLiveRegion === 'polite').props.children.join(''), '6 / 8',
     'the preview states how many of the eight counted payments are actually shown');
-  assert.equal(walk(recentRows(h.tree)[0]).find(n => n.type === 'TransactionRow').props.merchantLinks, false);
+  assert.equal(walk(h.tree).find(n => n.type === 'EntryDetailSheet').props.showMerchantLink, false, 'no link back to the page it is on');
   assert.equal(stringsIn(h.tree).includes('Uses the converted amounts'), false, 'a foreign purchase does not make the income total converted');
   actionIn(h.tree).props.onPress();
   assert.equal(new URL(h.events[0][1], 'https://example.test').searchParams.get('type'), 'income');

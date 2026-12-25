@@ -1,7 +1,8 @@
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { Spacing } from '@/constants/theme';
 import { tapped } from '@/lib/haptics';
 import { alignEnd } from '@/lib/i18n';
@@ -37,7 +38,7 @@ export function SectionHeader({ title, value, action, trailing }: SectionHeaderP
             action.onPress();
           }}
           style={({ pressed }) => [styles.action, Platform.OS === 'android' && styles.androidAction,
-            { opacity: pressed ? 0.65 : 1 }]}>
+            { opacity: pressed ? 0.7 : 1 }]}>
           <ThemedText type="linkPrimary" themeColor="primary" style={styles.actionLabel}>
             {action.label}
           </ThemedText>

@@ -1,15 +1,18 @@
 import { getLocales } from 'expo-localization';
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Icon } from '@/components/ui/icon';
-import { TextField } from '@/components/ui/text-field';
+import { Pressable } from '@/components/ui/pressable';
+import { SearchField } from '@/components/ui/search-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
-import { t, tf } from '@/lib/i18n';
+import { currencyName, searchCurrencies } from '@/lib/currency-search';
+import { currencySearchCopy } from '@/lib/currency-search-copy';
+import { getLanguage, t, tf } from '@/lib/i18n';
 import { ledgerMoneySpec } from '@/lib/ledger-money';
 
 const COMMON = [
@@ -48,72 +51,75 @@ export function LedgerCurrencySheet({
   title?: string;
   body?: string;
 }) {
-  const theme = useTheme();
   const [query, setQuery] = useState('');
-  const suggestion = useMemo(suggestedLedgerCurrency, []);
-  const all = useMemo(supportedLedgerCurrencies, []);
-  const options = useMemo(() => {
-    const needle = query.trim().toUpperCase();
-    if (needle) return all.filter((code) => code.includes(needle)).slice(0, 30);
-    return [...new Set([suggestion, value, ...COMMON].filter((code): code is string => !!code))]
-      .filter((code) => all.includes(code));
-  }, [all, query, suggestion, value]);
+  const words = currencySearchCopy[getLanguage()];
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title={title ?? t('ledgerCurrencyTitle')}>
       <ThemedText type="small" themeColor="textSecondary">
         {body ?? t('ledgerCurrencyBody')}
       </ThemedText>
-      <TextField
-        label={t('searchCurrency')}
-        value={query}
-        onChangeText={setQuery}
-        inputMode="search"
-        autoCapitalize="characters"
-        autoCorrect={false}
-        placeholder={t('currencyCodeExample')}
-        leading={<Icon name="search" size={17} color={theme.textSecondary} />}
-      />
-      <View style={styles.list} accessibilityRole="radiogroup" accessibilityLabel={title ?? t('ledgerCurrencyTitle')}>
-        {options.map((code) => {
-          const selected = code === value;
-          const exponent = ledgerMoneySpec(code)?.exponent ?? 2;
-          return (
-            <Pressable
-              key={code}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
-              accessibilityLabel={code}
-              onPress={() => {
-                onSelect(code);
-                setQuery('');
-                onClose();
-              }}
-              style={({ pressed }) => [
-                styles.option,
-                { borderColor: theme.cardBorder },
-                selected && { backgroundColor: theme.primarySoft, borderColor: theme.primary },
-                pressed && { backgroundColor: theme.backgroundSelected },
-              ]}>
-              <View style={styles.optionCopy}>
-                <ThemedText type="smallBold">{code}</ThemedText>
-                <ThemedText type="meta" themeColor="textTertiary">
-                  {suggestion === code
-                    ? t('currencySuggestedByPhone')
-                    : tf('currencyDecimalPlaces', { count: exponent })}
-                </ThemedText>
-              </View>
-              {selected && <Icon name="check" size={17} color={theme.primary} />}
-            </Pressable>
-          );
-        })}
-        {options.length === 0 && (
-          <View style={styles.empty}>
-            <ThemedText type="small" themeColor="textSecondary">{t('currencyNotSupported')}</ThemedText>
-          </View>
-        )}
-      </View>
+      <SearchField label={words.label} placeholder={words.placeholder} value={query} onChangeText={setQuery}
+        autoCapitalize="none" />
+      <CurrencyOptions query={query} value={value} title={title}
+        onSelect={(code) => { onSelect(code); setQuery(''); onClose(); }} />
     </BottomSheet>
+  );
+}
+
+/** Its own component, so a closed sheet neither reads the phone's region nor makes its rows. */
+function CurrencyOptions({ query, value, title, onSelect }: {
+  query: string;
+  value: string | null;
+  title?: string;
+  onSelect: (currency: string) => void;
+}) {
+  const theme = useTheme();
+  const language = getLanguage();
+  const suggestion = useMemo(suggestedLedgerCurrency, []);
+  const all = useMemo(supportedLedgerCurrencies, []);
+  const options = useMemo(() => {
+    const everyday = [...new Set([suggestion, value, ...COMMON].filter((code): code is string => !!code))]
+      .filter((code) => all.includes(code));
+    return query.trim() ? searchCurrencies(query, [...new Set([...everyday, ...all])]).slice(0, 30) : everyday;
+  }, [all, query, suggestion, value]);
+
+  return (
+    <View style={styles.list} accessibilityRole="radiogroup" accessibilityLabel={title ?? t('ledgerCurrencyTitle')}>
+      {options.map((code) => {
+        const selected = code === value;
+        const exponent = ledgerMoneySpec(code)?.exponent ?? 2;
+        const name = currencyName(code, language);
+        const suggested = suggestion === code && t('currencySuggestedByPhone');
+        return (
+          <Pressable
+            key={code}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={[code, name, suggested].filter(Boolean).join(language === 'ar' ? '، ' : ', ')}
+            onPress={() => onSelect(code)}
+            style={({ pressed }) => [
+              styles.option,
+              { borderColor: theme.cardBorder },
+              selected && { backgroundColor: theme.primarySoft, borderColor: theme.primary },
+              pressed && { backgroundColor: theme.backgroundSelected },
+            ]}>
+            <View style={styles.optionCopy}>
+              <ThemedText type="smallBold">{code}</ThemedText>
+              <ThemedText type="meta" themeColor="textSecondary">
+                {`${name} · ${suggested || tf('currencyDecimalPlaces', { count: exponent })}`}
+              </ThemedText>
+            </View>
+            {selected && <Icon name="check" size={17} color={theme.primary} />}
+          </Pressable>
+        );
+      })}
+      {options.length === 0 && (
+        <View style={styles.empty}>
+          <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{currencySearchCopy[language].none}</ThemedText>
+        </View>
+      )}
+    </View>
   );
 }
 

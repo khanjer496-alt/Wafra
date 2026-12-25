@@ -3,29 +3,28 @@
  *
  * The slate band (Accounts' colour: this is about where money arrives) holds
  * the one figure that matters here — while an invite is live, how long it
- * stays valid, set large; otherwise the plain title and the platform's
- * relay-only truth. The sheet holds the devices, the invite's privacy line and
- * its share action, and vault deletion. Every relay action (pair, join,
- * invite, rename, revoke, delete) is unchanged and fingerprinted.
+ * stays valid, set large; otherwise the platform's relay-only truth. The
+ * sheet holds the devices, the invite's privacy line and its share action, and
+ * vault deletion. Every relay action (pair, join, invite, rename, revoke,
+ * delete) is unchanged and fingerprinted.
  *
  * Wording stays relay-only: a phone that joins receives new items relayed
  * after it joins; nothing older is copied, and local iPhone Message captures
  * never leave the iPhone.
  */
+import { Pressable } from '@/components/ui/pressable';
 import { workflowCopy } from '@/components/workflows/workflow-copy';
 import { useLocalSearchParams } from 'expo-router';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Platform,
-  Pressable,
   RefreshControl,
   Share,
   StyleSheet,
   View,
 } from 'react-native';
 
-import { BandTitle } from '@/components/settings-band/band-title';
 import { SettingsGroupTitle } from '@/components/settings-rows';
 import { ThemedText } from '@/components/themed-text';
 import { EButton } from '@/components/ui/band/e-button';
@@ -459,9 +458,7 @@ export default function TrustedDevicesScreen() {
   const words = workflowCopy(language);
   const eWords = settingsECopy(language);
   const inviteLive = !!config && owner && !!invite;
-  // While an invite is live its countdown is the band's figure and the
-  // screen's name moves to the nav row; otherwise the name is the headline.
-  const trustedNav: BandNav = { back: true, title: inviteLive ? t('trustedTitle', language) : undefined };
+  const trustedNav: BandNav = { back: true, title: t('trustedTitle', language) };
   const countdown = inviteCountdown(secondsLeft);
   const platformTruth = Platform.OS === 'android'
     ? t('trustedAndroidTruth', language)
@@ -518,7 +515,7 @@ export default function TrustedDevicesScreen() {
           </View>
         ) : (
           <View style={styles.bandBody}>
-            <BandTitle title={t('trustedTitle', language)} body={platformTruth} palette={band} testID="trusted-title" />
+            <ThemedText type="default" testID="trusted-truth" style={{ color: band.onBandSecondary }}>{platformTruth}</ThemedText>
           </View>
         )}>
           {noticeBlock}
@@ -623,7 +620,7 @@ export default function TrustedDevicesScreen() {
                         </ThemedText>
                         {device.isCurrent && (
                           <View style={[styles.badge, { backgroundColor: band.glyphGround }]}>
-                            <ThemedText type="meta" style={{ color: band.text }}>
+                            <ThemedText inControl type="meta" style={{ color: band.text }}>
                               {eWords.trustedThisDevice}
                             </ThemedText>
                           </View>
@@ -785,6 +782,7 @@ export default function TrustedDevicesScreen() {
             {removing && (
               <ConfirmSheet
                 visible
+                palette={band}
                 onClose={() => setRemoving(false)}
                 question={
                   removeIsSelf
@@ -812,6 +810,7 @@ export default function TrustedDevicesScreen() {
       {deletingVault && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setDeletingVault(false)}
           question={t('trustedDeleteVaultTitle', language)}
           body={t('trustedDeleteVaultBody', language)}
@@ -823,6 +822,7 @@ export default function TrustedDevicesScreen() {
       {shortcutLeft && (
         <ConfirmSheet
           visible
+          palette={band}
           onClose={() => setShortcutLeft(false)}
           question={t('shortcutStillInstalledTitle', language)}
           body={t('shortcutCleanupLeft', language)}

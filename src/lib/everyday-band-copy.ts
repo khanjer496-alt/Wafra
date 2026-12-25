@@ -72,7 +72,7 @@ export const everydayBandCopyTables = {
     calendarGrid: (period: string) => `الإنفاق اليومي، ${period}`,
     amountLabel: 'المبلغ',
     suggested: 'مقترح',
-    entryType: 'نوع الحركة',
+    entryType: 'نوع العملية',
     merchantLabel: 'التاجر',
     monthlyLimit: 'الحد الشهري',
   },

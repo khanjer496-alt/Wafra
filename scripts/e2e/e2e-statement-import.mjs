@@ -52,9 +52,12 @@ try {
     assert.equal(await page.getByRole('radio').count(),0);
     assert.equal(await page.getByTestId('statement-choose').count(),0);
    } else {
-    const detect=page.getByRole('radio',{name:'Detect automatically',exact:true});
-    const day=page.getByRole('radio',{name:'Day / month',exact:true});
-    const month=page.getByRole('radio',{name:'Month / day',exact:true});
+    // The page asks nothing about dates; the choice made beforehand is inside "How it works".
+    assert.equal(await page.getByRole('radio').count(),0);
+    await page.getByRole('button',{name:'How it works',exact:true}).click();
+    const detect=page.getByTestId('statement-dates-detect');
+    const day=page.getByTestId('statement-dates-day-first');
+    const month=page.getByTestId('statement-dates-month-first');
     assert.equal(await detect.getAttribute('aria-checked'),'true');
     for(const selected of [day,month,detect]){
      await selected.scrollIntoViewIfNeeded();await selected.click();

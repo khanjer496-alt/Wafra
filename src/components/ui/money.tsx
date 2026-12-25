@@ -80,14 +80,22 @@ const labelFor = (code: string, _localeKey: string) => currencyDisplayLabel(code
  * ("€", "₹", "CA$"), else the ISO code. AED and SAR always show their code.
  * Screen readers hear the ISO code, never a bare symbol.
  */
-function CurrencyPrefix({ label, color, isoCode = false }: { label?: string; color?: string; isoCode?: boolean }) {
+function CurrencyPrefix({ label, color, isoCode = false, sign, signColor }: {
+  label?: string;
+  color?: string;
+  isoCode?: boolean;
+  /** Drawn first, "+AED": as small as the currency (a big dash would float over it), in the figure's colour. */
+  sign?: string;
+  signColor?: string;
+}) {
   const ledgerMoney = useLedgerMoney();
   const localeKey = useMoneyLocaleKey();
   const code = label ?? ledgerMoney?.currency ?? ledgerCurrencyDisplay();
+  const shown = isoCode ? code : labelFor(code, localeKey);
   return (
     <ThemedText themeColor="textSecondary" style={[styles.currencyPrefix, color ? { color } : undefined]}
       accessibilityLabel={code}>
-      {isoCode ? code : labelFor(code, localeKey)}
+      {sign ? <><ThemedText style={[styles.currencyPrefix, styles.sign, signColor ? { color: signColor } : undefined]}>{sign}</ThemedText>{shown}</> : shown}
     </ThemedText>
   );
 }
@@ -122,7 +130,8 @@ export function useHeroFigureMultiplier(text: string, type: TextType, inset = 0)
 
 /**
  * A money figure with its currency demoted in `textSecondary`,
- * sitting on the amount's baseline, so the digits carry the line.
+ * sitting on the amount's baseline, so the digits carry the line. A sign leads
+ * the whole amount ("+AED 7,993.64", "−1.234,56 €") and is said with the number.
  */
 export function Money({
   fils,
@@ -144,14 +153,17 @@ export function Money({
   const denomination = moneySpec ?? contextMoney;
   const currency = denomination?.currency ?? ledgerCurrencyDisplay();
   const value = figureText(format, fils, denomination, decimals, localeKey);
-  const amount = `${format.hidden ? '' : signGlyph(fils, sign)}${value}`;
+  const glyph = format.hidden ? '' : signGlyph(fils, sign);
+  const amount = `${glyph}${value}`;
   const said = format.hidden ? format.say.formatAmount(fils) : amount;
   const label = prefix ? moneyCodeRun(said, currency, language) : said;
   // The locale's own pattern: "1.234,56 €" in de-DE, "$1,234.56" in en-US;
   // Arabic keeps one number-then-ISO-code run, matching inline ledger text. The screen
   // reader label always uses the ISO code.
   const placement = language === 'ar' ? { position: 'after' as const, spaced: true } : placementFor(currency, localeKey);
-  const currencyNode = prefix ? <CurrencyPrefix label={currency} color={currencyColor} isoCode={language === 'ar'} /> : null;
+  const signFirst = prefix && placement.position === 'before';
+  const currencyNode = prefix ? <CurrencyPrefix label={currency} color={currencyColor} isoCode={language === 'ar'}
+    sign={signFirst ? glyph : undefined} signColor={color} /> : null;
   const fitMultiplier = useHeroFigureMultiplier(amount, type, fitInset);
   // A figure has no good place to break: "AED 1,752.6" over "7" is a wrong
   // number, and "$" over "24,681" reads as two things. On iOS and Android the
@@ -171,13 +183,14 @@ export function Money({
       numberOfLines={Platform.OS === 'web' ? undefined : 1}
       adjustsFontSizeToFit={Platform.OS !== 'web'} minimumFontScale={MIN_FIGURE_SCALE}
       style={[oneLine ? styles.fit : styles.value, Platform.OS === 'web' && !large && WEB_NO_WRAP, color ? { color } : undefined]}>
-      {amount}
+      {signFirst ? value : amount}
     </ThemedText>
   );
   const [first, second] = placement.position === 'after' ? [figure, currencyNode] : [currencyNode, figure];
   return (
     <View accessible accessibilityRole="text" accessibilityLabel={label}
-      style={[styles.inline, oneLine && styles.oneLine, { direction: 'ltr' }, !placement.spaced && styles.tight, style]}>
+      style={[styles.inline, oneLine && styles.oneLine, { direction: 'ltr' }, language === 'ar' && styles.arabicStart,
+        !placement.spaced && styles.tight, style]}>
       {first}
       {second}
     </View>
@@ -257,6 +270,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     flexShrink: 0,
   },
+  sign: { fontFamily: Fonts.sansSemi },
   inline: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -266,6 +280,8 @@ const styles = StyleSheet.create({
   // Native default: currency and digits on one line, bounded by the column.
   oneLine: { flexWrap: 'nowrap', maxWidth: '100%' },
   tight: { gap: 1 },
+  // The row runs left to right in every language; one as wide as its column still starts where Arabic does.
+  arabicStart: { justifyContent: 'flex-end' },
   value: { flexShrink: 0, maxWidth: '100%' },
   // The digits give way to the currency beside them and shrink to fit (adjustsFontSizeToFit).
   fit: { flexShrink: 1, minWidth: 0 },

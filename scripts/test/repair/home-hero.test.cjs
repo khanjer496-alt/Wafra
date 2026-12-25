@@ -279,14 +279,21 @@ test('the over-pace nudge fires on the crossing, once a day, never on a first lo
 });
 
 test('Needs you shows only the highest-priority need, skipping dismissed ones', () => {
-  const base = { tracking: null, overdueCard: null, transferQuestions: 0, limitsOver: 0, dismissed: new Set() };
+  const base = { tracking: null, overdueCard: null, transferQuestions: 0, limitsOver: 0, reviewsWaiting: 0, backup: null, dismissed: new Set() };
   assert.equal(needs.pickNeed(base), null, 'nothing needs the person: no pill');
   const all = { ...base, tracking: 'paused', overdueCard: { id: 'd1', title: 'Sky', amountFils: 100, daysLate: 2 },
-    transferQuestions: 3, limitsOver: 1 };
+    transferQuestions: 3, limitsOver: 1, reviewsWaiting: 4, backup: 'first' };
   assert.equal(needs.pickNeed(all).kind, 'tracking');
   assert.equal(needs.pickNeed({ ...all, tracking: null }).kind, 'card');
   assert.equal(needs.pickNeed({ ...all, tracking: null, overdueCard: null }).kind, 'transfers');
   assert.equal(needs.pickNeed({ ...all, tracking: null, overdueCard: null, transferQuestions: 0 }).kind, 'limit');
+  // Payments waiting in Review come after all of them (the owner's rule), and can be put away like the rest.
+  const waiting = { ...all, tracking: null, overdueCard: null, transferQuestions: 0, limitsOver: 0 };
+  assert.deepEqual(plain(needs.pickNeed(waiting)), { kind: 'review', key: 'review', count: 4 });
+  // A backup file is only advice: after everything else, one line.
+  assert.deepEqual(plain(needs.pickNeed({ ...waiting, dismissed: new Set(['review']) })), { kind: 'backup', key: 'backup', backup: 'first' });
+  assert.deepEqual(plain(needs.pickNeed({ ...base, backup: 'again' })), { kind: 'backup', key: 'backup', backup: 'again' });
+  assert.equal(needs.pickNeed({ ...waiting, backup: null, dismissed: new Set(['review']) }), null);
   assert.equal(needs.pickNeed({ ...all, dismissed: new Set(['tracking:paused', 'card:d1']) }).kind, 'transfers');
   // A different tracking problem is a new need, even after the pause was dismissed.
   assert.equal(needs.pickNeed({ ...all, tracking: 'stopped', dismissed: new Set(['tracking:paused']) }).key, 'tracking:stopped');
@@ -342,7 +349,7 @@ test('Home copy has the same keys in English and Arabic, and no English in Arabi
   assert.deepEqual(shape(ar), shape(en));
   const strings = [ar.spentIn('أكتوبر'), ar.versusSameDays('سبتمبر'), ar.spokenTrend('up', 12, 'سبتمبر', true),
     ar.spokenTrend('same', 0, 'سبتمبر', false), ar.transfersToAnswer(1), ar.transfersToAnswer(2), ar.transfersToAnswer(5),
-    ar.transfersToAnswer(12), ar.limitsOver(3), ar.cardOverdue('سكاي'), ...Object.values(ar).filter((v) => typeof v === 'string'),
+    ar.transfersToAnswer(12), ar.limitsOver(3), ar.reviewsWaiting(1), ar.reviewsWaiting(4), ar.cardOverdue('سكاي'), ...Object.values(ar).filter((v) => typeof v === 'string'),
     ...Object.values(ar.needHint), ...Object.values(ar.needShort)];
   for (const value of strings) assert.doesNotMatch(value, /[A-Za-z]/, value);
   assert.equal(en.spokenTrend('up', 12, 'September', true), 'up 12% versus the same days of September');
@@ -351,6 +358,10 @@ test('Home copy has the same keys in English and Arabic, and no English in Arabi
   assert.equal(en.transfersToAnswer(1), '1 transfer needs an answer');
   assert.equal(en.transfersToAnswer(2656), '2656 transfers need an answer');
   assert.equal(ar.transfersToAnswer(12), '12 تحويلًا بانتظار إجابتك');
+  // Review holds up to 200, so its count passes 100, where Arabic starts its small-number plural again.
+  assert.deepEqual([1, 2, 7].map(en.reviewsWaiting), ['1 payment to review', '2 payments to review', '7 payments to review']);
+  assert.deepEqual([1, 2, 3, 10, 11, 100, 103].map(ar.reviewsWaiting), ['عملية واحدة للمراجعة', 'عمليتان للمراجعة',
+    '3 عمليات للمراجعة', '10 عمليات للمراجعة', '11 عملية للمراجعة', '100 عملية للمراجعة', '103 عمليات للمراجعة']);
   assert.equal(copy.homeCopy('ar'), ar);
   assert.equal(copy.homeCopy('fr'), en);
 });

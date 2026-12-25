@@ -206,8 +206,6 @@ test('compact Home glyphs use Spending colours, reserving unspent budget colours
 test('every transaction row is one tap target that opens its detail sheet', () => {
   const h = harness({ homeWidgets: 'default' });
   const list = byId(h.tree, 'home-widget-activity');
-  assert.equal(walk(list).filter((node) => node.props?.testID === 'transaction-merchant-link').length, 0,
-    'no separate merchant-name target on Home');
   const rows = walk(list).filter((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button'
     && /, (minus|plus) /.test(node.props.accessibilityLabel ?? ''));
   assert.equal(rows.length, 4);
@@ -215,9 +213,8 @@ test('every transaction row is one tap target that opens its detail sheet', () =
   assert.ok(h.events.some(([kind, value]) => kind === 'state' && value?.id === 'careem'), 'the row opens the transaction sheet');
   byId(h.tree, 'home-see-all').props.onPress();
   assert.deepEqual(h.events.at(-1), ['route', '/transactions']);
-  // The shared row keeps its merchant link by default elsewhere.
-  const row = fs.readFileSync(path.join(root, 'src/components/transaction-row.tsx'), 'utf8');
-  assert.match(row, /merchantLinks = true/);
+  // The same shared row everywhere else: merchant-entrypoints.test.cjs holds that rule.
+  assert.equal(walk(list).filter((node) => node.props?.testID === 'transaction-details-link').length, rows.length);
 });
 
 test('Needs you: nothing, or only the highest-priority need, with a way there and a dismiss', () => {
@@ -230,7 +227,7 @@ test('Needs you: nothing, or only the highest-priority need, with a way there an
   assert.ok(pill);
   const open = byId(paused.tree, 'home-needs-you-open');
   assert.equal(open.props.accessibilityRole, 'button');
-  assert.equal(open.props.accessibilityLabel, 'Tracking is paused');
+  assert.equal(open.props.accessibilityLabel, 'Automatic capture is paused');
   open.props.onPress();
   assert.deepEqual(paused.events.at(-1), ['route', '/pro']);
   assert.equal(byId(paused.tree, 'home-needs-you-dismiss').props.accessibilityLabel, 'Dismiss');
@@ -248,8 +245,34 @@ test('Needs you: nothing, or only the highest-priority need, with a way there an
   assert.equal(text(line).trim(), 'Card payment overdue');
   const pillStyle = Object.assign({}, ...[walk(byId(card.tree, 'home-needs-you'))[1].props.style].flat(Infinity).filter(Boolean));
   assert.equal(pillStyle.height, 44, 'a fixed one-line pill');
+  // A backup file is the last thing Home names: quiet, spoken with its reason, and "Not now" is kept for a month.
+  const backup = harness({ homeWidgets: 'default', backupDue: 'first' });
+  const backupOpen = byId(backup.tree, 'home-needs-you-open');
+  assert.equal(backupOpen.props.accessibilityLabel, 'Back up your payments. You’ll need a backup file to move to a new phone.');
+  assert.equal(text(walk(backupOpen).find((node) => node.props?.numberOfLines !== undefined)).trim(), 'Back up your payments');
+  backupOpen.props.onPress();
+  assert.deepEqual(backup.events.at(-1), ['route', '/settings-data']);
+  const later = byId(backup.tree, 'home-needs-you-dismiss');
+  assert.equal(later.props.accessibilityLabel, 'Not now');
+  later.props.onPress();
+  assert.deepEqual(backup.events.at(-1), ['dismiss-backup']);
+  assert.equal(byId(harness({ homeWidgets: 'default', backupDue: 'first', upcoming: overdue, cardDues: [{ id: 'due-1' }] }).tree,
+    'home-needs-you-open').props.accessibilityLabel, 'Sky payment overdue', 'anything that needs the person comes first');
   // A deliberate opt-out of capture is not nagged about.
   assert.equal(byId(harness({ homeWidgets: 'default', optOut: true }).tree, 'home-needs-you'), undefined);
+});
+
+test('set up for days and nothing has ever arrived: Home says so, names the right automation and takes "not yet" for an answer', () => {
+  const asked = [];
+  const waiting = (route, extra = {}) => harness({ homeWidgets: 'default', transactions: [], neverStarted: { shown: true, route, notPaidYet: () => asked.push(route) }, ...extra });
+  const h = waiting('notification');
+  const notice = byId(h.tree, 'home-capture-nothing-yet');
+  assert.ok(notice, 'drawn although Capture is off in Customize Home');
+  assert.match(text(notice), /No payments have arrived yet/);
+  assert.equal(byId(h.tree, 'home-capture-ready'), undefined, 'not "ready for your next bank message" at the same time');
+  byId(h.tree, 'home-capture-not-paid-yet').props.onPress();
+  assert.deepEqual(asked, ['notification']);
+  assert.equal(byId(harness({ homeWidgets: 'default' }).tree, 'home-capture-nothing-yet'), undefined);
 });
 
 test('Capture shows by itself while tracking is off, and not once it is running or only paused', () => {
@@ -315,7 +338,42 @@ test('Needs you floats above the tab bar normally, and sits inline at the top of
   assert.equal(placement({ height: 700, fontScale: 1.19 }).inSheet, false, 'the thresholds: 700pt and 1.2x');
 });
 
-test('a limit over this month is the last need, and opens the limits', () => {
+test('payments waiting in Review are one quiet line on Home: after every other need, and it opens Review', () => {
+  const HOUR = 3600000;
+  const waiting = (count) => Array.from({ length: count }, (_, i) => ({ id: `r${i}`, expiresAt: Date.now() + HOUR }));
+  const lapsed = { id: 'old', expiresAt: Date.now() - HOUR };
+  const h = harness({ homeWidgets: 'default', reviews: [...waiting(3), lapsed] });
+  const open = byId(h.tree, 'home-needs-you-open');
+  // Plain words, seen and heard alike; one Review no longer shows is not counted.
+  assert.equal(open.props.accessibilityLabel, '3 payments to review');
+  assert.equal(text(open).trim(), '3 payments to review');
+  assert.equal(open.props.accessibilityHint, 'Opens Review');
+  open.props.onPress();
+  assert.deepEqual(h.events.at(-1), ['route', '/review-alerts']);
+  // Quiet: the same calm ground as a limit's line, never the overdue card's warning colours, and no badge.
+  const ground = (tree) => Object.assign({}, ...[walk(byId(tree, 'home-needs-you'))[1].props.style].flat(Infinity).filter(Boolean)).backgroundColor;
+  // The phone's own date, so the first hours of a month do not count as the last day of the one before.
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+  const overLimit = { budgets: [{ category: 'shopping', limitFils: 100 }], transactions: [{ id: 'store', title: 'Store', date: today,
+    amountFils: 500, category: 'shopping', accountId: 'bank', type: 'expense', source: 'sms' }] };
+  const overdue = { cardDues: [{ id: 'due-1' }], upcoming: [{ id: 'card-due', title: 'Sky', kind: 'card', dueId: 'due-1', dateISO: '2026-09-01',
+    daysLeft: -3, amountFils: 500000, overdue: true, urgent: false }] };
+  const limit = harness({ homeWidgets: 'default', reviews: waiting(3), ...overLimit });
+  assert.equal(byId(limit.tree, 'home-needs-you-open').props.accessibilityLabel, '1 limit over', 'a limit comes first');
+  const late = harness({ homeWidgets: 'default', reviews: waiting(3), ...overdue });
+  assert.equal(byId(late.tree, 'home-needs-you-open').props.accessibilityLabel, 'Sky payment overdue', 'so does a late card payment');
+  assert.equal(ground(h.tree), ground(limit.tree));
+  assert.notEqual(ground(h.tree), ground(late.tree));
+  assert.equal(walk(h.tree).filter((node) => node.type === 'BandCount').length, 0);
+  // Nothing waiting, or only what has lapsed: no line at all.
+  assert.equal(byId(harness({ homeWidgets: 'default', reviews: [lapsed] }).tree, 'home-needs-you'), undefined);
+  const arabic = harness({ homeWidgets: 'default', language: 'ar', reviews: waiting(1) });
+  const arabicLine = byId(arabic.tree, 'home-needs-you-open');
+  assert.deepEqual([arabicLine.props.accessibilityLabel, arabicLine.props.accessibilityHint], ['عملية واحدة للمراجعة', 'يفتح المراجعة']);
+});
+
+test('a limit over this month comes after the money needs, and opens the limits', () => {
   const now = new Date();
   const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const h = harness({ homeWidgets: 'default', budgets: [{ category: 'shopping', limitFils: 100 }] });
@@ -344,8 +402,8 @@ test('Arabic: every Home v3 word is Arabic and the layout mirrors through logica
   const h = harness({ homeWidgets: 'default', language: 'ar', pro: false });
   const words = text(h.tree);
   assert.match(words, /الإنفاق في سبتمبر/);
-  assert.match(words, /المعاملات/);
-  assert.equal(byId(h.tree, 'home-needs-you-open').props.accessibilityLabel, 'التتبع متوقف مؤقتًا');
+  assert.match(words, /العمليات/);
+  assert.equal(byId(h.tree, 'home-needs-you-open').props.accessibilityLabel, 'الالتقاط التلقائي متوقف مؤقتًا');
   for (const file of ['home-hero', 'home-recent', 'needs-you-pill', 'home-sparkline']) {
     const source = fs.readFileSync(path.join(root, `src/components/home/${file}.tsx`), 'utf8');
     assert.doesNotMatch(source, /\b(left|right|marginLeft|marginRight|paddingLeft|paddingRight): /, `${file} uses start/end`);

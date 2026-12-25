@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { EntryDetailSheet } from '@/components/entry-detail-sheet';
 import { LedgerCurrencySheet } from '@/components/ledger-currency-sheet';
@@ -12,7 +13,7 @@ import { statTileColors } from '@/components/ui/band/stat-tile';
 import { Icon } from '@/components/ui/icon';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { SectionHeader } from '@/components/ui/section-header';
-import { TextField } from '@/components/ui/text-field';
+import { SearchField } from '@/components/ui/search-field';
 import { Fonts, Radius, Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -63,7 +64,7 @@ function CurrencyTile({ group, percent, selected, onPress, palette, language }: 
   return <Pressable testID={`currency-tile-${group.currency}`} accessibilityRole="button" accessibilityState={{ selected }}
     accessibilityLabel={words.tileSpoken(group.currency, say.formatOriginalCurrency(group.originalMinor, group.currency, language, group.originalExponent), say.formatAED(group.localFils, { decimals: true }), percent, payments)}
     onPress={() => onPress(group.currency)}
-    style={({ pressed }) => [styles.tile, { backgroundColor: selected ? palette.selected : colors.bg, opacity: pressed ? 0.85 : 1 }]}>
+    style={({ pressed }) => [styles.tile, { backgroundColor: selected ? palette.selected : colors.bg, opacity: pressed ? 0.7 : 1 }]}>
     <ThemedText style={[styles.tileCode, { color: fg }]}>{group.currency}</ThemedText>
     <ThemedText type="smallBold" tabular style={{ color: fg }}>{original}</ThemedText>
     <ThemedText type="meta" style={{ color: fg2 }}>{words.tileMeta(percent, payments)}</ThemedText>
@@ -296,16 +297,7 @@ export default function CurrencyScreen() {
               </Pressable>
             ) : null}
             {showSearch ? (
-              <TextField
-                label={t('searchForeignSpending', language)}
-                value={query}
-                onChangeText={setQuery}
-                inputMode="search"
-                returnKeyType="search"
-                placeholder={t('searchForeignSpending', language)}
-                autoCorrect={false}
-                leading={<Icon name="search" size={17} color={band.textSecondary} />}
-              />
+              <SearchField palette={band} label={t('searchForeignSpending', language)} value={query} onChangeText={setQuery} />
             ) : null}
           </View>
         </>
@@ -331,7 +323,7 @@ export default function CurrencyScreen() {
         disabled={ledgerLocked}
         onPress={() => setCurrencySheetOpen(true)}
         style={({ pressed }) => [styles.ledgerRow, { borderColor: band.rule, backgroundColor: band.card },
-          pressed && !ledgerLocked ? { opacity: 0.8 } : undefined]}>
+          pressed && !ledgerLocked ? { opacity: 0.7 } : undefined]}>
         <View style={styles.ledgerCopy}>
           <ThemedText type="smallBold" style={{ color: band.text }}>{d.currency.ledgerTitle}</ThemedText>
           <ThemedText type="meta" style={{ color: band.textSecondary }}>

@@ -1,8 +1,9 @@
 import React, { useMemo, useRef } from 'react';
-import { PanResponder, Pressable, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import { PanResponder, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
+import { Pressable } from '@/components/ui/pressable';
 import { Fonts, type BandPalette } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useLedgerMoney, useMoneyLocaleKey } from '@/hooks/use-ledger-money';
@@ -99,7 +100,7 @@ export function DialLimit({ valueMinor, onChange, maxMinor, stepMinor, palette, 
   };
 
   return <View testID={testID} style={styles.row}>
-    <Pressable testID={testID ? `${testID}-lower` : undefined} accessibilityRole="button" accessibilityLabel={words.lower(stepText)}
+    <Pressable haptic="none" testID={testID ? `${testID}-lower` : undefined} accessibilityRole="button" accessibilityLabel={words.lower(stepText)}
       onPress={() => nudge(-1)} style={({ pressed }) => [styles.stepper, { borderColor: colors.track, backgroundColor: colors.key, opacity: pressed ? 0.7 : 1 }]}>
       <ThemedText type="heading" style={{ color: colors.fg }}>−</ThemedText>
     </Pressable>
@@ -118,7 +119,7 @@ export function DialLimit({ valueMinor, onChange, maxMinor, stepMinor, palette, 
         <ThemedText tabular style={[styles.value, { color: colors.fg }]}>{valueText}</ThemedText>
       </View>
     </View>
-    <Pressable testID={testID ? `${testID}-raise` : undefined} accessibilityRole="button" accessibilityLabel={words.raise(stepText)}
+    <Pressable haptic="none" testID={testID ? `${testID}-raise` : undefined} accessibilityRole="button" accessibilityLabel={words.raise(stepText)}
       onPress={() => nudge(1)} style={({ pressed }) => [styles.stepper, { borderColor: colors.track, backgroundColor: colors.key, opacity: pressed ? 0.7 : 1 }]}>
       <ThemedText type="heading" style={{ color: colors.fg }}>+</ThemedText>
     </Pressable>

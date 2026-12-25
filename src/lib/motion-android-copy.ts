@@ -11,9 +11,10 @@ import { getLanguage } from '@/lib/i18n';
  */
 
 const enCount = (value: number): string => value.toLocaleString('en-US');
-const arCount = (value: number): string => value.toLocaleString('ar-AE');
+/** Western digits, like every amount in the app: 'ar-AE' prints ٣ on some phones. */
+const arCount = enCount;
 
-/** "رسالة واحدة", "رسالتان", "٣ رسائل", "١١ رسالة". */
+/** "رسالة واحدة", "رسالتان", "3 رسائل", "11 رسالة". */
 const arMessages = (count: number): string => {
   if (count === 1) return 'رسالة واحدة';
   if (count === 2) return 'رسالتان';
@@ -22,7 +23,7 @@ const arMessages = (count: number): string => {
   return `${arCount(count)} رسالة`;
 };
 
-/** "عرض ترويجي واحد", "عرضان ترويجيان", "٣ عروض ترويجية", "١١ عرضاً ترويجياً". */
+/** "عرض ترويجي واحد", "عرضان ترويجيان", "3 عروض ترويجية", "11 عرضاً ترويجياً". */
 const arPromos = (count: number): string => {
   if (count === 1) return 'عرض ترويجي واحد';
   if (count === 2) return 'عرضان ترويجيان';
@@ -81,8 +82,8 @@ const ar: typeof en = {
   amountSpoken: (currency, amount) => `المبلغ، ${currency} ${amount}`,
   suggestedCategories: 'فئات مقترحة',
   suggestedCategorySpoken: (label) => `فئة مقترحة، ${label}`,
-  manualEntryChooseCategory: 'اختر التصنيف قبل إضافة هذه المعاملة.',
-  manualEntryChooseAccount: 'اختر الحساب الذي تنتمي إليه هذه المعاملة.',
+  manualEntryChooseCategory: 'اختر التصنيف قبل إضافة هذه العملية.',
+  manualEntryChooseAccount: 'اختر الحساب الذي تنتمي إليه هذه العملية.',
   categoryChipSpoken: (label) => `الفئة، ${label}. تغيير الفئة`,
   dateChipSpoken: (label) => `التاريخ، ${label}. تغيير التاريخ`,
   accountChipSpoken: (label) => `الحساب، ${label}. تغيير الحساب`,
@@ -94,9 +95,9 @@ const ar: typeof en = {
   importPromosSpoken: (count) => count === 0 ? 'لم يتم تخطي أي عرض ترويجي' : `تم تخطي ${arPromos(count)}`,
   importJustFound: 'عُثر عليها الآن',
   importFoundHeading: 'ما عُثر عليه حتى الآن',
-  importPercent: (percent) => `${arCount(percent)}٪`,
+  importPercent: (percent) => `${arCount(percent)}%`,
   importPercentOf: (total) => `من أصل ${arMessages(total)}`,
-  importPercentSpoken: (percent, total) => `تمت قراءة ${arCount(percent)}٪ من أصل ${arMessages(total)}`,
+  importPercentSpoken: (percent, total) => `تمت قراءة ${arCount(percent)}% من أصل ${arMessages(total)}`,
 };
 
 export const motionAndroidCopyTables = { en, ar } as const;

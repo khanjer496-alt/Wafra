@@ -1,7 +1,8 @@
+import { Pressable } from '@/components/ui/pressable';
 import { workflowCopy } from '@/components/workflows/workflow-copy';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, Pressable, StyleSheet, View, type ScrollView } from 'react-native';
+import { FlatList, StyleSheet, View, type ScrollView } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold, useBandBottomInset } from '@/components/ui/band-scaffold';
@@ -18,12 +19,13 @@ import { detailsWords } from '@/lib/details-copy';
 import { shortDate, toISODate } from '@/lib/format';
 import { tapped } from '@/lib/haptics';
 import { t, tf, type StringKey } from '@/lib/i18n';
-import { isIosApplePayReview, isIosNotificationReview, isPossibleTransactionReview, isUniversalReviewAlert, recentlyExpiredReviewCount, recentlyLostReviewCount, reviewCaptureBacklog, reviewExpiresInDays, reviewTrayCapacity, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
+import { isIosApplePayReview, isIosNotificationReview, isPossibleTransactionReview, isUniversalReviewAlert, recentlyExpiredReviewCount, recentlyLostReviewCount, reviewCaptureBacklog, reviewExpiresInDays, reviewTrayCapacity, waitingReviews, type ReviewAlert, type ReviewEntry, type UniversalReviewAlert } from '@/lib/alert-review-tray';
 import { isOrdinaryUniversalPosting, reviewMoneyChoices, universalMoneyLabel } from '@/components/universal-review-fields';
 import { accountDisplayName } from '@/lib/ledger';
 import { possibleReviewAccount } from '@/lib/review-account';
 import { reviewAlertCopy } from '@/lib/review-alert-copy';
-import { reviewIsPurchase, reviewMerchant, reviewReason, type ReviewReason } from '@/lib/review-reasons';
+import { reasonIsWarning, reviewIsPurchase, reviewMerchant, reviewReason, type ReviewReason } from '@/lib/review-reasons';
+import { readableBankDescription } from '@/lib/transaction-presentation';
 import { transactionsWords } from '@/lib/transactions-copy';
 import type { UniversalField, UniversalMoney } from '@/lib/universal-types';
 import { useStore } from '@/lib/store';
@@ -77,9 +79,10 @@ function instrumentLabel(instrument: { kind: 'card' | 'account' | 'wallet'; last
   return tf(key, { last4: instrument.last4 });
 }
 
-/** The one sentence that says why this item is waiting. Two reasons already have their own warning line. */
+/** The one sentence that says why this item is waiting. Three reasons already have their own warning line. */
 function reasonSentence(reason: ReviewReason, language: string): string {
   if (reason === 'apple-pay-duplicate') return t('reviewAlertPossibleApplePayDuplicate');
+  if (reason === 'same-payment') return t('reviewAlertPossibleSamePayment');
   if (reason === 'notification-replay') return t('reviewAlertPossibleNotificationReplay');
   return detailsWords(language).review.why[reason];
 }
@@ -108,7 +111,8 @@ function headlineAmount(item: ReviewEntry): { amount: string; fact: StringKey | 
 
 /** The step card's name: the merchant the alert stated, else what kind of alert it is. */
 function cardTitle(item: ReviewEntry): string {
-  return reviewMerchant(item) ?? (isPossibleTransactionReview(item) ? t('possibleTxTitle')
+  const merchant = reviewMerchant(item);
+  return merchant ? readableBankDescription(merchant) : (isPossibleTransactionReview(item) ? t('possibleTxTitle')
     : isUniversalReviewAlert(item) ? t('genericReviewTitle') : t(FAMILY_COPY[item.family].label));
 }
 
@@ -184,13 +188,16 @@ function UniversalAlertRow({ item, busy, onAdd, onDismiss, palette }: {
           {item.attentionReason === 'possible-apple-pay-duplicate' && (
             <ThemedText testID="review-alert-apple-pay-duplicate" type="smallBold" style={{ color: palette.statusNear }}>{t('reviewAlertPossibleApplePayDuplicate')}</ThemedText>
           )}
+          {item.attentionReason === 'possible-same-payment' && (
+            <ThemedText testID="review-alert-same-payment" type="smallBold" style={{ color: palette.statusNear }}>{t('reviewAlertPossibleSamePayment')}</ThemedText>
+          )}
           <View style={styles.headline}>
-            <ThemedText type="smallBold" style={[styles.headlineTitle, { color: palette.text }]} numberOfLines={2}>{merchant ?? t(key)}</ThemedText>
+            <ThemedText type="smallBold" style={[styles.headlineTitle, { color: palette.text }]} numberOfLines={2}>{merchant ? readableBankDescription(merchant) : t(key)}</ThemedText>
             <ThemedText type="smallBold" tabular style={{ color: palette.text }}>{amount}</ThemedText>
           </View>
-          {merchant ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{t(key)}</ThemedText> : null}
-          {fact ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{t(fact)}</ThemedText> : null}
-          {reason !== 'apple-pay-duplicate' && reason !== 'notification-replay' ? (
+          {merchant && key !== 'genericReviewTitle' ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{t(key)}</ThemedText> : null}
+          {fact && fact !== 'genericAmount' ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{t(fact)}</ThemedText> : null}
+          {!reasonIsWarning(reason) ? (
             <ThemedText testID="review-alert-reason" type="small" style={{ color: palette.textSecondary }}>{reasonSentence(reason, language)}</ThemedText>
           ) : null}
           {informational ? <ThemedText type="meta" style={{ color: palette.textSecondary }}>{words.informationHint}</ThemedText> : null}
@@ -202,14 +209,14 @@ function UniversalAlertRow({ item, busy, onAdd, onDismiss, palette }: {
       <View style={styles.rowActions}>
         <Pressable testID="review-alert-open" accessibilityRole="button" accessibilityLabel={`${t(informational ? 'genericReviewDetails' : 'reviewAlertReview')}. ${identity}`}
           accessibilityState={{ disabled: busy }} disabled={busy} onPress={onAdd}
-          style={({ pressed }) => [styles.addButton, { opacity: busy ? 0.45 : pressed ? 0.78 : 1 }]}>
+          style={({ pressed }) => [styles.addButton, { opacity: busy ? 0.45 : pressed ? 0.7 : 1 }]}>
           <ThemedText type="smallBold" style={{ color: palette.tint }}>{t(informational ? 'genericReviewDetails' : 'reviewAlertReview')}</ThemedText>
           <Icon name="chevron-right" size={15} color={palette.tint} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`${t('dismiss')}. ${identity}`}
           accessibilityHint={t('reviewAlertDismissBody')} accessibilityState={{ disabled: busy }}
           disabled={busy} onPress={onDismiss}
-          style={({ pressed }) => [styles.dismissButton, { opacity: busy ? 0.45 : pressed ? 0.72 : 1 }]}>
+          style={({ pressed }) => [styles.dismissButton, { opacity: busy ? 0.45 : pressed ? 0.7 : 1 }]}>
           <ThemedText type="small" style={{ color: palette.textSecondary }}>{t('dismiss')}</ThemedText>
         </Pressable>
       </View>
@@ -250,6 +257,9 @@ function AlertRow({
         {item.attentionReason === 'possible-apple-pay-duplicate' && (
           <ThemedText testID="review-alert-apple-pay-duplicate" type="smallBold" style={{ color: palette.statusNear }}>{t('reviewAlertPossibleApplePayDuplicate')}</ThemedText>
         )}
+        {item.attentionReason === 'possible-same-payment' && (
+          <ThemedText testID="review-alert-same-payment" type="smallBold" style={{ color: palette.statusNear }}>{t('reviewAlertPossibleSamePayment')}</ThemedText>
+        )}
         {item.attentionReason === 'possible-notification-replay' && (
           <ThemedText type="smallBold" style={{ color: palette.statusNear }}>{t('reviewAlertPossibleNotificationReplay')}</ThemedText>
         )}
@@ -257,7 +267,7 @@ function AlertRow({
         <ThemedText type="title" tabular style={[styles.amount, { color: palette.text }]}>
           {amount}
         </ThemedText>
-        {reason !== 'apple-pay-duplicate' && reason !== 'notification-replay' ? (
+        {!reasonIsWarning(reason) ? (
           <ThemedText testID="review-alert-reason" type="small" style={{ color: palette.textSecondary }}>{reasonSentence(reason, language)}</ThemedText>
         ) : null}
         <ThemedText type="meta" style={{ color: palette.textSecondary }}>
@@ -283,7 +293,7 @@ function AlertRow({
           }}
           style={({ pressed }) => [
             styles.addButton,
-            { opacity: busy ? 0.45 : pressed ? 0.78 : 1 },
+            { opacity: busy ? 0.45 : pressed ? 0.7 : 1 },
           ]}>
           <ThemedText type="smallBold" style={{ color: palette.tint }}>
             {t('reviewAlertReview')}
@@ -302,7 +312,7 @@ function AlertRow({
           }}
           style={({ pressed }) => [
             styles.dismissButton,
-            { opacity: busy ? 0.45 : pressed ? 0.72 : 1 },
+            { opacity: busy ? 0.45 : pressed ? 0.7 : 1 },
           ]}>
           <ThemedText type="small" style={{ color: palette.textSecondary }}>
             {t('dismiss')}
@@ -335,7 +345,7 @@ function StepCard({ item, palette }: { item: ReviewEntry; palette: BandPalette }
   // Apple Pay has no issuer text to verify; its source label says enough.
   const meta = [sourceLabel(item), isIosApplePayReview(item) ? null : universal ? t('genericUnverifiedIssuer') : institutionLabel(item.institution), instrument, date]
     .filter(Boolean).join(' · ');
-  const warned = reason === 'apple-pay-duplicate' || reason === 'notification-replay';
+  const warned = reasonIsWarning(reason);
   return <View testID="review-step-card" style={[styles.stepCard, { backgroundColor: palette.sheet }]}>
     <View style={styles.alertMain}>
       <ReviewTile item={item} merchant={merchant} palette={palette} size={48} />
@@ -394,8 +404,7 @@ export default function ReviewAlertsScreen() {
   const listBottom = useBandBottomInset();
   const now = Date.now();
   const pending = useMemo(
-    () => state.reviewTray.pending
-      .filter((item) => item.expiresAt > now)
+    () => waitingReviews(state.reviewTray.pending, now)
       .sort((a, b) => b.observedAt - a.observedAt),
     [state.reviewTray.pending, now],
   );
@@ -448,7 +457,7 @@ export default function ReviewAlertsScreen() {
   // Durable, source-free counts of money reviews a full lane could not keep.
   const evicted = recentlyLostReviewCount(state.reviewTray, now, 'evicted');
   const currencyEvicted = recentlyLostReviewCount(state.reviewTray, now, 'currency-evicted');
-  // Possible Apple Pay duplicates posted because even their own lane was full.
+  // Possible duplicates posted because even their own lane was full.
   const duplicatesPosted = recentlyLostReviewCount(state.reviewTray, now, 'duplicate-posted');
   const notices = waiting > 0 || expired > 0 || evicted > 0 || currencyEvicted > 0 || duplicatesPosted > 0 ||
     backlog.currencyConflicts > 0 || autoAdded > 0 ? (
@@ -671,6 +680,7 @@ export default function ReviewAlertsScreen() {
 
       <ConfirmSheet
         visible={target !== null}
+        palette={band}
         onClose={() => setTarget(null)}
         question={t('reviewAlertDismissQuestion')}
         body={t('reviewAlertDismissBody')}
@@ -722,7 +732,7 @@ const styles = StyleSheet.create({
   alertCopy: { flex: 1, minWidth: 0, gap: Spacing.half },
   amount: { marginVertical: Spacing.half },
   alertMain: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three },
-  headline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: Spacing.two },
+  headline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: Spacing.two },
   headlineTitle: { flexShrink: 1 },
   rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   addButton: {

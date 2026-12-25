@@ -1,27 +1,26 @@
+import { Pressable } from '@/components/ui/pressable';
 import { useCategoryCatalog } from '@/hooks/use-category-catalog';
 import { useRouter } from '@/hooks/use-app-router';
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { PeriodSheet } from '@/components/period-sheet';
-import { ActionIconButton } from '@/components/ui/action-icon-button';
 import { BAND_GUTTER, BandScaffold, useBandBottomInset } from '@/components/ui/band-scaffold';
 import { BandSegmented } from '@/components/ui/band/band-segmented';
 import { EButton } from '@/components/ui/band/e-button';
-import { Icon } from '@/components/ui/icon';
 import { MerchantAvatar } from '@/components/ui/merchant-avatar';
 import { Money } from '@/components/ui/money';
+import { SearchField } from '@/components/ui/search-field';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useLargeTextLayout } from '@/hooks/use-large-text-layout';
 import { SkeletonRows } from '@/components/ui/states';
-import { Fonts, Spacing, type BandPalette } from '@/constants/theme';
+import { Spacing, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
 import { useMoneyFormat } from '@/hooks/use-money-format';
 import { topMerchants } from '@/lib/analytics';
 
 import { detailsWords } from '@/lib/details-copy';
-import { scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { everydayBandCopy } from '@/lib/everyday-band-copy';
 import { internalTransferIdsForState, liveAccountIds } from '@/lib/ledger';
 import { checkedMinorSum } from '@/lib/ledger-money';
@@ -47,6 +46,13 @@ const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, sha
   // At the accessibility sizes the logo sits above the name (as iOS Settings
   // stacks its icons), so a long name gets the full width.
   const largeText = useLargeTextLayout();
+  // Before that, on a small phone, the amount goes under the name: beside it
+  // the name would be left a few letters wide.
+  const under = useLargeTextLayout(310) && !largeText;
+  const amount = <View style={[styles.amount, (largeText || under) && styles.amountStacked]}>
+    <Money fils={item.totalFils} type="smallBold" color={palette.text} />
+    <ThemedText type="meta" tabular testID="merchant-period-share" style={{ color: palette.textSecondary }}>{share}</ThemedText>
+  </View>;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${rankLabel}. ${item.title}. ${say.formatAED(item.totalFils)}. ${share}. ${meta}`}
     testID="merchant-spending-row" onPress={() => onOpen(item.title)}
     style={({ pressed }) => [styles.row, largeText && styles.rowStacked, {
@@ -58,17 +64,15 @@ const MerchantRow = React.memo(function MerchantRow({ item, meta, rankLabel, sha
     <MerchantAvatar title={item.title} category={item.category} lookup={item.logoScope} size={40} />
     <View style={[styles.words, largeText && styles.wordsStacked]}>
       <ThemedText type="smallBold" numberOfLines={largeText ? undefined : 2} style={{ color: palette.text }}>{item.title}</ThemedText>
-      <ThemedText type="meta" style={{ color: palette.textSecondary }}>{meta}</ThemedText></View>
-    <View style={[styles.amount, largeText && styles.amountStacked]}>
-      <Money fils={item.totalFils} type="smallBold" color={palette.text} />
-      <ThemedText type="meta" tabular testID="merchant-period-share" style={{ color: palette.textSecondary }}>{share}</ThemedText>
-    </View>
+      <ThemedText type="meta" style={{ color: palette.textSecondary }}>{meta}</ThemedText>
+      {under ? amount : null}</View>
+    {under ? null : amount}
   </Pressable>;
 });
 
 /**
  * The merchants directory in design language E, a Spending detail on the clay
- * band: the title, the period and how many merchants it holds, and the sort
+ * band: the period and how many merchants it holds, and the sort
  * (by amount, by visits, and New only when the ledger's history predates the
  * period). The sheet holds the total, search and the ranked rows. At the
  * accessibility sizes the line and the sort move onto the sheet and scroll
@@ -130,7 +134,6 @@ export default function MerchantsScreen() {
   const onBand = !largeText;
 
   const bandContent = <View style={styles.band}>
-    <ThemedText type="title" accessibilityRole="header" style={[styles.headline, { color: band.onBand }]}>{w.merchants}</ThemedText>
     {onBand ? <ThemedText type="small" testID="merchant-directory-line" style={{ color: band.onBandSecondary }}>{directoryLine}</ThemedText> : null}
     {onBand && state.hydrated && merchants.length > 0 ? <BandSegmented<DirectoryView> palette={band} testID="merchant-sort"
       label={d.merchants.sortLabel} value={activeView} onChange={setView} segments={segments} /> : null}
@@ -140,6 +143,7 @@ export default function MerchantsScreen() {
     <BandScaffold band="spending" scroll={false} keyboardAware testID="merchant-directory" contentStyle={styles.sheetContent}
       nav={{
         back: () => router.canGoBack() ? router.back() : router.replace('/flow'),
+        title: w.merchants,
         actions: [{ icon: 'calendar', label: everydayBandCopy(language).choosePeriod(periodLabel(period)),
           onPress: () => setPeriodOpen(true), testID: 'merchant-period' }],
       }}
@@ -155,16 +159,7 @@ export default function MerchantsScreen() {
           {!onBand && merchants.length > 0 ? <View testID="merchant-sort">
             <SegmentedControl<DirectoryView> label={d.merchants.sortLabel} value={activeView} onChange={setView} segments={segments} />
           </View> : null}
-          {/* A compact 44pt search pill; its name is spoken, the placeholder says what it matches. */}
-          <View style={[styles.search, { backgroundColor: band.card, borderColor: band.rule }]}>
-            <Icon name="search" size={17} color={band.textSecondary} />
-            <TextInput accessibilityLabel={w.search} value={query} onChangeText={setQuery} autoCorrect={false}
-              inputMode="search" returnKeyType="search" placeholder={w.searchHint} placeholderTextColor={band.textSecondary}
-              selectionColor={band.text}
-              style={scaleTextStyleForE2E([styles.searchInput, { color: band.text,
-                fontFamily: language === 'ar' ? Fonts.arabic : Fonts.sans, textAlign: language === 'ar' ? 'right' : 'left' }], true, undefined)} />
-            {query ? <ActionIconButton icon="close" label={w.clear} variant="plain" onPress={() => setQuery('')} /> : null}
-          </View>
+          <SearchField palette={band} label={w.search} placeholder={w.searchHint} value={query} onChangeText={setQuery} />
           <View style={styles.summary}>
             <View style={styles.total}>
               <ThemedText type="meta" style={{ color: band.textSecondary }}>{needle ? w.matching : w.total}{range ? ` · ${range}` : ''}</ThemedText>
@@ -186,14 +181,10 @@ export default function MerchantsScreen() {
 
 const styles = StyleSheet.create({
   band: { gap: 10 },
-  headline: { fontFamily: Fonts.sansSemi, fontSize: 36, lineHeight: 42, letterSpacing: -1.2 },
   // The sheet holds the list edge to edge; header and rows carry the gutter.
   sheetContent: { paddingHorizontal: 0, paddingTop: Spacing.two },
-  listContent: { paddingHorizontal: BAND_GUTTER },
+  listContent: { paddingHorizontal: BAND_GUTTER, paddingTop: Spacing.two },
   header: { gap: 10, paddingBottom: 4 },
-  search: { minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center',
-    gap: 8, paddingStart: 14, paddingEnd: 4 },
-  searchInput: { flex: 1, minWidth: 0, fontSize: 16, minHeight: 44, paddingVertical: 8 },
   summary: { gap: 2 },
   // "Total spent · 1–31 Oct" and its amount share a line, wrapping when either is long.
   total: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12 },

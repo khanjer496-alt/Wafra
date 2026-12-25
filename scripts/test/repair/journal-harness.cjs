@@ -42,7 +42,7 @@ function harness(options = {}) {
     founderPro: options.founderPro ?? false,
     transactions: options.empty ? [] : transactions, accounts: options.accounts ?? [account], budgets: options.budgets ?? [], bills: [], cardDues: options.cardDues ?? [],
     notSubscriptions: [], merchantOverrides: {}, marketId: 'AE', ledgerMoney: { currency: 'AED', exponent: 2 },
-    reviewTray: { pending: options.reviews ? [{ expiresAt: Date.now() + 86400000 }] : [] },
+    reviewTray: { pending: options.reviews ?? [] },
   };
   const dashboard = {
     hero: { netFils: 941300, incomeFils: 1450000, expenseFils: 508700 }, live: true,
@@ -115,6 +115,7 @@ function harness(options = {}) {
     '@/lib/purchases': { isProActive: () => options.pro ?? true },
     '@/lib/onboarding': { normalizePreferredName: (value) => typeof value === 'string' && value.trim() ? value.trim() : null },
     '@/lib/store': { useStore: () => ({ state, getStateSnapshot: () => state, applyFxUpdates() {},
+      dismissBackupReminder: () => { events.push(['dismiss-backup']); },
       setCaptureOptOut: async (value) => events.push(['optOut', value]), beginHistoryImport: async () => events.push(['resume']),
       unlockFounderPro: async () => { state.founderPro = true; events.push(['founder']); } }) },
   };
@@ -133,7 +134,12 @@ function harness(options = {}) {
   dependencies['@/lib/transaction-source'] = load(path.join(root, 'src/lib/transaction-source.ts'), dependencies);
   dependencies['@/lib/transactions-copy'] = load(path.join(root, 'src/lib/transactions-copy.ts'), dependencies);
   dependencies['@/lib/capture-pause'] = load(path.join(root, 'src/lib/capture-pause.ts'), dependencies);
-  dependencies['@/lib/capture-pause-state'] = { loadCapturePauseSnooze: async () => null, saveCapturePauseSnooze: async (at) => { events.push(['snooze', at]); } };
+  dependencies['@/lib/capture-pause-state'] = { loadCapturePauseSnooze: async () => null, saveCapturePauseSnooze: async (at) => { events.push(['snooze', at]); },
+    trackCaptureReadySince: async () => null, loadCaptureNotPaidYet: async () => null, saveCaptureNotPaidYet: async (at) => { events.push(['not-paid-yet', at]); } };
+  // The rule itself: last-backup.test.cjs.
+  dependencies['@/lib/backup-reminder'] = { backupReminder: () => options.backupDue ?? null };
+  dependencies['@/lib/settings-copy'] = load(path.join(root, 'src/lib/settings-copy.ts'), dependencies);
+  dependencies['@/hooks/use-capture-never-started'] = { useCaptureNeverStarted: () => options.neverStarted ?? { shown: false, route: null, notPaidYet() { events.push(['not-paid-yet']); } } };
   // The real clearance constant, with the button itself left as a marker.
   const { HOME_ADD_BUTTON_CLEARANCE } = load(path.join(root, 'src/components/home-add-button.tsx'), {
     ...dependencies, '@/hooks/use-tab-bar-clearance': { useTabBarClearance: () => 0 },
@@ -183,6 +189,7 @@ function harness(options = {}) {
   dependencies['@/hooks/use-theme'].ThemeScope = { Provider: 'ThemeScope' };
   dependencies['@/components/ui/band-scaffold'] = { BandScaffold: (props) => jsx('BandScaffold', { ...props, children: [props.bandContent, props.children] }) };
   dependencies['@/components/ui/your-pattern'] = { YourPattern: (props) => jsx('YourPattern', props) };
+  dependencies['@/components/ui/spring-pressable'] = { SpringPressable: (props) => jsx('Pressable', props) };
   for (const name of ['band-figure', 'stat-tile', 'week-tiles']) {
     dependencies[`@/components/ui/band/${name}`] = load(path.join(root, `src/components/ui/band/${name}.tsx`), dependencies);
   }
@@ -218,7 +225,6 @@ function harness(options = {}) {
   dependencies['@/components/transfer-review-notice'] = load(path.join(root, 'src/components/transfer-review-notice.tsx'), dependencies);
   dependencies['@/lib/ledger'] = load(path.join(root, 'src/lib/ledger.ts'), dependencies);
   dependencies['@/lib/haptics'] = { tapped() {} };
-  dependencies['@/components/ui/spring-pressable'] = { SpringPressable: (props) => jsx('Pressable', props) };
   const { TransactionRow } = load(path.join(root, 'src/components/transaction-row.tsx'), dependencies);
   dependencies['@/components/transaction-row'] = { TransactionRow };
   // Home v3: the Spent hero, the transactions list and the Needs you pill

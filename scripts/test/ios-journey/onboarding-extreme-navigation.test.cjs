@@ -192,6 +192,8 @@ async function gate(options = {}) {
     '@/lib/haptics': { committed: () => record('committed'), tapped() {} },
     '@/lib/notifications': { cancelDailySummary: () => call('cancelDailySummary'), syncDailySummary: () => call('syncDailySummary'),
       requestVisibleNotificationPermission: () => call('requestVisibleNotificationPermission', undefined, false) },
+    // Set-up on screen: a tapped notification is dropped rather than opened over it.
+    '@/lib/notification-tap-inbox': { setNotificationSetupShowing: value => { input.setupShowing = value; } },
     '@/lib/growth-funnel': { GROWTH_PLACEMENTS: { onboarding: 'test' }, trackGrowthEvent: services.trackGrowthEvent ?? (() => {}) },
     '@/lib/i18n': translate, '@/lib/onboarding': onboarding,
     '@/lib/ios-message-onboarding': {
@@ -574,6 +576,22 @@ test('failed ledger hydration stays in recovery even on the paged setup route', 
   assert.ok(h.nodes().some(node => node.type === 'StorageRecovery'));
   assert.equal(calls(h, 'loadSetup').length, 0); assert.deepEqual(h.routes, []);
 });
+
+for (const language of ['en', 'ar']) {
+  // storage-recovery.tsx tells the person to look for this action (new-phone-recovery.test.cjs).
+  test(`removing a copy that will not open leads to the first screen, with its restore action: ${language}`, async () => {
+    const h = await gate({ hydrationFailed: true, language });
+    assert.ok(h.nodes().some(node => node.type === 'StorageRecovery'));
+    assert.equal(h.byTestID('onboarding-restore-backup'), undefined);
+    h.input.hydrationFailed = false;
+    await h.update({ onboarded: false });
+    assert.ok(!h.nodes().some(node => node.type === 'StorageRecovery'));
+    at(h, 'welcome');
+    assert.ok(h.t('storageRecoveryKeyBackup').includes(h.eWords.restoreBackup));
+    await h.press('restoreBackup');
+    assert.equal(calls(h, 'pickBackup').length, 1);
+  });
+}
 
 test('rapid alternating capture/manual taps cannot race the durable opt-in', async () => {
   const write = deferred();

@@ -83,12 +83,12 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
         contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
         renderItem={({ item: row }) => <View>
           <ThemedText type="meta" themeColor="textSecondary">{shortDate(row.date)}</ThemedText>
-          <TransactionRow transaction={row} account={account} onPress={setEntry} merchantLinks={false} internal={activity.internal.has(row.id)} />
+          <TransactionRow transaction={row} account={account} onPress={setEntry} internal={activity.internal.has(row.id)} />
         </View>}
         ListEmptyComponent={<ThemedText type="small" themeColor="textSecondary">{w.empty}</ThemedText>} />
     </BandScaffold>
     <PeriodSheet visible={periodOpen} onClose={() => setPeriodOpen(false)} />
-    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} showMerchantLink={false} />
+    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} />
   </>;
   return <>
     <BandScaffold band="accounts" testID="card-screen" nav={nav} contentStyle={styles.content}
@@ -119,7 +119,7 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
         <ThemedText type="heading" accessibilityRole="header">{w.activity}</ThemedText>
         {activity.rows.length ? activity.rows.slice(0, 12).map(row => <View key={row.id}>
           <ThemedText type="meta" themeColor="textSecondary">{shortDate(row.date)}</ThemedText>
-          <TransactionRow transaction={row} account={account} onPress={setEntry} merchantLinks={false} internal={activity.internal.has(row.id)} />
+          <TransactionRow transaction={row} account={account} onPress={setEntry} internal={activity.internal.has(row.id)} />
         </View>) : <ThemedText type="small" themeColor="textSecondary">{w.empty}</ThemedText>}
         <EButton palette={band} variant="secondary" label={w.all} testID="card-all-transactions"
           onPress={() => router.push(`/card?id=${encodeURIComponent(account.id)}&all=1`)} />
@@ -133,7 +133,7 @@ function CardScreen({ accountId, all }: { accountId: string; all: boolean }) {
       </View>
     </BandScaffold>
     <PeriodSheet visible={periodOpen} onClose={() => setPeriodOpen(false)} />
-    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} showMerchantLink={false} />
+    <EntryDetailSheet transaction={entry} onClose={() => setEntry(null)} />
   </>;
 }
 

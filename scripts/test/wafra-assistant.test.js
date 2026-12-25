@@ -1479,7 +1479,7 @@ console.log('✓ Ask Wafra greeting stays instant and local');
     assert.equal(answer.data.cardCount, 1, question);
     assert.equal(answer.data.settledCount, 1, question);
     assert.equal(answer.data.allSettled, true, question);
-    assert.match(answer.headline, /all 1 settled/i, question);
+    assert.equal(answer.headline, 'Settled', `${question}: one card is not "All 1 settled"`);
     assert.equal(answer.destination, '/bills');
   }
   assert.equal(isAssistantToolRequest({ tool: 'credit-card-settlement-summary', monthKey: '2026-09' }), true);

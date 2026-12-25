@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { StatementReconciliation } from '@/components/statement-reconciliation';
 import { SupplementImports } from '@/components/supplement-imports';
@@ -13,18 +14,18 @@ import { useBand } from '@/hooks/use-band';
 import { t } from '@/lib/i18n';
 
 /**
- * Statement import on the sand band (settings and data): the plain title,
- * one line and the choose-file control on the band; files, results, the
- * password step, what to download and the privacy lines on the sheet. The
- * first-run step "Bring in your past spending" is the same screen with its
- * own title and one way forward whether or not a file was added.
+ * Statement import on the sand band (settings and data): one line and the
+ * choose-file control on the band; files, results, what a file needs answered
+ * (its password, the order of its dates), what to download and the privacy
+ * lines on the sheet. The first-run step "Bring in your past spending" is the
+ * same screen with that as its headline and one way forward whether or not a
+ * file was added.
  */
 export default function StatementImportScreen() {
   const router = useRouter();
   const band = useBand('settings');
   const params = useLocalSearchParams<{ fromOnboarding?: string; incomingStatement?: string }>();
   const fromOnboarding = params.fromOnboarding === '1';
-  const title = fromOnboarding ? t('onboardPastTitle') : t('statementImportTitle');
   // A statement opened in Wafra from the iOS Share Sheet or Files arrives as
   // a one-time token from +native-intent. The importer asks before anything
   // is sent: its card shows only in the foreground with App Lock cleared, and
@@ -45,13 +46,13 @@ export default function StatementImportScreen() {
           nav={fromOnboarding ? {
             leading: <Pressable testID="statement-import-back-to-setup" accessibilityRole="button"
               accessibilityLabel={t('onboardStatementBack')} onPress={router.back} hitSlop={4}
-              style={({ pressed }) => [styles.setupBack, { opacity: pressed ? 0.6 : 1 }]}>
+              style={({ pressed }) => [styles.setupBack, { opacity: pressed ? 0.7 : 1 }]}>
               <Icon name="chevron-left" size={22} color={band.onBand} strokeWidth={2.2} />
               <ThemedText type="smallBold" style={{ color: band.onBand }}>{t('onboardStatementBack')}</ThemedText>
             </Pressable>,
-          } : { back: router.back }}
+          } : { back: router.back, title: t('statementImportTitle') }}
           bandContent={<View style={styles.band}>
-            <ThemedText accessibilityRole="header" style={[styles.title, { color: band.onBand }]}>{title}</ThemedText>
+            {fromOnboarding && <ThemedText accessibilityRole="header" style={[styles.title, { color: band.onBand }]}>{t('onboardPastTitle')}</ThemedText>}
             {bandPart}
           </View>}
           scrollProps={{ showsVerticalScrollIndicator: false, keyboardShouldPersistTaps: 'handled' }}

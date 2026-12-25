@@ -20,7 +20,9 @@ const source = (name, deps = {}) => {
   return module.exports;
 };
 const subscriptions = source('subscriptions');
-const dependencies = { '@/lib/subscriptions': subscriptions };
+// The widgets' logo choice needs the real resolver graph, which this small loader does not reach.
+const widgetLogos = require('../../universal-test/load-ts.cjs').createLoader()('@/lib/widget-logo');
+const dependencies = { '@/lib/subscriptions': subscriptions, '@/lib/widget-logo': widgetLogos };
 const reminders = source('reminders', dependencies);
 const home = source('leaving-soon', dependencies);
 const widgets = source('widget-ledger', dependencies);
@@ -70,15 +72,17 @@ test('Home, widget, and native reminder projections preserve both service identi
   assert.match(widget[0].displayLabel, /1111/);
   assert.match(widget[1].displayLabel, /2222/);
   const output = snapshot.buildWidgetSnapshot({ now, currency: 'AED', exponent: 2, language: 'en', hideAmounts: false,
-    today: { todayFils: 0, todayCount: 0, week: [], budget: null }, upcoming: widget });
-  assert.deepEqual(output.bills.map(bill => [bill.title, bill.logoId]), [
-    ['E& · •••• 1111', null], ['E& · •••• 2222', null],
-  ]);
+    today: { todayFils: 0, todayCount: 0, week: [], budget: null }, upcoming: widget, logoFor: widgetLogos.widgetBillLogo });
+  assert.deepEqual(output.bills.map(bill => bill.title), ['E& · •••• 1111', 'E& · •••• 2222']);
+  for (const bill of output.bills) {
+    assert.match(bill.logoUrl, /\/domain\/eand\.com\//, 'both lines wear their one company\u2019s logo');
+    assert.doesNotMatch(bill.logoUrl, /1111|2222/, 'the account number stays out of the address');
+  }
 });
 
 test('historical bill receipts do not make the next predicted renewal a confirmed obligation', () => {
   const tree = harness().render('bills');
-  const agenda = byId(tree, 'bills-and-cards');
+  const agenda = byId(tree, 'payment-agenda');
   const labels = walk(agenda).filter(node => node.type === 'Pressable' &&
     /1111|2222/.test(node.props?.accessibilityLabel ?? '')).map(node => node.props.accessibilityLabel);
   assert.equal(labels.length, 2);

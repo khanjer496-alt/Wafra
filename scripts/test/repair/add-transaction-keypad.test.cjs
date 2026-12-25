@@ -13,6 +13,7 @@ function harness({ ledgerMoney = { schemaVersion: 2, currency: 'USD', exponent: 
   const h = createWorkflowHarness({ language, state: { ledgerMoney, reviewTray: { pending: [], tombstones: [], templateRules: [] },
     accounts } });
   h.deps['react-native'].useWindowDimensions = () => ({width: 320, height, fontScale, scale: 1});
+  h.deps['react-native'].Keyboard = { dismiss() {} };
   const states = [], refs = []; let stateIndex = 0, refIndex = 0;
   h.deps.react.useState = (initial) => {
     const index = stateIndex++;
@@ -126,6 +127,46 @@ test('a three-decimal ledger keeps all three decimals', () => {
   assert.equal(h.events.find((event) => event[0] === 'add')[1].amountFils, 2125);
 });
 
+/** The Save button as it stands on the page: pressed again before the page has closed, it is still this one. */
+const saveButton = (h) => walk(h.render()).find((node) => node.props?.onPress &&
+  node.props.accessibilityLabel === h.deps['@/lib/i18n'].t('saveTransaction'));
+
+test('a double press on Save writes one payment', () => {
+  const h = harness();
+  h.press('1', '2');
+  h.pickCategory();
+  const button = saveButton(h);
+  button.props.onPress();
+  button.props.onPress();
+  saveButton(h).props.onPress();
+  assert.equal(h.events.filter((event) => event[0] === 'add').length, 1);
+  assert.equal(h.events.filter((event) => event[0] === 'back').length, 1, 'and closes one page');
+});
+
+test('without an exchange rate nothing is written and Save stays alive; with one a double press writes one payment', async () => {
+  const rates = require('../build/fx-rates.js');
+  rates.clearReferenceQuoteCache();
+  const h = harness();
+  h.state.privateMode = true; // Asks no server, so the first press finds no rate.
+  h.render();
+  walk(h.render()).find((node) => node.props?.title === h.deps['@/lib/i18n'].t('spendCurrencyTitle') && node.props.onSelect).props.onSelect('EUR');
+  h.press('1', '0');
+  h.pickCategory();
+  saveButton(h).props.onPress();
+  assert.equal(h.events.some((event) => event[0] === 'add'), false);
+  const today = new Date().toISOString().slice(0, 10);
+  rates.rememberReferenceQuote(today, { base: 'EUR', quote: 'USD', rate: 1.1, date: today });
+  h.state.privateMode = false; // The rate comes through a promise now, already known: still no request.
+  const button = saveButton(h);
+  button.props.onPress();
+  button.props.onPress();
+  await new Promise((done) => setImmediate(done));
+  rates.clearReferenceQuoteCache();
+  const added = h.events.filter((event) => event[0] === 'add');
+  assert.equal(added.length, 1);
+  assert.deepEqual([added[0][1].amountFils, added[0][1].originalCurrency], [1100, 'EUR']);
+});
+
 test('an empty keypad does not save and marks the amount invalid', () => {
   const h = harness();
   h.save();
@@ -161,7 +202,7 @@ test('switching back to the keypad carries the typed amount exactly', () => {
   assert.equal(h.events.find((event) => event[0] === 'add')[1].amountFils, 750);
 });
 
-test('category, date and account share one chip row; date opens a choice sheet', () => {
+test('category, date and account share one chip row; date offers the last four days in one tap', () => {
   const h = harness();
   const tree = h.render();
   const row = byId(tree, 'add-detail-chips');
@@ -170,15 +211,46 @@ test('category, date and account share one chip row; date opens a choice sheet',
     assert.ok(walk(row).some((node) => node.props?.testID === id), id);
   }
   byId(tree, 'date-picker-trigger').props.onPress();
-  const sheet = walk(h.render()).find((node) => node.props?.name === 'ChoiceSheet' && node.props.visible);
+  const sheet = byId(h.render(), 'date-picker-sheet');
   assert.ok(sheet, 'date sheet open');
-  assert.equal(sheet.props.options.length, 4);
-  sheet.props.onSelect('1');
+  const days = walk(sheet).filter((node) => typeof node.props?.accessibilityState?.selected === 'boolean' && node.props.onPress);
+  assert.deepEqual(days.map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.selected]),
+    [['Today', true], ['Yesterday', false], ['2 days ago', false], ['3 days ago', false]]);
+  days[1].props.onPress();
+  assert.equal(byId(h.render(), 'date-picker-sheet'), undefined, 'one tap answers and closes');
   h.press('5');
   h.save();
   const added = h.events.find((event) => event[0] === 'add')[1];
   const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
   assert.equal(added.date, yesterday.toISOString().slice(0, 10));
+});
+
+test('an entry can be filed on any earlier day, and the calendar stops at today', () => {
+  const h = harness();
+  const today = new Date().toISOString().slice(0, 10);
+  byId(h.render(), 'date-picker-trigger').props.onPress();
+  byId(h.render(), 'date-picker-other').props.onPress();
+  const calendar = byType(h.render(), 'DateTimePicker');
+  assert.ok(calendar, 'the calendar opens');
+  assert.equal(calendar.props.maximumDate.toISOString().slice(0, 10), today);
+  calendar.props.onChange({ type: 'set' }, new Date('2024-02-29T12:00:00'));
+  const tree = h.render();
+  assert.equal(byId(tree, 'date-picker-sheet'), undefined, 'the dialog already asked for OK');
+  assert.match(byId(tree, 'date-picker-trigger').props.accessibilityLabel, /29 Feb 2024/);
+  h.press('5');
+  h.save();
+  assert.equal(h.events.find((event) => event[0] === 'add')[1].date, '2024-02-29');
+});
+
+test('cancelling the calendar keeps the day the entry had', () => {
+  const h = harness();
+  byId(h.render(), 'date-picker-trigger').props.onPress();
+  byId(h.render(), 'date-picker-other').props.onPress();
+  byType(h.render(), 'DateTimePicker').props.onChange({ type: 'dismissed' }, new Date('2024-02-29T12:00:00'));
+  const tree = h.render();
+  assert.equal(byType(tree, 'DateTimePicker'), undefined);
+  assert.ok(byId(tree, 'date-picker-sheet'), 'the quick days are still there');
+  assert.match(byId(tree, 'date-picker-trigger').props.accessibilityLabel, /Today/);
 });
 
 test('the Add form offers no Transfer type', () => {
@@ -267,3 +339,50 @@ for (const language of ['en', 'ar']) {
     assert.equal(empty.events.find((event) => event[0] === 'add'), undefined);
   });
 }
+
+// Expense / Income is a switch the person can tap again or change their mind
+// on. Doing so replaced the category they had chosen with Groceries or Salary.
+const tapType = (h, type) => byId(h.render(), `add-type-${type}`).props.onPress();
+const chooseCategory = (h, category) => {
+  byId(h.render(), 'category-picker-trigger').props.onPress();
+  h.findChips().props.onToggle(category);
+};
+const chosenCategory = (h) => {
+  byId(h.render(), 'category-picker-trigger').props.onPress();
+  return h.findChips().props.selected;
+};
+
+test('tapping Expense or Income again keeps the chosen category', () => {
+  const h = harness();
+  chooseCategory(h, 'dining');
+  tapType(h, 'expense');
+  assert.equal(chosenCategory(h), 'dining', 'a second tap on Expense changes nothing');
+  h.press('9');
+  h.save();
+  assert.equal(h.events.find((event) => event[0] === 'add')[1].category, 'dining');
+
+  const income = harness();
+  tapType(income, 'income');
+  chooseCategory(income, 'business');
+  tapType(income, 'income');
+  assert.equal(chosenCategory(income), 'business', 'a second tap on Income changes nothing');
+});
+
+test('switching type and coming back finds the category chosen on each side', () => {
+  const h = harness();
+  chooseCategory(h, 'dining');
+  tapType(h, 'income');
+  assert.equal(chosenCategory(h), 'salary', 'the first visit to Income still suggests Salary');
+  chooseCategory(h, 'business');
+  tapType(h, 'expense');
+  assert.equal(chosenCategory(h), 'dining');
+  tapType(h, 'income');
+  assert.equal(chosenCategory(h), 'business');
+});
+
+test('coming back to Expense with nothing chosen asks for a category, never saves Groceries', () => {
+  const h = harness();
+  tapType(h, 'income');
+  tapType(h, 'expense');
+  assert.equal(chosenCategory(h), null, 'nobody chose Groceries');
+});

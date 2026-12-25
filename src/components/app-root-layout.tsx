@@ -7,17 +7,20 @@ import React, { useEffect } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 
 import { LockGate } from '@/components/lock-gate';
+import { NotificationTapOwner } from '@/components/notification-tap-owner';
 import { SuperwallBillingProvider } from '@/components/superwall-billing-provider';
 import { SuperwallOnboarding } from '@/components/superwall-onboarding';
 import { ConsentPromptHost } from '@/components/ui/consent-prompt-host';
 import { ToastProvider } from '@/components/ui/toast';
+import { UnsavedChangeNotice } from '@/components/unsaved-change-notice';
 import { Colors } from '@/constants/theme';
 import { FontScaleProvider } from '@/hooks/use-font-scale';
-import { LanguageProvider } from '@/hooks/use-language';
+import { LanguageProvider, useLanguage } from '@/hooks/use-language';
 import { LedgerMoneyProvider } from '@/hooks/use-ledger-money';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useUsageActivity } from '@/hooks/use-usage-counts';
-import { startMotionPreference } from '@/hooks/use-reduced-motion';
+import { startMotionPreference, useReducedMotion } from '@/hooks/use-reduced-motion';
+import { pageAnimation } from '@/lib/page-motion';
 import { PeriodProvider } from '@/lib/period-context';
 import { StoreProvider, useStoreSelector } from '@/lib/store';
 import { freezeCoveredScreens } from '@/lib/covered-screen-freeze';
@@ -64,6 +67,7 @@ installFeedbackTransport();
  * for its push animation and edge-swipe direction. Those stay as they were
  * until the next launch. A screen sliding in from the same side is a much
  * smaller thing to be wrong than every screen being laid out backwards.
+ * (Android's slide is chosen from the language instead, live: see Pages.)
  */
 function Direction({ children }: { children: React.ReactNode }) {
   const state = useStoreSelector(({ state: s }) => ({
@@ -154,6 +158,53 @@ function Direction({ children }: { children: React.ReactNode }) {
 function UsageActivityOwner() {
   useUsageActivity();
   return null;
+}
+
+/**
+ * The pages. A pushed page needs no line here: each one arrives as
+ * page-motion.ts says. The lines below are for what differs.
+ *
+ * Pushed screens pause while another screen covers them (Android only, see
+ * covered-screen-freeze.ts). The exempt routes stay live: (tabs) hosts capture and
+ * History, import-sms / ios-setup / teach-bank-format show long-running work.
+ */
+function Pages() {
+  const animation = pageAnimation({
+    os: Platform.OS, rightToLeft: useLanguage() === 'ar', reducedMotion: useReducedMotion(),
+  });
+  return (
+    <Stack screenOptions={{ headerShown: false, animation, freezeOnBlur: freezeCoveredScreens(Platform.OS) }}>
+      <Stack.Screen name="(tabs)" options={{ freezeOnBlur: false }} />
+      <Stack.Screen
+        name="add-transaction"
+        options={{ presentation: 'modal', animation: animation === 'none' ? 'none' : 'slide_from_bottom' }}
+      />
+      <Stack.Screen name="recap" options={{ animation: 'fade' }} />
+      {/* Every name below has a file behind it in src/app, and nothing that
+          lacks one is declared. That is the whole rule for this block: a
+          `bills` entry survived here after src/app/bills.tsx became a tab,
+          and a declared-but-fileless name resolves to nothing, so every
+          push to /bills — Leaving soon, the subscription insight — landed
+          on Unmatched Route. Deleting a screen file means deleting its
+          line here in the same change. */}
+      <Stack.Screen name="import-sms" options={{ freezeOnBlur: false }} />
+      {/* The iOS setup wizard shipped under two filenames during the
+          merge — ios-setup.tsx and iphone-setup.tsx. ios-setup.tsx won:
+          it is the one every live push targets (Home, Settings,
+          onboarding-gate), the one whose copy lives in i18n.ts, and the
+          one contracts.test.js and onboarding.test.js assert against.
+          iphone-setup.tsx was deleted along with its line here — leaving
+          a Stack.Screen for a deleted file is exactly the fileless-name
+          bug described above. */}
+      <Stack.Screen name="ios-setup" options={{ freezeOnBlur: false }} />
+      <Stack.Screen name="teach-bank-format" options={{ freezeOnBlur: false }} />
+      {/* Home Screen widgets: previews and how to add them (Settings, Home's hint). */}
+      <Stack.Screen name="widgets" />
+      {/* Reachable only from a hand-typed deep link; it must still look
+          like the app rather than like a crash. */}
+      <Stack.Screen name="+not-found" options={{ animation: 'fade' }} />
+    </Stack>
+  );
 }
 
 // Held until the faces are in memory. A money screen that paints in the system
@@ -260,53 +311,11 @@ export default function RootLayout() {
         <UsageActivityOwner />
         <LockGate>
           <ConsentPromptHost />
+          <NotificationTapOwner />
           <SuperwallOnboarding>
           <ToastProvider>
-          {/* Pushed screens pause while another screen covers them (Android only, see
-              covered-screen-freeze.ts). The exempt routes stay live: (tabs) hosts capture and
-              History, import-sms / ios-setup / teach-bank-format show long-running work. */}
-          <Stack screenOptions={{ headerShown: false, freezeOnBlur: freezeCoveredScreens(Platform.OS) }}>
-            <Stack.Screen name="(tabs)" options={{ freezeOnBlur: false }} />
-            <Stack.Screen
-              name="add-transaction"
-              options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-            />
-            <Stack.Screen name="transactions" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="transfers" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="stats" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="recap" options={{ animation: 'fade' }} />
-            <Stack.Screen name="import-sms" options={{ animation: 'slide_from_right', freezeOnBlur: false }} />
-            {/* Every name below has a file behind it in src/app, and nothing that
-                lacks one is declared. That is the whole rule for this block: a
-                `bills` entry survived here after src/app/bills.tsx became a tab,
-                and a declared-but-fileless name resolves to nothing, so every
-                push to /bills — Leaving soon, the subscription insight — landed
-                on Unmatched Route. Deleting a screen file means deleting its
-                line here in the same change. */}
-            <Stack.Screen name="cards" options={{ animation: 'slide_from_right' }} />
-            {/* Sort merchants. Declared for the push animation every other
-                pushed screen has; src/app/categorise.tsx is the file behind
-                it, per the rule above. */}
-            <Stack.Screen name="categorise" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="trusted-devices" options={{ animation: 'slide_from_right' }} />
-            {/* The iOS setup wizard shipped under two filenames during the
-                merge — ios-setup.tsx and iphone-setup.tsx. ios-setup.tsx won:
-                it is the one every live push targets (Home, Settings,
-                onboarding-gate), the one whose copy lives in i18n.ts, and the
-                one contracts.test.js and onboarding.test.js assert against.
-                iphone-setup.tsx was deleted along with its line here — leaving
-                a Stack.Screen for a deleted file is exactly the fileless-name
-                bug described above. */}
-            <Stack.Screen name="ios-setup" options={{ animation: 'slide_from_right', freezeOnBlur: false }} />
-            {/* Declared only to opt out of the covered-screen freeze; it keeps the default animation. */}
-            <Stack.Screen name="teach-bank-format" options={{ freezeOnBlur: false }} />
-            {/* Home Screen widgets: previews and how to add them (Settings, Home's hint). */}
-            <Stack.Screen name="widgets" options={{ animation: 'slide_from_right' }} />
-            {/* Reachable only from a hand-typed deep link; it must still look
-                like the app rather than like a crash. */}
-            <Stack.Screen name="+not-found" options={{ animation: 'fade' }} />
-          </Stack>
+          <Pages />
+          <UnsavedChangeNotice />
           </ToastProvider>
           </SuperwallOnboarding>
         </LockGate>

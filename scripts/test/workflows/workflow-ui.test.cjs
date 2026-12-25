@@ -14,7 +14,7 @@ for(const language of ['en','ar'])for(const theme of ['light','dark']){
    const t=h.deps['@/lib/i18n'].t;
    const scaffold=walk(tree).find(n=>n.type==='BandScaffold');
    assert.equal(scaffold.props.band,'settings');
-   assert.ok(isHeader(walk(tree).find(n=>n.props?.testID==='settings-title'),t('settingsTitle')),'the plain title is on the band');
+   assert.equal(scaffold.props.nav.title,t('settingsTitle'),'the page is named beside its way back');
    assert.ok(scaffold.props.scrollRef,'continuous Settings supports targeted recovery scrolling');
    assert.ok(walk(tree).some(n=>n.props?.testID==='settings-imports'));
    assert.ok(isHeader(tree,t('settingsNotificationsHeader')));
@@ -146,6 +146,46 @@ test('categorisation displays affected count and applies merchant rule only afte
  stagedSave(staged).props.onPress();
  assert.ok(h.events.some(e=>e[0]==='setMerchantOverride'&&e[1]===merchant.merchant&&e[2]==='dining'&&e[3]===true));
 });
+// Going back used to drop every staged answer without a word. The page saves as
+// a batch, so leaving asks: save them, leave without saving, or stay.
+for(const [language,title,leave] of [['en','2 answers not saved yet','Leave without saving'],['ar','إجابتان لم تُحفظا بعد','الخروج دون حفظ']])
+test(`leaving Improve categories with unsaved answers asks first, and never saves or drops one by itself: ${language}`,()=>{
+ const market={merchant:'Fixture Market',key:'fixture-market',count:7,totalFils:23456,lastDate:'2026-09-05'};
+ const shop={merchant:'Other Shop',key:'other-shop',count:1,totalFils:1000,lastDate:'2026-09-04'};
+ const untouched={merchant:'Not Answered',key:'not-answered',count:3,totalFils:900,lastDate:'2026-09-03'};
+ const merchantSummary={merchants:[market,shop,untouched],paymentPurposes:[],rowCount:11,totalFils:25356};
+ const answers={'merchant:fixture-market':'dining','merchant:other-shop':'other'};
+ const back={type:'GO_BACK',source:'categorise'};
+ const page=states=>{const h=createWorkflowHarness({language,merchantSummary,states});return{h,tree:h.renderScreen('categorise')};};
+ const sheetOf=tree=>walk(tree).find(n=>n.type==='BottomSheet');
+ // Nothing chosen: Back is not held up.
+ const empty=page({});
+ assert.equal(empty.h.deps.leaveGuard.prevent,false);assert.equal(sheetOf(empty.tree),undefined);
+ // Two answers waiting: the attempt is held and only asks.
+ const held=page({0:answers});
+ assert.equal(held.h.deps.leaveGuard.prevent,true);assert.equal(sheetOf(held.tree),undefined,'no question until someone leaves');
+ held.h.deps.leaveGuard.attempt(back);
+ assert.deepEqual(held.h.events.map(e=>e[0]),['state'],'nothing is saved and nobody has left');
+ const [,slot,value]=held.h.events[0];assert.equal(value,back);
+ const asked=()=>{const p=page({0:answers,[slot]:back});const sheet=sheetOf(p.tree);assert.ok(sheet,'the question is on screen');
+  return{h:p.h,sheet,button:label=>walk(sheet).find(n=>n.props?.onPress&&n.props.accessibilityLabel===label)};};
+ const d=createWorkflowHarness({language}).deps['@/lib/details-copy'].detailsCopy[language];
+ const saved=h=>h.events.filter(e=>e[0]==='setMerchantOverride').map(e=>e.slice(1));
+ const left=h=>h.events.filter(e=>e[0]==='leave').map(e=>e[1]);
+ const saving=asked();
+ assert.equal(saving.sheet.props.title,title);
+ saving.button(d.categorise.save(2)).props.onPress();
+ assert.deepEqual(saved(saving.h),[['Fixture Market','dining',true],['Other Shop','other',true]],'exactly what was chosen');
+ assert.deepEqual(left(saving.h),[back],'then the page the person asked for');
+ assert.ok(saving.h.events.findIndex(e=>e[0]==='leave')>saving.h.events.findIndex(e=>e[0]==='setMerchantOverride'));
+ const leaving=asked();
+ leaving.button(leave).props.onPress();
+ assert.deepEqual(saved(leaving.h),[]);assert.deepEqual(left(leaving.h),[back]);
+ // Closing the question is staying: the answers are untouched and nobody leaves.
+ const staying=asked();
+ staying.sheet.props.onClose();
+ assert.deepEqual(staying.h.events,[['state',slot,null]]);
+});
 // Sand band (design language E): the band counts what waits and says what an
 // answer moves; each staged answer names the entries it will move.
 for(const language of ['en','ar'])test(`categorise band counts merchants and each answer shows its moved entries: ${language}`,()=>{
@@ -231,7 +271,7 @@ test('unpaired trusted devices preserves privacy disclosure and makes no connect
  // band still states what a trusted device can and cannot receive.
  assert.ok(text(tree).includes(t('trustedPreviewBody')),'the sample is labelled as a sample');
  assert.ok(text(tree).includes(t('trustedAndroidTruth')),'the relay-only truth is on the band');
- assert.ok(walk(tree).some(n=>n.props?.testID==='trusted-title'),'the plain title is the band headline');
+ assert.equal(walk(tree).find(n=>n.type==='BandScaffold').props.nav.title,t('trustedTitle'),'the page is named beside its way back');
  assert.deepEqual(h.events,[]);
 });
 for(const language of ['en','ar'])test(`iOS setup renders the actual guided steps without invoking permission or install: ${language}`,()=>{

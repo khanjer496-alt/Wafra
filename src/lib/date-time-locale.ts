@@ -202,6 +202,16 @@ export function numericMonthBeforeDay(): boolean {
   return order.indexOf('month') < order.indexOf('day');
 }
 
+/**
+ * The locale for the iPhone's own calendar: the app's language in the phone's
+ * region, so its months match the screen around it, the week starts where the
+ * phone starts it, and digits stay Western.
+ */
+export function systemCalendarLocale(language: string): string {
+  const region = knownRegion(preference?.regionCode) ?? regionFromTag(canonicalTag(preference?.languageTag) ?? '');
+  return `${language}${region ? `_${region}` : ''}@calendar=gregorian;numbers=latn`;
+}
+
 function civilDate(iso: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return null;

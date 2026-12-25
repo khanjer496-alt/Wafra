@@ -61,7 +61,7 @@ export function BandSegmented<T extends string>({ segments, value, onChange, lab
     {segments.map((segment) => {
       const active = segment.value === value;
       return <SpringPressable key={segment.value} testID={segment.testID} accessibilityRole="tab" accessibilityLabel={segment.label}
-        scaleTo={1} opacityTo={0.88}
+        tapHaptic={false} scaleTo={1} opacityTo={0.88}
         accessibilityHint={segment.accessibilityHint} accessibilityState={{ selected: active }} aria-selected={active}
         onPress={() => { if (!active) tapped(); onChange(segment.value); }}
         style={[styles.segment, large && styles.segmentLarge]}>
@@ -69,7 +69,7 @@ export function BandSegmented<T extends string>({ segments, value, onChange, lab
         <View style={[styles.pill, large && styles.pillLarge, { backgroundColor: active ? palette.selected : 'transparent' }]}>
           {active && animate && <Animated.View pointerEvents="none" accessible={false}
             style={[StyleSheet.absoluteFillObject, { borderRadius: large ? 22 : 18, backgroundColor: palette.selected }, rim]} />}
-          <ThemedText type="smallBold" style={[styles.label, !large && styles.labelCompact, { color: active ? palette.onSelected : palette.onBand }]}>
+          <ThemedText inControl type="smallBold" style={[styles.label, !large && styles.labelCompact, { color: active ? palette.onSelected : palette.onBand }]}>
             {segment.label}
           </ThemedText>
         </View>

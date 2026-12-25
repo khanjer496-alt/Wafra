@@ -102,9 +102,10 @@ async function mount(t, {
       deltas.push(delta);
       set(({ state }) => ({ state: { ...state, usageCounts: usage.recordedUsage(state, delta) } }));
     },
-    setPro(pro) {
+    setPro(pro, confirmation) {
       calls.push(['pro', pro]);
-      set(({ state }) => ({ state: { ...state, pro } }));
+      set(({ state }) => ({ state: { ...state, pro,
+        proProductId: confirmation?.productId, proConfirmedAt: confirmation?.confirmedAt } }));
     },
     async ensureDurable() { calls.push('saved'); },
   }));

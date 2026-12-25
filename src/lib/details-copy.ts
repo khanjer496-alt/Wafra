@@ -92,7 +92,7 @@ const en = {
   },
 
   currency: {
-    ledgerTitle: 'Ledger currency',
+    ledgerTitle: 'Main currency',
     ledgerBody: (code: string) => `Everything adds up in ${code}`,
     caption: (n: number, currencies: number) =>
       `${enCount(n, 'payment', 'payments')} · ${enCount(currencies, 'currency', 'currencies')}`,
@@ -115,7 +115,7 @@ const en = {
 
   review: {
     why: {
-      currency: 'It is in a currency this ledger cannot hold, so it cannot be added.',
+      currency: 'Wafra can’t add an alert in this currency.',
       'not-a-payment': 'This alert is a statement, balance, reminder or pending update, not a completed payment.',
       'amount-choice': 'The alert shows more than one amount.',
       'amount-missing': 'Wafra could not find the amount in this alert.',
@@ -149,6 +149,8 @@ const en = {
     save: (n: number) => `Save ${enCount(n, 'answer', 'answers')}`,
     saved: (entries: number) => `${enCount(entries, 'entry', 'entries')} moved`,
     pending: (n: number) => `${enCount(n, 'answer', 'answers')} not saved yet`,
+    leaveBody: 'If you leave now, what you chose will not be saved.',
+    leave: 'Leave without saving',
   },
 
   accuracy: {
@@ -165,13 +167,13 @@ const en = {
     never: 'Nothing handled yet',
     neverBody: 'Wafra has not handled a message from the automation yet.',
     android: {
-      checking: 'Checking capture access…', allowed: 'Capture access enabled',
+      checking: 'Checking automatic capture…', allowed: 'Automatic capture is allowed',
       off: 'Automatic capture is off', paused: 'Automatic capture is paused',
-      unavailable: 'Couldn’t check capture access',
+      unavailable: 'Couldn’t check automatic capture',
       sms: 'Bank SMS', notifications: 'Bank app notifications',
       inbox: 'Inbox only', delivery: 'Inbox and new messages', on: 'On', disabled: 'Off',
     },
-    queue: 'in the queue',
+    queue: 'waiting',
     review: 'waiting for you in Review',
     added: 'added from bank messages this month',
     banksTitle: 'Banks seen in your alerts',
@@ -186,7 +188,7 @@ const en = {
     trouble: 'Check the automation step by step',
     openReview: 'Open Review',
     refresh: 'Check again',
-    openStatus: 'Open capture status',
+    openStatus: 'Open automatic capture',
   },
 
   applePay: {
@@ -239,7 +241,7 @@ const ar: DetailsCopy = {
   },
 
   currency: {
-    ledgerTitle: 'عملة السجل',
+    ledgerTitle: 'العملة الرئيسية',
     ledgerBody: (code) => `كل المبالغ تُجمع بعملة ${code}`,
     caption: (n, currencies) => `${arCount(n, AR_PAYMENTS)} · ${arCount(currencies, AR_CURRENCIES)}`,
     meta: (amount, n) => `${amount} · ${arCount(n, AR_PAYMENTS)}`,
@@ -261,7 +263,7 @@ const ar: DetailsCopy = {
 
   review: {
     why: {
-      currency: 'العملة غير مدعومة في هذا السجل، لذلك لا يمكن إضافتها.',
+      currency: 'لا يستطيع وفرة إضافة تنبيه بهذه العملة.',
       'not-a-payment': 'هذا التنبيه كشف حساب أو رصيد أو تذكير أو تحديث معلّق، وليس دفعة مكتملة.',
       'amount-choice': 'يذكر التنبيه أكثر من مبلغ.',
       'amount-missing': 'لم يجد وفرة المبلغ في هذا التنبيه.',
@@ -294,7 +296,9 @@ const ar: DetailsCopy = {
     clear: 'مسح الإجابة',
     save: (n) => n === 1 ? 'حفظ الإجابة' : n === 2 ? 'حفظ الإجابتين' : `حفظ ${arCount(n, AR_ANSWERS)}`,
     saved: (entries) => `نُقلت ${arCount(entries, AR_ENTRIES)}`,
-    pending: (n) => `${arCount(n, AR_ANSWERS)} لم تُحفظ بعد`,
+    pending: (n) => n === 2 ? 'إجابتان لم تُحفظا بعد' : `${arCount(n, AR_ANSWERS)} لم تُحفظ بعد`,
+    leaveBody: 'إذا خرجت الآن فلن يُحفظ ما اخترته.',
+    leave: 'الخروج دون حفظ',
   },
 
   accuracy: {
@@ -311,13 +315,13 @@ const ar: DetailsCopy = {
     never: 'لم تُعالج أي رسالة بعد',
     neverBody: 'لم يعالج وفرة أي رسالة من الأتمتة حتى الآن.',
     android: {
-      checking: 'جارٍ التحقّق من صلاحيات الالتقاط…', allowed: 'صلاحيات الالتقاط مفعّلة',
+      checking: 'جارٍ التحقّق من الالتقاط التلقائي…', allowed: 'الالتقاط التلقائي مسموح به',
       off: 'الالتقاط التلقائي متوقف', paused: 'الالتقاط التلقائي متوقف مؤقتاً',
-      unavailable: 'تعذّر التحقّق من صلاحيات الالتقاط',
+      unavailable: 'تعذّر التحقّق من الالتقاط التلقائي',
       sms: 'رسائل البنك النصية', notifications: 'إشعارات تطبيقات البنوك',
       inbox: 'صندوق الوارد فقط', delivery: 'الوارد والرسائل الجديدة', on: 'مفعّل', disabled: 'متوقف',
     },
-    queue: 'في قائمة الانتظار',
+    queue: 'في الانتظار',
     review: 'بانتظارك في المراجعة',
     added: 'أُضيفت من رسائل البنك هذا الشهر',
     banksTitle: 'بنوك ظهرت في تنبيهاتك',
@@ -332,7 +336,7 @@ const ar: DetailsCopy = {
     trouble: 'تحقّق من الأتمتة خطوة بخطوة',
     openReview: 'فتح المراجعة',
     refresh: 'تحقّق مجدداً',
-    openStatus: 'فتح حالة الالتقاط',
+    openStatus: 'فتح الالتقاط التلقائي',
   },
 
   applePay: {

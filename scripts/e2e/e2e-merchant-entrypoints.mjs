@@ -1,4 +1,4 @@
-// Direct merchant taps and the bounded-preview handoff, against an actual
+// The way from a payment to its merchant, and the bounded-preview handoff, against an actual
 // exported app. Every run uses a fresh synthetic browser context, never a
 // phone or a user's saved ledger. No external services may receive fixtures.
 import assert from 'node:assert/strict';
@@ -48,6 +48,13 @@ async function tapOnTop(locator) {
   throw new Error(`No uncovered target: ${locator}`);
 }
 const active = (page, id) => page.locator(`[data-testid="${id}"]:visible`).last();
+// One row, one result: a row opens its payment, and the payment's sheet has the way to the merchant.
+async function openMerchant(page, row, link) {
+  await tapOnTop(page.getByRole('button', { name: row }));
+  const sheet = page.locator('[role="dialog"]:visible').last();
+  await sheet.waitFor({ state: 'visible' });
+  await tapOnTop(sheet.getByRole('button', { name: link, exact: true }));
+}
 const selectedFill = tab => tab.evaluate(node => {
   const fill = getComputedStyle(node).backgroundColor;
   return fill !== 'transparent' && fill !== 'rgba(0, 0, 0, 0)';
@@ -88,12 +95,10 @@ try {
         localStorage.setItem(key, JSON.stringify(meta));
       }, { language, businessIncomeFils });
       await page.reload({ waitUntil: 'networkidle' });
-      const sourceLabel = `${language === 'ar' ? 'عرض مصدر الدخل' : 'View income source'}: `;
-      // Home rows open the entry sheet as one tap target (Home v3); the direct source/merchant
-      // links are on the full Transactions list behind Home's "See all".
+      const sourceLabel = `${language === 'ar' ? 'عرض عمليات الدخل' : 'View income activity'}: `;
       await tapOnTop(page.getByTestId('home-see-all'));
       await page.waitForURL(url => url.pathname.includes('/transactions'));
-      await tapOnTop(page.getByRole('button', { name: `${sourceLabel}Careem Business`, exact: true }).first());
+      await openMerchant(page, /^Careem Business,/, `${sourceLabel}Careem Business`);
       await page.waitForURL(/\/merchant\?name=Careem%20Business&type=income$/);
       await active(page, 'merchant-total-received').waitFor({ state: 'visible' });
       assert.equal(minor(await active(page, 'merchant-total-received').innerText()), businessIncomeFils);
@@ -105,20 +110,19 @@ try {
       assert.equal((await active(page, 'merchant-income-count').innerText()).trim(), '1');
       const incomeOnly = active(page, 'merchant-detail');
       assert.equal(await incomeOnly.getByTestId('merchant-total-spent').count(), 0);
-      assert.equal(await incomeOnly.getByTestId('transaction-merchant-link').count(), 0);
       assert.equal(await incomeOnly.getByRole('button', { name: /^Careem Business,/ }).count(), 1);
       assert.equal(await selectedFill(incomeOnly.getByRole('tab', { name: language === 'ar' ? 'الدخل' : 'Income', exact: true })), true);
-      assert.ok((await incomeOnly.innerText()).includes(language === 'ar' ? 'حركات الدخل' : 'Income activity'));
+      assert.ok((await incomeOnly.innerText()).includes(language === 'ar' ? 'عمليات الدخل' : 'Income activity'));
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.screenshot({ path: path.join(out, `income-only-${name}.png`) });
       await tapOnTop(page.getByRole('button', { name: language === 'ar' ? 'رجوع' : 'Back', exact: true }));
       await page.waitForURL(url => !url.pathname.includes('/merchant'));
-      const merchantLabel = `${language === 'ar' ? 'عرض تفاصيل التاجر' : 'View merchant details'}: Careem`;
+      const spent = /^Careem,.*(?:minus|ناقص)/;
+      const merchantLabel = `${language === 'ar' ? 'عرض الإنفاق لدى التاجر' : 'View merchant spending'}: Careem`;
       // Back on the full Transactions list (reached from Home's "See all" above).
       await page.waitForURL(url => url.pathname.includes('/transactions'));
-      const homeLink = page.getByRole('button', { name: merchantLabel, exact: true }).first();
-      await tapOnTop(homeLink);
+      await openMerchant(page, spent, merchantLabel);
       await page.getByTestId('merchant-total-spent').waitFor({ state: 'visible' });
       assert.equal(new URL(page.url()).pathname, '/merchant');
       assert.equal(new URL(page.url()).searchParams.get('name'), 'Careem');
@@ -126,7 +130,6 @@ try {
       assert.equal((await page.getByTestId('merchant-purchase-count').innerText()).trim(), '12');
       assert.equal(minor(await page.getByTestId('merchant-money-received').innerText()), 51);
       const details = active(page, 'merchant-detail');
-      assert.equal(await details.getByTestId('transaction-merchant-link').count(), 0);
       assert.equal(await details.getByRole('button', { name: /^Careem,/ }).count(), 6);
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -156,8 +159,7 @@ try {
         ? /Careem,.*زائد 0\.51 AED$/ : /Careem,.*plus 0\.51 AED$/ });
       await tapOnTop(creditDetails);
       await page.locator('[role="dialog"]:visible').last().waitFor({ state: 'visible' });
-      await tapOnTop(page.locator('[role="dialog"]:visible').last().getByRole('button', {
-        name: `${language === 'ar' ? 'عرض حركات الدخل' : 'View income activity'}: Careem`, exact: true }));
+      await tapOnTop(page.locator('[role="dialog"]:visible').last().getByRole('button', { name: `${sourceLabel}Careem`, exact: true }));
       await page.waitForURL(/\/merchant\?name=Careem&type=income$/);
       await active(page, 'merchant-total-received').waitFor({ state: 'visible' });
       assert.equal(minor(await active(page, 'merchant-total-received').innerText()), 51);
@@ -170,13 +172,13 @@ try {
       assert.equal(await incomeFooter.getAttribute('aria-label'), language === 'ar' ? 'عرض كل الدخل' : 'View all income');
       await tapOnTop(incomeFooter);
       await page.waitForURL(/\/transactions\?type=income&merchant=Careem$/);
-      await tapOnTop(page.getByRole('button', { name: `${sourceLabel}Careem`, exact: true }));
+      await openMerchant(page, /^Careem,.*(?:plus|زائد)/, `${sourceLabel}Careem`);
       await page.waitForURL(/\/merchant\?name=Careem&type=income$/);
       assert.equal(minor(await active(page, 'merchant-total-received').innerText()), 51);
-      await tapOnTop(active(page, 'merchant-detail').getByRole('tab', { name: language === 'ar' ? 'كل الحركات' : 'All activity', exact: true }));
+      await tapOnTop(active(page, 'merchant-detail').getByRole('tab', { name: language === 'ar' ? 'كل العمليات' : 'All activity', exact: true }));
       await tapOnTop(active(page, 'merchant-view-all-transactions').getByRole('button'));
       await page.waitForURL(/\/transactions\?type=all&merchant=Careem$/);
-      await tapOnTop(page.getByRole('button', { name: merchantLabel, exact: true }));
+      await openMerchant(page, spent, merchantLabel);
       await page.waitForURL(/\/merchant\?name=Careem$/);
       const activeTotal = page.locator('[data-testid="merchant-total-spent"]:visible').last();
       await activeTotal.waitFor({ state: 'visible' });

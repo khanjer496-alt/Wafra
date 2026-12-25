@@ -1,14 +1,15 @@
 /** Whole-Home layout editor. Visible order mirrors Home; changes save in sequence. */
+import { Pressable } from '@/components/ui/pressable';
 import { useRouter } from '@/hooks/use-app-router';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { BandTitle } from '@/components/settings-band/band-title';
 import { SettingsGroupTitle } from '@/components/settings-rows';
 import { ThemedText } from '@/components/themed-text';
 import { BandScaffold, type BandNav } from '@/components/ui/band-scaffold';
 import { EButton } from '@/components/ui/band/e-button';
+import { Toggle } from '@/components/ui/controls';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Fonts } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
@@ -113,7 +114,7 @@ export default function HomeCustomizeScreen() {
   const close = () => finishNavigation(() => router.back());
   const leaveUnsaved = () => { allowRemoval.current = true; router.back(); };
   const nav: BandNav = {
-    back: () => { void close(); }, backDisabled: leaving,
+    back: () => { void close(); }, backDisabled: leaving, title: copy.title,
     actions: [{ icon: 'check', label: copy.done, onPress: () => { void close(); }, testID: 'home-customize-done' }],
   };
   const enabled = loaded && !leaving;
@@ -128,7 +129,7 @@ export default function HomeCustomizeScreen() {
     // The save line sits under the scroll view; the sheet's end clears its
     // full height so Reset is never left under it, at any text size.
     contentStyle={[styles.content, { paddingBottom: CONTENT_END + footerHeight }]}
-    bandContent={<BandTitle title={copy.title} body={copy.body} palette={band} testID="home-customize-title" />}
+    bandContent={<ThemedText type="default" testID="home-customize-body" style={{ color: band.onBandSecondary }}>{copy.body}</ThemedText>}
     footer={<View style={styles.savePanel} onLayout={event => setFooterHeight(Math.ceil(event.nativeEvent.layout.height))}>
       <ThemedText testID="home-customize-save-status" type="meta" accessibilityLiveRegion="polite"
         accessibilityRole={saveStatus === 'error' ? 'alert' : 'text'} style={{ color: saveStatus === 'error' ? band.statusOver : band.textSecondary }}>{statusLabel}</ThemedText>
@@ -150,9 +151,9 @@ export default function HomeCustomizeScreen() {
         {visible.length ? visible.map((id, index) => <View key={id} testID={`home-customize-preview-${id}`}
           accessible accessibilityRole="text" accessibilityLabel={`${index + 1}. ${copy.widgetTitle[id]}`}
           style={[styles.previewPill, { backgroundColor: band.tile }]}>
-          <ThemedText type="micro" tabular maxFontSizeMultiplier={1.5} style={{ color: band.onBandSecondary }}>{index + 1}</ThemedText>
+          <ThemedText inControl type="micro" tabular maxFontSizeMultiplier={1.5} style={{ color: band.onBandSecondary }}>{index + 1}</ThemedText>
           <Icon name={ICONS[id]} size={13} color={band.onBandSecondary} />
-          <ThemedText type="meta" maxFontSizeMultiplier={1.5} style={[styles.previewTitle, { color: band.onBand }]}>{copy.widgetTitle[id]}</ThemedText>
+          <ThemedText inControl type="meta" maxFontSizeMultiplier={1.5} style={[styles.previewTitle, { color: band.onBand }]}>{copy.widgetTitle[id]}</ThemedText>
         </View>) : <ThemedText type="small" testID="home-customize-preview-empty" style={{ color: band.onBand }}>{copy.previewEmpty}</ThemedText>}
       </View>
       <ThemedText type="meta" style={{ color: band.textSecondary }}>{copy.fixedNote}</ThemedText>
@@ -179,14 +180,10 @@ export default function HomeCustomizeScreen() {
             </ThemedText>
           </View>
           <View style={styles.actions}>
-            <Pressable testID={`home-customize-toggle-${id}`} accessibilityRole="switch" accessibilityLabel={title}
-              accessibilityState={{ checked: shown, disabled: !enabled }} aria-checked={shown} disabled={!enabled}
-              onPress={() => update(before => setHomeWidgetVisible(before, id, before.hidden.includes(id)))}
-              style={[styles.switchTarget, { opacity: enabled ? 1 : 0.5 }]}>
-              <View style={[styles.track, shown ? { backgroundColor: band.fill, borderColor: band.fill } : { backgroundColor: band.glyphGround, borderColor: band.rule }]}>
-                <View style={[styles.knob, shown && styles.knobOn, { backgroundColor: shown ? band.onFill : band.card }]} />
-              </View>
-            </Pressable>
+            <View style={styles.switchSpace}>
+              <Toggle testID={`home-customize-toggle-${id}`} palette={band} label={title} value={shown} disabled={!enabled}
+                onChange={() => update(before => setHomeWidgetVisible(before, id, before.hidden.includes(id)))} />
+            </View>
             <View style={styles.moves}>
               <Pressable testID={`home-customize-up-${id}`} accessibilityRole="button" accessibilityLabel={`${t('moveUp')} ${title}`}
                 accessibilityState={{ disabled: first || !enabled }} disabled={first || !enabled}
@@ -226,11 +223,8 @@ const styles = StyleSheet.create({
   copyLarge: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   rowTitle: { fontFamily: Fonts.sansSemi, fontSize: 16, lineHeight: 21 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 2 },
-  // The switch's visible track is 44×26; its target is the full 48pt square.
-  switchTarget: { minWidth: 52, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  track: { width: 44, height: 26, borderRadius: 13, borderWidth: 1, padding: 2, justifyContent: 'center' },
-  knob: { width: 20, height: 20, borderRadius: 10 },
-  knobOn: { alignSelf: 'flex-end' },
+  // The switch is 44×26; the space around it is part of its 48pt target.
+  switchSpace: { minWidth: 52, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   moves: { flexDirection: 'row' },
   iconButton: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.3 }, pressed: { opacity: 0.6 },

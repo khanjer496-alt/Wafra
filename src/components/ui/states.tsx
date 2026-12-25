@@ -128,6 +128,7 @@ export function EmptyMonth({
 }: {
   monthName: string;
   dateFilter?: { message: string; label: string; onPress: () => void };
+  /** Left out for someone who adds by hand: they have no inbox to read, so adding becomes the main button. */
   onReadInbox?: () => void;
   onAddManually: () => void;
   primaryLabel?: string;
@@ -139,7 +140,8 @@ export function EmptyMonth({
       {dateFilter && <Button label={dateFilter.label} onPress={dateFilter.onPress} />}
       <View style={styles.actions}>
         {onReadInbox && <Button inline variant={dateFilter ? 'outline' : 'filled'} label={primaryLabel ?? t('readInbox')} onPress={onReadInbox} />}
-        <Button inline variant="outline" label={t('addManually')} onPress={onAddManually} />
+        <Button inline variant={onReadInbox || dateFilter ? 'outline' : 'filled'}
+          label={onReadInbox ? t('addManually') : primaryLabel ?? t('addManually')} onPress={onAddManually} />
       </View>
     </View>
   );

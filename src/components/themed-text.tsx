@@ -1,10 +1,10 @@
 import { isValidElement, useMemo, type ReactNode } from 'react';
-import { StyleSheet, Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
 
 import { Fonts, ThemeColor } from '@/constants/theme';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { useLanguage } from '@/hooks/use-language';
-import { HIDDEN_AMOUNT, spokenAmounts } from '@/hooks/use-money-format';
+import { spokenAmounts } from '@/hooks/use-money-format';
 import { useTheme } from '@/hooks/use-theme';
 import { E2E_FONT_SCALE, scaleTextStyleForE2E } from '@/lib/e2e-font-scale';
 import { hasArabicScript } from '@/lib/i18n';
@@ -33,6 +33,8 @@ type ThemedTextProps = TextProps & {
    * Marks this as a money figure. Beyond tabular numerals it uses Geist Mono at the same weight. Stable-width figures are part of Ledger & Light.
    */
   tabular?: boolean;
+  /** The label of a button, a chip or a letter tile, which stands in the middle of its shape (see KUFI_MIDDLE). */
+  inControl?: boolean;
 };
 
 export function ThemedText({
@@ -40,6 +42,7 @@ export function ThemedText({
   type = 'default',
   themeColor,
   tabular,
+  inControl,
   ...rest
 }: ThemedTextProps) {
   const theme = useTheme();
@@ -50,10 +53,12 @@ export function ThemedText({
   // row). The regex walk over children only needs to run again when the
   // children themselves change, which for a static label is never.
   const childrenArabic = useMemo(() => holdsArabic(rest.children), [rest.children]);
+  const marks = useMemo(() => (childrenArabic && Platform.OS === 'ios' ? highestMark(rest.children) : 0), [childrenArabic, rest.children]);
   const arabic = childrenArabic || (language === 'ar' && !tabular);
 
-  const composed: StyleProp<TextStyle> = [
+  const words: StyleProp<TextStyle> = [
     { color: theme[color] },
+    Platform.OS === 'ios' && styles.fromTheStart,
     styles[type],
     arabic && {
       fontFamily: ARABIC_FOR_WEIGHT[WEIGHT_OF[type]],
@@ -73,6 +78,8 @@ export function ThemedText({
   // The caller's own cap wins; otherwise the display sizes follow Apple's ramp.
   const maxFontSizeMultiplier = rest.maxFontSizeMultiplier !== undefined
     ? rest.maxFontSizeMultiplier : RAMP_CAP[type];
+  const composed = arabic && Platform.OS === 'ios' && (inControl || marks > 0)
+    ? [words, placedOnIphone(words, marks, inControl === true, rest.allowFontScaling === false ? 1 : Math.min(fontScale, maxFontSizeMultiplier || fontScale))] : words;
 
   return (
     <Text
@@ -81,7 +88,7 @@ export function ThemedText({
       style={E2E_FONT_SCALE === null
         ? composed
         : scaleTextStyleForE2E(composed, rest.allowFontScaling, maxFontSizeMultiplier)}
-      accessibilityLabel={hiddenAmountLabel(rest.children)}
+      accessibilityLabel={amountLabel(rest.children)}
       {...rest}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
     />
@@ -152,17 +159,58 @@ function arabicRescue(
   return fix;
 }
 
-/** Is any of this node's own text Arabic? */
-/** The words for a line drawn with hidden amounts in it; nothing for every other line. */
-function hiddenAmountLabel(children: ReactNode): string | undefined {
+/**
+ * How far below the top of its line an iPhone draws the middle of the Arabic
+ * letters' own line, in ems. Noto Kufi Arabic is 1.9 times its size high, our
+ * lines are 1.5, and iOS takes the difference off the top: the words stand two
+ * or three points above the middle. In a row of text that is even; in a button
+ * it shows. A line at least as high as the face's own is centred by itself.
+ */
+const KUFI_MIDDLE = 0.9485;
+/** Below the letters' foot the face keeps this much of its size, whatever the line's height. */
+const KUFI_BELOW = 0.615;
+/** How high the vowel marks and the hamza stand above the foot of the letters, in ems. */
+const MARK_TOP = 1.1, HAMZA_TOP = 0.98;
+
+/** 0 when nothing in the text rises above the letters themselves. */
+function highestMark(node: ReactNode): number {
+  if (typeof node === 'string') return /[\u064B-\u065F\u0670]/u.test(node) ? MARK_TOP : /[\u0622\u0623]/u.test(node) ? HAMZA_TOP : 0;
+  if (Array.isArray(node)) return Math.max(0, ...node.map(highestMark));
+  return isValidElement(node) ? highestMark((node.props as { children?: ReactNode }).children) : 0;
+}
+
+/**
+ * What an iPhone needs to be told about this face.
+ *
+ * It draws nothing outside the text's own frame, and it takes the height our
+ * lines lack off the top: the first line of a text lost its shadda and its
+ * tanween ("تعذّرت", "يومياً"). The frame gets that much more room above,
+ * gives it back below and moves up by it, so nothing else on the page moves,
+ * in a row that lines up its baselines either.
+ */
+function placedOnIphone(words: StyleProp<TextStyle>, mark: number, inControl: boolean, scale: number): TextStyle | false {
+  const { fontFamily, fontSize = 15, lineHeight = 0, position, top, padding, paddingVertical, paddingTop, margin, marginVertical, marginBottom } =
+    StyleSheet.flatten(words);
+  if (fontFamily !== Fonts.arabic && fontFamily !== Fonts.arabicBold) return false;
+  const lowered = inControl ? Math.max(0, Math.round((KUFI_MIDDLE * fontSize - lineHeight / 2) * scale)) : 0;
+  const room = mark > 0 ? Math.ceil(((mark + KUFI_BELOW) * fontSize - lineHeight) * scale) : 0;
+  const above = paddingTop ?? paddingVertical ?? padding ?? 0, below = marginBottom ?? marginVertical ?? margin ?? 0;
+  if (room <= 0 || position === 'absolute' || top !== undefined || typeof above !== 'number' || above >= room || typeof below !== 'number') {
+    return inControl ? { top: lowered } : false;
+  }
+  return { paddingTop: above + room, marginBottom: below - room, top: lowered - room };
+}
+
+/** How to say a line whose amounts are drawn differently (hidden, or a sign before the currency); nothing for every other line. */
+function amountLabel(children: ReactNode): string | undefined {
   const line = typeof children === 'string' ? children
     : Array.isArray(children) && children.every((child) => typeof child !== 'object' || child === null)
       ? children.filter((child) => typeof child === 'string' || typeof child === 'number').join('') : '';
-  if (!line.includes(HIDDEN_AMOUNT)) return undefined;
   const said = spokenAmounts(line);
   return said === line ? undefined : said;
 }
 
+/** Is any of this node's own text Arabic? */
 function holdsArabic(node: ReactNode): boolean {
   if (typeof node === 'string') return hasArabicScript(node);
   if (Array.isArray(node)) return node.some(holdsArabic);
@@ -222,7 +270,14 @@ const ARABIC_FOR_FACE: Record<string, string> = {
 
 // Tracking is given in ems by the design; at these sizes that lands on the
 // pixel values below.
-const styles = StyleSheet.create<Record<TextType | 'tabular', TextStyle>>({
+const styles = StyleSheet.create<Record<TextType | 'tabular' | 'fromTheStart', TextStyle>>({
+  /**
+   * An iPhone lines text up by its own script: an Arabic shop's name stood on
+   * the right of an English list, and a bare number on the left of an Arabic
+   * one. Android goes by the layout, and so does this: React Native turns
+   * 'left' into the right by itself where the layout runs from right to left.
+   */
+  fromTheStart: { textAlign: 'left' },
   /** Hero amount — the one figure a screen exists to show. */
   display: {
     fontFamily: Fonts.monoSemi,

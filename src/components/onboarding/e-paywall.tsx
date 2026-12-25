@@ -15,7 +15,7 @@
  * is always there and never needs the store.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Easing, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { E_GUTTER, EBody, EHeadline, EStepFrame, ETextAction, fitPatternTile } from '@/components/onboarding/e-frame';
@@ -28,6 +28,7 @@ import { Icon } from '@/components/ui/icon';
 import { CoinToken } from '@/components/ui/coins/coin-token';
 import { COIN_MOVE, COIN_RISE, nativeDriver, useAnimatedNumber } from '@/components/ui/coins/coin-motion';
 import { PatternMosaic } from '@/components/ui/pattern-mosaic';
+import { Pressable } from '@/components/ui/pressable';
 import { BandLayout, PatternPalette, type BandPalette } from '@/constants/theme';
 import { useBand } from '@/hooks/use-band';
 import { useLanguage } from '@/hooks/use-language';
@@ -181,7 +182,7 @@ function PlanCard({ offer, plan, selected, onPress, palette }: {
       borderColor: selected ? palette.statusOk : palette.rule,
       borderWidth: selected ? 2 : 1.5,
       backgroundColor: selected ? palette.statusOkSoft : palette.card,
-      opacity: pressed ? 0.85 : 1,
+      opacity: pressed ? 0.7 : 1,
     }]}>
     <View style={[styles.radio, { borderColor: selected ? palette.accent : palette.textSecondary,
       backgroundColor: selected ? palette.accent : 'transparent' }]}>
