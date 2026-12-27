@@ -105,6 +105,7 @@ jobs:
               - 'scripts/test/export-instant-alert-fixture.cjs'
               - 'scripts/test/bank-text-samples.cjs'
               - 'scripts/test/fixtures/instant-alert-symbols.cjs'
+              - 'scripts/test/fixtures/instant-alert-names.cjs'
               - 'scripts/test/native-instant-alert.swift'
               - 'scripts/test/fixtures/uae-accuracy-report*.txt'
               - 'scripts/test/fixtures/uae-bank-formats*'

@@ -367,8 +367,19 @@ object InstantAlert {
   // "لدى" is the preposition an Arabic message puts the shop's name after, and
   // that name is written in Arabic, so both the preposition and the name class
   // carry the Arabic range.
+  //
+  // The name ends where the day, the time, the card or the next sentence
+  // begins: the class holds digits, slashes and points, so "at NORTHSHOP DUBAI
+  // on 27/12/2026" was announced as "NORTHSHOP DUBAI on 27/12/202". Without
+  // such an end the name is the run itself, as before.
   private val MERCHANT_RE = Regex(
-    "(?:\\b(?:at|to|from)|لدى)\\s*:?\\s+([A-Za-z0-9\\u0621-\\u064A][A-Za-z0-9\\u0621-\\u064A &'./-]{2,27})",
+    "(?:\\b(?:at|to|from)|لدى)\\s*:?\\s+(" +
+      "[A-Za-z0-9\\u0621-\\u064A][A-Za-z0-9\\u0621-\\u064A &'./-]{2,27}?" +
+      "(?=\\s+(?:on|at|dated|في|يوم|بتاريخ|الساعة)\\s*:?\\s*\\d|\\s+(?:was|has been)\\s|" +
+      "\\s+(?:on|with|using|via)\\s+(?:your\\s+|the\\s+)?(?:[a-z]+\\s+){0,2}(?:card|account|a/c)\\b|" +
+      "\\s+(?:بالبطاقة|ببطاقة|باستخدام|بواسطة|عبر|من\\s+(?:بطاقت|حساب))|" +
+      "\\.\\s+(?:avail|avl|your|you |outstanding|current|balance|amount|reason|if |never|not |do |رصيد|الرصيد|المتاح))|" +
+      "[A-Za-z0-9\\u0621-\\u064A][A-Za-z0-9\\u0621-\\u064A &'./-]{2,27})",
     RegexOption.IGNORE_CASE,
   )
 
@@ -443,7 +454,9 @@ object InstantAlert {
    */
   private val REFUSE_RE = Regex(
     "\\botp\\b|one[- ]time (?:password|pin)|do not share|verification code|" +
-      "declin|unsuccessful|insufficient|could not be (?:processed|completed)|has failed|" +
+      "declin|unsuccessful|insufficient|could not be (?:processed|completed|authori[sz]ed)|has failed|\\baborted\\b|" +
+      "\\b(?:was|is|been) (?:denied|rejected|refused|voided|cancell?ed|earmarked|not (?:approved|authori[sz]ed|completed|processed)(?! by you))\\b|" +
+      "\\bconverted (?:in)?to (?:an? )?emi\\b|" +
       "\\breversed\\b|pre[- ]?auth|blocked|" +
       "cashback|voucher|promo|discount|t&cs?\\b|terms apply|shop now|hurry|limited time|" +
       "congratulations|you (?:could|can) win|opt-?out|bit\\.ly|wa\\.me|tinyurl|" +

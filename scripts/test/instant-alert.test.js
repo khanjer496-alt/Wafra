@@ -206,6 +206,13 @@ ok('the ENBD banner merchant does not include card wording',
     r?.currency === 'GHS' && r?.figure === '120.00', JSON.stringify(r));
 }
 
+// The shop's name ends where the day, the card or the next sentence begins.
+{
+  const { NAMED, SILENT } = require('./fixtures/instant-alert-names.cjs');
+  for (const [body, name] of NAMED) ok(`the banner names ${name}: ${body.slice(0, 60)}`, read(body)?.merchant === name, JSON.stringify(read(body)));
+  for (const body of SILENT) ok(`no banner: ${body}`, read(body) === null, JSON.stringify(read(body)));
+}
+
 /* ── Amounts written with a symbol: $45.20, £12.50, 12,50 € ──────────── */
 // The same table runs through Java, Swift and the shipping Kotlin; see its
 // header. Codes are read first and unchanged, so a symbol can only add a

@@ -12,6 +12,7 @@ const { pathToFileURL } = require('url');
 const { phonePattern, createReader, corpusMessages, shownAmount } = require('./instant-alert-reader.cjs');
 const { bankTextSamples } = require('./bank-text-samples.cjs');
 const symbols = require('./fixtures/instant-alert-symbols.cjs');
+const names = require('./fixtures/instant-alert-names.cjs');
 
 // The traps instant-alert.test.js pins by name, so the iPhone sees them too.
 const TRAPS = [
@@ -114,7 +115,9 @@ async function main() {
   for (const [body, shown] of symbolTexts) {
     if (shownAmount(read(body)) !== shown) throw new Error(`symbol amount regression: ${body}`);
   }
-  const messages = [...new Set([...corpusMessages(), ...TRAPS, ...previewSafety.map(([body]) => body),
+  for (const [body, name] of names.NAMED) if (read(body)?.merchant !== name) throw new Error(`banner name regression: ${body}`);
+  for (const body of names.SILENT) if (read(body)) throw new Error(`banner for money that never moved: ${body}`);
+  const messages = [...new Set([...corpusMessages(), ...TRAPS, ...names.NAMED.map(([body]) => body), ...names.SILENT, ...previewSafety.map(([body]) => body),
     ...bankTextSamples().map((sample) => sample.body), ...symbolTexts.map(([body]) => body),
     ...Object.values(symbols.hostile(1900)), ...Object.values(symbols.hostile(40000))])];
   const fixture = {
