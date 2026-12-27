@@ -466,7 +466,7 @@ const WORLD_CASH = wordsOf(
   String.raw`giro\s+en\s+cajero|cajero\s+autom[aá]tico|caixa\s+eletr[oô]nico`,
   String.raw`tarik\s+tunai|penarikan\s+tunai`,
   String.raw`para\s+[cç]ekme|[cç]ekilmi[sş]tir`,
-  String.raw`bargeld(?:auszahlung|abhebung)|retrait\s+(?:dab|gab|esp[eè]ces|au\s+distributeur)|prelievo|wyp[łl]ata\s+z\s+bankomatu|bankomat\p{L}*|αν[άα]ληψη|снятие(?:\s+наличных)?|الصراف\s+(?:الآلي|الالي)`,
+  String.raw`bargeld(?:auszahlung|abhebung)|retrait\s+(?:dab|gab|esp[eè]ces|au\s+distributeur)|prelievo|wyp[łl]ata\s+z\s+bankomatu|bankomat\p{L}*|αν[άα]ληψη|снятие(?:\s+наличных)?|الصراف\s+(?:الآلي|الالي)|(?:جهاز|ماكين[ةه]|مكين[ةه]|آل[ةه])\s+(?:ال)?سحب\s+(?:الآلي|الالي|آلي|النقدي)|الموز[عّ]+\s+(?:الآلي|الالي|البنكي)|الشباك\s+(?:الأوتوماتيكي|الاوتوماتيكي|البنكي)`,
 );
 const WORLD_FEE = wordsOf(
   String.raw`d[eé]bito\s+de\s+(?:tarifa|taxa|anuidade|mensalidade|pacote)`,

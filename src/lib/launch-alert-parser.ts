@@ -1305,6 +1305,11 @@ const withPayee = (parsed: ParsedSms, source: string, world: WorldEventContext):
   // A card alert that mentions transfers stays what it was.
   return parsed.merchant === 'Account debit' && (!name || /^(?:telegraphic|swift)\b/iu.test(name)) ? { ...parsed, merchant: 'Outgoing transfer', transferHint: true } : parsed;
 };
+/** "… do ZIELONY LISC SP. Z O.O.": a name ends at its first point, and in Poland what stands behind that point says that it is a company. */
+const withItsForm = (name: string, source: string): string => {
+  const end = source.indexOf(name) + name.length;
+  return /\ssp(?:\.?\s?z)?$/iu.test(name) && /^\.?\s?(?:z\s?)?o\.?\s?o(?!\p{L})/iu.test(source.slice(end, end + 10)) ? name.replace(/(?:\.?\s?z)?$/iu, '. z o.o.') : name;
+};
 /**
  * Where people pay shops by transfer, the payee's name says the money was spent: "Sent Rs.250.00 … To SWIGGY",
  * "Pix … para PADARIA SOL LTDA". Only a name no person has counts; a person's stays a transfer the reader is asked
@@ -1322,7 +1327,7 @@ const withBusiness = (parsed: ParsedSms | null, source: string, world: WorldEven
   const spent = (merchant: string, suggestion?: CategorySuggestion): ParsedSms => ({ ...parsed, merchant, transferHint: false,
     ...(!suggestion || suggestion.needsReview ? { categoryGuess: 'other' as const, categoryDeliberate: false } : { categoryGuess: suggestion.category, categoryDeliberate: true }) });
   const payee = worldPayee(source, moneysOf(parsed, world), world);
-  for (const name of [...(payee && !isAddress(payee.text) ? [payee.text] : []), ...(upi?.names ?? [])]) {
+  for (const name of [...(payee && !isAddress(payee.text) ? [withItsForm(payee.text, source)] : []), ...(upi?.names ?? [])]) {
     const suggestion = businessPayee(name, options, !parsed.transferHint);
     if (suggestion) return spent(suggestion.merchant, suggestion);
   }

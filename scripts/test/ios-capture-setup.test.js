@@ -1509,7 +1509,8 @@ struct WafraBankSenderRegistryTests {
     // so a filler queue of separate events must not reuse one balance.
     const saBodyAt = (index) => SA_BODY.replace('2,500.00', `${2500 - index}.00`);
     const balanceBodyAt = (index) => `Your available balance is AED ${5000 + index}.00.`;
-    const REVIEW_BODY = 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE';
+    // Both ends by name, and the digits of one: whose account that is, only the person knows.
+    const REVIEW_BODY = 'AED 2,500.00 has been transferred to ADAM NOUR A/C XXX1111 from HANA YUSUF';
     const DECLINE_BODY = 'Your transaction of AED 1,108.00 at NOON was declined due to insufficient funds.';
     let idSequence = 1;
     const nextId = () => `00000000-0000-4000-8000-${String(idSequence++).padStart(12, '0')}`;
@@ -1752,11 +1753,18 @@ struct WafraBankSenderRegistryTests {
         kind: 'parsed',
       },
       {
-        name: 'low-confidence income',
+        name: 'a transfer between two names',
         sender: 'FAB',
         text: REVIEW_BODY,
         overrides: {},
         kind: 'review',
+      },
+      {
+        name: 'money in without a purpose',
+        sender: 'FAB',
+        text: 'AED 2,500.00 has been transferred to your FAB account from HANA YUSUF',
+        overrides: {},
+        kind: 'parsed',
       },
       {
         name: 'promotion',

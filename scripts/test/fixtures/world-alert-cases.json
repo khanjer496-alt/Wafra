@@ -1727,7 +1727,8 @@
      "ledger": "THB",
      "sender": "SCB",
      "body": "คุณโอนเงิน 500.00 บาท ไปยังบัญชี x9012",
-     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+     "android": "added debit 50000 THB | Outgoing transfer | not spending",
+     "iphone": "asks debit 50000 THB"
     },
     {
      "market": "JP",
@@ -24269,7 +24270,8 @@
      "ledger": "BDT",
      "app": "City Bank",
      "body": "আপনি Northshop-কে ৳2,490.00 পেমেন্ট অনুমোদন করেছেন। টাকাটি ২০ অক্টোবর কেটে নেওয়া হবে।",
-     "android": "asks which way 249000 BDT"
+     "android": "asks debit 249000 BDT",
+     "live": "asks which way 249000 BDT"
     },
     {
      "market": "IN",
@@ -29597,7 +29599,8 @@
      "ledger": "PKR",
      "sender": "JazzCash",
      "body": "آپ نے Northshop کو 2,490 روپے ادا کر دیے۔ منسوخ کریں: https://jazz-stop.test/x",
-     "android": "nothing"
+     "android": "asks debit 249000 PKR",
+     "iphone": "nothing"
     },
     {
      "market": "LK",
@@ -29678,7 +29681,8 @@
      "ledger": "INR",
      "sender": "SBI",
      "body": "आपने Northshop पर ₹2,490 का भुगतान किया। रद्द करें: https://sbi-stop.test/x",
-     "android": "nothing"
+     "android": "asks debit 249000 INR",
+     "iphone": "nothing"
     },
     {
      "market": "IN",
@@ -29700,7 +29704,8 @@
      "ledger": "NPR",
      "sender": "eSewa",
      "body": "तपाईंले Northshop मा रु 2,490 भुक्तानी गर्नुभयो। रद्द गर्नुहोस्: https://esewa-stop.test/x",
-     "android": "nothing"
+     "android": "asks debit 249000 NPR",
+     "iphone": "nothing"
     },
     {
      "market": "LK",
@@ -51111,21 +51116,24 @@
      "ledger": "INR",
      "sender": "VM-PNBSMS",
      "body": "IMPS of Rs.1,850.00 from PNB A/c XX1111 to PRIYA SHAH A/c XX2222 credited. Ref 111111111111",
-     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending"
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks which way"
     },
     {
      "market": "IN",
      "ledger": "INR",
      "sender": "VM-HDFCBK",
      "body": "NEFT of Rs.1,850.00 from HDFC Bank A/c XX1111 credited to PRIYA SHAH A/c XX2222 Ref 111111111111",
-     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending"
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks which way"
     },
     {
      "market": "IN",
      "ledger": "INR",
      "sender": "VM-AXISBK",
      "body": "Rs.1,850.00 from Axis Bank Acct XX1111 has been credited to PRIYA SHAH Acct XX2222",
-     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending"
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks which way"
     },
     {
      "market": "AE",
@@ -51156,21 +51164,24 @@
      "ledger": "NGN",
      "sender": "Zenith",
      "body": "Transfer of NGN 9,300.00 from Zenith Bank Acct: ***1111 to TUNDE BELLO Acct: ***2222 was credited",
-     "android": "added debit 930000 NGN | Outgoing transfer | 1111 | not spending"
+     "android": "added debit 930000 NGN | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks credit 930000 NGN"
     },
     {
      "market": "KE",
      "ledger": "KES",
      "sender": "KCB",
      "body": "KES 930.00 from KCB account 1111 to JOHN KAMAU account 2222 has been credited",
-     "android": "added debit 93000 KES | Outgoing transfer | 1111 | not spending"
+     "android": "added debit 93000 KES | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks credit 93000 KES"
     },
     {
      "market": "US",
      "ledger": "USD",
      "sender": "CHASE",
      "body": "Zelle transfer of $93.00 from CHASE CHECKING 1111 to DAVID LANG acct 2222 was deposited",
-     "android": "added debit 9300 USD | Outgoing transfer | 1111 | not spending"
+     "android": "added debit 9300 USD | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks which way"
     },
     {
      "market": "IN",
@@ -51473,7 +51484,7 @@
      "ledger": "INR",
      "sender": "VM-HDFCBK",
      "body": "Rs.520.00 paid to ZOMATO HDFC Bank Credit Card XX3333 on 03-10-26",
-     "android": "added debit 52000 INR | Account debit | 3333"
+     "android": "added debit 52000 INR | Card payment | not spending"
     },
     {
      "market": "IN",
@@ -52418,6 +52429,3091 @@
      "title": "TfL",
      "body": "£22.00 paid to TfL Travel Charge.",
      "android": "added debit 2200 GBP | TfL"
+    }
+   ]
+  },
+  {
+   "name": "cash from a machine with the reader's card behind it, and bought with the card in the same words",
+   "rows": [
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "BanqueMisr",
+     "body": "بنك مصر: تم سحب مبلغ 2,000.00 جم من ماكينة الصراف الآلي باستخدام بطاقتك المنتهية بـ 7788 بتاريخ 12/10/2026. الرصيد المتاح 6,150.40 جم",
+     "android": "added debit 200000 EGP | ATM withdrawal | 7788"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "NBE",
+     "body": "تم سحب مبلغ 500 جنيه من ماكينة الصراف الآلي فرع المعادي ببطاقتك المنتهية بـ 7788",
+     "android": "added debit 50000 EGP | ATM withdrawal | 7788",
+     "iphone": "added debit 50000 EGP | فرع المعادي | 7788"
+    },
+    {
+     "market": "JO",
+     "ledger": "JOD",
+     "sender": "ArabBank",
+     "body": "تم سحب مبلغ 100.000 دينار من الصراف الآلي باستخدام بطاقتك المنتهية بـ 2211 بتاريخ 12/10/2026",
+     "android": "added debit 100000 JOD | ATM withdrawal | 2211"
+    },
+    {
+     "market": "JO",
+     "ledger": "JOD",
+     "sender": "HBTF",
+     "body": "سحب نقدي بقيمة 60.000 دينار أردني من صراف آلي عمان باستخدام البطاقة المنتهية ب 2211",
+     "android": "added debit 60000 JOD | ATM withdrawal | 2211"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "NBK",
+     "body": "تم سحب مبلغ 50.000 د.ك من جهاز السحب الآلي باستخدام بطاقتك المنتهية بـ 2211",
+     "android": "added debit 50000 KWD | Card purchase | 2211",
+     "iphone": "added debit 50000 KWD | ATM withdrawal | 2211"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhi",
+     "body": "تم سحب مبلغ 400 ريال من جهاز الصراف الآلي باستخدام بطاقتك المنتهية بـ 2211",
+     "android": "added debit 40000 SAR | ATM withdrawal | 2211"
+    },
+    {
+     "market": "MA",
+     "ledger": "MAD",
+     "sender": "CIH",
+     "body": "تم سحب مبلغ 800,00 درهم من الشباك الأوتوماتيكي باستخدام بطاقتك المنتهية بـ 2211",
+     "android": "added debit 80000 MAD | ATM withdrawal | 2211"
+    },
+    {
+     "market": "TN",
+     "ledger": "TND",
+     "sender": "BIAT",
+     "body": "تم سحب مبلغ 200,000 دينار من الموزع الآلي باستخدام بطاقتكم المنتهية بـ 2211",
+     "android": "added debit 200000 TND | ATM withdrawal | 2211"
+    },
+    {
+     "market": "DZ",
+     "ledger": "DZD",
+     "sender": "BNA",
+     "body": "تم سحب مبلغ 5000.00 دج من الموزع الآلي باستعمال بطاقتك المنتهية بـ 2211",
+     "android": "added debit 500000 DZD | ATM withdrawal | 2211"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "sender": "Leumi",
+     "body": "בוצעה משיכת מזומן בסך 500 ש\"ח מכספומט הרצל באמצעות כרטיסך המסתיים ב-2211",
+     "android": "added debit 50000 ILS | ATM withdrawal | 2211"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "HBL",
+     "body": "آپ کے کارڈ ****2211 سے اے ٹی ایم سے 5,000 روپے نکالے گئے ہیں",
+     "android": "added debit 500000 PKR | ATM withdrawal | 2211"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "sender": "KBank",
+     "body": "ถอนเงินสด 1,000.00 บาท จากตู้ ATM ด้วยบัตรของคุณ xx2211",
+     "android": "added debit 100000 THB | ATM withdrawal | 2211"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم خصم 320.00 جنيه من بطاقتك المنتهية بـ 7788 لدى متجر الشمال يوم 12/10",
+     "android": "added debit 32000 EGP | الشمال | 7788"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "NBE",
+     "body": "تم شراء بمبلغ 320.00 جم من متجر الشمال باستخدام بطاقتك المنتهية بـ 7788",
+     "android": "added debit 32000 EGP | متجر الشمال | 7788"
+    },
+    {
+     "market": "JO",
+     "ledger": "JOD",
+     "sender": "ArabBank",
+     "body": "تمت عملية شراء بقيمة 45.000 دينار من متجر الشمال باستخدام بطاقتك المنتهية بـ 2211",
+     "android": "added debit 45000 JOD | متجر الشمال | 2211"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhi",
+     "body": "تم الدفع بمبلغ 90 ريال من متجر الشمال باستخدام بطاقتك المنتهية بـ 2211",
+     "android": "added debit 9000 SAR | متجر الشمال | 2211"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "NBK",
+     "body": "تم إجراء عملية شراء بمبلغ 12.500 د.ك من متجر الشمال باستخدام بطاقتك المنتهية بـ 2211",
+     "android": "added debit 12500 KWD | متجر الشمال | 2211"
+    }
+   ]
+  },
+  {
+   "name": "out of the reader's own account or balance, called by its name",
+   "rows": [
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "VF-Cash",
+     "body": "تم تحويل 750.00 جنيه من محفظتك إلى خالد عمر 010****2034",
+     "android": "added debit 75000 EGP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "InstaPay",
+     "body": "تم إرسال 750.00 جنيه من رصيدك إلى خالد عمر حساب 7788",
+     "android": "added debit 75000 EGP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "JO",
+     "ledger": "JOD",
+     "sender": "ArabBank",
+     "body": "تم تنفيذ حوالة بقيمة 75.000 دينار من حساب التوفير إلى خالد عمر حساب 7788",
+     "android": "added debit 75000 JOD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "MA",
+     "ledger": "MAD",
+     "sender": "CIH",
+     "body": "تم تحويل 500,00 درهم من حسابكم إلى خالد عمر حساب رقم 7788",
+     "android": "added debit 50000 MAD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "sender": "Leumi",
+     "body": "הועברו 500 ש\"ח מחשבונך אל דוד לוי חשבון 7788",
+     "android": "added debit 50000 ILS | Outgoing transfer | 7788 | not spending"
+    },
+    {
+     "market": "CN",
+     "ledger": "CNY",
+     "sender": "95588",
+     "body": "您尾号2211的账户向张三(尾号7788)转账1,000.00元",
+     "android": "added debit 100000 CNY | Outgoing transfer | 2211 | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has enviado 500,00 € desde tu cuenta a MARIA CRUZ cuenta 7788",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Transferencia de 500,00 € desde Cuenta Nómina a MARIA CRUZ ES** 7788",
+     "android": "added debit 50000 EUR | Outgoing transfer | 7788 | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP",
+     "body": "Virement de 500,00 € depuis Compte Joint vers MARIA CRUZ FR** 7788",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You sent £500.00 from Joint Account to MARIA CRUZ 7788",
+     "android": "added debit 50000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Transfer of $500.00 from TOTAL CHECKING to MARIA CRUZ 7788 completed",
+     "android": "added debit 50000 USD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ZA",
+     "ledger": "ZAR",
+     "sender": "FNB",
+     "body": "R500.00 transferred from Cheque a/c to MARIA CRUZ 7788",
+     "android": "added debit 50000 ZAR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelew 500,00 zł z eKonto na rzecz MARIA CRUZ 7788",
+     "android": "asks which way 50000 PLN"
+    },
+    {
+     "market": "MX",
+     "ledger": "MXN",
+     "app": "BBVA",
+     "body": "Transferencia de $500.00 de Cuenta Libretón a MARIA CRUZ 7788",
+     "android": "added debit 50000 MXN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti",
+     "body": "500,00 TL Vadesiz hesabınızdan MARIA CRUZ 7788 hesabına gönderildi",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "KFH",
+     "body": "تم تحويل 75.000 دينار من الحساب الجاري إلى خالد عمر حساب 7788",
+     "android": "added debit 75000 KWD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "VF-Cash",
+     "body": "تم تحويل 750.00 جنيه من محفظتك إلى خالد عمر رقم 7788",
+     "android": "added debit 75000 EGP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "app": "Kuda",
+     "body": "Transfer of ₦5,000.00 from Spend Wallet to TUNDE BELLO 7788 successful",
+     "android": "added debit 500000 NGN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Pix de R$ 500,00 enviado do Saldo em Conta para MARIA CRUZ 7788",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "BCA",
+     "body": "Transfer Rp500 dari Tahapan BCA ke MARIA CRUZ 7788 berhasil",
+     "android": "added debit 50000 IDR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "MX",
+     "ledger": "MXN",
+     "app": "BBVA México",
+     "body": "Transferencia de $500.00 enviada de Cuenta Ahorro a MARIA CRUZ 7788",
+     "android": "added debit 50000 MXN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "La Banque Postale",
+     "body": "Virement de 500,00 € effectué du Livret A vers MARIA CRUZ 7788",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "Überweisung von 500,00 € von Extra-Konto an MARTA BERG 7788 ausgeführt",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "UniCredit",
+     "body": "Bonifico di 500,00 € eseguito dal Conto Genius a MARIA CRUZ 7788",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "Rabobank",
+     "body": "Overboeking van € 500,00 van Spaarrekening naar MARTA BERG 7788 is uitgevoerd",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelew 500,00 PLN z Konta Osobistego do MARTA BERG 7788 wykonany",
+     "android": "added debit 50000 PLN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Сбербанк",
+     "body": "Перевод 500 ₽ со Счета Кредитки на карту МАРИЯ К. 7788 выполнен",
+     "android": "added debit 50000 RUB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Santander UK",
+     "body": "Transfer of £500.00 from 123 Current Account to MARTA BERG 7788 completed",
+     "android": "added debit 50000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "MY",
+     "ledger": "MYR",
+     "app": "Maybank",
+     "body": "Transfer of RM500.00 from Maybank2u Savers to MARIA CRUZ 7788 successful",
+     "android": "added debit 50000 MYR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Paytm",
+     "body": "₹500.00 sent from UPI Lite to PRIYA SHAH 7788",
+     "android": "added debit 50000 INR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "PhonePe",
+     "body": "₹500.00 sent from PhonePe Wallet to PRIYA SHAH 7788",
+     "android": "added debit 50000 INR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "CA",
+     "ledger": "CAD",
+     "app": "Tangerine",
+     "body": "Transfer of $500.00 from Chequing to MARTA BERG 7788 completed",
+     "android": "added debit 50000 CAD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จาก บัญชีออมทรัพย์ ไปยัง MARIA CRUZ 7788 สำเร็จ",
+     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Danske Bank",
+     "body": "Overførsel af 500,00 kr. fra Lønkonto til MARTA BERG 7788 gennemført",
+     "android": "added debit 50000 DKK | Outgoing transfer | not spending"
+    },
+    {
+     "market": "HU",
+     "ledger": "HUF",
+     "app": "OTP Bank",
+     "body": "500 Ft átutalva Lakossági Folyószámláról MARTA BERG 7788 részére",
+     "android": "added debit 50000 HUF | Outgoing transfer | not spending"
+    },
+    {
+     "market": "JO",
+     "ledger": "JOD",
+     "sender": "ArabBank",
+     "body": "تم تنفيذ حوالة بقيمة 75.000 دينار إلى خالد عمر حساب 7788 من حساب التوفير",
+     "android": "added debit 75000 JOD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "VF-Cash",
+     "body": "تم تحويل 750.00 جنيه إلى خالد عمر رقم 7788 من محفظتك",
+     "android": "added debit 75000 EGP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "app": "OPay",
+     "body": "Transfer of ₦5,000.00 to TUNDE BELLO 7788 from OWealth Balance successful",
+     "android": "added debit 500000 NGN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Pix de R$ 500,00 enviado para MARIA CRUZ 7788 do Saldo em Conta",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "BCA",
+     "body": "Transfer Rp50.000 ke MARIA CRUZ 7788 dari Tahapan BCA berhasil",
+     "android": "added debit 5000000 IDR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Santander",
+     "body": "Transferencia de 500,00 € enviada a MARIA CRUZ 7788 desde Saldo Disponible",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "La Banque Postale",
+     "body": "Virement de 500,00 € effectué vers MARIA CRUZ 7788 du Livret A",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "Überweisung von 500,00 € an MARTA BERG 7788 von Extra-Konto ausgeführt",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "UniCredit",
+     "body": "Bonifico di 500,00 € eseguito a MARIA CRUZ 7788 dal Conto Genius",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelew 500,00 PLN do MARTA BERG 7788 z Konta Osobistego wykonany",
+     "android": "added debit 50000 PLN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Сбербанк",
+     "body": "Перевод 500 ₽ на карту МАРИЯ К. 7788 со Счета Кредитки выполнен",
+     "android": "added debit 50000 RUB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£500.00 sent to MARTA BERG 7788 from Bills Pot",
+     "android": "added debit 50000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "₱500.00 sent to MARIA CRUZ 7788 from GCash Wallet",
+     "android": "added debit 50000 PHP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Paytm",
+     "body": "₹500.00 sent to PRIYA SHAH 7788 from UPI Lite",
+     "android": "added debit 50000 INR | PRIYA SHAH 7788"
+    },
+    {
+     "market": "SG",
+     "ledger": "SGD",
+     "app": "OCBC",
+     "body": "Transfer of S$500.00 to MARIA CRUZ 7788 from Frank successful",
+     "android": "added debit 50000 SGD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "AU",
+     "ledger": "AUD",
+     "app": "CommBank",
+     "body": "Transfer of $500.00 to MARTA BERG 7788 from NetBank Saver completed",
+     "android": "added debit 50000 AUD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "Överföring av 500,00 kr till MARTA BERG 7788 från Privatkonto genomförd",
+     "android": "added debit 50000 SEK | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Transfer de 500,00 RON catre MARTA BERG 7788 din Cont Curent efectuat",
+     "android": "added debit 50000 RON | Outgoing transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Zelle",
+     "body": "$500.00 sent to MARTA BERG 7788 from BUS COMPLETE CHK",
+     "android": "added debit 50000 USD | Outgoing transfer | not spending"
+    }
+   ]
+  },
+  {
+   "name": "from one name to another's account: either may be the reader",
+   "never": true,
+   "rows": [
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "GTBank",
+     "body": "Transfer of NGN5,000.00 from ANIL KUMAR to TUNDE BELLO A/C 7788 successful",
+     "android": "asks which way 500000 NGN",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs.500.00 transferred from ANIL KUMAR to PRIYA SHAH A/c XX7788",
+     "android": "asks which way 50000 INR",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 500.00 transferred from HANA YUSUF to ADAM NOUR A/C XXX7788",
+     "android": "asks",
+     "iphone": "asks which way 50000 AED"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم تحويل 500.00 جنيه من هناء يوسف إلى خالد عمر حساب 7788",
+     "android": "asks which way"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Transferencia de 500,00 € de MARTA BERG a MARIA CRUZ 7788",
+     "android": "asks which way 50000 EUR"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Virement de 500,00 € de MARTA BERG à MARIA CRUZ 7788",
+     "android": "asks which way 50000 EUR"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "DKB",
+     "body": "Überweisung von 500,00 € von ANNA KLEIN an MARTA BERG 7788",
+     "android": "asks which way 50000 EUR"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "BCA",
+     "body": "Transfer Rp50.000 dari ANIL KUMAR ke MARIA CRUZ 7788 berhasil",
+     "android": "asks which way 5000000 IDR"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Itaú",
+     "body": "Pix de R$ 500,00 de PAULO REIS para MARIA CRUZ 7788",
+     "android": "asks which way 50000 BRL"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم تحويل 500.00 جنيه من حساب هناء يوسف إلى خالد عمر حساب 7788",
+     "android": "asks which way"
+    }
+   ]
+  },
+  {
+   "name": "the ending of the word says from which account, or to which",
+   "rows": [
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI BBVA",
+     "body": "Hesabınızdan MARIA CRUZ 7788 hesabına 500,00 TL gönderildi",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti BBVA",
+     "body": "Vadesiz TL hesabınızdan MARIA CRUZ hesabına 500,00 TL gönderildi.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "1111 nolu vadesiz hesabınızdan MARIA CRUZ hesabına 500,00 TL havale yapıldı.",
+     "android": "added debit 50000 TRY | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "ZIRAAT",
+     "body": "1111 numaralı hesabınızdan MARIA CRUZ isimli kişinin hesabına 500,00 TL FAST ile gönderildi.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending",
+     "iphone": "asks debit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Enpara.com",
+     "body": "Hesabınızdan MARIA CRUZ adına 500,00 TL FAST işlemi yapıldı.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "İşbank",
+     "body": "Maaş hesabınızdan MARIA CRUZ hesabına 500,00 TL aktarıldı.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Papara",
+     "body": "Papara hesabından MARIA CRUZ hesabına 500,00 TL gönderdin.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "VAKIFBANK",
+     "body": "1111 nolu hesabinizdan TR** 7788 IBAN'a 500,00 TL EFT gonderilmistir.",
+     "android": "added debit 50000 TRY | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "AZ",
+     "ledger": "AZN",
+     "sender": "Kapital Bank",
+     "body": "Hesabınızdan MARIA CRUZ 7788 hesabına 500,00 AZN göndərildi",
+     "android": "added debit 50000 AZN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "AZ",
+     "ledger": "AZN",
+     "app": "ABB",
+     "body": "Cari hesabınızdan MARIA CRUZ hesabına 500.00 AZN köçürüldü",
+     "android": "added debit 50000 AZN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "KZ",
+     "ledger": "KZT",
+     "app": "Kaspi",
+     "body": "Шотыңыздан MARIA CRUZ 7788 шотына 5 000 ₸ аударылды",
+     "android": "added debit 500000 KZT | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FI",
+     "ledger": "EUR",
+     "app": "OP",
+     "body": "Käyttötililtäsi siirrettiin 50,00 € saajalle MARIA CRUZ",
+     "android": "added debit 5000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "HU",
+     "ledger": "HUF",
+     "app": "OTP",
+     "body": "Folyószámlájáról 5 000 Ft-ot utaltak MARIA CRUZ 7788 számlájára",
+     "android": "asks which way 500000 HUF"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "Vadesiz hesabınızdan 500,00 TL çekildi.",
+     "android": "added debit 50000 TRY | Account debit",
+     "iphone": "asks debit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "Vadesiz TL hesabınızdan 12.10.2026 tarihinde 500,00 TL havale yapıldı. Alıcı: MARTA BERG",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "Vadesiz mevduat hesabınızdan MARTA BERG adına 500,00 TL EFT yapılmıştır.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending",
+     "iphone": "asks debit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti BBVA",
+     "title": "Para transferi",
+     "body": "Vadesiz hesabınızdan MARTA BERG hesabına 500,00 TL gönderdiniz.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "VAKIFBANK",
+     "body": "MARTA BERG hesabına vadesiz hesabınızdan 500,00 TL FAST ile gönderildi.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI BBVA",
+     "body": "Hesabınıza MARIA CRUZ tarafından 500,00 TL gönderildi.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending",
+     "iphone": "asks credit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti BBVA",
+     "body": "MARIA CRUZ vadesiz hesabınıza 500,00 TL gönderdi.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "Vadesiz hesabınıza MARIA CRUZ'dan 500,00 TL geldi.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending",
+     "iphone": "asks credit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "ZIRAAT",
+     "body": "1111 nolu hesabınıza MARIA CRUZ hesabından 500,00 TL FAST ile gelmiştir.",
+     "android": "added credit 50000 TRY | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "İşbank",
+     "body": "MARIA CRUZ hesabından vadesiz hesabınıza 500,00 TL gönderildi.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending"
+    },
+    {
+     "market": "AZ",
+     "ledger": "AZN",
+     "app": "ABB",
+     "body": "Cari hesabınıza MARIA CRUZ-dan 500.00 AZN köçürüldü",
+     "android": "added credit 50000 AZN | Incoming transfer | not spending"
+    },
+    {
+     "market": "KZ",
+     "ledger": "KZT",
+     "app": "Kaspi",
+     "body": "Шотыңызға MARIA CRUZ 5 000 ₸ аударды",
+     "android": "asks which way 500000 KZT"
+    },
+    {
+     "market": "FI",
+     "ledger": "EUR",
+     "app": "OP",
+     "body": "Käyttötilillesi saapui 50,00 € maksajalta MARIA CRUZ",
+     "android": "added credit 5000 EUR | Incoming transfer | not spending"
+    },
+    {
+     "market": "HU",
+     "ledger": "HUF",
+     "app": "OTP",
+     "body": "Folyószámlájára 5 000 Ft érkezett MARIA CRUZ részére",
+     "android": "added credit 500000 HUF | Incoming transfer | not spending"
+    },
+    {
+     "market": "EE",
+     "ledger": "EUR",
+     "app": "LHV",
+     "body": "Sinu arvelduskontole laekus 50,00 € MARIA CRUZ",
+     "android": "added credit 5000 EUR | Incoming transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti BBVA",
+     "title": "Para transferi",
+     "body": "MARTA BERG hesabından hesabınıza 500,00 TL aktarıldı.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti BBVA",
+     "title": "Hesabınıza para geldi",
+     "body": "MARTA BERG hesabından vadesiz hesabınıza 500,00 TL geldi.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "VAKIFBANK",
+     "body": "Vadesiz hesabınıza MARTA BERG tarafından 500,00 TL havale gönderildi.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending",
+     "iphone": "asks credit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "VAKIFBANK",
+     "body": "500,00 TL tutarındaki havale vadesiz hesabınıza MARTA BERG tarafından yapılmıştır.",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending",
+     "iphone": "asks credit 50000 TRY"
+    }
+   ]
+  },
+  {
+   "name": "between the reader's own accounts",
+   "rows": [
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "Vadeli hesabınızdan vadesiz hesabınıza 500,00 TL aktarıldı.",
+     "android": "added debit 50000 TRY | Own account transfer | not spending",
+     "iphone": "asks debit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "Vadesiz hesabınızdan vadeli hesabınıza 500,00 TL aktarılmıştır.",
+     "android": "added debit 50000 TRY | Own account transfer | not spending",
+     "iphone": "asks debit 50000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "Hesabınızdan birikim hesabınıza 500,00 TL aktarıldı.",
+     "android": "added debit 50000 TRY | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Barclays",
+     "body": "£200.00 has been moved from your Savings account to your Current account.",
+     "android": "added credit 20000 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Lloyds Bank",
+     "body": "£200.00 from your Club Lloyds account has gone into your Easy Saver account.",
+     "android": "added debit 20000 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "$200.00 from your checking account was moved into your savings account.",
+     "android": "added debit 20000 USD | Own account transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "Sparkasse",
+     "body": "200,00 EUR wurden von Ihrem Girokonto auf Ihr Tagesgeldkonto umgebucht.",
+     "android": "added debit 20000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "Umbuchung: 200,00 € von deinem Girokonto auf dein Extra-Konto.",
+     "android": "added debit 20000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "200,00 € ont été déplacés de votre compte courant vers votre Livret A.",
+     "android": "added debit 20000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has movido 200,00 € de tu cuenta corriente a tu cuenta de ahorro.",
+     "android": "asks which way 20000 EUR"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Intesa Sanpaolo",
+     "body": "200,00 EUR sono stati spostati dal tuo conto corrente al tuo conto deposito.",
+     "android": "added debit 20000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ING Bankieren",
+     "body": "Er is € 200,00 van je betaalrekening naar je spaarrekening gegaan.",
+     "android": "asks which way 20000 EUR"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "2 000 kr har flyttats från ditt lönekonto till ditt sparkonto.",
+     "android": "added debit 200000 SEK | Own account transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Z Twojego konta osobistego na Twoje konto oszczędnościowe przeszło 200,00 PLN.",
+     "android": "asks which way 20000 PLN"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "SNB",
+     "body": "تم نقل 500 ريال من حسابك الجاري إلى حسابك الادخاري",
+     "android": "added debit 50000 SAR | Own account transfer | not spending"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "app": "KFH",
+     "body": "تم تحويل 50.000 د.ك من حسابك الجاري الى حسابك التوفير",
+     "android": "added debit 50000 KWD | Own account transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "app": "CIB",
+     "body": "تم نقل مبلغ 500 جنيه من حسابك الجاري إلى حساب التوفير الخاص بك",
+     "android": "added debit 50000 EGP | Own account transfer | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "HDFC Bank",
+     "body": "Rs 5,000.00 moved from your Savings A/c XX1111 to your FD A/c XX2222.",
+     "android": "added debit 500000 INR | Own account transfer | 1111 | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Itaú",
+     "body": "R$ 200,00 saíram da sua conta corrente para a sua poupança.",
+     "android": "added debit 20000 BRL | Own account transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم تحويل 500.00 جنيه من حساب الراتب إلى حساب التوفير",
+     "android": "added debit 50000 EGP | Own account transfer | not spending",
+     "iphone": "asks credit 50000 EGP"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "KFH",
+     "body": "تم تحويل 50.000 دينار من الحساب الجاري 1111 إلى حساب التوفير 2222",
+     "android": "added debit 50000 KWD | Own account transfer | 1111 | not spending"
+    }
+   ]
+  },
+  {
+   "name": "the bill of a card that carries a shop's or an airline's name",
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 900.00 paid to Emirates NBD Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 900.00 paid to ADCB Traveller Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 900.00 paid to TouchPoints ADCB Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 900.00 paid to Platinum FAB Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 900.00 paid to Skywards Infinite ENBD Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 900.00 paid to Marriott Bonvoy Emirates NBD Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "RAKBANK",
+     "body": "AED 900.00 paid to Air Arabia RAKBANK Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 900.00 paid to Etihad Guest FAB Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 900.00 paid to SHARE Emirates NBD Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "SAR 900.00 paid to AlFursan SNB Credit Card XXXX4412",
+     "android": "added debit 90000 SAR | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "Payment of AED 900.00 to Titanium ADCB Credit Card XXXX4412 is successful",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBICRD",
+     "body": "Payment of Rs.4,500.00 towards Air India SBI Credit Card XX4412 received on 12-10-26",
+     "android": "added credit 450000 INR | Card •4412 payment | 4412 | not spending",
+     "iphone": "added credit 450000 INR | Card payment | 4412 | not spending",
+     "live": "added credit 450000 INR | Card payment | 4412 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "CRED",
+     "body": "Payment of ₹4,500 towards Marriott Bonvoy HDFC Bank Credit Card XX4412 successful",
+     "android": "added debit 450000 INR | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs.4,500.00 paid to IndianOil HDFC Bank Credit Card XX4412 from A/c XX1111",
+     "android": "added debit 450000 INR | Card payment | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "HSBC UK",
+     "body": "You paid £392.00 towards your HSBC Credit Card ending 4412",
+     "android": "added debit 39200 GBP | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 900.00 paid towards Skywards Signature Emirates NBD Credit Card XXXX4412",
+     "android": "added debit 90000 AED | Card payment | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "SAR 900.00 paid towards AlFursan SNB Credit Card XXXX4412",
+     "android": "added debit 90000 SAR | Card payment | not spending"
+    }
+   ]
+  },
+  {
+   "name": "a bank's account pays somebody: the bank that writes, or another",
+   "rows": [
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "NEFT of Rs.1,850.00 from ICICI Bank A/c XX1111 credited to PRIYA SHAH A/c XX2222 on 12-10-26",
+     "android": "added credit 185000 INR | Incoming transfer | 2222 | not spending",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-ICICIB",
+     "body": "NEFT of Rs.1,850.00 from ICICI Bank A/c XX1111 credited to PRIYA SHAH A/c XX2222 on 12-10-26",
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "GTBank",
+     "body": "NGN 9,300.00 from Zenith Bank Acct ***1111 to TUNDE BELLO Acct ***2222 was credited",
+     "android": "added credit 930000 NGN | Incoming transfer | 2222 | not spending",
+     "iphone": "asks credit 930000 NGN"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "ZenithBank",
+     "body": "NGN 9,300.00 from Zenith Bank Acct ***1111 to TUNDE BELLO Acct ***2222 was credited",
+     "android": "added debit 930000 NGN | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks credit 930000 NGN"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "HBL",
+     "body": "PKR 4,000.00 from Meezan Bank A/C 1111 credited to OMAR SALEM A/C 2222 via Raast",
+     "android": "added credit 400000 PKR | Incoming transfer | 2222 | not spending",
+     "iphone": "asks credit 400000 PKR"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "Meezan Bank",
+     "body": "PKR 4,000.00 from Meezan Bank A/C 1111 credited to OMAR SALEM A/C 2222 via Raast",
+     "android": "added debit 400000 PKR | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks credit 400000 PKR"
+    },
+    {
+     "market": "KE",
+     "ledger": "KES",
+     "sender": "KCB",
+     "body": "KES 930.00 from Equity Bank account 1111 to TUNDE BELLO account 2222 has been credited",
+     "android": "added credit 93000 KES | Incoming transfer | 2222 | not spending",
+     "iphone": "asks credit 93000 KES"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "sender": "Monzo",
+     "body": "£75.00 from Barclays account 1111 to MARTA BERG account 2222 has been credited",
+     "android": "added credit 7500 GBP | Incoming transfer | 2222 | not spending",
+     "iphone": "asks credit 7500 GBP"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "sender": "Barclays",
+     "body": "£75.00 from Barclays account 1111 to MARTA BERG account 2222 has been credited",
+     "android": "added debit 7500 GBP | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks credit 7500 GBP"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs.1,850.00 received from ICICI Bank A/c XX1111 credited to PRIYA SHAH A/c XX2222",
+     "android": "added credit 185000 INR | Incoming transfer | 2222 | not spending"
+    }
+   ]
+  },
+  {
+   "name": "one shop's total beside what another month came to, with a comma between",
+   "never": true,
+   "rows": [
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You spent £120.00 at NORTHSHOP this month, £22.00 more than in September",
+     "android": "nothing"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "NORTH CAFE: £48.00 so far in October, £12.00 up on September",
+     "android": "asks which way 1200 GBP"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You've spent $210.00 at NORTH CAFE in October, $35.00 less than the month before",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Bei NOORDWINKEL hast du im Oktober 120,00 € ausgegeben, 22,00 € mehr als im September",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Bankin'",
+     "body": "Vous avez dépensé 120,00 € chez NOORDWINKEL en octobre, 22,00 € de plus qu'en septembre",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has gastado 120,00 € en NOORDWINKEL en octubre, 22,00 € más que en septiembre",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Satispay",
+     "body": "Hai speso 120,00 € da NOORDWINKEL a ottobre, 22,00 € in più rispetto a settembre",
+     "android": "nothing"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "app": "CIB",
+     "body": "صرفت 1,200.00 جنيه في متجر الشمال هذا الشهر، أكثر بـ 220.00 جنيه من الشهر الماضي",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "ADCB",
+     "body": "أنفقت 420.00 درهم في متجر الشمال خلال أكتوبر، وهذا أقل بـ 60.00 درهم من سبتمبر",
+     "android": "nothing"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "Je gaf in oktober € 120,00 uit bij NOORDWINKEL, € 22,00 meer dan in september",
+     "android": "asks which way"
+    }
+   ]
+  },
+  {
+   "name": "spent since the wages came",
+   "never": true,
+   "rows": [
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You've spent £412.00 since you got paid",
+     "android": "nothing"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Lunar",
+     "body": "Du har brugt 2.450,00 kr. siden du fik løn",
+     "android": "nothing"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "bunq",
+     "body": "Je hebt € 412,00 uitgegeven sinds je salaris",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Du hast seit dem Gehalt 412,00 € ausgegeben",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "Vous avez dépensé 412,00 € depuis votre salaire",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Imagin",
+     "body": "Has gastado 412,00 € desde tu nómina",
+     "android": "nothing"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "Nagastos mo na ang ₱4,120.00 mula sa araw ng sahod",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Lydia",
+     "body": "412,00 € dépensés depuis que tu as été payé",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "Llevas gastados 412,00 € desde que cobraste",
+     "android": "asks which way 41200 EUR"
+    }
+   ]
+  },
+  {
+   "name": "paid with an American Express card, or its bill, in Arabic",
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "تم دفع مبلغ 250.00 درهم إلى ديوا عن طريق أمريكان إكسبريس المنتهية بـ 1005",
+     "android": "added debit 25000 AED | ديوا | 1005"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "تم سداد فاتورة الكهرباء بمبلغ 250.00 ريال، طريقة الدفع: أمريكان إكسبريس 1005",
+     "android": "added debit 25000 SAR | الكهرباء",
+     "iphone": "asks debit 25000 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "سداد مبلغ 250.00 ريال لبطاقة أمريكان إكسبريس 1005 من حسابك 1111",
+     "android": "added debit 25000 SAR | Card payment | 1111 | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم سداد فاتورة بمبلغ 250.00 جنيه ببطاقة أمريكان إكسبريس الذهبية 1005",
+     "android": "added debit 25000 EGP | Account debit",
+     "iphone": "asks debit 25000 EGP"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم سداد مبلغ 900.00 درهم إلى بطاقة أمريكان إكسبريس 1005 من حساب 1111",
+     "android": "added debit 90000 AED | Card payment | 1111 | not spending"
+    }
+   ]
+  },
+  {
+   "name": "what comes off at the next payment, in Arabic",
+   "never": true,
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "ADCB",
+     "body": "خصم 20 درهم لما تدفع في متجر الشمال ببطاقتك",
+     "android": "asks",
+     "live": "asks debit 2000 AED"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "SNB",
+     "body": "احصل على خصم 30 ريال عندما تدفع ببطاقتك في متجر الشمال",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "خصم 25 ريال على أول طلب من متجر الشمال ببطاقة مدى",
+     "android": "asks",
+     "iphone": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "Mashreq",
+     "body": "خصم فوري 50 درهم على مشترياتك من متجر الشمال حتى 31 أكتوبر",
+     "android": "asks",
+     "iphone": "nothing"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "app": "CIB",
+     "body": "خصم 100 جنيه على طلبك القادم من متجر الشمال بالكود NORTH",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "urpay",
+     "body": "خصم 10 ريال على مشوارك القادم إذا دفعت بالبطاقة",
+     "android": "asks",
+     "live": "asks debit 1000 SAR"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "KFH",
+     "body": "خصم 5 دينار على كل عملية شراء من متجر الشمال لغاية نهاية الشهر",
+     "android": "asks which way 5000 KWD",
+     "iphone": "asks which way"
+    }
+   ]
+  },
+  {
+   "name": "what was taken at the shop, in the same words",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "خصم مبلغ 57.50 ريال عند الشراء من متجر الشمال ببطاقة *1234",
+     "android": "added debit 5750 SAR | متجر الشمال | 1234"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "تم خصم 57.50 ريال عند الشراء من متجر الشمال ببطاقة مدى 1234",
+     "android": "added debit 5750 SAR | متجر الشمال | 1234"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم خصم 57.50 درهم من بطاقتك المنتهية بـ 1234 عند متجر الشمال حتى تاريخ 12/10/2026",
+     "android": "added debit 5750 AED | متجر الشمال | 1234"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم خصم 57.50 جنيه من حسابك على أول قسط من قرضك",
+     "android": "added debit 5750 EGP | Account debit",
+     "iphone": "asks debit 5750 EGP"
+    }
+   ]
+  },
+  {
+   "name": "a day in front of the shop",
+   "rows": [
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "1234 ile biten kartınızla 12.10.2026 14:35 NOORDWINKEL'de 57,50 TL harcama yapıldı",
+     "android": "added debit 5750 TRY | NOORDWINKEL | 1234"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "12.10.2026 tarihinde NORTHSHOP'ta 57,50 TL tutarında kredi kartı ödemesi yapıldı",
+     "android": "added debit 5750 TRY | NORTHSHOP"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "ZIRAAT",
+     "body": "1234 ile biten kartınızla İzmir'de 57,50 TL alışveriş yapıldı",
+     "android": "added debit 5750 TRY | İzmir | 1234"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "Sparkasse",
+     "body": "Kartenzahlung 57,50 EUR, 12.10.2026 14:35 NOORDWINKEL",
+     "android": "added debit 5750 EUR | NOORDWINKEL"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "HSBC UK",
+     "body": "Card payment £57.50, 12/10/2026 14:35 NORTH CAFE",
+     "android": "added debit 5750 GBP | NORTH CAFE"
+    },
+    {
+     "market": "AU",
+     "ledger": "AUD",
+     "app": "CommBank",
+     "body": "Purchase $57.50 on 12/10/2026 NORTHSHOP card ending 1234",
+     "android": "added debit 5750 AUD | Account debit | 1234"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "Payment of THB 57.50 to 7/11 NORTH ROAD was successful",
+     "android": "added debit 5750 THB | NORTH ROAD"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "sender": "BT24",
+     "body": "Plata cu cardul 12.10.2026 14:35 NOORDWINKEL 57,50 RON",
+     "android": "added debit 5750 RON | NOORDWINKEL",
+     "live": "asks debit 5750 RON"
+    }
+   ]
+  },
+  {
+   "name": "out of the account the wages come to",
+   "rows": [
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم تحويل 500.00 جنيه من حساب الراتب إلى خالد عمر حساب 7788",
+     "android": "added debit 50000 EGP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم تحويل 500.00 جنيه من حساب الراتب إلى خالد عمر",
+     "android": "added debit 50000 EGP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم خصم 500.00 جنيه من حساب الراتب المنتهي بـ 7788",
+     "android": "added debit 50000 EGP | Account debit | 7788"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم شراء بمبلغ 500.00 جنيه من متجر الشمال من حساب الراتب",
+     "android": "added debit 50000 EGP | متجر الشمال"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "عملية شراء بقيمة 500.00 جنيه لدى متجر الشمال من حساب الراتب 7788",
+     "android": "added debit 50000 EGP | الشمال"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم سحب 500.00 جنيه من حساب الراتب من ماكينة الصراف الآلي",
+     "android": "added debit 50000 EGP | ATM withdrawal",
+     "iphone": "added debit 50000 EGP | ماكينة"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم إيداع الراتب 9500.00 جنيه في حسابكم 7788",
+     "android": "added credit 950000 EGP | Salary | 7788"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs.500.00 sent from HDFC Bank Salary A/c XX1111 to PRIYA SHAH",
+     "android": "added debit 50000 INR | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "DKB",
+     "body": "Überweisung von 500,00 € vom Gehaltskonto an MARTA BERG",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has enviado 500,00 € desde tu Cuenta Nómina a MARTA BERG",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Virement de 500,00 € depuis votre compte salaire vers MARTA BERG",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti",
+     "body": "Maaş hesabınızdan HANA YUSUF hesabına 500,00 TL gönderildi",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Сбербанк",
+     "body": "Перевод 500 ₽ с зарплатного счета МАРИЯ К. выполнен",
+     "android": "added debit 50000 RUB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "MX",
+     "ledger": "MXN",
+     "app": "BBVA México",
+     "body": "Transferencia enviada por $500.00 de tu cuenta de nómina a MARIA CRUZ",
+     "android": "added debit 50000 MXN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "BDO",
+     "body": "You sent PHP 500.00 from your payroll account to MARIA CRUZ",
+     "android": "added debit 50000 PHP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Ai trimis 500,00 RON din contul de salariu catre MARTA BERG",
+     "android": "added debit 50000 RON | Outgoing transfer | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "AED 500.00 transferred from your Salary Account XXX1111 to KHALID OMAR",
+     "android": "added debit 50000 AED | Khalid Omar | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "تم تحويل 500.00 درهم من حساب الراتب 1111 إلى خالد عمر",
+     "android": "added debit 50000 AED | Outgoing transfer | not spending",
+     "iphone": "asks debit 50000 AED"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "حوالة صادرة من حساب الراتب 1111 إلى خالد عمر مبلغ 500.00 ريال",
+     "android": "added debit 50000 SAR | خالد عمر | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "تم شراء بمبلغ 50.00 درهم من متجر الشمال من حساب الراتب 1111",
+     "android": "added debit 5000 AED | متجر الشمال | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "EmiratesNBD",
+     "body": "تم سحب 500.00 درهم من حساب الراتب 1111",
+     "android": "added debit 50000 AED | Account debit | 1111"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "تم خصم 500.00 ريال من حساب الراتب 1111",
+     "android": "added debit 50000 SAR | Account debit | 1111"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Ai plătit 57,50 RON la NOORDWINKEL din contul de salariu",
+     "android": "added debit 5750 RON | NOORDWINKEL"
+    },
+    {
+     "market": "MX",
+     "ledger": "MXN",
+     "app": "BBVA México",
+     "body": "Compra por $57.50 en NORTHSHOP con cargo a tu cuenta de nómina *1234",
+     "android": "added debit 5750 MXN | NORTHSHOP | 1234"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "CaixaBank",
+     "body": "Compra de 57,50 € en NOORDWINKEL cargada en tu Cuenta Nómina",
+     "android": "added debit 5750 EUR | NOORDWINKEL"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Achat de 57,50 € chez NOORDWINKEL débité de votre compte salaire",
+     "android": "added debit 5750 EUR | NOORDWINKEL"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "sender": "BDO",
+     "body": "Purchase of PHP 57.50 at NORTHSHOP was charged to your payroll account ending 1234",
+     "android": "added debit 5750 PHP | NORTHSHOP | 1234"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "$57.50 purchase at NORTH CAFE from your payroll account ending 1234",
+     "android": "added debit 5750 USD | North Cafe | 1234"
+    }
+   ]
+  },
+  {
+   "name": "out of a pot or the savings, to somebody with a name",
+   "rows": [
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จากบัญชีออมทรัพย์ xx1111 ไปยัง MARIA CRUZ xx7788",
+     "android": "added debit 50000 THB | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "SCB EASY",
+     "body": "โอนเงินจากบัญชีออมทรัพย์ x1111 จำนวน 500.00 บาท ไปที่ MARIA CRUZ สำเร็จ",
+     "android": "added debit 50000 THB | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "มีเงินโอนเข้า บัญชีออมทรัพย์ xx1111 จำนวน 500.00 บาท จาก MARIA CRUZ",
+     "android": "added credit 50000 THB | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Caixa",
+     "body": "Transferência de R$ 500,00 da poupança para MARIA CRUZ realizada com sucesso",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Itaú",
+     "body": "Você transferiu R$ 500,00 da sua poupança para MARIA CRUZ",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Pix de R$ 500,00 enviado da Caixinha para MARIA CRUZ",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "BRImo",
+     "body": "Transfer Rp500.000 dari Tabungan ke MARIA CRUZ berhasil",
+     "android": "added debit 50000000 IDR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "Jago",
+     "body": "Kamu mentransfer Rp500.000 dari Kantong Utama ke MARIA CRUZ",
+     "android": "added debit 50000000 IDR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "500,00 € von deinem Sparkonto an MARTA BERG überwiesen",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Du hast 500,00 € aus deinem Space Urlaub an MARTA BERG überwiesen",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Virement de 500,00 € depuis votre livret vers MARIA CRUZ effectué",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has transferido 500,00 € desde tu ahorro a MARIA CRUZ",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "Has transferido 500,00 € de tu hucha a MARIA CRUZ",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "UniCredit",
+     "body": "Hai trasferito 500,00 € dal tuo conto deposito a MARIA CRUZ",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ING Bankieren",
+     "body": "€ 500,00 overgemaakt van je spaarrekening naar MARTA BERG",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "bunq",
+     "body": "Je hebt € 500,00 overgemaakt van je Potje naar MARTA BERG",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 500,00 zł z Twojego konta oszczędnościowego do MARTA BERG",
+     "android": "added debit 50000 PLN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "500 kr har överförts från ditt sparkonto till MARTA BERG",
+     "android": "added debit 50000 SEK | Outgoing transfer | not spending"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Danske Bank",
+     "body": "500 kr. er overført fra din opsparing til MARTA BERG",
+     "android": "added debit 50000 DKK | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FI",
+     "ledger": "EUR",
+     "app": "OP",
+     "body": "Säästötililtäsi siirrettiin 50,00 € saajalle MARIA CRUZ",
+     "android": "added debit 5000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "Birikim hesabınızdan MARIA CRUZ hesabına 500,00 TL aktarıldı",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Сбербанк",
+     "body": "Перевод 500 ₽ с накопительного счёта МАРИЯ К. выполнен",
+     "android": "added debit 50000 RUB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "VN",
+     "ledger": "VND",
+     "app": "VCB Digibank",
+     "body": "Đã chuyển 500.000 VND từ tài khoản tiết kiệm đến MARIA CRUZ",
+     "android": "added debit 500000 VND | Outgoing transfer | not spending"
+    },
+    {
+     "market": "KR",
+     "ledger": "KRW",
+     "app": "카카오뱅크",
+     "body": "저축통장에서 김민수님에게 50,000원 이체했어요",
+     "android": "added debit 50000 KRW | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£50.00 sent from your Bills Pot to MARTA BERG",
+     "android": "added debit 5000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "You sent £50.00 from your Holiday Space to MARTA BERG",
+     "android": "added debit 5000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "£50.00 transferred from your savings account to MARTA BERG",
+     "android": "added debit 5000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Ally",
+     "body": "$50.00 transferred from your Savings to MARTA BERG",
+     "android": "added debit 5000 USD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Capital One",
+     "body": "You sent $50.00 from your 360 Performance Savings to MARTA BERG with Zelle",
+     "android": "added debit 5000 USD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "CN",
+     "ledger": "CNY",
+     "app": "支付宝",
+     "body": "从您的余额宝转账500.00元给张三 成功",
+     "android": "added debit 50000 CNY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TW",
+     "ledger": "TWD",
+     "app": "LINE Bank",
+     "body": "從口袋轉帳 500 元給 王小明 成功",
+     "android": "added debit 50000 TWD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "app": "ONE ZERO",
+     "body": "העברת 500 ש\"ח מהחיסכון אל דוד לוי",
+     "android": "added debit 50000 ILS | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จากบัญชี xx1111 ไปยัง MARIA CRUZ xx7788",
+     "android": "added debit 50000 THB | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จากบัญชีออมทรัพย์ไปยัง MARIA CRUZ",
+     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จากออมทรัพย์ ไปยัง MARIA CRUZ",
+     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท ไปยัง MARIA CRUZ",
+     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท ไปที่ MARIA CRUZ จากบัญชีออมทรัพย์",
+     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "SCB EASY",
+     "body": "โอนเงิน 500.00 บาท จากบัญชีออมทรัพย์ ไปยัง น.ส. มาเรีย ค.",
+     "android": "added debit 50000 THB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "D360",
+     "body": "تم تحويل 500 ريال من حصالتك إلى خالد عمر",
+     "android": "added debit 50000 SAR | Own account transfer | not spending"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "app": "Boubyan",
+     "body": "تم تحويل 500 دينار من حصالتك إلى خالد عمر",
+     "android": "added debit 500000 KWD | Outgoing transfer | not spending"
+    }
+   ]
+  },
+  {
+   "name": "out of a pot or the savings, to another of the reader's own",
+   "rows": [
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จากบัญชีออมทรัพย์ xx1111 ไปยัง บัญชีกระแสรายวัน xx2222",
+     "android": "added credit 50000 THB | Own account transfer | 2222 | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "MAKE",
+     "body": "โอนเงิน 500.00 บาท จากบัญชีออมทรัพย์ ไปยัง Travel Pocket",
+     "android": "added credit 50000 THB | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£50.00 moved from your Bills Pot to Main Balance",
+     "android": "nothing"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£50.00 moved from your Bills Pot to your Holiday Pot",
+     "android": "nothing"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "£50.00 moved from your Holiday Space to Main Account",
+     "android": "added credit 5000 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "£50.00 moved from your Savings to Everyday Spending",
+     "android": "added credit 5000 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£50.00 moved from your Bills Pot to Rainy Day Fund",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Du hast 50,00 € aus deinem Space Urlaub in dein Hauptkonto verschoben",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "50,00 € von deinem Tagesgeldkonto auf dein Girokonto umgebucht",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Virement de 50,00 € de votre livret vers votre compte courant effectué",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Virement de 50,00 € depuis votre livret vers Compte Courant effectué",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has traspasado 50,00 € desde tu ahorro a Cuenta Principal",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ING Bankieren",
+     "body": "€ 50,00 overgeboekt van je spaarrekening naar Betaalrekening",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "bunq",
+     "body": "€ 50,00 verplaatst van je Potje naar Hoofdrekening",
+     "android": "added credit 5000 EUR | Own account transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 500,00 zł z Twojego konta oszczędnościowego na konto osobiste",
+     "android": "added credit 50000 PLN | Own account transfer | not spending"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "500 kr har överförts från ditt sparkonto till Lönekonto",
+     "android": "added credit 50000 SEK | Own account transfer | not spending"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Danske Bank",
+     "body": "500 kr. er overført fra din opsparing til Lønkonto",
+     "android": "added credit 50000 DKK | Own account transfer | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Você resgatou R$ 500,00 da sua Caixinha para a sua conta",
+     "android": "added credit 50000 BRL | Own account transfer | not spending"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Caixa",
+     "body": "Transferência de R$ 500,00 da poupança para Conta Corrente realizada com sucesso",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "Birikim hesabınızdan vadesiz hesabınıza 500,00 TL aktarıldı",
+     "android": "added credit 50000 TRY | Own account transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Сбербанк",
+     "body": "Перевод 500 ₽ с накопительного счёта на вашу карту выполнен",
+     "android": "added credit 50000 RUB | Own account transfer | not spending"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "Jago",
+     "body": "Rp500.000 dipindahkan dari Kantong Liburan ke Kantong Utama",
+     "android": "added debit 50000000 IDR | Own account transfer | not spending"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "K PLUS",
+     "body": "โอนเงิน 500.00 บาท จาก บัญชีเงินเก็บ ไปยัง บัญชีหลัก สำเร็จ",
+     "android": "added credit 50000 THB | Own account transfer | not spending"
+    },
+    {
+     "market": "CN",
+     "ledger": "CNY",
+     "app": "支付宝",
+     "body": "从余额宝转出500.00元到余额 成功",
+     "android": "added credit 50000 CNY | Own account transfer | not spending"
+    },
+    {
+     "market": "TW",
+     "ledger": "TWD",
+     "app": "LINE Bank",
+     "body": "從口袋轉帳 500 元到主帳戶 成功",
+     "android": "added credit 50000 TWD | Own account transfer | not spending"
+    },
+    {
+     "market": "KR",
+     "ledger": "KRW",
+     "app": "카카오뱅크",
+     "body": "세이프박스에서 50,000원 꺼냈어요",
+     "android": "added credit 50000 KRW | Own account transfer | not spending"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "app": "ONE ZERO",
+     "body": "העברת 500 ש\"ח מהחיסכון אל החשבון",
+     "android": "added credit 50000 ILS | Own account transfer | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "D360",
+     "body": "تم تحويل 500 ريال من حصالتك إلى حسابك",
+     "android": "added debit 50000 SAR | Own account transfer | not spending"
+    },
+    {
+     "market": "VN",
+     "ledger": "VND",
+     "app": "MB",
+     "body": "Đã chuyển 5.000 VND từ quỹ tiết kiệm sang tài khoản thanh toán",
+     "android": "added credit 5000 VND | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "£60.00 moved from your Savings to your Current account",
+     "android": "added credit 6000 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "£60.00 sent from your Savings to your Current account",
+     "android": "added credit 6000 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chime",
+     "body": "You moved $60.00 from Savings to Checking",
+     "android": "added credit 6000 USD | Own account transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chime",
+     "body": "$60.00 transferred from your Savings Account to your Checking Account",
+     "android": "added debit 6000 USD | Own account transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Ally",
+     "body": "Your transfer of $60.00 from Online Savings to Interest Checking is complete",
+     "android": "added debit 6000 USD | Outgoing transfer | not spending"
+    }
+   ]
+  },
+  {
+   "name": "a shop paid out of a pot",
+   "rows": [
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£12.40 paid to NORTH CAFE from your Bills Pot",
+     "android": "added debit 1240 GBP | NORTH CAFE"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You paid £12.40 to NORTH CAFE from your Bills Pot",
+     "android": "added debit 1240 GBP | NORTH CAFE"
+    },
+    {
+     "market": "IE",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "€12.40 paid to NORTH CAFE from your Holiday Pocket",
+     "android": "added debit 1240 EUR | NORTH CAFE"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "12,40 € an NORTH CAFE von deinem Space Urlaub bezahlt",
+     "android": "added debit 1240 EUR | NORTH CAFE"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Santander",
+     "body": "Has enviado 60,00 € a MARTA BERG desde tu cuenta de ahorro",
+     "android": "added debit 6000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Lloyds",
+     "body": "You sent £60.00 to MARTA BERG from your Savings account",
+     "android": "added debit 6000 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "£60.00 sent from your Savings to MARTA BERG",
+     "android": "added debit 6000 GBP | Outgoing transfer | not spending"
+    }
+   ]
+  },
+  {
+   "name": "spent since payday, in the words of other banks",
+   "never": true,
+   "rows": [
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Imagin",
+     "body": "Llevas gastado 412,00 € este mes",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Llevas gastados 412,00 € en octubre",
+     "android": "asks which way 41200 EUR"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has gastado 412,00 € desde que cobraste",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Desde que cobraste has gastado 412,00 €",
+     "android": "nothing"
+    },
+    {
+     "market": "MX",
+     "ledger": "MXN",
+     "app": "Nu",
+     "body": "Llevas gastados $412.00 desde tu última quincena",
+     "android": "asks which way 41200 MXN"
+    },
+    {
+     "market": "PT",
+     "ledger": "EUR",
+     "app": "Moey",
+     "body": "Já gastaste 412,00 € desde que recebeste o salário",
+     "android": "nothing"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Você já gastou R$ 412,00 desde que recebeu o salário",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 412,00 € da quando hai ricevuto lo stipendio",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Lydia",
+     "body": "Tu as dépensé 412,00 € depuis que tu as reçu ton salaire",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Seit deinem letzten Gehaltseingang hast du 412,00 € ausgegeben",
+     "android": "nothing"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "bunq",
+     "body": "Sinds je salaris binnenkwam heb je € 412,00 uitgegeven",
+     "android": "nothing"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Papara",
+     "body": "Maaşın yattığından beri 412,00 TL harcadın",
+     "android": "nothing"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "Since payday you've spent £412.00",
+     "android": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "small wallets, wages accounts and \"by way of\", in their own words",
+   "rows": [
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Paytm",
+     "body": "₹500.00 sent to PRIYA SHAH from UPI Lite",
+     "android": "added debit 50000 INR | PRIYA SHAH"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "PhonePe",
+     "body": "₹500.00 sent to ANIL KUMAR via UPI Lite",
+     "android": "added debit 50000 INR | ANIL KUMAR"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Paytm",
+     "body": "Paid ₹50.00 to NORTH CAFE via UPI Lite",
+     "android": "added debit 5000 INR | NORTH CAFE"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Google Pay",
+     "body": "₹50.00 paid to NORTH CAFE using UPI Lite",
+     "android": "added debit 5000 INR | NORTH CAFE"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Paytm",
+     "body": "₹500.00 added to your UPI Lite from HDFC Bank",
+     "android": "added credit 50000 INR | Incoming transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Сбербанк",
+     "body": "Перевод 500 ₽ со счёта кредитной карты на карту МАРИЯ К. 7788 выполнен",
+     "android": "added debit 50000 RUB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "sender": "900",
+     "body": "СЧЁТ1111 12:35 перевод 500р на карту МАРИЯ К.",
+     "android": "added debit 50000 RUB | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Т-Банк",
+     "body": "Перевод. Счет RUB. 500 RUB. Мария К. Баланс 12000 RUB",
+     "android": "added debit 50000 RUB | Outgoing transfer | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم دفع مبلغ 57.50 درهم إلى متجر الشمال عن طريق بطاقتك المنتهية بـ 1234",
+     "android": "added debit 5750 AED | متجر الشمال | 1234"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم شراء بمبلغ 57.50 درهم من متجر الشمال عن طريق أبل باي بطاقة 1234",
+     "android": "added debit 5750 AED | متجر الشمال | 1234"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "تم دفع مبلغ 57.50 ريال لمتجر الشمال عن طريق مدى 1234",
+     "android": "added debit 5750 SAR | متجر الشمال | 1234",
+     "iphone": "asks debit 5750 SAR"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم دفع مبلغ 57.50 جنيه إلى متجر الشمال عن طريق إنستاباي",
+     "android": "added debit 5750 EGP | متجر الشمال",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم شراء بمبلغ 57.50 جنيه من متجر الشمال باستعمال بطاقتك 7788",
+     "android": "added debit 5750 EGP | متجر الشمال | 7788"
+    },
+    {
+     "market": "DZ",
+     "ledger": "DZD",
+     "sender": "BNA",
+     "body": "تمت عملية شراء بقيمة 57.50 دج لدى متجر الشمال باستعمال بطاقتك 7788",
+     "android": "added debit 5750 DZD | الشمال | 7788"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Plată de 57,50 RON la NOORDWINKEL din contul de salariu",
+     "android": "added debit 5750 RON | NOORDWINKEL"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Paiement de 57,50 € à NOORDWINKEL depuis votre compte salaire",
+     "android": "added debit 5750 EUR | NOORDWINKEL"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "UniCredit",
+     "body": "Pagamento di 57,50 € presso NOORDWINKEL dal conto stipendio",
+     "android": "added debit 5750 EUR | NOORDWINKEL"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Itaú",
+     "body": "Compra de R$ 57,50 em PADARIA NORTE debitada da sua conta salário",
+     "android": "added debit 5750 BRL | PADARIA NORTE"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Bradesco",
+     "body": "Você pagou R$ 57,50 em PADARIA NORTE com a conta salário",
+     "android": "added debit 5750 BRL | PADARIA NORTE com a conta salário"
+    },
+    {
+     "market": "ZA",
+     "ledger": "ZAR",
+     "app": "Capitec",
+     "body": "R57.50 paid at NORTHSHOP from your salary account",
+     "android": "added debit 5750 ZAR | Northshop"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Itaú",
+     "body": "Transferência de R$ 500,00 da conta salário para MARIA CRUZ",
+     "android": "added debit 50000 BRL | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "UniCredit",
+     "body": "Bonifico di 500,00 € dal conto stipendio a MARIA CRUZ",
+     "android": "added debit 50000 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Votre salaire de 1 500,00 € est arrivé sur votre compte",
+     "android": "added credit 150000 EUR | Salary"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Itaú",
+     "body": "Crédito de salário de R$ 1.500,00 na sua conta salário",
+     "android": "added credit 150000 BRL | Salary"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Ai primit 1.500,00 RON în contul de salariu",
+     "android": "added credit 150000 RON | Salary"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Salariul de 1.500,00 RON a intrat în contul tău",
+     "android": "added credit 150000 RON | Salary"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم دفع مبلغ 900.00 درهم إلى بطاقة أمريكان إكسبريس المنتهية بـ 1005",
+     "android": "added debit 90000 AED | Card payment | not spending",
+     "iphone": "asks debit 90000 AED"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "تم سداد 900.00 ريال الى بطاقة أمريكان إكسبريس 1005",
+     "android": "added debit 90000 SAR | Card payment | not spending"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "app": "Kuda",
+     "body": "Transfer of ₦5,000.00 from Spend Wallet to TUNDE BELLO successful",
+     "android": "added debit 500000 NGN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "app": "Kuda",
+     "body": "₦5,000.00 was sent from your Spend account to TUNDE BELLO",
+     "android": "added debit 500000 NGN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "HU",
+     "ledger": "HUF",
+     "app": "OTP Bank",
+     "body": "500 Ft átutalva MARTA BERG részére",
+     "android": "added debit 50000 HUF | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Papara",
+     "body": "MARIA CRUZ hesabına 500,00 TL gönderdin.",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "sender": "Leumi",
+     "body": "הועברו 500 ש\"ח מחשבונך לחשבון דוד לוי",
+     "android": "added debit 50000 ILS | Outgoing transfer | not spending",
+     "iphone": "asks debit 50000 ILS"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "sender": "Leumi",
+     "body": "הועברו 500 ש\"ח מחשבונך לדוד לוי",
+     "android": "added debit 50000 ILS | Outgoing transfer | not spending",
+     "iphone": "asks debit 50000 ILS"
+    }
+   ]
+  },
+  {
+   "name": "cash from a machine, by the machine's other names in Arabic",
+   "rows": [
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "KFH",
+     "body": "تم سحب مبلغ 200 دينار من جهاز السحب الآلي فرع السالمية",
+     "android": "added debit 200000 KWD | فرع السالمية",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "DZ",
+     "ledger": "DZD",
+     "sender": "BNA",
+     "body": "تم سحب مبلغ 5000 دينار باستعمال بطاقتك من الموزع الآلي",
+     "android": "added debit 500000 DZD | ATM withdrawal",
+     "iphone": "asks debit 500000 DZD"
+    },
+    {
+     "market": "DZ",
+     "ledger": "DZD",
+     "sender": "BNA",
+     "body": "سحب 5000 دج باستعمال بطاقتك المنتهية بـ 1234 من الموزع الآلي وهران",
+     "android": "added debit 500000 DZD | وهران | 1234"
+    },
+    {
+     "market": "MA",
+     "ledger": "MAD",
+     "sender": "CIH",
+     "body": "تم سحب مبلغ 500 درهم من الشباك الأوتوماتيكي بتاريخ 12/10/2026",
+     "android": "added debit 50000 MAD | ATM withdrawal",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "JO",
+     "ledger": "JOD",
+     "sender": "ArabBank",
+     "body": "تم سحب 100 دينار من الصراف الآلي بواسطة بطاقتك المنتهية بـ 1234",
+     "android": "added debit 100000 JOD | ATM withdrawal | 1234"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم سحب مبلغ 500 جنيه من ماكينة الصراف الآلي فرع المعادي",
+     "android": "added debit 50000 EGP | ATM withdrawal",
+     "iphone": "asks which way"
+    }
+   ]
+  },
+  {
+   "name": "UAE and Saudi: the shop behind \"when buying at\"",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "حوالة صادرة من حسابك 1111 إلى خالد عمر مبلغ 500.00 ريال",
+     "android": "added debit 50000 SAR | خالد عمر | 1111"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "حوالة صادرة إلى خالد عمر مبلغ 500.00 ريال من حساب 1111",
+     "android": "added debit 50000 SAR | خالد عمر | 1111"
+    }
+   ]
+  },
+  {
+   "name": "sent to somebody or to a company, in Polish and Turkish",
+   "rows": [
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 500,00 zł do MARTA BERG",
+     "android": "added debit 50000 PLN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "PKO BP",
+     "body": "Przelano 500,00 zł na konto MARTA BERG",
+     "android": "added debit 50000 PLN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "sender": "mBank",
+     "body": "Przelano 500,00 PLN z konta 1111 na rachunek 7788. Dostepne: 1200,00 PLN",
+     "android": "added debit 50000 PLN | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 120,00 zł do ZIELONY LISC SP. Z O.O.",
+     "android": "added debit 12000 PLN | Zielony Lisc"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 120,00 zł do ORANGE POLSKA S.A.",
+     "android": "added debit 12000 PLN | Orange Polska"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "MARTA BERG przelała Ci 500,00 zł",
+     "android": "added credit 50000 PLN | Incoming transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Na Twoje konto przelano 500,00 zł od MARTA BERG",
+     "android": "added credit 50000 PLN | Incoming transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 500,00 zł na Twoje konto 1111 od MARTA BERG",
+     "android": "added credit 50000 PLN | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 500,00 zł na Twoje konto oszczędnościowe",
+     "android": "added debit 50000 PLN | Own account transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "Hesabınızdan MARIA CRUZ hesabına 500,00 TL aktarıldı",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Papara",
+     "body": "MARIA CRUZ adlı kişiye 500,00 TL aktardınız",
+     "android": "added debit 50000 TRY | Outgoing transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "MARIA CRUZ tarafından hesabınıza 500,00 TL aktarıldı",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "Hesabınıza 500,00 TL aktarıldı. Gönderen: MARIA CRUZ",
+     "android": "added credit 50000 TRY | Incoming transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "Vadesiz hesabınızdan birikim hesabınıza 500,00 TL aktarıldı",
+     "android": "added debit 50000 TRY | Own account transfer | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "body": "500 puanınız hesabınıza aktarıldı",
+     "android": "nothing"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelew wychodzący 120,00 zł do ZIELONY LISC Sp. z o.o.",
+     "android": "added debit 12000 PLN | Zielony Lisc"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Wysłano przelew 120,00 PLN. Odbiorca: ZIELONY LISC SP.Z O.O.",
+     "android": "added debit 12000 PLN | Zielony Lisc"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 120,00 zł do ZIELONY LISC SP Z O.O. Saldo: 900,00 zł",
+     "android": "added debit 12000 PLN | Zielony Lisc"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Zapłacono 120,00 zł kartą w ZIELONY LISC SP. Z O.O.",
+     "android": "added debit 12000 PLN | ZIELONY LISC SP"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Wpłynęło 1200,00 zł od ZIELONY LISC SP. Z O.O.",
+     "android": "added credit 120000 PLN | Incoming transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 120,00 zł do MARTA BERG",
+     "android": "added debit 12000 PLN | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Przelano 120,00 zł do SP. KOWALSKI JAN",
+     "android": "added debit 12000 PLN | Outgoing transfer | not spending"
+    }
+   ]
+  },
+  {
+   "name": "a shop, and by way of what it was paid, in Arabic",
+   "rows": [
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "تم دفع مبلغ 57.50 جنيه لدى متجر الشمال عن طريق بطاقتك 7788",
+     "android": "added debit 5750 EGP | الشمال | 7788"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "sender": "NBK",
+     "body": "تم دفع مبلغ 57.500 د.ك الى متجر الشمال عن طريق كي نت",
+     "android": "added debit 57500 KWD | متجر الشمال"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم دفع مبلغ 57.50 درهم لمتجر الشمال عن طريق بطاقتك المنتهية بـ 1234",
+     "android": "added debit 5750 AED | متجر الشمال | 1234"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم الشراء من متجر الشمال عن طريق البطاقة 1234 بمبلغ 57.50 درهم",
+     "android": "added debit 5750 AED | متجر الشمال | 1234"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "شراء عن طريق أبل باي بمبلغ 57.50 ريال من متجر الشمال",
+     "android": "added debit 5750 SAR | متجر الشمال"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "تم سداد فاتورة شركة الكهرباء بمبلغ 57.50 ريال عن طريق سداد",
+     "android": "added debit 5750 SAR | Account debit",
+     "iphone": "asks debit 5750 SAR"
+    }
+   ]
+  },
+  {
+   "name": "what to do if it was not you, behind a full stop of another script",
+   "rows": [
+    {
+     "market": "MM",
+     "ledger": "MMK",
+     "sender": "KBZBank",
+     "body": "သင့်ကတ်ဖြင့် NORTHSHOP တွင် ၁၅,၀၀၀ ကျပ် အသုံးပြုခဲ့ပါသည်။ သင်မဟုတ်ပါက ဘဏ်သို့ ဆက်သွယ်ပါ။",
+     "android": "added debit 1500000 MMK | NORTHSHOP",
+     "iphone": "asks debit 1500000 MMK"
+    },
+    {
+     "market": "MM",
+     "ledger": "MMK",
+     "sender": "KBZBank",
+     "body": "သင့်အကောင့်မှ ၁၅,၀၀၀ ကျပ် ထုတ်ယူခဲ့ပါသည်။ သင်မလုပ်ခဲ့ပါက ဘဏ်သို့ ဆက်သွယ်ပါ။",
+     "android": "added debit 1500000 MMK | Account debit",
+     "iphone": "asks debit 1500000 MMK"
+    },
+    {
+     "market": "MM",
+     "ledger": "MMK",
+     "sender": "KBZBank",
+     "body": "သင့်အကောင့်သို့ ၁၅,၀၀၀ ကျပ် ဝင်ရောက်ခဲ့ပါသည်။ သင်မသိပါက ဘဏ်သို့ ဆက်သွယ်ပါ။",
+     "android": "added credit 1500000 MMK | Incoming transfer | not spending",
+     "iphone": "asks credit 1500000 MMK"
+    },
+    {
+     "market": "ET",
+     "ledger": "ETB",
+     "sender": "CBE",
+     "body": "ከሂሳብዎ ብር 500.00 ተቀንሷል። እርስዎ ካልሆኑ ወደ 951 ይደውሉ።",
+     "android": "added debit 50000 ETB | Account debit",
+     "iphone": "nothing"
+    },
+    {
+     "market": "ET",
+     "ledger": "ETB",
+     "sender": "CBE",
+     "body": "በካርድዎ በNORTHSHOP ብር 500.00 ከፍለዋል። እርስዎ ያልፈጸሙት ከሆነ ወደ 951 ይደውሉ።",
+     "android": "added debit 50000 ETB | NORTHSHOP",
+     "iphone": "nothing"
+    },
+    {
+     "market": "BD",
+     "ledger": "BDT",
+     "sender": "DBBL",
+     "body": "আপনার অ্যাকাউন্ট থেকে ৫০০ টাকা ডেবিট করা হয়েছে। আপনি না করে থাকলে কল করুন ১৬২১৬।",
+     "android": "added debit 50000 BDT | Account debit",
+     "iphone": "asks debit 50000 BDT"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "SBIINB",
+     "body": "आपके खाते से ₹500 डेबिट हुए। यदि यह आपने नहीं किया है, तो बैंक से संपर्क करें।",
+     "android": "added debit 50000 INR | Account debit",
+     "iphone": "asks debit 50000 INR"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "SBIINB",
+     "body": "आपके खाते में ₹500 जमा हुए। अगर आप इसे नहीं पहचानते, तो बैंक से संपर्क करें।",
+     "android": "added credit 50000 INR | Incoming transfer | not spending",
+     "iphone": "asks credit 50000 INR"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "HBL",
+     "body": "آپ کے اکاؤنٹ سے 500 روپے نکالے گئے۔ اگر یہ آپ نے نہیں کیا تو بینک سے رابطہ کریں۔",
+     "android": "added debit 50000 PKR | Account debit",
+     "iphone": "asks debit 50000 PKR"
+    },
+    {
+     "market": "AM",
+     "ledger": "AMD",
+     "sender": "AMERIABANK",
+     "body": "Ձեր քարտից գանձվել է 5000 դրամ։ Եթե դա դուք չեք, զանգահարեք բանկ։",
+     "android": "added debit 500000 AMD | Account debit",
+     "iphone": "asks debit 500000 AMD"
+    },
+    {
+     "market": "KH",
+     "ledger": "USD",
+     "sender": "ABA",
+     "body": "អ្នកបានទូទាត់ $90.00 នៅ NORTHSHOP។ បើមិនមែនជាអ្នក សូមទាក់ទងធនាគារ។",
+     "android": "added debit 9000 USD | NORTHSHOP",
+     "iphone": "nothing",
+     "live": "asks debit 9000 USD"
+    }
+   ]
+  },
+  {
+   "name": "if you were sent money: advice, in those scripts",
+   "never": true,
+   "rows": [
+    {
+     "market": "MM",
+     "ledger": "MMK",
+     "sender": "KBZBank",
+     "body": "သင် ၁၅,၀၀၀ ကျပ် လက်ခံရရှိလျှင် ဘဏ်သို့ ဆက်သွယ်ပါ။",
+     "android": "nothing"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "SBIINB",
+     "body": "यदि आपको ₹500 प्राप्त हुए हैं और आप भेजने वाले को नहीं जानते, तो बैंक से संपर्क करें।",
+     "android": "asks which way 50000 INR",
+     "iphone": "nothing"
+    },
+    {
+     "market": "BD",
+     "ledger": "BDT",
+     "sender": "DBBL",
+     "body": "আপনি অপরিচিত কারও কাছ থেকে ৫০০ টাকা পেয়ে থাকলে ব্যাংকে জানান।",
+     "android": "nothing"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "HBL",
+     "body": "اگر آپ کو 500 روپے کسی نامعلوم شخص سے ملے ہیں تو بینک کو بتائیں۔",
+     "android": "nothing"
+    },
+    {
+     "market": "ET",
+     "ledger": "ETB",
+     "sender": "CBE",
+     "body": "ከማያውቁት ሰው ብር 500.00 ደርሶዎት ከሆነ ለባንኩ ያሳውቁ።",
+     "android": "nothing"
+    },
+    {
+     "market": "AM",
+     "ledger": "AMD",
+     "sender": "AMERIABANK",
+     "body": "Եթե ստացել եք 5000 դրամ անծանոթից, տեղեկացրեք բանկին։",
+     "android": "nothing"
     }
    ]
   }

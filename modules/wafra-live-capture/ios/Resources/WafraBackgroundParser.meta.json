@@ -1,8 +1,8 @@
 {
   "v": 1,
   "parserVersion": 77,
-  "sourceHash": "b205200ce19920f237bae5a74ae807b6ab18b599235e6f95e6662579d8aeb50a",
-  "bundleSha256": "777733e89137370d7e0262869e56759a2011e148da933987d175ad51251e81c0",
+  "sourceHash": "a5da2a6db4036488a2f97c38997dc29a08b88cc692281137ee7c3b85b28d5ef2",
+  "bundleSha256": "38a6cfd24de904bbed6cd5bfa98bedb5b3f4cc3886ef854998a286566774db49",
   "moduleCount": 70,
   "currencies": {
     "AED": 2,

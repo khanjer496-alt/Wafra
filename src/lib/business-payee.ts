@@ -24,7 +24,7 @@ const whole = (words: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${lis
  */
 const LEGAL_WORDS = `ltda|ltd|limited|llc|l.l.c|l.l.c.|inc|incorporated|corp|corporation|plc|llp|company|& co|and co|gmbh|mbh|gbr|ohg|e.v.|e.k.|sarl|s.a.r.l|s.a.r.l.|eurl|
 sas|s.a.s|s.a.s.|s.p.a|s.p.a.|s.r.l|s.r.l.|srl|srls|snc|s.n.c.|s.a|s.a.|s/a|s.l|s.l.|s.l.u|s.l.u.|slu|s.c.a.|sa de cv|s.a. de c.v.|s de rl|s. de r.l.|s.a.c|s.a.c.|sac|eirl|e.i.r.l.|
-lda|eireli|epp|b.v|b.v.|n.v|n.v.|vof|bvba|a/s|aps|a.s|a.s.|o.y.|oyj|kft|zrt|nyrt|s.r.o|s.r.o.|spol|sp. z o.o.|sp z oo|sp. z o. o.|sp.z o.o.|spolka|d.o.o|d.o.o.|doo|j.d.o.o.|d.d.|
+lda|eireli|epp|b.v|b.v.|n.v|n.v.|vof|bvba|a/s|aps|a.s|a.s.|o.y.|oyj|kft|zrt|nyrt|s.r.o|s.r.o.|spol|sp. z o.o|sp. z o.o.|sp z oo|sp z o.o|sp. z o. o.|sp.z o.o|sp.z o.o.|spolka|d.o.o|d.o.o.|doo|j.d.o.o.|d.d.|
 eood|ood|uab|oü|αε|α.ε.|επε|ικε|ο.ε.|ооо|оао|зао|пао|ип|тоо|тов|фоп|еоод|оод|şti|şti.|ltd şti|a.ş|a.ş.|aş|tic|san tic|pvt|private limited|pte|pty|sdn bhd|sdn. bhd.|sdn|bhd|tbk`;
 const LEGAL_FORM = whole(LEGAL_WORDS);
 const LEGAL_TAIL = new RegExp(`(?:[\\s,]+\\(?(?:${list(LEGAL_WORDS)})\\)?)+\\s*$`, 'iu');

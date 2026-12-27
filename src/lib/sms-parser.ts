@@ -4251,9 +4251,9 @@ const AR_MERCHANT_RE = new RegExp(
   // "المفوتر:" is the biller label on a labelled bill-payment receipt; the
   // payee of a "سداد فاتورة" is named there, never after لدى.
   // "من محفظتك لدي NORTHSHOP": the wallet that paid, and the shop behind the next word.
-  `(?:^|[^${AR_LETTER}])(?:لدي|في|الي|عند|من|(?:ال)?مفوتر)\\s*:?\\s+(?!(?:${AR_NOT_MERCHANT})|محفظ[${AR_LETTER}]*\\s+(?:[^\\n.:،]{1,24}\\s+)?(?:لدي|في|الي|عند)\\s)` +
+  `(?:^|[^${AR_LETTER}])(?:لدي|في|الي|عند|من|(?:ال)?مفوتر)\\s*:?\\s+(?!(?:${AR_NOT_MERCHANT})|(?:ال)?شراء\\s+(?:من|لدي)\\s|محفظ[${AR_LETTER}]*\\s+(?:[^\\n.:،]{1,24}\\s+)?(?:لدي|في|الي|عند)\\s)` +
     `([${AR_LETTER}A-Za-z][${AR_LETTER}A-Za-z0-9 '\\-&.]{1,40}?)` +
-    `(?=\\s*(?:[,.;:\\n]|بالبطاق|ببطاق|بطاقت|البطاق|بطاق|بحساب|حساب|بتاريخ|بمبلغ|بقيمه|الرصيد|رصيد|المتاح|(?:${AR_CONNECTOR})\\s+(?:${AR_NOT_MERCHANT}|محفظ)|$))`,
+    `(?=\\s*(?:[,.;:\\n]|بالبطاق|ببطاق|بطاقت|البطاق|بطاق|بحساب|حساب|بتاريخ|بمبلغ|بقيمه|مبلغ\\s+\\d|عن\\s+طريق\\s|الرصيد|رصيد|المتاح|(?:${AR_CONNECTOR})\\s+(?:${AR_NOT_MERCHANT}|محفظ)|$))`,
   'g',
 );
 

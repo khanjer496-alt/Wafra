@@ -184,11 +184,11 @@ sv: skickade|du skickade|skickat|overforing|overfort|swishat|swishade
 nb: sendte|du sendte|sendt|overforing|overfort|vippset
 da: sendte|du sendte|sendt|overforsel|overfort
 is: sendir|millifaersla
-fi: lahetit|lahetetty|siirto|tilisiirto|lähetettiin
+fi: lahetit|lahetetty|siirto|tilisiirto|lähetettiin|siirrettiin|siirretty|siirsit|olet siirtänyt
 et: saatsid|saatsite|saadetud|ulekanne
 lv: nosutijat|nosutiji|nosutits|parskaitijums|parskaitits
 lt: issiuntete|issiunte|issiusta|pervedete|pervesta|pervedimas
-pl: wyslales|wyslalas|wyslano|wyslane|przelew|przelales|przelałeś|przelałaś
+pl: wyslales|wyslalas|wyslano|wyslane|przelew|przelales|przelałeś|przelałaś|przelano|przelane
 cs: poslali jste|odeslali jste|odeslano|poslal jste|prevod|protiucet|odeslali|odeslal|odeslala|poslali|poslal|poslala
 sk: poslali ste|odoslali ste|odoslane|prevod|protiucet|odoslali|odoslal|odoslala|poslali|poslal|poslala
 sl: poslali ste|nakazali ste|nakazano|prenos|poslal|poslala|poslali
@@ -200,7 +200,7 @@ mk: испративте|трансфер|испратено|isprativte|transfer
 bg: изпратихте|превод|изпратен|наредихте превод|izpratihte|prevod
 sq: derguat|transferte|derguar
 el: εστειλες|στειλατε|εστειλατε|απεσταλη|μεταφορα
-hu: elkuldve|elkuldott|kuldtel|kuldott|atutalas|atutaltal|ellenszamla|elküldtél|utaltál|átutaltál|küldtél
+hu: elkuldve|elkuldott|kuldtel|kuldott|atutalas|atutaltal|ellenszamla|elküldtél|utaltál|átutaltál|küldtél|átutalva|átutalt|elutalva|elutalt
 ru: перевод|отправлен|отправлено|отправили|вы отправили|переведено|перевели|perevod|otpravlen|otpravleno|отправились|отправлены|perevedeno|perevedeny|otpravleny
 uk: переказ|відправлено|надіслано|ви надіслали|perekaz|переказали|perekazaly|переказав|perekazav|переказала|perekazala|ви переказали|vy perekazaly
 kk: аударым|аударылды|жібердіңіз|жіберілді
@@ -210,13 +210,13 @@ tg: интикол|фиристода шуд
 tk: ugradyldy|gecirildi
 mn: шилжүүлсэн|шилжүүлэг|шилжүүлэв
 az: gonderildi|gonderdiniz|kocurme|kocuruldu
-tr: gonderdiniz|gonderildi|gonderilmistir|havale|eft|para gonderme|para transferi
+tr: gonderdiniz|gonderdin|gonderildi|gonderilmistir|havale|eft|para gonderme|para transferi|aktarıldı|aktarılmıştır|aktardınız|aktardın
 ka: გადარიცხვა|გაიგზავნა|გადაირიცხა|gadaricxva
 hy: փոխանցում|ուղարկվել|փոխանցվել|ուղարկել եք
 ar: تحويل|حواله|ارسال|ارسلت|ارسلنا|تم الارسال|محوله|حولت
 fa: انتقال|کارت به کارت|حواله|انتقال داده شد|ارسال شد
 ur: بھیجے|بھیج دیے|منتقل
-he: העברה|הועבר|העברת|נשלחו|נשלח|שלחת
+he: העברה|הועבר|הועברו|הועברה|העברת|העברתם|נשלחו|נשלח|נשלחה|שלחת|שלחתם
 hi: भेजे|भेजा|भेज दिए|ट्रांसफर|हस्तांतरित|अंतरित
 bn: পাঠানো|পাঠিয়েছেন|সেন্ড মানি|স্থানান্তর
 mr: पाठवले|हस्तांतरित
@@ -505,7 +505,7 @@ tet: rezumu|total gastu|total despeza|fulan ne'e|fulan liubá|semana ne'e|relat�
 fil: kabuuang gastos|buod|ngayong buwan|nakaraang buwan|noong nakaraang buwan|ngayong linggo|total na gastos|total na ginastos
 si: ප්‍රකාශය|ප්‍රකාශනය
 en: spent today|last week|this week|last month|this month|so far|week in review|month in review|monthly summary|weekly summary|weekly report|year to date|total spent|total spending|your spending|spending summary|spent in total|spending report|in the past|your spending changed|your spending increased|your spending decreased|your spending went up|your spending went down
-es: este mes|esta semana|mes pasado|semana pasada|resumen|en lo que va|gastaste en total|total gastado|tus gastos entre|sus gastos entre|gastos cambiaron|tus gastos cambiaron|tus gastos aumentaron|tus gastos disminuyeron|tus gastos del mes|sus gastos del mes|tus gastos bajaron|tus gastos subieron|gastaste menos|gastaste más
+es: este mes|esta semana|mes pasado|semana pasada|resumen|en lo que va|llevas gastado|llevas gastados|llevas gastada|llevas gastadas|gastaste en total|total gastado|tus gastos entre|sus gastos entre|gastos cambiaron|tus gastos cambiaron|tus gastos aumentaron|tus gastos disminuyeron|tus gastos del mes|sus gastos del mes|tus gastos bajaron|tus gastos subieron|gastaste menos|gastaste más
 pt: este mes|nesta semana|esta semana|mes passado|semana passada|resumo|total gasto|gastos do mes|seus gastos entre|seus gastos aumentaram|seus gastos diminuíram|seus gastos do mês
 fr: ce mois|cette semaine|mois dernier|semaine derniere|depense aujourd'hui|depuis le debut|depenses de la semaine|recapitulatif|encours|encours carte|encours de carte|encours de votre carte|encours de la carte
 it: questo mese|questa settimana|mese scorso|settimana scorsa|riepilogo|speso oggi|hai speso in totale
@@ -1161,15 +1161,15 @@ uz: chiqim|чиқим|kartangizdan|hisobingizdan|ҳисобингиздан|ка
 az: mexaric|kartinizdan|hesabinizdan|hesabınızdan|kartınızdan|kartdan|hesabdan|kartınızla
 tr: giden|kartinizdan|hesabinizdan|kartindan|hesabindan|kartiniz ile|kartinizla|bankkart'ından|bankkart'ınızdan|bankkart'ınızla|kartınla|kartından|kartınızla|hesabından|hesabınızdan|kartınızdan|giden transfer|giden havale|giden eft|giden fast|bonus kartınızdan|bonus kartınızla
 mn: зарлага|zarlaga|данснаас|dansnaas|картаас|kartaas|таны данснаас|tany dansnaas|таны картаас|tany kartaas|данснаасаа|dansnaasaa|картаасаа|kartaasaa|картаараа|kartaaraa
-ar: صادره|صادر|الصادره|الصادر|من حسابك|من حسابكم|من بطاقتك|من بطاقتكم|من محفظتك|من محفظتكم|من رصيدك|من رصيدكم|ببطاقتك|ببطاقتكم|بواسطه بطاقتك|بواسطه بطاقتكم|باستخدام بطاقتك|باستعمال بطاقتكم|من حسابكم الجاري|تحويل صادر|حواله صادره
+ar: صادره|صادر|الصادره|الصادر|من حسابك|من حسابكم|من بطاقتك|من بطاقتكم|من محفظتك|من محفظتكم|من رصيدك|من رصيدكم|ببطاقتك|ببطاقتكم|بواسطه بطاقتك|بواسطه بطاقتكم|باستخدام بطاقتك|باستعمال بطاقتك|باستعمال بطاقتكم|من حسابكم الجاري|تحويل صادر|حواله صادره
 fa: برداشت|از حسابت|از حساب شما|از حسابتان|از کارتت|از کارت شما|از کارتتان|از حساب تان|از کارت تان|با کارتت|با کارت شما|از کیف پولت|از سپرده|az kart|az hesab|انتقال آنی|انتقال آنی پل
 he: יוצאת|מחשבונך|מחשבונכם|מכרטיסך|מהחשבון שלך|מהכרטיס שלך|מהכרטיס|מהחשבון|מהארנק
 th: เงินออก|โอนออก|จากบัญชีของท่าน|จากบัญชีของคุณ|จากบัญชีคุณ|จากบัตรของคุณ|จากบัตรของท่าน|จากบัตรคุณ|แจ้งถอนเงิน|แจ้งเงินออก|รายการเงินออก|รายการถอน|โอนเงินออก|ไปยังผู้รับ|ถึงผู้รับแล้ว|ผู้รับได้รับเงินแล้ว|เข้าบัญชีผู้รับ|เข้าบัญชีปลายทาง|ด้วยบัตรของคุณ|ผ่านบัตรของคุณ|จากวอลเล็ทของคุณ|สแกนจ่าย|สแกนจ่ายเงิน
 vi: tien ra|gd:-|gd: -|ps:-|tiền ra khỏi|biến động giảm|gd giảm|ps giảm|phát sinh nợ|lệnh chuyển|lệnh chuyển nhanh|lệnh chuyển tiền|lệnh chuyển khoản|chuyển khoản đi|chuyển tiền đi|giao dịch đi|từ tài khoản của bạn|từ thẻ của bạn|từ tài khoản của quý khách|từ thẻ của quý khách|từ ví của bạn|từ số dư của bạn|bằng thẻ của bạn|bằng thẻ|tới người thụ hưởng|đến người thụ hưởng|cho người thụ hưởng|ps nợ|ghi nợ tk
 id: keluar|debet|debit|dari rekening anda|dari rekeningmu|dari rekening kamu|dari saldo anda|dari saldo kamu|dari saldomu|dari kartu anda|dari kartu kamu|dari kartumu|dari tabungan anda|dari tabunganmu|dengan kartu anda|dengan kartu kamu|dengan kartumu|pakai kartu kamu|pakai kartumu|menggunakan kartu anda|menggunakan kartu kamu|sudah sampai ke|telah sampai ke|sampai ke rekening tujuan|sudah sampai di rekening|ke rekening tujuan|ke rekening penerima|sudah diterima oleh|telah diterima oleh|berhasil diterima oleh|sudah diterima penerima|telah diterima penerima|sudah masuk ke rekening tujuan|dana keluar|uang keluar|transfer keluar|transaksi keluar|mutasi keluar|mutasi debet|mutasi debit|m-transfer
 ms: keluar|debit|daripada akaun anda|dari akaun anda|daripada kad anda|dari kad anda|dengan kad anda|menggunakan kad anda|guna kad anda|ke akaun penerima|sudah sampai ke akaun|telah sampai ke akaun|sudah sampai kepada|telah diterima oleh|sudah diterima oleh|daripada baki anda|daripada dompet anda|daripada e-dompet anda|wang keluar|duit keluar|pindahan keluar|pemindahan keluar|bayaran keluar
-zh-Hans: 转出|支出|付款方式|支付方式|从您的账户|从你的账户|从您尾号|从尾号|自您的账户|由您的账户|从您的银行卡|从你的银行卡|从零钱|转出通知|汇出通知
-zh-Hant: 轉出|匯出|支出|扣帳|付款方式|支付方式|由閣下戶口|從閣下戶口|從閣下儲蓄戶口|由您的帳戶|從您的帳戶|自您的帳戶|自帳號|由你的戶口|從你的戶口|從你的帳戶|自您帳戶|從您帳戶|由閣下賬戶|從閣下賬戶|已從閣下|已由閣下|網銀轉帳|行動銀行轉帳|網路銀行轉帳|轉出通知|匯出通知
+zh-Hans: 转出|支出|付款方式|支付方式|从您的账户|从你的账户|从您尾号|从尾号|自您的账户|由您的账户|从您的银行卡|从你的银行卡|从零钱|从零钱通|从余额宝|从您的零钱|从您的余额宝|从你的余额宝|从您的储蓄卡|转出通知|汇出通知
+zh-Hant: 轉出|匯出|支出|扣帳|付款方式|支付方式|由閣下戶口|從閣下戶口|從閣下儲蓄戶口|由您的帳戶|從您的帳戶|自您的帳戶|自帳號|由你的戶口|從你的戶口|從你的帳戶|自您帳戶|從您帳戶|由閣下賬戶|從閣下賬戶|從您的口袋|從口袋|已從閣下|已由閣下|網銀轉帳|行動銀行轉帳|網路銀行轉帳|轉出通知|匯出通知
 ja: 出金|引落|口座より|口座から|お客さまの口座より|お客様の口座より|お客さまの口座から|お客様の口座から|普通預金口座より|普通預金口座から|残高から|残高より|カードから
 ko: 출금|고객님 계좌에서|고객님의 계좌에서|회원님 계좌에서|내 계좌에서|계좌에서|통장에서|고객님의 카드로|고객님 카드로 결제|내 카드로|잔액에서
 `);

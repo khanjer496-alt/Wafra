@@ -887,11 +887,11 @@ are not ours to republish, so neither the messages nor copies of them are in the
 repository. The first 551 came out at 73 % (Android), 69 % (live iPhone) and
 65 % (old iPhone texts); the later sets, and what two more reviewers showed with
 355 and 246 everyday payments and some 2,600 hostile messages, are in the table
-under "How well it reads" in `docs/universal-parser-rollout.md`. Two more aimed
-587 messages from 51 countries and 480 from 42 at the newest rules. Every class of
-wrong money found that way was repaired, and own variants of each are pinned with
+under "How well it reads" in `docs/universal-parser-rollout.md`. Three more aimed
+587 messages from 51 countries, 480 from 42 and 516 from 47 at the newest rules. Every
+class of wrong money found that way was repaired, and own variants of each are pinned with
 their outcome on every phone in `scripts/test/fixtures/world-alert-cases.json`
-(7,164 rows in 122 groups). Groups marked `never` may not add anything, whatever else
+(7,577 rows in 147 groups). Groups marked `never` may not add anything, whatever else
 changes.
 
 How the reader works and which rules it follows is in

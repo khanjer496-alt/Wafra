@@ -10,7 +10,7 @@ import { namesAPerson } from '@/lib/person-name';
 import { tradesOf } from '@/lib/trade-words';
 import { daysIn, monthsNamed, THAI_DAY, thaiMonth, withoutDays } from '@/lib/world-days';
 import { asciiDigits, foldText } from '@/lib/world-fold';
-import { AMOUNT_LABEL, CONFIRMATION, isSmallTalk, namesTwoCards, NO_BANK_CARD, plainWordIn, PURSE_USED, readWorldAlert, SHOP_KIND, WHO_WRITES, type WorldFamily, type WorldMark, type WorldReadContext, type WorldReading, type WorldStatus } from '@/lib/world-alert-reader';
+import { AMOUNT_LABEL, AN_ACCOUNTS_NAME, CONFIRMATION, isSmallTalk, LEFT_BEHIND, namesTwoCards, NO_BANK_CARD, plainWordIn, PURSE_USED, readWorldAlert, SHOP_KIND, WHO_WRITES, type WorldFamily, type WorldMark, type WorldReadContext, type WorldReading, type WorldStatus } from '@/lib/world-alert-reader';
 import { WORLD_COUNTRIES } from '@/lib/world-alert-data.generated';
 import { asksWhetherYou, notsIn, storiesOf, tapsToApprove, titleUndoes, sentenceAround } from '@/lib/world-alert-doubt';
 import { isSharedSign, type WorldFigure } from '@/lib/world-money';
@@ -67,7 +67,7 @@ const GREETED = /(?<!\p{L})(?:dear|hello|hi|hey|estimad[oa](?: cliente)?|cher|ch
 /** What stands before "card" and names the card: "GOLD card *1234", "Platinum Karte". */
 const CARD_NAME = /card|kart|carte|giro|credit|debit|prepaid|virtual|gold|platin|classic|infinite|signature|business|premium|world|standard|bank/iu;
 /** Words between a name and the card, in scripts that have no capitals. */
-const UNCASED_STOP = /[该該此这這本][笔筆]|(?<=サブスク)リプション|ምዝገባ|(?<=[\p{L}\p{N}ー])(?:で|にて)(?:の)?(?:ご|お)?(?:利用|決済|支払|購入|買い?物)|折合(?:人民[币幣])?|[约約]合|金[额額]|(?<!日)本[季月期周週](?!\p{Script=Hiragana})|[当當]前|已[被由]|有一[项項笔筆]|之?定期(?=收|付|扣)|自[动動](?=扣|续|續)|として|により|税引後|速報|結果|月額|(?:タッチ|カード|コード|スマホ)(?=決済)|금액|\d{1,3}\s?회차|提醒|提示|(?<=[가-힣]{2})님(?:에게서?|께)|QR(?:코드)?로|결제\s?수단|(?<![\p{L}\p{M}])수단(?![\p{L}\p{M}])|부분(?=\s?취소)|(?:되었|됐|하였|했)(?:어요|습니다|음)|ชำระ|ช\u0e4d\u0e32ระ|현금(?=\s?\d)|[缴繳][纳納交]|이용료|구독료|통신요금|ال[أإا]لكتروني[ةه]?|ال[إا]نترنت|المبلغ|مبلغ|القيمة|مفوتر|(?<![\p{L}\p{M}])(?:الجه[ةه]|البائع|خلال|منذ|مقارن[ةه])(?![\p{L}\p{M}])|المستفيد|مستفيد|مكان السحب|مكان|حد الصرف|رقم|رسوم|使用|以|透過|通过|(?<![\p{L}\p{M}])ยอด(?![\p{L}\p{M}])|(?<=ให้)กับ|باستخدام|بواسطة|عبر|بمبلغ|بقيمة|بتاريخ|عزيزي|عزيزتي|عميلنا|العميل|الزبون|באמצעות|ด้วย|เรียบร้อยแล้ว|您|你|閣下|阁下|尊敬|客户|客戶|[点點](?:击|擊|此)|[领領]取|支付[宝寶]|[积積]分(?!商城|商店)|名[称稱]|特店|特[约約]商[店户戶]|お客様|様|고객님?|web발신|web发信|일시불|개월|के माध्यम|को |ውድ|(?<![\p{L}\p{M}])(?:ოპერაცია\p{L}*|ტრანზაქცია\p{L}*|ავტომატურად|თანხა\p{L}*|के\sलिए|पूर्ण|बाबत|বাবদ|பரிவர்த்தனை|புதுப்பிக்கப்பட்டது)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:በኦንላይን|በኢንተርኔት|በሞባይል|በስልክ|ደረሰኝ|(?:[በከ])?ውጭ\s(?:አገር|ሀገር))|通知|の?お知らせ|เงิน|ប្រាក់ចំនួន|ចំនួន|ប្រាក់|आहेत|आहे|ပါသည်|ပါပြီ|သည်။|တွင်|ต่างประเทศ|มูลค่า|จำนวนเงิน|จำนวน|ต่างประเท|ຕ່າງປະເທດ|ມູນຄ່າ|ຈຳນວນ|ຈໍານວນ|ເຕີມ|ក្រៅប្រទេស|បរទេស|ប្រតិបត្តិការ|ပြည်ပ|နိုင်ငံခြား|海外(?=で|消费|消費|交易|利用|使用)|境外|국외|해외(?=에서|\s?결제|\s?사용|\s?이용)|ក្នុង/giu;
+const UNCASED_STOP = /[该該此这這本][笔筆]|(?<=サブスク)リプション|ምዝገባ|(?<=[\p{L}\p{N}ー])(?:で|にて)(?:の)?(?:ご|お)?(?:利用|決済|支払|購入|買い?物)|折合(?:人民[币幣])?|[约約]合|金[额額]|(?<!日)本[季月期周週](?!\p{Script=Hiragana})|[当當]前|已[被由]|有一[项項笔筆]|之?定期(?=收|付|扣)|自[动動](?=扣|续|續)|として|により|税引後|速報|結果|月額|(?:タッチ|カード|コード|スマホ)(?=決済)|금액|\d{1,3}\s?회차|提醒|提示|(?<=[가-힣]{2})님(?:에게서?|께)|QR(?:코드)?로|결제\s?수단|(?<![\p{L}\p{M}])수단(?![\p{L}\p{M}])|부분(?=\s?취소)|(?:되었|됐|하였|했)(?:어요|습니다|음)|ชำระ|ช\u0e4d\u0e32ระ|현금(?=\s?\d)|[缴繳][纳納交]|이용료|구독료|통신요금|ال[أإا]لكتروني[ةه]?|ال[إا]نترنت|المبلغ|مبلغ|القيمة|مفوتر|(?<![\p{L}\p{M}])(?:الجه[ةه]|البائع|خلال|منذ|مقارن[ةه])(?![\p{L}\p{M}])|المستفيد|مستفيد|مكان السحب|مكان|حد الصرف|رقم|رسوم|使用|以|透過|通过|(?<![\p{L}\p{M}])ยอด(?![\p{L}\p{M}])|(?<=ให้)กับ|(?<=ไป)(?:ยัง|ที่)|(?<=ໄປ)(?:ຍັງ|ຫາ)|(?<=ទៅ)កាន់|باستخدام|باستعمال|بواسطة|عبر|عن\s+طريق|بمبلغ|بقيمة|بتاريخ|عزيزي|عزيزتي|عميلنا|العميل|الزبون|באמצעות|ด้วย|เรียบร้อยแล้ว|您|你|閣下|阁下|尊敬|客户|客戶|[点點](?:击|擊|此)|[领領]取|支付[宝寶]|[积積]分(?!商城|商店)|名[称稱]|特店|特[约約]商[店户戶]|お客様|様|고객님?|web발신|web发信|일시불|개월|के माध्यम|को |ውድ|(?<![\p{L}\p{M}])(?:ოპერაცია\p{L}*|ტრანზაქცია\p{L}*|ავტომატურად|თანხა\p{L}*|के\sलिए|पूर्ण|बाबत|বাবদ|பரிவர்த்தனை|புதுப்பிக்கப்பட்டது)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(?:በኦንላይን|በኢንተርኔት|በሞባይል|በስልክ|ደረሰኝ|(?:[በከ])?ውጭ\s(?:አገር|ሀገር))|通知|の?お知らせ|เงิน|ប្រាក់ចំនួន|ចំនួន|ប្រាក់|आहेत|आहे|ပါသည်|ပါပြီ|သည်။|တွင်|ต่างประเทศ|มูลค่า|จำนวนเงิน|จำนวน|ต่างประเท|ຕ່າງປະເທດ|ມູນຄ່າ|ຈຳນວນ|ຈໍານວນ|ເຕີມ|ក្រៅប្រទេស|បរទេស|ប្រតិបត្តិការ|ပြည်ပ|နိုင်ငံခြား|海外(?=で|消费|消費|交易|利用|使用)|境外|국외|해외(?=에서|\s?결제|\s?사용|\s?이용)|ក្នុង/giu;
 
 const UNCASED = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Tamil}\p{Script=Sinhala}\p{Script=Telugu}\p{Script=Gujarati}\p{Script=Georgian}\p{Script=Ethiopic}]/u;
 const DOMAIN = /^[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.(?:com|net|org|io|co|me|app|shop|ru|ua|de|fr|es|it|nl|pl|cz|br|mx|in|uk|ca|au|tr|hu|ro|bg|gr|ae|sa|ba|si|al|ge|kz|tj|mn|lk|rs|mk|hr|sk|lt|lv|ee|fi|se|dk|az|uz|tm|kg|md|ch|pt|ie|lu|cy|mt|il|ir|pk|bd|np|ph|sg|th|vn|la|kh|mm|hk|tw|jp|kr|cn|nz|za|ng|gh|ke|tz|ug|rw|et|sn|ci|cm|ma|tn|dz|ly|eg|jo|lb|iq|kw|bh|qa|om)(?![\p{L}\d])|^[\p{Lu}\d-]{3,}\.\p{Lu}{2}(?![\p{L}\d])/iu;
@@ -192,6 +192,8 @@ const namesIn = (source: string, reading: WorldReading): { names: Name[]; busy: 
     const script = uncased ? /^(?:[\p{Script=Arabic}\u0640]+|\p{Script=Ethiopic}{1,3}|[予給给至畀俾])(?=[A-Za-z])/u.exec(word)?.[0].length ?? 0 : 0;
     if (script) { words.push({ start: start + script, end, ok: true, join: false, shouted: word.slice(script) === word.slice(script).toUpperCase(), cased: true }); continue; }
     if (uncased) {
+      // "متجر الشمال عن طريق بطاقتك": two words for "by way of", and no name goes on through them.
+      if ((word === 'عن' && /^\s+طريق(?!\p{L})/u.test(source.slice(end, end + 12))) || (word === 'طريق' && /(?<!\p{L})عن\s+$/u.test(source.slice(Math.max(0, start - 6), start)))) continue;
       // Scripts without capitals: a known word splits the run where it stands.
       let from = start;
       const inside: { start: number; end: number }[] = reading.marks.filter((mark) => mark.start < end && mark.end > start && !isPartOfName(source, mark, reading.marks));
@@ -537,8 +539,8 @@ const ENDS_IN_SUM = /(?:^|[\s\u200c])(?:(?:ب|ال|لل)?(?:مبلغ|قيمة|ق
 const MONEY_ITSELF = /^(?:पैसा|पैसे|रकम|रक्कम|राशि|টাকা|অর্থ|பணம்|தொகை|මුදල්|මුදල|رقم|رقوم|پیسے|پول|وجه|مبلغ|כסף|הכסף)$/u;
 /** "QR oxudaraq Nizami Dönər Evi", "MMQR ဖြင့် ဒေါ်အေး": by what, and then the name. */
 const LED_TO = /^[^\n]*(?:(?<!\p{L})(?:oxudaraq|ilə|arkaly|аркылуу|арқылы|orqali|орқали)\s|(?:ဖြင့်|နဲ့)\s?|(?<![\p{L}\p{M}])(?:से|द्वारे|द्वारा|बाट|मार्फत|দিয়ে|দিয়ে|மூலம்|மூலமாக|මගින්|හරහා)\s|(?<!\p{L})(?:سے|ذریعے)\s)/u;
-/** What a language writes behind a name and no part of it: "TRENDYOL.COM işyerinden", "TurkNet internet". */
-const TRAILING = /(?:\s(?:i[sş]\s?yeri(?:nden|nde|ne)?|бекеті?нен|бекетінде|шохобчасида|шохобчасидан|shoxobchasida|beketinde|beketinden|hidi|wetha|weta|यांना|पर|में|को|से|का|की|के|येथे|मध्ये|मा|এ|তে|কে|වෙත|හි|හිදී|پر|میں|کو|سے|نے|ने|ਨੇ|ले|در|از|به)|\s?(?:တွင်|၌|မှာ|သို့)|(?<=\p{L})\s(?:internet|fiber|telefon|elektrik|elektr|doğalgaz)|(?<=\p{L}{2})\s(?:[Rr]eceived|RECEIVED|[Rr]eçu|REÇU|[Ss]uccess(?:ful)?|SUCCESS(?:FUL)?|[Cc]ompleted|COMPLETED|[Aa]pproved|APPROVED))$/u;
+/** What a language writes behind a name and no part of it: "TRENDYOL.COM işyerinden", "TurkNet internet", "متجر الشمال عن طريق". */
+const TRAILING = /(?:\s(?:عن\s+طريق|i[sş]\s?yeri(?:nden|nde|ne)?|бекеті?нен|бекетінде|шохобчасида|шохобчасидан|shoxobchasida|beketinde|beketinden|hidi|wetha|weta|यांना|पर|में|को|से|का|की|के|येथे|मध्ये|मा|এ|তে|কে|වෙත|හි|හිදී|پر|میں|کو|سے|نے|ने|ਨੇ|ले|در|از|به)|\s?(?:တွင်|၌|မှာ|သို့)|(?<=\p{L})\s(?:internet|fiber|telefon|elektrik|elektr|doğalgaz)|(?<=\p{L}{2})\s(?:[Rr]eceived|RECEIVED|[Rr]eçu|REÇU|[Ss]uccess(?:ful)?|SUCCESS(?:FUL)?|[Cc]ompleted|COMPLETED|[Aa]pproved|APPROVED))$/u;
 const FUEL = /^\s?[:：]\s?(?:საწვავი|վառելիք|fuel|petrol|diesel|gasolina|combustible|combust[íi]vel|carburant|carburante|kraftstoff|tanken|paliwo|benzin|yakıt|yanacaq|yoqilg|жанармай|күйүүчү|топливо|пальне|бензин|gorivo|goriva|motorin|br[æa]ndstof|bensin|drivstoff|polttoaine|bensiini|k[üu]tus|degviela|degalai|üzemanyag|βενζίνη|καύσιμα|وقود|بنزين|بنزین|سوخت|דלק|تیل|шатахуун)\p{L}*[^\p{L}\d]{0,4}(?:\p{L}{1,4}[ \u00a0]?)?\d/iu;
 /** "Outside Rwanda", "nje ya Tanzania": the country a card was not used in. */
 const OUTSIDE = /(?<!\p{L})(?:hanze y['’]u|nje ya|outside(?: of)?|buite|buiten|hors d[eu]|fuera de|fora d[eo]|au[sß]+erhalb|poza|mimo|izvan|dibadda)\s$/iu;
@@ -547,6 +549,10 @@ const OF_A_MONTH = /(?<!\p{L})(?:for|from|of|in|month|f[üu]r|aus|vom|im|monat|d
 /** "charged … by Northshop. Your next payment": the name ends with its sentence, unless the point belongs to a short form ("A.S.", "St. Regis"). */
 const SENTENCE_ENDS = /(?<=[\p{L}\p{M}\d]{4})(?<!(?<!\p{L})(?:prof|dott|sres|corp|dept|bros|assn))[.!](?=\s|$)/iu;
 export interface WorldName { text: string; start: number; end: number }
+/** A whole day, with its year, and the time of day behind it. "7/11" is a shop. */
+const OPENS_WITH_A_DAY = /^(?:\d{1,2}([./-])\d{1,2}\1(?:20)?\d{2}|20\d{2}([./-])\d{1,2}\2\d{1,2})(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?)?(?:\s+(?:tarihinde|saat|um|at|à|alle|kl\.?|uhr))?[\s,;–-]+(?=\p{L})/iu;
+/** "သင်မဟုတ်ပါက ဘဏ်သို့", "ወደ 951 ይደውሉ": "if it was not you, to the bank" and "call 951" stand where Burmese and Amharic put a name. */
+const ADVICE_AND_NO_NAME = /ပါက|လျှင်|ဆက်သွယ်|ခေါ်ဆို|အကြောင်းကြား|ይደውሉ|ያግኙ|ያነጋግሩ|ያሳውቁ/u;
 const shopNamedIn = (message: string, reading: WorldReading, explain?: (text: string, score: number) => void): WorldName | null => {
   const source = ' '.repeat(reading.ownEnd) + message.slice(reading.ownEnd).replace(PARTS_COUNT, (count) => ' '.repeat(count.length));
   const { marks, principal } = reading;
@@ -562,6 +568,8 @@ const shopNamedIn = (message: string, reading: WorldReading, explain?: (text: st
   // "Highlands Coffee 55.000 ₫ bằng Visa •••• 3064": wallets and app banks title the alert with the shop.
   const opening = source.slice(0, principal.start).replace(/[\s\p{Extended_Pictographic}\u200d\ufe0f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069·:#–—-]+$/u, '');
   let openFrom = /^[\s\p{Extended_Pictographic}\u200d\ufe0f‏‎]*/u.exec(opening)![0].length;
+  // "12.10.2026 14:35 MIGROS'ta ¤": the day opens the line, and the shop follows it.
+  openFrom += OPENS_WITH_A_DAY.exec(opening.slice(openFrom))?.[0].length ?? 0;
   // "আপনি SHWAPNO-এ ৳4,560", "Siz BRAVO mağazasında 45.60 AZN": the word for "you" opens the line, the shop follows it.
   const opened = openFrom;
   for (let word = /^\S+\s*/u.exec(opening.slice(openFrom)); word && YOU.has(word[0].trim().toLowerCase()) && !(/\p{Lu}/u.test(word[0]) && word[0] === word[0].toUpperCase()); word = /^\S+\s*/u.exec(opening.slice(openFrom))) openFrom += word[0].length;
@@ -609,7 +617,7 @@ const shopNamedIn = (message: string, reading: WorldReading, explain?: (text: st
     const start = from + (/^(?:Η|Ο|Το|ΤΟ|Τα|ΤΑ|Οι|ΟΙ)\s+(?=\p{Lu})/u.exec(source.slice(from, until))?.[0].length ?? 0);
     // "لدى لولو هايبرماركت في 11-10-2026": the word that leads on to the day is no part of the name.
     const end = until - (/\s+(?:في|من|على|عن|[اإ]لى|يوم|بتاريخ)$/u.exec(source.slice(start, until))?.[0].length ?? 0);
-    if (/^(?:bank|banco|banque|banka|banca|sms|qr)$/iu.test(source.slice(start, end).trim()) || A_LABEL.test(source.slice(start, end).trim().normalize('NFC'))) return;
+    if (/^(?:bank|banco|banque|banka|banca|sms|qr)$/iu.test(source.slice(start, end).trim()) || ADVICE_AND_NO_NAME.test(source.slice(start, end)) || A_LABEL.test(source.slice(start, end).trim().normalize('NFC'))) return;
     if (ON_A_BILL.test(source.slice(start, end).trim().normalize('NFC')) && ((reading.titleEnd && end <= reading.titleEnd) || marks.some((mark) => 'nbz'.includes(mark.meaning) && mark.start <= start && mark.end > end))) return;
     explain?.(source.slice(start, end), score); if (score >= 5 && (!best || score > best.score)) best = { start, end, score }; };
   // "سداد فاتورة الكهرباء" over "الشركة السعودية للكهرباء 82.40 ريال", "תשלום ביטוח" over "הראל ₪82.40": beneath a heading that names the payment
@@ -1212,6 +1220,16 @@ const A_SUM = /\p{Sc}\s?\d|\d\s?\p{Sc}|(?<!\p{L})[A-Z]{3}\s?\d|\d\s?[A-Z]{3}(?!\
 const SIGNED = /^\s*([\p{L}][^\n:]{2,27}?):\s/u;
 const signedByABank = (source: string): boolean => { const name = SIGNED.exec(source)?.[1]; return !!name && financeName(name) !== null; };
 const lettersOf = (name: string): string => foldText(name).replace(/[^\p{L}\p{N}]+/gu, '');
+/** Words many banks bear, which tell none of them from another. */
+const ANY_BANKS_WORD = /^(?:bank|banque|banco|banca|national|commercial|first|united|state|islamic|trust|savings?|checking|current|account|mobile|money|wallet|the|and)$/u;
+/** Whether the bank a text names is the one that wrote it: "HDFC Bank" from VM-HDFCBK, "State Bank of India" from SBIINB, "Emirates NBD" from ENBD. null: nobody says who wrote. */
+const isTheWriters = (name: string, writer: string | undefined): boolean | null => {
+  const sender = lettersOf(writer ?? '');
+  if (sender.length < 3) return null;
+  const words = name.split(/[\s.&-]+/u).map(lettersOf).filter(Boolean); const short = (of: string[]): string => of.map((word) => word[0]).join('');
+  return words.some((word) => word.length >= 3 && !ANY_BANKS_WORD.test(word) && sender.includes(word)) ||
+    [short(words), short(words.filter((word) => !/^(?:of|the|and)$/u.test(word))), /^first\s+abu\s+dhabi/iu.test(name) ? 'fab' : ''].some((letters) => letters.length >= 3 && sender.includes(letters));
+};
 /** Where the writer's name ends in a text that opens with it: a bank's, or the sender's own ("BankAudi" over "Audi: …", "MillenniumB" over "Millennium bcp: …"). */
 const signatureOf = (source: string, writer: string | undefined, from: number): number => {
   // "Kaspi Gold" is the title and "Пополнение: 64 000 ₸" the text: no name before that colon.
@@ -1235,13 +1253,13 @@ export const worldReading = (source: string, { country, ledgerCurrency, wallet, 
   const ownEnd = !title && own && source.startsWith(`${own} `) ? own.length : 0;
   const titleEnd = ownEnd || (title && source.startsWith(`${title} `) ? title.length : 0);
   const signatureEnd = signatureOf(source, writer, titleEnd);
-  const key = `${over ?? ''}|${country ?? ''}|${ledgerCurrency ?? ''}|${wallet ? 'w' : app ? 'a' : ''}${lead}|${titleEnd}|${ownEnd}|${signatureEnd}|${source}`;
+  const key = `${writer ?? ''}|${over ?? ''}|${country ?? ''}|${ledgerCurrency ?? ''}|${wallet ? 'w' : app ? 'a' : ''}${lead}|${titleEnd}|${ownEnd}|${signatureEnd}|${source}`;
   const kept = readings.get(key);
   if (kept !== undefined) return kept;
   // "£47.43 at Bookery" over "You've spent £72.79 on your card today": two figures, and the title does not run into the text.
   const apart = titleEnd > 0 && source[titleEnd] === ' ' && A_SUM.test(source.slice(0, titleEnd)) && A_SUM.test(source.slice(titleEnd));
   const told = apart ? `${source.slice(0, titleEnd)}\n${source.slice(titleEnd + 1)}` : source;
-  const read = (from: number): WorldReading | null => readWorldAlert(told, { country, ledgerCurrency, wallet, app, lead: from, titleEnd, ownEnd, signatureEnd, over, brand, person: namesAPerson, bank: (name) => financeName(name) !== null, signed: () => signedByABank(source.slice(titleEnd)) });
+  const read = (from: number): WorldReading | null => readWorldAlert(told, { country, ledgerCurrency, wallet, app, lead: from, titleEnd, ownEnd, signatureEnd, over, brand, person: namesAPerson, bank: (name) => financeName(name) !== null, writers: (name) => isTheWriters(name, writer), signed: () => signedByABank(source.slice(titleEnd)) });
   let reading = read(lead);
   // "تعبئة الهاتف", "Kortbetaling": a heading of nothing but the words of payments is no shop's name.
   if (reading && lead && !wallet && saysOnlyWhatHappened(title!, reading, country)) reading = read(0);
@@ -1281,7 +1299,7 @@ const OWN_BOTH = new RegExp([
   String.raw`საკუთარ\s+ანგარიშ|(?<!\p{L})(?:на\s+сво[йиюё]\p{L}*\s+(?:сч[её]т|карт)|на\s+власн\p{L}+\s+(?:рахун|карт)|на\s+собствен\p{L}*\s+сметка|na\s+(?:w[łl]asn\p{L}+|vlastn\p{L}+|vlastit\p{L}+|sopstven\p{L}+|lastn\p{L}+)\s+(?:konto|rachunek|rachunki|[úu][čc]et|ra[čc]un))|սեփական\s+հաշ`,
   String.raw`(?<!\p{L})(?:umbuchung|zwischen\s+ihren\s+konten|giroconto|virement\s+(?:interne|entre\s+vos\s+comptes)|vers\s+votre\s+(?:livret|compte\s+[ée]pargne)|tussen\s+(?:eigen|uw)\s+rekeningen|naar\s+(?:uw|je)\s+spaarrekening)(?!\p{L})`,
   String.raw`(?<!\p{L})(?:entre\s+(?:tus|sus|suas|as\s+suas)\s+(?:propias\s+)?(?:cuentas|contas)|(?:a|en)\s+tu\s+(?:apartado|alcanc[ií]a|cajita|colch[óo]n|bolsillo|meta)|(?:na|para\s+a)\s+(?:sua\s+)?(?:caixinha|poupan[çc]a))(?!\p{L})`,
-  String.raw`(?<!\p{L})(?:между\s+(?:своими|вашими)\s+сч[её]тами|me(?:zh|j)du\s+(?:svoimi|vashimi)\s+s(?:ch|c|tch)[eo]tami|сч[её]т-карта|карта-сч[её]т|s?chet-karta|karta-s?chet|mi[ęe]dzy\s+(?:w[łl]asnymi|twoimi)\s+(?:kontami|rachunkami)|hesaplar[ıi]n[ıi]z\s+aras[ıi]nda)(?!\p{L})|بين\s+حسابات(?:ك|كم)|(?:[إا]?لى|ل)\s?حسابك\s+(?:ال)?(?:استثماري|ادخاري|إدخاري|توفير)`,
+  String.raw`(?<!\p{L})(?:между\s+(?:своими|вашими)\s+сч[её]тами|me(?:zh|j)du\s+(?:svoimi|vashimi)\s+s(?:ch|c|tch)[eo]tami|сч[её]т-карта|карта-сч[её]т|s?chet-karta|karta-s?chet|mi[ęe]dzy\s+(?:w[łl]asnymi|twoimi)\s+(?:kontami|rachunkami)|hesaplar[ıi]n[ıi]z\s+aras[ıi]nda|hesab[ıi]n[ıi]zdan\s+(?:\p{L}+\s+){0,3}?hesab[ıi]n[ıi]za|hesab[ıi]n[ıi]za\s+(?:\p{L}+\s+){0,3}?hesab[ıi]n[ıi]zdan)(?!\p{L})|بين\s+حسابات(?:ك|كم)|(?<!\p{L})من\s+حساب(?:ك|كم)\s+(?:\p{L}+\s+){0,2}?(?:[إا]لى\s+|ل)حساب(?:(?:ك|كم)(?!\p{L})|\s+(?:\p{L}+\s+){1,2}?الخاص\p{L}?\s+ب(?:ك|كم)(?!\p{L}))|(?:[إا]?لى|ل)\s?حسابك\s+(?:ال)?(?:استثماري|ادخاري|إدخاري|توفير)|(?<!\p{L})من\s+(?:ال)?حساب\s+(?:ال)?(?:راتب|جاري|توفير|[إا]دخار)[\s\d*]{1,14}(?:[إا]لى\s+|ل)(?:ال)?حساب\s+(?:ال)?(?:توفير|جاري|راتب|[إا]دخار|[إا]ستثمار)`,
 ].join('|'), 'iu');
 /**
  * Money put aside in a pot of the reader's own, or taken back out of it: [finished words, into the pot, out of the pot].
@@ -1340,6 +1358,22 @@ const CARD_GIVES_BACK = new RegExp([
   String.raw`\bfrom\s+your\s+(?:[\p{L}&.'’-]+\s+){0,4}?credit\s+card\b[^\n]{0,60}?\b(?:to|into)\s+your\s+(?:[\p{L}&.'’-]+\s+){0,4}?(?:a\/?c|acc(?:oun)?t)\b`,
   String.raw`\bcredit\s+balance\b[^\n]{0,90}?\b(?:to|into)\s+your\s+(?:[\p{L}&.'’-]+\s+){0,4}?(?:a\/?c|acc(?:oun)?t)\b`,
 ].join('|'), 'iu');
+/** "… с накопительного счёта МАРИЯ К.", "저축통장에서 김민수님에게", "从您的余额宝转账500.00元给张三", "จากบัญชีออมทรัพย์ ไปยัง MARIA CRUZ": a name where the script or the bank shows that it is one. */
+const NAMES_WHO_GOT_IT = /ไป(?:ยัง|ที่)?\s?(?:(?:นาย|นางสาว|นาง|น\.\s?ส\.|คุณ)\s?[\u0e00-\u0e7f]{2}|(?![^\n]{0,30}(?:[Ss]aving|SAVING|[Cc]urrent|CURRENT|[Aa]ccount|ACCOUNT|[Pp]ocket|POCKET))\p{Lu}[\p{L}'’-]+\s\p{Lu}[\p{L}'’.-]*)|(?<!\p{L})\p{Lu}[\p{L}'’-]+\s\p{Lu}\.(?!\p{L})|\p{Script=Hangul}{2,4}\s?님(?:에게|께)(?!서)|[给給]\s?(?![您你我账帳余餘钱錢])\p{Script=Han}{2,4}(?!\p{Script=Han})|(?<!\p{L})אל\s+(?!ה?(?:חשבו|חיסכו|יתרה|עו["״]ש))\p{L}{2,}\s\p{L}{2,}/u;
+/** What people call their own pots and accounts. */
+const A_POTS_NAME = /(?<!\p{L})(?:funds?|days?|holidays?|vacations?|trips?|travels?|house|home|car|emergency|rainy|wedding|christmas|xmas|gifts?|rent|tax(?:es)?|food|fun|money|deposits?|future|education|school|bab(?:y|ies)|kids?|family|personal|cash|shared|space|pocket|jar|vault|urlaub|reisen?|auto|haus|hochzeit|notgroschen|haushalt|haupt\p{L}*|vacances|voyages?|maison|voiture|courant|principal\p{L}*|vacaciones|viajes?|casa|coche|gastos?|f[ée]rias|viagem|corrente|corriente|vacanz[ea]|viaggi?o?|vakantie|reis|huis|auto|betaal\p{L}*|wakacje|samoch[óo]d|dom|semester|resa|hus|bil|ferie|rejse|l[øo]n\p{L}*|loma|matka|k[äa]ytt[öo]\p{L}*|tatil|araba|ev|liburan|rumah|mobil|utama)(?!\p{L})/iu;
+/** "£50.00 sent from your Bills Pot to MARTA BERG": out of a pot of the reader's own, and to somebody else. "… to Main Balance", "… to Holiday Fund" stay the reader's. */
+const outToSomebody = (source: string, reading: WorldReading): boolean => {
+  if (reading.direction === 'credit') return false;
+  if (NAMES_WHO_GOT_IT.test(source)) return true;
+  const paid = readWorldMerchant(source, reading);
+  if (!paid) return false;
+  const name = paid.text.replace(/\s*[*•xX#]*\d+$/u, '').trim();
+  if (!name || LEFT_BEHIND.test(name) || AN_ACCOUNTS_NAME.test(name) || A_POTS_NAME.test(name)) return false;
+  const toThem = reading.marks.some(({ meaning, start, end }) => meaning === 'o' &&
+    ((end <= paid.start && /^\s*(?:ยัง|ที่|ຍັງ|ຫາ|កាន់)?\s*$/.test(source.slice(end, paid.start))) || (start >= paid.end && /^\s*(?:[*•xX#]*\d+\s*)?$/.test(source.slice(paid.end, start)))));
+  return toThem && (namesAPerson(name) || /^\p{Lu}[\p{L}'’.-]*(?:\s(?:\p{Lu}[\p{L}'’.-]*|de|da|dos|van|von|der|den|el|al|bin)){1,3}$/u.test(name));
+};
 /** null when the money left or reached somebody else; otherwise the side the reader's everyday account saw. */
 const ownMove = oncePerReading((told, reading): UniversalBankEvent['direction'] | null => {
   const source = told.replace(OFFERS_A_MOVE, (offer) => ' '.repeat(offer.length));
@@ -1349,9 +1383,9 @@ const ownMove = oncePerReading((told, reading): UniversalBankEvent['direction'] 
   // "moved to your Bills pot", "to your Spend+Save": the words in the pot's own name tell of no purchase.
   const pots = [...source.matchAll(A_POT)].map((pot) => ({ start: pot.index, end: pot.index + pot[0].length }));
   const aside = reading.marks.some(({ meaning, start, end }) => (meaning === 'p' || meaning === 'b') && !pots.some((pot) => pot.start <= start && pot.end >= end)) ? null : putAside(source);
-  if (aside) return aside;
+  if (aside) return aside === 'credit' && outToSomebody(source, reading) ? null : aside;
   if (reading.family === 'cash-withdrawal' || EARNED.test(source)) return null;
-  if (OWN_FROM.test(source)) return 'credit';
+  if (OWN_FROM.test(source)) return outToSomebody(source, reading) ? null : 'credit';
   if (OWN_TO.test(source) || OWN_ACROSS.test(source) || (OWN_SENT.test(source) && !FROM_ANOTHER.test(source))) return 'debit';
   return OWN_BOTH.test(source) ? reading.direction : null;
 });
@@ -1899,12 +1933,13 @@ const TOLD_BY_ITS_BANK = new RegExp([
   String.raw`(?:AED|SAR)\s?[\d,.]+\s+has\s+been\s+processed\s+from\s+(?:your\s+)?(?:account|a\/c|card)(?!\p{L})`,
   String.raw`(?<!\p{L})card\s[^.\n]{0,30}\b(?:was|has\s+been)\s+(?:charged|debited)\s+(?:with\s+|for\s+)?(?:AED|SAR)\s?\d`,
   // "خصم 50 ريال عند الشراء من … أو أكثر" is a discount.
-  String.raw`^\P{L}*(?:(?:عملية\s+)?شراء[^\n]{0,30}\n|(?:تم\s+)?(?:ال)?خصم(?!\p{L})(?![^.\n]{0,40}\sعند\s+(?:ال)?(?:شراء|تسوق|[إا]نفاق|دفع|طلب|استخدام)|[^\n]{0,80}\s[أا]و\s+[أا]كثر))`,
+  // "خصم مبلغ 50 ريال عند الشراء من … ببطاقة *1234" was taken from that card.
+  String.raw`^\P{L}*(?:(?:عملية\s+)?شراء[^\n]{0,30}\n|(?:تم\s+)?(?:ال)?خصم(?!\p{L})(?![^\n]{0,80}\s[أا]و\s+[أا]كثر)(?:(?![^.\n]{0,40}\sعند\s+(?:ال)?(?:شراء|تسوق|[إا]نفاق|دفع|طلب|استخدام))|(?=\s+مبلغ\s[^\n]{0,90}(?<!\p{L})(?:ب|ل|من\s)?(?:ال)?(?:بطاق|مدى|فيزا|ماستر)[^\n\d]{0,24}[*•xX#]\s?\d{4}(?!\d))))`,
 ].join('|'), 'iu');
 /** "Purchase AED 200 at …, get AED 30 back": the first sum is what has to be spent for the second. */
 const GETS_FOR_IT = /^\P{L}*(?:purchase|spend|pay|shop|buy)\s+(?:for\s+)?(?:AED|SAR|Dhs?\.?|SR)\s?\d[\d,.]*\s[^.\n]{0,60}?(?<!\p{L})(?:get|earn|win|receive|enjoy)\s+(?:(?:up\s+to|flat|extra|an?)\s+)?(?:AED|SAR|Dhs?\.?|SR)\s?\d/iu;
-/** "خصم 12 ريال عند الدفع ببطاقة …": what comes off when the reader pays there. "تم خصم …" and "خصم 12 ريال من بطاقتك …" took it. */
-const OFF_WHEN_YOU_PAY = /^\P{L}*(?:(?:[إا]حصل|استمتع|وف\u0651?ر|لك)\s+(?:على\s+)?)?(?:ب?(?:ال)?)خصم\s+(?:بقيمة\s+)?(?:(?:AED|SAR)\s?[\d٠-٩][\d٠-٩.,]*|[\d٠-٩][\d٠-٩.,]*\s?(?:ريال|درهم|ر\.\s?س\.?|د\.\s?[إا]\.?|SAR|AED))\s+عند\s+(?:ال)?(?:استخدام|استعمال|دفع|شراء|طلب|تسوق|[إا]نفاق|تحويل|شحن|تسجيل|اشتراك|سداد|حجز)(?!\p{L}{3})/u;
+/** "خصم 12 ريال عند الدفع ببطاقة …", "خصم 12 ريال على أول طلب": what comes off when the reader pays there. "تم خصم …" and "خصم 12 ريال من بطاقتك …" took it. */
+const OFF_WHEN_YOU_PAY = /^\P{L}*(?:(?:[إا]حصل|استمتع|وف\u0651?ر|لك)\s+(?:على\s+)?)?(?:ب?(?:ال)?)خصم\s+(?:فوري\s+)?(?:بقيمة\s+)?(?:(?:AED|SAR)\s?[\d٠-٩][\d٠-٩.,]*|[\d٠-٩][\d٠-٩.,]*\s?(?:ريال|درهم|ر\.\s?س\.?|د\.\s?[إا]\.?|SAR|AED))\s+(?:عند\s+(?:ال)?(?:استخدام|استعمال|دفع|شراء|طلب|تسوق|[إا]نفاق|تحويل|شحن|تسجيل|اشتراك|سداد|حجز)(?!\p{L}{3})|(?:لما|عندما|[إا]ذا)\s+(?:تدفع|تشتري|تطلب|تستخدم|دفعت|[اأ]شتريت|طلبت|[اأ]ستخدمت)(?!\p{L})|على\s+(?:[أا]ول|(?:جميع|كل|كاف[ةه])|(?:طلب|مشوار|رحلت|حجز|زيارت)ك?\s+(?:ال)?(?:قادم|تالي|جاي|[أا]ول)\p{L}*|طلبك(?!\s+(?:رقم|\d|#))|مشتريات\p{L}*)(?!\p{L})|على\s[^\n\d]{2,60}?\s(?:حتى|لغاي[ةه]|لفتر[ةه]|باستخدام\s+(?:ال)?(?:كود|رمز)|بالكود)(?!\p{L}))/u;
 /** "Purchase AED 100 at NOON, احصل على استرداد نقدي 5%": the purchase, its sum and the shop come first, and an offer is printed behind a comma or a full stop. */
 const OPENS_WITH_THE_PURCHASE = /^\P{L}*(?:purchase|شراء)\s+(?:(?:of|بمبلغ|بقيمة)\s+)?(?:(?:AED|SAR|Dhs?\.?|SR)\s?[\d٠-٩][\d٠-٩,.]*|[\d٠-٩][\d٠-٩,.]*\s?(?:AED|SAR|درهم|ريال))\s+(?:at|from|من|لدى|في|عند)\s+[^,،.\n]{2,40}[,،.]/iu;
 /** "Refund of AED 40.00 has been initiated and credited to your card": the first word was true once, and the second is. */
