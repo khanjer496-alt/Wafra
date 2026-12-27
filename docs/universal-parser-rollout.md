@@ -773,7 +773,10 @@ it.
   limit that was changed ("von EUR 1.200,00 auf EUR 2.000,00") are silent. In
   the UAE and Saudi Arabia Review keeps listing them as a balance update.
 - **A reward beside a payment** ("Hai pagato 4,50 € e ricevuto 0,45 € di
-  Cashback") is not the payment. A reward alone is money received.
+  Cashback") is not the payment. A reward alone is money received. What a month has
+  earned, saved or left, told behind a payment at a named shop, takes nothing away
+  from it; behind a month's spending it is one more figure of the summary
+  (`BESIDE_THE_PAYMENT`).
 - **What only asks.** An amount that is only near ("about $50"), one account
   credited and debited in one breath, and "your transfer to NAME" beside words
   of money coming in.
@@ -781,6 +784,11 @@ it.
   Berg", "auf das Konto von …", "на картку …" and "في حساب المستفيد" say where
   money went, not that the reader got it. It is never added as money received;
   Review asks which way it was.
+- **A bank's account pays somebody.** In "¤ from NORTH BANK A/c *5512 credited to
+  ANIL KUMAR" the reader may be either. Where that bank is the one that writes, its
+  customer paid; where another bank writes, the name is the reader's (`isTheWriters`).
+  Where the phone hides the sender, or the sender only begins like the bank's name,
+  Review asks.
 - **Totals.** "You have spent $512.00 with card 1234 since 2 October", "so far this
   quarter" and "from 2 to 12 October" count payments that were each told on their
   day (`OVER_A_TIME` in `world-tallies.ts`). "You spent £51.20 on your card" is one
@@ -982,14 +990,15 @@ was measured before anything was changed because of it.
   be sent is the users' decision.
 - **Collected messages are not in this repository.** They belong to the people and
   banks that wrote them. The tests use invented lines only.
-- **The last three reviews were no measure of daily life.** Their 587 messages from
-  51 countries, 480 from 42 and 516 from 47 were aimed at the newest rules, to find where
-  they reach too far. What they found was repaired, and own variants of each are pinned.
+- **The last four reviews were no measure of daily life.** Their 587 messages from
+  51 countries, 480 from 42, 516 from 47 and 402 from 41 were aimed at the newest rules, to
+  find where they reach too far. What they found was repaired, and own variants of each are
+  pinned.
 - None of these numbers says that a bank is supported.
 
 What the tests hold on to is practice, there to stop a later change from undoing
 anything: the floors in `holdout-world-floors.json` and `world/floors.json`
-(`world-alert-library.test.js`), some 7,580 pinned lines on all three phones, a
+(`world-alert-library.test.js`), some 7,650 pinned lines on all three phones, a
 third of them must never be added (`world-alert-cases.test.js`), everyday headings
 and small print over ordinary payments (`world-alert-everyday.test.js`), and the parts
 one by one (`world-alert-units.test.js`). A new honest number needs a new set (see

@@ -1340,16 +1340,22 @@ const withBusiness = (parsed: ParsedSms | null, source: string, world: WorldEven
   return payee && !parsed.transferHint ? { ...parsed, merchant: displayMerchant(payee.text) } : parsed;
 };
 /** Titles that name nobody: the grammar's own words for money out, the wallet it left, a masked number or the code of the message. */
-const NAMES_NOBODY = /^(?:account debit|card purchase|outgoing transfer|m-?pesa|(?=[^\s]*\d)[a-z\d]{9,12}|[x*•#.\s-]*\d*)$/iu;
+const NAMES_NOBODY = /^(?:account debit|card purchase|outgoing transfer|m-?pesa|(?:ال)?(?:توفير|جاري?|[إا]دخار)|(?=[^\s]*\d)[a-z\d]{9,12}|[x*•#.\s-]*\d*)$/iu;
 /**
  * Money that paid a card bill or only changed pocket, told in words the regional grammar and the country packs book as money
  * spent: "debited … PMT TO XXXXXXXXXXXX2211", "تم خصم … لسداد بطاقتك الائتمانية", "used to fully pay your outstanding
  * Fuliza". Counted as spending it would be there twice, beside the purchases it paid for.
  */
 const withOwnMoney = (parsed: ParsedSms | null, source: string, world: WorldEventContext): ParsedSms | null => {
+  // "تم تحويل 700 ريال من حساب جاري *0011 إلى حساب الراتب *2233": the account is called so, and these are no wages.
+  if (parsed?.kind === 'transaction' && parsed.type === 'income' && parsed.merchant === 'Salary' && /حساب\s+(?:ال)?راتب/u.test(source)) {
+    const move = worldMovement(source, world);
+    if (move?.status === 'posted' && move.issues.includes('own-accounts')) return { ...parsed, merchant: 'Own account transfer', transferHint: true, categoryGuess: 'other', categoryDeliberate: true };
+  }
   if (parsed?.kind !== 'transaction' || parsed.type !== 'expense' || !NAMES_NOBODY.test(parsed.merchant)) return parsed;
   // "transferred from your account XXX1234 to your du account 0551234567": the phone company's account, which the grammar knows.
-  if (parsed.categoryDeliberate && parsed.categoryGuess !== 'other') return parsed;
+  // "… عبر الانترنت البنكي" is only the way it was sent.
+  if (parsed.categoryDeliberate && parsed.categoryGuess !== 'other' && !(parsed.categoryGuess === 'telecom' && /(?<!\p{L})(?:عبر|خلال|طريق|بواسطة)\s+(?:ال)?[إا]نترنت/u.test(source))) return parsed;
   const event = worldMovement(source, world);
   const title = event?.status !== 'posted' ? null : event.family === 'card-payment' ? CARD_BILL_TITLE : event.issues.includes('own-accounts') ? 'Own account transfer' : null;
   return title ? { ...parsed, merchant: title, transferHint: true, categoryGuess: 'other', categoryDeliberate: true } : parsed;

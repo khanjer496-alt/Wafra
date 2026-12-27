@@ -1860,7 +1860,7 @@ fil: bayad sa card|binayaran mo ang credit card|bayad sa iyong credit card|bayad
 vi: thanh toán thẻ tín dụng thành công|trả nợ thẻ tín dụng|thanh toán dư nợ thẻ tín dụng|thanh toán sao kê thẻ
 ms: bayaran kad kredit|bayar kad kredit|bayaran bil kad kredit|bayaran kad kredit anda
 id: bayar tagihan kartu kredit|pembayaran tagihan kartu kredit|pembayaran tagihan kk|pelunasan kk
-tr: kredi kartı ödemeniz alınmıştır|kredi kartı ödemeniz alındı|kart ödemeniz alındı|kart ödemeniz alınmıştır|kredi kartı borç ödemeniz alınmıştır|kredi kartı borç ödemeniz alındı|kart borcunuz ödendi|kredi kartı borcunuz ödendi
+tr: kredi kartı ödemeniz|kredi kartı ödemeniz alınmıştır|kredi kartı ödemeniz alındı|kart ödemeniz alındı|kart ödemeniz alınmıştır|kredi kartı borç ödemeniz alınmıştır|kredi kartı borç ödemeniz alındı|kart borcunuz ödendi|kredi kartı borcunuz ödendi
 ru: халва погашено|погашение задолженности|погашена задолженность|погашение кредитной карты|погашение долга по карте
 `),
   fromPerson: lines(`

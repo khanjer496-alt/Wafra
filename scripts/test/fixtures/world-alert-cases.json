@@ -55516,6 +55516,614 @@
      "android": "nothing"
     }
    ]
+  },
+  {
+   "name": "a payment, and what the month has earned, saved or left behind it",
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "You spent AED 63.50 at North Cafe, this month you earned AED 2.75 cashback",
+     "android": "added debit 6350 AED | North Cafe"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Upside",
+     "body": "You paid $27.40 at Northshop, you've earned $0.55 cash back this month",
+     "android": "asks debit 2740 USD",
+     "live": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chime",
+     "body": "You spent $27.40 at Northshop, 137 points this month",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "You spent £27.40 at North Cafe, so far this month you've saved £1.10",
+     "android": "added debit 2740 GBP | North Cafe"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Lydia",
+     "body": "Vous avez payé 27,40 € chez Carrefour, ce mois-ci vous avez gagné 0,60 € de cashback",
+     "android": "added debit 2740 EUR | Carrefour"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Buddybank",
+     "body": "Hai speso 27,40 € da Esselunga, questo mese hai ottenuto 0,60 € di cashback",
+     "android": "added debit 2740 EUR | Esselunga"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "C24",
+     "body": "Du hast 27,40 € bei Lidl bezahlt, diesen Monat hast du 0,35 € gespart",
+     "android": "added debit 2740 EUR | Lidl"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "barq",
+     "body": "دفعت 53 ريال في متجر الشمال، ربحت هذا الشهر 4 ريال كاش باك",
+     "android": "added debit 5300 SAR | متجر الشمال"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "دفعت 53 درهم في متجر الشمال، هذا الشهر كسبت 4 دراهم كاش باك",
+     "android": "added debit 5300 AED | متجر الشمال"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "You spent AED 63.50 at Northshop, AED 236.50 left in your shopping budget this month",
+     "android": "added debit 6350 AED | Northshop"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "You spent AED 63.50 at Northshop, 127 points earned",
+     "android": "added debit 6350 AED | Northshop"
+    }
+   ]
+  },
+  {
+   "name": "a month's spending, and what it has earned, or what a purchase would earn",
+   "never": true,
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "You spent AED 515.00 in October, this month you earned AED 6.20 cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "You spent AED 515.00, 310 points this month",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "Spend AED 150 at North Cafe, this month you earn AED 15 cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "CA",
+     "ledger": "CAD",
+     "app": "KOHO",
+     "body": "You spent $365.00 this month, you have earned $7.30 cash back",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Upside",
+     "body": "You spent $365.00 on groceries, this month you've earned $7.30 cash back",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Upside",
+     "body": "You spent $365.00, this month you've earned $7.30 cash back",
+     "android": "nothing"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You've spent £36.50 at Northshop this month, you've earned £0.30 cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Lydia",
+     "body": "Ce mois-ci vous avez dépensé 365,00 €, vous avez gagné 3,10 € de cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Lydia",
+     "body": "Payez 60 € chez Carrefour, ce mois-ci vous gagnez 6 € de cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Buddybank",
+     "body": "Questo mese hai speso 365,00 €, hai ottenuto 3,10 € di cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "C24",
+     "body": "Du hast 365,00 € für Lebensmittel ausgegeben, diesen Monat hast du 3,10 € Cashback verdient",
+     "android": "nothing"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Enpara",
+     "body": "Bu ay 3.650,00 TL harcadınız, 90,00 TL bonus kazandınız",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "barq",
+     "body": "صرفت هذا الشهر 365 ريال، ربحت 4 ريال كاش باك",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "barq",
+     "body": "ادفع 150 ريال في متجر الشمال، واربح هذا الشهر 15 ريال كاش باك",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "أنفقت 365 درهم هذا الشهر، وكسبت 4 دراهم كاش باك",
+     "android": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "credited to somebody from a bank: the one that writes, or another",
+   "rows": [
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-AUBANK",
+     "body": "IMPS of Rs 1,350.00 from AU Bank A/c XX5512 to ANIL KUMAR credited. Ref 628511004471",
+     "android": "added debit 135000 INR | Outgoing transfer | 5512 | not spending",
+     "iphone": "asks credit 135000 INR"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs 1,350.00 sent from HDFC Bank A/c XX5512 to ANIL KUMAR on 12-10-26. Ref 628511004471",
+     "android": "added debit 135000 INR | Outgoing transfer | 5512 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "NEFT of Rs 1,350.00 from State Bank of India A/c XX5512 credited to ANIL KUMAR. Ref 628511004471",
+     "android": "added debit 135000 INR | Outgoing transfer | 5512 | not spending",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs 1,350.00 credited to ANIL KUMAR from Axis Bank A/c XX5512. Ref 628511004471",
+     "android": "asks which way 135000 INR",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "MCB",
+     "body": "PKR 1,350.00 from Meezan Bank A/C XX5512 credited to OMAR SALEM",
+     "android": "asks credit 135000 PKR"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "UBA",
+     "body": "NGN1,350.00 credited to HANA YUSUF from United Bank for Africa A/c XX5512",
+     "android": "added debit 135000 NGN | Outgoing transfer | 5512 | not spending",
+     "iphone": "asks credit 135000 NGN"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "UBA",
+     "body": "NGN1,350.00 from United Bank for Africa A/C ****5512 credited to HANA YUSUF A/C ****0077",
+     "android": "added debit 135000 NGN | Outgoing transfer | 5512 | not spending",
+     "iphone": "asks credit 135000 NGN"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "GTBank",
+     "body": "NGN1,350.00 from United Bank for Africa A/C ****5512 credited to HANA YUSUF A/C ****0077",
+     "android": "added credit 135000 NGN | Incoming transfer | 0077 | not spending",
+     "iphone": "asks credit 135000 NGN"
+    }
+   ]
+  },
+  {
+   "name": "Turkey: \"kredi kartı ödemeniz\", and what was bought with one",
+   "rows": [
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "Kredi kartı ödemeniz 1.480,00 TL olarak alınmıştır. Kart: 5512",
+     "android": "asks credit 148000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "5512 ile biten kartınıza 1.480,00 TL kredi kartı ödemeniz gerçekleşti.",
+     "android": "added credit 148000 TRY | Card payment | 5512 | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "YAPIKREDI",
+     "body": "Hesabınızdan 1.480,00 TL kredi kartı borç ödemesi yapıldı.",
+     "android": "added debit 148000 TRY | Card payment | not spending",
+     "iphone": "asks debit 148000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "AKBANK",
+     "body": "5512 ile biten kredi kartınız ile NORTHSHOP işyerinde 148,00 TL ödeme yapıldı.",
+     "android": "added debit 14800 TRY | NORTHSHOP | 5512"
+    }
+   ]
+  },
+  {
+   "name": "the bill of a card with a long name, and in the Gulf a shop and its town",
+   "rows": [
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Payment of Rs 6,250.00 from A/c XX5512 to North Reward Infinity HDFC Bank Credit Card successful",
+     "android": "added debit 625000 INR | Card payment | 5512 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-ICICIB",
+     "body": "Rs 6,250.00 debited from A/c XX5512 towards North Star Rewards Platinum ICICI Bank Credit Card",
+     "android": "added debit 625000 INR | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 625.00 paid to North Cafe Al Barsha Dubai Emirates NBD Credit Card ending 5512",
+     "android": "added debit 62500 AED | Card purchase | 5512"
+    }
+   ]
+  },
+  {
+   "name": "paid by American Express, told in fields, or its bill",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "سداد فاتورة\nالمفوتر: شركة الشمال\nوسيلة الدفع: أمريكان إكسبريس\nمبلغ: 285 ريال",
+     "android": "added debit 28500 SAR | شركة الشمال"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "سداد فاتورة\nالجهة: شركة الشمال\nالبطاقة: أمريكان إكسبريس *5512\nمبلغ: 285 ريال",
+     "android": "added debit 28500 SAR | شركة الشمال | 5512"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "سداد فاتورة\nالخدمة: أمريكان إكسبريس\nمبلغ: 2,850 ريال\nمن: *5512",
+     "android": "added debit 285000 SAR | Card payment | not spending",
+     "iphone": "asks debit 285000 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB",
+     "body": "تم سداد 2,850 ريال لبطاقة أمريكان إكسبريس من حسابك *5512",
+     "android": "added debit 285000 SAR | Card payment | 5512 | not spending"
+    }
+   ]
+  },
+  {
+   "name": "the bill of a credit card that is called by its name in Arabic, and what was paid with one",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم سداد مبلغ 640 ريال لبطاقة النخبة الائتمانية *5512 من حساب *0077",
+     "android": "added debit 64000 SAR | Card payment | 5512 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم سداد مبلغ 640 ريال لبطاقة فيزا سيجنتشر الائتمانية *5512",
+     "android": "added debit 64000 SAR | Card payment | 5512 | not spending",
+     "live": "asks debit 64000 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم سداد مبلغ 640 ريال إلى بطاقتك الائتمانية *5512",
+     "android": "added debit 64000 SAR | Card payment | 5512 | not spending",
+     "live": "asks debit 64000 SAR"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "تم سداد مبلغ 640 درهم لبطاقة النخبة الائتمانية المنتهية بـ 5512 من حسابك المنتهي بـ 0077",
+     "android": "added debit 64000 AED | Card payment | 5512 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم دفع 64 ريال لمتجر الشمال ببطاقتك الائتمانية *5512",
+     "android": "added debit 6400 SAR | متجر الشمال ببطاقتك الائتمانية | 5512"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم دفع مبلغ 64 ريال لدى متجر الشمال من بطاقة النخبة الائتمانية *5512",
+     "android": "added debit 6400 SAR | متجر الشمال | 5512"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم سداد مبلغ 164 ريال لشركة الكهرباء من بطاقة النخبة الائتمانية *5512",
+     "android": "added debit 16400 SAR | شركة الكهرباء | 5512"
+    }
+   ]
+  },
+  {
+   "name": "UAE and Saudi: from one kind of account to another, and to somebody's",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "RiyadBank",
+     "body": "تم تحويل 275 ريال من حساب جاري *0077 إلى حساب توفير *0088 عبر الانترنت البنكي",
+     "android": "added debit 27500 SAR | Own account transfer | 0077 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "RiyadBank",
+     "body": "تم تحويل 275 ريال من حساب جاري *0077 إلى حساب توفير *0088 عن طريق التطبيق",
+     "android": "added debit 27500 SAR | Own account transfer | 0077 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "RiyadBank",
+     "body": "تم تحويل 275 ريال من حساب جاري *0077 إلى حساب ادخار *0088",
+     "android": "added debit 27500 SAR | Own account transfer | 0077 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم تحويل 275 ريال من حساب جاري *0077 إلى حساب الراتب *0088",
+     "android": "added credit 27500 SAR | Own account transfer | 0088 | not spending",
+     "iphone": "asks debit 27500 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم تحويل 275 ريال من حساب الراتب *0077 إلى حساب توفير *0088",
+     "android": "added debit 27500 SAR | Own account transfer | 0077 | not spending",
+     "iphone": "asks debit 27500 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم تحويل 275 ريال من حساب الراتب *0077 إلى حساب الراتب *0099 باسم خالد عمر",
+     "android": "added debit 27500 SAR | Outgoing transfer | 0077 | not spending",
+     "iphone": "asks debit 27500 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم تحويل 275 ريال من حساب الراتب *0077 إلى حساب *0099 باسم خالد عمر",
+     "android": "added debit 27500 SAR | Outgoing transfer | 0077 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم تحويل 275 ريال من حساب الراتب *0077 إلى خالد عمر",
+     "android": "added debit 27500 SAR | Outgoing transfer | 0077 | not spending",
+     "iphone": "asks debit 27500 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم إيداع راتب 7,250 ريال من شركة الشمال إلى حساب الراتب *0077",
+     "android": "added credit 725000 SAR | شركة الشمال | 0077",
+     "iphone": "asks credit 725000 SAR"
+    }
+   ]
+  },
+  {
+   "name": "sent to somebody, or moved to another of the reader's own pots",
+   "rows": [
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£35.00 sent from your Rent Pot to Anna",
+     "android": "added debit 3500 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£35.00 sent from your Rent Pot to Anna Klein",
+     "android": "added debit 3500 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£35.00 moved from your Rent Pot to Main Balance",
+     "android": "added credit 3500 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "£35.00 moved from your savings to New Roof",
+     "android": "added credit 3500 GBP | Own account transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "£35.00 sent to Anna Klein",
+     "android": "added debit 3500 GBP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ABN AMRO",
+     "body": "€ 35,00 overgemaakt van je spaarrekening naar K. van Noord",
+     "android": "added debit 3500 EUR | Outgoing transfer | not spending"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ABN AMRO",
+     "body": "€ 35,00 overgemaakt van je spaarrekening naar je betaalrekening",
+     "android": "added credit 3500 EUR | Own account transfer | not spending"
+    }
+   ]
+  },
+  {
+   "name": "what comes off if the reader pays there, or at the next renewal, in Arabic",
+   "never": true,
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "خصم 9 ريال إذا اشتريت ببطاقتك *5512 من متجر الشمال",
+     "android": "asks",
+     "iphone": "asks debit 900 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "خصم 25 ريال إذا دفعت ببطاقة مدى *5512 في متجر الشمال",
+     "android": "asks",
+     "iphone": "asks debit 2500 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "خصم 25 ريال عند الدفع ببطاقة مدى في متجر الشمال",
+     "android": "asks",
+     "iphone": "asks which way debit 2500 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "STC",
+     "body": "خصم 45 ريال عند تجديد اشتراكك قبل 5 نوفمبر",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "STC",
+     "body": "خصم 45 ريال عند ترقية باقتك هذا الأسبوع",
+     "android": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "what was taken with that card, in the same words",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "خصم 25 ريال ببطاقة مدى *5512 في متجر الشمال",
+     "android": "added debit 2500 SAR | متجر الشمال | 5512"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "تم خصم 25 ريال ببطاقة مدى *5512 في متجر الشمال",
+     "android": "added debit 2500 SAR | متجر الشمال | 5512"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "alinma",
+     "body": "خصم مبلغ 25 ريال عند الشراء من متجر الشمال ببطاقة مدى *5512",
+     "android": "added debit 2500 SAR | متجر الشمال | 5512"
+    }
+   ]
   }
  ]
 }

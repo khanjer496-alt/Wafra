@@ -716,6 +716,8 @@ const withNeighbours = (source: string, marks: WorldMark[]): WorldMark[] => {
     // "من حساب الراتب إلى خالد عمر": the account the wages come to, and the money left it.
     if (mark.meaning === SALARY && FROM_WAGES_ACCOUNT.test(source.slice(0, mark.end))) return { ...mark, meaning: NOTHING };
     // "din contul de salariu", "de votre compte salaire", "dal conto stipendio": that account in other languages.
+    // "من حساب الراتب *0011 إلى حساب الراتب *2233 باسم …": that account is only called so as well.
+    if (mark.meaning === SALARY && INTO_WAGES_ACCOUNT.test(source.slice(0, mark.end))) return { ...mark, meaning: NOTHING };
     if ((mark.meaning === SALARY || mark.meaning === CREDIT_NOUN) && OUT_OF_WAGES_ACCOUNT.test(source.slice(0, mark.end))) return { ...mark, meaning: NOTHING };
     // "from Spend Wallet": what the account is called, and no purchase. "со Счета Кредитки": the card, and no loan.
     if (mark.meaning === PURCHASE && /^spend$/iu.test(word) && /^\s+(?:wallet|account|balance|pot|space|a\/?c)(?!\p{L})/iu.test(source.slice(mark.end))) return { ...mark, meaning: NOTHING };
@@ -1453,14 +1455,18 @@ const PAYS_ANOTHERS_CARD: readonly RegExp[] = [
   /(?<!\p{L})(?:debited|paid)(?!\p{L})(?![^\n;]{0,60}?(?<!\p{L})(?:earn|get|win|enjoy|save|cash\s?back|offers?|rewards?)(?!\p{L}))[^\n;]{0,60}?(?<!\p{L})credit\s?card\s+bill\s?pay(?:ment)?(?!\p{L})/iu,
   // "Rs.5,200.00 debited from A/c XX1111 … to SBI CARD": the company is called so.
   /(?<!\p{L})(?:paid|payments?|transferred|transfer|debited|sent)(?!\p{L})[^\n;]{0,80}?\s(?:to|towards?)\s+(?:your\s+)?(?:sbi|bob|hdfc|icici|axis|kotak|rbl)\s?cards?(?!\p{L})/iu,
+  // "تم سداد مبلغ 640 ريال لبطاقة النخبة الائتمانية *1234": to the card, by its name. "… ببطاقة …", "… من بطاقة …" is what paid.
+  /(?<!\p{L})(?:سداد|تسديد|دفع)\s+(?:مبلغ\s+)?(?:[\d٠-٩][\d٠-٩.,٬٫]*\s?\p{L}[\p{L}.]*\s+)?(?:ل|[إا]لى\s+(?:ال)?)بطاق[ةه]\s+(?:\p{L}+\s+){0,3}?(?:ال)?[إا]ئتماني?[ةه]?(?!\p{L})/u,
   // "…debited for Rs 2,750.00 on 12-Oct-26; CreditCard Payment. UPI …": what it was for, in a sentence of its own.
   /[;|]\s*credit\s?card\s+(?:bill\s+)?payment\s*(?:[.;|]|$)/iu,
 ];
-/** "سداد فاتورة / الخدمة:أمريكان إكسبريس / مبلغ:…": told in fields, and the sum has a line of its own. "… ببطاقة أمريكان إكسبريس", "البطاقة: أمريكان إكسبريس" is what another bill was paid with. */
-const PAYS_AMEX = /^\P{L}*(?:تم\s+)?(?:سداد|تسديد|دفع)\s+(?:ال)?فاتور[ةه][^;]{0,60}?(?<!(?<!\p{L})(?:ب(?:ال)?|(?:بواسط[ةه]|عبر|من|باستخدام|على|في|طريق|خلال)\s(?:ال)?)بطاق\p{L}{1,3}\s(?:ال\p{L}+\s|من\s)?)(?<!بطاق\p{L}{1,3}\s?[:：]\s?(?![^]*(?:^|\s)من(?:\s+(?:ال)?حساب\p{L}*)?\s?[:：]))(?<!طريق[ةه]\s+(?:ال)?(?:دفع|سداد)\s?[:：]?\s?)(?<!(?<!\p{L})(?:ب|(?:بواسط[ةه]|عبر|باستخدام|عن\s+طريق)\s))[أا]مري?كان\s+[إا]كسبر?يس(?!\p{L})|^\P{L}*(?:تم\s+)?(?:سداد|تسديد|دفع)\s+(?:مبلغ\s+)?(?:[\d٠-٩][\d٠-٩.,]*\s?\p{L}+\s+)?(?:ل|[إا]لى\s+(?:ال)?)بطاق\p{L}{1,3}\s+(?:ال\p{L}+\s+)?[أا]مري?كان\s+[إا]كسبر?يس(?!\p{L})/u;
+/** "your account", and not "your balance is …", which every bank adds, whoever paid. */
+const YOURS_BUT_NO_BALANCE = /(?<!\p{L})your(?!\p{L})(?!\s+(?:(?:available|avl|current|new|updated|total|a\/?c|account)\s+)*bal(?:ance)?(?!\p{L}))/iu;
+/** A bill told in fields, with American Express in the one for the service or the biller, and the sum on a line of its own. In "البطاقة: …", in "وسيلة الدفع: …" or behind "ببطاقة" it is what another bill was paid with, and so it is under "المفوتر: شركة الشمال". */
+const PAYS_AMEX = /^(?![^]*(?:مفوتر|جه[ةه]|خدم[ةه]|مزود)[ \t]?[:：][ \t]?(?!(?:\p{L}+[ \t]+){0,2}[أا]مري?كان)[\p{L}\d])\P{L}*(?:تم\s+)?(?:سداد|تسديد|دفع)\s+(?:ال)?فاتور[ةه][^;]{0,60}?(?<!(?<!\p{L})(?:ب(?:ال)?|(?:بواسط[ةه]|عبر|من|باستخدام|على|في|طريق|خلال)\s(?:ال)?)بطاق\p{L}{1,3}\s(?:ال\p{L}+\s|من\s)?)(?<!بطاق\p{L}{1,3}\s?[:：]\s?(?![^]*(?:^|\s)من(?:\s+(?:ال)?حساب\p{L}*)?\s?[:：]\s?[*•xX\d]))(?<!(?:طريق|وسيل|[أا]دا)[ةه]\s+(?:ال)?(?:دفع|سداد)\s?[:：]?\s?)(?<!(?:ال)?(?:دفع|سداد)\s+(?:بواسط[ةه]|عبر|من\s+خلال)\s?[:：]\s?)(?<!(?<!\p{L})(?:ب|(?:بواسط[ةه]|عبر|باستخدام|عن\s+طريق)\s))[أا]مري?كان\s+[إا]كسبر?يس(?!\p{L})|^\P{L}*(?:تم\s+)?(?:سداد|تسديد|دفع)\s+(?:مبلغ\s+)?(?:[\d٠-٩][\d٠-٩.,]*\s?\p{L}+\s+)?(?:ل|[إا]لى\s+(?:ال)?)بطاق\p{L}{1,3}\s+(?:ال\p{L}+\s+)?[أا]مري?كان\s+[إا]كسبر?يس(?!\p{L})/u;
 const A_BANKS_SHORT_NAME = /(?<!\p{L})bank(?!\p{L})|^(?:hdfc|icici|sbi|axis|kotak|idfc(?:\s+first)?|rbl|yes|indusind|federal|au|bob|pnb|canara|hsbc|citi|amex|standard\s+chartered|scb|dbs)$/iu;
 /** "Rs.8,400.00 debited from A/c XX0221 … to NORTH BANK CREDIT CARD": whose card it is stands before the word. "… to a shop with your credit card" is a purchase. */
-const TO_ITS_CREDIT_CARD = /(?<!\p{L})(?:paid|payments?|pmt|pymt|transferred|transfer|debited|sent)(?!\p{L})(?:[ \t]*\n)?[^\n;]{0,80}?\s(?:to|towards?|for\s+(?:the\s+)?payments?\s+of)\s+(?:your\s+)?((?:(?!(?:with|using|via|by|from|on|at|in|for|the|a|an|and)\s)[\p{L}&.'’-]+\s+){1,4}?)credit\s*card(?!\p{L})(?!\s+(?:coffee|company|co|processing|services?|shop|cent(?:er|re))(?!\p{L}))/iu;
+const TO_ITS_CREDIT_CARD = /(?<!\p{L})(?:paid|payments?|pmt|pymt|transferred|transfer|debited|sent)(?!\p{L})(?:[ \t]*\n)?[^\n;]{0,80}?\s(?:to|towards?|for\s+(?:the\s+)?payments?\s+of)\s+(?:your\s+)?((?:(?!(?:with|using|via|by|from|on|at|in|for|the|a|an|and)\s)[\p{L}&.'’-]+\s+){1,6}?)credit\s*card(?!\p{L})(?!\s+(?:coffee|company|co|processing|services?|shop|cent(?:er|re))(?!\p{L}))/iu;
 /** Cards that a shop and a bank issue together, and banks that bear a word of a shop: what is paid to them is the card's bill. */
 const BOTHS_CARD = /\s(?:to|for|towards?)\s+(?:your\s+)?(?:amazon\s+(?:pay|prime|store|chase|rewards?)|costco|target|walmart|best\s+buy|home\s+depot|macy['’]?s|kohl['’]?s|lowe['’]?s|sam['’]?s\s+club|flipkart\s+(?:axis|sbi)|swiggy\s+hdfc|myntra\s+kotak|airtel\s+axis|irctc|bpcl|ola\s+(?:money\s+)?sbi|paytm|makemytrip\s+icici|samsung\s+axis|tata\s+neu|talabat\s+adcb|lulu\s+adcb|noon\s+(?:one\s+)?(?:enbd|emirates)|emirates|etihad|air\s+(?:india|arabia)|marriott\s+bonvoy|skywards|fly\s?dubai|al\s?-?fursan)(?!\p{L})/iu;
 /** What a shop's own words have become ("QQQQ", readWorldAlert). */
@@ -1477,7 +1483,7 @@ const PAYS_CARD_BY_NAME = /\bto\s+pay\s+(?:off\s+)?(?:your|the|my)\s+(?:[\p{L}&.
  * "Credit card payment of SGD 75.20 to NORTH SERVICES", "Creditcardbetaling ¦ € 64,30 bij NOORDWINKEL": paid with the card, as soon as a shop is
  * named. Without one the same words are the card's bill. "Pago de tarjeta" is no such word: in Mexico the bill itself is paid at a shop's till.
  */
-const CREDIT_PAYMENT = /(?<!\p{L})(?:(?:credit|charge)\s?card\s+payment|(?:visa|master\s?card|amex)\s+payment|credit\s?card-?\s?betaling|kredietkaart-?\s?betaling|kredit\s?karten-?\s?zahlung|kredit\s?korts?-?\s?(?:betaling|betalning)|(?:pembayaran|bayaran)\s+(?:dengan\s+)?(?:kartu|kad)\s+kredit|thanh\s+to[áa]n\s+(?:b[ằa]ng\s+)?th[ẻe]\s+t[íi]n\s+d[ụu]ng|kredi\s+kart[ıi]\s+[öo]demesi)(?!\p{L})/iu;
+const CREDIT_PAYMENT = /(?<!\p{L})(?:(?:credit|charge)\s?card\s+payment|(?:visa|master\s?card|amex)\s+payment|credit\s?card-?\s?betaling|kredietkaart-?\s?betaling|kredit\s?karten-?\s?zahlung|kredit\s?korts?-?\s?(?:betaling|betalning)|(?:pembayaran|bayaran)\s+(?:dengan\s+)?(?:kartu|kad)\s+kredit|thanh\s+to[áa]n\s+(?:b[ằa]ng\s+)?th[ẻe]\s+t[íi]n\s+d[ụu]ng|kredi\s+kart[ıi]\s+(?:(?:bor[çc]|ekstre)\s+)?[öo]deme(?:si|n[ıi]z))(?!\p{L})/iu;
 /** "to NORTH PARTNERSHIP CARD": a card, whoever's name it bears. "to NANDOS card 4412" was paid with it. */
 const A_CARD_ITSELF = /^\s*(?:\p{Lu}[\p{L}\d&.'’-]*\s+){0,5}(?:\p{Lu}*CARD|Card)(?!\p{L})(?!\s+\p{Lu}{2})(?!\s*(?:ending|[*•xX#.]*\s?\d{4}))/u;
 /** "BİM'de": Türkiye's grocer. Mozambique has a bank of that name. */
@@ -1579,12 +1585,13 @@ const AN_ACCOUNT_AHEAD = /^(?:(?:your|my|the|own)\s)?(?:a\/?c|acc(?:oun)?t?|card
 /** "Get 5% back when you make a credit card bill payment", "Get ₹20 back on your next …". */
 const ON_OFFER = /(?<!\p{L})(?:earn|get|win|enjoy|save|cash\s?back|offers?|rewards?)(?!\p{L})/iu;
 /** "from PNB A/c XX1111", "from HARBOR BANK CHECKING 1111": a bank's name, and behind it the digits of an account it keeps. */
-const BANK_THEN_ACCOUNT = /^[ \t:]*((?:(?!(?:to|credited|for|into)[ \t])[\p{L}&.'’-]+[ \t]+){1,4}?)(?:a\/?c|acc(?:oun)?t|acct|checking|chequing|savings|current|wallet)[.:]?[ \t]*(?:(?:no|ending|in|with)[.:]?[ \t]*){0,2}[*•xX#.…-]*\d{3,8}(?!\d)/iu;
+const BANK_THEN_ACCOUNT = /^[ \t:]*((?:(?!(?:to|credited|for(?!\s+africa(?!\p{L}))|into)[ \t])[\p{L}&.'’-]+[ \t]+){1,4}?)(?:a\/?c|acc(?:oun)?t|acct|checking|chequing|savings|current|wallet)[.:]?[ \t]*(?:(?:no|ending|in|with)[.:]?[ \t]*){0,2}[*•xX#.…-]*\d{3,8}(?!\d)/iu;
 /** "from Orange Everyday", "from Club Lloyds", "from Everyday Saver": an account with a name of its own, and nobody who paid. */
 export const AN_ACCOUNTS_NAME = /(?<!\p{L})(?:every\s?day|savers?|savings?|current|che(?:ck|qu)ing|classic|gold|silver|platinum|premier|premium|club|basic|select|rewards?|flex\p{L}*|smart|easy|complete|access|advantage|main|joint|spend(?:ing)?|bills|acc(?:oun)?ts?|isa|pots?|offset|transaction|direct|student|plus|ultimate|maximi[sz]er|goals?|debit|credit|card|visa|master\s?card)(?!\p{L})/iu;
 /** "من حساب الراتب": out of the account the wages come to. The first as it ends with the word, for one mark of it. */
 const FROM_THE_WAGES_ACCOUNT = /(?<![\u0620-\u064a])من\s+حساب\s+(?:ال)?(?:راتب|رواتب|معاش)/u;
 const FROM_WAGES_ACCOUNT = new RegExp(`${FROM_THE_WAGES_ACCOUNT.source}[\\u0620-\\u064a]*$`, 'u');
+const INTO_WAGES_ACCOUNT = /(?<!\p{L})من\s+(?:ال)?حساب\s+(?:ال)?(?:راتب|جاري?|توفير|[إا]دخار)[\s\d*]{1,14}(?:[إا]لى\s+|ل)(?:ال)?حساب\s+(?:ال)?راتب$/u;
 const OUT_OF_WAGES_ACCOUNT = /(?<!\p{L})(?:din|de(?:\s+la)?|depuis|desde|da|dal|van(?:af)?|from|ze?|со?|з|із|von|vom|fr[åa]n?)\s+(?:(?:your|votre|ton|tu|su|tuo|vostro|uw|je|jouw|sua|tua|ihrem|deinem|di[nt]|ditt|twojego|swojego|вашего|вашого)\s+)?(?:cont(?:ul)?|compte|cuenta|conta|conto|account|rekening|konta|konto|rachunku|сч[её]та|рахунку)\s+(?:(?:de|di|du|do|pentru)\s+)?(?:salar\p{L}*|salaires?|paie|n[óo]mina|sal[áa]rio|stipendi[oa]|wages?|payroll|salaris\p{L}*|loon|wynagrodze\p{L}*|зарплат\p{L}*)$/iu;
 /** "da Conta Corrente", "dari Tahapan BCA", "z Konta Osobistego", "من حساب التوفير", "from OWealth Balance": what the money left, in any language, and nobody who paid. */
 export const LEFT_BEHIND = /(?<!\p{L})(?:balance|wallet|purse|pocket|vault|cash|lite|ch(?:e)?[ck]k|ckg|sav|bus(?:iness)?|cuentas?|saldo\p{L}*|monedero|contas?|carteira|compte|livret|solde|portefeuille|conto|portafoglio|\p{L}*kont(?:o|a|os|u|em)?|rachun\p{L}*|\p{L}*rekening|tabungan|tahapan|dompet|hesa[bp]\p{L}*|bakiye\p{L}*|c[üu]zdan\p{L}*|cont(?:ul)?|soldul?|[úu][čc]\p{L}+|\p{L}*sz[áa]ml\p{L}*|\p{L}*tili(?:lt[äa]|st[äa]|lle|n)?|\p{L}*сч[её]т\p{L}*|баланс\p{L}*|карт\p{L}*|кошел\p{L}*|рахун\p{L}*|гаман\p{L}*|λογαριασμ\p{L}*|akaun|ví|t[àa]i\s?kho[ảa]n)(?!\p{L})|^(?:ال)?(?:رصيد|حساب|محفظ|بطاق|صندوق|توفير|جاري|راتب|[إا]?دخار|[إا]ستثمار|وديع)|บัญชี|กระเป๋า|口座|[账帳]|余额|계좌|통장|지갑|잔액/iu;
@@ -2105,6 +2112,13 @@ const SEVERAL = new RegExp(String.raw`(?<!(?:^|[^\p{L}])(?:in|into|of|en|em|von|
 const FOR_WHAT_WAS_SPENT = /(?<!\p{L})(?:for|on)\s(?:your\s|the\s)?(?:\p{L}+\s)?(?:spends?|spending|purchases)\s(?:in|of|during|for)(?!\p{L})/iu;
 /** "up from ", "compared to ", "contre ": what stands before the sum that another month came to. */
 const COMPARED_WITH = /(?<!\p{L})(?:(?:up|down)\s+from|compared\s+(?:to|with)|versus|vs\.?|against|contre|gegen[üu]ber|statt|frente\s+a|rispetto\s+a(?:i|gli|lle)?|contro|tegenover|j[äa]mf[öo]rt\s+med|sammenlignet\s+med|w\s+por[óo]wnaniu\s+(?:z|do)|مقارن[ةه]\s+(?:بـ?|مع)|مقابل)\s*$/iu;
+/** "…, so far this month you earned AED 7.50", "…، ووفرت 9 ريال هذا الشهر": what a month earned, saved or has left, told behind a payment. */
+const BESIDE_THE_PAYMENT = new RegExp([
+  String.raw`(?<!\p{L})(?:earn(?:ed|t)?|saved?|savings|left|remain\p{L}*|cash\s?-?back|rewards?|points?|bonus\p{L}*|budget\p{L}*|gespart|erspart|gesammelt|verdient|[üu]brig|punkte|[ée]conomis\p{L}*|gagn[ée]\p{L}*|restent|reste(?!\s+[àa]\s)|ahorr(?:ad\p{L}*|aste)|gan(?:ad\p{L}*|aste|hou|hos?)|quedan?|acumul\p{L}*|puntos|presupuesto|poup(?:ad\p{L}*|ou)|economizou|restam?|pontos|or[çc]amento|guadagnat\p{L}*|risparmiat\p{L}*|ottenut\p{L}*|rimast\p{L}*|rimangono|punti)(?!\p{L})`,
+  String.raw`(?<!\p{L})(?:bespaard|gespaard|verdiend|resterend\p{L}*|punten|zaoszcz[ęe]dz\p{L}*|(?:po)?zosta[łl]\p{L}*|zyska[łl]\p{L}*|punkt[óo]w|bud[żz]e\p{L}*|spara[td]|sparet|spart|tj[äa]nat|op(?:p)?tjent|kvar|tilbage|igjen|po[äa]ng|poeng|s[äa][äa]st[iö]\p{L}*|j[äa]ljell[äa]|ansait\p{L}*|pistett[äa]|u[šs]et[řr]\p{L}*|zb[ýy]v[áa]|z[íi]ska\p{L}*|bod[ůu]|megtakar\p{L}*|maradt|gy[űu]jt\p{L}*|pontot|economisi\p{L}*|r[ăa]mas\p{L}*|c[âa][șsş]tig\p{L}*|puncte|kazand\p{L}*|kald[ıi]\p{L}*|kalan|biriktir\p{L}*|tasarruf\p{L}*|puan\p{L}*|b[üu]t[çc]e\p{L}*|hemat|jimat|sisa|baki|poin|tiết\s+kiệm|còn\s+lại|hoàn\s+tiền|điểm|umeokoa|pointi)(?!\p{L})`,
+  String.raw`(?<!\p{L})(?:с[эе]коном\p{L}*|остал\p{L}*|заработ\p{L}*|накопл\p{L}*|к[эе]шб[эе]к\p{L}*|балл\p{L}*|бонус\p{L}*|бюджет\p{L}*|заощад\p{L}*|залиш\p{L}*|зароб\p{L}*|бал(?:и|ів)|εξοικονομ\p{L}*|απομέν\p{L}*|κέρδισ\p{L}*|πόντ\p{L}*|חסכת|נותר\p{L}*|נשאר\p{L}*|צברת|נקודות|תקציב|و?كسبت|و?وف\u0651?رت|و?ربحت|و?[اأ]دخرت|(?:ال)?متبقي?|(?:ال)?باقي|(?:ال)?ميزاني\p{L}*|كاش\s?باك|نقاط|نقطة|مكاف[أآ]\p{L}*|باقی|بچت|بچائے)(?!\p{L})`,
+  'ประหยัด|เหลือ|คะแนน|เงินคืน|貯ま|残り|ポイント|[还還]元|[节節]省|剩|返[现現]|[积積]分|적립|남은|남았|캐시백|포인트|बच(?:ा|त)|कैशबैक|शेष',
+].join('|'), 'iu');
 const SPENT = /(?<!\p{L})(?:spent|used|handl[ae]t\s+f[öo]r|đ[ãa]\s+chi|مشتريات(?:ك|كم)|verwendet|utilisée?s?|utilizad[oa]s?|usad[oa]s?|usat[oa]|utilizzat[oa]|gebruikt|użył\p{L}*|użyto|использовал\p{L}*|використал\p{L}*|استخدمت|spends|dépensé\p{L}*|gast(?:ado|aste|ou|os?|é)|ausgegeben|ausgaben|speso|spese|uitgegeven|uitgaven|wydał\p{L}*|wydano|wydatki|harcad\p{L}+|harcama\p{L}*|потра(?:тили|чено|тил[аи]?)|расход\p{L}*|витра(?:тили|чено|ти)|[اأ]نفقت|صرفت|مصروفات\p{L}*|(?:di)?belanja\p{L}*|menghabiskan|pengeluaran|chi tiêu|đã tiêu|brukt|spenderat|brugt|käytit|käyttänyt|utra(?:til[ia]?|cen[éoý])|minuli|elköltött\p{L}*|költött\p{L}*|cheltui\p{L}*|potroši\p{L}*|potrosi\p{L}*|потроши\p{L}*|похарчи\p{L}*|изхарчи\p{L}*|xərclə\p{L}*|жұмса\p{L}*|sarfla\p{L}*|ξόδεψ\p{L}*|ξοδέψατε|έξοδα|הוצאת|הוצאות|خرج|خرچ|(?:u|ni|li)?(?:me|li)?tumia|matumizi|spend(?:ing)?|spenderad\p{L}*|brukte|brugte|eyddir|eytt|kulutasi\p{L}*|kulutanud|iztērēj\p{L}*|išleido\p{L}*|išleista|shpenzuar|shpenzove|depanse|bestee|(?:mem|ber)belanja\p{L}*|g[iu]n?ast(?:os|os\s+ka|a)|gumastos|nagastos|porabi\p{L}*|zapravi\p{L}*|ծախսել|ծախսեցիք|დახარჯ\p{L}*|зарцуул\p{L}*|харж\p{L}*|жумша\p{L}*|harçla\p{L}*|nandany|fandaniana|wakoresheje|isticmaashay|ծախս\p{L}*)(?!\p{L})|썼|쓰셨|ใช้จ่าย|ໃຊ້ຈ່າຍ|ចំណាយ|သုံးစွဲ|වියදම්|செலவ|ወጪ|消费|消費|花费|花費|支出|利用|사용|지출|खर्च|খরচ/iu;
 /** Words by which a purchase was let through: "aprovada", "approved", "승인". */
 const LET_THROUGH = /aprov|aprob|approv|autori[sz]|authori[sz]|genehm|goedgek|godk|одобр|авториз|схвал|승인|承認|批准|موافق|onay/iu;
@@ -2416,7 +2430,9 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   if (boughtThere) why.push('bought-there');
   const ownCard = putOnIt || boughtThere;
   // "Sua fatura de R$ 120,50 foi paga" names nobody else, and "Thanks for your payment to your Barclaycard" the card by its own name.
-  const anothersCard = PAYS_AMEX.test(source) || PAYS_ANOTHERS_CARD.some(ofThisSum) || (ofThisSum(TO_ITS_CREDIT_CARD) && byBank(itsCard));
+  const anothersCard = PAYS_AMEX.test(source) || PAYS_ANOTHERS_CARD.some(ofThisSum) ||
+    // "… to North Reward Infinity HDFC Bank Credit Card". In the Gulf so many words before the bank are a shop and its town, paid with that bank's card.
+    (ofThisSum(TO_ITS_CREDIT_CARD) && byBank(itsCard) && (itsWords.length <= 4 || (context.country !== 'AE' && context.country !== 'SA')));
   const paysCard = !boughtThere && (([PAYS_CARD, PAYS_ISSUER, ...PAYS_CREDIT].some((shape) => shape.test(sentence)) && !PUT_ON_CARD.test(sentence) && !putOnIt) || PAYS_CREDIT.some((shape) => shape.source.startsWith('^') && (shape.test(source.slice(lead)) || (lead > 0 && shape.test(source)))) || CARDS_BY_ORDER.test(source) ||
     (!here(REFUND) && !here(CASHBACK) && !here(INTO_YOURS) && !PUT_ON_CARD.test(sentence) && !putOnIt && (anothersCard || (!!context.over && ISSUERS_NAME.test(context.over) && ORDERED.test(sentence) && !marks.some((mark) => 'mog'.includes(mark.meaning) && clauseOf(mark) === at && heard(mark) && named(mark))))) ||
     (context.country === 'BR' && NUBANKS_BILL.test(sentence)));
@@ -2540,7 +2556,7 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   // "from ACME LTD credited to MEERA NAIR": what ACME paid came in, and the bank calls the reader by name.
   const bankBehind = (mark: WorldMark): string | null => {
     const name = BANK_THEN_ACCOUNT.exec(source.slice(mark.end, mark.end + 80))?.[1].trim(); const words = name?.split(/\s+/) ?? [];
-    return !!name && byBank(name) && !words.some((_, index) => index > 0 && !!context.person?.(words.slice(0, index).join(' '))) ? name : null;
+    return !!name && byBank(name) && !words.some((_, index) => { const led = words.slice(0, index).join(' '); return index > 0 && !byBank(led) && !!context.person?.(led); }) ? name : null;
   };
   const itsBanks = (mark: WorldMark): boolean => bankBehind(mark) !== null;
   const fromWhom = marks.find((mark) => mark.meaning === 'g' && clauseOf(mark) === at && heard(mark) && named(mark) && !AN_ACCOUNT_AHEAD.test(whoseName(mark)) && !itsBanks(mark));
@@ -2549,7 +2565,7 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   // "IMPS of ¤ from PNB A/c XX1111 to PRIYA SHAH A/c XX2222 credited": the bank names itself before the account that paid, and somebody else before the other.
   // Where another bank wrote it, or it says "received", that one paid the reader, who is called by name. Nobody can tell where the phone does not say who wrote.
   const payingBank = credit > debit && toSomebody && !here(INTO_YOURS) && !here(INCOMING) && !sentToReader && !/(?<!\p{L})received(?!\p{L})/iu.test(sentence) ? marks.map((mark) => mark.meaning === 'g' && clauseOf(mark) === at && heard(mark) ? bankBehind(mark) : null).find((name) => name) : null;
-  const itWrote = payingBank ? /(?<!\p{L})your(?!\p{L})/iu.test(sentence) || (context.writers?.(payingBank) ?? null) : false;
+  const itWrote = payingBank ? YOURS_BUT_NO_BALANCE.test(sentence) || (context.writers?.(payingBank) ?? null) : false;
   if (payingBank && itWrote !== false) { debit = credit; credit = 0; passedOn = true; why.push('passed-on'); }
   // "¤ transferred to ADAM NOUR A/C XXX1111 from HANA YUSUF": the bank prints the digits of the reader's account, and somebody else paid.
   // Never cash from a machine or a purchase: in "من ماكينة الصراف الآلي باستخدام بطاقتك المنتهية بـ 7788" the machine is no payer.
@@ -3138,10 +3154,13 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   const nextSum = places ? Math.min(clauses[at].end, ...figures.filter((figure) => figure.start >= amount.end).map((figure) => figure.start)) : clauses[at].end;
   const between = source.slice(amount.end, nextSum); const against = nextSum < clauses[at].end && COMPARED_WITH.test(between);
   // A running total holds the payment before it, so it cannot be the smaller one: "You spent ¤ at Costa, this month up by AED 120.00" compares.
-  const sumBehind = figures.find((figure) => figure.start === nextSum); const holdsIt = !sumBehind?.value || !amount.value || BigInt(sumBehind.value.minorUnits) >= BigInt(amount.value.minorUnits);
-  const comma = nextSum < clauses[at].end && !against && holdsIt ? /[,،;][^,،;]*$/u.exec(between)?.index ?? -1 : -1;
+  // "…, and AED 7.50 earned so far this month": what a month earned, saved or has left is no comparison, and the payment stands by itself.
+  const besideIt = places > 0 && BESIDE_THE_PAYMENT.test(source.slice(amount.end, clauses[at].end));
+  const sumBehind = figures.find((figure) => figure.start === nextSum); const holdsIt = besideIt || !sumBehind?.value || !amount.value || sumBehind.value.currency !== amount.value.currency || BigInt(sumBehind.value.minorUnits) >= BigInt(amount.value.minorUnits);
+  const comma = (nextSum < clauses[at].end || besideIt) && !against && holdsIt ? /[,،;](?!\d)(?:[^,،;]|[,،;](?=\d))*$/u.exec(between)?.index ?? -1 : -1;
   const ofIt = source.slice(clauses[at].start, comma >= 0 ? amount.end + comma : nextSum);
-  const tally = !monthsInterest && (!reading.tail && SEVERAL.test(told)) || !clock && !monthsInterest && ((!shops.length && marks.some((mark) => mark.meaning === SUMMARY && clauseOf(mark) === at && heard(mark)) &&
+  const behindIt = (mark: WorldMark): boolean => besideIt && comma >= 0 && clauseOf(mark) === at && mark.start >= amount.end + comma;
+  const tally = !monthsInterest && (!reading.tail && SEVERAL.test(told)) || !clock && !monthsInterest && ((!shops.length && marks.some((mark) => mark.meaning === SUMMARY && clauseOf(mark) === at && heard(mark) && !behindIt(mark)) &&
     marks.some((mark) => mark.meaning === DEBIT_DONE && clauseOf(mark) === at && heard(mark) && over(mark, PURCHASE))) ||
     // "You've spent $45.00 at Nike this month" adds one shop's payments up.
     (!earned && (!shops.length || !anchoredBy) && (THIS_PERIOD.test(ofIt) || PAST_PERIOD.test(told) || against) && SPENT.test(told)) ||
@@ -3149,7 +3168,7 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
     (!earned && SPENT.test(told) && (!anchoredBy || !places) && !!month && !inItsName));
   // "You've spent ¤ on transport", "You spend ¤ on average …", "In September you paid …", "You've put aside ¤ this week", "You've spent ¤ today" (world-tallies.ts).
   const today = marks.some((mark) => mark.meaning === TODAY && clauseOf(mark) === at && heard(mark));
-  const addedUp = tellsAnAverage(marked) || (!clock && !earned && !monthsInterest && ((SPENT.test(told) && (!places || !anchoredBy) && countsOverATime(marked) && !(places && holdsIt && /[,،]/.test(source.slice(amount.end, clauses[at].end)))) || (SPENT.test(told) && (spentOnAKind(marked) || outOfASum(everySum) || (today && !shops.length && !tail && !reading.balance))) ||
+  const addedUp = tellsAnAverage(marked) || (!clock && !earned && !monthsInterest && ((SPENT.test(told) && (!places || !anchoredBy) && countsOverATime(marked) && !(places && holdsIt && /[,،]/.test(source.slice(amount.end, clauses[at].end)))) || (SPENT.test(told) && (spentOnAKind(besideIt && comma >= 0 ? `¤${between.slice(0, comma)}` : marked) || outOfASum(everySum) || (today && !shops.length && !tail && !reading.balance))) ||
     (!tail && addsUpAPeriod(marked)) || (youCounted(marked) && (THIS_PERIOD.test(told) || PAST_PERIOD.test(told)))));
   const usedUp = countsOfALimit(source.slice(0, amount.start), source.slice(amount.end));
   const compared = (!tail && !clock && !day && comparesPayments(source.slice(amount.end))) || usedUp === 'budget' || (usedUp === 'limit' && !tail && !shops.length);
@@ -3251,12 +3270,12 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   else if (isYetToBeDone(source.slice(clauses[at].start, amount.start), source.slice(amount.end, clauses[at].end)) ||
     marks.some((mark) => mark.meaning === PENDING && heard(mark) && !travels(mark) && !(clauseOf(mark) !== at && ((mark.undoes && firm && !agreedOnly) || standsForAll(source, mark))))) { reading.status = 'pending'; if (agreedOnly) why.push('agreed'); }
   else if ((until || dueHere || (said(DUE) && !anchored && !noun)) && !done) reading.status = 'due';
-  else if ((marks.some((mark) => mark.meaning === PROMO && clauseOf(mark) === at && heard(mark) && !applied(mark)) || adverts > 1) && !(reading.balance || (firm && tail) || ((firm || tail) && !marks.some((mark) => mark.meaning === PROMO && !onTerms(mark))))) {
+  else if ((marks.some((mark) => mark.meaning === PROMO && clauseOf(mark) === at && heard(mark) && !applied(mark) && !behindIt(mark)) || adverts > 1) && !(reading.balance || (firm && tail) || ((firm || tail) && !marks.some((mark) => mark.meaning === PROMO && !onTerms(mark))))) {
     reading.status = 'promo';
     if (marks.some((mark) => toldDone(mark) && clauseOf(mark) === at)) why.push('also-done');
   }
   // "누적이용금액 1,200,000원" beneath a purchase: what the card was used for so far has a sum of its own, and the payment stands above it.
-  else if ((marks.some((mark) => { const led = placed.find((item) => item.figure.start >= mark.end); return mark.meaning === SUMMARY && heard(mark) && !(led && led !== chosen && led.role === SUMMARY); }) && !tail && !reading.balance && !monthsInterest) || tally || compared || addedUp) reading.status = 'informational';
+  else if ((marks.some((mark) => { const led = placed.find((item) => item.figure.start >= mark.end); return mark.meaning === SUMMARY && heard(mark) && !behindIt(mark) && !(led && led !== chosen && led.role === SUMMARY); }) && !tail && !reading.balance && !monthsInterest) || tally || compared || addedUp) reading.status = 'informational';
   // "Payment of $1,286.58 posted on 09/14 for credit card 1950": the bill was paid, whichever side tells of it.
   else if (!doubted && !reading.unread && reading.principal && (((done || (noun && (anchored || strong || onlyCameBack))) && (reading.family === 'card-payment' || (!guessed && reading.direction !== 'unknown'))) || ledgerLine)) reading.status = 'posted';
   // "Netflix सब्सक्रिप्शन अब ₹249.00 प्रति माह है": what a month costs, and no payment.

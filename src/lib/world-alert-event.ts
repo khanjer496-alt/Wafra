@@ -1221,14 +1221,20 @@ const SIGNED = /^\s*([\p{L}][^\n:]{2,27}?):\s/u;
 const signedByABank = (source: string): boolean => { const name = SIGNED.exec(source)?.[1]; return !!name && financeName(name) !== null; };
 const lettersOf = (name: string): string => foldText(name).replace(/[^\p{L}\p{N}]+/gu, '');
 /** Words many banks bear, which tell none of them from another. */
-const ANY_BANKS_WORD = /^(?:bank|banque|banco|banca|national|commercial|first|united|state|islamic|trust|savings?|checking|current|account|mobile|money|wallet|the|and)$/u;
-/** Whether the bank a text names is the one that wrote it: "HDFC Bank" from VM-HDFCBK, "State Bank of India" from SBIINB, "Emirates NBD" from ENBD. null: nobody says who wrote. */
+const ANY_BANKS_WORD = /^(?:bank|banque|banco|banca|national|commercial|first|united|state|islamic|emirates|trust|savings?|checking|current|account|mobile|money|wallet|the|and)$/u;
+/**
+ * Whether the bank a text names is the one that wrote it: "HDFC Bank" from VM-HDFCBK, "State Bank of India" from SBIINB, "Emirates NBD" from ENBD.
+ * null: nobody says who wrote, or the sender's short form only begins as the bank's name does. Another bank's may begin so too.
+ */
 const isTheWriters = (name: string, writer: string | undefined): boolean | null => {
   const sender = lettersOf(writer ?? '');
   if (sender.length < 3) return null;
   const words = name.split(/[\s.&-]+/u).map(lettersOf).filter(Boolean); const short = (of: string[]): string => of.map((word) => word[0]).join('');
-  return words.some((word) => word.length >= 3 && !ANY_BANKS_WORD.test(word) && sender.includes(word)) ||
-    [short(words), short(words.filter((word) => !/^(?:of|the|and)$/u.test(word))), /^first\s+abu\s+dhabi/iu.test(name) ? 'fab' : ''].some((letters) => letters.length >= 3 && sender.includes(letters));
+  const whole = words.join(''); const itself = lettersOf((writer ?? '').replace(/^[A-Za-z]{2}-/u, ''));
+  if (words.some((word) => word.length >= 3 && !ANY_BANKS_WORD.test(word) && sender.includes(word)) || whole === itself || (sender.length >= 8 && whole.startsWith(sender)) ||
+    [short(words), short(words.filter((word) => !/^(?:of|the|and|for)$/u.test(word))), /^first\s+abu\s+dhabi/iu.test(name) ? 'fab' : ''].some((letters) => letters.length >= 3 && sender.includes(letters))) return true;
+  const ownPart = itself.replace(/^(?:bank|banco)(?=.)/u, '');
+  return words.some((word) => !/^(?:bank|banque|banco|banca|of|the|and|for)$/u.test(word) && word[0] === ownPart[0]) ? null : false;
 };
 /** Where the writer's name ends in a text that opens with it: a bank's, or the sender's own ("BankAudi" over "Audi: …", "MillenniumB" over "Millennium bcp: …"). */
 const signatureOf = (source: string, writer: string | undefined, from: number): number => {
@@ -1293,13 +1299,17 @@ const OWN_ACROSS = /\bfrom\s+your\s+(?:[\p{L}&-]+\s+){0,3}?(?:a\/?c|acc(?:oun)?t
 /** "Your transfer of $500.00 to your Harbor savings account is complete": the one who sent it has it. */
 const OWN_SENT = /\b(?:your|you)(?:['’]ve|\s+have)?\s+(?:[\p{L}-]+\s+){0,2}?(?:transfer(?:red)?|moved)\s+(?:(?:of|for)\s+)?[^\n]{1,40}?\s(?:to|into)\s+your\s+(?:[\p{L}&'’.-]+\s+){0,4}?(?:a\/?c|acc(?:oun)?t)\b/iu;
 const FROM_ANOTHER = /(?<!\p{L})from\s+(?!(?:your|my|the|our)(?!\p{L}))(?:an?\s+)?\p{Lu}/u;
+/** "… *0221 إلى حساب ": the way from one account to the other. */
+const TO_ACCOUNT_AR = String.raw`[\s\d*]{1,14}(?:[إا]لى\s+|ل)(?:ال)?حساب\s+(?:ال)?`;
+/** Behind the second account neither a payee ("باسم خالد عمر", "المستفيد …") nor a bare name: "… *7788 عبر التطبيق", "في 12/10" and "الرصيد …" name nobody. */
+const NOBODY_NAMED_AR = String.raw`(?![^]{0,60}(?:باسم|الاسم|مستفيد|لصالح))(?!\s*[*\d]{1,14}\s+(?!عبر|عن\s+طريق|بواسط|بتاريخ|تاريخ|في|يوم|(?:ال)?رصيد|(?:ال)?مبلغ|بنجاح|رسوم|(?:ال)?ساع|خلال|من|وقت)\p{L})`;
 const OWN_BOTH = new RegExp([
   String.raw`\b${POCKET}\s+(?:has\s+|have\s+)?received\s+(?:your|a|the)\b`,
   String.raw`\b(?:between\s+(?:your|own|my)\s+(?:own\s+)?accounts|(?:own|self)\s+(?:account\s+)?transfer)\b`,
   String.raw`საკუთარ\s+ანგარიშ|(?<!\p{L})(?:на\s+сво[йиюё]\p{L}*\s+(?:сч[её]т|карт)|на\s+власн\p{L}+\s+(?:рахун|карт)|на\s+собствен\p{L}*\s+сметка|na\s+(?:w[łl]asn\p{L}+|vlastn\p{L}+|vlastit\p{L}+|sopstven\p{L}+|lastn\p{L}+)\s+(?:konto|rachunek|rachunki|[úu][čc]et|ra[čc]un))|սեփական\s+հաշ`,
   String.raw`(?<!\p{L})(?:umbuchung|zwischen\s+ihren\s+konten|giroconto|virement\s+(?:interne|entre\s+vos\s+comptes)|vers\s+votre\s+(?:livret|compte\s+[ée]pargne)|tussen\s+(?:eigen|uw)\s+rekeningen|naar\s+(?:uw|je)\s+spaarrekening)(?!\p{L})`,
   String.raw`(?<!\p{L})(?:entre\s+(?:tus|sus|suas|as\s+suas)\s+(?:propias\s+)?(?:cuentas|contas)|(?:a|en)\s+tu\s+(?:apartado|alcanc[ií]a|cajita|colch[óo]n|bolsillo|meta)|(?:na|para\s+a)\s+(?:sua\s+)?(?:caixinha|poupan[çc]a))(?!\p{L})`,
-  String.raw`(?<!\p{L})(?:между\s+(?:своими|вашими)\s+сч[её]тами|me(?:zh|j)du\s+(?:svoimi|vashimi)\s+s(?:ch|c|tch)[eo]tami|сч[её]т-карта|карта-сч[её]т|s?chet-karta|karta-s?chet|mi[ęe]dzy\s+(?:w[łl]asnymi|twoimi)\s+(?:kontami|rachunkami)|hesaplar[ıi]n[ıi]z\s+aras[ıi]nda|hesab[ıi]n[ıi]zdan\s+(?:\p{L}+\s+){0,3}?hesab[ıi]n[ıi]za|hesab[ıi]n[ıi]za\s+(?:\p{L}+\s+){0,3}?hesab[ıi]n[ıi]zdan)(?!\p{L})|بين\s+حسابات(?:ك|كم)|(?<!\p{L})من\s+حساب(?:ك|كم)\s+(?:\p{L}+\s+){0,2}?(?:[إا]لى\s+|ل)حساب(?:(?:ك|كم)(?!\p{L})|\s+(?:\p{L}+\s+){1,2}?الخاص\p{L}?\s+ب(?:ك|كم)(?!\p{L}))|(?:[إا]?لى|ل)\s?حسابك\s+(?:ال)?(?:استثماري|ادخاري|إدخاري|توفير)|(?<!\p{L})من\s+(?:ال)?حساب\s+(?:ال)?(?:راتب|جاري|توفير|[إا]دخار)[\s\d*]{1,14}(?:[إا]لى\s+|ل)(?:ال)?حساب\s+(?:ال)?(?:توفير|جاري|راتب|[إا]دخار|[إا]ستثمار)`,
+  String.raw`(?<!\p{L})(?:между\s+(?:своими|вашими)\s+сч[её]тами|me(?:zh|j)du\s+(?:svoimi|vashimi)\s+s(?:ch|c|tch)[eo]tami|сч[её]т-карта|карта-сч[её]т|s?chet-karta|karta-s?chet|mi[ęe]dzy\s+(?:w[łl]asnymi|twoimi)\s+(?:kontami|rachunkami)|hesaplar[ıi]n[ıi]z\s+aras[ıi]nda|hesab[ıi]n[ıi]zdan\s+(?:\p{L}+\s+){0,3}?hesab[ıi]n[ıi]za|hesab[ıi]n[ıi]za\s+(?:\p{L}+\s+){0,3}?hesab[ıi]n[ıi]zdan)(?!\p{L})|بين\s+حسابات(?:ك|كم)|(?<!\p{L})من\s+حساب(?:ك|كم)\s+(?:\p{L}+\s+){0,2}?(?:[إا]لى\s+|ل)حساب(?:(?:ك|كم)(?!\p{L})|\s+(?:\p{L}+\s+){1,2}?الخاص\p{L}?\s+ب(?:ك|كم)(?!\p{L}))|(?:[إا]?لى|ل)\s?حسابك\s+(?:ال)?(?:استثماري|ادخاري|إدخاري|توفير)|(?<!\p{L})من\s+(?:ال)?حساب\s+(?:ال)?(?:راتب${TO_ACCOUNT_AR}(?!راتب)|جاري${TO_ACCOUNT_AR}(?!جاري)|(?:توفير|[إا]دخار)${TO_ACCOUNT_AR}(?!توفير|[إا]دخار))(?:توفير|جاري|راتب|[إا]دخار|[إا]ستثمار)\p{L}?${NOBODY_NAMED_AR}`,
 ].join('|'), 'iu');
 /**
  * Money put aside in a pot of the reader's own, or taken back out of it: [finished words, into the pot, out of the pot].
@@ -1358,8 +1368,8 @@ const CARD_GIVES_BACK = new RegExp([
   String.raw`\bfrom\s+your\s+(?:[\p{L}&.'’-]+\s+){0,4}?credit\s+card\b[^\n]{0,60}?\b(?:to|into)\s+your\s+(?:[\p{L}&.'’-]+\s+){0,4}?(?:a\/?c|acc(?:oun)?t)\b`,
   String.raw`\bcredit\s+balance\b[^\n]{0,90}?\b(?:to|into)\s+your\s+(?:[\p{L}&.'’-]+\s+){0,4}?(?:a\/?c|acc(?:oun)?t)\b`,
 ].join('|'), 'iu');
-/** "… с накопительного счёта МАРИЯ К.", "저축통장에서 김민수님에게", "从您的余额宝转账500.00元给张三", "จากบัญชีออมทรัพย์ ไปยัง MARIA CRUZ": a name where the script or the bank shows that it is one. */
-const NAMES_WHO_GOT_IT = /ไป(?:ยัง|ที่)?\s?(?:(?:นาย|นางสาว|นาง|น\.\s?ส\.|คุณ)\s?[\u0e00-\u0e7f]{2}|(?![^\n]{0,30}(?:[Ss]aving|SAVING|[Cc]urrent|CURRENT|[Aa]ccount|ACCOUNT|[Pp]ocket|POCKET))\p{Lu}[\p{L}'’-]+\s\p{Lu}[\p{L}'’.-]*)|(?<!\p{L})\p{Lu}[\p{L}'’-]+\s\p{Lu}\.(?!\p{L})|\p{Script=Hangul}{2,4}\s?님(?:에게|께)(?!서)|[给給]\s?(?![您你我账帳余餘钱錢])\p{Script=Han}{2,4}(?!\p{Script=Han})|(?<!\p{L})אל\s+(?!ה?(?:חשבו|חיסכו|יתרה|עו["״]ש))\p{L}{2,}\s\p{L}{2,}/u;
+/** "… naar M. de Boer", "… с накопительного счёта МАРИЯ К.", "저축통장에서 김민수님에게", "从您的余额宝转账500.00元给张三", "จากบัญชีออมทรัพย์ ไปยัง MARIA CRUZ": a name where the script or the bank shows that it is one. */
+const NAMES_WHO_GOT_IT = /ไป(?:ยัง|ที่)?\s?(?:(?:นาย|นางสาว|นาง|น\.\s?ส\.|คุณ)\s?[\u0e00-\u0e7f]{2}|(?![^\n]{0,30}(?:[Ss]aving|SAVING|[Cc]urrent|CURRENT|[Aa]ccount|ACCOUNT|[Pp]ocket|POCKET))\p{Lu}[\p{L}'’-]+\s\p{Lu}[\p{L}'’.-]*)|(?<!\p{L})\p{Lu}[\p{L}'’-]+\s\p{Lu}\.(?!\p{L})|\p{Script=Hangul}{2,4}\s?님(?:에게|께)(?!서)|[给給]\s?(?![您你我账帳余餘钱錢])\p{Script=Han}{2,4}(?!\p{Script=Han})|(?<!\p{L})(?:to|naar|aan|an|til|till|para|[àa])\s\p{Lu}\.\s?(?:(?:de|van|von|der|den|ter|ten)\s){0,2}\p{Lu}\p{Ll}[\p{L}'’-]*|(?<!\p{L})אל\s+(?!ה?(?:חשבו|חיסכו|יתרה|עו["״]ש))\p{L}{2,}\s\p{L}{2,}/u;
 /** What people call their own pots and accounts. */
 const A_POTS_NAME = /(?<!\p{L})(?:funds?|days?|holidays?|vacations?|trips?|travels?|house|home|car|emergency|rainy|wedding|christmas|xmas|gifts?|rent|tax(?:es)?|food|fun|money|deposits?|future|education|school|bab(?:y|ies)|kids?|family|personal|cash|shared|space|pocket|jar|vault|urlaub|reisen?|auto|haus|hochzeit|notgroschen|haushalt|haupt\p{L}*|vacances|voyages?|maison|voiture|courant|principal\p{L}*|vacaciones|viajes?|casa|coche|gastos?|f[ée]rias|viagem|corrente|corriente|vacanz[ea]|viaggi?o?|vakantie|reis|huis|auto|betaal\p{L}*|wakacje|samoch[óo]d|dom|semester|resa|hus|bil|ferie|rejse|l[øo]n\p{L}*|loma|matka|k[äa]ytt[öo]\p{L}*|tatil|araba|ev|liburan|rumah|mobil|utama)(?!\p{L})/iu;
 /** "£50.00 sent from your Bills Pot to MARTA BERG": out of a pot of the reader's own, and to somebody else. "… to Main Balance", "… to Holiday Fund" stay the reader's. */
@@ -1372,7 +1382,9 @@ const outToSomebody = (source: string, reading: WorldReading): boolean => {
   if (!name || LEFT_BEHIND.test(name) || AN_ACCOUNTS_NAME.test(name) || A_POTS_NAME.test(name)) return false;
   const toThem = reading.marks.some(({ meaning, start, end }) => meaning === 'o' &&
     ((end <= paid.start && /^\s*(?:ยัง|ที่|ຍັງ|ຫາ|កាន់)?\s*$/.test(source.slice(end, paid.start))) || (start >= paid.end && /^\s*(?:[*•xX#]*\d+\s*)?$/.test(source.slice(paid.end, start)))));
-  return toThem && (namesAPerson(name) || /^\p{Lu}[\p{L}'’.-]*(?:\s(?:\p{Lu}[\p{L}'’.-]*|de|da|dos|van|von|der|den|el|al|bin)){1,3}$/u.test(name));
+  // "moved from your savings to New Roof" is said of the reader's own pots, whatever their names; "sent from your Rent Pot to Anna" of people.
+  return toThem && (namesAPerson(name) || (!/(?<!\p{L})moved(?!\p{L})/iu.test(source) && /^\p{Lu}[\p{L}'’.-]*(?:\s(?:\p{Lu}[\p{L}'’.-]*|de|da|dos|van|von|der|den|el|al|bin)){1,3}$/u.test(name)) ||
+    (/(?<!\p{L})sent(?!\p{L})/iu.test(source) && /^\p{Lu}\p{Ll}{2,}$/u.test(name)));
 };
 /** null when the money left or reached somebody else; otherwise the side the reader's everyday account saw. */
 const ownMove = oncePerReading((told, reading): UniversalBankEvent['direction'] | null => {
@@ -1939,7 +1951,9 @@ const TOLD_BY_ITS_BANK = new RegExp([
 /** "Purchase AED 200 at …, get AED 30 back": the first sum is what has to be spent for the second. */
 const GETS_FOR_IT = /^\P{L}*(?:purchase|spend|pay|shop|buy)\s+(?:for\s+)?(?:AED|SAR|Dhs?\.?|SR)\s?\d[\d,.]*\s[^.\n]{0,60}?(?<!\p{L})(?:get|earn|win|receive|enjoy)\s+(?:(?:up\s+to|flat|extra|an?)\s+)?(?:AED|SAR|Dhs?\.?|SR)\s?\d/iu;
 /** "خصم 12 ريال عند الدفع ببطاقة …", "خصم 12 ريال على أول طلب": what comes off when the reader pays there. "تم خصم …" and "خصم 12 ريال من بطاقتك …" took it. */
-const OFF_WHEN_YOU_PAY = /^\P{L}*(?:(?:[إا]حصل|استمتع|وف\u0651?ر|لك)\s+(?:على\s+)?)?(?:ب?(?:ال)?)خصم\s+(?:فوري\s+)?(?:بقيمة\s+)?(?:(?:AED|SAR)\s?[\d٠-٩][\d٠-٩.,]*|[\d٠-٩][\d٠-٩.,]*\s?(?:ريال|درهم|ر\.\s?س\.?|د\.\s?[إا]\.?|SAR|AED))\s+(?:عند\s+(?:ال)?(?:استخدام|استعمال|دفع|شراء|طلب|تسوق|[إا]نفاق|تحويل|شحن|تسجيل|اشتراك|سداد|حجز)(?!\p{L}{3})|(?:لما|عندما|[إا]ذا)\s+(?:تدفع|تشتري|تطلب|تستخدم|دفعت|[اأ]شتريت|طلبت|[اأ]ستخدمت)(?!\p{L})|على\s+(?:[أا]ول|(?:جميع|كل|كاف[ةه])|(?:طلب|مشوار|رحلت|حجز|زيارت)ك?\s+(?:ال)?(?:قادم|تالي|جاي|[أا]ول)\p{L}*|طلبك(?!\s+(?:رقم|\d|#))|مشتريات\p{L}*)(?!\p{L})|على\s[^\n\d]{2,60}?\s(?:حتى|لغاي[ةه]|لفتر[ةه]|باستخدام\s+(?:ال)?(?:كود|رمز)|بالكود)(?!\p{L}))/u;
+const OFF_WHEN_YOU_PAY = /^\P{L}*(?:(?:[إا]حصل|استمتع|وف\u0651?ر|لك)\s+(?:على\s+)?)?(?:ب?(?:ال)?)خصم\s+(?:فوري\s+)?(?:بقيمة\s+)?(?:(?:AED|SAR)\s?[\d٠-٩][\d٠-٩.,]*|[\d٠-٩][\d٠-٩.,]*\s?(?:ريال|درهم|ر\.\s?س\.?|د\.\s?[إا]\.?|SAR|AED))\s+(?:عند\s+(?:ال)?(?:استخدام|استعمال|دفع|شراء|طلب|تسوق|[إا]نفاق|تحويل|شحن|تسجيل|اشتراك|سداد|حجز|تجديد|ترقي[ةه])(?!\p{L}{3})|(?:لما|عندما|[إا]ذا)\s+(?:تدفع|تشتري|تطلب|تستخدم|دفعت|[اأ]شتريت|طلبت|[اأ]ستخدمت)(?!\p{L})|على\s+(?:[أا]ول|(?:جميع|كل|كاف[ةه])|(?:طلب|مشوار|رحلت|حجز|زيارت)ك?\s+(?:ال)?(?:قادم|تالي|جاي|[أا]ول)\p{L}*|طلبك(?!\s+(?:رقم|\d|#))|مشتريات\p{L}*)(?!\p{L})|على\s[^\n\d]{2,60}?\s(?:حتى|لغاي[ةه]|لفتر[ةه]|باستخدام\s+(?:ال)?(?:كود|رمز)|بالكود)(?!\p{L}))/u;
+/** "خصم 9 ريال إذا اشتريت ببطاقتك *1234": an "if" needs no more, though a card is named. */
+const OFF_IF_YOU_PAY = /^\P{L}*(?:ب?(?:ال)?)خصم\s+(?:فوري\s+)?(?:بقيمة\s+)?(?:(?:AED|SAR)\s?[\d٠-٩][\d٠-٩.,]*|[\d٠-٩][\d٠-٩.,]*\s?(?:ريال|درهم|ر\.\s?س\.?|د\.\s?[إا]\.?|SAR|AED))\s+(?:لما|عندما|[إا]ذا)\s+(?:تدفع|تشتري|تطلب|تستخدم|دفعت|[اأ]شتريت|طلبت|[اأ]ستخدمت)(?!\p{L})/u;
 /** "Purchase AED 100 at NOON, احصل على استرداد نقدي 5%": the purchase, its sum and the shop come first, and an offer is printed behind a comma or a full stop. */
 const OPENS_WITH_THE_PURCHASE = /^\P{L}*(?:purchase|شراء)\s+(?:(?:of|بمبلغ|بقيمة)\s+)?(?:(?:AED|SAR|Dhs?\.?|SR)\s?[\d٠-٩][\d٠-٩,.]*|[\d٠-٩][\d٠-٩,.]*\s?(?:AED|SAR|درهم|ريال))\s+(?:at|from|من|لدى|في|عند)\s+[^,،.\n]{2,40}[,،.]/iu;
 /** "Refund of AED 40.00 has been initiated and credited to your card": the first word was true once, and the second is. */
@@ -1963,7 +1977,7 @@ export const worldSaysNoPayment = (source: string, context: WorldEventContext): 
   const reading = worldReading(source, context);
   // "ATM withdrawal mada 1500 SAR 2.50 fee …": this reader cannot tell which sum moved, and that is no word against the payment.
   if (!reading || (reading.status === 'informational' && !reading.principal && reading.why.includes('only:m'))) return false;
-  if (!reading.tail && (GETS_FOR_IT.test(source) || OFF_WHEN_YOU_PAY.test(source))) return true;
+  if (OFF_IF_YOU_PAY.test(source) || (!reading.tail && (GETS_FOR_IT.test(source) || OFF_WHEN_YOU_PAY.test(source)))) return true;
   const figure = reading.principal ?? { start: 0, end: 0 };
   // "حان وقت دفع الإيجار": it has to be paid. "هل قمت بهذا الشراء؟", "للموافقة افتح التطبيق": the bank wants to know first.
   return (SAYS_NO_PAYMENT.has(reading.status) && !toldByItsBank(source, reading)) || reading.why.includes('must-pay') ||
