@@ -17,17 +17,18 @@ downloads in the background, and applies the update on the next cold start.
 ## Closed for now
 
 The update workflow has never run. It accepts `main` only, and `main` is far
-behind the store builds. Release branches stay closed until all of this is true
-(checked against the 1.0.8 store builds on 22 December 2026):
+behind the store builds. Release branches stay closed until all of this is true.
+Point 1 is; the others were still open on 22 December 2026:
 
-1. **An Android store build can take an update.** None up to build 453 can. The
-   build worked out its runtime version last, after it had stamped its version
-   code into `app.json` and after Gradle had written into a folder the version
-   covers, so every bundle got a value that nothing else can have. `build-apk.yml`
-   now works it out first, from the clean source, and compares it with the one
-   inside the finished bundle. The next Play build should be the first that
-   matches; its run warns if it does not. iPhone 1.0.8 (208) already carries the
-   value its commit gives.
+1. **Both store builds can take an update.** Done with 1.0.9: Google Play build
+   463 and iPhone build 209 carry exactly the runtime version their commit gives,
+   checked on 28 December 2026 with `node scripts/store-runtime.mjs resolve`. No
+   Play build up to 453 can take one: those worked out their runtime version
+   last, after the build had stamped its version code into `app.json` and after
+   Gradle had written into a folder the version covers, so every bundle got a
+   value that nothing else can have. `build-apk.yml` now works it out first, from
+   the clean source, compares it with the one inside the finished bundle, and
+   warns if they differ.
 2. **An update can be tried on a real phone first.** Today it would reach
    customers untried. Every TestFlight upload needs a new build number, and that
    number is part of the runtime version, so no `production-candidate` build from
