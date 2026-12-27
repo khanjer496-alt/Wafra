@@ -49,6 +49,7 @@ function screenProbe(file, platform = 'ios', options = {}) {
   });
   h.deps['@react-navigation/native'] = {
     useIsFocused: () => focused,
+    useNavigation: () => ({ isFocused: () => focused }),
     useFocusEffect: callback => effect(() => focused ? callback() : undefined, [focused, callback]),
   };
   h.deps['react-native'].InteractionManager = { runAfterInteractions: work => {

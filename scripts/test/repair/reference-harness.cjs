@@ -103,7 +103,7 @@ function createHarness(options = {}) {
     // render — which is what the render-cost tests exist to catch.
     '@/hooks/use-today':{useToday:()=>harnessToday,useResumeClock:()=>harnessToday},
     '@/hooks/use-screen-entering':{useScreenEntering:()=>()=>undefined},'@/hooks/use-color-scheme':{useColorScheme:()=>options.theme??'light'},
-    '@/hooks/use-reduced-motion':{useReducedMotion:()=>true,useMotionPreference:()=>({ready:true,reducedMotion:true})},'@/lib/haptics':{tapped(){},committed(){}},'@react-navigation/native':{useIsFocused:()=>true,useFocusEffect:()=>{},useScrollToTop:()=>{}},
+    '@/hooks/use-reduced-motion':{useReducedMotion:()=>true,useMotionPreference:()=>({ready:true,reducedMotion:true})},'@/lib/haptics':{tapped(){},committed(){}},'@react-navigation/native':{useIsFocused:()=>true,useNavigation:()=>({isFocused:()=>true}),useFocusEffect:()=>{},useScrollToTop:()=>{}},
     '@/lib/foreground-history-priority':{prioritizeForegroundNavigation(){}},
     '@/hooks/use-focus-on-arrival':{useFocusOnArrival:(field,wanted)=>{if(wanted)events.push(['focus-on-arrival',field]);}},
     '@/lib/i18n':i18n,

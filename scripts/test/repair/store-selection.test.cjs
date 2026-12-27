@@ -176,7 +176,7 @@ test('Home follows category creation and restored names without requiring a tran
 // projection services are observable boundaries; no Home dependency list is
 // copied into this test and no source-spelling regex identifies a hook.
 function homeProjectionDependencies(state, period) {
-  const h = createHarness({ state, period, states: { 7: true } }); // analysis is ready
+  const h = createHarness({ state, period, states: { 8: true } }); // analysis is ready
   const effects = [];
   let activeMemo;
   let dashboardDeps;

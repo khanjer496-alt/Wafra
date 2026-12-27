@@ -13,7 +13,7 @@ import {
 import { useAppActive } from '@/hooks/use-app-active';
 import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { Fonts } from '@/constants/theme';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 import { ThemedText } from '@/components/themed-text';
 import { PeriodSheet } from '@/components/period-sheet';
@@ -186,16 +186,22 @@ const ARRIVAL_COIN_STEPS: readonly CoinStep[] = [
 ];
 
 /**
- * Home is on screen: the launch splash has gone, App Lock is cleared and the
- * app is in the foreground. Home's coins hold their first reveal until then,
- * so the entrance is never spent behind the splash or the lock, and anything
- * that changes while it is false lands at once.
+ * Home is on screen: the launch splash has gone, App Lock is cleared, the app
+ * is in the foreground and Home has been in front since it mounted. Home's
+ * coins hold their first reveal until then, so the entrance is never spent
+ * behind the splash or the lock, and anything that changes while it is false
+ * lands at once. Changing the language in Settings builds Home anew beneath
+ * Settings: its line and coins, revealed there, stayed blank on the way back.
  */
 export function useHomeRevealReady(): boolean {
   const cleared = usePrivacyGateCleared();
   const active = useAppActive();
   const splashHidden = useLaunchSplashHidden();
-  return cleared && active && splashHidden;
+  const navigation = useNavigation();
+  // Once is enough: a page opened over Home later neither replays nor holds anything.
+  const [met, setMet] = useState(() => navigation.isFocused());
+  useFocusEffect(useCallback(() => setMet(true), []));
+  return cleared && active && splashHidden && met;
 }
 
 /**

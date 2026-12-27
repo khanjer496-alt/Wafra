@@ -193,7 +193,7 @@ function homeProbe(options = {}) {
     },
     useEffect: effect, startTransition: (work) => work(),
   });
-  h.deps['@react-navigation/native'] = { useIsFocused: () => true, useFocusEffect: () => {} };
+  h.deps['@react-navigation/native'] = { useIsFocused: () => true, useNavigation: () => ({ isFocused: () => true }), useFocusEffect: () => {} };
   const store = h.deps['@/lib/store'].useStore();
   h.deps['@/lib/store'] = { useStore: () => ({ ...store, state, getStateSnapshot: () => state }) };
   h.deps['@/lib/period-context'] = { usePeriod: () => ({ period, setPeriod() {} }) };

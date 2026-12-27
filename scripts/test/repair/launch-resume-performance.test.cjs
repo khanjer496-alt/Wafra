@@ -265,8 +265,8 @@ test('no coin group drives its stagger with JS timers', () => {
   }
 });
 
-// ── Home: the coins wait for the splash, the lock and the foreground ──────
-function homeTimings({ gate = true, active = true, splash = true } = {}) {
+// ── Home: the coins wait for the splash, the lock, the foreground and their page ──────
+function homeTimings({ gate = true, active = true, splash = true, front = true } = {}) {
   const homeWidgets = { ...EVERY_SECTION, hidden: ['hero'] };
   const h = createHarness({ homeWidgets, platform: 'android', state: { budgets: [] } });
   const model = animatedModel();
@@ -277,6 +277,7 @@ function homeTimings({ gate = true, active = true, splash = true } = {}) {
   h.deps['@/hooks/use-app-active'] = { useAppActive: () => active };
   h.deps['@/lib/launch-splash'] = { useLaunchSplashHidden: () => splash };
   h.deps['@/components/lock-gate'] = { usePrivacyGateCleared: () => gate };
+  h.deps['@react-navigation/native'] = { ...h.deps['@react-navigation/native'], useNavigation: () => ({ isFocused: () => front }) };
   h.local('@/components/ui/coins/coin-stack');
   h.local('@/components/reference-home-summary');
   const tree = h.render('home');
@@ -286,13 +287,13 @@ function homeTimings({ gate = true, active = true, splash = true } = {}) {
   return { tree, groups, model };
 }
 
-test('Home\'s coins hold while the splash, App Lock or the background hide Home, then run one clock per group', () => {
+test('Home\'s coins hold while the splash, App Lock, the background or another page hides Home, then run one clock per group', () => {
   const shown = homeTimings();
   assert.deepEqual(shown.groups, ['home-today-coins', 'home-flow-coins-spent', 'home-flow-coins-in', 'home-average-columns']);
   assert.equal(shown.model.log.timings.length, shown.groups.length, 'one native clock per coin group, no more');
   assert.ok(shown.model.log.timings.every(({ config }) => config.useNativeDriver === true));
   assert.deepEqual(shown.model.log.jsTimed, []);
-  for (const hidden of [{ gate: false }, { splash: false }, { active: false }]) {
+  for (const hidden of [{ gate: false }, { splash: false }, { active: false }, { front: false }]) {
     const behind = homeTimings(hidden);
     assert.equal(behind.model.log.timings.length, 0, `nothing runs unseen: ${JSON.stringify(hidden)}`);
     // Held below their places for the reveal, not drawn finished and then replayed.
@@ -311,6 +312,30 @@ test('useHomeRevealReady: lock cleared, foreground and splash gone', () => {
     const screen = load(path.join(root, 'src/screens/journal-home-screen.tsx'), h.deps);
     assert.equal(screen.useHomeRevealReady(), ready);
   }
+});
+
+test('useHomeRevealReady: a Home built beneath another page waits until it is in front, and once is enough', () => {
+  const h = createHarness({ platform: 'android' });
+  let front = false;
+  let met;
+  const arrivals = [];
+  h.deps.react.useState = (initial) => {
+    if (met === undefined) met = typeof initial === 'function' ? initial() : initial;
+    return [met, (next) => { met = next; }];
+  };
+  h.deps['@react-navigation/native'] = { ...h.deps['@react-navigation/native'],
+    useNavigation: () => ({ isFocused: () => front }), useFocusEffect: (work) => { arrivals.push(work); } };
+  h.deps['@/components/lock-gate'] = { usePrivacyGateCleared: () => true };
+  h.deps['@/hooks/use-app-active'] = { useAppActive: () => true };
+  h.deps['@/lib/launch-splash'] = { useLaunchSplashHidden: () => true };
+  const { useHomeRevealReady } = load(path.join(root, 'src/screens/journal-home-screen.tsx'), h.deps);
+  // The language was changed in Settings: Home is mounted anew while Settings is still in front.
+  assert.equal(useHomeRevealReady(), false);
+  front = true;
+  arrivals.at(-1)();
+  assert.equal(useHomeRevealReady(), true, 'back on Home, the line and the coins are drawn');
+  front = false;
+  assert.equal(useHomeRevealReady(), true, 'a page opened over Home later holds nothing');
 });
 
 test('an arrival committed while the app is away lands in place and counts as shown', () => {
@@ -521,7 +546,7 @@ function homeProbe() {
     },
     useEffect: effect, startTransition: (work) => work(),
   });
-  h.deps['@react-navigation/native'] = { useIsFocused: () => true, useFocusEffect: (callback) => effect(() => callback(), [callback]) };
+  h.deps['@react-navigation/native'] = { useIsFocused: () => true, useNavigation: () => ({ isFocused: () => true }), useFocusEffect: (callback) => effect(() => callback(), [callback]) };
   h.deps['@/components/lock-gate'] = { usePrivacyGateCleared: () => gate };
   h.deps['react-native'].AppState = { currentState: 'active', addEventListener: (_event, listener) => {
     appListeners.push(listener); return { remove() {} };

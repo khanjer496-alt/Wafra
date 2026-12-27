@@ -9,8 +9,8 @@ const root = path.resolve(__dirname, '../../..');
 const byId = (tree, id) => walk(tree).find((node) => node.props?.testID === id);
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-09-06T12:00:00Z');
-// Home's own useState order: ... 10 pendingTransfers, 11 captureSnoozedAt, 12 budgetSheetOpen.
-const PENDING = 10; const SNOOZE = 11; const BUDGET_SHEET = 12;
+// Home's own useState order: ... 11 pendingTransfers, 12 captureSnoozedAt, 13 budgetSheetOpen.
+const PENDING = 11; const SNOOZE = 12; const BUDGET_SHEET = 13;
 
 /** Four bank texts a day for a month, the last `quietDays` ago. */
 function capturedMonth(quietDays) {
