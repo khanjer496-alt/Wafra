@@ -444,8 +444,8 @@ const S = {
     ar: 'تعذّرت إضافة {count} تلقائياً',
   },
   reviewAlertsPrivacy: {
-    en: 'Wafra keeps a summary of each alert here, not the message. For a possible transaction, the message stays on this phone until you answer.',
-    ar: 'يحتفظ وفرة هنا بملخص لكل تنبيه، لا بالرسالة. أما العملية المحتملة فتبقى رسالتها على هذا الهاتف حتى تجيب عنها.',
+    en: 'Wafra keeps a summary of each alert here and a coded pattern of its wording, not the message itself. For a possible transaction, the message stays on this phone until you answer.',
+    ar: 'يحتفظ وفرة هنا بملخص لكل تنبيه وبنمط مشفّر لصياغته، لا بالرسالة نفسها. أما العملية المحتملة فتبقى رسالتها على هذا الهاتف حتى تجيب عنها.',
   },
   // "Never miss, teach once": a bank message no rule could add, shown with its text.
   possibleTxTitle: { en: 'Possible transaction', ar: 'عملية محتملة' },
@@ -493,6 +493,10 @@ const S = {
   possibleTxAddedAll: { en: 'Added {count} transactions.', ar: 'تمت إضافة {count} عمليات.' },
   possibleTxSomeSender: { en: 'this bank', ar: 'هذا البنك' },
   possibleTxLearned: { en: 'Added. Wafra will add the next one like it.', ar: 'تمت الإضافة. سيضيف وفرة الرسالة المماثلة التالية.' },
+  possibleTxLearnedAlike: {
+    en: 'Added, and {count} more like it, marked “Auto-added — check”.',
+    ar: 'تمت الإضافة، ومعها رسائل مماثلة: {count}، بعلامة «أُضيفت تلقائيًا — راجِعها».',
+  },
   possibleTxAddFailed: { en: 'This could not be added. Try Edit details.', ar: 'تعذّرت الإضافة. جرّب تعديل التفاصيل.' },
   possibleTxUnlearned: {
     en: 'Wafra will stop adding messages in this format.',

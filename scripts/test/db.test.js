@@ -541,6 +541,9 @@ function loadHydrationExports(realModules = {}, captureProvider = false) {
     '@/lib/review-account': require('./build/review-account'),
     '@/lib/types': require('./build/types'),
     '@/lib/review-promotion': require('./build/review-promotion'),
+    '@/lib/review-answer': require('./build/review-answer'),
+    // The one spelling of a capture's source key: an answer in Review remembers which layout it taught.
+    '@/lib/capture-source-identity': require('./build/capture-source-identity'),
     // Linked Wallet card planning (pure); the store owns only its write path.
     '@/lib/apple-pay-card-links': require('./build/apple-pay-card-links'),
     // Real quote cache; the store only reaches its network loader when a

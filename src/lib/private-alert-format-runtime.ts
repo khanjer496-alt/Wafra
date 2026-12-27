@@ -3,19 +3,30 @@ import {
   createPrivateAlertFormat,
   emptyPrivateAlertFormatStore,
   inducePrivateAlertFormat,
+  isConfirmedLayout,
+  layoutAuthorDigest,
+  layoutDigestOf,
+  layoutFromAnswer,
+  answerFromLayout,
   matchPrivateAlertFormat,
   matchingPrivateAlertFormatIds,
   normalizePrivateAlertFormatStore,
   teachPrivateAlertFormat,
   validatePrivateAlertFormat,
+  withConfirmedLayout,
+  type ConfirmedLayoutFormat,
+  type LayoutAnswer,
+  type LayoutAuthor,
   type PrivateAlertFormat,
   type PrivateAlertFormatStore,
   type PrivateAlertMatchOptions,
 } from '@/lib/private-alert-formats';
+import { layoutCells, layoutPieces, layoutSum, matchLayout, readLayoutShape, type ConfirmedLayoutMatch, type LayoutDigest, type LayoutDraft, type LayoutPiece, type LayoutView } from '@/lib/confirmed-layout';
 import type { LearnInput, LearnedFields } from '@/lib/learned-alert-formats';
 import type { SharedAlertMatch, SharedMatchOptions } from '@/lib/shared-alert-formats';
 import { privateAlertSourceDateContext } from '@/lib/private-alert-teaching';
 import { inspectUniversalBankEvent } from '@/lib/universal-parser';
+import { currencyMinorUnits } from '@/lib/currency-metadata';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -85,6 +96,14 @@ interface PrivateAlertFormatSource {
   sender: string | null | undefined;
   observedAt: number;
 }
+export interface LayoutMessage {
+  /** The text; the title of a notice stands in its first line. */
+  source: string;
+  author: LayoutAuthor;
+  /** Asked for only when there is something to compare or to keep. */
+  view: () => LayoutView | null;
+}
+const inTwoAlphabets = (name: string): boolean => /\p{Script=Latin}/u.test(name) && /[^\P{L}\p{Script=Latin}]/u.test(name);
 const issuedMatches = new WeakMap<object, (source: string, sender: string | null | undefined, observedAt: number) => boolean>();
 const matchSignature = (key: Uint8Array, source: string, sender: string | null | undefined, observedAt: number) =>
   bytesToHex(hmac(sha256, key, utf8ToBytes(JSON.stringify(['wafra-private-format-match-v1', source, sender ?? null, observedAt]))));
@@ -120,6 +139,9 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
   let sharedMatcher: SharedMatcher | null = null;
   let libraryMatcher: LibraryMatcher | null = null;
   let cachedKey: Uint8Array | null = null;
+  /** The layouts of the present store that this phone sealed, and the digests already made. */
+  let layouts: ConfirmedLayoutFormat[] | null = null;
+  let layoutDigests = new Map<string, string>();
   let keyQueue: Promise<unknown> = Promise.resolve();
   const serialized = <T,>(work: () => Promise<T>): Promise<T> => {
     const operation = keyQueue.then(work, work);
@@ -130,6 +152,8 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
     generation++;
     ready = false;
     formats = emptyPrivateAlertFormatStore();
+    layouts = null;
+    layoutDigests = new Map();
     cachedKey?.fill(0);
     cachedKey = null;
   };
@@ -346,13 +370,104 @@ export function createPrivateAlertFormatRuntime(secrets: DeviceSecretAdapter = n
       read: (source: string, sender: string | null | undefined, observedAt: number, context: PrivateAlertMatchOptions = {}) =>
         readSessionSource(() => ({ source, sender, observedAt }), context) };
   };
+  /* ── layouts confirmed in Review (confirmed-layout.ts) ── */
+  const layoutDigest = (key: Uint8Array): LayoutDigest => {
+    const digest = layoutDigestOf(key);
+    const kept = layoutDigests;
+    return (domain, value) => {
+      const name = `${domain}\u0000${value}`;
+      let hex = kept.get(name);
+      if (hex === undefined) { hex = digest(domain, value); if (kept.size < 8192) kept.set(name, hex); }
+      return hex;
+    };
+  };
+  const seen = (message: LayoutMessage): { view: LayoutView; pieces: LayoutPiece[] } | null => {
+    if (typeof message.source !== 'string' || !message.source.trim() || message.source.length > 2400) return null;
+    const view = message.view();
+    const pieces = view?.open ? layoutPieces(message.source, view.money) : null;
+    return view && pieces ? { view, pieces } : null;
+  };
+  /** What a question keeps so that its answer can teach the layout: digests, or null when the layout could not be told from others. */
+  const draftLayout = async (message: LayoutMessage): Promise<LayoutDraft | null> => {
+    const run = generation;
+    try {
+      const key = await keyFor(true, run);
+      if (!key || run !== generation) return null;
+      const author = layoutAuthorDigest(key, message.author);
+      const read = author ? seen(message) : null;
+      if (!author || !read) return null;
+      const { view, pieces } = read;
+      const unsigned = message.author.kind === 'unsigned';
+      const currency = view.money.ledgerCurrency ?? null;
+      const { cells, breaks, names } = layoutCells(message.source, pieces, layoutDigest(key), {
+        name: view.name, ownTails: unsigned, tells: (start, end) => view.tells(start, end, 'name'),
+        sums: { currency: currency ?? '', exponent: (currency ? currencyMinorUnits(currency) : null) ?? 2 },
+      });
+      return { v: 1, kind: message.author.kind, author, shape: cells.join(' '), breaks, names, read: view.read };
+    } catch { return null; }
+  };
+  /** The confirmed layout this message has, or null. Costs nothing while no layout was ever confirmed. */
+  const readLayout = async (message: LayoutMessage): Promise<ConfirmedLayoutMatch | null> => {
+    const run = generation;
+    if (!ready || !formats.templates.some(isConfirmedLayout)) return null;
+    try {
+      const key = await keyFor(false, run);
+      if (!key || run !== generation) return null;
+      layouts ??= formats.templates.filter(isConfirmedLayout).filter((layout) => authenticatePrivateAlertFormat(layout, key));
+      const author = layoutAuthorDigest(key, message.author);
+      const theirs = layouts.filter(({ senderDigest }) => senderDigest === author);
+      const read = theirs.length ? seen(message) : null;
+      if (!read) return null;
+      const { view, pieces } = read;
+      const cells = layoutCells(message.source, pieces, layoutDigest(key), { ownTails: message.author.kind === 'unsigned', tells: (start, end) => view.tells(start, end, 'gap') });
+      const hits = theirs.flatMap((layout): ConfirmedLayoutMatch[] => {
+        // The reader sees this one the other way round than the one that was confirmed: "in your account", not "in ANA's account".
+        if (view.read !== null && view.read !== layout.read && view.read !== (layout.own ? 'own' : layout.direction)) return [];
+        const items = readLayoutShape(layout.shape, true);
+        const places = items && matchLayout(items, cells, layout.sums);
+        if (!places) return [];
+        const paid = layout.sums.map((sum) => pieces[places[sum][0]]);
+        const sums = paid.map((piece) => layoutSum(piece, layout));
+        const [money] = sums;
+        if (!money || !sums.every((sum) => sum && sum.currency === money.currency && sum.minorUnits === money.minorUnits)) return [];
+        const name = items!.indexOf('_');
+        // A name that closes the message and goes on in another alphabet: perhaps the bank's word for what became of the payment.
+        if (name >= 0 && items!.slice(name + 1).every((item) => item[0] === "'") && inTwoAlphabets(message.source.slice(pieces[places[name][0]].start, pieces[places[name][1] - 1].end))) return [];
+        return [{ templateId: layout.id, money: { ...money, minorUnits: money.minorUnits.replace(/^-/, '') }, direction: layout.direction, own: layout.own,
+          sum: { start: paid[0].start, end: paid[0].end }, name: name < 0 ? null : { start: pieces[places[name][0]].start, end: pieces[places[name][1] - 1].end } }];
+      });
+      const [first] = hits;
+      if (!first || run !== generation) return null;
+      // Two layouts that tell this message differently: only the person can say.
+      return hits.every((hit) => hit.money.currency === first.money.currency && hit.money.minorUnits === first.money.minorUnits && hit.direction === first.direction && hit.own === first.own)
+        ? hits.find(({ name }) => name) ?? first : null;
+    } catch { return null; }
+  };
+  /** The store as it is once the person has answered a question that kept its layout, or null when that teaches nothing. */
+  const confirmLayout = async (current: PrivateAlertFormatStore, draft: LayoutDraft, answer: LayoutAnswer, now: number): Promise<{ store: PrivateAlertFormatStore; layout: ConfirmedLayoutFormat } | null> => {
+    const run = generation;
+    try {
+      const key = await keyFor(false, run);
+      if (!key || run !== generation) return null;
+      const layout = layoutFromAnswer(draft, answer, key, now);
+      return layout && withConfirmedLayout(current, layout, draft, answer.money, key, now);
+    } catch { return null; }
+  };
+  /** The payment a layout sees in a question that still waits in Review: one of the sums the question names, or null. */
+  const answerWaiting = async <Money extends { currency: string; minorUnits: string; exponent: number }>(layout: ConfirmedLayoutFormat, draft: LayoutDraft, named: readonly Money[]): Promise<Money | null> => {
+    const run = generation;
+    try {
+      const key = await keyFor(false, run);
+      return key && run === generation && authenticatePrivateAlertFormat(layout, key) ? answerFromLayout(layout, draft, named, key) : null;
+    } catch { return null; }
+  };
   const eraseKey = async (): Promise<void> => {
     invalidate();
     await serialized(async () => {
       if (await secrets.isNative()) await secrets.removeSecret();
     });
   };
-  return { activate, setSharedMatcher, setLibraryMatcher, invalidate, prepare, prepareTaught, prepareInduced, inductionDigest, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, eraseKey };
+  return { activate, setSharedMatcher, setLibraryMatcher, invalidate, prepare, prepareTaught, prepareInduced, inductionDigest, matchingIds, prepareFromInput, validate, validateFromSample, canSave, read, readFromSource, session, draftLayout, readLayout, confirmLayout, answerWaiting, eraseKey };
 }
 
 const runtime = createPrivateAlertFormatRuntime();
@@ -371,4 +486,8 @@ export const validatePrivateAlertFormatFromSample = runtime.validateFromSample;
 export const canSavePrivateAlertFormat = runtime.canSave;
 export const readPrivateAlertFormat = runtime.read;
 export const createPrivateAlertFormatSession = runtime.session;
+export const draftAlertLayout = runtime.draftLayout;
+export const readConfirmedLayout = runtime.readLayout;
+export const confirmAlertLayout = runtime.confirmLayout;
+export const answerWaitingByLayout = runtime.answerWaiting;
 export const erasePrivateAlertFormatKey = runtime.eraseKey;

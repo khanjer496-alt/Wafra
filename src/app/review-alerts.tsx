@@ -503,7 +503,7 @@ export default function ReviewAlertsScreen() {
     }
   };
   const openAdd = (item: ReviewEntry) => router.push({ pathname: '/add-transaction', params: { reviewId: item.id } });
-  // One tap adds the Possible transaction as read on the card, then teaches its format.
+  // One tap adds the Possible transaction as read on the card, then learns from it.
   const addPossible = async () => {
     if (!possibleItem || !possibleAnswer) return;
     const item = possibleItem;
@@ -511,8 +511,9 @@ export default function ReviewAlertsScreen() {
     try {
       const outcome = await confirmPossibleReview(item.id, possibleAnswer);
       if (outcome === 'needs-details') { openAdd(item); return; }
-      toast.show(t(outcome === 'learned' ? 'possibleTxLearned' : outcome === 'duplicate' ? 'reviewAlertDismissed' : 'reviewAlertAdded'),
-        { tone: 'success' });
+      toast.show(typeof outcome === 'object' ? tf('possibleTxLearnedAlike', { count: outcome.alike.length })
+        : t(outcome === 'learned' ? 'possibleTxLearned' : outcome === 'duplicate' ? 'reviewAlertDismissed' : 'reviewAlertAdded'),
+      { tone: 'success' });
     } catch {
       toast.show(t('possibleTxAddFailed'), { tone: 'error' });
     } finally {
@@ -523,16 +524,20 @@ export default function ReviewAlertsScreen() {
   const addProvenBatch = async () => {
     if (batchItems.length < 2 || !possibleItem || !possibleAccount) return;
     setBusyId(possibleItem.id);
-    let added = 0;
+    // One answer can settle others of the batch: they have the same wording.
+    const added = new Set<string>();
     try {
       for (const item of batchItems) {
+        if (added.has(item.id)) continue;
         // The card on screen keeps whatever the person chose on it.
         const confirmation = item.id === possibleItem.id && possibleAnswer ? possibleAnswer : provenBatch.confirmations.get(item.id);
         if (!confirmation) continue;
         const outcome = await confirmPossibleReview(item.id, { ...confirmation, expectedAccountId: possibleAccount.id });
-        if (outcome === 'added' || outcome === 'learned') added += 1;
+        if (outcome === 'duplicate' || outcome === 'needs-details') continue;
+        added.add(item.id);
+        if (typeof outcome === 'object') outcome.alike.forEach((id) => added.add(id));
       }
-      toast.show(tf('possibleTxAddedAll', { count: added }), { tone: 'success' });
+      toast.show(tf('possibleTxAddedAll', { count: added.size }), { tone: 'success' });
     } catch {
       toast.show(t('possibleTxAddFailed'), { tone: 'error' });
     } finally {

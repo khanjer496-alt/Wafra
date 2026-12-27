@@ -82,7 +82,7 @@ ok('dismissal is an accessible 44-point confirmed action',
     /<ConfirmSheet[\s\S]*destructive/.test(route));
 ok('structured-only privacy is visible on the route, and names the one exception',
   /t\('reviewAlertsPrivacy'\)/.test(route) &&
-    /Wafra keeps a summary of each alert here, not the message\. For a possible transaction, the message stays on this phone until you answer\./.test(copy));
+    /Wafra keeps a summary of each alert here and a coded pattern of its wording, not the message itself\. For a possible transaction, the message stays on this phone until you answer\./.test(copy));
 // "Never miss, teach once": only a Possible transaction carries its message,
 // and only the card component renders it. The route itself still never reads
 // the sender, the raw text or a source key.
@@ -91,10 +91,11 @@ ok('only the Possible-transaction card renders message text, from the item it is
   /item\.possible\.text/.test(possibleCard) && !/\.possible\.text/.test(route) &&
     !/\.raw\b|\.sourceKey\b|\.reasons\b|reviewTray/.test(possibleCard) &&
     /isPossibleTransactionReview\(current\)/.test(route) && /PossibleTransactionCard/.test(route));
-ok('a Possible transaction is added by one store call that also teaches, never by the route writing money',
+ok('a Possible transaction is added by one store call that also learns, never by the route writing money',
   /confirmPossibleReview\(item\.id, possibleAnswer\)/.test(route) &&
-    !/promoteReviewAlert|teachPossibleTransaction/.test(route) &&
-    /const confirmPossibleReview = useCallback/.test(store) && /teachPossibleTransaction\(\{ source, observedAt: item\.observedAt/.test(store));
+    !/promoteReviewAlert|learnFromAnswer|teachPossibleTransaction/.test(route) &&
+    /const confirmPossibleReview = useCallback/.test(store) && /await learnFromAnswer\(item, input\)/.test(store) &&
+    /teachPossibleTransaction\(\{ source: item\.possible, observedAt: item\.observedAt/.test(store));
 ok('every tappable figure and direction on the card has an accessible radio equivalent',
   /testID="possible-amount-choice" accessibilityRole="radio"/.test(possibleCard) &&
     /testID=\{`possible-direction-\$\{direction\}`\} accessibilityRole="radio"/.test(possibleCard));

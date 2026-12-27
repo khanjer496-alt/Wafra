@@ -125,7 +125,7 @@ export default function AddTransactionScreen() {
   const toast = useToast();
   const params = useLocalSearchParams<{ reviewId?: string | string[] }>();
   const reviewId = Array.isArray(params.reviewId) ? params.reviewId[0] : params.reviewId;
-  const { state, getStateSnapshot, getStateGeneration, addTransaction, setLedgerMoney, promoteReviewAlert, dismissReviewAlert, setShareAlertFormats, teachPossibleTransaction } = useStore();
+  const { state, getStateSnapshot, getStateGeneration, addTransaction, setLedgerMoney, promoteReviewAlert, dismissReviewAlert, setShareAlertFormats, learnFromAnswer } = useStore();
   const reviewItem = reviewId
     ? state.reviewTray.pending.find((item) => item.id === reviewId) ?? null
     : null;
@@ -551,16 +551,14 @@ export default function AddTransactionScreen() {
           ...(selectedInstrument ? { instrument: selectedInstrument } : {}),
         } } : {}),
       };
-      // A Possible transaction's message, held for teaching only until the add settles.
-      const possibleSource = genericItem?.possible ?? null;
       try {
         const outcome = await promoteReviewAlert(input);
-        // "Teach once": the reading confirmed here teaches this sender's format.
-        // Never blocks or fails the save; the payee is taught only when the
-        // title is words of the message itself.
-        if (outcome === 'added' && possibleSource && selectedMoney) {
-          void teachPossibleTransaction({ source: possibleSource, observedAt: reviewItem.observedAt, amount: selectedMoney,
-            direction: type === 'income' ? 'credit' : 'debit', merchant: title.trim() || null }).catch(() => false);
+        // "Teach once": the reading confirmed here is remembered for the next message like it, and
+        // answers the ones that already wait. Never blocks or fails the save.
+        if (outcome === 'added' && (genericItem?.layout || genericItem?.possible)) {
+          void learnFromAnswer(reviewItem, input).then(({ alike }) => {
+            if (alike.length) toast.show(tfUi('possibleTxLearnedAlike', { count: alike.length }), { tone: 'success' });
+          }).catch(() => undefined);
         }
         // Fire-and-forget: sharing never blocks or fails the save, and only a
         // reading confirmed unchanged is shared. Nothing is logged.

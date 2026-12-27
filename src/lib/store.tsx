@@ -101,6 +101,7 @@ import { categoryAssignmentAllowed, prepareCustomCategory, sanitizeCustomCategor
   type CreateCustomCategoryResult } from '@/lib/custom-categories';
 import { BNPL_CATEGORY_REPAIR_VERSION, bnplRepairNeedsParser, repairBnplCategories } from '@/lib/bnpl-category-repair';
 import { rulesOfOldNames } from '@/lib/renamed-shop-rules';
+import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
 import { reconcileReviewSourceBindings, reviewAfterRestore, type ReviewSourceBinding } from '@/lib/review-source-bindings';
 import {
   createLedgerPersistence,
@@ -117,6 +118,7 @@ import {
   type LedgerMoneySpec,
 } from '@/lib/ledger-money';
 import { possibleReviewAccount, reviewInstrumentFor } from '@/lib/review-account';
+import { alikeAnswer, askedMoney, nameInTitle, plainAnswer } from '@/lib/review-answer';
 import {
   planReviewPromotion,
   reviewPromotionFxNeed,
@@ -155,8 +157,8 @@ import {
   isUniversalReviewAlert,
   type PossibleTransactionSource,
   type ReviewResolutionOutcome,
+  waitingReviews,
 } from '@/lib/alert-review-tray';
-import { suggestUniversalCategory } from '@/lib/universal-categorization';
 import { accountBalanceFils, isCapturedRow } from '@/lib/balances';
 import { applyBillEdit, type BillEdit } from '@/lib/money-places';
 import { mergeImportedCardDues } from '@/lib/cards';
@@ -175,18 +177,24 @@ import {
   normalizePrivateAlertFormatStore,
   PRIVATE_ALERT_FORMAT_MAX_TEMPLATES,
   removePrivateAlertFormat,
+  type ConfirmedLayoutFormat,
+  type LayoutAnswer,
   type PrivateAlertFormat,
   type PrivateAlertFormatStore,
+  type StoredAlertFormat,
 } from '@/lib/private-alert-formats';
 import {
   activatePrivateAlertFormats,
+  answerWaitingByLayout,
   canSavePrivateAlertFormat,
+  confirmAlertLayout,
   erasePrivateAlertFormatKey,
   invalidatePrivateAlertFormats,
   matchingPrivateAlertFormats,
   prepareTaughtPrivateAlertFormat,
 } from '@/lib/private-alert-format-runtime';
 import { buildPrivateTeachingInput, privateTeachingChoices } from '@/lib/private-alert-teaching';
+import type { LayoutDraft } from '@/lib/confirmed-layout';
 import { emptyTemplateInductionStore, normalizeTemplateInductionStore } from '@/lib/template-induction';
 import {
   activateTemplateInduction,
@@ -637,7 +645,7 @@ interface PersistedMigrationOptions {
 }
 
 /** Drafts are never stored; a validated (Teach screen), taught (Review) or induced (balance-proven) format is. */
-const storedPrivateFormat = (format: PrivateAlertFormat): boolean =>
+const storedPrivateFormat = (format: StoredAlertFormat): boolean =>
   format.status === 'validated' || format.status === 'taught' || format.status === 'induced';
 
 /**
@@ -1234,6 +1242,7 @@ type Action =
   | { type: 'addTransaction'; transaction: Transaction; ledgerMoney?: LedgerMoneySpec }
   | { type: 'editTransaction'; id: string; patch: Partial<Omit<Transaction, 'id'>> }
   | { type: 'deleteTransaction'; id: string }
+  | { type: 'answerTaught'; smsKey: string; formatId: string }
   | { type: 'resolveBestEffort'; id: string; outcome: 'confirm' | 'undo' }
   | { type: 'dismissCheckingCorrections' }
   | { type: 'backupMade'; at: number }
@@ -2207,8 +2216,9 @@ function reduceState(state: AppState, action: Action): AppState {
       const previous = state.transactions[index];
       let edited = applyTransactionEdit(previous, action.patch);
       // Correcting the money a taught format read, while the row is still
-      // marked "Auto-added — check", un-learns that format.
-      const corrected = !!previous.learnedFormatId && !!previous.bestEffort &&
+      // marked "Auto-added — check", un-learns that format. So does correcting
+      // the answer it was learned from.
+      const corrected = !!previous.learnedFormatId &&
         (edited.amountFils !== previous.amountFils || edited.type !== previous.type);
       if (corrected) {
         const { learnedFormatId: _unlearned, ...rest } = edited;
@@ -2235,19 +2245,25 @@ function reduceState(state: AppState, action: Action): AppState {
       // history re-read of that alert must not bring it back.
       const removed = state.transactions.filter((t) => t.id === action.id);
       const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, removed, state.ledgerMoney?.currency);
-      // Deleting a row a taught format added un-learns that format too.
-      const unlearned = removed.some((t) => t.bestEffort) ? unlearnFormatsOf(state, removed) : state.privateAlertFormats;
+      // Deleting a row a taught format added, or the row it was learned from, un-learns that format too.
+      const unlearned = unlearnFormatsOf(state, removed);
       return {
         ...state,
         transactions: state.transactions.filter((t) => t.id !== action.id),
         reviewTray: recordRemovedNotificationObservations(state.reviewTray, removed, Date.now()),
         ...withDeleted(state, removed),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
-        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed.filter((t) => t.bestEffort)) : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, removed) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, removed, 'correctedOrDeleted', Date.now()) } : {}),
         // A deleted row a shared-library pattern added demotes that pattern.
-        ...(removed.some((t) => t.bestEffort) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, removed) } : {}),
+        ...(removed.some((t) => t.learnedFormatId) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, removed) } : {}),
       };
+    }
+    case 'answerTaught': {
+      // The row an answer in Review made keeps the layout learned from it, so that taking the answer back takes the lesson back.
+      const row = state.transactions.find((t) => t.smsKey === action.smsKey);
+      return !row || row.bestEffort || row.learnedFormatId === action.formatId ? state
+        : { ...state, transactions: state.transactions.map((t) => (t === row ? { ...t, learnedFormatId: action.formatId } : t)) };
     }
     case 'resolveBestEffort': {
       const row = state.transactions.find((t) => t.id === action.id);
@@ -2339,16 +2355,16 @@ function reduceState(state: AppState, action: Action): AppState {
       // Undoing an import also undoes its auto-added rows for good.
       const undone = state.transactions.filter((t) => ids.has(t.id));
       const bestEffortUndone = tombstonesForRemoved(state.bestEffortUndone, undone, state.ledgerMoney?.currency);
-      const unlearned = unlearnFormatsOf(state, undone.filter((t) => t.bestEffort));
+      const unlearned = unlearnFormatsOf(state, undone);
       return {
         ...state,
         transactions: state.transactions.filter((t) => !ids.has(t.id)),
         reviewTray: recordRemovedNotificationObservations(state.reviewTray, undone, Date.now()),
         ...withDeleted(state, undone),
         ...(bestEffortUndone ? { bestEffortUndone } : {}),
-        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone.filter((t) => t.bestEffort)) : {}),
+        ...(unlearned !== state.privateAlertFormats ? unlearnInductionOf(state, undone) : {}),
         ...(usageCountsAllowed(state) ? { usageCounts: personUsage(state.usageCounts, undone, 'correctedOrDeleted', Date.now()) } : {}),
-        ...(undone.some((t) => t.bestEffort) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, undone) } : {}),
+        ...(undone.some((t) => t.learnedFormatId) ? { formatLibrary: demoteLibraryRows(state.formatLibrary, undone) } : {}),
       };
     }
     case 'upsertBudget': {
@@ -2705,6 +2721,14 @@ export interface PossibleTransactionTeaching {
   amount: UniversalMoney;
   direction: 'debit' | 'credit';
   merchant: string | null;
+  /** The answer already taught the layout of the whole message: only what read this message until now has to go. */
+  byLayout?: boolean;
+}
+
+/** What an answered question taught: whether the next message like it is added, and the waiting questions answered with it. */
+export interface LearnedFromAnswer {
+  learned: boolean;
+  alike: string[];
 }
 
 interface StoreValue {
@@ -2853,13 +2877,19 @@ interface StoreValue {
    */
   teachPossibleTransaction: (input: PossibleTransactionTeaching) => Promise<boolean>;
   /**
+   * After a question was added: remember the layout of its message, so that the next one like it is added without asking, and
+   * answer the questions of the same layout that still wait (marked "Auto-added — check"). Never throws: what cannot be
+   * learned is asked again next time.
+   */
+  learnFromAnswer: (item: ReviewEntry, input: PromoteReviewAlertInput) => Promise<LearnedFromAnswer>;
+  /**
    * One tap on a Possible transaction: add it with the Add form's defaults,
-   * then teach its format. 'needs-details' when no account can be chosen
+   * then learn from it. 'needs-details' when no account can be chosen
    * for the person (open the Add form instead); 'learned' when the format is
-   * now remembered.
+   * now remembered; the ids of the questions answered with it when there were any.
    */
   confirmPossibleReview: (reviewId: string, confirmation: PossibleConfirmationInput) =>
-    Promise<'added' | 'learned' | 'duplicate' | 'needs-details'>;
+    Promise<'added' | 'learned' | 'duplicate' | 'needs-details' | { alike: string[] }>;
   removePrivateAlertFormat: (id: string) => Promise<void>;
   clearPrivateAlertFormats: () => Promise<void>;
   undoBatch: (ids: string[]) => void;
@@ -3940,6 +3970,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
   }, [dispatch, persist]);
 
+  /** Saves what was learned and hands it to the captures. False, with nothing changed, when the encrypted write failed. */
+  const keepFormats = useCallback(async (formats: PrivateAlertFormatStore, before: PrivateAlertFormatStore): Promise<boolean> => {
+    const generation = stateGeneration.current;
+    if (!isValidPrivateAlertFormatStore(formats) || !formats.templates.every(storedPrivateFormat)) return false;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
+    const stillOurs = () => generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats;
+    if (!(await persist(next))) {
+      if (stillOurs()) {
+        const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: before });
+        if (rolledBack.hydrated) activatePrivateAlertFormats(before);
+      }
+      return false;
+    }
+    if (stillOurs() && authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
+    return true;
+  }, [dispatch, persist]);
+
   const teachPossibleTransaction = useCallback(async (input: PossibleTransactionTeaching): Promise<boolean> => {
     const generation = stateGeneration.current;
     const snapshot = authoritativeState.current;
@@ -3966,7 +4014,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       String(fields.amountMinor) !== input.amount.minorUnits || fields.currency !== input.amount.currency ||
       fields.direction !== input.direction;
     let template: PrivateAlertFormat | null = null;
-    const choice = privateTeachingChoices(text, country, sender).money.find((row) => row.selectable && !!row.money &&
+    const choice = input.byLayout ? undefined : privateTeachingChoices(text, country, sender).money.find((row) => row.selectable && !!row.money &&
       row.money.currency === input.amount.currency && row.money.minorUnits === input.amount.minorUnits &&
       row.money.exponent === input.amount.exponent);
     const merchant = input.merchant && text.indexOf(input.merchant) >= 0 &&
@@ -3982,8 +4030,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (generation !== stateGeneration.current || !authoritativeState.current.hydrated) return false;
     // A new taught format replaces every format reading this message. Without
     // one (the layout cannot be taught), only a format that read it
-    // differently is un-learned: the correction. One that agreed stays.
-    const superseded = readings.filter((row) => template || disagrees(row.fields)).map((row) => row.id);
+    // differently is un-learned: the correction. One that agreed stays,
+    // unless the layout of the whole message now stands in its place: two
+    // for one answer would leave the other behind when it is undone.
+    const superseded = readings.filter((row) => template || input.byLayout || disagrees(row.fields)).map((row) => row.id);
     if (!template && superseded.length === 0) return false;
     const current = authoritativeState.current.privateAlertFormats ?? emptyPrivateAlertFormatStore();
     const replaced = new Set([...superseded, ...(template ? [template.id] : [])]);
@@ -3997,18 +4047,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       kept = kept.filter((row) => row !== oldestTaught);
     }
     const formats: PrivateAlertFormatStore = { version: 1, templates: [...kept, ...(template ? [template] : [])] };
-    if (!isValidPrivateAlertFormatStore(formats) || !formats.templates.every(storedPrivateFormat)) return false;
-    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
-    const next = dispatch({ type: 'setPrivateAlertFormats', formats });
-    if (!(await persist(next))) {
-      if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats) {
-        const rolledBack = dispatch({ type: 'setPrivateAlertFormats', formats: current });
-        if (rolledBack.hydrated) activatePrivateAlertFormats(current);
-      }
-      return false;
-    }
-    if (generation === stateGeneration.current && authoritativeState.current.privateAlertFormats === formats &&
-        authoritativeState.current.hydrated) activatePrivateAlertFormats(formats);
+    if (!(await keepFormats(formats, current))) return false;
     // Link the taught format to its layout's template, so an undo of a row
     // it adds blocks that template too.
     if (template && formats.templates.some((row) => row.id === template!.id)) {
@@ -4016,7 +4055,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       catch { /* evidence is advisory */ }
     }
     return !!template && formats.templates.some((row) => row.id === template!.id);
-  }, [dispatch, persist]);
+  }, [keepFormats]);
+
+  /** Remembers the layout an answered question kept. Null when it teaches nothing or could not be saved. */
+  const keepLayout = useCallback(async (draft: LayoutDraft, answer: LayoutAnswer): Promise<ConfirmedLayoutFormat | null> => {
+    const generation = stateGeneration.current;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const stored = authoritativeState.current.privateAlertFormats;
+      const current = stored ?? emptyPrivateAlertFormatStore();
+      const confirmed = await confirmAlertLayout(current, draft, answer, Date.now());
+      if (!confirmed || generation !== stateGeneration.current || !authoritativeState.current.hydrated ||
+          !confirmed.store.templates.some((row) => row.id === confirmed.layout.id)) return null;
+      // Another answer was saved meanwhile: this one is worked out again on top of it.
+      if (authoritativeState.current.privateAlertFormats !== stored) continue;
+      return await keepFormats(confirmed.store, current) ? confirmed.layout : null;
+    }
+    return null;
+  }, [keepFormats]);
 
   const removePrivateAlertFormatAction = useCallback(async (id: string) => {
     const generation = stateGeneration.current;
@@ -4215,6 +4270,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const promoteReviewAlert = useCallback(async (
     input: PromoteReviewAlertInput,
+    /** Set when Wafra gives the answer itself (answerAlike): the row carries the mark, and nothing on it is the person's own word. */
+    mark?: Pick<Transaction, 'bestEffort' | 'learnedFormatId'>,
   ): Promise<'added' | 'duplicate'> => {
     if (!authoritativeState.current.hydrated) {
       throw new ReviewPromotionError('not-found');
@@ -4241,6 +4298,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       fxQuote,
     );
     if (plan.outcome === 'refused') throw new ReviewPromotionError(plan.reason, plan.transactionId);
+    if (mark && plan.outcome === 'added') {
+      const { userEdited: _edited, titleEdited: _titled, reviewConfirmed: _confirmed, ...row } = plan.transaction;
+      plan.transaction = { ...row, ...mark };
+    }
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -4269,47 +4330,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return plan.outcome;
   }, [dispatch, persist]);
 
+  /** Answers the waiting questions whose message has the layout of the one just answered. Whatever is in doubt stays a question. */
+  const answerAlike = useCallback(async (layout: ConfirmedLayoutFormat, item: ReviewEntry, input: PromoteReviewAlertInput): Promise<string[]> => {
+    const generation = stateGeneration.current;
+    const alike: string[] = [];
+    if (authoritativeState.current.bestEffortAutoPost === false) return alike;
+    for (const waiting of waitingReviews(authoritativeState.current.reviewTray.pending, Date.now())) {
+      if (waiting.id === item.id || !isUniversalReviewAlert(waiting) || !waiting.layout) continue;
+      const money = await answerWaitingByLayout(layout, waiting.layout, askedMoney(waiting));
+      if (generation !== stateGeneration.current || !authoritativeState.current.hydrated) return alike;
+      const answer = money && alikeAnswer(authoritativeState.current, waiting, money, layout, { item, input });
+      if (!answer) continue;
+      try {
+        if (await promoteReviewAlert(answer.input, answer.mark) === 'added') alike.push(waiting.id);
+      } catch { /* It may be there already, or has no rate for the day: only the person can say. */ }
+    }
+    return alike;
+  }, [promoteReviewAlert]);
+
+  const learnFromAnswer = useCallback(async (item: ReviewEntry, input: PromoteReviewAlertInput): Promise<LearnedFromAnswer> => {
+    const amount = input.universal?.amount;
+    if (!isUniversalReviewAlert(item) || !amount) return { learned: false, alike: [] };
+    const direction = input.type === 'income' ? 'credit' as const : 'debit' as const;
+    const name = nameInTitle(input.title);
+    const layout = item.layout
+      ? await keepLayout(item.layout, { money: amount, direction, own: input.betweenOwnAccounts, title: name }).catch(() => null) : null;
+    if (layout) await persist(dispatch({ type: 'answerTaught', smsKey: canonicalCaptureSourceKey(item.sourceKey, item.observedAt), formatId: layout.id })).catch(() => false);
+    // Its words are kept only for a Possible transaction: what they prove about this bank's balances is worth having either way.
+    const taught = !!item.possible && await teachPossibleTransaction({ source: item.possible, observedAt: item.observedAt, amount, direction,
+      merchant: name || null, byLayout: layout !== null }).catch(() => false);
+    return { learned: layout !== null || taught, alike: layout ? await answerAlike(layout, item, input).catch(() => []) : [] };
+  }, [answerAlike, dispatch, keepLayout, persist, teachPossibleTransaction]);
+
   const confirmPossibleReview = useCallback(async (
     reviewId: string, confirmation: PossibleConfirmationInput,
-  ): Promise<'added' | 'learned' | 'duplicate' | 'needs-details'> => {
+  ): Promise<'added' | 'learned' | 'duplicate' | 'needs-details' | { alike: string[] }> => {
     const snapshot = authoritativeState.current;
     const item = snapshot.reviewTray.pending.find((row) => row.id === reviewId);
     if (!snapshot.hydrated || !item || !isPossibleTransactionReview(item) || item.expiresAt <= Date.now()) {
       throw new ReviewPromotionError('not-found');
     }
-    const type: TransactionType = confirmation.direction === 'credit' ? 'income' : 'expense';
-    const merchant = confirmation.merchant?.trim().slice(0, 80) || null;
-    const event = { ...item.event, direction: confirmation.direction,
-      merchant: merchant ? { value: merchant, evidence: 'explicit' as const, spans: [], alternatives: [], issues: [] } : item.event.merchant };
-    const suggestion = suggestUniversalCategory(event, { type, overrides: snapshot.merchantOverrides });
-    const category: CategoryId = !suggestion.needsReview && categorySupportsType(suggestion.category, type)
-      ? suggestion.category : 'other';
     const instrument = reviewInstrumentFor(item);
     const accountId = possibleReviewAccount(snapshot.accounts, item)?.id;
     if (!accountId || confirmation.expectedAccountId !== accountId) return 'needs-details';
-    const stated = item.event.transactionDate.evidence === 'explicit' ? item.event.transactionDate.value : null;
-    const today = toISODate(new Date());
-    const date = stated && /^\d{4}-\d{2}-\d{2}$/.test(stated) && stated <= today ? stated : toISODate(new Date(item.observedAt));
-    const family = item.event.family;
-    const title = merchant || suggestion.merchant || t(family === 'transfer' ? 'reviewAlertPossibleTransfer'
-      : family === 'cash-withdrawal' ? 'reviewAlertPossibleCash' : family === 'refund' ? 'reviewAlertPossibleRefund'
-        : family === 'fee' ? 'reviewAlertPossibleFee' : type === 'income' ? 'reviewAlertMoneyIn' : 'genericCardPayment');
-    const source = item.possible;
-    const outcome = await promoteReviewAlert({
-      reviewId, type, title, category, accountId, date, betweenOwnAccounts: false,
+    const merchant = confirmation.merchant?.trim().slice(0, 80) || null;
+    const input: PromoteReviewAlertInput = {
+      reviewId, ...plainAnswer(item, confirmation.direction, merchant, snapshot.merchantOverrides), accountId, betweenOwnAccounts: false,
       universal: { confirmed: true, postingStatus: 'posted', amount: confirmation.money,
         expectedSourceKey: item.sourceKey, expectedObservedAt: item.observedAt, ...(instrument ? { instrument } : {}) },
-    }).catch((error: unknown) => {
+    };
+    const outcome = await promoteReviewAlert(input).catch((error: unknown) => {
       // The payment may already be there. The form asks which it is; one tap cannot.
       if (error instanceof ReviewPromotionError && error.reason === 'possible-duplicate') return 'needs-details' as const;
       throw error;
     });
     if (outcome !== 'added') return outcome;
-    // Teaching never fails the add: an unteachable layout just stays a question next time.
-    const learned = await teachPossibleTransaction({ source, observedAt: item.observedAt, amount: confirmation.money,
-      direction: confirmation.direction, merchant: confirmation.merchant }).catch(() => false);
-    return learned ? 'learned' : 'added';
-  }, [promoteReviewAlert, teachPossibleTransaction]);
+    // Learning never fails the add: a layout that cannot be learned just stays a question next time.
+    const { learned, alike } = await learnFromAnswer(item, input);
+    return alike.length ? { alike } : learned ? 'learned' : 'added';
+  }, [learnFromAnswer, promoteReviewAlert]);
 
   const postLinkedApplePay = useCallback((
     items: readonly ReviewEntry[],
@@ -5016,6 +5095,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       stageReviewAlerts,
       dismissReviewAlert,
       promoteReviewAlert,
+      learnFromAnswer,
       confirmPossibleReview,
       postLinkedApplePay,
       forgetApplePayCardLink: forgetApplePayCardLinkAction,
@@ -5118,6 +5198,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       stageReviewAlerts,
       dismissReviewAlert,
       promoteReviewAlert,
+      learnFromAnswer,
       confirmPossibleReview,
       postLinkedApplePay,
       forgetApplePayCardLinkAction,

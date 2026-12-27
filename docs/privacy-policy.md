@@ -1,6 +1,6 @@
 # Wafra Privacy Policy
 
-_Last updated: 22 December 2026_
+_Last updated: 27 December 2026_
 
 Wafra ("the app") is a personal money manager for Android and iOS published by
 **Nasida Apps LLC** ("Wafra", "we", "us").
@@ -90,7 +90,9 @@ permission.
 Messages that do not look financial are ignored. When the parser cannot
 confidently understand a bank format, Android may keep a short local excerpt so
 the user can review or report it. That excerpt is not uploaded automatically
-and can be deleted in Settings.
+and can be deleted in Settings. A question in Review also keeps a coded pattern of
+the message's layout on the phone, without its text, sums, names or dates, so that
+one answer settles later messages of the same kind.
 
 Wafra does not request Android Accessibility access and does not use SMS to
 reply, enter codes, approve prompts or control another app.

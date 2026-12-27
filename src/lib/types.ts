@@ -382,6 +382,8 @@ export interface Transaction {
    * private-alert-formats.ts). Device-only: backups drop it. While the row is
    * still marked "Auto-added — check", undoing, deleting or correcting its
    * amount or direction un-learns the format; "Looks right" drops the link.
+   * Also on the row a question's answer made, when that answer taught a
+   * layout: taking the answer back takes the lesson back.
    */
   learnedFormatId?: string;
   /**

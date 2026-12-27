@@ -1,4 +1,5 @@
 import { captureSourceTimeMatches, isValidAndroidSourceKey } from '@/lib/capture-source-identity';
+import { validateLayoutDraft, type LayoutDraft } from '@/lib/confirmed-layout';
 import { sanitizeUniversalReviewEvent } from '@/lib/generic-review-entry';
 import { pairMessageCopies, saidByReview, validSaidPayment, type SaidPayment } from '@/lib/message-copies';
 import { canonicalUniversalSourceKey } from '@/lib/universal-import';
@@ -172,6 +173,11 @@ export interface UniversalReviewAlert {
    * expires or is evicted: tombstones keep no text.
    */
   possible?: PossibleTransactionSource;
+  /**
+   * The layout of the message, so that the answer can teach it (confirmed-layout.ts): digests under this phone's own key, never
+   * a word of the message. Useless on any other phone, and gone when the item is answered or expires.
+   */
+  layout?: LayoutDraft;
 }
 
 export type ReviewEntry = ReviewAlert | UniversalReviewAlert;
@@ -216,12 +222,15 @@ export interface UniversalReviewAdmissionInput {
   shareHash?: unknown;
   shareBasis?: unknown;
   possible?: unknown;
+  layout?: unknown;
 }
 
 /** A Possible transaction keeps the message it shows; see UniversalReviewAlert.possible. */
 export const isPossibleTransactionReview = (item: ReviewEntry): item is UniversalReviewAlert & { possible: PossibleTransactionSource } =>
   isUniversalReviewAlert(item) && !!item.possible;
 
+/** Families whose answer says what the next message with the same words means. */
+const TEACHES: ReadonlySet<UniversalBankEvent['family']> = new Set(['purchase', 'transfer', 'cash-withdrawal', 'fee', 'refund', 'utility', 'recurring-payment', 'card-payment', 'unknown']);
 export const prepareUniversalReviewAlert = (
   input: UniversalReviewAdmissionInput,
 ): UniversalReviewAlert | null => {
@@ -236,9 +245,11 @@ export const prepareUniversalReviewAlert = (
   // Only an ordinary posting question keeps its message; information never does.
   const possible = input.possible === undefined || !['posted', 'unknown'].includes(event.status) ? null
     : validatePossibleTransactionSource(input.possible);
+  // What a statement or a balance says teaches nothing about a payment.
+  const layout = input.layout === undefined || !['posted', 'unknown'].includes(event.status) || !TEACHES.has(event.family) ? null : validateLayoutDraft(input.layout);
   return { kind: 'universal', id: input.id, sourceKey: input.sourceKey,
     observedAt: input.observedAt, expiresAt, channel: input.channel,
-    parserVersion: parserVersion!, event, ...(share ? share : {}), ...(possible ? { possible } : {}) };
+    parserVersion: parserVersion!, event, ...(share ? share : {}), ...(possible ? { possible } : {}), ...(layout ? { layout } : {}) };
 };
 
 export interface ReviewTemplateRule {

@@ -151,9 +151,10 @@ test('unknown or legacy serialized fields and hostile getters never survive stor
 
 test('store caps, duplicates, removal and returned copies cannot leak or mutate persisted shapes', () => {
   const base = validated();
-  const many = Array.from({ length: 60 }, (_, i) => ({ ...base, id: 'pf_' + i.toString(16).padStart(64, '0'), updatedAt: NOW + i }));
+  const many = Array.from({ length: P.PRIVATE_ALERT_FORMAT_MAX_TEMPLATES + 10 }, (_, i) => ({ ...base, id: 'pf_' + i.toString(16).padStart(64, '0'), updatedAt: NOW + i }));
   const normalized = P.normalizePrivateAlertFormatStore({ version: 1, templates: many });
-  assert.equal(normalized.templates.length, 50);
+  assert.equal(P.PRIVATE_ALERT_FORMAT_MAX_TEMPLATES, 120);
+  assert.equal(normalized.templates.length, 120);
   assert.equal(P.isValidPrivateAlertFormatStore({ version: 1, templates: many }), false);
   assert.equal(P.normalizePrivateAlertFormatStore({ version: 1, templates: [base, base] }).templates.length, 1);
   assert.deepEqual(P.removePrivateAlertFormat(store(base), base.id), P.emptyPrivateAlertFormatStore());
