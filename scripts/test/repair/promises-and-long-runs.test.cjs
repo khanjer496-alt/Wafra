@@ -66,6 +66,8 @@ const FRAMES = {
 };
 const timed = () => {
   const took = [];
+  // The first text of its kind waits until the engine has prepared every pattern, once for Latin letters and once for all others. That is no run.
+  for (const around of Object.values(FRAMES)) for (const word of ['BLUE DOOR', 'باب أزرق']) read('AE', 'ADCB', around(word));
   for (const [frame, around] of Object.entries(FRAMES)) for (const [kind, run] of Object.entries(RUNS)) {
     const body = around(run.repeat(Math.ceil(600 / run.length)).slice(0, 600));
     const start = process.hrtime.bigint();

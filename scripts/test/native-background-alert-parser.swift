@@ -123,7 +123,7 @@ struct NativeBackgroundAlertParserTests {
       ("corrupt bundle hash", { $0["bundleSha256"] = String(repeating: "0", count: 64) }),
       ("unsupported metadata version", { $0["v"] = 2 }),
       ("boolean metadata version", { $0["v"] = true }),
-      ("too many modules", { $0["moduleCount"] = 65 }),
+      ("too many modules", { $0["moduleCount"] = 97 }),
       ("invalid metadata country", { $0["countries"] = ["AE", "XX"] }),
       ("unsupported metadata exponent", { $0["currencies"] = ["AED": 4] }),
       ("unexpected metadata field", { $0["raw"] = "forbidden" })

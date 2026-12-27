@@ -33,6 +33,10 @@ try {
     ];
     for (const [name, route, target] of routes) {
       await page.goto(BASE + route, { waitUntil: 'networkidle' });
+      // The network falls silent before the screen is drawn: first "Loading your ledger", then nothing for a moment, then the screen. A slow
+      // machine gets its time for that; a page that stays blank is still told below.
+      await page.waitForFunction(() => document.body.innerText.length > 10 && !document.body.innerText.includes('Loading your ledger'),
+        undefined, { timeout: 10_000 }).catch(() => {});
       if (target) await page.getByTestId(target).scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(100);

@@ -2452,6 +2452,9 @@ ok('the spoken label matches the visible repayment exception and direction',
     'alert-source-ownership.ts',
     // Review routing normalizes shaped letters; it cannot inspect raw drafts.
     'launch-alert-parser.ts',
+    // The reader of alerts itself: while it reads one message, that message's
+    // clauses are split once. It takes no draft and gives none.
+    'universal-parser.ts',
   ]);
   ok('drafts reach only the reviewed extraction modules and isolated research redactor',
     alertConsumers.length === reviewDraftModules.size &&

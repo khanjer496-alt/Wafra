@@ -80,6 +80,7 @@ test('alias escaping, token ordering, changing token sets and bounded eviction r
 
 test('universal fixed phrases retain negative and conditional controls and are put together once, when the module loads', () => {
   const h = counted('universal-parser', {
+    '@/lib/alert-draft': compiled('alert-draft'),
     '@/lib/universal-types': compiled('universal-types'),
     '@/lib/alert-semantics': compiled('alert-semantics'),
     '@/lib/universal-fields': compiled('universal-fields'),
