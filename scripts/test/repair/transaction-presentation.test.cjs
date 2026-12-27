@@ -221,7 +221,8 @@ for (const platform of ['android', 'ios']) for (const language of ['en', 'ar']) 
         const exact = h.format.formatAmount(tx.amountFils, { decimals: true });
         assert.equal(view.repayment, false);
         assert.equal(view.sign, type === 'income' ? 'plus' : 'minus');
-        assert.ok(text(tree).includes(`${glyph} ${exact}`), `${type}: ${tx.title}`);
+        // In Arabic the pair is held left to right: loose, the line draws the sign behind the figure.
+        assert.ok(text(tree).includes(language === 'ar' ? `\u2066${glyph}${exact}\u2069` : `${glyph}${exact}`), `${type}: ${tx.title}`);
         assert.ok(tree.props.accessibilityLabel.includes(spoken));
         assert.ok(!tree.props.accessibilityLabel.includes(opposite));
       }
@@ -230,8 +231,8 @@ for (const platform of ['android', 'ios']) for (const language of ['en', 'ar']) 
       const exact = h.format.formatAmount(tx.amountFils, { decimals: true });
       assert.equal(display(tx, language).repayment, true);
       assert.ok(text(tree).includes(exact));
-      assert.ok(!text(tree).includes(`+ ${exact}`));
-      assert.ok(!text(tree).includes(`− ${exact}`));
+      assert.ok(!text(tree).includes(`+${exact}`));
+      assert.ok(!text(tree).includes(`−${exact}`));
       assert.ok(!tree.props.accessibilityLabel.includes(t('plusWord', language)));
       assert.ok(!tree.props.accessibilityLabel.includes(t('minusWord', language)));
     }

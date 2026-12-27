@@ -7,8 +7,8 @@ const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean
 const tabs = tree => walk(tree).filter(n => n.props?.accessibilityRole === 'tab');
 const rims = tree => walk(tree).filter(n => n.type === 'AnimatedRim');
 
-function setup({ bills = false } = {}) {
-  const h = createHarness({ language: bills ? 'ar' : 'en', largeText: bills });
+function setup({ bills = false, platform } = {}) {
+  const h = createHarness({ language: bills ? 'ar' : 'en', largeText: bills, platform });
   const motion = { ready: true, reducedMotion: false };
   const palette = h.deps['@/constants/theme'].BandPalettes[bills ? 'dark' : 'light'][bills ? 'bills' : 'spending'];
   const events = [];
@@ -48,6 +48,8 @@ test('switches immediately and settles only the latest selection without moving 
     assert.deepEqual(selected.map(n => n.props.accessibilityLabel), [labels[i]]);
     const active = selected[0];
     assert.equal(flat(active.props.children.props.style).backgroundColor, palette.selected);
+    // Android would leave out a pill without a fill and later draw it again with square corners.
+    assert.deepEqual(tabs(tree).map(tab => tab.props.children.props.collapsable), [false, false, false]);
     const label = flat(walk(active).find(n => n.type === 'Text').props.style);
     assert.equal(label.color, palette.onSelected);
     assert.equal(label.transform, undefined);
@@ -59,6 +61,21 @@ test('switches immediately and settles only the latest selection without moving 
   }
   render(0);
   assert.deepEqual(timings, [[1, 0, 150], [1, 0, 150], [1, 0, 150]], 'unrelated renders do not restart a transition');
+});
+
+test('side by side, a long word gives way a little instead of breaking inside itself', () => {
+  const words = tree => tabs(tree).map(tab => walk(tab).find(n => n.type === 'Text').props);
+  for (const platform of ['android', 'ios']) {
+    for (const word of words(setup({ platform }).render(0))) {
+      assert.equal(word.numberOfLines, 1);
+      assert.equal(word.adjustsFontSizeToFit, true);
+      assert.ok(word.minimumFontScale >= 0.75, 'and stays readable');
+    }
+  }
+  // A browser cannot shrink text to fit, so there one line would cut the word; stacked, each has the whole width.
+  for (const word of [...words(setup({ platform: 'web' }).render(0)), ...words(setup({ bills: true }).render(0))]) {
+    assert.equal(word.numberOfLines, undefined);
+  }
 });
 
 test('stacked Arabic Bills tabs keep full targets and press feedback with motion disabled', () => {

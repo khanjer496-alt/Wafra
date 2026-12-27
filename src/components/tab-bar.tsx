@@ -251,55 +251,58 @@ export function WafraTabBar({ state, navigation }: BottomTabBarProps) {
       {peek !== null && <Animated.View pointerEvents="none" aria-hidden style={[styles.peek, { backgroundColor: theme.inverseSurface }, peekStyle]}>
         <ThemedText type="heading" style={{ color: theme.inverseText }}>{peek}</ThemedText>
       </Animated.View>}
-      <GestureHandlerRootView style={[styles.bar, { backgroundColor: colors.bar, borderColor: colors.border }]}>
-        <GestureDetector gesture={pan} touchAction="none" userSelect="none">
-          <View role="tablist" style={styles.track}
-            onLayout={({ nativeEvent: { layout } }) => {
-              if (layout.width > 0 && (layout.width !== track.width || layout.height !== track.height)) {
-                setTrack({ width: layout.width, height: layout.height });
-              }
-            }}>
-            {tabs.map(({ key, name, label, icon }, index) => {
-              const focused = selected === index;
-              return <Pressable key={key} haptic="none" testID={`main-tab-${name}`} role="tab" aria-selected={focused} accessibilityRole="tab"
-                accessibilityLabel={label} accessibilityState={{ selected: focused }}
-                onPressIn={() => {
-                  scrubbed.current = false;
-                  prioritizeForegroundNavigation();
-                }}
-                onLongPress={() => {
-                  if (scrubbed.current) return;
-                  tapped();
-                  setPeek(label);
-                  hover.value = index;
-                  lift.value = instant ? 0 : withTiming(1, LIFT);
-                  position.value = settle(index, instant);
-                }}
-                delayLongPress={230}
-                onPressOut={() => { if (!scrubbed.current) setPeek(null); }}
-                onPress={event => {
-                  if (Platform.OS === 'web' && event?.nativeEvent) {
-                    // Pointer capture can send the original button a click even
-                    // after a flick leaves the bar before the pan activates.
-                    const click = event.nativeEvent as unknown as MouseEvent;
-                    if (click.detail) { // Keyboard and assistive clicks have no pointer.
-                      if (scrubbed.current) return;
-                      const bounds = (event.currentTarget as unknown as HTMLElement).getBoundingClientRect();
-                      if (click.clientX < bounds.left || click.clientX > bounds.right
-                        || click.clientY < bounds.top || click.clientY > bounds.bottom) return;
+      {/* The pill is a view of its own: Android's gesture root draws a colour, but neither round corners nor a border. */}
+      <View style={[styles.bar, { backgroundColor: colors.bar, borderColor: colors.border }]}>
+        <GestureHandlerRootView style={styles.gestures}>
+          <GestureDetector gesture={pan} touchAction="none" userSelect="none">
+            <View role="tablist" style={styles.track}
+              onLayout={({ nativeEvent: { layout } }) => {
+                if (layout.width > 0 && (layout.width !== track.width || layout.height !== track.height)) {
+                  setTrack({ width: layout.width, height: layout.height });
+                }
+              }}>
+              {tabs.map(({ key, name, label, icon }, index) => {
+                const focused = selected === index;
+                return <Pressable key={key} haptic="none" testID={`main-tab-${name}`} role="tab" aria-selected={focused} accessibilityRole="tab"
+                  accessibilityLabel={label} accessibilityState={{ selected: focused }}
+                  onPressIn={() => {
+                    scrubbed.current = false;
+                    prioritizeForegroundNavigation();
+                  }}
+                  onLongPress={() => {
+                    if (scrubbed.current) return;
+                    tapped();
+                    setPeek(label);
+                    hover.value = index;
+                    lift.value = instant ? 0 : withTiming(1, LIFT);
+                    position.value = settle(index, instant);
+                  }}
+                  delayLongPress={230}
+                  onPressOut={() => { if (!scrubbed.current) setPeek(null); }}
+                  onPress={event => {
+                    if (Platform.OS === 'web' && event?.nativeEvent) {
+                      // Pointer capture can send the original button a click even
+                      // after a flick leaves the bar before the pan activates.
+                      const click = event.nativeEvent as unknown as MouseEvent;
+                      if (click.detail) { // Keyboard and assistive clicks have no pointer.
+                        if (scrubbed.current) return;
+                        const bounds = (event.currentTarget as unknown as HTMLElement).getBoundingClientRect();
+                        if (click.clientX < bounds.left || click.clientX > bounds.right
+                          || click.clientY < bounds.top || click.clientY > bounds.bottom) return;
+                      }
                     }
-                  }
-                  select(index);
-                }}
-                style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.7 : 1 }]}>
-                <TabFace testID={`main-tab-${name}-indicator`} icon={icon} label={label}
-                  labelScale={labelScale} ink={colors.inactive} />
-              </Pressable>;
-            })}
-            <TabSlider tabs={tabs} position={position} lift={lift} cellWidth={cellWidth} labelScale={labelScale} rtl={rtl} />
-          </View>
-        </GestureDetector>
-      </GestureHandlerRootView>
+                    select(index);
+                  }}
+                  style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.7 : 1 }]}>
+                  <TabFace testID={`main-tab-${name}-indicator`} icon={icon} label={label}
+                    labelScale={labelScale} ink={colors.inactive} />
+                </Pressable>;
+              })}
+              <TabSlider tabs={tabs} position={position} lift={lift} cellWidth={cellWidth} labelScale={labelScale} rtl={rtl} />
+            </View>
+          </GestureDetector>
+        </GestureHandlerRootView>
+      </View>
     </View>
   );
 }
@@ -326,6 +329,7 @@ const styles = StyleSheet.create({
     shadowOffset: Elevation.shadowOffset,
     elevation: Elevation.elevation,
   },
+  gestures: { flexGrow: 1 },
   track: { flexDirection: 'row', justifyContent: 'center', flexGrow: 1 },
   slider: {
     position: 'absolute', top: 0, bottom: 0, alignItems: 'center',

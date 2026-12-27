@@ -258,7 +258,7 @@ function Cashflow(p: Pick<Props, 'months' | 'selectedKey' | 'sameDays' | 'onMont
               </View>
               {showAllTrendLabels && <View style={styles.monthLabel}>
                 <ThemedText type="nano" themeColor={isSelected ? 'text' : 'textTertiary'}>{monthLabel(month.key, true).split(' ')[0]}</ThemedText>
-                <View style={[styles.nowTick, { backgroundColor: isSelected ? theme.text : 'transparent' }]} />
+                <View collapsable={false} style={[styles.nowTick, { backgroundColor: isSelected ? theme.text : 'transparent' }]} />
               </View>}
             </Pressable>;
           })}

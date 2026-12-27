@@ -57,6 +57,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
   palette: BandPalette;
 }) {
   const lang = useLanguage(); const large = useLargeTextLayout();
+  // The figure goes under the name a little before that, so a bank's name is not cut beside it.
+  const under = useLargeTextLayout(310);
   const w = copy[lang === 'ar' ? 'ar' : 'en'];
   const m = moneyPlacesWords(lang);
   const groups: { key: GroupKey; rows: AccountDisplayRow[] }[] = [
@@ -96,8 +98,8 @@ export function AccountGroups({ rows, onOpen, onManage, onUpdateBalance, onHide,
         {/* Two lines: the name with the figure at its end, then the status
             line (full width, so a statement fits) with what the figure is. */}
         <View style={styles.body}>
-          <View style={[styles.line, large && styles.lineStacked]}>
-            <ThemedText type="smallBold" numberOfLines={large ? undefined : 3} style={styles.name}>{a.name}</ThemedText>
+          <View style={[styles.line, under && styles.lineStacked]}>
+            <ThemedText type="smallBold" numberOfLines={under ? undefined : 3} style={styles.name}>{a.name}</ThemedText>
             {item.kind === 'card' ? null : item.figureFils === null
               ? <ThemedText type="smallBold" style={{ color: palette.textSecondary }}>—</ThemedText>
               : <Money fils={item.figureFils} type="smallBold" style={styles.figure} />}

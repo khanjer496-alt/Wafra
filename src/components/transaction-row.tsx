@@ -101,8 +101,11 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
   // A transfer's amount is quieter than spending's: it moves money rather
   // than spends it, and a day's total beside it may leave it out.
   const amountColor = isIncome ? theme.income : isTransfer || pending ? theme.textSecondary : theme.text;
+  // Held left to right in Arabic, as every amount with its code is: loose, the
+  // line draws the sign behind the figure ("37.50−").
+  const figure = `${presentation.repayment ? '' : arrived ? '+' : '−'}${formatAmount(transaction.amountFils, { decimals: true })}`;
   const amountText = <ThemedText type="smallBold" tabular style={[styles.amount, { color: amountColor }]}>
-    {hideAmount ? '••••' : <>{presentation.repayment ? '' : arrived ? '+' : '−'}{formatAmount(transaction.amountFils, { decimals: true })}</>}
+    {hideAmount ? '••••' : language === 'ar' ? `\u2066${figure}\u2069` : figure}
   </ThemedText>;
   const secondary = <>
     <ThemedText testID={meaningTestID} type="meta" themeColor="textSecondary" style={styles.metadata}>{detailLine}</ThemedText>

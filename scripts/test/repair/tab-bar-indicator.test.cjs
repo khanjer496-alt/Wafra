@@ -14,8 +14,12 @@ for (const theme of ['light', 'dark']) {
       const h = createHarness({ language, theme });
       const pill = h.deps['@/constants/theme'].TabPill[theme];
       const tree = h.tabTree('bills');
-      const bar = walk(tree).find((node) => node.type === 'GestureRoot');
+      const root = walk(tree).find((node) => node.type === 'GestureRoot');
+      const bar = walk(tree).find((node) => node.type === 'View' && walk(node).includes(root) && flat(node.props.style).backgroundColor);
       assert.equal(flat(bar.props.style).backgroundColor, pill.bar, 'the floating bar is the ink pill');
+      assert.equal(flat(bar.props.style).borderRadius, 32);
+      // Android's gesture root draws a colour but no round corners: from 1.0.4 to 1.0.8 the pill was a box there.
+      assert.deepEqual(Object.keys(flat(root.props.style)).filter(key => /background|border|elevation|shadow/i.test(key)), []);
       const sliders = walk(tree).filter(node => node.props?.testID === 'main-tab-slider');
       assert.equal(sliders.length, 1);
       const slider = sliders[0];

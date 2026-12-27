@@ -240,7 +240,10 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
     const add = (fils: number, note: string, highlight = false) => {
       if (!out.some((s) => s.fils === fils)) out.push({ fils, note, highlight });
     };
-    if (spent > 0) add(roundToHundred(spent * 0.9), t('tenPercentUnderMonth'));
+    // Rounded for a small month, it came out above what was spent: "AED 100 ·
+    // 10% under this month" beside AED 46.50. Then it is not offered.
+    const tenPercentUnder = roundToHundred(spent * 0.9);
+    if (tenPercentUnder < spent) add(tenPercentUnder, t('tenPercentUnderMonth'));
     // AED 500 / 1,000 / 2,000, sized to the ledger currency (¥50,000 for JPY,
     // KWD 50 for KWD) rather than read as fils of whatever the ledger holds.
     for (const major of [500, 1000, 2000]) add(ledgerTypicalMinor(major), '');
@@ -333,7 +336,7 @@ export function LimitSheet({ category, open, monthKey: key, onClose }: LimitShee
                       style={{ color: over ? band.statusOver : band.text }}>
                       {formatAED(shownTotalFils)}
                       <ThemedText type="meta" themeColor="textTertiary" tabular>
-                        {'  / '}
+                        {' / '}
                         {exact.formatAED(limitFils, { decimals: false })}
                       </ThemedText>
                     </ThemedText>

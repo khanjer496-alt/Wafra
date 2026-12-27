@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
@@ -10,6 +10,7 @@ import { useMotionPreference } from '@/hooks/use-reduced-motion';
 import { tapped } from '@/lib/haptics';
 
 const SETTLE = { duration: Motion.tap, easing: Easing.bezier(...EASE) };
+const ONE_LINE = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75 } as const;
 
 interface BandSegment<T extends string> {
   value: T;
@@ -65,11 +66,16 @@ export function BandSegmented<T extends string>({ segments, value, onChange, lab
         accessibilityHint={segment.accessibilityHint} accessibilityState={{ selected: active }} aria-selected={active}
         onPress={() => { if (!active) tapped(); onChange(segment.value); }}
         style={[styles.segment, large && styles.segmentLarge]}>
-        {/* The whole 44pt cell is the target; the selected pill is drawn inset within it. */}
-        <View style={[styles.pill, large && styles.pillLarge, { backgroundColor: active ? palette.selected : 'transparent' }]}>
+        {/* The whole 44pt cell is the target; the selected pill is drawn inset within it.
+            Android drops a plain view that draws nothing and, when it gets its fill, makes it again from the
+            changed props alone: without `collapsable` a pill chosen later lost its round corners. */}
+        <View collapsable={false} style={[styles.pill, large && styles.pillLarge, { backgroundColor: active ? palette.selected : 'transparent' }]}>
           {active && animate && <Animated.View pointerEvents="none" accessible={false}
             style={[StyleSheet.absoluteFillObject, { borderRadius: large ? 22 : 18, backgroundColor: palette.selected }, rim]} />}
-          <ThemedText inControl type="smallBold" style={[styles.label, !large && styles.labelCompact, { color: active ? palette.onSelected : palette.onBand }]}>
+          {/* Three words side by side: at a larger text size the longest one gives way a little instead of
+              breaking inside itself ("Categorie" over "s"). Stacked, each has the whole width. */}
+          <ThemedText inControl type="smallBold" {...(!large && Platform.OS !== 'web' ? ONE_LINE : undefined)}
+            style={[styles.label, !large && styles.labelCompact, { color: active ? palette.onSelected : palette.onBand }]}>
             {segment.label}
           </ThemedText>
         </View>

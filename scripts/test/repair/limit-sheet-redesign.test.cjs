@@ -94,6 +94,17 @@ test('a ledger that began last month shows that month as the usual, with no 3-mo
   assert.equal(byId(fresh.tree, 'limit-history'), undefined);
 });
 
+test('"10% under this month" is offered only when the rounded figure is under what was spent', () => {
+  const under = sheet({ states: { [TEXT]: '1500' } });
+  assert.match(text(under.tree), /AED 600[\s\S]{0,12}10% under this month/, 'AED 620 so far');
+  // A small month: ten percent less, rounded to a hundred, would be AED 100.
+  const transactions = [{ id: 'small', title: 'Cafe', amountFils: 4_650, category: 'dining', date: '2026-09-03', type: 'expense', accountId: 'enbd', source: 'sms' }];
+  const small = sheet({ states: { [TEXT]: '1500' }, state: { transactions } });
+  assert.match(text(small.tree), /AED 46\.50/, 'this month so far');
+  assert.doesNotMatch(text(small.tree), /10% under this month/);
+  assert.match(text(small.tree), /AED 500/, 'the fixed amounts stay');
+});
+
 /** Removes the Dining limit in the sheet and hands back what the message offers. */
 function removeDining(language = 'en') {
   const shown = [];

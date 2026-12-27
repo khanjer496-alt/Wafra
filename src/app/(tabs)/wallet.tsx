@@ -619,7 +619,7 @@ function WalletScreen() {
                       <ThemedText type="small" tabular>
                         {formatAmount(goal.savedFils, { decimals: false })}
                         <ThemedText type="meta" themeColor="textSecondary" tabular>
-                          {'  / '}
+                          {' / '}
                           {formatAmount(goal.targetFils, { decimals: false })}
                         </ThemedText>
                       </ThemedText>
