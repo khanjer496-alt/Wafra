@@ -24,4 +24,7 @@ config.resolver.resolveRequest = (context, name, platform) => {
   return (resolveRequest ?? context.resolveRequest)(context, name, platform);
 };
 
+// The reader's patterns are worked out while the app is bundled, not each time it starts on the phone.
+config.transformer.babelTransformerPath = require.resolve('./scripts/metro/pattern-transformer.cjs');
+
 module.exports = config;

@@ -154,22 +154,24 @@ catch (error) { process.stderr.write(error.message); process.exit(2); }
 test('module and UTF-8 bundle limits fail before emitting partial resources', (t) => {
   const { root, write } = fixture(t);
   write('src/lib/ios-background-alert-parser.ts', "export { parseIosBackgroundAlert } from './part0';");
-  for (let index = 0; index < 65; index++) {
-    write(`src/lib/part${index}.ts`, index === 64
+  for (let index = 0; index < 97; index++) {
+    write(`src/lib/part${index}.ts`, index === 96
       ? 'export const parseIosBackgroundAlert = () => null;'
       : `export { parseIosBackgroundAlert } from './part${index + 1}';`);
   }
-  assert.throws(() => generator().buildParserResources(root), /64|module.*limit/i);
-  write('src/lib/ios-background-alert-parser.ts', `export const parseIosBackgroundAlert = () => '${'x'.repeat(3 * 1024 * 1024)}';`);
-  assert.throws(() => generator().buildParserResources(root), /3 MiB|bundle.*limit/i);
+  assert.throws(() => generator().buildParserResources(root), /96|module.*limit/i);
+  write('src/lib/ios-background-alert-parser.ts', `export const parseIosBackgroundAlert = () => '${'x'.repeat(6 * 1024 * 1024)}';`);
+  assert.throws(() => generator().buildParserResources(root), /6 MiB|bundle.*limit/i);
   assert.equal(fs.existsSync(path.join(root, RESOURCE)), false);
 });
 
 test('the phone accepts every bundle the generator may write', () => {
   const swift = fs.readFileSync(path.join(__dirname, '../../../modules/wafra-live-capture/ios/WafraBackgroundAlertParser.swift'), 'utf8');
   const limit = (source, pattern) => source.match(pattern)?.[1];
-  assert.equal(limit(swift, /urls\.script, limit: (\d+) \* 1024 \* 1024/), '3');
-  assert.equal(limit(fs.readFileSync(GENERATOR, 'utf8'), /MAX_BUNDLE_BYTES = (\d+) \* 1024 \* 1024/), '3');
+  const written = fs.readFileSync(GENERATOR, 'utf8');
+  assert.equal(limit(swift, /urls\.script, limit: (\d+) \* 1024 \* 1024/), '6');
+  assert.equal(limit(written, /MAX_BUNDLE_BYTES = (\d+) \* 1024 \* 1024/), '6');
+  assert.equal(limit(swift, /"moduleCount"\]\), \(1\.\.\.(\d+)\)/), limit(written, /MAX_MODULES = (\d+)/));
 });
 
 test('freshness detects source, bundle, metadata and foreground-hash drift without rewriting any file', (t) => {
