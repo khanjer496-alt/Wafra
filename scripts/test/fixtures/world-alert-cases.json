@@ -49768,6 +49768,37 @@
      "sender": "VM-CENTBK",
      "body": "NEFT of Rs.41,000.00 from NORTH FOODS LTD credited to ANIL KUMAR A/c XX1234 towards salary",
      "android": "added credit 4100000 INR | Salary | 1234"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "ANB",
+     "body": "إضافة راتب\nالوصف: راتب طباخ\nالمبلغ: 1,350.00 SAR\nالحساب: *1111",
+     "android": "added credit 135000 SAR | Salary | 1111",
+     "iphone": "asks credit 135000 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAIB",
+     "body": "إضافة راتب سائق\nمبلغ: 1,350 ريال\nحساب: *1111",
+     "android": "added credit 135000 SAR | Salary | 1111"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "ANB",
+     "body": "تم إضافة راتب حارس بمبلغ 1,350 ريال إلى الحساب *1111",
+     "android": "added credit 135000 SAR | Salary | 1111",
+     "iphone": "asks credit 135000 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "ANB",
+     "body": "تحويل راتب سائق\nالمبلغ: 1350 ريال\nمن: *1111",
+     "android": "added debit 135000 SAR | Outgoing transfer | 1111 | not spending",
+     "iphone": "asks credit 135000 SAR"
     }
    ]
   },
@@ -50401,6 +50432,1475 @@
      "app": "Liv",
      "body": "You spent AED 21.00 at NORTH CAFE, AED 460 so far this month",
      "android": "added debit 2100 AED | North Cafe"
+    }
+   ]
+  },
+  {
+   "name": "spent since payday, since Monday, since Christmas",
+   "never": true,
+   "rows": [
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Lunar",
+     "body": "Du har brugt 2.900 kr siden jul",
+     "android": "nothing"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Lunar",
+     "body": "Du har brugt 2.900 kr siden din sidste løn",
+     "android": "nothing"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Danske Bank",
+     "body": "Du har brugt 1.450 kr siden weekenden",
+     "android": "nothing"
+    },
+    {
+     "market": "NO",
+     "ledger": "NOK",
+     "app": "DNB",
+     "body": "Du har brukt 5 100 kr siden påske",
+     "android": "nothing"
+    },
+    {
+     "market": "NO",
+     "ledger": "NOK",
+     "app": "SpareBank 1",
+     "body": "Du har brukt 900 kr siden forrige lønning",
+     "android": "nothing"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "Du har handlat för 3 900 kr sedan julafton",
+     "android": "nothing"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "Du har handlat för 3 900 kr sedan din senaste lön",
+     "android": "nothing"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Nordea",
+     "body": "Du har spenderat 3 900 kr sedan semestern började",
+     "android": "nothing"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "Maya",
+     "body": "Gumastos ka ng PHP 2,700.00 mula sa huling suweldo",
+     "android": "nothing"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "Maya",
+     "body": "Gumastos ka ng PHP 2,700.00 mula sa huling cut-off",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Bankin",
+     "body": "Vous avez dépensé 780,00 € depuis votre dernière paie",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Bankin",
+     "body": "Vous avez dépensé 780,00 € depuis lundi",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Bankin",
+     "body": "Vous avez dépensé 780,00 € depuis Noël",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Fintonic",
+     "body": "Has gastado 780,00 € desde tu última nómina",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Fintonic",
+     "body": "Has gastado 780,00 € desde el lunes",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Fintonic",
+     "body": "Has gastado 780,00 € desde Navidad",
+     "android": "nothing"
+    },
+    {
+     "market": "MX",
+     "ledger": "MXN",
+     "app": "Nu",
+     "body": "Gastaste $7,800.00 desde tu último corte",
+     "android": "nothing"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Você gastou R$ 780,00 desde o último pagamento",
+     "android": "nothing"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Você gastou R$ 780,00 desde segunda-feira",
+     "android": "nothing"
+    },
+    {
+     "market": "PT",
+     "ledger": "EUR",
+     "app": "ActivoBank",
+     "body": "Gastou 780,00 € desde o Natal",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 780,00 € dall'ultimo stipendio",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 780,00 € da lunedì",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Du hast 780,00 € seit dem letzten Gehalt ausgegeben",
+     "android": "nothing"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "bunq",
+     "body": "Je hebt € 780,00 uitgegeven sinds je laatste salaris",
+     "android": "nothing"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Wydałeś 780,00 zł od ostatniej wypłaty",
+     "android": "nothing"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Wydałeś 780,00 zł od poniedziałku",
+     "android": "nothing"
+    },
+    {
+     "market": "CZ",
+     "ledger": "CZK",
+     "app": "Air Bank",
+     "body": "Od výplaty jste utratili 7 800 Kč",
+     "android": "nothing"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Т-Банк",
+     "body": "Вы потратили 7 800 ₽ с последней зарплаты",
+     "android": "nothing"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Т-Банк",
+     "body": "Вы потратили 7 800 ₽ с понедельника",
+     "android": "nothing"
+    },
+    {
+     "market": "UA",
+     "ledger": "UAH",
+     "app": "monobank",
+     "body": "Ви витратили 7 800 ₴ з понеділка",
+     "android": "nothing"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Papara",
+     "body": "Maaş gününden beri 7.800,00 TL harcadın",
+     "android": "nothing"
+    },
+    {
+     "market": "GR",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "Ξόδεψες 780,00 € από τη Δευτέρα",
+     "android": "nothing"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Ai cheltuit 780,00 lei de la ultimul salariu",
+     "android": "nothing"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Ai cheltuit 780,00 lei de luni",
+     "android": "nothing"
+    },
+    {
+     "market": "HU",
+     "ledger": "HUF",
+     "app": "OTP Bank",
+     "body": "78 000 Ft-ot költöttél a legutóbbi fizetésed óta",
+     "android": "nothing"
+    },
+    {
+     "market": "FI",
+     "ledger": "EUR",
+     "app": "OP",
+     "body": "Olet käyttänyt 780,00 € viime palkkapäivästä lähtien",
+     "android": "nothing"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "Jago",
+     "body": "Kamu sudah belanja Rp780.000 sejak gajian",
+     "android": "nothing"
+    },
+    {
+     "market": "VN",
+     "ledger": "VND",
+     "app": "MoMo",
+     "body": "Bạn đã chi 780.000đ kể từ ngày lĩnh lương",
+     "android": "nothing"
+    },
+    {
+     "market": "KE",
+     "ledger": "KES",
+     "app": "M-PESA",
+     "body": "Umetumia KES 7,800 tangu mshahara wa mwisho",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "You have spent AED 7,800.00 since payday",
+     "android": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "one shop's total beside what another month came to",
+   "never": true,
+   "rows": [
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "You spent £64.30 at Greggs, down from £71.90 last month",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $140.75 at Target, up from $98.20 last month",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $140.75 at Target, $42.55 more than last month",
+     "android": "nothing"
+    },
+    {
+     "market": "AU",
+     "ledger": "AUD",
+     "app": "CommBank",
+     "body": "You spent $140.75 at Woolworths, compared with $98.20 last month",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $140.75 at Target, up from $98.20",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "You spent AED 310.00 at CAREEM, down from AED 390.00 last month",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "You spent AED 310.00 at CAREEM, AED 80.00 less than last month",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "أنفقت 310 ريال في مرسول، أقل بـ 45 ريال من الشهر الماضي",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "barq",
+     "body": "أنفقت 310 ريال لدى الدانوب مقارنة مع 265 ريال الشهر الماضي",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Bankin",
+     "body": "Vous avez dépensé 96,40 € chez Monoprix, contre 71,10 € le mois dernier",
+     "android": "nothing"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Du hast 96,40 € bei dm ausgegeben, statt 71,10 € im letzten Monat",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "Fintonic",
+     "body": "Has gastado 96,40 € en Lidl, frente a 71,10 € el mes pasado",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 96,40 € da Conad, contro 71,10 € il mese scorso",
+     "android": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "one purchase, with the month's total or the minutes since then beside it",
+   "rows": [
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Lunar",
+     "body": "Du har brugt 89 kr hos Netto for 3 minutter siden",
+     "android": "added debit 8900 DKK | Netto"
+    },
+    {
+     "market": "NO",
+     "ledger": "NOK",
+     "app": "DNB",
+     "body": "Du har brukt 89 kr hos Rema 1000 for et øyeblikk siden",
+     "android": "added debit 8900 NOK | Rema 1000"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "Du har handlat för 89 kr på Hemköp för en stund sedan",
+     "android": "added debit 8900 SEK | Hemköp"
+    },
+    {
+     "market": "NO",
+     "ledger": "NOK",
+     "app": "DNB",
+     "body": "Du har brukt 89 kr hos Rema 1000. Les mer på siden vår",
+     "android": "added debit 8900 NOK | Rema 1000"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "You spent AED 31.00 at Costa, AED 512.00 so far this month",
+     "android": "added debit 3100 AED | Costa"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "You spent AED 31.00 at Costa, and AED 512.00 in total this month",
+     "android": "added debit 3100 AED | Costa"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "You spent £31.00 at Boots, total this month £512.00",
+     "android": "added debit 3100 GBP | Boots"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "You spent £31.00 at Boots, £512.00 left this month",
+     "android": "added debit 3100 GBP | Boots"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "أنفقت 27 ريال في كودو، ومجموع مصروفاتك هذا الشهر 512 ريال",
+     "android": "added debit 2700 SAR | كودو"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "أنفقت 27 ريال في كودو، 512 ريال هذا الشهر",
+     "android": "added debit 2700 SAR | كودو"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $31.00 at VS PINK, $512.00 so far this month",
+     "android": "added debit 3100 USD | VS PINK"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "Du har handlat för 129 kr på ICA MAXI. Känner du inte igen köpet? Öppna appen och välj sedan Spärra kort",
+     "android": "added debit 12900 SEK | ICA MAXI"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Swedbank",
+     "body": "Du har betalat 129 kr till ICA MAXI, öppna appen och välj sedan Kvitto",
+     "android": "added debit 12900 SEK | ICA MAXI"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "Nordea",
+     "body": "Du har handlat för 129 kr på ICA MAXI för 2 minuter sedan",
+     "android": "added debit 12900 SEK | ICA MAXI"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Lunar",
+     "body": "Du har brugt 129 kr hos Netto for 2 minutter siden",
+     "android": "added debit 12900 DKK | Netto"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Lunar",
+     "body": "Du har brugt 129 kr for et øjeblik siden hos Netto",
+     "android": "added debit 12900 DKK | Netto"
+    },
+    {
+     "market": "NO",
+     "ledger": "NOK",
+     "app": "DNB",
+     "body": "Du har brukt 129 kr hos Rema 1000 for en time siden",
+     "android": "added debit 12900 NOK | Rema 1000"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Vous avez dépensé 45,00 € chez Monoprix depuis votre carte 3333",
+     "android": "added debit 4500 EUR | Monoprix | 3333"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "BNP Paribas",
+     "body": "Paiement de 45,00 € effectué depuis votre mobile chez Monoprix",
+     "android": "added debit 4500 EUR | Monoprix"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has pagado 45,00 € en Mercadona desde tu móvil",
+     "android": "added debit 4500 EUR | Mercadona"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has gastado 45,00 € en Mercadona desde tu cuenta 3333",
+     "android": "added debit 4500 EUR | Mercadona | 3333"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Você gastou R$ 45,00 no Pão de Açúcar desde seu cartão final 3333",
+     "android": "added debit 4500 BRL | Pão de Açúcar | 3333"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 45,00 € da Conad",
+     "android": "added debit 4500 EUR | Conad"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 45,00 € da Luna Caffè",
+     "android": "added debit 4500 EUR | Luna Caffè"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Zapłaciłeś 45,00 zł w Biedronka od karty 3333",
+     "android": "added debit 4500 PLN | Biedronka | 3333"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Т-Банк",
+     "body": "Вы потратили 450 ₽ в Пятёрочка с карты *3333",
+     "android": "added debit 45000 RUB | Пятёрочка | 3333"
+    },
+    {
+     "market": "RU",
+     "ledger": "RUB",
+     "app": "Т-Банк",
+     "body": "Покупка 450 ₽ в Среда Кафе с карты *3333",
+     "android": "added debit 45000 RUB | Среда Кафе | 3333"
+    },
+    {
+     "market": "GR",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "Ξόδεψες 45,00 € στο Lidl από την κάρτα 3333",
+     "android": "added debit 4500 EUR | Lidl | 3333"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BT Pay",
+     "body": "Ai cheltuit 45,00 lei la Mega Image de pe cardul 3333",
+     "android": "added debit 4500 RON | Mega Image | 3333"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "Maya",
+     "body": "Gumastos ka ng PHP 45.00 sa Jollibee mula sa iyong card 3333",
+     "android": "added debit 4500 PHP | Jollibee | 3333"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You spent £45.00 at VS PINK, £120.00 left this month",
+     "android": "added debit 4500 GBP | VS PINK"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "You spent AED 31.00 at Costa, AED 512.00 so far this month",
+     "android": "added debit 3100 AED | Costa"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $31.00 at Target. You've spent $512.00 this month, up from $420.00 last month",
+     "android": "added debit 3100 USD | Target"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $31.00 at Target, bringing this month to $512.00, up from $420.00",
+     "android": "added debit 3100 USD | Target"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "barq",
+     "body": "أنفقت 31 ريال في هرفي، ومجموع مصروفاتك هذا الشهر 512 ريال",
+     "android": "added debit 3100 SAR | هرفي"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "barq",
+     "body": "أنفقت 31 ريال في هرفي، المتبقي من ميزانيتك هذا الشهر 512 ريال",
+     "android": "added debit 3100 SAR | هرفي"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "خصم 12 ريال عند هرفي من بطاقتك *3333",
+     "android": "added debit 1200 SAR | هرفي | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "تم خصم 12 ريال عند الدفع في هرفي ببطاقة *3333",
+     "android": "added debit 1200 SAR | الدفع في هرفي | 3333"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "body": "You spent £9.40 at Compared Books",
+     "android": "added debit 940 GBP | Compared Books"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "N26",
+     "body": "Du hast 9,40 € bei Rewe ausgegeben, 120,00 € seit Montag",
+     "android": "asks which way"
+    }
+   ]
+  },
+  {
+   "name": "sent from an account that the bank calls by its own name",
+   "rows": [
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-PNBSMS",
+     "body": "IMPS of Rs.1,850.00 from PNB A/c XX1111 to PRIYA SHAH A/c XX2222 credited. Ref 111111111111",
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "NEFT of Rs.1,850.00 from HDFC Bank A/c XX1111 credited to PRIYA SHAH A/c XX2222 Ref 111111111111",
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-AXISBK",
+     "body": "Rs.1,850.00 from Axis Bank Acct XX1111 has been credited to PRIYA SHAH Acct XX2222",
+     "android": "added debit 185000 INR | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "Funds transfer of AED 930.00 from ADCB A/C XXX1111 to HANA YUSUF A/C XXX2222 credited successfully",
+     "android": "asks",
+     "iphone": "asks credit 93000 AED"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "Transfer of AED 930.00 from FAB account XXX1111 to HANA YUSUF account XXX2222 has been credited",
+     "android": "asks",
+     "iphone": "asks credit 93000 AED"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "RiyadBank",
+     "body": "Transfer of SAR 930.00 from Riyad Bank A/C XXX1111 to HANA YUSUF A/C XXX2222 has been credited",
+     "android": "asks",
+     "iphone": "asks credit 93000 SAR"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "Zenith",
+     "body": "Transfer of NGN 9,300.00 from Zenith Bank Acct: ***1111 to TUNDE BELLO Acct: ***2222 was credited",
+     "android": "added debit 930000 NGN | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "KE",
+     "ledger": "KES",
+     "sender": "KCB",
+     "body": "KES 930.00 from KCB account 1111 to JOHN KAMAU account 2222 has been credited",
+     "android": "added debit 93000 KES | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "sender": "CHASE",
+     "body": "Zelle transfer of $93.00 from CHASE CHECKING 1111 to DAVID LANG acct 2222 was deposited",
+     "android": "added debit 9300 USD | Outgoing transfer | 1111 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-PNBSMS",
+     "body": "IMPS of Rs.1,850.00 from PRIYA SHAH A/c XX2222 to PNB A/c XX1111 credited. Ref 111111111111",
+     "android": "added credit 185000 INR | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-PNBSMS",
+     "body": "IMPS of Rs.1,850.00 from PRIYA SHAH to your PNB A/c XX1111 credited. Ref 111111111111",
+     "android": "added credit 185000 INR | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-PNBSMS",
+     "body": "IMPS Rs.1,850.00 from PRIYA SHAH credited to ROHAN SHAH A/c XX1111",
+     "android": "added credit 185000 INR | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 930.00 from HANA YUSUF credited to your account XXX1111",
+     "android": "added credit 93000 AED | Incoming transfer | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 930.00 received from GREEN LEAF TRADING LLC in ADAM NOUR A/C XXX1111",
+     "android": "added credit 93000 AED | Green Leaf Trading Llc In Adam Nour"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 930.00 transferred from GREEN LEAF TRADING LLC to ADAM NOUR A/C XXX1111",
+     "android": "asks",
+     "iphone": "asks which way 93000 AED"
+    }
+   ]
+  },
+  {
+   "name": "both ends of a transfer by name, and the digits of one of them",
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "Mashreq",
+     "body": "AED 870.00 transferred to ADAM NOUR A/C XXX1111 from HANA YUSUF",
+     "android": "asks",
+     "iphone": "asks which way 87000 AED"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "sender": "CIB",
+     "body": "EGP 8,700.00 has been transferred to ADAM NOUR A/C ***1111 from DELTA TRADING CO",
+     "android": "asks which way 870000 EGP",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "OM",
+     "ledger": "OMR",
+     "sender": "BankMuscat",
+     "body": "OMR 87.000 transferred to ADAM NOUR A/C#1111 from HANA YUSUF",
+     "android": "asks which way 87000 OMR",
+     "iphone": "asks which way"
+    },
+    {
+     "market": "NG",
+     "ledger": "NGN",
+     "sender": "AccessBank",
+     "body": "Transfer of NGN 8,700.00 from TUNDE BELLO to AMAKA EZE Acct: ****1111 was credited on 3-Oct",
+     "android": "added credit 870000 NGN | Incoming transfer | 1111 | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "Mashreq",
+     "body": "AED 870.00 transferred to HANA YUSUF A/C XXX2222 from your account XXX1111",
+     "android": "added debit 87000 AED | Hana Yusuf | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "Mashreq",
+     "body": "AED 870.00 transferred to HANA YUSUF A/C XXX2222 from A/C XXX1111",
+     "android": "added debit 87000 AED | Hana Yusuf | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "Mashreq",
+     "body": "AED 870.00 transferred to HANA YUSUF A/C XXX2222",
+     "android": "added debit 87000 AED | Hana Yusuf"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAIB",
+     "body": "SAR 870.00 transferred to ADAM NOUR A/C XXX1111 from HANA YUSUF",
+     "android": "asks which way 87000 SAR"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 870.00 has been transferred to ADAM NOUR account XXX1111 from HANA YUSUF",
+     "android": "asks",
+     "iphone": "asks which way 87000 AED"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 870.00 has been transferred to ADAM NOUR account XXX2222 from your account XXX1111",
+     "android": "added debit 87000 AED | Adam Nour | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 870.00 transferred from A/C XXX1111 to ADAM NOUR A/C XXX2222",
+     "android": "added debit 87000 AED | Adam Nour | 1111"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 870.00 transferred to ADAM NOUR A/C XXX2222 from Mobile Banking",
+     "android": "added debit 87000 AED | Adam Nour"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 500.00 has been transferred from your account XXX1234 to your Etisalat account 0500000000.",
+     "android": "added debit 50000 AED | Etisalat | 1234"
+    }
+   ]
+  },
+  {
+   "name": "a bill paid with an American Express card, and the bill of such a card",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم سداد فاتورة زين بمبلغ 205 ريال ببطاقة أمريكان إكسبريس *3333",
+     "android": "added debit 20500 SAR | زين | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "تم سداد فاتورة زين بمبلغ 205 ريال باستخدام بطاقة أمريكان إكسبريس *3333",
+     "android": "added debit 20500 SAR | زين | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "سداد فاتورة\nالمفوتر: زين\nالمبلغ: 205 ريال\nالبطاقة: أمريكان إكسبريس *3333",
+     "android": "added debit 20500 SAR | زين | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAB",
+     "body": "سداد فاتورة زين عبر بطاقتك أمريكان اكسبريس *3333 بمبلغ 205 ريال",
+     "android": "added debit 20500 SAR | زين | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "سداد فاتورة\nالخدمة:أمريكان إكسبريس\nمبلغ:SAR 205\nمن:1111\n26-10-12 16:05",
+     "android": "added debit 20500 SAR | Card payment | 1111 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "سداد فاتورة\nالجهة:أمريكان إكسبريس\nمبلغ:SAR 205\nمن:1111",
+     "android": "added debit 20500 SAR | Card payment | 1111 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "تم سداد فاتورة بطاقة أمريكان إكسبريس بمبلغ 205 ريال من حسابك *1111",
+     "android": "added debit 20500 SAR | Card payment | 1111 | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "تم سداد فاتورة أمريكان إكسبريس بمبلغ 205 ريال من حسابك *1111",
+     "android": "added debit 20500 SAR | Card payment | 1111 | not spending"
+    }
+   ]
+  },
+  {
+   "name": "Turkey: the bill of a card with its day or branch, and what was bought with one",
+   "rows": [
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "Kredi kartı ödemesi 3 Ekim'da alındı: 1.640,00 TL",
+     "android": "added credit 164000 TRY | Card payment | not spending",
+     "iphone": "asks credit 164000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "title": "Kredi kartı ödemesi",
+     "body": "1.640,00 TL 3 Ekim 2026'da gerçekleşti",
+     "android": "added debit 164000 TRY | Card payment | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "YAPIKREDI",
+     "body": "Kredi kartı ödemesi 1.640,00 TL Salı'da hesabınızdan tahsil edildi",
+     "android": "added debit 164000 TRY | Card payment | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "ISBANK",
+     "body": "Kredi kartı ödemesi 1.640,00 TL Beşiktaş'ta bulunan ATM'den yapıldı",
+     "android": "added debit 164000 TRY | Card payment | not spending"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "ISBANK",
+     "body": "Kredi kartı ödemesi Üsküdar'da şubemizden yapıldı: 1.640,00 TL",
+     "android": "added credit 164000 TRY | Card payment | not spending",
+     "iphone": "asks credit 164000 TRY"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Akbank",
+     "title": "Kredi kartı ödemesi",
+     "body": "BİM'de 164,00 TL",
+     "android": "added debit 16400 TRY | BİM"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "Kredi kartı ödemesi A101'de 164,00 TL onaylandı",
+     "android": "added debit 16400 TRY | A101"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "sender": "GARANTI",
+     "body": "Kredi kartı ödemesi 3 Ekim'da ŞOK'ta 164,00 TL",
+     "android": "asks which way 16400 TRY",
+     "iphone": "asks which way"
+    }
+   ]
+  },
+  {
+   "name": "a shop, and behind it the card it was paid with",
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 52.00 paid to CAREEM ENBD Credit Card XXXX3333 on 03/10/2026",
+     "android": "added debit 5200 AED | Careem ENBD Credit | 3333"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 52.00 paid to CARREFOUR ADCB Credit Card XXXX3333 on 03/10/2026",
+     "android": "added debit 5200 AED | Carrefour ADCB Credit | 3333"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 52.00 paid to ZARA - FAB Credit Card XXXX3333",
+     "android": "added debit 5200 AED | Zara - FAB Credit | 3333"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-HDFCBK",
+     "body": "Rs.520.00 paid to ZOMATO HDFC Bank Credit Card XX3333 on 03-10-26",
+     "android": "added debit 52000 INR | Account debit | 3333"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-ICICIB",
+     "body": "Payment of Rs.520.00 to DMART - ICICI Bank Credit Card XX3333 successful",
+     "android": "added debit 52000 INR | Account debit | 3333"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "Rs.5,200.00 debited from A/c XX1111 on 03-10-26 to HDFC BANK CREDIT CARD",
+     "android": "added debit 520000 INR | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "Rs.5,200.00 debited from A/c XX1111 on 03-10-26 to FLIPKART AXIS BANK CREDIT CARD",
+     "android": "added debit 520000 INR | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 2,600.00 paid to EMIRATES NBD CREDIT CARD XXXX3333 from account XXX1111",
+     "android": "added debit 260000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 2,600.00 paid to EMIRATES ISLAMIC CREDIT CARD XXXX3333",
+     "android": "added debit 260000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 2,600.00 paid to ABU DHABI ISLAMIC BANK CREDIT CARD XXXX3333",
+     "android": "added debit 260000 AED | Card payment | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "SAR 2,600.00 paid to AL RAJHI BANK CREDIT CARD XXXX3333",
+     "android": "added debit 260000 SAR | Card payment | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "SAR 2,600.00 paid to SAUDI AWWAL BANK CREDIT CARD XXXX3333",
+     "android": "added debit 260000 SAR | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 2,600.00 has been debited from your account XXX1111 for payment of ADCB Credit Card XXXX3333",
+     "android": "added debit 260000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 2,600.00 has been debited from your account XXX1111 for payment of FAB Credit Card",
+     "android": "added debit 260000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "Credit Card payment of AED 2,600.00 made at CDM AL BARSHA. Card ending 3333",
+     "android": "added debit 260000 AED | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "Rs.5,200.00 debited from A/c XX1111 on 03-10-26 to SBI CARD. UPI Ref 111111111111",
+     "android": "added debit 520000 INR | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "Credit card payment of AED 52.00 to NOON. Card: *3333. Avl limit AED 7,100.00",
+     "android": "added debit 5200 AED | NOON | 3333"
+    },
+    {
+     "market": "QA",
+     "ledger": "QAR",
+     "sender": "QNB",
+     "body": "Credit card payment of QAR 52.00 at LULU. Card No. XXXX3333",
+     "android": "added debit 5200 QAR | LULU | 3333"
+    },
+    {
+     "market": "SG",
+     "ledger": "SGD",
+     "sender": "DBS",
+     "body": "Credit card payment of SGD 52.00 at NTUC. Card ending 3333",
+     "android": "added debit 5200 SGD | NTUC | 3333"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "Paytm",
+     "body": "Rs.299 paid to JIO from Paytm wallet. Get 5% back when you make a credit card bill payment",
+     "android": "added debit 29900 INR | JIO"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 520.00 paid to TALABAT ADCB Credit Card XXXX3333 on 03/10/2026",
+     "android": "added debit 52000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "AED 520.00 paid to ENBD Credit Card XXXX3333 on 03/10/2026",
+     "android": "added debit 52000 AED | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-ICICIB",
+     "body": "Rs.520.00 paid to DMART - ICICI Bank Credit Card XX3333 on 03-10-26",
+     "android": "added debit 52000 INR | Account debit | 3333"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "Rs.5,200.00 debited from A/c XX1111 on 03-10-26 to SWIGGY HDFC BANK CREDIT CARD",
+     "android": "added debit 520000 INR | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "Rs.5,200.00 debited from A/c XX1111 on 03-10-26 to AMAZON PAY ICICI CREDIT CARD",
+     "android": "added debit 520000 INR | Card payment | not spending"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "VM-SBIINB",
+     "body": "Rs.5,200.00 paid to FLIPKART AXIS BANK CREDIT CARD on 03-10-26",
+     "android": "added debit 520000 INR | Card payment | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You paid £52.00 to Tesco Bank credit card",
+     "android": "added debit 5200 GBP | Card payment | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You paid £52.00 to Barclays Credit Card",
+     "android": "added debit 5200 GBP | Card payment | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Payment of $52.00 sent to Target Credit Card",
+     "android": "added debit 5200 USD | Card payment | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Payment of $52.00 sent to Costco Citi credit card",
+     "android": "added debit 5200 USD | Card payment | not spending"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SAIB",
+     "body": "SAR 52.00 paid to JARIR SAIB Credit Card XXXX3333",
+     "android": "added debit 5200 SAR | Jarir Saib Credit | 3333"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "AED 75.00 paid to NOON ADCB Credit Card XXXX3333 on 12/10/2026",
+     "android": "added debit 7500 AED | Noon ADCB Credit | 3333"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 750.00 paid to ADCB Credit Card XXXX3333 on 12/10/2026",
+     "android": "added debit 75000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 750.00 debited from A/C XXX1111 to NOON EMIRATES NBD Credit Card XXXX3333 on 12/10/2026",
+     "android": "added debit 75000 AED | Card payment | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "title": "Card payment sent",
+     "body": "AED 1,100.00 from your Liv account to Emirates NBD Credit Card 3333",
+     "android": "added debit 110000 AED | Card payment | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Starling",
+     "title": "Payment sent",
+     "body": "£52.00 to Barclays Credit Card",
+     "android": "added debit 5200 GBP | Card payment | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "title": "Payment sent",
+     "body": "$52.00 to Citi Credit Card from checking 1111",
+     "android": "added debit 5200 USD | Card payment | 1111 | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "title": "Payment sent",
+     "body": "$52.00 to Hana Yusuf",
+     "android": "added debit 5200 USD | Outgoing transfer | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "title": "Card payment",
+     "body": "AED 52.00 at Costa with your Emirates NBD Credit Card 3333",
+     "android": "added debit 5200 AED | Costa | 3333"
+    }
+   ]
+  },
+  {
+   "name": "what comes off when the reader pays there, in Arabic",
+   "never": true,
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "خصم 12 ريال عند استخدام بطاقتك في دانكن",
+     "android": "asks",
+     "live": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "urpay",
+     "body": "خصم 18 ريال عند الدفع ببطاقة مدى في الدانوب",
+     "android": "asks",
+     "live": "asks which way debit 1800 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "خصم 35 ريال عند الدفع ببطاقة الراجحي في جرير",
+     "android": "asks",
+     "iphone": "asks which way debit 3500 SAR"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Careem",
+     "body": "خصم 12 درهم عند الدفع ببطاقة ماستركارد في لولو",
+     "android": "asks which way debit 1200 AED"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "مرسول",
+     "body": "خصم 12 ريال عند الطلب من هرفي",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "خصم 12 ريال عند إنفاق 100 ريال",
+     "android": "nothing"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "app": "NBK",
+     "body": "خصم 2 دينار عند الدفع ببطاقة الوطني في جرير",
+     "android": "asks which way 2000 KWD"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "استرداد مبلغ 140 ريال قيد المعالجة",
+     "android": "asks credit 14000 SAR",
+     "iphone": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "قيد استرداد مبلغ 140 ريال وسيصلك خلال 3 أيام",
+     "android": "asks credit 14000 SAR",
+     "iphone": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "what was taken from the card there, in the same words",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "خصم 12 ريال عند هرفي",
+     "android": "added debit 1200 SAR | هرفي"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "خصم 12 ريال من بطاقتك 3333 عند الدفع في دانكن",
+     "android": "added debit 1200 SAR | الدفع في دانكن | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "تم خصم 12 ريال من بطاقتك *3333 عند دانكن",
+     "android": "added debit 1200 SAR | دانكن | 3333"
+    }
+   ]
+  },
+  {
+   "name": "small ones: vowel signs, posted refunds, out of the reader's wallet",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "تم قيد استرداد بمبلغ 140 ريال في حسابك *1111",
+     "android": "asks credit 14000 SAR"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "شراء بمبلغ 7.250 ديناراً كويتياً من سيتي سنتر بطاقة *3333",
+     "android": "added debit 8856 SAR | سيتي سنتر | 3333",
+     "iphone": "asks debit 7250 KWD"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ADCB",
+     "body": "تم خصم 9 ريالاً عمانياً من بطاقتك 3333 لدى لولو مسقط",
+     "android": "added debit 8585 AED | لولو مسقط | 3333"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "شراء بمبلغ 6 دنانير بحرينية من جرير المنامة بطاقة *3333",
+     "android": "added debit 5984 SAR | جرير المنامة | 3333",
+     "iphone": "asks debit 6000 BHD"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "urpay",
+     "body": "أنفقت 34 ريال في الدانوب منذ دقيقتين",
+     "android": "added debit 3400 SAR | الدانوب"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "You paid PHP 250.00 to JOLLIBEE mula sa iyong GCash wallet",
+     "android": "added debit 25000 PHP | Jollibee"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "Nagbayad ka ng PHP 250.00 sa Jollibee mula sa iyong GCash wallet",
+     "android": "added debit 25000 PHP | Jollibee"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "Maya",
+     "body": "Nagpadala ka ng PHP 250.00 kay Ana mula sa iyong Maya wallet",
+     "android": "added debit 25000 PHP | Outgoing transfer | not spending"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "Nakatanggap ka ng PHP 250.00 mula kay Ana sa iyong GCash wallet",
+     "android": "added credit 25000 PHP | Incoming transfer | not spending"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "PHP 250.00 ang pumasok sa iyong GCash wallet",
+     "android": "added credit 25000 PHP | Incoming transfer | not spending"
     }
    ]
   },

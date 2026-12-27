@@ -982,14 +982,14 @@ was measured before anything was changed because of it.
   be sent is the users' decision.
 - **Collected messages are not in this repository.** They belong to the people and
   banks that wrote them. The tests use invented lines only.
-- **The last review was no measure of daily life.** Its 587 messages from 51
-  countries were aimed at the newest rules, to find where they reach too far. What
-  it found was repaired, and own variants of each are pinned.
+- **The last two reviews were no measure of daily life.** Their 587 messages from
+  51 countries and 480 from 42 were aimed at the newest rules, to find where they
+  reach too far. What they found was repaired, and own variants of each are pinned.
 - None of these numbers says that a bank is supported.
 
 What the tests hold on to is practice, there to stop a later change from undoing
 anything: the floors in `holdout-world-floors.json` and `world/floors.json`
-(`world-alert-library.test.js`), some 6,950 pinned lines on all three phones, a
+(`world-alert-library.test.js`), some 7,150 pinned lines on all three phones, a
 third of them must never be added (`world-alert-cases.test.js`), everyday headings
 and small print over ordinary payments (`world-alert-everyday.test.js`), and the parts
 one by one (`world-alert-units.test.js`). A new honest number needs a new set (see

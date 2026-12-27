@@ -84,7 +84,9 @@ const ARABIC_COUNTED: Readonly<Record<string, readonly [string, string]>> = {
 const NAMES_AND_SIGNS: Readonly<Record<string, string>> = { ...SYMBOLS, دولارات: 'USD', دولارا: 'USD',
   ...Object.fromEntries(Object.entries(SYMBOLS).flatMap(([text, currency]) => {
     const [kind, whose] = text.split(' '); const forms = whose && Object.hasOwn(ARABIC_COUNTED, kind) ? ARABIC_COUNTED[kind] : null; const plain = whose?.replace(/ة$/, '');
-    return forms ? [[`${forms[0]} ${plain}ة`, currency], [`${forms[1]} ${plain}${forms[1].endsWith('ة') ? 'ة' : 'ا'}`, currency]] : [];
+    // "7.250 ديناراً كويتياً", "دينارًا كويتيًا": the same with its vowel signs, before the last letter or behind it.
+    const signed = forms && forms[1].endsWith('ا') ? [[`${kind}ا\u064b ${plain}ا\u064b`, currency], [`${kind}\u064bا ${plain}\u064bا`, currency]] : [];
+    return forms ? [[`${forms[0]} ${plain}ة`, currency], [`${forms[1]} ${plain}${forms[1].endsWith('ة') ? 'ة' : 'ا'}`, currency], ...signed] : [];
   })) };
 /** The money people meet abroad, spelled out in the reader's own language. */
 const SPELLED: Readonly<Record<string, string>> = {

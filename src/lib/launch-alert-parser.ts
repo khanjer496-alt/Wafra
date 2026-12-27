@@ -620,6 +620,8 @@ const SAYS_MONEY_CAME = new RegExp([
 const WAS_REVERSED = /\b(?:transaction|purchase)\b(?:[^.\n]|\.(?=\d)){0,90}\b(?:has|have|was|been)\s+(?:been\s+)?reversed\b/iu;
 /** "استرجاع نقدي 12 ريالا عند الدفع بالبطاقة …", "يتبقى لك إنفاق 120 درهما …": money back, or still to be spent. The shop and the card behind it make no payment of it. */
 const OPENS_WITH_NO_SPENDING = /^\P{L}*(?:[إا]ستر(?:داد|جاع)\s+نقدي|[يم]?تبق[ىي]\s+(?:لك|لديك|عليك))(?!\p{L})/u;
+/** "AED 870.00 transferred to ADAM NOUR A/C XXX1111 from HANA YUSUF": both ends by name, and the digits of one. Whose they are, the person knows. */
+const NAMES_BOTH_ENDS = /\btransfer(?:red)?\b(?=[^\n]{0,120}\bfrom\s+(?!(?:your|my|the|own)\s)\p{L}{2})[^\n]{0,120}?\bto\s+(?!(?:your|my|the|own)\s)(?:\p{L}[\p{L}.'’-]*\s+){2,5}(?:a\/?c|acc(?:oun)?t|acct)\b/iu;
 /** "AED 250.00 has been processed to your card": a charge or a refund, and which of the two is anybody's guess. */
 const PROCESSED_TO_CARD = /(?:^|[.!\n]\s*)(?:[A-Z]{3}\s?)?([\d,]+(?:\.\d+)?)(?:\s?[A-Z]{3})?\s+(?:has\s+been|was|is)\s+processed\s+to\s+your\s+(?:card|account)\b/u;
 /**
@@ -2180,7 +2182,7 @@ export const createLaunchAlertSession = ({
     if (known && processed && Math.round(Number(processed) * 100) === (result.originalMinorUnits ?? result.amountFils)) return null;
     const came = SAYS_MONEY_CAME.test(source);
     // "AED 500.00 transferred from your account XXXX1111 to your account XXXX2222": it came in as well, and is counted neither way.
-    if (known && result.merchant !== 'Own account transfer' && (came || WAS_REVERSED.test(source) || OPENS_WITH_NO_SPENDING.test(source)) && worldOverrules(source, 'debit', worldOf(inspection ?? null, observedAt, channel))) {
+    if (known && result.merchant !== 'Own account transfer' && (came || WAS_REVERSED.test(source) || OPENS_WITH_NO_SPENDING.test(source) || NAMES_BOTH_ENDS.test(source)) && worldOverrules(source, 'debit', worldOf(inspection ?? null, observedAt, channel))) {
       // "تصحيح سحب نقدي / مبلغ 91.72 SAR / مدى *0002": a withdrawal put right is money that came back.
       const other = came ? parseSecondReading(source, sender, observedAt, channel) : null;
       return other?.kind === 'transaction' && other.type === 'income' && !holdCredit ? other : null;
@@ -2195,7 +2197,7 @@ export const createLaunchAlertSession = ({
     if (((known && (result.merchant === CARD_BILL_TITLE || result.transferHint)) || (result?.kind === 'cardPayment' && result.cardPaymentSide !== 'receipt' && !result.bestEffort && (pinnedCurrency === 'AED' || pinnedCurrency === 'SAR'))) &&
       worldBoughtWithCard(source, worldOf(inspection ?? null, observedAt, channel))) {
       const other = parseSecondReading(source, sender, observedAt, channel);
-      return other?.kind === 'transaction' && other.type === 'expense' ? other : null;
+      if (other?.kind === 'transaction' && other.type === 'expense') return other;
     }
     // "AED 2,000.00 transferred from A/C … to NORTH BANK Credit Card …": what was bought with that card is told by its own bank, and counted there.
     if (known && result.merchant !== CARD_BILL_TITLE && result.merchant !== 'Own account transfer' && worldPaysAnothersCard(source, worldOf(inspection ?? null, observedAt, channel), !!result.transferHint)) {

@@ -688,6 +688,8 @@ const withNeighbours = (source: string, marks: WorldMark[]): WorldMark[] => {
     // "Reintegro de 100,00 EUR en cajero": cash taken out. Everywhere else a "reintegro" is money given back.
     if (mark.meaning === CREDIT_NOUN && /^reintegro/iu.test(word) && marks.some((other) => other.meaning === CASH && other.start >= mark.end && other.start - mark.end <= 60)) return { ...mark, meaning: DEBIT_NOUN };
     if (mark.meaning === INTO_YOURS && WRITTEN_TO.test(source.slice(0, mark.start))) return { ...mark, meaning: 'o' };
+    // "mula sa iyong GCash wallet": out of it.
+    if (mark.meaning === INTO_YOURS && /(?<!\p{L})mula\s+$/iu.test(source.slice(0, mark.start))) return { ...mark, meaning: OUTGOING };
     // "Ditt Klarna-saldo har fyllts på med 300 kr": what was put in, and not what is there now.
     if (mark.meaning === BALANCE && marks.some((other) => other.meaning === TOPUP && other.start >= mark.end && other.start - mark.end <= 24 && marks.some((same) => same.meaning === FINISHED && same.start === other.start) &&
       /^\s+(?:with|by|med|mit|met|con|com|avec|de|du|cu|ar|su|z|ze|s|sa|na|za|о|на|с|із|з|με|ile|kwa)\s*$/iu.test(FIGURE_AHEAD.exec(source.slice(other.end))?.[1] ?? ''))) return { ...mark, meaning: ACCOUNT };
@@ -996,7 +998,6 @@ const PAID_WELL = /(?<!\p{L})(?:zahlung\s+(?:war\s+)?erfolgreich|payment\s+(?:wa
 const REVERSE_HEADING = /^\s*(?:reverse|reversal|عكس(?:\s+(?:ال)?عملي[ةه])?)\s*(?:\n|$)/iu;
 /** "تحويل من حساب المحفظة الاستثمارية / الى:2211": whose account it was, by name, and the reader's by its digits. */
 const FROM_NAMED_ACCOUNT = /من\s+حساب\s+(?!(?:ال)?(?:جاري|توفير|ادخار|إدخار|رئيسي|راتب))(?!\s*[*•xX#\d])\p{L}[^\n]{1,60}\n\s*[إا]لى\s*:?\s*[*•xX#]*\d{3,}/u;
-/** "Следующий платёж 14.10.26", "Next payment": told beside a payment that was made. */
 /** "تم إلغاء العملية السابقة", "Your previous attempt was declined": what failed or was called off is another one. */
 const THE_ONE_BEFORE = new RegExp([
   String.raw`(?<!\p{L})(?:previous|earlier|prior)\s+(?:transaction|purchase|payment|attempt|order|request)(?!\p{L})`,
@@ -1004,6 +1005,7 @@ const THE_ONE_BEFORE = new RegExp([
   String.raw`(?<!\p{L})(?:operaci[óo]n|transacci[óo]n|compra|intento|opera[çc][ãa]o|transa[çc][ãa]o|tentativa|pago|pagamento)\s+anterior(?!\p{L})|(?<!\p{L})(?:op[ée]ration|transaction|tentative|achat|paiement|operazione|transazione|tentativo|acquisto|pagamento)\s+pr[ée]c[ée]dente?(?!\p{L})`,
   String.raw`(?<!\p{L})(?:vorherige|vorige|fr[üu]here|eerdere)[rns]?\s+(?:zahlung|transaktion|buchung|versuch|betaling|transactie|poging)(?!\p{L})|(?<!\p{L})[öo]nceki\s+(?:i[şs]lem|harcama|[öo]deme)|(?<!\p{L})предыдущ\p{L}*\s+(?:операци|плат[её]ж|покупк|попытк)`,
 ].join('|'), 'iu');
+/** "Следующий платёж 14.10.26", "Next payment": told beside a payment that was made. */
 const NEXT_ONE = /^(?:next|следующ|sleduyu|наступн|pr[óo]xim|prochain|n[äa]chst|volgend|nast[ęe]pn|prossim|n[æa]ste|seuraava|sonraki|berikutnya|التالي)/iu;
 const ON_ITS_WAY = /^(?:(?:is |it['’]?s )?on (?:its|the) way|en (?:camino|route|chemin)|unterwegs|onderweg|in arrivo|a caminho|w drodze|p[åa] v[äe][gi])/iu;
 const SHORTENED = /^(?:approx|incl|excl|avail|trans|trxn|purch|appro?x|curr|avlbl|equiv)$/;
@@ -1092,6 +1094,8 @@ export interface WorldReadContext {
   person?: (name: string) => boolean;
   /** Whether a name is a bank's, a wallet's or a card issuer's (finance-app-identity.ts). */
   bank?: (name: string) => boolean;
+  /** Whether the card the text names is one that a shop and a bank issue together ("to AIRTEL AXIS Bank Credit Card"): asked before the shop's words are hidden. */
+  bothsCard?: boolean;
   /** The bank's own name above a notice, where the phone does not say which app wrote it: "American Express" over "£120.50 Direct Debit paid". */
   over?: string;
   /** Whether the text opens with the name of a bank and a colon: "Banco del Puerto: Compra por …". */
@@ -1352,7 +1356,8 @@ export const readWorldAlert = (told: string, context: WorldReadContext): WorldRe
   const plainWord = saysNothing(voices, context.country);
   // "Migros harcaması: 249,00 TL": a shop's name opens the line, where another language puts a verb.
   const small: SaysNothing = (word) => plainWord(word) || (/^\p{Lu}/u.test(word) && !ALSO_A_WORD.test(word) && !!context.brand?.(word));
-  const whole = decide(plain, context, marks, shops, clauses, placed, small);
+  const known: WorldReadContext = BOTHS_CARD.test(source) ? { ...context, bothsCard: true } : context;
+  const whole = decide(plain, known, marks, shops, clauses, placed, small);
   const sum = whole.clause ? clauses.findIndex((clause) => clause.start === whole.clause!.start) : -1;
   if (sum < 0 || !whole.principal) return whole;
   const clauseOf = (mark: WorldMark): number => { const index = clauses.findIndex((clause) => mark.start < clause.end); return index < 0 ? clauses.length - 1 : index; };
@@ -1361,12 +1366,12 @@ export const readWorldAlert = (told: string, context: WorldReadContext): WorldRe
     const later = new Set(marks.filter((mark) => SIDE[mark.meaning] && isLater(mark, clauseOf(mark))));
     // Its own words say so, or no other sentence names a side.
     if (!later.size || (whole.status === 'posted' && marks.some((mark) => SIDE[mark.meaning] === whole.direction && !later.has(mark) && clauseOf(mark) <= sum))) return whole;
-    const first = decide(plain, context, marks, shops, clauses, placed, small, { side: 'alone', least });
+    const first = decide(plain, known, marks, shops, clauses, placed, small, { side: 'alone', least });
     // "Betaling 249,00 kr. NORDTORVET kort *1234. Din løn er på vej": what is only likely has its side all the same.
     const side = first.direction;
     if (side === 'unknown' || (first.status !== 'posted' && (first.status !== 'likely' || side === whole.direction)) || (side === whole.direction && whole.status === 'posted')) return whole;
     // "24.90 EUR / NORTHSIDE / Salary": a line without a word of its own is told by the lines beside it.
-    if (least > 1 || !first.why.some((reason) => reason === 'record' || reason === 'line')) return decide(plain, context, marks, shops, clauses, placed, small, { side, least });
+    if (least > 1 || !first.why.some((reason) => reason === 'record' || reason === 'line')) return decide(plain, known, marks, shops, clauses, placed, small, { side, least });
   }
   return whole;
 };
@@ -1429,15 +1434,26 @@ const PAYS_ANOTHERS_CARD: readonly RegExp[] = [
   new RegExp(String.raw`(?<!\p{L})${BY_ORDER}(?!\p{L})${AND_ITS_SUM}(?:(?!(?:mit|sur|with|con|en|on|op|met|auf|a|your|votre|ihre[rn]?|deine[rn]?|tu|su|uw|je|la|le|sua|tua|din|from|von|vom|desde|dal|van)\s)[\p{L}&.'’-]+\s+){0,3}?(?:kreditkarten?(?:abrechnung)?|credit\s*cards?|creditcard|kredietkaart|cart[ãa]o\s+de\s+cr[ée]dito|tarjeta\s+de\s+cr[ée]dito|carte\s+de\s+cr[ée]dit|carta\s+di\s+credito|kart[ay]\s+kredytow(?:a|ej))(?!\p{L})(?!\s*(?:ending|[*•]))`, 'iu'),
   /(?:口座振替|口座引き?落と?し?|自動振替|自動引き?落と?し?)[^。]{0,40}?(?<!デビット|プリペイド|ギフト|ポイント|キャッシュ)カード(?!ローン|番号|(?:の)?ご?利用|でのお?支払)|(?<!デビット|プリペイド|ギフト|ポイント|キャッシュ)カード(?!ローン|番号|(?:の)?ご?利用|でのお?支払)[^。\n]{0,30}?引き?落と(?:されました|しされました|しました)/u,
   // "INR 3,100.00 debited A/c no. XX0221 12-10-26 NORTH CREDIT CARD BILLPAY"
-  /(?<!\p{L})(?:debited|paid)(?!\p{L})[^\n;]{0,60}?(?<!\p{L})credit\s?card\s+bill\s?pay(?:ment)?(?!\p{L})/iu,
+  // "Rs.299 paid to JIO … Get 5% back when you make a credit card bill payment" is an offer behind another payment.
+  /(?<!\p{L})(?:debited|paid)(?!\p{L})(?![^\n;]{0,60}?(?<!\p{L})(?:earn|get|win|enjoy|save|cash\s?back|offers?|rewards?)(?!\p{L}))[^\n;]{0,60}?(?<!\p{L})credit\s?card\s+bill\s?pay(?:ment)?(?!\p{L})/iu,
+  // "Rs.5,200.00 debited from A/c XX1111 … to SBI CARD": the company is called so.
+  /(?<!\p{L})(?:paid|payments?|transferred|transfer|debited|sent)(?!\p{L})[^\n;]{0,80}?\s(?:to|towards?)\s+(?:your\s+)?(?:sbi|bob|hdfc|icici|axis|kotak|rbl)\s?cards?(?!\p{L})/iu,
   // "…debited for Rs 2,750.00 on 12-Oct-26; CreditCard Payment. UPI …": what it was for, in a sentence of its own.
   /[;|]\s*credit\s?card\s+(?:bill\s+)?payment\s*(?:[.;|]|$)/iu,
 ];
-/** "سداد فاتورة / الخدمة:أمريكان إكسبريس / مبلغ:…": told in fields, and the sum has a line of its own. */
-const PAYS_AMEX = /^\P{L}*(?:تم\s+)?(?:سداد|تسديد|دفع)\s+(?:ال)?فاتور[ةه][^;]{0,60}?[أا]مري?كان\s+[إا]كسبر?يس(?!\p{L})/u;
+/** "سداد فاتورة / الخدمة:أمريكان إكسبريس / مبلغ:…": told in fields, and the sum has a line of its own. "… ببطاقة أمريكان إكسبريس", "البطاقة: أمريكان إكسبريس" is what another bill was paid with. */
+const PAYS_AMEX = /^\P{L}*(?:تم\s+)?(?:سداد|تسديد|دفع)\s+(?:ال)?فاتور[ةه][^;]{0,60}?(?<!(?<!\p{L})(?:ب(?:ال)?|(?:بواسط[ةه]|عبر|من|باستخدام|على|في|طريق|خلال)\s(?:ال)?)بطاق\p{L}{1,3}\s)(?<!بطاق\p{L}{1,3}\s?[:：]\s?)(?<!(?<!\p{L})(?:ب|(?:بواسط[ةه]|عبر|باستخدام)\s))[أا]مري?كان\s+[إا]كسبر?يس(?!\p{L})/u;
 const A_BANKS_SHORT_NAME = /(?<!\p{L})bank(?!\p{L})|^(?:hdfc|icici|sbi|axis|kotak|idfc(?:\s+first)?|rbl|yes|indusind|federal|au|bob|pnb|canara|hsbc|citi|amex|standard\s+chartered|scb|dbs)$/iu;
 /** "Rs.8,400.00 debited from A/c XX0221 … to NORTH BANK CREDIT CARD": whose card it is stands before the word. "… to a shop with your credit card" is a purchase. */
-const TO_ITS_CREDIT_CARD = /(?<!\p{L})(?:paid|payments?|pmt|pymt|transferred|transfer|debited|sent)(?!\p{L})[^\n;]{0,80}?\sto\s+(?:your\s+)?((?:(?!(?:with|using|via|by|from|on|at|in|for|the|a|an|and)\s)[\p{L}&.'’-]+\s+){1,4}?)credit\s*card(?!\p{L})(?!\s+(?:coffee|company|co|processing|services?|shop|cent(?:er|re))(?!\p{L}))/iu;
+const TO_ITS_CREDIT_CARD = /(?<!\p{L})(?:paid|payments?|pmt|pymt|transferred|transfer|debited|sent)(?!\p{L})(?:[ \t]*\n)?[^\n;]{0,80}?\s(?:to|for\s+(?:the\s+)?payments?\s+of)\s+(?:your\s+)?((?:(?!(?:with|using|via|by|from|on|at|in|for|the|a|an|and)\s)[\p{L}&.'’-]+\s+){1,4}?)credit\s*card(?!\p{L})(?!\s+(?:coffee|company|co|processing|services?|shop|cent(?:er|re))(?!\p{L}))/iu;
+/** Cards that a shop and a bank issue together, and banks that bear a word of a shop: what is paid to them is the card's bill. */
+const BOTHS_CARD = /\s(?:to|for|towards?)\s+(?:your\s+)?(?:amazon\s+(?:pay|prime|store|chase|rewards?)|costco|target|walmart|best\s+buy|home\s+depot|macy['’]?s|kohl['’]?s|lowe['’]?s|sam['’]?s\s+club|flipkart\s+(?:axis|sbi)|swiggy\s+hdfc|myntra\s+kotak|airtel\s+axis|irctc|bpcl|ola\s+(?:money\s+)?sbi|paytm|makemytrip\s+icici|samsung\s+axis|tata\s+neu|talabat\s+adcb|lulu\s+adcb|noon\s+(?:one\s+)?(?:enbd|emirates)|emirates|etihad|air\s+india)(?!\p{L})/iu;
+/** What a shop's own words have become ("QQQQ", readWorldAlert). */
+const A_HIDDEN_SHOP = /^Q[Qq.&'’-]*(?:\s[Qq][Qq.&'’-]*)*$/;
+/** Shops the brand list knows only with a second word, since the first alone may mean something else. */
+const SHOP_BY_AN_EVERYDAY_WORD = /^(?:noon|lulu|spinneys|nesto|viva|jarir|panda|othaim|danube|tamimi|extra|nahdi|jahez|herfy)$/iu;
+/** What is no name of a bank by itself: "TESCO BANK", "ASDA MONEY". */
+const NO_BANK_ALONE = /^(?:bank(?!\p{L})|(?:money|pay|finance|financial|direct|card)$)/iu;
 const ISSUERS_NAME = new RegExp(String.raw`^\s*${ISSUER}\s*$`, 'iu');
 const ORDERED = new RegExp(String.raw`(?<!\p{L})${BY_ORDER}(?!\p{L})`, 'iu');
 /** "to pay your NatWest Mastercard", "payment of $96.40 for Citi Custom Cash": the card by its own name. */
@@ -1449,12 +1465,14 @@ const PAYS_CARD_BY_NAME = /\bto\s+pay\s+(?:off\s+)?(?:your|the|my)\s+(?:[\p{L}&.
 const CREDIT_PAYMENT = /(?<!\p{L})(?:(?:credit|charge)\s?card\s+payment|(?:visa|master\s?card|amex)\s+payment|credit\s?card-?\s?betaling|kredietkaart-?\s?betaling|kredit\s?karten-?\s?zahlung|kredit\s?korts?-?\s?(?:betaling|betalning)|(?:pembayaran|bayaran)\s+(?:dengan\s+)?(?:kartu|kad)\s+kredit|thanh\s+to[áa]n\s+(?:b[ằa]ng\s+)?th[ẻe]\s+t[íi]n\s+d[ụu]ng|kredi\s+kart[ıi]\s+[öo]demesi)(?!\p{L})/iu;
 /** "to NORTH PARTNERSHIP CARD": a card, whoever's name it bears. "to NANDOS card 4412" was paid with it. */
 const A_CARD_ITSELF = /^\s*(?:\p{Lu}[\p{L}\d&.'’-]*\s+){0,5}(?:\p{Lu}*CARD|Card)(?!\p{L})(?!\s+\p{Lu}{2})(?!\s*(?:ending|[*•xX#.]*\s?\d{4}))/u;
-/** "Kredi kartı ödemesi MIGROS'ta 450 TL": the shop has its "at" behind it. */
-const AT_IN_TURKISH = /(\p{Lu}[\p{L}\d.&-]*(?:\s+\p{Lu}[\p{L}\d.&-]*){0,3})['’][dt][ae](?!\p{L})/u;
+/** "BİM'de": Türkiye's grocer. Mozambique has a bank of that name. */
+const GROCER_NAMED_LIKE_A_BANK = /^B[İI]M$/u;
+/** "Kredi kartı ödemesi MIGROS'ta 450 TL": the shop has its "at" behind it. "12 Ekim'de" is a day, and "Üsküdar'da bulunan şubemizden" a branch of the bank. */
+const AT_IN_TURKISH = /(?<![\p{L}\d'’])(?<!\d\.?\s)(?!(?:Ocak|[ŞS]ubat|Mart|Nisan|May[ıi]s|Haziran|Temmuz|A[ğg]ustos|Eyl[üu]l|Ekim|Kas[ıi]m|Aral[ıi]k|Pazartesi|Sal[ıi]|[ÇC]ar[şs]amba|Per[şs]embe|Cuma(?:rtesi)?|Pazar)(?!\p{L}))(\p{Lu}[\p{L}\d.&-]*(?:\s+\p{Lu}[\p{L}\d.&-]*){0,3})['’][dt][ae](?!\p{L})(?!\s+(?:bulunan|yer\s+alan))(?![^\n]{0,30}(?:[şs]ube|ATM))/u;
 /** "Credit card payment of ¤ to NORTH FINANCE from account XXX1234": a card pays at a shop, and an account pays the card. */
 const OUT_OF_AN_ACCOUNT = /(?<!\p{L})(?:from\s+(?:(?:your|my|the)\s+)?(?:\p{L}+\s+){0,2}?(?:a\/c|acc(?:oun)?t|che(?:ck|que|qu)ing|savings|current)|(?:van|von|vom|fr[åa]n?|dari|t[ừu])\s+(?:\p{L}+\s+){0,2}?(?:\p{L}*rekening|\p{L}*konto\p{L}*|akaun|t[àa]i\s+kho[ảa]n)|hesab[ıi]n[ıi]zdan)(?!\p{L})/iu;
 /** A name that is a card's or a bank's own, whoever is asked: "to DBS Credit Card 1234", "at any BANK branch". */
-const NAME_OF_A_CARD = new RegExp(String.raw`^(?:the\s+)?${ISSUER}(?!\p{L})(?!\s+\p{L})|(?<!\p{L})(?:cards?|cc|visa|master\s?card|amex|bank\p{L}*|loan|account|freedom|sapphire|slate|quicksilver|venture|savor|atm|cabang|branch|kartu|kad|kredit|kart[ıi]?|thẻ|the(?=\s+t[íi]n(?!\p{L}))|kaart|karte|konto|rekening)(?!\p{L})`, 'iu');
+const NAME_OF_A_CARD = new RegExp(String.raw`^(?:the\s+)?${ISSUER}(?!\p{L})(?!\s+\p{L})|(?<!\p{L})(?:cards?|cc|visa|master\s?card|amex|bank\p{L}*|loan|account|freedom|sapphire|slate|quicksilver|venture|savor|atm|c?cdm|cabang|branch|kartu|kad|kredit|kart[ıi]?|thẻ|the(?=\s+t[íi]n(?!\p{L}))|kaart|karte|konto|rekening)(?!\p{L})`, 'iu');
 /** "¦ $23.50 COUNTDOWN": nothing but a name behind the sum. */
 const NAME_BEHIND_SUM = /^[\s:|,–—-]{1,4}(\p{Lu}[\p{L}\p{M}\d.'’&-]*(?:\s+\p{Lu}[\p{L}\p{M}\d.'’&-]*){0,3})\s*(?:$|[.,;\n])/u;
 const NO_CREDIT_CARD = String.raw`(?!(?:debit|prepaid|gift|travel|transit|sim|store|loyalty|metro|oyster|using|with|by|via|at|from|through)\b)`;
@@ -1519,7 +1537,7 @@ const TO_ARABIC_BENEFICIARY = /(?<!\p{L})(?:(?:في|فى|[إا]لى|الي)\s|ل
 /** "ingresados en la cuenta de Marta Ruiz", "credited to the account of MARTA BERG": put into somebody's account, by name and without its digits. */
 const A_HOLDER = String.raw`(\p{Lu}(?:\.|[\p{L}\p{M}'’-]*)(?:\s\p{Ll}{1,3})?(?:\s\p{Lu}[\p{L}\p{M}'’.-]*){1,4})`;
 /** The digits of the account behind the name: then it may as well be the reader's. A day, a reference and a phone's number are none. */
-const NO_DIGITS = String.raw`(?![\p{L}\p{M}/]|(?:\s\p{Lu}[\p{L}\p{M}'’.-]*){0,3}[ \t]*[,(–-]?[ \t]*(?:(?:[Aa]\/?[Cc]|[Aa][Cc][Cc](?:(?:[Oo][Uu][Nn])?[Tt])?|[Nn][Oo]|[Nn][Rr]|[Nn][°º]|(?:ending|ENDING)(?:\s+(?:in|with|IN|WITH))?|[Xx]+)\.?[ \t]*){0,3}[*•xX#.…-]*\d{3,8}(?![\d.,/:-]?\d))`;
+const NO_DIGITS = String.raw`(?![\p{L}\p{M}/]|(?:\s\p{Lu}[\p{L}\p{M}'’.-]*){0,3}[ \t]*[,(–-]?[ \t]*(?:(?:[Aa]\/?[Cc]|[Aa][Cc][Cc](?:(?:[Oo][Uu][Nn])?[Tt])?|[Nn][Oo]|[Nn][Rr]|[Nn][°º]|(?:ending|ENDING)(?:\s+(?:in|with|IN|WITH))?|[Xx]+)[.:]?[ \t]*){0,3}[*•xX#.…-]*\d{3,8}(?![\d.,/:-]?\d))`;
 const SOMEBODYS_ACCOUNT = new RegExp(String.raw`(?<!\p{L})(?:(?:[Ee]n|[Aa])\sla\scuenta\sde|(?:[Nn]a|[Àà]|[Pp]ara\sa)\sconta\sd[eoa]|(?:[Ss]ul|[Aa]l)\sconto\sdi|(?:[Aa]uf|[Ii]n)\s(?:das\s)?[Kk]onto\s(?:von|der|des)|[Dd]em\s[Kk]onto\s(?:von|der|des)|(?:[Ss]ur|[Aa]u|[Vv]ers)\s(?:le\s)?compte\sd[eu]|(?:to|into|in)\s(?:the\s)?(?:[Aa]ccount|a\/c|A\/[Cc])\sof|(?:[Oo]p|[Nn]aar)\sde\srekening\svan|[Nn]a\s(?:konto|rachunek)(?:\sodbiorcy)?|(?:[Pp]å|[Tt]ill?)\s(?:kontot|kontoen|konto)\s(?:för|for|till?|tillhörande|tilhørende)|στον\sλογαριασμό\s(?:του|της)|ke\srekening\s(?:a\.\s?n\.?|atas\snama|milik)|vào\stài\skhoản\scủa)\s${A_HOLDER}${NO_DIGITS}`, 'u');
 /** "på Marta Bergs konto", "Elif Kaya hesabına": the name stands first. */
 const HOLDERS_ACCOUNT = /(?<!\p{L})(?:(?:[Pp]å|[Tt]il)l?\s(\p{Lu}[\p{L}'’-]+\s\p{Lu}[\p{L}'’-]+s)\s(?:konto|bankkonto)|(\p{Lu}[\p{L}'’-]+\s\p{Lu}[\p{L}'’-]+)\s[Hh]esab[ıi]na)(?!\p{L})/u;
@@ -1537,10 +1555,18 @@ const OUT_OF_YOUR_ACCOUNT = /(?<!\p{L})(?:(?:from|out\sof)\syour\s(?:\p{L}+\s){0
 const TO_STAFF = /(?<!\p{L})(?:to|for)\s(?:your|the|my)\s(?:driver|maid|house(?:maid|keeper|help)|nanny|cook|gardener|helper|cleaner|domestic\s(?:worker|helper|staff))s?(?!\p{L})|(?<!\p{L})(?:(?:[إا]لى|الي)\s|ل)(?:ال)?(?:لعامل|عامل|لسائق|سائق|لخادم|خادم|لمربي|مربي)[ةه]?(?!\p{L})/iu;
 /** "رواتب العمالة المنزلية", "Driver salary": the same, unless the text says that it came in: then the reader is the driver. */
 const STAFF_WAGES = /(?<!\p{L})(?:(?:to|for)\s(?:driver|maid|house(?:maid|keeper|help)|nanny|cook|gardener|helper|cleaner|domestic\s(?:worker|helper|staff))s?|(?:driver|maid|housemaid|housekeeper|nanny|cook|gardener|helper|cleaner|domestic\s(?:worker|helper|staff)|household\s(?:staff|worker))['’]?s?['’]?\s(?:salar(?:y|ies)|wages?))(?!\p{L})|(?<!\p{L})(?:ال)?(?:راتب|رواتب|[أا]جر|[أا]جور)\s(?:ال)?(?:سائق|عامل|عمال|خادم|مربي|طباخ|حارس|مزارع|بستاني)\p{L}{0,3}(?!\p{L})/iu;
+/** "إضافة راتب": put onto the account, at the head of the text or of a line. */
+const ADDED_IN_ARABIC = /(?:^|\n)\P{L}*(?:تمت?\s+)?(?:ال)?[إا]ضاف[ةه](?!\p{L})/u;
 /** "to ANIL KUMAR a/c XX1234", "إلى الراجحي *1234": a name, and behind it the digits of an account that may be the reader's. */
-const NAME_THEN_DIGITS = /^[ \t:："'’«“(]*(?:(?!(?:from|von|vom|desde|del?|da|dal|van|du|depuis|fr[åa]n|fra|z|ze|из|со?|од|від|od|ut|via|on|am|le|el|by|with|من|عن)[ \t])[\p{L}\p{M}.'’-]+[ \t]+){1,5}?(?:(?:[Aa]\/?[Cc]|[Aa][Cc][Cc](?:(?:[Oo][Uu][Nn])?[Tt])?|[Nn][Oo]|(?:ending|ENDING)(?:[ \t]+(?:in|with|IN|WITH))?)\.?[ \t]*){0,3}[*•xX#.…-]*\d{3,8}(?!\d)/u;
+const NAME_THEN_DIGITS = /^[ \t:："'’«“(]*(?:(?!(?:from|von|vom|desde|del?|da|dal|van|du|depuis|fr[åa]n|fra|z|ze|из|со?|од|від|od|ut|via|on|am|le|el|by|with|من|عن)[ \t])[\p{L}\p{M}.'’-]+[ \t]+){1,5}?(?:(?:[Aa]\/?[Cc]|[Aa][Cc][Cc](?:(?:[Oo][Uu][Nn])?[Tt])?|[Nn][Oo]|(?:ending|ENDING)(?:[ \t]+(?:in|with|IN|WITH))?)[.:]?[ \t]*){0,3}[*•xX#.…-]*\d{3,8}(?!\d)/u;
 /** "from ACME LTD", and not "from A/C XX1234": the money is somebody else's. */
 const AN_ACCOUNT_AHEAD = /^(?:(?:your|my|the|own)\s)?(?:a\/?c|acc(?:oun)?t?|card|savings|current|salary|checking|wallet)(?!\p{L})/iu;
+/** "Get 5% back when you make a credit card bill payment", "Get ₹20 back on your next …". */
+const ON_OFFER = /(?<!\p{L})(?:earn|get|win|enjoy|save|cash\s?back|offers?|rewards?)(?!\p{L})/iu;
+/** "from PNB A/c XX1111", "from HARBOR BANK CHECKING 1111": a bank's name, and behind it the digits of an account it keeps. */
+const BANK_THEN_ACCOUNT = /^[ \t:]*((?:(?!(?:to|credited|for|into)[ \t])[\p{L}&.'’-]+[ \t]+){1,4}?)(?:a\/?c|acc(?:oun)?t|acct|checking|chequing|savings|current|wallet)[.:]?[ \t]*(?:(?:no|ending|in|with)[.:]?[ \t]*){0,2}[*•xX#.…-]*\d{3,8}(?!\d)/iu;
+/** "from Mobile App", "from ATM": by which way, and not by whom. */
+const A_CHANNEL = /(?<!\p{L})(?:app|atm|c?cdm|banking|branch|mobile|internet|online|web(?:site)?|kiosk|machine|counter|portal)(?!\p{L})/iu;
 /** "Перевод 52 000 ₽ Марте Б.": the bank shortens the surname of whoever was paid. */
 const TO_AN_INITIAL = /^\s?\p{Lu}\p{Ll}{2,14}\s\p{Lu}\.(?!\p{L})/u;
 /** "Elif Kaya hesabına", "Nagy Anna részére": the word for "to" stands behind both names. */
@@ -1901,9 +1927,9 @@ const isHandedOver = (source: string, at: number, length: number, opens: number,
 const SETTLES_LATER = /[.!]\s+(?:\p{L}+(?:['’]\s?|\s)){0,3}?(?:(?:sera|seront)\s+(?:d[ée]bit|pr[ée]lev)|will\s+be\s+(?:debited|charged|taken|deducted)|(?:wird|werden)\s+(?:\p{L}+\s+){0,4}?(?:abgebucht|belastet)|(?:sar[àa]|verr[àa])\s+addebitat|se\s+(?:cargar[áa]|descontar[áa]|debitar[áa])|ser[áa]\s+(?:cargad|debitad|descontad)|zostanie\s+(?:pobran|obci[ąa][żz]on)|wordt\s+(?:\p{L}+\s+){0,4}?afgeschreven)[^.!?\n\p{Sc}]{0,70}[.!]?\s*$/iu;
 /** "Konfirmasi pembayaran", "Xác nhận thanh toán", "ยืนยันการชำระ": "confirm the payment" as well as "payment confirmation". */
 export const CONFIRMATION = /^\s*(?:konfirmasi|x[áa]c\s+nh[ậa]n|ยืนยัน)/iu;
-/** Cards that are filled before they pay. What a credit card owes is another matter. */
 /** …"towards your Credit Card" names the card that is paid off, whatever other card the text speaks of. */
 const TO_A_CREDIT_CARD = /(?<!\p{L})(?:to|towards?|for|against)\s+(?:(?:your|the|my)\s+)?(?:\p{L}+\s+){0,3}credit\s+card(?!\p{L})/iu;
+/** Cards that are filled before they pay. What a credit card owes is another matter. */
 const FILLED_FIRST = /(?<!\p{L})(?:fastag|(?:prepaid|pre-paid|gift|meal|food|forex|toll|nol)\s+(?:\p{L}+\s+)?card|(?:transit|metro)\s+card)(?!\p{L})/iu;
 /** A fee that was made smaller. */
 const LESSENED = /(?<!\p{L})(?:cut|slashed|dropped|waived|halved|reduced|lowered)(?!\p{L})/iu;
@@ -2047,6 +2073,8 @@ const SEVERAL = new RegExp(String.raw`(?<!(?:^|[^\p{L}])(?:in|into|of|en|em|von|
   String.raw`(?!(?<!(?<!\p{L})(?:purchases|k[äa]ufe|achats|compras|acquisti|aankopen|zakup[óo]w|покуп(?:ок|ки)|k[öo]p|kj[øo]p|k[øo]b|ostosta|al[ıi][şs]veri[şs]))\s+(?:of|de|von|di|à|zu|por|van|po|по|à|av|af|x)\s+[^\p{L}\n]{0,4}\d)`, 'iu');
 /** "credited … for spends in September": what the month earned. */
 const FOR_WHAT_WAS_SPENT = /(?<!\p{L})(?:for|on)\s(?:your\s|the\s)?(?:\p{L}+\s)?(?:spends?|spending|purchases)\s(?:in|of|during|for)(?!\p{L})/iu;
+/** "up from ", "compared to ", "contre ": what stands before the sum that another month came to. */
+const COMPARED_WITH = /(?<!\p{L})(?:(?:up|down)\s+from|compared\s+(?:to|with)|versus|vs\.?|against|contre|gegen[üu]ber|statt|frente\s+a|rispetto\s+a(?:i|gli|lle)?|contro|tegenover|j[äa]mf[öo]rt\s+med|sammenlignet\s+med|w\s+por[óo]wnaniu\s+(?:z|do)|مقارن[ةه]\s+(?:بـ?|مع)|مقابل)\s*$/iu;
 const SPENT = /(?<!\p{L})(?:spent|used|handlat\s+f[öo]r|đ[ãa]\s+chi|مشتريات(?:ك|كم)|verwendet|utilisée?s?|utilizad[oa]s?|usad[oa]s?|usat[oa]|utilizzat[oa]|gebruikt|użył\p{L}*|użyto|использовал\p{L}*|використал\p{L}*|استخدمت|spends|dépensé\p{L}*|gast(?:ado|aste|ou|os?|é)|ausgegeben|ausgaben|speso|spese|uitgegeven|uitgaven|wydał\p{L}*|wydano|wydatki|harcad\p{L}+|harcama\p{L}*|потра(?:тили|чено|тил[аи]?)|расход\p{L}*|витра(?:тили|чено|ти)|[اأ]نفقت|صرفت|مصروفات\p{L}*|(?:di)?belanja\p{L}*|menghabiskan|pengeluaran|chi tiêu|đã tiêu|brukt|spenderat|brugt|käytit|käyttänyt|utra(?:til[ia]?|cen[éoý])|minuli|elköltött\p{L}*|költött\p{L}*|cheltui\p{L}*|potroši\p{L}*|potrosi\p{L}*|потроши\p{L}*|похарчи\p{L}*|изхарчи\p{L}*|xərclə\p{L}*|жұмса\p{L}*|sarfla\p{L}*|ξόδεψ\p{L}*|ξοδέψατε|έξοδα|הוצאת|הוצאות|خرج|خرچ|(?:u|ni|li)?(?:me|li)?tumia|matumizi|spend(?:ing)?|spenderad\p{L}*|brukte|brugte|eyddir|eytt|kulutasi\p{L}*|kulutanud|iztērēj\p{L}*|išleido\p{L}*|išleista|shpenzuar|shpenzove|depanse|bestee|(?:mem|ber)belanja\p{L}*|g[iu]n?ast(?:os|os\s+ka|a)|gumastos|nagastos|porabi\p{L}*|zapravi\p{L}*|ծախսել|ծախսեցիք|დახარჯ\p{L}*|зарцуул\p{L}*|харж\p{L}*|жумша\p{L}*|harçla\p{L}*|nandany|fandaniana|wakoresheje|isticmaashay|ծախս\p{L}*)(?!\p{L})|썼|쓰셨|ใช้จ่าย|ໃຊ້ຈ່າຍ|ចំណាយ|သုံးစွဲ|වියදම්|செலவ|ወጪ|消费|消費|花费|花費|支出|利用|사용|지출|खर्च|খরচ/iu;
 /** Words by which a purchase was let through: "aprovada", "approved", "승인". */
 const LET_THROUGH = /aprov|aprob|approv|autori[sz]|authori[sz]|genehm|goedgek|godk|одобр|авториз|схвал|승인|承認|批准|موافق|onay/iu;
@@ -2337,19 +2365,27 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   const putOnIt = [PAID_BY_CARD, NAMED_ON_CARD].some((shape) => shape.test(sentence));
   const asCredit = putOnIt || here(RECEIPT) || here(REFUND) || here(CASHBACK) ? null : CREDIT_PAYMENT.exec(source.slice(0, clauses[at].end));
   const ahead0 = source.slice(0, clauses[at].end);
+  const byBank = (name: string): boolean => A_BANKS_SHORT_NAME.test(name) || !!context.bank?.(name);
   const aShop = (name: string): boolean => !!name && !context.bank?.(name) && !NAME_OF_A_CARD.test(name);
+  // "at LULU. Card No. XXXX3333": the name ends at the full stop. "DR. SMILE" goes on.
+  const toItsStop = (text: string): string => text.replace(/(?<=[\p{L}\d]{3})\.\s[^]*$/u, '');
   const behindSum = asCredit ? NAME_BEHIND_SUM.exec(source.slice(amount.end, clauses[at].end))?.[1] : undefined;
   const inTurkish = asCredit ? AT_IN_TURKISH.exec(source.slice(asCredit.index + asCredit[0].length, clauses[at].end))?.[1] ?? '' : '';
-  const boughtThere = !!asCredit && !OUT_OF_AN_ACCOUNT.test(ahead0) && (marks.some((mark) => (mark.meaning === 'm' || mark.meaning === 'o') && clauseOf(mark) === at && mark.start >= asCredit.index + asCredit[0].length && heard(mark) && named(mark) && aShop(whoseName(mark)) && !A_CARD_ITSELF.test(source.slice(mark.end))) ||
-    aShop(inTurkish) ||
-    (!!behindSum && !!context.brand?.(behindSum) && aShop(behindSum)));
+  // The bill of a card that another bank issued may be told by the heading and the text together, but it has to be this sum's.
+  const ofThisSum = (shape: RegExp): boolean => { const told = shape.exec(source); return !!told && told.index < clauses[at].end && told.index + told[0].length > clauses[at].start; };
+  // "AED 52.00 paid to CAREEM ENBD Credit Card XXXX3333", "to DMART - ICICI Bank Credit Card": the shop, and the card it was paid with. What an account pays is the card.
+  const itsCard = TO_ITS_CREDIT_CARD.exec(source)?.[1].trim() ?? ''; const itsWords = itsCard.split(/\s+/);
+  const shopAhead = itsWords.length > 1 && ofThisSum(TO_ITS_CREDIT_CARD) && !context.bothsCard && !OUT_OF_AN_ACCOUNT.test(ahead0) && [1, 2].some((count) => {
+    const shop = itsWords.slice(0, count).join(' '); const behind = itsWords.slice(count).join(' '); const bank = behind.replace(/^[-–—]\s+/, '');
+    return !!bank && !NO_BANK_ALONE.test(bank) && byBank(bank) && !byBank(shop) && (bank !== behind || A_HIDDEN_SHOP.test(shop) || SHOP_BY_AN_EVERYDAY_WORD.test(shop) || !!context.brand?.(shop));
+  });
+  const boughtThere = shopAhead || (!!asCredit && !OUT_OF_AN_ACCOUNT.test(ahead0) && (marks.some((mark) => (mark.meaning === 'm' || mark.meaning === 'o') && clauseOf(mark) === at && mark.start >= asCredit.index + asCredit[0].length && heard(mark) && named(mark) && aShop(toItsStop(whoseName(mark))) && !A_CARD_ITSELF.test(toItsStop(source.slice(mark.end, clauses[at].end)))) ||
+    aShop(inTurkish) || GROCER_NAMED_LIKE_A_BANK.test(inTurkish) ||
+    (!!behindSum && !!context.brand?.(behindSum) && aShop(behindSum))));
   if (boughtThere) why.push('bought-there');
   const ownCard = putOnIt || boughtThere;
   // "Sua fatura de R$ 120,50 foi paga" names nobody else, and "Thanks for your payment to your Barclaycard" the card by its own name.
-  // The bill of a card that another bank issued may be told by the heading and the text together, but it has to be this sum's.
-  const ofThisSum = (shape: RegExp): boolean => { const told = shape.exec(source); return !!told && told.index < clauses[at].end && told.index + told[0].length > clauses[at].start; };
-  const itsCard = TO_ITS_CREDIT_CARD.exec(source)?.[1].trim() ?? '';
-  const anothersCard = PAYS_AMEX.test(source) || PAYS_ANOTHERS_CARD.some(ofThisSum) || (ofThisSum(TO_ITS_CREDIT_CARD) && (A_BANKS_SHORT_NAME.test(itsCard) || !!context.bank?.(itsCard)));
+  const anothersCard = PAYS_AMEX.test(source) || PAYS_ANOTHERS_CARD.some(ofThisSum) || (ofThisSum(TO_ITS_CREDIT_CARD) && byBank(itsCard));
   const paysCard = !boughtThere && (([PAYS_CARD, PAYS_ISSUER, ...PAYS_CREDIT].some((shape) => shape.test(sentence)) && !PUT_ON_CARD.test(sentence) && !putOnIt) || PAYS_CREDIT.some((shape) => shape.source.startsWith('^') && (shape.test(source.slice(lead)) || (lead > 0 && shape.test(source)))) || CARDS_BY_ORDER.test(source) ||
     (!here(REFUND) && !here(CASHBACK) && !here(INTO_YOURS) && !PUT_ON_CARD.test(sentence) && !putOnIt && (anothersCard || (!!context.over && ISSUERS_NAME.test(context.over) && ORDERED.test(sentence) && !marks.some((mark) => 'mog'.includes(mark.meaning) && clauseOf(mark) === at && heard(mark) && named(mark))))) ||
     (context.country === 'BR' && NUBANKS_BILL.test(sentence)));
@@ -2471,7 +2507,18 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   if (intoNumbered && debit > credit && marks.some((mark) => mark.meaning === 'g' && heard(mark) && named(mark)) &&
     marks.every((mark) => SIDE[mark.meaning] !== 'debit' || !heard(mark) || (mark.meaning === DEBIT_NOUN && EITHER_WAY.test(source.slice(mark.start, mark.end))))) { credit += debit + 2; debit *= 0.2; why.push('to-own-account'); }
   // "from ACME LTD credited to MEERA NAIR": what ACME paid came in, and the bank calls the reader by name.
-  const fromElsewhere = marks.some((mark) => mark.meaning === 'g' && clauseOf(mark) === at && heard(mark) && named(mark) && !AN_ACCOUNT_AHEAD.test(whoseName(mark)));
+  const itsBanks = (mark: WorldMark): boolean => {
+    const name = BANK_THEN_ACCOUNT.exec(source.slice(mark.end, mark.end + 80))?.[1].trim(); const words = name?.split(/\s+/) ?? [];
+    return !!name && byBank(name) && !words.some((_, index) => index > 0 && !!context.person?.(words.slice(0, index).join(' ')));
+  };
+  const fromWhom = marks.find((mark) => mark.meaning === 'g' && clauseOf(mark) === at && heard(mark) && named(mark) && !AN_ACCOUNT_AHEAD.test(whoseName(mark)) && !itsBanks(mark));
+  const fromElsewhere = !!fromWhom;
+  const toSomebody = marks.find((mark) => mark.meaning === 'o' && clauseOf(mark) === at && heard(mark) && named(mark) && !AN_ACCOUNT_AHEAD.test(whoseName(mark)) && !itsBanks(mark) && !byBank(whoseName(mark)));
+  // "IMPS of ¤ from PNB A/c XX1111 to PRIYA SHAH A/c XX2222 credited": the bank names itself before the account that paid, and somebody else before the other.
+  if (credit > debit && toSomebody && !here(INTO_YOURS) && !sentToReader && marks.some((mark) => mark.meaning === 'g' && clauseOf(mark) === at && heard(mark) && itsBanks(mark))) { debit = credit; credit = 0; passedOn = true; why.push('passed-on'); }
+  // "¤ transferred to ADAM NOUR A/C XXX1111 from HANA YUSUF": the bank prints the digits of the reader's account, and somebody else paid.
+  if (debit > credit && fromWhom && toSomebody && !fromYou && !passedOn && !here(INTO_YOURS) && NAME_THEN_DIGITS.test(source.slice(toSomebody.end, toSomebody.end + 90)) && !NAME_THEN_DIGITS.test(source.slice(fromWhom.end, fromWhom.end + 90)) &&
+    !byBank(whoseName(fromWhom)) && !A_CHANNEL.test(whoseName(fromWhom)) && marks.some((mark) => (mark.meaning === TRANSFER || mark.meaning === SENDING || mark.meaning === OUTGOING) && clauseOf(mark) === at && heard(mark))) { credit = debit + 2; debit = 0; why.push('own-digits'); }
   // "Your e-Transfer of $80.00 to PAUL MARTIN was deposited": it reached the one it was sent to.
   if (credit > debit && closest?.meaning === CREDIT_DONE && closest.start >= amount.start && !here(INTO_YOURS) && marks.some((mark) => (mark.meaning === TRANSFER || mark.meaning === SENDING) && clauseOf(mark) === at && mark.end <= closest.start && !over(mark, INCOMING)) &&
     marks.some((mark) => mark.meaning === 'o' && clauseOf(mark) === at && mark.end <= closest.start && named(mark) && !/^[\s\d\p{Sc}]*$/u.test(source.slice(mark.end, closest.start)) &&
@@ -2687,7 +2734,9 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   const fees = marks.filter((mark) => mark.meaning === FEE && !NO_FEE.test(source.slice(mark.end)) && !FEE_WITHIN.test(source.slice(0, mark.start)));
   const ofFee = (nearby: boolean): boolean => fees.some((mark) => heard(mark) && (!nearby || clauseOf(mark) === at));
   // "AED 250.00 was debited … Your cashback was credited.": a later sentence about money going the other way names another kind.
-  const saidAlike = (meaning: Meaning): boolean => marks.some((mark) => mark.meaning === meaning && heard(mark) && !(SIDE[meaning] && reading.direction !== 'unknown' && SIDE[meaning] !== reading.direction && isLater(mark, clauseOf(mark))));
+  // "Rs.299 paid to JIO … Get 5% back when you make a credit card bill payment": so does what is on offer.
+  const offered = (mark: WorldMark): boolean => mark.meaning === CARD_PAYMENT && isLater(mark, clauseOf(mark)) && ON_OFFER.test(source.slice(clauses[clauseOf(mark)].start, mark.start));
+  const saidAlike = (meaning: Meaning): boolean => marks.some((mark) => mark.meaning === meaning && heard(mark) && !offered(mark) && !(SIDE[meaning] && reading.direction !== 'unknown' && SIDE[meaning] !== reading.direction && isLater(mark, clauseOf(mark))));
   reading.family = (repaid || loanPaid) && !here(CARD) ? 'loan' : paysCard ? 'card-payment' : FAMILIES.find(([meaning]) => meaning === FEE ? ofFee(true) && here(FEE) : here(meaning))?.[1] ?? FAMILIES.find(([meaning]) => meaning === FEE ? ofFee(false) && said(FEE) : saidAlike(meaning))?.[1] ?? (shape ? 'purchase' : 'unknown');
   // "You've paid back £32.00" alone may as well be a loan; with somebody's name in it, it is money sent to them.
   if (handedOver && (reading.family === 'refund' || (reading.family === 'unknown' && !marks.some((mark) => mark.meaning === DUE) && namesSomebody(`${above.trim()} ${marked}`)))) reading.family = 'transfer';
@@ -2744,7 +2793,7 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   const sentThem = (earner && marks.some((mark) => (mark.meaning === SENDING || mark.meaning === OUTGOING) && clauseOf(mark) === at && heard(mark) && (over(mark, NEUTRAL_DONE) || over(mark, DEBIT_DONE)))) ||
     (wages && !here(INTO_YOURS) && !here(INCOMING) && here(TRANSFER) && TO_AN_INITIAL.test(source.slice(amount.end)));
   const ahead = source.slice(0, clauses[at].end);
-  const wagesCame = [CREDIT_DONE, INCOMING, DEPOSIT].some((meaning) => !!said(meaning as Meaning)) || (numbered('o') && !numbered('g'));
+  const wagesCame = [CREDIT_DONE, INCOMING, DEPOSIT].some((meaning) => !!said(meaning as Meaning)) || (numbered('o') && !numbered('g')) || ADDED_IN_ARABIC.test(ahead);
   const paysWages = wages && !here(INTO_YOURS) && ((reading.family === 'salary' && (PAYS_WAGES.test(sentence) || OUT_OF_YOUR_ACCOUNT.test(sentence))) || TO_STAFF.test(ahead) || (STAFF_WAGES.test(ahead) && !wagesCame) || sentThem ||
     (numbered('g') && !numbered('o') && (toEarner || (reading.family === 'salary' && marks.some((mark) => mark.meaning === DEBIT_DONE && clauseOf(mark) === at && heard(mark))))));
   if (paysWages) { reading.direction = 'debit'; reading.family = 'transfer'; why.push('pays-wages'); }
@@ -3037,12 +3086,16 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
   // "… in September on your card": the month behind "in" is no place.
   // "… on Axis Bank Card XX1234 so far this quarter": nor is the card one.
   const places = shops.filter((mark) => !(month && /^\s?$/u.test(source.slice(mark.end, clauses[at].start + month.start))) && aShop(whoseName(mark))).length;
-  // "You spent ¤ at Costa, AED 640 so far this month": the month belongs to the other sum.
-  const ofIt = places ? source.slice(clauses[at].start, Math.min(clauses[at].end, ...figures.filter((figure) => figure.start >= amount.end).map((figure) => figure.start))) : told;
+  // "You spent ¤ at Costa, AED 640 so far this month", "… , total this month AED 640": the month belongs to the other sum. "… , up from AED 520" and "… AED 120 more
+  // than last month" compare: then the first sum is a total as well.
+  const nextSum = places ? Math.min(clauses[at].end, ...figures.filter((figure) => figure.start >= amount.end).map((figure) => figure.start)) : clauses[at].end;
+  const between = source.slice(amount.end, nextSum); const against = nextSum < clauses[at].end && COMPARED_WITH.test(between);
+  const comma = nextSum < clauses[at].end && !against ? /[,،;][^,،;]*$/u.exec(between)?.index ?? -1 : -1;
+  const ofIt = source.slice(clauses[at].start, comma >= 0 ? amount.end + comma : nextSum);
   const tally = !monthsInterest && (!reading.tail && SEVERAL.test(told)) || !clock && !monthsInterest && ((!shops.length && marks.some((mark) => mark.meaning === SUMMARY && clauseOf(mark) === at && heard(mark)) &&
     marks.some((mark) => mark.meaning === DEBIT_DONE && clauseOf(mark) === at && heard(mark) && over(mark, PURCHASE))) ||
     // "You've spent $45.00 at Nike this month" adds one shop's payments up.
-    (!earned && (!shops.length || !anchoredBy) && (THIS_PERIOD.test(ofIt) || PAST_PERIOD.test(ofIt)) && SPENT.test(told)) ||
+    (!earned && (!shops.length || !anchoredBy) && (THIS_PERIOD.test(ofIt) || PAST_PERIOD.test(told) || against) && SPENT.test(told)) ||
     // "You spent AED 12,400.00 in September", "9月のご利用額は¤でした"
     (!earned && SPENT.test(told) && (!anchoredBy || !places) && !!month && !inItsName));
   // "You've spent ¤ on transport", "You spend ¤ on average …", "In September you paid …", "You've put aside ¤ this week", "You've spent ¤ today" (world-tallies.ts).
