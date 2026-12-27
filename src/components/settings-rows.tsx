@@ -266,5 +266,5 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     paddingBottom: Spacing.half,
   },
-  groupTitle: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  groupTitle: { fontSize: 14, lineHeight: 20, flexGrow: 1, flexShrink: 1 },
 });

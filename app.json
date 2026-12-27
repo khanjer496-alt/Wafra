@@ -365,6 +365,7 @@
       ],
       "./modules/wafra-message-history/plugin",
       "./modules/wafra-live-capture/plugin",
+      "./modules/wafra-text-width/plugin",
       [
         "expo-localization",
         {
