@@ -31,11 +31,14 @@ const withoutTestContext = (env) => {
   delete copy.NODE_TEST_CONTEXT;
   return copy;
 };
+// V8 compiles a pattern to machine code at its second use, and the reader has
+// thousands of them: later is faster, and spares the memory limit below.
+const CALM = '--regexp-tier-up-ticks=200';
 for (const [name, args] of suites) {
   // universal-test alone took 163 s on hosted repair at 384983c6 and passed
   // 180 s once fix3 added parser cases; a budget timeout is not a test result.
   test(`main-only retention suite: ${name}`, { timeout: 440000 }, () => {
-    const result = spawnSync(process.execPath, ['--max-old-space-size=768', ...args], {
+    const result = spawnSync(process.execPath, ['--max-old-space-size=768', CALM, ...args], {
       cwd: testDir, encoding: 'utf8', timeout: 420000, maxBuffer: 8 * 1024 * 1024,
       // node:test marks its children with NODE_TEST_CONTEXT; a nested
       // `node --test` that inherits it skips every file and exits 0.

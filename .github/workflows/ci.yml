@@ -123,8 +123,9 @@ jobs:
     # A slow ubuntu-latest runner took the Test step past 23 minutes on main
     # (cd95a2ba, twice, still passing when cancelled) versus 14.5 on the PR.
     # By December 2026 the Test step alone ran 33 to 38 minutes, and on
-    # 0e10c47a it was cancelled at 40 with no failing test.
-    timeout-minutes: 60
+    # 0e10c47a it was cancelled at 40 with no failing test. The worldwide
+    # reader's own suites came on top of that after 1.0.8.
+    timeout-minutes: 90
     env:
       # Chromium is pre-installed on the runner image used for the e2e job
       # below; npm postinstall must not re-fetch it.

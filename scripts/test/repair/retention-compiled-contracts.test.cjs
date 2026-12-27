@@ -9,9 +9,11 @@ const root = path.resolve(__dirname, '../../..');
 // the root suite. JSON messages preserve diagnostics without terminal controls
 // in the uploaded repair evidence; no blocked historical log is transformed.
 for (const file of ['alert-review-tray.test.js', 'historical-import.test.js', 'contracts.test.js']) {
-  test(`existing retention contract: ${file}`, { timeout: 60000 }, () => {
-    const result = spawnSync(process.execPath, ['--max-old-space-size=512', path.join(root, 'scripts/test', file)], {
-      cwd: root, encoding: 'utf8', timeout: 45000, maxBuffer: 4 * 1024 * 1024,
+  // V8 compiles a pattern to machine code at its second use, and the reader has
+  // thousands of them: later is faster, and spares the memory limit.
+  test(`existing retention contract: ${file}`, { timeout: 150000 }, () => {
+    const result = spawnSync(process.execPath, ['--max-old-space-size=512', '--regexp-tier-up-ticks=200', path.join(root, 'scripts/test', file)], {
+      cwd: root, encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024,
       env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
     });
     const evidence = JSON.stringify({ file, status: result.status, signal: result.signal,

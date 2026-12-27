@@ -112,7 +112,7 @@ done
 #   1. every name below must have a file  — catches a deleted suite
 #   2. the count of *.test.js on disk must match  — catches an unwired suite
 #   3. the count must equal EXPECTED_SUITES  — catches a suite dropped from both
-EXPECTED_SUITES=104
+EXPECTED_SUITES=106
 SUITES=(parser bank-corpus invariants unit worker relay import-plan arabic instant-alert \
         charge-alert kotlin-regex routes perf-config contracts onboarding report \
         trusted-devices cloud-import fx db uncategorised bills categories feedback alert-draft)
@@ -192,8 +192,12 @@ SUITES+=(world-alert-library)
 # One trap a row, pinned to what each phone shows: planned payments, offers, somebody else's account digits, shop names.
 SUITES+=(world-alert-cases)
 SUITES+=(world-alert-units)
+# Everyday notices in about seventy languages: headings that tell of no payment, small print under one that was made.
+SUITES+=(world-alert-everyday)
 SUITES+=(world-review-cases)
 SUITES+=(teach-once)
+# One answer teaches the wording of a message, and nothing but that wording.
+SUITES+=(confirmed-layout)
 SUITES+=(template-induction)
 SUITES+=(usage-counts)
 SUITES+=(format-library)
@@ -218,27 +222,36 @@ if [ "${#SUITES[@]}" -ne "$EXPECTED_SUITES" ]; then
   exit 1
 fi
 
+# The worldwide reader holds thousands of patterns. By default V8 turns every
+# one into machine code at its second use; that costs the long suites about two
+# thirds of their time, and on arm64, where a process has 128 MB for code, it
+# now and then ends one with "Allocation failed". A pattern is therefore
+# translated only once it has worked for a while. The phones' engine never does
+# this, so nothing a suite proves depends on it. (invariants, the timing check
+# above, runs without the flag; V8 options are not allowed in NODE_OPTIONS.)
+CALM=--regexp-tier-up-ticks=200
+
 for t in "${SUITES[@]}"; do
   [ "$t" = "invariants" ] && continue
-  node "$t.test.js"
+  node $CALM "$t.test.js"
 done
 
 # Execute new interaction regressions in addition to every original gate.
 # Use two test-file workers on both developer and CI hosts. One worker per
 # available host CPU makes unrelated suites contend with bounded parser and
 # transfer benchmarks; their existing timing limits must remain unchanged.
-node --test --test-concurrency=2 repair/*.test.cjs workflows/*.test.cjs ios-journey/*.test.cjs ios-paging-shortcut.test.mjs ios-paging-loader.test.cjs ios-history-input-probe.test.mjs ios-notification-shortcut.test.mjs learned-alert-formats.test.cjs shared-alert-formats.test.cjs shared-alert-format-sync.test.cjs shared-alert-format-store.test.cjs shared-alert-format-share.test.cjs shared-alert-format-identity.test.cjs brand-categories.test.cjs
+node $CALM --test --test-concurrency=2 repair/*.test.cjs workflows/*.test.cjs ios-journey/*.test.cjs ios-paging-shortcut.test.mjs ios-paging-loader.test.cjs ios-history-input-probe.test.mjs ios-notification-shortcut.test.mjs learned-alert-formats.test.cjs shared-alert-formats.test.cjs shared-alert-format-sync.test.cjs shared-alert-format-store.test.cjs shared-alert-format-share.test.cjs shared-alert-format-identity.test.cjs brand-categories.test.cjs
 node --test ../shortcut-videos/recorded/validation.test.mjs
 node numeric-input-regression.cjs
 # "Never miss, teach once" on the held-out global set: no wrong money and no
 # junk auto-added by a taught format, at most one non-transaction shown as a
 # Possible transaction, and Android reach at or above 98%.
-node ../parser-global-eval/teach-once-eval.cjs --gate --dev-corpus > /dev/null
+node $CALM ../parser-global-eval/teach-once-eval.cjs --gate --dev-corpus > /dev/null
 # Balance-chain template induction on synthetic per-bank histories (16
 # languages, adversarial senders) and PR #304's held-out layouts: no wrong
 # money, no new junk and no new double booking added automatically, and no
 # wrong batch offer, on both capture paths.
-node ../parser-global-eval/induction-eval.cjs --gate > /dev/null
+node $CALM ../parser-global-eval/induction-eval.cjs --gate > /dev/null
 
 echo "run.sh: ${#SUITES[@]} app suites + ${#SERVER_SUITES[@]} server suites + $NATIVE_SUITES native Swift suites ran."
 
