@@ -36,10 +36,12 @@ const withoutTestContext = (env) => {
 const CALM = '--regexp-tier-up-ticks=200';
 for (const [name, args] of suites) {
   // universal-test alone took 163 s on hosted repair at 384983c6 and passed
-  // 180 s once fix3 added parser cases; a budget timeout is not a test result.
-  test(`main-only retention suite: ${name}`, { timeout: 440000 }, () => {
+  // 180 s once fix3 added parser cases. With the worldwide reader it took 186 s
+  // on one runner and more than 420 s on the next, on the same day (December
+  // 2026); a budget timeout is not a test result.
+  test(`main-only retention suite: ${name}`, { timeout: 920000 }, () => {
     const result = spawnSync(process.execPath, ['--max-old-space-size=768', CALM, ...args], {
-      cwd: testDir, encoding: 'utf8', timeout: 420000, maxBuffer: 8 * 1024 * 1024,
+      cwd: testDir, encoding: 'utf8', timeout: 900000, maxBuffer: 8 * 1024 * 1024,
       // node:test marks its children with NODE_TEST_CONTEXT; a nested
       // `node --test` that inherits it skips every file and exits 0.
       env: { ...withoutTestContext(process.env), FORCE_COLOR: '0', NO_COLOR: '1' },
