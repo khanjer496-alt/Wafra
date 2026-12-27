@@ -20,7 +20,7 @@ import { namesAMovement, readNoticeTitle, tellsNoPayment } from '@/lib/notice-he
 import { isYetToBeDone, saysItWentThrough, waitsToBeFetched, withoutGeneralNotes } from '@/lib/stated-outcome';
 import { anothersMoney, asksToApprove, asksWhetherYou, cameBack, tapsToApprove, comparesPayments, countsOfALimit, A_LIMIT, GOT_SENT, isPaperwork, isSuspected, isUndone, LAST_TIME, namesSuspicion, orderAt, ordersToPay, PAST_PERIOD, requestAt, saysNot, saysNotDone, theyGotIt, titleUndoes, twoPayments, wasPutRight, wasUpdated, WILL_BE, withoutAdvice, wonders, madeBySomeone, supposes } from '@/lib/world-alert-doubt';
 import { creditCalledOff, gaveSomebody, namesSomebody, takesBack, wasCalledOff, youGaveBack } from '@/lib/world-given-back';
-import { couldHave, addsUpAPeriod, awaitsClearing, backToSender, countsOverATime, goesOverTheLimit, leftToSpend, mayBeHad, mayBeSplit, mustBePaid, notBackYet, outOfASum, reachedAGoal, shopsCode, soldABundle, spentOnAKind, tellsAnAverage, tellsTerms, youCounted } from '@/lib/world-tallies';
+import { couldHave, addsUpAPeriod, awaitsClearing, backToSender, countsOverATime, goesOverTheLimit, headedAsASum, leftToSpend, mayBeHad, mayBeSplit, mustBePaid, notBackYet, outOfASum, reachedAGoal, shopsCode, soldABundle, spentOnAKind, tellsAnAverage, tellsTerms, youCounted } from '@/lib/world-tallies';
 import { scanWorldMoney, type WorldFigure, type WorldMoneyValue } from '@/lib/world-money';
 
 /** What a vocabulary phrase means; the letters are the generated file's. */
@@ -605,7 +605,35 @@ const FREE_OF_CHARGE = /^(?:(?:for\s+)?free|gratis|gratuit\p{L}*|kostenlos|koste
 export const PURSE_USED = /^\s*(?:card|cart[ãa]o|tarjeta|carte|karte|carta)\s+(?:was\s+)?(?:used|usad[oa]|utilizad[oa]|utilis[ée]e|usata|verwendet)\s+(?:for|with|para|con|com|per|pour|f[üu]r)\s[^\n]{0,40}/iu;
 /** "ELIF KAYA hesabına": two names, and no bank's. */
 const TWO_NAMES_AHEAD = /\p{Lu}[\p{L}.'’-]+\s+\p{Lu}[\p{L}.'’-]+(?<![Bb][Aa][Nn][KkCc]\p{L}*)\s+$/u;
+/** What a shop, a bank or an airline counts its thanks in. */
+const POINTS = String.raw`(?:(?:\p{L}*points?|pts\.?|miles|stars|coins|avios|ebucks|puntos|millas|pontos|milhas|punti|miglia|punkten?|meilen|punten|punkt(?:y|[óo]w|ami)|puan|po[äa]ng|poeng|pistett[äa]|bod[ůuy]|pontot|puncte|балл(?:ов|а|ы)|бал(?:ів|и)|мил(?:ь|и)|π[όο]ντ(?:ους|οι)|נקודות|poin|điểm|diem)(?!\p{L})|نقط[ةه]|نقاط|[أا]ميال)`;
+/** What leads from the points to another thing, or says that they never came: "for 5,000 points", "points redeemed and …", "points could have been …". */
+const NOT_POINTS_ITSELF = String.raw`(?!(?:for|from|by|in|at|against|and|or|if|to|per|por|para|f[üu]r|aus|gegen|pour|contre|za|could|would|should|might|may|can|will|not|redeem\p{L}*|exchang\p{L}*|convert\p{L}*|used|spent|من|مقابل|عن|لم|لن)(?!\p{L}))`;
+const SO_MANY_POINTS = String.raw`(?<![\p{L}\d.,])[\d٠-٩][\d٠-٩.,]*\s+(?:${NOT_POINTS_ITSELF}[\p{L}\d'’&+-]+\s+){0,3}?${POINTS}`;
+/** "Earned", "added", "gutgeschrieben": what is said of points that came. */
+const POINTS_CAME = String.raw`(?<!\p{L})(?:${[
+  String.raw`earned|received|got|gained|won|collected|credited|added|awarded|accrued|accumulated|ganado|ganaste|ganad[oa]s|acumul(?:ado|aste|ad[oa]s)|obtenido|obtuviste|sumaste|sumado|recibido|recibiste|conseguido|conseguiste|abonad[oa]s?|a[ñn]adid[oa]s?|acreditad[oa]s?|ganhou|ganhaste|acumulou|recebeu|recebeste|creditad[oa]s?|adicionad[oa]s?|somou`,
+  String.raw`guadagnat[oi]|ottenut[oi]|accumulat[oi]|ricevut[oi]|raccolt[oi]|accreditat[oi]|aggiunt[oi]|gagn[ée]e?s?|obtenus?|cumul[ée]e?s?|re[çc]us?|cr[ée]dit[ée]e?s?|ajout[ée]e?s?|gesammelt|erhalten|verdient|bekommen|gutgeschrieben|verdiend|gespaard|ontvangen|gekregen|verzameld|bijgeschreven|toegevoegd`,
+  String.raw`zdoby[łl]\p{L}*|zebra[łl]\p{L}*|otrzyma[łl]\p{L}*|zyska[łl]\p{L}*|naliczon\p{L}*|dodan\p{L}*|przyznan\p{L}*|z[íi]skal\p{L}*|p[řr]ips\p{L}*|prip[íi]s\p{L}*|kapott|kapt[áa]l|gy[űu]jt[öo]tt\p{L}*|szerzett|j[óo]v[áa][íi]r\p{L}*|primit|c[âa][șsş]tigat|acumulat|ad[ăa]ugat\p{L}*|kazand[ıi]\p{L}*|kazan[ıi]ld[ıi]|y[üu]klendi|eklendi`,
+  String.raw`f[åa]tt|f[åa]et|tj[äa]nat|tjent|op(?:p)?tjent|samlat|samlet|tilf[øo]jet|sait(?:te)?|ansaitsit(?:te)?|kertyi|ker[äa]sit(?:te)?|получил\p{L}*|начислен\p{L}*|зачислен\p{L}*|заработал\p{L}*|накопил\p{L}*|отримал\p{L}*|нарахован\p{L}*|зарахован\p{L}*|заробил\p{L}*|κ[εέ]ρδ[ιί]σ\p{L}*|συγκεντρ[ωώ]σ\p{L}*|λ[αά]βατε|πιστ[ωώ]θηκαν`,
+  String.raw`mendapat(?:kan)?|memperoleh|menerima|diperoleh|ditambahkan|dikreditkan|nh[ậa]n\s+[đd][ượu]+c|t[íi]ch\s+l[ũu]y|[đd][ượu]+c\s+c[ộo]ng|קיבלת|צברת|נוספו|و?(?:كسبت|حصلت|ربحت|جمعت|[اأ]كتسبت|[اأ]ستلمت|[أا]ضيفت?|تم(?:ت)?\s+[إا]ضاف[ةه])`,
+].join('|')})(?!\p{L})`;
+/** …and where they went: "to your account", "sur votre compte", with the month they are counted in. */
+const POINTS_WENT = String.raw`[^\n.;:,،()\d\p{Sc}]{0,60}`;
+const POINTS_TOLD = new RegExp(String.raw`(?<!(?<!\p{L})(?:could|would|should|might|may|will|can|to|not)\s+(?:have\s+)?)${POINTS_CAME}\s+(?:${NOT_POINTS_ITSELF}[\p{L}'’]+\s+){0,3}?${SO_MANY_POINTS}${POINTS_WENT}|${SO_MANY_POINTS}\s+(?:${NOT_POINTS_ITSELF}[\p{L}'’]+\s+){0,5}?${POINTS_CAME}${POINTS_WENT}|\d[\d,.]*\s?(?:포인트|점)[가이를을]?\s?(?:적립|획득|지급)[가-힣]*`, 'giu');
+const BESIDE_IT_STANDS = /(?:^|[,;:.()،؛–—-])\s*(?:و\s?)?(?:[\p{L}'’]+\s+){0,4}$/u;
+const POINTS_NEXT = new RegExp(String.raw`^\s+${SO_MANY_POINTS}`, 'iu');
+const ANY_POINTS = new RegExp(String.raw`${POINTS}|포인트|점`, 'iu');
+/**
+ * "…, you earned 82 points this month", "82 points have been added to your account": what a payment brought in points, wherever it is told. No money came
+ * in with it. "$5.00 cash back and 82 points have been credited", "you earned 82 points and $5.00": there it did.
+ */
+const pointsTold = (source: string, marks: readonly WorldMark[]): { start: number; end: number }[] => (!ANY_POINTS.test(source) ? [] : [...source.matchAll(POINTS_TOLD)]
+  .map((told) => ({ start: told.index!, end: told.index! + told[0].length }))
+  .filter(({ start, end }) => !(/(?:(?<!\p{L})(?:and|plus|y|e|et|und|en|och|og|oraz|i|и|та|ve|و)(?!\p{L})|[&+])\s*$/iu.test(source.slice(0, start)) && marks.some((mark) => (CASHBACK + CREDIT_NOUN + REFUND + SALARY + DEPOSIT + INCOMING).includes(mark.meaning) && mark.end <= start)) &&
+    !(/(?:(?<!\p{L})(?:and|plus|y|e|et|und|en|och|og|oraz|i|и|та|ve|و)(?!\p{L})|[&+])\s*(?:\p{L}{1,4}\.?\s?)?$/iu.test(source.slice(start, end)) && /^\s?[\p{Sc}\d]/u.test(source.slice(end)))));
 const withNeighbours = (source: string, marks: WorldMark[]): WorldMark[] => {
+  const thanked = pointsTold(source, marks);
   const byShop = BY_A_SHOP.exec(source);
   const atShop = marks.some((mark) => mark.meaning === 'm' && /^hos$/i.test(source.slice(mark.start, mark.end)) && /^\s+[\p{Lu}\d]/u.test(source.slice(mark.end, mark.end + 3)));
   // Bónus is the big supermarket of Iceland and the Faroes; no language writes its "bonus" with that accent.
@@ -625,6 +653,9 @@ const withNeighbours = (source: string, marks: WorldMark[]): WorldMark[] => {
     const mark = source[found.end] === 'ـ' ? { ...found, end: found.end + /^ـ+/u.exec(source.slice(found.end))![0].length }
       : back ? { ...found, start: found.start - (OF_MONEY_AHEAD.exec(source.slice(0, found.start))?.[0].length ?? 0), end: found.end + (OF_MONEY.exec(source.slice(found.end))?.[0].length ?? 0) } : found;
     const word = source.slice(mark.start, mark.end);
+    if ((CREDIT_DONE + INTO_YOURS + INCOMING + ARRIVED + PROMO + CASHBACK).includes(mark.meaning) && thanked.some(({ start, end }) => mark.start < end && mark.end > start)) return { ...mark, meaning: NOTHING };
+    // "You redeemed 5,000 points for AED 50.00 at Northshop": the points paid, and no money left.
+    if ((NEUTRAL + NEUTRAL_DONE + FINISHED).includes(mark.meaning) && /^redeemed$/iu.test(word) && POINTS_NEXT.test(source.slice(mark.end)) && !marks.some((other) => (CREDIT_DONE + CASHBACK + CREDIT_NOUN + REFUND + INTO_YOURS).includes(other.meaning))) return { ...mark, meaning: NOTHING };
     if (atShop && mark.meaning === TRANSFER && /betaln?ing/iu.test(word)) return { ...mark, meaning: PURCHASE };
     // "Your salary of £1,200 came a day early, for free": what the bank takes for it, and no offer.
     if (mark.meaning === PROMO && FREE_OF_CHARGE.test(word) && BEFORE_ITS_DAY.test(source) && marks.some((other) => (SALARY + INCOMING + CREDIT_DONE + DEPOSIT).includes(other.meaning))) return { ...mark, meaning: NOTHING };
@@ -1800,6 +1831,8 @@ const strangeWord = (source: string, start: number, to: number, marks: readonly 
   }
   // "Opis: vecera", "Zpráva: vyúčtování": what the sender typed, and its label.
   for (const field of typedFields(source, labelsIn(source, marks))) quiet = quiet.slice(0, field.at) + ' '.repeat(field.to - field.at) + quiet.slice(field.to);
+  // "Your $45.00 purchase at NORTHSHOP earned 90 points" speaks of a payment; ", you earned 90 points" stands behind the bank's own word of it.
+  for (const told of pointsTold(source, marks)) if (BESIDE_IT_STANDS.test(source.slice(0, told.start))) quiet = quiet.slice(0, told.start) + ' '.repeat(told.end - told.start) + quiet.slice(told.end);
   const rest = leftOver(quiet, from, to, marks, placed).replace(/\bnot present\b|(?<![\p{L}\p{M}'’])\p{Ll}{1,6}['’](?=\p{Lu}|qq|QQ)|(?<!\p{L})[xX]{3,}(?!\p{L})|\bexceed(?:ed|s|ing)?\b(?=(?:[^.!?\n]|\.\d){0,40}\balerts?\b)/giu, (words) => ' '.repeat(words.length));
   // A shop's own words have become "QQQQ" and "qqqq" (readWorldAlert).
   // …and "Ai-funan" is one name: "QQ-funan".
@@ -3168,8 +3201,8 @@ const decide = (source: string, context: WorldReadContext, marks: WorldMark[], s
     (!earned && SPENT.test(told) && (!anchoredBy || !places) && !!month && !inItsName));
   // "You've spent ¤ on transport", "You spend ¤ on average …", "In September you paid …", "You've put aside ¤ this week", "You've spent ¤ today" (world-tallies.ts).
   const today = marks.some((mark) => mark.meaning === TODAY && clauseOf(mark) === at && heard(mark));
-  const addedUp = tellsAnAverage(marked) || (!clock && !earned && !monthsInterest && ((SPENT.test(told) && (!places || !anchoredBy) && countsOverATime(marked) && !(places && holdsIt && /[,،]/.test(source.slice(amount.end, clauses[at].end)))) || (SPENT.test(told) && (spentOnAKind(besideIt && comma >= 0 ? `¤${between.slice(0, comma)}` : marked) || outOfASum(everySum) || (today && !shops.length && !tail && !reading.balance))) ||
-    (!tail && addsUpAPeriod(marked)) || (youCounted(marked) && (THIS_PERIOD.test(told) || PAST_PERIOD.test(told)))));
+  const addedUp = tellsAnAverage(marked) || (!clock && !earned && !monthsInterest && ((SPENT.test(told) && (!places || !anchoredBy) && countsOverATime(besideIt && comma >= 0 ? `${source.slice(clauses[at].start, amount.start)}¤${between.slice(0, comma)}` : marked) && !(places && holdsIt && !besideIt && /[,،]/.test(source.slice(amount.end, clauses[at].end)))) || (SPENT.test(told) && (spentOnAKind(besideIt && comma >= 0 ? `¤${between.slice(0, comma)}` : marked) || outOfASum(everySum) || (today && !shops.length && !tail && !reading.balance))) ||
+    (!tail && (addsUpAPeriod(marked) || headedAsASum(marked))) || (youCounted(marked) && (THIS_PERIOD.test(told) || PAST_PERIOD.test(told)))));
   const usedUp = countsOfALimit(source.slice(0, amount.start), source.slice(amount.end));
   const compared = (!tail && !clock && !day && comparesPayments(source.slice(amount.end))) || usedUp === 'budget' || (usedUp === 'limit' && !tail && !shops.length);
   if (tally || compared || addedUp) why.push('tally');

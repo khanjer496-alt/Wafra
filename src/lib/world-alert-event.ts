@@ -1234,7 +1234,8 @@ const isTheWriters = (name: string, writer: string | undefined): boolean | null 
   if (words.some((word) => word.length >= 3 && !ANY_BANKS_WORD.test(word) && sender.includes(word)) || whole === itself || (sender.length >= 8 && whole.startsWith(sender)) ||
     [short(words), short(words.filter((word) => !/^(?:of|the|and|for)$/u.test(word))), /^first\s+abu\s+dhabi/iu.test(name) ? 'fab' : ''].some((letters) => letters.length >= 3 && sender.includes(letters))) return true;
   const ownPart = itself.replace(/^(?:bank|banco)(?=.)/u, '');
-  return words.some((word) => !/^(?:bank|banque|banco|banca|of|the|and|for)$/u.test(word) && word[0] === ownPart[0]) ? null : false;
+  // "Bank Alfalah" writes as "BAFL": the B is the bank's.
+  return words.some((word, at) => ((at === 0 && words.length === 2) || !/^(?:bank|banque|banco|banca|of|the|and|for)$/u.test(word)) && word[0] === ownPart[0]) ? null : false;
 };
 /** Where the writer's name ends in a text that opens with it: a bank's, or the sender's own ("BankAudi" over "Audi: …", "MillenniumB" over "Millennium bcp: …"). */
 const signatureOf = (source: string, writer: string | undefined, from: number): number => {
@@ -1945,8 +1946,8 @@ const TOLD_BY_ITS_BANK = new RegExp([
   String.raw`(?:AED|SAR)\s?[\d,.]+\s+has\s+been\s+processed\s+from\s+(?:your\s+)?(?:account|a\/c|card)(?!\p{L})`,
   String.raw`(?<!\p{L})card\s[^.\n]{0,30}\b(?:was|has\s+been)\s+(?:charged|debited)\s+(?:with\s+|for\s+)?(?:AED|SAR)\s?\d`,
   // "خصم 50 ريال عند الشراء من … أو أكثر" is a discount.
-  // "خصم مبلغ 50 ريال عند الشراء من … ببطاقة *1234" was taken from that card.
-  String.raw`^\P{L}*(?:(?:عملية\s+)?شراء[^\n]{0,30}\n|(?:تم\s+)?(?:ال)?خصم(?!\p{L})(?![^\n]{0,80}\s[أا]و\s+[أا]كثر)(?:(?![^.\n]{0,40}\sعند\s+(?:ال)?(?:شراء|تسوق|[إا]نفاق|دفع|طلب|استخدام))|(?=\s+مبلغ\s[^\n]{0,90}(?<!\p{L})(?:ب|ل|من\s)?(?:ال)?(?:بطاق|مدى|فيزا|ماستر)[^\n\d]{0,24}[*•xX#]\s?\d{4}(?!\d))))`,
+  // "خصم مبلغ 50 ريال عند الشراء من … ببطاقة *1234" was taken from that card, and so it was where the balance stands behind the card.
+  String.raw`^\P{L}*(?:(?:عملية\s+)?شراء[^\n]{0,30}\n|(?:تم\s+)?(?:ال)?خصم(?!\p{L})(?![^\n]{0,80}\s[أا]و\s+[أا]كثر)(?:(?![^.\n]{0,40}\sعند\s+(?:ال)?(?:شراء|تسوق|[إا]نفاق|دفع|طلب|استخدام))|(?=\s+مبلغ\s[^\n]{0,90}(?<!\p{L})(?:ب|ل|من\s)?(?:ال)?(?:بطاق|مدى|فيزا|ماستر)[^\n\d]{0,24}[*•xX#]\s?\d{4}(?!\d))|(?=[^\n]{0,110}(?:بطاق|مدى|فيزا|ماستر)[^\n\d]{0,24}[*•xX#]\s?\d{4}(?!\d)[^\n]{0,20}رصيد)))`,
 ].join('|'), 'iu');
 /** "Purchase AED 200 at …, get AED 30 back": the first sum is what has to be spent for the second. */
 const GETS_FOR_IT = /^\P{L}*(?:purchase|spend|pay|shop|buy)\s+(?:for\s+)?(?:AED|SAR|Dhs?\.?|SR)\s?\d[\d,.]*\s[^.\n]{0,60}?(?<!\p{L})(?:get|earn|win|receive|enjoy)\s+(?:(?:up\s+to|flat|extra|an?)\s+)?(?:AED|SAR|Dhs?\.?|SR)\s?\d/iu;

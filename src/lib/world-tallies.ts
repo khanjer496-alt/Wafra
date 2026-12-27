@@ -80,7 +80,7 @@ const paidInAMonth = (told: string): boolean => {
 export const addsUpAPeriod = (told: string): boolean => YOU_PAID.test(told) && (OVER_A_PERIOD.test(told) || paidInAMonth(told));
 /** "You have spent ¤ on card 1234 since 3 October", "… so far this quarter", "… from 02-Oct to 12-Oct", "منذ بداية الشهر": payments added up, though the card is named. */
 const OVER_A_TIME = any(
-  word(String.raw`since|so\s+far|(?:this|last|current|your)\s+(?:quarter|(?:billing|statement|card)\s+(?:cycle|period|month))|(?:year|month|quarter)\s+to\s+date|(?:from|between)\s+\d{1,2}[\p{L}\d/. -]{1,14}?\s+(?:to|and|till|until)\s+\d{1,2}(?![\d:])`),
+  word(String.raw`since|so\s+far|(?:this|last|current|your)\s+(?:quarter|(?:billing|statement|card)\s+(?:cycle|period|month))|(?:year|month|quarter)\s+to\s+date|(?:from|between)\s+(?:\d{1,2}[\p{L}\d/. -]{1,14}?|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)\p{L}{0,6}\.?\s+\d{1,2})\s+(?:to|and|till|until)\s+(?:\d{1,2}(?![\d:])|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)\p{L}{0,6}\.?\s+\d{1,2})`),
   word(String.raw`depuis\s+(?:que|qu['’]\p{L}+)|depuis\s+(?:(?:le|la|votre|ton|ta|mon|ma)\s+)?(?:\d|d[ée]but|derni(?:er|[èe]re)|mois|semaine|hier|paie|salaire|no[ëe]l|nouvel\s+an|jour\s+de\s+(?:paie|l['’]an)|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)[\p{L}\d]*|du\s+\d{1,2}[\p{L}\d/. -]{0,14}?\s+au\s+\d{1,2}|seit(?!\s+(?:heute|sofort))|vom\s+\d{1,2}[\p{L}\d/. -]{1,14}?\s+bis\s+(?:zum\s+)?\d{1,2}`),
   word(String.raw`desde\s+que|desde\s+(?:(?:el|la|o|a|tu|su|mi|teu|seu|tua|sua)\s+)?(?:d[íi]a\s+)?(?:\d{1,2}(?=\s+de\s|[/.-]\d)|inicios?|principios?|comienzos?|in[íi]cio|come[çc]o|[úu]ltim[oa]|de\s+(?:pago|cobro|pagamento)|n[óo]mina|sueldo|sal[áa]rio|quincena|navidad|natal|a[ñn]o\s+nuevo|ano\s+novo|ayer|ontem|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo|(?:segunda|ter[çc]a|quarta|quinta|sexta)(?:-feira)?|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|janeiro|fevereiro|mar[çc]o|maio|junho|julho|setembro|outubro|novembro|dezembro)|en\s+lo\s+que\s+va\s+de[l]?|del\s+\d{1,2}[\p{L}\d/. -]{0,18}?\s+al\s+\d{1,2}|de\s+\d{1,2}[\p{L}\d/. -]{0,18}?\s+(?:at[ée]|a)\s+\d{1,2}(?=\s+de\s|[/.-]\d)`),
   word(String.raw`dal(?:l['’]|la\s+|\s+)\s?(?:tu[oa]\s+)?(?:\d{1,2}(?=\s+\p{L}|[/.-]\d)|inizio|ultim[oa]|giorno\s+(?:di\s+paga|dello\s+stipendio)|mese\s+scorso)|da\s+(?:quando|inizio|ieri|(?:luned|marted|mercoled|gioved|venerd)[ìi])|sinds|van\s+\d{1,2}[\p{L}\d/. -]{0,14}?\s+tot(?:\s+en\s+met)?\s+\d{1,2}|od\s+(?:pocz[ąa]tku|za[čc][áa]tku|po[čc]etka|\d{1,2}(?:\.(?:\s?\d{1,2})?|\s+\p{L}+)|(?:ostatni|posledn|pos?lj?edn|zadnj|pro[šs]l|minul|zesz[łl]|poprzedni)\p{L}+|wyp[łl]at\p{L}*|v[ýy]plat\p{L}*|pla[ćc][ei]|wczoraj|v[čc]er[aj]\p{L}*|poniedzia[łl]ku|wtorku|[śs]rody|czwartku|pi[ąa]tku|soboty|niedzieli|pond[ěe]l[íi]|pondelka|ponedj?elj?ka)`),
@@ -91,6 +91,13 @@ const OVER_A_TIME = any(
   String.raw`(?<!\p{L})(?:منذ(?!\s+(?:قليل|لحظ\p{L}*|وقت\s+قصير|برهة|(?:[\d٠-٩]+\s+)?(?:دقيق|دقائق|ثوان|ثاني|ساع)\p{L}*))|خلال\s+الفترة|من\s+[\d٠-٩]{1,2}[^\n.]{0,14}?\s+(?:إلى|الى|حتى)\s+[\d٠-٩])|מאז|מתחילת|अब\s+तक|تاکنون|از\s+(?:ابتدای|اول)|ตั้งแต่|自[^。\n]{1,12}(?:起|以来|以來)|(?<!截)至今|截至(?![^，。,；;\n]{0,14}(?:可用|剩余|剩餘|余额|餘額|额度|額度))|迄今|以降|現在まで|(?<![時分]|\d:\d{2})から[^。\n]{0,12}まで|(?<![시분]|\d:\d{2})부터`,
 );
 export const countsOverATime = (told: string): boolean => OVER_A_TIME.test(told);
+/** "Total purchases at Harbour Gym ¤", "مجموع مشترياتك من … ¤", "Your October recap: you spent ¤ at …": the sentence is headed as a sum of payments. The total of one purchase is written without the many. */
+const HEADED_AS_A_SUM = any(
+  String.raw`^\P{L}*(?:your\s+)?total\s+(?:card\s+|monthly\s+|weekly\s+)?(?:purchases|spend(?:ing|s)?|expenses)(?!\p{L})`,
+  String.raw`^\P{L}*(?:your\s+)?(?:\p{L}+\s+){0,2}(?:recap|in\s+review|spending\s+(?:summary|report|insights?|overview))\s*[:–—-]`,
+  String.raw`^\P{L}*(?:و)?(?:مجموع|[إا]جمالي)\s+(?:مشتريات(?:ك|كم)|مصروفات(?:ك|كم)|مصاريف(?:ك|كم)|[إا]نفاق(?:ك|كم)|ما\s+(?:[أا]نفقت|صرفت|دفعت))`,
+);
+export const headedAsASum = (told: string): boolean => HEADED_AS_A_SUM.test(told);
 /** "You've put aside ¤ this week": what came in or was put aside, counted. Only a week, a month or a year beside it tells the two apart. */
 export const youCounted = (told: string): boolean => /(?<!\p{L})you(?:['’]ve|\s+have)?\s+(?:paid\s+in|saved|earned|invested|put\s+(?:away|aside)|made|received)\s+¤(?!\s+from(?!\p{L}))/iu.test(told);
 

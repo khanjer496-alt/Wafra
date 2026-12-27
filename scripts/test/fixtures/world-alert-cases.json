@@ -56124,6 +56124,903 @@
      "android": "added debit 2500 SAR | متجر الشمال | 5512"
     }
    ]
+  },
+  {
+   "name": "a payment, and what it brought in points",
+   "rows": [
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, you earned 82 points this month",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, you earned 82 points",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, this month you earned 410 points",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, 82 points earned this month",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, you've earned $0.55 cash back this month",
+     "android": "added debit 2740 USD | Northshop",
+     "live": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, you earned $0.55 cash back",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, you received $0.55 cash back this month",
+     "android": "added debit 2740 USD | Northshop",
+     "live": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop. You earned 82 points this month",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop. 82 points have been added to your account",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop, 82 points have been added to your account",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "Purchase of AED 63.50 at North Cafe, you earned 64 FAB Rewards points this month",
+     "android": "asks debit 6350 AED",
+     "live": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "Purchase of AED 63.50 at NORTH CAFE with Credit Card ending 5512, you earned 64 points this month",
+     "android": "added debit 6350 AED | NORTH CAFE | 5512"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "ENBD",
+     "body": "Purchase of AED 63.50 with Debit Card ending 5512 at NORTH CAFE, DUBAI. You earned 64 Plus Points. Avl Balance is AED 1,204.00",
+     "android": "added debit 6350 AED | North Cafe | 5512"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "POS Purchase of SAR 53.00 at NORTHSHOP, you earned 5 Mokafaa points this month",
+     "android": "asks debit 5300 SAR",
+     "iphone": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "Purchase of SAR 53.00 at NORTHSHOP by mada card *5512, you earned 53 points this month",
+     "android": "added debit 5300 SAR | NORTHSHOP | 5512"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Barclays",
+     "body": "Card payment of £27.40 to Northshop, you earned 27 points this month",
+     "android": "added debit 2740 GBP | Northshop"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Barclays",
+     "body": "Card payment of £27.40 to Northshop, your account was credited with 27 points this month",
+     "android": "added debit 2740 GBP | Northshop"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Barclays",
+     "body": "Card payment of £27.40 to Northshop, you earned £0.27 cashback this month",
+     "android": "added debit 2740 GBP | Northshop",
+     "live": "asks debit 2740 GBP"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Compra de 27,40 € en Mercadona, has ganado 27 puntos este mes",
+     "android": "added debit 2740 EUR | Mercadona",
+     "live": "asks which way 2740 EUR"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Boursorama",
+     "body": "Achat de 27,40 € chez Carrefour, vous avez gagné 27 points ce mois-ci",
+     "android": "asks which way 2740 EUR"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Intesa Sanpaolo",
+     "body": "Acquisto di 27,40 € presso Esselunga, hai guadagnato 27 punti questo mese",
+     "android": "added debit 2740 EUR | Esselunga",
+     "live": "asks which way 2740 EUR"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Compra de R$ 27,40 no iFood, você ganhou 27 pontos este mês",
+     "android": "asks which way 2740 BRL"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "C24",
+     "body": "Kauf über 27,40 € bei Lidl, du hast diesen Monat 27 Punkte gesammelt",
+     "android": "asks which way 2740 EUR"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "C24",
+     "body": "Kartenzahlung über 27,40 € bei Lidl, du hast 27 Punkte erhalten",
+     "android": "added debit 2740 EUR | Lidl"
+    },
+    {
+     "market": "NL",
+     "ledger": "EUR",
+     "app": "ING",
+     "body": "Betaling van € 27,40 bij Jumbo, je hebt deze maand 27 punten verdiend",
+     "android": "asks which way 2740 EUR"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Zakup na 27,40 zł w Biedronka, zdobyłeś 27 punktów w tym miesiącu",
+     "android": "asks which way 2740 PLN"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Enpara",
+     "body": "Migros'ta 274,00 TL alışveriş yaptınız, bu ay 27 puan kazandınız",
+     "android": "asks which way 27400 TRY"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "شراء بمبلغ 53 ريال من متجر الشمال، وكسبت 53 نقطة هذا الشهر",
+     "android": "added debit 5300 SAR | متجر الشمال"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "شراء بمبلغ 53 ريال من متجر الشمال، حصلت على 53 نقطة",
+     "android": "added debit 5300 SAR | متجر الشمال"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Wio",
+     "body": "عملية شراء بقيمة 53 درهم في متجر الشمال، لقد ربحت 53 نقطة هذا الشهر",
+     "android": "added debit 5300 AED | متجر الشمال"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "You received AED 50.00 for 5,000 points redeemed",
+     "android": "added credit 5000 AED | Incoming transfer"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "AED 50.00 cashback has been credited to your account for 5,000 FAB Rewards points",
+     "android": "added credit 5000 AED | Cashback"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "You redeemed 5,000 points. AED 50.00 has been credited to your card ending 5512",
+     "android": "added credit 5000 AED | Incoming transfer | 5512"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You received $50.00 from ANNA KLEIN, you earned 5 points",
+     "android": "added credit 5000 USD | Incoming transfer | not spending"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "Salary of AED 9,000.00 has been credited to your account XXX5512, you earned 90 points this month",
+     "android": "added credit 900000 AED | Salary | 5512"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "Refund of AED 120.00 from NORTHSHOP has been credited to your Credit Card ending 5512, you earned 0 points",
+     "android": "added credit 12000 AED | Northshop | 5512"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You earned 82 points on your $27.40 purchase at Northshop",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You earned 82 points for your purchase of $27.40 at Northshop",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You've earned 82 points for spending $27.40 at Northshop",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "You received 64 points for your AED 63.50 purchase at North Cafe",
+     "android": "asks 6350 AED",
+     "live": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "64 points earned on your purchase of AED 63.50 at North Cafe",
+     "android": "added debit 6350 AED | North Cafe"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has ganado 27 puntos por tu compra de 27,40 € en Mercadona",
+     "android": "asks which way 2740 EUR"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop and 82 points have been added to your account",
+     "android": "added debit 2740 USD | Northshop and 82"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop - you earned 82 points",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $27.40 at Northshop (82 points earned)",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "$27.40 at Northshop, you earned 82 points",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You spent $27.40 at Northshop, you earned 82 points",
+     "android": "added debit 2740 USD | Northshop"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You paid £27.40 to Northshop, 27 points were added to your account",
+     "android": "added debit 2740 GBP | Northshop"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Amex",
+     "body": "Your card was charged £27.40 at Northshop, you've earned 27 Membership Rewards points",
+     "android": "added debit 2740 GBP | Northshop"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Boursorama",
+     "body": "Paiement de 27,40 € chez Carrefour, 27 points ont été crédités sur votre compte",
+     "android": "added debit 2740 EUR | Carrefour"
+    },
+    {
+     "market": "DE",
+     "ledger": "EUR",
+     "app": "C24",
+     "body": "Kartenzahlung über 27,40 € bei Lidl, 27 Punkte wurden Ihrem Konto gutgeschrieben",
+     "android": "added debit 2740 EUR | Lidl"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Intesa Sanpaolo",
+     "body": "Pagamento di 27,40 € presso Esselunga, hai ricevuto 27 punti",
+     "android": "added debit 2740 EUR | Esselunga"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Compra de 27,40 € en Mercadona, has recibido 27 puntos",
+     "android": "added debit 2740 EUR | Mercadona"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Płatność 27,40 zł w Biedronka, otrzymałeś 27 punktów",
+     "android": "added debit 2740 PLN | Biedronka"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Enpara",
+     "body": "Migros 274,00 TL harcama yaptınız, 27 puan kazandınız",
+     "android": "added debit 27400 TRY | Migros"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "$5.00 cashback and 82 points have been credited to your account",
+     "android": "added credit 500 USD | Cashback"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You earned $5.00 cash back and 82 points",
+     "android": "added credit 500 USD | Cashback"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You earned 82 points and $5.00 cash back",
+     "android": "added credit 500 USD | Cashback"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "AED 250.00 has been deposited to your account, you earned 25 points",
+     "android": "added credit 25000 AED | Cash deposit"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "AED 250.00 has been credited to your account XXX5512, 25 points have been added to your rewards",
+     "android": "added credit 25000 AED | Incoming transfer | 5512"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Deposit of $500.00 received, you earned 50 points",
+     "android": "added credit 50000 USD | Incoming transfer | not spending"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Monzo",
+     "body": "You got £40.00 from Anna Klein, you earned 4 points",
+     "android": "added credit 4000 GBP | Incoming transfer | not spending"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Refund of $27.40 from Northshop, 82 points have been removed from your account",
+     "android": "asks",
+     "live": "asks which way 2740 USD"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Refund of $27.40 from Northshop received, you earned 0 points",
+     "android": "added credit 2740 USD | Northshop"
+    },
+    {
+     "market": "TW",
+     "ledger": "TWD",
+     "app": "玉山銀行",
+     "body": "您於 北方商店 消費 NT$274，獲得 27 點",
+     "android": "added debit 27400 TWD | 北方商店"
+    },
+    {
+     "market": "TW",
+     "ledger": "TWD",
+     "app": "玉山銀行",
+     "body": "信用卡消費 NT$274 北方商店，已累積 27 紅利點數",
+     "android": "added debit 27400 TWD | 已累積 27 紅利點數"
+    },
+    {
+     "market": "HK",
+     "ledger": "HKD",
+     "app": "HSBC",
+     "body": "您的信用卡在 北方商店 簽賬 HK$274.00，賺取 274 積分",
+     "android": "added debit 27400 HKD | 北方商店"
+    },
+    {
+     "market": "CN",
+     "ledger": "CNY",
+     "app": "招商银行",
+     "body": "您尾号1234的信用卡消费274.00元，商户北方商店，获得27积分",
+     "android": "added debit 27400 CNY | 北方商店 | 1234"
+    },
+    {
+     "market": "JP",
+     "ledger": "JPY",
+     "app": "楽天カード",
+     "body": "ノースショップで1,274円のお支払い。12ポイント獲得しました",
+     "android": "added debit 1274 JPY | ノースショップ"
+    },
+    {
+     "market": "KR",
+     "ledger": "KRW",
+     "app": "신한카드",
+     "body": "북쪽상점 12,740원 결제, 127포인트 적립되었습니다",
+     "android": "added debit 12740 KRW | 북쪽상점"
+    },
+    {
+     "market": "TH",
+     "ledger": "THB",
+     "app": "KBank",
+     "body": "ใช้จ่าย 274.00 บาท ที่ ร้านเหนือ ได้รับ 27 คะแนน",
+     "android": "added debit 27400 THB | เหนือ ได้รั"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "app": "HDFC Bank",
+     "body": "₹274.00 spent at NORTHSHOP, you got 27 reward points",
+     "android": "added debit 27400 INR | NORTHSHOP"
+    },
+    {
+     "market": "IN",
+     "ledger": "INR",
+     "sender": "HDFCBK",
+     "body": "Rs.274.00 spent on HDFC Bank Card x1234 at NORTHSHOP on 12-10-26. 27 Reward Points credited to your account",
+     "android": "added debit 27400 INR | NORTHSHOP | 1234"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "Jago",
+     "body": "Pembayaran Rp27.400 di Toko Utara berhasil, kamu mendapatkan 27 poin",
+     "android": "added debit 2740000 IDR | Utara"
+    },
+    {
+     "market": "ID",
+     "ledger": "IDR",
+     "app": "BCA",
+     "body": "Transaksi Rp27.400 di TOKO UTARA, 27 poin telah ditambahkan ke akun kamu",
+     "android": "added debit 2740000 IDR | TOKO UTARA"
+    },
+    {
+     "market": "VN",
+     "ledger": "VND",
+     "app": "Techcombank",
+     "body": "Thanh toán 274.000 VND tại CỬA HÀNG BẮC, bạn nhận được 27 điểm",
+     "android": "added debit 274000 VND | CỬA HÀNG BẮC"
+    },
+    {
+     "market": "MY",
+     "ledger": "MYR",
+     "app": "Maybank",
+     "body": "RM27.40 spent at NORTHSHOP, you've received 27 TreatsPoints",
+     "android": "added debit 2740 MYR | NORTHSHOP"
+    },
+    {
+     "market": "SG",
+     "ledger": "SGD",
+     "app": "DBS",
+     "body": "You spent SGD 27.40 at NORTHSHOP, 27 DBS Points have been credited to your card",
+     "android": "added debit 2740 SGD | NORTHSHOP"
+    },
+    {
+     "market": "PH",
+     "ledger": "PHP",
+     "app": "GCash",
+     "body": "You paid PHP 274.00 to Northshop, you received 27 points",
+     "android": "added debit 27400 PHP | Northshop"
+    },
+    {
+     "market": "ZA",
+     "ledger": "ZAR",
+     "app": "FNB",
+     "body": "FNB:-) R274.00 paid from cheque a/c..1234 @ Northshop, you earned 27 eBucks",
+     "android": "added debit 27400 ZAR | Northshop | 1234"
+    },
+    {
+     "market": "TR",
+     "ledger": "TRY",
+     "app": "Garanti BBVA",
+     "body": "1234 ile biten kartınızla NORTHSHOP işyerinde 274,00 TL harcama yaptınız, hesabınıza 27 puan yüklendi",
+     "android": "added debit 27400 TRY | Northshop | 1234"
+    },
+    {
+     "market": "SE",
+     "ledger": "SEK",
+     "app": "ICA Banken",
+     "body": "Köp 274,00 kr hos Norrbutiken, du har fått 27 poäng",
+     "android": "added debit 27400 SEK | Norrbutiken"
+    },
+    {
+     "market": "DK",
+     "ledger": "DKK",
+     "app": "Danske Bank",
+     "body": "Køb på 274,00 kr. hos Nordbutikken, du har fået 27 point",
+     "android": "added debit 27400 DKK | Account debit"
+    },
+    {
+     "market": "FI",
+     "ledger": "EUR",
+     "app": "OP",
+     "body": "Korttiosto 27,40 € Pohjoiskauppa, sait 27 pistettä",
+     "android": "added debit 2740 EUR | Pohjoiskauppa"
+    },
+    {
+     "market": "CZ",
+     "ledger": "CZK",
+     "app": "Česká spořitelna",
+     "body": "Platba kartou 274,00 Kč u Severní obchod, získali jste 27 bodů",
+     "android": "added debit 27400 CZK | Severní obchod"
+    },
+    {
+     "market": "HU",
+     "ledger": "HUF",
+     "app": "OTP Bank",
+     "body": "Kártyás vásárlás 2 740 Ft, Északi Bolt, 27 pontot kapott",
+     "android": "added debit 274000 HUF | Északi"
+    },
+    {
+     "market": "RO",
+     "ledger": "RON",
+     "app": "BCR",
+     "body": "Plată de 27,40 RON la Magazinul Nord, ai primit 27 puncte",
+     "android": "added debit 2740 RON | Magazinul Nord"
+    },
+    {
+     "market": "UA",
+     "ledger": "UAH",
+     "app": "ПриватБанк",
+     "body": "Покупка 274,00 ₴ у Північна крамниця, вам нараховано 27 балів",
+     "android": "asks which way 27400 UAH"
+    },
+    {
+     "market": "GR",
+     "ledger": "EUR",
+     "app": "Alpha Bank",
+     "body": "Αγορά 27,40 € στο ΒΟΡΕΙΟ ΚΑΤΑΣΤΗΜΑ, κερδίσατε 27 πόντους",
+     "android": "added debit 2740 EUR | ΒΟΡΕΙΟ ΚΑΤΑΣΤΗΜΑ"
+    },
+    {
+     "market": "IL",
+     "ledger": "ILS",
+     "app": "Max",
+     "body": "קנייה בסך 27.40 ₪ בחנות הצפון, קיבלת 27 נקודות",
+     "android": "asks which way 2740 ILS"
+    },
+    {
+     "market": "EG",
+     "ledger": "EGP",
+     "app": "CIB",
+     "body": "تم خصم 274 جنيه من بطاقتك لدى متجر الشمال، وتمت إضافة 27 نقطة إلى حسابك",
+     "android": "added debit 27400 EGP | الشمال"
+    },
+    {
+     "market": "KW",
+     "ledger": "KWD",
+     "app": "KFH",
+     "body": "شراء بمبلغ 27.400 د.ك من متجر الشمال، تم إضافة 27 نقطة إلى حسابك",
+     "android": "asks",
+     "live": "added debit 27400 KWD | متجر الشمال"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "AlRajhiBank",
+     "body": "شراء بمبلغ 53 ريال من متجر الشمال، وتمت إضافة 53 نقطة إلى حسابك",
+     "android": "added debit 5300 SAR | متجر الشمال"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "شراء بمبلغ 53 درهم من متجر الشمال ببطاقتك *1234، تم إضافة 53 نقطة إلى حسابك",
+     "android": "added debit 5300 AED | متجر الشمال | 1234"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "SAB",
+     "body": "شراء بمبلغ 53 ريال من متجر الشمال ببطاقة *1234، استلمت 53 نقطة",
+     "android": "added debit 5300 SAR | متجر الشمال | 1234"
+    }
+   ]
+  },
+  {
+   "name": "points alone, an offer of them, or a purchase that was paid with them",
+   "never": true,
+   "rows": [
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "You earned 640 points this month",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "You earned 410 points in October. Spend $50.00 at Northshop to earn 100 more",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "Make a purchase of AED 200.00 at Northshop and you will earn 400 points this month",
+     "android": "asks debit 20000 AED",
+     "live": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Spend $50.00 at Northshop, get 100 points",
+     "android": "nothing"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "Purchase of $50.00 at Northshop, you will earn 100 points",
+     "android": "asks",
+     "live": "asks which way 5000 USD"
+    },
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Chase",
+     "body": "With a purchase of $50.00 at Northshop, you could have earned 100 points",
+     "android": "asks debit 5000 USD",
+     "live": "asks which way 5000 USD"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "FAB",
+     "body": "You redeemed 5,000 points for AED 50.00 at Northshop",
+     "android": "asks which way 5000 AED",
+     "live": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "one shop's payments since a day, or headed as a total, with what was saved behind them",
+   "never": true,
+   "rows": [
+    {
+     "market": "US",
+     "ledger": "USD",
+     "app": "Capital One",
+     "body": "You spent $512.00 at Northshop from Oct 1 to Oct 12, and earned $10.24 cash back",
+     "android": "nothing"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "You spent £340.00 at Northshop since 1 October, and earned £3.40 cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "صرفت 640 ريال في متجر الشمال منذ بداية الشهر، ووفرت 32 ريال",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "Since 1 October you spent AED 640.00 at Northshop, and saved AED 32.00",
+     "android": "nothing"
+    },
+    {
+     "market": "ES",
+     "ledger": "EUR",
+     "app": "BBVA",
+     "body": "Has gastado 412,00 € en Mercadona desde el 1 de octubre, y has ahorrado 12,00 €",
+     "android": "nothing"
+    },
+    {
+     "market": "FR",
+     "ledger": "EUR",
+     "app": "Revolut",
+     "body": "Vous avez dépensé 412,00 € chez Carrefour depuis le 1er octobre, et gagné 8,24 €",
+     "android": "nothing"
+    },
+    {
+     "market": "IT",
+     "ledger": "EUR",
+     "app": "Hype",
+     "body": "Hai speso 380,00 € da Esselunga dal 1 ottobre, e risparmiato 7,60 €",
+     "android": "nothing"
+    },
+    {
+     "market": "BR",
+     "ledger": "BRL",
+     "app": "Nubank",
+     "body": "Você gastou R$ 1.240,00 no Mercado Norte desde o início do mês, e economizou R$ 24,80",
+     "android": "nothing"
+    },
+    {
+     "market": "PL",
+     "ledger": "PLN",
+     "app": "mBank",
+     "body": "Wydałeś 812,00 zł w Biedronka od początku miesiąca, i zaoszczędziłeś 40,00 zł",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "STC Bank",
+     "body": "مجموع مشترياتك من متجر الشمال 640 ريال، وكسبت هذا الشهر 640 نقطة",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "D360 Bank",
+     "body": "مجموع مشترياتك في متجر الشمال 1,240 ريال، ووفرت 62 ريال",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Mashreq NEO",
+     "body": "Total purchases at Northshop AED 1,240.00, and AED 260.00 left in your budget",
+     "android": "nothing"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "Your October recap: you spent AED 640.00 at Northshop, and earned AED 32.00 cashback",
+     "android": "nothing"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "app": "SNB-AlAhli",
+     "body": "خصم 50 ريال عند الشراء من متجر الشمال ببطاقة مدى",
+     "android": "nothing"
+    }
+   ]
+  },
+  {
+   "name": "one payment with nearly the same words",
+   "rows": [
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "SNB-AlAhli",
+     "body": "خصم 480 ريال عند الشراء من متجر الشمال ببطاقة مدى *1234 الرصيد 1,204 ريال",
+     "android": "added debit 48000 SAR | متجر الشمال | 1234"
+    },
+    {
+     "market": "SA",
+     "ledger": "SAR",
+     "sender": "AlRajhiBank",
+     "body": "شراء إجمالي 45 ريال من متجر الشمال ببطاقة مدى *1234",
+     "android": "added debit 4500 SAR | متجر الشمال | 1234"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "sender": "FAB",
+     "body": "Purchase of AED 45.00 at NORTHSHOP with Card XX5512. Total purchase amount AED 45.00",
+     "android": "added debit 4500 AED | Northshop | 5512"
+    },
+    {
+     "market": "AE",
+     "ledger": "AED",
+     "app": "Liv",
+     "body": "You spent AED 45.00 at Northshop, and earned AED 0.90 cashback since 1 October",
+     "android": "added debit 4500 AED | Northshop"
+    },
+    {
+     "market": "GB",
+     "ledger": "GBP",
+     "app": "Chase",
+     "body": "You spent £45.00 at Northshop, and have earned £3.40 since 1 October",
+     "android": "added debit 4500 GBP | Northshop"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "BAFL",
+     "body": "PKR 5,000.00 credited to your A/c XX7788 from Meezan Bank",
+     "android": "added credit 500000 PKR | Incoming transfer | 7788 | not spending"
+    },
+    {
+     "market": "PK",
+     "ledger": "PKR",
+     "sender": "BAFL",
+     "body": "PKR 5,000.00 from Bank Alfalah A/c XX0221 credited to OMAR SALEM A/c XX7788 on 12-10-26",
+     "android": "asks credit 500000 PKR"
+    }
+   ]
   }
  ]
 }

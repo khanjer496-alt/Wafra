@@ -990,15 +990,15 @@ was measured before anything was changed because of it.
   be sent is the users' decision.
 - **Collected messages are not in this repository.** They belong to the people and
   banks that wrote them. The tests use invented lines only.
-- **The last four reviews were no measure of daily life.** Their 587 messages from
-  51 countries, 480 from 42, 516 from 47 and 402 from 41 were aimed at the newest rules, to
-  find where they reach too far. What they found was repaired, and own variants of each are
+- **The last five reviews were no measure of daily life.** Their 587 messages from
+  51 countries, 480 from 42, 516 from 47, 402 from 41 and 333 from 22 were aimed at the
+  newest rules, to find where they reach too far. What they found was repaired, and own variants of each are
   pinned.
 - None of these numbers says that a bank is supported.
 
 What the tests hold on to is practice, there to stop a later change from undoing
 anything: the floors in `holdout-world-floors.json` and `world/floors.json`
-(`world-alert-library.test.js`), some 7,650 pinned lines on all three phones, a
+(`world-alert-library.test.js`), some 7,780 pinned lines on all three phones, a
 third of them must never be added (`world-alert-cases.test.js`), everyday headings
 and small print over ordinary payments (`world-alert-everyday.test.js`), and the parts
 one by one (`world-alert-units.test.js`). A new honest number needs a new set (see
