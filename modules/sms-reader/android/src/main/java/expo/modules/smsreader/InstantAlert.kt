@@ -377,7 +377,9 @@ object InstantAlert {
       "[A-Za-z0-9\\u0621-\\u064A][A-Za-z0-9\\u0621-\\u064A &'./-]{2,27}?" +
       "(?=\\s+(?:on|at|dated|في|يوم|بتاريخ|الساعة)\\s*:?\\s*\\d|\\s+(?:was|has been)\\s|" +
       "\\s+(?:on|with|using|via)\\s+(?:your\\s+|the\\s+)?(?:[a-z]+\\s+){0,2}(?:card|account|a/c)\\b|" +
-      "\\s+(?:بالبطاقة|ببطاقة|باستخدام|بواسطة|عبر|من\\s+(?:بطاقت|حساب))|" +
+      "\\s+(?:on|with|using|via|to)\\s+your\\s+(?:[a-z]+\\s+){0,5}(?:card|account|a/c)\\b|" +
+      "\\s+(?:with|using|via)\\s+(?:apple|google|samsung)\\s+pay\\b|" +
+      "\\s+(?:بالبطاق|ببطاق|بطاقت|باستخدام|باستعمال|بواسطة|عبر|عن\\s+طريق|من\\s+(?:خلال|بطاقت|حساب))|" +
       "\\.\\s+(?:avail|avl|your|you |outstanding|current|balance|amount|reason|if |never|not |do |رصيد|الرصيد|المتاح))|" +
       "[A-Za-z0-9\\u0621-\\u064A][A-Za-z0-9\\u0621-\\u064A &'./-]{2,27})",
     RegexOption.IGNORE_CASE,
@@ -451,12 +453,19 @@ object InstantAlert {
    * AED 9235.93. July statement due on 27/07/2026"), so refusing on them
    * would silence the real charges. The completed-verb requirement above is
    * what keeps statement reminders out.
+   *
+   * "If this purchase was not authorised, call us" and "this purchase can be
+   * converted to EMI" stand beneath real charges too: neither may silence one.
    */
   private val REFUSE_RE = Regex(
     "\\botp\\b|one[- ]time (?:password|pin)|do not share|verification code|" +
       "declin|unsuccessful|insufficient|could not be (?:processed|completed|authori[sz]ed)|has failed|\\baborted\\b|" +
-      "\\b(?:was|is|been) (?:denied|rejected|refused|voided|cancell?ed|earmarked|not (?:approved|authori[sz]ed|completed|processed)(?! by you))\\b|" +
-      "\\bconverted (?:in)?to (?:an? )?emi\\b|" +
+      "\\b(?:was|is|been) (?:denied|rejected|refused|voided|cancell?ed|earmarked|" +
+      "(?<!\\bif\\b[^.!?\\r\\n]{0,60})not (?:approved|authori[sz]ed|completed|processed)(?! by you))\\b|" +
+      "(?<!\\bif\\b[^.!?\\r\\n]{0,60})\\bdid(?: not|n['’]t) go through\\b|" +
+      "(?<!\\b(?:can|could|may|might|to) be |\\b(?:have|get|want) (?:it|this|them) )\\bconverted (?:in)?to (?:an? )?emi\\b|" +
+      "(?<!(?:^|[^\\p{L}])(?:إذا|اذا|إن|ان|حال|لو) )لم (?:تتم|يتم|تكتمل|تنجح) (?:عملي|العملي|هذه العملي|قبول|إتمام|اتمام|تنفيذ|الشراء|شراء|الدفع|المعاملة|معاملة|السحب|الموافقة)|" +
+      "تعذر (?:إتمام|اتمام|تنفيذ|قبول|إجراء|اجراء|معالجة)|لعدم كفاية|غير كاف|" +
       "\\breversed\\b|pre[- ]?auth|blocked|" +
       "cashback|voucher|promo|discount|t&cs?\\b|terms apply|shop now|hurry|limited time|" +
       "congratulations|you (?:could|can) win|opt-?out|bit\\.ly|wa\\.me|tinyurl|" +

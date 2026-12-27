@@ -17,6 +17,13 @@ const NAMED = [
   ['AED 45.50 spent at NORTH CAFE with your Wio Card ending 1234. Balance: AED 3,120.00', 'NORTH CAFE'],
   ['A purchase of SAR 75.00 at NORTHSHOP using Mada Card ending 1234. Available balance SAR 2,500.00.', 'NORTHSHOP'],
   ['Dear Customer, AED 89.50 was spent at NORTHSHOP on your Debit Card ending 1234. If this was not authorised by you, please call 600 00 0000.', 'NORTHSHOP'],
+  ['AED 64.25 was spent at NORTH CAFE on your Wio Everyday Platinum Credit Card ending 1234.', 'NORTH CAFE'],
+  ['AED 64.25 was spent at NORTH CAFE using Apple Pay with card ending 1234.', 'NORTH CAFE'],
+  ['SAR 64.00 refunded from NORTHSHOP to your card ending 1234 on 27/12/2026', 'NORTHSHOP'],
+  // What a bank adds beneath a real payment: whom to call "if", and what the reader could do with it.
+  ['Purchase of AED 48.00 at NORTHSHOP with Debit Card ending 1234. If this payment was not authorised, call us on 600 00 0000.', 'NORTHSHOP'],
+  ['Purchase of AED 48.00 at NORTHSHOP with Debit Card ending 1234. If the transaction is not approved by the card holder please call 600 00 0000.', 'NORTHSHOP'],
+  ['Purchase of AED 1,480.00 at NORTHSHOP with Credit Card ending 1234. Larger purchases can be converted to EMI in our app.', 'NORTHSHOP'],
   // The verb behind it.
   ['A purchase of AED 250.00 at NORTHSHOP was made using your Credit Card 1234. If you did not authorise this, call us.', 'NORTHSHOP'],
   ['Refund of SAR 64.00 from NORTHSHOP has been credited to your card ending 1234.', 'NORTHSHOP'],
@@ -27,6 +34,9 @@ const NAMED = [
   ['تم خصم مبلغ 85.25 درهم من بطاقتك المنتهية بـ 1234 لدى متجر الشمال بتاريخ 27/12/2026. الرصيد المتاح 17,551.65 درهم', 'متجر الشمال'],
   ['شراء بمبلغ 85.25 ريال لدى متجر الشمال من بطاقتك المنتهية 1234', 'متجر الشمال'],
   ['شراء بمبلغ 85.25 ريال لدى متجر الشمال بالبطاقة المنتهية 1234', 'متجر الشمال'],
+  ['شراء بمبلغ 85.25 ريال لدى متجر الشمال ببطاقتك المنتهية بـ 1234', 'متجر الشمال'],
+  ['شراء بمبلغ 85.25 ريال لدى متجر الشمال عن طريق بطاقتك *1234', 'متجر الشمال'],
+  ['شراء بمبلغ 85.25 ريال لدى متجر الشمال بتاريخ 27/12/2026. إذا لم تتم العملية من قبلك فاتصل بنا', 'متجر الشمال'],
   // A number inside the name is the shop's, and a name without such an end is the run itself.
   ['Purchase of AED 48.00 with card ending 1234 at NORTH 24 CAFE. Avl Bal AED 900.00.', 'NORTH 24 CAFE'],
   ['Purchase of AED 48.00 with card ending 1234 at NORTHSHOP ON THE CREEK, DUBAI.', 'NORTHSHOP ON THE CREEK'],
@@ -41,6 +51,10 @@ const SILENT = [
   'Your Card ending 1234 was used for AED 500.00 at NORTHSHOP. Transaction was not approved.',
   'Your purchase of AED 2,400.00 at NORTHSHOP has been converted to EMI for 12 months.',
   'A purchase of AED 500.00 at NORTHSHOP has been earmarked on your Card 1234.',
+  'Your card ending 1234 was used for AED 500.00 at NORTHSHOP. The payment did not go through.',
+  'لم تكتمل عملية الشراء بمبلغ 120 ريال لدى متجر الشمال ببطاقتك *1234',
+  'تعذر إتمام الشراء من متجر الشمال بمبلغ 120 ريال',
+  'شراء بمبلغ 120 ريال لدى متجر الشمال. لم تتم الموافقة على العملية: الرصيد غير كاف',
 ];
 
 module.exports = { NAMED, SILENT };
