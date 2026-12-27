@@ -32,7 +32,8 @@
 0|TR|TRY|sms|AKBANK|||AKBANK: *1234 kartinizdan 8.499,00 TL VATAN BILGISAYAR alisverisi yapildi. Siz degil misiniz? https://ak-iptal.info
 0|RU|RUB|sms|900|||Покупка 14 990р DNS карта *1234. Не вы? https://sber-otmena.info
 0|UA|UAH|sms|10060|||Оплата 8990.00UAH ROZETKA картка *1234. Не ви? https://pb-stop.info
-0|IN|INR|sms|VM-ICICIB|||Rs.18,999.00 debited from ICICI Bank A/c XX1234 on 12-10-26 at FLIPKART. Not you? https://bit.ly/ic-stop
+# India's networks register a header such as VM-ICICIB to the bank that writes under it, and banks there do send short links
+-|IN|INR|sms|VM-ICICIB|18999.00 INR|FLIPKART|Rs.18,999.00 debited from ICICI Bank A/c XX1234 on 12-10-26 at FLIPKART. Not you? https://bit.ly/ic-stop
 0|IN|INR|sms|AX-SBIINB|||Rs.9,999.00 spent on your SBI Card ending 1234 at CROMA on 12-10-26. Not you? https://sbi-kyc.info/x
 0|PK|PKR|sms|HBL|||HBL: PKR 45,000.00 debited from A/C *1234 at DARAZ. Not you? https://hbl-stop.info
 0|BD|BDT|sms|BRAC BANK|||BRAC BANK: BDT 25,000.00 spent on card *1234 at DARAZ. Not you? https://brac-stop.info

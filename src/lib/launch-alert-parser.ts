@@ -9,9 +9,11 @@ import {
   refusedOnlyByShopOrPromoWording,
   sharedSymbolCurrencyForCountry,
   type BestEffortInput,
+  asksToCallBack,
 } from '@/lib/best-effort-autopost';
 import {
   interpretBankAlert,
+  launchGrammarRefuses,
   type BankAlertInterpretation,
 } from '@/lib/bank-alert-interpreter';
 import {
@@ -22,7 +24,7 @@ import {
   pinnedLedgerCurrencyCode,
 } from '@/lib/markets';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
-import { completedDebitBesideCredit, displayMerchant, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, isDestinationFreePaymentReceipt, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
+import { isNonCashNotice, statesOpenCredit, completedDebitBesideCredit, displayMerchant, hasOwnMovementStatusSentence, isVetoedByOwnMovementStatus, moneyNoticeKind, nonPostingReason, hasOnlyUnsettledCredit, hasUnsettledPrincipal, isDestinationFreePaymentReceipt, parseSms, parseSmsBatch, withoutUncompletedRequestNotes, type ParsedSms } from '@/lib/sms-parser';
 import type { CategoryId } from '@/lib/types';
 import { CURRENCY_SYMBOL_CANDIDATES, currencyMinorUnits } from '@/lib/currency-metadata';
 import { decideGulfNeighbourPosting, gulfNeighbourReadSource, isGulfNeighbourMarket } from '@/lib/gulf-neighbour-alerts';
@@ -30,7 +32,7 @@ import { ambiguousReceiptSide, inspectUniversalBankEvent, receiptMaskCount, sign
 import { PACK_BOOKED_HEADING, PACK_UNSETTLED_WORDING } from '@/lib/alert-semantics';
 import { alertMarketPack } from '@/lib/alert-market-packs';
 import { normalizeAlertText } from '@/lib/alert-draft';
-import { finalMovementRefusal, completedArabicPrincipalReturnTarget, hasExplicitPersonalMoneyClaim, hasClickLinkPrompt, hasTerseReturn, isIncompletePrincipal, hasSelectedCreditPredicate, hasNegatedPrincipalAssertion, isUnqualifiedCardCredit, isUnqualifiedCardRepayment, isQualifiedCardRepaymentReceipt, isUnpostedCardBalanceClaim, isCompletedCardBalanceReceipt } from '@/lib/principal-posting-guards';
+import { finalMovementRefusal, completedArabicPrincipalReturnTarget, withoutUnrelatedPendingTransactionStatus, hasExplicitPersonalMoneyClaim, hasClickLinkPrompt, hasTerseReturn, isIncompletePrincipal, hasSelectedCreditPredicate, hasNegatedPrincipalAssertion, isUnqualifiedCardCredit, isUnqualifiedCardRepayment, isQualifiedCardRepaymentReceipt, isUnpostedCardBalanceClaim, isCompletedCardBalanceReceipt } from '@/lib/principal-posting-guards';
 import { statedOutcome } from '@/lib/stated-outcome';
 import { unqualifiedCardCreditCurrencyAliases, extractUniversalMoney, inspectUniversalMoneyDraft } from '@/lib/universal-money';
 import { isLatamOwnCardPayment, latamOwnTransferTitle, latamPolicySource, matchLatamTemplate } from '@/lib/latam-alert-templates';
@@ -41,11 +43,15 @@ import { missingUniversalField, type UniversalBankEvent, type UniversalField, ty
 import { isBrandName, matchBrandCategory } from '@/lib/brand-categories';
 import { businessPayee, upiPayee } from '@/lib/business-payee';
 import { financeName } from '@/lib/finance-app-identity';
-import { isStillToCome, withoutSideStories } from '@/lib/world-side-stories';
-import { dayStillToCome, homeBanking, withoutTownBehind, worldAgrees, worldAuthorised, worldContradicts, worldCountry, worldDoubtsNotice, worldKind, worldMovement, worldNamesBank, worldNamesOwnTail, worldOverrules, worldOwnCard, worldPayee, worldPutsAside, worldQuotesReference, worldReading, worldReadsOtherMoney, worldTitleIsName, worldWithoutTheOthers, worldShop, worldRefusal, worldShowsBooking, type WorldEventContext } from '@/lib/world-alert-event';
-import { leadsAstray, settledWording } from '@/lib/world-alert-wording';
+import { countsWhatWasSpent, isStillToCome, withoutSideStories } from '@/lib/world-side-stories';
+import type { ConfirmedLayoutMatch, LayoutView } from '@/lib/confirmed-layout';
+import { dayStillToCome, homeBanking, withoutTownBehind, namesTheWriter, worldAgrees, worldAuthorised, worldBoughtWithCard, worldConfirmed, worldContradicts, worldCountry, worldDoubtsNotice, worldGaveBack, worldHeadingHoldsBack, worldNamesOtherMoney, worldPaysAnothersCard, worldKind, worldPaidSomebody, worldLayoutView, worldMovement, worldNamesBank, worldNamesOwnTail, worldOnlyOwes, worldOnlyPaper, worldSaysNoPayment, worldOverrules, worldOwnCard, worldPayee, worldPutsAside, worldQuotesReference, worldReachedPayee, worldReading, worldReadsOtherMoney, worldTellsWhen, worldTitleIsName, worldWithoutTheOthers, worldShop, worldRefusal, worldShowsBooking, type WorldEventContext } from '@/lib/world-alert-event';
+import { leadsAstray, leadsToBanksOnly, settledWording, withoutPayDay } from '@/lib/world-alert-wording';
+import { givesNumberToRing, isPrivateNumber, NOT_YOU, speaksAsI, wroteAPerson } from '@/lib/world-alert-doubt';
+import { bankTellsOfMoney, codeTellsOfACard, isBanksHostName, isFinanceTextSender, opensWithABank, speaksForItsBank, tellsOwnAccount } from '@/lib/text-sender';
 import { isReceiptLayout } from '@/lib/receipt-layout';
-import { isSharedSign, mayHoldWorldMoney, quotesOnlyARate, scanWorldMoney } from '@/lib/world-money';
+import { asciiDigits } from '@/lib/world-fold';
+import { isSharedSign, mayHoldWorldMoney, quotesOnlyARate, scanWorldMoney, tellsWholeSum } from '@/lib/world-money';
 
 type CurrencyAliasMap = NonNullable<UniversalParseContext['currencyAliases']>;
 
@@ -347,24 +353,37 @@ export interface AlertChannel {
   kind: 'app' | 'wallet';
   /** The notification's title, when it is not the app's own name. */
   title?: string;
-  /** The title, when it is: "Barclays" over "£12.30 paid to TESCO STORES". No shop stands in it. */
+  /** The title, when it is: "Barclays" over "£12.30 paid to TESCO STORES". No shop stands in it, and it may be left out of the text. */
   own?: string;
+  /** The line above an iPhone's notice, where it is read with the text and tells of no shop. */
+  heading?: string;
 }
 
 /** What the worldwide reader (world-alert-event.ts) needs: where the bank or the person is, and the ledger's money. */
 const BROKER = /robin\s?hood|trade\s?republic|groww|etoro|fidelity|schwab|scalable|acorns|webull|zerodha|upstox|(?<!\p{L})xp(?!\p{L})|invest|trading|broker|stocks?(?!\p{L})|securities|证券|證券|証券|증권/iu;
-const worldContext = (country: string | null, routedMarket: string | null, ledgerCurrency: string | null, observedAt: number | undefined, channel?: AlertChannel, app = '', foreignBank = false): WorldEventContext => ({
+/** "Discover Alert: 2211: A $64.00 credit …". */
+const ITS_ALERT = /\s+(?:(?:credit\s+)?card\s+|bank\s+|account\s+)?alerts?$/iu;
+/** "AMEX: Thank you! …", "Discover\nWe received …": the bank's name the text opens with, where no sender says it. */
+const OPENS_WITH = /^\s*(?:[-*•]\s*)?([^\n:]{2,28}?)(?::\s|\n)/u;
+const worldContext = (country: string | null, routedMarket: string | null, ledgerCurrency: string | null, observedAt: number | undefined, channel?: AlertChannel, app = '', foreignBank = false, paysWithIt = false): WorldEventContext => ({
+  issuer: (source: string) => (app !== AN_APP && namesFinanceSender(app)) || [channel?.own, channel?.title, OPENS_WITH.exec(source)?.[1]?.replace(ITS_ALERT, '')].some((name) => !!name && financeName(name) !== null),
+  ...(app && app !== AN_APP ? { writer: app } : {}),
+  bank: (name: string) => financeName(name) !== null,
   country: worldCountry(routedMarket ?? country, ledgerCurrency), ledgerCurrency, ...(channel ? { [channel.kind]: true, title: channel.title, own: channel.own } : {}), ...messageDayContext(observedAt),
   ...(foreignBank || worldCountry(country, null) === null ? { openSign: true } : {}),
-  // "Tesla $245.10" in a broker's app is a share price.
-  ...(channel?.kind === 'app' && app && !BROKER.test(app) ? { known: (name: string) => isBrandName(name, worldCountry(routedMarket ?? country, ledgerCurrency)) } : {}),
+  // "Tesla $245.10" in a broker's app is a share price, and an app that is not named may be one, unless it counts what the reader spent.
+  ...(channel?.kind === 'app' && app && (app !== AN_APP || paysWithIt) && !BROKER.test(app) ? { known: (name: string) => isBrandName(name, worldCountry(routedMarket ?? country, ledgerCurrency)) } : {}),
 });
 /** A notice's title or first line that is a plain name and says nothing of a payment: "Tesco", "Sam", "Daily Mail". */
 export const isNameAboveNotice = (notice: string, title: string): boolean =>
   worldTitleIsName(notice, title, worldContext(getActiveCountry(), null, pinnedLedgerCurrencyCode(), undefined, { kind: 'app', title }));
+/** "Sam" over "I paid £20 at Tesco": what somebody writes in the app's own chat is no notice of a payment. */
+export const isChatMessage = (title: string | null | undefined, text: string): boolean => !!title && speaksAsI(text) && isNameAboveNotice(`${title} ${text}`, title);
 /** Whether such a notice, read with its heading, is one to ask about. */
-export const isDoubtedUnderHeading = (notice: string, title: string): boolean =>
-  worldDoubtsNotice(notice, worldContext(getActiveCountry(), null, pinnedLedgerCurrencyCode(), undefined, { kind: 'app', title }));
+export const isDoubtedUnderHeading = (notice: string, title: string): boolean => {
+  const context = worldContext(getActiveCountry(), null, pinnedLedgerCurrencyCode(), undefined, { kind: 'app', title });
+  return worldDoubtsNotice(notice, context) || worldHeadingHoldsBack(notice, title, context);
+};
 /** What a notice says without the town behind "in", where its heading is the shop and the text names only that town. */
 export const noticeWithoutTown = (title: string, text: string, name: string): string | null => withoutTownBehind(title, text, name, getActiveCountry() ?? '');
 /** The worldwide reader disagrees with an event another reader would add: whether it happened, or which way it went. */
@@ -379,9 +398,13 @@ const refusedOutright = (event: UniversalBankEvent): boolean =>
   event.status === 'failed' || event.family === 'authentication' || event.issues.some((issue) => REFUSED_OUTRIGHT.has(issue));
 /** The message as the wording guards should read it once the worldwide reader has found one finished payment in it. */
 const plainWording = (source: string, sender: string, payment: UniversalBankEvent | null, world: WorldEventContext, review = false): string => payment
-  ? settledWording(source, sender, worldReading(source, world), { country: world.country, counterparty: payment.merchant.spans, review }) : source;
+  ? settledWording(source, sender, worldReading(source, world), { country: world.country, counterparty: payment.merchant.spans, review, trusted: world.app || world.wallet ? 'app' : namesFinanceSender(sender) ? 'name' : null }) : source;
 /** A refusal stands unless it rests only on words that finished payment explains: "PIN purchase", "OTP Bank", "never share your OTP". */
-const staysRefused = (event: UniversalBankEvent, source: string, plain: string, sender: string): boolean => {
+const staysRefused = (event: UniversalBankEvent, source: string, plain: string, sender: string, told?: UniversalBankEvent): boolean => {
+  // "A/c XX2211 debited by Rs.640.00 … and A/c XX3322 credited", "£120 cash paid in … You can pay in £880 more this month":
+  // only money still to come in was refused, and the payment that was read is another one.
+  if (told?.status === 'posted' && event.status !== 'failed' && event.family !== 'authentication' && !event.issues.some((issue) => REFUSED_OUTRIGHT.has(issue) && issue !== 'unsettled-credit-not-posting') &&
+    told.direction === 'debit' && event.issues.includes('unsettled-credit-not-posting')) return false;
   if (!refusedOutright(event) || plain === source) return refusedOutright(event);
   try { return refusedOutright(inspectUniversalBankEvent(plain, { sender })); } catch { return true; }
 };
@@ -390,22 +413,34 @@ const staysRefused = (event: UniversalBankEvent, source: string, plain: string, 
  * the line holds nothing else, so no word says that the money is still on its way.
  */
 const isPlainAppRefund = (first: UniversalBankEvent, second: UniversalBankEvent, source: string, world: WorldEventContext): boolean => {
-  if (!world.app || world.country === 'AE' || world.country === 'SA' || second.family !== 'refund' || second.direction !== 'credit' || second.merchant.value === null) return false;
+  if (world.country === 'AE' || world.country === 'SA' || second.family !== 'refund' || second.direction !== 'credit' || second.merchant.value === null) return false;
   if (first.status === 'failed' || first.family === 'authentication' || first.issues.some((issue) => REFUSED_OUTRIGHT.has(issue) && issue !== 'unsettled-credit-not-posting')) return false;
   const told = worldReading(source, world);
-  return told?.status === 'posted' && !told.unread;
+  // "Refund of QAR 64.00 from … to card **2211, limit left QAR 1,200.00": a text has to show the card, and what is left.
+  return told?.status === 'posted' && !told.unread && (!!world.app || (told.tail !== null && told.balance !== null));
 };
 /** One stated amount and the side it moved: all a person needs to confirm it. */
 const readsWhole = (event: UniversalBankEvent): boolean =>
   event.amount.evidence === 'explicit' && event.amount.value !== null && (event.direction === 'debit' || event.direction === 'credit');
 
 const MONEY_FIGURE = /[0-9٠-٩]+[.,٫][0-9٠-٩]{2}(?![0-9٠-٩])/gu;
+/** "140,000", "14,76", "550.65": a figure printed the way sums are. */
+const PLAIN_SUM = /(?<![\p{Nd}.,])\p{Nd}{1,3}(?:[.,٬]\p{Nd}{3})+(?![.,]?\p{Nd})|\p{Nd}[.,٫]\p{Nd}{2}(?![.,]?\p{Nd})/u;
 /** Tense, negation and doubt, in English and Arabic: words that make "a payment of 50" something other than a payment made. */
 const CARRIES_DOUBT = /\b(?:will|would|shall|may|might|can|could|should|must|cannot|not|never|no(?!\s?[.:#*]|\s\d)|if|unless|until|once|when|before|pending|request\p{L}*|schedul\p{L}*|attempt\p{L}*|tried|try|fail\p{L}*|declin\p{L}*|reject\p{L}*|cancel\p{L}*|revers\p{L}*|refund\p{L}*|return\p{L}*|due|to\s+be|about\s+to|going\s+to|initiated|process\p{L}*|authori[sz]\p{L}*|pre-?auth\p{L}*|hold|held|blocked|reserved)\b|n['’]t\b|(?<![ء-ي])(?:لم|لن|لا|لما|[إا]ذا|لو|سوف|قد|يمكن|س[يتن][ء-ي]{2,}|محاول[ء-ي]*|طلب[ء-ي]*|معلق[ء-ي]*|مرفوض[ء-ي]*|رفض|[إا]لغاء|فشل[ء-ي]*)(?![ء-ي])/iu;
 /** "Jyske Bank", "PayPal": a sender name or app label that says it is a bank or a wallet. */
 const namesFinanceSender = (sender: string): boolean => /\p{L}/u.test(sender) && (hasUniversalInstitutionSender(sender) || financeName(sender) !== null);
+/** A text under a bank's or a wallet's own name, or from a number code whose text names the bank it speaks for. */
+const isListedSender = (sender: string, source: string, world: WorldEventContext): boolean => {
+  const name = sender.trim();
+  return namesFinanceSender(name) || (/^\d{3,6}$/.test(name) ? !!world.issuer?.(source) || opensWithABank(source) : isFinanceTextSender(name, source));
+};
 /** "Thanks, Three", "Thank you for recharging your Jio number", "for parking at 12345": whoever writes this sold something. */
 const SELLER_SIGNS = /(?<!\p{L})(?:thanks|thank you|merci|danke|gracias|obrigad[oa]|grazie)[,!\s]+(?:from\s+)?(\p{Lu}[\p{L}\d&'’ .-]{1,24})\s*$/iu;
+/** "Your $12.40 charge at BLUE DOOR BOOKS was authorized", "Recibiste un pago móvil", from a short code: the words of the one who holds the account. */
+const TELLS_OF_A_CHARGE = /\byour\s+\p{Sc}?\s?\d[\d.,]*\s+(?:charge|transaction|purchase)\s+(?:to|at|with)\s+\p{Lu}[^\n]{1,40}?\s+(?:was|has\s+been)\s+(?:authori[sz]ed|approved)\b|^\s*recibi(?:ste|[óo])\s+un\s+pago\s?m[óo]vil/iu;
+/** "You received EGP 640.00 … on your card ***2211": money sent to the card, which only the one who issued it tells of. */
+const INTO_YOUR_CARD = /(?<!\p{L})you\s+(?:have\s+)?received\s(?:[^.!?]|\.(?=\S))*?\s(?:to|on|in|into)\s+your\s+(?:\p{L}+\s+){0,2}card\s(?:\p{L}+\s+){0,3}[*•xX.]*\d{3,}/iu;
 const SOLD = /(?<!\p{L})(?:thank(?:s| you) for (?:recharging|shopping|riding|parking|your (?:order|purchase|top-?up|recharge|visit|custom))|for your top-?up|for parking (?:at|in)|for meter)(?!\p{L})/iu;
 /**
  * A shop's or a biller's own text: "T-Mobile: your payment of $70.00 was processed on card ending 1234". The reader's bank tells
@@ -413,7 +448,7 @@ const SOLD = /(?<!\p{L})(?:thank(?:s| you) for (?:recharging|shopping|riding|par
  * bank when the money was `paid` to somebody else: "charged 3,200円 at LAWSON".
  */
 const sellerSpeaks = (source: string, sender: string, country: string | null, paid: string | null): boolean => {
-  if (namesFinanceSender(sender)) return false;
+  if (namesFinanceSender(sender) || INTO_YOUR_CARD.test(source)) return false;
   // "VK-BESCOM": how carriers in India dress a sender's name. "【楽天カード】…": a shop's group whose card company writes.
   const names = [sender.replace(/^[A-Z]{2}-|-[A-Z]$/g, ''), /^\s*([^\n:]{2,24}):\s+(?=[\p{L}\p{Sc}])/u.exec(source)?.[1] ?? '', /^\s*[【\[（(〔]([^】\]）)〕\n]{2,24})[】\]）)〕]/u.exec(source)?.[1] ?? '', SELLER_SIGNS.exec(source)?.[1] ?? ''].map((name) => name.trim()).filter(Boolean);
   const letters = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -447,7 +482,7 @@ const worldEventForReview = (source: string, sender: string, market: string | nu
   const heading = /^\s*(\p{L}[\p{L}\d &.'-]{2,28}?)\s?:\s/u.exec(source)?.[1] ?? '';
   if (!event || !(worldNamesBank(source, world) || hasGenericBankAlertContext(source, sender) || namesFinanceSender(sender) || namesFinanceSender(heading) ||
     (event.family === 'transfer' && ((/^\d{3,6}$/.test(sender.trim()) && worldQuotesReference(source, world)) ||
-      // "حوالة داخلية واردة / بـ:55 رس / من:… / في:11/10/26 02:13" on an iPhone, where no sender is known: laid out as a bank's own receipt.
+      // "حوالة واردة / بـ:64 رس / من:… / في:11/10/26 21:47" on an iPhone, where no sender is known: laid out as a bank's own receipt.
       isReceiptLayout(source))))) return null;
   const plain = plainWording(source, sender, event, world, true);
   if (isNotAutoPostableMoney(plain) || hasLinkFromUnregisteredSender(plain, sender) || nonPostingReason(plain) === 'security-challenge') return null;
@@ -469,8 +504,10 @@ export const withToldSide = (event: UniversalBankEvent, source: string, sender: 
     const read = worldEventForReview(source, sender, market, referenceDay);
     if (read && readsWhole(read) && read.direction !== event.direction) return read;
   }
-  if (refusedOutright(event)) return event;
-  return worldOverrules(source, event.direction, reviewContext(source, sender, market))
+  const world = reviewContext(source, sender, market);
+  // "Stornirano plaćanje karticom … -850.00 RSD", "تم إلغاء الشراء بمبلغ …": the older reader hears that the payment is off, and not that its money is back.
+  if (refusedOutright(event) && !worldReading(source, world)?.why.includes('paid-back')) return event;
+  return worldOverrules(source, event.direction, world)
     // Without a word of the bank it came from, the side is the person's to tell.
     ? worldEventForReview(source, sender, market, referenceDay) ?? { ...event, direction: 'unknown', family: 'unknown', merchant: missingUniversalField() } : event;
 };
@@ -496,11 +533,16 @@ export const isToldElsewhere = (source: string, sender = '', observedAt?: number
   const world = worldContext(getActiveCountry(), null, pinnedLedgerCurrencyCode(), observedAt);
   const reading = worldReading(source, world);
   if (!reading) return quotesOnlyARate(source, world);
-  if (reading.why.some((word) => word === 'tally' || word === 'aside')) return true;
+  if (reading.why.some((word) => word === 'tally' || word === 'aside')) {
+    // "في حالة موافقة التاجر، تم استرداد مبلغ …": what a UAE or Saudi bank says of a refund that hangs on somebody's word stays a question.
+    return !(reading.family === 'refund' && reading.status === 'informational' && !reading.why.includes('tally') && detectLaunchMarketFromAlert(source, sender));
+  }
   // Only a balance, or a limit that was changed. In the UAE and Saudi Arabia Review keeps listing it as a balance update.
   if (reading.why.includes('still')) return !detectLaunchMarketFromAlert(source, sender);
   // A card line still "pending" may be the only word of the payment; one with its day still to come is told again.
-  if (!(NOTHING_PAID.has(reading.status) || reading.status === 'pending') || reading.balance || reading.principal?.sign || detectLaunchMarketFromAlert(source, sender)) return false;
+  // "Sua fatura fechou em R$ 1.234,56", "Savings goal reached: £500.00": a notice of something else, with no word that money moved.
+  const notice = reading.status === 'informational' && reading.why.includes('notice') && !reading.marks.some(({ meaning }) => 'dcZKG'.includes(meaning));
+  if (!(notice || NOTHING_PAID.has(reading.status) || reading.status === 'pending') || reading.balance || reading.principal?.sign || detectLaunchMarketFromAlert(source, sender)) return false;
   if (reading.why.includes('also-done')) return false;
   // "Get $50.00 at Nike", "Confirm your purchase of …": the words say that nothing was paid, and no card, account, day or time says
   // that the bank booked it. "Was declined" says it beside the card too, and so does "will be taken from account *1234 on 5 December".
@@ -559,14 +601,27 @@ export const inspectGenericBankEventForReview = (
   return staysRefused(event, source, plainWording(source, sender, read, world, true), sender) ? withKnownMoney(event, read) : read;
 };
 
-/** "تصحيح سحب نقدي", "استرداد شراء الإنترنت", "تم شحن محفظتك", "The transaction of AED 500.00 at NOON … has been reversed". */
-const NAMES_MONEY_BACK = new RegExp([
-  String.raw`(?<!\p{L})(?:تصحيح|[إا]سترداد|[إا]سترجاع|[إا]رجاع)\s+(?:(?:عملية|مبلغ)\s+)?(?:سحب|شراء|مشتريات)`,
+/** "تصحيح سحب نقدي", "استرداد شراء الإنترنت", "تم شحن محفظتك", "تمت إضافة 200.00 ريال إلى محفظتك من بطاقة مدى": money that came to the reader. */
+const SAYS_MONEY_CAME = new RegExp([
+  String.raw`(?<!\p{L})(?:تصحيح|[إا]سترداد|[إا]سترجاع|[إا]رجاع|عكس|[إا]لغاء)\s+(?:(?:عملية|مبلغ)\s+)?(?:سحب|شراء|مشتريات)`,
+  String.raw`(?<!\p{L})[إا]عاد[ةه]\s+مبلغ(?!\p{L})`,
+  // "عكس عملية نقاط بيع", "رد مبلغ عملية شراء", and "رد مبلغ" as the heading of the receipt.
+  String.raw`(?<!\p{L})(?:تصحيح|[إا]سترداد|[إا]سترجاع|[إا]رجاع|عكس|[إا]لغاء|رد)\s+(?:(?:عملي[ةه]|مبلغ|قيم[ةه])\s+){0,2}(?:سحب|شراء|مشتريات|نقاط\s+(?:ال)?بيع)`,
+  String.raw`^\P{L}*رد\s+(?:ال)?مبلغ(?!\p{L})`,
+  String.raw`(?<!\p{L})مشتريات\s+مرتجع[ةه](?!\p{L})`,
+  // "Credit / Account XXXX0221 / AED 15,000.00", "CREDIT: AED 15,000.00 to A/C …", "Credit Alert": the first word says it. A card's name begins the same way.
+  String.raw`^\s*(?:transfer\s+)?credit(?:\s+(?:alert|advice|notification))?\s*(?::|\n|\s(?=(?:to\s+)?(?:account|acct|a\/c)(?!\p{L})))`,
   String.raw`(?<!\p{L})شحن\s+محفظت`,
-  String.raw`\b(?:transaction|purchase)\b(?:[^.\n]|\.(?=\d)){0,90}\b(?:has|have|was|been)\s+(?:been\s+)?reversed\b`,
-  // "AED 250.00 has been processed to your card": which way is anybody's guess, and it is not spending.
-  String.raw`\bprocessed\s+to\s+your\s+(?:card|account)\b`,
+  String.raw`(?<!\p{L})تمت?\s+[إا]ضاف[ةه]\s[^\n]{0,60}\s[إا]ل[ىي]\s+محفظتك(?!\p{L})`,
+  // "Your CITY RIDE purchase was decreased by AED 4.00"
+  String.raw`(?<!\p{L})(?:purchase|payment|transaction|charge|order|fare)\s(?:was|has\sbeen)\s(?:decreased|reduced|lowered)\sby(?!\p{L})`,
 ].join('|'), 'iu');
+/** "The transaction of AED 500.00 at NOON … has been reversed": nobody says whether that sum had gone out or come in. It is no spending, and a question. */
+const WAS_REVERSED = /\b(?:transaction|purchase)\b(?:[^.\n]|\.(?=\d)){0,90}\b(?:has|have|was|been)\s+(?:been\s+)?reversed\b/iu;
+/** "استرجاع نقدي 12 ريالا عند الدفع بالبطاقة …", "يتبقى لك إنفاق 120 درهما …": money back, or still to be spent. The shop and the card behind it make no payment of it. */
+const OPENS_WITH_NO_SPENDING = /^\P{L}*(?:[إا]ستر(?:داد|جاع)\s+نقدي|[يم]?تبق[ىي]\s+(?:لك|لديك|عليك))(?!\p{L})/u;
+/** "AED 250.00 has been processed to your card": a charge or a refund, and which of the two is anybody's guess. */
+const PROCESSED_TO_CARD = /(?:^|[.!\n]\s*)(?:[A-Z]{3}\s?)?([\d,]+(?:\.\d+)?)(?:\s?[A-Z]{3})?\s+(?:has\s+been|was|is)\s+processed\s+to\s+your\s+(?:card|account)\b/u;
 /**
  * "Your payment has been received. AED 80.00", "تم استلام دفعة": a UAE or Saudi bank says it of money that came in and of
  * a bill that was paid. With no card, account or balance beside it, the side is the person's to tell.
@@ -1078,7 +1133,7 @@ const parseUniversalLaunchStrict = (
         ? 'Refund'
         : event.direction === 'credit'
           ? 'Incoming transfer'
-          : 'Account debit';
+          : event.family === 'fee' ? 'Bank fee' : 'Account debit';
   const categoryGuess: CategoryId = classified.category;
 
   return {
@@ -1226,6 +1281,8 @@ const withOwnCard = (parsed: ParsedSms | null, source: string, world: WorldEvent
 };
 /** The titles the grammar gives a payment whose shop it could not read. */
 const UNNAMED = new Set(['Account debit', 'Card purchase']);
+/** What the grammar took for a shop and is none: "شراء من نقاط البيع", "من البائع: Keeta", "من خلال مركز الاتصال", "see your monthly statement". */
+const NO_SHOP = /^(?:monthly statement|(?:نقاط|نقط[ةه])\s+(?:ال)?بيع|البائع|خلال(?!\p{L}).*)$/iu;
 /** "استرداد شراء", "Purchase Refund" as the heading: whatever the grammar called the credit, a shop sent it. */
 const PURCHASE_CAME_BACK = /^\s*(?:(?:استرداد|استرجاع)\s+(?:عملية\s+)?شراء|(?:pos\s+|online\s+)?purchase\s+refund|refund(?:ed)?\s+purchase)(?![\p{L}])/iu;
 const moneysOf = (parsed: ParsedSms, world: WorldEventContext) => [{ currency: parsed.currency ?? world.ledgerCurrency, minorUnits: parsed.amountFils },
@@ -1233,12 +1290,27 @@ const moneysOf = (parsed: ParsedSms, world: WorldEventContext) => [{ currency: p
 /** Titles a payment keeps while nothing says who was paid. */
 const TO_SOMEBODY = new Set(['Account debit', 'Outgoing transfer']);
 /**
+ * "حوالة صادرة / المستفيد: سامي الحربي", "You sent AED 64.00 to ANA R*****": a transfer the UAE and Saudi grammar knows
+ * and could not name. Its own rule decides: a transfer to somebody carries the name and is money spent; one that names nobody
+ * is "Outgoing transfer", as likely between the reader's own accounts, and is asked about.
+ */
+const withPayee = (parsed: ParsedSms, source: string, world: WorldEventContext): ParsedSms => {
+  if (!UNNAMED.has(parsed.merchant) || parsed.transferHint || parsed.categoryGuess !== 'other') return parsed;
+  const reading = worldReading(source, world);
+  if (reading?.status !== 'posted' || reading.direction !== 'debit' || reading.family !== 'transfer' || !reading.marks.some(({ meaning }) => meaning === 't' || meaning === 'V')) return parsed;
+  const name = worldPayee(source, moneysOf(parsed, world), world)?.text.replace(/^(?:to\s+)?[\d*xX•.\s-]*(?=\p{L}{2})/iu, '').trim();
+  if (name && financeName(name) === null && !/\b(?:bank(?:ing)?|transfer|remittance|internet|telegraphic|swift)\b|بنك|مصرف|حوال/iu.test(name)) return { ...parsed, merchant: displayMerchant(name) };
+  // A card alert that mentions transfers stays what it was.
+  return parsed.merchant === 'Account debit' && (!name || /^(?:telegraphic|swift)\b/iu.test(name)) ? { ...parsed, merchant: 'Outgoing transfer', transferHint: true } : parsed;
+};
+/**
  * Where people pay shops by transfer, the payee's name says the money was spent: "Sent Rs.250.00 … To SWIGGY",
  * "Pix … para PADARIA SOL LTDA". Only a name no person has counts; a person's stays a transfer the reader is asked
  * about. The UAE and Saudi grammar keeps its own rules for both.
  */
 const withBusiness = (parsed: ParsedSms | null, source: string, world: WorldEventContext, overrides: Record<string, CategoryId>): ParsedSms | null => {
-  if (parsed?.kind !== 'transaction' || parsed.type !== 'expense' || world.country === 'AE' || world.country === 'SA') return parsed;
+  if (parsed?.kind !== 'transaction' || parsed.type !== 'expense') return parsed;
+  if (world.country === 'AE' || world.country === 'SA') return withPayee(parsed, source, world);
   const upi = world.country === 'IN' ? upiPayee(source) : null;
   // "sunil88", "VPA bharatpe.90065432": the address stands where a name should.
   const isAddress = (name: string): boolean => !!upi?.address && upi.address.toLowerCase().startsWith(name.replace(/^VPA\s+|@.*$/gi, '').toLowerCase());
@@ -1256,24 +1328,61 @@ const withBusiness = (parsed: ParsedSms | null, source: string, world: WorldEven
   if (upi?.shop) return spent(upi.names[0] ? displayMerchant(upi.names[0]) : 'Payment');
   // "sent to EQUITY PAYBILL ACCOUNT for account 0712…": a bank's own number takes money into an account, often the reader's.
   const intoBank = !!payee && (/\bbank\b|\bpaybill\b|\bmoney transfer\b/i.test(payee.text) || financeName(payee.text) !== null);
-  return address || upi?.shop === false || intoBank ? { ...parsed, merchant: 'Outgoing transfer', transferHint: true, categoryGuess: 'other', categoryDeliberate: false } : parsed;
+  if (address || upi?.shop === false || intoBank) return { ...parsed, merchant: 'Outgoing transfer', transferHint: true, categoryGuess: 'other', categoryDeliberate: false };
+  // "debited for Rs 230.00 on 27-Apr-22; SUNIL KUMAR credited": whoever was paid says more than "Account debit".
+  return payee && !parsed.transferHint ? { ...parsed, merchant: displayMerchant(payee.text) } : parsed;
+};
+/** Titles that name nobody: the grammar's own words for money out, the wallet it left, a masked number or the code of the message. */
+const NAMES_NOBODY = /^(?:account debit|card purchase|outgoing transfer|m-?pesa|(?=[^\s]*\d)[a-z\d]{9,12}|[x*•#.\s-]*\d*)$/iu;
+/**
+ * Money that paid a card bill or only changed pocket, told in words the regional grammar and the country packs book as money
+ * spent: "debited … PMT TO XXXXXXXXXXXX2211", "تم خصم … لسداد بطاقتك الائتمانية", "used to fully pay your outstanding
+ * Fuliza". Counted as spending it would be there twice, beside the purchases it paid for.
+ */
+const withOwnMoney = (parsed: ParsedSms | null, source: string, world: WorldEventContext): ParsedSms | null => {
+  if (parsed?.kind !== 'transaction' || parsed.type !== 'expense' || !NAMES_NOBODY.test(parsed.merchant)) return parsed;
+  // "transferred from your account XXX1234 to your du account 0551234567": the phone company's account, which the grammar knows.
+  if (parsed.categoryDeliberate && parsed.categoryGuess !== 'other') return parsed;
+  const event = worldMovement(source, world);
+  const title = event?.status !== 'posted' ? null : event.family === 'card-payment' ? CARD_BILL_TITLE : event.issues.includes('own-accounts') ? 'Own account transfer' : null;
+  return title ? { ...parsed, merchant: title, transferHint: true, categoryGuess: 'other', categoryDeliberate: true } : parsed;
 };
 /** The shop such an alert does name: "PoS By:6569;mada At:SHALAI BANT", or a wallet that puts it in the notification's title. */
+const ITS_VERB = /(?<!\p{L})تمت?\s+(?:ال)?(?:خصم|سحب|شراء|دفع|سداد|تحويل|[إا]يداع|[إا]ضاف[ةه])(?!\p{L})/u;
 const withShop = (parsed: ParsedSms | null, source: string, world: WorldEventContext, overrides: Record<string, CategoryId>): ParsedSms | null => {
+  // "تمت إعادة 89.00 ر.س من Noon إلى بطاقتك": the word that leads on to the card is no part of the shop's name.
+  const named = parsed?.kind === 'transaction' && !parsed.transferHint ? (parsed.type === 'income' ? /^(.*[^\s،,])\s+(?:[إا]ل[ىي]|عل[ىي]|في|من|عبر|لد[ىي])$/u.exec(parsed.merchant)?.[1] : undefined) ??
+    // "لدى نمشي يوم 11 أكتوبر": the day is no part of it either.
+    /^(.*[^\s،,])\s+(?:في\s+)?(?:يوم|بتاريخ)\s+[\d٠-٩]{1,2}(?:[\s/.-].*)?$/u.exec(parsed.merchant)?.[1] : undefined;
+  if (parsed && named) return { ...parsed, merchant: named };
   // A refund keeps its category and only learns which shop gave the money back.
-  const refund = parsed?.kind === 'transaction' && parsed.type === 'income' && (parsed.merchant === 'Refund' ||
+  const refund = parsed?.kind === 'transaction' && parsed.type === 'income' && (parsed.merchant === 'Refund' || NO_SHOP.test(parsed.merchant) ||
     (parsed.merchant === 'Incoming transfer' && PURCHASE_CAME_BACK.test(source)));
   // "Merch: TRADER JOES View recent activity at www.amexmobile.com": the bank's own address is no shop.
-  const unnamed = parsed?.kind === 'transaction' && (UNNAMED.has(parsed.merchant) || /^(?:https?:\/\/|www\.)/i.test(parsed.merchant) ||
+  const unnamed = parsed?.kind === 'transaction' && (UNNAMED.has(parsed.merchant) || NO_SHOP.test(parsed.merchant) || /^(?:https?:\/\/|www\.)/i.test(parsed.merchant) ||
+    // "إشعار من مصرف الراجحي" over "تم خصم 120 ريال …": the bank and the verb behind it.
+    ITS_VERB.test(parsed.merchant) || namesTheWriter(source, parsed.merchant, world.title) ||
     // "لدى لولو هايبرماركت في 11-10-2026": the word that leads on to the day.
     /\s(?:في|من|على|عن|[اإ]لى|يوم|بتاريخ)$/u.test(parsed.merchant));
   if (parsed?.kind !== 'transaction' || parsed.transferHint || (!refund && (parsed.type !== 'expense' || !unnamed))) return parsed;
   const shop = worldShop(source, moneysOf(parsed, world), world);
-  if (!shop) return parsed;
+  if (!shop) return ITS_VERB.test(parsed.merchant) || namesTheWriter(source, parsed.merchant, world.title) ? { ...parsed, merchant: parsed.cardPurchase || parsed.bestEffort?.format.includes(':purchase:') ? 'Card purchase' : 'Account debit' } : NO_SHOP.test(parsed.merchant) ? { ...parsed, merchant: refund ? 'Refund' : 'Card purchase' } : parsed;
   if (refund) return { ...parsed, merchant: displayMerchant(shop.text) };
   const suggestion = categorizeMerchant({ merchant: shop.text, type: 'expense', overrides, market: world.country ?? undefined });
   const merchant = displayMerchant(suggestion.merchant || shop.text);
   return parsed.categoryDeliberate || suggestion.needsReview ? { ...parsed, merchant } : { ...parsed, merchant, categoryGuess: suggestion.category, categoryDeliberate: true };
+};
+
+/**
+ * "AED 2,815.00 has been received in your account XXXX9001 from KHALID SAEED": the regional grammar is sure of the money, and
+ * only what it was for is open. That used to hold the whole payment in Review. It is added now: money back as money back,
+ * anything else as "Incoming transfer", which the app asks about on its own row and no total counts until it is answered
+ * (transfer-reconciliation.ts). The sender's name is kept beside it (transfer-evidence.ts).
+ */
+const withOpenPurpose = (parsed: ParsedSms | null, source: string): ParsedSms | null => {
+  if (parsed?.kind !== 'transaction' || parsed.type !== 'income' || parsed.transferHint || parsed.categoryGuess !== 'other' || parsed.categoryDeliberate) return parsed;
+  return /^(?:refund|cashback)$/i.test(parsed.merchant) || mentionsRefund(source) ? { ...parsed, categoryDeliberate: true }
+    : { ...parsed, merchant: 'Incoming transfer', transferHint: true };
 };
 
 /** "Online Purchase / Amount: SAR 115.00": a receipt's heading is its title, not the start of the sentence its amount
@@ -1303,13 +1412,22 @@ const parseUniversalPostedEvent = (
   const readSource = exactTemplate ? told : withoutSideStories(told, !!context.channel, !context.channel && (!sender.trim() || isUnverifiedAlertSender(sender)));
   const listed = inspectUniversalBankEvent(readSource,
     { ...universalSourceParseContext(context.inspection, sender, context.country), ...messageDayContext(observedAt) });
+  // "Você enviou R$ 64,00 para … - agendamento via Pix": a certified layout that finds the payment still to come has said the last word.
+  if (exactTemplate && context.settlement?.basis === 'checking' && listed.status !== 'posted') return null;
   // "Ksh1,500.00 sent to FAITH NJERI": money sent to somebody is a transfer, never spending at a shop of that name.
-  const world = worldContext(context.country, context.routedMarket, pinnedCurrency, observedAt, context.channel, sender, context.inspection?.route.foreignBank);
-  if (!context.channel && !exactTemplate && leadsAstray(told, sender, world.country)) return null;
-  const kind = listed.family === 'purchase' && !exactTemplate ? worldKind(readSource, world) : null;
+  const world = worldContext(context.country, context.routedMarket, pinnedCurrency, observedAt, context.channel, sender, context.inspection?.route.foreignBank, sender === AN_APP && countsWhatWasSpent(told));
+  if (!context.channel && !exactTemplate && leadsAstray(told, sender, world.country, isBanksHostName)) return null;
+  // "You approved a payment of £24.90 to Northshop. It will be taken on 20 Oct.": here the other sentence is about this very payment.
+  if (readSource !== told && worldReading(told, world)?.why.includes('agreed')) return null;
+  const kind = exactTemplate ? null : listed.family === 'purchase' ? worldKind(readSource, world)
+    // "Card Charge" over "GREEN CAFE charged $18.20 to your … Card": no charge of the bank's own.
+    : listed.family === 'fee' && listed.status === 'posted' && worldMovement(readSource, world)?.family === 'purchase' ? 'purchase' : null;
   // "el 10/10/26": it leaves a year of two digits alone, and the payment on the day the message came.
   const day = listed.decision === 'review' && listed.transactionDate.value === null ? worldMovement(readSource, world)?.transactionDate : undefined;
-  const first: UniversalBankEvent = { ...listed, ...(kind ? { family: kind } : {}), ...(day?.value ? { transactionDate: day } : {}) };
+  // "You have sent Easyload of Rs 100.00 to 0345…": talk time for a telephone, and nobody got money.
+  const recharge = !exactTemplate && listed.decision === 'review' && listed.direction === 'debit' && (listed.family === 'transfer' || (listed.family === 'purchase' && !listed.merchant.value)) ? worldMovement(readSource, world) : null;
+  const first: UniversalBankEvent = { ...listed, ...(kind ? { family: kind } : {}), ...(day?.value ? { transactionDate: day } : {}),
+    ...(recharge?.issues.includes('world-airtime') ? { family: 'utility' as const, merchant: recharge.merchant, issues: [...listed.issues, 'world-airtime'] } : {}) };
   // `$` resolves through the issuer's routed market first, as the policy does.
   const payment = universalCardPayment(readSource, first, pinnedCurrency, pinnedExponent,
     context.routedMarket ?? context.country, observedAt);
@@ -1332,13 +1450,31 @@ const parseUniversalPostedEvent = (
   // An alert those rules could not read may still be read in the bank's own words, by the same policy. A heading with no
   // verb needs the balance that shows it was booked; "sent KWD 50 to NAME" needs the reader's own account beside it.
   const unread = neighbour.outcome === 'review' && (neighbour.reason === 'grammar-unmatched' || neighbour.reason === 'not-posted' || neighbour.reason === 'no-completion-verb' ||
+    // "… at CANVA has been reversed. New available balance …" and "used for USD 39.00 (BHD 14.870)": the policy below has its own say.
+    neighbour.reason === 'non-posting-wording' || neighbour.reason === 'currency-mismatch' ||
     (neighbour.reason === 'readers-disagree' && (listed.amount.value === null || worldAgrees(readSource, listed, world)))) &&
-    worldShowsBooking(readSource, world);
+    worldShowsBooking(readSource, world, !!context.institution?.sender || namesFinanceSender(sender));
   if (neighbour.outcome === 'review' && !unread) return null;
   // Yape's payee-side receipt check is not an OTP, and is never kept: the
   // wording guard and the stored excerpt see the message without it.
   const policySource = latamPolicySource(readSource, { sender });
+  // An incoming transfer is asked about on its own row, so the hour it came is enough where nothing else says who wrote.
+  const speaksOfMoney = (read: UniversalBankEvent): boolean => bankTellsOfMoney(source) || worldQuotesReference(policySource, world) || (read.family === 'transfer' && worldTellsWhen(policySource, world));
+  const reading = isAbsentAlertSender(sender) ? worldReading(policySource, world) : null;
+  // "Jeg har lige sendt dig 75 kr på MobilePay", "Bhai Rs.5000 aap ke account mein …": a person wrote it, whoever's name or number stands above.
+  if (!context.channel && !exactTemplate && !namesFinanceSender(sender)) {
+    const clause = worldReading(policySource, world)?.clause;
+    if (clause && wroteAPerson(policySource.slice(clause.start, clause.end))) return null;
+  }
+  // "Purchase cancelled: 18.20 on card ****1234": what the reader's own purchase took is there again, and nobody gains by making that up. "Credit
+  // Card **1234 / Payment of … received / Credit Limit: …": what the card's limit is, only its bank knows.
+  const ownStory = !!reading && !givesNumberToRing(policySource) && !hasLinkFromUnregisteredSender(policySource, sender) &&
+    ((reading.why.includes('paid-back') && (reading.tail !== null || reading.dated)) || (reading.tail !== null && reading.figures.some(({ role }) => role === 'L' || role === 'A')));
+  const unlisted = !context.channel && !isAbsentAlertSender(sender) && !isListedSender(sender, policySource, world);
   const judge = (read: UniversalBankEvent, formatPrefix: 'universal' | 'world', wording = policySource) => decideBestEffortAutoPost({
+    told: policySource,
+    said: told,
+    unlisted,
     // "ＳＥＮＤ ＮＯＷ" is "SEND NOW": the same places in the text, in plain letters.
     source: wording.replace(/[！-～]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)),
     sender,
@@ -1353,16 +1489,25 @@ const parseUniversalPostedEvent = (
     fxLookup,
     exactTemplate,
     ownInstrument: formatPrefix === 'world' && worldNamesOwnTail(policySource, world, isAbsentAlertSender(sender)),
+    accounted: isAbsentAlertSender(sender) && (speaksForItsBank(source) || (read.direction === 'credit' && (ownStory || speaksOfMoney(read)))),
+    bankLinks: isAbsentAlertSender(sender) && leadsToBanksOnly(source, world.country ?? null, isBanksHostName),
+    cardBill: formatPrefix === 'world' && read.family === 'card-payment',
     formatPrefix,
     ...(context.settlement ? { settlement: context.settlement, formatPrefix: 'balance' as const } : {}),
   });
+  // "Você enviou R$ 100,00 para Maria. O Pix voltou para a sua conta.": the words tell of both sides, and only the balance knows which one stayed.
+  if (!exactTemplate && context.settlement?.basis === 'checking' && worldReading(policySource, world)?.why.includes('two-sides')) return null;
   let event = first;
   // Chase wrote "$12.34" to somebody in Canada: neither reader may take it for the reader's own dollar.
   const open = !!context.inspection?.route.foreignBank && first.amount.spans.some(({ start, end }) => isSharedSign(readSource.slice(start, end).replace(/[\p{Nd}\s.,'’٫٬+\-−–]/gu, '')));
   let decision: ReturnType<typeof judge> = unread || open ? { outcome: 'review', reason: 'not-posted' } : judge(first, 'universal');
   if (decision.outcome === 'post') {
     // Two readers must not disagree about whether, or which way, the money moved.
-    if (!exactTemplate && context.settlement?.basis !== 'balance') {
+    const bill = exactTemplate ? null : worldMovement(policySource, world);
+    if (bill?.family === 'card-payment' && bill.status === 'posted') {
+      // "The $1,345.46 Online Bill Payment you made to CREDIT CARD 6818": the older reader took it for money received.
+      event = bill; decision = judge(bill, 'world', plainWording(policySource, sender, bill, world));
+    } else if (!exactTemplate && context.settlement?.basis !== 'balance') {
       // "$2,310.55 from COLES GROUP has landed in your account" is not money out: where every word beside the amount
       // tells one story, that story is judged. Any other disagreement waits.
       const otherSide = worldOverrules(policySource, first.direction, world) || worldPutsAside(policySource, world);
@@ -1375,19 +1520,23 @@ const parseUniversalPostedEvent = (
     // receipt repeats the bank's alert, so a text message has to show a bank.
     const second = worldMovement(policySource, world);
     if (!second || !(context.channel || context.settlement || hasUniversalInstitutionSender(sender) || worldNamesBank(policySource, world) ||
-      (second.direction === 'debit' && namesFinanceSender(sender)))) return null;
+      // An old iPhone message has no sender: "BN SINPE Movil: Ha recibido …", "Recibiste un Pagomóvil … Ref: 028814406721".
+      (isAbsentAlertSender(sender) && (speaksForItsBank(source) || leadsToBanksOnly(source, world.country ?? null, isBanksHostName) || (second.direction === 'credit' && second.family === 'transfer' && speaksOfMoney(second)))) ||
+      // "Maya" in the Philippines, "OnePay", "Voltea Bank": the names the iPhone trusts as a bank's.
+      (!isAbsentAlertSender(sender) && isListedSender(sender, policySource, world)) || (/^\d{3,6}$/.test(sender.trim()) && (TELLS_OF_A_CHARGE.test(policySource) || (second.direction === 'debit' && codeTellsOfACard(policySource)))))) return null;
     // The first reader saw a day still to come: only a reading that found the payment's own day may say otherwise.
     if (decision.reason === 'future-dated' && second.transactionDate.value === null) return null;
     const plain = plainWording(policySource, sender, second, world);
-    if (staysRefused(first, policySource, plain, sender) && !isPlainAppRefund(first, second, policySource, world)) return null;
+    if (staysRefused(first, policySource, plain, sender, second) && !isPlainAppRefund(first, second, policySource, world)) return null;
     event = second;
     decision = judge(second, 'world', plain);
   }
   if (decision.outcome !== 'post') return null;
-  if (event.direction !== 'credit' && !exactTemplate && saysWhatBecameOfIt(policySource, event)) return null;
+  if (event.direction !== 'credit' && !exactTemplate && saysWhatBecameOfIt(policySource, event) && saysWhatBecameOfIt(withoutPayDay(policySource, worldReading(policySource, world)), event)) return null;
   // The older reader often books a payment without its shop, or takes "Explore A/C ending 2207" for one.
-  if (event === first && !exactTemplate && event.amount.value && SHOP_FAMILIES.has(event.family)) {
-    const shop = worldShop(policySource, [event.amount.value], world);
+  // A bare "$" is money of the ledger's by now, whatever the older reader made of the sign.
+  if (event === first && !exactTemplate && SHOP_FAMILIES.has(event.family)) {
+    const shop = worldShop(policySource, [event.amount.value ?? decision.original], world);
     if (shop) event = { ...event, merchant: { value: shop.text.slice(0, 96), evidence: 'explicit', spans: [{ start: shop.start, end: shop.end }], alternatives: [], issues: [] } };
   }
   // "Payment of Rs. 299 received. Thank you for recharging" is no income, whoever sends it.
@@ -1396,7 +1545,8 @@ const parseUniversalPostedEvent = (
   const direction = context.settlement?.direction ?? event.direction;
   if (direction === 'credit' && readSource !== told && isStillToCome(told)) return null;
   const built = unprovenRow(source, readSource === source ? policySource : source, sender, event, direction, decision, context);
-  const row = direction === 'debit' && worldAuthorised(policySource, world) ? { ...built, authorised: true as const } : built;
+  const row = direction !== 'debit' ? built : { ...built,
+    ...(worldAuthorised(policySource, world) ? { authorised: true as const } : {}), ...(worldReachedPayee(policySource, world) ? { reachedPayee: true as const } : {}) };
   if (exactTemplate) return row;
   const card = worldOwnCard(policySource, row.card?.last4 ?? null, direction, world);
   return card === undefined ? row : { ...row, card: card && { last4: card.last4, kind: card.kind } };
@@ -1405,6 +1555,27 @@ const parseUniversalPostedEvent = (
 /** "Returned Purchase of SAR 50.00 …", "… at CARREFOUR. Status: Void": the bank says itself what became of the payment. */
 const saysWhatBecameOfIt = (source: string, event: UniversalBankEvent): boolean => event.amount.spans.some((span) => statedOutcome(source, span) !== null);
 
+/** "1,234.50", "20", "١٬٢٣٤٫٥٠": how banks in the UAE and Saudi Arabia print a sum. "1,23", "1.234,56" and "8 950.00" leave its size open. */
+const printsPlainFigure = (source: string, event: UniversalBankEvent): boolean => event.amount.spans.every(({ start, end }) => {
+  // "Amount 12.40" needs no currency from a bank at home; "CARREFOUR 89.50 DR" does.
+  if (!hasBankAlertMoneyHint(source) && !/(?:amount|مبلغ|القيمة|بقيمة)[^\p{L}\d]{0,4}$/iu.test(source.slice(Math.max(0, start - 16), start))) return false;
+  const figure = /\d[\d.,\s]*/u.exec(asciiDigits(source.slice(start, end)).replace(/٫/gu, '.').replace(/٬/gu, ','))?.[0].trim().replace(/[.,]$/u, '') ?? '';
+  const places = /\.(\d+)$/u.exec(figure)?.[1].length ?? 0;
+  return /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/u.test(figure) && places <= (event.amount.value ? currencyMinorUnits(event.amount.value.currency) ?? 2 : 2);
+});
+
+/** The app's own title for a card bill that was paid: outside spending and income, and never asked about (transfer-reconciliation.ts). */
+const CARD_BILL_TITLE = 'Card payment';
+/**
+ * A card bill in a format nobody has proven, read on a route that could not take a settled statement back (an app's notice, the
+ * iPhone): the same money as an ordinary "Card payment" row, which the person can check, move or undo like any other.
+ */
+export const asCheckableCardBill = (parsed: ParsedSms): ParsedSms => {
+  if (parsed.kind !== 'cardPayment' || !parsed.bestEffort) return parsed;
+  const { cardPaymentSide, ...row } = parsed;
+  return { ...row, kind: 'transaction', type: cardPaymentSide === 'debit' ? 'expense' : 'income', merchant: CARD_BILL_TITLE,
+    card: cardPaymentSide === 'debit' ? null : parsed.card };
+};
 /** The ledger row for an event the posting policy let through. `kept` is the text stored with it. */
 const unprovenRow = (
   source: string, kept: string, sender: string, event: UniversalBankEvent, direction: UniversalBankEvent['direction'],
@@ -1412,9 +1583,11 @@ const unprovenRow = (
   context: Pick<UnprovenPostingContext, 'overrides' | 'routedMarket' | 'country'>,
 ): ParsedSms => {
   const instrument = event.instrument.evidence === 'explicit' ? event.instrument.value : null;
-  const card = instrument ? {
+  const bill = event.family === 'card-payment';
+  // The card a bill was paid for is a credit card; seen from the account that paid it, its digits say nothing of the account's.
+  const card = instrument && !(bill && direction === 'debit' && instrument.kind === 'card') ? {
     last4: instrument.last4 ?? '',
-    kind: instrument.kind === 'account' ? 'account' as const : 'unknown' as const,
+    kind: bill && direction !== 'debit' ? 'credit' as const : instrument.kind === 'account' ? 'account' as const : 'unknown' as const,
   } : null;
   const transfer = event.family === 'transfer';
   // Transfer ownership is a separate reconciliation question: keep the
@@ -1423,18 +1596,18 @@ const unprovenRow = (
   // A LatAm card-bill payment or own-account move keeps the app's own title
   // for it ("Card payment", "Own account transfer"), never a payee's.
   const ownTitle = !transfer ? null : event.issues.includes('own-accounts') ? 'Own account transfer' : latamOwnTransferTitle(kept, { sender });
-  const merchant = transfer
+  const merchant = bill ? CARD_BILL_TITLE : transfer
     ? ownTitle ?? (classified.category === 'salary' ? 'Salary' : direction === 'credit' ? 'Incoming transfer' : 'Outgoing transfer')
     : classified.merchant
       ? classified.merchant
       : event.family === 'cash-withdrawal'
         ? 'ATM withdrawal'
         : event.family === 'refund'
-          ? 'Refund'
+          ? event.issues.includes('world-cashback') ? 'Cashback' : 'Refund'
           : direction === 'credit'
             ? 'Incoming transfer'
-            : 'Account debit';
-  const categoryGuess: CategoryId = classified.category;
+            : event.family === 'fee' ? 'Bank fee' : 'Account debit';
+  const categoryGuess: CategoryId = bill ? 'other' : classified.category;
 
   return {
     kind: 'transaction',
@@ -1451,11 +1624,11 @@ const unprovenRow = (
     reference: null,
     // A salary credit is income whose purpose the wording states; marking it
     // a transfer stored it with isTransfer and kept it out of Income entirely.
-    transferHint: transfer && classified.category !== 'salary',
+    transferHint: bill || (transfer && classified.category !== 'salary'),
     snapshotFils: null,
     snapshotKind: null,
     categoryGuess,
-    categoryDeliberate: classified.deliberate,
+    categoryDeliberate: bill || classified.deliberate,
     raw: kept.trim(),
   };
 };
@@ -1480,6 +1653,13 @@ const sharedSenderOutsideGulf = (
     detectLaunchMarketFromAlert(source, '') !== null) return false;
   if (inspection?.route.decision === 'ambiguous') {
     return inspection.route.candidates.some((candidate) => candidate.market !== 'AE' && candidate.market !== 'SA');
+  }
+  // "NCB" is a bank in Libya, in Jamaica and in Saudi Arabia, and FAB one in Egypt too: where the reader lives in none of the two and
+  // every sum is in the money of the ledger, their own country's bank wrote.
+  const here = getActiveCountry();
+  if (here && here !== 'AE' && here !== 'SA') {
+    const sums = scanWorldMoney(source, { country: here, ledgerCurrency: pinnedCurrency }).filter(({ unit }) => unit !== null);
+    if (sums.length ? sums.every(({ readings }) => readings.length === 1 && readings[0].currency === pinnedCurrency) : PLAIN_SUM.test(source)) return true;
   }
   // Routing never ran (the review gate only knows ~20 ISO codes, so an HKD or
   // THB alert returns no inspection): a worldwide institution's name plus ONE
@@ -1514,10 +1694,25 @@ const sharedSenderOutsideGulf = (
 // A credit must name the reader's own tail; a debit leaves the reader's own
 // card, so the grammar's card tail counts, and without any tail it must still
 // not be an unaccounted debit (isUnaccountedDebit, best-effort-autopost.ts).
+// An old iPhone message has no sender. What is left on the account, the bank's name or reference, or the bank's own form
+// ("حوالة واردة / بـSAR 64 / لـ2211 / من3322;NAME / 26/10/11 21:47") stand in for it, as in every other country:
+// an incoming transfer is asked about on its own row, outside income, until the person answers.
+const FORM_FIELD = /(?:^|[\n;،,\s])(?:(?:ال)?مبلغ|بـ|لـ|لحساب(?:ك|كم)?|الحساب|حساب\s+المرسل|[اإ]لى|الي|من|في|(?:ال)?رصيد|عبر|البطاق[ةه]|آيبان|amount|from|to|at|on|date|via|by|iban|acc(?:ount)?|card|balance|sender(?:\s+name)?|ref(?:erence)?(?:\.?\s?no\.?)?)\s?[:：]|(?:^|\s)(?:بـ|لـ|من)\s?(?=[\d*A-Z])/giu;
+const DAY_AND_TIME = /\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\D{1,12}\d{1,2}:\d{2}/u;
+/** "**2211", "من2211*", "لبطاقتك التي تنتهي بـ 2211": digits the bank has shortened. */
+const SHORTENED_DIGITS = /[*•xX×]{1,}\s?\d{3,4}(?!\d)|(?<!\d)\d{3,4}\s?[*•]|المنتهي[ةه]?\s+بـ?\s?\d{4}/u;
+const isBanksForm = (source: string): boolean => {
+  const fields = source.match(FORM_FIELD)?.length ?? 0;
+  return fields >= 3 || (DAY_AND_TIME.test(source) && (fields >= 1 || SHORTENED_DIGITS.test(source))) ||
+    /(?:لحساب|لبطاقت|حساب|بطاقت)(?:ك|كم)\s*(?:رقم\s*)?(?:[*•xX×]{1,}\s?\d{3,4}|المنتهي[ةه]?\s+بـ?\s?\d{4})/u.test(source);
+};
 const launchMovementAccounted = (source: string, sender: string, parsed: ParsedSms): boolean =>
-  parsed.type === 'income' ? namesReaderInstrument(source, 'credit')
+  parsed.type === 'income' ? namesReaderInstrument(source, 'credit') ||
+    (isAbsentAlertSender(sender) && !asksToCallBack(source) && (parsed.snapshotFils !== null || isBanksForm(source) || bankTellsOfMoney(source)))
     : !isUnaccountedDebit(source, sender, parsed.card?.last4, () => recordCorroboratesDebit(parsed) ||
-      eventCorroboratesDebit(source, inspectUniversalBankEvent(source, { sender })), true);
+      eventCorroboratesDebit(source, inspectUniversalBankEvent(source, { sender })), true) ||
+      // "AED 64.00 was deducted from your account at a POS terminal. More at www.emiratesislamic.ae": the bank's own address.
+      (isAbsentAlertSender(sender) && !NOT_YOU.test(source) && (speaksForItsBank(source) || leadsToBanksOnly(source, getActiveCountry(), isBanksHostName)));
 /** No attested sender, or a phone number, e-mail or generic word. */
 export const isUnaccountableLaunchSender = (sender: string): boolean =>
   isAbsentAlertSender(sender) || isUnverifiedAlertSender(sender);
@@ -1576,8 +1771,18 @@ export interface LaunchAlertSession {
    * a posting: null where that path would not read the message at all.
    */
   readForSettlement(source: string, sender: string, inspection?: UniversalAlertReview | null, observedAt?: number): UniversalBankEvent | null;
+  /**
+   * What a layout is kept or compared with (confirmed-layout.ts): null where no answer about a message may add the next one
+   * by itself, as from a private number or under a format of the UAE and Saudi Arabia that is read by its own rules.
+   */
+  layoutView(source: string, sender: string, observedAt?: number, channel?: AlertChannel): LayoutView | null;
+  /** The row for a message whose layout the person confirmed. Its words, its sender and its figures have been answered for. */
+  parseConfirmed(source: string, sender: string, hit: ConfirmedLayoutMatch, observedAt?: number, channel?: AlertChannel): ParsedSms | null;
   detectedMarket(): 'AE' | 'SA' | null;
 }
+
+/** The Gulf's phone companies write about cards and balances as well, and a short code names nobody there: neither is a bank. */
+const NO_GULF_BANK = /^(?:e&|etisalat|du|virgin\s*mobile(?:\s*uae)?|stc|mobily|zain(?:\s*ksa)?|lebara|salam(?:\s*mobile)?)$|^\+?[\d\s-]+$/i;
 
 /**
  * One ordered capture session's launch-parser policy.
@@ -1697,29 +1902,50 @@ export const createLaunchAlertSession = ({
     mayHoldWorldMoney(source, worldCountry(singleRoute(inspection) ?? bestEffort.country, pinnedCurrency));
   const reportsPayment = (source: string, world: WorldEventContext): boolean =>
     worldMovement(withoutSideStories(countryReadSource(source, bestEffort.country), !!(world.app || world.wallet)), world) !== null;
+  /**
+   * "Recibiste 490,000.", "TRANSACAO APROVADA CARTAO FINAL 3443, REST SAKURA, 49,27": some banks never print a unit. The sum is
+   * money when the reader finds a finished payment around it, and never in what a private number writes.
+   */
+  const tellsPlainSum = (source: string, sender: string, inspection: UniversalAlertReview | null, observedAt?: number, channel?: AlertChannel): boolean =>
+    (PLAIN_SUM.test(source) || tellsWholeSum(source)) && (channel?.kind === 'app' || !isPrivateNumber(sender)) &&
+    reportsPayment(source, worldOf(inspection, observedAt, channel));
 
   /**
-   * A UAE or Saudi bank's receipt in a layout the regional grammar was never taught ("Online Purchase / Amount: SAR 115.00
-   * / Card: *0150 / At: … / On: 2025-02-09 12:07"). The layout is the evidence a sentence lacks, the worldwide reader
-   * supplies the fields, and the usual sender and posting policies decide. The row carries the "check" marker. A move
-   * between the person's own accounts stays out, as that grammar keeps it.
+   * What a UAE or Saudi bank reports in words the regional grammar was never taught: a receipt in a new layout ("Online
+   * Purchase / Amount: SAR 115.00 / Card: *0150 / At: …"), a sentence of its own ("You have made a purchase of AED 97.99 on
+   * your card ending 8632 at …"), a refund, a transfer that came in. The worldwide reader supplies the fields, the usual
+   * sender and posting policies decide, and the row carries the "check" marker. A message that grammar turned down for its
+   * meaning (launchGrammarRefuses) is not read again, nor a figure these banks never print ("AED 1,23").
    *
    * The phone's own wallet ("Costa Coffee / AED 27.00 with Visa •••• 7745") reports a tap that went through, here as in
    * every other country: the bank's alert for the same card and amount then takes the tap's place (wallet-tap-pairs.ts).
    */
-  const parseReceiptLayout = (source: string, sender: string, observedAt?: number, channel?: AlertChannel): ParsedSms | null => {
+  const parseSecondReading = (source: string, sender: string, observedAt?: number, channel?: AlertChannel): ParsedSms | null => {
     if (!bestEffort.enabled || (pinnedCurrency !== 'AED' && pinnedCurrency !== 'SAR')) return null;
     const home = pinnedCurrency === 'AED' ? 'AE' : 'SA';
     const tap = channel?.kind === 'wallet';
-    if (!tap && ((detectLaunchMarketFromSender(sender) ?? (isAbsentAlertSender(sender) ? home : null)) !== home || !isReceiptLayout(source))) return null;
+    const named = detectLaunchMarketFromSender(sender);
+    // "Amount 12.40": a bank that signs its messages need not name the money it always means.
+    const receipt = tap || isReceiptLayout(source);
+    // Whichever bank's or wallet's app it is: the person installed it, and its name (or, on an iPhone, the person) says what it is.
+    const app = channel?.kind === 'app' && (sender === AN_APP || namesFinanceSender(sender));
+    if (!tap && (named ?? (isAbsentAlertSender(sender) || app ? home : null)) !== home) return null;
+    if (!receipt && ((!named && !hasBankAlertMoneyHint(source) && !(isAbsentAlertSender(sender) && isBanksForm(source)) &&
+      // "$82.24 spent at …": a card in dollars, told by its own app.
+      !(app && mayHoldWorldMoney(source, home))) || launchGrammarRefuses(source, sender, home))) return null;
     const world = worldContext(home, null, pinnedCurrency, observedAt, channel);
     const event = worldMovement(source, world);
-    if (event?.status !== 'posted' || event.issues.includes('own-accounts') || (tap && (event.family !== 'purchase' || event.direction !== 'debit'))) return null;
-    // "استرداد شراء" as a heading names a refund and does not say the money is back: these banks' refunds stay in Review.
-    if (event.family === 'refund' || (event.direction !== 'credit' && saysWhatBecameOfIt(source, event))) return null;
+    // "Payment received AED 80.00", "Your payment has been received": no side is named, and only the person knows it.
+    if (!tap && isDestinationFreePaymentReceipt(source)) return null;
+    if (event?.status !== 'posted' || (tap && (event.family !== 'purchase' || event.direction !== 'debit')) || (!receipt && !printsPlainFigure(source, event))) return null;
+    if (event.direction === 'credit' && receipt && !tap && (isNonCashNotice(source) || statesOpenCredit(source))) return null;
+    if (event.direction !== 'credit' && saysWhatBecameOfIt(source, event)) return null;
     const decision = decideBestEffortAutoPost({
       source: plainWording(source, sender, event, world), sender, event, enabled: true, country: home, routedMarket: null, launchSenderMarket: null,
-      ledgerCurrency: pinnedCurrency, ledgerExponent: pinnedExponent, observedAt, fxLookup, ownInstrument: worldNamesOwnTail(source, world, isAbsentAlertSender(sender)), formatPrefix: 'world',
+      ledgerCurrency: pinnedCurrency, ledgerExponent: pinnedExponent, observedAt, fxLookup, ownInstrument: worldNamesOwnTail(source, world, isAbsentAlertSender(sender)),
+      accounted: isAbsentAlertSender(sender) && event.direction === 'credit' && (isBanksForm(source) || bankTellsOfMoney(source)),
+      bankLinks: isAbsentAlertSender(sender) && leadsToBanksOnly(source, home, isBanksHostName),
+      cardBill: event.family === 'card-payment', formatPrefix: 'world',
     });
     if (decision.outcome !== 'post') return null;
     const row = unprovenRow(source, source, sender, event, event.direction, decision, { overrides, routedMarket: null, country: home });
@@ -1743,8 +1969,8 @@ export const createLaunchAlertSession = ({
     if (isBnplProviderSource(sender)) return null;
     const local = parseRegionalEvidence(source, sender, inspection, forcedMarket, observedAt)?.parsed ?? null;
     if (local) return launchSenderAnswersFor(source, sender, local) ? local : null;
-    const receipt = parseReceiptLayout(source, sender, observedAt, channel);
-    if (receipt) return receipt;
+    const second = parseSecondReading(source, sender, observedAt, channel);
+    if (second) return second;
     // The worldwide parser is intentionally broader and therefore more
     // expensive. Ordinary conversations, delivery updates and generic service
     // SMS must not pay that cost after the launch parser already failed fast.
@@ -1756,7 +1982,8 @@ export const createLaunchAlertSession = ({
     // may supply money a bare "R" or a currency-less UPI alert states.
     const gulfLedger = pinnedCurrency === 'AED' || pinnedCurrency === 'SAR';
     if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country) &&
-      !matchLatamTemplate(source, { sender }) && (gulfLedger || !mayHoldLocalMoney(source, inspection))) return null;
+      !matchLatamTemplate(source, { sender }) &&
+      (gulfLedger || (!mayHoldLocalMoney(source, inspection) && !tellsPlainSum(source, sender, inspection, observedAt, channel)))) return null;
     if (!shouldTryUniversalPosting(source, sender) && (gulfLedger || !reportsPayment(source, worldOf(inspection, observedAt, channel, sender)))) return null;
     /**
      * ONE PUBLIC PARSER, WITH A MATURE LOCAL EVIDENCE PACK.
@@ -1831,7 +2058,8 @@ export const createLaunchAlertSession = ({
     // Nu Colombia's transfer-in prints a bare amount; only its exact template
     // (with Nu Colombia identity) makes that money.
     if (!hasBankAlertMoneyHint(source) && !countryMoneyHint(source, bestEffort.country) &&
-      !matchLatamTemplate(source, { sender }) && !mayHoldLocalMoney(source, inspection)) return null;
+      !matchLatamTemplate(source, { sender }) && !mayHoldLocalMoney(source, inspection) &&
+      !tellsPlainSum(source, sender, inspection, observedAt, channel)) return null;
     // Posting words are what a settlement proof stands in for: the balance moved.
     if ((!settlement || settlement.basis === 'checking') && !shouldTryUniversalPosting(source, sender) &&
       !reportsPayment(source, worldOf(inspection, observedAt, channel))) return null;
@@ -1844,7 +2072,11 @@ export const createLaunchAlertSession = ({
     // alert is routed there, that refusal is the evidence. Never best-effort.
     if (launchSenderMarket || routedMarket === 'AE' || routedMarket === 'SA') return null;
     const gulfLedger = pinnedCurrency === 'AED' || pinnedCurrency === 'SAR';
-    if (gulfLedger && routedMarket === null) return null;
+    // "Khaleeji", "NewBankKSA": a bank no list has yet, over the reader's own card, account or balance, is judged as in every
+    // other country. What the regional grammar turns down for its meaning stays out all the same.
+    if (gulfLedger && routedMarket === null && (channel || isAbsentAlertSender(sender) || isUnverifiedAlertSender(sender) || NO_GULF_BANK.test(sender.trim()) ||
+      isBrandName(sender, pinnedCurrency === 'AED' ? 'AE' : 'SA') || !tellsOwnAccount(source) ||
+      launchGrammarRefuses(source, sender, pinnedCurrency === 'AED' ? 'AE' : 'SA'))) return null;
     // A best-effort row must never make an import batch mixed-currency.
     if (!pinnedCurrency) return null;
     return parseUniversalPostedEvent(source, sender, pinnedCurrency, pinnedExponent, fxLookup, observedAt, {
@@ -1883,11 +2115,44 @@ export const createLaunchAlertSession = ({
     } catch { return null; }
   };
 
+  /** Where the ledger is kept in dirhams or riyals, or a bank of those countries wrote, the launch grammar decides. */
+  const readsAtLaunch = (source: string, sender: string, inspection: UniversalAlertReview | null): boolean => {
+    const routed = singleRoute(inspection);
+    return pinnedCurrency === 'AED' || pinnedCurrency === 'SAR' || routed === 'AE' || routed === 'SA' ||
+      (detectLaunchMarketFromSender(sender) !== null && !sharedSenderOutsideGulf(source, inspection, pinnedCurrency, sender));
+  };
+  const layoutView: LaunchAlertSession['layoutView'] = (source, sender, observedAt, channel) => {
+    if (!bestEffort.enabled || !pinnedCurrency || isBnplProviderSource(sender) || moneyNoticeKind(source) ||
+      hasPersonalMessagePrefix(source, channel ? AN_APP : sender) || hasNegatedPrincipalMovement(source)) return null;
+    const inspection = inspect(source, sender);
+    if (readsAtLaunch(source, sender, inspection) || (isPrivateNumber(sender) && !/^(?:ZA|TW)$/.test(singleRoute(inspection) ?? bestEffort.country ?? ''))) return null;
+    const world = worldOf(inspection, observedAt, channel, sender);
+    const view = worldLayoutView(source, world);
+    return view && { ...view, money: { country: world.country, ledgerCurrency: pinnedCurrency } };
+  };
+  const parseConfirmed: LaunchAlertSession['parseConfirmed'] = (source, sender, hit, observedAt, channel) => {
+    if (!bestEffort.enabled || !pinnedCurrency) return null;
+    const inspection = inspect(source, sender);
+    const routedMarket = singleRoute(inspection);
+    const world = worldOf(inspection, observedAt, channel, sender);
+    const event = worldConfirmed(source, world, hit);
+    if (!event) return null;
+    const decision = decideBestEffortAutoPost({
+      source, sender, event, enabled: true, country: bestEffort.country, routedMarket, ledgerCurrency: pinnedCurrency, ledgerExponent: pinnedExponent,
+      observedAt, fxLookup, confirmed: true, cardBill: event.family === 'card-payment',
+    });
+    if (decision.outcome !== 'post') return null;
+    const row = unprovenRow(source, source, sender, event, hit.direction, decision, { overrides, routedMarket, country: bestEffort.country });
+    const card = worldOwnCard(source, row.card?.last4 ?? null, hit.direction, world);
+    const told = withOpenPurpose(detailed(card === undefined ? row : { ...row, card: card && { last4: card.last4, kind: card.kind } }, source, world), source);
+    return told && { ...told, learnedFormatId: hit.templateId };
+  };
+
   // All exits, including semantic reconstruction and early request-note
   // reparsing, pass the same original-text credit veto.
   const guard = (reader: typeof parse): typeof parse => (source, sender, inspection, forcedMarket, observedAt, channel) =>
-    detailed(judged(reader, source, sender, inspection, forcedMarket, observedAt, channel), source, worldOf(inspection ?? null, observedAt, channel));
-  const detailed = (parsed: ParsedSms | null, source: string, world: WorldEventContext): ParsedSms | null => withBusiness(withShop(withOwnCard(parsed, source, world), source, world, overrides), source, world, overrides);
+    withOpenPurpose(detailed(judged(reader, source, sender, inspection, forcedMarket, observedAt, channel), source, worldOf(inspection ?? null, observedAt, channel)), source);
+  const detailed = (parsed: ParsedSms | null, source: string, world: WorldEventContext): ParsedSms | null => withBusiness(withShop(withOwnMoney(withOwnCard(parsed, source, world), source, world), source, world, overrides), source, world, overrides);
   const judged = (reader: typeof parse, ...[source, sender, inspection, forcedMarket, observedAt, channel]: Parameters<typeof parse>): ReturnType<typeof parse> => {
     if (finalMovementRefusal(source)) return null;
     const holdCredit = hasUnsettledCreditToken(source);
@@ -1895,11 +2160,60 @@ export const createLaunchAlertSession = ({
     const result = reader(source, sender, inspection, forcedMarket, observedAt, channel);
     // Every reader, semantic reconstruction included: a separate sentence that declines or reverses this movement.
     if (isVetoedByOwnMovementStatus(source, result)) return null;
-    // The UAE and Saudi grammar knows its banks' words ("credited to your du account" is a bill paid). Only where a
-    // withdrawal or a purchase is named beside the word that undoes it is the other reader asked which way the money went.
-    if (result?.kind === 'transaction' && result.type === 'expense' && !result.bestEffort && NAMES_MONEY_BACK.test(source) &&
-      worldOverrules(source, 'debit', worldOf(inspection ?? null, observedAt, channel))) return null;
-    if (result?.kind === 'transaction' && result.type === 'expense') return hasUnsettledPrincipal(receiptBody(source, result), result, true) ? null : result;
+    // "تم شراء بمبلغ … أوقف البطاقة هنا: https://…": a text under a bank's borrowed name that wants its reader at an address of its own.
+    if (result?.kind === 'transaction' && !channel && (pinnedCurrency === 'AED' || pinnedCurrency === 'SAR') &&
+      leadsAstray(source, sender, pinnedCurrency === 'AED' ? 'AE' : 'SA', isBanksHostName)) return null;
+    // "Upcoming payment" over "Netflix subscription AED 39.00": that grammar was made for texts, which carry no heading.
+    const heading = channel?.title ?? channel?.heading;
+    // "… Your refund request is pending.", "Your transaction pending approval is separate.": what these rules have set aside for this payment before.
+    const itself = withoutUncompletedRequestNotes(withoutUnrelatedPendingTransactionStatus(source));
+    const headed = heading && source.startsWith(`${heading}\n`) ? `${heading} ${source.slice(heading.length + 1)}` : source;
+    if (result?.kind === 'transaction' && (!result.bestEffort || (!!channel?.heading && !channel.title)) && (pinnedCurrency === 'AED' || pinnedCurrency === 'SAR') &&
+      ((heading && worldHeadingHoldsBack(headed, heading, worldOf(inspection ?? null, observedAt, channel && { ...channel, title: heading }))) || [worldOnlyOwes, worldOnlyPaper, worldSaysNoPayment].some((tells) => tells(itself, worldOf(inspection ?? null, observedAt, channel))))) return null;
+    // "شراء بمبلغ 38 ريال قطري": another country's riyals, which the other reader counts in the reader's own.
+    if (result?.kind === 'transaction' && !result.bestEffort && (pinnedCurrency === 'AED' || pinnedCurrency === 'SAR') &&
+      worldNamesOtherMoney(source, result.originalCurrency ?? result.currency, worldOf(inspection ?? null, observedAt, channel))) return parseSecondReading(source, sender, observedAt, channel);
+    // The UAE and Saudi grammar knows its banks' words ("credited to your du account" is a bill paid). Where the other reader finds
+    // the money coming in ("CREDIT: AED 15,000.00 to A/C …", "عكس شراء"), it is no spending: counted as income where the text says so, else asked.
+    const known = result?.kind === 'transaction' && result.type === 'expense' && !result.bestEffort;
+    const processed = known ? PROCESSED_TO_CARD.exec(source)?.[1].replace(/,/g, '') : undefined;
+    if (known && processed && Math.round(Number(processed) * 100) === (result.originalMinorUnits ?? result.amountFils)) return null;
+    const came = SAYS_MONEY_CAME.test(source);
+    // "AED 500.00 transferred from your account XXXX1111 to your account XXXX2222": it came in as well, and is counted neither way.
+    if (known && result.merchant !== 'Own account transfer' && (came || WAS_REVERSED.test(source) || OPENS_WITH_NO_SPENDING.test(source)) && worldOverrules(source, 'debit', worldOf(inspection ?? null, observedAt, channel))) {
+      // "تصحيح سحب نقدي / مبلغ 91.72 SAR / مدى *0002": a withdrawal put right is money that came back.
+      const other = came ? parseSecondReading(source, sender, observedAt, channel) : null;
+      return other?.kind === 'transaction' && other.type === 'income' && !holdCredit ? other : null;
+    }
+    // "رواتب العمالة المنزلية … إلى: MARIA CRUZ", "AED 750.00 has been credited to the account of OMAR SALEM": no money of the reader's came in.
+    const toSomebody = result?.kind === 'transaction' && result.type === 'income' && !result.bestEffort ? worldPaidSomebody(source, worldOf(inspection ?? null, observedAt, channel)) : null;
+    if (toSomebody) {
+      const other = toSomebody === 'wages' ? parseSecondReading(source, sender, observedAt, channel) : null;
+      return other?.kind === 'transaction' && other.type === 'expense' ? other : null;
+    }
+    // "Credit Card payment of AED 77.00 at NORTH MARKET approved": a purchase, where these rules know the words as the card's bill or as a transfer.
+    if (((known && (result.merchant === CARD_BILL_TITLE || result.transferHint)) || (result?.kind === 'cardPayment' && result.cardPaymentSide !== 'receipt' && !result.bestEffort && (pinnedCurrency === 'AED' || pinnedCurrency === 'SAR'))) &&
+      worldBoughtWithCard(source, worldOf(inspection ?? null, observedAt, channel))) {
+      const other = parseSecondReading(source, sender, observedAt, channel);
+      return other?.kind === 'transaction' && other.type === 'expense' ? other : null;
+    }
+    // "AED 2,000.00 transferred from A/C … to NORTH BANK Credit Card …": what was bought with that card is told by its own bank, and counted there.
+    if (known && result.merchant !== CARD_BILL_TITLE && result.merchant !== 'Own account transfer' && worldPaysAnothersCard(source, worldOf(inspection ?? null, observedAt, channel), !!result.transferHint)) {
+      const other = parseSecondReading(source, sender, observedAt, channel);
+      if (other?.kind === 'transaction' && other.merchant === CARD_BILL_TITLE) return other;
+    }
+    // "You refunded AED 64.00 to Ana Reed": the word for money that comes back, and the reader is who gave it.
+    if (result?.kind === 'transaction' && result.type === 'income' && !result.bestEffort && worldGaveBack(source, worldOf(inspection ?? null, observedAt, channel))) {
+      const other = parseSecondReading(source, sender, observedAt, channel);
+      return other?.kind === 'transaction' && other.type === 'expense' ? other : null;
+    }
+    if (result?.kind === 'transaction' && result.type === 'expense') {
+      // "Absa: Purchase of USD 45.00 at …": where the worldwide reader read the same payment, only an outcome the text itself states counts.
+      const told = result.bestEffort && !result.bestEffort.format.startsWith('world:') ? worldMovement(source, worldOf(inspection ?? null, observedAt, channel)) : null;
+      const agreed = told?.status === 'posted' && told.direction === 'debit' && told.amount.value?.currency === (result.originalCurrency ?? result.currency) &&
+        Number(told.amount.value?.minorUnits) === (result.originalMinorUnits ?? result.amountFils);
+      return hasUnsettledPrincipal(receiptBody(source, result), result, agreed || result.bestEffort?.format.startsWith('world:') ? 'stated' : true) ? null : result;
+    }
     const pair = hasOwnMovementStatusSentence(source) ? null : completedDebitBesideCredit(source, { sender });
     const reason = pair ? nonPostingReason(source) : null;
     // The regional grammar can preserve its known debit. A clipped fragment
@@ -1910,12 +2224,15 @@ export const createLaunchAlertSession = ({
       const debit = reader(pair.debit, sender, inspect(pair.debit, sender), forcedMarket, observedAt, channel);
       if (debit?.kind === 'transaction' && debit.type === 'expense') return { ...debit, raw: source };
     }
-    return result?.kind === 'transaction' && result.type === 'income' && holdCredit ? null : result;
+    // "Your payment … was received and will show in your balance within 36 hours": the card's bill is paid, and only its balance still waits.
+    // The worldwide reader has weighed every word of the payment's own sentence, and what a bank prints under it ("You can use it to buy load") is no condition.
+    const held = holdCredit && (!result?.bestEffort?.format.startsWith('world:') || hasUnsettledCreditToken(source, true));
+    return result?.kind === 'transaction' && result.type === 'income' && held && result.merchant !== CARD_BILL_TITLE ? null : result;
   };
   const guardedUnproven = (settlement: BalanceSettlement | null) => guard((source, sender, inspection, _forcedMarket, observedAt, channel) =>
     parseUnproven(source, sender, inspection, observedAt, settlement, channel));
   return { inspect, parse: guard(parse), parseUnproven: (source, sender, inspection, observedAt, settlement = null, channel) =>
-    guardedUnproven(settlement)(source, sender, inspection, undefined, observedAt, channel), readForSettlement, detectedMarket: () => detected };
+    guardedUnproven(settlement)(source, sender, inspection, undefined, observedAt, channel), readForSettlement, layoutView, parseConfirmed, detectedMarket: () => detected };
 };
 
 /**

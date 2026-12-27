@@ -1,4 +1,5 @@
 import { currencyMinorUnits } from '@/lib/currency-metadata';
+import { getActiveCountry } from '@/lib/country';
 import { isUnboundAndroidSourceKey, isUsableCaptureSourceIdentity } from '@/lib/capture-source-identity';
 import type { FxQuote } from '@/lib/fx';
 import { convertForeignConfirmation, quoteFitsDay, type ReferenceConversion } from '@/lib/fx-rates';
@@ -8,7 +9,7 @@ import type { BestEffortFormatPrefix, BestEffortMarker, CaptureInstrument } from
 import type { UniversalBankEvent, UniversalMoney } from '@/lib/universal-types';
 import { hasPackUnsettledWording, paysIntoReaderAccount } from '@/lib/alert-semantics';
 import { withoutGeneralNotes } from '@/lib/stated-outcome';
-import { isPrivateNumber, NOT_YOU } from '@/lib/world-alert-doubt';
+import { givesNumberToRing, isPrivateNumber, NOT_YOU } from '@/lib/world-alert-doubt';
 
 /**
  * BEST-EFFORT AUTOMATIC POSTING FOR UNPROVEN BANK-ALERT FORMATS.
@@ -91,6 +92,15 @@ export type BestEffortDecision =
 
 export interface BestEffortInput {
   source: string;
+  /**
+   * The message before the worldwide reader took harmless sentences out of `source`. "Not you? Call …" is no refusal, and is
+   * the hook of a fake alert all the same.
+   */
+  told?: string;
+  /** The complete message as it came: the reader never sees "Need help? Call …" or "History: https://…" of an old one. */
+  said?: string;
+  /** A text from a name or a number code on no list of banks and wallets ("TxtAlert", "28000"). */
+  unlisted?: boolean;
   event: UniversalBankEvent;
   /** The persisted setting; OFF restores review-first for unproven formats. */
   enabled: boolean;
@@ -120,6 +130,21 @@ export interface BestEffortInput {
   exactTemplate?: boolean;
   /** The worldwide reader found the reader's own card or account in a language namesReaderInstrument does not know. */
   ownInstrument?: boolean;
+  /** Nobody is named as the sender, and the text answers for itself: a bank's name in front, or the number the money was booked under. */
+  accounted?: boolean;
+  /** Every address in the text is a bank's own (world-alert-wording.ts leadsToBanksOnly). */
+  bankLinks?: boolean;
+  /**
+   * The alert says the reader's own card was paid off (world-alert-reader.ts). It is booked as the app's own "Card payment",
+   * outside spending and income, so neither the family nor "paid … to your card" stands in its way. Every other veto runs.
+   */
+  cardBill?: boolean;
+  /**
+   * The person confirmed a message of the same sender with exactly these words (confirmed-layout.ts). What the words mean,
+   * which figure is the payment and whose message it is have been answered: only the setting, a private number, the
+   * currency, the size of the sum and the day are still checked.
+   */
+  confirmed?: boolean;
   /** Code-owned format prefix from the shared list. Never source text. */
   formatPrefix?: BestEffortFormatPrefix;
   /**
@@ -337,7 +362,7 @@ const NON_COMPLETED_WORDING: readonly RegExp[] = [
   /(?<![\p{L}\p{N}])(?:cancelou|cancelamento|cancelaci[óo]n|anulaci[óo]n|negou|recusou|denegad[oa]|declinad[oa]|em\s+an[áa]lise|en\s+revisi[óo]n|n[ãa]o\s+(?:foi\s+)?(?:autoriz|aprov|conclu|process|efetu)\p{L}*|no\s+(?:fue\s+)?(?:autoriz|aprob|proces|complet)\p{L}*|annullat\p{L}*|in\s+elaborazione|non\s+(?:autorizzat|eseguit|riuscit)\p{L}*|negat[oa])(?![\p{L}\p{N}])/iu,
   // Turkish (the bare word "iptal" appears in ordinary "reply RET to cancel"
   // footers, so only the passive "iptal edil-" counts).
-  /(?<![\p{L}\p{N}])(?:reddedil\p{L}*|ba[sş]ar[ıi]s[ıi]z|beklemede|provizyon\p{L}*|iptal\s+edil\p{L}*|yetersiz|[sş]ifre\p{L}*|do[gğ]rulama\s+kodu|onay\s+kodu|tek\s+kullan[ıi]ml[ıi]k|talep\p{L}*|yap[ıi]lacak|edilecek|hat[ıi]rlat\p{L}*|son\s+[öo]deme|ekstre\p{L}*|kampanya\p{L}*|indirim\p{L}*)(?![\p{L}\p{N}])/iu,
+  /(?<![\p{L}\p{N}])(?:reddedil\p{L}*|ba[sş]ar[ıi]s[ıi]z|beklemede|provizyon\p{L}*(?!\s+(?:al[ıi]nd[ıi]|al[ıi]nm[ıi][şs]t[ıi]r|onayland[ıi]|onaylanm[ıi][şs]t[ıi]r|verildi|verilmi[şs]tir))|iptal\s+edil\p{L}*|yetersiz|[sş]ifre\p{L}*|do[gğ]rulama\s+kodu|onay\s+kodu|tek\s+kullan[ıi]ml[ıi]k|talep\p{L}*|yap[ıi]lacak|edilecek|hat[ıi]rlat\p{L}*|son\s+[öo]deme|ekstre\p{L}*|kampanya\p{L}*|indirim\p{L}*)(?![\p{L}\p{N}])/iu,
   // Indonesian/Malay.
   /(?<![\p{L}\p{N}])(?:gagal|ditolak|tertunda|dibatalkan|pembatalan|menunggu|kode\s+(?:otp|verifikasi|rahasia)|kod\s+(?:tac|pengesahan)|jangan\s+(?:berikan|bagikan|kongsi)|akan\s+(?:didebe?t|dikenakan|dikredit)|permintaan|permohonan|promo\p{L}*|diskon|jatuh\s+tempo|tagihan\s+anda)(?![\p{L}\p{N}])/iu,
   // Swedish/Danish/Norwegian.
@@ -411,7 +436,8 @@ const TEMPORARY_HOLD = /\btemporary\s+(?:authori[sz]ation|hold|charge|debit|bloc
  * "Authorised"/"authorisation" alone describes an approval, which may still be
  * released or change; only posted/completed/settled wording makes it money.
  */
-const AUTHORISATION = /\bauthori[sz](?:ed|ation)\b/iu;
+/** "$238.00 was authorized online at RIDGELINE.COM" is how a card's purchase is told, and no hold. */
+const AUTHORISATION = /\bauthori[sz](?:ation|ed(?!\s+(?:online\s+)?(?:at|with|by)\s+[\p{Lu}\d]))\b/iu;
 const COMPLETED = /\b(?:completed|posted|settled)\b/iu;
 
 /**
@@ -506,8 +532,15 @@ const onlyRewardRate = (source: string): boolean => {
   return rest !== source && !/(?:\bRs\.?|[$€£₹])\s?\d|\d\s?[$€£₹]/u.test(rest) &&
     ![...rest.matchAll(/\b([A-Z]{3})\s?\d|\d\s?([A-Z]{3})\b/gu)].some((money) => currencyMinorUnits(money[1] ?? money[2]) !== null);
 };
-/** Advertising, whatever money and shop it names: never a payment and never a question for Review. */
-export const isOffer = (source: string): boolean => OFFER_OPENING.some((opening) => opening.test(source)) || onlyRewardRate(source);
+/** "Branch Teller Services are charged at AED 52.5 per transaction", "الرسوم 5 ريال لكل عملية": what each use costs, and nobody has used it. */
+const PRICE_PER_USE = /(?:(?<![A-Z])(?:[A-Z]{3}|Rs\.?|Dhs?\.?)\s?|[$€£₹]\s?)?\d[\d.,]*(?:\s?(?:[A-Z]{3}(?![A-Z])|[$€£₹]|درهم|ريال|ر\.س|د\.إ))?\s+(?:(?:per|for\s+(?:each|every))\s+(?:transaction|transfer|withdrawal|use|visit|cheque|check|page|request)(?!\p{L})|(?:لكل|عن\s+كل)\s+(?:عملي[ةه]|معامل[ةه]|تحويل[ةه]?|حوال[ةه]|سحب|طلب|شيك|كشف|زيار[ةه])(?!\p{L}))/gu;
+const onlyPricePerUse = (source: string): boolean => {
+  const rest = source.replace(PRICE_PER_USE, ' ');
+  return rest !== source && !/(?:\bRs\.?|\bDhs?\.?|[$€£₹])\s?\d|\d\s?(?:[$€£₹]|درهم|ريال|ر\.س|د\.إ)/u.test(rest) &&
+    ![...rest.matchAll(/\b([A-Z]{3})\s?\d|\d\s?([A-Z]{3})\b/gu)].some((money) => currencyMinorUnits(money[1] ?? money[2]) !== null);
+};
+/** Advertising and price lists, whatever money and shop they name: never a payment and never a question for Review. */
+export const isOffer = (source: string): boolean => OFFER_OPENING.some((opening) => opening.test(source)) || onlyRewardRate(source) || onlyPricePerUse(source);
 const notAutoPostableMoney = (source: string, repaymentReview: boolean): boolean => {
   if (hasClickLinkPrompt(source) || hasMobileMoneyCallback(source) || isUnqualifiedPeerTransferClaim(source) ||
     isUnpostedCardBalanceClaim(source) || isLeadingNumericDiscountOffer(source) ||
@@ -565,17 +598,20 @@ export const hasLinkFromUnregisteredSender = (source: string, sender?: string): 
  * without one) is NOT unverified: the text alone decides, through the wording
  * guard and the link gate, exactly as before this rule existed.
  *
- * Known trade-off: a few banks really do send from a full phone number (US
- * toll-free alert numbers, Swedbank Latvia's 29610101). Their credits that do
- * not name the own account or card tail go to Review, not auto-add. No
- * per-bank exception is made without real evidence of the sender.
+ * An ordinary telephone number adds nothing at all, whatever the text names
+ * (isPrivateNumber, asked in decideBestEffortAutoPost). What is left for this
+ * rule are the numbers firms have: toll-free ones in North America and short
+ * national ones such as Swedbank Latvia's 29610101. Their credits that do not
+ * name the own account or card tail wait in Review.
  */
+/** The lines Iran keeps for companies, written without the country's code: 1000…, 2000…, 3000…. In Denmark such a number may be anybody's. */
+const IRANIAN_LINE = /^[1-5]000\d{3,10}$/;
 const KOREAN_BUSINESS_NUMBER = /^1(?:5(?:22|33|44|66|77|88|99)|6(?:00|33|44|61|66|70|88)|8(?:00|11|33|44|55|66|77|99))-?\d{4}$/;
 export const isUnverifiedAlertSender = (sender: string | undefined): boolean => {
   const raw = typeof sender === 'string' ? sender.trim() : '';
   if (!raw) return false;
   // Korea's nationwide business numbers (1588-xxxx, 1599-xxxx …) can only belong to a company; card firms and banks send from them.
-  if (KOREAN_BUSINESS_NUMBER.test(raw)) return false;
+  if (KOREAN_BUSINESS_NUMBER.test(raw) || (IRANIAN_LINE.test(raw) && getActiveCountry() === 'IR')) return false;
   if (raw.includes('@') || /^\+?[\d\s().-]{7,}$/.test(raw)) return true;
   return GENERIC_SENDER.test(raw.replace(/^[A-Z]{2}-/, '').replace(/-[A-Z]$/, ''));
 };
@@ -765,7 +801,10 @@ export const namesReaderInstrument = (text: string, direction: 'credit' | 'debit
  * alert it sits next to a card or account tail.
  */
 const CALLBACK_HOOK =
-  /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|(?:wasn|weren)['’]?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help|fraud\s+(?:team|department|line))\b/iu;
+  /\b(?:not\s+(?:you|u|correct)|not\s+(?:done|made|authori[sz]ed)\s+by\s+you|(?:wasn|weren)['’]?t\s+you|if\s+(?:you\s+)?(?:did|do)\s+not|dispute|helpline|need\s+help|fraud\s+(?:team|department|line)|to\s+(?:cancel|stop|refuse)\s+(?:(?:this|the|your|it)\s+)?(?:(?:order|payment|transaction|purchase|subscription|charge|transfer)\s*)?,?\s*(?:please\s+)?(?:call|ring|contact|phone|dial)|(?:call|ring|dial)\s[^.!?\n]{0,24}\sto\s+(?:cancel|stop|refuse))\b/iu;
+export const asksToCallBack = (source: string): boolean => CALLBACK_HOOK.test(source);
+/** "Not you? Call 1-888-000-0000", "Se não foi você ligue …": in whatever language, with the number it wants rung. */
+const wantsToBeRung = (source: string): boolean => (CALLBACK_HOOK.test(source) || NOT_YOU.test(source)) && givesNumberToRing(source);
 /**
  * A transaction reference only the issuer's system writes: a reference label
  * followed by an identifier that carries a digit ("Ref 7XK2P9QJ", "TrxID
@@ -864,13 +903,30 @@ const unverifiedMoneyClaim = (
   exactTemplate: boolean,
   ownInstrument: boolean,
   worldwide = false,
+  accounted = false,
+  told = source,
+  unlisted = false,
+  said = told,
 ): boolean => {
   const blank = typeof sender === 'string' && isAbsentAlertSender(sender);
-  if (!isUnverifiedAlertSender(sender) && !(blank && !exactTemplate)) return false;
+  const tail = event.instrument.evidence === 'explicit' ? event.instrument.value?.last4 : null;
+  // Whoever wants a number rung has to name the reader's own card or account, however bank-like the rest sounds.
+  const hook = wantsToBeRung(told);
+  if (!isUnverifiedAlertSender(sender) && !(blank && !exactTemplate)) {
+    return unlisted && !exactTemplate && hook && !ownInstrument && event.balance.evidence !== 'explicit' &&
+      !namesReaderInstrument(source, event.direction === 'credit' ? 'credit' : 'debit', tail);
+  }
   if (event.direction === 'debit') {
-    const tail = event.instrument.evidence === 'explicit' ? event.instrument.value?.last4 : null;
+    // "… for a laptop. Need help? Call 0800 …": the line with the number is put aside before an old message is read, and counts here.
+    if ((hook || (blank && wantsToBeRung(said))) && !ownInstrument && !namesOwnDebitInstrument(source, tail)) return true;
+    if (blank && accounted && !CALLBACK_HOOK.test(source)) return false;
     return isUnaccountedDebit(source, sender, tail, () => eventCorroboratesDebit(source, event));
   }
+  // "Bank" or "INFO" over what is left on the account: a word for a sender, and the reader's own balance. A telephone number still has to name the account.
+  if (event.direction === 'credit' && !blank && event.balance.evidence === 'explicit' && /^[\p{L}\s-]+$/u.test((sender ?? '').trim())) return false;
+  // An old iPhone message never says who sent it. What is left on the account, the bank's name in front or the number the money was
+  // booked under stand in for the sender, and an incoming transfer is asked about on its own row. A number to call does not.
+  if (blank && event.direction === 'credit' && (event.balance.evidence === 'explicit' || accounted) && !CALLBACK_HOOK.test(source) && !hook) return false;
   // The worldwide reader has asked for more than four digits already where nobody is named as the sender (worldNamesOwnTail).
   return event.direction === 'credit' && !ownInstrument && ((worldwide && blank) || !namesReaderInstrument(source, 'credit'));
 };
@@ -937,9 +993,11 @@ const REFUND_AVAILABLE = /\brefund\b[^\n]{0,30}?\b(?:is|are)\s+(?:now\s+)?(?:ava
  * makes it postable.
  */
 const MISTAKEN_CREDIT_LURE = {
-  test: (source: string): boolean => CONFIRM_RECEIPT_FEE.test(source) ||
+  test: (source: string): boolean => CONFIRM_RECEIPT_FEE.test(source) || PLEASE_GIVE_IT_BACK.test(source) ||
     (SENT_BY_MISTAKE.test(source) && SEND_IT_BACK.test(source)),
 };
+/** "Tafadhali rudisha", "por favor devuélveme", "tolong kembalikan": copied beneath a receipt that was never real, as a favour to somebody. */
+const PLEASE_GIVE_IT_BACK = /(?<![\p{L}\p{N}])(?:(?:please|pls|plz|kindly)\s+(?:return\s+(?:it|the\s+money|my\s+money)|give\s+(?:it|me)\s+back|refund\s+me|reverse\s+it)|(?:tafadhali|naomba|nakuomba)\s+(?:\p{L}+\s+)?(?:u|uni|ni)?rudish\p{L}*|(?:ni|uni)rudishi\p{L}*|(?:por\s+favor\s+)?(?:devu[ée]lv[ae]me|regr[ée]s[ae]me(?:lo)?|me\s+(?:devuelves?|regresas?)|devolv[ae]-me|me\s+devolv[ae])|(?:merci\s+de|veuillez|peux-tu|pouvez-vous)\s+(?:me\s+)?(?:le\s+)?(?:renvoyer|rendre)|(?:tolong|mohon)\s+(?:di)?(?:kembalikan|transfer\s+(?:balik|kembali))|(?:paki|pa)-?\s?(?:balik|sauli)|(?:l[üu]tfen\s+)?geri\s+(?:g[öo]nder(?:ir\s+misin)?|yolla)(?!\p{L}))(?![\p{L}\p{N}])/iu;
 const SENT_BY_MISTAKE =
   /(?<![\p{L}\p{N}])(?:por\s+error|por\s+equivocaci[óo]n|irrt[üu]mlich\p{L}*|versehentlich|per\s+errore|par\s+erreur|por\s+engano|per\s+ongeluk|omy[łl]k\p{L}*|κατ[άα]\s+λ[άα]θος|по\s+ошибке)(?![\p{L}\p{N}])/iu;
 const SEND_IT_BACK =
@@ -1048,7 +1106,7 @@ const RECOGNISE_CALLBACK_FOOTER =
 // nothing after it: a leading "Was this you? Purchase …", "Was this you? Reply Y", "Reply YES to confirm" or any link keeps
 // refusing through its own arm.
 const CLOSING_FRAUD_FOOTER =
-  /(?:^|(?<=[\s.!?]))(?:was\s+this\s+(?:you|yours)\s*[?？]|not\s+(?:you|u)\s*[?？]\s*reply\s+["']?(?:no|n)["']?\s+to\s+block\s+(?:your\s+)?(?:(?:debit|credit)\s+)?card\s*[.!]?)\s*$/iu;
+  /(?:^|(?<=[\s.!?]))(?:was\s+this\s+(?:you|yours)\s*[?？]|not\s+(?:you|u)\s*[?？]\s*(?:reply|text|sms|send)\s+["']?(?:no|n|block|stop|fraud)["']?(?:\s+to\s+(?:\d{3,8}|(?:block|freeze|lock|stop|report)\s+(?:it|(?:your\s+)?(?:(?:debit|credit)\s+)?(?:card|account))))?\s*[.!]?)\s*$/iu;
 // This exact discount instruction names a promo code, not an OTP challenge.
 const NUMERIC_DISCOUNT_CODE = /\b((?:use|enter)\s+)code(\s+\d{4,8}\s+to\s+get\s+\d{1,3}\s?%\s+off\b)/giu;
 // Only closed advice clauses with no quoted digits are benign. A numbered
@@ -1159,7 +1217,7 @@ const PAYEE_RECEIVED_YOUR_TRANSFER = /\b(?:has|have)\s+(?:now\s+)?received\s+you
  * the wrong way round. Never auto-added as spending.
  */
 const READER_AS_DESTINATION =
-  /(?<![\p{L}\p{N}])(?:an\s+(?:dich|dir|sie|ihnen|euch)|aan\s+(?:jou|je|u|jullie)|à\s+(?:vous|toi)|a\s+(?:ti|te|usted|ustedes|vos)|dla\s+ciebie|вам|тебе)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:an|auf)\s+(?:ihr\p{L}*|dein\p{L}*)\s+(?:konto|iban)|aan\s+(?:uw|je|jouw|jullie)\s+rekening|à\s+(?:votre|ton)\s+compte|a\s+(?:su|tu)\s+cuenta|na\s+(?:tw[óo]j|tw\p{L}*)\s+rachun\p{L}*)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:an\s+(?:dich|dir|sie|ihnen|euch)|aan\s+(?:jou|je|u|jullie)|à\s+(?:vous|toi)|a\s+(?:ti|te|usted|ustedes|vos)|dla\s+ciebie|вам|тебе)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:an\s+(?:ihr\p{L}*|dein\p{L}*)|auf\s+(?:ihr|dein)(?:e[sr]?)?|auf\s+(?:ihrem|deinem)(?=\s+konto(?:[^.!?\n]|\.(?=\d)){0,60}(?:eingeg|gutgesch|angekomm|gelandet|eingezahl)))\s+(?:konto|iban)|aan\s+(?:uw|je|jouw|jullie)\s+rekening|à\s+(?:votre|ton)\s+compte|a\s+(?:su|tu)\s+cuenta|na\s+(?:tw[óo]j\s+rachunek|tw\p{L}*\s+rachun\p{L}*(?=(?:[^.!?\n]|\.(?=\d)){0,60}(?:wp[łl]yn|zaksi[ęe]g|dotar|wp[łl]ac))))(?![\p{L}\p{N}])/iu;
 /** "CFE por $743.00 con cargo a tu cuenta", "Cargo por $201.84 M.N. a su cuenta": the account is what was charged. */
 const CHARGED_TO_READER = /(?<![\p{L}\p{N}])(?:cargo|cargad[oa]s?|adeudo|adeudad[oa]s?|d[ée]bito|debitad[oa]s?|cobro|cobrad[oa]s?)(?![\p{L}\p{N}])[^;\n]{0,40}?(?<![\p{L}\p{N}])a\s+(?:su|tu)\s+cuenta(?![\p{L}\p{N}])|(?<!\p{L})pr[ée]l[èe]v(?:ement|[ée]e?s?)(?!\p{L})[^;\n]{0,60}?(?<!\p{L})sur\s+(?:votre|ton)\s+compte(?!\p{L})/giu;
 const inboundSentToOwnAccount = (source: string): boolean =>
@@ -1253,8 +1311,10 @@ const amountShapeConflict = (
   const figure = span ? source.slice(span.start, span.end).match(/\d[\d.,]*\d|\d/u)?.[0] ?? '' : '';
   // "Rs.2.5 lakh credited", "$1.2 million": the word behind the figure multiplies it.
   // "45,60 € K-Market": behind its currency a K is no thousand.
-  if (span && /\p{Nd}$/u.test(source.slice(span.start, span.end)) && /^[ \u00a0]?k(?!\p{L}|-\p{L})/iu.test(source.slice(span.end))) return true;
-  if (span && /^[ \u00a0]?(?:lakhs?|lacs?|crores?|million|mln|mio|mrd|billion|juta|ribu|triệu|nghìn|tỷ|тыс|млн|млрд)(?!\p{L})/iu.test(source.slice(span.end))) return true;
+  if (span && /\p{Nd}$/u.test(source.slice(span.start, span.end)) && /^[ \u00a0]?k(?!\p{L}|-\p{L})/iu.test(source.slice(span.end)) &&
+    // "Rs. 24,300.00 k obage card eken": Sinhala's "an amount of". No thousand is told to the cent.
+    !/(?:[.,]00|\d[.,]\d{3}[.,]\d{2})$/.test(figure)) return true;
+  if (span && /^[ \u00a0]?(?:lakhs?|lacs?|crores?|millions?|mill[óo]n|millones|milh[ãa]o|milh[õo]es|millionen|milion[iye]?|milioni|milion[óo]w|milyon|миллион(?:а|ов)?|мільйон(?:а|ів)?|mln|mio|mrd|billion|juta|ribu|triệu|nghìn|tỷ|тыс|млн|млрд)(?!\p{L})/iu.test(source.slice(span.end))) return true;
   if (principal.currency === 'MXN' && (/\d\.\d{3}(?!\d)/u.test(figure) || /,\d{2}$/u.test(figure))) return true;
   return principal.currency === 'COP' && event.family === 'purchase' && principal.exponent === 2 &&
     /^\d+$/.test(principal.minorUnits) && BigInt(principal.minorUnits) < 5000n;
@@ -1356,11 +1416,17 @@ const hasUnprovenFigures = (event: UniversalBankEvent, principal: UniversalMoney
  * Dispute https://bit.ly/… .For feedback https://rb.gy/…" is a real alert;
  * a phone number, e-mail or generic sender still never carries a link.
  */
-const senderlessOwnAlertLink = (source: string, sender: string | undefined): boolean =>
-  (sender === undefined || sender.trim() === '') && COMPLETED_MOVEMENT.test(source) &&
-  ownInstrumentTailIn(source) && !hasLinkCallToAction(source);
+const senderlessOwnAlertLink = ({ source, sender, event, bankLinks }: BestEffortInput): boolean =>
+  (sender === undefined || isAbsentAlertSender(sender)) && !hasLinkCallToAction(source) &&
+  // "Ostatok 1200,50 RUR … https://alfabank.ru/…", "More at www.emiratesislamic.ae": what is left, or the bank's own address.
+  ((COMPLETED_MOVEMENT.test(source) && ownInstrumentTailIn(source)) || (event?.status === 'posted' && (event.balance.evidence === 'explicit' || bankLinks === true)));
 
 /** The single decision for an unproven format. Pure: no storage, no network. */
+/** "USD 35.00 (BHD 49.620)", "6.10BYN (456.50р)": what the bank took, printed in brackets right behind the foreign sum. */
+const printedInBrackets = (source: string, event: UniversalBankEvent, ledgerCurrency: string | null | undefined): boolean =>
+  !!ledgerCurrency && event.amount.spans.some((paid) => event.observations.some(({ field }) => field.value?.currency === ledgerCurrency &&
+    field.spans.some((charged) => /^\s?[(（[]\s?[≈~=]?\s?$/u.test(source.slice(paid.end, charged.start)) && /^\s?[)）\]]/u.test(source.slice(charged.end)))));
+
 export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDecision {
   const review = (reason: BestEffortRefusal): BestEffortDecision => ({ outcome: 'review', reason });
   const { event } = input;
@@ -1389,13 +1455,20 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   // a payer into the account or an income noun): enough for a "Checking" add,
   // which stays marked until proven, never for an unmarked one.
   if (event.issues.includes('booked-heading-only') && !settlement) return review('heading-only');
+  const cardBill = input.cardBill === true && event.family === 'card-payment';
+  if (input.confirmed === true) {
+    const money = event.amount.value;
+    return !money || amountShapeConflict(input.source, event, money) ? review('amount-unclear') : bookable(input, event, money, input.formatPrefix ?? 'universal', event.direction);
+  }
   if (typeof input.source !== 'string' || hasNonCompletedWording(input.source, latamScope(input), input.sender) ||
-    isNotAutoPostableMoney(input.source)) {
+    notAutoPostableMoney(input.source, cardBill)) {
     return review('non-posting-wording');
   }
-  if (hasLinkFromUnregisteredSender(input.source, input.sender) && !senderlessOwnAlertLink(input.source, input.sender)) {
+  if (hasLinkFromUnregisteredSender(input.source, input.sender) && !senderlessOwnAlertLink(input)) {
     return review('non-posting-wording');
   }
+  // Anybody can write from an e-mail address: a link anywhere in it, also in a sentence that is not read, leaves the payment to the person.
+  if (input.sender?.includes('@') && LINK_RE.test(input.said ?? input.source)) return review('non-posting-wording');
   // The proof's side, applied before the claim and family checks below so
   // they judge the side the balance proved. The words may not say the other.
   if (proof && event.direction !== 'unknown' && event.direction !== proof.direction) return review('direction-unclear');
@@ -1403,21 +1476,22 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (checking && event.direction !== checking.direction) return review('direction-unclear');
   const judged: UniversalBankEvent = proof ? { ...event, direction: proof.direction } : event;
   const continued = proof?.twoSided === true && typeof input.sender === 'string' && isAbsentAlertSender(input.sender);
-  if (!continued && unverifiedMoneyClaim(input.source, judged, input.sender, input.exactTemplate === true, input.ownInstrument === true, input.formatPrefix === 'world')) return review('unverified-sender');
+  if (!continued && unverifiedMoneyClaim(input.source, judged, input.sender, input.exactTemplate === true, input.ownInstrument === true, input.formatPrefix === 'world', input.accounted === true, input.told, input.unlisted === true, input.said)) return review('unverified-sender');
   // An unnamed family is allowed only with a balance proof; a statement,
   // balance or code message never is.
   // A "Checking" add also needs the family named, and a proven unnamed
   // family is a debit only: an unnamed credit could be a card repayment
   // received (on a card the arithmetic reads it as money in).
-  if (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown' && proof.direction === 'debit')) ||
-    OWN_CARD_PAYMENT.test(input.source)) {
+  if (!cardBill && (!(POSTABLE_FAMILIES.has(event.family) || (proof && event.family === 'unknown' && proof.direction === 'debit')) ||
+    // "£2.40 cashback paid to your card": what the bank gave, and no repayment of the card.
+    (OWN_CARD_PAYMENT.test(input.source) && !(event.direction === 'credit' && event.issues.includes('world-cashback'))))) {
     return review('unsupported-family');
   }
-  if (!(proof && event.family === 'unknown') && !directionMatchesFamily(judged)) return review('direction-unclear');
-  if (judged.direction === 'debit' && inboundSentToOwnAccount(input.source)) return review('direction-unclear');
-  if (judged.direction === 'credit' && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source)) return review('direction-unclear');
+  if (!(proof && event.family === 'unknown') && !cardBill && !directionMatchesFamily(judged)) return review('direction-unclear');
+  if (judged.direction === 'debit' && !cardBill && inboundSentToOwnAccount(input.source)) return review('direction-unclear');
+  if (judged.direction === 'credit' && !cardBill && PAYEE_RECEIVED_YOUR_TRANSFER.test(input.source)) return review('direction-unclear');
   const told = input.source.replace(CHARGED_TO_READER, ' ');
-  if (judged.direction === 'debit' && (READER_AS_DESTINATION.test(told) || paysIntoReaderAccount(told))) {
+  if (judged.direction === 'debit' && !cardBill && (READER_AS_DESTINATION.test(told) || paysIntoReaderAccount(told))) {
     return review('direction-unclear');
   }
   if (event.issues.some((issue) => BLOCKING_ISSUES.has(issue) && !(proof && PROVEN_BY_BALANCE.has(issue)) &&
@@ -1431,7 +1505,12 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
   if (proof ? hasUnprovenFigures(event, principal) : hasCompetingAmounts(event, principal, input.ledgerCurrency)) return review('competing-amounts');
   // The amount a "Checking" add names is the one the parser printed.
   if (checking && (principal.currency !== checking.currency || principal.minorUnits !== checking.amountMinor)) return review('amount-unclear');
+  return bookable(input, event, principal, checking ? 'checking' : input.formatPrefix ?? 'universal', judged.direction);
+}
 
+/** The last step: the day has come, and the sum can be written in the ledger's own money. */
+function bookable(input: BestEffortInput, event: UniversalBankEvent, principal: UniversalMoney, prefix: BestEffortFormatPrefix, side: UniversalBankEvent['direction']): BestEffortDecision {
+  const review = (reason: BestEffortRefusal): BestEffortDecision => ({ outcome: 'review', reason });
   const observedDay = localIsoDay(input.observedAt);
   const date = event.transactionDate.evidence === 'explicit' ? event.transactionDate.value : null;
   if (date !== null) {
@@ -1454,7 +1533,7 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
       { currency: principal.currency, minorUnits: originalMinor, exponent: principal.exponent },
       { currency: input.ledgerCurrency, exponent },
       quoteFitsDay(quote, day) ? quote : null,
-      { requireQuoteForStated: true },
+      { requireQuoteForStated: true, bracketed: printedInBrackets(input.source, event, input.ledgerCurrency) },
     );
     if (converted === 'fx-rate-unavailable') return review('fx-rate-unavailable');
     if (converted === 'invalid-money') return review('invalid-money');
@@ -1482,7 +1561,7 @@ export function decideBestEffortAutoPost(input: BestEffortInput): BestEffortDeci
     date,
     marker: {
       v: 1,
-      format: `${checking ? 'checking' : input.formatPrefix ?? 'universal'}:${event.family}:${judged.direction}`,
+      format: `${prefix}:${event.family}:${side}`,
       market,
     },
   };

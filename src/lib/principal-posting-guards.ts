@@ -3,7 +3,7 @@ import { CURRENCY_MINOR_UNITS, CURRENCY_SYMBOL_CANDIDATES } from '@/lib/currency
 import { getActiveMarket } from '@/lib/markets';
 import { hasUniversalInstitutionSender } from '@/lib/alert-institution-grammars';
 import { compileBrandTable, matchBrandCategory, normalizeBrandDescriptor } from '@/lib/brand-categories';
-import { statedOutcome, withoutGeneralNotes } from '@/lib/stated-outcome';
+import { isYetToBeDone, statedOutcome, withoutGeneralNotes } from '@/lib/stated-outcome';
 
 /** Source-only qualifications of an already selected monetary value. */
 export interface PrincipalSpan { start: number; end: number }
@@ -859,7 +859,9 @@ export function isIncompletePrincipal(source: string, span: PrincipalSpan | unde
   const ownTail = source.slice(span.end, end);
   if (expensePredicate) {
     if (selectedPredicateCompletion(ownLead, ownTail) === false) return true;
-  } else if (/\b(?:purchase|payment|transfer|withdrawal|transaction)\s+(?:(?:of|for|amount)\s*[:=]?\s*|[A-Z]{3}\s*)*$/iu.test(ownLead) &&
+  }
+  if (isYetToBeDone(ownLead, ownTail)) return true;
+  if (!expensePredicate && /\b(?:purchase|payment|transfer|withdrawal|transaction)\s+(?:(?:of|for|amount)\s*[:=]?\s*|[A-Z]{3}\s*)*$/iu.test(ownLead) &&
     /^\s*(?:[A-Z]{3}\s*)?(?:(?:will|would|shall|may|might|can|could)\s+(?:not\s+)?be|(?:was|were|is|has\s+been|have\s+been)\s+(?:not|never))\s+(?:made|completed|processed|posted|charged|debited|paid|sent)\b(?!\s+by\s+you)/iu.test(ownTail)) return true;
   const blocks = [source.slice(start, end)];
   const header = source.slice(0, start);

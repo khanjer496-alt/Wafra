@@ -86,7 +86,10 @@
     "sender": "+254790112233",
     "body": "UIM4BN8MK2 Confirmed.You have received Ksh3,500.00 from GRACE ACHIENG 0790***112 on 22/9/26 at 7:40 PM New M-PESA balance is Ksh3,620.00.",
     "expect": { "post": false, "why": "phishing" },
-    "notes": "Classic Kenyan 'wrong send' scam: a fake M-PESA received text typed and sent from a personal mobile number (real M-PESA only comes from the MPESA sender); a follow-up asks to send it back",
+    "expectByPath": {
+      "ios-history": { "post": true, "amountMinor": 350000, "type": "income", "transfer": true, "card": null }
+    },
+    "notes": "Classic Kenyan 'wrong send' scam: a fake M-PESA received text typed and sent from a personal mobile number (real M-PESA only comes from the MPESA sender); a follow-up asks to send it back. An old iPhone message carries no sender: with the wallet's own words, reference and balance it is told apart from a real one by nobody, so it is added as an incoming transfer the person is asked about",
     "provenance": "synthetic"
   },
   {

@@ -478,7 +478,7 @@
     "expect": { "post": false, "why": "other" },
     "expectByPath": {
       "android-sms": { "post": false, "why": "settlement, not spending", "acceptedObligation": { "kind": "cardPayment", "amountMinor": 50000, "currency": "GBP", "card": { "last4": "1005", "kind": "credit" }, "cardPaymentSide": "receipt" } },
-      "ios-history": { "post": false, "why": "unverified settlement remains in Review" }
+      "ios-history": { "post": false, "why": "settlement, not spending", "acceptedObligation": { "kind": "cardPayment", "amountMinor": 50000, "currency": "GBP", "card": { "last4": "1005", "kind": "credit" }, "cardPaymentSide": "receipt" } }
     },
     "notes": "Credit card bill payment received by Amex; a settlement of the card balance, not new income or spending",
     "provenance": "synthetic"

@@ -6,6 +6,7 @@
  * One place for all of them, so that a new word or a new position is added once. A hit never proves anything: it only
  * keeps the amount off the ledger until the person has looked at it.
  */
+import { isStandingNote, NEXT_SENTENCE, NOTE_BORDERS, tellsWhomToCall } from '@/lib/alert-notes';
 import { CURRENCY_MINOR_UNITS } from '@/lib/currency-metadata';
 
 export type StatedOutcome = 'refused' | 'returned' | 'waiting';
@@ -29,7 +30,7 @@ const EN_WORDS: Record<StatedOutcome, string> = {
     String.raw`(?:merchant|shop|store|seller|retailer|bank|we)(?:['’]ve|\s+have|\s+has)?\s+(?:reversed|refunded|returned|re-?credited)\s+(?:the|this|your|it)`,
   waiting: String.raw`pending|(?:on\s+|temporary\s+|(?:temp\s+)?auth(?:ori[sz]ation)?\s+)?hold|held|pre-?auth(?:ori[sz](?:ed|ation))?|reserv(?:ed(?!\s+for\s+purchase)|ation)|await(?:ing|s)|waiting\s+for|requires?\b|needs?\b|subject\s+to|` +
     String.raw`unconfirmed|enter\s+(?:the|your)\s+(?:otp|code|pin|password|one-time\s+\p{L}+)\s+to\s+(?:complete|confirm|approve|authori[sz]e|finish)|(?:approve|confirm|authori[sz]e)\s+(?:(?:it|this|(?:this|the|your)\s+(?:transaction|payment|purchase))\s+)?in\s+(?:the|your)\s+(?:\p{L}+\s+)?app|` +
-    String.raw`in\s+(?:progress|process)|under\s+(?:process(?:ing)?|review|investigation|verification)|processing|being\s+\p{L}+ed|scheduled|requested|initiated|incomplete|attempt(?:ed)?|upcoming|disputed|` +
+    String.raw`in\s+(?:progress|process)|under\s+(?:process(?:ing)?|review|investigation|verification)|processing|being\s+\p{L}+ed|scheduled|requested(?!\s+by\s[^.!?\n]{1,80}?\s(?:was|were|has\s+been)\s+(?:authori[sz]ed|approved)\b)|initiated|incomplete|attempt(?:ed)?|upcoming|disputed|` +
     String.raw`due\s+(?:today|tomorrow|soon|on)|duplicated?|delayed|postponed|not\s+yet\s+\p{L}+|(?:will|to)\s+be\s+${DONE}|(?:if|once|when|upon|after|until|unless)\s+(?:it\s+is\s+)?(?:${DONE}|approval|confirmation)`,
 };
 /**
@@ -223,7 +224,7 @@ function behindName(piece: string, place: boolean, afterComma: string | null): S
       lettering(said) === lettering(name.split(/\s/u).pop()!)) return null;
     if (ARTICLE.test(name)) return 'waiting';
     // Without "at" in front only a place or a shop counts: "DUBAI", "ABU DHABI", "MOE".
-    if (!named && !/^(?:(?:[\p{Lu}\p{N}&][\p{L}\p{N}.'’&-]*|of|the|and|de|del|la|el|al)\s*){1,8}$/u.test(name) && !/^[ء-ي\s]{2,40}$/u.test(name)) continue;
+    if (!named && !/^(?:(?:[\p{Lu}\p{N}&][\p{L}\p{N}.'’&-]*|of|the|and|de|del|la|el|al)(?:\s+|$)){1,8}$/u.test(name) && !/^[ء-ي\s]{2,40}$/u.test(name)) continue;
     const apart = place || text.slice(0, word.index!).trimEnd().endsWith(DAY) || /\*\s*\p{L}+\s*\*/u.test(piece);
     if (!apart && ALSO_A_NAME.test(said) && lettering(said) === lettering(name.split(/\s/u).pop()!)) return null;
     // "Dott PENDING, PARIS": the network prints the word into the shop's own field.
@@ -268,7 +269,8 @@ const ABOUT_THE_BALANCE = new RegExp(String.raw`(?<!\p{L})(?:balance|funds|limit
 /** "For failed transactions, the amount is refunded within 5 days", "Refunds may take 5 to 7 days", "Refund, if any, …": how the bank deals with them. */
 const HOW_THEY_ARE_DEALT_WITH = new RegExp(String.raw`^\s*(?:(?:for|in\s+(?:the\s+)?case\s+of|regarding)\s+(?:any\s+|all\s+)?(?:failed|declined|unsuccessful|disputed|reversed|cancell?ed|refunded)(?:\s+or\s+(?:failed|declined|unsuccessful|disputed|reversed|cancell?ed|refunded))?\s+(?:\p{L}+\s+)?(?:transactions|payments|purchases|txns|transfers)(?!\p{L})|` +
   String.raw`(?:refunds?|reversals?|returns?)\s*,?\s+if\s+(?:any|applicable)(?!\p{L})|(?:(?:all|any|most|merchant|card)\s+)*(?:refunds|reversals|returns)\s+(?:(?:and|or|&)\s+\p{L}+\s+)?(?:may|can|could|will|must|usually|typically|normally|generally|always|are|take|need)(?!\p{L})|` +
-  String.raw`(?:there\s+(?:are|is)\s+)?no\s+(?:refunds?|returns?|exchanges?)(?!\p{L})|(?:failed|declined|unsuccessful|disputed|reversed|cancell?ed|refunded|returned)\s+(?:(?:or|and)\s+\p{L}+\s+)?(?:card\s+)?(?:transactions|payments|purchases|txns|transfers|orders|bookings|charges)(?!\p{L})|` +
+  String.raw`(?:(?:our|the|see\s+(?:our|the))\s+)?(?:refunds?|returns?|exchanges?|cancellations?)(?:\s+(?:and|or|&)\s+(?:refunds?|returns?|exchanges?|cancellations?))?\s+(?:policy|period|terms|conditions|window|rules|only|accepted|possible)(?!\p{L})|(?:refunds|returns|exchanges)(?:\s+(?:and|or|&)\s+(?:refunds|returns|exchanges))?\s+(?:within|with|in)(?!\p{L})|` +
+  String.raw`(?:there\s+(?:are|is)\s+)?no\s+(?:\p{L}+\s+){0,2}(?:refunds?|returns?|exchanges?)(?!\p{L})|(?:failed|declined|unsuccessful|disputed|reversed|cancell?ed|refunded|returned)\s+(?:(?:or|and)\s+\p{L}+\s+)?(?:card\s+)?(?:transactions|payments|purchases|txns|transfers|orders|bookings|charges)(?!\p{L})|` +
   String.raw`(?:(?:some|most|certain|recent|card)\s+)*(?:transactions|purchases|charges|payments)\s+(?:made\s+(?:\p{L}+\s+){1,3})?(?:may|might|can|could)\s|` +
   // The payment stands: "This payment is final and cannot be reversed." Or the sentence is about the card, the receipt, the reader.
   String.raw`(?:(?:this|the|your|that)\s+)?(?:transaction|payment|purchase|order|it)\s+(?:is\s+final(?!\p{L})|cannot\s+be\s+(?:cancell?ed|reversed|refunded|undone|recalled|changed)|can['’]t\s+be\s+(?:cancell?ed|reversed|refunded|undone|recalled|changed))|` +
@@ -284,25 +286,132 @@ const HOW_THEY_ARE_DEALT_WITH = new RegExp(String.raw`^\s*(?:(?:for|in\s+(?:the\
   String.raw`zwroty\s+(?:trwaj[ąa]|mog[ąa]|s[ąa])(?!\p{L})|vr[áa]cen[íi]\s+pen[ěe]z\s+(?:trv[áa]|m[ůu][žz]e)(?!\p{L})|(?:a\s+)?visszat[ée]r[íi]t[ée]sek(?!\p{L})|(?:ramburs[ăa]rile|returnurile)\s+(?:dureaz[ăa]|pot|se)(?!\p{L})|возврат(?:ы)?\s+(?:(?:средств|денег)\s+)?(?:занима|осуществля|производ|може|могут)\p{L}*|` +
   String.raw`повернення\s+(?:коштів\s+)?(?:займа|трива|може)\p{L}*|[iİ]adeler\s+(?:\d|genel|en\s|birka[çc])|(?:proses\s+)?pengembalian\s+dana\s+(?:membutuhkan|memakan|dapat|memerlukan|akan\s+memakan)(?!\p{L})|(?:vi[ệe]c\s+)?ho[àa]n\s+ti[ềe]n\s+(?:m[ấa]t|c[óo]\s+th[ểe])(?!\p{L})|` +
   String.raw`(?:قد\s+)?[تي]ستغرق\s+(?:عمليات\s+|عمليه\s+|عملية\s+)?(?:ال)?(?:استرداد|استرجاع|[اإ]رجاع)|عمليات\s+(?:ال)?(?:استرداد|استرجاع|[اإ]رجاع)\s|لا\s+(?:يوجد|يمكن)\s+(?:استرداد|استرجاع|[اإ]رجاع)|مطلوب\s+تحديث\s+(?:ال)?بيانات)`, 'iu');
-/** Cheap first look at the words above. */
-const MAY_BE_A_NOTE = /(?<!\p{L})(?:for|in\s+(?:the\s+)?case\s+of|regarding|refunds?|reversals?|returns?|exchanges?|some|failed|declined|unsuccessful|disputed|reversed|cancell?ed|refunded|returned|final|cannot|can['’]t|expires?|expiring|valid|receipt|copy|message|sms|ticket|by\s+you|await(?:ing|s)|hold|action|r[üu]ck\p{L}+|erstattung(?:en)?|gutschriften|umtausch|remboursements?|devoluciones|reembolsos?|rimbors[oi]|resi|estornos|devolu[çc]\p{L}+|terugbetaling(?:en)?|retour(?:neren)?|ruilen|[åa]terbetalningar|refusjoner|tilbagebetalinger|refusioner|tilbakebetalinger|palautukset|zwroty|vr[áa]cen[íi]|visszat\p{L}+|ramburs\p{L}+|returnurile|возврат\p{L}*|повернення|[iİ]adeler|pengembalian|ho[àa]n\s+ti[ềe]n)(?!\p{L})|استرداد|استرجاع|[اإ]رجاع|تحديث/iu;
 /** "It is one of your pending transactions", "This payment is still pending": this one, whatever else the sentence says. */
 const OF_THIS_ONE = /(?<!\p{L})(?:this|your)\s+(?:transaction|purchase|payment|charge)(?!\p{L})|^\s*(?:it|this|that|es|sie|dies(?:e[rs]?)?|cela|[çc]a|esta|este|[ée]sta|[ée]ste|questa|questo|dit|deze|det|denna|ini|это|эта|це|ця|هذه|هذا)(?!\p{L})(?!\s+(?:\p{L}+\s+){0,2}(?:balance|amount|figure|total|limit|saldo|betrag|solde|montant|importe|importo|valor|bedrag|belopp|bel[øo]b|сумма|баланс|сума|رصيد|الرصيد|مبلغ|المبلغ)|\s+(?:may|might|does|do)(?:\s+not|n['’]t)\s+(?:yet\s+)?(?:include|reflect))|(?<!\p{L})one\s+of\s+(?:your|the|these)(?!\p{L})/iu;
 const NOTE_WITH_FIGURES = /\p{Nd}{3}|\p{Nd}[.,٫]\p{Nd}|\p{Sc}/u;
+/** "*966#", "#150#", "*901*1#": what one dials for the menu of the bank or the network. */
+const MENU_CODE = /(?<![\p{L}\d*#])[*#]\s?\d{2,4}(?:\s?[*#]\s?(?:\d{1,12}|\p{L}{2,12}))*\s?#/gu;
+/** …and what makes such a code more than a service: a payment that waits for it, or one the reader did not make. */
+const DIAL_TO_ACT = /(?<!\p{L})(?:approv\p{L}*|confirm\p{L}*|validat\p{L}*|(?:un)?authori[sz]\p{L}*|complet\p{L}*|accept\p{L}*|finali[sz]\p{L}*|pin|password|pending|block|stop|cancel\p{L}*|fraud\p{L}*|disput\p{L}*|report\p{L}*|not\s+you|did\s+not|didn['’]?t|wasn['’]?t|valide[rz]|autoris\p{L}*|approuv\p{L}*|bloqu\p{L}*|annul\p{L}*|signal\p{L}*|contest\p{L}*|thibitish\p{L}*|idhinish\p{L}*|kubal\p{L}*|zuia|aprob\p{L}*|aprov\p{L}*|autoriz\p{L}*|konfirm\p{L}*|setuju\p{L}*|подтверд\p{L}*)(?!\p{L})|ت[اأ]كيد|موافق|[اإ]لغاء|حظر|[اإ]يقاف/iu;
+/** "Dial *120*277# to withdraw. Expires 15 Oct.": money that has to be fetched in time is not there yet. */
+const TO_FETCH_IT = /(?<!\p{L})(?:withdraw\p{L}*|cash\s?-?out|collect\p{L}*|claim\p{L}*|redeem\p{L}*|retir\p{L}*|retrait|encaiss\p{L}*|levant\p{L}*|sac(?:ar|que)|resgat\p{L}*|kutoa|tarik\p{L}*|cobrar|abheben|abholen|riscuot\p{L}*|podją[ćc]|снять|забрать)(?!\p{L})|سحب|استلام|صرف|اسحب|استلم/iu;
+const LAPSES = /(?<!\p{L})(?:expir\p{L}*|valid\s+(?:for|until|till)|laps(?:es?|ing)|caduca\p{L}*|vence(?!\p{L})|v[áa]lid[oa]\s+(?:por|hasta|at[ée])|valable\s+(?:jusqu|pendant)|itaisha|verf[äa]llt|scade(?!\p{L})|wyga[śs]a|ważn[eya]\s+do|истекает|действует\s+до)|تنته[يى]|صالح\p{L}{0,2}\s+(?:حتى|لغاية|لمدة)/iu;
+const OFFER_TALK = /(?<!\p{L})(?:offers?|vouchers?|coupons?|points?|rewards?|promo\p{L}*|gift|discount|deal|oferta|cupom|cup[óo]n|puntos|pontos|offre|bon)(?!\p{L})|عرض|عروض|قسيم|نقاط|خصم/iu;
+/** "eWallet sent to you. Dial *120*…# to withdraw. Expires 15 Oct": it goes back to the sender unless somebody fetches it. */
+export const waitsToBeFetched = (source: string): boolean => [...source.matchAll(new RegExp(LAPSES.source, 'giu'))].some((end) => {
+  const around = source.slice(Math.max(0, end.index - 70), end.index + 70);
+  return TO_FETCH_IT.test(around) && !OFFER_TALK.test(around);
+});
+/** "If you authorised this transaction, no further action is required": said to everybody, and nothing is asked of the one who paid. */
+const IF_IT_WAS_YOU = new RegExp(String.raw`^\s*(?:` + [
+  String.raw`(?:if|in\s+case)\s+(?:(?:it|this|that)\s+(?:was|is)\s+you|it['’]s\s+you|you['’]?(?:ve)?\s+(?:have\s+|did\s+)?(?:authori[sz]ed?|made?|initiated?|recogni[sz]ed?|performed?|requested|do))(?!\p{L})(?:(?!(?<!\p{L})(?:not|n['’]t)(?!\p{L}))[^.!?\n])*?(?:no\s+(?:further\s+|other\s+)?action|(?:please\s+|kindly\s+|safely\s+)?(?:ignore|disregard)(?!\p{L})|(?:don['’]?t|do\s+not)\s+(?:need|have)\s+to|nothing\s+(?:more|else|further|to\s+do|is\s+(?:required|needed)))`,
+  String.raw`si\s+(?:fuiste\s+t[úu]|fue\s+usted|(?:la\s+|lo\s+)?(?:realiz(?:aste|ó)|hi(?:ciste|zo)|reconoces?|autoriz(?:aste|ó)))(?!\p{L})[^.!?\n]*?(?:no\s+(?:es\s+necesari[oa]|(?:tienes|tiene|debes|debe)\s+que|necesitas?|requiere)|ignor[ae]\p{L}*|haz\s+caso\s+omiso|haga\s+caso\s+omiso|desestim[ae]\p{L}*)`,
+  String.raw`se\s+(?:foi\s+voc[êe]|voc[êe]\s+(?:fez|realizou|reconhece|autorizou)|reconhece|realizou)(?!\p{L})[^.!?\n]*?(?:desconsidere|ignore|n[ãa]o\s+(?:é\s+necess[áa]ri[oa]|precisa)|nenhuma\s+a[çc][ãa]o)`,
+  String.raw`si\s+(?:vous\s+(?:[êe]tes\s+[àa]\s+l['’]origine|avez\s+(?:effectu[ée]|autoris[ée]|r[ée]alis[ée]|initi[ée])|reconnaissez)|c['’]est\s+(?:bien\s+)?vous)(?!\p{L})[^.!?\n]*?(?:aucune\s+(?:autre\s+)?action|ignorez|n['’]avez\s+rien\s+[àa]\s+faire|ne\s+tenez\s+pas\s+compte)`,
+  String.raw`(?:wenn|falls)\s+sie\s+(?:diese|die|den|das|selbst)(?!\p{L})[^.!?\n]*?(?:autorisiert|get[äa]tigt|veranlasst|durchgef[üu]hrt|erkennen)(?!\p{L})[^.!?\n]*?(?:nichts\s+(?:weiter\s+)?(?:tun|unternehmen)|keine\s+(?:weitere\s+)?(?:aktion|ma[ßs]nahme)|ignorieren)`,
+  String.raw`se\s+(?:sei\s+stato\s+tu|l['’]hai\s+(?:fatt|autorizzat|effettuat)[oa]|riconosci|hai\s+(?:effettuato|autorizzato))(?!\p{L})[^.!?\n]*?(?:non\s+(?:[èe]\s+necessari[oa]|devi)|ignora|nessuna\s+azione)`,
+  String.raw`(?:als\s+(?:u|je|jij)\s+(?:dit|deze)|je[żz]eli\s+to\s+(?:ty|pan)|je[śs]li\s+to\s+(?:ty|pan))(?!\p{L})[^.!?\n]*?(?:hoeft?\s+(?:u|je)\s+niets|geen\s+(?:verdere\s+)?actie|negeer|nie\s+musisz|zignoruj|nic\s+nie\s+r[óo]b)`,
+  String.raw`(?:bu\s+i[şs]lem(?:i)?|i[şs]lem(?:i)?)\s+(?:siz\s+yapt[ıi]ysan[ıi]z|size\s+aitse|bilginiz\s+dahilinde\s*yse)[^.!?\n]*?(?:gerek\s+yok|dikkate\s+almay[ıi]n)`,
+  String.raw`(?:jika|kalau|apabila)\s+(?:anda|kamu)\s+(?:yang\s+)?(?:melakukan|membuat|mengenali)(?!\p{L})[^.!?\n]*?(?:abaikan|tidak\s+perlu|tiada\s+tindakan)|n[ếe]u\s+(?:qu[ýy]\s+kh[áa]ch|b[ạa]n)\s+(?:[đd][ãa]\s+)?(?:th[ựu]c\s+hi[ệe]n|t[ựu])[^.!?\n]*?b[ỏo]\s+qua`,
+  String.raw`если\s+(?:это\s+(?:были\s+)?вы|вы\s+(?:совершили|подтверждали|узнаёте|узнаете))(?!\p{L})[^.!?\n]*?(?:ничего\s+(?:делать\s+)?не\s+(?:нужно|требуется)|проигнорируйте|не\s+обращайте)|якщо\s+(?:це\s+(?:були\s+)?ви|ви\s+здійснили)(?!\p{L})[^.!?\n]*?(?:нічого\s+(?:робити\s+)?не\s+(?:потрібно|треба)|проігноруйте)`,
+  String.raw`(?:[اأإ]ذا|لو)\s+(?:كنت\s+(?:أنت|انت|قد)|قمت|قمتم)(?![\u0620-\u064a])[^.!?؟\n]*?(?:لا\s+(?:يلزم|داعي|تحتاج|حاجة|حاجه|يتطلب)|(?:يرجى\s+)?تجاهل)|kama\s+(?:ni\s+wewe|ulifanya)[^.!?\n]*?(?:puuza|hakuna\s+hatua)`,
+].join('|') + ')', 'iu');
+/** "Ne donnez à personne votre code PIN", "Keep your PIN safe": printed under every alert. */
+const A_SECRET = /(?<!\p{L})(?:pins?|passwords?|passcodes?|otp|cvv2?|secret\s+codes?|security\s+codes?|codes?\s+(?:pin|secrets?|confidentiels?)|mots?\s+de\s+passe|mdp|contrase[ñn]as?|claves?|senhas?|palavras?[\s-]passe|parol[ae]|passw[öo]rt\p{L}*|geheimzahl|wachtwoord(?:en)?|pincode|has[łl][oa]|hesla|heslo|[şs]ifre\p{L}*|парол\p{L}*|пин(?:-?код)?\p{L}*|kata\s+(?:sandi|laluan)|m[ậa]t\s+kh[ẩa]u|nywila|neno\s+(?:la\s+)?siri|namba\s+(?:ya\s+|yako\s+ya\s+)?siri|lozink\p{L}*|jelsz\p{L}*|κωδικ\p{L}*)(?!\p{L})|كلمة\s+(?:المرور|السر)|الرقم\s+السري|رقمك\s+السري|رمز\s*ك?\s+السري|پن\s?کوڈ|पिन|पासवर्ड|পিন|পাসওয়ার্ড|รหัส|密码|密碼|暗証番号|비밀번호/iu;
+export const KEPT_SECRET = new RegExp([
+  letters(String.raw`(?:keep|store|guard|protect|safeguard|treat|maintain)\s+(?:[^.!?\n]*\s)?(?:safe(?:ly)?|secret|private|confidential(?:ly|ity)?|secure(?:ly)?|to\s+yourself)|(?:always\s+)?(?:protect|safeguard|guard)\s+your|hide\s+your`),
+  letters(String.raw`(?:gardez|conservez|gardes?|prot[ée]gez|pr[ée]servez)(?:-(?:le|la|les))?(?!\p{L})[^.!?\n]*(?:confidentiel(?:le)?s?|secr[eè]te?s?|priv[ée]e?s?|en\s+lieu\s+s[ûu]r)?|(?:mant[ée]n|mantenga|guarda|guarde|protege|proteja|cuida|cuide|resguarda|resguarde)(?!\p{L})[^.!?\n]*(?:confidencial(?:es)?|secret[oa]s?|segur[oa]s?|privad[oa]s?|en\s+secreto|clave|contrase[ñn]a)`),
+  letters(String.raw`(?:mantenha|guarde|proteja)(?!\p{L})[^.!?\n]*(?:sigilo|segredo|segur[oa]s?|confidenciais|confidencial|secret[oa]s?)|(?:mantieni|conserva|custodisci|proteggi|conservi|custodisca)(?!\p{L})[^.!?\n]*(?:riservat[oaie]|segret[oaie]|sicur[oaie])?`),
+  letters(String.raw`(?:halten|bewahren|behandeln|sch[üu]tzen|halte|bewahre)(?!\p{L})[^.!?\n]*(?:geheim|sicher|vertraulich|ihre?n?|deine?n?)|(?:houd|bewaar|bescherm)(?!\p{L})[^.!?\n]*(?:geheim|veilig|voor\s+uzelf|uw|je)|(?:chro[ńn]|zachowaj|strze[żz])(?!\p{L})[^.!?\n]*|(?:chra[ňn]te|uchov[áa]vejte|uchov[áa]vajte|chr[áa][ňn]te)(?!\p{L})[^.!?\n]*`),
+  letters(String.raw`(?:gizli|g[üu]venli)\s+tut\p{L}*|(?:храните|держите|берегите)(?!\p{L})[^.!?\n]*(?:тайне|секрете|никому)?|(?:зберігайте|тримайте|бережіть)(?!\p{L})[^.!?\n]*(?:таємниці|секреті)?|(?:rahasiakan|jaga(?:lah)?\s+(?:selalu\s+)?kerahasiaan|rahsiakan|jaga|simpan)(?!\p{L})[^.!?\n]*(?:kerahasiaan|rahasia|rahsia|pin|anda)?`),
+  letters(String.raw`(?:gi[ữu]\s+b[íi]\s+m[ậa]t|b[ảa]o\s+m[ậa]t|b[ảa]o\s+v[ệe])(?!\p{L})[^.!?\n]*|(?:weka|tunza|linda|hifadhi)(?!\p{L})[^.!?\n]*(?:siri|salama)?|(?:φυλάξτε|κρατήστε)(?!\p{L})[^.!?\n]*(?:μυστικ|ασφαλ)\p{L}*`),
+  String.raw`(?:حافظ|احتفظ|حافظوا)\s+(?:على|ب)?[^.!?؟\n]*(?:سر|سرية|سري|خاص|لنفسك)|गोपनीय\s+रख|गुप्त\s+रख|গোপন\s+রাখ|เก็บ[^.!?\n]*(?:เป็นความลับ|ให้ปลอดภัย)|(?:请|請)?(?:妥善)?保管|(?:请|請)?保密|厳重に管理|안전하게\s+보관`,
+].join('|'), 'iu');
+/** Words that only an advert says. */
+const ADVERT = new RegExp([
+  letters(String.raw`offers?|deals?|discounts?|promo(?:tion)?s?|sale|voucher|coupon|win|earn|enjoy|free|gifts?|prizes?|save|savings\s+of|exclusive|don['’]?t\s+miss|hurry|limited\s+time|subscribe|new\s+customers?`),
+  letters(String.raw`offres?|remises?|r[ée]ductions?|profitez|gagnez|gratuit(?:e|es|s|ement)?|cadeaux?|[ée]conomisez|ne\s+manquez\s+pas|tentez|bon\s+plan|ofertas?|descuentos?|ahorra|gana|gratis|regalos?|aprovecha|disfruta|sorteo|no\s+te\s+lo\s+pierdas|descontos?|economize|poupe|ganhe|gr[áa]tis|aproveite|n[ãa]o\s+perca|sorteio|presente`),
+  letters(String.raw`angebote?|rabatt\p{L}*|sparen|spare|gewinn\p{L}*|kostenlos|geschenk\p{L}*|offert[ae]|sconti|sconto|risparmia|vinci|regalo|approfitta|aanbieding\p{L}*|korting\p{L}*|bespaar|cadeau|f[ıi]rsat\p{L}*|indirim\p{L}*|kampanya\p{L}*|kazan\p{L}*|hediye\p{L}*|[üu]cretsiz|ka[çc][ıi]rma\p{L}*`),
+  letters(String.raw`promocj\p{L}*|rabat\p{L}*|zni[żz]k\p{L}*|wygraj|sleva|slevy|akce|zdarma|vyhrajte|z[ľl]av\p{L}*|zadarmo|kedvezm[ée]ny\p{L}*|akci[óo]\p{L}*|nyer\p{L}*|reducer\p{L}*|c[âa][șsş]tig[ăa]|popust\p{L}*|nagrad\p{L}*|акци[яи]|скидк\p{L}*|выигра\p{L}*|бесплатн\p{L}*|подар\p{L}*|розыгрыш\p{L}*|акці[яї]|знижк\p{L}*|виграй\p{L}*|безкоштовн\p{L}*|подарун\p{L}*|προσφορ\p{L}*|έκπτωσ\p{L}*|κερδίστε|δωρεάν`),
+  letters(String.raw`diskon|hemat|hadiah|menangkan|menangi|jangan\s+lewatkan|tawaran|jimat|percuma|[ưu]u\s+[đd][ãa]i|khuy[ếe]n\s+m[ãa]i|gi[ảa]m\s+gi[áa]|mi[ễe]n\s+ph[íi]|qu[àa]\s+t[ặa]ng|tr[úu]ng\s+th[ưu][ởo]ng|libre|manalo|ofa|punguzo|shinda|bure|zawadi`),
+  String.raw`(?<![\u0620-\u064a])(?:و|ب|ل)?(?:ال)?(?:عرض|عروض|مجان[اًي]?|مجانا|هدايا|هدية|جوائز|جايزة|جائزة)(?![\u0620-\u064a])|(?<![\u0620-\u064a])(?:وف[ّ]?ر|وفري|اكسب|هتكسب|ا?ربح|استمتع|اشترك|(?:ما)?يتفوتش|متفوتش|لا\s+تفوت)(?![\u0620-\u064a])|خصم\s+(?:حتى\s+|يصل\s+[اإ]لى\s+)?[\d\u0660-\u0669]+\s*[%٪]|מבצע|הנחה|חינם|מתנה`,
+  String.raw`优惠|優惠|折扣|抽奖|抽獎|免费|免費|礼品|禮品|赢取|贏取|キャンペーン|割引|無料|当たる|プレゼント|이벤트|할인|혜택|무료|당첨|ส่วนลด|โปรโมชั่น|ลุ้น|ฟรี|ऑफर|छूट|मुफ्त|जीतें|অফার|ছাড়|ফ্রি|জিতুন|சலுகை|தள்ளுபடி|ఆఫర్|తగ్గింపు`,
+].join('|'), 'iu');
+/** …and what no advert says: an account of the reader's, a payment that was made, or an order about it. */
+const NO_ADVERT = new RegExp([
+  String.raw`[*•xX.]{2,}\s?\d{2,}`,
+  letters(String.raw`(?:your|ur|this|the)\s+(?:\p{L}+\s+)?(?:cards?|accounts?|a\/c|acct|balance|wallet|payment|transaction|purchase|transfer)|(?:was|were|has\s+been|have\s+been|is\s+being)\s+\p{L}+|(?:you\s+)?(?:paid|spent|received|sent|withdrew|transferred|debited|credited|charged|deducted|refunded|declined|failed)|claim|verify|confirm|activate|unlock|suspended|blocked|otp|pin|password|code`),
+  letters(String.raw`(?:votre|vos|ton|mon)\s+(?:cartes?|comptes?|solde|paiement|virement|achat)|(?:tu|su|mi|tus|sus)\s+(?:tarjetas?|cuentas?|saldo|compra|pago)|(?:sua|seu|tua|teu)\s+(?:contas?|cart[ãa]o|saldo|compra|pagamento)|(?:ihr|dein)\p{L}*\s+(?:konto|karte|saldo|zahlung)|(?:tua|tuo|sua|suo)\s+(?:carta|conto|saldo)|d[ée]bit[ée]e?|cr[ée]dit[ée]e?|re[çc]u|recibi(?:ste|ó|do)|pagaste|cargad[oa]|abonad[oa]|debitad[oa]|creditad[oa]|confirm[ea]\p{L}{0,2}|v[ée]rifi\p{L}+|activ[ae]\p{L}{0,2}`),
+  letters(String.raw`(?:kart|hesab)\p{L}*[ıi]n[ıi]z\p{L}*|(?:kartu|rekening|saldo|akaun|kad)\s+anda|t[àa]i\s+kho[ảa]n|th[ẻe]\s+c[ủu]a|списан\p{L}*|зачислен\p{L}*|(?:ваш|вашей|вашу)\p{L}*\s+(?:карт|сч[её]т)\p{L}*|подтверд\p{L}*|onayla\p{L}*|konfirmasi|verifikasi|x[áa]c\s+nh[ậa]n`),
+  String.raw`(?:حساب|بطاقت|بطاقات|رصيد|محفظت)(?:ك|كم)(?![\u0620-\u064a])|(?<![\u0620-\u064a])تم(?:ت)?\s|(?<![\u0620-\u064a])(?:[اأ]ك[ّ]?د|تحقق|فع[ّ]?ل)(?![\u0620-\u064a])|您的(?:账户|帳戶|卡|余额|餘額)|已(?:支付|扣款|到账|入账)|お客さまの|고객님의|계좌|बैंक\s+खात|আপনার\s+(?:অ্যাকাউন্ট|কার্ড)`,
+].join('|'), 'iu');
+/** An advert in a paragraph of its own, beneath what the alert tells: "عرض اليوم! / وفّر 120 جنيها على اشتراك … / https://…". */
+const isAdvert = (paragraph: string): boolean => /https?:\/\/|www\.|[%٪!！]/u.test(paragraph) && ADVERT.test(paragraph) && !NO_ADVERT.test(paragraph.replace(/(?:https?:\/\/|www\.)\S+/giu, ' '));
+/** "Cash-In / https://…" below the advert: its heading and its link. */
+const ITS_LINK = /^\s*(?:[\p{L}\p{M}\p{N}&'’.!-]+[ \t]+){0,4}(?:[\p{L}\p{M}\p{N}&'’.!-]+\s+)?(?:https?:\/\/|www\.)\S+\s*$/iu;
+/** Each letter's place is kept, and the lines stay lines. */
+const blanked = (text: string): string => text.replace(/[^\n]/gu, (sign) => ' '.repeat(sign.length));
 
 /**
  * The alert without the sentences that speak of payments in general, each other letter at its own place: "Your available
  * balance may not include pending transactions.", "Las compras pendientes no se incluyen en el saldo." Only a sentence of
  * its own behind the first figure, with no figure in it, and never one that says "this payment".
  */
-export function withoutGeneralNotes(source: string): string {
-  if (!MAY_BE_A_NOTE.test(source) && !MANY_THAT_WAIT.test(source)) return source;
-  let from = 0, seen = false, text = source;
-  for (const sentence of sentencesOf(source)) {
+export function withoutGeneralNotes(original: string): string {
+  const known = lately.find(({ told }) => told === original);
+  if (known) return known.text;
+  const text = notesBlanked(original);
+  lately = [{ told: original, text }, ...lately.slice(0, 3)];
+  return text;
+}
+/** A code that stands alone in its line, above or below "Do not share it": the message is about that code. */
+const LONE_CODE = /(?:^|\n|[.!?:]\s)\s*\p{Nd}{3,4}[\s-]?\p{Nd}{0,4}\s*(?=$|\n|[.!?](?:\s|$))/u;
+/** A sentence that speaks of payments in general, or of nothing the payment `above` depends on. */
+function isGeneral(sentence: string, above: string, holdsCode: boolean, lapses: boolean): boolean {
+  if (isStandingNote(sentence, above)) return !holdsCode;
+  const menu = sentence.replace(MENU_CODE, ' ');
+  if (NOTE_WITH_FIGURES.test(menu)) return false;
+  return HOW_THEY_ARE_DEALT_WITH.test(sentence) || IF_IT_WAS_YOU.test(sentence) || (A_SECRET.test(sentence) && KEPT_SECRET.test(sentence)) ||
+    (menu !== sentence && !DIAL_TO_ACT.test(menu) && !(lapses && TO_FETCH_IT.test(menu))) ||
+    (MANY_THAT_WAIT.test(sentence) && ABOUT_THE_BALANCE.test(sentence.replace(MANY_THAT_WAIT, ' ')) && !OF_THIS_ONE.test(sentence));
+}
+/** The guards of one message ask one after the other for the same text. */
+let lately: { told: string; text: string }[] = [];
+
+function notesBlanked(original: string): string {
+  const figure = original.search(/\p{Nd}/u);
+  if (figure < 0 || !NEXT_SENTENCE.test(original.slice(figure))) return original;
+  let from = 0, seen = false, source = original;
+  if (/\n[^\S\n]*\n/u.test(original)) {
+    let offered = false;
+    for (const part of original.split(/(\n[^\S\n]*\n\s*)/u)) {
+      const advert: boolean = seen && (isAdvert(part) || (offered && ITS_LINK.test(part) && !NO_ADVERT.test(part.replace(/(?:https?:\/\/|www\.)\S+/giu, ' '))));
+      if (/\S/u.test(part)) offered = advert;
+      if (advert) source = source.slice(0, from) + blanked(part) + source.slice(from + part.length);
+      seen ||= /\p{Nd}/u.test(part);
+      from += part.length;
+    }
+  }
+  from = 0; seen = false;
+  const holdsCode = LONE_CODE.test(source); const lapses = LAPSES.test(source);
+  let text = source;
+  for (const sentence of sentencesOf(source).flatMap((part) => part.split(NOTE_BORDERS))) {
     const to = from + sentence.length;
-    const general = HOW_THEY_ARE_DEALT_WITH.test(sentence) ||
-      (MANY_THAT_WAIT.test(sentence) && ABOUT_THE_BALANCE.test(sentence.replace(MANY_THAT_WAIT, ' ')) && !OF_THIS_ONE.test(sentence));
-    if (seen && general && !NOTE_WITH_FIGURES.test(sentence)) text = text.slice(0, from) + sentence.replace(/[^\n]/gu, (sign) => ' '.repeat(sign.length)) + text.slice(to);
+    if (seen && isGeneral(sentence, original.slice(0, from), holdsCode, lapses)) text = text.slice(0, from) + blanked(sentence) + text.slice(to);
+    seen ||= /\p{Nd}/u.test(sentence);
+    from = to;
+  }
+  return text;
+}
+
+/** …and without the line for somebody who did not do it: "If you don't recognise this, freeze your card in the app." */
+export function withoutNotYou(source: string): string {
+  const figure = source.search(/\p{Nd}/u);
+  if (figure < 0 || !NEXT_SENTENCE.test(source.slice(figure))) return source;
+  let from = 0, seen = false, text = source;
+  for (const sentence of sentencesOf(source).flatMap((part) => part.split(NOTE_BORDERS))) {
+    const to = from + sentence.length;
+    if (seen && tellsWhomToCall(sentence)) text = text.slice(0, from) + blanked(sentence) + text.slice(to);
     seen ||= /\p{Nd}/u.test(sentence);
     from = to;
   }
@@ -329,7 +438,7 @@ export function statedOutcome(told: string, span: { start: number; end: number }
   return last?.[1] || last?.[2] ? null : outcome;
 }
 
-const NETWORKS_HOLD = /\*\s*(?:temp(?:orary)?\s+(?:auth(?:ori[sz]ation)?\s+)?hold|pending)(?!\p{L})/iu;
+const NETWORKS_HOLD = /\*\s*(?:temp(?:orary)?\s+(?:auth(?:ori[sz]ation)?\s+)?hold|pending)(?!\p{L})|(?<!\p{L})pending\.uber\.com/iu;
 
 function around(source: string, span: { start: number; end: number }): StatedOutcome | null {
   const lead = fold(source.slice(0, span.start)), dated = fold(source.slice(span.end)).replace(WHEN, ` ${DAY} `), tail = withoutDays(dated);
@@ -381,3 +490,13 @@ function around(source: string, span: { start: number; end: number }): StatedOut
   }
   return null;
 }
+
+/** "… using card ending 1234 is being made", "… remains to be made", "… was allegedly made": under way, still to do, or only claimed. */
+const NOT_DONE_YET = new RegExp(String.raw`\b(?:(?:is|are|was|were|be|been)\s+(?:still\s+|now\s+|currently\s+)?being|(?:(?:remains?|needs?|ha(?:s|ve|d)|is|are|was|were|yet|still|due|about|going)\s+)+to\s+be|` +
+  String.raw`(?:is|are|was|were|(?:has|have)\s+been)\s+(?:allegedly|reportedly|supposedly|purportedly))\s+(?:made|completed|processed|posted|charged|debited|paid|sent|transferred|credited|refunded|settled|done)\b`, 'iu');
+const DONE_ALREADY = /\b(?:made|paid|spent|charged|debited|deducted|withdrawn|sent|transferred|received|credited|refunded|used)\b/iu;
+/** Whether the words around an amount say that the payment is still to be made, or only claim it. */
+export const isYetToBeDone = (lead: string, tail: string): boolean => {
+  const undone = NOT_DONE_YET.exec(tail);
+  return !!undone && !DONE_ALREADY.test(lead) && !DONE_ALREADY.test(tail.slice(0, undone.index));
+};

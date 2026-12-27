@@ -178,5 +178,6 @@ test('a utility receipt funded by a credit card stays spending', () => {
 test('a card refund with headroom cannot settle a statement', () => {
   const body = 'Refund of AED 52.80 from Copper Finch on Card ending XX7642. Available limit AED 6,854.30.';
   assert.equal(parse(body), null, 'a noun headline does not prove settlement');
-  assertCreditRetained(load, body, { minor: 5280, reviewOnly: true });
+  // The bank's own text about its card is money back from the shop: a transaction, never a card payment.
+  assertCreditRetained(load, body, { minor: 5280 });
 });

@@ -28,11 +28,12 @@ import {
   type ReviewAlert,
   type UniversalReviewAlert,
 } from '@/lib/alert-review-tray';
-import { financeAppSender, WALLET_TAP_APPS, tellsOfPayment } from '@/lib/finance-app-identity';
-import { readNoticeTitle } from '@/lib/notice-heading';
+import { financeAppSender, isFinanceTitle, WALLET_TAP_APPS, tellsOfPayment, walletInside } from '@/lib/finance-app-identity';
+import { opensBareLine, readNoticeTitle } from '@/lib/notice-heading';
 import { toISODate } from '@/lib/format';
 import { bodyPrint, CARD_PAYMENT_PAIR_MS, SAME_EVENT_MS, sameOrAdjacentDate, statedBalanceInText, type CaptureChannel } from '@/lib/dedupe';
 import { canonicalCaptureSourceKey } from '@/lib/capture-source-identity';
+import { createConfirmedLayoutSession, type LayoutSource } from '@/lib/confirmed-layout-session';
 import { isBnplProviderSource } from '@/lib/bnpl-providers';
 import { isUnpostedCardBalanceClaim, isCompletedCardBalanceReceipt, blankWordLinkPrompts } from '@/lib/principal-posting-guards';
 import {
@@ -49,6 +50,7 @@ import {
   type ParsedSms,
 } from '@/lib/sms-parser';
 import {
+  asCheckableCardBill,
   createLaunchAlertSession,
   hasPersonalMessagePrefix,
   hasBankAlertMoneyHint,
@@ -59,6 +61,7 @@ import {
   isToldElsewhere,
   isContradictedAlert, settledPaymentForReview,
   inspectSupplementaryReversal,
+  isChatMessage,
   isDoubtedUnderHeading,
   isHeldLaunchMovement,
   isUnaccountableLaunchSender,
@@ -933,6 +936,7 @@ const isNamedAtTheSeam = (merchant: string, title: string, text: string): boolea
   return STRUCTURAL_TITLES.has(merchant) || sameWords(merchant, title) || (at >= 0 && at <= 2) ||
     title.toLowerCase().endsWith(merchant.toLowerCase().split(/\s/u)[0]);
 };
+const SUM_FOLLOWS = /^(?::|\s+(?:\p{Sc}|\p{L}{1,3}\.?)?\s?\p{Nd})/u;
 /** Titles that leave open who was paid. "Bank fee", "ATM withdrawal" say it all. */
 const NAMES_NOBODY = new Set(['Account debit', 'Payment', 'Refund', 'Incoming transfer', 'Outgoing transfer']);
 /**
@@ -957,8 +961,8 @@ const betterNamed = (titled: ParsedSms, alone: ParsedSms, title: string, text: s
   if (STRUCTURAL_TITLES.has(titled.merchant) ||
     // …and "提醒" out of "入账提醒" is no name but "reminder".
     (title.toLowerCase().includes(titled.merchant.toLowerCase()) && readNoticeTitle(titled.merchant) !== '') ||
-    // "Нафтогаз: 1 284,37 грн": a shop with its amount.
-    text.trimStart().startsWith(`${titled.merchant}:`)) return titled;
+    // "Нафтогаз: 1 284,37 грн", "PLN Prabayar Rp100.000 untuk …": a shop with its amount.
+    (text.trimStart().startsWith(titled.merchant) && SUM_FOLLOWS.test(text.trimStart().slice(titled.merchant.length)))) return titled;
   // "Πληρωμή ΔΕΗ" over "Η πληρωμή 87,43 € …": the name ends where the heading ends.
   const kept = /(?<!\S)\p{Lu}[\p{Lu}\p{M}\d&.-]+$/u.exec(title)?.[0];
   return kept && title !== title.toUpperCase() && titled.merchant.startsWith(`${kept} `) ? { ...titled, merchant: kept } : told;
@@ -1409,7 +1413,8 @@ function androidRepayment(
   parsed: ParsedSms | null, text: string, sender: string, at: number,
   accounts: readonly Account[] | undefined, push?: { title: string; trusted: boolean },
 ): AndroidRepayment | null {
-  const bankTransfer = parsed?.kind === 'transaction' && parsed.transferHint && parsed.type === 'expense' &&
+  // A card bill that carries the check marker is an ordinary row: it settles no statement and can be undone.
+  const bankTransfer = parsed?.kind === 'transaction' && parsed.transferHint && !parsed.bestEffort && parsed.type === 'expense' &&
     (parsed.merchant === 'Card payment' || parsed.cardPaymentSide === 'debit');
   if (!parsed || (!bankTransfer && parsed.kind !== 'cardPayment')) return null;
   // A provider-backed receipt is resolved here only for checking a prior
@@ -1603,6 +1608,28 @@ export async function scanInbox(
     measureRuntimeOperation('capture-inspect', () => launchSession.inspect(...args));
   const parseLaunchAlert: typeof launchSession.parse = (...args) =>
     measureRuntimeOperation('capture-parse', () => launchSession.parse(...args));
+  // What the person confirmed in Review about messages worded like one of these is asked before any rule reads it, and a
+  // question keeps the layout of its message so that the answer can teach it (confirmed-layout-session.ts).
+  const layoutSession = createConfirmedLayoutSession(launchSession, {
+    enabled: !options.historyRepair && options.privateFormatReview?.enabled !== false,
+    cancelled: options.privateFormatReview?.cancelled,
+  });
+  /** A message the person already answered in Review ("Not a transaction"), or one still waiting there, keeps that answer: it is never auto-added. */
+  const isAnsweredInReview = async (body: string, sender: string, ts: number, channel: CaptureChannel, sourceEventId?: string): Promise<boolean> => {
+    const legacy = await identifyCapture(body, sender, ts, channel);
+    if (!legacy) return true;
+    const identity = await bindProviderReviewIdentity(legacy, sourceEventId);
+    return knownReviewSourceKeys.has(canonicalCaptureSourceKey(identity.sourceKey, ts)) ||
+      knownReviewSourceKeys.has(canonicalCaptureSourceKey(legacy.sourceKey, ts));
+  };
+  /** The row a confirmed layout gives this message, marked "Auto-added — check". Balances that contradict the layout keep it from being added this way. */
+  const readConfirmed = async (told: LayoutSource, body: string, channel: CaptureChannel, sourceEventId?: string): Promise<ParsedSms | null> => {
+    const row = await layoutSession.read(told);
+    return row && !await inductionSession.vetoes(body, told.sender || null, told.observedAt) &&
+      !await isAnsweredInReview(body, told.sender, told.observedAt, channel, sourceEventId) ? row : null;
+  };
+  const textLayout = (sms: { body: string; address: string; date: number }): LayoutSource =>
+    ({ source: sms.body, sender: sms.address, author: { kind: 'text', sender: sms.address }, observedAt: sms.date });
   /**
    * Called only where the launch parser returned null. Declines keep their
    * existing healing fingerprint and stop there. Every other refusal may be
@@ -1631,6 +1658,8 @@ export async function scanInbox(
     readAsIncome = false,
     /** The message as it is read; `body` stays its identity. */
     told = body,
+    /** The same for its layout: how a later message worded like this one will be compared. */
+    layoutSource: LayoutSource = textLayout({ body, address: sender, date: ts }),
   ): Promise<SourceFreeRefusedAlertDecision> => {
     const holdIncomingOriginal = hasUnsettledCreditToken(body) || hasOnlyUnsettledCredit(body);
     let decision = inspectSourceFreeRefusedAlert({
@@ -1764,6 +1793,10 @@ export async function scanInbox(
     }
     if (reviewSourceKeys.has(sourceIdentity.sourceKey)) return decision;
     reviewSourceKeys.add(sourceIdentity.sourceKey);
+    if (isUniversalReviewAlert(reviewPrepared)) {
+      const layout = await layoutSession.draft(layoutSource);
+      if (layout) reviewPrepared.layout = layout;
+    }
     if (isUniversalReviewAlert(reviewPrepared) && eligibleLocalReviewEvent(reviewPrepared.event)) {
       // The persisted tray intentionally has no source/spans. Reinspect while
       // source is in hand, and bind only an exact match to this review entry.
@@ -1812,14 +1845,7 @@ export async function scanInbox(
       noteFormatLibraryContradiction(match.templateId);
       return null;
     }
-    // A message the person already answered in Review ("Not a transaction"),
-    // or one still waiting there, keeps that answer: it is never auto-added.
-    const legacy = await identifyCapture(body, sender, ts, channel);
-    if (!legacy) return null;
-    const identity = await bindProviderReviewIdentity(legacy, sourceEventId);
-    if (knownReviewSourceKeys.has(canonicalCaptureSourceKey(identity.sourceKey, ts)) ||
-      knownReviewSourceKeys.has(canonicalCaptureSourceKey(legacy.sourceKey, ts))) return null;
-    return posting;
+    return await isAnsweredInReview(body, sender, ts, channel, sourceEventId) ? null : posting;
   };
   /** Bodies already taken from the inbox, so the delivery buffer cannot re-add them. */
   const inboxBodies = new Set<string>();
@@ -1958,7 +1984,8 @@ export async function scanInbox(
       // Other senders stay review-first unless the one unproven-format policy
       // (best-effort-autopost.ts) proves a completed movement; such a row is
       // marked "Auto-added — check". It never runs for AE/SA senders/routes.
-      const reading = launchSenderMarket
+      const confirmed = await readConfirmed(textLayout(sms), sms.body, 'inbox', sourceEventId);
+      const reading = confirmed ? null : launchSenderMarket
         ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
         : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
       const repayment = launchSenderMarket
@@ -2004,7 +2031,7 @@ export async function scanInbox(
           sourceEventId,
         });
       } else if (!p) {
-        const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'inbox', sourceEventId);
+        const learned = confirmed ?? await readLearnedPosting(sms.body, sms.date, sms.address, 'inbox', sourceEventId);
         provenNote = learned ? null : await readProvenPosting(sms.body, sms.date, sms.address, 'inbox', worldwide,
           isUnforgeableSmsSender(sms.address, getActiveCountry()), sourceEventId);
         const posting = learned ?? provenNote?.posted ?? null;
@@ -2098,7 +2125,8 @@ export async function scanInbox(
           const worldwide = inspectWorldwide(sms.body, sms.address);
           let provenNote: ProvenNote | null = null;
           const launchSenderMarket = detectLaunchMarketFromSender(sms.address, sms.body);
-          const reading = launchSenderMarket
+          const confirmed = await readConfirmed(textLayout(sms), sms.body, 'delivery');
+          const reading = confirmed ? null : launchSenderMarket
             ? parseLaunchAlert(sms.body, sms.address, worldwide, launchSenderMarket, sms.date)
             : launchSession.parseUnproven(sms.body, sms.address, worldwide, sms.date);
           const repayment = launchSenderMarket
@@ -2126,7 +2154,7 @@ export async function scanInbox(
               channel: 'delivery',
             });
           } else if (!p) {
-            const learned = await readLearnedPosting(sms.body, sms.date, sms.address, 'delivery');
+            const learned = confirmed ?? await readLearnedPosting(sms.body, sms.date, sms.address, 'delivery');
             provenNote = learned ? null : await readProvenPosting(sms.body, sms.date, sms.address, 'delivery', worldwide,
               isUnforgeableSmsSender(sms.address, getActiveCountry()));
             const posting = learned ?? provenNote?.posted ?? null;
@@ -2239,7 +2267,7 @@ export async function scanInbox(
         // worldwide automatic import additionally requires a certified template.
         // Truly ambiguous apps remain review-first.
         const verifiedSender = nativeSourceClass === 'financial-candidate' && !unverified
-          ? financeAppSender(n.appLabel ?? '')
+          ? financeAppSender(n.appLabel ?? '') ?? walletInside(n.appLabel ?? '', source)
           : null;
         const walletTap = unverified ? undefined : WALLET_TAP_APPS.get(n.pkg);
         const sourceClass = nativeSourceClass === 'financial-candidate' && (walletTap || verifiedSender) ? 'play-finance' : nativeSourceClass;
@@ -2254,9 +2282,13 @@ export async function scanInbox(
           (learned ? `${n.pkg} ${n.title}` : '');
         // A BNPL provider app is gated on its PACKAGE: an unlearned candidate
         // is parsed with no sender at all, so the parser cannot see it.
-        if (isPromotionalBankPush(source) || isBnplProviderSource(n.pkg)) {
+        // "카카오페이" over "한지민님이 내가 보낸 25,000원을 받았어요": the app speaks for itself there.
+        const title = n.title?.trim();
+        const ownTitle = !!title && (title === n.appLabel?.trim() || isFinanceTitle(title));
+        const chat = !ownTitle && isChatMessage(title, n.text);
+        if (chat || isPromotionalBankPush(source) || isBnplProviderSource(n.pkg)) {
           if (notificationImportStats) notificationImportStats.ignored += 1;
-          promotionsSkipped += 1;
+          if (!chat) promotionsSkipped += 1;
           notificationIds.add(n.id);
           if (parseYieldDue(notificationYield, i + 1 < captured.length)) {
             await yieldToUi();
@@ -2274,19 +2306,18 @@ export async function scanInbox(
         // currency. Gold certified templates auto-import directly; a strongly
         // verified installed app may also use the stricter Green semantic path.
         // Anything incomplete/ambiguous remains Review-first.
-        // A wallet or a card app often titles its notification with the shop; its own or a bank's name is not one.
-        const title = n.title?.trim();
-        const ownTitle = !!title && (title === n.appLabel?.trim() || !!financeAppSender(title));
         // "Nexi" over "Autorizza il pagamento …", "Movimiento en tu cuenta" over "Has pagado 45,60 €": a bank's bare name
         // or a mere heading is not the beginning of the sentence, and is not read with it. The row keeps the whole text.
-        // "Card declined" and "Credit posted" are no names, whatever `financeAppSender` hears in them, and are read.
+        // "Card declined", "Credit posted" and "Пополнение с чужой карты" are no names, and are read.
         const heading = !title || title === n.appLabel?.trim() || hasUniversalInstitutionSender(title) ? ''
-          : walletTap ? title : readNoticeTitle(title, n.appLabel);
+          : walletTap || opensBareLine(title, n.text) ? title : readNoticeTitle(title, n.appLabel);
         const told = title && heading !== title && trustedMarket !== 'AE' && trustedMarket !== 'SA' && n.text.trim()
           ? `${heading ? `${heading}: ` : ''}${n.text.trim()}` : source;
         const titled = told === source ? title : undefined;
-        const origin = { kind: walletTap ? 'wallet' as const : 'app' as const, title: titled && !ownTitle ? titled : undefined, own: ownTitle ? titled : undefined };
-        const launchRead = trustedMarket === 'AE' || trustedMarket === 'SA'
+        const origin = { kind: walletTap ? 'wallet' as const : 'app' as const, title: titled && !ownTitle ? titled : undefined, own: ownTitle || !titled ? title || undefined : undefined };
+        const layoutSource: LayoutSource = { source: told, sender, author: { kind: 'app', app: n.pkg }, observedAt: n.ts, channel: origin };
+        const confirmed = autoAuthorized ? await readConfirmed(layoutSource, source, 'push') : null;
+        const launchRead = confirmed ? null : trustedMarket === 'AE' || trustedMarket === 'SA'
           ? parseLaunchAlert(source, sender, worldwide, trustedMarket, n.ts)
           : parseLaunchAlert(told, sender, worldwide, undefined, n.ts, origin);
         // "Achat" over "Paiement de 45,60 € chez FNAC": where the heading runs into the text, the text alone names the shop.
@@ -2301,8 +2332,9 @@ export async function scanInbox(
           shopRead.type === launchNamed.type && shopRead.amountFils === launchNamed.amountFils && shopRead.currency === launchNamed.currency
           ? { ...shopRead, raw: launchNamed.raw } : launchNamed;
         // The row keeps the whole notice, but nothing the parser itself left out of it (Yape's receipt check).
-        const launchParsed = launchBest && launchBest.raw !== source && (launchBest.raw === told || launchBest.raw === n.text.trim())
+        const launchKept = launchBest && launchBest.raw !== source && (launchBest.raw === told || launchBest.raw === n.text.trim())
           ? { ...launchBest, raw: source } : launchBest;
+        const launchParsed = launchKept && asCheckableCardBill(launchKept);
         const routedMarket = trustedMarket ??
           (worldwide?.route.decision === 'single' ? worldwide.route.market : null);
         const globalMarket = routedMarket && routedMarket !== 'AE' && routedMarket !== 'SA'
@@ -2311,7 +2343,7 @@ export async function scanInbox(
         // Keep the full inspected fact for source-free certification metrics,
         // even when it is deliberately non-reviewable (pending/failed/etc.).
         // Review candidates still require event.decision === 'review'.
-        const universalInspection = !launchParsed && autoAuthorized
+        const universalInspection = !launchParsed && !confirmed && autoAuthorized
           ? globalMarket
             ? inspectUniversalBankEvent(told, {
               sender,
@@ -2395,7 +2427,9 @@ export async function scanInbox(
         // "Refund posted" over "Your card was charged $24.86 at …": the text by itself would be a plain purchase.
         const doubtedByHeading = !launchParsed && !!titled && trustedMarket !== 'AE' && trustedMarket !== 'SA' && isDoubtedUnderHeading(told, titled);
         const universalPosting = universalEvent && !gulfNeighbourOwned && !doubtedByHeading &&
-          (certification?.decision === 'automatic' || (semanticDecision?.outcome === 'post' && !isContradictedAlert(policySource, universalEvent, globalMarket, n.ts, semanticDecision.original)))
+          (certification?.decision === 'automatic' || semanticDecision?.outcome === 'post') &&
+          // "$24.90 … will automatically be debited from your card": a certified shape holds that sentence as well.
+          !isContradictedAlert(policySource, universalEvent, globalMarket, n.ts, semanticDecision?.outcome === 'post' ? semanticDecision.original : undefined)
           ? parsedUniversalPosting(universalEvent, told, source, overrides, routedMarket)
           : null;
         const universalParsed = universalPosting && semanticDecision?.outcome === 'post'
@@ -2440,7 +2474,7 @@ export async function scanInbox(
           ? await inspectRefused(
               source, n.ts, sender, 'push', worldwide, undefined, pushSource,
               reviewFallback, skipKnownLaunchUniversal,
-              false, n.id, false, supplementary ? p : undefined, shouldReviewParsedIncome(p), told,
+              false, n.id, false, supplementary ? p : undefined, shouldReviewParsedIncome(p), told, layoutSource,
             )
           : null;
         const reviewed = !supplementary && refusal?.kind === 'review';
@@ -2458,7 +2492,7 @@ export async function scanInbox(
           });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
-        } else if (!p && !heldPayment && autoAuthorized && sender && (learnedPush = await readLearnedPosting(source, n.ts, sender, 'push'))) {
+        } else if (!p && !heldPayment && autoAuthorized && (learnedPush = confirmed ?? (sender ? await readLearnedPosting(source, n.ts, sender, 'push') : null))) {
           parsed.push({ ...learnedPush, date: learnedPush.date ?? toISODate(new Date(n.ts)), smsTs: n.ts, sender, channel: 'push', ...(walletTap ? { walletTap: true as const } : {}) });
           if (notificationImportStats) notificationImportStats.autoParsed += 1;
           handled = true;
@@ -2487,10 +2521,12 @@ export async function scanInbox(
             undefined,
             false,
             told,
+            layoutSource,
           );
           // "حركة على حسابك" over "AED 50.00 at CARREFOUR": the heading is all that tells of an account, and makes it worth a question.
           if (refusal.kind === 'ignored' && refusal.reason === 'unrecognized' && told !== source && !heldPayment) {
-            const whole = await inspectRefused(source, n.ts, sender, 'push', worldwide, undefined, pushSource, reviewFallback, skipKnownLaunchUniversal, true, n.id);
+            const whole = await inspectRefused(source, n.ts, sender, 'push', worldwide, undefined, pushSource, reviewFallback, skipKnownLaunchUniversal, true, n.id,
+              false, undefined, false, source, layoutSource);
             if (whole.kind === 'review') refusal = whole;
           }
         }

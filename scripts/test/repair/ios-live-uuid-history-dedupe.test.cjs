@@ -232,7 +232,7 @@ const tray = current('alert-review-tray');
 const { planReviewPromotion } = current('review-promotion');
 const naira = (amount, line = 'DR\nDesc: POS/WEB PURCHASE TRANSACTION -SHOPRITE IKEJA LA LANG') => `Acct: ******4417\nAmt: NGN${amount} ${line}\nAvail Bal: NGN82,310.55\nDate: 12-Jul-2026 10:30:00 AM`;
 /** Both routes only ask about this one. */
-const received = 'Payment received for NGN 450.00 from KWEKU AMPONSAH Current Balance: NGN 836.45 . Available Balance: NGN 836.45. Reference: hostel. TRANSACTION FEE: 0.00';
+const received = 'Payment of NGN 450.00 received from NORTHSHOP LTD.';
 const abroad = (currency, body) => (...args) => {
   markets.setActiveMarket('ZZ'); markets.setLedgerCurrency(currency, 2);
   try { return body(...args); } finally { markets.setActiveMarket('AE'); markets.setLedgerCurrency('AED', 2); }

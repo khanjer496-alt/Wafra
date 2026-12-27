@@ -730,6 +730,8 @@ export interface ParsedSms {
   bestEffort?: BestEffortMarker;
   /** The bank only authorised this card payment and may write again when it books it (booked-payments.ts). */
   authorised?: true;
+  /** Says that the person's transfer has reached its payee: "Ana received your £20". The sending may have been told before (import-plan.ts). */
+  reachedPayee?: true;
   /**
    * The device-keyed id of the format the person taught that added this row
    * (private-alert-format-review.ts privateAlertFormatPosting). On this device
@@ -1169,6 +1171,16 @@ function billerOwnAccountTail(raw: string, biller: string): string | null {
     .match(/^\s*(?:(?:number|no\.?)\s*)?[:#-]?\s*[·•X*]*(\d{4,})(?![\dX*·•])/i);
   return after ? after[1].slice(-4) : null;
 }
+/**
+ * "إيداع باستخدام أبل باي", "شحن المحفظة عن طريق البطاقة": the heading of money that was put INTO the reader's account or wallet. The means
+ * it was paid with ("باستخدام") is no use of a card, though "استخدام" is a debit word. Mobile credit ("شحن رصيد") is not this.
+ */
+const AR_FILLED_HEADING_RE = new RegExp(
+  `(?:^|\\n)[ \\t]*(?:(?:تم|عمليه)[ \\t]+)?(?:(?:ال)?ايداع|(?:ال)?اضافه(?:[ \\t]+(?:اموال|مبلغ|مال))?|` +
+    `(?:شحن|تعبئه|تعبيه|تغذيه|تمويل)[ \\t]+(?:ال|ل)?(?:محفظ|حساب|بطاق)[${AR_LETTER}]*)[ \\t]+` +
+    `(?:باستخدام|بواسطه|عبر|عن طريق|من خلال)[ \\t]+[^\\n\\d]{2,30}(?=\\n|$)`, 'u');
+/** The means of a payment ("باستخدام بطاقتك"): beside a word for money coming in it says nothing about the direction. */
+const AR_MEANS_RE = /باستخدام/g;
 // DEBIT_WORDS is market-compiled below (its payment guard embeds the currency).
 // "صرف" is deliberately absent — it is the stem of "مصرف" (BANK), which
 // appears in almost every alert, and it would have made hasDebit permanently
@@ -1199,6 +1211,9 @@ const AR_DEBIT_WORDS =
 // recognised, so a STATEMENT fell through to the transaction path and imported
 // as a AED 154.32 purchase at a shop called "Last Stmt 2022-05-11" — spending
 // the user never did, and no payment reminder for the money they do owe.
+/** "صدرت فاتورة الكهرباء … بمبلغ 412.66 ريال. يرجى السداد قبل 2026/10/26": issued and still to be paid, though it says سداد. */
+const AR_BILL_ISSUED_RE =
+  /^(?![\s\S]*(?<![ء-ي])(?:تم|تمت)\s+(?:ال)?(?:سداد|دفع|خصم))[\s\S]*(?<![ء-ي])(?:صدرت|تم\s+اصدار)\s+(?:ال)?فاتور[\s\S]*(?<![ء-ي])(?:(?:يرجي|الرجاء|نرجو)\s+(?:ال)?(?:سداد|دفع)|(?:ال)?(?:سداد|دفع)\s+قبل)(?![ء-ي])/;
 const BILL_DUE_WORDS = /\bdue\s+(?:on|by|date)\b|\bdue\s+(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})\b|\bbill\b.*\b(?:due|generated|payable|to\s+pay)\b|\bbill amount\b|\bamount\s+payable\b|\bpay\s+by\b|\b(?:payment|pymt)\s+due\b|\bmin(?:imum)?\s+(?:amount\s+)?due\b|مستحقه الدفع|مستحق الدفع|تاريخ الاستحقاق|الحد الادني للدفع|يرجي السداد/i;
 /**
  * The two clauses a bill REMINDER ends with, neither of which says money moved.
@@ -1249,7 +1264,7 @@ const BILL_MERCHANT_RE = new RegExp(
 );
 /** "فاتورة هيئة كهرباء ومياه دبي بمبلغ ..." — the biller follows the noun. */
 const AR_BILL_MERCHANT_RE = new RegExp(
-  `فاتوره\\s+([${AR_LETTER}][${AR_LETTER}0-9 &.'\\-]{2,40}?)(?=\\s*(?:بمبلغ|بقيمه|مستحق|[,.;\\n]|$))`,
+  `فاتوره\\s+([${AR_LETTER}][${AR_LETTER}0-9 &.'\\-]{2,40}?)(?=\\s*(?:بمبلغ|بقيمه|مستحق|لحساب|للحساب|رقم|عن\\s+شهر|لشهر|[,.;\\n]|$))`,
 );
 
 /** Credit-card statement: has "statement"/"total due" language plus a card reference. */
@@ -1458,6 +1473,8 @@ const OTP_RE = new RegExp(
     // Every code instruction is a challenge except this exact discount shape;
     // an allowlist of security verbs misses "proceed", "continue" and others.
     `|\\b(?:use|enter)\\s+(?:code\\s+)?\\d{4,8}\\s+to\\b(?!\\s+get\\s+\\d{1,3}\\s?%\\s+off\\b)` +
+    // "Use 458213 for your purchase of AED 64.00": no noun at all, and the digits are what has to be typed in.
+    `|\\b(?:use|enter)\\s+(?:code\\s+)?\\d{4,8}\\s+for\\s+(?:(?:your|the|this|an?)\\s+)?(?:[a-z]+\\s+){0,2}?(?:purchase|payment|transaction|transfer)\\b` +
     `|(?:code|otp|password|pin)\\s+(?:for|to\\s+complete)\\s+(?:your\\s+)?3-?d\\s*secure`,
   'i',
 );
@@ -1744,6 +1761,8 @@ const HOLD_RELEASE_RE =
  */
 const CONTACT_FOOTER_RE =
   /\(?\s*(?:\+?[\d·•X][\d·•X\s-]{4,})?\s*if\s+(?:calling|dialing|dialling)\s+from\s+(?:overseas|abroad|outside[^).\n]{0,20})\s*\)?/gi;
+/** What that footer cannot do without. Looked for first: on a message of a thousand blank lines the pattern above takes seconds. */
+const CALLING_FROM_RE = /if\s+(?:calling|dialing|dialling)\s+from\s/i;
 
 // "If unauthorised, call 1800 111 1111" and "If not you, call ..." are the
 // same footer in two words. Unblanked, "unauthorised" read as a refusal and a
@@ -2225,8 +2244,11 @@ const SCHEDULED_CLAUSE_RE =
 // charge"); this one only ever appears bare, because a fee applies, it is not
 // applied by anyone. Without it six real overlimit WARNINGS booked AED 288.75
 // each — AED 1,732.50 of spending that never happened.
+//
+// Arabic says "will" in more ways than سيتم: "سنخصم", "سوف نخصم", and in the Gulf and Egypt "راح ينخصم", "بنخصم 118.25 ر.س
+// يوم 19 أكتوبر", "هيتم خصم". Done is "تم خصم", "خصمنا", "انخصم", which none of these can match.
 const FUTURE_CLAUSE_RE =
-  /\b(?:will|shall|would|going\s+to)\s+(?:not\s+)?(?:be\s+)?(?:auto[\s-]?)?(?:debited|deducted|credited|deposited|received|remitted|refunded|reversed|charged|applied|applicable|paid|posted|processed|collected|taken|transferred|withdrawn|deposit|receive|remit|refund|reverse|deduct|debit|charge|credit|apply|applies)\b(?:[^.\n]|\.\d)*|\bscheduled\s+(?:for|on|to\s+be)\b(?:[^.\n]|\.\d)*|سيتم\s+(?:خصم|اضافه|ايداع|تحويل|دفع|سداد)(?:[^.\n]|\.\d)*/gi;
+  /\b(?:will|shall|would|going\s+to)\s+(?:not\s+)?(?:be\s+)?(?:auto[\s-]?)?(?:debited|deducted|credited|deposited|received|remitted|refunded|reversed|charged|applied|applicable|paid|posted|processed|collected|taken|transferred|withdrawn|deposit|receive|remit|refund|reverse|deduct|debit|charge|credit|apply|applies)\b(?:[^.\n]|\.\d)*|\bgets?\s+(?:auto(?:matically\s+|[\s-]*))?(?:debited|deducted|charged)\b(?:[^.\n]|\.\d)*|\bscheduled\s+(?:for|on|to\s+be)\b(?:[^.\n]|\.\d)*|سيتم\s+(?:خصم|اضافه|ايداع|تحويل|دفع|سداد)(?:[^.\n]|\.\d)*|(?<![ء-ي])(?:(?:سيتم|سوف\s+يتم|را?ح\s+يتم|[بهح]يتم)\s+(?:(?:تلقا[يئ]يا|اليا|اوتوماتيكيا|غدا|قريبا|لاحقا|شهريا)\s+)?(?:ال)?(?:خصم|سحب|حسم|استقطاع|اقتطاع)|(?:سوف|را?ح)\s+[نيت]ن?(?:خصم|سحب|حسم|قتطع|ستقطع)(?:ه|ها)?|[سبهح][نيت]ن?(?:خصم|سحب|حسم|قتطع|ستقطع)(?:ه|ها)?)(?![ء-ي])(?:[^.\n]|\.\d)*/gi;
 /**
  * Tense evidence that the money ALREADY moved. A future or scheduled clause
  * sitting beside one of these is a footer on a real posting, not a forecast.
@@ -3081,6 +3103,16 @@ export function hasOnlyUnsettledCredit(message: string): boolean {
     .map((s) => sentenceSettlement(s, message.slice(s.start + s.text.length)));
   return verdicts.length > 0 && verdicts.every((v) => v.verdict !== 'settled');
 }
+/**
+ * The same question for a reader that takes a bank's bare heading at its word ("Purchase Refund / Amount: 46.20 SAR / At: …",
+ * "Refund of AED 45.00 to your card 1234"): only what the text itself leaves open counts, that is a condition, a request, a
+ * wait, somebody else's account, or a credit taken back.
+ */
+export function statesOpenCredit(message: string): boolean {
+  if (hasUnsettledCreditToken(message) || hasPendingCreditStatus(message) || hasCreditCondition(message) || isHistoricalCreditClaim(message)) return true;
+  return settlementSentences(message).some((s) => creditAmounts(s.text).length > 0 && s.clauses.some((clause) => clause.nounOnly
+    ? isUncompletedRefundRequest(s.text) : creditSettlement(s.text, clause, message.slice(s.start + s.text.length), s.raw).verdict !== 'settled'));
+}
 type BesideDebit = { kind: 'no-debit' } | { kind: 'keep' } | { kind: 'refuse' } | { kind: 'blank'; text: string };
 /**
  * The D rules, beside a separate debit sentence with its own amount: a credit note with a figure of its own (D1), a third-party
@@ -3859,6 +3891,8 @@ const BALANCE_PREFIX_RE = new RegExp(
     String.raw`|\bcredit\s+line\s*(?::|is|-)?\s*(?:now\s+)?$` +
     // Bare "balance" is a field heading; "شحن رصيد" is a mobile top-up.
     String.raw`|(?:^|[\n.!?;|])\s*رصيد\s*(?::|هو)?\s*$` +
+    // "رصيد حسابك 202.00 درهم", "رصيدك الجديد 202.00 درهم": what is there now. "شحن رصيد حسابك" and "إلى رصيد بطاقتك" say where a sum went.
+    String.raw`|(?<![ء-ي])(?<!(?:شحن|تعبئه|اضافه|زياده|الي)\s)(?:ال)?رصيد(?:ك|كم)?\s+(?:(?:حساب|بطاقت|محفظت)(?:ك|كم)|(?:ال)?(?:جديد|حالي|متاح|متبقي|متوفر))(?:\s+(?:ال)?(?:جديد|حالي|متاح|متبقي|متوفر))?\s*(?::|هو|الان)?\s*$` +
     // Emirates Islamic: "الرصيد المتوفر في حسابك رقم XXX-XXXXXX-0015 هو 1,000
     // درهم". The account clause above is English-only, so this balance was the
     // only figure left in a salary notice and was posted AS the salary.
@@ -3960,7 +3994,7 @@ const MASKED_ACCOUNT_RE =
   /(?:a\/?c(?:count)?|acct?|account)\s*(?:no\.?|number)?\s+(?:\d{1,4}[- ]?)?(?:[Xx*·•]+\d*)+(?:[- ]+)?(\d{4})\b/i;
 /** Fully masked PAN like "4782********4833" — the LAST four digits identify the card. */
 // Spaced or dashed groups too: "4567 XXXX XXXX 1234" is card •1234, never •4567.
-const MASKED_PAN_RE = /\b\d{4,6}(?:[\s-]?[Xx*•]{2,}){1,3}[\s-]?(\d{4})\b/;
+const MASKED_PAN_RE = /\b\d{4,6}[\s-]?[Xx*•]{2,}(?:[\s-][Xx*•]{2,}){0,2}[\s-]?(\d{4})\b/;
 /**
  * ADIB's compact alert omits the word "card": "XXX456789 was used for AED
  * ...". Restrict the shorter masked form to the completed-use phrase so a
@@ -4164,6 +4198,7 @@ const GATEWAY_URL_MERCHANT_RE =
  * This is also the ONLY record of those charges: the bank sent no SMS for
  * either, only an app notification.
  */
+const CREDIT_FIELD_LIST_RE = /(?:^|\n)\s*credit\s+(?:account|a\/c)\s+[xX*·•]*\d{3,4}\s+(?:AED|SAR)\s*\d/i;
 const CHANNEL_BILL_MERCHANT_RE =
   /\b(?:at|to)\s+(?:[A-Z]{2,4}\s+)?(?:BILL|TRF|TFR|PMT|PYMT|POS|ATM|PUR|PAY|UTIL)\s+(?:DR|CR)\s*:\s*([A-Za-z0-9][A-Za-z0-9 &'.\-]{1,40}?)(?=\s*[,;(]|\s+on\s|\s*$)/;
 /**
@@ -4215,9 +4250,10 @@ const AR_CONNECTOR = 'من|باستخدام|بواسطه|علي|عبر|عن طر
 const AR_MERCHANT_RE = new RegExp(
   // "المفوتر:" is the biller label on a labelled bill-payment receipt; the
   // payee of a "سداد فاتورة" is named there, never after لدى.
-  `(?:^|[^${AR_LETTER}])(?:لدي|في|الي|عند|من|(?:ال)?مفوتر)\\s*:?\\s+(?!(?:${AR_NOT_MERCHANT}))` +
+  // "من محفظتك لدي NORTHSHOP": the wallet that paid, and the shop behind the next word.
+  `(?:^|[^${AR_LETTER}])(?:لدي|في|الي|عند|من|(?:ال)?مفوتر)\\s*:?\\s+(?!(?:${AR_NOT_MERCHANT})|محفظ[${AR_LETTER}]*\\s+(?:[^\\n.:،]{1,24}\\s+)?(?:لدي|في|الي|عند)\\s)` +
     `([${AR_LETTER}A-Za-z][${AR_LETTER}A-Za-z0-9 '\\-&.]{1,40}?)` +
-    `(?=\\s*(?:[,.;:\\n]|بالبطاق|بطاقت|البطاق|بطاق|حساب|بتاريخ|بمبلغ|الرصيد|رصيد|المتاح|(?:${AR_CONNECTOR})\\s+(?:${AR_NOT_MERCHANT})|$))`,
+    `(?=\\s*(?:[,.;:\\n]|بالبطاق|ببطاق|بطاقت|البطاق|بطاق|بحساب|حساب|بتاريخ|بمبلغ|بقيمه|الرصيد|رصيد|المتاح|(?:${AR_CONNECTOR})\\s+(?:${AR_NOT_MERCHANT}|محفظ)|$))`,
   'g',
 );
 
@@ -4283,6 +4319,7 @@ const ATM_RE = /\bcash\s+withdrawal\b[\s\S]{0,32}(?:\b(?:aed|sar|dhs?)\b|\d)|\bc
 /** "حوالة محلية صادرة … رسوم:SR 0.58", "Debit transfer: International … Fees: .00": the fee line of a transfer, whose own title it is not. */
 const TRANSFER_HEADING_RE =
   /^\s*(?:حوال[ةه]\s|تحويل\s|(?:debit|credit|outward|outgoing|inward|incoming|internal|local|international)\s+(?:(?:outward|outgoing|local|internal|international)\s+)?transfer\b)/iu;
+const PURCHASE_HEADING_RE = /^\s*(?:(?:online|internet|pos|e-?commerce|international|local|card|in-?store)\s+){0,2}purchase\s*(?:\r?\n|:)|^\s*شراء[^\n]{0,40}(?:\r?\n|$)/iu;
 const FEE_RE =
   /\bfees?\b|\bcharges?\s+(?:of|:)|service charge|\bvat\b|annual membership|رسوم|رسم خدمه|ضريبه القيمه المضافه/i;
 const feeTitle = (raw: string): string => {
@@ -5252,7 +5289,8 @@ function categoryOf(
   // ...and neither is the purchase CHANNEL. Al Rajhi heads every online card
   // purchase "شراء انترنت" (internet purchase); the Arabic telecom rule read
   // that label and filed a Netflix subscription as a phone bill.
-  text = text.replace(/(?:شراء|مشتريات|عمليه\s+شراء)\s+(?:عبر\s+)?(?:ال)?(?:انترنت|اونلاين)|\b(?:internet|online)\s+(?:purchase|transaction|txn|payment|shopping)\b/gi, ' ');
+  // ("شراء دولي بالإنترنت": bought abroad, over the internet.)
+  text = text.replace(/(?:شراء|مشتريات|عمليه\s+شراء)\s+(?:(?:دولي|محلي|خارجي)ه?\s+)?(?:(?:عبر|من\s+خلال|علي)\s+)?(?:ال)?(?:انترنت|اونلاين)|\b(?:internet|online)\s+(?:purchase|transaction|txn|payment|shopping)\b|\bover\s+the\s+internet\b/gi, ' ');
   // A wallet is the rail, not the payee: "sent SAR 150.00 to Abdullah via stc
   // pay" read the wallet's "stc" as the phone company. A purchase whose PAYEE
   // is the wallet itself is still caught by the merchant guard below.
@@ -5425,7 +5463,7 @@ const SERVICE_NAMES: [RegExp, string][] = [
   // Amazon Pay acting as the acquirer for someone else's checkout
   // ("AMZ*Centraldereservasc") — the money still went to Amazon, and the
   // gibberish sub-merchant reference is not a name anyone can recognise.
-  [/\bamz\s*\*|\bamzn\b|\bamazon\b/i, 'Amazon'],
+  [/\bamz\s*\*|\bamzn\b|(?<!caf[eé]\s)\bamazon\b/i, 'Amazon'],
   // Not the Disney Store: a shop is not the streaming subscription.
   [/\bdisney(?!\s+(?:store|shop|land|world|resort|park))(?:\s*\+|\s*plus\b)?|\bdisneyplus\b/i, 'Disney+'],
   [/\banghami\b/i, 'Anghami'],
@@ -5774,6 +5812,10 @@ function extractAmountFils(raw: string): number | null {
       Number.isFinite(later.value) && later.value > 0 && later.index > c.index &&
       totalLine(later.index) &&
       !BALANCE_PREFIX_RE.test(raw.slice(Math.max(0, later.index - 56), later.index)))) continue;
+    // "شراء … بـ BHD 6.400 / سعر الصرف: 9.95 / رسوم دولية: SAR 1.20": the purchase stands above its fee in
+    // foreign money, and the fee is not what was bought. An alert whose heading is the fee itself keeps it.
+    if (feeLine(c.index) && !FEE_LINE_LABEL_RE.test(raw.slice(0, raw.search(/\n|$/))) &&
+      extractForeignAmount(raw.slice(0, raw.lastIndexOf('\n', c.index - 1) + 1)) !== null) continue;
     // THE TWO SKIPS ARE NOT THE SAME SKIP, and treating them alike was a
     // silent 50,000x error. A balance is genuinely not the amount, so the loop
     // moves past it and keeps looking. An OVER-CAP figure is different: it is
@@ -5807,6 +5849,8 @@ function extractAmountFils(raw: string): number | null {
   return null;
 }
 
+/** "Fee charged / Fee: 1.15 SAR / for your transfer of SAR 5,000 to NAME": the fee was taken, not the transfer it was for. */
+const FEE_FOR_WHAT_RE = /^(\s*fees?\s+(?:charged|deducted)\b[\s\S]{0,80}?)\bfor\s+(?:your|the|a)\s+(?:\w+\s+)?(?:transfer|payment|purchase|transaction|withdrawal)\b[\s\S]*$/i;
 /** Shared money reading for transactions and purchase-shaped refunds. */
 function transactionMoney(raw: string) {
   // Read as two halves rather than through amountWithFx, so the row can record
@@ -5814,7 +5858,7 @@ function transactionMoney(raw: string) {
   // amount means the bank quoted the local value itself and the implied rate is
   // real; null means this file's cross-rate table guessed it. See ForeignAmount.
   const bankLocalFils = extractAmountFils(raw);
-  const foreignCandidate = extractForeignAmount(raw);
+  const foreignCandidate = extractForeignAmount(raw.replace(FEE_FOR_WHAT_RE, '$1'));
   /**
    * A FOREIGN FIGURE THE LOCAL ONE CONTRADICTS IS NOT A CONVERSION.
    *
@@ -6183,10 +6227,24 @@ const AR_PURCHASE_CONFIRMATION_CODE_RE = new RegExp(
   String.raw`(?:الرقم السري|الرمز السري|(?:ال)?رمز|كلمه السر|كلمه المرور)(?:\s*[:=]\s*|\s+)(?:${OTP_CODE_DIGITS}\s+)?(?:ل|ال)?(?:تاكيد|اتمام)\s+(?:عمليه\s+)?(?:ال)?(?:شراء|دفع|عمليه)`,
 );
 
+/**
+ * A refusing word that the same sentence settles: "the money of an unsuccessful transaction, AED 64.00, was credited to your account" is
+ * the money back, "Pre-Auth Final Capture" the shop taking what was held, "a charge or hold for $12.40 was placed on your card"
+ * how Capital One tells of a purchase, and "was refunded. Please try again later" a refund.
+ */
+const SETTLED_ALL_THE_SAME_RE =
+  /\b(?:unsuccessful|failed|declined)(?=\s+(?:transaction|purchase|payment|withdrawal|transfer)\b(?:[^.\n]|\.\d){0,80}?\b(?:has\s+been|was)\s+(?:credited|refunded|returned)\s+(?:back\s+)?(?:to|into|in)\s+your\b)|\bpre[\s-]?auth(?:ori[sz]ation)?(?=\s+(?:final\s+)?(?:capture|completion)\b)|\bor\s+hold\s+(?:for|of)(?=(?:[^.\n]|\.\d){0,60}?\bwas\s+placed\s+on\s+your\b)|(?<=\bhas\s+been\s+(?:refunded|reversed)\.\s{0,3})please\s+(?:re)?try(?:\s+again)?/gi;
+
 function nonPostingReasonInBody(
   body: string,
   suppressible: string,
 ): NonPostingReason | null {
+  // The two texts have the same length, and a shop's place is already blank in the second.
+  for (const word of body.matchAll(SETTLED_ALL_THE_SAME_RE)) {
+    const [from, to] = [word.index!, word.index! + word[0].length];
+    body = body.slice(0, from) + ' '.repeat(to - from) + body.slice(to);
+    suppressible = suppressible.slice(0, from) + ' '.repeat(to - from) + suppressible.slice(to);
+  }
   // Match safety phrases regardless of horizontal spacing. Keep line breaks
   // intact: field-list headings and sentence-bounded code guards depend on them.
   if (/[^\S\r\n ]| {2}/u.test(body)) {
@@ -6686,7 +6744,7 @@ const NOTICE_THRESHOLD_LEAD_AR_RE = new RegExp(
 // Statement / due / minimum words make it an obligation (card statement, bill
 // due), which its own branches read; never a pure balance notice.
 const NOTICE_MOVEMENT_WORD_RE = new RegExp(
-  String.raw`\b(?:spent|debited|deducted|credited|charged|withdrawn|withdrawal|transferred|transfer|paid|payment|purchased?|refund(?:ed)?|deposit(?:ed)?|received|sent|reversed|statement|due|minimum|overdue)\b` +
+  String.raw`\b(?:spent|debited|deducted|credited|charged|withdrawn|withdrawal|transferred|transfer|paid|payment|purchased?|refund(?:ed)?|deposit(?:ed)?|received|sent|reversed|statement|due|minimum|overdue|recharged|topped[ -]up|cash[ -]?(?:out|in)|send\s+money|(?:cr|dr|debit|credit)\s*amt(?=\s*:))\b` +
     `|(?:خصم|شراء|سحب|ايداع|تحويل|حواله|استرداد|استرجاع|دفع|سداد|اضافه|ارجاع|مستحق|كشف|(?:ال)?حد\\s+(?:ال)?ادني)`,
   'i',
 );
@@ -7651,6 +7709,12 @@ function extractDueDate(raw: string): string | null {
     const iso = isoDate(Number(arabic[3]), ARABIC_MONTHS[arabic[2]], Number(arabic[1]));
     if (iso) return iso;
   }
+  // "يرجى السداد عبر سداد (رمز المفوتر 002) قبل 2026/10/26".
+  const before = normalizeArabic(raw).match(/(?:السداد|سداد|الدفع|دفع)[^\n]{0,60}?\sقبل\s+(?:(?:تاريخ|يوم)\s+)?(?:(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4}))(?!\d)/);
+  if (before) {
+    const iso = before[1] ? isoDate(Number(before[1]), Number(before[2]), Number(before[3])) : numericDate(before[4], before[5], before[6]);
+    if (iso) return iso;
+  }
   // An explicit "due date ... is X" is the most specific claim in the message.
   const phrase = raw.match(DUE_PHRASE_NUMERIC_RE);
   if (phrase) {
@@ -8415,7 +8479,7 @@ function parseSmsInner(
    */
   const fabAccountCredit = bank?.name === 'FAB'
     ? raw.match(
-        /\bcredit\s+account\b[\s\S]{0,32}?(?:[Xx*·•]+\s*)?(\d{4})\b[\s\S]{0,40}?\bAED\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /\bcredit\s+(?:account|a\/c)(?=\W)[\s\S]{0,32}?(?:[Xx*·•]+\s*)?(\d{4})\b[\s\S]{0,40}?\bAED\s*([\d,]+(?:\.\d{1,2})?)/i,
       )
     : null;
   if (fabAccountCredit) {
@@ -8508,7 +8572,7 @@ function parseSmsInner(
    * The first money figure is the refund; a later available balance is only a
    * snapshot. The settled refund wording is strong enough to be bank-agnostic.
    */
-  const purchaseRefund = raw.match(
+  const purchaseRefund = !/\brefunded\b/i.test(raw) ? null : raw.match(
     /\bpurchase(?:\s+(?:amount|amt))?\s+(?:of\s+)?(?:[A-Z]{3}|Dhs?)\s*[\d,.]+\s+at\s+(.+?)\s+on\s+your\s+(?:credit|debit|covered|prepaid)?\s*card\b[\s\S]{0,120}?\bhas\b[\s\S]{0,24}?\brefunded\b/i,
   );
   // What the bank says HAPPENED to the purchase. "has not been refunded" is
@@ -9424,10 +9488,10 @@ function parseSmsInner(
     !DEBIT_WORDS.test(blank(stated, CREDIT_TRANSACTION_ALL_RE));
   const arabicOwnAccountOutgoing = AR_OWN_ACCOUNT_OUTGOING_RE.test(raw) || AR_OWN_JAR_RE.test(raw);
   const saudiHeadings = getActiveMarket().id === 'SA';
-  const statedCredit = CREDIT_WORDS.test(stated);
+  const statedCredit = CREDIT_WORDS.test(stated) || AR_FILLED_HEADING_RE.test(prose);
   // "PoS By:" is direction only when nothing else states one: "PoS By:… At:
   // PANDA Refund" is money coming back.
-  const hasDebit = !creditTransactionOnly && (DEBIT_WORDS.test(stated) || SENT_MONEY_RE.test(prose) ||
+  const hasDebit = !creditTransactionOnly && (DEBIT_WORDS.test(statedCredit ? blank(stated, AR_MEANS_RE) : stated) || SENT_MONEY_RE.test(prose) ||
     arabicOwnAccountOutgoing || AR_UNLABELLED_LOCAL_TRANSFER_OUT_RE.test(raw) ||
     (saudiHeadings && (SA_TRANSFER_OUT_HEADING_RE.test(raw) ||
       (SA_POS_BY_HEADING_RE.test(raw) && !statedCredit))));
@@ -9436,7 +9500,7 @@ function parseSmsInner(
   // receipts, never utility bills — treating them as dues produced garbage
   // reminders with balance-sized amounts.
   const carrierBilling = /app\s*store|google play|play store|itunes/i.test(raw);
-  const isBillDue = BILL_DUE_WORDS.test(raw) && !hasDebit && !hasCredit && !carrierBilling;
+  const isBillDue = ((BILL_DUE_WORDS.test(raw) && !hasDebit) || AR_BILL_ISSUED_RE.test(raw)) && !hasCredit && !carrierBilling;
 
   // A refund or reversal reverses spending: money coming back IN, whatever
   // verbs the message uses ("Purchase amount of AED X ... has been refunded").
@@ -9507,6 +9571,9 @@ function parseSmsInner(
     CREDITED_PASSIVE_RE.test(stated) && !DEBITED_PASSIVE_RE.test(stated)) {
     return null;
   }
+  // The field list of fabAccountCredit from nobody we know ("Credit Account XXXX0099
+  // AED 320.00 Value Date …"): its first word is the side, so it is no expense.
+  if (type === 'expense' && !debitClause && CREDIT_FIELD_LIST_RE.test(stated)) return null;
   // "Payment received AED 80.00." is the same case in the receipt voice: the
   // noun "payment" was its only debit word. Card repayments and account
   // credits with a stated destination were read above; a biller's or bill's
@@ -9535,7 +9602,7 @@ function parseSmsInner(
    * call-centre footer blanked out. Length-preserving, so the Arabic path can
    * still slice a name out of `clean` at these offsets.
    */
-  const contactFreeText = blank(blank(raw, CONTACT_FOOTER_RE), AR_USAGE_NOTE_RE);
+  const contactFreeText = blank(CALLING_FROM_RE.test(raw) ? blank(raw, CONTACT_FOOTER_RE) : raw, AR_USAGE_NOTE_RE);
   const payeeText = PROMO_SENTENCE_TRIGGER_RE.test(contactFreeText)
     ? blank(contactFreeText, PROMO_SENTENCE_RE)
     : contactFreeText;
@@ -9676,11 +9743,12 @@ function parseSmsInner(
     //
     // The two branded pot nouns are here because they are self-identifying:
     // Wio's product is a "Saving Space", and "LIV GOAL <name>" names the bank
-    // before the noun, so neither can be mistaken for a shop. The bare nouns
+    // before the noun, so neither can be mistaken for a shop; nor can "your
+    // Goal Account", where an iPhone's notice names no bank. The bare nouns
     // (a "GOAL", a "SPACE", a "POT" with no brand in front) are NOT here —
     // they only become readable once the sender says which bank sent this,
     // which is what bank.ownPot below is for.
-    (/transfer to savings|savings? (?:rule|goal|pot|plan)\b|round-?up saving|\brule\s+transfer\b|one-?shot\s+sav|\bemergency\s+funds?\b|\bsaving\s+spaces?\b|\bliv\s+goals?\b/i.test(
+    (/transfer to savings|savings? (?:rule|goal|pot|plan)\b|round-?up saving|\brule\s+transfer\b|one-?shot\s+sav|\bemergency\s+funds?\b|\bsaving\s+spaces?\b|\bliv\s+goals?\b|\byour\s+goal\s+account\b/i.test(
       raw,
     ) ||
       // Sender-gated: money moving to one of THIS bank's explicitly named own
@@ -9760,6 +9828,8 @@ function parseSmsInner(
     const named = /\n[ \t]*(?:at|from|merchant)[ \t]*:[ \t]*(\p{L}[^\n:]{1,58})(?=\n|$)/iu.exec(raw)?.[1].trim() ?? '';
     if ((named.match(/\p{L}/gu) ?? []).length >= 3) merchant = named;
   }
+  // "Fee charged / Fee: 1.15 SAR / for your transfer of SAR 5,000 to AHMED ALI": the bank kept it, and nobody named there got it.
+  if (type === 'expense' && /^\s*(?:fees?\s+(?:charged|deducted)|خصم\s+رسوم)(?=[\s:]|$)/i.test(raw)) merchant = '';
   if (!merchant) {
     // No "at/to/from" clause — but a known service named ANYWHERE in the
     // message still identifies the row (many card descriptors put the
@@ -9803,7 +9873,8 @@ function parseSmsInner(
               // government does not have.
               : /value\s+added\s+tax|\bvat\b\s*(?:@|¡)?\s*\d|\bvat\s+on\b|\bfor\s+vat\b/i.test(raw)
                 ? 'VAT fee'
-                : FEE_RE.test(raw) && !TRANSFER_HEADING_RE.test(raw)
+                // "Online Purchase / Amount: 20 USD / From: NORTHSHOP / Fees: 1.50 SAR": the fee line of a purchase.
+                : FEE_RE.test(raw) && !TRANSFER_HEADING_RE.test(raw) && !(card && card.kind !== 'account' && PURCHASE_HEADING_RE.test(raw))
                   ? feeTitle(raw)
                   : /instant\s+transfer|local\s+transfer|social\s+transfer/i.test(raw)
                     ? 'Outgoing transfer'
@@ -10358,9 +10429,12 @@ function hasUnsettledPrincipalInContext(context: PrincipalContext, parsed: Parse
 }
 
 /** Shared by the semantic fallback so it cannot restore a deliberately refused principal. */
-export function hasUnsettledPrincipal(message: string, parsed: ParsedSms, expensePredicateOnly = false): boolean {
+export function hasUnsettledPrincipal(message: string, parsed: ParsedSms, expensePredicateOnly: boolean | 'stated' = false): boolean {
   if (parsed.kind !== 'transaction') return false;
   const context = readPrincipalContext(message, parsed);
+  // A worldwide reading judged the sentence in its own words ("You have made a purchase of AED 64.00"). The closed English
+  // proof below would refuse every verb it was not taught, so there only an outcome the text itself states counts.
+  if (expensePredicateOnly === 'stated') return context ? isIncompletePrincipal(context.raw, context.spans[0]) : false;
   // A session expense has already passed its reader's amount/source checks.
   // Separate note amounts cannot erase it; repeat only the original predicate proof.
   if (expensePredicateOnly) return context ? isIncompletePrincipal(context.raw, context.spans[0], true) : false;

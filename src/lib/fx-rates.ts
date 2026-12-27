@@ -258,6 +258,9 @@ export const statedLedgerAmount = (
  * a weekend rate, not for a different figure.
  * `requireQuoteForStated` makes the automatic path refuse a stated figure it
  * cannot sanity-check; a user-confirmed Review may accept it without one.
+ * `bracketed`: the bank printed that figure in brackets right behind the foreign
+ * one, "USD 39.00 (BHD 14.870)". Nothing else stands there, so it needs no
+ * quote, and only one that is not the same money at all undoes it.
  */
 export const convertForeignConfirmation = (
   /** Null for a single-amount (registered) review: nothing else was stated. */
@@ -265,7 +268,7 @@ export const convertForeignConfirmation = (
   selected: { currency: string; minorUnits: number; exponent: number },
   ledger: { currency: string; exponent: number },
   fxQuote: FxQuote | null | undefined,
-  options: { requireQuoteForStated?: boolean } = {},
+  options: { requireQuoteForStated?: boolean; bracketed?: boolean } = {},
 ): ReferenceConversion | 'fx-rate-unavailable' | 'invalid-money' => {
   if (![0, 2, 3].includes(selected.exponent) || ![0, 2, 3].includes(ledger.exponent)) return 'invalid-money';
   const original = {
@@ -276,12 +279,12 @@ export const convertForeignConfirmation = (
   const ledgerExponent = ledger.exponent as 0 | 2 | 3;
   const quote = fxQuote && isQuoteFor(fxQuote, original.currency, ledger.currency) ? fxQuote : null;
   const charged = event
-    ? statedLedgerAmount(event, ledger.currency, ledger.exponent, { includeUnknownRole: quote !== null })
+    ? statedLedgerAmount(event, ledger.currency, ledger.exponent, { includeUnknownRole: quote !== null || options.bracketed === true })
     : null;
-  if (charged !== null && (quote || !options.requireQuoteForStated)) {
+  if (charged !== null && (quote || options.bracketed || !options.requireQuoteForStated)) {
     const stated = bankStatedConversion(original, charged, ledgerExponent);
     const ratio = stated && quote ? (stated.fields.fxRate as number) / quote.rate : 1;
-    if (stated && ratio <= 1.25 && ratio >= 0.8) return stated;
+    if (stated && ratio <= (options.bracketed ? 2 : 1.25) && ratio >= (options.bracketed ? 0.5 : 0.8)) return stated;
     if (!stated && !quote) return 'invalid-money';
   }
   if (!quote) return 'fx-rate-unavailable';

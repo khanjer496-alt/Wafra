@@ -105,9 +105,17 @@ test('what is not booked because of the word behind the shop is asked or kept as
   }
 });
 
-test('another price or a promise behind the shop is not its branch', () => {
-  for (const tail of ['AED', 'GET CASHBACK', 'IF APPROVED', 'PENDING APPROVAL', 'soared', 'requires confirmation', 'REFUND SOON']) {
+test('a condition or a promise behind the shop is not its branch', () => {
+  for (const tail of ['IF APPROVED', 'PENDING APPROVAL', 'requires confirmation', 'REFUND SOON']) {
     const got = read(`Purchase of AED 86.40 with Debit Card ending 1234 at CARREFOUR ${tail}. Avl Bal AED 900.00`);
     assert.equal(got, null, `${tail}: ${JSON.stringify(got)}`);
+  }
+});
+
+test('words that say nothing about the payment leave the amount and the shop as they are', () => {
+  // The regional grammar stops at a word it cannot place; the worldwide reader then judges the sentence, as in every other country.
+  for (const tail of ['AED', 'GET CASHBACK', 'soared']) {
+    const got = read(`Purchase of AED 86.40 with Debit Card ending 1234 at CARREFOUR ${tail}. Avl Bal AED 900.00`);
+    assert.ok(got && got.type === 'expense' && got.amount === 8640 && /^carrefour/i.test(got.shop), `${tail}: ${JSON.stringify(got)}`);
   }
 });

@@ -412,7 +412,9 @@ object InstantAlert {
       "\\bwill\\s+be\\s+(?:charged|deducted|credited|deposited|refunded|transferred|paid|received|processed|completed|posted)\\b|" +
       "تم\\s+(?:[إا]لغاء|[إا]يقاف|تعليق)|العملية\\s+غير\\s+مكتمل|العمليه\\s+غير\\s+مكتمل|" +
       "سيتم|سوف|قيد\\s+(?:المعالجة|المعالجه|التنفيذ)|" +
-      "تم رفض|مرفوض|غير ناجح|فشل|قيد الانتظار",
+      "تم رفض|مرفوض|غير ناجح|فشل|قيد الانتظار|" +
+      // A code for a purchase names its amount before anything is paid.
+      "رقم(?:ك|كم)?\\s+(?:ال)?سر[يى]|رمز(?:ك|كم)?\\s+(?:ال)?(?:سر[يى]|م[ؤو]قت|تحقق|ت[أا]كيد|تفعيل|[أا]مان)|كلمة\\s+(?:ال)?(?:سر|مرور)|لا\\s+تشارك",
     RegexOption.IGNORE_CASE,
   )
 

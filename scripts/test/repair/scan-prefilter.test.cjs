@@ -14,11 +14,13 @@ function harness({ pinnedCurrency = 'AED', activeMarket = 'AE' } = {}) {
     '@/lib/principal-posting-guards': loadPure('@/lib/principal-posting-guards'),
     '@/lib/universal-money': loadPure('@/lib/universal-money'),
     '@/lib/stated-outcome': loadPure('@/lib/stated-outcome'),
+    '@/lib/world-fold': loadPure('@/lib/world-fold'),
     '@/lib/alert-market-detection': { inspectUniversalAlert: () => null },
     '@/lib/alert-institution-grammars': {
       hasUniversalInstitutionSender: sender => sender === 'CHASE',
     },
     '@/lib/bank-alert-interpreter': {
+      launchGrammarRefuses: () => false,
       interpretBankAlert: () => {
         interpreterCalls += 1;
         return { outcome: 'ignored', reason: 'fixture' };

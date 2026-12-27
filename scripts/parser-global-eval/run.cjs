@@ -139,6 +139,13 @@ function seenTemplates(rows) {
   return seen;
 }
 
+/**
+ * A paid card bill is an ordinary "Card payment" row, marked for checking and outside spending and income: a question about
+ * the bill, and no payment that did not happen.
+ */
+const isCheckableCardBill = (expect, record) => expect.tx === false && expect.kind === 'card-payment' && record?.kind === 'transaction' &&
+  record.transferHint === true && /:card-payment(?::|$)/.test(record.bestEffort?.format ?? '');
+
 function evaluate(rows) {
   const results = [];
   const seen = seenTemplates(rows);
@@ -147,9 +154,11 @@ function evaluate(rows) {
     for (const name of PATHS) {
       let capture; let error = null;
       try { capture = runCapturePath(input, name); } catch (e) { error = String(e && e.message || e); }
-      const rec = capture?.accepted?.[0] ?? null;
+      const first = capture?.accepted?.[0] ?? null;
+      const bill = isCheckableCardBill(row.expect, first);
+      const rec = bill ? null : first;
       const ev = capture?.review?.find((r) => r.event)?.event ?? null;
-      const outcome = error ? 'error' : rec ? 'auto' : (capture?.review?.length ? 'review' : 'dropped');
+      const outcome = error ? 'error' : rec ? 'auto' : (bill || capture?.review?.length ? 'review' : 'dropped');
       const out = { id: row.id, group: row.group, market: row.market, language: row.language, channel: row.channel,
         path: name, tx: row.expect.tx, kind: row.expect.kind, seenTemplate: seen.has(row.id), outcome, error };
       if (row.expect.tx) {

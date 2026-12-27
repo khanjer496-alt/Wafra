@@ -48,6 +48,9 @@ function history(row) {
 }
 const brief = (p) => p && { kind: p.kind, type: p.type, amount: p.amountFils, currency: p.currency, merchant: p.merchant,
   transfer: !!p.transferHint, side: p.cardPaymentSide };
+// Money told as paid into a credit card is a row of its own, "Card payment": outside spending and income, on the card it
+// was paid to, marked for checking. It is never a purchase and never income.
+const paysTheCard = (p) => p.kind === 'cardPayment' || (p.merchant === 'Card payment' && p.transferHint === true);
 
 // Synthetic purchase controls: reward and fee footers are not card settlements.
 for (const row of [
@@ -174,11 +177,12 @@ for (const body of [
     }
   });
 }
-test('own account control: a transfer to someone else\'s account stays an outgoing transfer', () => {
+test('own account control: a transfer to someone else\'s account stays an outgoing transfer, asked about on its own row', () => {
   const parsed = android({ country: 'AE', sender: 'EmiratesNBD', body: 'You have transferred AED 500.00 to account 5678.' });
   assert.equal(parsed?.type, 'expense');
   assert.equal(parsed.amountFils, 50000);
-  assert.ok(!parsed.transferHint);
+  assert.equal(parsed.merchant, 'Outgoing transfer');
+  assert.equal(parsed.transferHint, true);
 });
 
 // ── 4. Paying a credit card is never income or a purchase ──────────────────
@@ -188,7 +192,7 @@ for (const body of [
 ]) {
   test(`card settlement: "${body.slice(0, 50)}" is never income`, () => {
     for (const parsed of [android({ country: 'AE', sender: 'EmiratesNBD', body }), ...history({ country: 'AE', body })]) {
-      assert.ok(!parsed || parsed.kind === 'cardPayment', JSON.stringify(brief(parsed)));
+      assert.ok(!parsed || paysTheCard(parsed), JSON.stringify(brief(parsed)));
     }
   });
 }
@@ -307,7 +311,7 @@ for (const [country, sender, body] of [
 test('round 7 card credit: "تم إيداع … في بطاقتك الائتمانية" is never income', () => {
   const body = 'تم إيداع 1,000 ر.س في بطاقتك الائتمانية 1234';
   for (const parsed of [android({ country: 'SA', sender: 'AlRajhiBank', body }), ...history({ country: 'SA', body })]) {
-    assert.ok(!parsed || parsed.type !== 'income' || parsed.kind === 'cardPayment', JSON.stringify(brief(parsed)));
+    assert.ok(!parsed || parsed.type !== 'income' || paysTheCard(parsed), JSON.stringify(brief(parsed)));
   }
 });
 test('round 7 card credit control: a deposit into the account stays income', () => {
@@ -388,8 +392,16 @@ neverPosts('a trailing "تم الإلغاء" line', sa('شراء بمبلغ 50 �
 neverPosts('"cancelled by merchant"', ae('Purchase of AED 50.00 at NOON with card 1234 cancelled by merchant. Call 600 if you need help.'));
 neverPosts('a trailing "- VOID"', ae('Purchase of AED 50.00 at NOON with card 1234 - VOID'));
 neverPosts('an authorisation that "will be cancelled"', ae('Authorisation of AED 50.00 at NOON on card 1234 will be cancelled.'));
-// W4. A credit INTO a credit card is never spending.
-neverPosts('"تم إضافة 50 ر.س إلى بطاقتك الائتمانية 1234 من نون"', sa('تم إضافة 50 ر.س إلى بطاقتك الائتمانية 1234 من نون'));
+// W4. A credit INTO a credit card is never spending. Money a shop added to it is money in that the person is asked about.
+test('round 8 credit into a card: "تم إضافة 50 ر.س إلى بطاقتك الائتمانية 1234 من نون" is only ever money in, asked about', () => {
+  const row = sa('تم إضافة 50 ر.س إلى بطاقتك الائتمانية 1234 من نون');
+  for (const parsed of [android(row), ...history(row)]) {
+    if (!parsed) continue;
+    assert.equal(parsed.type, 'income', JSON.stringify(brief(parsed)));
+    assert.equal(parsed.amountFils, 5000);
+    assert.equal(parsed.transferHint, true);
+  }
+});
 // H2. Only a bare or Kuwaiti-qualified dinar resolves to KWD through NBK/KFH.
 for (const adjective of ['ليبي', 'جزائري', 'تونسي', 'صربي']) {
   neverPosts(`NBK "دينار ${adjective}" on a KWD ledger`, { country: 'KW', ledger: 'KWD', sender: 'NBK',
@@ -458,9 +470,6 @@ for (const [name, row] of [
   ['what is left of the limit', sa('5000 ر.س المتبقي من الحد 50 ر.س شراء لدى نون')],
   ['a debit from the monthly limit', sa('تم خصم مبلغ 2000 ر.س من حد الشراء الشهري. شراء 50 ر.س لدى نون')],
   ['an instalment conversion', ae('Your purchase of AED 3,000.00 at NOON has been split into 12 payments of AED 250.00. First instalment of AED 250.00 charged to card 1234.')],
-  ['a credit into a credit card read as spending', sa('تم إضافة 50 ر.س إلى بطاقتك الائتمانية 1234 من نون')],
-  ['a deposit into a credit card', sa('تم إيداع 1,000 ر.س في بطاقتك الائتمانية 1234')],
-  ['an unseen balance label', ae('AED 20,000.00 xyzzy plugh. AED 50.00 was spent at NOON on your card 1234.')],
   ['a hedged figure', ae('Purchase of AED 50.00 (approx.) at NOON with card 1234')],
   ['an "APPROX" figure', ae('Your card 1234 was used FOR APPROX AED 50.00 at NOON')],
 ]) {
@@ -471,6 +480,20 @@ for (const [name, row] of [
     assert.ok(['review', 'ignored'].includes(refusal(row, '')), 'senderless must not post');
   });
 }
+test('round 9: a deposit into a credit card is that card\'s payment, never income or spending', () => {
+  const row = sa('تم إيداع 1,000 ر.س في بطاقتك الائتمانية 1234');
+  for (const parsed of [android(row), ...history(row)]) {
+    assert.ok(!parsed || (paysTheCard(parsed) && parsed.amountFils === 100000), JSON.stringify(brief(parsed)));
+  }
+});
+test('round 9: a figure behind words nobody knows is never booked for the purchase told beside it', () => {
+  const row = ae('AED 20,000.00 xyzzy plugh. AED 50.00 was spent at NOON on your card 1234.');
+  for (const parsed of [android(row), ...history(row)]) {
+    if (!parsed) continue;
+    assert.equal(parsed.amountFils, 5000, JSON.stringify(brief(parsed)));
+    assert.equal(parsed.type, 'expense');
+  }
+});
 test('round 9 review control: a genuine cancel never posts (declined or Review)', () => {
   assert.ok(['declined', 'review'].includes(refusal(sa('تم إلغاء عملية شراء بمبلغ 50 ر.س لدى نون'))));
 });

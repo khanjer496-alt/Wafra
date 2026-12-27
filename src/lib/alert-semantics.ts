@@ -1,10 +1,11 @@
-import { inspectAlertDraft, type AlertDraft } from '@/lib/alert-draft';
+import { inspectAlertDraft, oncePerText, type AlertDraft } from '@/lib/alert-draft';
 import {
   inspectAlertEventEvidence,
   type AlertEventEvidence,
 } from '@/lib/alert-event-evidence';
 import {
   inspectAlertInstitutionGrammar,
+  templateEvidence,
   type AlertInstitutionGrammarReview,
 } from '@/lib/alert-institution-grammars';
 import { alertMarketPack } from '@/lib/alert-market-packs';
@@ -133,34 +134,10 @@ const HEAD_NUM = String.raw`[+-]?\s?(?:(?:[^\s\d\p{L}]{1,3}|eur|usd|gbp|chf|pln|
 const NOT_A_REQUEST = String.raw`(?!\s+(?:request|reminder|link|instructions?|plan|method|details?|limit|alert)\b)`;
 
 interface Tester { test(text: string): boolean }
-// One message is read once per language pack (14 packs) and these tests do not
-// depend on the pack. While a universal reading runs, answers for the clauses
-// being read are remembered in tables that exist only for that synchronous
-// call: runWithClauseMemo clears every table on exit, so no message text or
-// result survives the call or reaches another message.
-const dirtyTables: Map<string, boolean>[] = [];
-let memoDepth = 0;
-export const runWithClauseMemo = <T,>(read: () => T): T => {
-  memoDepth += 1;
-  try { return read(); } finally {
-    memoDepth -= 1;
-    if (memoDepth === 0) { for (const table of dirtyTables) table.clear(); dirtyTables.length = 0; }
-  }
-};
-const anyOf = (...patterns: readonly Tester[]): Tester => {
-  const table = new Map<string, boolean>();
-  return {
-    test: (text) => {
-      if (memoDepth === 0) return patterns.some((pattern) => pattern.test(text));
-      const known = table.get(text);
-      if (known !== undefined) return known;
-      const result = patterns.some((pattern) => pattern.test(text));
-      if (table.size === 0) dirtyTables.push(table);
-      table.set(text, result);
-      return result;
-    },
-  };
-};
+// These tests do not depend on the language pack: asked once per clause (see oncePerText).
+const anyOf = (...patterns: readonly Tester[]): Tester => ({
+  test: oncePerText((text) => patterns.some((pattern) => pattern.test(text))),
+});
 const NEVER: Tester = { test: () => false };
 
 interface AlertVocabulary {
@@ -787,15 +764,24 @@ const isClauseBoundary = (text: string, index: number): boolean => {
  * amount. Banks routinely append balance, due-date and OTP-safety sentences
  * to an already-posted transaction; those footers must not erase the posting.
  */
+const clauseEdges = oncePerText((text: string): readonly number[] => {
+  const edges: number[] = [];
+  for (let index = 0; index < text.length; index += 1) if (isClauseBoundary(text, index)) edges.push(index);
+  return edges;
+});
 const semanticClause = (
   text: string,
   span: { start: number; end: number } | null,
 ): string => {
   if (!span) return text;
-  let start = Math.max(0, Math.min(span.start, text.length));
-  let end = Math.max(start, Math.min(span.end, text.length));
-  while (start > 0 && !isClauseBoundary(text, start - 1)) start -= 1;
-  while (end < text.length && !isClauseBoundary(text, end)) end += 1;
+  const from = Math.max(0, Math.min(span.start, text.length));
+  const to = Math.max(from, Math.min(span.end, text.length));
+  let start = 0;
+  let end = text.length;
+  for (const edge of clauseEdges(text)) {
+    if (edge < from) start = edge + 1;
+    else if (edge >= to) { end = edge; break; }
+  }
   return text.slice(start, end).trim() || text;
 };
 
@@ -926,6 +912,8 @@ const headingDirection = (text: string, source: string): MoneyDirection => {
   return debit ? 'debit' : 'credit';
 };
 
+const templateOnce = oncePerText(templateEvidence);
+
 export const inspectMarketAlert = (
   source: string,
   market: UniversalMarket,
@@ -987,6 +975,7 @@ export const inspectMarketAlert = (
     draft.normalizedText,
     market,
     context.sender,
+    templateOnce,
   );
 
   let family: AlertFamily = 'unknown';

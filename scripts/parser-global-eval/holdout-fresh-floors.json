@@ -11,7 +11,7 @@
       "wrongMoney": 0
     },
     "BH": {
-      "auto": 1,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -31,7 +31,7 @@
       "wrongMoney": 0
     },
     "EG": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -41,7 +41,7 @@
       "wrongMoney": 0
     },
     "FR": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -51,7 +51,7 @@
       "wrongMoney": 0
     },
     "GR": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -61,7 +61,7 @@
       "wrongMoney": 0
     },
     "IN": {
-      "auto": 6,
+      "auto": 7,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -71,12 +71,12 @@
       "wrongMoney": 0
     },
     "JO": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "JP": {
-      "auto": 0,
+      "auto": 1,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -91,7 +91,7 @@
       "wrongMoney": 0
     },
     "KW": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -136,17 +136,17 @@
       "wrongMoney": 0
     },
     "PT": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "QA": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "SA": {
-      "auto": 2,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -166,7 +166,7 @@
       "wrongMoney": 0
     },
     "ZA": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     }
@@ -178,37 +178,37 @@
       "wrongMoney": 0
     },
     "AU": {
-      "auto": 2,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "BH": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "BR": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "CA": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "DE": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "EG": {
-      "auto": 3,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "ES": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -248,7 +248,7 @@
       "wrongMoney": 0
     },
     "JP": {
-      "auto": 0,
+      "auto": 1,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -273,7 +273,7 @@
       "wrongMoney": 0
     },
     "MY": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -283,7 +283,7 @@
       "wrongMoney": 0
     },
     "NL": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -298,12 +298,12 @@
       "wrongMoney": 0
     },
     "PK": {
-      "auto": 4,
+      "auto": 5,
       "falseAuto": 0,
       "wrongMoney": 0
     },
     "PL": {
-      "auto": 2,
+      "auto": 3,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -318,7 +318,7 @@
       "wrongMoney": 0
     },
     "SA": {
-      "auto": 1,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },
@@ -328,7 +328,7 @@
       "wrongMoney": 0
     },
     "TR": {
-      "auto": 2,
+      "auto": 4,
       "falseAuto": 0,
       "wrongMoney": 0
     },

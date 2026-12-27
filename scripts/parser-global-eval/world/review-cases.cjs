@@ -25,6 +25,8 @@ const { evaluate, told } = require('./run.cjs');
 
 const BUILD = process.env.WAFRA_TEST_BUILD_DIR || path.resolve(__dirname, '../../test/build');
 const { currencyMinorUnits } = require(path.join(BUILD, 'currency-metadata.js'));
+const { financeAppSender } = require(path.join(BUILD, 'finance-app-identity.js'));
+const { setActiveCountry } = require(path.join(BUILD, 'country.js'));
 const DIR = path.join(__dirname, 'review');
 const TODAY = '2026-10-12';
 const PAIRS = '20-authorised-then-booked.txt';
@@ -35,15 +37,24 @@ const ACCEPTED = [
   { phone: 'iphone', file: '14-private-numbers' },
   // A US bank may write from a number of eleven digits.
   { phone: 'android', file: '14-private-numbers', text: '+1888' },
+  { phone: 'live', file: '14-private-numbers', text: '+1888' },
   // Nothing in the message says that "Statement" is no shop, or that "Autogiro 3" is no payee.
   { phone: 'android', file: '40-status-word-in-shop-name', text: 'at Tesco Statement' },
+  { phone: 'live', file: '40-status-word-in-shop-name', text: 'at Tesco Statement' },
   { phone: 'android', file: '42-brand-digit-before-amount', text: 'Autogiro 3 299 kr' },
+  { phone: 'live', file: '42-brand-digit-before-amount', text: 'Autogiro 3 299 kr' },
 ];
 
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
 
 const files = (numbers = []) => fs.readdirSync(DIR).filter((name) => name.endsWith('.txt') && name !== PAIRS
   && (!numbers.length || numbers.includes(name.split('-')[0]))).sort();
+
+/** An iPhone hands over the notices of the apps the person chose as their bank's: a newspaper, a shop or a chat is not among them. */
+const isBankApp = (app, market) => {
+  setActiveCountry(market);
+  try { return financeAppSender(app) !== null; } finally { setActiveCountry(null); }
+};
 
 function loadCases(numbers) {
   const rows = [];
@@ -55,7 +66,7 @@ function loadCases(numbers) {
       const title = channel === 'push' ? /^\[([^\]]+)\]\s*/.exec(body) : null;
       if (title) body = body.slice(title[0].length);
       rows.push({ id: `review-${rows.length}`, file: name.replace(/\.txt$/, ''), market, ledger, channel, body, sign, amount, shop, expect: { tx: false },
-        ...(channel === 'push' ? { app: who, sender: '', title: title ? title[1] : '' } : { sender: who }) });
+        ...(channel === 'push' ? { app: who, sender: '', title: title ? title[1] : '', ...(isBankApp(who, market) ? {} : { phones: ['android'] }) } : { sender: who }) });
     }
   }
   return rows;

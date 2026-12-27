@@ -5,6 +5,7 @@ import { isCaptureTimestamp } from '@/lib/ios-capture-health';
 import type { CaptureLedgerAdapter } from '@/lib/capture-executor';
 import { buildImportPlan, type ImportPlan } from '@/lib/import-plan';
 import { createLaunchAlertSession, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { createConfirmedLayoutSession } from '@/lib/confirmed-layout-session';
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
 import {
@@ -38,7 +39,9 @@ import {
   parseLocalMessageRecord,
   parseLocalMessageRecordWithAi,
   parseLocalMessageRecordWithPrivateFormat,
+  parseLocalMessageRecordConfirmed,
   parseLocalMessageRecordPossible,
+  withRecordLayout,
   parseLocalApplePayRecord,
   preflightLocalMessageRecord,
   walletRepeatReview,
@@ -657,6 +660,8 @@ export function createIosLocalCaptureCoordinator(
         parse: (source, ...rest) => byOldName(reader.parse(source, ...rest), source),
         parseUnproven: (source, ...rest) => byOldName(reader.parseUnproven(source, ...rest), source),
       };
+      // What the person confirmed in Review about messages worded like one of these comes before every rule.
+      const layouts = createConfirmedLayoutSession(session, { enabled: input.privateFormatReview?.enabled !== false, cancelled: aiCancelled });
       // A carrier can deliver one SMS twice, minutes apart, and the native
       // queue then holds two Messages. Android folds them with
       // carrierRedeliveryIndexes; this is the same rule on the same facts
@@ -703,7 +708,8 @@ export function createIosLocalCaptureCoordinator(
           } else if (carrierCopies.has(recordIndex)) {
             outcome = { kind: 'ignored', market: record.preflight.market, milestone: 'none' };
           } else if (record.preflight.valid) {
-            outcome = parseLocalMessageRecord(serialized, now, record.preflight.market, session);
+            outcome = await parseLocalMessageRecordConfirmed(serialized, now, record.preflight.market, layouts, aiCancelled) ??
+              parseLocalMessageRecord(serialized, now, record.preflight.market, session);
             if (record.preflight.market === null) {
               outcome = await parseLocalMessageRecordWithPrivateFormat(
                 serialized, now, null, session, privateFormats, aiCancelled, outcome,
@@ -714,6 +720,7 @@ export function createIosLocalCaptureCoordinator(
               outcome = await parseLocalMessageRecordPossible(
                 serialized, now, null, session, privateFormats, aiCancelled, outcome,
               );
+              outcome = await withRecordLayout(serialized, now, null, layouts, outcome);
             }
           }
         } finally {

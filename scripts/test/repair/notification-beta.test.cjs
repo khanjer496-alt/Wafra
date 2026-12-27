@@ -214,7 +214,7 @@ test('the scanner reads only with native availability and granted notification a
     '@/lib/markets': { detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub,
     '@/lib/universal-categorization': globalCategoryStub,
-    '@/lib/launch-alert-parser': { isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
+    '@/lib/launch-alert-parser': { asCheckableCardBill: (row) => row, isChatMessage: () => false, isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
     '@/lib/unparsed-launch-alert': {}, '@/lib/trusted-bank-notification-packages': moduleFor({}), '@/lib/import-plan': {},
   });
   const run = async () => { const result = await scanner.scanInbox(0, {}, undefined, null); await result.commit(); };
@@ -248,7 +248,7 @@ test('notification-only scan drains without touching the SMS inbox', async () =>
     '@/lib/markets': { detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub,
     '@/lib/universal-categorization': globalCategoryStub,
-    '@/lib/launch-alert-parser': { isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
+    '@/lib/launch-alert-parser': { asCheckableCardBill: (row) => row, isChatMessage: () => false, isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => null, parse: () => null }) },
     '@/lib/unparsed-launch-alert': {}, '@/lib/trusted-bank-notification-packages': moduleFor({}), '@/lib/import-plan': {},
   });
   const result = await scanner.scanInbox(0, {}, undefined, null, { notificationOnly: true });
@@ -275,7 +275,7 @@ test('real bank app identity can auto-import on first sight while ambiguous apps
   for (const label of ['', 'WhatsApp', 'Power Bank Monitor', 'Blood Bank', 'Bank Exam Quiz', 'Amazon Shopping', 'Expense Tracker', 'Piggy Bank Games', 'Wallpapers', 'Talabat', 'Cash Slots Casino', 'Fuel Rewards']) {
     assert.equal(financeAppSender(label), null, label);
   }
-  assert.match(scanner, /const launchRead = trustedMarket === 'AE' \|\| trustedMarket === 'SA'/);
+  assert.match(scanner, /const launchRead = confirmed \? null : trustedMarket === 'AE' \|\| trustedMarket === 'SA'/);
   assert.match(scanner, /parsedUniversalPosting\(universalEvent, told, source, overrides, routedMarket\)/);
   assert.match(scanner, /ledgerMoneySpec\(event\.amount\.value\.currency\)/);
   assert.match(scanner, /shouldReviewParsedIncome\(p\) \|\| !autoAuthorized/);
@@ -327,7 +327,7 @@ test('500 queued notification candidates process without touching SMS and ACK on
     '@/lib/markets': { detectLaunchMarketFromSender: () => null, pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub,
     '@/lib/universal-categorization': globalCategoryStub,
-    '@/lib/launch-alert-parser': { isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({
+    '@/lib/launch-alert-parser': { asCheckableCardBill: (row) => row, isChatMessage: () => false, isDoubtedUnderHeading: () => false, noticeWithoutTown: () => null, inspectGenericBankEventForReview: () => null, hasBankAlertMoneyHint: () => false, hasGenericBankAlertContext: () => false, createLaunchAlertSession: () => ({
       inspect: () => null, detectedMarket: () => 'AE', parse: () => { parseCalls++; return parsed; },
     }) },
     '@/lib/unparsed-launch-alert': {}, '@/lib/trusted-bank-notification-packages': moduleFor({}), '@/lib/import-plan': {},
@@ -474,6 +474,7 @@ test(`${transport} shadow ${mode}: no discarded inspection, admission delay, or 
     '@/lib/markets': { detectLaunchMarketFromSender: () => 'AE', pinnedLedgerCurrencyCode: () => null },
     '@/lib/ledger-money': globalMoneyStub, '@/lib/universal-categorization': globalCategoryStub,
     '@/lib/launch-alert-parser': {
+      asCheckableCardBill: (row) => row, isChatMessage: () => false,
       inspectGenericBankEventForReview: () => { inspected++; return { decision: 'review' }; },
       hasBankAlertMoneyHint: () => true, hasGenericBankAlertContext: () => true,
       createLaunchAlertSession: () => ({ inspect: () => null, detectedMarket: () => 'AE', parse: () => parsed }),

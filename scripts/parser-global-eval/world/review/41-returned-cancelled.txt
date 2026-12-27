@@ -24,7 +24,7 @@
 0|DE|EUR|push|Sparkasse|||Lastschrift 45,60 € von VODAFONE zurückgegeben. Konto *1234
 0|DE|EUR|push|DKB|||Rücklastschrift: 45,60 € VODAFONE. Konto *1234
 0|DE|EUR|push|DKB|||Lastschrift über 45,60 € an VODAFONE nicht eingelöst. Konto *1234
-0|DE|EUR|push|N26|||Zahlung von 45,60 € an NETFLIX storniert. Karte *1234
++|DE|EUR|push|N26|45.60 EUR|NETFLIX|Zahlung von 45,60 € an NETFLIX storniert. Karte *1234
 0|AT|EUR|push|Erste Bank|||Lastschrift 45,60 € A1 wurde rückgeleitet. Konto *1234
 0|CH|CHF|push|PostFinance|||Lastschrift CHF 45.60 SWISSCOM zurückgewiesen. Konto *1234
 0|FR|EUR|push|BNP Paribas|||Prélèvement EDF de 85,00 € rejeté. Compte *1234

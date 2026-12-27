@@ -1,0 +1,763 @@
+# ## language country currency text-sender|app
+# A: a card payment by text, B: the same from the app, C: money received by text; H: a greeting in front of them, F: a sentence behind them.
+# Written for this test: no bank's own words. ⏎ is a new line.
+## en GB GBP Barclays|Monzo
+A: Card payment of £24.90 at NORTHSIDE MARKET with card ending 1234 on 12/10/2026.
+B: You paid £24.90 at Northside Market
+C: You received £150.00 from Anna Miller into account ending 1234. Balance: £1,204.15.
+H: Dear customer,
+H: Hi Anna,
+H: Transaction alert:
+H: Barclays:
+H: [Barclays]
+H: Good news!
+H: For your information:
+F: Didn't make this payment? Call us on 0800 000 0000.
+F: If you don't recognise this, freeze your card in the app and get in touch.
+F: We'll never ask for your PIN or full password.
+F: See the details in the app.
+F: The payment will appear on your next statement.
+F: The final amount may change slightly because of the exchange rate.
+F: You earned 24 points.
+F: Thank you for banking with us.
+F: You can change your limits at any time in the settings.
+F: You're getting this because you turned on spending alerts.
+F: You've spent £320.15 on groceries this month.
+F: Transfers made after 5 pm are processed on the next working day.
+F: Need extra cash? You could borrow up to £5,000 today.
+F: Our branches will be closed on 1 January.
+F: Get 10% cashback at partner shops this weekend.
+F: Text STOP to 60000 to end these alerts.
+F: Keep this message for your records.
+F: Calls may be recorded. T&Cs apply.
+## en US USD 24273|Chase
+A: Chase: You made a $24.90 purchase at NORTHSIDE MARKET on Oct 12, 2026 with card ending in 1234.
+B: You made a $24.90 transaction with NORTHSIDE MARKET
+C: Chase: A direct deposit of $1,500.00 from NORTHSIDE LLC posted to your account ending in 1234 on Oct 12.
+H: Dear Customer,
+H: Hi Anna,
+H: Account alert:
+H: Free Msg:
+H: FYI:
+F: Reply STOP to end texts. Msg & data rates may apply.
+F: Not you? Call the number on the back of your card.
+F: Questions? Visit us in the app or call 1-800-000-0000.
+F: Log in to view details.
+F: This is an automated message. Please do not reply.
+F: To change your alert settings, sign in to the app.
+F: You have $75.10 left in your dining budget.
+F: A receipt has been sent to your email.
+F: Pending transactions may take a few days to post.
+F: You've earned $0.75 cash back.
+F: Your statement will be ready on Oct 28.
+F: Split this purchase into 4 payments in the app.
+F: Tip and gas amounts may change when the merchant finalizes the charge.
+F: Member FDIC.
+## en IN INR HDFCBK|Google Pay
+A: Rs.249.00 spent on your HDFC Bank Card x1234 at NORTHSIDE MARKET on 12-10-26.
+B: You paid ₹249.00 to Northside Market
+C: Rs.1500.00 credited to a/c XX1234 on 12-10-26 by ANNA MILLER. Avl bal Rs.12,040.15.
+H: Dear Customer,
+H: Dear Sir/Madam,
+H: Alert!
+H: Update:
+F: Not you? Call 1800 000 0000 or SMS BLOCK 1234 to 5676767.
+F: Never share OTP, PIN or CVV with anyone.
+F: T&C apply.
+F: Convert it to EMI at 12% p.a. on the app.
+F: Get up to 20% off on your next order with the card.
+F: For any query, visit your nearest branch.
+F: Download the app today.
+F: Bank holidays: 26 January and 15 August.
+F: Beware of fake calls about KYC update.
+F: This is a system generated message.
+F: Earned 4 reward points.
+## es ES EUR Santander|BBVA
+A: Compra de 24,90 € en MERCADO NORTE con tu tarjeta terminada en 1234 el 12/10/2026.
+B: Has pagado 24,90 € en Mercado Norte
+C: Has recibido una transferencia de 150,00 € de Ana Molina en tu cuenta terminada en 1234. Saldo: 1.204,15 €.
+H: Estimado cliente,
+H: Hola, Ana:
+H: Aviso de operación:
+H: Santander:
+H: Te informamos:
+F: ¿No has sido tú? Llámanos al 900 000 000.
+F: Si no reconoces esta operación, bloquea la tarjeta desde la app.
+F: Nunca te pediremos tus claves por SMS.
+F: Consulta el detalle en la app.
+F: El importe definitivo puede variar según el tipo de cambio.
+F: Se reflejará en tu próximo extracto.
+F: Gracias por confiar en nosotros.
+F: Has conseguido 24 puntos.
+F: Puedes cambiar tus límites cuando quieras.
+F: Recibes este aviso porque tienes activadas las notificaciones.
+F: Este mes llevas gastados 320,15 € en supermercados.
+F: Las transferencias hechas después de las 17:00 se procesan el siguiente día hábil.
+F: ¿Necesitas dinero? Pide hasta 5.000 € hoy mismo.
+F: Llévate un 10% de descuento en comercios asociados este fin de semana.
+F: Este mensaje es automático, por favor no respondas.
+F: Guarda este mensaje como comprobante.
+## es MX MXN BBVA|Nu
+A: BBVA: Compra aprobada por $249.00 en MERCADO NORTE con tu tarjeta *1234 el 12/10/2026 14:05.
+B: Compra por $249.00 en Mercado Norte
+C: BBVA: Recibiste una transferencia SPEI por $1,500.00 de ANA MOLINA en tu cuenta *1234.
+H: Estimado cliente:
+H: ¡Hola, Ana!
+H: Notificación:
+F: ¿Dudas? Llama al 55 0000 0000.
+F: Si no la reconoces, apaga tu tarjeta en la app.
+F: No compartas tu NIP ni tus contraseñas.
+F: Difiere tu compra a meses sin intereses desde la app.
+F: Tu comprobante está disponible en la app.
+F: Consulta términos y condiciones.
+F: Gana el doble de puntos este fin de semana.
+F: Tu fecha de corte es el 20 de octubre.
+F: Tienes $3,200.00 disponibles en tu línea de crédito.
+F: Recuerda activar las compras por internet.
+## es CO COP Bancolombia|Nequi
+A: Bancolombia: Compraste $24.900 en MERCADO NORTE con tu T.Deb *1234, el 12/10/2026 a las 14:05.
+B: Pagaste $24.900 en Mercado Norte
+C: Bancolombia: Recibiste una transferencia por $150.000 de ANA MOLINA en tu cuenta *1234, el 12/10/2026.
+H: Hola, Ana.
+H: Apreciado cliente:
+F: ¿Dudas? Llama al 018000 000000.
+F: Si tienes dudas, encuéntranos aquí: 018000000000. Estamos cerca.
+F: Evita fraudes: no entregues tus claves.
+F: Conoce los costos en nuestra página.
+F: Puede tardar unos minutos en verse en tus movimientos.
+## pt BR BRL 28000|Nubank
+A: Compra aprovada de R$ 24,90 em MERCADO NORTE no cartão final 1234 em 12/10/2026 às 14:05.
+B: Compra de R$ 24,90 em Mercado Norte
+C: Você recebeu um Pix de R$ 150,00 de Ana Moreira na conta final 1234.
+H: Olá, Ana!
+H: Prezado cliente,
+H: Aviso:
+H: Tudo certo!
+F: Não reconhece? Ligue 0800 000 0000.
+F: Caso não reconheça esta compra, bloqueie o cartão no app.
+F: Nunca informe sua senha a terceiros.
+F: Veja os detalhes no app.
+F: O valor entrará na próxima fatura.
+F: O limite disponível é de R$ 3.200,00.
+F: Parcele esta compra em até 12x no app.
+F: Você ganhou 24 pontos.
+F: Obrigado por usar o nosso cartão.
+F: O valor final pode variar conforme a cotação do dólar.
+F: Você já gastou R$ 320,15 em mercado este mês.
+F: Precisa de dinheiro? Simule um empréstimo de até R$ 5.000.
+F: Mensagem automática, favor não responder.
+F: Compras em análise podem demorar até 2 dias úteis.
+## pt PT EUR CGD|Millennium
+A: Compra de 24,90 EUR em MERCADO NORTE com o cartão *1234 em 12/10/2026.
+B: Pagou 24,90 € em Mercado Norte
+C: Recebeu uma transferência de 150,00 EUR de Ana Moreira na conta *1234.
+H: Caro cliente,
+H: Estimado(a) cliente:
+F: Se não reconhece esta operação, contacte-nos: 210 000 000.
+F: Nunca partilhe os seus códigos.
+F: Consulte os movimentos na app.
+F: O valor será refletido no próximo extrato.
+F: Adira já ao extrato digital.
+## fr FR EUR SG|BoursoBank
+A: Paiement de 24,90 € chez MARCHE DU NORD avec votre carte se terminant par 1234 le 12/10/2026.
+B: Vous avez payé 24,90 € chez Marché du Nord
+C: Vous avez reçu un virement de 150,00 € de Anne Moreau sur votre compte se terminant par 1234. Solde : 1 204,15 €.
+H: Cher client,
+H: Bonjour Anne,
+H: Alerte opération :
+H: Pour information :
+F: Vous n'êtes pas à l'origine de cette opération ? Appelez le 09 00 00 00 00.
+F: Si vous ne reconnaissez pas ce paiement, bloquez votre carte dans l'application.
+F: Ne communiquez jamais vos codes.
+F: Retrouvez le détail dans votre application.
+F: Le montant définitif peut varier selon le taux de change.
+F: Il apparaîtra sur votre prochain relevé.
+F: Vous avez gagné 24 points.
+F: Merci de votre confiance.
+F: Vous pouvez modifier vos plafonds à tout moment.
+F: Vous avez dépensé 320,15 € en courses ce mois-ci.
+F: Les virements saisis après 17 h sont traités le jour ouvré suivant.
+F: Un projet ? Empruntez jusqu'à 5 000 € en quelques minutes.
+F: Profitez de 10 % de remise chez nos partenaires ce week-end.
+F: Message automatique, merci de ne pas répondre.
+F: Pour ne plus recevoir ces alertes, envoyez STOP au 36000.
+## fr SN XOF Orange Money|Wave
+A: Vous avez payé 2 490 FCFA à MARCHE DU NORD. Nouveau solde: 12 040 FCFA. ID: MP261012.1405.A12345.
+B: Paiement de 2 490F à Marché du Nord réussi
+C: Vous avez reçu 15 000 FCFA de Awa Diop 770000000. Nouveau solde: 27 040 FCFA.
+H: Cher client,
+H: Bonjour,
+F: Merci d'utiliser nos services.
+F: Tapez *144# pour vérifier votre solde.
+F: Ne donnez jamais votre code secret.
+F: Bénéficiez de 50% de bonus sur vos recharges ce vendredi.
+F: Téléchargez l'application pour payer vos factures.
+F: Besoin d'aide ? Appelez le 1413.
+## de DE EUR Sparkasse|N26
+A: Kartenzahlung über 24,90 € bei NORDMARKT mit Ihrer Karte *1234 am 12.10.2026.
+B: Du hast 24,90 € bei Nordmarkt bezahlt
+C: Zahlungseingang von 150,00 € von Anna Müller auf Ihr Konto *1234. Kontostand: 1.204,15 €.
+H: Sehr geehrte Kundin, sehr geehrter Kunde,
+H: Hallo Anna,
+H: Umsatzinfo:
+H: Sparkasse:
+H: Zur Info:
+F: Das waren nicht Sie? Rufen Sie uns an: 0800 000000.
+F: Wenn Sie diese Zahlung nicht kennen, sperren Sie Ihre Karte in der App.
+F: Wir fragen Sie nie nach Ihrer PIN oder TAN.
+F: Details finden Sie in der App.
+F: Der endgültige Betrag kann je nach Wechselkurs leicht abweichen.
+F: Der Umsatz erscheint auf Ihrer nächsten Abrechnung.
+F: Sie haben 24 Punkte gesammelt.
+F: Vielen Dank für Ihr Vertrauen.
+F: Ihre Limits können Sie jederzeit in den Einstellungen ändern.
+F: Diesen Monat hast du 320,15 € für Lebensmittel ausgegeben.
+F: Überweisungen nach 17 Uhr werden am nächsten Bankarbeitstag ausgeführt.
+F: Lust auf mehr? Kredit bis 5.000 € in wenigen Minuten.
+F: Bis zu 10 % Cashback bei unseren Partnern an diesem Wochenende.
+F: Dies ist eine automatische Nachricht, bitte antworten Sie nicht.
+F: Du kannst die Zahlung in Raten aufteilen.
+## it IT EUR Intesa|BPER
+A: Pagamento di 24,90 € presso MERCATO NORD con la carta *1234 il 12/10/2026.
+B: Hai pagato 24,90 € da Mercato Nord
+C: Hai ricevuto un bonifico di 150,00 € da Anna Moretti sul conto *1234. Saldo: 1.204,15 €.
+H: Gentile cliente,
+H: Ciao Anna,
+H: Avviso:
+F: Non sei stato tu? Chiama il numero verde 800 000 000.
+F: Se non riconosci l'operazione, blocca la carta dall'app.
+F: Non ti chiederemo mai il PIN o la password.
+F: Vedi i dettagli in app.
+F: L'importe definitivo può variare in base al cambio.
+F: L'addebito comparirà nel prossimo estratto conto.
+F: Hai guadagnato 24 punti.
+F: Grazie per averci scelto.
+F: Puoi modificare i limiti quando vuoi.
+F: Questo mese hai speso 320,15 € in spesa.
+F: I bonifici inseriti dopo le 17 saranno eseguiti il giorno lavorativo successivo.
+F: Hai un progetto? Richiedi fino a 5.000 € in pochi minuti.
+F: Messaggio automatico, non rispondere.
+F: Per disattivare questi avvisi vai nelle impostazioni.
+## nl NL EUR ING|Rabobank
+A: Je hebt € 24,90 betaald bij NOORDMARKT met je pas *1234 op 12-10-2026.
+B: € 24,90 betaald aan Noordmarkt
+C: Je hebt € 150,00 ontvangen van Anna Mulder op je rekening *1234. Saldo: € 1.204,15.
+H: Beste klant,
+H: Hoi Anna,
+H: Melding:
+F: Was jij dit niet? Bel ons op 020 000 0000.
+F: Herken je deze betaling niet? Blokkeer je pas in de app.
+F: We vragen nooit om je pincode.
+F: Bekijk de details in de app.
+F: Het definitieve bedrag kan door de wisselkoers iets afwijken.
+F: Je ziet dit op je volgende afschrift.
+F: Bedankt voor je vertrouwen.
+F: Je kunt je limiet op elk moment wijzigen.
+F: Deze maand gaf je € 320,15 uit aan boodschappen.
+F: Overboekingen na 17.00 uur worden de volgende werkdag verwerkt.
+F: Dit is een automatisch bericht, je kunt niet antwoorden.
+F: Geef je geldzaken een boost: leen tot € 5.000.
+## pl PL PLN PKO BP|mBank
+A: Płatność kartą *1234 na kwotę 24,90 PLN w RYNEK POLNOCNY dnia 12.10.2026.
+B: Zapłacono 24,90 zł w Rynek Północny
+C: Otrzymano przelew 150,00 PLN od Anna Milewska na konto *1234. Saldo: 1 204,15 PLN.
+H: Szanowny Kliencie,
+H: Cześć Anna!
+H: Powiadomienie:
+F: To nie Ty? Zadzwoń: 800 000 000.
+F: Jeśli nie rozpoznajesz tej transakcji, zablokuj kartę w aplikacji.
+F: Nigdy nie prosimy o podanie hasła ani PIN-u.
+F: Szczegóły znajdziesz w aplikacji.
+F: Ostateczna kwota może się różnić ze względu na kurs walut.
+F: Transakcja pojawi się na najbliższym wyciągu.
+F: Zdobyłeś 24 punkty.
+F: Dziękujemy za korzystanie z naszych usług.
+F: Limity możesz zmienić w każdej chwili.
+F: W tym miesiącu wydałeś 320,15 zł na zakupy spożywcze.
+F: Przelewy zlecone po 17:00 zostaną zrealizowane następnego dnia roboczego.
+F: Potrzebujesz gotówki? Pożycz do 5000 zł bez wychodzenia z domu.
+F: Wiadomość wygenerowana automatycznie, prosimy nie odpowiadać.
+## tr TR TRY GARANTI BBVA|Akbank
+A: 1234 ile biten kartınızla KUZEY MARKET işyerinde 249,00 TL harcama yapılmıştır. 12/10/2026 14:05
+B: Kuzey Market'te 249,00 TL ödediniz
+C: 1234 no'lu hesabınıza AYŞE YILMAZ tarafından 1.500,00 TL gönderildi. Bakiyeniz: 12.040,15 TL.
+H: Değerli müşterimiz,
+H: Sayın AYŞE YILMAZ,
+H: Bilgilendirme:
+F: İşlem size ait değilse 0850 000 00 00'ı arayın.
+F: Bu işlemi siz yapmadıysanız kartınızı uygulamadan kapatabilirsiniz.
+F: Şifrenizi kimseyle paylaşmayın.
+F: Ayrıntıları uygulamada görebilirsiniz.
+F: Kesin tutar kur farkı nedeniyle değişebilir.
+F: Harcamanız bir sonraki ekstrenize yansıyacaktır.
+F: 24 puan kazandınız.
+F: Bizi tercih ettiğiniz için teşekkür ederiz.
+F: Limitlerinizi dilediğiniz zaman değiştirebilirsiniz.
+F: Bu ay market harcamanız 3.200,15 TL oldu.
+F: Harcamanızı 3 taksite bölmek ister misiniz?
+F: SMS almak istemiyorsanız RET yazıp 0000'a gönderin.
+F: 17:00'dan sonra yapılan havaleler ertesi iş günü işleme alınır.
+B: Kuzey Market'te 249,00 TL ödediniz
+## ru KZ KZT Kaspi|Halyk
+A: Покупка 2 490 ₸ в СЕВЕРНЫЙ РЫНОК, карта *1234, 12.10.2026 14:05. Доступно 120 400 ₸.
+B: Оплата 2 490 ₸ в Северный рынок
+C: Перевод 15 000 ₸ от Анны М. зачислен на карту *1234.
+H: Уважаемый клиент!
+H: Анна, здравствуйте!
+H: Уведомление:
+F: Если это были не вы, позвоните нам: 9999.
+F: Не узнаёте операцию? Заблокируйте карту в приложении.
+F: Никому не сообщайте код из СМС и ПИН-код.
+F: Подробности в приложении.
+F: Окончательная сумма может отличаться из-за курса валют.
+F: Операция появится в следующей выписке.
+F: Вам начислено 24 бонуса.
+F: Спасибо, что вы с нами.
+F: Лимиты можно изменить в любое время.
+F: В этом месяце вы потратили 32 015 ₸ на продукты.
+F: Переводы после 17:00 будут обработаны на следующий рабочий день.
+F: Нужны деньги? Кредит до 500 000 ₸ за 5 минут.
+F: Это автоматическое сообщение, не отвечайте на него.
+F: Скидка 10% у партнёров в эти выходные.
+## uk UA UAH PrivatBank|monobank
+A: Оплата 249,00 UAH карткою *1234 у ПІВНІЧНИЙ РИНОК 12.10.2026 14:05. Залишок 12 040,15 UAH.
+B: Оплачено 249,00 ₴ у Північний ринок
+C: Зараховано 1 500,00 UAH від Анни М. на картку *1234.
+H: Шановний клієнте!
+H: Анно, вітаємо!
+H: Повідомлення:
+F: Якщо це були не ви, зателефонуйте 3700.
+F: Не впізнаєте операцію? Заблокуйте картку в застосунку.
+F: Нікому не повідомляйте CVV та код із SMS.
+F: Деталі у застосунку.
+F: Остаточна сума може відрізнятися через курс валют.
+F: Операція з'явиться у наступній виписці.
+F: Вам нараховано 24 бонуси.
+F: Дякуємо, що ви з нами.
+F: Ліміти можна змінити будь-коли.
+F: Цього місяця ви витратили 3 201,50 ₴ на продукти.
+F: Розділіть покупку на 4 платежі у застосунку.
+F: Це автоматичне повідомлення, не відповідайте на нього.
+## ar EG EGP BanqueMisr|InstaPay
+A: تم خصم 249.00 جنيه من بطاقتك المنتهية بـ 1234 لدى سوق الشمال يوم 12/10/2026 14:05.
+B: دفعت 249.00 جنيه إلى سوق الشمال
+C: تم إضافة تحويل بمبلغ 1,500.00 جنيه من منى السيد إلى حسابك المنتهي بـ 1234. الرصيد المتاح 12,040.15 جنيه.
+H: عميلنا العزيز،
+H: عزيزي العميل
+H: مرحباً منى،
+H: إشعار:
+F: إذا لم تقم بهذه العملية اتصل على 19888.
+F: لو مش أنت اللي عملت العملية كلمنا فورا على 19888.
+F: لا تشارك الرقم السري مع أي شخص.
+F: التفاصيل في التطبيق.
+F: قد يختلف المبلغ النهائي حسب سعر الصرف.
+F: ستظهر العملية في كشف حسابك القادم.
+F: حصلت على 24 نقطة.
+F: شكراً لاستخدامك خدماتنا.
+F: يمكنك تغيير حدود البطاقة في أي وقت.
+F: أنفقت 3,201.50 جنيه على البقالة هذا الشهر.
+F: التحويلات بعد الساعة 5 مساءً تنفذ في يوم العمل التالي.
+F: محتاج فلوس؟ قرض حتى 50,000 جنيه في دقائق.
+F: هذه رسالة آلية، برجاء عدم الرد.
+F: قسط مشترياتك بدون فوائد من خلال التطبيق.
+## ar AE AED EmiratesNBD|Mashreq
+A: تم شراء بمبلغ 24.90 درهم من NORTHSIDE MARKET ببطاقتك المنتهية بـ 1234 بتاريخ 12/10/2026.
+B: You spent AED 24.90 at Northside Market
+C: تم إيداع مبلغ 1,500.00 درهم في حسابك المنتهي بـ 1234 بتاريخ 12/10/2026. الرصيد المتاح 12,040.15 درهم.
+H: عزيزي العميل،
+H: Dear Customer,
+F: إذا لم تكن أنت، اتصل على 600500000.
+F: Not you? Call 600500000.
+F: لا تشارك رمز التحقق مع أحد.
+F: Never share your OTP with anyone.
+F: شكراً لتعاملك معنا.
+F: Your statement will be available on 28 October.
+F: Convert this purchase to instalments in the app.
+F: The final amount may vary with the exchange rate.
+## ar SA SAR AlRajhiBank|STC Bank
+A: شراء⏎بطاقة:1234;مدى⏎مبلغ:SAR 24.90⏎لدى:NORTHSIDE MARKET⏎في:12/10/26 14:05
+B: دفعت 24.90 ريال في سوق الشمال
+C: حوالة واردة⏎مبلغ:SAR 1500⏎إلى:1234⏎من:منى السيد⏎في:12/10/26 14:05
+H: عزيزي العميل
+F: لأي استفسار اتصل على 920000000.
+F: لا تشارك معلوماتك البنكية.
+F: شكراً لاختيارك لنا.
+F: إذا لم تنفذ العملية تواصل معنا.
+## he IL ILS Leumi|bit
+A: בוצעה עסקה על סך 24.90 ש"ח בשוק הצפון בכרטיס המסתיים ב-1234 בתאריך 12/10/2026.
+B: שילמת 24.90 ₪ בשוק הצפון
+C: התקבלה העברה על סך 150.00 ש"ח מאת נועה כהן לחשבון 1234. יתרה: 1,204.15 ש"ח.
+H: לקוח יקר,
+H: שלום נועה,
+H: עדכון:
+F: לא ביצעת את העסקה? חייגו *6000.
+F: אם אינך מזהה את העסקה, ניתן לחסום את הכרטיס באפליקציה.
+F: לעולם לא נבקש את הקוד הסודי שלך.
+F: לפרטים נוספים באפליקציה.
+F: הסכום הסופי עשוי להשתנות לפי שער החליפין.
+F: החיוב יופיע בדף הפירוט הבא.
+F: צברת 24 נקודות.
+F: תודה שבחרת בנו.
+F: החודש הוצאת 320.15 ₪ על מזון.
+F: הודעה זו נשלחה אוטומטית, אין להשיב.
+F: להסרה השב הסר.
+## fa IR IRR BMellat|Blu
+A: خرید⏎مبلغ:2,490,000⏎کارت:1234⏎مانده:12,040,150⏎05/07/20-14:05
+B: خرید 249,000 تومان از بازار شمال انجام شد
+C: واریز⏎مبلغ:15,000,000⏎حساب:1234⏎مانده:27,040,150⏎05/07/20-14:05
+H: مشتری گرامی،
+H: سلام مینا،
+F: رمز خود را در اختیار دیگران قرار ندهید.
+F: از همراهی شما سپاسگزاریم.
+F: جزئیات در برنامه.
+F: این پیام خودکار است.
+F: در صورت مغایرت با 1556 تماس بگیرید.
+## ur PK PKR HBL|easypaisa
+A: آپ کے کارڈ *1234 سے شمالی مارکیٹ پر Rs. 2,490.00 کی ادائیگی ہوئی۔ 12-10-2026
+B: آپ نے شمالی مارکیٹ کو Rs. 2,490 ادا کیے
+C: آپ کے اکاؤنٹ *1234 میں عائشہ صدیقی کی طرف سے Rs. 15,000.00 جمع ہوئے۔ بیلنس Rs. 27,040.15
+H: محترم صارف،
+F: اگر یہ آپ نے نہیں کیا تو 111000000 پر کال کریں۔
+F: اپنا پن کسی کو نہ بتائیں۔
+F: ہماری خدمات استعمال کرنے کا شکریہ۔
+F: تفصیل ایپ میں دیکھیں۔
+F: مزید معلومات کے لیے قریبی برانچ تشریف لائیں۔
+## hi IN INR SBIINB|PhonePe
+A: आपके कार्ड XX1234 से उत्तर बाज़ार पर ₹249.00 का भुगतान 12-10-26 को हुआ।
+B: आपने उत्तर बाज़ार को ₹249 का भुगतान किया
+C: आपके खाते XX1234 में अनीता शर्मा से ₹1,500.00 जमा हुए। शेष राशि ₹12,040.15
+H: प्रिय ग्राहक,
+H: नमस्ते अनीता,
+F: अगर यह आपने नहीं किया है तो 1800 000 000 पर कॉल करें।
+F: अपना OTP या PIN किसी को न बताएं।
+F: विवरण ऐप में देखें।
+F: हमारे साथ बैंकिंग के लिए धन्यवाद।
+F: आपको 4 रिवॉर्ड पॉइंट मिले।
+F: इस महीने आपने किराने पर ₹3,201 खर्च किए।
+F: इसे आसान EMI में बदलें।
+## bn BD BDT BRACBANK|bKash
+A: আপনার কার্ড *1234 দিয়ে উত্তর বাজার-এ BDT 2,490.00 পেমেন্ট হয়েছে। 12-10-2026
+B: উত্তর বাজার-এ ৳২৪৯ পেমেন্ট সফল হয়েছে
+C: আপনার একাউন্ট *1234-এ রহিম উদ্দিন থেকে BDT 15,000.00 জমা হয়েছে। ব্যালেন্স BDT 27,040.15
+H: প্রিয় গ্রাহক,
+F: আপনি না করে থাকলে 16221 নম্বরে কল করুন।
+F: আপনার পিন কাউকে জানাবেন না।
+F: বিস্তারিত অ্যাপে দেখুন।
+F: আমাদের সাথে থাকার জন্য ধন্যবাদ।
+F: এই সপ্তাহে ১০% ক্যাশব্যাক উপভোগ করুন।
+## id ID IDR BCA|GoPay
+A: Transaksi kartu *1234 sebesar Rp24.900 di PASAR UTARA pada 12/10/2026 14:05 berhasil.
+B: Kamu bayar Rp24.900 ke Pasar Utara
+C: Dana masuk Rp150.000 dari SITI RAHMA ke rekening *1234. Saldo Rp1.204.150.
+H: Nasabah Yth,
+H: Halo Siti,
+H: Info:
+F: Bukan Anda? Hubungi 1500000.
+F: Jika Anda tidak melakukan transaksi ini, blokir kartu melalui aplikasi.
+F: Jangan berikan PIN atau OTP kepada siapa pun.
+F: Lihat detail di aplikasi.
+F: Jumlah akhir dapat berbeda karena kurs.
+F: Transaksi akan muncul di tagihan berikutnya.
+F: Kamu dapat 24 poin.
+F: Terima kasih telah menggunakan layanan kami.
+F: Bulan ini kamu sudah belanja Rp320.150 untuk kebutuhan dapur.
+F: Cicil transaksi ini mulai 0% di aplikasi.
+F: Butuh dana? Pinjam sampai Rp5.000.000 sekarang.
+F: Pesan ini dikirim otomatis, mohon tidak membalas.
+## ms MY MYR Maybank|Touch 'n Go eWallet
+A: RM24.90 dibelanjakan di PASAR UTARA dengan kad *1234 pada 12/10/2026 14:05.
+B: Bayaran RM24.90 kepada Pasar Utara berjaya
+C: Anda menerima RM150.00 daripada SITI RAHMAH ke akaun *1234. Baki RM1,204.15.
+H: Pelanggan yang dihormati,
+H: Hai Siti,
+F: Bukan anda? Hubungi 1300 00 0000.
+F: Jika anda tidak membuat transaksi ini, sekat kad anda di aplikasi.
+F: Jangan kongsi PIN atau kata laluan anda.
+F: Lihat butiran di aplikasi.
+F: Terima kasih kerana menggunakan perkhidmatan kami.
+F: Anda mendapat 24 mata.
+F: Transaksi akan dipaparkan dalam penyata seterusnya.
+## vi VN VND Vietcombank|MoMo
+A: Thẻ *1234 thanh toán 249.000 VND tại CHO PHIA BAC lúc 14:05 12/10/2026. Số dư 12.040.150 VND.
+B: Bạn đã thanh toán 249.000đ cho Chợ Phía Bắc
+C: TK *1234 nhận 1.500.000 VND từ NGUYEN THI LAN. Số dư 13.540.150 VND.
+H: Kính gửi Quý khách,
+H: Chào Lan,
+F: Nếu không phải bạn thực hiện, vui lòng gọi 1900 0000.
+F: Không chia sẻ mã OTP cho bất kỳ ai.
+F: Xem chi tiết trong ứng dụng.
+F: Cảm ơn Quý khách đã sử dụng dịch vụ.
+F: Bạn được cộng 24 điểm.
+F: Tháng này bạn đã chi 3.201.000đ cho thực phẩm.
+F: Số tiền thực tế có thể thay đổi theo tỷ giá.
+F: Trả góp 0% trong ứng dụng.
+## th TH THB KBank|TrueMoney
+A: ใช้จ่ายผ่านบัตร x1234 ที่ ตลาดเหนือ 249.00 บาท วันที่ 12/10/69 14:05 น.
+B: จ่ายเงิน 249.00 บาท ให้ ตลาดเหนือ สำเร็จ
+C: เงินเข้าบัญชี x1234 จำนวน 1,500.00 บาท จาก นงลักษณ์ ใจดี คงเหลือ 12,040.15 บาท
+H: เรียนลูกค้า
+H: สวัสดีคุณนงลักษณ์
+F: หากไม่ใช่คุณ โทร 02-000-0000
+F: ห้ามบอกรหัส OTP กับใคร
+F: ดูรายละเอียดในแอป
+F: ขอบคุณที่ใช้บริการ
+F: คุณได้รับ 24 คะแนน
+F: ยอดจริงอาจเปลี่ยนแปลงตามอัตราแลกเปลี่ยน
+F: แบ่งชำระ 0% นาน 3 เดือนได้ในแอป
+## zh-Hans CN CNY 95588|支付宝
+A: 【工商银行】您尾号1234的卡10月12日14:05在北方市场消费24.90元，余额1,204.15元。
+B: 您已向北方市场付款24.90元
+C: 您尾号1234的账户10月12日14:05收到王芳转账150.00元，余额1,354.15元。
+H: 尊敬的客户，
+H: 您好，
+F: 如非本人操作，请致电95588。
+F: 请勿向任何人泄露验证码。
+F: 详情请查看APP。
+F: 感谢您的使用。
+F: 您获得24积分。
+F: 本月餐饮已消费320.15元。
+F: 可在APP内办理分期。
+F: 最终金额以入账为准。
+## zh-Hant TW TWD 玉山銀行|LINE Pay
+A: 您的信用卡末四碼1234於10/12 14:05在北方市場消費NT$249元。
+B: 您已在北方市場付款 NT$249
+C: 您的帳戶末四碼1234於10/12 14:05轉入NT$1,500元，餘額NT$12,040元。
+H: 親愛的客戶您好，
+H: 親愛的卡友，
+F: 如非本人交易，請致電客服02-0000-0000。
+F: 請勿將驗證碼告知他人。
+F: 詳情請至APP查詢。
+F: 感謝您的使用。
+F: 實際金額以帳單為準。
+F: 單筆滿3,000元可申請分期。
+F: 本行不會以簡訊要求您提供密碼。
+## ja JP JPY 三井住友|PayPay
+A: 三井住友カード 利用日:2026/10/12 14:05 利用先:北マーケット 利用金額:2,490円 カード末尾1234
+B: 北マーケットで2,490円を支払いました
+C: 口座(末尾1234)に田中花子様から15,000円の振込がありました。残高120,400円。
+H: いつもご利用いただきありがとうございます。
+H: お客様へ
+F: 心当たりがない場合は0120-000-000までご連絡ください。
+F: 詳細はアプリでご確認ください。
+F: 暗証番号をお聞きすることはありません。
+F: 24ポイント獲得しました。
+F: 確定金額と異なる場合があります。
+F: このメールは自動配信です。返信はできません。
+F: 分割払いに変更できます。
+F: 今月の利用額は32,015円です。
+## ko KR KRW 15880000|카카오페이
+A: [Web발신] 신한카드(1234)승인 김*희 24,900원 일시불 10/12 14:05 북부마켓 누적320,150원
+B: 북부마켓에서 24,900원을 결제했어요
+C: [Web발신] 신한은행 10/12 14:05 110-***-123456 입금 150,000 잔액 1,204,150 이영희
+H: 고객님 안녕하세요.
+H: 안내:
+F: 본인이 아닌 경우 1588-0000으로 연락주세요.
+F: 비밀번호를 타인에게 알려주지 마세요.
+F: 자세한 내용은 앱에서 확인하세요.
+F: 이용해 주셔서 감사합니다.
+F: 24포인트가 적립되었어요.
+F: 이번 달 식비로 320,150원을 썼어요.
+F: 할부로 전환할 수 있어요.
+F: 무료수신거부 080-000-0000
+## sv SE SEK Swedbank|Klarna
+A: Köp för 249,00 kr hos NORRA TORGET med kort *1234 den 12 oktober 2026.
+B: Du betalade 249,00 kr till Norra Torget
+C: Du har fått 1 500,00 kr från Anna Molin till konto *1234. Saldo: 12 040,15 kr.
+H: Hej Anna!
+H: Bästa kund,
+F: Var det inte du? Ring oss på 0771-00 00 00.
+F: Känner du inte igen köpet? Spärra kortet i appen.
+F: Vi frågar aldrig efter din kod.
+F: Se detaljer i appen.
+F: Det slutliga beloppet kan ändras på grund av växelkursen.
+F: Köpet syns på din nästa faktura.
+F: Tack för att du är kund hos oss.
+F: Du har handlat mat för 3 201,50 kr den här månaden.
+F: Dela upp betalningen i appen.
+F: Det här meddelandet går inte att svara på.
+## da DK DKK Danske Bank|MobilePay
+A: Du har betalt 249,00 kr. hos NORDTORVET med kort *1234 den 12.10.2026.
+B: Du har betalt 249,00 kr. til Nordtorvet
+C: Du har modtaget 1.500,00 kr. fra Anna Møller på konto *1234. Saldo: 12.040,15 kr.
+H: Hej Anna
+H: Kære kunde
+F: Var det ikke dig? Ring til os på 70 00 00 00.
+F: Kender du ikke købet? Spær kortet i appen.
+F: Vi beder aldrig om din kode.
+F: Se detaljer i appen.
+F: Det endelige beløb kan ændre sig på grund af valutakursen.
+F: Købet fremgår af din næste opgørelse.
+F: Tak fordi du bruger os.
+F: Du kan ikke svare på denne besked.
+## nb NO NOK DNB|Vipps
+A: Du har betalt 249,00 kr hos NORDTORGET med kort *1234 den 12.10.2026.
+B: Du betalte 249,00 kr til Nordtorget
+C: Du har mottatt 1 500,00 kr fra Anna Moen på konto *1234. Saldo: 12 040,15 kr.
+H: Hei Anna!
+H: Kjære kunde,
+F: Var det ikke deg? Ring oss på 915 00000.
+F: Kjenner du ikke igjen kjøpet? Sperr kortet i appen.
+F: Vi spør aldri om koden din.
+F: Se detaljer i appen.
+F: Endelig beløp kan endre seg på grunn av valutakursen.
+F: Kjøpet kommer på neste faktura.
+F: Takk for at du bruker oss.
+F: Denne meldingen kan ikke besvares.
+## fi FI EUR Nordea|OP
+A: Maksu 24,90 € kortilla *1234: POHJOISTORI 12.10.2026.
+B: Maksoit 24,90 € – Pohjoistori
+C: Sait 150,00 € tilille *1234, maksaja Anna Mäkinen. Saldo 1 204,15 €.
+H: Hei Anna!
+H: Hyvä asiakas,
+F: Etkö tehnyt tätä? Soita 0200 00000.
+F: Etkö tunnista ostosta? Sulje kortti sovelluksessa.
+F: Emme koskaan kysy tunnuslukujasi.
+F: Katso tiedot sovelluksesta.
+F: Lopullinen summa voi muuttua valuuttakurssin vuoksi.
+F: Ostos näkyy seuraavalla laskullasi.
+F: Kiitos, että olet asiakkaamme.
+F: Tähän viestiin ei voi vastata.
+## cs CZ CZK Ceska sporitelna|AirBank
+A: Platba kartou *1234 ve výši 249,00 Kč u SEVERNI TRH dne 12.10.2026 v 14:05.
+B: Zaplatili jste 249,00 Kč v Severní trh
+C: Na účet *1234 přišla platba 1 500,00 Kč od Anna Málková. Zůstatek 12 040,15 Kč.
+H: Dobrý den, Anno,
+H: Vážený kliente,
+F: Nebyli jste to vy? Volejte 800 000 000.
+F: Pokud platbu nepoznáváte, zablokujte kartu v aplikaci.
+F: Nikdy po vás nebudeme chtít PIN ani heslo.
+F: Detaily najdete v aplikaci.
+F: Konečná částka se může lišit podle kurzu.
+F: Platba se objeví na příštím výpisu.
+F: Děkujeme, že jste s námi.
+F: Získali jste 24 bodů.
+F: Na tuto zprávu neodpovídejte.
+## sk SK EUR SLSP|Tatra banka
+A: Platba kartou *1234 v sume 24,90 € u SEVERNY TRH dňa 12.10.2026 o 14:05.
+B: Zaplatili ste 24,90 € v Severný trh
+C: Na účet *1234 prišla platba 150,00 € od Anna Malá. Zostatok 1 204,15 €.
+H: Dobrý deň, Anna,
+H: Vážený klient,
+F: Neboli ste to vy? Volajte 0850 000 000.
+F: Ak platbu nespoznávate, zablokujte kartu v aplikácii.
+F: Nikdy od vás nebudeme žiadať PIN ani heslo.
+F: Podrobnosti nájdete v aplikácii.
+F: Konečná suma sa môže líšiť podľa kurzu.
+F: Ďakujeme, že ste s nami.
+F: Na túto správu neodpovedajte.
+## hu HU HUF OTP Bank|Revolut
+A: Kártyás vásárlás: 2 490 Ft, ESZAKI PIAC, kártya *1234, 2026.10.12. 14:05. Egyenleg: 120 400 Ft.
+B: 2 490 Ft-ot fizettél itt: Északi Piac
+C: 15 000 Ft érkezett a *1234 számlára, feladó: Molnár Anna. Egyenleg: 135 400 Ft.
+H: Kedves Ügyfelünk!
+H: Szia Anna!
+F: Nem Ön volt? Hívja a 06 1 000 0000 számot.
+F: Ha nem ismeri fel a tranzakciót, tiltsa le a kártyát az alkalmazásban.
+F: Soha nem kérjük el a PIN-kódját.
+F: Részletek az alkalmazásban.
+F: A végleges összeg az árfolyam miatt eltérhet.
+F: Köszönjük, hogy minket választott.
+F: Ez egy automatikus üzenet, kérjük, ne válaszoljon rá.
+## ro RO RON BCR|BT Pay
+A: Plata cu cardul *1234 de 249,00 RON la PIATA NORD in 12.10.2026 14:05. Sold disponibil: 12.040,15 RON.
+B: Ai plătit 249,00 lei la Piața Nord
+C: Ai primit 1.500,00 RON de la Ana Munteanu în contul *1234. Sold: 13.540,15 RON.
+H: Stimate client,
+H: Bună, Ana!
+F: Nu ai fost tu? Sună la 021 000 0000.
+F: Dacă nu recunoști tranzacția, blochează cardul din aplicație.
+F: Nu îți vom cere niciodată PIN-ul sau parola.
+F: Vezi detalii în aplicație.
+F: Suma finală poate fi diferită din cauza cursului de schimb.
+F: Îți mulțumim că ești clientul nostru.
+F: Acesta este un mesaj automat, te rugăm să nu răspunzi.
+F: Transferă în rate direct din aplicație.
+## el GR EUR Alpha Bank|Eurobank
+A: Αγορά 24,90 € με την κάρτα *1234 στο ΒΟΡΕΙΑ ΑΓΟΡΑ στις 12/10/2026 14:05.
+B: Πληρώσατε 24,90 € σε Βόρεια Αγορά
+C: Λάβατε 150,00 € από ΑΝΝΑ ΜΑΚΡΗ στον λογαριασμό *1234. Υπόλοιπο 1.204,15 €.
+H: Αγαπητέ πελάτη,
+H: Γεια σου Άννα,
+F: Δεν το κάνατε εσείς; Καλέστε στο 210 000 0000.
+F: Αν δεν αναγνωρίζετε τη συναλλαγή, κλειδώστε την κάρτα από την εφαρμογή.
+F: Δεν θα σας ζητήσουμε ποτέ το PIN σας.
+F: Δείτε λεπτομέρειες στην εφαρμογή.
+F: Το τελικό ποσό μπορεί να διαφέρει λόγω ισοτιμίας.
+F: Σας ευχαριστούμε που μας εμπιστεύεστε.
+F: Κερδίσατε 24 πόντους.
+F: Αυτό είναι αυτόματο μήνυμα, μην απαντήσετε.
+## bg BG EUR DSK Bank|UBB
+A: Плащане с карта *1234 за 24,90 EUR в СЕВЕРЕН ПАЗАР на 12.10.2026 14:05.
+B: Платихте 24,90 € на Северен пазар
+C: Получихте 150,00 EUR от АННА МИЛЕВА по сметка *1234. Наличност: 1 204,15 EUR.
+H: Уважаеми клиенти,
+H: Здравейте, Анна!
+F: Не бяхте Вие? Обадете се на 0700 00 000.
+F: Ако не разпознавате плащането, блокирайте картата в приложението.
+F: Никога няма да поискаме Вашия ПИН код.
+F: Вижте подробности в приложението.
+F: Крайната сума може да се различава заради валутния курс.
+F: Благодарим Ви, че сте наш клиент.
+F: Това е автоматично съобщение, моля не отговаряйте.
+## hr HR EUR PBZ|Erste
+A: Plaćanje karticom *1234 u iznosu 24,90 EUR na SJEVERNA TRZNICA dana 12.10.2026. u 14:05.
+B: Platili ste 24,90 € na Sjeverna tržnica
+C: Primili ste 150,00 EUR od ANA MATIĆ na račun *1234. Stanje: 1.204,15 EUR.
+H: Poštovani,
+H: Bok Ana!
+F: Niste to bili vi? Nazovite 01 000 0000.
+F: Ako ne prepoznajete transakciju, blokirajte karticu u aplikaciji.
+F: Nikada vas nećemo tražiti PIN.
+F: Pogledajte detalje u aplikaciji.
+F: Konačan iznos može se razlikovati zbog tečaja.
+F: Hvala što koristite naše usluge.
+F: Ovo je automatska poruka, molimo ne odgovarajte.
+## sr RS RSD Banca Intesa|Raiffeisen
+A: Placanje karticom *1234 u iznosu 2.490,00 RSD na SEVERNA PIJACA dana 12.10.2026 14:05. Raspolozivo 120.400,00 RSD.
+B: Platili ste 2.490,00 RSD na Severna pijaca
+C: Primili ste 15.000,00 RSD od ANA MARIĆ na račun *1234.
+H: Poštovani,
+F: Niste to bili Vi? Pozovite 011 000 0000.
+F: Ako ne prepoznajete transakciju, blokirajte karticu u aplikaciji.
+F: Nikada nećemo tražiti Vaš PIN.
+F: Hvala što koristite naše usluge.
+F: Detalje pogledajte u aplikaciji.
+## sw KE KES MPESA|M-PESA
+A: TJK4XX12AB Imethibitishwa. Ksh249.00 zimelipwa kwa SOKO LA KASKAZINI tarehe 12/10/26 saa 2:05 PM. Salio lako ni Ksh1,204.15.
+B: Umelipa Ksh249 kwa Soko la Kaskazini
+C: TJK4XX13AB Imethibitishwa. Umepokea Ksh1,500.00 kutoka ANNE WANJIKU 0700000000 tarehe 12/10/26. Salio lako ni Ksh2,704.15.
+H: Mpendwa mteja,
+F: Usimpe mtu yeyote PIN yako.
+F: Asante kwa kutumia huduma zetu.
+F: Piga *334# kwa huduma zaidi.
+F: Kama si wewe, piga 100.
+F: Pata mkopo wa haraka kupitia simu yako.
+## fil PH PHP GCash|Maya
+A: Nagbayad ka ng P249.00 sa NORTH MARKET gamit ang card *1234 noong 12/10/2026 14:05.
+B: Nagbayad ka ng ₱249.00 sa North Market
+C: Nakatanggap ka ng P1,500.00 mula kay ANA MENDOZA sa account *1234. Balanse: P12,040.15.
+H: Mahal naming customer,
+H: Hi Ana,
+F: Hindi ikaw ito? Tumawag sa 02 8000 0000.
+F: Huwag ibigay ang iyong MPIN o OTP kaninuman.
+F: Tingnan ang detalye sa app.
+F: Salamat sa paggamit ng aming serbisyo.
+F: Mag-ingat sa mga scam link.
+## uz UZ UZS Uzum Bank|Payme
+A: Karta *1234 orqali SHIMOLIY BOZOR do'konida 24 900 so'm to'landi. 12.10.2026 14:05. Qoldiq: 1 204 150 so'm.
+B: Shimoliy bozorga 24 900 so'm to'lovi amalga oshirildi
+C: *1234 kartangizga ANORA M. dan 150 000 so'm tushdi. Qoldiq: 1 354 150 so'm.
+H: Hurmatli mijoz!
+F: Bu siz bo'lmasangiz, 1200 raqamiga qo'ng'iroq qiling.
+F: SMS kodni hech kimga aytmang.
+F: Batafsil ilovada.
+F: Biz bilan bo'lganingiz uchun rahmat.
+## ka GE GEL TBC|Bank of Georgia
+A: გადახდა: 24.90 GEL, ბარათი *1234, ჩრდილოეთის ბაზარი, 12.10.2026 14:05. ნაშთი: 1,204.15 GEL.
+B: გადაიხადეთ 24.90 ₾ ჩრდილოეთის ბაზარში
+C: ჩაგერიცხათ 150.00 GEL ანა მაისურაძისგან ანგარიშზე *1234. ნაშთი: 1,354.15 GEL.
+H: მოგესალმებით,
+F: თუ ეს თქვენ არ იყავით, დარეკეთ 032 2 00 00 00.
+F: არავის გაუზიაროთ თქვენი კოდი.
+F: დეტალები იხილეთ აპლიკაციაში.
+F: გმადლობთ, რომ სარგებლობთ ჩვენი მომსახურებით.

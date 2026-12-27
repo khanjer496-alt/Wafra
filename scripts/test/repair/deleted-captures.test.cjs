@@ -768,6 +768,23 @@ test('a payment deleted in 1.0.8, which kept no list of that, is asked about aft
   assert.deepEqual([rows(mine.state), questions(mine)], [['expense 700 Carrefour'], []]);
 });
 
+test('it is still only asked about at the third refresh, while another question keeps the re-read going', async () => {
+  // The question this version asks about it is no sign that 1.0.8 had asked, and so had never added it.
+  const promised = [7, 'ADCB', 'Your refund of AED 75.00 from HARBOUR GYM is being processed and will be credited to your card ending 1234.', NOW - 2 * DAY - HOUR];
+  const mine = phone([GROCERIES, COFFEE, promised]);
+  await mine.refresh();
+  assert.equal(mine.state.reviewTray.pending.length, 1, 'premise: 1.0.8 left a question open');
+  const asked = { ...mine.state.reviewTray, pending: mine.state.reviewTray.pending.map((item) => ({ ...item, parserVersion: 76 })) };
+  mine.act({ type: 'deleteTransaction', id: row(mine.state, 'Carrefour').id });
+  mine.state = { ...mine.state, reviewTray: asked };
+  updatedFrom108(mine);
+  for (const time of ['first', 'second', 'third']) {
+    await mine.refresh();
+    assert.deepEqual([rows(mine.state), mine.state.reviewTray.pending.map((item) => item.event.amount.value.minorUnits).sort()],
+      [['expense 1800 Costa Coffee'], ['5000', '7500']], `the ${time} refresh`);
+  }
+});
+
 test('a card deleted in 1.0.8 is not made again by its purchases', async () => {
   const mine = phone([CARD_PURCHASE, GROCERIES]);
   await mine.refresh();

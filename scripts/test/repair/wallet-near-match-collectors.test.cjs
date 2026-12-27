@@ -50,6 +50,8 @@ function iosHarness({ retain = true } = {}) {
       preflightLocalMessageRecord: () => ({ id: 'event-id', valid: true, market: 'AE', observedAt }),
       // No SMS text in these stubs, so no carrier re-delivery facts to fold.
       localMessageCarrierFacts: () => null,
+      // No layout has been taught in these stubs.
+      parseLocalMessageRecordConfirmed: async () => null,
       parseLocalMessageRecord: () => ({ kind: 'parsed', market: 'AE', milestone: 'financial', row }),
     },
     '@/lib/types': { normalizeLocalCaptureQualifications: () => [], isLocalCaptureQualificationCandidate: () => true },

@@ -693,14 +693,18 @@ iPhone capture (the Shortcuts automation) does carry the sender.
   the start of a clause and closed by the reader's own masked card, pass or
   account. A reading posted only because of one carries `headingOnly`; the
   universal event is marked `booked-heading-only` and
-  `decideBestEffortAutoPost` refuses it (`heading-only`). The message reaches
+  `decideBestEffortAutoPost` refuses it (`heading-only`). Since parser 77 the
+  worldwide reader gets a say of its own: from the bank's own app or text
+  sender, a heading that names a purchase or a payment is added, marked
+  "Auto-added — check" (`docs/universal-parser-rollout.md`). Every other such message reaches
   Review or the Possible card with the exact amount, the merchant and a side
   hint. The side hint is withheld (`HEADING_FLIP`) when the clause also reads
   as money in: a payer delivering into the reader's account ("de JUAN PEREZ
   en tu cuenta", "van J. Jansen op je rekening"), or an income noun ("nómina",
   "salário", "оплата труда", "μισθοδοσία").
-- **Automatic only through proof**: the person teaching the format once
-  (teach once), the balance-chain induction, or a known sender's grammar.
+- **Automatic only through proof, for this reader**: the person teaching the
+  format once (teach once), the balance-chain induction, or a known sender's
+  grammar.
   On the tuned set teach once turns these into automatic adds: 169/190
   Android and 137/190 iPhone after one taught example per format.
 - **"Not completed" veto** (`PACK_UNSETTLED_WORDING`, whole message, whenever a
@@ -872,9 +876,23 @@ real. Read every number as "how well the reader follows such wording", never as
   none with a wrong amount or side; version 1.0.8 on the same messages gets 92
   right. iPhone texts: 140 of 154 (91 %) against 66. None of the 200 other
   messages was added. They are files 62 and 63 now, so they too have been read.
-- What still asks, by design: money received by text without the reader's own
-  account in it, card bills, loans, and anything whose words allow two
-  readings.
+- What still asks, by design: money received by a text that names neither its
+  sender nor the reader's own account, loans, bills that are not paid yet, and
+  anything whose words allow two readings. A card bill that was paid is added
+  as "Card payment", outside spending and income.
+
+From 24 to 27 December the reader was also scored on 1,129 payments that real
+banks had announced, collected from public sources in some 100 countries. They
+are not ours to republish, so neither the messages nor copies of them are in the
+repository. The first 551 came out at 73 % (Android), 69 % (live iPhone) and
+65 % (old iPhone texts); the later sets, and what two more reviewers showed with
+355 and 246 everyday payments and some 2,600 hostile messages, are in the table
+under "How well it reads" in `docs/universal-parser-rollout.md`. A last reviewer
+aimed 587 messages from 51 countries at the newest rules. Every class of wrong
+money found that way was repaired, and own variants of each are pinned with their
+outcome on every phone in `scripts/test/fixtures/world-alert-cases.json` (6,962
+rows in 111 groups). Groups marked `never` may not add anything, whatever else
+changes.
 
 How the reader works and which rules it follows is in
 `docs/universal-parser-rollout.md`, "The worldwide reader".

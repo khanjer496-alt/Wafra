@@ -113,7 +113,9 @@ for (const [market, sender, body] of [
     assert.equal(parseSms(body, {}, { sender, observedAt: at }), null);
     const { parsed, refused } = read(market, sender, body);
     if (parsed) {
-      assert.equal(parsed.kind, 'cardPayment');
+      // The launch grammar's own kind, or the worldwide reader's marked row: both stay outside spending and income.
+      if (parsed.bestEffort) assert.deepEqual([parsed.kind, parsed.merchant], ['transaction', 'Card payment']);
+      else assert.equal(parsed.kind, 'cardPayment');
       assert.equal(parsed.transferHint, true);
     } else if (refused.kind === 'review') {
       assert.notEqual(direction(refused.candidate), 'debit');

@@ -316,8 +316,12 @@ async function main() {
     .parse('Card purchase USD 12.00 (INR 1,003.50) at AMAZON US on 2026-09-05.', 'CARD-ALERT');
   ok('a stated figure no plausible rate explains is discarded for the reference conversion',
     implausible?.fxSource === 'reference' && implausible.amountFils === 10620000, JSON.stringify(implausible));
-  ok('without a quote to sanity-check it, automatic capture does not trust a stated figure',
-    offlineSession.parse('Card purchase USD 12.00 (INR 1,003.50) at AMAZON US on 2026-09-05.', 'CARD-ALERT') === null);
+  const bracketed = offlineSession.parse('Card purchase USD 12.00 (INR 1,003.50) at AMAZON US on 2026-09-05.', 'CARD-ALERT');
+  ok('a figure the bank prints in brackets right behind the foreign one is what it charged, with or without a quote',
+    bracketed?.amountFils === 100350 && bracketed.currency === 'INR' && bracketed.fxSource === 'bank' &&
+    bracketed.originalCurrency === 'USD' && bracketed.originalMinorUnits === 1200, JSON.stringify(bracketed));
+  ok('without a quote to sanity-check it, automatic capture does not trust a figure stated anywhere else',
+    offlineSession.parse('Card purchase USD 12.00 at AMAZON US on 2026-09-05. INR 1,003.50', 'CARD-ALERT') === null);
   const sameCurrency = createLaunchAlertSession({ overrides: {}, pinnedCurrency: 'EUR', fxLookup: () => null })
     .parse('Card purchase EUR 45.00 at CAFE DE FLORE on 2026-09-05.', 'CARD-ALERT');
   ok('ledger-currency money still posts without any rate',

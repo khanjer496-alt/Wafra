@@ -3,6 +3,8 @@ import type { CategoryId } from '@/lib/types';
 import { REVIEW_ALERT_CAP, REVIEW_ALERT_TTL_MS, appleMessageReviewIdentity, isUniversalReviewAlert, prepareUniversalReviewAlert,
   requiresReviewRetention, reviewReceiptReleasesPage, settleReviewStage, type ReviewStageReceipt, type ReviewEntry } from '@/lib/alert-review-tray';
 import { createLaunchAlertSession, hasBankAlertMoneyHint } from '@/lib/launch-alert-parser';
+import { createConfirmedLayoutSession, type LayoutSource } from '@/lib/confirmed-layout-session';
+import type { ParsedSms } from '@/lib/sms-parser';
 import { MAX_HISTORICAL_RECORDS, parseHistoricalMessageRecords, type HistoricalMessageRecord } from '@/lib/historical-import';
 import { createAiAlertReviewSession, type AiAlertReviewOptions } from '@/lib/ai-alert-reader';
 import { createPrivateAlertFormatSession, type PrivateAlertFormatSessionOptions } from '@/lib/private-alert-format-runtime';
@@ -253,6 +255,8 @@ export async function loadIosHistorySession(input: {
     requireActive();
     const aiReview = createAiAlertReviewSession({ ...input.aiReview, cancelled });
     const privateFormats = createPrivateAlertFormatSession({ ...input.privateFormatReview, cancelled });
+    // What the person confirmed in Review about messages worded like one of these comes before every rule.
+    const layouts = createConfirmedLayoutSession(launchSession, { enabled: input.privateFormatReview?.enabled !== false, cancelled });
     // Balance-chain template induction: notes every bank message of this
     // import and learns at the end; past messages are never auto-added by it.
     // Advisory: if it cannot start, the import runs exactly as before.
@@ -298,6 +302,7 @@ export async function loadIosHistorySession(input: {
         ...part.parsed.flatMap(row => row.sourceEventId ?? []),
         ...part.declined.flatMap(row => row.sourceEventId ?? []),
       ]);
+      const refusedIds = new Set(part.declined.flatMap(row => row.sourceEventId ?? []));
       const reviewsBySource = new Map(part.reviewCandidates.map((item, index) => [item.sourceKey, index]));
       // Review questions a taught format answered: they become ledger rows.
       const postedReviews = new Set<number>();
@@ -316,20 +321,48 @@ export async function loadIosHistorySession(input: {
                   ? { amountMinor: String(booked.amountFils), currency: booked.currency, direction: booked.type === 'income' ? 'credit' : 'debit' } : null });
             }
           } catch { /* evidence is advisory */ }
-          if (completedIds.has(record.id)) continue;
           const identity = appleMessageReviewIdentity(record.id);
           if (!identity) continue;
           const reviewIndex = reviewsBySource.get(identity.sourceKey);
           const existing = reviewIndex === undefined ? undefined : part.reviewCandidates[reviewIndex];
-          const incomplete = !!existing && isUniversalReviewAlert(existing) &&
-            (canEnrichPrivateFormatReview(existing.event) || isIncompleteReviewEvent(existing.event));
-          if (existing && !incomplete) continue;
           // Match the decoder's fail-open omission of unsafe optional sender
           // metadata; such a sender never becomes a model routing hint.
           const sender = typeof record.sender === 'string' && record.sender.length > 0 && record.sender.length <= 80 &&
             !/[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u.test(record.sender)
             ? record.sender.trim() : '';
           const observedAt = Date.parse(record.receivedAt);
+          const id = record.id;
+          const rowOf = ({ raw: _raw, ...structured }: ParsedSms): ScannedSms => {
+            const day = new Date(observedAt);
+            return { ...structured, date: structured.date ?? [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-'),
+              smsTs: observedAt, channel: 'inbox', sourceEventId: id };
+          };
+          // A message the person already answered in Review, or one still waiting there, keeps that answer.
+          const answered = knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt));
+          const told: LayoutSource = { source: record.text, sender, observedAt, author: sender ? { kind: 'text', sender } : { kind: 'unsigned' } };
+          const confirmed = answered || refusedIds.has(id) ? null : await layouts.read(told);
+          requireActive();
+          if (confirmed && !await induction.vetoes(record.text, sender || null, observedAt).catch(() => true)) {
+            const booked = part.parsed.findIndex((row) => row.sourceEventId === id);
+            if (booked >= 0) part.parsed[booked] = rowOf(confirmed);
+            else part.parsed.push(rowOf(confirmed));
+            if (reviewIndex !== undefined) postedReviews.add(reviewIndex);
+            else if (booked < 0) part.ignoredCount -= 1;
+            continue;
+          }
+          requireActive();
+          if (completedIds.has(id)) continue;
+          // A question keeps the layout of its message, so that the answer can teach it.
+          const withLayout = async (item: ReviewEntry): Promise<ReviewEntry> => {
+            const layout = isUniversalReviewAlert(item) ? await layouts.draft(told) : null;
+            return layout ? { ...item, layout } as ReviewEntry : item;
+          };
+          const incomplete = !!existing && isUniversalReviewAlert(existing) &&
+            (canEnrichPrivateFormatReview(existing.event) || isIncompleteReviewEvent(existing.event));
+          if (existing && !incomplete) {
+            part.reviewCandidates[reviewIndex!] = await withLayout(existing);
+            continue;
+          }
           // Only an unrecognized message earns the (expensive) model; a
           // non-financial one may still be a Possible transaction below.
           let unrecognized = true;
@@ -358,12 +391,8 @@ export async function loadIosHistorySession(input: {
           // little-proven library pattern waits in Review here instead.
           if (posting && match?.checking === true) posting = null;
           requireActive();
-          if (posting && !knownReviewSources.has(canonicalCaptureSourceKey(identity.sourceKey, observedAt))) {
-            const { raw: _raw, ...structured } = posting;
-            const day = new Date(observedAt);
-            part.parsed.push({ ...structured, date: structured.date ?? [day.getFullYear(),
-              String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-'),
-              smsTs: observedAt, channel: 'inbox', sourceEventId: record.id });
+          if (posting && !answered) {
+            part.parsed.push(rowOf(posting));
             if (reviewIndex !== undefined) postedReviews.add(reviewIndex);
             else part.ignoredCount -= 1;
             continue;
@@ -384,10 +413,12 @@ export async function loadIosHistorySession(input: {
           const priorEvent = event ?? (existing && isUniversalReviewAlert(existing) ? existing.event : null);
           const possible = reading ? prepareUniversalReviewAlert({ ...identity, observedAt, channel: 'shortcut',
             event: possibleTransactionEvent(reading, priorEvent), possible: { v: 1, text: record.text, sender: sender || null } }) : null;
-          const item = possible
+          const plain = possible
             ? existing ? { ...existing, event: possible.event, possible: possible.possible } as ReviewEntry : possible
-            : event ? prepareAiEnrichedLocalReview({ ...identity, observedAt, channel: 'shortcut', event }, existing) : null;
-          if (!item) continue;
+            : event ? prepareAiEnrichedLocalReview({ ...identity, observedAt, channel: 'shortcut', event }, existing) : existing ?? null;
+          if (!plain) continue;
+          const item = await withLayout(plain);
+          requireActive();
           if (reviewIndex !== undefined) part.reviewCandidates[reviewIndex] = item;
           else {
             part.reviewCandidates.push({ ...item, expiresAt: Math.max(item.expiresAt, now.getTime() + REVIEW_ALERT_TTL_MS) });

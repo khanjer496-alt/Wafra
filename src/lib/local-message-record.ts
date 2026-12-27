@@ -21,10 +21,16 @@ import {
   iosBankSenderIdentity,
   type IosBankSenderRegistry,
 } from '@/lib/ios-bank-senders';
-import { AN_APP, hasBankAlertMoneyHint, hasPersonalMessagePrefix, isNameAboveNotice, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import { AN_APP, asCheckableCardBill, hasBankAlertMoneyHint, hasPersonalMessagePrefix, isChatMessage, isNameAboveNotice, type AlertChannel, type LaunchAlertSession } from '@/lib/launch-alert-parser';
+import type { createConfirmedLayoutSession, LayoutSource } from '@/lib/confirmed-layout-session';
 import { isFinanceAppName, tellsOfPayment } from '@/lib/finance-app-identity';
+import { namesACard } from '@/lib/world-alert-event';
 import { noticeParts } from '@/lib/notice-heading';
-import { couldBeAPerson, isFinanceTextSender } from '@/lib/text-sender';
+import { withoutGeneralNotes } from '@/lib/stated-outcome';
+import { isBrandName } from '@/lib/brand-categories';
+import { speaksAsI } from '@/lib/world-alert-doubt';
+import { tradesOf } from '@/lib/trade-words';
+import { couldBeAPerson, isFinanceTextSender, opensWithABank, tellsOwnAccount, tellsReaderOfMoney } from '@/lib/text-sender';
 import { createTemplateInductionSession } from '@/lib/template-induction-runtime';
 import { noteFormatLibraryContradiction } from '@/lib/format-library-runtime';
 import {
@@ -50,7 +56,7 @@ import type { createAiAlertReviewSession } from '@/lib/ai-alert-reader';
 import { mergeAiReviewEvent } from '@/lib/generic-review-entry';
 import type { createPrivateAlertFormatSession } from '@/lib/private-alert-format-runtime';
 import { canEnrichPrivateFormatReview, privateAlertFormatPosting, privateAlertFormatReviewEvent } from '@/lib/private-alert-format-review';
-import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent } from '@/lib/possible-transaction';
+import { admitPossibleTransaction, isIncompleteReviewEvent, possibleTransactionEvent, readPossibleTransaction, type PossibleTransactionContext } from '@/lib/possible-transaction';
 import { activeCountryDateOrder, getActiveCountry } from '@/lib/country';
 
 const LOCAL_MESSAGE_RECORD_VERSION = 1 as const;
@@ -236,6 +242,8 @@ function localRecordMarket(
   attribution: IosBankSenderAttribution | null,
 ): 'AE' | 'SA' | null {
   if (attribution) return attribution.market;
+  // "400,00 DH" in Morocco, "8,700 ريال" in Yemen: a ledger in another money has no UAE or Saudi alert to route.
+  if (envelope.source === 'notification' && !/^(?:AED|SAR)?$/.test(pinnedLedgerCurrencyCode() ?? '')) return null;
   const sender = envelope.sender.trim();
   const senderAbsent = envelope.source === 'notification' || sender === '' ||
     ABSENT_SENDER_RE.test(sender);
@@ -525,29 +533,20 @@ async function possibleOutcome(
     if (posting && match?.checking === true) posting = null;
     if (cancelled?.()) return baseline;
     if (posting) {
-      const { raw: _raw, learnedFormatId, ...structured } = posting;
-      return {
-        kind: 'parsed',
-        market: null,
-        row: {
-          ...structured,
-          learnedFormatId,
-          date: structured.date ?? toISODate(new Date(observedAt)),
-          smsTs: observedAt,
-          channel: notification ? 'push' : 'inbox',
-          ...(!notification && SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
-          ...(!notification && UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
-          ...(notification ? { notificationObservationId: envelope.id } : {}),
-        },
-        milestone: 'financial',
-      };
+      const { raw: _raw, ...structured } = posting;
+      return { kind: 'parsed', market: null, row: { ...structured, ...cameAs(envelope, observedAt, structured.date) }, milestone: 'financial' };
     }
     const proven = await induction.read(envelope.text, sender || null).catch(() => null);
     if (cancelled?.()) return baseline;
-    const reading = admitPossibleTransaction(envelope.text, sender || null,
+    // "Sam" over "I paid £20 at Tesco" is somebody's own message, and "Facture à payer" over "EDF 82,40 €" is read as one line, as on Android.
+    const told = notification ? toldOf(envelope) : null;
+    if (told?.above && isChatMessage(told.above, told.text.slice(told.above.length).trim())) return baseline;
+    const asked: PossibleTransactionContext =
       // A notice comes from the one app the person chose in their automation, for its payments: their question to answer.
       { ledgerCurrency: pinnedLedgerCurrencyCode(), country: context.country, channel: notification ? 'push' : 'inbox', senderTrust: 'contact', financeApp: notification, observedAt,
-        balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor });
+        balanceProven: !!proven && (proven.verdict.state === 'trusted' || proven.verdict.state === 'prefill') && !!proven.amountMinor };
+    // "Kort ••4588" over "−125,50 SEK": in one line the two figures run together, and the lines are read as they stand.
+    const reading = admitPossibleTransaction(told && readPossibleTransaction(told.text, sender || null, asked) ? told.text : envelope.text, sender || null, asked);
     if (!reading) return baseline;
     const item = prepareUniversalReviewAlert({
       ...localReviewIdentity(envelope.id), observedAt, channel: notification ? 'push' : 'inbox',
@@ -765,49 +764,87 @@ function sanitizedRefusal(
 const FORWARDED_BODY = /^\s*(?:fwd?|fw)\s*:|-{2,}\s*forwarded\s+message|\bbegin\s+forwarded\s+message\b/i;
 /** The lure shape: "Not you? Call 1888…", "call +1 888 555 0100". */
 const CALL_A_NUMBER_LURE = /\bnot\s+you\b|\b(?:call|dial|contact)\b[^.\n]{0,30}?\+?\d[\d\s().-]{6,}\d/i;
-/** No bank says "I", "my" or "me" of its customer's money. */
-const FIRST_PERSON = /(?<![\p{L}'’])(?:i|i['’](?:ve|m|d|ll)|me|my|mine|ich|mir|mich|mein(?:e[mnrs]?)?|hab|j['’]ai|moi|mon|mes|yo|he|mis|mio|eu|meu|minha|ik|mij|mijn|jag|jeg|mitt)(?!\p{L})/iu;
+const TELLS_OF_THE_NAME = /^[^\p{L}\p{N}]*(?:(?:has\s+(?:just\s+)?)?(?:sent|paid)\s+you(?!\p{L})|(?:te|le|vous|ti)\s+(?:ha|a)\s+(?:enviado|pagado|transferido|envoy[ée]|pay[ée]|vers[ée]|vir[ée]|inviato|pagato)(?!\p{L})|te\s+(?:envi[óo]|pag[óo]|transfiri[óo])(?!\p{L})|t['’]a\s+(?:envoy[ée]|pay[ée]|vers[ée]|vir[ée])|hat\s+(?:dir|ihnen)\s|(?:te|lhe)\s+enviou|heeft\s+(?:je|jou|u)\s|przes[łl]a[łl]\(?a?\)?\s+(?:ci|tobie))/iu;
+/** "📦 1 250.00₴", "TRAN S/ 25.00", "-12₴ Transport": the line above tells the sum, and is nobody's name. */
+const HOLDS_A_SUM = /(?:\p{Sc}|(?<!\p{L})(?:[A-Z]{3}|S\/|R\$|Rs\.?|Rp\.?))\s?[-+−]?\d|\d\s?(?:\p{Sc}|(?:[A-Z]{3}|kr|zł|Kč|Ft|lei|руб|грн|元|円|원)(?!\p{L}))|\d[.,]\d{2}(?!\d)/u;
+/** "Amazon" over "Received €12.40 from Amazon.", "Sam" over "You got £5 from Sam": the text speaks of the one named above it. */
+const speaksOf = (text: string, above: string): boolean => {
+  const at = text.toLowerCase().indexOf(above.toLowerCase());
+  return at > 0 && !/^[\p{L}\p{N}]/u.test(text.slice(at + above.length)) && /(?<!\p{L})(?:from|by|von|de|di|da|van|fra|fr[åa]n|od|от|від|din|dari|nga|من)\s+$/iu.test(text.slice(0, at));
+};
+/** "+£12.40", "−24,90 lei": a sign and a sum are the whole notice. Nobody writes so to somebody else. */
+const ONLY_A_SIGNED_SUM = /^\s*[-+−–]\s?(?:[\p{L}\p{M}\p{Sc}.'’ʻʼ]{1,6}\s?)?\p{Nd}[\p{Nd}.,'’٫٬\u00a0\u202f ]*(?:[\p{L}\p{M}\p{Sc}.'’ʻʼ]{1,6}\s?)?$/u;
+/** "+44 7700 900123", "sam@example.com" above a notice: a message of somebody's, and no bank's. */
+const SOMEBODYS_NUMBER = /^[^\p{L}\p{N}]*\d[\d\s().-]{5,}\d[^\p{L}\p{N}]*$|@[\p{L}\d-]+\./u;
+/** What people call a payment they make each month: no person, and no shop. */
+const A_BILLS_NAME = /^\P{L}*(?:(?:monthly|house|office|my)\s+)?(?:rent|mortgage|council\s+tax|insurance|electricity|water|gas|internet|broadband|phone|school\s+fees|tuition|groceries|miete|strom|loyer|alquiler|agua|affitto|aluguel|renda|huur|czynsz|hyra|husleje|husleie|vuokra|аренда|квартира|(?:ال)?[إا]يجار)\P{L}*$/iu;
+/** "Luz" over "Se pagó tu recibo de …", "Kira" over a sum in lira: the electricity and the rent. Elsewhere they are what somebody is called. */
+const isBillsName = (above: string, text: string): boolean => A_BILLS_NAME.test(above) || (/^\P{L}*luz\P{L}*$/iu.test(above) && /(?<!\p{L})(?:recibo|factura|fatura|adeud|domicili|d[ée]bito|cargo|cobr|pag[oóau])\p{L}*/iu.test(text)) ||
+  (/^\P{L}*kira\P{L}*$/iu.test(above) && /₺|(?<!\p{L})(?:TL|TRY)(?!\p{L})/u.test(text));
 /**
  * The reader picks the apps whose notices come here, and the iPhone does not say which one wrote. "Sam" over "Paid £20.00 to
  * Leo", "Daily Mail" over "Woman charged £24.99 at Tesco": a name above that is not the shop is somebody telling of a payment.
+ * Nobody but the bank writes what is left on the account, or the digits of the card: "Jane" over "Spent €2.65 at Mercadona.
+ * Balance: €17.82" is the card's own notice.
  */
 function toldBySomebody(notice: string, above: string, parsed: ParsedSms, alone: (text: string) => ParsedSms | null): boolean {
-  if (tellsOfPayment(above) || !isNameAboveNotice(notice, above)) return false;
+  if (SOMEBODYS_NUMBER.test(above)) return true;
+  if (HOLDS_A_SUM.test(above) || tellsOfPayment(above) || !isNameAboveNotice(notice, above)) return false;
   const text = notice.slice(notice.indexOf(above) + above.length).trim();
-  if (parsed.type === 'income' || FIRST_PERSON.test(text) || parsed.merchant.trim().toLowerCase() !== above.trim().toLowerCase()) return true;
+  if (ONLY_A_SIGNED_SUM.test(text)) return false;
+  if (speaksAsI(text)) return true;
+  // "Chase Freedom Unlimited (...8820)" over it: the card the notice is about.
+  if (/(?:[*•●·xX#…]|\.{2,})\s?\d{4}(?!\d)/u.test(above)) return false;
+  // The name of a card over "Blue Door Books / $12.40": the wallet's own notice of a tap.
+  if (namesACard(above) && /^[^\n]{2,40}\n[^\n]{2,24}$/u.test(text)) return false;
+  // "Jane Doe" over "Has sent you €35": of the one named above, and told by the app.
+  if (tellsOwnAccount(text) || TELLS_OF_THE_NAME.test(text) || speaksOf(text, above)) return false;
+  // "☕️ Pret A Manger" over "You spent £4.45": the picture is no part of the name.
+  const bare = (name: string): string => name.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  // "ASOS" over "Refund of £32.00 received", "MIA Plăți Instant" over "You received 300 lei from Elena C.".
+  if (parsed.type === 'income') return !(/(?:^|:)refund:/.test(parsed.bestEffort?.format ?? '') && (isBrandName(above, getActiveCountry()) || tradesOf(above).length > 0)) && !tellsReaderOfMoney(text, above);
+  // "TfL" over "£22.00 paid to TfL Travel Charge", "Rent" over "You sent $1,450.00 to NORTH APARTMENTS": the name in full, and what it was for.
+  if (isBillsName(above, text) || (bare(above).length > 2 && bare(parsed.merchant).startsWith(`${bare(above)} `))) return false;
+  if (bare(parsed.merchant) !== bare(above)) return true;
   // "Anna" over "£24.99 at Tesco", and not "Tesco" over "£24.99 on Barclays": the text by itself has another shop.
   const other = alone(text)?.merchant.trim().toLowerCase();
-  const at = other ? text.toLowerCase().indexOf(other) : -1;
+  if (other?.startsWith(`${bare(above)} `)) return false;
+  const at = other && other !== bare(above) ? text.toLowerCase().indexOf(other) : -1;
   return at > 0 && !isFinanceAppName(text.slice(at, at + other!.length)) &&
     /(?<!\p{L})(?:at|to|@|bei|chez|à|au|en|a|da|em|no|na|bij|aan|hos|til|till|w|u|v|в|у|на)\s+$/iu.test(text.slice(0, at));
 }
-function unprovenMessageRow(
-  envelope: LocalMessageEnvelope,
-  observedAt: number,
-  session: LaunchAlertSession,
-  inspection: ReturnType<LaunchAlertSession['inspect']>,
-): Extract<LocalMessageParseOutcome, { kind: 'parsed' }> | null {
-  // The person chose the app whose notices come here, but the iPhone does not say which one wrote: it is read as an
-  // app's notice, and trusted as little as a text without a sender.
+/** Five or six digits are leased by name in the United States and Canada: "Wells Fargo: You sent …" from 93557 is no imitation. */
+const isLeasedByTheBank = (sender: string, text: string): boolean => /^(?:US|CA)$/.test(getActiveCountry() ?? '') && /^\d{5,6}$/.test(sender) && opensWithABank(text);
+/** A record as the reader that knows every country gets it: who wrote it, and what of a notice's heading belongs to the text. */
+function toldOf(envelope: LocalMessageEnvelope): { notice: boolean; trimmed: string; sender: string; text: string; above: string | null; channel: AlertChannel | undefined } {
+  // The person chose the app whose notices come here, as on Android: the iPhone does not say which one wrote, and only
+  // what needs its name (whose card it was, a share price in a broker's app) stays unread.
   const notice = envelope.source === 'notification';
   const trimmed = notice ? '' : envelope.sender.trim();
-  const sender = trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? '' : envelope.sender;
-  const { text, above } = notice ? noticeParts(envelope.text, isFinanceAppName) : { text: envelope.text, above: null };
-  // The iPhone Messages automation runs for EVERY text — iMessages, people
-  // saved as contacts ("Mom", "John Smith"), phone numbers, e-mail handles —
-  // which Android's SMS scan never hands this policy. A present sender must
-  // be a bank's or a wallet's (isFinanceTextSender). A forwarded body never
-  // auto-adds, from anyone, nor does a call-this-number lure, except under a
-  // header only the bank can use: India's HDFC, ICICI and SBI end every alert
-  // with "Not you? Call 1800…". All of these wait in Review instead.
-  if (sender !== '' && !isFinanceTextSender(trimmed, envelope.text)) return null;
-  if (FORWARDED_BODY.test(envelope.text) ||
-    (CALL_A_NUMBER_LURE.test(envelope.text) && !isUnforgeableSmsSender(trimmed, getActiveCountry()))) return null;
-  const parsed = session.parseUnproven(text, sender,
-    sender === envelope.sender ? inspection : session.inspect(text, sender), observedAt, null, notice ? { kind: 'app' } : undefined);
-  if (!parsed || !parsed.bestEffort || parsed.kind !== 'transaction' || shouldReviewParsedIncome(parsed)) return null;
-  if (above && toldBySomebody(envelope.text, above, parsed, (part) =>
-    session.parseUnproven(part, sender, session.inspect(part, sender), observedAt, null, { kind: 'app' }))) return null;
+  const sender = notice ? AN_APP : trimmed === '' || ABSENT_SENDER_RE.test(trimmed) ? '' : envelope.sender;
+  // "Bạn đã thanh toán 249.000đ …" over "Không chia sẻ mã OTP …": the small print below makes no title of the line above it.
+  const written = notice ? withoutGeneralNotes(envelope.text).trimEnd() : envelope.text;
+  const { text: parts, above } = notice ? noticeParts(written, isFinanceAppName) : { text: envelope.text, above: null };
+  // Android hands title and text over in one line, and the same notice has to read the same here.
+  const text = above && parts.startsWith(`${above}\n`) ? `${above} ${parts.slice(above.length).trimStart()}` : parts;
+  // "Amex" over "We received a payment on your account ending in X1007": the title says whose notice it is.
+  const heading = notice ? envelope.text.split('\n', 1)[0].trim() : '';
+  // "EDEKA" over "Du hast 23,47 € bezahlt.": the name above is the shop's, as on Android.
+  const channel = notice ? { kind: 'app' as const, ...(isFinanceAppName(heading) ? { own: heading } : above && text.startsWith(above) ? { title: above } : {}) } : undefined;
+  return { notice, trimmed, sender, text, above, channel };
+}
+/** The day, the time and the identity a record gives its row. A notice's names one observation in the queue, never the bank's own event (parseLocalMessageRecord). */
+const cameAs = (envelope: LocalMessageEnvelope, observedAt: number, date: string | null | undefined) => ({
+  date: date ?? toISODate(new Date(observedAt)),
+  smsTs: observedAt,
+  channel: envelope.source === 'notification' ? 'push' as const : 'inbox' as const,
+  ...(envelope.source === 'notification' ? { notificationObservationId: envelope.id } : {
+    ...(SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
+    ...(UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
+  }),
+});
+const unprovenOutcome = (envelope: LocalMessageEnvelope, observedAt: number, parsed: ParsedSms, sender: string): Extract<LocalMessageParseOutcome, { kind: 'parsed' }> => {
+  const notice = envelope.source === 'notification';
   const { raw: _raw, sender: _sender, ...structured } = parsed as ParsedSms & { sender?: unknown };
   const balanceKey = notice ? undefined : captureBalanceKey(_raw);
   return {
@@ -816,18 +853,86 @@ function unprovenMessageRow(
     row: {
       ...structured,
       ...(balanceKey ? { captureBalanceKey: balanceKey } : {}),
-      transferEvidence: buildTransferEvidence({ ...parsed, sender }, !notice),
-      date: structured.date ?? toISODate(new Date(observedAt)),
-      smsTs: observedAt,
-      channel: notice ? 'push' : 'inbox',
-      // A notice's identity names one observation in the queue, never the bank's own event (parseLocalMessageRecord).
-      ...(notice ? { notificationObservationId: envelope.id } : {
-        ...(SHA256_EVENT_ID_RE.test(envelope.id) ? { sourceEventId: envelope.id } : {}),
-        ...(UUID_RE.test(envelope.id) ? { messageObservationId: envelope.id } : {}),
-      }),
+      transferEvidence: buildTransferEvidence({ ...parsed, sender: notice ? '' : sender }, !notice),
+      ...cameAs(envelope, observedAt, structured.date),
     },
     milestone: 'financial',
   };
+};
+function unprovenMessageRow(
+  envelope: LocalMessageEnvelope,
+  observedAt: number,
+  session: LaunchAlertSession,
+  inspection: ReturnType<LaunchAlertSession['inspect']>,
+): Extract<LocalMessageParseOutcome, { kind: 'parsed' }> | null {
+  const { notice, trimmed, sender, text, above, channel } = toldOf(envelope);
+  // The iPhone Messages automation runs for EVERY text — iMessages, people
+  // saved as contacts ("Mom", "John Smith"), phone numbers, e-mail handles —
+  // which Android's SMS scan never hands this policy. A present sender must
+  // be a bank's or a wallet's (isFinanceTextSender). A forwarded body never
+  // auto-adds, from anyone, nor does a call-this-number lure, except under a
+  // header only the bank can use, or a bank's name over the reader's own card
+  // or account: banks from India to the US end every alert with "Not you? Call
+  // 1800…", and a fake one does not know the digits. The rest waits in Review.
+  if (!notice && sender !== '' && !isFinanceTextSender(trimmed, envelope.text)) return null;
+  if (FORWARDED_BODY.test(envelope.text) ||
+    (!notice && CALL_A_NUMBER_LURE.test(envelope.text) && !isUnforgeableSmsSender(trimmed, getActiveCountry()) && !isLeasedByTheBank(trimmed, envelope.text) && !(sender !== '' && tellsOwnAccount(envelope.text)))) return null;
+  // "TRAN S/ 25.00" with "A ****123" below it: a first line that tells the sum is no title, and the lines are read as they stand.
+  const read = session.parseUnproven(text, sender,
+    sender === envelope.sender ? inspection : session.inspect(text, sender), observedAt, null, channel) ??
+    (above && text !== envelope.text && HOLDS_A_SUM.test(above) ? session.parseUnproven(envelope.text, sender, session.inspect(envelope.text, sender), observedAt, null, { kind: 'app' }) : null);
+  const parsed = read && asCheckableCardBill(read);
+  // A row without the marker was read by a bank's own certified layout (gulf-neighbour-alerts.ts), as on Android.
+  if (!parsed || parsed.kind !== 'transaction' || shouldReviewParsedIncome(parsed)) return null;
+  if (above && toldBySomebody(envelope.text, above, parsed, (part) =>
+    session.parseUnproven(part, sender, session.inspect(part, sender), observedAt, null, { kind: 'app' }))) return null;
+  return unprovenOutcome(envelope, observedAt, parsed, sender);
+}
+
+type ConfirmedLayouts = ReturnType<typeof createConfirmedLayoutSession>;
+/** The message as its layout is compared (confirmed-layout-session.ts): under the name of its sender or of the app above it, or, where the iPhone names nobody, under the reader's own card or account. */
+const layoutSourceOf = (envelope: LocalMessageEnvelope, observedAt: number): LayoutSource => {
+  const { notice, sender, text, channel } = toldOf(envelope);
+  return { source: text, sender, observedAt, channel, author: notice ? { kind: 'app', app: channel?.own ?? '' } : sender ? { kind: 'text', sender } : { kind: 'unsigned' } };
+};
+/** A record outside the UAE and Saudi Arabia whose text can carry a layout. A forwarded message is someone else's alert. */
+const recordWithLayout = (serialized: string, now: Date, expectedMarket: 'AE' | 'SA' | null): NonNullable<ReturnType<typeof decodeLocalMessageEnvelope>> | null => {
+  const decoded = expectedMarket === null ? decodeLocalMessageEnvelope(serialized, now.getTime()) : null;
+  return !decoded || decoded.envelope.source === 'apple-pay' || FORWARDED_BODY.test(decoded.envelope.text) ||
+    (decoded.envelope.source === 'message' && isUaeAdvertisingSender(decoded.envelope.sender)) ? null : decoded;
+};
+/** A record worded like one the person confirmed in Review is added as they said, marked "Auto-added — check", before any rule reads it. Null for every other. */
+export async function parseLocalMessageRecordConfirmed(
+  serialized: string,
+  now: Date,
+  expectedMarket: 'AE' | 'SA' | null,
+  layouts: Pick<ConfirmedLayouts, 'read'>,
+  cancelled?: () => boolean,
+): Promise<LocalMessageParseOutcome | null> {
+  const decoded = recordWithLayout(serialized, now, expectedMarket);
+  if (!decoded) return null;
+  const { envelope, observedAt } = decoded;
+  try {
+    const told = layoutSourceOf(envelope, observedAt);
+    const row = await layouts.read(told);
+    // Balances that contradict this layout keep the record on the ordinary route.
+    if (!row || await createTemplateInductionSession({ currency: pinnedLedgerCurrencyCode(), country: getActiveCountry(), cancelled })
+      .vetoes(envelope.text, told.author.kind === 'text' ? envelope.sender.trim() : null, observedAt)) return null;
+    return cancelled?.() ? null : unprovenOutcome(envelope, observedAt, row, told.sender);
+  } catch { return null; }
+}
+/** A question keeps the layout of its message, so that the answer can teach it. */
+export async function withRecordLayout(
+  serialized: string,
+  now: Date,
+  expectedMarket: 'AE' | 'SA' | null,
+  layouts: Pick<ConfirmedLayouts, 'draft'>,
+  outcome: LocalMessageParseOutcome,
+): Promise<LocalMessageParseOutcome> {
+  if (outcome.kind !== 'review' || !isUniversalReviewAlert(outcome.item)) return outcome;
+  const decoded = recordWithLayout(serialized, now, expectedMarket);
+  const layout = decoded && await layouts.draft(layoutSourceOf(decoded.envelope, decoded.observedAt));
+  return layout ? { ...outcome, item: { ...outcome.item, layout } } : outcome;
 }
 
 /** Parse one native queue record without returning Message text or sender. */
@@ -892,12 +997,14 @@ export function parseLocalMessageRecord(
     if (!isNotification && couldBeAPerson(envelope.sender, envelope.text)) {
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
+    // The person chose the app whose notices come here: money that came in needs no other proof of who told of it.
     const parsed = session.parse(
       envelope.text,
-      envelope.sender,
+      isNotification ? AN_APP : envelope.sender,
       inspection,
       expectedMarket,
       observedAt,
+      isNotification ? { kind: 'app', heading: noticeParts(envelope.text, isFinanceAppName).above ?? undefined } : undefined,
     );
     if (!parsed) {
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
@@ -905,10 +1012,11 @@ export function parseLocalMessageRecord(
     // Keep the non-posting Review alternative until the queue can prove the
     // account identities, currency and replay status against the live ledger.
     // Some account-side templates parse as transfers rather than card receipts.
-    const evidence = isNotification && (parsed.kind === 'cardPayment' ||
+    const evidence = isNotification && !parsed.bestEffort && (parsed.kind === 'cardPayment' ||
       (parsed.kind === 'transaction' && parsed.transferHint && parsed.type === 'expense'))
       ? iosRepaymentEvidence(envelope.text, parsed, observedAt) : null;
-    const bankRepayment = parsed.kind === 'transaction' && parsed.transferHint &&
+    // A row with the check marker settles no statement and can be undone, so it needs neither endpoint.
+    const bankRepayment = parsed.kind === 'transaction' && parsed.transferHint && !parsed.bestEffort &&
       parsed.type === 'expense' && (parsed.merchant === 'Card payment' || parsed.cardPaymentSide === 'debit');
     if (isNotification && (parsed.kind !== 'transaction' || evidence || bankRepayment)) {
       const event = parsedObligationReviewEvent(evidence || bankRepayment ? {
@@ -925,8 +1033,7 @@ export function parseLocalMessageRecord(
       };
       return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
     }
-    if (shouldReviewParsedIncome(parsed) || (isNotification && parsed.type === 'income' &&
-      parsed.categoryGuess === 'other' && !parsed.transferHint)) {
+    if (shouldReviewParsedIncome(parsed)) {
       // Asked again knowing the row: the decision above was made before the parser read this alert.
       const refusal = sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, undefined, true);
       if (refusal.kind === 'review') return refusal;
@@ -948,12 +1055,15 @@ export function parseLocalMessageRecord(
     if (attribution && canonicalBankId(bankHint ?? '') !== attribution.bankId) {
       return { kind: 'invalid', milestone: 'none' };
     }
-    // Notification setup does not establish an issuer. Never let the planner
-    // fill an absent bank from a user's unrelated single known-bank answer.
-    // The existing review policy keeps grounded facts for account selection;
-    // if it cannot describe the alert safely, leave it unposted.
+    // Notification setup does not establish an issuer, and the planner never
+    // fills it from the person's single known-bank answer (import-plan.ts):
+    // the card's own digits find the account. The person chose the app, so
+    // only a name above the notice that is somebody's keeps it in Review.
     if (isNotification && canonicalBankId(bankHint ?? '') === null) {
-      return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
+      const { above } = noticeParts(envelope.text, isFinanceAppName);
+      if (above && toldBySomebody(envelope.text, above, parsed, (part) => session.parse(part, AN_APP, session.inspect(part, envelope.sender), expectedMarket, observedAt, { kind: 'app' }))) {
+        return sanitizedRefusal(envelope, observedAt, expectedMarket, session, inspection, notificationDecision);
+      }
     }
     // The bank sending a debit SMS need not have issued the destination
     // card. Resolve its two masked endpoints before normal account routing.

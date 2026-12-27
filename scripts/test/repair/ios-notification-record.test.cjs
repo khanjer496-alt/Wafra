@@ -76,11 +76,21 @@ test('OTP and promotional notifications never create ledger or review entries', 
   }
 });
 
-test('unknown income receipt goes to source-free push review', () => {
-  const text = 'Your account has been credited with AED 80.00. Reference 123456.';
+test('money still to come goes to source-free push review', () => {
+  const text = 'Your account will be credited with AED 80.00 within 3 days.';
   const result = parse(text);
   assert.equal(result.kind, 'review');
   assert.equal(result.item.channel, 'push');
+  sourceFree(result, text);
+});
+
+test('money that has come in is added from a notice, source-free', () => {
+  // The person chose the app whose notices reach Wafra, as an Android user does by installing it.
+  const text = 'Your account has been credited with AED 80.00. Reference 123456.';
+  const result = parse(text);
+  assert.equal(result.kind, 'parsed');
+  assert.deepEqual([result.row.kind, result.row.type, result.row.amountFils, result.row.merchant, result.row.channel],
+    ['transaction', 'income', 8000, 'Incoming transfer', 'push']);
   sourceFree(result, text);
 });
 
@@ -170,14 +180,14 @@ test('notification transport rejects malformed text, dates and extra authority c
 test('a notification without an issuer cannot inherit the user\'s single known bank', () => {
   const text = 'Your Credit Card ending with 4417 has been used for AED 250.00 at CARREFOUR on 18/09/2026.';
   const result = parse(text);
-  assert.equal(result.kind, 'review');
-  assert.equal(result.item.channel, 'push');
+  assert.equal(result.kind, 'parsed');
+  assert.equal(result.row.channel, 'push');
   sourceFree(result, text);
   assert.equal(JSON.stringify(result).includes('ADIB'), false);
   const knownBankState = { ...state(), knownBanks: ['ADIB'] };
-  const plan = buildImportPlan(result.kind === 'parsed' ? [result.row] : [], knownBankState, 0, now);
-  assert.equal(plan.txCount, 0);
-  assert.equal(plan.newAccountCount, 0);
+  const plan = buildImportPlan([result.row], knownBankState, 0, now);
+  assert.equal(plan.txCount, 1);
+  assert.deepEqual(plan.batch.newAccounts.map(({ last4, bankName }) => [last4, bankName]), [['4417', undefined]], 'a card of no named bank');
   const sms = parse(text, { source: 'message', sender: 'ADIB', id: 'a'.repeat(64) });
   assert.equal(sms.kind, 'parsed', 'existing sender-attributed SMS behavior is unchanged');
   assert.equal(sms.row.bankHint, 'ADIB');
@@ -202,18 +212,19 @@ test('an issuer-free parse with no safe review representation stays unposted', (
   assert.equal(plan.newAccountCount, 0);
 });
 
-test('an issuer-free payment receipt naming a card or an account reaches Review as money in, never a debit', () => {
-  for (const [text, family] of [
-    ['Payment received AED 80.00 on your card ending 4417. Thank you', 'card-payment'],
-    ['Payment received AED 80.00 towards your credit card ending 4417.', 'card-payment'],
-    ['Payment received AED 80.00 in your account XXXX1234.', null],
-  ]) {
+test('an issuer-free payment receipt naming a card or an account is money in, never a debit', () => {
+  for (const text of ['Payment received AED 80.00 on your card ending 4417. Thank you', 'Payment received AED 80.00 towards your credit card ending 4417.']) {
     const result = parse(text);
     assert.equal(result.kind, 'review', text);
     sourceFree(result, text);
     assert.equal(result.item.event.direction, 'credit', text);
-    if (family) assert.equal(result.item.event.family, family, text);
+    assert.equal(result.item.event.family, 'card-payment', text);
   }
+  const into = 'Payment received AED 80.00 in your account XXXX1234.';
+  const booked = parse(into);
+  assert.equal(booked.kind, 'parsed', into);
+  sourceFree(booked, into);
+  assert.deepEqual([booked.row.type, booked.row.amountFils, booked.row.merchant], ['income', 8000, 'Incoming transfer'], into);
   for (const text of ['ADIB: Payment received AED 80.00.', 'تم استلام دفعة بمبلغ 80.00 درهم']) {
     const result = parse(text);
     assert.notEqual(result.kind, 'parsed', text);

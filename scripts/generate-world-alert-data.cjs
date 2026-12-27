@@ -32,7 +32,7 @@ const CONCEPTS = { debitDone: 'd', creditDone: 'c', purchase: 'p', transfer: 't'
 const UNSPACED = new Set(['th', 'lo', 'km', 'my', 'ja', 'zh-Hans', 'zh-Hant', 'ko']);
 
 /** In scripts without spaces a finished movement carries its own ending: 已…, …了, …ました, …완료, …แล้ว. */
-const FINISHED = /已|了$|成功|完了|しました|されました|ありました|ました|완료|습니다|어요|아요|했|แล้ว|สำเร็จ|ได้รับ|มียอด|คุณ|โดน|ຮັບ|ສຳເລັດ|បាន|ခဲ့|收到|到账|入帳|完成|အောင်မြင်|ပြီးပါပြီ|ပြီး|ແລ້ວ|ជោគជ័យ|រួច/;
+const FINISHED = /已|了$|成功|完了|しました|されました|ありました|ました|완료|습니다|어요|아요|했|แล้ว|สำเร็จ|ได้รับ|มียอด|คุณ|โดน|ຮັບ|ສຳເລັດ|បាន|ခဲ့|收到|到账|入帳|完成|အောင်မြင်|ပြီးပါပြီ|ပြီး|ແລ້ວ|ជោគជ័យ|រួច|ถูก|ท่าน|เรียกเก็บจาก|ຖືກ|ທ່ານ|ໄດ້|អ្នកទទួលបាន|អ្នកចំណេញ|ပါသည်|ပါပြီ|ရရှိပြီ/;
 
 const GRAMMAR = /^(?:of|for|de|del|di|da|do|du|la|le|el|il|lo|en|em|in|im|am|an|av|af|pa|i|a|o|e|na|no|za|od|sa|w|z|s|po|por|par|per|con|com|mit|von|zu|по|на|в|с|за|од|о|у|от|з)$/;
 const fold = (phrase) => foldText(phrase).replace(/\s+/g, ' ').trim();
@@ -77,10 +77,15 @@ const collect = () => {
   }
   // In scripts without spaces the loop above takes a bare "成功" or "เรียบร้อย" for a noun.
   for (const concept of ['approved', 'finished']) for (const [lang, phrases] of Object.entries(overlay[concept])) if (UNSPACED.has(lang)) for (const phrase of phrases) add(lang, 'neutralDone', phrase);
+  // Words that say nothing about the payment. One of three letters is looked at only in the scripts that know no capitals.
+  const plain = Object.fromEntries(Object.entries(require('./parser-global-eval/world/plain-words.cjs')).map(([lang, list]) => {
+    if (!languages[lang]) throw new Error(`plain-words.cjs: unknown language ${lang}`);
+    return [lang, [...new Set(list.map(fold))].filter((word) => word.length > (/^\p{Lo}/u.test(word) ? 2 : 3)).sort()];
+  }));
   for (const [code, change] of Object.entries(overlay.countries ?? {})) countries[code] = { ...(countries[code] ?? {}), ...change };
   for (const [code, more] of Object.entries(overlay.written)) if (countries[code]) countries[code] = { ...countries[code], written: [...new Set([...countries[code].written, ...more])] };
   for (const [code, spoken] of Object.entries(overlay.speaks)) if (countries[code]) countries[code] = { ...countries[code], speaks: spoken };
-  return { languages, countries };
+  return { languages, countries, plain };
 };
 /**
  * A phrase that contains a shorter phrase of the same meaning says nothing more, unless it also holds a word that says
@@ -99,7 +104,7 @@ const shrink = (lang, phrases, keepLong, others) => {
 };
 const quote = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const render = () => {
-  const { languages, countries } = collect();
+  const { languages, countries, plain } = collect();
   const words = Object.keys(languages).sort().map((lang) => {
     const governing = ['failed', 'pending', 'future', 'request', 'otp', 'promo', 'dueOrStatement', 'limit', 'debitDone', 'creditDone', 'debitNoun', 'creditNoun', 'refund'];
     const others = (concept) => governing.filter((name) => name !== concept).flatMap((name) => [...(languages[lang][name] ?? [])]).filter((phrase) => !languages[lang][concept].has(phrase));
@@ -117,6 +122,11 @@ const render = () => {
 /** language -> "meaning letter:phrase|phrase~meaning letter:…", folded as foldText does. */
 export const WORLD_WORDS: Readonly<Record<string, string>> = {
 ${words.join('\n')}
+};
+
+/** language -> words that stand beside a payment and say nothing about whether it was made, folded as foldText does. */
+export const WORLD_PLAIN: Readonly<Record<string, string>> = {
+${Object.keys(plain).sort().map((lang) => `  ${quote(lang)}: ${quote(plain[lang].join(' '))},`).join('\n')}
 };
 
 /** country -> "ISO currency~written|written~b(efore), a(fter) or x (both)~grouping marks~decimal marks". */

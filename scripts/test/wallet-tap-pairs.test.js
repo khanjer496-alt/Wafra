@@ -275,14 +275,14 @@ const alreadyThere = (state) => {
   ok('…and a payment typed by hand replaces nothing', settleConfirmedAlert({ ...EMPTY, transactions: [tapRow] }, { ...confirmed, source: 'manual' }).ledger.length === 1);
 
   /* ── A tap confirmed in Review ──────────────────────────────────────────── */
-  // "Costa / £4.50" names no card and "€20.00" has no rate yet: both taps wait in Review. The bank's text is a payment by itself.
+  // "£4.50 (estimated)" is not the sum yet and "€20.00" has no rate yet: both taps wait in Review. The bank's text is a payment by itself.
   const withCard = { ...EMPTY, reviewTray: emptyAlertReviewTray(), accounts: [{ id: 'card', name: 'My card', kind: 'card', cardType: 'credit', openingFils: 0, color: '#000' }] };
-  const short = wallet(NOON, 'Costa', '£4.50');
+  const short = wallet(NOON, 'Costa', '£4.50 (estimated)');
   const abroad = wallet(NOON, 'Louvre', '€20.00 with Visa •••• 1234');
   const barclays = (seconds, amount, shop, end = ' on 12/10/2026 with card ending 1234.') => sms(NOON + seconds * SECOND, `Barclays: You paid ${amount} to ${shop}${end}`);
   const words = ({ transactions: [item, ...more], reason }) => reason ? [reason] : [item.title, item.category, item.amountFils, item.walletTap ? 'tap' : item.walletTapTs === NOON ? 'bank+tap' : 'bank', more.length];
   for (const [name, tap, title, text, amount] of [
-    ['a tap that names no card', short, 'Costa', barclays(20, '£4.50', 'COSTA COFFEE'), 450],
+    ['a tap whose sum is an estimate', short, 'Costa', barclays(20, '£4.50', 'COSTA COFFEE'), 450],
     ['a tap abroad without a rate', abroad, 'Louvre', barclays(20, '£17.32', 'LOUVRE PARIS'), 1732],
     ['a tap abroad, under a title of one\'s own', abroad, 'Museum', barclays(20, '£17.32', 'LOUVRE PARIS'), 1732],
   ]) {
@@ -314,6 +314,22 @@ const alreadyThere = (state) => {
   const answered = add(await read(withCard, [short], []), 'Costa');
   answered.transactions = answered.transactions.map((item) => ({ ...item, amountFils: 540, announcedFils: 450 }));
   ok('an amount the person corrected stays theirs', same(words(await read(answered, [], [barclays(20, '£4.50', 'COSTA COFFEE')])), ['Costa', 'charity', 540, 'bank+tap', 0]));
+
+  /* ── "Costa / £4.50": a tap that names no card is a payment all the same ── */
+  const plain = wallet(NOON, 'Costa', '£4.50');
+  const costa = (seconds, amount = '£4.50') => barclays(seconds, amount, 'COSTA COFFEE');
+  const alone = await read(withCard, [plain], []);
+  ok('a tap that names no card is added at once, marked, and asks nothing', same(paid(alone), [['Costa', 450, 'tap']]) &&
+    !!alone.transactions[0].bestEffort && alone.reviewTray.pending.length === 0, alone);
+  const itsText = costa(20);
+  for (const [how, state] of [['the tap first', await read(alone, [], [itsText])], ['in one scan', await read(withCard, [plain], [itsText])],
+    ['the text first', await read(await read(withCard, [], [itsText]), [plain], [])]]) {
+    const again = await read(restart(state), [plain], [itsText]);
+    ok(`…and with the bank's text it is one payment, ${how}`, same(paid(state).map(([, ...rest]) => rest), [[450, 'bank+tap']]) && state.reviewTray.pending.length === 0, left(state));
+    ok(`…also after a restart and both alerts once more, ${how}`, again.transactions.length === 1 && again.reviewTray.pending.length === 0 && isValidBackupState(JSON.parse(JSON.stringify(again))), left(again));
+  }
+  ok('…another amount is another payment', (await read(alone, [], [costa(20, '£4.60')])).transactions.length === 2);
+  ok('…and a text eleven minutes later is asked about', same(left(await read(alone, [], [costa(11 * 60)])), ['Costa', '?']), left(await read(alone, [], [costa(11 * 60)])));
 
   /* ── No card digits to compare, and another shop: the person is asked ────── */
   const tesco = wallet(NOON, 'Costa', '£4.50 with Visa •••• 1234');
@@ -397,15 +413,20 @@ const alreadyThere = (state) => {
     same(explained.reviewTray.tombstones.map((item) => item.outcome), ['duplicate']), explained);
   const three = await scanned([tap(0), tap(40), tap(80)]);
   ok('three taps: two questions, each about the first', same(left(three), ['TfL', '?', '?']) && separately(separately(three)).transactions.length === 3, left(three));
-  // "£1.75" alone names no card, so both taps wait in Review. Added, the first is what the second may be.
-  const waitingBoth = await scanned([[[till(0, 'TfL', '')], []], [[till(80, 'TfL', '')], []]]);
+  // An estimate is not added by itself, so both taps wait in Review. Added, the first is what the second may be.
+  const estimate = ' (estimated)';
+  const waitingBoth = await scanned([[[till(0, 'TfL', estimate)], []], [[till(80, 'TfL', estimate)], []]]);
   const firstAdded = add(waitingBoth, 'TfL');
   ok('two taps that both wait in Review: after the first is added, Add on the second asks', same(left(waitingBoth), ['?', '?']) && firstAdded.transactions.length === 1 &&
     add(firstAdded, 'TfL').reason === 'possible-duplicate' && add(firstAdded, 'TfL').transactionId === firstAdded.transactions[0].id, add(firstAdded, 'TfL'));
   ok('…"Add as a separate payment" makes two', separately(firstAdded, 'TfL').transactions.length === 2, separately(firstAdded, 'TfL'));
-  const known = await scanned([tap(0), [[till(80, 'TfL', '')], []]]);
+  const known = await scanned([tap(0), [[till(80, 'TfL', estimate)], []]]);
   ok('…beside a tap that is a payment already, too', add(known, 'TfL').reason === 'possible-duplicate', add(known, 'TfL'));
   ok('…but not under the name of another shop', add(known, 'Pret').transactions.length === 2, add(known, 'Pret'));
+  // The second notice names no card, the first did: it may be the same tap told once more.
+  const nameless = await scanned([tap(0), [[till(80, 'TfL', '')], []]]);
+  ok('…and a second tap without a card, at the same shop for the same sum, is asked about', same(left(nameless), ['TfL', '?']) &&
+    nameless.reviewTray.pending[0].attentionReason === 'possible-same-payment' && separately(nameless).transactions.length === 2, left(nameless));
 
   /* ── One tap, told by the bank's app and by its text ────────────────────── */
   for (const [name, scans] of [['both after the tap, in one scan', [tap(0), bothSay(1)]], ['all three in one scan', together([tap(0), bothSay(1)])], ['the tap last', [bothSay(1), tap(5)]],

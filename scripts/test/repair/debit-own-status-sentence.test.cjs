@@ -124,12 +124,12 @@ for (const [market, currency, sender, body] of [
 // purchase words describe it, in every launch market.
 for (const [market, currency, sender, body, income] of [
   ['AE', 'AED', 'ENBD', 'AED 250.00 charged at NOON.COM on 10/11 has been credited back to your card ending 1234. Transaction reversed.', true],
-  ['AE', 'AED', 'ENBD', 'Refund of AED 250.00 for your purchase at NOON.COM has been credited to your card ending 1234. Purchase reversed.', false],
-  ['AE', 'AED', 'ENBD', 'تم استرداد مبلغ 250.00 درهم لعملية الشراء لدى NOON إلى بطاقتك المنتهية بـ 1234. تم عكس العملية.', false],
+  ['AE', 'AED', 'ENBD', 'Refund of AED 250.00 for your purchase at NOON.COM has been credited to your card ending 1234. Purchase reversed.', true],
+  ['AE', 'AED', 'ENBD', 'تم استرداد مبلغ 250.00 درهم لعملية الشراء لدى NOON إلى بطاقتك المنتهية بـ 1234. تم عكس العملية.', true],
   // Review 2 (High): a refund or reversal written as a noun or a heading, whatever "purchase" names the refunded purchase.
-  ['AE', 'AED', 'ENBD', 'Reversal of AED 250.00 for your purchase at NOON.COM on card ending 1234. Transaction reversed.', false],
-  ['AE', 'AED', 'ENBD', 'Refund of AED 250.00 for your purchase at NOON.COM. Purchase reversed.', false],
-  ['AE', 'AED', 'ENBD', 'Transaction reversed\nRefund of AED 250.00 for your purchase at NOON.COM to your card ending 1234', false],
+  ['AE', 'AED', 'ENBD', 'Reversal of AED 250.00 for your purchase at NOON.COM on card ending 1234. Transaction reversed.', true],
+  ['AE', 'AED', 'ENBD', 'Refund of AED 250.00 for your purchase at NOON.COM. Purchase reversed.', true],
+  ['AE', 'AED', 'ENBD', 'Transaction reversed\nRefund of AED 250.00 for your purchase at NOON.COM to your card ending 1234', true],
   ['AE', 'AED', 'ENBD', 'Refund\nAED 250.00\nPurchase at NOON.COM\nCard ending 1234\nStatus: Reversed', true],
   ['AE', 'AED', 'ENBD', 'Reversal: AED 250.00 for purchase at NOON.COM, card ending 1234. Status: Reversed.', false],
 ]) test(`a refund with a reversal line keeps its income or Review: ${body}`, () => {

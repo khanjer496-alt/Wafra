@@ -11,8 +11,12 @@ const SPECIAL: Readonly<Record<string, string>> = {
   ı: 'i', ł: 'l', đ: 'd', ø: 'o', ß: 'ss', æ: 'ae', œ: 'oe', ð: 'd', þ: 'th', ħ: 'h', ŧ: 't', ŋ: 'n', ə: 'e', ʻ: "'", ʼ: "'",
   '’': "'", '‘': "'", '′': "'", '`': "'", '´': "'", '–': '-', '—': '-', '−': '-', '‐': '-', '‑': '-', '“': '"', '”': '"', '„': '"', '«': '"', '»': '"',
   ς: 'σ', ё: 'е', أ: 'ا', إ: 'ا', آ: 'ا', ٱ: 'ا', ى: 'ي', ی: 'ي', ې: 'ي', ک: 'ك', ڪ: 'ك', ة: 'ه', ۀ: 'ه', ہ: 'ه', ھ: 'ه', ە: 'ه', ؤ: 'و',
-  '٫': '.', '٬': ',', '،': ',', '؛': ';', '؟': '?', '、': ',', '।': '。', '։': '。', '።': '。',
+  '٫': '.', '٬': ',', '،': ',', '؛': ';', '؟': '?', '、': ',', '।': '。', '։': '。', '።': '。', '។': '。', '៕': '。', '။': '。', '၊': ',', '៖': ':', '፣': ',', '፤': ';', '፥': ':', '፦': ':', '፡': ' ', ጐ: 'ጎ', ኰ: 'ኮ',
 };
+/** Amharic writes one sound with several letters, and everybody chooses for themselves: ሂሳብ, ሒሳብ and ሂሣብ are all "account". */
+for (const [from, to, forms] of [[0x1210, 0x1200, 8], [0x1280, 0x1200, 8], [0x1220, 0x1230, 8], [0x12d0, 0x12a0, 7], [0x1340, 0x1338, 7]] as const) {
+  for (let form = 0; form < forms; form += 1) (SPECIAL as Record<string, string>)[String.fromCharCode(from + form)] = String.fromCharCode(to + form);
+}
 /** Vowel signs, tone and direction marks that carry no meaning for matching. */
 const DROP = /[\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe0e\ufe0f\ufeff]/;
 const SPACE = /[\s\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/;

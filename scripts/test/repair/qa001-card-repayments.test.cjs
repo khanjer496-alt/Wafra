@@ -31,8 +31,13 @@ function moneyInReview(candidate, row) {
   assert.equal(money.currency, row.currency);
   assert.equal(money.exponent, 2);
 }
+/**
+ * A repayment is the launch grammar's own kind, or the marked "Card payment" row of the worldwide reader. Both stay
+ * outside spending and income; the second settles no statement and can be undone.
+ */
 function repayment(parsed, row) {
-  assert.equal(parsed?.kind, 'cardPayment', JSON.stringify(parsed));
+  if (parsed?.bestEffort) assert.deepEqual([parsed.kind, parsed.merchant], ['transaction', 'Card payment'], JSON.stringify(parsed));
+  else assert.equal(parsed?.kind, 'cardPayment', JSON.stringify(parsed));
   assert.equal(parsed.amountFils, row.minorUnits);
   assert.equal(parsed.currency, row.currency);
   assert.equal(parsed.transferHint, true);
@@ -56,11 +61,12 @@ for (const body of [
   'MASHREQ: Thank you for your payment of AED 500 on your credit card',
   'AED 500 credited to your credit card',
   'تم ايداع مبلغ 500 درهم في بطاقتك الائتمانية',
-]) for (const sender of ['ENBD', '']) test(`QA-001 no-tail receipt remains grounded Review: ${sender || 'blank'}/${body}`, () => {
+]) for (const sender of ['ENBD', '']) test(`QA-001 no-tail receipt is a marked repayment or grounded Review: ${sender || 'blank'}/${body}`, () => {
   const row = { market: 'AE', currency: 'AED', minorUnits: 50000 };
   const reader = session(row);
   const inspection = reader.inspect(body, sender);
-  assert.equal(reader.parse(body, sender, inspection, undefined, at), null);
+  const parsed = reader.parse(body, sender, inspection, undefined, at);
+  if (parsed) { assert.equal(typeof parsed.bestEffort, 'object'); repayment(parsed, row); return; }
   const refusal = inspectSourceFreeRefusedAlert({ source: body, sender, observedAt: at,
     channel: 'inbox', session: reader, existingInspection: inspection });
   assert.equal(refusal.kind, 'review');

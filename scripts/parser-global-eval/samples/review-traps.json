@@ -289,9 +289,11 @@
     "ref": "review trap from the 1.0.2 auto-add review; synthetic, fictional values"
    },
    "expect": {
-    "tx": false,
-    "kind": "flip",
-    "reviewOk": true
+    "tx": true,
+    "kind": "transfer-in",
+    "dir": "credit",
+    "amt": 500000,
+    "cur": "KZT"
    }
   },
   {

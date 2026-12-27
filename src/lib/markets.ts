@@ -207,7 +207,7 @@ const AE: MarketPack = {
   // here (rather than the folded "د.ا") is correct and intentional.
   currency: { code: 'AED', display: 'AED', aliases: ['AED', 'Dhs?\\.?', 'د\\.?إ\\.?', 'دراهم', 'درهم'] },
   banks: [
-    { re: /enbd|emirates\s*nbd/i, name: 'Emirates NBD', color: '#2B4C9B', domain: 'emiratesnbd.com' },
+    { re: /enbd|emirates\s*nb(?:d|(?![a-z]))/i, name: 'Emirates NBD', color: '#2B4C9B', domain: 'emiratesnbd.com' },
     { re: /\bfab\b|first\s*abu\s*dhabi/i, name: 'FAB', color: '#00A3E0', domain: 'bankfab.com' },
     { re: /adcb/i, name: 'ADCB', color: '#E4032E', domain: 'adcb.com' },
     { re: /adib/i, name: 'ADIB', color: '#0E5AA7', domain: 'adib.ae' },
@@ -401,7 +401,8 @@ export function setActiveMarket(id: string): boolean {
 }
 
 const AED_ALERT = /\b(?:AED|Dhs?\.?)\b|(?<![ء-ي])د\.?[إا]\.?(?![ء-ي])|دراهم|درهم/iu;
-const SAR_ALERT = /\b(?:SAR|SR)\b|ر\.?\s?س\.?|ريال/iu;
+/** "أرسل" (sent), "رسوم" (fees) and "رسالة" hold the two letters of the riyal's short form, which stands alone. */
+const SAR_ALERT = /\b(?:SAR|SR)\b|(?<![ء-ي])ر\.?\s?س\.?(?![ء-ي])|ريال/iu;
 // STC Bank glues the code to the figure ("Amount:100SR"). That form is weaker
 // evidence — "Ref 5521SR" is a reference — so it counts only when nothing in
 // the body names the dirham.

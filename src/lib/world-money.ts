@@ -38,6 +38,8 @@ export interface WorldFigure {
   doubt?: true;
   /** "Lidl 21 500 kr": what the figure is worth when its first group belongs to the word before it. */
   apart?: WorldMoneyValue[];
+  /** "UGX 10,373.04": the whole shillings of a figure that prints hundredths nobody can pay. Good enough for what is left, never for what was paid. */
+  rounded?: WorldMoneyValue;
   sign: -1 | 0 | 1;
 }
 
@@ -49,7 +51,8 @@ interface Unit { text: string; folded: string | null; currency: string; scale: n
 /** `wholeOnly`: the small coins of this money are no longer used, so a comma can only group (Iraq's "IQD 12,500"). */
 interface Style { grouping: string; decimals: string; wholeOnly?: boolean }
 interface Place extends Style { currency: string; written: string[]; where: string }
-interface Units { before: Unit[]; after: Unit[]; home: Place | null; local: Set<string> }
+/** `before` by their last letter and `after` by their first: only those can stand at a given place. */
+interface Units { before: Unit[]; after: Unit[]; byLast: Map<string, Unit[]>; byFirst: Map<string, Unit[]>; home: Place | null; local: Set<string> }
 
 const place = (code: string | null): Place | null => {
   const row = code ? WORLD_COUNTRIES[code] : undefined;
@@ -71,14 +74,26 @@ const SYMBOLS: Readonly<Record<string, string>> = {
   '日元': 'JPY', '日圓': 'JPY', '円': 'JPY', '원': 'KRW', '달러': 'USD', 'ドル': 'USD', 'ユーロ': 'EUR', 'บาท': 'THB', 'zł': 'PLN', 'Kč': 'CZK', 'GH₵': 'GHS',
   'دينار أردني': 'JOD', 'دينار اردني': 'JOD', 'دينار كويتي': 'KWD', 'دينار عراقي': 'IQD', 'دينار بحريني': 'BHD', 'ريال سعودي': 'SAR', 'ريال قطري': 'QAR',
   'ريال عماني': 'OMR', 'درهم إماراتي': 'AED', 'درهم اماراتي': 'AED', 'جنيه مصري': 'EGP', 'دولار': 'USD', 'يورو': 'EUR',
+  'جنيه إسترليني': 'GBP', 'جنيه استرليني': 'GBP', 'ليرة تركية': 'TRY', 'ليره تركيه': 'TRY', 'ليرة لبنانية': 'LBP', 'ليرة سورية': 'SYP', 'درهم مغربي': 'MAD', 'دينار تونسي': 'TND',
+  'دينار ليبي': 'LYD', 'دينار جزائري': 'DZD', 'ريال يمني': 'YER', 'روبية هندية': 'INR', 'روبية باكستانية': 'PKR', 'فرنك سويسري': 'CHF', 'ين ياباني': 'JPY', 'يوان صيني': 'CNY',
 };
+/** "6 ريالات عمانية", "60 ريالا عمانيا": behind a number both words take other endings. */
+const ARABIC_COUNTED: Readonly<Record<string, readonly [string, string]>> = {
+  ريال: ['ريالات', 'ريالا'], دينار: ['دنانير', 'دينارا'], درهم: ['دراهم', 'درهما'], جنيه: ['جنيهات', 'جنيها'], فرنك: ['فرنكات', 'فرنكا'], ليرة: ['ليرات', 'ليرة'], روبية: ['روبيات', 'روبية'],
+};
+const NAMES_AND_SIGNS: Readonly<Record<string, string>> = { ...SYMBOLS, دولارات: 'USD', دولارا: 'USD',
+  ...Object.fromEntries(Object.entries(SYMBOLS).flatMap(([text, currency]) => {
+    const [kind, whose] = text.split(' '); const forms = whose && Object.hasOwn(ARABIC_COUNTED, kind) ? ARABIC_COUNTED[kind] : null; const plain = whose?.replace(/ة$/, '');
+    return forms ? [[`${forms[0]} ${plain}ة`, currency], [`${forms[1]} ${plain}${forms[1].endsWith('ة') ? 'ة' : 'ا'}`, currency]] : [];
+  })) };
 /** The money people meet abroad, spelled out in the reader's own language. */
 const SPELLED: Readonly<Record<string, string>> = {
-  EUR: 'euro|euros|euroa|euron|eurot|eurá|eurách|eurami|euró|eurót|evra|evrov|evrur|evrum|evrar|eiro|eurų|eurai|eurus|avro|yevro|евро|євро|еура|ευρώ|ευρω|ევრო|եվրո|אירו|יורו|یورو|यूरो|ইউরো|ยูโร|유로',
+  EUR: 'euro|euros|eura|euroa|euron|eurot|eurá|eurách|eurami|euró|eurót|evra|evrov|evrur|evrum|evrar|eiro|eurų|eurai|eurus|avro|yevro|евро|євро|еура|ευρώ|ευρω|ევრო|եվրո|אירו|יורו|یورو|यूरो|ইউরো|ยูโร|유로',
   USD: 'American dollars|dollars américains|dólares estadounidenses|dólares americanos|dolares americanos|US-Dollar|ABD doları|ABD Doları|Amerikan doları|불|US dollars|US dollar|US Dollars|US Dollar|U.S. dollars|dollars US|dollar US|dólares US|dollars (US)|US DLLS|US DLS|dollars|dollar|dollari|dollaria|dollarit|dollár|dollárt|dólares|dolares|dólar|dolar|dolara|dolary|dolarów|dolarů|dolarov|dolári|dolarja|dolarjev|dolari|долларов|доллара|доллар|доларів|долари|долар|долара|δολάρια|დოლარი|დოლარის|դոլար|דולר|דולרים|دلار|डॉलर|ডলার|ดอลลาร์|米ドル|美金|đô la|đô la Mỹ',
   GBP: 'British pounds|britische Pfund|İngiliz sterlini|livres britanniques|pounds sterling|pound sterling|pounds|sterlin|sterline|libras esterlinas|livres sterling|Pfund|funtów|фунтов|фунтів|파운드|ポンド|英鎊|英镑|ปอนด์|לירות שטרלינג|پوند',
   JPY: 'yenes|yen|иен|йен|єн|엔|日幣|日币|เยน|ین',
   CNY: 'yuan|юаней|юань|위안|人民元|หยวน|RMB', TRY: 'Turkish lira|livres turques|türkische Lira|турецких лир|лир|lira turca|liras turcas', RUB: 'российских рублей|рублей|рубля|рубль|rubles|rublos|rubli|rublių|rubļu|rubel|루블|ルーブル',
+  BGN: 'лв.|лв|лева|лев|leva|levs',
   CHF: 'Schweizer Franken|Franken|francs suisses|franchi svizzeri|Swiss francs|francos suizos|швейцарских франков', SEK: 'Swedish kronor|Swedish krona|couronnes suédoises|schwedische Kronen|coronas suecas|Ruotsin kruunua|svenska kronor|svenske kroner', NOK: 'Norwegian kroner|Norwegian krone|couronnes norvégiennes|norwegische Kronen|coronas noruegas|Norjan kruunua|norske kroner|norska kronor', DKK: 'Danish kroner|Danish krone|couronnes danoises|dänische Kronen|coronas danesas|Tanskan kruunua|danske kroner|danska kronor',
   CAD: 'Canadian dollars|dollars canadiens|kanadische Dollar|dólares canadienses|Kanada doları',
   NZD: 'New Zealand dollars', SGD: 'Singapore dollars', HKD: 'Hong Kong dollars',
@@ -109,9 +124,12 @@ const NATIONS: Readonly<Record<string, string>> = {
   تركي: 'TRY', لبناني: 'LBP', سوري: 'SYP', هندي: 'INR', باكستاني: 'PKR', سويسري: 'CHF', سويدي: 'SEK', نرويجي: 'NOK', دنماركي: 'DKK', صيني: 'CNY', ياباني: 'JPY',
 };
 const nationAfter = (source: string, end: number): { currency: string; end: number } | null => {
-  const word = /^[ \u00a0](?:ال)?(\p{Script=Arabic}{4,11})(?!\p{L})/u.exec(source.slice(end, end + 16));
-  const name = word?.[1].replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[ةه]$/, '');
-  return word && name && Object.hasOwn(NATIONS, name) ? { currency: NATIONS[name], end: end + word[0].length } : null;
+  // "12 ريالاً عمانياً": printed with its vowel signs, the unit may end behind the place where its letters were found.
+  const word = /^(?:ا?[\u064b-\u0652]+ا?)?[ \u00a0](?:ال)?((?:\p{Script=Arabic}[\u064b-\u0652]*){4,11})(?!\p{L})/u.exec(source.slice(end, end + 24));
+  const spelled = word?.[1].replace(/[\u064b-\u0652]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[ةه]$/, '');
+  // "12 ريالا عمانيا": behind a number the word takes another ending.
+  const name = spelled && [spelled, spelled.replace(/ا$/, '')].find((form) => Object.hasOwn(NATIONS, form));
+  return word && name ? { currency: NATIONS[name], end: end + word[0].length } : null;
 };
 /** ISO codes that are also ordinary capital-letter words: only at home, or on a figure printed like money. */
 const WORD_CODES = new Set(['ALL', 'TRY', 'TOP', 'CUP', 'MAD', 'SOS', 'COP', 'PEN', 'GEL', 'BAM', 'MOP', 'LAK', 'RON', 'BOB', 'MUR', 'SRD', 'PAB', 'BIF']);
@@ -123,9 +141,18 @@ const NAMED_IN_FULL = /americ|américain|estadounid|^U\.?S\.?[ -]| US$|^ABD|Amer
 /** Mexico's short word for them: "45.60 DLS", "$45.60 dlls". */
 const SHORT_DOLLARS = ['dls', 'DLS', 'Dls', 'dlls'];
 /** Codes banks still print for today's money. */
-const OLD_CODES: Readonly<Record<string, string>> = { RUR: 'RUB', ANG: 'XCG', VED: 'VES', MXP: 'MXN', GHC: 'GHS', TRL: 'TRY', NIS: 'ILS', NTD: 'TWD', ECD: 'XCD' };
+const OLD_CODES: Readonly<Record<string, string>> = { CNH: 'CNY', RUR: 'RUB', ANG: 'XCG', VED: 'VES', MXP: 'MXN', GHC: 'GHS', TRL: 'TRY', NIS: 'ILS', NTD: 'TWD', ECD: 'XCD' };
 /** Replaced at another value (1,250,000 BYR became 125.00 BYN): money, but never today's, so it gets no reading. */
-const WITHDRAWN = new Set(['BYR', 'MRO', 'STD', 'ZMK', 'SLL', 'VEB', 'VEF', 'MZM', 'ROL', 'BGL', 'AZM', 'TMM', 'SDD', 'ZWD']);
+const WITHDRAWN = new Set(['BYR', 'MRO', 'STD', 'ZMK', 'SLL', 'VEB', 'VEF', 'MZM', 'ROL', 'BGL', 'AZM', 'TMM', 'SDD', 'ZWD', 'ZWL', 'CUC']);
+/**
+ * Money on no country's list: a wallet's coins ("100.00 USDT"), Transnistria's roubles, Somaliland's shillings, Cuba's MLC.
+ * Beside a figure it is never the ledger's own.
+ */
+const UNLISTED = /^(?:USDT|USDC|USDE|FDUSD|PYUSD|TUSD|BUSD|EURC|BTC|XBT|SATS?|sats?|ETH|BNB|XRP|LTC|BCH|DOGE|SHIB|MATIC|AVAX|RUP|PRB|SLSH|SLS|MLC)$/;
+/** "5,92 RUP … 988,04 RUP": three capitals behind the sum and behind the balance too are a currency, whether anyone lists it or not. */
+const NO_UNIT = /^(?:VAT|TAX|GST|IVA|TVA|FEE|BAL|POS|ATM|REF|DEB|CRE|CRD|NET|TOT|TTC|HTG)$/;
+const standsBehindTwo = (source: string, code: string): boolean => /^[A-Z]{3}$/.test(code) && !NO_UNIT.test(code) &&
+  [...source.matchAll(new RegExp(`\\d[.,]\\d{2}[ \\u00a0]?${code}(?![\\p{L}\\d])`, 'gu'))].length > 1;
 /** Languages that hang case endings straight onto the unit ("so'mga", "теңгеге", "euroa"). */
 const SUFFIXING = new Set(['UZ', 'KZ', 'KG', 'AZ', 'TM', 'MN', 'TR', 'FI', 'EE', 'HU', 'GE', 'AM']);
 const LETTER = /\p{L}/u;
@@ -133,8 +160,11 @@ const CASED = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arm
 const UNSPACED = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const GAP = /[ \u00a0\u2007\u2009\u200e\u200f\u202a-\u202f\u061c\u2066-\u2069\u3000]/;
 const TOMAN = /^(?:تومان|تومن|toman)$/iu;
-/** Korean and Japanese write "4,560원", "45ドル", never the other way round: "환불 4,560원" is a refund ("환불"), not dollars ("불"). */
-const BEHIND_ONLY = /^[\p{Script=Hangul}\p{Script=Katakana}ー]+$/u;
+/**
+ * Korean and Japanese write "4,560원", "45ドル", never the other way round: "환불 4,560원" is a refund ("환불"), not dollars ("불"). So does Mexico
+ * "249.00 M.N.": "Tarjeta M.N. 123" is the card for national money and its digits.
+ */
+const BEHIND_ONLY = /^(?:[\p{Script=Hangul}\p{Script=Katakana}ー]+|M\.?N\.?)$/u;
 
 /** "$", "kr", "Rs", "ريال": more than one country's money is written with it. A code ("USD") never is. */
 const owners = new Map<string, Set<string>>();
@@ -146,6 +176,14 @@ export const isSharedSign = (unit: string): boolean => {
   return !(/^[A-Z]{3}$/.test(unit) && currencyMinorUnits(unit) !== null) && (owners.get(unit)?.size ?? 0) > 1;
 };
 
+/** Large and small letter alike; "Σ" is "ς" at the end of a word. */
+const sameLetter = (letter: string): string => { const small = letter.toLowerCase(); return small === 'ς' ? 'σ' : small[small.length - 1] ?? small; };
+const grouped = (units: readonly Unit[], letter: (text: string) => string): Map<string, Unit[]> => {
+  const groups = new Map<string, Unit[]>();
+  for (const unit of units) { const key = sameLetter(letter(unit.text)); const group = groups.get(key); if (group) group.push(unit); else groups.set(key, [unit]); }
+  return groups;
+};
+const NO_UNITS: readonly Unit[] = [];
 const cache = new Map<string, Units>();
 const unitsFor = ({ country, ledgerCurrency }: WorldMoneyContext): Units => {
   const key = `${country ?? ''}|${ledgerCurrency ?? ''}`;
@@ -165,7 +203,9 @@ const unitsFor = ({ country, ledgerCurrency }: WorldMoneyContext): Units => {
       // "€" and "$" stand on either side everywhere; a lone "K" or "р" only where the country writes it.
       const letters = [...text].filter((ch) => LETTER.test(ch)).length;
       const short = letters > 0 && letters < 3;
-      add(text, currency, short ? source.where : 'x', !!code && SUFFIXING.has(code));
+      // "AED. 500.00", but "902,118 VND. Thu phi …": behind the figure the dot ends the sentence.
+      const dotted = /^\p{Lu}{2,3}\.$/u.test(text) && source.written.includes(text.slice(0, -1));
+      add(text, currency, dotted ? 'b' : short ? source.where : 'x', !!code && SUFFIXING.has(code));
     }
   };
   // Balboas and dollars are one-to-one in Panama and both are written "$".
@@ -186,10 +226,16 @@ const unitsFor = ({ country, ledgerCurrency }: WorldMoneyContext): Units => {
   }
   // "45,60 ¤": the euro sign after a text was sent in the wrong alphabet.
   if (home) add('¤', home.currency);
+  // "E25.00": and the letter that stands for it where the alphabet has no such sign.
+  if (home?.currency === 'EUR') add('E', 'EUR', 'b');
+  // "R 88,50", "R¤ 99,90": so does "R$" there.
+  if (home?.currency === 'BRL') { add('R¤', 'BRL', 'b'); add('R', 'BRL', 'b'); }
+  // "120.00 EU": how an Israeli card company writes euros.
+  if (home?.currency === 'ILS') add('EU', 'EUR', 'a');
   const yuan = home?.currency === 'CNY' || ledgerCurrency === 'CNY';
   add('¥', yuan ? 'CNY' : 'JPY'); add('￥', yuan ? 'CNY' : 'JPY');
   if (yuan) add('元', 'CNY');
-  for (const [text, currency] of Object.entries(SYMBOLS)) add(text, currency);
+  for (const [text, currency] of Object.entries(NAMES_AND_SIGNS)) add(text, currency);
   // "45,60 euro w LIDL", "45.60달러", "450 рублей": money of another country, spelled out. The country's own dollar, pound or rouble comes first.
   for (const [currency, words] of Object.entries(SPELLED)) {
     const own = home && ((currency === 'USD' && (CALLED_DOLLAR.has(home.currency) || (home.currency === 'PAB' && ledgerCurrency === 'PAB'))) || (currency === 'GBP' && POUNDS.has(home.currency)) || (currency === 'RUB' && home.currency === 'BYN')) ? home.currency : currency;
@@ -201,7 +247,8 @@ const unitsFor = ({ country, ledgerCurrency }: WorldMoneyContext): Units => {
   for (const text of ['US $', 'U.S. $']) add(text, 'USD', 'a');
   add('$', ledgerCurrency && DOLLARS.has(ledgerCurrency) ? ledgerCurrency : 'USD', 'x');
   const sorted = [...units.values()].sort((a, b) => b.text.length - a.text.length);
-  const built: Units = { before: sorted.filter((unit) => unit.before), after: sorted.filter((unit) => unit.after), home,
+  const before = sorted.filter((unit) => unit.before); const after = sorted.filter((unit) => unit.after);
+  const built: Units = { before, after, byLast: grouped(before, (text) => text[text.length - 1]), byFirst: grouped(after, (text) => text[0]), home,
     local: new Set([home?.currency, ledgerCurrency].filter((code): code is string => !!code)) };
   if (cache.size > 12) cache.clear();
   cache.set(key, built);
@@ -220,7 +267,7 @@ const spelledAbroad = (text: string): Set<string> | undefined => {
       for (const written of row.written) {
         const key = written.toLowerCase().replace(/\.$/, '');
         // "ID", "LE", "km", "din" are words far more often than dinars, pounds or marks; Vietnam's "TK" is an account.
-        if (([...key].filter((ch) => LETTER.test(ch)).length < 2 && !/^(?:[A-Za-z]\$|đ|원|円|रु|रू)$/.test(key)) || /^[A-Z]{3}$/.test(written) || /^(?:id|le|la|de|da|ar|km|so|do|st|mt|sh|db|lt|pt|tk|din)$/.test(key)) continue;
+        if (([...key].filter((ch) => LETTER.test(ch)).length < 2 && !/^(?:[A-Za-z]\$|đ|원|円|रु|रू)$/.test(key)) || /^[A-Z]{3}$/.test(written) || /^(?:id|le|la|de|da|ar|km|so|do|st|mt|mts|mk|sh|db|lt|pt|tk|din|fr|ks)$/.test(key)) continue;
         if (!/^\p{L}{2,}$|[$\d(),]/u.test(key)) uneven.add(written.replace(/\.$/, ''));
         const known = everywhere.get(key);
         if (known) known.add(row.currency); else everywhere.set(key, new Set([row.currency]));
@@ -237,7 +284,7 @@ const isSignOf = (sign: string, code: string): boolean => {
   if (!signs) {
     signs = new Map();
     const rows = Object.keys(WORLD_COUNTRIES).map((country) => place(country)!);
-    for (const [text, currency] of [...Object.entries(SYMBOLS), ...rows.flatMap((row) => row.written.map((text) => [text, row.currency] as const))]) {
+    for (const [text, currency] of [...Object.entries(NAMES_AND_SIGNS), ...rows.flatMap((row) => row.written.map((text) => [text, row.currency] as const))]) {
       if (!/^[A-Z]{3}$/.test(text)) signs.set(currency, (signs.get(currency) ?? new Set<string>()).add(plainSign(text)));
     }
   }
@@ -272,7 +319,12 @@ const foreignUnit = (source: string, from: number, to: number): { start: number;
     if (start >= 0 && source.startsWith(text, start) && start + text.length + (source[left - 1] === '.' ? 1 : 0) === left && !/[\p{L}\d]/u.test(source[start - 1] ?? ' ')) spots.push([text, start, from, false]);
   }
   for (const [text, start, end, isBehind] of spots) {
+    // "mts 297714402", "rand 1207": a word in small letters names foreign money behind its figure, never in front of a bare number.
+    if (!isBehind && !cents && /^\p{Ll}{3,}$/u.test(text)) continue;
     if (isBehind && (ONTO_NEXT.test(source.slice(end)) || (/^\d+$/.test(source.slice(from, to)) && (NEXT_FIGURE.test(source.slice(end)) || NEXT_WHOLE.test(source.slice(end)))))) continue;
+    // "25,00 RUP.": the full stop ends the sentence.
+    const code = text.replace(/\.$/, '');
+    if (UNLISTED.test(code) || (isBehind && cents && standsBehindTwo(source, code))) return { start, end: isBehind ? end - text.length + code.length : end, text: code, currency: null };
     const currencies = spelledAbroad(text);
     if (!currencies) continue;
     const near = /^[ \u00a0(]{0,2}([A-Z]{3})(?![A-Za-z])/.exec(source.slice(isBehind ? end : to))?.[1] ?? /(?<![A-Za-z])([A-Z]{3})[ \u00a0]?$/.exec(source.slice(Math.max(0, start - 5), start))?.[1];
@@ -283,6 +335,12 @@ const foreignUnit = (source: string, from: number, to: number): { start: number;
 /** "وخصم 114 من محفظتك": taken from, or put into, the reader's own wallet or account: money even without its unit. */
 const OWN_WALLET_BEFORE = /(?:خصم|سحب|[إا]يداع|[إا]ضاف[ةه]|تحويل)\s+(?:مبلغ\s+)?$/u;
 const OWN_WALLET_AFTER = /^\s+(?:من|[إا]ل[يى]|في|ل)\s*(?:محفظ|حساب|رصيد)ت?ك(?!\p{L})/u;
+/** "Ana te envió 6400, …", "tu recarga de 64000 en tu …": some wallets never print a unit; a whole number behind these words, and before a stop or "from", is money. */
+const TOLD_BEFORE = /(?<!\p{L})(?:te\s+(?:envi[óo]|transfiri[óo]|pag[óo]|mand[óo])|enviaste|recibiste|pagaste|retiraste|recargaste|transferiste|enviou(?:-lhe)?|recebeu|pagou|recarga\s+de|you\s+(?:have\s+)?(?:received|sent|paid)|sent\s+you|t['’]a\s+envoy[ée]|vous\s+avez\s+(?:re[çc]u|envoy[ée])|hai\s+(?:ricevuto|inviato)|umepokea|umetuma)\s+$/iu;
+const TOLD_AFTER = /^\s*(?:[,.;!](?!\d)|$|\n)|^\s+(?:en|a|al|de|del|desde|con|por|from|to|at|em|para|via|on|da|kutoka|kwa)(?!\p{L})/iu;
+/** Whether a text holds such a sum: the only one it has may have no other sign of money. */
+export const tellsWholeSum = (source: string): boolean => [...source.matchAll(/(?<![\p{Nd}.,])\p{Nd}{3,9}(?!\p{Nd}|[.,]\p{Nd})/gu)].some((figure) => !/^(?:19|20)\d\d$/.test(figure[0]) &&
+  TOLD_BEFORE.test(source.slice(Math.max(0, figure.index - 32), figure.index)) && TOLD_AFTER.test(source.slice(figure.index + figure[0].length)));
 /** "Amount: 2000", "المبلغ 2000": the label says it is money. */
 const AMOUNT_LABEL = /(?<!\p{L})(?:amount|amt|sum|المبلغ|مبلغ|сумма|summa|сума|importe|monto|montant|betrag|valor|importo|tutar|miktar|jumlah|nominal|kwota|[cč][aá]stka|suma|bedrag|belopp|bel[øo]b|iznos|износ|összeg|ποσό|金額|金额|금액|จำนวนเงิน|จำนวน|số tiền|so tien|राशि)\s?[:=]\s?$/iu;
 
@@ -311,13 +369,15 @@ const codeCurrency = (text: string, local: ReadonlySet<string>, moneyShaped: boo
 /** "金额AB58.00元", "Amount: AB58.00 EUR": letters where the figure should open. That is a number of something. */
 const LABELLED_NUMBER = /(?:金额|金額|금액|مبلغ|(?<!\p{L})(?:[Aa]mount|AMOUNT|[Aa]mt|AMT|[Ii]mporte|[Mm]onto|[Vv]alor|[Mm]ontant|[Bb]etrag|[Ii]mporto|[Tt]utar|[Сс]умма))\s?[:：]?\s?[A-Z]{1,6}$/u;
 /** "Gate P3200", "Level P3", "Ref K500": a bay, a floor or a number, not pesos or kwacha. */
+/** "Na-load na ang P100", "You paid P250": the words that lead to a sum. A lone "P250" is a parking bay or a form. */
+const LEADS_TO_PESOS = /(?<![\p{L}\d])(?:ng|ang|nang|na|halagang|of|for|sent|send|paid|pay|received|got|worth|your|with|amount(?:ing)?(?:\s+to)?|spent|charged|credited|debited|deducted|added|loaded|and|at|may|kang|mong|[+:-])\s?$/iu;
 const A_PLACE = /(?<!\p{L})(?:gate|level|floor|lvl|lot|slot|zone|room|unit|terminal|block|blk|bay|platform|building|bldg|tower|parking|basement|route|exit|counter|table|seat|pump|lane|phase|stand|stall|shop|store|site|no|nr|num|number|ref|code|id|serial|model|type|class)\.?[ \u00a0:#-]{0,2}$/iu;
 interface UnitHit { start: number; end: number; currency: string; scale: number; text: string }
 const isCode = (text: string): boolean => /^[A-Z]{3}$/.test(text) && currencyMinorUnits(OLD_CODES[text] ?? text) !== null;
 const printed = (source: string, unit: Unit, start: number): boolean => start >= 0 && (source.startsWith(unit.text, start) ||
   (unit.folded !== null && source.slice(start, start + unit.text.length).toLowerCase() === unit.folded));
 const unitBefore = (source: string, end: number, units: Units, moneyShaped: boolean): UnitHit | null => {
-  for (const unit of units.before) {
+  for (const unit of units.byLast.get(sameLetter(source[end - 1] ?? '')) ?? NO_UNITS) {
     const start = end - unit.text.length;
     if (!printed(source, unit, start)) continue;
     const prior = source[start - 1] ?? ' ';
@@ -332,6 +392,7 @@ const unitBefore = (source: string, end: number, units: Units, moneyShaped: bool
     const who = theirs ? spelledAbroad(`${theirs}$`) : undefined;
     if (theirs && who) return who.size === 1 ? { start: start - theirs.length, end, currency: [...who][0], scale: 1, text: `${theirs}$` } : null;
     if (unit.text.length === 1 && unit.letters && !moneyShaped && A_PLACE.test(source.slice(Math.max(0, start - 14), start))) continue;
+    if (((unit.text === 'E' && unit.currency === 'EUR') || (unit.text === 'R' && unit.currency === 'BRL')) && !/^(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{2}(?![\d.,]?\d)/.test(source.slice(end + (unit.text === 'R' && source[end] === ' ' ? 1 : 0), end + 17))) continue;
     if (unit.text.length === 1 && unit.letters && (/[.'’/_*#]/.test(prior) || (prior === '-' && /[\p{L}\d]/u.test(source[start - 2] ?? ' ')))) continue;
     return { start, end, currency: unit.currency, scale: unit.scale, text: unit.text };
   }
@@ -340,8 +401,8 @@ const unitBefore = (source: string, end: number, units: Units, moneyShaped: bool
   return code && currency ? { start: end - code[0].length, end, currency, scale: 1, text: code[1] } : null;
 };
 const unitAfter = (source: string, start: number, units: Units, moneyShaped: boolean): UnitHit | null => {
-  for (const unit of units.after) {
-    if (!printed(source, unit, start)) continue;
+  for (const unit of units.byFirst.get(sameLetter(source[start] ?? '')) ?? NO_UNITS) {
+    if (!printed(source, unit, start) || (unit.text === 'EU' && !moneyShaped)) continue;
     // "Tarjeta 1234 $U 45,60": here the dollar sign opens a longer one.
     const longer = unit.text === '$' ? units.before.find((other) => /^\$\p{L}/u.test(other.text) && printed(source, other, start) && !LETTER.test(source[start + other.text.length] ?? ' ')) : undefined;
     if (longer) return { start, end: start + longer.text.length, currency: longer.currency, scale: longer.scale, text: longer.text };
@@ -417,6 +478,8 @@ export const readWorldDigits = (raw: string, exponent: number, style: Style | nu
   // (Emirates Islamic groups with the Arabic decimal sign, "١٫٥٠٠ درهم"; that one is a thousand and a half.)
   const stray = last === '.' && !raw.includes('٫') && !!habit && habit.decimals.includes('.') && !habit.grouping.includes('.');
   // "KWD 1,234,500", "1.234.500 TND": more than a million dinars, or a mistyped mark before the last three digits.
+  // "1.918.00 TL": one mark for the thousands and the hundredths. Two digits behind the last of them are no thousands group.
+  if (marks.length > 1 && fraction.length === 2 && exponent === 2 && /[.,]/.test(last) && parts.slice(1, -1).every((group) => group.length === 3) && /^\d{1,3}$/.test(parts[0])) return keep([minor(parts.slice(0, -1).join(''), fraction)]);
   if (marks.length > 1) return !grouped(parts) || stray ? [] : keep([minor(parts.join(''), ''), ...(exponent === 3 && /[.,]/.test(last) && !habit?.wholeOnly ? [minor(parts.slice(0, -1).join(''), fraction)] : [])]);
   if (!/[.,]/.test(last)) return grouped(parts) ? keep([minor(parts.join(''), '')]) : [];
   if (fraction.length !== 3) return fraction.length < 3 ? keep([minor(parts[0], fraction)]) : [];
@@ -435,15 +498,18 @@ export const readWorldDigits = (raw: string, exponent: number, style: Style | nu
   return grouping && !decimals ? keep([style.wholeOnly ? asGroup : asDecimal]) : keep([asDecimal, asGroup]);
 };
 
-const NUMBER = /\d(?:[\d.,'’٬٫،]*\d)?/g;
+/** …and "EUR .93", ".800 OMR", which have no zero before their cents. */
+const NUMBER = /\d(?:[\d.,'’٬٫،]*\d)?|(?<=(?:(?<![\p{L}\d])[A-Z]{3}|[$€£₹])\s?)\.\d{2,3}(?![\d.,])|(?<![\p{L}\d.,])\.\d{2,3}(?=\s?(?:(?:JOD|KWD|BHD|OMR|TND|LYD|IQD|USD|EUR|GBP|SAR|AED|QAR|EGP)(?![\p{L}\d])|[€£₹]))/gu;
 /** "HKD450.00,12/10,SOGO", "EUR 45,60,12.10.26,REWE": a comma parts the fields of a line, and the day follows the amount. */
 const DAY_BEHIND = /^(\d{1,3}(?:[.,'’]\d{3})*[.,]\d{2}|\d{1,3}(?:[.,]\d{3})+|\d+),(?=\d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?|\.\d{1,2}\.\d{2,4}|-\d{1,2}(?:-\d{2,4})?)(?![\d.,]?\d))/;
 /** "1𝟚3.45", "12<zero-width>,300.00": digits of a second alphabet or a hidden character inside a figure. Nobody can say what it is. */
 const BROKEN_AFTER = /^[.,]?(?:[\u200b-\u200d\u2060-\u2064\ufeff]+[.,]?\p{Nd}|[\u{1d7ce}-\u{1d7ff}])/u;
 const BROKEN_BEFORE = /(?:\p{Nd}[.,]?[\u200b-\u200d\u2060-\u2064\ufeff]+[.,]?|[\u{1d7ce}-\u{1d7ff}][.,]?)$/u;
 const MASK = /[*•●·xX#…⁎∗＊]/;
+/** The three digits behind a comma and a space: a thousands group torn off, or the next thing told. */
+const TORN_GROUP = /^,[ \u00a0]\d{3}(?:\.\d{2})?(?![\d,]|\.\d|[ \u00a0]?(?:points?|pts|miles|stars?|coins?|rewards?|bonus|[MGK]B|mins?|minutes|sms|units?|kwh)(?!\p{L}))/iu;
 /** Rounded sums are offers, limits in adverts and headlines, never a booked figure. */
-const SCALED = /^[ \u00a0]?(?:(?:k|lakhs?|lacs?|crores?|million|mln|mio|mrd|bn|juta|jt|ribu|rb|triệu|tr|nghìn|tỷ)(?!\p{L})|cr(?=\s+(?:loan|offer))|тыс|млн|만\s?원|만원|억|万|萬|億|亿|หมื่น|แสน|ล้าน|हज़ार|लाख|करोड़|হাজার|লাখ|ألف|الف|مليون|هزار|میلیون)/iu;
+const SCALED = /^(?:m|bn|mn)(?![\p{L}\p{N}'’&-])|^[ \u00a0]?(?:(?:k|lakhs?|lacs?|crores?|millions?|mill[óo]n|millones|milh[ãa]o|milh[õo]es|millionen|milion[iye]?|milioni|milion[óo]w|milyon|миллион(?:а|ов)?|мільйон(?:а|ів)?|mln|mio|mrd|bn|juta|jt|ribu|rb|triệu|tr|nghìn|tỷ)(?!\p{L})|cr(?=\s+(?:loan|offer))|тыс|млн|만\s?원|만원|억|万|萬|億|亿|หมื่น|แสน|ล้าน|हज़ार|लाख|करोड़|হাজার|লাখ|ألف|الف|مليون|هزار|میلیون)/iu;
 /** "EUR 1.679/l", "12.40 per kg": a price, never what was paid. */
 const PER_MEASURE = /^\s?(?:\/|per|pro|je|par|al|por|za|за)\s?(?:l|lt|ltr|lit(?:er|re|ro|ri|ros)s?|л|kg|кг|g|kwh|квтч?|m3|gal(?:lon)?s?|km|miles?|shares?|units?|min(?:ute)?s?)(?!\p{L})/iu;
 const NOT_MONEY_AFTER = /^\s?(?:%|٪|℅|°|:\d{2}\b)/;
@@ -480,6 +546,10 @@ const EVERYTHING_AT = /(?<!\p{L})(?:TUTT[OI]|TOUT|TODOS?|TUDO|ALL(?:ES)?|VSE|VŠ
 const SHOP_BEHIND = /^[\s-](?:SHOP|STORE|MARKE?T|TREE|LAND|CITY|CENTER|CENTRE|BAZA+R|BUTI[KC]K?(?:EN)?|MAGASIN|TIENDA|LOJA|NEGOZIO)(?!\p{L})/u;
 /** "NT＄１，２８０", "１，２８０元": a comma as wide as a character, inside a figure. In "14:30，450元" and "12日，450元" it parts two of them. */
 const WIDE_GROUPS = /(?<![\d/／.．\-－月年日時时分第*＊xX，,]|\d[:：])\d{1,3}(?:，\d{3})+(?!\d)/g;
+/** "3万8,500円", "4만 2,000원": the ten-thousands stand in front of their word, and the rest behind it. A round "3万円" is told in offers. */
+const MYRIADS = /^\s?[万萬만]\s?(\d{1,3},\d{3}|\d{1,4})(?=\s?[円원元圓])/u;
+/** "18€90": the sign stands where the comma would. */
+const SIGN_IN_THE_MIDDLE = /^€(\d{2})(?![\d.,:/%]|\s?(?:€|EUR))/;
 const trimmed = (source: string, from: number, step: 1 | -1, most: number): number => {
   let at = from;
   for (let used = 0; used < most; used += 1) { const ch = source[step === 1 ? at : at - 1]; if (!ch || !GAP.test(ch)) break; at += step; }
@@ -531,15 +601,19 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
       const more = /^(?:[ \u00a0\u2007\u2009\u202f]\d{3})+(?!\d)(?:[.,]\d{1,3}(?!\d))?/.exec(source.slice(to));
       // "33 849 96 96" and "900 550 118" beside other digit groups are telephone numbers.
       // …but "*1234 1 250,00 zł", "12/10/2026 1 250,00 €" and "R1 250.00 12/10/2026" have the money's own unit beside the whole of it.
-      const joined = more && to + more[0].length <= room && !/^\s\d{3}(?:-|\/|:(?!\d{2}\s?(?:kr|SEK|NOK|DKK)(?!\p{L})))/iu.test(source.slice(to)) ? to + more[0].length : 0;
+      const joined = more && to + more[0].length <= room && !/^\s\d{3}(?:-|\/|:(?!-(?!\d)|\d{2}\s?(?:kr|SEK|NOK|DKK)(?!\p{L})))/iu.test(source.slice(to)) ? to + more[0].length : 0;
       if (more && joined && ((!/^[ \u00a0-]\d/.test(source.slice(joined)) && !/(?:^|[^\p{L}\d-])\d{2,4}[ \u00a0-]$/u.test(source.slice(Math.max(0, from - 7), from))) || unitBeside(source, from, joined, units))) {
-        if (more[0][1] !== '0' && WORD_BEFORE.test(source.slice(Math.max(0, from - 24), from))) behindFirst = more[0].slice(1);
+        // "ROBOT 46 755 ₽" with the narrow space of a figure in the middle and a plain one behind the name: the bank says itself where the sum begins.
+        const tied = /^(?:[\u00a0\u2007\u2009\u202f]\d{3})+(?!\d)/u.test(more[0]) && source[from - 1] === ' ';
+        if (more[0][1] !== '0' && !tied && WORD_BEFORE.test(source.slice(Math.max(0, from - 24), from))) behindFirst = more[0].slice(1);
         to += more[0].length;
       }
     }
     const ore = units.home && /^(?:SEK|NOK|DKK)$/.test(units.home.currency) ? ORE_BEHIND_COLON.exec(source.slice(to, to + 12)) : null;
-    const raw = source.slice(from, to) + (ore ? `,${ore[1]}` : '');
+    const myriads = /^[1-9]\d{0,3}$/.test(source.slice(from, to)) ? MYRIADS.exec(source.slice(to, to + 12)) : null;
+    const raw = myriads ? String(Number(source.slice(from, to)) * 10_000 + Number(myriads[1].replace(',', ''))) : (source[from] === '.' ? '0' : '') + source.slice(from, to) + (ore ? `,${ore[1]}` : '');
     if (ore) to += 3;
+    if (myriads) to += myriads[0].length;
     NUMBER.lastIndex = to;
     if (BROKEN_AFTER.test(source.slice(to, to + 8)) || BROKEN_BEFORE.test(source.slice(Math.max(0, from - 8), from))) {
       out.push({ start: from, end: to, from, to, unit: 'broken', value: null, readings: [], sign: 0, garbled: true });
@@ -553,13 +627,14 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
       const paid = prior === '*' && !/[\d*]/.test(source[from - 2] ?? ' ') ? unitAfter(source, trimmed(source, to, 1, 2), units, false) : null;
       if (!paid || /^\s{0,2}\d/.test(source.slice(paid.end)) || (/^\d{4}$/.test(raw) && !MENU_CODE_BEFORE.test(source.slice(Math.max(0, from - 7), from)))) { previousEnd = to; continue; }
     }
-    // "+49 69 6657 1913" is a telephone number.
-    const phone = prior === '+' ? /^\d{1,3}(?:[ -]\(?\d{2,5}\)?){2,5}(?!\d|[.,]\d)/.exec(source.slice(from)) : null;
-    if (phone && phone[0].replace(/\D/g, '').length >= 9 && !unitAfter(source, trimmed(source, from + phone[0].length, 1, 2), units, false)) { previousEnd = from + phone[0].length; NUMBER.lastIndex = previousEnd; continue; }
+    // "+95 75 7712 4543" is a telephone number, and so is one with its middle hidden: "+558 50 *** 94 42".
+    const phone = prior === '+' ? /^\d{1,3}(?:[ -]\(?\d{2,5}\)?){2,5}(?!\d|[.,]\d)/.exec(source.slice(from)) ??
+      /^\d{1,3}[ -]?\(?\d{2,5}\)?[ -]?[*•xX]{2,5}(?:[ -]?[\d*•xX]{2,5}){1,3}(?!\d|[.,]\d)/.exec(source.slice(from)) : null;
+    if (phone && phone[0].replace(/[^\d*•xX]/g, '').length >= 9 && !unitAfter(source, trimmed(source, from + phone[0].length, 1, 2), units, false)) { previousEnd = from + phone[0].length; NUMBER.lastIndex = previousEnd; continue; }
     if (NOT_MONEY_AFTER.test(after) || /^\d{1,2}[:]\d{2}/.test(source.slice(from, from + 5))) { previousEnd = to; continue; }
     const moneyShaped = /[.,' \u00a0]/.test(raw);
     // Cabo Verde writes the decimals after a dollar sign: 1.250$00.
-    const escudo = units.home?.currency === 'CVE' ? /^\$(\d{2})(?!\d)/.exec(after) : null;
+    const escudo = units.home?.currency === 'CVE' ? /^\$(\d{2})(?!\d)/.exec(after) : /^\d{1,3}(?:[ .\u00a0\u202f]\d{3})+$|^\d+$/.test(raw) ? SIGN_IN_THE_MIDDLE.exec(after) : null;
     let signAt = from;
     let sign: -1 | 0 | 1 = 0;
     const readSign = (at: number): number => {
@@ -569,6 +644,8 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
       if (mark) {
         const start = at - (mark === direct ? 1 : 2);
         const lead = source[start - 1] ?? ' ';
+        // "KAVINUKAS +++ €3.10", "CANAL +" over "48,55 €": the sign belongs to the name.
+        if (lead === mark || (titleEnd && start < titleEnd && from >= titleEnd)) return at;
         if (!/[\p{L}\d*]/u.test(lead) || UNSPACED.test(lead) || (/[\p{L}]/u.test(lead) && unitBefore(source, start, units, moneyShaped))) { sign = mark === '+' ? 1 : -1; return start; }
       }
       const boxed = /\(\s?([+\-−–])\s?\)\s?$/.exec(source.slice(Math.max(0, at - 6), at));
@@ -586,7 +663,7 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
     }
     if (before && before.start < previousEnd) before = null;
     const right = trimmed(source, to, 1, 2);
-    let after1 = escudo ? { start: to, end: to + 3, currency: 'CVE', scale: 1, text: '$' } : unitAfter(source, right, units, moneyShaped) ?? (moneyShaped ? boxedUnit(source, right, 1, units) : null);
+    let after1 = escudo ? { start: to, end: to + 3, currency: escudo[0][0] === '€' ? 'EUR' : 'CVE', scale: 1, text: escudo[0][0] } : unitAfter(source, right, units, moneyShaped) ?? (moneyShaped ? boxedUnit(source, right, 1, units) : null);
     if (after1 && !escudo && (after1.start >= room || (!before && right > to && ONTO_NEXT.test(source.slice(after1.end))))) after1 = null;
     // The code is the sign's behind it, unless that figure brings one along ("500 MXN $28.50 USD").
     const ahead = source.slice(Math.max(0, from - 24), from);
@@ -653,7 +730,14 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
     if (after1 && spelt && DOLLARS.has(spelt[1])) after1 = { ...after1, currency: spelt[1], end: after1.end + spelt[0].length };
     const nation = after1 && /\p{Script=Arabic}/u.test(after1.text) ? nationAfter(source, after1.end) : null;
     if (after1 && nation) after1 = { ...after1, currency: nation.currency, end: nation.end };
-    const scaled = SCALED.test(after);
+    // "Rs. 24,300.00 k obage card eken": Sinhala's "an amount of", behind a sum told to the cent. No thousand is.
+    const scaled = SCALED.test(after) && !(/^\s?k(?!\p{L})/iu.test(after) && /\d[.,]\d{2}$/.test(raw) && /[.,]00$|\d[.,]\d{3}[.,]\d{2}$/.test(raw));
+    // "Ksh6, 250 from …": six shillings, or six thousand two hundred and fifty? Nobody but the reader can say. "$45, 250 points earned" is clear.
+    const torn = before && /^\d{1,3}$/.test(raw) ? TORN_GROUP.exec(after) : null;
+    if (before && torn) {
+      out.push({ start: before.start, end: to + torn[0].length, from, to, unit: 'broken', value: null, readings: [], sign: 0, garbled: true });
+      previousEnd = to + torn[0].length; NUMBER.lastIndex = previousEnd; continue;
+    }
     // A number glued to letters is an identifier unless the letters are its unit; in "ACCOUNT020 BHD 50.000" the unit is the next figure's.
     const gluedLeft = !before && /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Georgian}]/u.test(prior);
     if (gluedLeft && after1 && /^\s{0,2}[+\-−–]?\d/.test(source.slice(after1.end))) after1 = null;
@@ -679,6 +763,8 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
       previousEnd = to; continue;
     }
     const unit = before ?? after1;
+    // "信用卡-4417": a dash that ties a card's digits to the word before them is no minus.
+    if (!unit && sign !== 0 && /^\d{3,6}$/.test(raw) && UNSPACED.test(source[signAt - 1] ?? '')) { sign = 0; signAt = from; }
     if (unit && RATE_BEFORE.test(source.slice(Math.max(0, (before?.start ?? from) - 16), before?.start ?? from))) { previousEnd = Math.max(to, before ? to : unit.end); NUMBER.lastIndex = previousEnd; continue; }
     const next = source[to] ?? ' ';
     const gluedRight = !after1 && LETTER.test(next) && !UNSPACED.test(next) && !/^(?:cr|dr)\b/i.test(after);
@@ -686,7 +772,8 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
     if (sign === 0 && before) signAt = readSign(before.start);
     if (sign === 0 && after1 && !before && /^[ \u00a0]?-(?!\s?[\p{L}\d])/u.test(source.slice(after1.end, after1.end + 3)) && !/^[ \u00a0]?-\s/.test(source.slice(after1.end, after1.end + 3))) sign = -1;
     // "BHD 50.000+", "BHD 9.500-": some core systems print the sign last.
-    if (sign === 0 && before && moneyShaped && /^[+\-−](?:\s|$)/.test(after)) sign = after[0] === '+' ? 1 : -1;
+    // …and Iran's banks print no unit with it: "10,260,042+".
+    if (sign === 0 && moneyShaped && (before || (!after1 && /\d,\d{3}$/.test(raw))) && /^[+\-−](?:\s|$)/.test(after)) sign = after[0] === '+' ? 1 : -1;
     // "45.000,00 TL 1234 nolu hesabınıza": the unit had its figure already.
     const nearby = !unit && !gluedLeft && !gluedRight && !notIts ? foreignUnit(source, from, to) : null;
     const abroad = nearby && nearby.end <= from && nearby.start < previousEnd ? null : nearby;
@@ -711,7 +798,8 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
       .filter((value) => /^[1-9]\d*$|^0$/.test(value.minorUnits)));
     const values = worth(digits);
     const labelled = !hit && !moneyShaped && sign === 0 && raw.length <= 9 && (AMOUNT_LABEL.test(source.slice(Math.max(0, from - 16), from)) ||
-      (OWN_WALLET_BEFORE.test(source.slice(Math.max(0, from - 20), from)) && OWN_WALLET_AFTER.test(after)));
+      (OWN_WALLET_BEFORE.test(source.slice(Math.max(0, from - 20), from)) && OWN_WALLET_AFTER.test(after)) ||
+      (raw.length > 2 && !/^(?:19|20)\d\d$/.test(raw) && TOLD_BEFORE.test(source.slice(Math.max(0, from - 32), from)) && TOLD_AFTER.test(after)));
     if (!hit && !moneyShaped && sign === 0 && !labelled) { previousEnd = to; continue; }
     // "+37322450603" is a telephone number and "(-4402)" a card's last digits.
     if (!hit && !moneyShaped && (/^\d{9,}$/.test(raw) || (/^\d{3,5}$/.test(raw) && source[from - 2] === '(' && source[to] === ')'))) { previousEnd = to; continue; }
@@ -719,12 +807,17 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
     if (!hit && sign === 0 && (/^(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])$/.test(raw) || /^(?:19|20)\d\d\.(?:0[1-9]|1[0-2])$/.test(raw) ||
       (/^(?:[01]?\d|2[0-3])\.[0-5]\d$/.test(raw) && /(?:kl|klo|um|ora|ore|at|h)\.?\s?$/i.test(source.slice(Math.max(0, from - 5), from))))) { previousEnd = to; continue; }
     // "034" is part of something else, and so is "P1245" in the Philippines, whose banks print "P1,245.00".
-    if (/^0\d+$/.test(raw) || (hit?.text === 'P' && currency === 'PHP' && !moneyShaped)) { previousEnd = to; continue; }
+    if (/^0\d+$/.test(raw) || (hit?.text === 'P' && currency === 'PHP' && !moneyShaped && !(raw.length > 1 && LEADS_TO_PESOS.test(source.slice(Math.max(0, hit.start - 16), hit.start))))) { previousEnd = to; continue; }
     if (!values.length) {
       // "812.40 JPY 7 SAKURA MART": the unit had its figure; the next number may not borrow it.
       if (!unit || !currency || exponent === null || !moneyShaped || !/^\d/.test(raw)) { previousEnd = to; continue; }
       previousEnd = Math.max(to, after1 && unit === after1 ? after1.end : 0);
-      out.push({ start: Math.min(signAt, before?.start ?? from), end: previousEnd, from, to, unit: unit.text, value: null, readings: [], sign, garbled: true });
+      // "5077.189 FCFA": four figures without a group, so what stands behind the point is no group either.
+      const whole = exponent === 0 ? /^(\d.*\d|\d)[.,]\d{1,2}$/.exec(raw) ?? /^(\d{4,})[.,]\d{3,6}$/.exec(raw)
+        // "your balance is $12.345": a wallet that keeps a third place. (Where the full stop groups, that is a whole figure.)
+        : exponent === 2 && (style ?? units.home)?.decimals.includes('.') && !(style ?? units.home)?.grouping.includes('.') ? /^((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})\d{1,3}$/.exec(raw) : null;
+      const rounded = whole ? worth(whole[1]) : [];
+      out.push({ start: Math.min(signAt, before?.start ?? from), end: previousEnd, from, to, unit: unit.text, value: null, readings: [], sign, garbled: true, ...(rounded.length === 1 ? { rounded: rounded[0] } : {}) });
       if (previousEnd > to) NUMBER.lastIndex = previousEnd;
       continue;
     }
@@ -734,12 +827,16 @@ export const scanWorldMoney = (original: string, context: WorldMoneyContext): Wo
       values.push(...readWorldDigits(raw, places, units.home?.currency === either ? units.home : null, groupsWithPoint(either) ? null : units.home).map((minorUnits) => ({ currency: either!, minorUnits, exponent: places })));
     } else if (either && opens < unsure) values.push(...numberWorth.filter(({ minorUnits }) => !values.some((value) => value.minorUnits === minorUnits)));
     const doubt = values.length > sure;
-    // "$61.00" on a Colombian ledger: a cent and a half in pesos, so it may as well be dollars. Nobody but the reader can say.
-    if (hit?.text === '$' && currency === 'COP' && /[.,]\d{2}$/.test(raw) && values.every(({ minorUnits }) => Number(minorUnits) < 50_000)) values.push(...values.map(({ minorUnits }) => ({ currency: 'USD', minorUnits, exponent: 2 as const })));
+    // "$61.00" on a Colombian ledger: a cent and a half in pesos, so it may as well be dollars. Nobody but the reader can say. ("$61,00" is written as pesos are.)
+    // "Te devolvimos $180.19 a tu cuenta": interest and tax given back come in small change, and an account there holds pesos.
+    if (hit?.text === '$' && currency === 'COP' && /\.\d{2}$/.test(raw) && values.every(({ minorUnits }) => Number(minorUnits) < 50_000) &&
+      !/(?<!\p{L})(?:devolvimos|abonamos|consignamos|depositamos|regresamos|reintegramos|rendimientos?|intereses)(?:\s+(?:por|de))?\s*$/iu.test(source.slice(0, hit.start))) values.push(...values.map(({ minorUnits }) => ({ currency: 'USD', minorUnits, exponent: 2 as const })));
     if (currency === 'JPY' && hit && /^[¥￥]$/.test(hit.text) && /\.00$/.test(raw)) values.push(...values.map(({ minorUnits }) => ({ currency: 'CNY', minorUnits: `${minorUnits}00`, exponent: 2 as const })));
     const start = Math.min(signAt, before?.start ?? from, abroad?.start ?? from);
     // "$45.600 pesos en EXITO": the word repeats the sign, so it is part of the amount and not of what follows.
-    const said = before && after1 && (before.currency === after1.currency || before.text === after1.text) && /^\p{Ll}{4,}(?: \p{Ll}{4,})?$/u.test(source.slice(after1.start, after1.end)) ? after1.end : 0;
+    const said = before && after1 && (before.currency === after1.currency || before.text === after1.text) && (/^\p{Ll}{4,}(?: \p{Ll}{4,})?$/u.test(source.slice(after1.start, after1.end)) ||
+      // "счет RUB. 4270 RUB. TEATR.AFISHA": the same code on both sides, and no figure of its own behind the second.
+      (isCode(before.text) && before.text === after1.text && !/^\s{0,2}[+\-−–]?\d/.test(source.slice(after1.end)))) ? after1.end : 0;
     const end = Math.max(to, ownerEnd, said, (after1 && unit === after1 ? after1.end : 0), abroad?.end ?? 0, round?.end ?? 0);
     const apart = behindFirst && hit && !before && sign === 0 ? worth(behindFirst) : [];
     out.push({ start, end, from, to, unit: hit?.text ?? null, value: values.length === 1 && hit ? values[0] : null, readings: values, sign, ...(doubt ? { doubt } : {}), ...(apart.length ? { apart } : {}) });
@@ -761,7 +858,7 @@ const LABELLED_AMOUNT = /(?:(?<!\p{L})(?:amount|amt|сумма|сума|изно
 /** Nequi: "LAURA GOMEZ te envió 35.000", "Enviaste 20.000 a …": thousands right after a money verb. */
 const SENT_THOUSANDS = /(?<!\p{L})(?:te\s+(?:envi[óo]|enviaron|transfiri[óo]|transfirieron|pag[óo]|pagaron)|recibiste|enviaste|pagaste|transferiste)\s\d{1,3}(?:\.\d{3})+(?!\d|[.,]\d)/iu;
 /** Foreign money in words ("45,60 euro", "45.60달러", "450 рублей"), as the scanner reads it: the Android text receiver knows the same list. */
-export const SPELLED_MONEY_WORDS: readonly string[] = [...new Set([...Object.values(SPELLED).flatMap((words) => words.split('|')), ...Object.keys(SYMBOLS).filter((text) => /^[\p{L} ]{2,}$/u.test(text) && !/^[A-Z]{2,4}$/.test(text))])];
+export const SPELLED_MONEY_WORDS: readonly string[] = [...new Set([...Object.values(SPELLED).flatMap((words) => words.split('|')), ...Object.keys(NAMES_AND_SIGNS).filter((text) => /^[\p{L} ]{2,}$/u.test(text) && !/^[A-Z]{2,4}$/.test(text))])];
 let spelledNear: RegExp | null = null;
 const holdsSpelledMoney = (source: string): boolean => {
   spelledNear ??= new RegExp(`\\p{Nd}[\\s\\u00a0\\u202f.]{0,3}(?:${[...SPELLED_MONEY_WORDS].sort((a, b) => b.length - a.length).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'iu');
@@ -788,7 +885,7 @@ export const mayHoldWorldMoney = (source: string, country: string | null): boole
     hint = units ? new RegExp(`(?:${units})[\\s.:]{0,3}[+-]?\\p{Nd}|\\p{Nd}[\\s\\u00a0\\u202f.]{0,3}(?:${units})`, 'iu') : null;
     hints.set(country, hint);
   }
-  return !!hint?.test(source) || (country === 'PH' && /\bP\s?\d[\d,]*[.,]\d/.test(source)) || ABROAD.test(source) || holdsSpelledMoney(source) || (/[*xX•·]{2,}\s?\d{2,6}|\b(?:a\/c|acct?)\b/iu.test(source) && /\d[.,]\d{1,2}(?!\d)/.test(source)) ||
+  return !!hint?.test(source) || (WORLD_COUNTRIES[country]?.startsWith('EUR~') && /(?<![\p{L}\p{N}])E\s?\d[\d.,]*[.,]\d{2}(?!\d)/u.test(source)) || (country === 'PH' && (/\bP\s?\d[\d,]*[.,]\d/.test(source) || [...source.matchAll(/\bP\s?\d{2,5}(?!\d)/g)].some((figure) => LEADS_TO_PESOS.test(source.slice(Math.max(0, figure.index - 16), figure.index))))) || ABROAD.test(source) || holdsSpelledMoney(source) || (/[*xX•·]{2,}\s?\d{2,6}|\b(?:a\/c|acct?)\b/iu.test(source) && /\d[.,]\d{1,2}(?!\d)/.test(source)) ||
     LABELLED_AMOUNT.test(source) || SENT_THOUSANDS.test(source) ||
     (BALANCE_WORD.test(source) && /\d{1,3}(?:[.,]\d{3})+(?!\d)|\d[.,]\d{1,2}(?!\d)/.test(source)) || holdsMoneyOfAnyone(source);
 };

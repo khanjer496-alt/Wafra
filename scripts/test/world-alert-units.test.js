@@ -199,7 +199,7 @@ const said = ([country, ledgerCurrency, text, app = true]) => { const read = rea
 table('approved, completed and accepted mean what they are said of, and "not" or "will be" turns them round', [
   [['HR', 'EUR', 'Plaćanje 45,60 EUR odobreno'], 'posted debit'], [['HR', 'EUR', 'Kredit 4.560,00 EUR odobren'], 'promo credit'],
   [['RU', 'RUB', 'Платёж 456 ₽ принят'], 'posted debit'], [['BR', 'BRL', 'Compra aprovada: R$ 45,60 CARREFOUR'], 'posted debit'],
-  [['IT', 'EUR', 'Il pagamento di 45,60 € non è stato completato'], 'failed debit'], [['IT', 'EUR', 'Il pagamento di 45,60 € verrà eseguito il 05/12/2026'], 'pending debit'],
+  [['IT', 'EUR', 'Il pagamento di 45,60 € non è stato completato'], 'failed debit'], [['IT', 'EUR', 'Il pagamento di 45,60 € verrà eseguito il 05/12/2026'], 'future debit'],
 ], said);
 table('a card that was used, money that came, a fee that stands alone', [
   [['GB', 'GBP', 'Your card was used at TESCO for £45.60'], 'posted debit'], [['EE', 'EUR', 'Sinu kaarti kasutati kohas RIMI summas 45,60 €'], 'posted debit'],
@@ -327,10 +327,12 @@ table('that money came in, told of another payment or of the same one, does not 
   [['PL', 'PLN', 'Your transfer of 198.36 PLN to Bank Pekao S.A. has been refunded to your account'], 'posted credit'],
   [['LY', 'LYD', '[حوالة واردة] استلمت 300.000 د.ل من سالم الورفلي في حسابك المنتهي بـ 6588'], 'posted credit'], // the "ل" of "د.ل" is no "to"
 ], text);
-table('money paid into somebody else\'s account is a question', [
-  [['GB', 'GBP', '£25.00 has been paid into their account ending 4821.'], 'likely unknown'], [['FR', 'EUR', 'Virement de 25,00 € crédité sur son compte *4821.'], 'likely unknown'], [['FR', 'EUR', 'Virement de 25,00 € crédité sur votre compte *4821.'], 'posted credit'],
-  [['DE', 'EUR', '25,00 € wurden auf sein Konto *4821 gutgeschrieben.'], 'likely unknown'], [['RU', 'RUB', '25,00 ₽ зачислены на его счёт *4821.'], 'likely unknown'],
-  [['EG', 'EGP', 'تم إيداع 25.00 جنيه إلى حسابه رقم *4821'], 'likely unknown'], [['EG', 'EGP', 'تم إيداع 25.00 جنيه إلى حسابك رقم *4821'], 'posted credit'],
+table('money paid into somebody else\'s account went out, and into the reader\'s came in', [
+  [['GB', 'GBP', '£25.00 has been paid into their account ending 4821.'], 'posted debit'], [['GB', 'GBP', '£25.00 has been paid into your account ending 4821.'], 'posted credit'],
+  [['FR', 'EUR', 'Virement de 25,00 € crédité sur son compte *4821.'], 'posted debit'], [['FR', 'EUR', 'Virement de 25,00 € crédité sur votre compte *4821.'], 'posted credit'],
+  [['DE', 'EUR', '25,00 € wurden auf sein Konto *4821 gutgeschrieben.'], 'posted debit'], [['DE', 'EUR', '25,00 € wurden auf Ihr Konto *4821 gutgeschrieben.'], 'posted credit'],
+  [['RU', 'RUB', '25,00 ₽ зачислены на его счёт *4821.'], 'posted debit'], [['RU', 'RUB', '25,00 ₽ зачислены на ваш счёт *4821.'], 'posted credit'],
+  [['EG', 'EGP', 'تم إيداع 25.00 جنيه إلى حسابه رقم *4821'], 'posted debit'], [['EG', 'EGP', 'تم إيداع 25.00 جنيه إلى حسابك رقم *4821'], 'posted credit'],
 ], text);
 table('an amount that is only near is a question; "approx." before the converted figure is not', [
   [['KW', 'KWD', 'You have Purchased approx KD 1.919 in UNITED STATES on KNET Card - xx103 - For query pls call 1803333'], 'posted debit'],

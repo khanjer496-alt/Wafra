@@ -142,6 +142,7 @@ const POSTABLE_FAMILIES = new Set<UniversalBankEvent['family']>([
 export type GulfNeighbourRefusal =
   | 'disabled'
   | 'non-posting-wording'
+  | 'limit-change'
   | 'card-payment'
   | 'not-posted'
   | 'no-completion-verb'
@@ -240,8 +241,8 @@ export function decideGulfNeighbourPosting(input: GulfNeighbourInput): GulfNeigh
   const source = withoutAdvice(withoutGeneralNotes(input.source));
   // The same smishing-link, fraud-prompt and not-a-new-movement gate as the
   // generic best-effort policy and certified templates.
-  if (hasNonCompletedWording(source, null, input.sender) || isNotAutoPostableMoney(source) ||
-    LIMIT_CHANGE.test(source)) return review('non-posting-wording');
+  if (LIMIT_CHANGE.test(source)) return review('limit-change');
+  if (hasNonCompletedWording(source, null, input.sender) || isNotAutoPostableMoney(source)) return review('non-posting-wording');
   if (CARD_BILL_PAYMENT.test(source)) return review('card-payment');
 
   const own = GULF_NEIGHBOUR_CURRENCY[market];

@@ -196,7 +196,9 @@ for (const row of require('./credit-settlement-review-probes.json')) test(`${row
   const informational = got.review?.decision === 'review' && got.review.status === 'informational' && !got.review.confirmable;
   const retained = informational && got.nativeRoute === 'review';
   const acceptedReview = (row.expected === 'income' || row.acceptInformationalReview) && got.sms === 'none' && got.session === 'none' && retained;
-  assert.ok(acceptedReview || got.sms === target, `${row.body} parseSms ${JSON.stringify(got)}`);
+  // A refund the regional grammar was never taught is booked by the worldwide second reading, and only the session has that one.
+  const secondReading = row.expected === 'income' && got.sms === 'none' && got.session === target;
+  assert.ok(acceptedReview || secondReading || got.sms === target, `${row.body} parseSms ${JSON.stringify(got)}`);
   assert.ok(acceptedReview || got.session === target, `${row.body} session ${JSON.stringify(got)}`);
   if (row.expected === 'none') assert.ok(!/^(?:credit|debit):/.test(got.native), `${row.body} no native movement ${JSON.stringify(got)}`);
   if (row.expected === 'none' && row.requireReview) {

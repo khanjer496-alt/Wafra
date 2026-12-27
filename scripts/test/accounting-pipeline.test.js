@@ -501,11 +501,15 @@ const compactParsed = compactMessages.flatMap((message) => {
     sourceEventId: `a${message.id}`,
   }] : [];
 });
-ok('compact posted receipts survive; the noun refund headline stays out of the ledger',
-  compactParsed.length === compactMessages.length - 1, compactParsed.length);
+// "REFUND CR AED 125.00 TO CARD 5444": "CR" says that it was credited, and the card it went to is named, so the refund is
+// a row like the rest (read by the worldwide reader where the regional grammar has no rule for it).
+ok('compact posted receipts survive, the refund that names its card included',
+  compactParsed.length === compactMessages.length && compactParsed[9].type === 'income' &&
+    compactParsed[9].merchant === 'Refund' && compactParsed[9].amountFils === 12500 && compactParsed[9].card?.last4 === '5444',
+  JSON.stringify(compactParsed[9] ?? compactParsed.length));
 require('../universal-test/credit-retention.cjs').assertCreditRetained(
   require('../universal-test/load-ts.cjs').createLoader(), compactMessages[9].body,
-  { minor: 12500, sender: 'FAB', reviewOnly: true });
+  { minor: 12500, sender: 'FAB' });
 ok('compact meanings retain their accounting roles before import',
   compactParsed[0].type === 'income' && compactParsed[0].categoryGuess === 'salary' &&
     compactParsed[1].type === 'income' && compactParsed[1].categoryGuess === 'business' &&
@@ -531,7 +535,8 @@ const compactState = applyMaterializedImportBatch(BASE, compactBatch);
 const compactSummary = summarizeMonth(compactState.transactions, month);
 const compactCashOut = summarizeCashOutflow(compactState, month);
 ok('compact bank shorthand produces exact income, spending and cash-out totals',
-  compactSummary.incomeFils === 875000 && compactSummary.expenseFils === 70799 &&
+  // The refund of 125.00 counts here exactly as it does in the sentences above.
+  compactSummary.incomeFils === 887500 && compactSummary.expenseFils === 70799 &&
     compactCashOut.totalFils === 261000 && compactCashOut.cardPaymentsFils === 90000 &&
     compactCashOut.accountOutflowFils === 171000,
   JSON.stringify({ compactSummary, compactCashOut }));

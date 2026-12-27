@@ -456,12 +456,20 @@ const indiaSenderEnvelope = (sender: string): IndiaSenderEnvelope | null => {
   return { core: senderKey(match[1]), route: (match[2] as IndiaSenderEnvelope['route']) ?? null };
 };
 
+// The registry's own aliases, compared for every message. No sender of a message enters this table.
+const aliasKeys = new Map<string, string>();
+const aliasKey = (alias: string): string => {
+  let key = aliasKeys.get(alias);
+  if (key === undefined) aliasKeys.set(alias, key = senderKey(alias));
+  return key;
+};
+
 const senderMatches = (
   market: InstitutionGrammarMarket,
   sender: string,
   alias: string,
 ): boolean => {
-  const expected = senderKey(alias);
+  const expected = aliasKey(alias);
   if (senderKey(sender) === expected) return true;
   if (market !== 'IN') return false;
   // Indian DLT headers may include a two-letter telecom prefix and an exact
@@ -504,7 +512,8 @@ export const hasUniversalInstitutionSender = (sender?: string | null): boolean =
   return !!indiaEnvelope && indiaEnvelope.route !== 'P' && INDIA_SENDER_KEYS.has(indiaEnvelope.core);
 };
 
-const templateEvidence = (source: string): AlertTemplateEvidence | null => {
+/** Which kind of alert the wording is, whoever sent it: the same question in every market. */
+export const templateEvidence = (source: string): AlertTemplateEvidence | null => {
   const normalized = source.normalize('NFKC');
   const rule = TEMPLATE_RULES.find(({ pattern }) => pattern.test(normalized));
   return rule ? { template: rule.template, evidence: 'source-pattern' } : null;
@@ -515,6 +524,7 @@ export const inspectAlertInstitutionGrammar = (
   source: string,
   market: InstitutionGrammarMarket,
   sender?: string | null,
+  templateOf: (source: string) => AlertTemplateEvidence | null = templateEvidence,
 ): AlertInstitutionGrammarReview => {
   const normalizedSource = source.slice(0, 4096).normalize('NFKC');
   const boundedSender = sender?.slice(0, 256) ?? '';
@@ -527,7 +537,7 @@ export const inspectAlertInstitutionGrammar = (
       market,
       decision: 'unknown',
       institution: null,
-      template: templateEvidence(normalizedSource),
+      template: templateOf(normalizedSource),
       candidates: [],
       reasons: ['promotional-sender-route'],
     };
@@ -550,7 +560,7 @@ export const inspectAlertInstitutionGrammar = (
       grammar: grammar.metadata ?? experimentalGrammar(grammar.institution),
     }] : [];
   });
-  const template = templateEvidence(normalizedSource);
+  const template = templateOf(normalizedSource);
 
   if (candidates.length === 0) {
     return {

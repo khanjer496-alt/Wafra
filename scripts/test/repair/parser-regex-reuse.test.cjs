@@ -78,7 +78,7 @@ test('alias escaping, token ordering, changing token sets and bounded eviction r
   }
 });
 
-test('universal fixed phrases retain negative and conditional controls without recompiling non-global phrases', () => {
+test('universal fixed phrases retain negative and conditional controls and are put together once, when the module loads', () => {
   const h = counted('universal-parser', {
     '@/lib/universal-types': compiled('universal-types'),
     '@/lib/alert-semantics': compiled('alert-semantics'),
@@ -94,10 +94,10 @@ test('universal fixed phrases retain negative and conditional controls without r
     'Card 1234 payment USD 12.50 not completed.',
     'Card 1234 was credited USD 12.50 and debited USD 12.50.',
   ];
+  const atLoad = h.calls.length;
+  assert.ok(atLoad > 40 && atLoad < 96);
   const first = sources.map(s => plain(h.api.inspectUniversalBankEvent(s)));
-  const cold = h.calls.filter(c => c.flags === 'iu').length;
-  assert.ok(cold > 10 && cold < 96);
-  for (let i = 0; i < 5; i++) assert.deepEqual(sources.map(s => plain(h.api.inspectUniversalBankEvent(s))), first);
-  assert.equal(h.calls.filter(c => c.flags === 'iu').length, cold);
+  for (let i = 0; i < 5; i++) assert.deepEqual(sources.map(s => plain(h.api.inspectUniversalBankEvent(s))), first, 'no pattern keeps a place of the last message');
+  assert.equal(h.calls.length, atLoad, 'no message has a pattern built for it');
   for (let i = 0; i < sources.length; i++) assert.deepEqual(first[i], plain(compiled('universal-parser').inspectUniversalBankEvent(sources[i])));
 });

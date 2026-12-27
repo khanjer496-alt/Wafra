@@ -84,6 +84,8 @@ export interface ToldPayment {
   edited?: boolean;
   /** Money that left. */
   out?: boolean;
+  /** Says that the money reached the one it was sent to (`reachedPayee`). Not known of a stored row. */
+  arrived?: boolean;
   /** A UAE or Saudi bank's own app. Beside a text or another such app it is compared by the shop's name alone (dedupe.ts). */
   homeBank: boolean;
   tap?: Tap;
@@ -140,6 +142,24 @@ const ARRIVES_WITHIN_MS = 5 * 24 * 60 * 60_000;
 const ARRIVED = new RegExp('(?<![\\p{L}])(?:arrived|delivered|landed|been received|received your|(?:is|been|was) completed?|angekommen|zugestellt|arrivée?s?|livrée?s?|llegado|llegó|entregad[oa]s?|chegou|chegaram|entregues?|' +
   'arrivat[oi]|consegnat[oi]|aangekomen|dotarł[ayo]?|dostarczon[eoya]|kommit fram|framme|fremme|ankommet|perillä|dorazil[ay]?|doručen[ay]?|megérkezett|a ajuns|έφτασ[ε-ω]+|παραδόθηκ[ε-ω]+|ulaştı|' +
   'доставлен[аоы]?|поступил[аио]?|надійш(?:ов|ла|ли)|доставлен[оі]|telah sampai|telah diterima|sudah sampai|đã đến|imefika|na-?receive na|وصلت?|وصل[تا]?|تم (?:تسليم|استلام))(?![\\p{L}])|届きました|着金|도착|已到账|已到帳|已送达|已送達|ถึงแล้ว|הגיעו?|पहुँच|पहुंच', 'iu');
+
+/** A bank that tells a day later that the money arrived, in words that name nobody: the person says of which payment. */
+const DAY_MS = 24 * 60 * 60_000;
+const nobodyIn = ({ title }: ToldPayment): boolean => BARE_TITLES.has(title) || STRUCTURAL_TITLES.has(title);
+/**
+ * "Rs 5000 debited from A/c XX1234 to Ayesha Khan", and an hour later "Rs 5000 has been credited to the beneficiary account": one
+ * transfer, told at both ends, by one app or by the texts of one bank.
+ */
+export function arrivalOf(a: ToldPayment, b: ToldPayment): NoticeCopy | null {
+  if (!a.arrived === !b.arrived || !a.out || !b.out) return null;
+  const [sent, arrived] = a.arrived ? [b, a] : [a, b];
+  const apart = arrived.at - sent.at;
+  if (apart < -NOTICE_AND_TEXT_MS || apart > ARRIVES_WITHIN_MS || sent.tap || ofCard(sent)) return null;
+  if (!nobodyIn(sent) && !names(arrived.words, sent.title) && !sameShop(sent.title, arrived.title)) return nobodyIn(arrived) && apart <= DAY_MS ? 'maybe' : null;
+  const oneApp = !!sent.app && !!arrived.app && joined(sent.app) === joined(arrived.app);
+  if (!oneApp && sent.app && arrived.app) return apart <= LATE_TEXT_MS ? 'maybe' : null;
+  return oneApp || apart <= LATE_TEXT_MS ? 'app' : 'maybe';
+}
 
 /** The notice of an app that pays from a bank account (`TOLD_TWICE`), and what the bank says. */
 const bankWordOn = (app: ToldPayment, bank: ToldPayment, apart: number): NoticeCopy | null => {

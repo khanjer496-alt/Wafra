@@ -7,7 +7,7 @@
  * itself ("It was declined", "This payment is pending") is never one of them.
  */
 import { withoutGeneralNotes } from '@/lib/stated-outcome';
-import { NOT_YOU, SENTENCE_ENDS, withoutAdvice } from '@/lib/world-alert-doubt';
+import { countsOfALimit, NOT_YOU, SENTENCE_ENDS, withoutAdvice } from '@/lib/world-alert-doubt';
 
 const any = (...parts: string[]): RegExp => new RegExp(parts.join('|'), 'iu');
 const word = (parts: string): string => String.raw`(?<!\p{L})(?:${parts})(?!\p{L})`;
@@ -24,6 +24,8 @@ const REWARD = any(
 );
 /** The next payment, bill or instalment. */
 const NEXT = any(
+  // A loan paid out names the day of its first instalment.
+  word(String.raw`(?:first|1st)\s+(?:re)?payment|first\s+(?:monthly\s+)?instal?ment|primer(?:a\s+cuota|\s+pago)|primeir(?:a\s+(?:parcela|presta[çc][ãa]o)|o\s+pagamento)|premi[èe]re\s+(?:[ée]ch[ée]ance|mensualit[ée])|erste\s+(?:rate|zahlung)|prima\s+rat[aă]|unang\s+(?:bayad|hulog)|(?:angsuran|cicilan|ansuran)\s+pertama|malipo\s+ya\s+kwanza|первый\s+плат[её]ж|ilk\s+(?:taksit|ödeme)`),
   word(String.raw`(?:next|upcoming|following)\s+(?:\p{L}+\s+)?(?:payment|purchase|bill|statement|instal?ment|charge|debit|order|renewal|repayment|transfer)s?|pr[óo]xim[oa]s?\s+(?:pagos?|compras?|facturas?|cuotas?|cobros?|cargos?|vencimientos?|recibos?|cobran[çc]as?|pagamentos?|faturas?|parcelas?)`),
   word(String.raw`prochaine?s?\s+(?:paiement|achat|facture|[ée]ch[ée]ance|pr[ée]l[èe]vement|mensualit[ée]|relev[ée])|n[äa]chste[nrsm]?\s+(?:zahlung|rechnung|rate|einkauf|abbuchung|lastschrift|kauf)|prossim[oa]\s+(?:pagamento|acquisto|rata|addebito|fattura|bolletta)`),
   word(String.raw`volgende\s+(?:betaling|aankoop|factuur|rekening|termijn|afschrijving|incasso)|(?:nast[ęe]pn|kolejn)\p{L}+\s+(?:p[łl]atno|zakup|rat|rachun|faktur|obci[ąa][żz]|sp[łl]at)\p{L}*|(?:dal[šs]|[ďd]al[šs]|p[řr][íi][šs]t)\p{L}+\s+(?:platb|n[áa]kup|spl[áa]tk|faktur|inkas)\p{L}*`),
@@ -57,7 +59,7 @@ const APPROVAL = /(?<!\p{L})(?:approv|confirm|authori[sz]|accept|verif|cancel|ge
 const FOLLOWS = any(
   word(String.raw`(?:it|this|the\s+(?:amount|money|funds|transfer))\s+(?:will\s+(?:be\s+(?:credited|delivered|available|deposited|received)|arrive|reach)|should\s+(?:arrive|reach))|(?:der\s+betrag|das\s+geld)\s+(?:wird|kommt)\s+[^.!?]{0,40}(?:gutgeschrieben|an)`),
   word(String.raw`(?:il|elle|le\s+montant|l['’]argent)\s+(?:sera\s+(?:cr[ée]dit[ée]e?|disponible|vers[ée]e?|re[çc]ue?)|arrivera)|se\s+(?:acreditar[áa]|abonar[áa])|(?:el\s+(?:dinero|importe|monto)|la\s+transferencia)\s+(?:llegar[áa]|estar[áa]\s+disponible)|(?:o\s+(?:valor|dinheiro))\s+(?:ser[áa]\s+creditado|cair[áa]|chegar[áa])`),
-  word(String.raw`(?:l['’]importo|il\s+denaro)\s+[^.!?]{0,20}(?:accreditato|disponibile|arriver[àa])|het\s+(?:bedrag|geld)\s+(?:wordt|komt|staat)\s+[^.!?]{0,40}(?:bijgeschreven|aan|op)|(?:kwota|pieni[ąa]dze|[śs]rodki)\s+(?:zostan|b[ęe]d|dotr|trafi)\p{L}*|(?:деньги|средства|сумма)\s+(?:поступ|буд|прид|дойд)\p{L}*|(?:гроші|кошти|сума)\s+(?:надійд|буд|прийд)\p{L}*`),
+  word(String.raw`(?:l['’]importo|il\s+denaro)\s+(?:(?:ti|le|vi)\s+)?(?:(?:sar[àa]|verr[àa])\s+[^.!?]{0,20}(?:accreditat|disponibil|versat)\p{L}*|arriver[àa])|het\s+(?:bedrag|geld)\s+(?:(?:wordt|komt)\s+[^.!?]{0,40}(?:bijgeschreven|aan|op)|staat\s+(?:binnen|morgen|uiterlijk|over|volgende|pas|meestal)(?!\p{L})[^.!?]{0,40}\sop)|(?:kwota|pieni[ąa]dze|[śs]rodki)\s+(?:zostan|b[ęe]d|dotr|trafi)\p{L}*|(?:деньги|средства|сумма)\s+(?:поступ|буд|прид|дойд)\p{L}*|(?:гроші|кошти|сума)\s+(?:надійд|буд|прийд)\p{L}*`),
   word(String.raw`(?:para|tutar)\p{L}*\s+[^.!?]{0,40}(?:ge[çc]ecek|ula[şs]acak|yatacak|aktar[ıi]lacak)|(?:dana|uang|wang)\s+akan\s+(?:masuk|diterima|sampai|dikreditkan)|ti[ềe]n\s+s[ẽe]\s+(?:[đd][ưu][ợo]c|[đd][ếe]n)`),
   'س(?:يتم|وف\\s+يتم)\\s+(?:إضافة|إيداع|تحويل|قيد)\\s+(?:المبلغ|الأموال)|سيصل\\s+المبلغ|(?:款项|资金|款項)(?:将|將|预计|預計)[^。]{0,16}(?:到账|到帳|入账|入帳)|(?:เงิน|ยอดเงิน)จะเข้า',
 );
@@ -94,8 +96,38 @@ const isAside = (line: string, fromApp: boolean): boolean => {
   if (denied) return !!next && next.index < denied.index;
   return !!next || (/[?？؟]/.test(line) && OFFERS.test(line) && !APPROVAL.test(line)) || FOLLOWS.test(line) || NOTICE.test(line) || (REWARD.test(line) && !PAYMENT.test(line));
 };
+/** "… reward. Scratch to open it": behind a prize and no payment, it says that the prize is not there yet. */
+const UNOPENED = /^\s*(?:(?:just\s+)?(?:tap|swipe|open)\s+(?:to|and)\s+)?(?:scratch|unwrap|spin|gratte[rz]?|raspa\p{L}*|gratta\p{L}*|rubbel\p{L}*)(?!\p{L})(?!\s+cards?(?!\p{L}))/iu;
 /** "£12", "12,40 €", "Rp45.600", "NT$456", "450 บาท"; not the "12" inside a reference. */
 const MONEY = /\p{Sc}\s?\p{Nd}|\p{Nd}\s?\p{Sc}|(?<![\p{L}\p{Nd}])(?:\p{Nd}[\p{Nd}.,٫٬' \u00a0\u202f]{0,24}\p{Nd}|\p{Nd})\s?\p{L}{1,6}|(?<![\p{L}\p{Nd}])\p{L}{1,4}\.?\s?\p{Nd}[\p{Nd}.,٫٬]{0,24}(?![\p{L}\p{Nd}])/u;
+/**
+ * "£24.90 at Northshop You've spent £61.30 today", "Heute hast du 61,30 € ausgegeben", "Total gasto hoje: R$ 61,30", "本月已消費NT$3,102":
+ * what the day or the month has come to, behind the payment that was told. One that names a shop is a payment of its own.
+ */
+const SPENT_WORDS = String.raw`spent|spend|spending|gast(?:ad[oa]s?|aste|ou|o|ei)|d[ée]pens(?:[ée]e?s?|es)|ausgegeben|ausgaben|spes[oae]|uitgegeven|uitgaven|spenderat|forbrukt|brukt|brugt|k[äa]ytt[äa]nyt|kulutta?nut|wyda(?:no|[łl]e[śs]|[łl]a[śs]|li[śs]cie|tki)|utratil\p{L}{0,2}|minul\p{L}{0,2}|k[öo]lt[öo]tt\p{L}{0,5}|cheltuit|potro[šs]i\p{L}{1,3}|porabil\p{L}{0,2}|похарчи\p{L}{0,4}|изхарчи\p{L}{0,4}|потроши\p{L}{1,3}|витрати\p{L}{1,3}|витрачено|потрати\p{L}{1,3}|потрачено|жұмсады\p{L}{0,3}|ξοδ[έε]ψ\p{L}{1,4}|ξ[όο]δεψ\p{L}{1,3}|harcad\p{L}{1,4}|harcama\p{L}{0,3}|x[əe]rcl[əe]\p{L}{0,6}|sarfladi\p{L}{0,3}|menghabiskan|dibelanjakan|pengeluaran|belanja|chi\s+ti[êe]u|umetumia|nagastos|ginastos|kulutasite|kulutasid|iztērēj\p{L}{0,3}|išleid\p{L}{0,3}|eyddir`;
+const PERIOD_WORDS = String.raw`today|so\s+far|this\s+(?:week|month|year)|in\s+total|altogether|hoy|esta\s+semana|este\s+(?:mes|a[ñn]o|m[êe]s)|en\s+total|hoje|n?este\s+m[êe]s|n?esta\s+semana|no\s+total|aujourd['’]hui|cette\s+semaine|ce\s+mois(?:-ci)?|au\s+total|heute|diese\s+woche|diesen?\s+monat|insgesamt|bisher|oggi|questa\s+settimana|questo\s+mese|in\s+totale|vandaag|deze\s+(?:week|maand)|in\s+totaal|i\s?dag|denn?a?\s+(?:h[äa]r\s+)?(?:veckan?|m[åa]naden?)|denne\s+(?:uge|uken?|m[åa]ned(?:en)?)|totalt|i\s+alt|t[äa]n[äa][äa]n|t[äa]ll[äa]\s+viikolla|t[äa]ss[äa]\s+kuussa|yhteens[äa]|dzi[śs]|dzisiaj|w\s+tym\s+(?:tygodniu|miesi[ąa]cu)|[łl][ąa]cznie|dnes|tento\s+(?:t[ýy]den|t[ýy][žz]de[ňn]|m[ěe]s[íi]c|mesiac)|celkem|celkovo|ma|ezen\s+a\s+h[ée]ten|ebben\s+a\s+h[óo]napban|eddig|[öo]sszesen|a(?:zi|st[ăa]zi)|s[ăa]pt[ăa]m[âa]na\s+aceasta|luna\s+aceasta|[îi]n\s+total|danas|ovaj\s+mjesec|ov(?:og|e)\s+(?:mjeseca|meseca|tjedna|nedelje|sedmice)|ta\s+mesec|ukupno|skupaj|днес|този\s+месец|тази\s+седмица|общо|денес|данас|овог\s+месеца|укупно|сьогодні|цього\s+(?:місяця|тижня)|усього|загалом|сегодня|в\s+этом\s+месяце|на\s+этой\s+неделе|всего|итого|бүгін|осы\s+айда|σ[ήη]μερα|αυτ[όο]ν\s+τον\s+μ[ήη]να|αυτ[ήη]\s+την\s+εβδομ[άα]δα|συνολικ[άα]|bug[üu]n|bu\s+(?:ay|hafta|oy)|toplam(?:da)?|c[əe]mi|jami|hari\s+ini|bulan\s+ini|minggu\s+ini|total|h[ôo]m\s+nay|th[áa]ng\s+n[àa]y|tu[ầa]n\s+n[àa]y|t[ổo]ng\s+c[ộo]ng|leo|mwezi\s+huu|wiki\s+hii|jumla|ngayong\s+(?:araw|buwan|linggo)|t[äa]na|sel\s+kuul|[šs]odien|[šs]omēnes|[šs]iandien|[šs][įi]\s+m[ėe]nes[įi]|[íi]\s+dag`;
+const A_SUM = String.raw`(?:\p{Sc}\s?|\p{L}{1,4}[.$]?\s?)?\p{Nd}[\p{Nd}.,٫٬'’ \u00a0\u202f]*(?:\s?(?:\p{Sc}|\p{L}{1,4}\.?(?!\p{L})))?(?:-\p{L}{1,3})?`;
+/** "you've", "hast du bereits", "vous avez": what stands around the word for spending. A shop's name is none of them. */
+const WHO_SPENT = String.raw`(?:(?:you(?:['’]?ve|\s+have)?|now|already|that['’]s|hai|has|hast|du|sie|haben|habt|ihr|vous|avez|tu|as|nous|avons|ni|har|de|dere|je|hebt|heb|heeft|jij|olet|voc[êe]|j[áa]|llevas|ya|ste|si|jste|ai|a[țt]i|сте|си|ви|ты|вы|вже|уже|ju[żz]|bereits|al|schon|d[ée]j[àa]|gi[àa]|allerede|redan|jo|u[žz]|jau|вие|ти|siz|anda|kamu|telah|sudah|b[ạa]n|[đd][ãa]|έχετε|έχεις|ήδη|um)[\s,]+){0,4}`;
+const NO_SHOP_BEHIND = String.raw`(?!\s*(?:at|with|chez|bei|beim|en|em|na|no|da|presso|bij|hos|u|w|v|в|у|στο|la|di|sa)\s+["“«'‘]?\p{Lu}|['’]\p{L})`;
+const TALLIES: readonly RegExp[] = [
+  // "You've spent £12.40 today", "Hai speso 12,40 € oggi"
+  String.raw`(?<!\p{L})${WHO_SPENT}(?:${SPENT_WORDS})(?!\p{L})(?:\s+[\p{L}'’]{1,10}){0,2}\s*:?\s*${A_SUM}(?:\s+[\p{L}'’]{1,10}){0,2}\s+(?:${PERIOD_WORDS})(?!\p{L})${NO_SHOP_BEHIND}`,
+  // "Heute hast du 61,30 € ausgegeben", "Bugün 613,00 TL harcadın", "So far this month you've spent $310.20"
+  String.raw`(?<!\p{L})(?:(?:${PERIOD_WORDS})(?!\p{L})[\s,:]+){1,2}${WHO_SPENT}${A_SUM}(?:\s+[\p{L}'’]{1,12}){0,2}\s+(?:${SPENT_WORDS})(?!\p{L})${NO_SHOP_BEHIND}`,
+  String.raw`(?<!\p{L})(?:(?:${PERIOD_WORDS})(?!\p{L})[\s,:]+){1,2}${WHO_SPENT}(?:${SPENT_WORDS})(?!\p{L})(?:\s+[\p{L}'’]{1,10}){0,2}[\s:]*${A_SUM}(?:\s+(?:on|in|for|en|em|pour|f[üu]r|per|su|voor|p[åa]|til)\s+\p{L}+(?:\s+(?:&|and|y|e|et|und|en|og|och)\s+\p{L}+)?)?${NO_SHOP_BEHIND}`,
+  // "Total gasto hoje: R$ 61,30", "Spent today: €61.30", "Total dépensé ce mois-ci : 310,20 €"
+  String.raw`(?<!\p{L})(?:total\p{L}{0,2}\s+)?(?:${SPENT_WORDS})(?!\p{L})(?:\s+[\p{L}'’]{1,10}){0,2}\s+(?:${PERIOD_WORDS})(?!\p{L})\s*[:=]?\s*${A_SUM}${NO_SHOP_BEHIND}`,
+  // "$61.30 spent today", "613,00 ₴ витрачено сьогодні"
+  String.raw`(?<![\p{L}\p{Nd}.,])(?:(?:that['’]s|that\s+is|now)\s+)?${A_SUM}\s+(?:${SPENT_WORDS})(?!\p{L})(?:\s+[\p{L}'’]{1,10}){0,2}\s+(?:${PERIOD_WORDS})(?!\p{L})${NO_SHOP_BEHIND}`,
+  // Arabic, Hebrew, Persian
+  String.raw`(?:(?:اليوم|هذا\s+الشهر|هذا\s+الأسبوع|حتى\s+الآن|إجمالي|היום|החודש|השבוע|סך\s+הכל|امروز|این\s+ماه)[\s:]+)?(?:لقد\s+)?(?:أنفقت|انفقت|صرفت|إنفاقك|مصروفاتك|مصاريفك|הוצאת|הוצאות|خرج\s+کرد\p{L}*)[\s:]+(?:(?:اليوم|هذا\s+الشهر|هذا\s+الأسبوع|حتى\s+الآن|היום|החודש|השבוע|امروز|این\s+ماه)[\s:]+)?${A_SUM}(?:\s+(?:اليوم|هذا\s+الشهر|هذا\s+الأسبوع|حتى\s+الآن|היום|החודש|השבוע|امروز|این\s+ماه))?`,
+  // Chinese, Japanese, Korean, Thai
+  String.raw`(?:今日|今天|本月|本周|本週|当月|當月|当日|當日|今月|今週|今年)(?:の|已|累计|累計|共|总|總|您|你)*(?:消费|消費|支出|刷卡|使用|花费|花費|花了|ご?利用)(?:合計|総額|金额|金額|总额|總額|額|累計)?(?:为|為|共|は|が|了)?\s*[:：]?\s*${A_SUM}(?:です)?`,
+  String.raw`(?:오늘|이번\s?(?:달|주)|당월|금월|이달)\s?(?:의\s)?(?:누적|합계|총)?\s?(?:사용|이용|결제|지출)?(?:금액|액)?\s?[:：]?\s*${A_SUM}\s?(?:을|를)?\s?(?:사용|지출|결제|이용|썼|쓰셨)[\p{L}]{0,6}`,
+  String.raw`(?:오늘|이번\s?(?:달|주)|당월|금월|이달)\s?(?:의\s)?(?:누적|합계|총)\s?(?:사용|이용|결제|지출)?(?:금액|액)?\s?[:：]?\s*${A_SUM}`,
+  String.raw`(?:วันนี้|เดือนนี้|สัปดาห์นี้)\s?(?:คุณ|ท่าน)?\s?(?:ได้)?ใช้(?:จ่าย|เงิน)?(?:ไป)?(?:แล้ว)?\s*${A_SUM}`,
+].map((shape) => new RegExp(shape, 'giu'));
 /** The parts of the text behind its first amount, one for each sentence. "แล้ว" closes a Thai sentence. */
 const laterSentences = (source: string): { from: number; to: number }[] => {
   const cuts = [...source.matchAll(SENTENCE_ENDS), ...source.matchAll(/แล้ว(?=\s)/g)].map((end) => end.index! + end[0].length).sort((a, b) => a - b);
@@ -106,17 +138,24 @@ const laterSentences = (source: string): { from: number; to: number }[] => {
   }
   return out;
 };
+const EACH_FIGURE = /\p{Nd}[\p{Nd}.,٫٬'’\u00a0\u202f]*/gu;
+/** "You've spent £124.00 of your £200.00 Groceries budget." behind the payment that was told. */
+const tellsOfALimit = (line: string): boolean => [...line.matchAll(EACH_FIGURE)].some((sum) => !!countsOfALimit(line.slice(0, sum.index), line.slice(sum.index! + sum[0].length)));
 const blank = (text: string, from: number, to: number): string => text.slice(0, from) + text.slice(from, to).replace(/[^\n]/gu, (ch) => ' '.repeat(ch.length)) + text.slice(to);
 
 /** "Need help? Call 0800 000 1111", "You won a prize: http://…": what a fake text wants to be answered with. */
 const HOOK = /https?:|www\.|\p{L}\.\p{L}{2,8}\/|(?:\p{Nd}[ \u00a0().-]{0,2}){7,}/iu;
+/** "Blue Door Books £3.20 / You've spent £12.40 today": only an app the reader pays with counts what they spent. */
+export const countsWhatWasSpent = (source: string): boolean => TALLIES.some((shape) => [...source.matchAll(shape)].some(({ index }) => MONEY.test(source.slice(0, index))));
 /**
  * The alert without those sentences and without "Never share your PIN", every other letter at its own place. In a text that
  * no known bank sent (`unknown`), a line with a link or a number to call stays: it is what tells a fake from a real one.
  */
 export const withoutSideStories = (source: string, fromApp: boolean, unknown = false): string => {
   let text = withoutAdvice(withoutGeneralNotes(source));
-  for (const { from, to } of laterSentences(source)) if (isAside(source.slice(from, to), fromApp) && !(unknown && HOOK.test(source.slice(from, to + 40)))) text = blank(text, from, to);
+  for (const { from, to } of laterSentences(source)) if ((isAside(source.slice(from, to), fromApp) || tellsOfALimit(source.slice(from, to))) && !(unknown && HOOK.test(source.slice(from, to + 40))) &&
+    !(UNOPENED.test(source.slice(from, to)) && !PAYMENT.test(source.slice(0, from)))) text = blank(text, from, to);
+  for (const shape of TALLIES) for (const match of text.matchAll(shape)) if (MONEY.test(text.slice(0, match.index))) text = blank(text, match.index, match.index + match[0].length);
   const why = WHY_A_FEE.exec(text);
   if (why && FEE_TAKEN.test(text.slice(0, why.index)) && MONEY.test(text.slice(0, why.index)) && !/\p{Nd}/u.test(text.slice(why.index))) text = blank(text, why.index, text.length);
   return text;

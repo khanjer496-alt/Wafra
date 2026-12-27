@@ -187,16 +187,17 @@ as every other non-launch alert (`parseUniversalPostedEvent` in
   existing notification rule; the Gulf-neighbour rule is stricter because
   every neighbour post, template included, is under the setting.) What it
   leaves unread goes to the worldwide reader, which may add a heading-only
-  notice from the bank's own app with the marker (parser 77); as a text
-  message the same words still wait in Review.
-- **Card bill payments** ("Your card 1234 bill of KWD 120.500 has been paid",
-  "تم سداد فاتورة البطاقة …", "payment … towards your card") are moving money
-  between the person's own accounts, never spending: they go to Review.
+  notice from the bank's own app or its own text sender with the marker
+  (parser 77).
+- **Card bill payments** ("payment … towards your card", "Payment of QAR 200
+  received" over "Credit Card **1234", "Your card 1234 bill of KWD 120.500 has
+  been paid", "تم سداد فاتورة البطاقة …") move money between the person's own
+  accounts and are never spending. This rule adds none of them. The worldwide
+  reader adds those that name a credit card as "Card payment" (see "Money that
+  is no spending"); the last two shapes wait in Review.
 - **Heading-only notices** (an amount and a card with no completion verb) are
-  never booked by this rule. They could be booked only inside an exact per-bank
-  certified template with a masked card and no negation, pending, OTP or promo
-  wording, and no such template exists for these markets. The worldwide reader
-  books one only when it came from the bank's own app.
+  never booked by this rule. The worldwide reader books one, marked, when it
+  came from the bank's own app or its own text sender.
 - **Never posted**, each pinned in English and Arabic: OTP and verification
   codes, declines, pending holds, promotions and cashback offers, balance-only
   notices, limit changes, mini-statements, bills and amounts due, future-dated
@@ -204,10 +205,13 @@ as every other non-launch alert (`parseUniversalPostedEvent` in
   non-completed guard (`best-effort-autopost.ts`, every marked path) now also
   refuses `ألغيت`, `لم تنجح`, `غير ناجحة`, `غير مكتملة`, a suspended or stopped
   card, `استرجاع/استرداد/إرجاع/إعادة المبلغ`, `بانتظار`, `قيد المراجعة`,
-  `لا تشارك`, "amount refunded/returned", "to be debited", "blocked" and a
-  raised dispute. "إذا لم تقم بهذه العملية اتصل بنا" is a security footer on
-  genuine completed alerts and is deliberately not a veto on the marked path
-  (it does break the exact template).
+  "blocked" and a raised dispute.
+- **What is said behind a finished payment.** "Amount refunded." makes it a
+  refund, money that came back. "To be debited on 06/10/2026" leaves it the
+  purchase of its own day. "إذا لم تقم بهذه العملية اتصل بنا" and "لا تشارك
+  الرمز مع أحد" without a code are security footers on genuine alerts and hold
+  nothing back on the marked path (they do break the exact template). With a
+  code in it, the same footer makes the message a code.
 
 **Conservative outcomes, by design.** These go to Review after this change
 where they posted (marked) before, and are pinned in
@@ -218,18 +222,16 @@ where they posted (marked) before, and are pinned in
 - `Purchase of KWD 1.234.500 …`: repeated full stops stay ambiguous even on a
   Kuwaiti route.
 - `QR 123456 reference: …`: `QR` beside a bare integer is a code, not money.
-- `You have sent KWD 50.000 to TEST PERSON`: no completion verb the policy
-  recognises ("sent" alone), so it waits in Review.
+
+Two that waited in Review until parser 77 are added now, marked, by the
+worldwide reader:
+
+- `You have sent KWD 50.000 to TEST PERSON` is an "Outgoing transfer".
 - Body-only brands (Dukhan Bank, Bank Nizwa, National Bank of Oman, and the
   other body identities above) route by name even when the alert states
-  another currency: `Bank Nizwa: USD 50.00 debited …` on a US/USD ledger used
-  to post as a marked US alert and now routes to Oman, where its USD is not
-  the market's own currency, so it waits in Review with the amount filled.
-  This is intentional. These are single-country banks, so a USD alert from
-  one is a foreign spend in Oman, not a US alert; requiring OMR before the
-  name counts would hand the alert back to the generic policy under a US
-  route, which attributes it to the wrong country. Review is the
-  conservative outcome. Multi-country brands keep the own-currency rule.
+  another currency. `Bank Nizwa: USD 50.00 debited …` on a US/USD ledger is a
+  foreign spend told by an Omani bank, no US alert: it is added in dollars,
+  with Oman as its market. Multi-country brands keep the own-currency rule.
 
 Fixtures: `scripts/test/fixtures/gulf-neighbour-alert-fixtures.js`, written in
 Wafra's own words with fictional values and per-row provenance (`synthetic`
@@ -639,7 +641,7 @@ Review instead of being read as money in.
 
 The older worldwide reader knows the alert words of eight languages. Since
 parser 77 a second reader understands a short bank alert in 83 languages and
-in the money of 190 countries and 54 territories. It has no authority of its
+in the money of 246 countries and territories. It has no authority of its
 own: what it reads goes through the policy of every other unverified format
 (`decideBestEffortAutoPost`, below), under the same setting, with the marker
 `world:<family>:<direction>`, "Auto-added — check" and Undo.
@@ -649,24 +651,36 @@ own: what it reads goes through the policy of every other unverified format
 | `world-money.ts` | every amount in a text, in each country's spelling, decimal mark and grouping; a figure that reads two ways stays open |
 | `world-alert-reader.ts` | what happened: status, side, family, principal, balance, from the words beside the amount |
 | `world-alert-event.ts` | the event for the policy: shop or payee, day, own pot; and whether another reader's event fits the words |
-| `world-alert-wording.ts` | which refusing words a finished payment explains ("OTP Bank", "never share your PIN") |
+| `world-alert-wording.ts`, `alert-notes.ts` | which refusing words a finished payment explains ("OTP Bank", "never share your PIN"), and the small print under every alert |
+| `world-alert-doubt.ts`, `world-alert-approval.ts` | sentences that question a payment: "is this you?", "approve it in the app", a suspicion, a request, "it did not go through" |
+| `world-side-stories.ts`, `world-tallies.ts` | sums that are no payment: a total, an average, a goal, a bill to be paid, the terms of an offer, what is left to spend |
+| `world-given-back.ts`, `stated-outcome.ts` | money the reader gives back, money that had come in and was taken back, and what the bank says became of a payment |
+| `notice-heading.ts` | whether the heading of a notice tells anything, or stands above all of them |
+| `world-days.ts`, `world-fold.ts` | days in words; one spelling for letters with and without accents |
 | `world-own-digits.ts` | the reader's own card or account digits, never the payee's |
 | `business-payee.ts`, `local-brands.ts`, `trade-words.ts` | whether a payee is a business, and what a shop sells, in 188 countries |
-| `finance-app-identity.ts` | banks and wallets by their app's name; `scripts/generate-android-capture-names.cjs` writes the phone's copy |
+| `finance-app-identity.ts`, `finance-apps-at-home.ts` | banks and wallets by their app's name, and the names that mean a bank only in their own country (183 countries); `scripts/generate-android-capture-names.cjs` writes the phone's copy |
+| `text-sender.ts`, `text-sender-at-home.ts` | whether a bank or a wallet wrote a text; names that count only for a reader who lives there (146 countries) |
+| `notice-copies.ts` | one payment told by two apps |
+| `confirmed-layout.ts`, `confirmed-layout-session.ts`, `private-alert-formats.ts`, `review-answer.ts` | what one answer in Review teaches |
 | `receipt-layout.ts` | a bank's labelled receipt |
 | `world-alert-data.generated.ts` | countries and vocabulary; `scripts/generate-world-alert-data.cjs` writes it from `scripts/parser-global-eval/world/words/` and `overlay.cjs`. Never edit it by hand |
 
 ### Which reading is added
 
-1. **UAE and Saudi Arabia.** Their grammar comes first and is final for all it
-   reads. A sentence it cannot read stays in Review. A labelled receipt (a
-   heading, labelled fields, the minute it was booked) from a registered or
-   absent sender may be added with the check marker.
+1. **UAE and Saudi Arabia.** Their grammar comes first. A sentence it cannot
+   read stays in Review. A labelled receipt (a heading, labelled fields, the
+   minute it was booked) from a registered or absent sender may be added with
+   the check marker. This reader is asked for a second opinion and can only hold
+   a row back: the grammar was made for the alerts of its own banks and would
+   take a one-time code "for a purchase of AED 64", a monthly total, an
+   instalment offer or "payment is due" for the payment. It holds nothing back
+   that the bank tells in its finished words (`TOLD_BY_ITS_BANK` in
+   `world-alert-event.ts`), whatever else the text mentions.
 2. **Qatar, Kuwait, Bahrain, Oman.** `decideGulfNeighbourPosting` comes first
    (see above). What it leaves unread goes to this reader only when the text
    shows a booking: a balance is printed, a finished verb stands beside the
-   reader's own card or account, or the bank's own app says it. A text message
-   with only a heading still waits in Review.
+   reader's own card or account, or the bank's own app or text sender says it.
 3. **Everywhere else.** The older reader's event is added when the policy
    accepts it and this reader does not object. This reader can stop it (the
    words say it did not happen), turn its side (every word beside the amount
@@ -722,6 +736,10 @@ question by text, unless the text prints card digits, a day or a balance.
   bank's own conversion stands beside it.
 - A figure beside a money sign nobody in the reader's country writes ("₨45.60"
   in Germany) is money of an unknown kind. It is never the ledger's own.
+- Arabic money words change with the number in front of them: "5 جنيهات",
+  "45 درهما", "9 ريالات عمانية". Each form is the same money
+  (`NAMES_AND_SIGNS` in `world-money.ts`). A plural several countries share
+  ("3 دنانير" without the country) stays open like the sign.
 - An iPhone hands over a text without its sender. The bank's name before the
   first colon ("Chase: You made a $24.86 transaction") then counts as one, for
   the country, the money and the order of day and month. It earns no trust: a
@@ -741,7 +759,9 @@ question by text, unless the text prints card digits, a day or a balance.
 
 These are neither added nor asked about: codes, declined and announced payments
 (a day still to come), requests, offers and reward rates, exchange rates,
-parcels, ratings, "split this purchase", totals of a day, week or month, and
+parcels, ratings, "split this purchase", totals of a day, week or month, what
+was spent on a kind of thing or on average, savings goals, what is left to spend
+before a reward, what somebody could earn, bills that have to be paid, and
 "5 transactions worth …". A pending card line may be the only word of a
 payment, so it asks. `isToldElsewhere` and `isOffer` hold these rules; a
 message they silence still takes back the row an older version wrongly made of
@@ -754,9 +774,34 @@ it.
   the UAE and Saudi Arabia Review keeps listing them as a balance update.
 - **A reward beside a payment** ("Hai pagato 4,50 € e ricevuto 0,45 € di
   Cashback") is not the payment. A reward alone is money received.
-- **What only asks.** An amount that is only near ("about $50"), money paid into
-  somebody else's account, one account credited and debited in one breath, and
-  "your transfer to NAME" beside words of money coming in.
+- **What only asks.** An amount that is only near ("about $50"), one account
+  credited and debited in one breath, and "your transfer to NAME" beside words
+  of money coming in.
+- **Somebody else's account.** "£50.00 has been credited to the account of Marta
+  Berg", "auf das Konto von …", "на картку …" and "في حساب المستفيد" say where
+  money went, not that the reader got it. It is never added as money received;
+  Review asks which way it was.
+- **Totals.** "You have spent $512.00 with card 1234 since 2 October", "so far this
+  quarter" and "from 2 to 12 October" count payments that were each told on their
+  day (`OVER_A_TIME` in `world-tallies.ts`). "You spent £51.20 on your card" is one
+  payment.
+- **Codes.** A code to type in is no payment, though the text names the shop and
+  the sum it is for ("123456 to pay £12.40 at Blue Door Books"). "Never share
+  your code" under a payment is advice and holds nothing back. Neither does a
+  number the payment carries itself, such as "Approval code 123456" behind a
+  purchase the bank reports as done (`NUMBER_OF_PAYMENT`, `NUMBER_OF_APPROVAL`).
+- **To be approved.** "Approve £12.40 to Blue Door Books", "… is waiting for your
+  approval" and "Open the app to approve" come before the payment. The bank
+  tells once more when it has paid.
+- **Giving back.** "You refunded £12.40 to Ana Reed" is money that leaves, and is
+  titled "Outgoing transfer" because it goes to a person. "The credit was
+  reversed" takes back what had come in. "Your refund has started" and "¤ will
+  be back in 5 days" are not money yet.
+- **Offers.** "£3 back on your next order over £15" has its terms with it, and
+  "You can earn £3 cashback" only a possibility. "Convert your spend of
+  Rs.15,400.00 into 9 EMIs" is an offer about a payment told before. An offer
+  printed under a payment that shows its card, day or balance takes nothing away
+  from it.
 - **Own pots.** Money moved into or out of a savings pot, jar or space of the
   reader's own is "Own account transfer", in about 25 languages. Interest, a
   friend's share and a business called a pot are not.
@@ -767,6 +812,35 @@ it.
   own app, only when the whole name is a shop that country knows, and never in
   a broker's app.
 
+### Money that is no spending
+
+These rows keep the balance right and stay outside spending and income.
+
+- **The bill of a credit card.** Every purchase on the card has been counted on
+  its own day, so the bill must not be counted again. The bill taken from the
+  account ("Your credit card bill of £120.50 has been paid",
+  "Kreditkartenabrechnung … abgebucht", "liquidación de tu tarjeta",
+  "信用卡已还款") and the card company's thanks for it ("Thanks for your payment to
+  your Barclaycard") are "Card payment", marked. The card company's name is enough
+  ("£64.10 was paid from your account to BARCLAYCARD"); a shop whose name only
+  sounds like one ("CARD FACTORY") is spending. Where the text names the card's
+  digits, the bill of that card gets smaller. `PAYS_CREDIT` in
+  `world-alert-reader.ts` holds the shapes. A bank's name before the word counts
+  the same: "AED 2,000.00 transferred from A/C … to NORTH BANK Credit Card" is a
+  bill too (`TO_ITS_CREDIT_CARD`), because the purchases on that card are told by
+  its own bank.
+- **Paid with the card.** Where somebody else is named as the one who was paid,
+  it is a purchase: "Your payment of $12.40 to SPOTIFY was charged to your credit
+  card", "Pago a SPOTIFY con cargo a tu tarjeta", and also "Credit card payment"
+  over the name of a shop (`PUT_ON_CARD`, `NAMED_ON_CARD`, `worldBoughtWithCard`).
+- **Wages the reader pays.** "Salary of AED 1,800.00 paid to … from your account" is
+  an "Outgoing transfer", in the UAE and Saudi Arabia too. Wages are income only
+  when the words show that they reached the reader: "credited", "received", or the
+  name with the reader's own account digits. "Salary paid: … to NAME" without
+  either is asked about.
+- **Money that came in without a reason** is an "Incoming transfer". The row itself
+  asks what it was, and it is no income until the person says so.
+
 ### The shop, the digits and the day
 
 - Many banks keep one place for the shop: "MIGROS TICARET A.S. isyerinden",
@@ -776,6 +850,10 @@ it.
   sentence is never the shop.
 - Google Wallet and Samsung Wallet title a tap with the shop, so their title is
   the shop even when a word in it means something ("TfL Travel Charge").
+- A heading that only says who writes ("Message from Citi", "Уведомление от
+  Сбера", "إشعار من …") is taken off the notice before anything is read. It is
+  never the shop (`WHO_WRITES`). One that names the payment ("Avis de
+  prélèvement", "Aviso de compra") is read with the rest (`TELLS_OF_PAYMENT`).
 - Card digits are the reader's own or none: the number money was sent to
   ("لرقم 010****2034") and the payer's account give the row nothing. Two or
   three printed digits stay unshown, because the app stores four.
@@ -797,7 +875,37 @@ when the text gives the same name as its own. A phone number, an e-mail address
 or anybody else's name is asked about, whatever the message says.
 
 Message History gives no sender at all. There a message is added only when its
-words show a finished booking on the reader's own card or account.
+words show a finished booking on the reader's own card or account, or when the
+text itself shows that a bank or a wallet wrote it.
+
+A live record goes through two stages (`ios-local-capture.ts`). First the reading
+every message gets, `parseLocalMessageRecord`. What stays open outside the UAE and
+Saudi Arabia then goes to `parseLocalMessageRecordPossible`, which adds a movement
+the words and the sender leave no doubt about and asks for everything else. An app
+that is not named is trusted like a text: a shop over a sum is a question there.
+
+### What one answer teaches
+
+Words nobody listed are still the same words the next time. A question therefore
+keeps the layout of its message: the words and signs in their order, around a
+sum, a name, a day and a card (`confirmed-layout.ts`). When the person says what
+it was, the next message of that sender with exactly this layout is added without
+a question, and so are the waiting questions of the same layout. All of them carry
+"Auto-added — check" and Undo.
+
+- **What is kept.** No text: each word is a digest under a key that never leaves
+  the phone, and sums, names, days and digits are not kept at all. Up to 120
+  layouts; when it is full, the one learned longest ago goes, and what the person
+  taught on purpose goes last.
+- **What is learned.** Which figure is the payment, which way it went, and whether
+  it stayed between the person's own accounts. The name is read anew each time.
+- **What is not.** No layout is kept for the UAE and Saudi grammar, for a private
+  number, for a message without words of its own, or where the answer cannot tell
+  which figure was meant. The setting, the sender, the money, the size of the sum
+  and the day are checked as before.
+- **Taking it back.** Correcting the side or the amount of the row, deleting or
+  undoing it removes what was learned from it. A new name or category does not. Tests: `confirmed-layout.test.js`,
+  `answer-lesson-taken-back.test.cjs`.
 
 ### Shop names on card lines
 
@@ -817,7 +925,7 @@ words show a finished booking on the reader's own card or account.
 
 ### The UAE and Saudi Arabia
 
-Their grammar still decides, with four additions, each covered by tests:
+Their grammar still decides, with five additions, each covered by tests:
 
 - a foreign purchase takes the riyal figure the bank prints as "Total"/"الإجمالي"
   instead of an estimate from the day's rate;
@@ -826,7 +934,9 @@ Their grammar still decides, with four additions, each covered by tests:
 - a Google Wallet or Samsung Wallet tap is added and then pairs with the bank's
   own alert, as in every other country; before, it was dropped;
 - a known shop followed by its outlet number ("CARREFOUR 12, DUBAI", "ENOC SITE
-  1065") is added; before, the number made it a question.
+  1065") is added; before, the number made it a question;
+- a purchase taken back that Saudi banks tell in fields ("عكس عملية نقاط بيع",
+  "رد مبلغ عملية شراء") is money back; before, it was booked as a second purchase.
 
 ### One tap, two notices (Android)
 
@@ -851,20 +961,58 @@ question stays.
 
 ### How well it reads
 
-The rows are realistic messages written from knowledge, not messages banks
-sent, so none of these numbers says that a bank is supported.
+A number counts only for messages the reader had never met. Once the misses have
+been looked at, the same set is practice. Each row below is the first run, and
+was measured before anything was changed because of it.
 
-| Set | New reader | Version 1.0.8 |
-| --- | --- | --- |
-| `holdout-world`, first run, Android (386 payments, 150 countries) | 92 % added, 2 wrong | 20 % added, 2 wrong |
-| `holdout-world`, first run, iPhone texts (242 payments) | 86 % added, 1 wrong | 24 % added, 2 wrong |
+| Set, first run | Android | iPhone, live | iPhone, old texts |
+| --- | --- | --- | --- |
+| `holdout-world`: 386 payments in 150 countries, written from knowledge | 92 % | not measured | 86 % |
+| the same set, version 1.0.8 | 20 % | not measured | 24 % |
+| a second closed set, written from knowledge | 94 % | 93 % | 89 % |
+| messages real banks sent, found in public sources: 578 payments, collected in the third round | 77 % | 78 % | 77 % |
+| the last 248 of them, from 33 countries | 78 % | 81 % | 77 % |
+| an independent reviewer's 355 payments in 116 countries, written from memory | 98.6 % | 98.3 % | 98.0 % |
+| another reviewer's 246 payments in 139 countries, written from memory | 99.6 % | 98.0 % | 99.2 % |
 
-Only the first run counts: the misses were read afterwards, and the floors in
-`holdout-world-floors.json` and `world/floors.json` are practice scores that
-stop a later change from undoing anything. `world-alert-library.test.js` checks
-both, `world-alert-cases.test.js` pins 2,913 further lines on both phones, and
-`world-alert-units.test.js` the parts one by one. A new honest number needs a
-new set (see `scripts/parser-global-eval/holdout-world/README.md`).
+- **Real messages are harder than written ones.** Banks shorten, leave out and mix
+  languages. After one answer per layout the last 248 reach 90, 90 and 85 %.
+- **99 % is not reached on messages banks really sent**, and no sentence may claim
+  it. What is left are layouts nobody has seen. Only messages from users can close that gap, and whether they may
+  be sent is the users' decision.
+- **Collected messages are not in this repository.** They belong to the people and
+  banks that wrote them. The tests use invented lines only.
+- **The last review was no measure of daily life.** Its 587 messages from 51
+  countries were aimed at the newest rules, to find where they reach too far. What
+  it found was repaired, and own variants of each are pinned.
+- None of these numbers says that a bank is supported.
+
+What the tests hold on to is practice, there to stop a later change from undoing
+anything: the floors in `holdout-world-floors.json` and `world/floors.json`
+(`world-alert-library.test.js`), some 6,950 pinned lines on all three phones, a
+third of them must never be added (`world-alert-cases.test.js`), everyday headings
+and small print over ordinary payments (`world-alert-everyday.test.js`), and the parts
+one by one (`world-alert-units.test.js`). A new honest number needs a new set (see
+`scripts/parser-global-eval/holdout-world/README.md`).
+
+### Patterns are worked out while the app is bundled
+
+The reader's patterns name letters of every script (`\p{L}`), and the phone's
+JavaScript engine spends most of its start-up writing them out. `scripts/metro/ready-patterns.cjs`
+does that work while the app is bundled for production: it evaluates the patterns
+that stand at the top level of `src/lib/*.ts` and writes them down finished, without
+the names of letters. Development and tests run the source as it is, and
+`ready-patterns.test.cjs` compares the two. Patterns belong at the top level of a
+module; one built inside a function is worked out on the phone each time. On the
+engine's command line the reader's modules load in 49 ms, against 1,342 ms without
+this step and 146 ms in version 1.0.8.
+
+The iPhone's instant notice reads with a copy of its own, one JavaScript file that
+iOS evaluates for each alert that arrives in the background
+(`scripts/generate-ios-background-parser.cjs`, at most 6 MiB and 96 modules). It has
+two seconds and falls back to a notice without details. Loading it and reading the
+first Saudi text takes about 0.4 s on a Mac without the faster engine, against
+0.17 s in version 1.0.8.
 
 ## Fixture provenance
 
@@ -899,9 +1047,10 @@ it. Every guardrail is required:
   mandate language (English, French, German, Spanish, Italian, Dutch,
   Portuguese, Arabic; the worldwide reader asks the same of its own 83
   languages before the policy sees its event). Temporary authorisations, holds
-  and charges are refused,
-  and so is a bare "authorised/authorisation" unless the text also says
-  completed, posted or settled. Lure wording is refused whoever sent it:
+  and charges are refused. A purchase the bank calls "authorised" or "approved"
+  is the only word many banks ever send of it, so it is a payment. One it calls
+  pending is never added: a text or notice that names the reader's card is asked
+  about, a bare one may stay silent. Lure wording is refused whoever sent it:
   money owed, promised or waiting to be released ("you're due a refund",
   "due to receive", "entitled to", "to release the funds", "verify your
   details", "use the payment link to receive", "sent by mistake, send it
@@ -945,15 +1094,22 @@ it. Every guardrail is required:
   JORDAN LEE paid you $48.20, …");
 - money that is a new movement of the person's own cash: a purchase converted
   to EMI/instalments, airtime received, a merchant's own order notice (it
-  repeats the bank's debit alert), a fund crediting units and a payment to the
-  person's own card ("You paid $X to your … Card") are not auto-added. Whether
-  such a message then appears in Review is the refusal inspector's decision;
+  repeats the bank's debit alert) and a fund crediting units are not auto-added.
+  A payment to the person's own credit card is added as "Card payment", which is
+  neither spending nor income. Whether such a message then appears in Review is the refusal inspector's decision;
   on the iPhone History import most of them are not imported at all. These
   checks apply only to automatic posting; user-taught (learned) templates
   keep their own wording guard;
-- the unverified-sender rule. It applies to a sender that is a phone number
-  of seven or more digits, an e-mail address or a generic word ("INFO",
-  "ALERT", "SMS", ...), and to a BLANK sender: a credit from such a sender, or a debit
+- no ordinary telephone number as the sender (`isPrivateNumber`: nine digits or
+  more). Anybody can write from one and print any four digits as "your account",
+  so such a text is asked about, whatever it says. Not counted as ordinary are the
+  toll-free numbers of North America, the company lines of Iran, China (106…) and
+  Korea (15xx to 19xx) and the longer codes of South Africa. In South Africa and
+  Taiwan the networks carry no sender names and banks have only such numbers, so
+  there the next rule decides;
+- the unverified-sender rule. It applies to the numbers that are left (seven or
+  more digits), an e-mail address or a generic word ("INFO", "ALERT", "SMS",
+  ...), and to a BLANK sender: a credit from such a sender, or a debit
   whose only hook is a callback ("Not you? Call ..."), must name one of the
   reader's own cards or accounts by its tail next to an own-instrument word
   ("A/c XX4410", "card ending 4421", "Acct: ******1736", "حساب رقم XXXX1234",
@@ -966,14 +1122,14 @@ it. Every guardrail is required:
   unverified for these two shapes, because it is the iPhone's main history
   path and a fake "You have received Ksh 17,500 …" with no lure word and no
   link would otherwise be booked as income; such a credit waits in Review
-  with its amount filled, unless it names the own tail or matched an exact
-  certified bank template (latam-alert-templates). A caller that does not
+  with its amount filled, unless it names the own tail, matched an exact
+  certified bank template (latam-alert-templates) or carries what only a bank's
+  or a wallet's own receipt carries (its wording with a reference or the new
+  balance). A caller that does not
   know the sender at all (the push semantic path, which has its own
-  package-trust gate) is unaffected. Known trade-off: a few banks
-  alert from a full phone number (US toll-free alert numbers; Swedbank
-  Latvia's 29610101 on Android); their credits that print no own account or
-  card tail go to Review. No per-bank exception is made without real
-  evidence of that bank's sender;
+  package-trust gate) is unaffected. Known trade-off: the credits of a bank that
+  alerts from a toll-free or a short national number (Swedbank Latvia's 29610101
+  on Android) wait in Review when they print no own account or card tail;
 - a link (http, www., a short-link or a lower-case domain path) blocks
   auto-add unless the sender is a registered header (two letters or more),
   short code or app package, or the sender is blank and the text states a
@@ -1127,17 +1283,17 @@ without inventing the paid card or headroom.
 Generic Review admission now reaches the source-backed receipt and field-list
 layouts. It grants no institution certification. Since parser 77 a complete
 labelled receipt may also be added with the check marker (see "Which reading is
-added"). With the existing unverified
-import setting enabled, the Android provider-SMS repayment adapter may add a completed
-repayment when provider identity and its existing currency, amount, card-identity
-and wording guards pass. Weak notification and legacy delivery observations
-retain their parsed repayment facts in typed Review. The planner preserves the
-best-effort marker and instrument-scoped Undo replay tombstone;
-repayments remain settlements rather than ordinary spending. Unverified
-statements stay in typed Review globally until debt records have a visible
-provenance and Undo flow. Unverified History repayments also stay in typed
-Review, retaining payment facts without creating accounts or changing balances.
-Mature UAE/Saudi paths retain their existing behavior.
+added").
+
+Card repayments: with the existing unverified import setting enabled, a completed
+repayment that names a credit card is added as "Card payment" on every capture
+path, History included (see "Money that is no spending"). The planner preserves
+the best-effort marker and the Undo tombstone; repayments remain settlements
+rather than ordinary spending. What the text leaves open (which card, whether it
+was a credit card, an amount without its currency) stays in typed Review with the
+payment's facts. Unverified statements stay in typed Review globally until debt
+records have a visible provenance and Undo flow. Mature UAE/Saudi paths retain
+their existing behavior.
 
 The executable regressions use fictional values in public-source layouts.
 The private research corpus is not posting ground truth or a worldwide accuracy

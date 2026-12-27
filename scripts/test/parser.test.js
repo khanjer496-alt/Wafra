@@ -119,9 +119,9 @@ t('Salik Arabic recharge uses the bare added amount, not the later balance',
   { type: 'expense', amountFils: 5000, merchant: 'Salik', category: 'transport',
     snapshotFils: 20200, snapshotKind: 'balance' },
   { sender: 'SALIK' });
-t('Salik bare amount rule is sender-scoped',
+t('Salik bare amount rule is sender-scoped, and the balance is never taken for the amount',
   'تم إضافة مبلغ 50 إلى الحساب رقم 12345678 باستخدام بطاقة ائتمان. رصيد حسابك 202.00 درهم.',
-  { amountFils: 20200 });
+  null);
 t('Salik amount-added notice with no stated recharge amount never imports its new balance',
   'تم إضافة مبلغ لحساب سالك رقم 12345678 باستخدام بطاقة إضافة رصيد سالك. رصيدك الجديد 202.00 درهم.',
   null,

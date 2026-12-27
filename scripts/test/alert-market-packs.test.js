@@ -806,7 +806,6 @@ for (const [label, market, text, family] of [
     ['US', 'USD', '24273', 'Chase: A $54.12 debit card transaction to WHOLE FOODS was declined. It exceeded your $50.00 set alert.'],
     ['PK', 'PKR', '8558', 'Agar aap ne Rs. 1,200 Ahmed Khan ko bhej diye hain to TID check karein.'],
     ['PK', 'PKR', '8558', 'Aap ne Rs. 1,200 Ahmed Khan ko bhej diye. Transaction nakam rahi.'],
-    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei ZALANDO wurde erstattet'],
     ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei EDEKA. Bitte in der App freigeben.'],
     ['DE', 'EUR', 'N26', 'Du hast eine Rechnung über 49,99 € von Telekom erhalten.'],
     ['NL', 'EUR', 'ING', 'Je hebt een factuur van € 49,99 ontvangen van KPN.'],
@@ -967,7 +966,6 @@ for (const [label, market, text, family] of [
     ['FR', 'EUR', 'Credit Mutuel', 'Prélèvement de 32,99 EUR prévu le 20/10 sur votre compte ***1145.'],
     ['DE', 'EUR', 'Volksbank', 'Zahlung von 7,80 EUR an DB VERTRIEB mit Karte *6611 abgelehnt.'],
     ['DE', 'EUR', 'DKB', 'Kartenzahlung angefragt: EUR 12,50 bei CAFE BLAU.'],
-    ['DE', 'EUR', 'Postbank', 'Zahlung erhalten: 64,00 EUR von KLAUS WEBER.'],
     ['IT', 'EUR', 'Fineco', 'Pagamento di EUR 12,00 presso TRENITALIA con carta ****1203 in attesa di conferma.'],
     ['IT', 'EUR', 'Intesa', 'Pagamento con carta richiesto: EUR 12,50 presso CAFFE BLU.'],
     ['NL', 'EUR', 'ASN', 'Afschrijving van € 21,00 door ENECO wordt verwacht op 25-10.'],
@@ -993,7 +991,6 @@ for (const [label, market, text, family] of [
     ['ES', 'EUR', 'BBVA', 'Ingreso de 200,00 EUR de JUAN PEREZ. Confírmalo con el código 482913.'],
     ['ES', 'EUR', 'BBVA', 'Compra con tarjeta *4821: paga 18,35 EUR en 3 plazos sin intereses.'],
     ['PL', 'PLN', 'mBank', 'Obciążenie rachunku ***4821 kwota 100,00 PLN w BIEDRONKA zwrócone.'],
-    ['KZ', 'KZT', 'Kaspi', 'Перевод 500 ₸ вам от Ивана И. выполнен.'],
     ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN od JAN KOWALSKI.'],
     ['PL', 'PLN', '', 'Uznanie rachunku 100,00 PLN z rachunku ***1234.'],
     ['DE', 'EUR', '', 'Geldeingang 100,00 EUR von Max Mustermann, Konto ***1234.'],
@@ -1018,6 +1015,10 @@ for (const [label, market, text, family] of [
   for (const [cc, ledger, sender, body, type, minor] of [
     ['FR', 'EUR', 'SG', 'Paiement de 32,99 EUR à votre compte ****4821 par Camille.', 'income', 3299],
     ['BR', 'BRL', 'Itau', 'JOAO recebeu R$ 50,00 de você', 'expense', 5000],
+    // "wurde erstattet": the shop gave the money back. "erhalten … von", "вам от": money that came in, asked about on its own row.
+    ['DE', 'EUR', 'DKB', 'Kartenzahlung 23,45 EUR bei ZALANDO wurde erstattet', 'income', 2345],
+    ['DE', 'EUR', 'Postbank', 'Zahlung erhalten: 64,00 EUR von KLAUS WEBER.', 'income', 6400],
+    ['KZ', 'KZT', 'Kaspi', 'Перевод 500 ₸ вам от Ивана И. выполнен.', 'income', 50000],
   ]) {
     const parsed = capture(body, sender, cc, ledger);
     ok(`${cc} is read from the reader's own side: ${body.slice(0, 48)}`, parsed?.type === type && parsed.amountFils === minor && !!parsed.bestEffort,

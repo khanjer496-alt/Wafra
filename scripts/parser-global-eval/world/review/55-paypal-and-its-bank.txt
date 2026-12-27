@@ -38,7 +38,8 @@
 0|US|USD|push|PayPal|||You authorized a payment of $23.40 USD to Target but it was declined
 0|GB|GBP|push|PayPal|||You authorised future payments to Uber
 0|GB|GBP|push|Barclays|||You've authorised a Direct Debit of £20.00 to Netflix
-0|US|USD|sms|28777|||PayPal: You authorized a payment of $489.99 USD to Apple. If this was not you call +1 888 555 0123
+# 28777 is PayPal's own short code, and nobody else can write from it
+-|US|USD|sms|28777|489.99 USD|Apple|PayPal: You authorized a payment of $489.99 USD to Apple. If this was not you call +1 888 555 0123
 -|DE|EUR|push|DKB|23.40 EUR|PayPal|Abbuchung 23,40 € PayPal Europe S.a.r.l. et Cie S.C.A
 -|DE|EUR|push|Sparkasse|23.40 EUR|PayPal|Umsatz: -23,40 EUR PayPal (Europe) S.a.r.l. et Cie., S.C.A. Konto *1234
 -|DE|EUR|push|Commerzbank|23.40 EUR|PayPal|Lastschrift 23,40 € PayPal Europe S.a.r.l.

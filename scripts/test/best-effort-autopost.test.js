@@ -415,8 +415,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   ok('iOS live capture builds its sessions from the persisted setting',
     /createLaunchAlertSession\(\{[\s\S]{0,600}?bestEffort: \{ enabled: bestEffortAutoPostEnabled\(\), country: getActiveCountry\(\) \}/.test(read('src/lib/ios-local-capture.ts')) &&
       !/bestEffort: \{ enabled: (?:true|false)/.test(read('src/lib/ios-local-capture.ts')) &&
-      // Once for the text itself, once more for each half of a notice that somebody other than the bank may have written.
-      (read('src/lib/local-message-record.ts').match(/\.parseUnproven\(/g) ?? []).length === 2 &&
+      // Once for the text itself, once for a notice whose heading holds the sum and is read with its lines as they stand,
+      // and once more for each half of a notice that somebody other than the bank may have written.
+      (read('src/lib/local-message-record.ts').match(/\.parseUnproven\(/g) ?? []).length === 3 &&
       /if \(above && toldBySomebody\(envelope\.text, above, parsed, \(part\) =>\s*session\.parseUnproven\(part,/.test(read('src/lib/local-message-record.ts')));
   ok('the killed-process Android wake mirrors the persisted setting before parsing',
     /function applyLedgerContext[\s\S]*?setBestEffortAutoPostEnabled\(state\.bestEffortAutoPost\)[\s\S]*?return true;/
@@ -582,8 +583,6 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['MXN', 'MX', 'BBVA', 'BBVA: Compra aprobada por $350.00 MXN en HOTEL SOL con tu tarjeta terminación 1234. Importe retenido, pendiente de liquidar.'],
     // A statement in another currency than the ledger is never a due.
     ['EUR', 'DE', 'Chase', 'Chase: Your credit card ending 1005 statement is ready. Statement balance USD 1,234.56, minimum payment USD 35.00 due 10/25/2026.'],
-    // A card payment that names no card cannot settle one.
-    ['USD', 'US', 'Chase', 'Chase: We received your payment of $1,234.56 to your credit card. Thank you.'],
     // A plain "balance" outside a statement announcement is not an amount owed.
     ['GBP', 'GB', 'Barclaycard', 'Barclaycard: Balance £845.20 on card ending 4321. Minimum payment £25.00 due by 18/10/2026.'],
     ['EUR', 'ES', 'BBVA', 'BBVA: Tienes una compra pendiente de 120,00 EUR en ZARA.'],
@@ -622,6 +621,13 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['EGP', 'EG', 'NBE', 'يتم تحويل مبلغ 1,500.00 جنيه من حسابك رقم ***1234 إلى أحمد محمد'],
   ]) {
     ok(`${cc}: never auto-posted — ${body.slice(0, 56)}…`, worldwide(currency, cc, sender, body, currency === 'KWD' ? 3 : 2) === null);
+  }
+  // A card payment that names no card settles none: it is kept as "Card payment", outside spending and income, for the person to check.
+  {
+    const bill = worldwide('USD', 'US', 'Chase', 'Chase: We received your payment of $1,234.56 to your credit card. Thank you.');
+    ok('US: a paid bill that names no card is a marked "Card payment" and settles no card',
+      bill?.kind === 'transaction' && bill.merchant === 'Card payment' && bill.type === 'income' && bill.amountFils === 123456 &&
+        bill.transferHint === true && bill.card === null && !!bill.bestEffort, bill);
   }
 }
 
@@ -693,9 +699,15 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     ['airtime received, lower case', 'GHS', 'GH', 'MTN', 'Transaction ID: 000001234 confirmed. You have received airtime of GHS5.00 from 0240000000 - SAMPLE NAME on 2026-03-02 at 10:00:00.'],
     ['a merchant order receipt', 'INR', 'IN', 'TX-FOODAP-S', 'Payment Confirmed! Your FoodApp Order #998877665544 of Rs. 420.0 was successfully paid on 02/03/2026 at 8:10 PM. Txn ID: 1122334455. Enjoy!'],
     ['a fund unit allocation', 'KES', 'KE', 'SAMPLEFUND', 'Dear MEMBER, Your account for Sample Money Market Fund has been credited with Kes 3,000.00 and 3,000.00 units, as of 02 Mar, 2026.'],
-    ['a payment to your own card (a settlement, not spending)', 'USD', 'US', '227898', 'Capital One Alert: You paid $1,250.00 to your Sample Rewards Card…(1234) on May 8, 2026. Msg & data rates may apply.'],
   ]) {
     ok(`never auto-added: ${label}`, worldwide(currency, cc, sender, body) === null);
+  }
+  {
+    // A payment to the reader's own card is a settlement: "Card payment" is a transfer, never spending.
+    const paid = worldwide('USD', 'US', '227898', 'Capital One Alert: You paid $1,250.00 to your Sample Rewards Card…(1234) on May 8, 2026. Msg & data rates may apply.');
+    ok('a payment to your own card is a marked "Card payment", not spending',
+      paid?.kind === 'transaction' && paid.merchant === 'Card payment' && paid.transferHint === true && paid.amountFils === 125000 &&
+        paid.categoryGuess === 'other' && paid.card === null && !!paid.bestEffort, paid);
   }
   for (const [label, currency, cc, sender, body, minor, type] of [
     ['buying airtime is still spending', 'KES', 'KE', 'MPESA', 'QX12AB34CE Confirmed. Ksh50.00 sent to SAFARICOM for airtime on 2/3/26 at 9:12 AM. New M-PESA balance is Ksh1,200.00.', 5000, 'expense'],
@@ -863,8 +875,13 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     'Chase: ALEX made a $19.99 transaction with CORNER CAFE that we flagged as suspicious.',
     'Chase: ALEX made a $19.99 transaction with CORNER CAFE that we held.',
     'Chase: ALEX made a $19.99 transaction with CORNER CAFE. Code 123456.',
-    'Chase: ALEX made a $19.99 return transaction with CORNER CAFE.',
   ]) never(body.slice(0, 70), 'USD', 'US', '24273', body);
+  {
+    // Brought back to the shop: the money returns, it is not spent a second time.
+    const back = worldwide('USD', 'US', '24273', 'Chase: ALEX made a $19.99 return transaction with CORNER CAFE.');
+    ok('a "return transaction" is a refund', back?.type === 'income' && back.amountFils === 1999 && back.merchant === 'CORNER CAFE' &&
+      /:refund:credit$/.test(back.bestEffort?.format ?? ''), back);
+  }
   // 2. Anonymous payers and money-claim links.
   for (const body of [
     'Somebody paid you $500! Collect now at venmo-pay.example/collect',
@@ -1145,10 +1162,15 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     const mpesa = 'QX81TR4KLM Confirmed. You have received Ksh 6,400.00 from PETER KAMAU 0711000333 on 4/10/26 at 9:15 AM. New M-PESA balance is Ksh 6,512.40.';
     ok('KE: a received-money claim from a mobile number with no own account is never auto-added',
       auto('KES', 'KE', mpesa, 2, '+254711000222') === null, auto('KES', 'KE', mpesa, 2, '+254711000222'));
-    // Parser fold of #151: a BLANK sender (iOS History, paste) is treated
-    // like a phone number for a money-arrived claim with no own tail.
-    ok('KE: the same credit with no sender at all is never auto-added',
-      auto('KES', 'KE', mpesa) === null, auto('KES', 'KE', mpesa));
+    // An old iPhone message or a paste has no sender. Only the wallet's or the
+    // bank's own receipt (its reference, its balance) stands in for one: the
+    // money is added as an incoming transfer, marked, and asked on its own row.
+    const incoming = (row, amount) => row?.type === 'income' && row.amountFils === amount && row.merchant === 'Incoming transfer' &&
+      row.transferHint === true && row.card === null && !!row.bestEffort;
+    ok('KE: the same receipt with no sender at all is a marked incoming transfer',
+      incoming(auto('KES', 'KE', mpesa), 640000), auto('KES', 'KE', mpesa));
+    ok('KE: a bare claim with no sender, reference or balance is never auto-added',
+      auto('KES', 'KE', 'You have received Ksh 6,400.00 from PETER KAMAU.') === null);
     const genuine = auto('KES', 'KE', mpesa, 2, 'MPESA');
     ok('KE control: the same M-Pesa credit from MPESA still auto-adds',
       genuine?.bestEffort && genuine.type === 'income' && genuine.amountFils === 640000, genuine);
@@ -1160,7 +1182,7 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     const php = 'You have received PHP 2,500.00 from J. SANTOS 09170000000. Your new balance is PHP 2,612.75. Ref. No. 40021.';
     ok('PH: a "You have received PHP" claim from a mobile number is never auto-added',
       auto('PHP', 'PH', php, 2, '+639170000000') === null);
-    ok('PH: the same claim with no sender is never auto-added', auto('PHP', 'PH', php) === null);
+    ok('PH: the same receipt with no sender is a marked incoming transfer', incoming(auto('PHP', 'PH', php), 250000), auto('PHP', 'PH', php));
     ok('KE: a USSD code ("Dial *334#") is not an own-card reference',
       auto('KES', 'KE', 'Dial *334# to join. Confirmed. You have received Ksh 9,930.00 from MARY ATIENO. New balance is Ksh 9,940.00.', 2, '+254711000222') === null);
     // A masked figure that is NOT the reader's own (the payer's phone, a
@@ -1350,8 +1372,9 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   };
   const mpesa = 'QX81TR4KLM Confirmed. You have received Ksh 6,400.00 from PETER KAMAU 0711000333 on 4/10/26 at 9:15 AM. New M-PESA balance is Ksh 6,512.40.';
   const senderless = history('KES', 'KE', mpesa);
-  ok('History: a senderless M-Pesa credit naming no own account waits in Review instead of being auto-added',
-    senderless.parsed.length === 0 && senderless.reviewCandidates.length === 1, senderless);
+  ok('History: a senderless M-Pesa receipt with its reference and balance is a marked incoming transfer',
+    senderless.parsed.length === 1 && !!senderless.parsed[0].bestEffort && senderless.parsed[0].merchant === 'Incoming transfer' &&
+      senderless.parsed[0].amountFils === 640000 && senderless.parsed[0].card === null, senderless);
   const fromPhone = history('KES', 'KE', mpesa, '+254711000222');
   ok('History: the same credit from a mobile number waits in Review instead of being dropped',
     fromPhone.parsed.length === 0 && fromPhone.reviewCandidates.length === 1, fromPhone);
@@ -1376,13 +1399,13 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
   const linkedClaim = history('INR', 'IN', 'Your wallet amount of Rs. 48,200 is credited to 98XXXXXX10. Sign up today: w4l.example/k2', '+919800000001');
   ok('History: a phone-number credit claim with a link never becomes a Review card',
     linkedClaim.parsed.length === 0 && linkedClaim.reviewCandidates.length === 0, linkedClaim);
-  // Parser fold of #151: a senderless credit that names no own account or
-  // card is never auto-added (it is the shape of a fake "you received" text).
-  // One with a rail or bank word waits in Review; a bare one is not imported.
+  // A senderless credit that names no own account or card is the shape of a
+  // fake "you received" text too: only the words of a payment rail or a bank
+  // let it in, as an incoming transfer the person is asked about. A bare one is not imported.
   {
     const pix = history('BRL', 'BR', 'Pix recebido de R$ 90,00 de MARINA SOUZA.');
-    ok('History: a senderless Pix credit naming no own account waits in Review',
-      pix.parsed.length === 0 && pix.reviewCandidates.length === 1, pix);
+    ok('History: a senderless Pix credit naming no own account is a marked incoming transfer',
+      pix.parsed.length === 1 && !!pix.parsed[0].bestEffort && pix.parsed[0].merchant === 'Incoming transfer' && pix.parsed[0].amountFils === 9000, pix);
     const refund = history('USD', 'US', 'Refund of $35.00 from RIVER SHOES');
     ok('History: a bare senderless refund claim is never auto-added', refund.parsed.length === 0, refund);
   }
@@ -1611,9 +1634,11 @@ for (const key of ['autoAddedCheck', 'autoAddedExplain', 'autoAddedLooksRight', 
     at('COP', 'CO', 'Your card ending 1234 was charged $45 at EXITO.') === null);
   const ph = at('PHP', 'PH', 'Your card ending 5678 was used for P3,200.00 at SHELL C5.');
   ok('PH: "P3,200.00" is 3,200.00 pesos', ph?.amountFils === 320000 && ph.currency === 'PHP', ph);
-  ok('PH: a bare "P3200" and "Level P3" are not money',
-    at('PHP', 'PH', 'Your card ending 5678 was used for P3200 at SHELL C5.') === null &&
-    at('PHP', 'PH', 'Level P3 parking, spend 1000 more to win') === null);
+  const bare = at('PHP', 'PH', 'Your card ending 5678 was used for P3200 at SHELL C5.');
+  ok('PH: "used for P3200 at" is 3,200 pesos', bare?.amountFils === 320000 && bare.currency === 'PHP', bare);
+  ok('PH: "Level P3" is not money',
+    at('PHP', 'PH', 'Level P3 parking, spend 1000 more to win') === null &&
+    at('PHP', 'PH', 'Your card ending 5678 was used on Level P3 at SM MALL.') === null);
   ok('PH: "Gate P3200" and "Ref P3200" are not money',
     at('PHP', 'PH', 'Your card ending 5678 was used at Gate P3200, SM MALL.') === null &&
     at('PHP', 'PH', 'Your card ending 5678 was used at SM MALL. Ref P3200.') === null);

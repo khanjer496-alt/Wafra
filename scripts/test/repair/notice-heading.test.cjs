@@ -104,15 +104,15 @@ test('a heading that says what became of the money is read, whatever finance wor
   assert.equal(readNoticeTitle('Virgin Money', 'Virgin Money Mobile Banking'), '');
 });
 
-test('money "from" somebody tells no side, and is asked about', async () => {
-  for (const [country, currency, app, heading, text] of [
-    ['GB', 'GBP', 'Lloyds Bank', 'Account update', '£250.00 from ACME LTD'],
-    ['DE', 'EUR', 'N26', 'Umsatz auf deinem Konto', '250,00 € von ACME GmbH'],
-    ['IN', 'INR', 'HDFC Bank', 'Bank account alert', '₹500 from Ravi Kumar'],
-    ['GB', 'GBP', 'Monzo', 'Monzo', '£250.00 from Jane Doe'],
+test('money "from" somebody, told by the bank\'s own app and nothing else, came in, and its row asks what it was', async () => {
+  for (const [country, currency, app, heading, text, expected] of [
+    ['GB', 'GBP', 'Lloyds Bank', 'Account update', '£250.00 from ACME LTD', 'income 25000 incoming transfer'],
+    ['DE', 'EUR', 'N26', 'Umsatz auf deinem Konto', '250,00 € von ACME GmbH', 'income 25000 incoming transfer'],
+    ['IN', 'INR', 'HDFC Bank', 'Bank account alert', '₹500 from Ravi Kumar', 'income 50000 incoming transfer'],
+    ['GB', 'GBP', 'Monzo', 'Monzo', '£250.00 from Jane Doe', 'income 25000 incoming transfer'],
   ]) {
     const scan = await android(country, currency, app, heading, text);
-    assert.equal(said(scan), 'nothing added', text); assert.equal(scan.reviewCandidates.length, 1, text);
+    assert.equal(said(scan), expected, text); assert.equal(scan.parsed[0].transferHint, true, text);
   }
   // "At" is a shop's word alone.
   assert.equal(said(await android('GB', 'GBP', 'Monzo', 'Monzo', '£24.99 at Tesco')), 'expense 2499 tesco');
@@ -175,21 +175,21 @@ test('"you were paid" is money that came in', async () => {
     ['FR', 'EUR', 'Lydia', 'Tu as été payé 25,00 € par Jeanne', 'income 2500 incoming transfer'],
     ['IT', 'EUR', 'Intesa Sanpaolo', 'Marco ti ha pagato 25,00 €', 'income 2500 incoming transfer'],
     ['BR', 'BRL', 'Nubank', 'Ana pagou R$ 25,00 para você', 'income 2500 incoming transfer'],
-    // Nobody can say which way "a payment from" went, and the regional grammar asks too.
+    ['AE', 'AED', 'Liv', 'You have been paid AED 450.00 by ACME LLC', 'income 45000 incoming transfer'],
+    // Nobody can say which way "a payment from" went.
     ['DE', 'EUR', 'N26', 'Zahlung von 25,00 € von Anna Meier', 'nothing added'],
     ['IT', 'EUR', 'Intesa Sanpaolo', 'Pagamento di 25,00 € da Marco Rossi', 'nothing added'],
-    ['AE', 'AED', 'Liv', 'You have been paid AED 450.00 by ACME LLC', 'nothing added'],
     // The reader's own pot stands behind "from" here.
     ['NZ', 'NZD', 'Westpac', 'You paid JANE DOE $45.00 from Everyday. It should be there within a few minutes.', 'expense 4500 outgoing transfer'],
     ['IT', 'EUR', 'Intesa Sanpaolo', 'Pagamento di 25,00 € da ESSELUNGA con carta *1234', 'expense 2500 esselunga'],
   ]) assert.equal(said(await android(country, currency, app, app, text)), expected, text);
 });
 
-test('a heading that alone tells of an account is enough for a question', async () => {
-  for (const [app, heading, text] of [['Botim Money', 'حركة على حسابك', 'AED 50.00 at CARREFOUR, DUBAI'], ['Careem Pay', 'عملية', 'CARREFOUR AED 50.00']]) {
-    const scan = await android('AE', 'AED', app, heading, text);
-    assert.equal(said(scan), 'nothing added', heading); assert.equal(scan.reviewCandidates.length, 1, heading);
-  }
+test('a heading that alone tells of an account is enough for a question, and "at SHOP" beneath it for a purchase', async () => {
+  const told = await android('AE', 'AED', 'Botim Money', 'حركة على حسابك', 'AED 50.00 at CARREFOUR, DUBAI');
+  assert.equal(said(told), 'expense 5000 carrefour');
+  const scan = await android('AE', 'AED', 'Careem Pay', 'عملية', 'CARREFOUR AED 50.00');
+  assert.equal(said(scan), 'nothing added'); assert.equal(scan.reviewCandidates.length, 1);
 });
 
 test('a payment that waits for the person\'s consent stays a question under the app\'s own name', async () => {
@@ -263,17 +263,21 @@ test('the bank\'s name on the first line is no shop, and somebody else\'s name i
   }
 });
 
-test('money that came in waits for the person: nobody says which app wrote', async () => {
-  for (const [country, currency, text] of [['US', 'USD', 'Jane Doe paid you $12.50 for pizza'], ['GB', 'GBP', 'Received £20.00 from Jane'], ['NL', 'EUR', 'Je hebt € 25,00 van Jan de Vries ontvangen']]) {
-    assert.equal((await iphone(country, currency, text)).kind, 'review', text);
+test('money that came in is added on an iPhone as on Android, and its row asks what it was', async () => {
+  for (const [country, currency, text, amount] of [['US', 'USD', 'Jane Doe paid you $12.50 for pizza', 1250], ['GB', 'GBP', 'Received £20.00 from Jane', 2000], ['NL', 'EUR', 'Je hebt € 25,00 van Jan de Vries ontvangen', 2500]]) {
+    const { kind, row } = await iphone(country, currency, text);
+    assert.equal(kind, 'parsed', text);
+    assert.deepEqual([row.type, row.amountFils, row.merchant, row.transferHint], ['income', amount, 'Incoming transfer', true], text);
   }
 });
 
-test('codes, offers, requests and a friend\'s words are nothing, and a number to call is a question', async () => {
+test('codes, offers, requests and a friend\'s words are nothing, and the bank\'s number to call takes nothing back', async () => {
   for (const text of ['123456 is your one-time passcode. Never share it.', 'Get £20 cashback when you spend £100', 'Can you send me £20 please?', 'Paid you back £20 for dinner, thanks']) {
     assert.equal((await iphone('GB', 'GBP', text)).kind, 'ignored', text);
   }
-  assert.equal((await iphone('GB', 'GBP', 'You spent £45.00 at ARGOS. Not you? Call 0800 123 4567')).kind, 'review');
+  // The person chose this app for its payments, so its own number to call is no trick. Under somebody's name or number it is.
+  assert.equal((await iphone('GB', 'GBP', 'You spent £45.00 at ARGOS. Not you? Call 0800 123 4567')).kind, 'parsed');
+  for (const title of ['+44 7700 900123', 'Mum']) assert.equal((await iphone('GB', 'GBP', `${title}\nYou spent £45.00 at ARGOS. Not you? Call 0800 123 4567`)).kind, 'review', title);
   // "Pay later?" behind a purchase is an offer, and the purchase has happened.
   assert.equal((await iphone('ES', 'EUR', 'Has pagado 45,60 € en ZARA. ¿Quieres aplazarlo?')).kind, 'parsed');
 });

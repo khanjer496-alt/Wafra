@@ -99,6 +99,8 @@ test('a full Review tray retains overflow in the native queue until space is ava
       preflightLocalMessageRecord: text => ({ id: text, valid: true, market: 'AE', observedAt: now }),
       // No SMS text in these stubs, so no carrier re-delivery facts to fold.
       localMessageCarrierFacts: () => null,
+      // No layout has been taught in these stubs.
+      parseLocalMessageRecordConfirmed: async () => null,
       parseLocalMessageRecord: text => ({ kind: 'review', item: entry(Number(text)), market: 'AE', milestone: 'none' }),
     },
     '@/lib/types': { normalizeLocalCaptureQualifications: () => [], isLocalCaptureQualificationCandidate: () => true },

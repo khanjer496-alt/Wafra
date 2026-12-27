@@ -3,8 +3,11 @@ package expo.modules.notificationreader
 import android.content.Intent
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.res.Resources
 import android.os.Build
 import android.provider.Telephony
+import android.telephony.TelephonyManager
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -31,7 +34,8 @@ object TrustedBankNotificationPackages {
   /** A bank or a wallet by its own name, but no known store installed it: always asked about first. */
   const val SOURCE_UNVERIFIED_FINANCE = "unverified-finance"
   private val FINANCIAL_CONTEXT_RE = Regex(
-    "\\b(?:debit(?:ed)?|credit(?:ed)?|purchase|payment|transaction|transfer|spent|withdraw(?:al|n)?|refund|card|account|balance|statement|merchant|pos|atm|iban|swift)\\b" +
+    "\\b(?:debit(?:ed)?|credit(?:ed)?|purchase|payment|transaction|transfer|spent|withdraw(?:al|n)?|refund|card|account|balance|statement|merchant|pos|atm|iban|swift" +
+      "|paid|deposit(?:ed)?|top(?:ped)?[-\\s]?up|cash\\s?back|interest|dividends?|charged|sent\\s+you)\\b" +
       "|بطاق[هة]|حساب|رصيد|معامل[هة]|عملي[هة]|شراء|دفع|تحويل|سحب|استرداد" +
       // Existing European parser packs must be able to see native candidates.
       // These bounded words only admit to parsing; they confer no package trust.
@@ -41,7 +45,16 @@ object TrustedBankNotificationPackages {
       "|d[eé]bitos?|cargos?|cargad[oa]|abonos?|abonad[oa]|pagos?|pagad[oa]|transferencias?|compras?|retiradas?|retiros?|reembolsos?|tarjetas?|cuentas?|saldo|transacci(?:[oó]n|ones)" +
       "|addebito|addebitat[oa]|accredito|accreditat[oa]|pagament[oi]|pagat[oa]|bonific[oi]|acquist[oi]|preliev[oi]|rimbors[oi]|carta|carte|conto|transazion[ei]" +
       "|afgeschreven|bijgeschreven|betaald|betaling(?:en)?|overboeking(?:en)?|overschrijving(?:en)?|kaart(?:betaling)?|rekening(?:en)?|geldopname|terugbetaling" +
-      ")(?![\\p{L}\\p{N}])",
+      // The same words in the other languages the parser reads: an app nobody has listed is asked about there too.
+      "|p[łl]atno[śs][ćc]|przelew|karta|kart[ąy]|transakcj[aęi]|obci[ąa][żz]eni[ea]|uznani[ea]|wyp[łl]ata|wp[łl]ata|pl[aá]tba|z[uů]statek|transakce|transakcia" +
+      "|harcama|[öo]deme|kart[ıi]n[ıi]z|hesab[ıi]n[ıi]z|bakiye|havale|i[şs]lem|plat[ăa]|tranzac[țt]i[ea]|sold|v[aá]s[aá]rl[aá]s|fizet[eé]s|egyenleg|sz[aá]mla" +
+      "|betalning|k[öo]p|belopp|betaling|kj[øo]p|k[øo]b|bel[øo]b|kortbetaling|maksu|osto|korttimaksu|pembayaran|transaksi|rekening|kartu|pembelian|bayaran|akaun|malipo|salio|akaunti" +
+      "|giao\\s+d[ịi]ch|thanh\\s+to[áa]n|s[ốo]\\s+d[ưu]|t[àa]i\\s+kho[ảa]n" +
+      "|[Оо]плата|[Оо]плачено|[Пп]лат[её]ж|[Пп]латіж|[Пп]еревод|[Пп]ереказ|[Кк]арт[аыеоіу]|[Сс]ч[её]т|[Рр]ахунок|[Сс]писан\\p{L}+|[Зз]ачислен\\p{L}+|[Бб]аланс|[Пп]окупка|[Оо]статок|[Зз]алишок" +
+      "|[Ππ]ληρωμ[ήη]|[Αα]γορ[άα]|[Κκ]άρτα|[Λλ]ογαριασμ[όο]|[Υυ]πόλοιπο" +
+      ")(?![\\p{L}\\p{N}])" +
+      "|پرداخت|خرید|موجودی|کارت|تراکنش|واریز|برداشت|תשלום|חיוב|חשבון|כרטיס|יתרה|भुगतान|खाते|खाता|পেমেন্ট|লেনদেন|ব্যালেন্স|ชำระ|โอนเงิน|บัญชี|บัตร|ยอดเงิน" +
+      "|支付|付款|收款|消费|消費|余额|餘額|账户|帳戶|转账|轉帳|信用卡|決済|お支払|入金|出金|残高|口座|ご利用|振込|결제|승인|입금|출금|잔액|계좌|이체",
     RegexOption.IGNORE_CASE,
   )
 
@@ -157,12 +170,37 @@ object TrustedBankNotificationPackages {
     false
   }
 
-  /** The app is a phone wallet, or says by its own name or package id that it is a bank, a card or a wallet. */
-  fun isFinanceApp(context: Context, packageName: String): Boolean =
-    packageName in walletTapPackages || financeApps.getOrPut(packageName) {
-      val label = applicationLabel(context, packageName)
-      FinanceAppNames.holdsMoney(label) || FinanceAppNames.saysSoInItsPackage(label, packageName)
+  /**
+   * The countries this phone belongs to, by its region settings, its SIM and the network it is on, none of which
+   * needs a permission. "Next" is a bank in Greece and a shop elsewhere. JavaScript asks for the country the person chose.
+   */
+  private fun homes(context: Context): Set<String> {
+    val found = HashSet<String>()
+    try {
+      val locales = Resources.getSystem().configuration.locales
+      for (i in 0 until locales.size()) found.add(locales[i].country)
+    } catch (_: Exception) {
     }
+    try {
+      (context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager)?.let {
+        found.add(it.simCountryIso.orEmpty())
+        found.add(it.networkCountryIso.orEmpty())
+      }
+    } catch (_: Exception) {
+    }
+    return found.map { it.uppercase(Locale.ROOT) }.filterTo(HashSet()) { it.length == 2 }
+  }
+
+  /** The app is a phone wallet, or says by its own name or package id that it is a bank, a card or a wallet. */
+  fun isFinanceApp(context: Context, packageName: String): Boolean {
+    if (packageName in walletTapPackages) return true
+    // The SIM may only be read some time after the phone was switched on, so the answer is kept for these countries.
+    val homes = homes(context)
+    return financeApps.getOrPut("$packageName ${homes.sorted()}") {
+      val label = applicationLabel(context, packageName)
+      FinanceAppNames.holdsMoney(label, homes) || FinanceAppNames.saysSoInItsPackage(label, packageName)
+    }
+  }
 
   /** An alert says something about money only if it holds a figure, in any script. */
   fun holdsFigure(text: String): Boolean = figure.containsMatchIn(text)

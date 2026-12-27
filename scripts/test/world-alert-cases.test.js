@@ -1,5 +1,7 @@
 // Bank messages with one trap each, read through the app's own Android and iPhone import paths
-// (fixtures/world-alert-cases.json). Every row pins what the person would see on each phone:
+// (fixtures/world-alert-cases.json). Every row pins what the person would see on each phone: `android`,
+// `iphone` (a text imported from the message History, without its sender) and `live` (the same text, or a
+// notice of a chosen app, as the iPhone hands it over when it arrives), the last two only where they differ:
 //
 //   "added debit 550 JPY | FamilyMart | 1234"   added by itself: side, amount in minor units, shop, card, own move
 //   "asks debit 7500 USD"                        waits in Review
@@ -42,9 +44,9 @@ const asRow = (row, id) => ({
 
   if (process.argv.includes('--write')) {
     for (const { row, id } of flat) {
-      const { android, iphone } = seen.get(id);
-      row.android = android;
-      if (iphone === undefined || iphone === android) delete row.iphone; else row.iphone = iphone;
+      const now = seen.get(id);
+      row.android = now.android;
+      for (const phone of ['iphone', 'live']) if (now[phone] === undefined || now[phone] === now.android) delete row[phone]; else row[phone] = now[phone];
     }
     fs.writeFileSync(FILE, `${JSON.stringify({ groups }, null, 1)}\n`);
     console.log(`wrote ${flat.length} outcomes to ${path.relative(process.cwd(), FILE)}`);
@@ -60,10 +62,10 @@ const asRow = (row, id) => ({
     const added = [];
     for (const { row, id } of flat.filter((entry) => entry.group === group)) {
       const now = seen.get(id);
-      for (const phone of ['android', 'iphone']) {
-        // A notification from a bank's app has no iPhone counterpart.
+      for (const phone of ['android', 'iphone', 'live']) {
+        // A notification is in no message History, and Google's and Samsung's wallets are on no iPhone.
         if (now[phone] === undefined) continue;
-        const pinned = phone === 'iphone' ? row.iphone ?? row.android : row.android;
+        const pinned = row[phone] ?? row.android;
         if (now[phone] !== pinned) changed.push({ phone, market: row.market, body: row.body, pinned, now: now[phone] });
         if (group.never && now[phone].startsWith('added')) added.push({ phone, market: row.market, body: row.body, now: now[phone] });
       }

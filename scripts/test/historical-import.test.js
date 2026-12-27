@@ -159,7 +159,19 @@ function applyLikeStore(state, plan) {
 }
 
 {
-  const privateBody = 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE';
+  const result = parseHistoricalMessageRecords([
+    record({ id: id('b'), sender: 'FAB', text: 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE' }),
+  ], {}, NOW);
+  const row = result.parsed[0];
+  ok('history adds a transfer that came in, names who sent it and asks what it was on its own row',
+    result.parsed.length === 1 && result.reviewCandidates.length === 0 && row.type === 'income' && row.amountFils === 250000 &&
+      row.merchant === 'Incoming transfer' && row.transferHint === true && row.transferEvidence?.counterpartyName === 'JOHN DOE' && !hasPrivateHistoryField(result),
+    result);
+}
+
+{
+  // A bare receipt tells no side: the reader may have paid or been paid.
+  const privateBody = 'Payment received AED 2,500.00. Thank you';
   const result = parseHistoricalMessageRecords([
     record({ id: id('b'), sender: 'FAB', text: privateBody }),
   ], {}, NOW);
@@ -169,9 +181,8 @@ function applyLikeStore(state, plan) {
       result.acceptedCount === 0 &&
       result.ignoredCount === 0 &&
       result.reviewCandidates?.length === 1 &&
-      review?.market === 'AE' &&
-      review?.direction === 'credit' &&
-      review?.amount?.minorUnits === '250000' &&
+      review?.event?.direction === 'credit' &&
+      review?.event?.amount?.value?.minorUnits === '250000' &&
       review?.channel === 'shortcut',
     result);
   ok('historical review identity is stable while body and sender never cross the parser boundary',
@@ -181,7 +192,7 @@ function applyLikeStore(state, plan) {
       review?.expiresAt > NOW.getTime() &&
       !hasPrivateHistoryField(result) &&
       !JSON.stringify(result).includes(privateBody) &&
-      !JSON.stringify(result).includes('JOHN DOE'),
+      !JSON.stringify(result).includes('Thank you'),
     result);
 }
 
@@ -570,7 +581,7 @@ async function coordinatorTests() {
       record({
         id: id('b'),
         sender: 'FAB',
-        text: 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE',
+        text: 'Payment received AED 2,500.00 from JOHN DOE',
       }),
     ], {}, NOW).reviewCandidates?.[0];
     let release;
@@ -1469,10 +1480,10 @@ async function main() {
     };
     const refund = one('a', 'استرداد شراء\nبطاقة:6612;مدى\nمبلغ:SAR 27.40\nلدى:Hala Bakery\nفي:25-6-21 16:03',
       'AlRajhiBank', '2025-06-21T14:00:00.000Z');
-    const headingEvent = refund.reviewCandidates[0]?.event;
-    ok('history: a nominal Saudi refund heading retains exact money without settlement authority',
-      refund.parsed.length === 0 && refund.reviewCandidates.length === 1 && headingEvent?.status === 'informational' &&
-        headingEvent.amount.value?.minorUnits === '2740' && headingEvent.amount.value?.currency === 'SAR', refund);
+    ok('history: a Saudi refund told field by field is money back from the shop, marked to be checked',
+      refund.parsed.length === 1 && refund.reviewCandidates.length === 0 && refund.parsed[0].type === 'income' &&
+        refund.parsed[0].amountFils === 2740 && refund.parsed[0].currency === 'SAR' && refund.parsed[0].merchant === 'Hala Bakery' &&
+        refund.parsed[0].bestEffort?.format === 'world:refund:credit', refund);
     const code = one('b', 'ننصح بعدم مشاركة الرمز لحمايتك من الاحتيال\nالرمز:572614\nبطاقة:*4417\nمبلغ:SAR 61.25\nلدى:Zain\nفي:24-7-12 18:20',
       'AlRajhiBank', '2024-07-12T16:00:00.000Z');
     ok('history: a labelled Arabic code field never posts', code.parsed.length === 0, code);
@@ -1533,9 +1544,10 @@ async function main() {
   {
     // Fold review (#151), launch-critical: on the UAE/Saudi launch grammar a
     // BLANK sender (iPhone History) or a phone-number sender is not a bank.
-    // A scam-link text never posts, and a credit that names no own account or
-    // card tail waits in Review instead of being booked as income. A
-    // registered bank header keeps today's behaviour.
+    // A scam-link text never posts. A credit that names no own account or card
+    // tail waits in Review, unless the text shows that only a bank can have
+    // written it ("via Aani", a balance): then it is added outside income and
+    // its own row asks what it was. A registered bank header keeps today's behaviour.
     markets.setActiveMarket('AE');
     markets.setLedgerCurrency('AED', 2);
     const at = '2026-10-10T08:00:00.000Z';
@@ -1551,9 +1563,11 @@ async function main() {
     ok('launch history: a phone-number "you have received" credit naming no own account is not posted',
       phone.parsed.length === 0, phone.parsed);
     const blankAani = one('c', aani, undefined);
-    ok('launch history: the same credit with no sender is not posted', blankAani.parsed.length === 0, blankAani.parsed);
-    ok('launch history: both unverified Aani credits wait in Review instead of being dropped',
-      phone.reviewCandidates.length === 1 && blankAani.reviewCandidates.length === 1, [phone, blankAani]);
+    ok('launch history: the same credit with no sender names the payment system, and is asked about on its own row, outside income',
+      blankAani.parsed.length === 1 && blankAani.parsed[0].merchant === 'Incoming transfer' && blankAani.parsed[0].transferHint === true, blankAani.parsed);
+    const friend = one('e', 'You have received AED 1,500.00 from JOHN.', undefined);
+    ok('launch history: unverified credits wait in Review instead of being dropped',
+      friend.parsed.length === 0 && phone.reviewCandidates.length === 1 && friend.reviewCandidates.length === 1, [phone, friend]);
     const tailed = one('d', 'AED 1,500.00 has been credited to your account XXX1234.', undefined);
     ok('launch history control: a blank-sender credit naming the own account still posts as income',
       tailed.parsed.length === 1 && tailed.parsed[0].type === 'income' && tailed.parsed[0].amountFils === 150000, tailed.parsed);

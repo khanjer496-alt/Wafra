@@ -53,7 +53,7 @@ const COMPANY_FIRST: Readonly<Record<string, RegExp>> = { ID: /^(?:pt|cv|ud|rm|t
 const SHOP_HANDLE = /^(?:paytmqr|paytm-?\d|bharatpe|gpay-?\d|q\d{6,}@|vyapar|merchant)|(?:okbiz|bizaxis|razorpay|\.rzp|payu|cashfree|pinelabs|juspay|billdesk)/iu;
 
 /** Brands that are also a first name: a person even alone ("You sent £20 to Paul"). */
-const FIRST_NAME = whole(`paul|zara|max|claude|noon|tim|penny|norma|obi|bart|pandora|gala|lulu|ola|hubert|joubert|sekar|novo|
+const FIRST_NAME = whole(`paul|martin|zara|max|claude|noon|tim|penny|norma|obi|bart|pandora|gala|lulu|ola|hubert|joubert|sekar|novo|
 douglas|helen|conrad|tommy|eva|leo|paz|ewa|ana|sri|toby|felix|hugo|carol|ole|panos|dirk|bruna|pia|pam|rex|stan|ram|albert|subra|santa|egon|elvia|ingo|irma|matas|silvan|nelly|jula|dona|alexandra|
 lilly|zora|thalia|ina|jasmin|barbora|camelia|elvi|marwin|felicia|franca|melita|golda|zain|ramez|fahed|hamada|umniah|aziza|hayat|azam|yas|sana|lefa|robi|titas|roshan|salaam|nomin|louisa|momo|tia|pio|pola|
 elektra|sibylla|oda|nille|elisa|hebe|dino|tedi|ugo|martinus|nova|tata|rema|moya|kika|magnai|simba|jarir|paris|sanna|vivi|golis|зора|лили|мила|єва|аврора|номин|γρηγόρης|γρηγορης|ηρων|ήρων|
@@ -129,7 +129,8 @@ export function businessPayee(name: string, options: Pick<CategorizationInput, '
   // "PENNY (MARKT)" is one word that a second may follow, and Penny is somebody too.
   const length = brand.replace(/ ?\(\?:[^)]*\)\?/g, '').split(/ (?!\?)/).length;
   if (length > 1 && opens(length) === brand && (!FULL_NAME.test(short) || (paid && words.length === length))) return suggestion;
-  if ((FIRST_NAME.test(name) && !(paid && words.length === 1)) || FULL_NAME.test(short) || namesAPerson(name) || (words.length === 2 && SURNAME.test(words[1]))) return null;
+  // "Martín Quiroga" is as much a person as "Martin Quiroga".
+  if (([name, name.normalize('NFD').replace(/\p{M}/gu, '')].some((spelt) => FIRST_NAME.test(spelt)) && !(paid && words.length === 1)) || FULL_NAME.test(short) || namesAPerson(name) || (words.length === 2 && SURNAME.test(words[1]))) return null;
   // A brand opens a shop's name ("SWIGGY INSTAMART") and closes a person's ("Paris Hilton").
   return words.length === 1 || (!FAMILY_NAME.test(name) && (known(words[0]) || !known(words[words.length - 1]))) ? suggestion : null;
 }

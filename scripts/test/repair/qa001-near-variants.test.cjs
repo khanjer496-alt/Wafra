@@ -19,7 +19,9 @@ function reader(market = 'AE') {
     pinnedCurrency: market === 'SA' ? 'SAR' : 'AED', bestEffort: { enabled: true, country: market } });
 }
 function transfer(parsed, row) {
-  assert.equal(parsed.kind, 'cardPayment', 'repayments cannot be ordinary spending or income');
+  // The launch grammar's own kind, or the worldwide reader's marked "Card payment" row: both stay outside spending and income.
+  if (parsed.bestEffort) assert.deepEqual([parsed.kind, parsed.merchant], ['transaction', 'Card payment'], 'repayments cannot be ordinary spending or income');
+  else assert.equal(parsed.kind, 'cardPayment', 'repayments cannot be ordinary spending or income');
   assert.equal(parsed.transferHint, true);
   assert.equal(parsed.amountFils, row.minorUnits);
   assert.equal(parsed.currency, row.currency);

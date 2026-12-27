@@ -24,7 +24,7 @@ const { readBankMuscatCardPurchase } = require('./build/gulf-neighbour-templates
 const { certifyUniversalTemplate } = require('./build/universal-template-certification');
 const markets = require('./build/markets');
 const country = require('./build/country');
-const { POSTING, NEVER, OBSERVED } = require('./fixtures/gulf-neighbour-alert-fixtures');
+const { POSTING, NEVER, COMPACT, OBSERVED } = require('./fixtures/gulf-neighbour-alert-fixtures');
 
 let pass = 0;
 let fail = 0;
@@ -154,7 +154,8 @@ const primary = (review) => review.primaryCandidateIndex === null ? null : revie
   ok('pinned: an ADIB QAR purchase on an AED ledger posts as before (launch grammar, AED 151.34, unmarked)',
     adibQar?.amountFils === 15134 && adibQar.currency === 'AED' && adibQar.originalCurrency === 'QAR' && !adibQar.bestEffort, adibQar);
   const mashreqKwd = capture('Purchase of KWD 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026.', 'Mashreq', 'KW', 'KWD');
-  ok('pinned: a Mashreq KWD purchase on a KWD ledger is not posted (launch senders are never best-effort)', mashreqKwd === null, mashreqKwd);
+  ok('a Mashreq KWD purchase of a person in Kuwait is added, marked: the bank has customers there too',
+    mashreqKwd?.type === 'expense' && mashreqKwd.amountFils === 12345 && mashreqKwd.currency === 'KWD' && mashreqKwd.bestEffort?.market === 'KW', mashreqKwd);
 }
 
 /* ── 3. Posting tiers ─────────────────────────────────────────────────────── */
@@ -225,6 +226,11 @@ for (const row of NEVER) {
   const parsed = capture(row.text, row.sender, row.market, row.ledger);
   ok(`never posted: ${row.id}`, parsed === null, parsed);
 }
+for (const row of COMPACT) {
+  const parsed = capture(row.text, row.sender, row.market, row.ledger);
+  ok(`the worldwide reader books it, marked: ${row.id}`, parsed?.type === 'expense' && parsed.amountFils === row.minor && parsed.currency === row.ledger &&
+    parsed.merchant === row.merchant && parsed.card?.last4 === row.last4 && /^world:purchase:debit/.test(parsed.bestEffort?.format ?? ''), parsed);
+}
 
 /* ── 5. Review findings on 9776500 ─────────────────────────────────────── */
 // Sentences that say the money did not (or not finally) leave the account.
@@ -234,7 +240,10 @@ const VETO_AR = [
   'تم إيقاف البطاقة', 'تم استرجاع المبلغ', 'تم استرداد المبلغ', 'تم إرجاع المبلغ', 'تمت إعادة المبلغ',
   'بانتظار التأكيد', 'قيد المراجعة', 'لا تشارك الرمز مع أحد',
 ];
-const VETO_EN = ['Amount refunded.', 'To be debited on 06/10/2026.', 'Blocked.', 'Dispute raised.'];
+const VETO_EN = ['Blocked.', 'Dispute raised.'];
+// These two tell what became of a payment that was made: the money came back, or the bank books it a day later.
+const REFUNDED = 'Amount refunded.';
+const BOOKED_LATER = 'To be debited on 06/10/2026.';
 // A security footer on a genuine completed alert: never part of the exact template, but not a veto.
 const FOOTER_AR = 'إذا لم تقم بهذه العملية اتصل بنا';
 // "Do not share the code with anyone" without a code is the same kind of footer.
@@ -247,7 +256,7 @@ const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralizat
 });
 {
   // HIGH 1: the template's merchant slot must not swallow a sentence.
-  for (const veto of [...VETO_AR, ...VETO_EN, FOOTER_AR]) {
+  for (const veto of [...VETO_AR, ...VETO_EN, REFUNDED, BOOKED_LATER, FOOTER_AR]) {
     for (const insert of [`. ${veto}`, ` ${veto.replace(/\.$/, '')}`]) {
       const text = bmWith(insert);
       ok(`template refuses "…BOOKSHOP${insert}" in the merchant slot`, readBankMuscatCardPurchase(text) === null,
@@ -255,7 +264,7 @@ const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralizat
       const certified = certifyOm(text);
       ok(`certification refuses "…BOOKSHOP${insert}"`, certified.decision !== 'automatic', certified);
       const parsed = capture(text, bmClean.sender, bmClean.market, bmClean.ledger);
-      if (veto === FOOTER_AR) {
+      if (veto === FOOTER_AR || veto === KEEP_IT_SECRET) {
         ok(`SMS never posts "…BOOKSHOP${insert}" unmarked`, parsed === null || !!parsed.bestEffort, parsed);
       } else {
         ok(`SMS sends "…BOOKSHOP${insert}" to Review`, parsed === null, parsed);
@@ -284,6 +293,13 @@ const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralizat
     const text = `Purchase of KWD 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026. ${veto}`;
     ok(`marked path sends "${veto}" to Review (KW)`, capture(text, 'NBK', 'KW', 'KWD') === null);
   }
+  const told = (words) => capture(`Purchase of KWD 12.345 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026. ${words}`, 'NBK', 'KW', 'KWD');
+  const back = told(REFUNDED);
+  ok('a purchase the bank says was refunded is money back, never spending',
+    back?.type === 'income' && back.amountFils === 12345 && /:refund:credit$/.test(back.bestEffort?.format ?? ''), back);
+  const later = told(BOOKED_LATER);
+  ok('a purchase the bank books tomorrow was made on its own day',
+    later?.type === 'expense' && later.amountFils === 12345 && later.date === '2026-10-05' && !!later.bestEffort, later);
   for (const words of [FOOTER_AR, KEEP_IT_SECRET, 'لا تشارك رمز التحقق']) {
     const footer = capture(`تم خصم 3.500 د.ك من حسابك رقم XXXX1234 لدى SAMPLE SHOP. ${words}`, 'KFH', 'KW', 'KWD');
     ok(`a security footer alone does not veto a completed marked debit: ${words}`, footer?.amountFils === 3500 && !!footer.bestEffort, footer);
@@ -339,14 +355,19 @@ const certifyOm = (source, institution = 'bank-muscat', allowSemanticGeneralizat
 {
   // LOW 7 and LOW 8: documented conservative outcomes (docs/universal-parser-rollout.md).
   for (const [text, sender, market, ledger] of [
-    ['Bank Nizwa: USD 50.00 debited from A/C XX1234 at SAMPLE SHOP on 05/10/2026.', '', 'US', 'USD'],
     ['Purchase of QAR 1.500 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026.', 'QNB', 'QA', 'QAR'],
     ['Purchase of KWD 1.234.500 with Debit Card ending 1234 at SAMPLE SHOP on 05/10/2026.', 'NBK', 'KW', 'KWD'],
     ['QR 123456 reference: TEST debited from A/C XX1234.', 'QNB', 'QA', 'QAR'],
-    ['You have sent KWD 50.000 to TEST PERSON', 'NBK', 'KW', 'KWD'],
   ]) {
     ok(`Review, by design: ${text.slice(0, 50)}…`, capture(text, sender, market, ledger) === null);
   }
+  // The worldwide reader takes these two: a finished debit of the reader's own account, and money the reader sent.
+  const nizwa = capture('Bank Nizwa: USD 50.00 debited from A/C XX1234 at SAMPLE SHOP on 05/10/2026.', '', 'US', 'USD');
+  ok('a dollar debit told by an Omani bank is added in dollars, marked', nizwa?.type === 'expense' && nizwa.amountFils === 5000 &&
+    nizwa.currency === 'USD' && !!nizwa.bestEffort, nizwa);
+  const sent = capture('You have sent KWD 50.000 to TEST PERSON', 'NBK', 'KW', 'KWD');
+  ok('"You have sent" is an outgoing transfer, marked, without the person\'s name', sent?.type === 'expense' && sent.amountFils === 50000 &&
+    sent.merchant === 'Outgoing transfer' && sent.transferHint === true && !!sent.bestEffort, sent);
 }
 
 {

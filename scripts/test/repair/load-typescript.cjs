@@ -527,6 +527,11 @@ module.exports = function loadTypescript(file, dependencies = {}, globals = {}) 
         // forwards every call; journeys see their own adapter's behaviour.
         return require('../build/usage-counts.js');
       }
+      if (['@/lib/alert-notes', '@/lib/world-alert-approval', '@/lib/world-alert-reader', '@/lib/world-fold', '@/lib/confirmed-layout', '@/lib/confirmed-layout-session',
+        '@/lib/review-answer', '@/lib/incoming-sender', '@/lib/text-sender', '@/lib/text-sender-at-home', '@/lib/finance-apps-at-home'].includes(name)) {
+        // The worldwide reader's own words, the layouts a person confirmed and who may have sent a text: pure, and run as built.
+        return require('../build/' + name.slice('@/lib/'.length) + '.js');
+      }
       if (name === '@/lib/possible-transaction' || name === '@/lib/universal-categorization' || name === '@/lib/finance-app-identity' || name === '@/lib/notice-heading' || name === '@/lib/business-payee' || name === '@/lib/local-brands' || name === '@/lib/trade-words' ||
           name === '@/lib/world-alert-event' || name === '@/lib/world-side-stories' || name === '@/lib/world-own-digits' || name === '@/lib/world-alert-wording' || name === '@/lib/world-money' || name === '@/lib/world-days' || name === '@/lib/world-alert-doubt' || name === '@/lib/receipt-layout' ||
           name === '@/lib/wallet-tap-pairs' || name === '@/lib/message-copies' || name === '@/lib/notice-copies' || name === '@/lib/inbox-names' || name === '@/lib/bills' || name === '@/lib/renamed-shop-rules' || name === '@/lib/booked-payments' || name === '@/lib/deleted-captures' || name === '@/lib/text-sender') {

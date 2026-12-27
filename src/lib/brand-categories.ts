@@ -581,8 +581,11 @@ export function matchBrandCategory(descriptor: string, market?: string | null): 
   return found && { table: found.brand.table, pattern: found.brand.pattern, category: found.brand.category };
 }
 
+/** Lines the tables file under a trade and that are nobody's name: "تعبئة الهاتف", "FACTURE TELEPHONE", "MOBILE TOP UP", "RECARGA". */
+const ONLY_A_TRADE = /^(?:(?:شحن|تعبئة|فاتورة)(?:\s\p{L}+)?|(?:recharger?|facture|recarga|factura|airtime|mobile)(?:\s(?:mobile|celular|eau|[ée]lectricit[ée]|t[ée]l[ée]phon\p{L}*|recharge|card|top[\s-]?up))?)$/iu;
 /** The whole name is a brand's: "TESCO", "Transport for London", never "Nike wants" or "Tesco deal". */
 export function isBrandName(name: string, market?: string | null): boolean {
+  if (typeof name === 'string' && ONLY_A_TRADE.test(name.trim())) return false;
   const found = findBrand(name, market);
   return !!found && found.start === 0 && !/[\p{L}\p{N}]/u.test(found.text.slice(found.end));
 }

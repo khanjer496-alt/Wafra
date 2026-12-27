@@ -92,8 +92,8 @@ import type { Account, AppState, Bill, CaptureInstrument, CaptureSource, CardDue
 import type { ProofOutcome } from '@/lib/template-induction-runtime';
 import { isWalletTapReview, otherShop, pairWalletTaps, settleWalletTaps, walletPackageOf } from '@/lib/wallet-tap-pairs';
 import { awaitsBooking, BOOKED_WITHIN_MS, bookingOf, namesTheShop, nearlySameMoney, sameMoneyOut, type Booking } from '@/lib/booked-payments';
-import { tellsOfDeleted } from '@/lib/deleted-captures';
-import { aloneNamesShop, makesPayments, NOTICE_AND_TEXT_MS, NOTICE_COPY_ORDER, noticeCopy, paysByUpi, saysShopBetter, TOLD_TWICE_MS, TWO_NOTICES_MS, type NoticeCopy, type ToldPayment } from '@/lib/notice-copies';
+import { DELETIONS_KEPT_SINCE_PARSER, tellsOfDeleted } from '@/lib/deleted-captures';
+import { aloneNamesShop, arrivalOf, makesPayments, NOTICE_AND_TEXT_MS, NOTICE_COPY_ORDER, noticeCopy, paysByUpi, saysShopBetter, TOLD_TWICE_MS, TWO_NOTICES_MS, type NoticeCopy, type ToldPayment } from '@/lib/notice-copies';
 
 
 /**
@@ -549,6 +549,8 @@ function messageReview(p: ScannedSms, smsKey: string): UniversalReviewAlert | nu
     ...identity,
     observedAt: p.smsTs!,
     channel: p.channel === 'push' ? 'push' : p.captureSource === 'shortcut' ? 'shortcut' : 'inbox',
+    // This version's own question. The next read must not take it for one an older version left behind, and add the payment.
+    parserVersion: PARSER_VERSION,
     event,
   });
   // Confirmed, it is still a tap that looks for its bank alert (review-promotion.ts deliveryOf).
@@ -1094,6 +1096,8 @@ function buildImportPlanInMarket(
   }
   let toldRowsCache: Map<string, ToldRow[]> | null = null;
   const readsNotices = parsed.some((p) => p.channel === 'push' && p.kind === 'transaction');
+  /** "Ana received your £20": also a second text may be about a payment that is there. */
+  const readsArrivals = parsed.some((p) => p.reachedPayee && p.kind === 'transaction');
   const homeBank = (app: string | undefined): boolean => app !== undefined &&
     (importMoney?.currency === 'AED' || importMoney?.currency === 'SAR') && detectLaunchMarketFromSender(app) !== null;
   /** The app a notice came from, where one app tells of a payment once. The alerts of a UAE or Saudi bank keep their own rules. */
@@ -1105,7 +1109,7 @@ function buildImportPlanInMarket(
   const toldBy = (p: ScannedSms): ToldPayment => {
     const app = p.channel === 'push' ? noticeAppOf(p) : undefined;
     return { at: p.smsTs!, clock: textClockOf(p), notice: p.channel === 'push', app, title: p.merchant, card: captureInstrumentOf(p), tap: tapOf({ ...p, ts: p.smsTs }),
-      processor: p.viaProcessor, words: `${p.raw ?? ''} ${p.merchant}`, transfer: p.transferHint === true, out: p.type === 'expense', homeBank: homeBank(app) };
+      processor: p.viaProcessor, words: `${p.raw ?? ''} ${p.merchant}`, transfer: p.transferHint === true, out: p.type === 'expense', arrived: p.reachedPayee, homeBank: homeBank(app) };
   };
   // A title the person typed does not say at which shop the phone was tapped.
   const toldByRow = (row: Transaction): ToldPayment => ({
@@ -1120,7 +1124,7 @@ function buildImportPlanInMarket(
     for (const row of matchableTransactions()) {
       // The amount the person corrected is not what the other app says.
       const said = [...new Set([row.amountFils, announcedAmount(row)])].filter((amount) => amounts.has(amount));
-      if (said.length === 0 || row.source !== 'sms' || !Number.isFinite(row.ts) || !(readsNotices || row.viaPush === true) ||
+      if (said.length === 0 || row.source !== 'sms' || !Number.isFinite(row.ts) || !(readsNotices || readsArrivals || row.viaPush === true) ||
         row.walletBound || row.cardPaymentSide || isApplePayWalletRow(row) || isStatementCaptureSource(row.captureSource)) continue;
       const told: ToldRow = { stored: row, candidate: null, heard: heardBy(row), told: toldByRow(row) };
       for (const amountFils of said) noteTold(told, { amountFils, type: row.type });
@@ -1138,6 +1142,9 @@ function buildImportPlanInMarket(
     const told = toldBy(p);
     const app = tellerOf(p);
     const copies = (toldRows().get(`${p.amountFils}|${p.type}`) ?? []).flatMap((row) => {
+      // One arrival for each transfer: the next one is about the next.
+      const arrival = [row.told, ...(row.also ?? [])].some((first) => first.arrived && told.arrived) ? null : arrivalOf(row.told, told);
+      if (arrival) return [{ row, how: arrival, apart: alertsApart(row.told, told) }];
       const { apps, notices, text } = row.heard;
       const id = row.stored?.id ?? '';
       if (!told.notice && (text || gotText.has(id))) return [];
@@ -1795,11 +1802,17 @@ function buildImportPlanInMarket(
   const billDues: ScannedSms[] = [];
   const fallbackAccountId = state.accounts[0]?.id ?? '';
   const deleted = automaticReread ? state.deletedCaptures : undefined;
-  /** Every message Review holds or has held in the last 90 days, whatever became of its question. */
+  /**
+   * Every message 1.0.8 asked about in the last 90 days, whatever became of its question. A question asked since then
+   * says nothing about that version: it may stand here because the payment was deleted, so the next read keeps asking,
+   * also when Review had no more room for it.
+   */
   let askedBeforeCache: Set<string> | null = null;
   const askedBefore = (key: string): boolean => (askedBeforeCache ??= new Set([
-    ...(state.reviewTray?.pending ?? []).map((item) => canonicalCaptureSourceKey(item.sourceKey, item.observedAt)),
-    ...(state.reviewTray?.tombstones ?? []).map((entry) => canonicalCaptureSourceKey(entry.sourceKey)),
+    ...(state.reviewTray?.pending ?? []).filter((item) => item.parserVersion < DELETIONS_KEPT_SINCE_PARSER)
+      .map((item) => canonicalCaptureSourceKey(item.sourceKey, item.observedAt)),
+    ...(state.reviewTray?.tombstones ?? []).filter((entry) => entry.outcome !== 'evicted' || entry.resolvedAt <= (state.deletionsUnknownUntil ?? -1))
+      .map((entry) => canonicalCaptureSourceKey(entry.sourceKey)),
   ])).has(key);
   /**
    * A payment that is not in this ledger, although the person may have settled
@@ -3398,7 +3411,7 @@ function buildImportPlanInMarket(
     if (posting.unbooked || posting.walletTap) {
       openPayments().push({ told: toldBy(p), money: posting, posting, candidate, tap: !posting.unbooked });
     }
-    if (readsNotices && Number.isFinite(p.smsTs)) {
+    if ((readsNotices || readsArrivals) && Number.isFinite(p.smsTs)) {
       noteTold({ told: toldBy(p), posting, candidate, heard: duplicate.heardOf(candidate)! }, posting);
     }
   }
@@ -3658,10 +3671,11 @@ function buildImportPlanInMarket(
     if (/^\d{4}$/.test(key) && (tailCounts.get(key) ?? 0) > 1) delete newHints[key];
   }
 
-  // Questions an older parser left in Review about a message this one read and booked. What this version
+  // Questions an older parser left in Review about a message this one read and booked, and those asked in place of a
+  // payment that may have been deleted (messageReview), once the person has everything read again. What this version
   // asks beside its own row stays open: the refund named in a purchase alert, a possible Wallet duplicate.
   const asked = new Set((state.reviewTray?.pending ?? [])
-    .filter((item) => item.parserVersion < PARSER_VERSION && !item.attentionReason && !asksAboutRefund(item))
+    .filter((item) => (item.parserVersion < PARSER_VERSION || isUniversalReviewAlert(item)) && !item.attentionReason && !asksAboutRefund(item))
     .map((item) => canonicalCaptureSourceKey(item.sourceKey, item.observedAt)));
   const settledReviews = [...new Set([...(asked.size === 0 ? [] : ordered.flatMap((p) => {
     const key = p.kind === 'transaction' || p.kind === 'cardPayment' ? smsKeyOf(p) : undefined;

@@ -88,8 +88,13 @@ for (const market of ['AE', 'SA']) {
 }
 for (const sender of ['Wafra Automation', 'Wafra Notification']) test(`${sender} is an absent sender, not a bank attestation`, () => {
   const reader = session('AE');
-  const body = 'AED 500.00 has been credited to your account. Avl Bal AED 900.00.';
+  const body = 'AED 500.00 has been credited to your account.';
   assert.equal(reader.parse(body, sender, reader.inspect(body, sender), undefined, at), null);
+  // What is left on the account is told by the bank alone.
+  const told = `${body} Avl Bal AED 900.00.`;
+  assert.equal(reader.parse(told, sender, reader.inspect(told, sender), undefined, at)?.type, 'income');
+  const lure = `${told} Not you? Call 600 500 000`;
+  assert.equal(reader.parse(lure, sender, reader.inspect(lure, sender), undefined, at), null);
 });
 for (const sender of ['ENBD-ALERT', 'FAB-Alerts', 'BOB-SMS', 'BANK_ALERTS', 'Dubai Islamic Bank',
   'Commercial Bank of Dubai', 'مصرف الراجحي', 'الأهلي', 'com.mybank.app Card purchase']) {

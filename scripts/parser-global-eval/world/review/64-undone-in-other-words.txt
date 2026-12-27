@@ -23,7 +23,7 @@
 0|MY|MYR|push|Touch 'n Go eWallet|||Your payment of RM12.50 to Mydin timed out. No money was deducted.
 0|DE|EUR|push|Sparkasse|||[Lastschrift zurück] Die Lastschrift von VODAFONE über 45,60 EUR wurde mangels Deckung nicht eingelöst. Konto ...1234
 0|DE|EUR|push|N26|||Deine Zahlung über 45,60 € bei Rewe hat leider nicht geklappt.
-0|DE|EUR|push|DKB|||Kartenzahlung 45,60 € bei AMAZON wurde rückgängig gemacht. Karte *1234
++|DE|EUR|push|DKB|45.60 EUR|AMAZON|Kartenzahlung 45,60 € bei AMAZON wurde rückgängig gemacht. Karte *1234
 0|DE|EUR|push|PayPal|||Du hast deine Zahlung von 45,60 € an Nike storniert.
 0|DE|EUR|push|ING Banking to go|||Deine Überweisung über 50,00 € an Max Huber kam zurück. Konto ...1234
 0|AT|EUR|push|George|||[Zahlung gestoppt] 45,60 EUR an A1 Telekom wurden nicht abgebucht.
@@ -187,7 +187,7 @@
 0|DE|EUR|push|N26|||Du hast 45,60 € bei REWE bezahlt. Zahlung zurückgebucht.
 0|DE|EUR|push|DKB|||Karte *1234 wurde mit 45,60 € bei REWE belastet. Umsatz zurückgegeben.
 0|FR|EUR|push|BoursoBank|||Vous avez payé 45,60 € chez DARTY. Paiement rejeté.
-0|ES|EUR|push|BBVA|||Has pagado 45,60 € en ZARA. Compra devuelta.
++|ES|EUR|push|BBVA|45.60 EUR|ZARA|Has pagado 45,60 € en ZARA. Compra devuelta.
 0|CO|COP|push|Nequi|||Pagaste $15.000 en Juan Valdez. Pago reversado.
 0|BR|BRL|push|Nubank|||Você pagou R$ 45,90 em IFOOD. Compra estornada.
 0|PT|EUR|push|Caixadirecta|||Pagou 45,60 € na FNAC. Pagamento devolvido.
@@ -219,7 +219,7 @@
 0|KW|KWD|sms|NBK|||تم خصم 12.500 د.ك من بطاقتك 1234 لدى TALABAT. العملية ملغاة.
 0|IR|IRR|sms|BMellat|||خرید 1,850,000 ریال از کارت 1234. تراکنش برگشت خورد.
 0|GE|GEL|push|TBC Bank|||თქვენ გადაიხადეთ 12.80 GEL Wolt. გადახდა გაუქმდა.
-0|CN|CNY|sms|95588|||您尾号1234卡消费86.50元。该笔交易已冲正。【工商银行】
++|CN|CNY|sms|95588|86.50 CNY||您尾号1234卡消费86.50元。该笔交易已冲正。【工商银行】
 0|KR|KRW|push|토스|||CU에서 4,800원 결제했어요. 거래 취소됨
 0|TH|THB|push|K PLUS|||คุณชำระเงิน 185.00 บาท ให้ 7-Eleven. รายการยกเลิก
 0|GB|GBP|push|Barclays|||[Payment cancelled] You paid £45.60 to TESCO from account ending 1234

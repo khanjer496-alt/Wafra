@@ -806,8 +806,7 @@
    "currency":"KHR",
    "written":["KHR","៛","រៀល","Riel"],
    "where":"both",
-   "thousands":[","],
-   "decimals":["."],
+   "thousands":[",","."],"decimals":[".",","],
    "dates":["MMM d, yyyy hh:mm AM/PM","dd/mm/yyyy hh:mm"],
    "banks":[
     {"name":"ABA Bank","senders":["ABA Bank"],"apps":[{"name":"ABA Mobile","package":"com.paygo24.ibank","sure":true}]},
@@ -821,8 +820,7 @@
    "currency":"LAK",
    "written":["LAK","ກີບ","₭","Kip"],
    "where":"both",
-   "thousands":[","],
-   "decimals":["."],
+   "thousands":[",","."],"decimals":[".",","],
    "dates":["dd/mm/yyyy hh:mm"],
    "banks":[
     {"name":"BCEL","senders":["BCEL"],"apps":[{"name":"BCEL One","package":"com.bcel.bcelone","sure":true}]},

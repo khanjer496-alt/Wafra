@@ -7,8 +7,9 @@ import { createLaunchAlertSession, inspectGenericBankEventForReview } from '@/li
 import { couldBeAPerson, isFinanceTextSender } from '@/lib/text-sender';
 import { hasNonCompletedWording, isNotAutoPostableMoney } from '@/lib/best-effort-autopost';
 import { originalMoneyOf } from '@/lib/fx';
+import { incomingSenderName } from '@/lib/incoming-sender';
 import { withoutUnrelatedPendingTransactionStatus, isCompletedExpensePrincipal } from '@/lib/principal-posting-guards';
-import { PARSER_VERSION, completedDebitBesideCredit, nonPostingReason, hasOnlyUnsettledCredit, type ParsedSms } from '@/lib/sms-parser';
+import { PARSER_VERSION, completedDebitBesideCredit, displayMerchant, nonPostingReason, hasOnlyUnsettledCredit, type ParsedSms } from '@/lib/sms-parser';
 import type { UniversalBankEvent, UniversalMoney, UniversalParseContext } from '@/lib/universal-types';
 
 export type NativeParserExponent = 0 | 2 | 3;
@@ -199,7 +200,10 @@ function parsedMerchant(parsed: ParsedSms, event: UniversalBankEvent, family: Na
   // Native presentation already localizes that movement. Keep an actual named
   // party even if its source-proven name happens to match a structural title.
   const named = event.merchant.evidence === 'explicit' ? merchant(event.merchant.value) : null;
-  return named?.toLowerCase() === title.toLowerCase() ? title : null;
+  // Money that came in is titled "Incoming transfer" (launch-alert-parser.ts); who sent it stands in the text.
+  const sentBy = parsed.type === 'income' ? incomingSenderName(parsed.raw) : undefined;
+  const payer = sentBy ? merchant(displayMerchant(sentBy)) : null;
+  return payer ?? (named?.toLowerCase() === title.toLowerCase() ? title : null);
 }
 function instrument(event: UniversalBankEvent, parsed?: ParsedSms): NativeParserNotification['instrument'] {
   const proven = event.instrument.evidence === 'explicit' ? event.instrument.value : null;

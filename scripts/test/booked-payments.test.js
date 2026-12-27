@@ -94,10 +94,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const pairs = fs.readFileSync(path.join(__dirname, '../parser-global-eval/world/review/20-authorised-then-booked.txt'), 'utf8')
     .split('\n').filter((line) => line && !line.startsWith('#')).map((line) => line.split('|'));
   ok('the file still holds its pairs', pairs.length >= 26, pairs.length);
-  // Garanti's first alert is only a hold and waits in Review. The Japanese card's first one is a plain notice of use, as
-  // every payment's is, and its second writes the shop in other letters. The Australian booking runs the shop and the card
-  // together, so its shop is not read and the person says.
-  const ASKED_FIRST = new Set(['TR']); const TWO_ROWS = new Set(['JP']); const QUESTION = new Set(['AU']);
+  // The Japanese card's first alert is a plain notice of use, as every payment's is, and its second writes the shop in other
+  // letters. The Australian booking runs the shop and the card together, so its shop is not read and the person says.
+  const TWO_ROWS = new Set(['JP']); const QUESTION = new Set(['AU']);
   for (const [country, currency, app, first, second] of pairs) {
     for (const [name, gap] of [['a minute', MINUTE], ['two days', 2 * DAY]]) {
       const empty = ledgerOf(country, currency);
@@ -107,7 +106,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const rows = spent(state);
       const expected = TWO_ROWS.has(country) ? 2 : 1; const asks = QUESTION.has(country) ? 1 : 0;
       ok(`${country} ${app}: authorised, booked ${name} later is ${asks ? 'a question' : expected === 1 ? 'one payment' : 'two rows'}`,
-        rows.length === expected && before === (ASKED_FIRST.has(country) ? 0 : 1) && (expected === 2 || asks || rows[0][2] === 'booked') && questions.length === asks,
+        rows.length === expected && before === 1 && (expected === 2 || asks || rows[0][2] === 'booked') && questions.length === asks,
         { rows, before, questions: questions.length });
     }
   }
@@ -171,6 +170,29 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     next = await drain(state, { notices: [push(NOON + 2 * DAY, 'Barclays', '£23.40 paid to PAYPAL PAYMENT')],
       texts: [sms(NOON + 2 * DAY + 20 * SECOND, 'Barclays: A Direct Debit of £23.40 to PAYPAL left your account ending 1234.')] });
     ok('…nor when both come in one scan', next.transactions.length === 1, spent(next));
+  }
+
+  /* ── Money sent, and the word that it is there ──────────────────────────── */
+  {
+    const outgoing = (state) => state.transactions.filter((row) => row.type === 'expense').length;
+    const app = (name) => (ts, text) => ({ notices: [push(ts, name, text)] });
+    const text = (ts, body) => ({ texts: [sms(ts, body, 'HBL')] });
+    for (const [name, country, currency, send, first, arrive, second, gap, rows, asked] of [
+      ['Wise says that the money is there', 'GB', 'GBP', app('Wise'), 'You sent £200.00 to Maria Lopez', app('Wise'), 'Your £200.00 transfer to Maria Lopez has arrived', HOUR, 1, 0],
+      ['…three days later too', 'GB', 'GBP', app('Wise'), 'You sent £200.00 to Maria Lopez', app('Wise'), 'Your £200.00 transfer to Maria Lopez has arrived', 3 * DAY, 1, 0],
+      ['…after a week it is the next one', 'GB', 'GBP', app('Wise'), 'You sent £200.00 to Maria Lopez', app('Wise'), 'Your £200.00 transfer to Maria Lopez has arrived', 7 * DAY, 2, 0],
+      ['money for another company that arrived', 'GB', 'GBP', app('Wise'), 'You sent £200.00 to Northshop Ltd', app('Wise'), 'Your £200.00 transfer to Harbour Books Ltd has arrived', HOUR, 2, 0],
+      ['a bank\'s texts at both ends', 'PK', 'PKR', text, 'Rs 5,000.00 debited from A/c XX1234 to Ayesha Khan', text, 'Rs 5,000.00 has been credited to the beneficiary account of Ayesha Khan', 40 * MINUTE, 1, 0],
+      ['a card at a shop, then money that arrived', 'GB', 'GBP', app('Monzo'), 'You spent £200.00 at NORTHSHOP with card ending 1234', app('Monzo'), 'Your £200.00 transfer to Maria Lopez has arrived', HOUR, 2, 0],
+    ]) {
+      let state = await drain(ledgerOf(country, currency), send(NOON, first));
+      ok(`${name}: the first message makes a row`, outgoing(state) === 1 && state.transactions.length === 1, spent(state));
+      const [early, late] = [send(NOON, first), arrive(NOON + gap, second)];
+      state = await drain(state, late);
+      ok(`${name}: ${rows === 1 ? 'one payment' : 'two rows'}`, state.transactions.length === rows && questions.length === asked, { rows: spent(state), questions: questions.length });
+      const together = await drain(ledgerOf(country, currency), { notices: [...early.notices ?? [], ...late.notices ?? []], texts: [...early.texts ?? [], ...late.texts ?? []] });
+      ok(`${name}: the same when both are read at once`, together.transactions.length === rows, spent(together));
+    }
   }
 
   /* ── The next payment at that price, soon after a late word or a second notice ── */

@@ -62,7 +62,10 @@ const admit = (body, sender, country, ledger, extra = {}) =>
   ok('an iPhone contact name is not a bank sender: a friend\'s "sent you" stays out',
     !admit('Sent you £20 for the tickets', 'John Smith', 'GB', 'GBP', { senderTrust: 'contact' }) &&
       !!admit('Sent you £20 for the tickets', 'MONZO', 'GB', 'GBP'));
-  const jod = admit('تم سحب 100.000 دينار من حسابك ***4821 عبر الصراف الآلي بتاريخ 09/10/2026', 'CAIRO AMMAN', 'JO', 'JOD');
+  const known = admit('تم سحب 100.000 دينار من حسابك ***4821 عبر الصراف الآلي بتاريخ 09/10/2026', 'CAIRO AMMAN', 'JO', 'JOD')?.amounts[0];
+  ok('a bare "دينار" in Jordan is the Jordanian dinar, with its three decimals', known?.money.currency === 'JOD' && known.money.minorUnits === '100000' &&
+    known.money.exponent === 3 && !known.currencyAssumed, JSON.stringify(known));
+  const jod = admit('Withdrawn 100.000 JDs from your account ***4821', 'CAIRO AMMAN', 'JO', 'JOD');
   const dinar = jod && jod.amounts[0];
   ok('a currency word the reader does not know yet still reaches the person, in the ledger currency, marked assumed',
     !!dinar && dinar.money.currency === 'JOD' && dinar.money.minorUnits === '100000' && dinar.money.exponent === 3 && dinar.currencyAssumed,
@@ -303,9 +306,10 @@ suites.push((async () => {
     /decision\.candidate\.event\.status === 'unknown'\)\) possibleSource = null;/.test(capture));
   ok('a message already answered or waiting in Review is never auto-added by a taught format',
     /knownReviewSourceKeys\.has\(canonicalCaptureSourceKey\(identity\.sourceKey, ts\)\)/.test(capture) &&
-      /posting && !knownReviewSources\.has\(canonicalCaptureSourceKey\(identity\.sourceKey, observedAt\)\)/.test(history));
+      /const answered = knownReviewSources\.has\(canonicalCaptureSourceKey\(identity\.sourceKey, observedAt\)\);/.test(history) &&
+      /if \(posting && !answered\) \{/.test(history));
   ok('a learned push requires an authorized app and sender and cannot override a held card payment',
-    /!p && !heldPayment && autoAuthorized && sender && \(learnedPush = await readLearnedPosting\(/.test(capture));
+    /!p && !heldPayment && autoAuthorized && \(learnedPush = confirmed \?\? \(sender \? await readLearnedPosting\(/.test(capture));
 }
 
 Promise.all(suites).then(() => {

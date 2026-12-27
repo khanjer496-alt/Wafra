@@ -319,9 +319,10 @@ for (const [name, meaning, sender, market, currency, amountFils, type, source] o
     const load = require('../universal-test/load-ts.cjs').createLoader();
     const retain = require('../universal-test/credit-retention.cjs').assertCreditRetained;
     for (const body of [source, `${source} Available balance ${currency} 99,999.00.`, wrapEveryFiveWords(source), varyWhitespace(source), source.toLowerCase()]) {
-      retain(load, body, { minor: amountFils, currency, country: market, sender, reviewOnly: true });
+      // "CR … TO CARD 1234": credited, and to which card. Added, or kept with its exact money where a route asks first.
+      retain(load, body, { minor: amountFils, currency, country: market, sender });
     }
-    ok(`${name}: uncompleted headline retains exact money in informational Review`, true);
+    ok(`${name}: a refund credited to a named card keeps its exact money on every route`, true);
     continue;
   }
   const result = interpretBankAlert({ source, sender, market });

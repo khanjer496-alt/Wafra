@@ -162,17 +162,24 @@ const positive = (money: UniversalMoney | null): money is UniversalMoney =>
   !!money && /^[1-9]\d{0,15}$/.test(money.minorUnits) && Number.isSafeInteger(Number(money.minorUnits)) &&
   ledgerMoneySpec(money.currency)?.exponent === money.exponent;
 
+/** A word for money that other countries share, as it is meant where the reader lives: "824元" in Taiwan, "400 درهم" in Morocco. */
+const CALLED_AT_HOME: Readonly<Record<string, UniversalParseContext['currencyAliases']>> = {
+  TW: { '元': ['TWD'] }, HK: { '元': ['HKD'] }, MO: { '元': ['MOP'] }, MA: { 'درهم': ['MAD'], 'دراهم': ['MAD'] },
+  QA: { 'ريال': ['QAR'] }, OM: { 'ريال': ['OMR'] }, YE: { 'ريال': ['YER'] }, KW: { 'دينار': ['KWD'] }, BH: { 'دينار': ['BHD'] }, JO: { 'دينار': ['JOD'] },
+  IQ: { 'دينار': ['IQD'] }, LY: { 'دينار': ['LYD'] }, TN: { 'دينار': ['TND'] }, DZ: { 'دينار': ['DZD'] },
+};
 /**
  * The money reader, with the person's own country conventions where that
  * country has a market pack ("BD 15.000" in Bahrain). Never aliases guessed
  * from the ledger: those are a proposal below, marked as assumed.
  */
 const readMoney = (source: string, country: string | null, dateOrder: UniversalParseContext['dateOrder']) => {
+  const currencyAliases = country ? CALLED_AT_HOME[country] : undefined;
   if (country && /^[A-Z]{2}$/.test(country)) {
-    try { return extractUniversalMoney(source, { dateOrder, moneyMarket: country as UniversalParseContext['moneyMarket'] }); }
+    try { return extractUniversalMoney(source, { dateOrder, currencyAliases, moneyMarket: country as UniversalParseContext['moneyMarket'] }); }
     catch { /* no pack for this country: the worldwide reading below */ }
   }
-  return extractUniversalMoney(source, { dateOrder });
+  return extractUniversalMoney(source, { dateOrder, currencyAliases });
 };
 
 /**
@@ -339,8 +346,9 @@ export function admitPossibleTransaction(source: string, sender: string | null,
   const reading = readPossibleTransaction(source, sender, context);
   if (!reading) return null;
   const from = sender?.trim() ?? '';
-  // UAE and Saudi alerts keep their launch-tested parser and Review as they are.
-  if (detectLaunchMarketFromAlert(source, from) || detectLaunchMarketFromSender(from)) return null;
+  // UAE and Saudi alerts keep their launch-tested parser and Review as they are. "400 درهم" in Morocco and "24 ريال" in Qatar are none.
+  const elsewhere = !!context.ledgerCurrency && !/^(?:AED|SAR)$/.test(context.ledgerCurrency) && !!context.country && !/^(?:AE|SA)$/.test(context.country);
+  if ((!elsewhere && detectLaunchMarketFromAlert(source, from)) || detectLaunchMarketFromSender(from)) return null;
   if (isToldElsewhere(source, from, context.observedAt) || possibleTransactionRefusal(source, from, context, reading.amounts.map((amount) => amount.span))) return null;
   // The parser's own reading: failed and future notices, repayments of a
   // card, and held credits (Review keeps those as information) are not

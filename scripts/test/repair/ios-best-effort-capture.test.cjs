@@ -89,8 +89,8 @@ for (const [name, body, sender] of NEVER) {
 test('a record with no sender is decided exactly as Android decides a blank sender', () => {
   policy.setBestEffortAutoPostEnabled(true);
   const session = () => createLaunchAlertSession({ overrides: {}, bestEffort: { enabled: true, country: 'US' } });
-  const credit = 'USD 500.00 has been credited to your account. Thank you for banking with us.';
-  for (const body of [PURCHASE, credit]) {
+  const credit = 'USD 500.00 has been credited to your account.';
+  for (const body of [PURCHASE, credit, `${credit} Thank you for banking with us.`]) {
     const s = session();
     const blank = s.parseUnproven(body, '', s.inspect(body, ''), Date.parse(OBSERVED));
     const outcome = decide(body, 'Wafra Automation', true).outcome;

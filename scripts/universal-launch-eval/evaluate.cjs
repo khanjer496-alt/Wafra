@@ -46,6 +46,8 @@ const { currencyMinorUnits } = req('currency-metadata');
 // A fixed observation time so "not in the future" is deterministic: 12 Oct
 // 2026, 12:00 local. Rows dated after this are future-dated by construction.
 const OBSERVED_AT = new Date(2026, 9, 12, 12, 0, 0).getTime();
+/** A row may say when it came (`observedAt`), where the day it prints has no year. */
+const cameAt = (row) => row.observedAt ?? OBSERVED_AT;
 
 const configure = (row) => {
   setActiveCountry(row.country);
@@ -58,7 +60,7 @@ const configure = (row) => {
   return createLaunchAlertSession({
     overrides: {},
     pinnedCurrency: row.ledger,
-    fxLookup: () => null,
+    fxLookup: 'fxLookup' in row ? row.fxLookup : () => null,
     bestEffort: { enabled: true, country: row.country },
     regionHint: row.country,
   });
@@ -70,10 +72,10 @@ const androidSms = (row) => {
   const worldwide = session.inspect(row.body, sender);
   const launch = detectLaunchMarketFromSender(sender);
   const parsed = launch
-    ? session.parse(row.body, sender, worldwide, launch, OBSERVED_AT)
-    : session.parseUnproven(row.body, sender, worldwide, OBSERVED_AT);
+    ? session.parse(row.body, sender, worldwide, launch, cameAt(row))
+    : session.parseUnproven(row.body, sender, worldwide, cameAt(row));
   const { raw: _raw, ...structured } = parsed ?? {};
-  const held = !parsed ? inspectSourceFreeRefusedAlert({ source: row.body, sender, observedAt: OBSERVED_AT,
+  const held = !parsed ? inspectSourceFreeRefusedAlert({ source: row.body, sender, observedAt: cameAt(row),
     channel: 'inbox', session, existingInspection: worldwide }) : null;
   return { boundary: 'launch-alert-session', accepted: parsed ? [structured] : [],
     review: held?.kind === 'review' && held.candidate.kind === 'universal' ? [{ event: held.candidate.event }] : [] };
@@ -87,9 +89,9 @@ const iosHistory = (row) => {
     v: 1,
     id: createHash('sha256').update(`synthetic-launch-evaluation:${row.id}`).digest('hex'),
     text: row.body,
-    receivedAt: new Date(OBSERVED_AT).toISOString(),
+    receivedAt: new Date(cameAt(row)).toISOString(),
   });
-  const result = parseHistoricalMessageRecords([serialized], {}, new Date(OBSERVED_AT), new Set(), session);
+  const result = parseHistoricalMessageRecords([serialized], {}, new Date(cameAt(row)), new Set(), session);
   if (result.invalidCount || result.parsed.length > 1) {
     throw new Error(`Unexpected synthetic History envelope outcome: invalid=${result.invalidCount}, accepted=${result.parsed.length}`);
   }
@@ -136,6 +138,13 @@ const diagnose = (row, sender) => {
   };
 };
 
+/**
+ * A paid card bill read where no settled statement could be taken back (an old message, an app's notice) is an ordinary
+ * "Card payment" row: the same money and side, marked for checking and outside spending and income.
+ */
+const isCheckableCardBill = (parsed, want) => want.kind === 'cardPayment' && parsed.kind === 'transaction' && parsed.transferHint === true &&
+  /:card-payment(?::|$)/.test(parsed.bestEffort?.format ?? '') && parsed.type === (want.cardPaymentSide === 'debit' ? 'expense' : 'income');
+
 const grade = (row, parsed) => {
   const expect = row.expect;
   let want = expect;
@@ -152,15 +161,20 @@ const grade = (row, parsed) => {
     if (!want) return { verdict: 'false-post', detail: summarize(parsed) };
   }
   if (!parsed) return { verdict: 'miss' };
-  const wantKind = want.kind ?? 'transaction';
+  const checkable = isCheckableCardBill(parsed, want);
+  const wantKind = checkable ? 'transaction' : want.kind ?? 'transaction';
   if (parsed.kind !== wantKind) return { verdict: 'wrong', detail: `kind ${parsed.kind} != ${wantKind}`, parsed: summarize(parsed) };
   if (parsed.currency !== (want.currency ?? row.ledger)) return { verdict: 'wrong', detail: `currency ${parsed.currency}`, parsed: summarize(parsed) };
   if (parsed.amountFils !== want.amountMinor) return { verdict: 'wrong', detail: `amount ${parsed.amountFils} != ${want.amountMinor}`, parsed: summarize(parsed) };
   if (want.type && parsed.type !== want.type) return { verdict: 'wrong', detail: `type ${parsed.type} != ${want.type}`, parsed: summarize(parsed) };
-  if (want.card && (parsed.card?.kind !== want.card.kind || parsed.card?.last4 !== want.card.last4)) {
+  // `card: null` says that the digits in the text are somebody else's.
+  if (want.card === null && parsed.card) return { verdict: 'wrong', detail: `card ${parsed.card.last4} is not the reader's`, parsed: summarize(parsed) };
+  // Seen from the account that paid it, the row names no card.
+  if (want.card && !(checkable && want.cardPaymentSide === 'debit' && !parsed.card) &&
+      (parsed.card?.kind !== want.card.kind || parsed.card?.last4 !== want.card.last4)) {
     return { verdict: 'wrong', detail: 'credit-card identity differs from the explicit expectation', parsed: summarize(parsed) };
   }
-  if (want.cardPaymentSide && parsed.cardPaymentSide !== want.cardPaymentSide) {
+  if (want.cardPaymentSide && !checkable && parsed.cardPaymentSide !== want.cardPaymentSide) {
     return { verdict: 'wrong', detail: `payment leg ${parsed.cardPaymentSide} != ${want.cardPaymentSide}`, parsed: summarize(parsed) };
   }
   if (want.transfer !== undefined && !!parsed.transferHint !== want.transfer) {

@@ -1,0 +1,73 @@
+# The words of the shortest notices a bank app writes, one language a line:
+# language|country|currency|app|sum|card payment|purchase|transaction|refund|direct debit|subscription|at|from|paid|¤ charged by @
+en|GB|GBP|Monzo|£12.40|Card payment|Purchase|Transaction|Refund|Direct Debit|subscription|at|from|paid|¤ was taken by @
+en|US|USD|Chase|$12.40|Card purchase|Purchase|Transaction|Refund|Automatic payment|subscription|at|from|paid|¤ was charged by @
+de|DE|EUR|Sparkasse|12,40 €|Kartenzahlung|Einkauf|Transaktion|Erstattung|Lastschrift|Abo|bei|von|bezahlt|¤ wurden von @ abgebucht
+de|AT|EUR|George|€ 12,40|Kartenzahlung|Einkauf|Umsatz|Rückerstattung|Lastschrift|Abo|bei|von|bezahlt|@ hat ¤ abgebucht
+fr|FR|EUR|BNP Paribas|12,40 €|Paiement par carte|Achat|Opération|Remboursement|Prélèvement|abonnement|chez|de|payé|@ a prélevé ¤
+nl|NL|EUR|ING|€ 12,40|Pinbetaling|Aankoop|Transactie|Terugbetaling|Automatische incasso|abonnement|bij|van|betaald|@ heeft ¤ afgeschreven
+es|ES|EUR|BBVA|12,40 €|Pago con tarjeta|Compra|Movimiento|Devolución|Recibo|suscripción|en|de|pagado|@ te ha cobrado ¤
+es|MX|MXN|BBVA|$249.00|Compra con tarjeta|Compra|Movimiento|Reembolso|Cargo domiciliado|suscripción|en|de|pagado|@ te cobró ¤
+es|CO|COP|Bancolombia|$24.900|Compra con tarjeta|Compra|Transacción|Reembolso|Débito automático|suscripción|en|de|pagado|@ te cobró ¤
+es|AR|ARS|Mercado Pago|$ 2.490|Pago con tarjeta|Compra|Movimiento|Devolución|Débito automático|suscripción|en|de|pagado|@ te cobró ¤
+pt|BR|BRL|Nubank|R$ 24,90|Compra no cartão|Compra|Transação|Reembolso|Débito automático|assinatura|em|de|pago|@ cobrou ¤
+pt|PT|EUR|Millennium bcp|12,40 €|Pagamento com cartão|Compra|Movimento|Reembolso|Débito direto|subscrição|em|de|pago|@ debitou ¤
+it|IT|EUR|Intesa Sanpaolo|12,40 €|Pagamento con carta|Acquisto|Operazione|Rimborso|Addebito diretto|abbonamento|presso|da|pagato|@ ha addebitato ¤
+sv|SE|SEK|Swedbank|124,00 kr|Kortköp|Köp|Transaktion|Återbetalning|Autogiro|prenumeration|hos|från|betalat|@ har dragit ¤
+nb|NO|NOK|DNB|124,00 kr|Kortkjøp|Kjøp|Transaksjon|Refusjon|AvtaleGiro|abonnement|hos|fra|betalt|@ har trukket ¤
+da|DK|DKK|Danske Bank|124,00 kr.|Kortbetaling|Køb|Transaktion|Refusion|Betalingsservice|abonnement|hos|fra|betalt|@ har trukket ¤
+fi|FI|EUR|Nordea|12,40 €|Korttimaksu|Osto|Tapahtuma|Palautus|Suoraveloitus|tilaus|kaupassa|kaupasta|maksettu|@ veloitti ¤
+is|IS|ISK|Landsbankinn|2.490 kr|Kortagreiðsla|Kaup|Færsla|Endurgreiðsla|Beingreiðsla|áskrift|hjá|frá|greitt|@ skuldfærði ¤
+et|EE|EUR|Swedbank|12,40 €|Kaardimakse|Ost|Tehing|Tagasimakse|Otsekorraldus|tellimus|poes|kauplusest|makstud|@ võttis teie kontolt ¤
+lv|LV|EUR|Swedbank|12,40 €|Maksājums ar karti|Pirkums|Darījums|Atmaksa|Automātiskais maksājums|abonements|veikalā|no|samaksāts|@ ieturēja ¤
+lt|LT|EUR|Swedbank|12,40 €|Mokėjimas kortele|Pirkinys|Operacija|Pinigų grąžinimas|Tiesioginis debetas|prenumerata|parduotuvėje|iš|sumokėta|@ nuskaičiavo ¤
+pl|PL|PLN|mBank|12,40 zł|Płatność kartą|Zakup|Transakcja|Zwrot|Polecenie zapłaty|subskrypcja|w|z|zapłacono|@ pobrał ¤
+cs|CZ|CZK|Česká spořitelna|124,00 Kč|Platba kartou|Nákup|Transakce|Vrácení peněz|Inkaso|předplatné|v|od|zaplaceno|@ strhl ¤
+sk|SK|EUR|Slovenská sporiteľňa|12,40 €|Platba kartou|Nákup|Transakcia|Vrátenie peňazí|Inkaso|predplatné|v|od|zaplatené|@ stiahol ¤
+hu|HU|HUF|OTP Bank|2490 Ft|Kártyás fizetés|Vásárlás|Tranzakció|Visszatérítés|Csoportos beszedés|előfizetés|itt:|innen:|fizetve|@ levont ¤
+ro|RO|RON|BCR|24,90 lei|Plată cu cardul|Cumpărătură|Tranzacție|Rambursare|Debitare directă|abonament|la|de la|plătit|@ a debitat ¤
+bg|BG|EUR|ДСК|12,40 €|Плащане с карта|Покупка|Трансакция|Възстановяване|Директен дебит|абонамент|в|от|платено|@ удържа ¤
+hr|HR|EUR|Zagrebačka banka|12,40 €|Plaćanje karticom|Kupnja|Transakcija|Povrat|Izravno terećenje|pretplata|u|od|plaćeno|@ je naplatio ¤
+sr|RS|RSD|Banca Intesa|249,00 RSD|Plaćanje karticom|Kupovina|Transakcija|Povraćaj|Direktno zaduženje|pretplata|u|od|plaćeno|@ je naplatio ¤
+sl|SI|EUR|NLB|12,40 €|Plačilo s kartico|Nakup|Transakcija|Vračilo|Direktna obremenitev|naročnina|pri|od|plačano|@ je zaračunal ¤
+mk|MK|MKD|Стопанска банка|249,00 ден.|Плаќање со картичка|Купување|Трансакција|Поврат|Директно задолжување|претплата|во|од|платено|@ наплати ¤
+sq|AL|ALL|Raiffeisen Bank|1.240 ALL|Pagesë me kartë|Blerje|Transaksion|Rimbursim|Debitim direkt|abonim|te|nga|paguar|@ tërhoqi ¤
+el|GR|EUR|Eurobank|12,40 €|Πληρωμή με κάρτα|Αγορά|Συναλλαγή|Επιστροφή χρημάτων|Πάγια εντολή|συνδρομή|στο|από|πληρώθηκε|Η @ χρέωσε ¤
+tr|TR|TRY|Garanti BBVA|249,00 TL|Kart ödemesi|Alışveriş|İşlem|İade|Otomatik ödeme|abonelik|mağazasında|mağazasından|ödendi|@ ¤ çekti
+ru|KZ|KZT|Kaspi.kz|2490 ₸|Оплата картой|Покупка|Операция|Возврат|Автоплатёж|подписка|в|из|оплачено|@ списал ¤
+ru|RU|RUB|Сбербанк|249 ₽|Оплата картой|Покупка|Операция|Возврат|Автоплатёж|подписка|в|из|оплачено|@ списал ¤
+uk|UA|UAH|monobank|249,00 ₴|Оплата карткою|Покупка|Операція|Повернення|Автоплатіж|підписка|в|від|сплачено|@ списав ¤
+ka|GE|GEL|TBC|24.90 ₾|ბარათით გადახდა|შენაძენი|ტრანზაქცია|თანხის დაბრუნება|ავტომატური გადახდა|გამოწერა|ობიექტზე|-დან|გადახდილია|@ ჩამოგჭრათ ¤
+hy|AM|AMD|Ameriabank|2490 ֏|Վճարում քարտով|Գնում|Գործարք|Վերադարձ|Ավտովճարում|բաժանորդագրություն|խանութում|խանութից|վճարված է|@ գանձեց ¤
+az|AZ|AZN|Kapital Bank|24,90 ₼|Kartla ödəniş|Alış-veriş|Əməliyyat|Geri qaytarma|Avtomatik ödəniş|abunəlik|mağazasında|mağazasından|ödənildi|@ ¤ tutdu
+uz|UZ|UZS|Click|24 900 so'm|Karta bilan to'lov|Xarid|Tranzaksiya|Qaytarish|Avtoto'lov|obuna|do'konida|do'konidan|to'landi|@ ¤ yechib oldi
+kk|KZ|KZT|Halyk|2490 ₸|Картамен төлем|Сатып алу|Транзакция|Қайтару|Автотөлем|жазылым|дүкенінде|дүкенінен|төленді|@ ¤ ұстады
+id|ID|IDR|BCA|Rp24.900|Pembayaran kartu|Pembelian|Transaksi|Pengembalian dana|Autodebet|langganan|di|dari|dibayar|@ mendebit ¤
+ms|MY|MYR|Maybank|RM24.90|Bayaran kad|Pembelian|Transaksi|Bayaran balik|Debit terus|langganan|di|dari|dibayar|@ mengenakan caj ¤
+vi|VN|VND|Vietcombank|249.000 VND|Thanh toán thẻ|Mua hàng|Giao dịch|Hoàn tiền|Thanh toán tự động|gói thuê bao|tại|từ|đã thanh toán|@ đã trừ ¤
+fil|PH|PHP|BDO|₱249.00|Bayad gamit ang card|Pagbili|Transaksyon|Refund|Auto-debit|subscription|sa|mula sa|nabayaran|Siningil ka ng @ ng ¤
+th|TH|THB|SCB|249.00 บาท|ชำระด้วยบัตร|ซื้อสินค้า|รายการ|คืนเงิน|หักบัญชีอัตโนมัติ|ค่าสมาชิก|ที่|จาก|ชำระแล้ว|@ หักเงิน ¤
+ja|JP|JPY|三井住友カード|2,490円|カード決済|お買い物|お取引|返金|口座振替|サブスクリプション|で|から|支払い済み|@が¤を引き落としました
+ko|KR|KRW|신한은행|24,900원|카드 결제|구매|거래|환불|자동이체|구독|에서|에서|결제 완료|@에서 ¤ 출금
+zh-Hans|CN|CNY|招商银行|¥24.90|刷卡消费|消费|交易|退款|自动扣款|订阅|在|来自|已付款|@扣款¤
+zh-Hant|TW|TWD|國泰世華銀行|NT$249|刷卡消費|消費|交易|退款|自動扣繳|訂閱|在|來自|已付款|@扣款¤
+zh-Hant|HK|HKD|HSBC HK|HK$24.90|信用卡消費|消費|交易|退款|自動轉賬|訂閱|在|來自|已付款|@扣款¤
+ar|EG|EGP|بنك مصر|124.00 جنيه|دفع بالبطاقة|شراء|معاملة|استرداد|خصم مباشر|اشتراك|لدى|من|تم الدفع|خصمت @ مبلغ ¤
+ar|JO|JOD|البنك العربي|12.400 د.أ|دفع بالبطاقة|شراء|حركة|استرداد|خصم مباشر|اشتراك|لدى|من|تم الدفع|خصمت @ مبلغ ¤
+ar|MA|MAD|Attijariwafa bank|124,00 درهم|أداء بالبطاقة|شراء|عملية|استرداد|اقتطاع|اشتراك|لدى|من|تم الأداء|اقتطعت @ مبلغ ¤
+he|IL|ILS|בנק הפועלים|₪24.90|תשלום בכרטיס|רכישה|עסקה|זיכוי|הוראת קבע|מנוי|ב|מ|שולם|@ חייב אותך ב-¤
+fa|IR|IRR|بانک ملت|249,000 ریال|پرداخت با کارت|خرید|تراکنش|بازگشت وجه|برداشت خودکار|اشتراک|از|از|پرداخت شد|@ مبلغ ¤ برداشت کرد
+ur|PK|PKR|HBL|Rs. 249.00|کارڈ سے ادائیگی|خریداری|ٹرانزیکشن|رقم کی واپسی|خودکار کٹوتی|سبسکرپشن|پر|سے|ادا کر دیا|@ نے ¤ کاٹے
+hi|IN|INR|SBI|₹249.00|कार्ड भुगतान|खरीदारी|लेन-देन|रिफंड|ऑटो डेबिट|सदस्यता|पर|से|भुगतान हुआ|@ ने ¤ काटे
+bn|BD|BDT|bKash|৳249.00|কার্ড পেমেন্ট|কেনাকাটা|লেনদেন|রিফান্ড|অটো ডেবিট|সাবস্ক্রিপশন|এ|থেকে|পরিশোধ হয়েছে|@ ¤ কেটেছে
+ta|LK|LKR|Commercial Bank|Rs. 249.00|கார்டு பேமெண்ட்|கொள்முதல்|பரிவர்த்தனை|பணத்தைத் திரும்பப் பெறுதல்|தானியங்கி கட்டணம்|சந்தா|இல்|இருந்து|செலுத்தப்பட்டது|@ ¤ வசூலித்தது
+si|LK|LKR|Bank of Ceylon|රු. 249.00|කාඩ්පත් ගෙවීම|මිලදී ගැනීම|ගනුදෙනුව|ආපසු ගෙවීම|ස්වයංක්‍රීය ගෙවීම|දායකත්වය|හිදී|වෙතින්|ගෙවන ලදී|@ ¤ අය කළා
+ne|NP|NPR|eSewa|रु. 249.00|कार्ड भुक्तानी|खरिद|कारोबार|फिर्ता|अटो डेबिट|सदस्यता|मा|बाट|भुक्तानी भयो|@ ले ¤ काट्यो
+sw|KE|KES|KCB|KES 249.00|Malipo ya kadi|Ununuzi|Muamala|Marejesho|Malipo ya kiotomatiki|usajili|katika|kutoka|imelipwa|@ imekata ¤
+af|ZA|ZAR|FNB|R249.00|Kaartbetaling|Aankoop|Transaksie|Terugbetaling|Debietorder|intekening|by|van|betaal|@ het ¤ afgetrek
+en|NG|NGN|GTBank|₦2,490.00|Card payment|Purchase|Transaction|Refund|Direct debit|subscription|at|from|paid|@ debited ¤
+en|IN|INR|HDFC Bank|Rs.249.00|Card payment|Purchase|Transaction|Refund|Auto debit|subscription|at|from|paid|@ debited ¤
+fr|SN|XOF|Wave|2.490 F|Paiement par carte|Achat|Transaction|Remboursement|Prélèvement|abonnement|chez|de|payé|@ a prélevé ¤
+am|ET|ETB|CBE|249.00 ብር|የካርድ ክፍያ|ግዢ|ግብይት|ተመላሽ|ራስ-ሰር ክፍያ|የደንበኝነት ምዝገባ|በ|ከ|ተከፍሏል|@ ¤ ወስዷል
+km|KH|USD|ABA|$12.40|ការបង់ប្រាក់តាមកាត|ការទិញ|ប្រតិបត្តិការ|ការសងប្រាក់វិញ|ការកាត់ប្រាក់ស្វ័យប្រវត្តិ|ការជាវ|នៅ|ពី|បានបង់|@ បានកាត់ ¤
+mn|MN|MNT|Хаан банк|24,900₮|Картын төлбөр|Худалдан авалт|Гүйлгээ|Буцаалт|Автомат төлбөр|сарын захиалга|дэлгүүрт|дэлгүүрээс|төлөгдсөн|@ ¤ татсан

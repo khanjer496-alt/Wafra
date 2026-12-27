@@ -899,11 +899,11 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
     date: NOW + 172_804_750,
   }];
   const uncertainIncoming = await scanInbox(0, {}, undefined, 'en-AE');
-  ok('a parser-readable but unclassified incoming transfer is reviewed instead of guessed as income',
-    uncertainIncoming.parsed.length === 0 && uncertainIncoming.reviewCandidates.length === 1 &&
-      uncertainIncoming.reviewCandidates[0]?.direction === 'credit' &&
-      uncertainIncoming.reviewCandidates[0]?.family === 'transfer' &&
-      uncertainIncoming.reviewCandidates[0]?.amount.minorUnits === '250000',
+  ok('an incoming transfer nobody explained is added as a transfer that asks what it was, never as income',
+    uncertainIncoming.parsed.length === 1 && uncertainIncoming.reviewCandidates.length === 0 &&
+      uncertainIncoming.parsed[0]?.transferHint === true && uncertainIncoming.parsed[0]?.merchant === 'Incoming transfer' &&
+      uncertainIncoming.parsed[0]?.categoryGuess === 'other' && uncertainIncoming.parsed[0]?.categoryDeliberate === false &&
+      uncertainIncoming.parsed[0]?.amountFils === 250000,
     JSON.stringify(uncertainIncoming));
 
   // The owner's FAB salary field list, verbatim (account masked by them). It
@@ -1908,7 +1908,7 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
     suggestions.every((item) => !Object.hasOwn(item, 'raw') && !Object.hasOwn(item, 'sender') &&
       !JSON.stringify(item).includes('UNLISTED-BANK') && !/"spans":\[(?!\])/.test(JSON.stringify(item))));
 
-  const registeredBody = 'AED 2,500.00 has been credited to your account from JOHN DOE.';
+  const registeredBody = 'FAB notice: AED 2,500.00 moved out of A/C XXXX0021 into A/C XXXX0044.';
   inboxRows = [{ id: 9200, address: 'FAB', date: NOW + 10, body: registeredBody }];
   const registeredCapture = await scanInbox(0, {}, undefined, 'en-AE');
   const registeredReview = registeredCapture.reviewCandidates[0];
@@ -1918,19 +1918,20 @@ const baseLedgerState = () => ({ hydrated: true, marketId: 'AE',
   if (registeredReview) {
     const state = { hydrated: true, marketId: 'AE',
       ledgerMoney: { schemaVersion: 2, currency: 'AED', exponent: 2 },
-      accounts: [{ id: 'review-bank', kind: 'bank', name: 'Bank', openingFils: 0 }],
+      accounts: [{ id: 'review-bank', kind: 'bank', name: 'Bank', last4: '0021', openingFils: 0 }],
       transactions: [], cardDues: [], bills: [], budgets: [], goals: [],
       accountHints: {}, merchantOverrides: {}, lastScanTs: 0,
       reviewTray: { schemaVersion: 1, pending: [registeredReview], tombstones: [], templateRules: [] } };
     const promotion = require('./build/review-promotion.js').planReviewPromotion(state, {
-      reviewId: registeredReview.id, type: 'income', title: 'Confirmed transfer',
-      category: 'business', accountId: 'review-bank', date: '2026-08-11', betweenOwnAccounts: false,
+      reviewId: registeredReview.id, type: 'expense', title: 'Confirmed transfer',
+      category: 'other', accountId: 'review-bank', date: '2026-08-11', betweenOwnAccounts: false,
     }, 'confirmed-source', NOW + 20);
     const confirmed = promotion.outcome === 'added' ? promotion.transaction : null;
     ok('explicitly confirmed registered review uses the native canonical transaction identity',
       confirmed?.smsKey === `ha9200t${registeredReview.observedAt}`);
     if (confirmed) {
-      const reread = { ...require('./build/sms-parser.js').parseSms(registeredBody),
+      // A later parser that has learnt the bank's wording: the same message, and now a row.
+      const reread = { ...require('./build/sms-parser.js').parseSms('AED 2,500.00 has been transferred from your account 0021 to JOHN DOE.'),
         date: '2026-08-11', smsTs: NOW + 10, sender: 'FAB', channel: 'inbox', sourceEventId: 'a9200' };
       const replay = require('./build/import-plan.js').buildImportPlan([reread], {
         ...state, transactions: [confirmed], reviewTray: promotion.reviewTray,

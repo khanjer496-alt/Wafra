@@ -267,7 +267,7 @@ const quoted = (s) => [...s.matchAll(/'([^']+)'/g)].map((m) => m[1]);
     scanner.includes("sourceClass === 'financial-candidate' && learnedPackages.has(n.pkg)") &&
       scanner.includes("financeAppSender(n.appLabel ?? '')") &&
       scanner.includes("sourceClass === 'trusted-bank' || sourceClass === 'play-finance' || learned") &&
-      scanner.includes("const launchRead = trustedMarket === 'AE' || trustedMarket === 'SA'") &&
+      scanner.includes("const launchRead = confirmed ? null : trustedMarket === 'AE' || trustedMarket === 'SA'") &&
       scanner.includes("shouldReviewParsedIncome(p) || !autoAuthorized") &&
       scanner.includes("p && autoAuthorized && !reviewed") &&
       scanner.includes("sender = trustedBankNotificationSender(n.pkg) ?? walletTap ?? verifiedSender") &&
@@ -2519,6 +2519,8 @@ ok('the spoken label matches the visible repayment exception and direction',
     // at its own currency's exponent (KWD/BHD/OMR three, QAR two).
     'gulf-neighbour-alerts.ts',
     'private-alert-formats.ts',
+    // A layout the person confirmed keeps its sum at the ledger currency's exponent; what it reads is posted by the scanner.
+    'private-alert-format-runtime.ts',
     // Balance-chain induction reads each figure at its currency's exponent
     // to close b(n) = b(n-1) ± a(n) exactly; it never writes the ledger.
     'template-induction.ts',

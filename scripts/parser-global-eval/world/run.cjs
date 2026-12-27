@@ -4,8 +4,9 @@
  * country's banks, wallets, Apple Pay and Google Pay word their alerts, with invented names, amounts and numbers.
  *
  * Every row goes through the app's own paths: Android's scan (scanInbox) for texts, bank-app and wallet
- * notifications, and the iPhone's message History for the same texts, which carries no sender. The outcome is
- * what the person would see:
+ * notifications; the iPhone's message History for the same texts, which carries no sender; and the iPhone's live
+ * capture, which hands over a text with its sender, or a notice of an app the person chose without its name. The
+ * outcome is what the person would see:
  *
  *   auto      a ledger record was added
  *   review    a complete one-tap question
@@ -26,9 +27,11 @@
  * bank is supported (docs/parser-capabilities.md).
  */
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
+const { fork } = require('node:child_process');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const BUILD = process.env.WAFRA_TEST_BUILD_DIR || path.join(ROOT, 'scripts/test/build');
@@ -78,8 +81,8 @@ const directionOf = (row) => (row.type === 'expense' ? 'debit' : row.type === 'i
 const plain = (text) => String(text ?? '').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
 
 let prepared = null;
-/** The outcome of every row on both phones: [{ row, phone, kind, got, verdict }]. */
-async function evaluate(rows) {
+/** The outcome of every row in this process. */
+async function evaluateHere(rows) {
   // The app's modules keep the first phone they were given.
   const phone = (prepared ??= prepare());
   const { scanInbox } = built('auto-import'); const { setActiveCountry } = built('country');
@@ -116,6 +119,21 @@ async function evaluate(rows) {
     return admitPossibleTransaction(row.body, null, { ledgerCurrency: row.ledger, country: row.market, channel: 'sms', senderTrust: 'contact', observedAt: NOW - 60_000 })
       ? { kind: 'possible', got: null } : asked;
   };
+  let handed = 0;
+  // The rules first, then what the app asks about when they leave a message alone (ios-local-capture.ts).
+  const live = async (row) => {
+    configure(row); handed += 1; const notice = row.channel !== 'sms';
+    const { parseLocalMessageRecord, parseLocalMessageRecordPossible, preflightLocalMessageRecord } = built('local-message-record'); const { createLaunchAlertSession } = built('launch-alert-parser');
+    const record = JSON.stringify({ v: 1, id: `00000000-0000-4000-8000-${String(handed).padStart(12, '0')}`, text: notice ? [row.title, row.body].filter(Boolean).join('\n') : row.body,
+      sender: notice ? 'Wafra Notification' : row.sender || 'Wafra Automation', source: notice ? 'notification' : 'message', observedAt: new Date(NOW - 60_000).toISOString() });
+    const session = createLaunchAlertSession({ overrides: {}, activeMarket: row.market === 'AE' || row.market === 'SA' ? row.market : 'ZZ', pinnedCurrency: row.ledger, bestEffort: { enabled: true, country: row.market } });
+    const market = preflightLocalMessageRecord(record, new Date(NOW))?.market ?? null;
+    const seen = await parseLocalMessageRecordPossible(record, new Date(NOW), market, session, { read: async () => null }, undefined, parseLocalMessageRecord(record, new Date(NOW), market, session));
+    return seen.kind === 'parsed' ? settle(seen.row, []) : seen.kind === 'review' ? settle(null, [seen.candidate ?? seen.item]) : { kind: 'dropped', got: null };
+  };
+  // Google's and Samsung's wallets are on no iPhone, and Apple's hands over a tap with its own fields (ios-apple-pay-record.ts).
+  const onPhones = (row) => [['android', android], ...(row.channel === 'sms' ? [['iphone', iphone]] : []), ...(row.channel === 'wallet' || WALLETS.some(([name]) => name.test(row.app ?? '')) ? [] : [['live', live]])]
+    .filter(([name]) => !row.phones || row.phones.includes(name));
   const judge = (row, { kind, got }) => {
     const want = row.expect;
     if (kind !== 'auto') return kind;
@@ -123,13 +141,32 @@ async function evaluate(rows) {
     if (!want.tx) return got.statement ? 'dropped' : 'false';
     const converted = want.cur !== row.ledger && got.currency === row.ledger && worth(got.amount, got.currency, want.amt, want.cur);
     const money = converted || (got.amount === want.amt && got.currency === want.cur);
-    return money && !got.statement && (!got.dir || got.dir === want.dir) ? 'added' : 'wrong';
+    // What pays off a card leaves the account and reaches the card. It is neither spending nor income, whichever side the words tell.
+    const side = !got.dir || got.dir === want.dir || (want.kind === 'card-payment' && got.own);
+    return money && !got.statement && side ? 'added' : 'wrong';
   };
   const results = [];
-  for (const row of rows) for (const [name, run] of row.channel === 'sms' ? [['android', android], ['iphone', iphone]] : [['android', android]]) {
+  for (const row of rows) for (const [name, run] of onPhones(row)) {
     const outcome = await run(row); results.push({ row, phone: name, ...outcome, verdict: judge(row, outcome) });
   }
   return results;
+}
+
+/**
+ * The outcome of every row on each phone: [{ row, phone, kind, got, verdict }], in the order of the rows. No row knows of
+ * another, so a long list is shared out between processes.
+ */
+async function evaluate(rows, processes = Math.min(4, os.availableParallelism())) {
+  if (processes < 2 || rows.length < 200) return evaluateHere(rows);
+  const parts = await Promise.all(Array.from({ length: processes }, (_, part) => new Promise((resolve, reject) => {
+    const worker = fork(__filename, ['--part'], { serialization: 'advanced' });
+    worker.once('message', resolve); worker.once('error', reject);
+    worker.once('exit', (code) => reject(new Error(`a part of the rows was not read (exit ${code})`)));
+    worker.send(rows.filter((_row, index) => index % processes === part));
+  })));
+  const outcomes = rows.map(() => []);
+  parts.forEach((results, part) => results.forEach(({ at, ...outcome }) => outcomes[at * processes + part].push(outcome)));
+  return rows.flatMap((row, index) => outcomes[index].map((outcome) => ({ row, ...outcome })));
 }
 
 /** What each phone added, got wrong, and how often the shop, the day and the card of an added row are right. */
@@ -180,7 +217,11 @@ const told = ({ kind, got }) => {
 
 module.exports = { loadLibrary, evaluate, totals, gate, readFloors, told };
 
-if (require.main === module) (async () => {
+if (require.main === module && process.argv[2] === '--part') process.once('message', async (rows) => {
+  const place = new Map(rows.map((row, at) => [row, at]));
+  process.send((await evaluateHere(rows)).map(({ row, ...outcome }) => ({ at: place.get(row), ...outcome })), () => process.exit(0));
+});
+else if (require.main === module) (async () => {
   const flags = new Set(process.argv.slice(2)); const holdout = flags.has('--holdout');
   const results = await evaluate(loadLibrary(holdout)); const sums = totals(results);
   for (const [phone, sum] of Object.entries(sums)) console.log(`${phone}: ${sum.added} of ${sum.payments} payments added (${Math.round((sum.added / sum.payments) * 100)}%), ${sum.wrong} wrong, ${sum.asked} asked, ${sum.silent} silent; ` +

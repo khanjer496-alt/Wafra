@@ -235,6 +235,10 @@ for (const row of fixtures.filter((item) => item.kind === 'review')) {
     ok(`#${row.n} ${row.id}: added by the worldwide reader, marked for checking`,
       decision.parsed?.bestEffort?.format === `world:${row.expect.family}:${row.expect.direction}` && decision.parsed.type === (row.expect.direction === 'debit' ? 'expense' : 'income') &&
         String(decision.parsed.amountFils) === row.expect.minor && decision.parsed.currency === LEDGER[row.market], decision.parsed);
+    const institution = inspectAlertInstitutionGrammar(row.body, row.market, row.sender).institution;
+    const certification = certifyUniversalTemplate({ market: row.market, institution, source: row.body,
+      event: inspectUniversalBankEvent(row.body, { market: row.market, sender: row.sender }) });
+    ok(`#${row.n} ${row.id}: no template certification`, certification.decision !== 'automatic', certification);
     continue;
   }
   const candidate = decision.refusal?.kind === 'review' ? decision.refusal.candidate : null;
@@ -264,7 +268,7 @@ for (const row of fixtures.filter((item) => item.kind === 'never')) {
 }
 ok('never-post categories cover OTP, declines, bills, balances, loans, promos, orders, investments, phishing, zero amounts, confirmations, requests, scheduled and pending',
   ['otp', 'decline', 'bill', 'balance', 'loan', 'promo', 'order', 'investment', 'phishing', 'zero', 'confirmation', 'request',
-    'scheduled', 'pending', 'approval-outside-template', 'review-only-issuer'].every((category) => neverCategories.has(category)),
+    'scheduled', 'pending', 'approval-outside-template'].every((category) => neverCategories.has(category)),
   [...neverCategories]);
 {
   const usDollar = smsDecision('Chase Bank: Card purchase $27.00 at HARBOR NOODLE BAR was charged.', 'CO', { sender: 'CHASE' });

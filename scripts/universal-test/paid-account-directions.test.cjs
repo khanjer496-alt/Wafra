@@ -173,15 +173,36 @@ for (const [label, body] of [
   ['embedded conditional Interac', 'TD Alert: Please check whether your INTERAC e-Transfer of CAD 80.00 to PAUL MARTIN was deposited on 2026-10-10.'],
   ['example paid in', 'Barclays: For example, GBP 25.00 has been paid into your account ending 4821 from ACME on 2026-10-10.'],
   ['example Interac', 'TD Alert: For example, your INTERAC e-Transfer of CAD 80.00 to PAUL MARTIN was deposited on 2026-10-10.'],
-  ['borrowed paid in', 'Barclays: GBP 25.00 has been paid into their account ending 4821 on 2026-10-10.'],
-  ['card account paid in', 'Barclays: GBP 25.00 has been paid into your credit card account ending 4821 on 2026-10-10.'],
-  ['Interac merchant name', 'TD Alert: Your INTERAC e-Transfer of CAD 80.00 to WAS DEPOSITED STORE on 2026-10-10.'],
 ]) test(`${label} cannot become an accepted movement on either path`, () => {
   const row = { ...fixtures[/Interac|incoming/.test(label) ? 2 : 0], id: label, body };
   assert.equal(android(row), null);
   const imported = history(row);
   assert.deepEqual(imported.parsed, []);
   assert.deepEqual(ledger(row, imported.parsed).transactions, []);
+});
+
+// Nobody's income: money paid into somebody else's account left this one, a credit card is paid, and a payee's name is only a name.
+for (const [label, body, title, transfer] of [
+  ['money paid into their account', 'Barclays: GBP 25.00 has been paid into their account ending 4821 on 2026-10-10.', 'Outgoing transfer', true],
+  ['an Interac payee called WAS DEPOSITED STORE', 'TD Alert: Your INTERAC e-Transfer of CAD 80.00 to WAS DEPOSITED STORE on 2026-10-10.', 'Was Deposited Store', false],
+]) test(`${label} is only ever money out`, () => {
+  const row = { ...fixtures[/Interac/.test(label) ? 2 : 0], id: label, body };
+  for (const parsed of [android(row), ...history(row).parsed]) {
+    if (!parsed) continue;
+    assert.equal(parsed.type, 'expense');
+    assert.equal(parsed.merchant, title);
+    assert.equal(!!parsed.transferHint, transfer);
+    assert.equal(parsed.card, null, 'their account is not one of the reader\'s');
+    assert.ok(parsed.bestEffort);
+  }
+});
+test('money paid into the credit card account is the card\'s payment, never income', () => {
+  const row = { ...fixtures[0], id: 'card account paid in', body: 'Barclays: GBP 25.00 has been paid into your credit card account ending 4821 on 2026-10-10.' };
+  for (const parsed of [android(row), ...history(row).parsed]) {
+    assert.equal(parsed.merchant, 'Card payment');
+    assert.equal(parsed.transferHint, true);
+    assert.deepEqual(parsed.card, { last4: '4821', kind: 'credit' });
+  }
 });
 
 for (const sender of ['AD-WLTBNK', '56161', 'com.walletbank.android', '']) test(`a masked payee cannot hide the own funding account for ${sender || 'senderless History'}`, () => {

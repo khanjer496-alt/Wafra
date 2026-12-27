@@ -65,6 +65,9 @@ const ONTO_WORD = /(?:karta|kartasi|hisob|schot)(?:ga|iga)$|^(?:карта|шо�
 
 /** "*9876 nolu hesaptan *1234 nolu hesabınıza": Turkish and its kin put the digits first, and the ending of the word says which way. */
 const CASED = /^['’]?\s?(?:nolu|no['’]?lu|numaralı|nömrəli|raqamli|нөмірлі)\s(?:\p{L}+\s)?((?:hesa[bp]|kart|hisob|шот|карта)\p{L}*)/iu;
+/** "*9876 hesabından *1234 hesabınıza": the same right behind the digits. Only words with the ending itself: "kart" alone says nothing, and "karta" is Polish. */
+const CASED_AT_ONCE = /^['’]?\s((?:(?:kredi\s|banka\s)?kart|hesab)[ıi](?:n[ıi]z|m)?n?(?:dan|a)|hesaptan|hesaba|karttan|(?:hisob|karta)(?:ingiz|ngiz)?(?:dan|ga)|(?:шот|карта)(?:ыңыз|ңыз)?(?:дан|тан|ға|қа|га)|эсе(?:п|биңиз)(?:тен|ден|ке|ге))(?!\p{L})/iu;
+const casedWord = (behind: string): string => (CASED.exec(behind) ?? CASED_AT_ONCE.exec(behind))?.[1] ?? '';
 
 /**
  * Digits before the mask: "78***3092", "2290197***418" and "257 68 *** 120" are phones. "4169**7203" is a card,
@@ -83,6 +86,8 @@ const SENT_BEFORE = /(?:[向至给給往到]|[汇匯转轉]入|存入)\s?(?:尾�
 const TO_NUMBER = /(?<!\p{L})(?:لل?|[إا]ل[ىي]\s)(?:ال)?رقم\s(?:(?:ال)?(?:هاتف|موبايل|محفظ[ةه])\s)?[+\d*•●·xX-]*$/u;
 const SENT_AFTER = /^\s?[)）\]」]?\s?(?:の?口座|番口座|番|계좌|통장)?\s?(?:へ|宛|に|(?:으)?로)(?!\p{Script=Hangul}|から)/u;
 const SENT_WORD = /(?<!\p{L})ל(?:חשבון|ח-ן|כרטיס)$/u;
+/** "حوالة صادرة / لـ سعد القحطاني / لحساب *4000": in a transfer, the account the money went to. */
+const SENT_TO_ACCOUNT = /(?<!\p{L})لل?(?:حساب|بطاق[ةه]|[آا]يبان)$/u;
 const CHARGED = /debit|charg|carg|belast|addebit|imput|pr[ée]lev|obci[ąa]|списан/iu;
 /** "Credit Card (3821)", "By:6543;mada", "بطاقة مدى: 7777*": what the line beside the digits calls the card. */
 export const cardSort = (source: string, start: number, end: number): 'credit' | 'debit' | 'unknown' => {
@@ -133,6 +138,12 @@ const printedDigits = (source: string, marks: readonly WorldMark[], theirs: stri
   return found.sort((a, b) => a.start - b.start);
 };
 
+/** "Your payment of AED 313.95 for account 065000000 has been received": the account a bill was paid for is the phone company's. */
+const PAID_FOR = /(?<!\p{L})payment(?!\p{L})(?:(?!(?<!\p{L})(?:processed|completed|executed|debited|deducted|charged|successful(?:ly)?)(?!\p{L}))[^\n])*(?<!\p{L})for\s+(?:(?:your|the)\s+)?(?:\p{L}+\s+)?(?:account|a\/c|acct)\s*(?:no\.?|number)?[\s:]*$/iu;
+
+/** "from your friend's Visa ending 5521": a card of somebody the reader knows. */
+const SOMEBODYS = /(?<!\p{L})(?:friend|partner|wife|husband|son|daughter|mother|father|mum|mom|dad|brother|sister|child|roommate|flatmate|colleague|neighbou?r|spouse|boyfriend|girlfriend|family\s+member)['’]s(?:\s+\p{L}+){0,4}\s*$/iu;
+
 /** The reader's own digits; `also`: another card or account of theirs; `theirs`: a payee's, a payer's, a phone number or a reference. */
 export const worldOwnDigits = (source: string, reading: Pick<WorldReading, 'marks' | 'family' | 'figures'> & { direction: UniversalBankEvent['direction'] }): { own: OwnDigits | null; also: string[]; theirs: string[]; sure: number } => {
   const { marks, direction, family } = reading; const debit = direction !== 'credit';
@@ -149,6 +160,7 @@ export const worldOwnDigits = (source: string, reading: Pick<WorldReading, 'mark
     const here = from + Math.max(0, cut);
     const mask = here + (/[^\p{L}\s]*[xX]{0,12}[^\p{L}]*$/u.exec(source.slice(here, start))?.index ?? start - here);
     if (marks.some((mark) => mark.meaning === 'R' && mark.start >= here && mark.end <= start && mask - mark.end <= 2)) { theirs.push(digits.digits); continue; }
+    if ((debit && PAID_FOR.test(source.slice(here, mask))) || SOMEBODYS.test(source.slice(here, mask))) { theirs.push(digits.digits); continue; }
     // The last "from" or "to" before the digits, unless a figure, the verb or other digits have come since. "del Pacífico"
     // and "AL HINAI" are parts of a name.
     const sides = marks.filter((mark) => 'gow'.includes(mark.meaning) && mark.start >= Math.max(here, taken) && mark.end <= start && start - mark.end <= 90 &&
@@ -168,9 +180,9 @@ export const worldOwnDigits = (source: string, reading: Pick<WorldReading, 'mark
     const opens = word && word.end <= start ? word.start : mask; const since = Math.max(here, last && last.end <= opens ? last.end : 0);
     const says = (meaning: string) => !!last && sides.some((mark) => mark.start === last.start && mark.end === last.end && mark.meaning === meaning);
     const yours = YOURS.test(source.slice(Math.max(since, opens - 40), start)) || (word !== null && word.start >= end && YOURS.test(source.slice(end, word.end))) || says('w');
-    const lands = word !== null && !(debit && STAYS.test(source.slice(word.start, word.end))) && ((word.end <= start && landsOn(source.slice(here, opens))) || ONTO_WORD.test(source.slice(word.start, word.end)) || /(?:[ae]|[аәе])$/iu.test(CASED.exec(source.slice(end, end + 40))?.[1] ?? ''));
+    const lands = word !== null && !(debit && STAYS.test(source.slice(word.start, word.end))) && ((word.end <= start && landsOn(source.slice(here, opens))) || ONTO_WORD.test(source.slice(word.start, word.end)) || /(?:[ae]|[аәе])$/iu.test(casedWord(source.slice(end, end + 40))));
     const means = BY_MEANS.test(source.slice(Math.max(here, opens - 24), opens));
-    const cased = CASED.exec(source.slice(end, end + 40))?.[1] ?? ''; const leaves = /(?:[dt][ae]n|[дт][ае]н)$/iu.test(cased);
+    const cased = casedWord(source.slice(end, end + 40)); const leaves = /(?:[dt][ae]n|[дт][ае]н)$/iu.test(cased);
     const payer = says('g') || leaves; const payee = says('o') && !(says('m') && !sending);
     let score = 0;
     // "charged to card *8831", "addebito sul conto *3310", "compra para o cartão final 4417": only money that is sent goes to somebody's card.
@@ -187,7 +199,8 @@ export const worldOwnDigits = (source: string, reading: Pick<WorldReading, 'mark
     const given = !charged && GIVEN.test(source.slice(here, opens));
     const onto = THAI_ONTO.test(source.slice(here, start));
     const others = debit && family !== 'card-payment' && (onto || SENT_BEFORE.test(source.slice(here, start)) || (sending && TO_NUMBER.test(source.slice(here, start))) ||
-      (!card && (SENT_AFTER.test(source.slice(end, end + 12)) || (word !== null && SENT_WORD.test(source.slice(Math.max(0, word.start - 3), word.end))))));
+      (!card && (SENT_AFTER.test(source.slice(end, end + 12)) || (word !== null && SENT_WORD.test(source.slice(Math.max(0, word.start - 3), word.end))))) ||
+      (sending && !yours && word !== null && SENT_TO_ACCOUNT.test(source.slice(Math.max(0, word.start - 3), word.end))));
     if (others) { theirs.push(digits.digits); continue; }
     if (debit) score = card && (means || !sending) ? (means && !lands ? 5 : 4.5) : charged || (yours && !given) || (payer && !payee) ? 4 : lands && !sending && !given ? 2 : payee || lands || given ? 0 : word ? 2 : digits.numbered ? 0 : 1;
     // "from your own account 0002": the reader's as well, but not where this money arrived.

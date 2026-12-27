@@ -12,6 +12,7 @@ import {
   type ReviewEntry,
 } from '@/lib/alert-review-tray';
 import {
+  asCheckableCardBill,
   createLaunchAlertSession,
   type LaunchAlertSession,
 } from '@/lib/launch-alert-parser';
@@ -327,9 +328,10 @@ export function parseHistoricalMessageRecords(
     const foreignIssuer = !detectLaunchMarketFromSender(sender) && hasUniversalInstitutionSender(sender);
     const foreignRoute = inspection?.route.decision === 'single' &&
       inspection.route.market !== 'AE' && inspection.route.market !== 'SA';
-    const result = foreignIssuer || foreignRoute
+    const read = foreignIssuer || foreignRoute
       ? launchSession.parseUnproven(record.text, sender ?? '', inspection, timestamp)
       : launchSession.parse(record.text, sender ?? '', inspection, undefined, timestamp);
+    const result = read && asCheckableCardBill(read);
     // Launch-tested AED/SAR rows as before. Only ordinary best-effort
     // transactions have complete check/Undo support. Card dues have no
     // visible marker, and settlement Undo cannot roll back account changes;

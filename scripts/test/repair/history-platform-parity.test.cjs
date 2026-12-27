@@ -226,7 +226,7 @@ test('history replay preserves a user-edited ledger row on both platforms', asyn
 
 test('uncertain and unsupported messages enter the same source-free review while declines never post', async () => {
   const { android, ios, androidState, iosState } = await harness([
-    message('FAB', 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE'),
+    message('FAB', 'Payment received AED 2,500.00. Thank you'),
     message('Chase', 'A purchase of USD 12.50 was made on your card ending in 1234 at Example Store.', '2026-09-08T12:01:00.000Z'),
     message('ENBD', 'Your card transaction was declined for AED 22.00.', '2026-09-08T12:02:00.000Z'),
   ]).run();
@@ -236,7 +236,18 @@ test('uncertain and unsupported messages enter the same source-free review while
   assert.deepEqual(businessReview(ios.reviewCandidates), businessReview(android.reviewCandidates));
   assert.equal(ios.declined.length, 1);
   assert.equal(ios.declined[0].reason, android.declined[0].reason);
-  assert.equal(JSON.stringify(ios).includes('JOHN DOE'), false);
+  assert.equal(JSON.stringify(ios).includes('Thank you'), false);
+});
+
+test('a transfer that came in is added alike on both platforms, outside income until its row is answered', async () => {
+  const { android, ios, androidState, iosState } = await harness([
+    message('FAB', 'AED 2,500.00 has been transferred to your FAB account from JOHN DOE'),
+  ]).run();
+  for (const { parsed } of [android, ios]) {
+    assert.deepEqual(plain(parsed.map(row => [row.type, row.amountFils, row.merchant, row.transferHint])), [['income', 250000, 'Incoming transfer', true]]);
+  }
+  assert.deepEqual(businessState(iosState), businessState(androidState));
+  assert.equal(iosState.transactions[0].transferEvidence.counterpartyName, 'JOHN DOE');
 });
 
 test('a pinned USD ledger auto-adds the same clear global purchase on both platforms, marked for checking', async () => {
@@ -286,16 +297,15 @@ for (const unpinned of [true]) {
   });
 }
 
-test('a known global issuer quoting AED stays review-first on an AED ledger', async () => {
+test('a known global issuer quoting AED is added alike on both platforms, with the mark to check it', async () => {
   const { android, ios, androidState, iosState } = await harness([
     message('Chase', 'Purchase of AED 120.00 with Debit Card ending 1234 at CARREFOUR, DUBAI.'),
   ]).run();
-  assert.equal(android.parsed.length, 0);
-  assert.equal(ios.parsed.length, 0, 'an AED token does not turn Chase into a supported regional issuer');
-  assert.deepEqual(businessReview(ios.reviewCandidates), businessReview(android.reviewCandidates));
-  assert.equal(ios.reviewCandidates.length, 1);
-  assert.deepEqual(plain(reviewMoney(ios.reviewCandidates[0])),
-    { currency: 'AED', minorUnits: '12000', exponent: 2 });
+  for (const { parsed, reviewCandidates } of [android, ios]) {
+    assert.deepEqual(plain(parsed.map(row => [row.type, row.amountFils, row.currency])), [['expense', 12000, 'AED']]);
+    assert.equal(typeof parsed[0].bestEffort, 'object', 'an AED token does not turn Chase into a supported regional issuer');
+    assert.equal(reviewCandidates.length, 0);
+  }
   assert.deepEqual(businessState(iosState), businessState(androidState));
 });
 

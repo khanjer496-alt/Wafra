@@ -63,6 +63,32 @@ export interface AlertDraftContext {
   dotDecimalCurrencies?: readonly CurrencyCode[];
 }
 
+// One message is read once per language pack (14 packs), and most of what is asked of it does not depend on the pack. While
+// a universal reading runs, answers for the texts being read are remembered in tables that exist only for that synchronous
+// call: runWithClauseMemo clears every table on exit, so no message text or result survives the call or reaches another
+// message. Nobody changes an answer they were given.
+const dirtyTables: Map<string, unknown>[] = [];
+let memoDepth = 0;
+export const runWithClauseMemo = <T,>(read: () => T): T => {
+  memoDepth += 1;
+  try { return read(); } finally {
+    memoDepth -= 1;
+    if (memoDepth === 0) { for (const table of dirtyTables) table.clear(); dirtyTables.length = 0; }
+  }
+};
+/** A question about one text, answered once while a universal reading runs. */
+export const oncePerText = <T,>(answer: (text: string) => T): ((text: string) => T) => {
+  const table = new Map<string, T>();
+  return (text) => {
+    if (memoDepth === 0) return answer(text);
+    if (table.has(text)) return table.get(text)!;
+    const result = answer(text);
+    if (table.size === 0) dirtyTables.push(table);
+    table.set(text, result);
+    return result;
+  };
+};
+
 // Decimal digit blocks in the Basic Multilingual Plane (Unicode Nd). Pin the
 // zeroes so the result is identical across Hermes and JavaScriptCore. Folding
 // supplementary digits would shorten the UTF-16 source spans. Never fold
@@ -291,8 +317,9 @@ const collectAliasRaw = (normalized: string, aliases: CurrencyAliasMap): RawCand
   return found;
 };
 
-function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCandidate[] {
-  const found: RawCandidate[] = [];
+/** Money by its ISO code or its symbol: the same in every market. */
+const collectShared = oncePerText((normalized: string): { byCode: readonly RawCandidate[]; bySymbol: readonly RawCandidate[] } => {
+  let found: RawCandidate[] = [];
   const scanIso = (re: RegExp, prefix: boolean): void => {
     re.lastIndex = 0;
     for (const match of normalized.matchAll(re)) {
@@ -359,11 +386,18 @@ function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCand
   };
   scanIso(ISO_PREFIX, true);
   scanIso(ISO_SUFFIX, false);
-  // A market-scoped alias is stronger evidence than the same token's global
-  // symbol ambiguity (for example Rs in India), but never outranks an ISO code.
-  found.push(...collectAliasRaw(normalized, aliases));
+  const byCode = found;
+  found = [];
   scanSymbol(SYMBOL_PREFIX, true);
   scanSymbol(SYMBOL_SUFFIX, false);
+  return { byCode, bySymbol: found };
+});
+
+function collectRaw(normalized: string, aliases: CurrencyAliasMap = {}): RawCandidate[] {
+  const { byCode, bySymbol } = collectShared(normalized);
+  // A market-scoped alias is stronger evidence than the same token's global
+  // symbol ambiguity (for example Rs in India), but never outranks an ISO code.
+  const found: readonly RawCandidate[] = [...byCode, ...collectAliasRaw(normalized, aliases), ...bySymbol];
   // "USD $45.60": the code says whose dollars these are, whatever the ledger keeps. In "card 1234 USD $45.60" it is the
   // figure's behind it, not the card's.
   const spokenFor = new Set<number>();
@@ -433,16 +467,23 @@ const HARD_NEGATIVES: readonly [string, RegExp][] = [
 const MOVEMENT_WORDS = /\b(?:spent|purchase|purchased|paid|charged|debited|credited|received|sent|withdrawn|deposited|refund|reversal|transfer)\b|شراء|خصم|إيداع|تحويل|استرداد/i;
 const BALANCE_ONLY = /\b(?:available balance|current balance|available limit|credit limit|outstanding balance)\b|الرصيد (?:الحالي|المتاح)|الحد (?:المتاح|الائتماني)/i;
 
+const normalizedOnce = oncePerText(normalizeAlertText);
+/** What a text says against being a payment, whatever the market. */
+const refusalsIn = oncePerText((normalizedText: string): readonly string[] => [
+  ...HARD_NEGATIVES.filter(([, pattern]) => pattern.test(normalizedText)).map(([reason]) => reason),
+]);
+const tellsOnlyABalance = oncePerText((normalizedText: string): boolean => BALANCE_ONLY.test(normalizedText) && !MOVEMENT_WORDS.test(normalizedText));
+
 /**
  * Find grounded money candidates in an alert. This API can only review or
  * refuse: it is intentionally impossible for this first worldwide slice to
  * write an unverified amount into the ledger.
  */
 export function inspectAlertDraft(source: string, context: AlertDraftContext = {}): AlertDraft {
-  const normalizedText = normalizeAlertText(source.slice(0, 4096));
-  const reasons = HARD_NEGATIVES.filter(([, pattern]) => pattern.test(normalizedText)).map(([reason]) => reason);
+  const normalizedText = normalizedOnce(source.slice(0, 4096));
+  const reasons = [...refusalsIn(normalizedText)];
   if (source.length > 4096) reasons.push('input-too-long');
-  if (BALANCE_ONLY.test(normalizedText) && !MOVEMENT_WORDS.test(normalizedText)) reasons.push('balance-only');
+  if (tellsOnlyABalance(normalizedText)) reasons.push('balance-only');
 
   const candidates: MoneyCandidate[] = [];
   const rawCandidates = collectRaw(normalizedText, context.currencyAliases);

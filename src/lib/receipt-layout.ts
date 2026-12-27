@@ -2,7 +2,7 @@
  * Saudi and UAE banks print most alerts as a receipt, not a sentence:
  *
  *   Online Purchase / Amount: SAR 115.00 / Card: *0150 - mada / At: STC Channel / On: 2025-02-09 12:07
- *   حوالة داخلية واردة / بـ:55 رس / من:NAME / في:08/08/26 02:13
+ *   حوالة داخلية واردة / بـ:90 رس / من:NAME / في:12/10/26 09:15
  *
  * The bank grammar (sms-parser.ts) reads the layouts it was taught and refuses the rest, and that refusal stands
  * for sentences: letting a broader reader reopen them once brought in holds and offers. This recognises the shape

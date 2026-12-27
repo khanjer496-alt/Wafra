@@ -13,7 +13,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { ensureKotlinc, compilerEnv } = require('../kotlin-compiler.cjs');
-const { financeAppSender, financeName, isFinanceAppName, tellsOfPayment, WALLET_TAP_APPS } = require('../build/finance-app-identity.js');
+const { financeAppSender, financeName, isFinanceAppName, isFinanceTitle, tellsOfPayment, WALLET_TAP_APPS } = require('../build/finance-app-identity.js');
+const { getActiveCountry, setActiveCountry } = require('../build/country.js');
 
 const root = path.resolve(__dirname, '../../..');
 const reader = path.join(root, 'modules/notification-reader/android/src/main/java/expo/modules/notificationreader');
@@ -47,10 +48,30 @@ const HOLD_NONE = [
   'Wafra', 'Truecaller', 'Smart-ID', 'itsme', 'S-pushTAN',
 ];
 
+/** Banks and wallets by names that are a word, a town or a few letters elsewhere: they count where the reader lives, and nowhere else. */
+const HOLD_AT_HOME = [
+  ['Next', 'GR'], ['Next Mobile', 'GR'], ['Alpha', 'GR'], ['VCB', 'VN'], ['K+', 'TH'], ['Naranja', 'AR'], ['Pago Facil', 'AR'], ['Victoria', 'KE'], ['OK$', 'MM'], ['Hala', 'AE'], ['Alt', 'AE'],
+];
+/** The same names with something behind them that no bank writes there. */
+const HOLD_NOT_AT_HOME = [['Next Shoes', 'GR'], ['Alpha Fitness', 'GR'], ['Victoria Secrets', 'KE'], ['Naranja Delivery', 'AR'], ['Hala Shopping', 'AE'], ['Alt Radio', 'AE']];
+
 const quote = (text) => JSON.stringify(text).replace(/\$/g, '\\$');
 const stubs = {
   'Context.kt': `package android.content
-open class Context { val packageManager = android.content.pm.PackageManager() }
+open class Context {
+  val packageManager = android.content.pm.PackageManager()
+  val phone = android.telephony.TelephonyManager()
+  fun getSystemService(name: String): Any? = if (name == TELEPHONY_SERVICE) phone else null
+  companion object { const val TELEPHONY_SERVICE = "phone" }
+}
+`,
+  'Resources.kt': `package android.content.res
+class LocaleList(private val all: List<java.util.Locale>) { fun size() = all.size; operator fun get(index: Int): java.util.Locale = all[index] }
+class Configuration { var locales = LocaleList(listOf(java.util.Locale("en", "US"))) }
+class Resources { val configuration = Configuration(); companion object { private val shared = Resources(); @JvmStatic fun getSystem() = shared } }
+`,
+  'TelephonyManager.kt': `package android.telephony
+class TelephonyManager { var simCountryIso: String? = ""; var networkCountryIso: String? = "" }
 `,
   'Intent.kt': `package android.content
 class Intent(val action: String) { fun setPackage(name: String): Intent = this }
@@ -177,6 +198,9 @@ fun main() {
     if (actual != expected) { failures++; println("FAIL " + label + ": " + actual + " instead of " + expected) }
   }
 ${[...HOLD_MONEY, ...HOLD_PERHAPS, ...HOLD_NONE].map((name) => `  expect(${quote(name)}, FinanceAppNames.holdsMoney(${quote(name)}), ${financeName(name) !== null})`).join('\n')}
+${HOLD_AT_HOME.map(([name, country]) => `  expect(${quote(`${name} in ${country}`)}, FinanceAppNames.holdsMoney(${quote(name)}, setOf("US", ${quote(country)})), true)
+  expect(${quote(`${name} in Japan`)}, FinanceAppNames.holdsMoney(${quote(name)}, setOf("JP")), false)`).join('\n')}
+${HOLD_NOT_AT_HOME.map(([name, country]) => `  expect(${quote(`${name} in ${country}`)}, FinanceAppNames.holdsMoney(${quote(name)}, setOf(${quote(country)})), false)`).join('\n')}
   val context = Context()
 ${ADMISSION.map(([label, pkg, name, installer, system, body, expected]) => `  context.packageManager.apps[${quote(pkg)}] = PackageManager.App(${quote(name)}, ${installer ? quote(installer) : 'null'}, ${system})
   expect(${quote(label)}, TrustedBankNotificationPackages.sourceClass(context, ${quote(pkg)}, ${quote(body)}), ${expected ? quote(expected) : 'null'})`).join('\n')}
@@ -186,6 +210,16 @@ ${CODES.map(([body, code]) => `  expect(${quote(`code: ${body.slice(0, 60)}`)}, 
   val reads = context.packageManager.labelReads
   repeat(50) { TrustedBankNotificationPackages.sourceClass(context, "de.n26", "12") }
   expect("a name is looked up once", context.packageManager.labelReads, reads)
+  context.packageManager.apps["gr.next"] = PackageManager.App("Next", "com.android.vending", false)
+  expect("Next on a phone from nowhere near", TrustedBankNotificationPackages.sourceClass(context, "gr.next", "−12,90 € MARKET"), null)
+  context.phone.simCountryIso = "gr"
+  expect("Next once a Greek SIM is read", TrustedBankNotificationPackages.sourceClass(context, "gr.next", "−12,90 € MARKET"), "financial-candidate")
+  context.phone.simCountryIso = null
+  context.phone.networkCountryIso = "gr"
+  expect("Next on a Greek network", TrustedBankNotificationPackages.sourceClass(context, "gr.next", "−12,90 € MARKET"), "financial-candidate")
+  context.phone.networkCountryIso = ""
+  android.content.res.Resources.getSystem().configuration.locales = android.content.res.LocaleList(listOf(java.util.Locale("en", "US"), java.util.Locale("el", "GR")))
+  expect("Next with Greece among the phone's languages", TrustedBankNotificationPackages.sourceClass(context, "gr.next", "−12,90 € MARKET"), "financial-candidate")
   expect("the wallet list", TrustedBankNotificationPackages.walletTapPackages.sorted().joinToString(","), ${quote([...WALLET_TAP_APPS.keys()].sort().join(','))})
 ${TEXTS.map(([label, body, expected]) => `  expect(${quote(`text: ${label}`)}, expo.modules.smsreader.LocalMoneyTest.appears(${quote(body)}), ${expected})`).join('\n')}
   println("CHECKS " + checks + " FAILURES " + failures)
@@ -202,6 +236,23 @@ test('the names below are what they claim to be for the app itself', () => {
 test('a name only the package id gives away is not trusted by the app', () => {
   // The phone hands these over (ADMISSION below); without a known name the first alert waits in Review.
   for (const label of ['Our National', 'YOU', 'Charge Finder']) assert.equal(financeAppSender(label), null, label);
+});
+
+test('a name that says nothing abroad counts at home, for the installed app only', () => {
+  const before = getActiveCountry();
+  try {
+    for (const [name, country] of HOLD_AT_HOME) {
+      setActiveCountry(country);
+      assert.equal(financeAppSender(name), name, `${name} in ${country}`);
+      // Over a notice the same word is a shop or somebody's name.
+      if (name === 'Victoria' || name === 'Next' || name === 'Alpha') assert.equal(isFinanceTitle(name), false, `${name} as a title in ${country}`);
+      setActiveCountry('JP');
+      assert.equal(financeAppSender(name), null, `${name} in Japan`);
+      setActiveCountry(null);
+      assert.equal(financeAppSender(name), null, `${name} with no country chosen`);
+    }
+    for (const [name, country] of HOLD_NOT_AT_HOME) { setActiveCountry(country); assert.equal(financeAppSender(name), null, `${name} in ${country}`); }
+  } finally { setActiveCountry(before); }
 });
 
 test('the generated Kotlin lists are up to date', () => {

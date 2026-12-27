@@ -6,7 +6,8 @@
  *   node scripts/generate-android-capture-names.cjs [--check]
  *
  *  - FinanceAppNameRules.kt: how an app says by its own name that it is a bank, a card or a wallet
- *    (src/lib/finance-app-identity.ts, the registered institutions and the UAE and Saudi banks).
+ *    (src/lib/finance-app-identity.ts, the registered institutions, the UAE and Saudi banks and the
+ *    names that count only in their own country).
  *  - LocalMoneyWords.kt: how each country writes its money in a text ("Kshs", "zł", "сум", "د.ع"),
  *    from the worldwide reader's own table (src/lib/world-alert-data.generated.ts).
  *
@@ -53,6 +54,9 @@ function financeAppNames() {
   const { UNIVERSAL_SENDER_KEYS } = load('alert-institution-grammars');
   const { MARKETS } = load('markets');
   const gulf = MARKETS.flatMap((market) => market.banks.map((bank) => bank.re.source));
+  const atHome = Object.keys(rules.countries).sort().map((country) => `${country}:${[...new Set(rules.namesAtHome(country))].join(' ')}`);
+  // The class file keeps a string constant as at most 65,535 bytes.
+  if (Buffer.byteLength(atHome.join(';')) > 60000) throw new Error('the names at home no longer fit one Kotlin constant: write them as two');
   return `${HEADER('src/lib/finance-app-identity.ts, src/lib/alert-institution-grammars.ts and src/lib/markets.ts')}package expo.modules.notificationreader
 
 /** The words and names FinanceAppNames compares an app's own name with. */
@@ -75,6 +79,9 @@ internal object FinanceAppNameRules {
 
   /** Banks, cards and wallets whose name says none of those words. "!" marks one that must be the whole name. */
   const val KNOWN = ${joined(rules.knownNames, ' ', '    ')}
+
+  /** What a country's own banks and wallets are called there, in words, towns and letters that say nothing anywhere else: "GR:next alpha". */
+  const val AT_HOME = ${joined(atHome, ';', '    ')}
 }
 `;
 }

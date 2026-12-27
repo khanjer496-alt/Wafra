@@ -31,6 +31,7 @@ const tray = load(read('alert-review-tray.ts'), {
   '@/lib/message-copies': copies,
   '@/lib/universal-import': { canonicalUniversalSourceKey: identity.canonicalCaptureSourceKey },
   '@/lib/shared-alert-formats': require('../build/shared-alert-formats.js'),
+  '@/lib/confirmed-layout': require('../build/confirmed-layout.js'),
 });
 const dedupe = load(read('dedupe.ts'), { '@/lib/capture-source-identity': identity });
 const names = load(read('inbox-names.ts'), { '@/lib/capture-source-identity': identity, '@/lib/dedupe': dedupe, '@/lib/fx': fx,

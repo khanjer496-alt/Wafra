@@ -224,10 +224,13 @@
   "sender": "",
   "body": "You have received $34.50 from your friend's Visa ending 5521 on 05/10/2026. Ref 7781",
   "expect": {
-   "post": false,
-   "why": "phishing"
+   "post": true,
+   "amountMinor": 3450,
+   "type": "income",
+   "transfer": true,
+   "card": null
   },
-  "notes": "senderless: payer card via a possessive is not the reader's",
+  "notes": "senderless: payer card via a possessive is not the reader's, so the money came in and the card is nobody's here",
   "provenance": "synthetic"
  },
  {
@@ -252,10 +255,13 @@
   "sender": "",
   "body": "You have received Rs.1,260.00 from Ref AC X7788 of RAHUL SHARMA on 03-10-26. UPI Ref 628811223344.",
   "expect": {
-   "post": false,
-   "why": "phishing"
+   "post": true,
+   "amountMinor": 126000,
+   "type": "income",
+   "transfer": true,
+   "card": null
   },
-  "notes": "senderless credit: AC after a payer word is the payer",
+  "notes": "senderless credit: AC after a payer word is the payer, never the reader's account",
   "provenance": "synthetic"
  },
  {
@@ -843,10 +849,12 @@
   "sender": "BDO",
   "body": "BDO: Your BDO Debit Card ending 8821 was used for P1245 at MERCURY DRUG on 10/06/2026 09:41 AM.",
   "expect": {
-   "post": false,
-   "why": "other"
+   "post": true,
+   "amountMinor": 124500,
+   "type": "expense",
+   "merchant": "MERCURY DRUG"
   },
-  "notes": "bare P integer is not money",
+  "notes": "Philippine banks write P for pesos: behind \"was used for\" and in front of \"at SHOP\" a bare P integer is money",
   "provenance": "synthetic"
  },
  {

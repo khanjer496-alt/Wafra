@@ -17,7 +17,8 @@
  *   money:    { figure, parser, minor } or { body, market, currency, minor }
  *   route:    { body, sender, market | notMarkets, decision }
  *   post:     { body, market, sender, expect: { type, minor, transfer, merchant?, last4?, date?, category?, family, direction } }
- *   review:   { body, market, sender, expect: { family, direction, minor } }   — routed to Review, never posted
+ *   review:   { body, market, sender, expect: { family, direction, minor } }   — routed to Review, never posted; with `added`,
+ *             no template of the bank may post it, and the worldwide reader adds it marked for checking
  *   card-payment: { body, market, sender, expect: { card, side, minor, date } } — an own card-bill payment
  *   never:    { body, market, sender, category }                              — must never post
  */
@@ -216,7 +217,7 @@ module.exports = Object.freeze([
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 8940, transfer: false, merchant: 'POLLERIA EL CHALAN', last4: '6610' },
     SYN('bcp', 'pe-bcp-consumo-v1')),
   review(52, 'pe-plin-received', 'PE', 'FLOR HUAMAN te envió un plin de S/ 65.00',
-    { family: 'transfer', direction: 'credit', minor: '6500' }, SYN('plin', 'pe-plin-received-v1', 'push')),
+    { family: 'transfer', direction: 'credit', minor: '6500', added: true }, SYN('plin', 'pe-plin-received-v1', 'push')),
 
   // ── 53-60 Nubank ─────────────────────────────────────────────────────────
   post(53, 'br-nubank-purchase', 'BR', 'Nubank: Compra de R$ 57,35 APROVADA em QUITANDA DO BAIRRO para o cartão adicional com final 3307.',
@@ -273,7 +274,7 @@ module.exports = Object.freeze([
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 6190, transfer: false, merchant: 'LAVANDERIA BOLHA AZUL', last4: '5521' },
     COM('inter-brasil', 'br-inter-card-purchase-v1')),
   review(68, 'br-c6-purchase-no-card', 'BR', 'C6 Bank: Compra aprovada no valor de R$ 39,99 em LIVRARIA ESQUINA',
-    { family: 'purchase', direction: 'debit', minor: '3999' }, COM('c6-bank-brasil', 'br-c6-card-purchase-v1')),
+    { family: 'purchase', direction: 'debit', minor: '3999', added: true }, COM('c6-bank-brasil', 'br-c6-card-purchase-v1')),
   post(68, 'br-santander-purchase', 'BR',
     'Santander: Compra aprovada de R$ 249,00 no cartao Free final 9034 em OTICA BOM OLHAR',
     { type: 'expense', family: 'purchase', direction: 'debit', minor: 24900, transfer: false, merchant: 'OTICA BOM OLHAR', last4: '9034' },
@@ -341,12 +342,14 @@ module.exports = Object.freeze([
     'Compra de R$ 17,00 APROVADA em ELETRO SUL para o cartão com final 3307. Foi você?', 'confirmation'),
   // Generic approval wording outside a certified template keeps today's behaviour.
   never(86, 'br-generic-approval-no-template', 'BR', 'Compra aprovada: R$ 26,00 na ELETRO SUL.', 'approval-outside-template'),
-  never(86, 'co-davivienda-shape-without-card', 'CO', 'DAVIVIENDA: Compra . Aprobado(a), $52,300, Hora 22:40, Lugar FRUTERIA LA CANASTA .', 'approval-outside-template'),
-  // Review-only issuers never post, even with completed wording.
-  // No template of this bank is certified, so none may post by template; the worldwide reader finds the reader's own card.
+  // The template needs the card; the bank's own name, its approval and the shop are enough for the worldwide reader.
+  review(86, 'co-davivienda-shape-without-card', 'CO', 'DAVIVIENDA: Compra . Aprobado(a), $52,300, Hora 22:40, Lugar FRUTERIA LA CANASTA .',
+    { family: 'purchase', direction: 'debit', minor: '5230000', added: true }, SYN()),
+  // No template of these banks is certified, so none may post by template; the worldwide reader reads their words.
   review(86, 'pe-interbank-no-template', 'PE', 'Interbank: Realizaste un consumo de S/ 73.20 en POLLERIA EL CHALAN con tu tarjeta ****8127.',
     { family: 'purchase', direction: 'debit', minor: '7320', added: true }, SYN()),
-  never(86, 'mx-santander-review-only', 'MX', 'Santander México: Transferencia recibida por $6,480.00 de PAULINA ARREOLA', 'review-only-issuer'),
+  review(86, 'mx-santander-no-template', 'MX', 'Santander México: Transferencia recibida por $6,480.00 de PAULINA ARREOLA',
+    { family: 'transfer', direction: 'credit', minor: '648000', added: true }, SYN()),
 
   // ── Veto wording inside or right after a template's free text ───────────
   // The merchant/name capture must never swallow a following sentence, and a
@@ -363,8 +366,10 @@ module.exports = Object.freeze([
     'Itaú: Compra aprovada no cartão final 7302 valor R$ 83,15 no EMPORIO ESTORNO ALVORADA', 'veto-in-free-text'),
   never(89, 'br-itau-veto-after-merchant-no-stop', 'BR',
     'Itaú: Compra aprovada no cartão final 7302 valor R$ 83,15 no EMPORIO ALVORADA nao foi voce', 'veto-in-free-text'),
-  never(89, 'co-davivienda-veto-reversed', 'CO',
-    'DAVIVIENDA: Compra . Aprobado(a), $61.700, Tarjeta *5521, Hora 19:44, Lugar MERCADITO LA ESQUINA. Operacion reversada .', 'veto-in-free-text'),
+  // Never the purchase the template would read: the bank says at the end that it took it back.
+  review(89, 'co-davivienda-veto-reversed', 'CO',
+    'DAVIVIENDA: Compra . Aprobado(a), $61.700, Tarjeta *5521, Hora 19:44, Lugar MERCADITO LA ESQUINA. Operacion reversada .',
+    { family: 'refund', direction: 'credit', minor: '6170000', added: true }, SYN()),
   never(89, 'co-davivienda-veto-declined-funds', 'CO',
     'DAVIVIENDA: Compra . Aprobado(a), $61.700, Tarjeta *5521, Hora 19:44, Lugar MERCADITO. Rechazada por saldo insuficiente .', 'veto-in-free-text'),
   never(89, 'co-davivienda-veto-mid-place', 'CO',

@@ -38,14 +38,14 @@ const NATIONS: Readonly<Record<string, string>> = {
 };
 /** Money that is called dollar at home and is not America's. */
 const OTHER_DOLLARS = new Set(['AUD', 'CAD', 'NZD', 'SGD', 'HKD', 'TWD', 'BBD', 'BSD', 'BZD', 'BMD', 'JMD', 'TTD', 'XCD', 'GYD', 'SRD', 'LRD', 'NAD', 'FJD', 'SBD', 'BND', 'KYD', 'ZWG']);
-const NATION_IN_FRONT = /(?<![\p{Script=Latin}\p{N}])(US|U\.S\.|CDN|Cdn|CAN|AU|NZ|HK|SG|NTD?|MX)[ \u00a0\u200e\u200f]{0,2}$/u;
+const NATION_IN_FRONT = /(?<![\p{Script=Latin}\p{N}])(US|U\.S\.|CDN|Cdn|CAN?|AU|NZ|HK|SG|NTD?|MX)[ \u00a0\u200e\u200f]{0,2}$/u;
 /**
  * "$45.60 US at AMAZON", "45,60 $ US", "$45.60 US AT AMAZON", "$45.60 US DOLLARS"; not "$45.60 US FOODS". "45,60 $ AU" and "45,60 $ NZ" only
  * where nothing but a full stop or a small preposition follows: in "ACHAT DE 45,60 $ AU IGA" it is the French "au".
  */
 const NATION_BEHIND = new RegExp(String.raw`^[ \u00a0]{0,2}(?:\(\s?(US|U\.S\.|CDN|Cdn|CA|AU|NZ|HK|SG)\s?\)|(US|U\.S\.|[ÉE]\.-?U\.|CDN|Cdn|américains?|AMÉRICAINS?)(?![\p{Script=Latin}\p{N}])` +
-  String.raw`(?!\s+(?!(?:AT|EN|CHEZ|IN|ON|WITH|TO|FROM|FOR|CON|AVEC|SUR|WAS|HAS|IS|DOLLARS?|Dollars|DLLS?|DLS)(?!\p{L}))\p{Lu})` +
-  String.raw`|(AU|NZ|HK|SG)(?=[ \u00a0]{0,2}(?:$|[.,;:!?)\]\n])|[ \u00a0](?:chez|avec|par|sur|at|on|with|from|en|con|hos|bei|for|was|has|is)[ \u00a0]))`, 'u');
+  String.raw`(?![ \u00a0]+(?!(?:AT|EN|CHEZ|IN|ON|WITH|TO|FROM|FOR|CON|AVEC|SUR|WAS|HAS|IS|DOLLARS?|Dollars|DLLS?|DLS)(?!\p{L}))\p{Lu})` +
+  String.raw`|(AU|NZ|HK|SG)(?=[ \u00a0]{0,2}(?:$|[.,;:!?)\]\n])|[ \u00a0](?:chez|avec|par|sur|à|a|ont|dans|le|at|on|with|from|en|con|hos|bei|for|was|has|is)[ \u00a0]))`, 'u');
 /** "消費美金$45.60", "港幣$450", "미화 $45.60": the money's name in front of the sign. */
 const NAMES: Readonly<Record<string, string>> = {
   RMB: 'CNY', 人民幣: 'CNY', 人民币: 'CNY', 人民元: 'CNY', 위안화: 'CNY', 美金: 'USD', 美元: 'USD', 米ドル: 'USD', 미화: 'USD', 미국달러: 'USD', 미달러: 'USD',
@@ -139,6 +139,8 @@ const JOINED = /([\p{L}\p{N}][\p{L}\p{N}.'’&/-]*)["'’]?[./-]$/u;
 const BEFORE_AN_AMOUNT = /(?:^|[\n(（\[:：=~≈|•·*>–—-])[ \u00a0]{0,2}$|[^\p{Script=Latin}\p{N}\p{P}\p{S}\s][ \u00a0]?$/u;
 const GREETING = /(?:^|\n)\s*(?:dear|hi|hello|hey|hola|estimad[oa]|bonjour|ch[eè]re?|hallo|ol[áa])(?!\p{L})[^\n,]{0,40},\s$/iu;
 const LAST_WORD = /(?<![\p{L}\p{N}.&'’/-])(\p{L}[\p{L}'’]*)[.]?[ \u00a0]{1,2}$/u;
+/** "KMART ONLINE ", "ZARA WEB ": a word of the message's own that shops end their names with too. */
+const SHOP_ENDS_SO = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}\p{N}'’&.-]+)[ \u00a0](?:ONLINE|INTERNET|WEB|INTERNATIONAL|OVERSEAS)[ \u00a0]{1,2}$/iu;
 /**
  * "AU $45.60", "US $45.60": Australian and American money, or the end of a shop's name and town in front of the reader's own?
  * "Purchase at KOGAN.COM.AU $63.38", "OXXO, CANCUN, MX $45.60" and "COLES SYDNEY AU $63.38" are the reader's own dollars. Only words that
@@ -150,6 +152,10 @@ const nationInFront = (letters: string, front: string, after: string, ledger: st
   if (joined && !MESSAGE_WORDS.has(joined.toUpperCase())) return 'no';
   // "TOYS R US". "NT" is a state on an Australian account, and "TORONTO ON CAN" a province.
   if (/(?<!\p{L})["“]?[Rr]["”]?[ \u00a0]$/u.test(front) || (letters === 'NT' && ledger === 'AUD') || (letters === 'CAN' && /(?<!\p{L})ON[ \u00a0]$/u.test(front))) return 'no';
+  // "SAN JOSE, CA $45.60" is California; "Transaction of CA $45.60" tells of Canadian dollars.
+  if (letters === 'CA') return AMOUNT_PLACE.test(front) ? 'yes' : 'no';
+  const shop = SHOP_ENDS_SO.exec(front)?.[1];
+  if (shop && shop === shop.toUpperCase() && !MESSAGE_WORDS.has(shop)) return 'maybe';
   const word = LAST_WORD.exec(front)?.[1];
   if (joined || BEFORE_AN_AMOUNT.test(front) || GREETING.test(front) || (word && MESSAGE_WORDS.has(word.toUpperCase())) || (word && word === word.toLowerCase() && !endsWithName(front))) return 'yes';
   const number = figureBefore(front);
