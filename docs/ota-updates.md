@@ -20,9 +20,10 @@ The update workflow has never run. It accepts `main` only, and `main` is far
 behind the store builds. Release branches stay closed until all of this is true.
 Point 1 is; the others were still open on 22 December 2026:
 
-1. **Both store builds can take an update.** Done with 1.0.9: Google Play build
-   463 and iPhone build 209 carry exactly the runtime version their commit gives,
-   checked on 28 December 2026 with `node scripts/store-runtime.mjs resolve`. No
+1. **Both store builds can take an update.** Done with 1.0.9 (Google Play build
+   463, iPhone build 209) and again with 1.0.10 (465 and 210): each carries
+   exactly the runtime version its commit gives, checked on 28 and 29 December
+   2026 with `node scripts/store-runtime.mjs resolve`. No
    Play build up to 453 can take one: those worked out their runtime version
    last, after the build had stamped its version code into `app.json` and after
    Gradle had written into a folder the version covers, so every bundle got a
