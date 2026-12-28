@@ -732,6 +732,45 @@ function reviewedLogo(identity: NonNullable<ReturnType<typeof reviewedIdentity>>
   }) : null;
 }
 
+interface TitleReading {
+  readonly candidate: string | null;
+  readonly reviewed: RemoteMerchantLogo | null;
+  /** Whether the name may be searched at all. Undefined until a purchase asks. */
+  searchable: boolean | undefined;
+}
+
+const MAX_READINGS = 1_000;
+const readings = new Map<string, TitleReading>();
+
+/** What the phone can tell about a title by itself. Rows ask at every draw, so each title is worked out once. */
+function readTitle(title: string, country: string | null): TitleReading {
+  const key = `${country ?? ''}|${title}`;
+  const known = readings.get(key);
+  if (known) return known;
+  // The reviewed catalogue and the bank table are asked first, before any
+  // person check: "Carrefour by Majid Al Futtaim" is Carrefour on the phone.
+  const candidate = cleanedBrandCandidate(title);
+  const identity = candidate ? reviewedIdentity(title, candidate, country) : null;
+  const reading: TitleReading = {
+    candidate,
+    reviewed: identity ? reviewedLogo(identity) : null,
+    searchable: candidate && !identity ? undefined : false,
+  };
+  readings.set(key, reading);
+  if (readings.size > MAX_READINGS) readings.delete(readings.keys().next().value as string);
+  return reading;
+}
+
+/** A name that identifies no brand, or a person, is never searched. */
+function maySearch(title: string, reading: TitleReading): reading is TitleReading & { readonly candidate: string } {
+  const { candidate } = reading;
+  // The cleaned name has no digit by now; a reviewed brand's own digits are
+  // matched above and never searched.
+  reading.searchable ??= candidate !== null && !hasNoReliableLogo(candidate)
+    && !namesAPersonUnlessReviewed(title, candidate) && !/\p{N}/u.test(candidate);
+  return reading.searchable;
+}
+
 /**
  * What the lists on the phone alone say about a title, at once and without any
  * request: the same answer resolveRemoteMerchantLogo gives for 'on-device'.
@@ -740,9 +779,22 @@ function reviewedLogo(identity: NonNullable<ReturnType<typeof reviewedIdentity>>
  * local-only mode.
  */
 export function reviewedMerchantLogo(title: string): RemoteMerchantLogo | null {
-  const candidate = cleanedBrandCandidate(title);
-  const identity = candidate ? reviewedIdentity(title, candidate, lookupCountry()) : null;
-  return identity ? reviewedLogo(identity) : null;
+  return readTitle(title, lookupCountry()).reviewed;
+}
+
+/**
+ * The answer resolveRemoteMerchantLogo would give, when it needs no request:
+ * the lists on the phone, then what a search found earlier in this session.
+ * Null is a known "no logo"; undefined means only a search can tell, or
+ * lookups are off. A row draws this in its first frame: asked through an
+ * effect instead, every logo that scrolled in started as a letter.
+ */
+export function knownMerchantLogo(title: string, lookup: MerchantLogoLookup = 'on-device'): RemoteMerchantLogo | null | undefined {
+  if (logoCacheGeneration() === null) return undefined;
+  const country = lookupCountry();
+  const reading = readTitle(title, country);
+  if (reading.reviewed || lookup === 'on-device' || !maySearch(title, reading)) return reading.reviewed;
+  return readCached(reading.candidate, country);
 }
 
 /**
@@ -762,19 +814,10 @@ export async function resolveRemoteMerchantLogo(
 ): Promise<RemoteMerchantLogo | null> {
   const generation = logoCacheGeneration();
   if (generation === null) return null;
-  // The reviewed catalogue and the bank table are asked first, before any
-  // person check: "Carrefour by Majid Al Futtaim" is Carrefour on the phone.
-  const candidate = cleanedBrandCandidate(title);
-  if (!candidate) return null;
   const country = lookupCountry();
-  const identity = reviewedIdentity(title, candidate, country);
-  if (!identity && (lookup === 'on-device' || hasNoReliableLogo(candidate) || namesAPersonUnlessReviewed(title, candidate))) {
-    return null;
-  }
-  if (identity) return reviewedLogo(identity);
-  // The cleaned name has no digit by now; a reviewed brand's own digits are
-  // matched above and never searched.
-  if (/\p{N}/u.test(candidate)) return null;
+  const reading = readTitle(title, country);
+  if (reading.reviewed || lookup === 'on-device' || !maySearch(title, reading)) return reading.reviewed;
+  const { candidate } = reading;
   const key = cacheKey(candidate, country);
   const active = pending.get(key);
   // A lookup every earlier row has left is finishing for nobody: start afresh.
@@ -834,6 +877,7 @@ function clearMerchantLogoMemoryCache(): void {
   // Lookups started before an erase or a switch to local-only mode leave the line.
   for (const { callers } of pending.values()) callers.abandon();
   memory.clear();
+  readings.clear();
   pending.clear();
   peakMemoryEntries = 0;
   peakPendingEntries = 0;

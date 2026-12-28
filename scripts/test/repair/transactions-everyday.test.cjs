@@ -344,3 +344,10 @@ test('filter sheet offers Source (only kinds present) and a maximum beside the m
   const single = sheetModule.TransactionFilterSheet({ ...props, sourceKinds: ['bank-text'] });
   assert.equal(walk(single).some((n) => /^Source: /.test(n.props?.accessibilityLabel ?? '')), false, 'one source is not a choice');
 });
+
+test('no row lights up under a finger that only scrolls', () => {
+  const { TransactionRow } = createHarness().deps['@/components/transaction-row'];
+  const pressed = TransactionRow({ transaction: row('scrolled'), onPress() {} }).props;
+  assert.ok(pressed.unstable_pressDelay >= 60, 'a scroll takes the touch before the row turns grey');
+  assert.ok(pressed.unstable_pressDelay <= 130, 'a held finger still sees its row answer');
+});

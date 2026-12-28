@@ -186,6 +186,7 @@ async function screen({ platform = 'ios', pinnable = false, pinResult = true, la
     '@/components/ui/monogram-avatar': {}, '@/constants/theme': theme, '@/hooks/use-band': {}, '@/lib/store': {},
     '@/hooks/use-theme': { useTheme: () => theme.Colors[scheme] }, '@/hooks/use-color-scheme': { useColorScheme: () => scheme },
     '@/lib/merchant-logo-resolver': {}, '@/lib/verified-logo-identities': real('@/lib/verified-logo-identities'),
+    '@/lib/logo-artwork': { artworkSeen: () => undefined, noteArtwork() {}, applyTogether: (update) => update() },
   });
   const previews = load(path.join(root, 'src/components/widgets/widget-previews.tsx'), {
     react, 'react/jsx-runtime': runtime, 'react-native': native,
@@ -516,9 +517,9 @@ test('Coming up previews the logo at the address the snapshot carries, in the ap
     assert.equal(images().length, 1, 'only the bill with an address asks for one');
     assert.equal(images()[0].props.source.uri, LOGO, 'the widget\u2019s own address, unchanged');
     assert.equal(images()[0].props.source.headers.Referer, real('@/lib/verified-logo-identities').brandfetchRequestHeaders().Referer);
-    assert.deepEqual(letters(), ['N', 'R'], 'the letter holds the tile while the image loads');
+    assert.deepEqual(letters(), ['R'], 'no letter to swap: it comes only if the picture takes longer than a moment');
     images()[0].props.onLoad({ source: { width: 192, height: 192 } }); await s.flush();
-    assert.deepEqual(letters(), ['R'], 'then the logo stands alone; a bill without one keeps its letter');
+    assert.deepEqual(letters(), ['R'], 'the logo stands alone; a bill without one keeps its letter');
     const tile = walk(upcoming()).find((n) => /^merchant-logo-/.test(n.props?.testID ?? ''));
     assert.deepEqual([flat(tile.props.style).width, flat(tile.props.style).height, flat(tile.props.style).borderRadius], [28, 28, 8], 'the letter tile\u2019s own size and corner');
     assert.equal(flat(tile.props.style).backgroundColor, undefined, 'no ground behind the artwork');

@@ -136,7 +136,7 @@ async function gate(options = {}) {
     async ensureDurable() { await call('ensureDurable'); durable = clone(ledger); },
     beginHistoryImport: () => call('beginHistoryImport'),
   };
-  const animation = { duration: () => animation, delay: () => animation };
+  const animation = { duration: () => animation, delay: () => animation, reduceMotion: () => animation };
   const statementHandoff = load(path.join(root, 'src/lib/ios-statement-handoff.ts'), {
     'expo-crypto': { randomUUID: () => 'explicit-ios-statement-handoff' },
   });
@@ -156,7 +156,7 @@ async function gate(options = {}) {
         return { View: 'Animated.View', Text: 'Animated.Text', Value, add: a => a, multiply: a => a, timing: () => run, spring: () => run, delay: () => run, sequence: () => run, parallel: () => run, loop: () => run, stagger: () => run }; })(),
       Easing: { bezier: () => null, inOut: e => e, out: e => e, in: e => e, cubic: v => v, quad: v => v, linear: v => v } },
     'react-native-reanimated': { __esModule: true, default: { View: 'Animated.View', ScrollView: 'Animated.ScrollView', createAnimatedComponent: component => component },
-      FadeIn: animation, FadeInDown: animation, ZoomIn: animation, Easing: { out: easing => easing, inOut: easing => easing, cubic: value => value, sin: value => value, linear: value => value, bezier: () => value => value },
+      FadeIn: animation, FadeInDown: animation, ZoomIn: animation, ReduceMotion: { System: 'system', Never: 'never' }, Easing: { out: easing => easing, inOut: easing => easing, cubic: value => value, sin: value => value, linear: value => value, bezier: () => value => value },
       useSharedValue: value => ({ value }), useAnimatedStyle: build => build(), useAnimatedProps: build => build(), withTiming: value => value,
       withDelay: (_delay, value) => value, withSpring: value => value, withRepeat: value => value, interpolate: () => 0, interpolateColor: () => 'transparent' },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },

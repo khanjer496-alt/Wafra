@@ -25,6 +25,9 @@ import { isCheckingMarker } from '@/lib/best-effort-autopost';
 
 interface RowAccessibilityAction { name: string; label: string }
 
+/** A finger that starts a scroll lands on a row: the row turns grey only if the finger stays. A quick tap still opens it at once. */
+const PRESS_DELAY_MS = 100;
+
 interface TransactionRowProps {
   transaction: Transaction;
   account?: Account;
@@ -116,6 +119,7 @@ function TransactionRowInner({ transaction, account, onPress, internal, hideAmou
 
   return <Pressable testID={onPress ? 'transaction-details-link' : undefined} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label}
     onPress={onPress ? () => { tapped(); onPress(transaction); } : undefined}
+    unstable_pressDelay={PRESS_DELAY_MS}
     android_ripple={{ color: theme.backgroundSelected }}
     {...(onPress ? a11yActions : {})}
     style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.backgroundSelected }]}>

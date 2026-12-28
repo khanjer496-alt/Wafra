@@ -129,7 +129,7 @@ function createHarness(options = {}) {
     '@/components/recap/story-ticket': { StoryTicket: (props) => jsx('StoryTicket', props) },
     '@/components/recap/recap-logo-trigger':{RecapLogoTrigger:p=>jsx('RecapLogoTrigger',p)},
   };
-  const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this}};
+  const animated={View:'View'};const fade={delay(){return this},duration(){return this},springify(){return this},damping(){return this},stiffness(){return this},reduceMotion(){return this}};
   deps['react-native-reanimated']={__esModule:true,default:animated,FadeIn:fade,FadeInDown:fade,FadeInUp:fade,ReduceMotion:{System:'system'},
     useAnimatedStyle:f=>f(),useSharedValue:v=>({value:v}),runOnJS:f=>f,withSpring:v=>v,withTiming:v=>v,withDelay:(_d,v)=>v,Easing:{bezier:()=>null},interpolate:(v,a,b)=>b[0]+(v-a[0])/(a[1]-a[0])*(b[1]-b[0])};
   deps['react-native-svg']={__esModule:true,default:'svg',Circle:'circle',Line:'line',Path:'path',Rect:'rect',Defs:'defs',LinearGradient:'linearGradient',Stop:'stop'};

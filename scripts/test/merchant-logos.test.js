@@ -5,9 +5,10 @@ const load = require('./repair/load-typescript.cjs');
 
 // Wafra 1.0.2: every merchant and bank logo comes from the online lookup
 // (Brandfetch), on by default on iOS and Android, cached on the phone after the
-// first load. No third-party artwork ships in the app or its widgets; a miss,
-// an error or no network shows the letter. Lifecycle, local-only mode and the
-// store gate are exercised in repair/logo-avatar-privacy.test.cjs.
+// first load, and in the row's first frame once the phone knows it. No
+// third-party artwork ships in the app or its widgets; a miss, an error or no
+// network shows the letter. Lifecycle, local-only mode and the store gate are
+// exercised in repair/logo-avatar-privacy.test.cjs.
 const root = path.resolve(__dirname, '../..');
 const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)]);
 
@@ -21,18 +22,18 @@ for (const dir of ['targets/widget/Assets.xcassets', 'modules/wafra-widgets/andr
 const jsx = (type, props, key) => ({ type, props, key });
 const remote = Object.freeze({ id: 'brandfetch:lulugroupinternational.com', domain: 'lulugroupinternational.com',
   logoUrl: 'https://cdn.brandfetch.io/domain/lulugroupinternational.com?c=fixture' });
-function loadMerchantAvatar(os) {
-  let attempt = 0;
+function loadMerchantAvatar() {
+  // The artwork attempt survives a decode error, as in a mounted tile.
+  let tile;
   function useState(initial) {
-    if (initial === null) return [{ title: 'Lulu Hypermarket', logo: remote }, () => {}];
-    if (initial === 0) return [attempt, value => { attempt = value; }];
-    return [initial, () => {}];
+    if (typeof initial !== 'function') return [initial, () => {}];
+    tile ??= initial();
+    return [tile, next => { tile = typeof next === 'function' ? next(tile) : next; }];
   }
   return load(path.join(root, 'src/components/ui/merchant-avatar.tsx'), {
-    // Start with a resolved URL and preserve the artwork attempt across a decode error.
-    react: { useState, useEffect: () => {}, memo: f => f },
+    react: { useState, useEffect: () => {}, useRef: current => ({ current }), memo: f => f },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { Platform: { OS: os }, StyleSheet: { create: v => v, absoluteFill: { position: 'absolute' } }, View: 'View' },
+    'react-native': { StyleSheet: { create: v => v, absoluteFill: { position: 'absolute' } }, View: 'View' },
     'expo-image': { Image: 'Image' },
     '@/components/ui/monogram-avatar': { MonogramAvatar: 'Monogram' },
     '@/constants/theme': { Radius: { tile: 8, control: 12 } },
@@ -40,7 +41,11 @@ function loadMerchantAvatar(os) {
     '@/hooks/use-theme': { useTheme: () => ({ cardBorder: '#3A352D' }) },
     '@/hooks/use-color-scheme': { useColorScheme: () => 'dark' },
     '@/lib/store': { useOnlineLogosAllowed: () => true },
-    '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: async () => remote },
+    '@/lib/logo-artwork': { artworkSeen: () => undefined, noteArtwork: () => {}, applyTogether: update => update() },
+    // A reviewed brand, one nobody knows, and one only a search can tell.
+    '@/lib/merchant-logo-resolver': {
+      knownMerchantLogo: title => ({ 'Lulu Hypermarket': remote, 'Local shop': null })[title], resolveRemoteMerchantLogo: async () => remote,
+    },
     '@/lib/categories': { getCategory: () => ({ type: 'expense' }) },
     '@/lib/ledger': { isMoneyMovementCategory: () => false },
     '@/lib/verified-logo-identities': {
@@ -50,16 +55,17 @@ function loadMerchantAvatar(os) {
   }, { requestIdleCallback: () => 1, cancelIdleCallback: () => {}, AbortController }).MerchantAvatar;
 }
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-for (const os of ['ios', 'android']) {
-  const MerchantAvatar = loadMerchantAvatar(os);
+{
+  const MerchantAvatar = loadMerchantAvatar();
   const node = MerchantAvatar({ title: 'Lulu Hypermarket', category: 'groceries', size: 44 });
-  assert.equal(node.key, remote.id, `${os}: identity changes remount failed-image state`);
+  assert.equal(node.key, remote.id, 'identity changes remount failed-image state');
   const tile = node.type(node.props);
   assert.equal(tile.props.testID, 'merchant-logo-brandfetch:lulugroupinternational-com');
   assert.equal(tile.props.accessibilityElementsHidden, true, 'the row supplies the accessible name');
   assert.equal(tile.props.pointerEvents, 'none');
-  const [placeholder, image] = tile.props.children;
-  assert.equal(placeholder.props.children.type.name, 'MerchantMonogram', 'the letter holds the tile while the image loads');
+  const [placeholder, holder] = tile.props.children;
+  const image = holder.props.children;
+  assert.equal(placeholder, false, 'no letter to swap: it comes only if the picture takes longer than a moment');
   assert.equal(image.type, 'Image');
   assert.equal(image.props.source.uri, remote.logoUrl, 'a CDN URL rebuilt from a validated domain');
   assert.equal(image.props.source.headers.Referer, 'https://wafra-app-azg.pages.dev/', 'hotlinked with the Referer Brandfetch requires');
@@ -67,27 +73,26 @@ for (const os of ['ios', 'android']) {
   assert.equal(image.props.recyclingKey, `${remote.id}:0`, 'each artwork attempt recycles on its own key');
   assert.equal(image.props.transition, 0, 'no row animations or logo cross-fades while scrolling');
   assert.equal(image.props.accessible, false);
-  // Android keeps the on-device disk cache without growing the decoded-image memory cache.
-  assert.equal(image.props.cachePolicy, os === 'android' ? 'disk' : 'memory-disk', `${os}: cache policy`);
+  // The decoded picture is kept too: from the disk alone, every row that scrolled back in was empty first.
+  assert.equal(image.props.cachePolicy, 'memory-disk');
   assert.equal(flat(image.props.style).width, 44);
-  assert.equal(flat(image.props.style).opacity, 0, 'hidden until decoded');
+  assert.equal(flat(holder.props.style).opacity, 1, 'uncovered, so it appears without an update of its row');
   assert.equal(flat(tile.props.style).backgroundColor, undefined, 'no white backing off the dark bands');
   // On a dark band the artwork sits on a light plate at 78% size.
   const plated = MerchantAvatar({ title: 'Lulu Hypermarket', category: 'groceries', size: 50, plate: true });
   const platedTile = plated.type(plated.props);
   assert.equal(flat(platedTile.props.style).backgroundColor, '#F7F4EE');
-  // A result for another title (a recycled row) is never drawn under the new name.
+  // Until a search answers, the row has its letter.
   assert.equal(MerchantAvatar({ title: 'Carrefour', category: 'groceries', size: 44 }).type.name, 'MerchantMonogram');
-  assert.equal(flat(platedTile.props.children[1].props.style).width, 39);
+  assert.equal(flat(platedTile.props.children[1].props.children.props.style).width, 39);
 
   const initial = jsx('initial', { children: 'L' });
   assert.equal(MerchantAvatar({ title: 'Local shop', category: 'other', fallback: initial }), initial);
   const story = MerchantAvatar({ title: 'Lulu Hypermarket', category: 'groceries', plate: true, fallback: initial });
-  const [pending, artwork] = story.type(story.props).props.children;
-  assert.equal(pending.props.children, initial, 'the story retains its initial while artwork loads');
+  const artwork = story.type(story.props).props.children[1].props.children;
   assert.equal(artwork.props.source.uri, remote.logoUrl, 'a custom initial still allows a logo attempt');
   artwork.props.onError();
-  assert.equal(story.type(story.props), initial, 'the story retains its initial if artwork fails');
+  assert.equal(story.type(story.props), initial, 'the story has its initial if artwork fails');
 }
 
 // Brandfetch's terms require a Referer naming the requesting site. Native apps

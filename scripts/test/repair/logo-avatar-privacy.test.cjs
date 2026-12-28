@@ -27,14 +27,28 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   const timers = new Set();
   const AppState = { addEventListener(_type, cb) { listeners.add(cb); return { remove: () => listeners.delete(cb) }; } };
   let resolveLogo = async () => identity;
+  // What the phone knows of a title without asking anybody. Undefined: only a search can tell.
+  let knownLogo = () => undefined;
+  let updates = 0;
+  let forget = () => {};
   const state = { privateMode, hydrated };
   const identity = { id: 'brandfetch:choithrams.com', domain: 'choithrams.com', logoUrl: 'https://cdn.brandfetch.io/domain/choithrams.com?c=fixture' };
   const react = {
     useState(initial) {
       const hooks = frame.hooks;
       const index = frame.cursor++;
-      if (!(index in hooks)) hooks[index] = { value: initial };
-      return [hooks[index].value, value => { hooks[index].value = value; }];
+      if (!(index in hooks)) hooks[index] = { value: typeof initial === 'function' ? initial() : initial };
+      const slot = hooks[index];
+      return [slot.value, next => {
+        const value = typeof next === 'function' ? next(slot.value) : next;
+        if (!Object.is(value, slot.value)) updates++;
+        slot.value = value;
+      }];
+    },
+    useRef(initial) {
+      const hooks = frame.hooks;
+      const index = frame.cursor++;
+      return hooks[index] ??= { current: initial };
     },
     useEffect(effect, deps) {
       const hooks = frame.hooks;
@@ -50,6 +64,15 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   };
   const jsx = (type, props, key) => ({ type, props, key });
   const lookups = [];
+  const clock = {
+    setTimeout: (fn, ms = 0) => { const timer = { fn, ms }; timers.add(timer); return timer; },
+    clearTimeout: timer => timers.delete(timer),
+  };
+  /** Fires every timer set for at most this long, with those they set in turn. */
+  const pass = ms => { for (const timer of timers) if (timer.ms <= ms) { timers.delete(timer); timer.fn(); } };
+  const artwork = fs.existsSync(path.join(root, 'src/lib/logo-artwork.ts')) ? load(path.join(root, 'src/lib/logo-artwork.ts'), {
+    '@/lib/logo-cache-lifecycle': { registerLogoCacheReset: reset => { forget = reset; } },
+  }, clock) : {};
   const resolve = (...args) => { calls++; lookups.push(args); return resolveLogo(...args); };
   const deps = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -64,7 +87,8 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     '@/hooks/use-color-scheme': { useColorScheme: () => 'dark' },
     '@/hooks/use-band': { useBand: () => ({ glyphGround: '#2E2A23' }) },
     '@/components/ui/monogram-avatar': { MonogramAvatar: 'Monogram' },
-    '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: resolve },
+    '@/lib/merchant-logo-resolver': { resolveRemoteMerchantLogo: resolve, knownMerchantLogo: (...args) => knownLogo(...args) },
+    '@/lib/logo-artwork': artwork,
     '@/lib/bank-logo-resolver': { resolveBankLogo: resolve },
     '@/lib/verified-logo-identities': {
       logoImageSource: uri => ({ uri, headers: REFERER }),
@@ -76,8 +100,7 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
   const module = load(path.join(root, `src/components/ui/${kind}-avatar.tsx`), deps, {
     requestIdleCallback: callback => { idle.scheduled++; callback(); return idle.scheduled; },
     cancelIdleCallback: () => { idle.cancelled++; },
-    setTimeout: fn => { timers.add(fn); return fn; },
-    clearTimeout: fn => timers.delete(fn),
+    ...clock,
     AbortController,
   });
   const Component = kind === 'merchant' ? module.MerchantAvatar : module.BankAvatar;
@@ -100,10 +123,25 @@ function harness(kind, { platform = 'ios', privateMode = false, hydrated = true 
     return { ...node, props: { ...node.props, children: list } };
   }
   return {
-    expire: () => { for (const fn of [...timers]) { timers.delete(fn); fn(); } },
+    expire: () => pass(3_000),
+    /** A moment too long for a picture kept on the phone. */
+    late: () => pass(150),
+    /** The letter is due, and nothing has been put on screen yet. */
+    letterDue: () => { for (const timer of [...timers]) if (timer.ms === 120) { timers.delete(timer); timer.fn(); } },
+    /** Nothing more to wait for: arrivals have landed. */
+    get updates() { return updates; },
+    get waiting() { return timers.size; },
+    setKnown: fn => { knownLogo = fn; },
+    forget: () => forget(),
+    /** The row leaves the screen and comes back as a new one, in the same session. */
+    comeBack: () => {
+      for (const { hooks } of [rootFrame, ...frames.values()]) for (const hook of hooks) hook?.cleanup?.();
+      frames.clear(); rootFrame.hooks = []; effects = [];
+    },
     foreground: () => { for (const fn of listeners) fn('active'); },
     state, identity, idle, props, lookups, get calls() { return calls; }, setResolve: fn => { resolveLogo = fn; },
-    render: () => { frame = rootFrame; rootFrame.cursor = 0; return expand(Component(props)); },
+    // What is on screen a moment later: logos that arrived together have been applied (a tenth of a second at most).
+    render: () => { pass(100); frame = rootFrame; rootFrame.cursor = 0; return expand(Component(props)); },
     flush: () => { const pending = effects; effects = []; pending.forEach(run => run()); },
   };
 }
@@ -493,3 +531,212 @@ for (const kind of ['merchant', 'bank']) {
     }
   });
 }
+
+/** The view around the picture: it uncovers it, the picture itself stays as it is. */
+const holder = row => find(row, n => n.type === 'View' && [n.props.children].flat().some(child => child?.type === 'Image'))[0];
+const opacity = row => Object.assign({}, ...[holder(row).props.style].flat(Infinity).filter(Boolean)).opacity;
+const drawnAt = { source: { width: 128, height: 128 } };
+
+for (const platform of ['ios', 'android']) {
+  test(`${platform}: a logo the phone knows is in the row's first frame, and its picture needs no update of the row`, () => {
+    const h = harness('merchant', { platform });
+    h.setKnown(() => h.identity);
+    const first = h.render(); h.flush();
+    assert.equal(letters(first).length, 0, 'no letter to swap a moment later');
+    assert.deepEqual(remoteSources(first), [h.identity.logoUrl]);
+    assert.equal(opacity(first), 1, 'the picture draws itself as soon as it is decoded');
+    assert.equal(images(first)[0].props.cachePolicy, 'memory-disk', 'a row that comes back finds the decoded picture');
+    images(first)[0].props.onLoad(drawnAt);
+    h.render(); h.letterDue();
+    assert.equal(h.waiting, 0, 'a picture that is there leaves nothing to wait for');
+    assert.equal(h.updates, 0, 'a screen of logos used to cost two updates of the list per row');
+    assert.equal(h.calls + h.idle.scheduled, 0, 'nothing is asked for a logo the phone knows');
+  });
+}
+
+test('a known logo whose picture takes longer shows the letter until it is drawn', () => {
+  const h = harness('merchant');
+  h.setKnown(() => h.identity);
+  h.render(); h.flush();
+  h.late();
+  const waiting = h.render(); h.flush();
+  assert.equal(letters(waiting).length, 1);
+  assert.equal(opacity(waiting), 0, 'never a logo over a letter');
+  images(waiting)[0].props.onLoad(drawnAt);
+  const drawn = h.render();
+  assert.equal(letters(drawn).length, 0);
+  assert.equal(opacity(drawn), 1);
+});
+
+test('the picture itself never changes while its letter comes and goes', () => {
+  // On iPhone the image view starts its download over at any change to it: a first
+  // logo that took longer than a moment was asked for twice.
+  const h = harness('merchant');
+  h.setKnown(() => h.identity);
+  const first = h.render(); h.flush();
+  h.late();
+  const waiting = h.render(); h.flush();
+  assert.equal(letters(waiting).length, 1);
+  images(waiting)[0].props.onLoad(drawnAt);
+  const drawn = h.render();
+  assert.equal(letters(drawn).length, 0);
+  const asSent = row => JSON.stringify([images(row)[0].key, images(row)[0].props]);
+  for (const row of [first, waiting, drawn]) {
+    assert.equal(asSent(row), asSent(first));
+    // Android and iPhone leave out a view that only holds another one. Left out at
+    // one opacity and not at the other, it would take the picture off the screen and put it back.
+    assert.equal(holder(row).props.collapsable, false);
+  }
+});
+
+test('a title known to have no logo keeps its letter without asking again', () => {
+  const h = harness('merchant');
+  h.setKnown(() => null);
+  const row = h.render(); h.flush();
+  assert.equal(letters(row).length, 1);
+  assert.equal(h.calls + h.idle.scheduled, 0);
+});
+
+test('a searched logo that arrives replaces the letter only once its picture is drawn', async () => {
+  const h = harness('merchant');
+  h.render(); h.flush(); await turn();
+  const arrived = h.render();
+  assert.equal(letters(arrived).length, 1, 'the letter already on screen is not taken away for an empty tile');
+  assert.equal(opacity(arrived), 0);
+});
+
+test('a site icon is measured before it is first drawn, and is drawn at once when its row comes back', () => {
+  const site = 'https://t3.gstatic.com/faviconV2?size=128';
+  const h = harness('merchant');
+  h.setKnown(() => ({ ...h.identity, logoUrl: site }));
+  const first = h.render(); h.flush();
+  assert.equal(opacity(first), 0, 'a 16px favicon must not flash blown up');
+  assert.equal(letters(first).length, 0);
+  images(first)[0].props.onLoad(drawnAt);
+  assert.equal(opacity(h.render()), 1);
+  h.comeBack();
+  const again = h.render(); h.flush();
+  assert.equal(opacity(again), 1);
+  assert.equal(letters(again).length, 0);
+});
+
+test('a logo that only its second address could draw starts there when its row comes back', () => {
+  const alternate = 'https://t3.gstatic.com/faviconV2?size=128';
+  const h = harness('merchant');
+  h.setKnown(() => ({ ...h.identity, fallbackLogoUrl: alternate }));
+  images(h.render())[0].props.onError();
+  images(h.render())[0].props.onLoad(drawnAt);
+  assert.equal(opacity(h.render()), 1);
+  h.comeBack();
+  assert.deepEqual(remoteSources(h.render()), [alternate], 'the address that failed is not asked again for every row');
+  h.comeBack(); h.forget();
+  assert.deepEqual(remoteSources(h.render()), [h.identity.logoUrl], 'an erase or local-only mode forgets which pictures were seen');
+});
+
+test('a search that finds nothing leaves the row alone', async () => {
+  const h = harness('merchant', { platform: 'android' });
+  h.setResolve(async () => null);
+  h.render(); h.flush(); await turn();
+  assert.equal(letters(h.render()).length, 1);
+  assert.equal(h.calls, 1);
+  assert.equal(h.updates, 0);
+});
+
+test('a second address that is slow this time has the letter meanwhile', () => {
+  const alternate = 'https://t3.gstatic.com/faviconV2?size=128';
+  const h = harness('merchant');
+  h.setKnown(() => ({ ...h.identity, fallbackLogoUrl: alternate }));
+  images(h.render())[0].props.onError();
+  images(h.render())[0].props.onLoad(drawnAt);
+  h.comeBack();
+  assert.equal(letters(h.render()).length, 0); h.flush();
+  h.late();
+  assert.equal(letters(h.render()).length, 1);
+});
+
+test('a picture that arrives while its letter is being put on screen still replaces it', () => {
+  const h = harness('merchant');
+  h.setKnown(() => h.identity);
+  const row = h.render(); h.flush();
+  h.late();
+  // The letter is applied, the row is not drawn again yet, and the picture reports to its older self.
+  images(row)[0].props.onLoad(drawnAt);
+  const drawn = h.render();
+  assert.equal(letters(drawn).length, 0);
+  assert.equal(opacity(drawn), 1);
+});
+
+test('local-only mode forgets a searched logo: the row asks again when lookups return', async () => {
+  const h = harness('merchant');
+  h.render(); h.flush(); await turn();
+  images(h.render())[0].props.onLoad(drawnAt); h.flush();
+  assert.equal(images(h.render()).length, 1);
+  h.state.privateMode = true;
+  h.render(); h.flush();
+  h.state.privateMode = false;
+  const back = h.render();
+  assert.equal(images(back).length, 0);
+  assert.equal(letters(back).length, 1);
+  h.flush(); await turn();
+  assert.equal(h.calls, 2);
+  assert.equal(images(h.render()).length, 1);
+});
+
+test('a known logo that cannot be drawn leaves the letter, also when it was drawn before', () => {
+  const h = harness('merchant');
+  h.setKnown(() => h.identity);
+  images(h.render())[0].props.onLoad(drawnAt);
+  h.comeBack();
+  const again = h.render(); h.flush();
+  assert.equal(letters(again).length, 0);
+  images(again)[0].props.onError();
+  assert.equal(letters(h.render()).length, 1);
+  assert.equal(images(h.render()).length, 0);
+});
+
+test('known logos obey local-only mode at once', () => {
+  const h = harness('merchant');
+  h.setKnown(() => h.identity);
+  assert.equal(images(h.render()).length, 1); h.flush();
+  h.state.privateMode = true;
+  const row = h.render(); h.flush();
+  assert.equal(images(row).length, 0);
+  assert.equal(letters(row).length, 1);
+});
+
+test('a row that may not be searched does not show what a search found for another row', () => {
+  const h = harness('merchant');
+  h.setKnown((title, lookup) => (lookup === 'search' ? h.identity : null));
+  assert.equal(images(h.render()).length, 0, 'no scope passed: what the lists on the phone say');
+  h.props.lookup = 'search';
+  assert.equal(images(h.render()).length, 1);
+});
+
+test('a picture that appears just as its letter is due keeps its place, without an update', () => {
+  const h = harness('merchant');
+  h.setKnown(() => h.identity);
+  const row = h.render(); h.flush();
+  h.letterDue();
+  images(row)[0].props.onLoad(drawnAt);
+  assert.equal(letters(h.render()).length, 0);
+  assert.equal(h.updates, 0);
+});
+
+test('a first picture that reports after the second took over changes nothing', () => {
+  const alternate = 'https://t3.gstatic.com/faviconV2?size=128';
+  for (const report of ['onError', 'onLoad']) {
+    const h = harness('merchant');
+    h.setKnown(() => ({ ...h.identity, fallbackLogoUrl: alternate }));
+    const first = images(h.render())[0]; h.flush();
+    h.expire();
+    const second = h.render(); h.flush();
+    assert.deepEqual(remoteSources(second), [alternate]);
+    images(second)[0].props.onLoad(drawnAt); h.render();
+    first.props[report](drawnAt);
+    h.late();
+    const row = h.render();
+    assert.deepEqual(remoteSources(row), [alternate], report);
+    assert.equal(letters(row).length, 0, `${report}: the second picture is not covered again`);
+    assert.equal(opacity(row), 1, report);
+  }
+});

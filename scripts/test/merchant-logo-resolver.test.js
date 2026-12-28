@@ -83,6 +83,7 @@ function load({ fetchImpl = async () => ({ ok: false, json: async () => [] }), d
     identities: requireModule('@/lib/verified-logo-identities'),
     scope: requireModule('@/lib/merchant-logo-scope'),
     country: requireModule('@/lib/country'),
+    lifecycle: requireModule('@/lib/logo-cache-lifecycle'),
     now: () => clock.Date.now(),
   };
 }
@@ -983,5 +984,58 @@ async function countryAndAppStore() {
     const [plan] = detectSubscriptions(monthly('Zorvilo Cloud', 'software', { cardPurchase: true }), [], new Date('2026-06-20'));
     assert.equal(m.scope.subscriptionLogoScope(plan), 'search', 'a plan of proven card purchases is searched');
     console.log('✓ gateway payees, named people, payee accounts, person-paid categories and plans of such rows never leave the phone');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+// What a row can draw in its first frame. Asked through an effect only, every
+// logo that scrolled in or came with a search result started as a letter.
+{
+  const asked = [];
+  const m = load({ fetchImpl: async url => {
+    asked.push(url);
+    if (!url.startsWith('https://api.brandfetch.io/')) return empty(url);
+    return response(url.includes('Zorvilo') ? [{ name: 'Zorvilo', domain: 'zorvilo.com', claimed: true, qualityScore: 0.9 }] : []);
+  } });
+  const plain = value => JSON.parse(JSON.stringify(value ?? null));
+  (async () => {
+    for (const title of ['Starbucks Dubai Mall', 'Carrefour by Majid Al Futtaim', 'ADCB Credit Card •2518']) {
+      const known = m.knownMerchantLogo(title);
+      assert.ok(known, `${title}: reviewed, so there at once`);
+      assert.deepEqual(plain(known), plain(await m.resolveWithDefaultLookup(title)), title);
+      assert.equal(m.knownMerchantLogo(title, 'search'), known, `${title}: the same object, so its tile is not built again`);
+    }
+    // Nothing to wait for: the row keeps its letter and no idle work is queued.
+    for (const title of ['', 'Incoming transfer', 'Pharmacy', 'Mohammed Abdullah Saad Alqahtani', 'Unknown Shop\u202e']) {
+      assert.equal(m.knownMerchantLogo(title, 'search'), null, `${title || 'no title'}: never searched`);
+    }
+    assert.equal(m.knownMerchantLogo('Zorvilo'), null, 'on the phone alone, an unlisted name has no logo');
+    assert.deepEqual(asked, [], 'looking at what is known asks nobody');
+
+    assert.equal(m.knownMerchantLogo('Zorvilo', 'search'), undefined, 'only a search can tell');
+    const found = await m.resolveRemoteMerchantLogo('Zorvilo');
+    assert.equal(found.domain, 'zorvilo.com');
+    assert.equal(m.knownMerchantLogo('Zorvilo', 'search'), found, 'the next row has the answer in its first frame');
+    assert.equal(m.knownMerchantLogo('POS Zorvilo 1234', 'search'), found, 'whatever else the bank wrote around the name');
+    assert.equal(m.knownMerchantLogo('Zorvilo'), null, 'a row that may not be searched does not borrow a search result');
+    assert.equal(m.knownMerchantLogo('Quimbrado', 'search'), undefined);
+    assert.equal(await m.resolveRemoteMerchantLogo('Quimbrado'), null);
+    assert.equal(m.knownMerchantLogo('Quimbrado', 'search'), null, 'a miss is known too');
+
+    // Another country, another answer for the same title.
+    m.country.setActiveCountry('BR');
+    const brazil = m.knownMerchantLogo('Vivo');
+    m.country.setActiveCountry('AE');
+    assert.notDeepEqual(plain(m.knownMerchantLogo('Vivo')), plain(brazil), "Vivo is Brazil's phone company there only");
+
+    const before = asked.length;
+    const starbucks = m.knownMerchantLogo('Starbucks');
+    assert.equal(m.knownMerchantLogo('Starbucks'), starbucks, 'worked out once');
+    m.lifecycle.setLogoLookupsAllowed(false);
+    assert.equal(m.knownMerchantLogo('Starbucks', 'search'), undefined, 'local-only mode answers nothing');
+    m.lifecycle.setLogoLookupsAllowed(true);
+    assert.equal(m.knownMerchantLogo('Zorvilo', 'search'), undefined, 'and forgets what was searched');
+    assert.notEqual(m.knownMerchantLogo('Starbucks'), starbucks, 'and which titles were looked at');
+    assert.equal(asked.length, before);
+    console.log('✓ a known logo is answered at once: reviewed names, earlier searches and misses, per country, never in local-only mode');
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

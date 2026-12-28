@@ -718,10 +718,10 @@ function fastest(fn, runs = 7) {
       /while \(memory\.size > MAX_MEMORY_CACHE_ENTRIES\)/.test(bankLogoResolver),
     'wallet navigation must not retain every remote institution lookup for the lifetime of the process');
 
-  ok('Android remote logos use disk cache instead of process-wide decoded-image memory',
-    /Platform\.OS === 'android'[\s\S]*?'disk'\s*:\s*'memory-disk'/.test(merchantAvatar) &&
+  ok('merchant pictures stay decoded while the app is open; the few bank tiles read Android\'s disk cache',
+    /cachePolicy="memory-disk"/.test(merchantAvatar) &&
       /Platform\.OS === 'android'\s*\?\s*'disk'\s*:\s*'memory-disk'/.test(bankAvatar),
-    'decoded remote artwork has unbounded brand cardinality on imported ledgers; disk cache keeps reuse without retaining every image in RAM');
+    'from the disk alone every row that scrolled back in was empty for two or three frames. The image library keeps this memory bounded (about two screens of pixels, less on small phones) however many brands a ledger has, and memory use did not change measurably with 3,000 payments: docs/performance/2026-12-28-logos-while-scrolling.md');
 
   ok('opening an entry does not reconcile the full transfer graph',
     !/reconcileTransfers\s*\(/.test(detail) && /transferOwnership\(transaction\)/.test(detail),

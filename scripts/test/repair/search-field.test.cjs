@@ -41,7 +41,7 @@ const { BandPalettes, BAND_IDS } = load(path.join(root, 'src/constants/theme.ts'
 });
 
 /** The shipping box, drawn again after each change like the app does. */
-function box({ language = 'en', theme = 'light', largeText = false, platform = 'ios', ...props } = {}) {
+function box({ language = 'en', theme = 'light', largeText = false, platform = 'ios', reducedMotion = false, ...props } = {}) {
   const h = createHarness({ language, theme, largeText, platform });
   const states = []; let at = 0;
   h.deps.react.useState = (initial) => {
@@ -49,17 +49,31 @@ function box({ language = 'en', theme = 'light', largeText = false, platform = '
     if (!(i in states)) states[i] = initial;
     return [states[i], (next) => { states[i] = next; }];
   };
+  // The spinner's wait runs in the phone's own animation, not in React.
+  const fade = (set) => ({ ...set, delay: (ms) => fade({ ...set, wait: ms }), duration: () => fade(set),
+    reduceMotion: (mode) => fade({ ...set, mode }) });
+  Object.assign(h.deps['react-native-reanimated'], { FadeIn: fade({ wait: 0 }), ReduceMotion: { System: 'system', Never: 'never' } });
   const { SearchField } = load(path.join(src, shared), h.deps);
+  let now = 0, spinner = null;
   let value = props.value ?? '';
   const draw = (more) => {
     at = 0;
     const tree = SearchField({ label: 'Search shops', placeholder: 'Shop, amount or account', testID: 'box', ...props, ...more,
       value, onChangeText: (next) => { value = next; } });
+    const holder = walk(tree).find((node) => node.props?.entering);
+    // The same one stays; another key is a new one, whose wait starts now.
+    spinner = holder ? { ...holder, since: spinner && spinner.key === holder.key ? spinner.since : now } : null;
     const input = walk(tree).find((node) => node.type === 'TextInput');
     return { tree, input, frame: flat(tree.props.style), clear: walk(tree).find((node) => node.props?.testID === 'box-clear'),
       glass: walk(tree).find((node) => node.type === 'svg' || node.type === 'Icon') };
   };
-  return { ...h, draw, value: () => value };
+  /** What the phone shows of the spinner by now, with nothing drawn again. */
+  const spins = () => {
+    if (!spinner) return false;
+    const { wait, mode } = spinner.props.entering;
+    return now - spinner.since >= (reducedMotion && mode !== 'never' ? 0 : wait);
+  };
+  return { ...h, draw, spins, spinner: () => spinner, wait: (ms) => { now += ms; }, value: () => value };
 }
 
 test('the box is the same size and shape on a band, on a sheet and in a sheet over any screen', () => {
@@ -131,8 +145,34 @@ test('Arabic is typed from the right in the Arabic face, and the screen still he
   assert.deepEqual(heard, ['focus', 'blur']);
 });
 
-test('while results are being worked out the glass turns into a spinner and the field stays usable', () => {
-  const { tree, input } = box({ busy: true, value: 'cafe' }).draw();
-  assert.ok(walk(tree).some((node) => node.type === 'ActivityIndicator'));
-  assert.notEqual(input.props.editable, false);
+for (const reducedMotion of [false, true]) test(`the glass stays still while someone types; results that take long get a spinner${reducedMotion ? ', with Reduce Motion too' : ''}`, () => {
+  const h = box({ reducedMotion });
+  // Results are pending after every letter, and there again a moment later.
+  for (const typed of ['c', 'ca', 'caf', 'cafe']) {
+    h.draw().input.props.onChangeText(typed);
+    for (const busy of [true, true, true, false]) {
+      assert.ok(h.draw({ busy }).glass);
+      assert.equal(h.spins(), false, `${typed}: the glass and a spinner took turns at every letter`);
+      h.wait(150);
+      assert.equal(h.spins(), false, typed);
+    }
+  }
+  // Someone who types on before the results are there: each letter starts the wait again.
+  for (const typed of ['cafe ', 'cafe n', 'cafe ne', 'cafe ner', 'cafe nero']) {
+    h.draw({ busy: true }).input.props.onChangeText(typed);
+    h.draw({ busy: true });
+    h.wait(300);
+    assert.equal(h.spins(), false, typed);
+  }
+  const { input, frame } = h.draw({ busy: true });
+  // React shows nothing else until the results are drawn, so the spinner cannot wait for another render.
+  h.wait(600);
+  assert.equal(h.spins(), true, 'a long search says it is working');
+  assert.ok(walk(h.spinner()).some((node) => node.type === 'ActivityIndicator'));
+  assert.equal(flat(h.spinner().props.style).backgroundColor, frame.backgroundColor, 'the glass does not show through it');
+  assert.notEqual(input.props.editable, false, 'and the field stays usable');
+  assert.ok(h.draw({ busy: false }).glass);
+  assert.equal(h.spinner(), null, 'the glass is back with the results');
+  h.draw({ busy: true });
+  assert.equal(h.spins(), false, 'the next search starts with the glass again');
 });

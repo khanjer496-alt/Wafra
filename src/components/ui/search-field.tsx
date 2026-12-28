@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
 import { Icon } from '@/components/ui/icon';
 import { Pressable } from '@/components/ui/pressable';
@@ -22,9 +23,17 @@ type SearchFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'i
   palette?: BandPalette;
   /** The box stands on the colour band itself, not on the sheet under it. */
   onBand?: boolean;
-  /** Results are still being worked out: the glass turns into a spinner. */
+  /** Results are still being worked out: if that takes long, the glass turns into a spinner. */
   busy?: boolean;
 };
+
+/**
+ * Results follow each letter within a moment: a spinner in between only made
+ * the glass blink. The wait is the animation's own, and not a timer that sets
+ * state: while results are being drawn React shows nothing else, so the spinner
+ * would only have come together with them.
+ */
+const LATE_SPINNER = FadeIn.delay(500).duration(120).reduceMotion(ReduceMotion.Never);
 
 /**
  * The one search box: a 48pt pill with the glass at its start, what it matches
@@ -43,8 +52,13 @@ export function SearchField({ ref, value, onChangeText, label, placeholder = lab
     : { fill: palette?.card ?? theme.backgroundElement, edge: theme.controlBorder, accent: palette?.tint ?? theme.primary,
       text: palette?.text ?? theme.text, quiet: palette?.textSecondary ?? theme.textSecondary };
   return <View style={[styles.box, { backgroundColor: look.fill, borderColor: focused ? look.accent : look.edge }]}>
-    {busy ? <ActivityIndicator size="small" color={look.quiet} style={styles.glass} />
-      : <Icon name="search" size={18} color={look.quiet} strokeWidth={2} />}
+    <View>
+      <Icon name="search" size={18} color={look.quiet} strokeWidth={2} />
+      {/* Covers the glass. Every letter starts the wait again. */}
+      {busy ? <Animated.View key={value} entering={LATE_SPINNER} style={[StyleSheet.absoluteFill, { backgroundColor: look.fill }]}>
+        <ActivityIndicator size="small" color={look.quiet} style={styles.glass} />
+      </Animated.View> : null}
+    </View>
     <TextInput autoCorrect={false} returnKeyType="search" {...input} ref={ref} testID={testID} inputMode="search"
       accessibilityLabel={label} value={value} onChangeText={onChangeText}
       placeholder={largeText ? t('searchLabel') : placeholder} placeholderTextColor={look.quiet} selectionColor={look.accent}
