@@ -17,8 +17,10 @@ const TAPS = [['flow', 'spending-view-compare'], ['flow', 'spending-view-calenda
   ['bills', 'bills-segment-all'], ['wallet', 'wallet-goal-goal-demo'], ['cards', 'card-row-acc-card']];
 // The in-app widget previews show what a widget without amounts shows, which is no dots.
 const NO_DOTS = new Set(['widgets']);
-// Money is a currency beside a number, or a grouped or two-decimal number.
-const MONEY = /(?:AED|د\.إ\.?|SAR|USD|EUR|GBP|[$€£])\s*[+\-−≈]?\s*\d|\d(?:[\d,.]*\d)?\s*(?:AED|د\.إ|SAR|USD|EUR|GBP|[$€£])|\d{1,3}(?:,\d{3})+|\d\.\d{2}(?!\d)/;
+// Money is a currency beside a number, or a grouped or two-decimal number. The app's version (1.0.10) is not.
+const MONEY = /(?:AED|د\.إ\.?|SAR|USD|EUR|GBP|[$€£])\s*[+\-−≈]?\s*\d|\d(?:[\d,.]*\d)?\s*(?:AED|د\.إ|SAR|USD|EUR|GBP|[$€£])|\d{1,3}(?:,\d{3})+|(?<!\d\.)\d\.\d{2}(?!\d)/;
+for (const text of ['0.10', '-12.34', '1,234.56', '1,234', 'AED 5', '7 USD']) assert.match(text, MONEY);
+assert.doesNotMatch('Wafra 1.0.10 · No account', MONEY);
 
 const read = (page) => page.evaluate(() => {
   const found = [];
